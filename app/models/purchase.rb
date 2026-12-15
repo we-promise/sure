@@ -176,6 +176,20 @@ class Purchase < ApplicationRecord
   # nothing to read.
   def reprocessable? = failed? && email? && original_email.attached?
 
+  # Still waiting for its payment, so it can be marked as never paid.
+  def open? = status.in?(OPEN_STATUSES)
+
+  # A payment can be linked by hand while one is awaited, and to a purchase marked as never paid.
+  def linkable? = open? || dismissed?
+
+  # The order email may hold a delivery address or phone number, so only its sender gets it.
+  def original_email_downloadable_by?(user) = sent_by?(user) && email? && original_email.attached?
+
+  # The AI metadata keeps the email subject and attachment names, so only the sender sees it.
+  def ai_metadata_visible_to?(user) = sent_by?(user) && ai_metadata.present?
+
+  def sent_by?(user) = user_id == user.id
+
   # Starts reading a failed order email again. Under the purchase's lock, so two clicks start
   # one run. Returns whether it started one.
   def reprocess!

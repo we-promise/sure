@@ -268,6 +268,29 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     assert @matched.reload.matched?
   end
 
+  test "a purchase waiting for its payment offers linking and dismissing" do
+    get purchase_url(@awaiting)
+
+    assert_select "a[href='#{new_purchase_link_path(@awaiting)}']"
+    assert_select "form[action='#{dismiss_purchase_path(@awaiting)}']"
+  end
+
+  test "a dismissed purchase can still be linked but not dismissed again" do
+    @awaiting.update!(status: :dismissed)
+
+    get purchase_url(@awaiting)
+
+    assert_select "a[href='#{new_purchase_link_path(@awaiting)}']"
+    assert_select "form[action='#{dismiss_purchase_path(@awaiting)}']", count: 0
+  end
+
+  test "a matched purchase offers neither linking nor dismissing" do
+    get purchase_url(@matched)
+
+    assert_select "a[href='#{new_purchase_link_path(@matched)}']", count: 0
+    assert_select "form[action='#{dismiss_purchase_path(@matched)}']", count: 0
+  end
+
   test "reprocess restarts a failed email purchase only" do
     @awaiting.original_email.attach(io: StringIO.new("From: a@b.c\r\n\r\nOrder"), filename: "order.eml", content_type: "message/rfc822")
     @awaiting.update!(status: :failed)

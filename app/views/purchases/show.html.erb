@@ -82,17 +82,17 @@
         <%= render DS::Button.new(text: t(".unlink"), href: purchase_link_path(@purchase), method: :delete, variant: :outline, size: :sm,
                                   data: { turbo_confirm: t(".unlink_confirm") }) %>
       <% end %>
-      <% if @changeable && !@entry && !@purchase.matched? && (@purchase.status.in?(Purchase::OPEN_STATUSES) || @purchase.dismissed?) %>
+      <% if @changeable && @purchase.linkable? %>
         <%= render DS::Link.new(text: t(".link"), href: new_purchase_link_path(@purchase), variant: :primary, size: :sm,
                                 icon: "link", frame: :modal) %>
       <% end %>
-      <% if @changeable && @purchase.status.in?(Purchase::OPEN_STATUSES) %>
+      <% if @changeable && @purchase.open? %>
         <%= render DS::Button.new(text: t(".dismiss"), href: dismiss_purchase_path(@purchase), method: :post, variant: :outline, size: :sm) %>
       <% end %>
       <% if @changeable && @purchase.reprocessable? %>
         <%= render DS::Button.new(text: t(".reprocess"), href: reprocess_purchase_path(@purchase), method: :post, variant: :outline, size: :sm, icon: "refresh-cw") %>
       <% end %>
-      <% if @purchase.email? && @purchase.original_email.attached? && @purchase.user_id == Current.user.id %>
+      <% if @purchase.original_email_downloadable_by?(Current.user) %>
         <%= render DS::Link.new(text: t(".download_email"), href: original_email_purchase_path(@purchase), variant: :outline, size: :sm, icon: "download", data: { turbo: false }) %>
       <% end %>
       <% if @purchase.receipt? && @entry %>
@@ -100,8 +100,7 @@
       <% end %>
     </div>
 
-    <%# The metadata keeps the email subject and attachment names, so only the sender sees it. %>
-    <% if @purchase.ai_metadata.present? && @purchase.user_id == Current.user.id %>
+    <% if @purchase.ai_metadata_visible_to?(Current.user) %>
       <div class="border-t border-subdued pt-3">
         <%= render "purchases/ai_metadata", purchase: @purchase %>
       </div>

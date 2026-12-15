@@ -53,8 +53,7 @@ class PurchasesController < ApplicationController
   end
 
   def original_email
-    # The email may hold a delivery address or phone number, so only its sender gets it.
-    raise ActiveRecord::RecordNotFound unless @purchase.user_id == Current.user.id && @purchase.email? && @purchase.original_email.attached?
+    raise ActiveRecord::RecordNotFound unless @purchase.original_email_downloadable_by?(Current.user)
 
     send_data @purchase.original_email.download, filename: "order.eml", type: "message/rfc822", disposition: "attachment"
   end
