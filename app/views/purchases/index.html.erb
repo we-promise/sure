@@ -7,7 +7,6 @@
   <%= render "purchases/summary", summary: @summary %>
 
   <% filters = { q: @query.presence, start_date: @start_date&.iso8601, end_date: @end_date&.iso8601 }.compact %>
-  <% date_input_classes = "h-10 min-w-0 flex-1 sm:flex-none sm:w-40 rounded-md border border-secondary bg-container px-3 text-base sm:text-sm text-primary focus-ring" %>
   <%# Everything wraps to the width of the content column, not the window: with the side panels
       open the column is far narrower than the viewport breakpoints assume. %>
   <div class="flex flex-wrap items-center justify-between gap-3">
@@ -20,9 +19,9 @@
       <%= hidden_field_tag :tab, @tab if @tab == "to_match" %>
       <%= render DS::SearchInput.new(name: "q", value: @query, placeholder: t(".search_placeholder"), class: "grow basis-56") %>
       <div class="flex items-center gap-2 grow sm:grow-0">
-        <%= form.date_field :start_date, value: @start_date, class: date_input_classes, "aria-label": t(".from") %>
+        <%= render DS::DateInput.new(name: "start_date", value: @start_date, aria_label: t(".from"), class: "min-w-0 flex-1 sm:flex-none sm:w-40") %>
         <span class="text-secondary text-sm" aria-hidden="true">–</span>
-        <%= form.date_field :end_date, value: @end_date, class: date_input_classes, "aria-label": t(".to") %>
+        <%= render DS::DateInput.new(name: "end_date", value: @end_date, aria_label: t(".to"), class: "min-w-0 flex-1 sm:flex-none sm:w-40") %>
       </div>
       <div class="flex items-center gap-2">
         <%= render DS::Button.new(type: "submit", text: t(".filter"), variant: :secondary, size: :md, icon: "list-filter") %>
