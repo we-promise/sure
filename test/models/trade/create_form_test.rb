@@ -55,6 +55,46 @@ class Trade::CreateFormTest < ActiveSupport::TestCase
     end
   end
 
+  # "|XNYS" is present as a combobox value but parses to a blank ticker, so
+  # resolution returns nil security instead of raising.
+  test "interest and fee with a malformed ticker return a security-required error without saving" do
+    %w[interest fee].each do |type|
+      assert_no_difference [ "Security.count", "Entry.count" ], type do
+        entry = create_activity(type, date: Date.current, amount: 5, ticker: "|XNYS")
+
+        assert_not entry.persisted?, type
+        assert_includes entry.errors.attribute_names, :base, type
+        assert_includes entry.errors[:base], I18n.t("trades.form.security_required"), type
+      end
+    end
+  end
+
+  # Locks in the dividend error for a malformed ticker: previously this came
+  # back via NoMethodError + rescue; now the explicit nil guard returns it
+  # (the interest/fee tests above are the RED evidence for that guard).
+  test "dividend with a malformed ticker returns the dividend security-required error without saving" do
+    assert_no_difference [ "Security.count", "Entry.count" ] do
+      entry = create_activity("dividend", date: Date.current, amount: 5, ticker: "|XNYS")
+
+      assert_not entry.persisted?
+      assert_includes entry.errors.attribute_names, :base
+      assert_includes entry.errors[:base], I18n.t("trades.form.dividend_requires_security")
+    end
+  end
+
+  test "a dividend after-save failure surfaces as-is and keeps the saved entry" do
+    Security.stubs(:search_provider).returns([])
+    Entry.any_instance.stubs(:lock_saved_attributes!).raises(StandardError, "after-save boom")
+
+    assert_difference "Entry.count", 1 do
+      error = assert_raises(StandardError) do
+        create_activity("dividend", date: Date.current, amount: 5, manual_ticker: "AFTERSAVETEST")
+      end
+
+      assert_equal "after-save boom", error.message
+    end
+  end
+
   test "dividend, interest and fee entries that fail to save do not leave a new security behind" do
     Security.stubs(:search_provider).returns([])
 

@@ -57,6 +57,8 @@ class Trade::CreateForm
     end
 
     def create_trade
+      return entry_with_error("trades.form.trade_requires_security") unless ticker_present?
+
       save_entry do
         sec = security
         next entry_with_error("trades.form.trade_requires_security") unless sec
@@ -87,15 +89,27 @@ class Trade::CreateForm
       return entry_with_error("trades.form.dividend_requires_security") unless ticker_present?
 
       begin
-        save_entry do
+        entry = save_entry_in_transaction do
           sec = security
+          next entry_with_error("trades.form.dividend_requires_security") unless sec
+
           label = CASH_TRADE_LABELS.fetch("dividend")
           build_income_trade(sec: sec, label: label, name: "#{label}: #{sec.ticker}")
         end
       rescue => e
         Rails.logger.warn("Dividend security resolution failed: #{e.class} - #{e.message}")
-        entry_with_error("trades.form.dividend_requires_security")
+        return entry_with_error("trades.form.dividend_requires_security")
       end
+
+      # Saved-entry steps run outside the rescue above, after the savepoint
+      # phase; a caller's transaction (e.g. the API's) may still be open. A
+      # failure here must surface as-is, not be swallowed as
+      # dividend_requires_security: on the API path it rolls back the outer
+      # transaction, and on the web path the entry stays persisted while the
+      # failure surfaces — either way it is not misreported as a missing
+      # security for a committed entry, which would invite a duplicate on retry.
+      run_saved_entry_steps(entry)
+      entry
     end
 
     # Interest in an investment account is always a Trade.
@@ -103,6 +117,8 @@ class Trade::CreateForm
     def create_interest_income
       save_entry do
         sec = ticker_present? ? security : Security.cash_for(account, currency: currency)
+        next entry_with_error("trades.form.security_required") unless sec
+
         label = CASH_TRADE_LABELS.fetch("interest")
         name = sec.cash? ? label : "#{label}: #{sec.ticker}"
         build_income_trade(sec: sec, label: label, name: name)
@@ -112,6 +128,8 @@ class Trade::CreateForm
     def create_fee
       save_entry do
         sec = ticker_present? ? security : Security.cash_for(account, currency: currency)
+        next entry_with_error("trades.form.security_required") unless sec
+
         label = CASH_TRADE_LABELS.fetch("fee")
         name = sec.cash? ? label : "#{label}: #{sec.ticker}"
         build_income_trade(sec: sec, label: label, name: name, amount_sign: 1)
@@ -135,10 +153,23 @@ class Trade::CreateForm
       )
     end
 
+    # Saving is split in two phases: the transaction/savepoint phase (security
+    # resolution plus entry save) and the saved-entry steps, which run only on
+    # a persisted entry, after that phase — a caller's transaction (e.g. the
+    # API's) may still be open — and outside any rescue around the first phase.
+    def save_entry(&block)
+      entry = save_entry_in_transaction(&block)
+      run_saved_entry_steps(entry)
+      entry
+    end
+
     # Resolving a security saves it when it is new, so the entry built from it is saved
     # in the same transaction, and an entry that fails to save takes the new security
     # with it. requires_new keeps that true inside a caller's transaction (the API's).
-    def save_entry
+    # The rollback covers the whole resolution step, not only a newly created security:
+    # incidental metadata updates resolution makes to an existing security are rolled
+    # back too when the entry does not save.
+    def save_entry_in_transaction
       entry = nil
 
       Entry.transaction(requires_new: true) do
@@ -146,12 +177,14 @@ class Trade::CreateForm
         raise ActiveRecord::Rollback unless entry.errors.empty? && entry.save
       end
 
-      if entry.persisted?
-        entry.lock_saved_attributes!
-        account.sync_later
-      end
-
       entry
+    end
+
+    def run_saved_entry_steps(entry)
+      return unless entry.persisted?
+
+      entry.lock_saved_attributes!
+      account.sync_later
     end
 
     def entry_with_error(message_key)
