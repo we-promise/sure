@@ -121,7 +121,9 @@ class Setting < RailsSettings::Base
   end
 
   field :exchange_rate_provider, type: :string, default: -> { exchange_rate_provider_from_env || DEFAULT_EXCHANGE_RATE_PROVIDER }
-  field :securities_provider, type: :string, default: ENV.fetch("SECURITIES_PROVIDER", "twelve_data")
+  DEFAULT_SECURITIES_PROVIDER = "twelve_data"
+
+  field :securities_provider, type: :string, default: -> { ENV["SECURITIES_PROVIDER"].presence || DEFAULT_SECURITIES_PROVIDER }
 
   # Multi-provider: comma-separated list of enabled securities providers
   field :securities_providers, type: :string, default: ENV.fetch("SECURITIES_PROVIDERS", "")
@@ -140,6 +142,12 @@ class Setting < RailsSettings::Base
   field :realie_api_key, type: :string, default: ENV["REALIE_API_KEY"]
   field :chimnie_api_key, type: :string, default: ENV["CHIMNIE_API_KEY"]
   field :terrascoutx_api_key, type: :string, default: ENV["TERRASCOUTX_API_KEY"]
+
+  # Browser push (VAPID). WebPush::Client prefers the environment variables and
+  # falls back to these, so self-hosters can configure push without a console.
+  field :web_push_vapid_public_key, type: :string, default: ENV["WEB_PUSH_VAPID_PUBLIC_KEY"]
+  field :web_push_vapid_private_key, type: :string, default: ENV["WEB_PUSH_VAPID_PRIVATE_KEY"]
+  field :web_push_vapid_subject, type: :string, default: ENV["WEB_PUSH_VAPID_SUBJECT"]
 
   # Instance-wide Plaid credentials; provider configuration handles ENV fallback.
   field :plaid_secret, type: :string
@@ -170,6 +178,7 @@ class Setting < RailsSettings::Base
       external_assistant_token
       plaid_secret
       plaid_eu_secret
+      web_push_vapid_private_key
     ].freeze
 
     ENCRYPTED_FIELDS.each do |field_name|
@@ -266,6 +275,42 @@ class Setting < RailsSettings::Base
     simplefin && plaid
   end
   field :syncs_include_pending, type: :boolean, default: SYNCS_INCLUDE_PENDING_DEFAULT
+  # Controls when Plaid's billable `/transactions/refresh` endpoint is called:
+  # - "never": never call `/transactions/refresh` (rely solely on `/transactions/sync`, $0/call)
+  # - "manual" (default): only call `/transactions/refresh` on explicit user-triggered syncs
+  # - "all": also call `/transactions/refresh` on automatic and scheduled syncs
+  # PLAID_TRANSACTIONS_REFRESH_MODE overrides this setting when set to a valid mode.
+  PLAID_TRANSACTIONS_REFRESH_MODES = %w[never manual all].freeze
+  DEFAULT_PLAID_TRANSACTIONS_REFRESH_MODE = "manual"
+  field :plaid_transactions_refresh_mode, type: :string, default: DEFAULT_PLAID_TRANSACTIONS_REFRESH_MODE
+
+  def self.plaid_transactions_refresh_mode_env_value
+    raw = ENV["PLAID_TRANSACTIONS_REFRESH_MODE"].to_s.strip.downcase
+    return nil unless PLAID_TRANSACTIONS_REFRESH_MODES.include?(raw)
+
+    raw
+  end
+
+  def self.plaid_transactions_refresh_mode_in_effect
+    env_value = plaid_transactions_refresh_mode_env_value
+    return env_value if env_value
+
+    stored = plaid_transactions_refresh_mode.to_s.strip.downcase
+    PLAID_TRANSACTIONS_REFRESH_MODES.include?(stored) ? stored : DEFAULT_PLAID_TRANSACTIONS_REFRESH_MODE
+  end
+
+  def self.plaid_manual_refresh_transactions_enabled?
+    plaid_transactions_refresh_mode_in_effect != "never"
+  end
+
+  def self.plaid_auto_refresh_transactions_enabled?
+    plaid_transactions_refresh_mode_in_effect == "all"
+  end
+
+  def self.plaid_transactions_refresh_enabled?(automatic: false)
+    automatic ? plaid_auto_refresh_transactions_enabled? : plaid_manual_refresh_transactions_enabled?
+  end
+
   field :auto_sync_enabled, type: :boolean, default: ENV.fetch("AUTO_SYNC_ENABLED", "1") == "1"
   field :auto_sync_time, type: :string, default: ENV.fetch("AUTO_SYNC_TIME", "02:22")
   field :auto_sync_timezone, type: :string, default: ENV.fetch("AUTO_SYNC_TIMEZONE", "UTC")
