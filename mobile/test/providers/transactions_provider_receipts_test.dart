@@ -174,6 +174,28 @@ void main() {
     expect(provider.error, 'Server error');
   });
 
+  test("a failed fetch for an account the user left doesn't report on the current one", () async {
+    final failedSync = sync.pending = Completer<SyncResult>();
+    final left = provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+    await Future<void>.delayed(Duration.zero);
+
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_2');
+    failedSync.complete(SyncResult(success: false, error: 'Server error'));
+    await left;
+
+    expect(provider.error, isNull);
+
+    final throwingSync = sync.pending = Completer<SyncResult>();
+    final leftAgain = provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+    await Future<void>.delayed(Duration.zero);
+
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_2');
+    throwingSync.completeError(StateError('offline'));
+    await leftAgain;
+
+    expect(provider.error, isNull);
+  });
+
   test('a foreground fetch shows the loading state until it ends', () async {
     final loadingStates = <bool>[];
     provider.addListener(() => loadingStates.add(provider.isLoading));

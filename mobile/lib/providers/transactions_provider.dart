@@ -195,7 +195,8 @@ class TransactionsProvider with ChangeNotifier {
           _error = null;
         } else {
           _log.error('TransactionsProvider', 'Sync failed: ${result.error}');
-          _reportFetchError(result.error, background: background);
+          _reportFetchError(result.error,
+              accountId: accountId, background: background);
         }
       }
     } catch (e) {
@@ -204,7 +205,7 @@ class TransactionsProvider with ChangeNotifier {
         'fetchTransactions failed with ${e.runtimeType}',
       );
       _reportFetchError('Something went wrong. Please try again.',
-          background: background);
+          accountId: accountId, background: background);
     } finally {
       if (!background) {
         _foregroundFetches--;
@@ -216,8 +217,11 @@ class TransactionsProvider with ChangeNotifier {
 
   // A background fetch refreshes rows the user is already looking at, so
   // when it fails they stay on screen; only a list with nothing to show
-  // reports the error.
-  void _reportFetchError(String? message, {required bool background}) {
+  // reports the error. A fetch for an account the user has since left
+  // reports nothing: the list now shows another account.
+  void _reportFetchError(String? message,
+      {required String? accountId, required bool background}) {
+    if (accountId != _currentAccountId) return;
     if (background && _transactions.isNotEmpty) return;
     _error = message;
   }
