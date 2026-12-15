@@ -28,6 +28,18 @@ class Purchase::FromReceiptScanTest < ActiveSupport::TestCase
     end
   end
 
+  test "a scan whose uploader was removed after it was loaded gets no purchase" do
+    uploader = @scan.family.users.create!(email: "uploader@example.com", password: "TestPassword123!", first_name: "Up", last_name: "Loader", role: :member)
+    @scan.update!(user: uploader)
+    scan = ReceiptScan.find(@scan.id)
+    scan.user
+    uploader.destroy!
+
+    assert_no_difference -> { Purchase.count } do
+      assert_nil Purchase::FromReceiptScan.sync!(scan, extraction_hash: @extraction, ai_metadata: {})
+    end
+  end
+
   test "line discounts reduce the item amount and cash stays cash" do
     @extraction["line_items"] = [ { "name" => "Cheese", "quantity" => "2", "amount" => "30.00", "discount" => "5.00", "category_name" => "Food & Drink" } ]
 
