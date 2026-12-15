@@ -6,15 +6,17 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
 
   # Answers every price request with `prices` (date => price), in USD.
   class FakeProvider
-    attr_reader :requests
+    attr_reader :requests, :start_dates
 
     def initialize(prices)
       @prices = prices
       @requests = []
+      @start_dates = []
     end
 
     def fetch_security_prices(symbol:, exchange_operating_mic:, start_date:, end_date:)
       @requests << [ symbol, exchange_operating_mic ]
+      @start_dates << start_date
       rows = @prices.filter_map do |date, price|
         OpenStruct.new(symbol: symbol, date: date, price: price, currency: "USD") if date.between?(start_date, end_date)
       end
@@ -95,15 +97,85 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
     assert_equal "yahoo_finance", @security.reload.price_provider
   end
 
-  test "closes entered by hand stay on dates the new provider does not quote" do
+  test "closes entered by hand are kept and the provider fills the dates around them" do
     @security.update!(price_provider: nil, offline: true, offline_reason: nil)
-    @security.prices.create!(date: 20.days.ago.to_date, price: 150, currency: "USD")
-    Security::Price::ImportWindows.any_instance.stubs(:to_h).returns({})
+    @security.prices.delete_all
+    @security.prices.create!(date: 1.day.ago.to_date, price: 150, currency: "USD")
 
     assert switch_to("AAPL", "XNAS").save
 
-    assert_equal 150, @security.prices.find_by!(date: 20.days.ago.to_date).price.to_i
+    assert_equal 150, @security.prices.find_by!(date: 1.day.ago.to_date).price.to_i, "the hand-entered close stays"
+    assert_equal 200, @security.prices.find_by!(date: Date.current).price.to_i, "the provider fills the next day"
     assert_not @security.reload.offline?
+  end
+
+  test "a listing priced by the default provider counts as another family's feed" do
+    Security.stubs(:providers).returns([ FakeProvider.new({}) ])
+    target = Security.create!(ticker: "AAPL.EUFUND", exchange_operating_mic: "EUFUND", name: "Apple fund", price_provider: nil)
+    target.prices.create!(date: 3.days.ago.to_date, price: 50, currency: "USD")
+    other = families(:empty).accounts.create!(name: "Other Brokerage", balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
+    other.holdings.create!(security: target, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+
+    assert_not switch.save
+    assert_equal :shared, switch.error
+    assert_nil target.reload.price_provider
+    assert_equal [ 50 ], target.prices.pluck(:price).map(&:to_i)
+  end
+
+  test "a listing with only hand-entered closes needs the provider's prices" do
+    target = Security.create!(ticker: "AAPL.EUFUND", exchange_operating_mic: "EUFUND", name: "Apple fund", offline: true)
+    target.prices.create!(date: 3.days.ago.to_date, price: 50, currency: "USD")
+    Security.stubs(:provider_for).with("eodhd").returns(FakeProvider.new({}))
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+
+    assert_not switch.save
+    assert_equal :no_prices, switch.error
+    assert target.reload.offline?
+    assert @account.holdings.where(security: @security).exists?, "the holdings stay where they were"
+  end
+
+  test "an account already on the listing is recalculated over its own history too" do
+    target = Security.create!(ticker: "AAPL.EUFUND", exchange_operating_mic: "EUFUND", name: "Apple fund", price_provider: "yahoo_finance")
+    target.prices.create!(date: 3.days.ago.to_date, price: 50, currency: "USD")
+    holder = @user.family.accounts.create!(name: "Fund account", owner: @user, balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
+    holder.entries.create!(name: "Buy", date: 60.days.ago.to_date, amount: 500, currency: "USD",
+                           entryable: Trade.new(security: target, qty: 10, price: 50, currency: "USD"))
+    @eodhd = FakeProvider.new((90.days.ago.to_date..Date.current).index_with { 200 })
+    Security.stubs(:provider_for).with("eodhd").returns(@eodhd)
+    Balance::Materializer.any_instance.stubs(:materialize_balances)
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+
+    assert_includes switch.accounts, holder
+    assert switch.save, switch.error.inspect
+    assert_operator @eodhd.start_dates.min, :<=, 60.days.ago.to_date
+    assert_equal [ 200 ], target.prices.distinct.pluck(:price).map(&:to_i), "the old provider's prices are gone"
+  end
+
+  test "an account with trades but no holdings yet moves too" do
+    trader = @user.family.accounts.create!(name: "New account", owner: @user, balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
+    entry = trader.entries.create!(name: "Buy", date: 2.days.ago.to_date, amount: 1000, currency: "USD",
+                                   entryable: Trade.new(security: @security, qty: 5, price: 200, currency: "USD"))
+    Balance::Materializer.any_instance.stubs(:materialize_balances)
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+
+    assert_includes switch.moving_accounts, trader
+    assert switch.save, switch.error.inspect
+    assert_equal "AAPL.EUFUND", entry.entryable.reload.security.ticker
+  end
+
+  test "an unexpected failure rolls back and is logged for support" do
+    Balance::Materializer.any_instance.stubs(:materialize_balances).raises(RuntimeError, "boom")
+
+    assert_difference -> { DebugLogEntry.count }, 1 do
+      assert_raises(RuntimeError) { switch_to("AAPL", "XNAS").save }
+    end
+    assert_equal "yahoo_finance", @security.reload.price_provider
+    assert_equal [ 999 ], @security.prices.pluck(:price).map(&:to_i)
   end
 
   test "switching to the provider already in use is refused" do
