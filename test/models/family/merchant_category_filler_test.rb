@@ -97,6 +97,24 @@ class Family::MerchantCategoryFillerTest < ActiveSupport::TestCase
     assert_nil target.reload.category_id
   end
 
+  test "skips a transaction or entry deleted after its batch was loaded" do
+    2.times { transaction(merchant: @shop, category: @clothing) }
+
+    [ Transaction, Entry ].each do |deleted|
+      targets = Array.new(2) { transaction(merchant: @shop) }
+      # The batch is loaded by the time the first fill is written.
+      delete_other = ->(*, payload) do
+        next unless payload[:sql].start_with?('UPDATE "transactions"')
+
+        other = Transaction.where(id: targets.map(&:id), category_id: nil)
+        deleted == Entry ? Entry.where(entryable_type: "Transaction", entryable_id: other.select(:id)).delete_all : other.delete_all
+      end
+
+      filled = ActiveSupport::Notifications.subscribed(delete_other, "sql.active_record") { fill(*targets) }
+      assert_equal 1, filled, "#{deleted} deleted"
+    end
+  end
+
   test "learns only from its own family's history" do
     shared = ProviderMerchant.create!(name: "Shared Shop", source: "plaid")
     other = Family.create!(name: "Other family")

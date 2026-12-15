@@ -378,7 +378,7 @@ id:
           without: Tanpa lampiran
         ai_filter:
           current: AI
-          current_description: Kategori masih merupakan kategori yang ditetapkan secara otomatis (AI atau Bayes).
+          current_description: Kategori masih merupakan kategori yang ditetapkan secara otomatis (AI, Bayes, atau riwayat merchant).
           history: Riwayat AI
           history_description: Sebelumnya dikategorikan otomatis, namun kategorinya telah diubah sejak saat itu.
         type_filter:

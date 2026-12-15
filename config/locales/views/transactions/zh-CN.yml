@@ -371,7 +371,7 @@ zh-CN:
           without: 无附件
         ai_filter:
           current: AI
-          current_description: 分类仍为自动分配的分类（AI 或贝叶斯）。
+          current_description: 分类仍为自动分配的分类（AI、贝叶斯或商户历史）。
           history: AI 历史
           history_description: 曾被自动分类，但之后分类已被修改。
         type_filter:
