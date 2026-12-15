@@ -80,6 +80,16 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{purchase_path(@awaiting)}']", text: /A/
   end
 
+  test "a shop's initial takes the size of its avatar, like an account's" do
+    Setting.stubs(:brand_fetch_client_id).returns(nil)
+
+    get purchases_url
+    assert_select "a[href='#{purchase_path(@awaiting)}'] span.text-xs", text: "A"
+
+    get purchase_url(@awaiting)
+    assert_select "[data-testid=purchase-header] span.text-sm", text: "A"
+  end
+
   test "a purchase in a currency nobody knows still shows, with its amount as read" do
     @awaiting.update!(currency: "ZL", total: BigDecimal("12.50"), shipping_cost: BigDecimal("1"))
     @awaiting.items.create!(name: "Mug", amount: BigDecimal("11.50"), position: 0)
