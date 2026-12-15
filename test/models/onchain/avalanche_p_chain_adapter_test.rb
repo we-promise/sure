@@ -54,41 +54,71 @@ class Onchain::AvalanchePChainAdapterTest < ActiveSupport::TestCase
     end
   end
 
-  test "balance is unlocked UTXOs plus whatever is actively bonded" do
-    stub_platform_request("platform.getBalance", { "balance" => "2000000000" })
-    stub_platform_request("platform.getStake", { "staked" => "500000000" })
+  test "balance is every AVAX bucket, spendable and staked" do
+    request = stub_balances(
+      "unlockedUnstaked" => [ avax("2000000000") ],
+      "unlockedStaked" => [ avax("500000000") ],
+      "lockedStaked" => [],
+      "pendingStaked" => [ avax("250000000") ],
+      "restakedRewards" => "0"
+    )
 
     snapshot = @adapter.fetch_snapshot(ADDRESS)
 
     asset = snapshot.assets.sole
     assert asset.native?
     assert_equal "AVAX", asset.symbol
-    assert_equal BigDecimal("2.5"), asset.quantity
+    assert_equal BigDecimal("2.75"), asset.quantity
     assert snapshot.history_truncated?
     assert_empty snapshot.movements
+    assert_requested request
   end
 
-  test "a response without a staked amount is not read as zero" do
-    stub_platform_request("platform.getBalance", { "balance" => "2000000000" })
-    stub_platform_request("platform.getStake", {})
+  test "assets other than AVAX are left out" do
+    stub_balances(
+      "unlockedUnstaked" => [ avax("1000000000"), { "assetId" => "OtherAsset", "symbol" => "AVAX", "amount" => "9000000000" } ]
+    )
+
+    assert_equal BigDecimal("1"), @adapter.fetch_snapshot(ADDRESS).assets.sole.quantity
+  end
+
+  test "an address with no AVAX reads as zero" do
+    stub_balances("unlockedUnstaked" => [], "unlockedStaked" => [])
+
+    assert_equal BigDecimal("0"), @adapter.fetch_snapshot(ADDRESS).assets.sole.quantity
+  end
+
+  test "an entry without an amount is not read as zero" do
+    stub_balances("unlockedStaked" => [ { "assetId" => Onchain::AvalanchePChainAdapter::AVAX_ASSET_ID } ])
 
     assert_raises Onchain::Chains::UnreachableError do
       @adapter.fetch_snapshot(ADDRESS)
     end
   end
 
-  test "an RPC error that is a bare string is reported as unreachable" do
-    stub_request(:post, Provider::AvalanchePChain.base_url)
-      .to_return(status: 200, body: { "error" => "temporarily unavailable" }.to_json, headers: { "Content-Type" => "application/json" })
+  test "a response without balances is reported as unreachable" do
+    stub_request(:get, balances_url)
+      .with(query: { addresses: BARE_ADDRESS })
+      .to_return(status: 200, body: {}.to_json, headers: { "Content-Type" => "application/json" })
 
     assert_raises Onchain::Chains::UnreachableError do
       @adapter.fetch_snapshot(ADDRESS)
     end
   end
 
-  test "a node that keeps throttling is retried, then reported as rate limited" do
+  test "an API error is reported as unreachable" do
+    stub_request(:get, balances_url)
+      .with(query: { addresses: BARE_ADDRESS })
+      .to_return(status: 400, body: { "message" => "Malformed address" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_raises Onchain::Chains::UnreachableError do
+      @adapter.fetch_snapshot(ADDRESS)
+    end
+  end
+
+  test "an API that keeps throttling is retried, then reported as rate limited" do
     Provider::AvalanchePChain.any_instance.stubs(:sleep)
-    throttled = stub_request(:post, Provider::AvalanchePChain.base_url).to_return(status: 429)
+    throttled = stub_request(:get, balances_url).with(query: { addresses: BARE_ADDRESS }).to_return(status: 429)
 
     assert_raises Onchain::Chains::RateLimitedError do
       @adapter.fetch_snapshot(ADDRESS)
@@ -97,12 +127,21 @@ class Onchain::AvalanchePChainAdapterTest < ActiveSupport::TestCase
   end
 
   private
-    def stub_platform_request(method, result)
-      stub_request(:post, Provider::AvalanchePChain.base_url)
-        .with(body: ->(body) { JSON.parse(body)["method"] == method })
+    def balances_url
+      "#{Provider::AvalanchePChain.base_url}/networks/mainnet/blockchains/p-chain/balances"
+    end
+
+    def avax(amount)
+      { "assetId" => Onchain::AvalanchePChainAdapter::AVAX_ASSET_ID, "symbol" => "AVAX", "denomination" => 9, "amount" => amount }
+    end
+
+    # The API takes the bare address, without the "P-" the adapter stores.
+    def stub_balances(balances)
+      stub_request(:get, balances_url)
+        .with(query: { addresses: BARE_ADDRESS })
         .to_return(
           status: 200,
-          body: { jsonrpc: "2.0", id: 1, result: result }.to_json,
+          body: { balances: balances, chainInfo: { chainName: "p-chain", network: "mainnet" } }.to_json,
           headers: { "Content-Type" => "application/json" }
         )
     end

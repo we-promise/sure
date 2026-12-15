@@ -82,7 +82,7 @@ listed, so the cause is visible without having to reproduce it.
 | Cosmos Hub | Public REST node (`cosmos-rest.publicnode.com`) | No | `COSMOS_REST_URL` |
 | Polkadot | Parity's public Asset Hub Sidecar | No | `POLKADOT_SIDECAR_URL` (must be an Asset Hub Sidecar) |
 | Avalanche C-Chain | Avalanche's public JSON-RPC (`api.avax.network/ext/bc/C/rpc`) | No | `AVALANCHE_CCHAIN_URL` |
-| Avalanche P-Chain | Avalanche's public platform API (`api.avax.network/ext/bc/P`) | No | `AVALANCHE_PCHAIN_URL` |
+| Avalanche P-Chain | Avalanche's Data API (`data-api.avax.network`) | No | `AVALANCHE_DATA_API_URL` |
 | Solana stake account | The Solana JSON-RPC above | No | `SOLANA_RPC_URL` |
 | Polygon staking | Polygon's staking API (`staking-api.polygon.technology/api/v2`) | No | `POLYGON_STAKING_API_URL` |
 | Ethereum validator | PublicNode's Beacon API (`ethereum-beacon-api.publicnode.com`) | No | `ETHEREUM_BEACON_API_URL` |
@@ -120,7 +120,7 @@ address, the cost is roughly:
 | Cosmos Hub | 4, plus a page per extra 200 validators staked with |
 | Polkadot | 1 |
 | Avalanche C-Chain | 1 |
-| Avalanche P-Chain | 2 |
+| Avalanche P-Chain | 1 |
 | Solana stake account | 1 |
 | Polygon staking | 1, plus a page per extra 100 validators delegated to |
 | Ethereum validator | 1 |
