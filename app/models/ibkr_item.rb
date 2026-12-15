@@ -47,7 +47,7 @@ class IbkrItem < ApplicationRecord
 
       begin
         result = IbkrAccount::Processor.new(ibkr_account).process
-        results << { ibkr_account_id: ibkr_account.id, success: true, complete: result != false, result: result }
+        results << { ibkr_account_id: ibkr_account.id, success: true, result: result }
       rescue => e
         Rails.logger.error("IbkrItem #{id} - Failed to process account #{ibkr_account.id}: #{e.message}")
         results << { ibkr_account_id: ibkr_account.id, success: false, error: e.message }

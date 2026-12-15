@@ -31,19 +31,15 @@ class IbkrAccount::HoldingsProcessor
     @ibkr_account = ibkr_account
   end
 
-  # False when a position, or a lot of one, could not be saved, so the sync
-  # does not anchor the balance on holdings that miss it.
   def process
     return unless account.present?
 
     @skipped_positions = Hash.new(0)
-    @unsaved_positions = 0
     grouped_positions.each do |(_, _, report_date), group|
       process_group(group, report_date)
     end
     capture_skipped_positions
     capture_bond_unit_disagreements
-    @unsaved_positions.zero?
   end
 
   private
@@ -60,12 +56,7 @@ class IbkrAccount::HoldingsProcessor
       Array(@ibkr_account.raw_holdings_payload).each_with_object({}) do |position, groups|
         data = position.with_indifferent_access
         next if unsupported_kind?(data)
-        # A position of a kind the import takes that misses a field it needs
-        # is lost from the holdings.
-        unless supported_position?(data)
-          @unsaved_positions += 1
-          next
-        end
+        next unless supported_position?(data)
 
         currency = extract_currency(data, fallback: @ibkr_account.currency)
         report_date = parse_date(data[:report_date]) || @ibkr_account.report_date || Date.current
@@ -89,36 +80,16 @@ class IbkrAccount::HoldingsProcessor
       aggregate = valid_lots(rows)
       return unless aggregate
 
-      history_state = listing_history_state
-
       # Resolved after the lots, so a group with nothing importable in it does
-      # not leave a security behind with no holding on it. Resolution can move
-      # the contract's history onto its listing; that commits with the
-      # snapshot, so one that is not saved leaves the history where it was.
-      unsaved = nil
-      security = nil
-      Holding.transaction(requires_new: true) do
-        security = resolve_position_security(sample)
-        next unless security
+      # not leave a security behind with no holding on it.
+      security = resolve_position_security(sample)
+      return unless security
 
-        unsaved = place_snapshot(security, sample, aggregate, report_date)
-        raise ActiveRecord::Rollback if unsaved
-      end
-    rescue ActiveRecord::RecordInvalid
-      unsaved = [ security, report_date, extract_currency(sample, fallback: @ibkr_account.currency) ]
-    ensure
-      if unsaved
-        restore_listing_history_state(history_state)
-        capture_unsaved_position(*unsaved)
-      end
-    end
-
-    # Saves the group's snapshot on the row it belongs on. Returns what
-    # capture_unsaved_position records when it was not saved, else nil.
-    def place_snapshot(security, sample, aggregate, report_date)
       currency = extract_currency(sample, fallback: @ibkr_account.currency)
       external_id = [ "ibkr", @ibkr_account.ibkr_account_id, position_key(sample), report_date, currency ].join("_")
-      attributes = {
+
+      import_adapter.import_holding(
+        security: security,
         quantity: aggregate[:quantity],
         amount: aggregate[:amount],
         currency: currency,
@@ -129,35 +100,7 @@ class IbkrAccount::HoldingsProcessor
         source: "ibkr",
         account_provider_id: @ibkr_account.account_provider&.id,
         delete_future_holdings: false
-      }
-
-      case destination = snapshot_destination(external_id, security, report_date, currency, position_key(sample))
-      when Security
-        release_automatic_placement(external_id, destination)
-        holding = import_adapter.import_holding(
-          security: destination, skip_rows_with_other_external_id: true,
-          position_external_id_prefix: "ibkr_#{@ibkr_account.ibkr_account_id}_#{position_key(sample)}_", **attributes
-        )
-        # Another provider's holding written to the row since the check is
-        # returned in place of this one, and a row the import took over can
-        # have gone meanwhile (a remap merges it away): only a stored
-        # snapshot counts as saved.
-        saved = holding&.external_id == external_id && Holding.exists?(id: holding.id, external_id: external_id)
-        [ destination, report_date, currency ] unless saved
-      when Fallback then save_on_fallback(destination.security, security, attributes, position_key(sample))
-      else [ security, report_date, currency ]
-      end
-    end
-
-    # A snapshot placed on a fallback row records that row as the provider's
-    # security. Once it returns to its listing it records the listing, so it
-    # is not taken for a remap of the user's.
-    def release_automatic_placement(external_id, security)
-      account.holdings
-        .where(external_id: external_id, account_provider_id: @ibkr_account.account_provider&.id, security_locked: false)
-        .where.not(security_id: security.id)
-        .where("holdings.provider_security_id = holdings.security_id")
-        .update_all(provider_security_id: nil)
+      )
     end
 
     # Aggregates only the lots carrying a parseable position, cost_basis_price and
@@ -185,7 +128,6 @@ class IbkrAccount::HoldingsProcessor
             "IbkrAccount::HoldingsProcessor - Skipping lot with missing position, cost_basis_price " \
             "or mark_price for conid=#{row[:conid].inspect}"
           )
-          @unsaved_positions += 1
           next
         end
 
@@ -215,127 +157,6 @@ class IbkrAccount::HoldingsProcessor
       return money.abs if money&.finite? && money.positive?
 
       units * cost_basis_price * scale
-    end
-
-    Fallback = Struct.new(:security)
-
-    # The listed row can already hold another provider's position that day
-    # (or a row the user remapped there from another position), which the
-    # import would meet and keep IBKR's figures out of. Then the snapshot goes
-    # to the row this contract's IBKR snapshots are on: onto the one of this
-    # date if it stayed on its old row (its security, which the import finds
-    # it by), else as a Fallback beside the contract's latest one, or on the
-    # ticker's row without an exchange when that one is taken or the
-    # contract's history has moved off it. The fallback row must be free that
-    # day. With none, it returns nil and the snapshot is not saved. When the
-    # contract's history could not move to the listing, a snapshot imported
-    # before stays on its row and a new one goes beside the history when that
-    # row is free, so neither is split from its trades.
-    def snapshot_destination(external_id, security, date, currency, key)
-      provider_id = @ibkr_account.account_provider&.id
-      retained = account.holdings.find_by(external_id: external_id, account_provider_id: provider_id)
-      return security if retained&.security_id == security.id
-      kept = kept_listing_history_security(key, currency)
-      if kept && kept.id != security.id
-        return retained.security if retained
-        return Fallback.new(kept) unless account.holdings.exists?(security_id: kept.id, date: date, currency: currency)
-        # A calculated holding there is the same position, which the import
-        # takes over. Another provider's or contract's leaves the snapshot
-        # unsaved: on the listing it would be apart from its trades.
-        return occupied_by_other?(kept, date, currency, provider_id, external_id) ? nil : kept
-      end
-      return security unless occupied_by_other?(security, date, currency, provider_id, external_id)
-      return retained.security if retained
-
-      candidates = [
-        contract_holdings(key, currency).where.not(security_id: security.id).order(date: :desc, id: :asc).first&.security,
-        Security.where("UPPER(ticker) = ?", security.ticker.to_s.upcase).where(exchange_operating_mic: [ nil, "" ])
-          .where.not(id: security.id).order(:id).first
-      ].compact.uniq
-      fallback = candidates.find { |candidate| !account.holdings.exists?(security_id: candidate.id, date: date, currency: currency) }
-      Fallback.new(fallback) if fallback
-    end
-
-    def contract_holdings(key, currency)
-      account.holdings
-        .where(account_provider_id: @ibkr_account.account_provider&.id, currency: currency)
-        .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{key}_")}%")
-    end
-
-    # Written here rather than through the import, which would take the
-    # corrections of the fallback row's latest holding (which can be another
-    # contract's) and offer the placement as a remap the user could reset
-    # onto the occupied listing. The corrections carried are those of this
-    # contract's latest earlier holding in the currency, as the import does;
-    # a remap or a cost basis the user locked carries only onto the row it
-    # was made on.
-    def save_on_fallback(destination, provider_security, attributes, key)
-      source = contract_holdings(key, attributes[:currency])
-        .where("holdings.date < ?", attributes[:date])
-        .order(date: :desc, id: :asc)
-        .first
-      remapped = source.present? && source.security_locked? && source.security_id == destination.id
-      reconciled = Holding::CostBasisReconciler.reconcile(
-        existing_holding: nil, incoming_cost_basis: attributes[:cost_basis], incoming_source: "provider"
-      )
-      holding = Holding.new(
-        account: account,
-        security: destination,
-        provider_security_id: remapped ? source.provider_security_id || provider_security.id : destination.id,
-        security_locked: remapped,
-        date: attributes[:date],
-        currency: attributes[:currency],
-        qty: attributes[:quantity],
-        price: attributes[:price],
-        amount: attributes[:amount],
-        account_provider_id: attributes[:account_provider_id],
-        external_id: attributes[:external_id],
-        price_at_parity: false
-      )
-      # A cost basis locked on another row is not copied across: unlocking
-      # that row would leave the copy here stale.
-      if source&.cost_basis_locked? && source.security_id == destination.id
-        holding.assign_attributes(
-          cost_basis: source.cost_basis, cost_basis_source: source.cost_basis_source,
-          cost_basis_locked: true, cost_basis_carried: true
-        )
-      elsif reconciled[:should_update]
-        holding.assign_attributes(cost_basis: reconciled[:cost_basis], cost_basis_source: reconciled[:cost_basis_source])
-      end
-      Holding.transaction(requires_new: true) { holding.save! }
-      nil
-    rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
-      [ provider_security, attributes[:date], attributes[:currency] ]
-    end
-
-    def capture_unsaved_position(security, date, currency)
-      @unsaved_positions += 1
-      DebugLogEntry.capture(
-        category: "provider_sync",
-        level: "warn",
-        message: "IBKR position not saved: another holding takes its security that day",
-        source: self.class.name,
-        provider_key: "ibkr",
-        account_provider: @ibkr_account.account_provider,
-        family: @ibkr_account.ibkr_item&.family,
-        metadata: { ibkr_account_id: @ibkr_account.id, security_id: security&.id, date: date.to_s, currency: currency }
-      )
-    end
-
-    # Another provider's holding, another IBKR contract's snapshot, or a row
-    # the user remapped there from another position, whichever provider it
-    # came from. A row of this snapshot's own (the same external id) is its
-    # earlier import; a calculated or IBKR row without an id is the same
-    # position, which the import takes over.
-    def occupied_by_other?(security, date, currency, provider_id, external_id)
-      holdings = account.holdings.where(security_id: security.id, date: date, currency: currency)
-      other_provider = holdings.where.not(account_provider_id: nil).where("holdings.account_provider_id IS DISTINCT FROM ?", provider_id)
-      other_contract = holdings.where(account_provider_id: provider_id).where.not(external_id: [ nil, "", external_id ])
-      remapped_elsewhere = holdings
-        .where(security_locked: true)
-        .where("holdings.provider_security_id IS NOT NULL AND holdings.provider_security_id <> holdings.security_id")
-        .where("holdings.external_id IS DISTINCT FROM ?", external_id)
-      other_provider.or(other_contract).or(remapped_elsewhere).exists?
     end
 
     def resolve_position_security(row)

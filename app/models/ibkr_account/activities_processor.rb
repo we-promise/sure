@@ -65,20 +65,14 @@ class IbkrAccount::ActivitiesProcessor
     end
 
     def process_trade(row)
-      history_state = listing_history_state
-      unless supported_trade?(row)
-        # A trade of a category the import takes, missing what it needs, is
-        # rejected; other categories are reported as skipped.
-        @failed_rows << "trade #{row[:trade_id]}" if SUPPORTED_TRADE_ASSET_CATEGORIES.include?(asset_category(row))
-        return { imported: false, fees: 0 }
-      end
+      return { imported: false, fees: 0 } unless supported_trade?(row)
+
+      security = resolve_security(row)
+      return { imported: false, fees: 0 } unless security
 
       quantity = parse_decimal(row[:quantity])
       native_price = parse_decimal(row[:trade_price])
-      if quantity.nil? || native_price.nil?
-        @failed_rows << "trade #{row[:trade_id]}"
-        return { imported: false, fees: 0 }
-      end
+      return { imported: false, fees: 0 } if quantity.nil? || native_price.nil?
 
       quantity *= quantity_multiplier(row)
       native_price *= price_scale(row)
@@ -103,13 +97,7 @@ class IbkrAccount::ActivitiesProcessor
       commission = edited_fee.nil? ? folded_commission(row, currency) : nil
       fee = edited_fee || commission || 0
 
-      # Resolving can move the contract's history onto its listing, so it
-      # commits only with the trade: a row the import rejects moves nothing.
-      security = nil
-      Entry.transaction(requires_new: true) do
-        security = user_remapped_trade_security(row) || listing_trade_security(row, currency)
-        raise ActiveRecord::Rollback unless security
-
+      Entry.transaction do
         import_adapter.import_trade(
           external_id: external_id,
           security: security,
@@ -129,7 +117,6 @@ class IbkrAccount::ActivitiesProcessor
         # count it twice.
         legacy_commission_entry(row)&.destroy! if commission
       end
-      return { imported: false, fees: 0 } unless security
 
       # A commission not on the trade stays a transaction of its own, unless an
       # edited trade already carries a fee, which would count it twice.
@@ -137,66 +124,22 @@ class IbkrAccount::ActivitiesProcessor
       fees = separate && import_commission_transaction(row, security, date) ? 1 : 0
       { imported: true, fees: fees }
     rescue => e
-      restore_listing_history_state(history_state)
       @failed_rows << "trade #{row[:trade_id]}"
       Rails.logger.error("IbkrAccount::ActivitiesProcessor - Failed to process trade #{row[:trade_id]}: #{e.message}")
       { imported: false, fees: 0 }
     end
 
     def process_cash_transaction(row)
-      history_state = listing_history_state
-      unless supported_cash_transaction?(row)
-        @failed_rows << "cash #{row[:transaction_id]}" if malformed_cash_transaction?(row)
-        return false
-      end
+      return false unless supported_cash_transaction?(row)
 
       amount = parse_decimal(row[:amount])
-      if amount.nil?
-        @failed_rows << "cash #{row[:transaction_id]}"
-        return false
-      end
-      return false if amount.zero?
+      return false if amount.nil? || amount.zero?
 
       label, signed_amount = classify_cash_transaction(row, amount)
       return false unless label
       currency = extract_currency(row, fallback: @ibkr_account.currency)
+      security = resolve_security_for_cash_transaction(row)
 
-      # As with a trade, a history move the resolution makes commits only
-      # with the transaction.
-      Entry.transaction(requires_new: true) do
-        # A dividend the import leaves as the user has it resolves nothing,
-        # which could move the contract's history away from it.
-        security = protected_cash_entry?(row, signed_amount, currency) ? nil : resolve_security_for_cash_transaction(row)
-        import_cash_transaction(row, label, signed_amount, currency, security)
-      end
-
-      true
-    rescue => e
-      restore_listing_history_state(history_state)
-      @failed_rows << "cash #{row[:transaction_id]}"
-      Rails.logger.error("IbkrAccount::ActivitiesProcessor - Failed to process cash transaction #{row[:transaction_id]}: #{e.message}")
-      false
-    end
-
-    # The IBKR entry the user protected, or, before the first import, the
-    # protected manual entry the adapter would claim in its place: either is
-    # linked as it stands, its security included. The entry is locked until
-    # the import is done, so it cannot be protected after this check.
-    def protected_cash_entry?(row, amount, currency)
-      entry = account.entries.lock.find_by(source: "ibkr", external_id: "ibkr_cash_#{row[:transaction_id]}")
-      return import_adapter.determine_skip_reason(entry).present? if entry
-
-      date = parse_date(row[:report_date])
-      return false if import_adapter.find_scheduled_transaction(date: date, amount: amount, currency: currency)
-
-      duplicate = import_adapter.find_duplicate_transaction(date: date, amount: amount, currency: currency)
-      return false unless duplicate
-
-      Entry.where(id: duplicate.id).lock.pick(:id)
-      duplicate.reload.protected_from_sync?
-    end
-
-    def import_cash_transaction(row, label, signed_amount, currency, security)
       import_adapter.import_transaction(
         external_id: "ibkr_cash_#{row[:transaction_id]}",
         amount: signed_amount,
@@ -219,6 +162,12 @@ class IbkrAccount::ActivitiesProcessor
           }.compact
         }
       )
+
+      true
+    rescue => e
+      @failed_rows << "cash #{row[:transaction_id]}"
+      Rails.logger.error("IbkrAccount::ActivitiesProcessor - Failed to process cash transaction #{row[:transaction_id]}: #{e.message}")
+      false
     end
 
     # The commission as a positive fee in the trade's currency, or nil when it
@@ -317,15 +266,6 @@ class IbkrAccount::ActivitiesProcessor
         row[:trade_price].present? &&
         row[:transaction_id].present? &&
         fx_rate_available?(row)
-    end
-
-    # A row of a type the import takes that misses a field it needs. An
-    # amount of zero moves nothing, and is left out as before.
-    def malformed_cash_transaction?(row)
-      return false unless SUPPORTED_CASH_TRANSACTION_TYPES.include?(row[:type].to_s.upcase.strip)
-
-      amount = parse_decimal(row[:amount])
-      !(amount&.zero?)
     end
 
     def supported_cash_transaction?(row)
@@ -435,108 +375,34 @@ class IbkrAccount::ActivitiesProcessor
       [ row[:type].to_s.strip, ticker ].compact.join(" for ")
     end
 
-    # The security the user remapped the trade's position onto (which moved
-    # the trade with it): a replay keeps the trade there, whatever listing it
-    # reports, as the position's holdings stay there. On another ticker's
-    # security, any row locked there from the reported ticker shows it: a
-    # remap that merged into another provider's row of the day keeps only
-    # that. On a listing of the trade's own ticker, only a locked holding of
-    # this IBKR position does, as another provider's remap is not this
-    # position's.
-    def user_remapped_trade_security(row)
-      security = imported_trade_security(row)
-      return nil unless security
-
-      symbol = row[:symbol].to_s.strip.upcase
-      remapped = account.holdings
-        .where(security_id: security.id, security_locked: true)
-        .where.not(provider_security_id: [ nil, security.id ])
-        .joins("INNER JOIN securities provided ON provided.id = holdings.provider_security_id")
-        .where("UPPER(provided.ticker) = ?", symbol)
-      if security.ticker.to_s.upcase == symbol
-        remapped = remapped
-          .where(account_provider_id: @ibkr_account.account_provider&.id, currency: extract_currency(row, fallback: @ibkr_account.currency))
-          .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{row[:conid].to_s.strip}_")}%")
-      end
-      security if remapped.exists?
-    end
-
-    # The trade's listing, or the row it was imported to before. When the
-    # contract's history could not move to the listing, the trade stays with
-    # its lots and snapshots there.
-    def listing_trade_security(row, currency)
-      security = replayed_trade_security(row) || resolve_security(row)
-      return nil unless security
-
-      kept = kept_listing_history_security(row[:conid], currency)
-      # A trade imported onto its listing before stays there.
-      return security if kept.nil? || imported_trade_security(row) == security
-
-      kept
-    end
-
-    def imported_trade_security(row)
-      return nil if row[:trade_id].blank?
-
-      account.entries.find_by(source: "ibkr", external_id: "ibkr_trade_#{row[:trade_id]}")&.trade&.security
-    end
-
-    # A trade imported before stays on its security when a later report
-    # repeats it without the listing, which would otherwise resolve by ticker.
-    def replayed_trade_security(row)
-      return nil if bond?(row) || listing_exchange_mic(row)
-
-      security = imported_trade_security(row)
-      security if security && security.ticker.to_s.upcase == row[:symbol].to_s.strip.upcase
-    end
-
     # Resolved from the position or trade with the row's conid, so a coupon
-    # lands on the same security as the bond it was paid on. Without a mapped
-    # listing for the contract, a trade of it that the import already placed
-    # gives its security, as that trade's own import does.
+    # lands on the same security as the bond it was paid on, and a dividend on
+    # the listing its contract resolves to.
     def resolve_security_for_cash_transaction(row)
       source = security_row_for_conid(row[:conid])
       return nil if source.nil?
 
-      replayed = rows_for_conid(row[:conid]).lazy.filter_map { |candidate| replayed_trade_security(candidate) }.first unless listing_exchange_mic(source)
-      security = replayed || resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange, :currency))
-      # The contract's history could not move to the listing: the income
-      # belongs with it there.
-      security && (kept_listing_history_security(source[:conid], contract_currency(source) || extract_currency(row)) || security)
-    end
-
-    # The currency of the row the security was resolved from, or else the one
-    # currency the contract's rows of that listing name, when they agree.
-    def contract_currency(source)
-      extract_currency(source) || begin
-        listing = source[:listing_exchange].to_s.strip.upcase
-        currencies = rows_for_conid(source[:conid])
-          .select { |candidate| candidate[:listing_exchange].to_s.strip.upcase == listing }
-          .filter_map { |candidate| extract_currency(candidate) }
-          .uniq
-        currencies.first if currencies.one?
-      end
+      resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange))
     end
 
     def security_symbol_for_conid(conid)
       security_row_for_conid(conid)&.dig(:symbol)
     end
 
-    # The position's row before a trade's, but a row that names its listing
-    # before one that does not, so a query that reports the listing in one
-    # section only still resolves the contract to its listing.
+    # The position's row before a trade's, but a row that names a known
+    # listing before one that does not, so a query that reports the listing
+    # in one section only still resolves the contract to it.
     def security_row_for_conid(conid)
-      rows = rows_for_conid(conid)
+      return nil if conid.blank?
+
+      rows = rows_by_conid.fetch(conid.to_s, [])
       rows.find { |row| listing_exchange_mic(row) } || rows.first
     end
 
-    def rows_for_conid(conid)
-      return [] if conid.blank?
-
-      activities = (@ibkr_account.raw_activities_payload || {}).with_indifferent_access
-      (Array(@ibkr_account.raw_holdings_payload) + Array(activities[:trades]))
-        .map(&:with_indifferent_access)
-        .select { |row| row[:conid].to_s == conid.to_s && row[:symbol].present? }
+    def rows_by_conid
+      @rows_by_conid ||= (raw_position_rows + raw_trade_rows)
+        .select { |row| row[:symbol].present? }
+        .group_by { |row| row[:conid].to_s }
     end
 
     def fx_rate_available?(row)

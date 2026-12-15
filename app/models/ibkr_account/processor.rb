@@ -5,11 +5,6 @@ class IbkrAccount::Processor
     @ibkr_account = ibkr_account
   end
 
-  # False when the holdings or the activity did not import in full, or the
-  # balance could not be written. A holdings or activity stage that failed
-  # leaves the balance anchor where it was; single rows the activity import
-  # rejected do not, since a row that can never import would hold the
-  # balance back for good.
   def process
     return unless account.present?
 
@@ -17,12 +12,12 @@ class IbkrAccount::Processor
     cash_balance = ibkr_account.cash_balance || 0
     date = balance_date
 
+    IbkrAccount::ListingMigrator.new(ibkr_account).migrate
     holdings_ok = process_holdings
     activities_ok = process_activities
 
-    balance_ok = false
     if holdings_ok && activities_ok
-      balance_ok = update_account_balance_and_anchor!(total_balance: total_balance, cash_balance: cash_balance, date: date)&.success?
+      update_account_balance_and_anchor!(total_balance: total_balance, cash_balance: cash_balance, date: date)
     else
       DebugLogEntry.capture(
         category: "provider_sync_error",
@@ -40,7 +35,6 @@ class IbkrAccount::Processor
     move_opening_anchor_before_entries!
 
     account.broadcast_sync_complete
-    balance_ok && @rejected_activity_rows.blank?
   end
 
   private
@@ -50,15 +44,15 @@ class IbkrAccount::Processor
     end
 
     def process_holdings
-      IbkrAccount::HoldingsProcessor.new(ibkr_account).process != false
+      IbkrAccount::HoldingsProcessor.new(ibkr_account).process
+      true
     rescue => e
       report_exception(e, "holdings")
       false
     end
 
     def process_activities
-      result = IbkrAccount::ActivitiesProcessor.new(ibkr_account).process
-      @rejected_activity_rows = Array(result.is_a?(Hash) ? result[:failed_rows] : nil)
+      IbkrAccount::ActivitiesProcessor.new(ibkr_account).process
       true
     rescue => e
       report_exception(e, "activities")

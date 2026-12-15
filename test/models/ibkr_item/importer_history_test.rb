@@ -156,32 +156,13 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     Account::ProviderImportAdapter.any_instance.stubs(:import_transaction).raises(ActiveRecord::RecordInvalid.new(Entry.new))
     provider = history_provider(WINDOW_1 => window_xml(*WINDOW_1, trade_id: "901", nav_date: "2024-06-03", cash_transaction: bad))
 
-    results = (IbkrItem::Importer::MAX_HISTORY_FAILURES + 2).times.map { import(provider) }
+    (IbkrItem::Importer::MAX_HISTORY_FAILURES + 2).times { import(provider) }
 
-    assert_equal [ [], [], [ { ibkr_account_id: "U1234567", failed_rows: [ "cash 77" ] } ], [], [] ],
-      results.map { |result| result[:skipped_history_rows] }
     assert_equal IbkrItem::Importer::MAX_HISTORY_FAILURES, provider.calls.count(WINDOW_1)
     assert_equal 1, provider.calls.count(WINDOW_4), "older windows are fetched once the row is skipped: #{provider.calls.inspect}"
     assert @account.entries.exists?(external_id: "ibkr_trade_901", source: "ibkr"), "the window's other rows are kept"
     skipped = DebugLogEntry.where(source: "IbkrItem::Importer", provider_key: "ibkr", level: "error").sole
     assert_includes skipped.message, "cash 77"
-  end
-
-  test "rows are reported skipped only once the walk has moved past them" do
-    bad = %(<CashTransaction type="Deposits/Withdrawals" transactionID="77" amount="100" currency="CHF" fxRateToBase="1" reportDate="2024-06-03" />)
-    Account::ProviderImportAdapter.any_instance.stubs(:import_transaction).raises(ActiveRecord::RecordInvalid.new(Entry.new))
-    provider = history_provider(WINDOW_1 => window_xml(*WINDOW_1, trade_id: "901", nav_date: "2024-06-03", cash_transaction: bad))
-    (IbkrItem::Importer::MAX_HISTORY_FAILURES - 1).times { import(provider) }
-
-    skipped_logs = -> { DebugLogEntry.where(source: "IbkrItem::Importer", level: "error").where("message LIKE ?", "%rows skipped%") }
-
-    IbkrItem::Importer.any_instance.stubs(:save_history_state).raises(ActiveRecord::ConnectionNotEstablished, "connection lost")
-    assert_equal [], import(provider)[:skipped_history_rows]
-    assert_not skipped_logs.call.exists?
-
-    IbkrItem::Importer.any_instance.unstub(:save_history_state)
-    assert_equal [ { ibkr_account_id: "U1234567", failed_rows: [ "cash 77" ] } ], import(provider)[:skipped_history_rows]
-    assert_equal 1, skipped_logs.call.count
   end
 
   test "a row that keeps failing in one sub-account holds the others back only until it is skipped" do
