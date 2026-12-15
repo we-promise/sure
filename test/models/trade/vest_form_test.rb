@@ -326,67 +326,6 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal before, amounts.call
   end
 
-  test "the sale for taxes can't take shares another sale already took from the vest's lot" do
-    @account.update!(cost_basis_method: "fifo")
-    form = vest_form(vested_qty: 100, price: 10)
-    form.save
-    @account.entries.create!(name: "Sell", date: Date.current, amount: -800, currency: "USD",
-                             entryable: Trade.new(security: form.entry.trade.security, qty: -80, price: 10, currency: "USD",
-                                                  investment_activity_label: "Sell", lot_source_entry_id: form.entry.id))
-
-    reopened = Trade::VestForm.for(form.entry.reload)
-    reopened.assign_attributes(sold_qty: 30)
-    assert_not reopened.save
-    assert_includes reopened.errors[:base], I18n.t("vests.form.sold_exceeds_lot", qty: "80.0")
-
-    # Under average cost a sale for taxes names no lot, so the other sale's
-    # named lot doesn't hold it back.
-    @account.update!(cost_basis_method: "average")
-    reopened = Trade::VestForm.for(form.entry.reload)
-    reopened.assign_attributes(sold_qty: 30)
-    assert reopened.save, reopened.errors.full_messages.to_sentence
-  end
-
-  test "only a sale between the vest and its sale for taxes holds the sale for taxes back" do
-    @account.update!(cost_basis_method: "fifo")
-    form = vest_form(vested_qty: 100, price: 10, sold_qty: 30, date: 3.days.ago.to_date)
-    assert form.save, form.errors.full_messages.to_sentence
-    @account.entries.create!(name: "Sell", date: 1.day.ago.to_date, amount: -800, currency: "USD",
-                             entryable: Trade.new(security: form.entry.trade.security, qty: -80, price: 10, currency: "USD",
-                                                  investment_activity_label: "Sell", lot_source_entry_id: form.entry.id))
-
-    reopened = Trade::VestForm.for(form.entry.reload)
-    reopened.assign_attributes(income_category_id: @pay.id)
-    assert reopened.save, "a later sale takes what the sale for taxes left: #{reopened.errors.full_messages.to_sentence}"
-
-    reopened = Trade::VestForm.for(form.entry.reload)
-    reopened.assign_attributes(date: Date.current)
-    assert reopened.save, "a sale before the vest finds no lot of it to take: #{reopened.errors.full_messages.to_sentence}"
-  end
-
-  test "the sale for taxes is checked against the vest's lot again once the vest is locked" do
-    @account.update!(cost_basis_method: "fifo")
-    form = vest_form(vested_qty: 100, price: 10, sold_qty: 20)
-    assert form.save, form.errors.full_messages.to_sentence
-    @account.entries.create!(name: "Sell", date: Date.current, amount: -800, currency: "USD",
-                             entryable: Trade.new(security: form.entry.trade.security, qty: -80, price: 10, currency: "USD",
-                                                  investment_activity_label: "Sell", lot_source_entry_id: form.entry.id))
-    reopened = Trade::VestForm.for(form.entry.reload)
-    reopened.assign_attributes(sold_qty: 30)
-    assert reopened.valid?, "the sale for taxes replays before the 80-share sale, so it has the whole lot"
-
-    # A save of the vest that went first removed its sale for taxes, so this
-    # save's new one replays after the 80-share sale.
-    sale = Trade::VestForm.parts_of(form.entry).third
-    sale.vest_write = true
-    sale.destroy!
-    reopened.stubs(:valid?).returns(true)
-
-    assert_not reopened.save
-    assert_includes reopened.errors[:base], I18n.t("vests.form.sold_exceeds_lot", qty: "80.0")
-    assert_nil Trade::VestForm.parts_of(form.entry.reload).third, "nothing is written"
-  end
-
   test "a sale number too large to record is refused" do
     [ { sold_qty: 1, sold_price: 1_000_000_000 }, { sold_qty: 1, sold_fee: 10**15 } ].each do |attrs|
       form = vest_form(vested_qty: 100, price: 10, **attrs)
@@ -430,19 +369,6 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     form = vest_form(vested_qty: qty, price: 10, sold_qty: qty)
 
     assert form.save, form.errors.full_messages.to_sentence
-  end
-
-  test "a vest edited with no sale for taxes isn't held to other sales from its lot" do
-    @account.update!(cost_basis_method: "fifo")
-    form = vest_form(vested_qty: 100, price: 10)
-    form.save
-    @account.entries.create!(name: "Sell", date: Date.current, amount: -800, currency: "USD",
-                             entryable: Trade.new(security: form.entry.trade.security, qty: -80, price: 10, currency: "USD",
-                                                  investment_activity_label: "Sell", lot_source_entry_id: form.entry.id))
-
-    reopened = Trade::VestForm.for(form.entry.reload)
-    reopened.assign_attributes(vested_qty: 50)
-    assert reopened.save, reopened.errors.full_messages.to_sentence
   end
 
   test "a sale's fee can't be more than what the shares sold for" do
