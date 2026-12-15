@@ -482,20 +482,22 @@ class Family < ApplicationRecord
   end
 
   # Gives each uncategorized transaction in scope with a merchant the category
-  # that merchant is clearly filed under, locked categories and transfer legs
-  # aside, excluded transactions too, as Bayes does. Returns how many got one.
+  # that merchant is clearly filed under, with the same exclusions as Bayes.
+  # Returns how many got one.
   def fill_merchant_categories(scope = categorizable_transactions)
-    ids = scope.with_entry.where(entries: { excluded: false }, category_id: nil).where.not(merchant_id: nil).pluck(:id)
-    return 0 if ids.empty?
+    scope = scope.with_entry.where(entries: { excluded: false }, category_id: nil).where.not(merchant_id: nil)
+                 .where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS).enrichable(:category_id)
+    requested = scope.count
+    return 0 if requested.zero?
 
-    filled = Family::MerchantCategoryFiller.new(self).fill(ids)
+    filled = Family::MerchantCategoryFiller.new(self).fill(scope.select(:id))
     DebugLogEntry.capture(
       category: "auto_categorization",
       level: "info",
-      message: "Merchant category fill categorized #{filled} of #{ids.size} transactions",
+      message: "Merchant category fill categorized #{filled} of #{requested} transactions",
       source: self.class.name,
       family: self,
-      metadata: { requested_count: ids.size, filled_count: filled }
+      metadata: { requested_count: requested, filled_count: filled }
     )
     filled
   end

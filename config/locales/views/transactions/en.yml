@@ -418,7 +418,7 @@ en:
           without: Without attachment
         ai_filter:
           current: AI
-          current_description: Category is still the one assigned automatically (AI or Bayes).
+          current_description: Category is still the one assigned automatically (AI, Bayes or merchant history).
           history: AI history
           history_description: Was auto-categorized, but the category has been changed since.
         type_filter:

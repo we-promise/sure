@@ -12,13 +12,11 @@ class Family::MerchantCategoryFiller
   MIN_SHARE = 0.8
   SELF_GRACE_PERIOD = 90.days
 
-  def initialize(family, min_examples: MIN_EXAMPLES, min_share: MIN_SHARE)
+  def initialize(family)
     @family = family
-    @min_examples = min_examples
-    @min_share = min_share
   end
 
-  # Returns how many of transaction_ids got a category.
+  # transaction_ids: ids or an id subquery. Returns how many got a category.
   def fill(transaction_ids)
     targets = family.transactions.joins(:entry)
                     .where(id: transaction_ids, category_id: nil, entries: { excluded: false })
@@ -28,22 +26,7 @@ class Family::MerchantCategoryFiller
     categories = dominant_categories(targets.distinct.pluck(:merchant_id))
     return 0 if categories.empty?
 
-    targets.where(merchant_id: categories.keys).find_each.count do |transaction|
-      # Rechecked under the row's lock (which reloads it), as Bayes does:
-      # someone may have categorized, locked or excluded it since it was selected.
-      transaction.with_lock do
-        next false unless transaction.category_id.nil? && transaction.merchant_id && categories.key?(transaction.merchant_id)
-        next false if transaction.locked?(:category_id) || Transaction::UNCATEGORIZED_EXCLUDED_KINDS.include?(transaction.kind)
-        # The entry is locked after the transaction, the order saves use.
-        next false if transaction.entry.lock!.excluded?
-
-        filled = transaction.enrich_attribute(:category_id, categories.fetch(transaction.merchant_id), source: SOURCE)
-        next false unless filled
-
-        refresh_label_time(transaction)
-        true
-      end
-    end
+    targets.where(merchant_id: categories.keys).find_each.count { |transaction| apply(transaction, categories) }
   end
 
   # { merchant_id => category_id } for the merchants whose history agrees.
@@ -54,15 +37,32 @@ class Family::MerchantCategoryFiller
     counts.group_by { |(merchant_id, _), _| merchant_id }.filter_map do |merchant_id, rows|
       total = rows.sum { |_, count| count }
       (_, category_id), top = rows.max_by { |_, count| count }
-      # A tie at the top has no dominant category, whatever the share.
-      next if rows.count { |_, count| count == top } > 1
-
-      [ merchant_id, category_id ] if total >= min_examples && top >= total * min_share
+      # MIN_SHARE is over half, so a tie at the top never passes.
+      [ merchant_id, category_id ] if total >= MIN_EXAMPLES && top >= total * MIN_SHARE
     end.to_h
   end
 
   private
-    attr_reader :family, :min_examples, :min_share
+    attr_reader :family
+
+    # Rechecked under the row's lock (which reloads it), as Bayes does:
+    # someone may have categorized, locked, excluded or deleted it since it
+    # was selected. The entry is locked after the transaction, the order
+    # saves use. True when the category was written.
+    def apply(transaction, categories)
+      transaction.with_lock do
+        category_id = categories[transaction.merchant_id]
+        next false unless category_id && transaction.category_id.nil?
+        next false if transaction.locked?(:category_id) || Transaction::UNCATEGORIZED_EXCLUDED_KINDS.include?(transaction.kind)
+
+        excluded = Entry.where(entryable: transaction).lock.pick(:excluded)
+        next false if excluded.nil? || excluded
+
+        transaction.enrich_attribute(:category_id, category_id, source: SOURCE) == true
+      end
+    rescue ActiveRecord::RecordNotFound
+      false
+    end
 
     def history
       family.transactions.joins(:entry)
@@ -70,13 +70,6 @@ class Family::MerchantCategoryFiller
             .where.not(category_id: nil)
             .where.not(kind: Transaction::TRANSFER_KINDS)
             .where.not(own_label_sql)
-    end
-
-    # Enrichable reuses the enrichment row and doesn't save it when a refill
-    # writes the same value, so its time is renewed here: the grace period in
-    # own_label_sql counts from the latest fill.
-    def refresh_label_time(transaction)
-      DataEnrichment.where(enrichable: transaction, attribute_name: "category_id", source: SOURCE).touch_all
     end
 
     # The category is still this filler's recent, unlocked label.
