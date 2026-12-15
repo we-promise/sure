@@ -999,6 +999,59 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
     assert_recompute
   end
 
+  test "a rate into a historical budget currency recomputes a settled chain after the family changes currency" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    first = initialized_budget(2.months.ago)
+    allocate(first, 100)
+    date = first.start_date + 2.days
+    create_transaction(account: @account, date: date, amount: 50, currency: "EUR", category: @category)
+    rate = ExchangeRate.find_or_initialize_by(from_currency: "EUR", to_currency: "USD", date: date)
+    rate.update!(rate: BigDecimal("1.0"))
+
+    second = initialized_budget(1.month.ago)
+    allocate(second, 100)
+    @family.update!(currency: "GBP")
+
+    recompute!
+    recompute!
+    assert_equal 50, stored_rollover(second)
+    cache_key = Budget::RolloverCalculator.new(family: @family, user: nil).send(:inputs_cache_key)
+    assert Rails.cache.exist?(cache_key)
+
+    travel 1.second do
+      rate.update!(rate: BigDecimal("1.4"))
+    end
+
+    @family = Family.find(@family.id)
+    recompute!
+    assert_equal 30, stored_rollover(second)
+  end
+
+  test "a cached fingerprint from before budget-currency rollover invalidation forces a recompute" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    first = initialized_budget(2.months.ago)
+    allocate(first, 100)
+    date = first.start_date + 2.days
+    create_transaction(account: @account, date: date, amount: 50, currency: "EUR", category: @category)
+    rate = ExchangeRate.find_or_initialize_by(from_currency: "EUR", to_currency: "USD", date: date)
+    rate.update!(rate: BigDecimal("1.0"))
+
+    second = initialized_budget(1.month.ago)
+    allocate(second, 100)
+    @family.update!(currency: "GBP")
+    budget_category_for(second).update_column(:rolled_over_amount, 60)
+
+    calculator = Budget::RolloverCalculator.new(family: @family, user: nil)
+    parts = calculator.send(:inputs_fingerprint).split("|")
+    legacy_parts = parts[2..]
+    legacy_parts[-2] = ExchangeRate.where(to_currency: @family.currency).updated_at_version.to_s
+    Rails.cache.write(calculator.send(:inputs_cache_key), legacy_parts.join("|"))
+
+    @family = Family.find(@family.id)
+    recompute!
+    assert_equal 50, stored_rollover(second)
+  end
+
   test "recompute does not clobber an allocation changed underneath it" do
     first = initialized_budget(2.months.ago)
     allocate(first, 100)

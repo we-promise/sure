@@ -182,6 +182,57 @@ class Api::V1::BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 3000, line["available_to_spend_cents"]
   end
 
+  test "updating an exchange rate for a historical budget currency invalidates cached rollover and updates API amounts" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    category = @family.categories.create!(name: "Historical FX cache", color: "#654321")
+    previous = @family.budgets.create!(
+      start_date: @budget.start_date.prev_month.beginning_of_month,
+      end_date: @budget.start_date.prev_month.end_of_month,
+      budgeted_spending: 100,
+      currency: "USD"
+    )
+    previous.budget_categories.create!(category:, budgeted_spending: 100, currency: "USD", rollover_enabled: true)
+    @budget.budget_categories.create!(category:, budgeted_spending: 100, currency: "USD", rollover_enabled: true)
+
+    prev_date = previous.start_date + 2.days
+    curr_date = @budget.start_date + 2.days
+    Entry.create!(account: accounts(:depository), entryable: Transaction.new(category:),
+      name: "Previous EUR spending", date: prev_date, amount: 50, currency: "EUR")
+    Entry.create!(account: accounts(:depository), entryable: Transaction.new(category:),
+      name: "Current EUR spending", date: curr_date, amount: 20, currency: "EUR")
+
+    prev_rate = ExchangeRate.find_or_initialize_by(from_currency: "EUR", to_currency: "USD", date: prev_date)
+    prev_rate.update!(rate: BigDecimal("1.0"))
+    curr_rate = ExchangeRate.find_or_initialize_by(from_currency: "EUR", to_currency: "USD", date: curr_date)
+    curr_rate.update!(rate: BigDecimal("1.0"))
+    @family.update!(currency: "GBP")
+
+    2.times do
+      get api_v1_budget_categories_url, params: { budget_id: @budget.id, per_page: 100 }, headers: api_headers(@api_key)
+      assert_response :success
+    end
+
+    warmed = JSON.parse(response.body)["budget_categories"].find { |item| item.dig("category", "id") == category.id }
+    assert_equal "USD", warmed["currency"]
+    assert_equal 5_000, warmed["rolled_over_amount_cents"]
+    assert_equal 2_000, warmed["actual_spending_cents"]
+    assert_equal 13_000, warmed["available_to_spend_cents"]
+    assert Rails.cache.exist?("budget_rollover:#{@family.id}::inputs")
+
+    travel 1.second do
+      prev_rate.update!(rate: BigDecimal("1.4"))
+      curr_rate.update!(rate: BigDecimal("1.5"))
+    end
+
+    get api_v1_budget_categories_url, params: { budget_id: @budget.id, per_page: 100 }, headers: api_headers(@api_key)
+    assert_response :success
+    updated = JSON.parse(response.body)["budget_categories"].find { |item| item.dig("category", "id") == category.id }
+    assert_equal "USD", updated["currency"]
+    assert_equal 3_000, updated["rolled_over_amount_cents"]
+    assert_equal 3_000, updated["actual_spending_cents"]
+    assert_equal 10_000, updated["available_to_spend_cents"]
+  end
+
   test "index still lists when a concurrent request synced the same line first" do
     duplicate = @budget.budget_categories.build(category: @category)
     duplicate.errors.add(:budget_id, :taken)
