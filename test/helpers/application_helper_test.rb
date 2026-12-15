@@ -290,6 +290,13 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_nil mobile_back_path(trail, nav_items: [ { path: "/" }, { path: "/budgets", landing: true } ])
   end
 
+  test "#mobile_back_path ignores a landing flag outside its own destination" do
+    request.path = "/goals/1"
+    trail = [ [ "Home", "/" ], [ "Goals", "/goals" ], [ "Holiday", nil ] ]
+
+    assert_equal "/goals", mobile_back_path(trail, nav_items: [ { path: "/" }, { path: "/budgets", landing: true } ])
+  end
+
   test "#mobile_back_path still shows below a bottom-bar destination" do
     request.path = "/transactions/categorize"
 
