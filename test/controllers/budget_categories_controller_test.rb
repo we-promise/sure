@@ -262,15 +262,15 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     get budget_budget_categories_path(@budget)
 
     assert_response :success
-    assert_select "select#to_id option[value=?][data-left-out=true]", @parent_budget_category.id
-    assert_select "select#to_id option[value=?][data-left-out=true]", @electric_budget_category.id
+    assert_select "select#to_id option[value=?][data-movable=false]", @parent_budget_category.id
+    assert_select "select#to_id option[value=?][data-movable=false]", @electric_budget_category.id
 
     patch budget_budget_category_path(@budget, @parent_budget_category),
           params: { budget_category: { budgeted_spending: "500.0", left_out: "0" } },
           as: :turbo_stream
 
     assert_includes response.body, %(<turbo-stream action="replace" target="to_id">)
-    assert_includes response.body, %(value="#{@parent_budget_category.id}" data-category-id="#{@parent_category.id}" data-left-out="false")
+    assert_includes response.body, %(value="#{@parent_budget_category.id}" data-category-id="#{@parent_category.id}" data-movable="true")
   end
 
   test "a subcategory line is not left out on its own" do

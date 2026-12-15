@@ -111,7 +111,7 @@ class BudgetCategory < ApplicationRecord
         raise InvalidMove.new(:different_budgets) unless from.budget_id == to.budget_id
         raise InvalidMove.new(:same_category) if from.id == to.id
         raise InvalidMove.new(:parent_child) if direct_lineage?(from, to)
-        raise InvalidMove.new(:left_out) if from.left_out? || to.left_out?
+        raise InvalidMove.new(:left_out) unless from.movable? && to.movable?
         raise InvalidMove.new(:insufficient_funds) if amount > movable_from(from)
       end
 
@@ -215,6 +215,15 @@ class BudgetCategory < ApplicationRecord
     return parent_budget_category&.left_out? || false if subcategory?
 
     super
+  end
+
+  # Whether money can move to or from this line: it counts in the budget, and
+  # a subcategory's parent has a line here (until a sync adds it, that line may
+  # still inherit Leave out). The move dialog and the move both ask this.
+  def movable?
+    return false if left_out?
+
+    !subcategory? || parent_budget_category.present?
   end
 
   def update_budgeted_spending!(new_budgeted_spending)

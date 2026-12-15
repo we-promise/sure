@@ -1,12 +1,12 @@
 <%# locals: (budget_categories:) %>
 
 <%# Its own partial so the update stream can redraw it when a line is left out
-    or back in: the controller disables left-out lines as destinations. %>
+    or back in: the controller disables lines money can't move to. %>
 <%= select_tag "to_id",
                safe_join(budget_categories.map { |bc|
                  tag.option(bc.category.display_name,
                             value: bc.id,
-                            data: { category_id: bc.category_id, parent_id: bc.category.parent_id, left_out: bc.left_out? })
+                            data: { category_id: bc.category_id, parent_id: bc.category.parent_id, movable: bc.movable? })
                }),
                class: "form-field__input w-full",
                data: { budget_move_target: "toSelect" } %>

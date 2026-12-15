@@ -13,7 +13,7 @@ import { Controller } from "@hotwired/stimulus"
 // Options that the server would refuse anyway are disabled rather than left
 // selectable — a category cannot send money to itself, nor to its own parent
 // or child, because the parent's allocation is derived from its children's,
-// nor to a line left out of the budget.
+// nor to a line the server marks as not movable (left out of the budget).
 export default class extends Controller {
   static targets = [
     "dialog",
@@ -58,7 +58,7 @@ export default class extends Controller {
         option.value === fromId ||
         optionCategoryId === parentId ||
         optionParentId === categoryId ||
-        option.dataset.leftOut === "true"
+        option.dataset.movable === "false"
 
       if (!option.disabled && firstEnabled === null) firstEnabled = option
     }

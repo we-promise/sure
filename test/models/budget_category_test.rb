@@ -1485,6 +1485,7 @@ class BudgetCategoryLeftOutTest < ActiveSupport::TestCase
     budget = Budget.find(budget.id)
     from = budget.budget_categories.find { |bc| bc.category_id == @groceries.id }
     to = budget.budget_categories.find { |bc| bc.category_id == @software.id }
+    assert_not to.movable?
 
     error = assert_raises(BudgetCategory::InvalidMove) { BudgetCategory.move_allocation!(from: from, to: to, amount: 10) }
 
