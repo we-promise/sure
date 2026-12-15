@@ -23,10 +23,15 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
       entryable: Transaction.new(extra: { "security_id" => @old_row.id, "ibkr" => { "conid" => "999" } })
     )
 
+    trade.update_columns(updated_at: 1.day.ago)
+    dividend.update_columns(updated_at: 1.day.ago)
+
     migrate(positions: [ position("ADSK", "265681", "NASDAQ") ], trades: [ trade_row("ADSK", "265681", "2", listing_exchange: "NASDAQ") ])
 
     listed = Security.find_by!(ticker: "ADSK", exchange_operating_mic: "XNAS")
     assert_equal listed, trade.reload.trade.security
+    assert_operator trade.updated_at, :>, 1.minute.ago
+    assert_operator dividend.reload.updated_at, :>, 1.minute.ago
     assert_equal [ listed, listed.id, written_at ], [ snapshot.reload.security, snapshot.provider_security_id, snapshot.updated_at ]
     assert_equal listed, calculated.reload.security
     assert_equal listed, opening.reload.security
@@ -83,6 +88,24 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
 
     assert Holding.exists?(snapshot.id)
     assert Holding.exists?(calculated.id)
+  end
+
+  test "a trade written to the row while the move is checked stays on it" do
+    ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
+    late = nil
+    @ibkr_account.update!(raw_holdings_payload: [ position("ADSK", "265681", "NASDAQ") ], raw_activities_payload: { "trades" => [] })
+    migrator = IbkrAccount::ListingMigrator.new(@ibkr_account)
+    account = @account
+    old_row = @old_row
+    migrator.define_singleton_method(:movable_collisions) do |*args|
+      late = account.entries.create!(date: Date.new(2026, 3, 3), amount: 300, currency: "USD", name: "Buy",
+                                     entryable: Trade.new(security: old_row, qty: 1, price: 300, currency: "USD"))
+      super(*args)
+    end
+
+    migrator.migrate
+
+    assert_equal @old_row, late.reload.trade.security
   end
 
   test "a holding already on the listing for the same day keeps the one written last" do

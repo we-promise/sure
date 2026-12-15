@@ -376,10 +376,13 @@ class IbkrAccount::ActivitiesProcessor
     end
 
     # A trade imported before stays on its security when a later report
-    # repeats it without a known listing, which would otherwise resolve by
-    # ticker and could pick another contract's row.
+    # repeats it. ListingMigrator has already moved it to the listing when
+    # the contract's history could move, so one still elsewhere was refused
+    # (a user remap, for one) and stays with the rest of that history.
+    # Without a listing, resolving by ticker could also pick another
+    # contract's row.
     def replayed_trade_security(row)
-      return nil if bond?(row) || listing_exchange_mic(row)
+      return nil if bond?(row)
 
       account.entries.find_by(source: "ibkr", external_id: "ibkr_trade_#{row[:trade_id]}")&.trade&.security
     end

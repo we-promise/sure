@@ -102,9 +102,12 @@ class IbkrAccount::ListingMigrator
           # row's holdings are locked before they are checked, and only those
           # move.
           holding_ids = account.holdings.where(security_id: source.id).order(:id).lock.pluck(:id)
+          # The same for its trades, so a replay that changes a trade's
+          # currency either lands before the currency check or waits.
+          trade_ids = account_trades(source).order(:id).lock.pluck(:id)
           stale_ids = movable_collisions(source, target, currency, conid, holding_ids)
           if stale_ids
-            move_history(source, target, conid, holding_ids, stale_ids)
+            move_history(source, target, conid, holding_ids, trade_ids, stale_ids)
           elsif ibkr_holdings(source, currency).exists?
             # A row with only trades (a closed position, or another listing's
             # trades) is expected to stay, so only a held position is logged.
@@ -201,7 +204,7 @@ class IbkrAccount::ListingMigrator
       end
     end
 
-    def move_history(source, target, conid, holding_ids, stale_ids)
+    def move_history(source, target, conid, holding_ids, trade_ids, stale_ids)
       now = Time.current
       holdings = Holding.where(id: holding_ids - stale_ids)
       Holding.where(id: stale_ids).delete_all if stale_ids.any?
@@ -210,7 +213,9 @@ class IbkrAccount::ListingMigrator
       # is read by it.
       holdings.update_all(security_id: target.id)
 
-      account_trades(source).update_all(security_id: target.id, updated_at: now)
+      Trade.where(id: trade_ids).update_all(security_id: target.id, updated_at: now)
+      # Cached investment flows are keyed by their entries' updated_at.
+      account.entries.where(entryable_type: "Trade", entryable_id: trade_ids).update_all(updated_at: now)
       lots = account.holding_lots.where(security_id: source.id)
       HoldingLot.move!(derived: lots.derived, opening: lots.opening, to: target)
 
@@ -221,6 +226,7 @@ class IbkrAccount::ListingMigrator
         .pluck("transactions.id")
         .each_slice(500) do |ids|
           Transaction.where(id: ids).update_all([ "extra = jsonb_set(extra, '{security_id}', to_jsonb(?::text)), updated_at = ?", target.id.to_s, now ])
+          account.entries.where(entryable_type: "Transaction", entryable_id: ids).update_all(updated_at: now)
         end
     end
 end

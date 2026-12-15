@@ -84,6 +84,18 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal xams, trade.reload.trade.security
   end
 
+  test "a trade repeated with a listing stays on the security it was imported to" do
+    remapped = Security.create!(ticker: "ADSK", name: "ADSK")
+    trade = ibkr_trade_on(remapped, "9")
+    @ibkr_account.update!(raw_holdings_payload: [], raw_activities_payload: {
+      "trades" => [ trade_row("ADSK", "265681", "9", listing_exchange: "NASDAQ") ]
+    })
+
+    IbkrAccount::ActivitiesProcessor.new(@ibkr_account).process
+
+    assert_equal remapped, trade.reload.trade.security
+  end
+
   test "a dividend without a listing follows its contract's imported trade" do
     xams = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
     xnas = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XNAS")
