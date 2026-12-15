@@ -144,9 +144,11 @@ class Account::ProviderImportAdapter
         linked_pending = pending_transaction_id.present? && account.entries.exists?(external_id: pending_transaction_id, source: source)
         scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency)
         # An account no receipt was scanned for has none to claim, so its imports skip the account
-        # lock below, which only orders them with finishing scans. A scan uploaded after this check
-        # is still being read, which no import claims; once read, it looks for this entry itself
-        # under that lock, after this row's transaction has committed.
+        # lock below, which only orders them with finishing scans. They still hold the account for
+        # key share while they check: a scan that finished first is seen by the check, and one
+        # uploaded after it waits for this row's transaction to commit before it applies its
+        # reading, so it finds this entry.
+        hold_account_against_finishing_scans
         receipts_scanned = account.receipt_scans.exists?
         # A booking whose hold already claimed a receipt settles that hold (pending reconciliation
         # below), rather than taking another receipt of the same amount.
@@ -1385,6 +1387,12 @@ class Account::ProviderImportAdapter
 
     def lock_account_for_receipts
       Account.where(id: account.id).lock.pick(:id)
+    end
+
+    # FOR KEY SHARE waits only for the FOR UPDATE a finishing scan (and lock_account_for_receipts)
+    # takes, not for other imports or ordinary updates of the account row.
+    def hold_account_against_finishing_scans
+      Account.where(id: account.id).lock("FOR KEY SHARE").pick(:id)
     end
 
     # Locks a candidate for the rest of the import's transaction and drops it if another import
