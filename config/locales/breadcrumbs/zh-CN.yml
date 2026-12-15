@@ -4,7 +4,12 @@ zh-CN:
     account_sharings: 账户共享
     account_statements: 对账单库
     accounts: 账户
+    ai_categorization: 分类
+    ai_documents: 文档
+    ai_endpoints: AI 端点
+    ai_features: AI 功能
     ai_prompts: AI 提示词
+    ai_routes: AI 路由
     api_key: API 密钥
     api_keys: API 密钥
     appearance: 外观

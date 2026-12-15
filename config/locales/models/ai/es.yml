@@ -2,11 +2,16 @@
 es:
   ai:
     availability:
+      assistant_off:
+        admin: "%{feature} está desactivada: el asistente de este hogar está configurado como Ninguno en la app. Cámbialo en Ajustes → Funciones de IA."
       capability_missing:
-        admin: "%{feature} no está disponible: ninguno de los modelos de IA configurados puede hacerlo. Revisa los modelos en Ajustes → Autoalojamiento."
+        admin: "%{feature} no está disponible: ninguno de los modelos de IA configurados puede hacerlo. Revisa los modelos en Ajustes → Endpoints de IA."
         member: "%{feature} no está disponible: ninguno de los modelos de IA configurados puede hacerlo."
+      cost_cap_reached:
+        admin: "%{feature} está pausada: %{limit} alcanzó su límite de %{cap} para este mes. Los modelos gratis siguen funcionando. Se reinicia el %{resets_on}."
+        member: "%{feature} está pausada: se ha alcanzado el límite de gasto de IA de este mes. Se reinicia el %{resets_on}."
       not_configured:
-        admin: "%{feature} no está disponible: no hay ningún modelo de IA configurado para ello. Añade uno en Ajustes → Autoalojamiento."
+        admin: "%{feature} no está disponible: no hay ningún modelo de IA configurado para ello. Añade uno en Ajustes → Rutas de IA."
         member: "%{feature} no está disponible: la IA no está configurada para ello en esta instancia."
       user_disabled:
         member: "%{feature} necesita la IA activada. Puedes activarla desde el asistente de IA."

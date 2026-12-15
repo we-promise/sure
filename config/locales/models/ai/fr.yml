@@ -2,11 +2,16 @@
 fr:
   ai:
     availability:
+      assistant_off:
+        admin: "%{feature} est désactivé : l'assistant de ce foyer est réglé sur Aucun dans l'application. Modifie ce réglage dans Paramètres → Fonctionnalités IA."
       capability_missing:
-        admin: "%{feature} est indisponible : aucun des modèles d'IA configurés n'en est capable. Vérifiez les modèles dans Paramètres → Auto-hébergement."
+        admin: "%{feature} est indisponible : aucun des modèles d'IA configurés ne peut l'assurer. Vérifie les modèles dans Paramètres → Endpoints IA."
         member: "%{feature} est indisponible : aucun des modèles d'IA configurés n'en est capable."
+      cost_cap_reached:
+        admin: "%{feature} est en pause : %{limit} a atteint sa limite de %{cap} pour ce mois. Les modèles gratuits continuent de fonctionner. Elle est réinitialisée le %{resets_on}."
+        member: "%{feature} est en pause : la limite de dépenses IA de ce mois est atteinte. Elle est réinitialisée le %{resets_on}."
       not_configured:
-        admin: "%{feature} est indisponible : aucun modèle d'IA n'est configuré pour cette fonction. Ajoutez-en un dans Paramètres → Auto-hébergement."
+        admin: "%{feature} est indisponible : aucun modèle d'IA n'est configuré pour cette fonctionnalité. Ajoute-en un dans Paramètres → Routes IA."
         member: "%{feature} est indisponible : l'IA n'est pas configurée pour cette fonction sur cette instance."
       user_disabled:
         member: "%{feature} nécessite que l'IA soit activée. Vous pouvez l'activer depuis l'assistant IA."

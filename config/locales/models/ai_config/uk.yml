@@ -1,0 +1,30 @@
+---
+uk:
+  activerecord:
+    attributes:
+      ai_route:
+        ai_model: Модель
+        position: Позиція
+      ai_endpoint:
+        extra_headers: Додаткові заголовки
+        base_url: URL
+        monthly_cost_cap: Місячний ліміт витрат
+    errors:
+      models:
+        ai_endpoint:
+          attributes:
+            base_url:
+              https_required: потрібно використовувати https для хмарної кінцевої точки; сервер у вашій власній мережі можна позначити як локальний
+            extra_headers:
+              invalid_json: 'має бути об’єктом JSON, наприклад {"X-Title": "Sure"}'
+        ai_route:
+          attributes:
+            ai_model:
+              incapable: 'не може зробити цю функцію: їй потрібен %{needs}'
+              agent_chat_only: є агентом, який відповідає лише на чат
+            position:
+              one_embedding_model: 'береться: документи використовують одну модель вбудовування'
+            reasoning_effort:
+              needs_thinking: потрібна модель із здатністю до мислення
+            prompt:
+              missing_prompt: не називає жодної папки в app/prompts
