@@ -81,12 +81,17 @@ class Assistant::Function::GetBalanceSheet < Assistant::Function
         monthly_history: historical_data(period, interval, classification: "liability")
       },
       insights: insights_data
-    }
+    }.merge(missing_exchange_rates(counted_currencies))
   end
 
   private
     def balance_sheet
       @balance_sheet ||= family.balance_sheet(user: user)
+    end
+
+    def counted_currencies
+      rows = balance_sheet.account_groups.flat_map(&:accounts)
+      BalanceSheet::ClassificationGroup.counted_accounts(rows).map(&:currency)
     end
 
     def resolve_period(params)

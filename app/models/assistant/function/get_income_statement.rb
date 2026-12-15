@@ -75,7 +75,7 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
 
     result[:previous_period] = previous_period_comparison(period, account_ids) if params["compare_previous_period"]
 
-    result
+    result.merge(missing_rates_for(period, account_ids))
   rescue Date::Error
     { error: "invalid_date", message: "Dates must be valid and in YYYY-MM-DD format." }
   end
@@ -118,6 +118,10 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
     # IncomeStatement silently reports family-wide totals.
     def income_statement
       @income_statement ||= family.income_statement(user: user)
+    end
+
+    def missing_rates_for(period, account_ids)
+      missing_exchange_rates(income_statement.reportable_currencies(period: period, account_ids: account_ids))
     end
 
     def full_result(period)
@@ -213,7 +217,7 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
         net: format_money(previous_totals.income_money.amount - previous_totals.expense_money.amount),
         income_change: change_stats(previous_totals.income_money.amount, current_totals.income_money.amount),
         expenses_change: change_stats(previous_totals.expense_money.amount, current_totals.expense_money.amount)
-      }
+      }.merge(missing_rates_for(previous, account_ids))
     end
 
     def change_stats(previous_amount, current_amount)

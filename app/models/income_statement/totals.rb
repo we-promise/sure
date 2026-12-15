@@ -39,6 +39,16 @@ class IncomeStatement::Totals
     end
   end
 
+  # Currencies of the entries these totals cover, with or without a rate.
+  def currencies
+    return [] if @included_account_ids&.empty?
+
+    ActiveRecord::Base.connection.select_values(ActiveRecord::Base.sanitize_sql_array([
+      "SELECT DISTINCT ae.currency FROM (#{@transactions_scope.to_sql}) at #{entries_join_sql('at')} #{accounts_join_sql} WHERE #{reportable_conditions_sql('at')}",
+      sql_params
+    ]))
+  end
+
   def reportable_transactions
     sql = ActiveRecord::Base.sanitize_sql_array([
       "SELECT at.id FROM (#{@transactions_scope.to_sql}) at #{entries_join_sql('at')} #{accounts_join_sql} WHERE #{reportable_conditions_sql('at')} AND (#{classification_sql('at')}) != 'investment'",

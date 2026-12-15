@@ -127,6 +127,22 @@ class Assistant::Function
       user.family
     end
 
+    # Totals in the family currency leave out an amount whose currency has no
+    # stored rate. Merged into a result that carries such totals, so the model
+    # does not present a partial total as the whole one. `currencies` are those
+    # the totals convert; empty when all of them have a rate.
+    def missing_exchange_rates(currencies)
+      missing = ExchangeRate.currencies_without_rate(currencies, to: family.currency).sort
+      return {} if missing.empty?
+
+      {
+        missing_exchange_rates: {
+          currencies: missing,
+          note: "No exchange rate to #{family.currency} is stored for these currencies, so the totals leave out every amount in them. Tell the user the totals are incomplete; do not treat the missing amounts as zero."
+        }
+      }
+    end
+
     def valid_uuid?(str)
       UuidFormat.valid?(str)
     end

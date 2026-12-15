@@ -136,7 +136,7 @@ class Assistant::Function::GetHoldings < Assistant::Function
       page_size: default_page_size,
       total_pages: pagy.pages,
       total_value: Money.new(total_value, family.currency).format
-    }
+    }.merge(missing_exchange_rates(holdings.map(&:currency)))
   end
 
   private

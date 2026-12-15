@@ -267,7 +267,7 @@ class Assistant::Function::GetTransactions < Assistant::Function
       total_pages: pagy.pages,
       total_income: totals.income_money.format,
       total_expenses: totals.expense_money.format
-    }
+    }.merge(missing_exchange_rates(totaled_currencies(transactions_query)))
   end
 
   private
@@ -288,6 +288,13 @@ class Assistant::Function::GetTransactions < Assistant::Function
       row[:operation_date] = label.operation_date if label.operation_date && label.operation_date != entry.date
 
       row
+    end
+
+    # Transfers and excluded rows are listed but not totaled.
+    def totaled_currencies(query)
+      query.where(entries: { excluded: false })
+        .where.not(kind: Transaction::TRANSFER_KINDS)
+        .distinct.pluck("entries.currency")
     end
 
     # The transfer pair is already preloaded for both directions (see the
