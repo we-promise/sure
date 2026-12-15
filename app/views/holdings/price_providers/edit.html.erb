@@ -1,0 +1,43 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t(".title"), subtitle: t(".subtitle", name: @holding.name, ticker: @holding.ticker, provider: @current_provider ? price_provider_name(@current_provider) : t(".no_provider"))) %>
+  <% dialog.with_body do %>
+    <% if @providers.empty? %>
+      <p class="text-sm text-secondary"><%= t(".no_other_provider") %></p>
+    <% else %>
+      <div class="space-y-4">
+        <%= styled_form_with url: edit_holding_price_provider_path(@holding), method: :get,
+              data: { controller: "auto-submit-form", auto_submit_form_trigger_event_value: "change", turbo_frame: "price_provider_listing" } do |f| %>
+          <%= f.select :provider,
+                options_for_select(@providers.map { |key| [ price_provider_name(key), key ] }, @provider),
+                { label: t(".provider_label") },
+                data: { auto_submit_form_target: "auto" } %>
+        <% end %>
+
+        <%= turbo_frame_tag "price_provider_listing" do %>
+          <%# A refused switch re-renders this frame, so its alert sits inside it. %>
+          <% if @error.present? %>
+            <div class="mb-4"><%= render DS::Alert.new(message: @error, variant: :error) %></div>
+          <% end %>
+          <%= styled_form_with url: holding_price_provider_path(@holding), method: :patch, class: "space-y-4" do |f| %>
+            <%= hidden_field_tag :provider, @provider %>
+            <div class="form-field combobox">
+              <%= f.combobox :security_id,
+                    securities_path(provider: @provider, country_code: Current.family.country),
+                    label: t(".listing_label", provider: price_provider_name(@provider)),
+                    placeholder: t(".listing_placeholder"),
+                    required: true %>
+            </div>
+
+            <ul class="text-sm text-secondary space-y-1 list-disc pl-5">
+              <li><%= t(".explain_history", provider: price_provider_name(@provider)) %></li>
+              <li><%= t(".explain_listing") %></li>
+              <li><%= t(".explain_rollback", provider: price_provider_name(@provider)) %></li>
+            </ul>
+
+            <%= f.submit t(".submit", provider: price_provider_name(@provider)) %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>
