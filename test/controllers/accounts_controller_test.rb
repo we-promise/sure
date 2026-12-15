@@ -1798,6 +1798,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       assert_match Money.new(100, "USD").format, response.body
       assert_match Money.new(40, "USD").format, response.body
       assert_match I18n.t("credit_cards.tabs.overview.closes_on_days", date: I18n.l(Date.new(2026, 11, 10), format: :long), count: 25), response.body
+      # 26 Oct is the closed bill's due date, so only the bill card gives it
+      due_line = I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 10, 26), format: :long), count: 10)
+      assert_equal 1, response.body.scan(due_line).size
     end
   end
 
@@ -1914,6 +1917,245 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview keeps an unpaid statement's deadline on the bill after the next close" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45)
+
+    # Closes on the 10th, due 45 days later: the 10 Sep bill is due 25 Oct,
+    # after the 10 Oct close, and is still unpaid on 12 Oct.
+    travel_to Date.new(2026, 10, 12) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 1), amount: 100, currency: "USD",
+        entryable: Transaction.new
+      )
+      account.entries.create!(
+        name: "Next cycle charge", date: Date.new(2026, 9, 20), amount: 50, currency: "USD",
+        entryable: Transaction.new
+      )
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      bill_card = Nokogiri::HTML(response.body)
+        .css("[data-testid=credit-card-summary-grid] > div:first-child")
+        .first
+      assert_includes bill_card.text, I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 13)
+      # The card's amount is the 10 Oct statement's 150; only September's 100 is due on 25 Oct.
+      assert_includes bill_card.text, Money.new(150, "USD").format
+      assert_includes bill_card.css("[data-testid=earlier-bill-remaining]").text,
+        I18n.t("credit_cards.tabs.overview.earlier_bill_remaining", amount: Money.new(100, "USD").format)
+      assert_no_match I18n.l(Date.new(2026, 11, 24), format: :long), response.body
+    end
+  end
+
+  # With a 60-day offset the bill held on 10 Apr is February's, two
+  # statements back, so the line cannot call it the previous one.
+  test "credit card overview words a bill two statements back as an earlier one" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 60)
+
+    travel_to Date.new(2026, 4, 10) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 2, 1), amount: 100, currency: "USD",
+        entryable: Transaction.new
+      )
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=earlier-bill-remaining]", text: "$100.00 from an earlier statement is due by then"
+    end
+  end
+
+  test "credit card overview highlights an earlier statement unpaid past its deadline" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45)
+
+    # The 10 Sep bill was due 25 Oct; the 10 Oct bill is not due until 24 Nov.
+    travel_to Date.new(2026, 10, 26) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 1), amount: 100, currency: "USD",
+        entryable: Transaction.new
+      )
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=credit-card-summary-grid] span.text-destructive",
+        text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1)
+    end
+  end
+
+  test "credit card overview keeps an overdue earlier statement overdue across the following close" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45)
+    account.entries.create!(
+      name: "Cycle charge", date: Date.new(2026, 9, 1), amount: 100, currency: "USD",
+      entryable: Transaction.new
+    )
+    materialize_balances(account)
+
+    # The 10 Sep bill was due 25 Oct and nothing has been paid; the 10 Nov
+    # close does not clear it.
+    { Date.new(2026, 11, 9) => 15, Date.new(2026, 11, 10) => 16 }.each do |as_of, days|
+      travel_to as_of do
+        get account_url(account, tab: "overview")
+
+        assert_response :success
+        assert_select "[data-testid=credit-card-summary-grid] span.text-destructive",
+          text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: days)
+      end
+    end
+  end
+
+  test "credit card overview shows an overdue earlier statement as overdue when the latest one is covered" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45)
+    [ [ Date.new(2026, 9, 10), 1000 ], [ Date.new(2026, 10, 10), 100 ] ].each do |close, printed|
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: close - 28, period_end_on: close,
+        closing_balance: printed, currency: "USD", upload_status: "stored"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 #{SecureRandom.hex(8)}"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+    end
+    account.entries.create!(
+      name: "Payment", date: Date.new(2026, 10, 20), amount: -200, currency: "USD",
+      entryable: Transaction.new
+    )
+    materialize_balances(account)
+
+    # September's 1,000 bill was due 25 Oct and only 200 has been paid; the
+    # October bill of 100 being covered does not make it paid.
+    travel_to Date.new(2026, 10, 26) do
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=credit-card-summary-grid] span.text-destructive",
+        text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1)
+    end
+  end
+
+  test "credit card overview keeps an earlier statement's deadline when its payments cannot be read" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45)
+    [ Date.new(2026, 9, 10), Date.new(2026, 10, 10) ].each do |close|
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: close - 28, period_end_on: close,
+        closing_balance: 1000, currency: "USD", upload_status: "stored"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 #{SecureRandom.hex(8)}"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+    end
+    account.entries.create!(
+      name: "Foreign credit", date: Date.new(2026, 9, 20), amount: -1, currency: "EUR",
+      entryable: Transaction.new
+    )
+
+    # The EUR credit cannot be added up, so September's 25 Oct deadline stays
+    # in place of October's 24 Nov.
+    travel_to Date.new(2026, 10, 26) do
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=credit-card-summary-grid]",
+        text: /#{Regexp.escape(I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1))}/
+      assert_select "[data-testid=credit-card-summary-grid]",
+        text: /#{Regexp.escape(I18n.l(Date.new(2026, 11, 24), format: :long))}/, count: 0
+    end
+  end
+
+  # October's 100 is covered, but what is left of September's 1,000 is unknown
+  # beside the EUR credit. The bill card must not read $0.00 against
+  # September's passed deadline.
+  test "credit card overview shows an earlier statement's unknown amount as unknown" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45)
+    store_card_statements(account, Date.new(2026, 9, 10) => 1000, Date.new(2026, 10, 10) => 100)
+    account.entries.create!(
+      name: "Foreign credit", date: Date.new(2026, 9, 20), amount: -1, currency: "EUR",
+      entryable: Transaction.new
+    )
+    account.entries.create!(
+      name: "Payment", date: Date.new(2026, 10, 20), amount: -200, currency: "USD",
+      entryable: Transaction.new
+    )
+
+    travel_to Date.new(2026, 10, 26) do
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      bill_card = css_select("[data-testid=credit-card-summary-grid] > div:first-child").first
+      assert_includes bill_card.text, I18n.t("credit_cards.tabs.overview.unknown")
+      assert_not_includes bill_card.text, Money.new(0, "USD").format
+      assert_includes bill_card.text,
+        I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1)
+      assert_select "[data-testid=earlier-bill-unknown]", text: I18n.t("credit_cards.tabs.overview.earlier_bill_unknown")
+      assert_select "[data-testid=earlier-bill-remaining]", count: 0
+    end
+  end
+
+  # The other side: payments that can be read and cover September settle it
+  # whatever the EUR credit adds, so October's bill and deadline stand.
+  test "credit card overview shows the last statement's amount once readable payments settle the earlier one" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45)
+    store_card_statements(account, Date.new(2026, 9, 10) => 1000, Date.new(2026, 10, 10) => 100)
+    account.entries.create!(
+      name: "Payment", date: Date.new(2026, 9, 20), amount: -1000, currency: "USD",
+      entryable: Transaction.new
+    )
+    account.entries.create!(
+      name: "Foreign credit", date: Date.new(2026, 9, 22), amount: -1, currency: "EUR",
+      entryable: Transaction.new
+    )
+
+    travel_to Date.new(2026, 10, 26) do
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      bill_card = css_select("[data-testid=credit-card-summary-grid] > div:first-child").first
+      assert_includes bill_card.text, Money.new(100, "USD").format
+      assert_includes bill_card.text,
+        I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 11, 24), format: :long), count: 29)
+      assert_select "[data-testid=earlier-bill-unknown]", count: 0
+    end
+  end
+
+  test "credit card overview keeps a fixed due day's deadline when a statement closes early" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 13, due_day: 12, due_days_after_close: nil)
+    [ Date.new(2026, 6, 13), Date.new(2026, 7, 10) ].each do |close|
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: close - 28, period_end_on: close,
+        closing_balance: 1000, currency: "USD", upload_status: "stored"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 #{SecureRandom.hex(8)}"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+    end
+
+    # July closed early on 10 Jul, before June's 12 Jul due date; the card
+    # still shows the last statement's 12 Aug, not June's as overdue.
+    travel_to Date.new(2026, 7, 14) do
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=credit-card-summary-grid]",
+        text: /#{Regexp.escape(I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 8, 12), format: :long), count: 29))}/
+      assert_select "[data-testid=credit-card-summary-grid] span.text-destructive", count: 0
+      assert_select "[data-testid=earlier-bill-unknown]", count: 0
+    end
+  end
+
   test "credit card overview reads a negative since-statement balance as a credit" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
@@ -1934,6 +2176,93 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
+    end
+  end
+
+  test "credit card overview shows a printed statement's gap from the records as its own line" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 1000, currency: "USD",
+        entryable: Transaction.new
+      )
+      account.entries.create!(
+        name: "Charge after the close", date: Date.new(2026, 10, 12), amount: 50, currency: "USD",
+        entryable: Transaction.new
+      )
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: Date.new(2026, 9, 11),
+        period_end_on: Date.new(2026, 10, 10), closing_balance: 1200, currency: "USD"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 gap"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=statement-gap]", count: 1 do
+        assert_select "span", text: I18n.t("credit_cards.tabs.overview.statement_gap")
+        assert_select "span", text: Money.new(200, "USD").format
+      end
+      assert_no_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
+    end
+  end
+
+  test "credit card overview labels a gap the records hold and the statement does not" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 1000, currency: "USD",
+        entryable: Transaction.new
+      )
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: Date.new(2026, 9, 11),
+        period_end_on: Date.new(2026, 10, 10), closing_balance: 800, currency: "USD"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 gap"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=statement-gap]", count: 1 do
+        assert_select "span", text: I18n.t("credit_cards.tabs.overview.statement_gap_on_records")
+        assert_select "span", text: Money.new(200, "USD").format
+      end
+      assert_select "[data-testid=statement-gap] span", text: I18n.t("credit_cards.tabs.overview.statement_gap"), count: 0
+    end
+  end
+
+  test "credit card overview shows no gap line when the statement matches the records" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 1000, currency: "USD",
+        entryable: Transaction.new
+      )
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: Date.new(2026, 9, 11),
+        period_end_on: Date.new(2026, 10, 10), closing_balance: 1000, currency: "USD"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 match"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=statement-gap]", count: 0
     end
   end
 
@@ -2764,6 +3093,18 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     def logo_icon(key, source, size, name: nil, body: "\x89PNG".b)
       Account::LogoFetcher::Icon.new(key:, source:, name:, body:, size:, content_type: "image/png", extension: "png")
+    end
+
+    # Stored statements printing the given closing balance on each close date.
+    def store_card_statements(account, closing_balances)
+      closing_balances.each do |close, printed|
+        statement = AccountStatement.new(
+          family: account.family, account: account, period_start_on: close - 28, period_end_on: close,
+          closing_balance: printed, currency: "USD", upload_status: "stored"
+        )
+        statement.original_file.attach(io: StringIO.new("%PDF-1.4 #{SecureRandom.hex(8)}"), filename: "statement.pdf", content_type: "application/pdf")
+        statement.save!
+      end
     end
 
     # The Overview reads the account's balance records, which sync builds from
