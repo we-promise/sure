@@ -159,6 +159,28 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an owner who can only read the paying account gets no payment actions" do
+    hold_back_categories
+    account = @user.family.accounts.create!(name: "Member's card", balance: 0, currency: "USD", accountable: Depository.new, owner: users(:family_member))
+    account.account_shares.create!(user: @user, permission: "read_only")
+    entry = @matched.linked_transaction.entry
+    entry.update_column(:account_id, account.id)
+
+    get purchase_url(@matched)
+
+    assert_select "[data-testid=purchase-payment]" do
+      assert_select "a[href='#{transaction_path(entry)}']"
+      assert_select "form[action='#{purchase_link_path(@matched)}']", count: 0
+      assert_select "form[action='#{apply_categories_purchase_path(@matched)}']", count: 0
+    end
+  end
+
+  test "the owner can unlink a payment on an account they can change" do
+    get purchase_url(@matched)
+
+    assert_select "[data-testid=purchase-payment] form[action='#{purchase_link_path(@matched)}']"
+  end
+
   test "applying the order's categories replaces the user's category" do
     hold_back_categories
 

@@ -24,6 +24,9 @@ class PurchasesController < ApplicationController
   def show
     @entry = @purchase.linked_transaction&.entry
     @entry = nil unless @entry && Current.accessible_entries.exists?(@entry.id)
+    @changeable = @purchase.changeable_by?(Current.user)
+    # Unlinking and applying categories change the transaction, so they need the right to annotate it.
+    @payment_changeable = @changeable && @entry.present? && Current.annotatable_entries.exists?(@entry.id)
   end
 
   def dismiss

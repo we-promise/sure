@@ -69,9 +69,7 @@
       <p class="text-sm text-secondary"><%= t(".no_payment.#{@purchase.status}", default: t(".no_payment.default")) %></p>
     <% end %>
 
-    <% changeable = @purchase.changeable_by?(Current.user) %>
-    <% can_change = @entry && changeable %>
-    <% held_back = can_change && @purchase.categories_held_back? %>
+    <% held_back = @payment_changeable && @purchase.categories_held_back? %>
     <% if held_back %>
       <%= render DS::Alert.new(variant: :info, message: t(".categories_held_back")) %>
     <% end %>
@@ -80,18 +78,18 @@
       <% if held_back %>
         <%= render DS::Button.new(text: t(".apply_categories"), href: apply_categories_purchase_path(@purchase), method: :post, variant: :primary, size: :sm, icon: "tags") %>
       <% end %>
-      <% if can_change %>
+      <% if @payment_changeable %>
         <%= render DS::Button.new(text: t(".unlink"), href: purchase_link_path(@purchase), method: :delete, variant: :outline, size: :sm,
                                   data: { turbo_confirm: t(".unlink_confirm") }) %>
       <% end %>
-      <% if changeable && !@entry && !@purchase.matched? && (@purchase.status.in?(Purchase::OPEN_STATUSES) || @purchase.dismissed?) %>
+      <% if @changeable && !@entry && !@purchase.matched? && (@purchase.status.in?(Purchase::OPEN_STATUSES) || @purchase.dismissed?) %>
         <%= render DS::Link.new(text: t(".link"), href: new_purchase_link_path(@purchase), variant: :primary, size: :sm,
                                 icon: "link", frame: :modal) %>
       <% end %>
-      <% if changeable && @purchase.status.in?(Purchase::OPEN_STATUSES) %>
+      <% if @changeable && @purchase.status.in?(Purchase::OPEN_STATUSES) %>
         <%= render DS::Button.new(text: t(".dismiss"), href: dismiss_purchase_path(@purchase), method: :post, variant: :outline, size: :sm) %>
       <% end %>
-      <% if changeable && @purchase.reprocessable? %>
+      <% if @changeable && @purchase.reprocessable? %>
         <%= render DS::Button.new(text: t(".reprocess"), href: reprocess_purchase_path(@purchase), method: :post, variant: :outline, size: :sm, icon: "refresh-cw") %>
       <% end %>
       <% if @purchase.email? && @purchase.original_email.attached? && @purchase.user_id == Current.user.id %>
