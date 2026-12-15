@@ -555,6 +555,7 @@ class Family::DataExporter
               lot_total_cost: costed_lots[trade.entry.id]&.manual_total_cost,
               lot_total_cost_currency: costed_lots[trade.entry.id]&.manual_cost_currency,
               lot_source_trade_id: trade.lot_source_entry&.entryable_id,
+              acquired_on: trade.acquired_on,
               created_at: trade.created_at,
               updated_at: trade.updated_at
             }
