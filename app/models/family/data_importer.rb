@@ -1294,6 +1294,9 @@ class Family::DataImporter
 
     def import_trades(records)
       imported = {}
+      entry_time_floors = {}
+      db_entry_time_floors_loaded = {}
+      chunk_external_ids = records.filter_map { |record| session_entry_external_id("Trade", record.dig("data", "id")) }
 
       records.each do |record|
         data = record["data"]
@@ -1349,9 +1352,33 @@ class Family::DataImporter
           entry.external_id = session_entry_external_id("Trade", old_id)
           entry.source = session_entry_source
         end
-        import_trade_created_at(entry, trade, data)
+        # The floor is per security: a lock's coverage is decided per
+        # security (Holding::Materializer#entered_since_lock?), so lifting
+        # one security's trades past another's would move the other across
+        # its locks. The two paths agree because the saved entry's time is
+        # a floor candidate here just as it is in the database floor a
+        # later chunk reads, and the floor only ever rises: an explicit
+        # entry time earlier than the floor is kept as that entry's time
+        # but does not lower the floor for the trades after it.
+        floor_key = [ account.id, entry.date, security.id ]
+        floor = entry_time_floors[floor_key]
+        # The database floor is only read when a legacy record will use it:
+        # explicit entry times never lift, so a file that carries them pays
+        # no query per security. It is merged once per key, at that first
+        # legacy record, over whatever this chunk has already floored.
+        if missing_import_value?(data["entry_created_at"]) && !db_entry_time_floors_loaded[floor_key]
+          db_entry_time_floors_loaded[floor_key] = true
+          db_floor = session_trade_entry_time_floor(account, entry.date, security, entry, chunk_external_ids)
+          floor = entry_time_floors[floor_key] = [ floor, db_floor ].compact.max
+        end
+        import_trade_created_at(entry, trade, data, floor)
 
         entry.save!
+        # A qty 0 trade moves no units (see Holding::Materializer), so its
+        # entry time floors nothing, here or in the database floor above.
+        if trade.qty.nonzero? && entry.created_at && (floor.nil? || entry.created_at > floor)
+          entry_time_floors[floor_key] = entry.created_at
+        end
         imported[old_id] = entry
         import_lot_total_cost(entry, data["lot_total_cost"])
         @created_entry_ids << entry.id if created
@@ -1393,24 +1420,113 @@ class Family::DataImporter
     # file without one, such as one written by hand, leaves the import's
     # time. A value that is not a time is dropped and counted; the record
     # still imports.
-    def import_trade_created_at(entry, trade, data)
+    #
+    # The fallback stands unless it contradicts the file's order. An older
+    # export lists a day's trades as entered (see Family::DataExporter) but
+    # carries no entry time, so the order is the only record of it: a
+    # replacement buy's trade can carry a later time than the sale that
+    # names it, the buy's entry having been moved back when the buy was
+    # stored. Falling back blindly would replay the sale before the buy
+    # and refuse the named lot, so a legacy entry time not after the
+    # previous same-day, same-security trade's is lifted just past it. Not
+    # after, not only before: at an equal time the file order is the only
+    # order there is, so a sale listed first still replays first.
+    # Explicit entry times are never moved; their order, not the file's,
+    # governs. (They also never lower the floor for later trades: see
+    # import_trades.)
+    def import_trade_created_at(entry, trade, data, entry_time_floor = nil)
       created_at = import_entered_time(data, "created_at")
-      entry_created_at = missing_import_value?(data["entry_created_at"]) ? created_at : import_entered_time(data, "entry_created_at")
+      legacy_entry_time = missing_import_value?(data["entry_created_at"])
+      entry_created_at = legacy_entry_time ? created_at : import_entered_time(data, "entry_created_at")
+      if legacy_entry_time && entry_created_at && entry_time_floor && entry_created_at <= entry_time_floor
+        # ActiveSupport 8.1.4.1 (see Gemfile.lock) defines no singular
+        # Integer#microsecond, so + 1.microsecond raises NoMethodError.
+        # A Rational is core Ruby: Time#+ accepts it exactly, with no
+        # dependence on which singular or plural duration a given
+        # ActiveSupport version defines for Integer.
+        entry_created_at = entry_time_floor + Rational(1, 1_000_000)
+      end
 
       trade.created_at = created_at if created_at
       entry.created_at = entry_created_at if entry_created_at
+      entry_created_at
     end
 
+    # The latest entry time already imported for the account, day and
+    # security in this session. Chunks arrive in file order, so a trade in
+    # a later chunk follows every same-day trade of the same security an
+    # earlier chunk brought in, and the floor above must reach back across
+    # the chunk boundary. Entries carry no security, so the trades join
+    # (as in Holding::Materializer#entered_since_lock?) does the filtering.
+    def session_trade_entry_time_floor(account, date, security, entry, chunk_external_ids = [])
+      return unless @import_session
+
+      scope = account.entries.trades
+        .joins("INNER JOIN trades ON trades.id = entries.entryable_id")
+        .where(date: date, source: session_entry_source, trades: { security_id: security.id })
+        .where.not(trades: { qty: 0 })
+      scope = scope.where.not(id: entry.id) if entry.persisted?
+      # This chunk's own trades are floored by the hash above in file order;
+      # on a replay they are already in the database and must not floor
+      # each other a second time.
+      scope = scope.where.not(external_id: chunk_external_ids) if chunk_external_ids.present?
+      scope.maximum("entries.created_at")
+    end
+
+    # A supplied time must be a complete timestamp string. Parsing a partial
+    # one fills the missing parts from the current date (a time-only "09:00"
+    # becomes today at 09:00, a numeric 12 the 12th of this month), so the
+    # same file would cover different trades by a lock depending on when it
+    # is restored. Anything else supplied is dropped and counted.
     def import_entered_time(data, field)
       raw = data[field]
       return if missing_import_value?(raw)
 
-      time = begin
-        Time.zone.parse(raw.to_s)
-      rescue ArgumentError
-        nil
-      end
+      time = complete_import_timestamp(raw)
       time || invalid_record!("Trade", field, raw)
+    end
+
+    def complete_import_timestamp(raw)
+      return unless raw.is_a?(String)
+
+      value = raw.strip
+      match = value.match(/\A(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|([+-])(\d{2}):?(\d{2}))?\z/i)
+      return unless match
+
+      year, month, day, hour, minute = match.captures.first(5).map(&:to_i)
+      return unless Date.valid_date?(year, month, day)
+
+      # An out-of-range offset component (+0060, +2400) parses by carrying
+      # into the next unit, which would read back as the file's own time
+      # and pass the component check below, so refuse it here.
+      if match[7] && !match[7].match?(/\Az\z/i)
+        return unless match[9].to_i <= 23 && match[10].to_i <= 59
+      end
+
+      time = Time.zone.parse(value)
+      return unless time
+
+      # Parsing normalizes an impossible time (2026-02-30 becomes March 2,
+      # a spring-forward hour becomes the next valid one) instead of
+      # failing, so the parsed components, read at the offset the file
+      # states, must still be the ones the file gave. Without a stated
+      # offset the parse reads in the zone, so its own offset is used.
+      designator = match[7]
+      offset = if designator.nil?
+        time.utc_offset
+      elsif designator.match?(/\Az\z/i)
+        0
+      else
+        sign = match[8] == "-" ? -1 : 1
+        sign * ((match[9].to_i * 3600) + (match[10].to_i * 60))
+      end
+      local = time.getlocal(offset)
+      return unless [ local.year, local.month, local.day, local.hour, local.min ] == [ year, month, day, hour, minute ]
+      return if match[6] && local.sec != match[6].to_i
+
+      time
+    rescue ArgumentError
+      nil
     end
 
     # A day's trades entered together, as a batch import enters them, share
@@ -1499,8 +1615,10 @@ class Family::DataImporter
     # security, in its account, that replays before it: an earlier date, or
     # the same date and entered no later. Entries keep the time the file says
     # they were entered, or are stamped in file order when it says none, so
-    # a same-day lot entered after its sale is refused. A file without a
-    # named lot clears an earlier import's choice.
+    # a same-day lot entered after its sale is refused. The one exception is a
+    # legacy entry time lifted to the file's order (see
+    # import_trade_created_at), where the file itself puts the lot first.
+    # A file without a named lot clears an earlier import's choice.
     def import_lot_sources(records, imported)
       unnamed = []
 

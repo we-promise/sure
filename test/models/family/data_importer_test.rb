@@ -2008,7 +2008,18 @@ class Family::DataImporterTest < ActiveSupport::TestCase
 
     {
       "no time" => [ ->(data) { data.except!("created_at", "entry_created_at") }, 0 ],
-      "not a time" => [ ->(data) { data["created_at"] = data["entry_created_at"] = "yesterday-ish" }, 2 ]
+      "not a time" => [ ->(data) { data["created_at"] = data["entry_created_at"] = "yesterday-ish" }, 2 ],
+      # A partial time parses against the current date, so restoring the same
+      # file on another day could cover a trade by a different lock.
+      "a time without a date" => [ ->(data) { data["created_at"] = data["entry_created_at"] = "09:00" }, 2 ],
+      "a numeric time" => [ ->(data) { data["created_at"] = data["entry_created_at"] = 12 }, 2 ],
+      # Matches the timestamp shape but is not a calendar date: parsing
+      # rolls it into March, so only the component check refuses it.
+      "an impossible calendar date" => [ ->(data) { data["created_at"] = data["entry_created_at"] = "2026-02-30T09:00:00Z" }, 2 ],
+      # An offset component past its unit parses by carrying (+0060 reads
+      # as +01:00), so only the range check refuses it.
+      "an offset with 60 minutes" => [ ->(data) { data["created_at"] = data["entry_created_at"] = "2026-03-01T09:00:00+0060" }, 2 ],
+      "an offset with 60 minutes, colon form" => [ ->(data) { data["created_at"] = data["entry_created_at"] = "2026-03-01T09:00:00+00:60" }, 2 ]
     }.each do |label, (edit, skipped)|
       family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
       imported_at = 1.hour.from_now.change(usec: 0)
@@ -2036,12 +2047,33 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     lot_entered, sale_entered = [ lot_line, sale_line ].map { |line| JSON.parse(line).dig("data", "entry_created_at") }
     retimed = ->(line, time) { JSON.parse(line).tap { |record| record["data"]["created_at"] = record["data"]["entry_created_at"] = time }.to_json }
     sale_first = ->(lot, sale) { lines.map { |line| { lot_line => sale, sale_line => lot }.fetch(line, line) } }
+    # Both trades at 11:00 with no entry time: the file order is then the
+    # only order, so a sale listed first replays first and its lot is
+    # refused, while listed last it is lifted just past the lot's time.
+    equal_trade_time = "#{JSON.parse(lot_line).dig("data", "date")}T11:00:00Z"
+    legacy_equal = ->(line) do
+      JSON.parse(line).tap do |record|
+        record["data"]["created_at"] = equal_trade_time
+        record["data"].delete("entry_created_at")
+      end.to_json
+    end
+    equal_lines = lines.map do |line|
+      if line == lot_line || line == sale_line
+        legacy_equal.call(line)
+      else
+        line
+      end
+    end
+    equal_sale_line = equal_lines.find { |line| JSON.parse(line).dig("data", "lot_source_trade_id") }
+    equal_lot_line = equal_lines.find { |line| JSON.parse(line).dig("data", "id") == JSON.parse(equal_sale_line).dig("data", "lot_source_trade_id") }
 
     {
       "lot listed first" => [ lines, true ],
       "sale listed first, lot entered first" => [ sale_first.call(lot_line, sale_line), true ],
       "sale listed and entered first" => [ sale_first.call(retimed.call(lot_line, sale_entered), retimed.call(sale_line, lot_entered)), false ],
-      "sale listed first, no times" => [ sale_first.call(retimed.call(lot_line, nil), retimed.call(sale_line, nil)), false ]
+      "sale listed first, no times" => [ sale_first.call(retimed.call(lot_line, nil), retimed.call(sale_line, nil)), false ],
+      "lot listed first, equal trade times, no entry times" => [ equal_lines, true ],
+      "sale listed first, equal trade times, no entry times" => [ sale_first.call(equal_lot_line, equal_sale_line), false ]
     }.each do |label, (ordered, linked)|
       family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
       result = Family::DataImporter.new(family, ordered.join("\n")).import!
@@ -2054,6 +2086,127 @@ class Family::DataImporterTest < ActiveSupport::TestCase
         assert_nil sale.lot_source_entry_id, label
         assert_equal 1, result[:summary].dig("trades", "skipped"), label
       end
+    end
+  end
+
+  # The replacement shape the SnapTrade activities processor tests cover: a
+  # sale names a same-day buy whose entry was moved back to the time of the
+  # report it replaced, so the buy's trade carries a later time (11:00) than
+  # the sale (10:00) while its entry was entered at 09:00. An older export
+  # lists the buy first but has no entry time, so falling back to the trade
+  # times alone would replay the sale before its lot and refuse the name.
+  test "a legacy export, entry times omitted, keeps a named lot ahead of its sale when the trade times contradict the file order" do
+    source = Family.create!(name: "Legacy Lot Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Legacy Lot Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+    account.update!(cost_basis_method: "fifo")
+    security = Security.create!(ticker: "LGL#{SecureRandom.hex(3).upcase}", name: "Legacy Lot Round Trip")
+    day = 2.days.ago.to_date
+    Security::Price.insert_all(((day - 30)..Date.current).map { |date| { security_id: security.id, date: date, price: 30, currency: "USD" } })
+    older_buy = create_trade(security, account: account, qty: 10, price: 50, date: day - 30)
+    precise_buy = create_trade(security, account: account, qty: 10, price: 3.2736, date: day)
+    sale = create_trade(security, account: account, qty: -10, price: 4, date: day)
+    sale.trade.update!(lot_source_entry: precise_buy)
+    entered_at = ->(hour) { Time.zone.local(day.year, day.month, day.day, hour) }
+    precise_buy.update_columns(created_at: entered_at.call(9))
+    precise_buy.trade.update_columns(created_at: entered_at.call(11))
+    sale.update_columns(created_at: entered_at.call(10))
+    sale.trade.update_columns(created_at: entered_at.call(10))
+    older_buy.update_columns(created_at: entered_at.call(8))
+    older_buy.trade.update_columns(created_at: entered_at.call(8))
+
+    {
+      "entry times omitted" => edit_trades(full_export_ndjson(source)) { |data| data.delete("entry_created_at") },
+      # The lot carries no time at all, so it is stamped at import. That
+      # stamp is the only floor the sale after it can be lifted past, in
+      # one file from the saved entry and across chunks from the database.
+      "the lot has no time at all" => edit_trades(full_export_ndjson(source)) do |data|
+        data.except!("created_at", "entry_created_at") if data["id"] == precise_buy.entryable_id
+      end
+    }.each do |variant, export|
+      lines = export.split("\n")
+      position = ->(trade) { lines.index { |line| JSON.parse(line).dig("data", "id") == trade.entryable_id } }
+      assert_operator position.call(precise_buy), :<, position.call(sale), "precondition: the export lists the lot ahead of the sale"
+
+      {
+        "one file" => ->(family) { Family::DataImporter.new(family, export).import! },
+        "a chunk per line" => lambda do |family|
+          session = family.import_sessions.create!(expected_chunks: lines.size)
+          result = nil
+          lines.each { |line| result = Family::DataImporter.new(family, line, import_session: session).import! }
+          result
+        end
+      }.each do |label, import|
+        label = "#{variant}, #{label}"
+        family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+        result = import.call(family)
+
+        restored = family.accounts.find_by!(name: "Legacy Lot Round Trip")
+        entries = restored.entries.where(entryable_type: "Trade").includes(:entryable).to_a
+        precise = entries.find { |entry| entry.trade.price == BigDecimal("3.2736") }
+        restored_sale = entries.find { |entry| entry.trade.qty.negative? }
+        assert_equal precise.id, restored_sale.trade.reload.lot_source_entry_id, label
+        assert_equal 0, result[:summary].dig("trades", "skipped").to_i, label
+        materialize_forward(restored)
+        assert_equal [ [ precise.id, BigDecimal("3.2736") ] ],
+          HoldingLotDisposal.where(sale_entry: restored_sale).pluck(:lot_source_entry_id, :unit_cost), label
+      end
+    end
+  end
+
+  # A lock's coverage is decided per security (Holding::Materializer
+  # entered_since_lock?), so the floor that lifts a legacy time past the
+  # file's order is per security too: the other security's trade below is
+  # listed between the lot and its sale, and an account-wide floor would
+  # lift its 08:00 trade time past the lot's 11:00 (and across any lock
+  # of its own), though it has nothing to do with the lot.
+  test "a legacy export does not lift another security's same-day trade past the lot's time" do
+    source = Family.create!(name: "Other Security Lot Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Other Security Lot Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+    account.update!(cost_basis_method: "fifo")
+    security = Security.create!(ticker: "OSL#{SecureRandom.hex(3).upcase}", name: "Other Security Lot Round Trip")
+    other = Security.create!(ticker: "OSB#{SecureRandom.hex(3).upcase}", name: "Other Security Buy")
+    day = 2.days.ago.to_date
+    older_buy = create_trade(security, account: account, qty: 10, price: 50, date: day - 30)
+    precise_buy = create_trade(security, account: account, qty: 10, price: 3.2736, date: day)
+    other_buy = create_trade(other, account: account, qty: 10, price: 7, date: day)
+    sale = create_trade(security, account: account, qty: -10, price: 4, date: day)
+    sale.trade.update!(lot_source_entry: precise_buy)
+    entered_at = ->(hour, minute = 0) { Time.zone.local(day.year, day.month, day.day, hour, minute) }
+    precise_buy.update_columns(created_at: entered_at.call(9))
+    precise_buy.trade.update_columns(created_at: entered_at.call(11))
+    other_buy.update_columns(created_at: entered_at.call(9, 30))
+    other_buy.trade.update_columns(created_at: entered_at.call(8))
+    sale.update_columns(created_at: entered_at.call(10))
+    sale.trade.update_columns(created_at: entered_at.call(10))
+    older_buy.update_columns(created_at: entered_at.call(8))
+    older_buy.trade.update_columns(created_at: entered_at.call(8))
+
+    export = edit_trades(full_export_ndjson(source)) { |data| data.delete("entry_created_at") }
+    lines = export.split("\n")
+    position = ->(trade) { lines.index { |line| JSON.parse(line).dig("data", "id") == trade.entryable_id } }
+    assert_operator position.call(precise_buy), :<, position.call(other_buy), "precondition: the other security's trade is listed after the lot"
+    assert_operator position.call(other_buy), :<, position.call(sale), "precondition: the other security's trade is listed ahead of the sale"
+
+    {
+      "one file" => ->(family) { Family::DataImporter.new(family, export).import! },
+      "a chunk per line" => lambda do |family|
+        session = family.import_sessions.create!(expected_chunks: lines.size)
+        result = nil
+        lines.each { |line| result = Family::DataImporter.new(family, line, import_session: session).import! }
+        result
+      end
+    }.each do |label, import|
+      family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      result = import.call(family)
+
+      restored = family.accounts.find_by!(name: "Other Security Lot Round Trip")
+      entries = restored.entries.where(entryable_type: "Trade").includes(:entryable).to_a
+      restored_other = entries.find { |entry| entry.trade.security.ticker == other.ticker }
+      precise = entries.find { |entry| entry.trade.price == BigDecimal("3.2736") }
+      restored_sale = entries.find { |entry| entry.trade.qty.negative? }
+      assert_equal entered_at.call(8), restored_other.created_at, label
+      assert_equal precise.id, restored_sale.trade.reload.lot_source_entry_id, label
+      assert_equal 0, result[:summary].dig("trades", "skipped").to_i, label
     end
   end
 
