@@ -263,6 +263,18 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.duplicate_receipt"))
   end
 
+  test "the receipt's line items have a visible heading" do
+    set_preview(true)
+    entry = entries(:transaction)
+    entry.entryable.update!(extra: { "receipt" => {
+      "status" => "completed", "line_items" => [ { "name" => "Milk", "amount" => "4.00" } ]
+    } })
+
+    get transaction_url(entry)
+
+    assert_select "h3", text: I18n.t("transactions.receipt.line_items")
+  end
+
   test "transactions page links to receipt scanning for preview users" do
     set_preview(true)
 
