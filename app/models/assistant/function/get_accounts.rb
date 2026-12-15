@@ -32,6 +32,18 @@ class Assistant::Function::GetAccounts < Assistant::Function
         with the user before reasoning about headroom on a linked card.
         `terms.credit_limit`, when present, is the card's credit limit.
 
+        `terms.minimum_payment` is the card's stored fixed minimum: the one the
+        user entered, or the bank's own figure on a card linked through Plaid,
+        the only provider that reports one. A card with
+        `minimum_payment_percent` also carries `terms.last_statement_minimum`,
+        the minimum due on its last closed statement: that share of the
+        statement's balance raised to `minimum_payment_floor`, never more than
+        the balance. When Plaid reported the stored minimum for that statement,
+        it is Plaid's figure instead, capped the same way, or as reported when
+        the balance is unknown. Otherwise it is absent when that balance is
+        unknown, nothing was owed, or the percentage is 0 with no floor. It
+        does not say whether the statement has since been paid.
+
         Pass include_balance_series: true only when the user asks about balance
         history; the series is omitted by default to keep responses small.
       INSTRUCTIONS
@@ -153,11 +165,22 @@ class Assistant::Function::GetAccounts < Assistant::Function
       {
         apr: credit_card.apr,
         minimum_payment: credit_card.minimum_payment,
+        last_statement_minimum: last_statement_minimum(credit_card),
+        minimum_payment_percent: credit_card.minimum_payment_percent,
+        minimum_payment_floor: credit_card.minimum_payment_floor,
         annual_fee: credit_card.annual_fee,
         available_credit: credit_card.available_credit,
         credit_limit: credit_card.credit_limit,
         expiration_date: credit_card.expiration_date
       }.compact
+    end
+
+    # With a percentage minimum, the minimum due on the last statement, the
+    # figure the card's Overview quotes.
+    def last_statement_minimum(credit_card)
+      return nil if credit_card.minimum_payment_percent.nil?
+
+      credit_card.minimum_payment_for(credit_card.last_statement_balance_money)&.amount
     end
 
     def historical_balances(account, period)

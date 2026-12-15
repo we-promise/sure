@@ -591,12 +591,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.date "expiration_date"
     t.jsonb "locked_attributes", default: {}
     t.decimal "minimum_payment", precision: 10, scale: 2
+    t.decimal "minimum_payment_floor", precision: 10, scale: 2
+    t.decimal "minimum_payment_percent", precision: 5, scale: 2
     t.integer "statement_close_day"
     t.string "subtype"
     t.datetime "updated_at", null: false
     t.check_constraint "day_count_convention::text = ANY (ARRAY['actual_365'::character varying::text, 'actual_360'::character varying::text])", name: "chk_credit_cards_day_count_convention"
     t.check_constraint "due_day >= 1 AND due_day <= 31", name: "chk_credit_cards_due_day"
     t.check_constraint "due_days_after_close >= 1 AND due_days_after_close <= 60", name: "chk_credit_cards_due_days_after_close"
+    t.check_constraint "minimum_payment_percent >= 0::numeric AND minimum_payment_percent <= 100::numeric", name: "chk_credit_cards_minimum_payment_percent"
     t.check_constraint "statement_close_day >= 1 AND statement_close_day <= 31", name: "chk_credit_cards_statement_close_day"
   end
 

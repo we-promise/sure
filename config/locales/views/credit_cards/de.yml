@@ -45,6 +45,9 @@ de:
     tabs:
       overview:
         above_minimum: "Diese Abrechnung belief sich auf %{balance} und liegt über der Mindestzahlung von %{minimum}. Zahlst du nur die Mindestzahlung, bleibt der Rest zu diesem Jahreszins auf der Karte."
+        unpaid_after_due_date: "%{remaining} dieser Abrechnung sind noch offen und werden zu diesem Jahreszins verzinst."
+        earlier_unpaid_after_due_date: "%{remaining} der früheren Abrechnung, fällig am %{date}, sind noch offen und werden zu diesem Jahreszins verzinst."
+        unpaid_after_payment: "%{remaining} dieser Abrechnung sind noch offen. Werden sie nicht bis zum Fälligkeitstag vollständig bezahlt, fallen darauf Zinsen zu diesem Jahreszins an."
         annual_percentage_rate: "Effektiver Jahreszins"
         apr: "Jahreszins"
         balance_carried_label: "Übertragener Saldo"
