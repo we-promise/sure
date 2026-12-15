@@ -16,6 +16,29 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path
   end
 
+  test "opened in the modal without AI, the scan sends the whole page back with the alert" do
+    set_preview(true)
+    use_no_ai
+    alert = Ai.availability(:scan_receipt, family: @user.family, user: @user).message_for(@user)
+
+    get new_receipt_scan_url, headers: { "Turbo-Frame" => "modal", "Referer" => transactions_url }
+
+    assert_response :success
+    assert_select "turbo-frame#modal turbo-stream[action=redirect][target=?]", transactions_url
+    assert_equal alert, flash[:alert]
+  end
+
+  test "outside a frame, a scan without AI redirects back with the alert" do
+    set_preview(true)
+    use_no_ai
+    alert = Ai.availability(:scan_receipt, family: @user.family, user: @user).message_for(@user)
+
+    get new_receipt_scan_url, headers: { "Referer" => transactions_url }
+
+    assert_redirected_to transactions_url
+    assert_equal alert, flash[:alert]
+  end
+
   test "transactions page hides receipt scanning when no routed AI model can read receipts" do
     set_preview(true)
     use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])
