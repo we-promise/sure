@@ -10,18 +10,25 @@ class DS::Tabs < DesignSystemComponent
     )
   end
 
+  # Panels are components, not rendered strings, so the wrapper div (and its
+  # hidden state) is only built when the template renders each panel — after
+  # every panel has registered. A string slot would freeze the visibility
+  # check at registration time, before later panels exist.
   renders_many :panels, ->(tab_id:, &block) do
-    content_tag(
-      :div,
-      class: ("hidden" unless tab_id == effective_active_tab),
-      role: "tabpanel",
-      id: panel_dom_id(tab_id),
-      "aria-labelledby": tab_dom_id(tab_id),
-      tabindex: "0",
-      data: { id: tab_id, DS__tabs_target: "panel" },
-      &block
-    )
+    DS::Tabs::Panel.new(tab_id: tab_id, tabs: self, &block)
   end
+
+  # Records each panel's tab_id as it is registered, before the slot is
+  # stored. `effective_active_tab` resolves against this registry, so it
+  # stays correct even when a panel renders during capture (unstyled tabs
+  # render panels inline, before later panels have registered).
+  module PanelRegistration
+    def with_panel(tab_id:, &block)
+      registered_panel_ids << tab_id
+      super(tab_id:, &block)
+    end
+  end
+  prepend PanelRegistration
 
   # Scope tab/panel DOM ids to this component instance so multiple
   # `DS::Tabs` widgets on the same page (which often reuse generic
@@ -61,12 +68,14 @@ class DS::Tabs < DesignSystemComponent
 
   # Resolves the tab to render as active. Falls back to the first registered
   # panel when `active_tab` matches none, so an unknown query param never hides
-  # every panel and always leaves a keyboard-focusable tab.
+  # every panel and always leaves a keyboard-focusable tab. Resolved from the
+  # registry on each call, never memoized: panels register over time, so an
+  # early check must not cache a fallback computed before all panels exist.
   def effective_active_tab
-    @effective_active_tab ||= if panels.any? { |panel| panel.tab_id == active_tab }
+    if registered_panel_ids.include?(active_tab)
       active_tab
     else
-      panels.first&.tab_id || active_tab
+      registered_panel_ids.first || active_tab
     end
   end
 
@@ -84,6 +93,10 @@ class DS::Tabs < DesignSystemComponent
   end
 
   private
+    def registered_panel_ids
+      @registered_panel_ids ||= []
+    end
+
     def dom_prefix
       @dom_prefix ||= "tabs-#{object_id}"
     end
