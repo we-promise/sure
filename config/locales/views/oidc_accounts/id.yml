@@ -40,3 +40,4 @@ id:
       no_pending_oidc: Tidak ada autentikasi OIDC yang tertunda
       account_creation_disabled: Pembuatan akun SSO dinonaktifkan. Silakan hubungi administrator.
       account_created: "Selamat datang! Akun Anda telah dibuat."
+      duplicate_account: "Akun atau identitas masuk dengan detail ini sudah ada"

@@ -26,10 +26,11 @@ id:
       depends_on_vector_store: Dokumen yang Anda unggah, sebagai file utuh ke vector store atau sebagai potongan teks ke model embedding
       looked_up_financial_data: Data keuangan yang dicari asisten untuk menjawab
       merchant_names: Nama merchant
-      provider_category_hints: Kategori yang disarankan bank Anda
       search_query: Teks pencarian Anda
       stored_document_text: Teks laporan yang tersimpan di brankas Anda
       transaction_amounts: Jumlah transaksi
       transaction_dates: Tanggal transaksi
       transaction_names: Nama transaksi
+      transaction_notes: Catatan transaksi
+      transaction_types: Apakah setiap transaksi merupakan pemasukan atau pengeluaran
       uploaded_document: Dokumen yang Anda unggah

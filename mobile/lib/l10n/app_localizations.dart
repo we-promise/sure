@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
+import 'app_localizations_fr.dart';
 import 'app_localizations_sv.dart';
 
 // ignore_for_file: type=lint
@@ -63,7 +64,7 @@ import 'app_localizations_sv.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -86,16 +87,17 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-        delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-      ];
+    delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+  ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
-    Locale('sv'),
+    Locale('fr'),
+    Locale('sv')
   ];
 
   /// Application title shown in the OS task switcher.
@@ -2545,6 +2547,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t check whether this transaction is split. Please try again.'**
   String get transactionsListSplitStatusUnknown;
+
+  /// Display name for depository (bank) accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank Account'**
+  String get accountTypeDepository;
+
+  /// Display name for credit card accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Credit Card'**
+  String get accountTypeCreditCard;
+
+  /// Display name for investment accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Investment'**
+  String get accountTypeInvestment;
+
+  /// Display name for loan accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Loan'**
+  String get accountTypeLoan;
+
+  /// Display name for property accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Property'**
+  String get accountTypeProperty;
+
+  /// Display name for vehicle accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle'**
+  String get accountTypeVehicle;
+
+  /// Display name for crypto accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Crypto'**
+  String get accountTypeCrypto;
+
+  /// Display name for other asset accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Other Asset'**
+  String get accountTypeOtherAsset;
+
+  /// Display name for other liability accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Other Liability'**
+  String get accountTypeOtherLiability;
+
+  /// Title of the net worth card on the dashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Net Worth'**
+  String get netWorthTitle;
+
+  /// Badge on the net worth card when the cached balance sheet is stale.
+  ///
+  /// In en, this message translates to:
+  /// **'Outdated'**
+  String get netWorthOutdated;
+
+  /// Title of the per-currency assets breakdown sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Assets'**
+  String get netWorthAssets;
+
+  /// Title of the per-currency liabilities breakdown sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Liabilities'**
+  String get netWorthLiabilities;
+
+  /// Badge on a transaction waiting to be synced.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get syncStatusPending;
+
+  /// Screen-reader label for a transaction waiting to be synced.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction pending sync'**
+  String get syncStatusPendingSemantics;
+
+  /// Badge on a transaction waiting to be deleted on the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting'**
+  String get syncStatusDeleting;
+
+  /// Screen-reader label for a transaction waiting to be deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction pending deletion'**
+  String get syncStatusDeletingSemantics;
+
+  /// Badge on a transaction whose sync failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get syncStatusFailed;
+
+  /// Screen-reader label for a transaction whose sync failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync failed'**
+  String get syncStatusFailedSemantics;
 }
 
 class _AppLocalizationsDelegate
@@ -2558,7 +2674,7 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) =>
-      <String>['en', 'sv'].contains(locale.languageCode);
+      <String>['en', 'fr', 'sv'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -2569,14 +2685,15 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   switch (locale.languageCode) {
     case 'en':
       return AppLocalizationsEn();
+    case 'fr':
+      return AppLocalizationsFr();
     case 'sv':
       return AppLocalizationsSv();
   }
 
   throw FlutterError(
-    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-    'an issue with the localizations generation tool. Please file an issue '
-    'on GitHub with a reproducible sample app and the gen-l10n configuration '
-    'that was used.',
-  );
+      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+      'an issue with the localizations generation tool. Please file an issue '
+      'on GitHub with a reproducible sample app and the gen-l10n configuration '
+      'that was used.');
 }

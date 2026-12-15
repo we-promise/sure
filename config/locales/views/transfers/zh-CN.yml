@@ -54,3 +54,5 @@ zh-CN:
       transfer_amount: 转账金额
     update:
       success: 转账已更新
+      busy: 此转账正在别处更新，因此未保存任何更改。请重试。
+      removed: 此转账已被替换或移除，因此您的更改未保存。
