@@ -20,13 +20,18 @@ export default class extends Controller {
       const event = this.#getTriggerEvent(element);
       element.removeEventListener(event, this.handleInput);
     });
+    clearTimeout(this.timeout);
+    this.element.removeAttribute("data-auto-submit-pending");
   }
 
   handleInput = (event) => {
     const target = event.target;
 
     clearTimeout(this.timeout);
+    // Marks a submission as scheduled, for await-autosave.
+    this.element.setAttribute("data-auto-submit-pending", "");
     this.timeout = setTimeout(() => {
+      this.element.removeAttribute("data-auto-submit-pending");
       this.element.requestSubmit();
     }, this.#debounceTimeout(target));
   };

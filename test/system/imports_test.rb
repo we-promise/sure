@@ -92,13 +92,15 @@ class ImportsTest < ApplicationSystemTestCase
     # AAPL and MSFT match fixture securities; every other ticker has to be mapped.
     assert_selector "h1", text: "Assign your securities"
 
-    %w[AMZN GOOGL META NVDA TSLA].each do |ticker|
+    %w[AMZN GOOGL META NVDA].each do |ticker|
       form = find(:xpath, "//form[.//span[normalize-space()='#{ticker}']]")
       form.fill_in "import_mapping[value]", with: ticker
       form.find_field("import_mapping[value]").send_keys(:tab)
       assert_selector :xpath, "//form[.//span[normalize-space()='#{ticker}']]//input[@name='import_mapping[value]'][@value='#{ticker}']"
     end
 
+    # The last one goes straight to Next, which waits for the save.
+    find(:xpath, "//form[.//span[normalize-space()='TSLA']]").fill_in "import_mapping[value]", with: "TSLA"
     click_on "Next"
 
     click_on "Publish import"
