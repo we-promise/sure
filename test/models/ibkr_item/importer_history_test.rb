@@ -105,6 +105,8 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     assert_equal Date.new(2023, 6, 1), @ibkr_account.reload.equity_summary_start_date
     assert_not @account.entries.exists?(external_id: "ibkr_trade_801"), "rows the earlier walk imported are not processed again"
 
+    assert_not_includes @ibkr_account.institution_metadata["history"], "equity_summary_only_from"
+
     import(provider)
     assert_equal [ CURRENT ], provider.calls.drop(5)
   end
@@ -221,7 +223,9 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     Account::ProviderImportAdapter.any_instance.stubs(:import_transaction).raises(ActiveRecord::RecordInvalid.new(Entry.new))
     provider = history_provider(WINDOW_1 => window_xml(*WINDOW_1, trade_id: "901", nav_date: "2024-06-03", cash_transaction: bad))
 
-    (IbkrItem::Importer::MAX_HISTORY_FAILURES + 2).times { import(provider) }
+    import(provider)
+    assert_equal Date.new(2024, 6, 3), @ibkr_account.reload.equity_summary_start_date, "the window's NAV is saved while its row is retried"
+    (IbkrItem::Importer::MAX_HISTORY_FAILURES + 1).times { import(provider) }
 
     assert_equal IbkrItem::Importer::MAX_HISTORY_FAILURES, provider.calls.count(WINDOW_1)
     assert_equal 1, provider.calls.count(WINDOW_4), "older windows are fetched once the row is skipped: #{provider.calls.inspect}"

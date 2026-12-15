@@ -196,9 +196,10 @@ class IbkrItem::Importer
 
     # The window's daily NAV is merged into the stored series, and its trades
     # and cash go through the same processor as the regular statement; the
-    # stored activities payload stays the current statement's.
+    # stored activities payload stays the current statement's. The merged NAV
+    # is saved by #save_history_state, in one write with the walk's progress.
     def import_history_rows(ibkr_account, data, equity_summary_only: false)
-      ibkr_account.merge_equity_summary!(data[:equity_summary_in_base], statement_currency: data[:currency])
+      ibkr_account.merge_older_equity_summary(data[:equity_summary_in_base], statement_currency: data[:currency])
       return [] if equity_summary_only
 
       ibkr_account.raw_activities_payload = data.slice(:trades, :cash_transactions)
@@ -207,7 +208,10 @@ class IbkrItem::Importer
       ibkr_account.restore_attributes([ :raw_activities_payload ])
     end
 
+    # The earlier walk's frontier is dropped once this walk has reached it.
     def save_history_state(ibkr_account, state)
+      frontier = state["equity_summary_only_from"]&.to_date
+      state = state.except("equity_summary_only_from") if frontier && (state["done"] || state["from"].to_date <= frontier)
       ibkr_account.update!(institution_metadata: ibkr_account.institution_metadata.to_h.merge("history" => state))
     end
 end

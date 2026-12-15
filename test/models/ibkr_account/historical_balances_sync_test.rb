@@ -218,40 +218,14 @@ class IbkrAccount::HistoricalBalancesSyncTest < ActiveSupport::TestCase
     assert_equal BigDecimal("150"), @account.balances.find_by!(date: Date.new(2026, 5, 8), currency: "CHF").net_market_flows
   end
 
-  test "carries the last NAV over a hole before the materializer's first balance, without diffing across it" do
-    @ibkr_account.update!(
-      raw_equity_summary_payload: [
-        { report_date: "2026-03-02", total: "1000.00" },
-        { report_date: "2026-05-07", total: "3201.00" },
-        { report_date: "2026-05-08", total: "3351.00" }
-      ]
-    )
-    seed_balance(date: Date.new(2026, 4, 20), balance: 40.00, cash_balance: 40.00) # materializer starts here
+  test "writes the same balances when they span several batches" do
+    stub_const(Balance::Materializer, :PERSIST_BATCH_SIZE, 1) do
+      IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+    end
 
-    IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
-
-    carried = @account.balances.find_by!(date: Date.new(2026, 4, 19), currency: "CHF")
-    assert_equal BigDecimal("1000.00"), carried.end_balance, "no other balance exists there, so the last NAV is carried"
-    assert_equal BigDecimal("0"), carried.net_market_flows
-    assert_equal BigDecimal("40.00"), @account.balances.find_by!(date: Date.new(2026, 4, 20), currency: "CHF").end_balance,
-      "the materializer's balances are left alone"
-    assert_equal BigDecimal("0"), @account.balances.find_by!(date: Date.new(2026, 5, 7), currency: "CHF").net_market_flows
-  end
-
-  test "a hole with no materializer balances is carried over and the row after it starts afresh" do
-    @ibkr_account.update!(
-      raw_equity_summary_payload: [
-        { report_date: "2026-03-02", total: "1000.00" },
-        { report_date: "2026-05-07", total: "3201.00" }
-      ]
-    )
-
-    IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
-
-    assert_equal BigDecimal("1000.00"), @account.balances.find_by!(date: Date.new(2026, 5, 6), currency: "CHF").end_balance
-    after_hole = @account.balances.find_by!(date: Date.new(2026, 5, 7), currency: "CHF")
-    assert_equal BigDecimal("0"), after_hole.net_market_flows, "the change across the hole is not one day's gain"
-    assert_equal after_hole.end_balance, after_hole.start_balance
+    assert_equal BigDecimal("3201.00"), @account.balances.find_by!(date: Date.new(2026, 5, 7), currency: "CHF").end_balance
+    last = @account.balances.find_by!(date: Date.new(2026, 5, 8), currency: "CHF")
+    assert_equal BigDecimal("150"), last.net_market_flows, "a batch's first row is still diffed against the day before it"
   end
 
   test "a statement without NAV keeps its newer balances instead of the older NAV carried forward" do
