@@ -386,12 +386,31 @@ class IbkrAccount::ActivitiesProcessor
 
     # Resolved from the position or trade with the row's conid, so a coupon
     # lands on the same security as the bond it was paid on, and a dividend on
-    # the listing its contract resolves to.
+    # the listing its contract resolves to. Without a known listing, a
+    # dividend follows the contract's trades already imported from this
+    # report, as those keep the security they were first imported on.
     def resolve_security_for_cash_transaction(row)
       source = security_row_for_conid(row[:conid])
       return nil if source.nil?
 
+      unless bond?(source) || listing_exchange_mic(source)
+        security = imported_contract_security(row[:conid])
+        return security if security
+      end
+
       resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange))
+    end
+
+    def imported_contract_security(conid)
+      external_ids = rows_by_conid.fetch(conid.to_s, []).filter_map do |row|
+        "ibkr_trade_#{row[:trade_id]}" if row[:trade_id].present?
+      end
+      return nil if external_ids.empty?
+
+      account.entries
+        .where(source: "ibkr", external_id: external_ids, entryable_type: "Trade")
+        .order(date: :desc, id: :asc)
+        .first&.trade&.security
     end
 
     def security_symbol_for_conid(conid)

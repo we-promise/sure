@@ -84,6 +84,21 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal xams, trade.reload.trade.security
   end
 
+  test "a dividend without a listing follows its contract's imported trade" do
+    xams = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
+    xnas = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XNAS")
+    ibkr_trade_on(xams, "9", currency: "EUR")
+    ibkr_holding_on(xnas, Date.new(2026, 5, 7), conid: "4652")
+    @ibkr_account.update!(raw_holdings_payload: [], raw_activities_payload: {
+      "trades" => [ trade_row("ASML", "117902840", "9", currency: "EUR").merge("fx_rate_to_base" => "1.1") ],
+      "cash_transactions" => [ dividend_row("117902840", currency: "EUR").merge("fx_rate_to_base" => "1.1") ]
+    })
+
+    IbkrAccount::ActivitiesProcessor.new(@ibkr_account).process
+
+    assert_equal xams.id, @account.entries.find_by!(external_id: "ibkr_cash_4002").transaction.extra["security_id"]
+  end
+
   test "a row without a listing and no position picks the row without an exchange" do
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
     old_row = Security.create!(ticker: "ADSK", name: "ADSK")

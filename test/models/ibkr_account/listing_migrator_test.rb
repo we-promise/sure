@@ -35,6 +35,25 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
     assert_nil @old_row.reload.exchange_operating_mic
   end
 
+  test "a holding written to the row while the move is checked stays on it" do
+    snapshot = ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
+    late = nil
+    @ibkr_account.update!(raw_holdings_payload: [ position("ADSK", "265681", "NASDAQ") ], raw_activities_payload: { "trades" => [] })
+    migrator = IbkrAccount::ListingMigrator.new(@ibkr_account)
+    account = @account
+    old_row = @old_row
+    migrator.define_singleton_method(:movable_collisions) do |*args|
+      super(*args).tap do
+        late = account.holdings.create!(security: old_row, date: Date.new(2026, 5, 8), qty: 1, price: 1, amount: 1, currency: "USD")
+      end
+    end
+
+    migrator.migrate
+
+    assert_equal "XNAS", snapshot.reload.security.exchange_operating_mic
+    assert_equal @old_row, late.reload.security
+  end
+
   test "a holding already on the listing for the same day keeps the one written last" do
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
     newer = ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
@@ -110,6 +129,7 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
     migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
 
     assert_equal @old_row, trade.reload.trade.security
+    assert DebugLogEntry.exists?(source: "IbkrAccount::ListingMigrator", level: "warn")
   end
 
   test "history stays when its move would meet another contract's or a corrected holding" do
@@ -192,7 +212,7 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
     migrate(positions: [ position("ADSK", "265681", "NASDAQ"), position("MSFT", "272093", "NASDAQ") ])
 
     assert_equal [ @old_row, "XNAS" ], [ adsk.reload.security, msft_holding.reload.security.exchange_operating_mic ]
-    assert DebugLogEntry.exists?(source: "IbkrAccount::ListingMigrator")
+    assert DebugLogEntry.exists?(source: "IbkrAccount::ListingMigrator", level: "error")
   end
 
   test "an account sync imports the report on the listing with its history" do

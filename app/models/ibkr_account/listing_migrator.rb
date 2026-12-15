@@ -18,6 +18,10 @@
 # does one whose move would meet another provider's or contract's holding,
 # or a cost basis or remap the user set, on the listing's row. Everything of
 # a row moves in one transaction, or nothing does.
+#
+# A row that stays keeps its history while the report imports onto the
+# listing's row, so the position is split between the two until what blocked
+# the move is gone, and the next sync moves it then. Each refusal is logged.
 class IbkrAccount::ListingMigrator
   include IbkrAccount::DataHelpers
 
@@ -90,10 +94,28 @@ class IbkrAccount::ListingMigrator
         Security.transaction(requires_new: true) do
           # The account first, as other writers of its holdings take it.
           Account.where(id: account.id).lock.pick(:id)
+          # Another provider's import does not take the account lock, so the
+          # row's holdings are locked before they are checked, and only those
+          # move.
+          holding_ids = account.holdings.where(security_id: source.id).order(:id).lock.pluck(:id)
           stale_ids = movable_collisions(source, target, currency, conid)
-          move_history(source, target, currency, conid, stale_ids) if stale_ids
+          if stale_ids
+            move_history(source, target, conid, holding_ids, stale_ids)
+          else
+            capture_refusal(source, target, currency, conid)
+          end
         end
       end
+    end
+
+    def capture_refusal(source, target, currency, conid)
+      DebugLogEntry.capture(
+        category: "provider_sync_error", level: "warn",
+        message: "IBKR history of #{source.ticker} (#{currency}) stays on its current security: it cannot move to the reported listing whole",
+        source: self.class.name, provider_key: "ibkr", account_provider: @ibkr_account.account_provider,
+        family: @ibkr_account.ibkr_item&.family,
+        metadata: { ticker: source.ticker, currency: currency, conid: conid, source_security_id: source.id, target_security_id: target.id }
+      )
     end
 
     def listing_security(ticker, mic)
@@ -171,9 +193,9 @@ class IbkrAccount::ListingMigrator
       end
     end
 
-    def move_history(source, target, currency, conid, stale_ids)
+    def move_history(source, target, conid, holding_ids, stale_ids)
       now = Time.current
-      holdings = account.holdings.where(security_id: source.id)
+      holdings = Holding.where(id: holding_ids - stale_ids)
       Holding.where(id: stale_ids).delete_all if stale_ids.any?
       holdings.where(provider_security_id: source.id).update_all(provider_security_id: target.id)
       # Holdings keep the time they were written: the latest provider write
