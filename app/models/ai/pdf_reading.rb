@@ -178,8 +178,9 @@ class Ai::PdfReading
   # missing pages no route could read isn't accepted. When none is accepted, the first answer is
   # kept; when nothing answers, Ai::Error::Unavailable says why. An outage part-way through raises
   # Ai::Error::Upstream rather than return part of the file, and an outage on a later way is
-  # raised too rather than end with the kept answer, so Ai::GenerationJob reads it again. `args`
-  # go to the generation with the units and file.
+  # raised too rather than end with the kept answer, so Ai::GenerationJob reads it again. So is an
+  # OCR route's timeout that left pages untranscribed, unless another way's answer is accepted.
+  # `args` go to the generation with the units and file.
   def answer(generation_class, start: nil, cancelled: nil, accept: ->(_value) { true }, **args)
     attempts = []
     kept = nil
@@ -199,6 +200,8 @@ class Ai::PdfReading
       kept ||= outcome
       nil
     end
+    raise Ai::Error::Timeout, "OCR timed out on pages #{@ocr_timed_out_pages.join(", ")}" if @ocr_timed_out_pages.present?
+
     kept || raise_unavailable(attempts, :auto)
   end
 
@@ -350,7 +353,8 @@ class Ai::PdfReading
     # keeps within the endpoint's timeout, and Mistral and Cohere bill per page anyway. A page a
     # route can't read goes to the next route; a route that times out is skipped for later pages.
     # A page no route can read is left blank and counted, so Auto can still extract from the rest
-    # and flag the result incomplete.
+    # and flag the result incomplete. Pages lost to a timeout are kept apart for `answer`, which
+    # raises the timeout for the job to retry rather than keep part of the document.
     def transcribe(cancelled: nil)
       return @transcription if @transcription
 
@@ -360,11 +364,13 @@ class Ai::PdfReading
 
       untranscribed = []
       timed_out = []
+      @ocr_timed_out_pages = []
       pages = (1..page_count).map do |number|
         raise Ai::Error::Cancelled, "cancelled" if cancelled&.call
 
-        text, = transcribe_page(number, routes, timed_out:, cancelled:)
+        text, reason = transcribe_page(number, routes, timed_out:, cancelled:)
         untranscribed << number unless text
+        @ocr_timed_out_pages << number if reason == :timeout
         text || ""
       end
       transcription = Transcription.new(pages:, untranscribed_pages: untranscribed)
@@ -374,7 +380,8 @@ class Ai::PdfReading
       transcription
     end
 
-    # [the page's text, or nil when every route refused or couldn't read it].
+    # [the page's text, or nil when every route refused or couldn't read it; why not: a render
+    # error's code, :timeout when a route that timed out this run might have read it, or :unreadable].
     def transcribe_page(number, routes, timed_out:, cancelled:)
       page = begin
         file.page_images(pages: [ number ]).first
@@ -403,7 +410,7 @@ class Ai::PdfReading
           Rails.logger.warn("[Ai::PdfReading] OCR page #{number} on #{route.model.name}: #{error.class.name} (status=#{error.status.inspect})")
         end
       end
-      [ nil, :unreadable ]
+      [ nil, timed_out.any? ? :timeout : :unreadable ]
     end
 
     def text_routes = plan.routes.select { _1.model.capable?(:structured_output) }

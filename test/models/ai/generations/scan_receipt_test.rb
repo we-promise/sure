@@ -80,13 +80,21 @@ class Ai::Generations::ScanReceiptTest < ActiveSupport::TestCase
     assert_equal [ "receipt", "card" ], merged.values_at(:document_kind, :payment_method)
   end
 
-  test "a category name matches exactly first, then ignoring case and spaces, and never ambiguously" do
+  test "a category name matches exactly first, then ignoring case and spaces" do
     names = [ "Food & Drink", "Food ", "food", "Household" ]
     match = Ai::Generations::ScanReceipt.new(units: [], file: photo, category_names: names, family: @family).matchers[:category_name]
 
     assert_equal "food", match.call("food")
     assert_equal "Household", match.call(" household ")
-    assert_nil match.call("FOOD"), "two names fold to it"
+    assert_nil match.call("Garden")
+  end
+
+  test "a category name that folds to several of the family's prefers the same case, then the shortest" do
+    names = [ "Food ", "food" ]
+    match = Ai::Generations::ScanReceipt.new(units: [], file: photo, category_names: names, family: @family).matchers[:category_name]
+
+    assert_equal "Food ", match.call(" Food"), "the same letters, with a stray space"
+    assert_equal "food", match.call("FOOD"), "neither has the case: the shorter wins"
   end
 
   private

@@ -113,6 +113,14 @@ class ReceiptScan::CategoryAllocatorTest < ActiveSupport::TestCase
     assert_equal [ @food, nil ].to_set, groups.map { _1[:category] }.to_set
   end
 
+  test "a category name that folds to two of the family's still picks one" do
+    padded = @family.categories.create!(name: "household ", color: "#000000")
+
+    groups = allocate(total: "30.00", items: [ item("Soap", "20.00", "HOUSEHOLD"), item("Sponge", "10.00", "household") ])
+
+    assert_equal [ [ @household, BigDecimal("20.00") ], [ padded, BigDecimal("10.00") ] ], summary(groups)
+  end
+
   test "items that net to zero fall back to one group with the total" do
     groups = allocate(total: "5.00", items: [ item("Free", "0", "Food & Drink") ])
 
