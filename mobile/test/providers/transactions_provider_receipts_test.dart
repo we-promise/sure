@@ -1,13 +1,18 @@
 import 'dart:async';
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:sure_mobile/models/offline_transaction.dart';
 import 'package:sure_mobile/models/transaction.dart';
 import 'package:sure_mobile/providers/transactions_provider.dart';
 import 'package:sure_mobile/services/connectivity_service.dart';
 import 'package:sure_mobile/services/offline_storage_service.dart';
 import 'package:sure_mobile/services/sync_service.dart';
+import 'package:sure_mobile/services/transactions_service.dart';
 
 /// A cache that always holds one synced transaction.
 class _CachedStorage implements OfflineStorageService {
@@ -39,6 +44,17 @@ class _MutableStorage implements OfflineStorageService {
 
   @override
   Future<List<OfflineTransaction>> getTransactions({String? accountId}) async => List.of(rows);
+
+  @override
+  Future<void> upsertTransactionFromServer(Transaction transaction, {String? accountId}) async {
+    rows = [
+      for (final row in rows)
+        if (row.id == transaction.id)
+          OfflineTransaction.fromTransaction(transaction, localId: row.localId, syncStatus: SyncStatus.synced)
+        else
+          row,
+    ];
+  }
 
   @override
   Future<void> deleteTransactionByServerId(String serverId) async {
@@ -270,5 +286,44 @@ void main() {
 
     expect(storage.deletedIds, isEmpty);
     expect(provider.transactions, hasLength(2));
+  });
+
+  test('an edit saved during a sync survives the older rows that sync writes', () async {
+    final storage = _MutableStorage([_receiptRow('tx_1', {'scan_id': 'scan_1', 'status': 'processing'})]);
+    final service = TransactionsService(
+      client: MockClient((_) async => http.Response(
+            jsonEncode({
+              'id': 'tx_1',
+              'name': 'Edited',
+              'date': '2026-06-01',
+              'amount': r'$10.00',
+              'currency': 'USD',
+              'classification': 'expense',
+              'account': {'id': 'acct_1'},
+            }),
+            200,
+          )),
+    );
+    provider = TransactionsProvider(offlineStorage: storage, syncService: sync, transactionsService: service)
+      ..setConnectivityService(_Online());
+    final poll = sync.pending = Completer<SyncResult>();
+    final polling = provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true, background: true);
+    await Future<void>.delayed(Duration.zero);
+
+    final saved = await provider.updateTransaction(
+        accessToken: 't', transaction: storage.rows.single, name: 'Edited', tagIds: const []);
+    expect(saved, isTrue);
+    // The poll fetched before the save and writes that older row when it ends.
+    storage.rows = [_receiptRow('tx_1', {'scan_id': 'scan_1', 'status': 'processing'})];
+    poll.complete(SyncResult(success: true, syncedCount: 1));
+    await polling;
+
+    expect(provider.transactions.single.name, 'Edited');
+
+    // Once no sync runs, a later sync's rows win again.
+    sync.onSync = () => storage.rows = [_receiptRow('tx_1', {'scan_id': 'scan_1', 'status': 'completed'})];
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+
+    expect(provider.transactions.single.receiptProcessing, isFalse);
   });
 }

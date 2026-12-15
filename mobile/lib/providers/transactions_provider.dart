@@ -12,10 +12,12 @@ class TransactionsProvider with ChangeNotifier {
   TransactionsProvider({
     OfflineStorageService? offlineStorage,
     SyncService? syncService,
+    TransactionsService? transactionsService,
   })  : _offlineStorage = offlineStorage ?? OfflineStorageService(),
-        _syncService = syncService ?? SyncService();
+        _syncService = syncService ?? SyncService(),
+        _transactionsService = transactionsService ?? TransactionsService();
 
-  final TransactionsService _transactionsService = TransactionsService();
+  final TransactionsService _transactionsService;
   final OfflineStorageService _offlineStorage;
   final SyncService _syncService;
   final LogService _log = LogService.instance;
@@ -46,6 +48,13 @@ class TransactionsProvider with ChangeNotifier {
   /// missing from that sync's results.
   final Map<String, int> _accountsNeedingResync = {};
   int _resyncMarkCount = 0;
+
+  /// Syncs from the server still running, and the transactions saved while
+  /// one ran. A sync writes what it fetched when it ends, which can be older
+  /// than a save made meanwhile, so those saves are written again after it.
+  int _syncsInFlight = 0;
+  final Map<String, ({Transaction transaction, String accountId})>
+      _savedDuringSync = {};
 
   /// Tail of the post-split refresh chain, so refreshes run one at a time.
   Future<void> _splitRefreshTail = Future<void>.value();
@@ -170,10 +179,17 @@ class TransactionsProvider with ChangeNotifier {
           'TransactionsProvider',
           'Syncing transactions from server${accountId != null ? " with account filter" : ""}',
         );
-        final result = await _syncService.syncFromServer(
-          accessToken: accessToken,
-          accountId: accountId,
-        );
+        final SyncResult result;
+        _syncsInFlight++;
+        try {
+          result = await _syncService.syncFromServer(
+            accessToken: accessToken,
+            accountId: accountId,
+          );
+        } finally {
+          _syncsInFlight--;
+          await _reapplySavesMadeDuringSync();
+        }
 
         if (result.success) {
           _log.info('TransactionsProvider',
@@ -409,6 +425,12 @@ class TransactionsProvider with ChangeNotifier {
           transactionToCache,
           accountId: transaction.accountId,
         );
+        if (_syncsInFlight > 0) {
+          _savedDuringSync[transactionId] = (
+            transaction: transactionToCache,
+            accountId: transaction.accountId,
+          );
+        }
         final updatedTransactions = await _offlineStorage.getTransactions(
           accountId: transaction.accountId,
         );
@@ -477,6 +499,24 @@ class TransactionsProvider with ChangeNotifier {
         _log.error(
           'TransactionsProvider',
           'Failed to drop a removed split child with ${e.runtimeType}',
+        );
+      }
+    }
+  }
+
+  Future<void> _reapplySavesMadeDuringSync() async {
+    final saved = _savedDuringSync.values.toList();
+    if (_syncsInFlight == 0) _savedDuringSync.clear();
+    for (final save in saved) {
+      try {
+        await _offlineStorage.upsertTransactionFromServer(
+          save.transaction,
+          accountId: save.accountId,
+        );
+      } catch (e) {
+        _log.error(
+          'TransactionsProvider',
+          'Failed to keep a transaction saved during a sync with ${e.runtimeType}',
         );
       }
     }
