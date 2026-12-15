@@ -305,6 +305,56 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("101.33"), payments.change_for(Date.new(2026, 3, 2)).interest_paid
   end
 
+  test "a reconciliation after an early payment takes the days after it out of that payment's interest" do
+    account = create_loan_account(term_months: 12, initial_balance: 12_000, entries: [
+      { type: "opening_anchor", date: OPENING_DATE, balance: 12_000 },
+      { type: "transaction", date: Date.new(2026, 2, 1), amount: -1_066.19 },
+      { type: "transaction", date: Date.new(2026, 3, 1), amount: -1_066.19 },
+      { type: "transaction", date: Date.new(2026, 3, 10), amount: -500 },
+      { type: "reconciliation", date: Date.new(2026, 3, 16), balance: 9_000 },
+      { type: "transaction", date: Date.new(2026, 4, 1), amount: -1_066.19 }
+    ])
+
+    payments = principal_payments(account)
+
+    # The payment after the grace days pays March's 100.98 in advance. The
+    # reconciliation charges 16 March to 1 April again on 9,000, so the
+    # payment keeps only the 15 30/360 days before it on 10,098.16.
+    assert_equal BigDecimal("50.49"), payments.change_for(Date.new(2026, 3, 10)).interest_paid
+    assert_equal BigDecimal("449.51"), payments.change_for(Date.new(2026, 3, 10)).principal_paid
+    assert_equal BigDecimal("45"), payments.change_for(Date.new(2026, 4, 1)).interest_paid
+    assert_equal BigDecimal("1021.19"), payments.change_for(Date.new(2026, 4, 1)).principal_paid
+  end
+
+  test "an early payment below the period's charge still keeps the days before a reconciliation" do
+    account = create_loan_account(term_months: 12, initial_balance: 12_000, entries: [
+      { type: "opening_anchor", date: OPENING_DATE, balance: 12_000 },
+      { type: "transaction", date: Date.new(2026, 2, 1), amount: -1_066.19 },
+      { type: "transaction", date: Date.new(2026, 3, 1), amount: -1_066.19 },
+      { type: "transaction", date: Date.new(2026, 3, 10), amount: -80 },
+      { type: "reconciliation", date: Date.new(2026, 3, 16), balance: 9_000 }
+    ])
+
+    change = principal_payments(account).change_for(Date.new(2026, 3, 10))
+
+    assert_equal BigDecimal("50.49"), change.interest_paid, "the payment keeps the days before the reconciliation"
+    assert_equal BigDecimal("29.51"), change.principal_paid
+  end
+
+  test "a principal-only transfer before a reconciliation keeps its principal" do
+    account = create_loan_account(term_months: 12, initial_balance: 12_000, principal_only_transfers: true, entries: [
+      { type: "opening_anchor", date: OPENING_DATE, balance: 12_000 },
+      { type: "reconciliation", date: Date.new(2026, 1, 16), balance: 11_000 }
+    ])
+    create_linked_loan_payment(account, 500, Date.new(2026, 1, 10))
+    account.reload
+
+    change = principal_payments(account).change_for(Date.new(2026, 1, 10))
+
+    assert_equal BigDecimal("60"), change.interest_paid
+    assert_equal BigDecimal("500"), change.principal_paid
+  end
+
   test "a payment on a reconciliation day is counted and the reset applies to later interest" do
     account = create_loan_account(entries: [
       { type: "opening_anchor", date: OPENING_DATE, balance: 20_000 },

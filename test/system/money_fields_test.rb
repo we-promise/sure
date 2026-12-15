@@ -49,6 +49,47 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     assert_equal 1.25.to_d, transfer.derived_source_fee_amount
   end
 
+  test "a credit card's limit and minimum payment floor are read in the card's currency" do
+    # A comma decimal in EUR; in JPY, which has no decimals, the dot groups
+    # thousands.
+    { "EUR" => [ "1234,56", "20,5", 1234.56, 20.5 ], "JPY" => [ "150.000", "1.500", 150_000, 1500 ] }.each do |currency, (limit, floor, saved_limit, saved_floor)|
+      visit new_credit_card_path
+      fill_in "account[name]", with: "#{currency} card"
+      find("select[name='account[currency]']").find("option[value='#{currency}']").select_option
+      assert_selector "input[name='account[accountable_attributes][credit_limit]']" do |input|
+        input.ancestor("[data-controller~='money-field']")["data-money-field-separator-currency-value"] == currency
+      end
+      fill_in "account[balance]", with: "100"
+      fill_in "account[accountable_attributes][credit_limit]", with: limit
+      fill_in "account[accountable_attributes][minimum_payment_floor]", with: floor
+      find("input[name='account[accountable_attributes][minimum_payment_floor]']").send_keys :tab
+      find("form [type='submit']").click
+
+      assert_no_selector "input[name='account[accountable_attributes][credit_limit]']"
+      card = @user.family.accounts.find_by!(name: "#{currency} card").credit_card
+      assert_equal BigDecimal(saved_limit.to_s), card.credit_limit, currency
+      assert_equal BigDecimal(saved_floor.to_s), card.minimum_payment_floor, currency
+    end
+  end
+
+  test "a credit card's rates are decimal fields with the locale's decimal comma" do
+    @user.update!(locale: "de")
+    card = accounts(:credit_card)
+    visit edit_credit_card_path(card)
+    fill_in "account[accountable_attributes][apr]", with: "19,9"
+    fill_in "account[accountable_attributes][minimum_payment_percent]", with: "2,5"
+    fill_in "account[accountable_attributes][intro_apr_expires_on]", with: Date.current + 6.months
+    fill_in "account[accountable_attributes][after_intro_apr]", with: "24,99"
+    find("input[name='account[accountable_attributes][after_intro_apr]']").send_keys :tab
+    find("form [type='submit']").click
+
+    assert_no_selector "input[name='account[accountable_attributes][apr]']"
+    saved = card.reload.credit_card
+    assert_equal BigDecimal("19.9"), saved.apr
+    assert_equal BigDecimal("2.5"), saved.minimum_payment_percent
+    assert_equal BigDecimal("24.99"), saved.after_intro_apr
+  end
+
   test "a transfer's amount shows the currency of the account it leaves" do
     eur_account = @user.family.accounts.create!(name: "EUR Savings", balance: 1000, currency: "EUR", accountable: Depository.new)
 
