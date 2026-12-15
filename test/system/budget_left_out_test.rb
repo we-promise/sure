@@ -12,6 +12,25 @@ class BudgetLeftOutTest < ApplicationSystemTestCase
     @line.update!(budgeted_spending: 200)
   end
 
+  test "the move dialog offers no line left out of the budget, also one left out after the page loaded" do
+    food = @budget.budget_categories.find_by!(category: categories(:food_and_drink))
+    food.update!(budgeted_spending: 100)
+    @budget.budget_categories.reject { |line| line.subcategory? || line.id.in?([ food.id, @line.id ]) }
+           .each { |line| line.update!(left_out: true) }
+
+    visit budget_budget_categories_path(@budget)
+    within "##{dom_id(@line, :form)}" do
+      find("label", text: I18n.t("budget_categories.budget_category_form.left_out_label")).click
+      assert_text I18n.t("budget_categories.budget_category_form.left_out_note")
+    end
+
+    within "##{dom_id(food, :form)}" do
+      find("button[aria-label='#{I18n.t("budget_categories.move.button_title")}']").click
+    end
+
+    assert_text I18n.t("budget_categories.move.no_destination")
+  end
+
   test "leaving a line out takes away its amount and lists it apart on the budget page" do
     visit budget_budget_categories_path(@budget)
 

@@ -221,6 +221,58 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_not @parent_budget_category.reload.left_out?
   end
 
+  test "switching Leave out with the whole form keeps a later month's own rollover choice" do
+    later_budget = Budget.find_or_bootstrap(@family, start_date: @budget.start_date.next_month)
+    later_line = later_budget.budget_categories.find_by!(category: @parent_category)
+    later_line.update!(rollover_enabled: true)
+
+    # The counted line's form sends both switches; the left-out one sends only its own.
+    patch budget_budget_category_path(@budget, @parent_budget_category),
+          params: { budget_category: { budgeted_spending: 500, rollover_enabled: "0", left_out: "1" } },
+          as: :turbo_stream
+    patch budget_budget_category_path(@budget, @parent_budget_category),
+          params: { budget_category: { budgeted_spending: "500.0", left_out: "0" } },
+          as: :turbo_stream
+
+    assert_response :success
+    assert later_line.reload.rollover_enabled?
+    assert_not later_line.left_out?
+  end
+
+  test "a line save whose amount fails keeps neither switch" do
+    later_budget = Budget.find_or_bootstrap(@family, start_date: @budget.start_date.next_month)
+    later_line = later_budget.budget_categories.find_by!(category: @parent_category)
+    BudgetCategory.any_instance.stubs(:update_budgeted_spending!).raises(ActiveRecord::StatementInvalid, "amount save failed")
+
+    assert_raises(ActiveRecord::StatementInvalid) do
+      patch budget_budget_category_path(@budget, @parent_budget_category),
+            params: { budget_category: { budgeted_spending: 500, rollover_enabled: "1", left_out: "1" } },
+            as: :turbo_stream
+    end
+
+    @parent_budget_category.reload
+    assert_not @parent_budget_category.left_out?
+    assert_not @parent_budget_category.rollover_enabled?
+    assert_not later_line.reload.left_out?
+  end
+
+  test "the move dialog marks left-out lines, and the update stream redraws it" do
+    @parent_budget_category.update!(left_out: true)
+
+    get budget_budget_categories_path(@budget)
+
+    assert_response :success
+    assert_select "select#to_id option[value=?][data-left-out=true]", @parent_budget_category.id
+    assert_select "select#to_id option[value=?][data-left-out=true]", @electric_budget_category.id
+
+    patch budget_budget_category_path(@budget, @parent_budget_category),
+          params: { budget_category: { budgeted_spending: "500.0", left_out: "0" } },
+          as: :turbo_stream
+
+    assert_includes response.body, %(<turbo-stream action="replace" target="to_id">)
+    assert_includes response.body, %(value="#{@parent_budget_category.id}" data-category-id="#{@parent_category.id}" data-left-out="false")
+  end
+
   test "a subcategory line is not left out on its own" do
     patch budget_budget_category_path(@budget, @electric_budget_category),
           params: { budget_category: { budgeted_spending: 100, left_out: "1" } },

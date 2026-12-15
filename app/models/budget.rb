@@ -422,8 +422,12 @@ class Budget < ApplicationRecord
   def to_donut_segments_json
     unused_segment_id = "unused"
 
-    # Continuous gray segment for empty budgets
-    return [ { color: "var(--budget-unallocated-fill)", amount: 1, id: unused_segment_id } ] unless allocations_valid?
+    # Continuous gray segment for empty budgets. Counted spending is drawn even
+    # without a valid allocation (every funded line left out, say), so the ring
+    # agrees with the spent figure in its middle.
+    unless allocations_valid? || (initialized? && actual_spending.positive?)
+      return [ { color: "var(--budget-unallocated-fill)", amount: 1, id: unused_segment_id } ]
+    end
 
     segments = donut_budget_categories.map do |bc|
       { color: bc.category.color, amount: budget_category_actual_spending(bc), id: bc.id }

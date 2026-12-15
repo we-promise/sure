@@ -1478,6 +1478,33 @@ class BudgetCategoryLeftOutTest < ActiveSupport::TestCase
     assert_equal 400, line(budget, @business).budgeted_spending
   end
 
+  test "a move into a subcategory whose parent has no line in the budget yet is refused" do
+    budget = initialized_budget(Date.current)
+    line(budget, @groceries).update!(budgeted_spending: 300)
+    BudgetCategory.where(budget_id: budget.id, category: @business).delete_all
+    budget = Budget.find(budget.id)
+    from = budget.budget_categories.find { |bc| bc.category_id == @groceries.id }
+    to = budget.budget_categories.find { |bc| bc.category_id == @software.id }
+
+    error = assert_raises(BudgetCategory::InvalidMove) { BudgetCategory.move_allocation!(from: from, to: to, amount: 10) }
+
+    assert_equal :left_out, error.reason
+    assert_equal 300, line(budget, @groceries).budgeted_spending
+  end
+
+  test "the donut draws counted spending when every funded line is left out" do
+    budget = initialized_budget(Date.current)
+    line(budget, @business).update!(budgeted_spending: 100, left_out: true)
+    spend(40, nil)
+    budget = Budget.find(budget.id)
+
+    segments = budget.to_donut_segments_json.index_by { |segment| segment[:id] }
+
+    assert_equal 0, budget.allocated_spending
+    assert_equal 40, segments[budget.uncategorized_budget_category.id][:amount]
+    assert_equal 960, segments["unused"][:amount]
+  end
+
   test "a line switched out after a move was checked is refused under the move's locks" do
     budget = initialized_budget(Date.current)
     line(budget, @groceries).update!(budgeted_spending: 300)
