@@ -1,6 +1,7 @@
 require "test_helper"
 
 class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
+  include BondPositionsTestHelper
   include ActiveJob::TestHelper
   fixtures :users, :families
   setup do
@@ -107,6 +108,21 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     # And the AccountProvider for sfa_primary should now point to account B
     ap = AccountProvider.find_by(provider: sfa_primary)
     assert_equal account_b.id, ap.account_id
+  end
+
+  test "linking an account that holds bonds is refused with a message" do
+    account = @family.accounts.create!(name: "Manual brokerage", balance: 5000, currency: "USD", accountable: Investment.new)
+    create_bond_position(account: account, purchased_on: Date.current, amount: 1000)
+    sfa = @simplefin_item.simplefin_accounts.create!(
+      name: "SF Brokerage", account_id: "sf_bond_1", account_type: "investment", currency: "USD", current_balance: 0
+    )
+
+    assert_no_difference "AccountProvider.count" do
+      post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: sfa.id }
+    end
+
+    assert_redirected_to account_path(account)
+    assert_equal "Account holds bonds. Remove them before linking the account.", flash[:alert]
   end
 
   test "relink hides a previously linked orphaned duplicate account" do

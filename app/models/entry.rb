@@ -41,6 +41,15 @@ class Entry < ApplicationRecord
   # Read side only, so a transaction can say which bills it paid. The foreign key
   # already nullifies on delete, so this adds no lifecycle behaviour.
   has_many :recurring_allocations, dependent: nil, inverse_of: :entry
+  # A bond's purchase entry. Deleting the entry deletes the bond.
+  has_one :bond_position, dependent: :destroy, inverse_of: :entry
+
+  # Attributes of a bond's purchase entry that only the bond may change: they
+  # decide when and how much moves between cash and the bond.
+  BOND_POSITION_MANAGED_ATTRIBUTES = %w[date amount currency account_id excluded parent_entry_id].freeze
+
+  # Set by BondPosition while it rewrites its own purchase entry.
+  attr_accessor :bond_position_write
 
   delegated_type :entryable, types: Entryable::TYPES, dependent: :destroy, inverse_of: :entry
   accepts_nested_attributes_for :entryable
@@ -77,6 +86,7 @@ class Entry < ApplicationRecord
   validates :external_id, uniqueness: { scope: [ :account_id, :source ] }, if: -> { external_id.present? && source.present? }
 
   validate :cannot_unexclude_split_parent
+  validate :bond_position_entry_unchanged, on: :update
   validate :split_child_date_matches_parent
 
   # new_record? && import_id.blank? keeps this to genuinely new manual
@@ -1000,6 +1010,10 @@ class Entry < ApplicationRecord
           if bulk_attributes.present?
             attrs = bulk_attributes.dup
             attrs.delete(:date) if entry.split_child?
+            if entry.transaction? && entry.transaction.bond_position_movement?
+              attrs.delete(:date)
+              attrs.delete(:entryable_attributes)
+            end
             attrs.delete(:entryable_attributes) unless entry.transaction?
             # reconciled_status is a manual-accounts-only concept — synced accounts
             # already have duplicate-matching + statement-level reconciliation.
@@ -1158,6 +1172,22 @@ class Entry < ApplicationRecord
       return unless excluded_changed?(from: true, to: false) && split_parent?
 
       errors.add(:excluded, "cannot be toggled off for a split transaction")
+    end
+
+    def bond_position_entry_unchanged
+      return if bond_position_write
+      return unless transaction? && (entryable.bond_position_movement? || bond_position_movement_in_database?)
+
+      changed_attributes = changed & BOND_POSITION_MANAGED_ATTRIBUTES
+      changed_attributes << "kind" if entryable.kind_changed?
+      changed_attributes << "extra" if Transaction.bond_position_id_in(entryable.extra) != Transaction.bond_position_id_in(entryable.extra_in_database)
+      return if changed_attributes.empty?
+
+      errors.add(:base, :bond_position_managed)
+    end
+
+    def bond_position_movement_in_database?
+      Transaction.bond_position_id_in(entryable.extra_in_database).present?
     end
 
     def split_child_date_matches_parent
