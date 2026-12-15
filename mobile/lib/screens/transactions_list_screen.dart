@@ -46,6 +46,10 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
   Set<String> _selectedCategoryIds = {};
   Timer? _receiptPoll;
   DateTime? _receiptPollStarted;
+  // Receipts the server accepted that no refresh has listed yet. They keep
+  // the list polling, so a refresh that failed just after the upload is
+  // retried rather than leaving the list without the new transaction.
+  final Set<String> _awaitedScanIds = {};
 
   static const _receiptPollInterval = Duration(seconds: 5);
   static const _receiptPollLimit = Duration(minutes: 2);
@@ -63,13 +67,15 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
     super.dispose();
   }
 
-  // Receipts are read on the server after upload; refresh until none of the
-  // listed transactions is still processing, for at most two minutes.
+  // Receipts are read on the server after upload; refresh until every
+  // uploaded receipt is listed and none of the listed transactions is still
+  // processing, for at most two minutes.
   void _scheduleReceiptPoll() {
-    final processing = context
-        .read<TransactionsProvider>()
-        .transactions
-        .any((transaction) => transaction.receiptProcessing);
+    final transactions = context.read<TransactionsProvider>().transactions;
+    _awaitedScanIds.removeWhere((scanId) => transactions
+        .any((transaction) => transaction.receipt?.scanId == scanId));
+    final processing = _awaitedScanIds.isNotEmpty ||
+        transactions.any((transaction) => transaction.receiptProcessing);
     if (!processing) {
       _receiptPoll?.cancel();
       _receiptPollStarted = null;
@@ -576,6 +582,7 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
     if (!mounted || scan.accountId != widget.account.id) return;
     // A new receipt gets its own polling window, even after an earlier one ran out.
     _receiptPollStarted = null;
+    _awaitedScanIds.add(scan.id);
     _loadTransactions(forceSync: true, background: true);
   }
 

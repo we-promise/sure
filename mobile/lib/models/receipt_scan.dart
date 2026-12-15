@@ -13,14 +13,19 @@ class ReceiptScan {
     this.reviewReasons = const [],
   });
 
-  /// Throws a [FormatException] for an answer without the scan's id or account.
+  /// Throws a [FormatException] for an answer without the scan's id or
+  /// account, or with review reasons that aren't a list.
   factory ReceiptScan.fromJson(Map<String, dynamic> json) {
+    final reasons = json['review_reasons'] ?? const [];
+    if (reasons is! List) {
+      throw const FormatException('Receipt scan answer with unreadable "review_reasons"');
+    }
     return ReceiptScan(
       id: _requiredString(json, 'id'),
       status: json['status']?.toString() ?? 'processing',
       accountId: _requiredString(json, 'account_id'),
       transactionId: json['transaction_id']?.toString(),
-      reviewReasons: (json['review_reasons'] as List? ?? const [])
+      reviewReasons: reasons
           .whereType<Map>()
           .map((reason) => Map<String, dynamic>.from(reason))
           .toList(),

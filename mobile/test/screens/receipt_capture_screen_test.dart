@@ -74,6 +74,18 @@ class _FakePreferences implements PreferencesService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _ClosingReceiptsService extends ReceiptsService {
+  _ClosingReceiptsService({super.client});
+
+  int closes = 0;
+
+  @override
+  void close() {
+    closes++;
+    super.close();
+  }
+}
+
 class _RecordingTransactionsProvider extends TransactionsProvider {
   final List<String> staleAccounts = [];
 
@@ -557,6 +569,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final answer = Completer<http.Response>();
     final uploaded = <String>[];
+    final service =
+        _ClosingReceiptsService(client: MockClient((_) => answer.future));
     await tester.pumpWidget(MultiProvider(
         providers: [
           ChangeNotifierProvider<PrivacyProvider>(
@@ -583,8 +597,7 @@ void main() {
                     accessTokenLoader: () async => 'token',
                     scanDocument: (_) async => [photo],
                     onUploaded: (scan) => uploaded.add(scan.accountId),
-                    service: ReceiptsService(
-                        client: MockClient((_) => answer.future)),
+                    service: service,
                   ),
                 )),
                 child: const Text('open'),
@@ -603,6 +616,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ReceiptCaptureScreen), findsNothing);
     expect(uploaded, isEmpty);
+    // Closing now would abort the upload.
+    expect(service.closes, 0);
 
     answer.complete(http.Response(
         jsonEncode({'id': 's', 'status': 'processing', 'account_id': 'acct_1'}),
@@ -612,5 +627,86 @@ void main() {
     expect(uploaded, ['acct_1']);
     expect(transactions.staleAccounts, ['acct_1']);
     expect(find.text('open'), findsOneWidget);
+    expect(service.closes, 1);
+  });
+
+  Future<NavigatorState> pumpOpenedFromAList(
+      WidgetTester tester, ReceiptsService service) async {
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<PrivacyProvider>(
+              create: (_) => PrivacyProvider(initialHidden: false)),
+          ChangeNotifierProvider<TransactionsProvider>.value(
+              value: transactions),
+        ],
+        child: MaterialApp(
+          theme: SureTheme.light,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: const Text('list'),
+        )));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(MaterialPageRoute<void>(
+      builder: (_) => ReceiptCaptureScreen(
+        accounts: accounts,
+        preferences: _FakePreferences(),
+        accessTokenLoader: () async => 'token',
+        scanDocument: (_) async => [photo],
+        service: service,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    return navigator;
+  }
+
+  testWidgets('a finished upload leaves a route opened over the screen alone',
+      (tester) async {
+    final answer = Completer<http.Response>();
+    final navigator = await pumpOpenedFromAList(
+        tester, ReceiptsService(client: MockClient((_) => answer.future)));
+    await tester.tap(find.text('Take photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pump();
+
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const Text('over')));
+    await tester.pumpAndSettle();
+    answer.complete(http.Response(
+        jsonEncode({'id': 's', 'status': 'processing', 'account_id': 'acct_1'}),
+        202));
+    await tester.pumpAndSettle();
+
+    expect(find.text('over'), findsOneWidget);
+  });
+
+  testWidgets('closing the screen without an upload closes its service',
+      (tester) async {
+    final service = _ClosingReceiptsService(
+        client: MockClient((_) async => http.Response('', 500)));
+    final navigator = await pumpOpenedFromAList(tester, service);
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    expect(find.text('list'), findsOneWidget);
+    expect(service.closes, 1);
+  });
+
+  testWidgets('a remembered account that cannot be read keeps the first one',
+      (tester) async {
+    final lastAccountId = Completer<String?>();
+    await pump(tester,
+        preferences: _FakePreferences(lastAccountId: lastAccountId.future));
+
+    lastAccountId.completeError(Exception('storage locked'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Checking'), findsOneWidget);
   });
 }

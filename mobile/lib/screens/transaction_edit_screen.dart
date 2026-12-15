@@ -43,6 +43,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   String? _selectedMerchantId;
   late Set<String> _selectedTagIds;
   bool _isSaving = false;
+  bool _reopened = false;
 
   @override
   void initState() {
@@ -50,7 +51,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     _serverName = widget.transaction.name;
     _nameController = TextEditingController(text: _serverName);
     _transactions = Provider.of<TransactionsProvider>(context, listen: false)
-      ..addListener(_followServerName);
+      ..addListener(_followServer);
     _notesController = TextEditingController(
       text: widget.transaction.notes ?? '',
     );
@@ -62,10 +63,40 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
   @override
   void dispose() {
-    _transactions.removeListener(_followServerName);
+    _transactions.removeListener(_followServer);
     _nameController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  void _followServer() {
+    if (!_reopenOnMergedTransaction()) _followServerName();
+  }
+
+  // Reading a receipt can match it to a bank transaction: the server moves
+  // the receipt there and deletes this placeholder, so saving here would
+  // target a deleted transaction. The editor reopens on the one that now
+  // carries the receipt. Returns whether it did.
+  bool _reopenOnMergedTransaction() {
+    final id = widget.transaction.id;
+    final scanId = widget.transaction.receipt?.scanId;
+    if (_reopened) return true;
+    if (!mounted || id == null || scanId == null) return false;
+    final rows = _transactions.offlineTransactions;
+    if (rows.any((row) => row.id == id)) return false;
+    final merged = rows
+        .where((row) => row.id != null && row.receipt?.scanId == scanId)
+        .firstOrNull;
+    // Not while a menu or dialog is open over the editor: replacing would
+    // close that instead. Saving checks again.
+    if (merged == null || !(ModalRoute.of(context)?.isCurrent ?? false)) {
+      return false;
+    }
+    _reopened = true;
+    Navigator.of(context).pushReplacement(MaterialPageRoute<bool>(
+      builder: (_) => TransactionEditScreen(transaction: merged),
+    ));
+    return true;
   }
 
   // A name the user hasn't touched follows the server's, so saving another
@@ -110,6 +141,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   Future<void> _save() async {
     final l = AppLocalizations.of(context);
     final id = widget.transaction.id;
+    if (_reopenOnMergedTransaction()) return;
     if (!_formKey.currentState!.validate() || id == null) {
       return;
     }

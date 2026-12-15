@@ -47,11 +47,20 @@ class ReceiptsService {
   static const defaultTimeout = Duration(minutes: 3);
 
   final http.Client _client;
+  final bool _ownsClient;
   final Duration _timeout;
 
   ReceiptsService({http.Client? client, Duration timeout = defaultTimeout})
       : _client = client ?? http.Client(),
+        _ownsClient = client == null,
         _timeout = timeout;
+
+  /// Releases the connections of the client this service created. A client
+  /// passed in belongs to the caller and stays open. Call it only once no
+  /// upload runs: closing aborts one in flight.
+  void close() {
+    if (_ownsClient) _client.close();
+  }
 
   /// [clientUploadId] names one receipt across attempts. The server answers a
   /// repeated id with the scan it already created (200) instead of creating a
@@ -110,7 +119,17 @@ class ReceiptsService {
         throw const ReceiptUploadException('unreadable answer', interrupted: true);
       }
     }
-    throw _failure(response.statusCode, response.body);
+    throw _failure(response.statusCode, _readableBody(response));
+  }
+
+  // A body that can't be decoded (malformed UTF-8, say) still leaves the
+  // status to decide the outcome.
+  static String? _readableBody(http.Response response) {
+    try {
+      return response.body;
+    } on FormatException {
+      return null;
+    }
   }
 
   Future<http.Response> _send(

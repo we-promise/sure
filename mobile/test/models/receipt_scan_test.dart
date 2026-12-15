@@ -16,4 +16,22 @@ void main() {
     expect(() => ReceiptScan.fromJson({'id': 'scan_1'}), throwsFormatException);
     expect(() => ReceiptScan.fromJson({'id': 'scan_1', 'account_id': null}), throwsFormatException);
   });
+
+  test('refuses review reasons that are not a list, and keeps a missing or listed one', () {
+    expect(() => ReceiptScan.fromJson({'id': 'scan_1', 'account_id': 'acct_1', 'review_reasons': {}}),
+        throwsFormatException);
+
+    expect(ReceiptScan.fromJson({'id': 'scan_1', 'account_id': 'acct_1'}).reviewReasons, isEmpty);
+    expect(
+        ReceiptScan.fromJson({
+          'id': 'scan_1',
+          'account_id': 'acct_1',
+          'review_reasons': [
+            {'reason': 'old_date'},
+          ],
+        }).reviewReasons,
+        [
+          {'reason': 'old_date'},
+        ]);
+  });
 }
