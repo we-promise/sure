@@ -250,6 +250,19 @@ class SettingsTest < ApplicationSystemTestCase
     assert_settings_do_not_scroll_sideways
   end
 
+  # A member sees the pending rows but none of the admin's controls, with or
+  # without self-hosting.
+  test "pending invitation rows show a member no controls and fit a phone" do
+    invitations = pending_invitations_with_a_long_email
+    Capybara.reset_sessions!
+    sign_in users(:family_member)
+    page.current_window.resize_to(390, 844)
+
+    # Managed first: with_self_hosting's stub lasts to the end of the test.
+    assert_member_sees_no_invitation_controls(invitations, hosted: false)
+    with_self_hosting { assert_member_sees_no_invitation_controls(invitations, hosted: true) }
+  end
+
   # The row's layout follows the household list's own width, not the window's.
   test "pending invitation rows stack below the container breakpoint and share a line above it" do
     with_self_hosting do
@@ -291,6 +304,26 @@ class SettingsTest < ApplicationSystemTestCase
   end
 
   private
+
+    def assert_member_sees_no_invitation_controls(invitations, hosted:)
+      visit settings_profile_path
+
+      invitations.each do |invitation|
+        row = find("##{dom_id(invitation)}")
+        assert_equal 1, row.evaluate_script("this.children.length"), "expected only the email group in #{invitation.email}'s row (self-hosted: #{hosted})"
+        within(row) do
+          assert_no_selector "input[type=text]", visible: :all
+          assert_no_selector "button[data-action='clipboard#copy']", visible: :all
+          assert_no_selector "form[action='#{invitation_path(invitation)}']", visible: :all
+        end
+        limit = [ row.evaluate_script("this.getBoundingClientRect().right"), 390 ].min
+        [ row.find("p", text: invitation.email, visible: :all), row.find("span[title='#{I18n.t("settings.profiles.show.pending")}']", visible: :all) ].each do |el|
+          right = el.evaluate_script("this.getBoundingClientRect().right")
+          assert right <= limit, "expected #{invitation.email}'s row content inside #{limit}px, right edge at #{right} (self-hosted: #{hosted})"
+        end
+      end
+      assert_settings_do_not_scroll_sideways
+    end
 
     def pending_invitations_with_a_long_email
       long = Invitation.create!(
