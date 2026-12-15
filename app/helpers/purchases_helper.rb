@@ -1,12 +1,14 @@
 module PurchasesHelper
-  # One review note on a purchase, with the numbers when a total didn't add up.
+  MISMATCH_AMOUNTS = %w[items shipping discount expected actual].freeze
+
+  # One review note on a purchase, with the numbers when a total didn't add up and all of them
+  # were stored.
   def purchase_review_reason(purchase, reason)
     key = reason["reason"].to_s
-    if key == "items_mismatch" && reason["items"]
-      money = ->(value) { purchase_amount(purchase, BigDecimal(value.to_s)) }
+    amounts = reason.values_at(*MISMATCH_AMOUNTS).map { BigDecimal(_1.to_s, exception: false) } if key == "items_mismatch"
+    if amounts&.all?
       t("purchases.review_reasons.items_mismatch_detail",
-        items: money.(reason["items"]), shipping: money.(reason["shipping"]), discount: money.(reason["discount"]),
-        expected: money.(reason["expected"]), actual: money.(reason["actual"]))
+        **MISMATCH_AMOUNTS.map(&:to_sym).zip(amounts.map { purchase_amount(purchase, _1) }).to_h)
     else
       t("purchases.review_reasons.#{key}", default: key.humanize)
     end

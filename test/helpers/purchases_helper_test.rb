@@ -22,4 +22,13 @@ class PurchasesHelperTest < ActionView::TestCase
       end
     end
   end
+
+  test "a total that didn't add up is described plainly when its amounts weren't all stored" do
+    purchase = purchases(:allegro_awaiting)
+
+    [ { "items" => "10.00" }, { "items" => "10.00", "shipping" => "x", "discount" => "0", "expected" => "10", "actual" => "12" } ].each do |amounts|
+      assert_equal I18n.t("purchases.review_reasons.items_mismatch"),
+                   purchase_review_reason(purchase, { "reason" => "items_mismatch" }.merge(amounts))
+    end
+  end
 end
