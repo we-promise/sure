@@ -251,6 +251,27 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_equal nav_start, component.period.start_date
   end
 
+  test "all_time reaches back to provider history in the total balance view only" do
+    @account.stubs(:linked?).returns(true)
+    @account.stubs(:history_start_date).returns(3.years.ago.to_date)
+    all_time_period = Period.new(key: "all_time", start_date: 1.year.ago.to_date, end_date: Date.current)
+
+    %w[holdings_balance cash_balance gains].each do |view|
+      component = UI::Account::Chart.new(account: @account, period: all_time_period, view: view)
+      assert_equal 1.year.ago.to_date, component.period.start_date, view
+    end
+  end
+
+  test "all_time is scoped to the history of the view shown" do
+    @account.stubs(:linked?).returns(true)
+    @account.stubs(:history_start_date).with(view: "holdings_balance").returns(1.month.ago.to_date)
+    all_time_period = Period.new(key: "all_time", start_date: 5.years.ago.to_date, end_date: Date.current)
+
+    component = UI::Account::Chart.new(account: @account, period: all_time_period, view: "holdings_balance")
+
+    assert_equal 1.month.ago.to_date, component.period.start_date
+  end
+
   test "all_time does not reach back to an unlinked account's earlier history" do
     @account.stubs(:linked?).returns(false)
     @account.stubs(:history_start_date).returns(3.years.ago.to_date)

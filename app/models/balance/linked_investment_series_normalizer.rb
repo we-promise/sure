@@ -41,7 +41,12 @@ class Balance::LinkedInvestmentSeriesNormalizer
     # series of total value only: before the provider's other data starts,
     # the cash and holdings split is unknown.
     def trim_to_supported_history(series, account_ids:, history_start: :common, include_nav: true)
-      start_date = supported_history_start_for(Array(account_ids).compact, history_start, include_nav: include_nav)
+      trim_before(series, supported_history_start_for(Array(account_ids).compact, history_start, include_nav: include_nav))
+    end
+
+    # Drops the points before `start_date`. The series comes back as it is when
+    # there is nothing to drop, or nothing would be left.
+    def trim_before(series, start_date)
       return series unless start_date.present?
 
       trimmed_values = series.values.select { |value| value.date >= start_date }
@@ -78,8 +83,8 @@ class Balance::LinkedInvestmentSeriesNormalizer
       [ flat, *values.drop(1) ]
     end
 
-    def supported_history_start_date(account)
-      new(account: account, series: nil).supported_history_start_date
+    def supported_history_start_date(account, view: :balance)
+      new(account: account, series: nil, view: view).supported_history_start_date
     end
 
     # The date #trim_to_supported_history trims to, or nil when it trims nothing.
@@ -95,11 +100,26 @@ class Balance::LinkedInvestmentSeriesNormalizer
     # A broker's NAV is supported history even before its first imported
     # trade or cash row, such as for an account funded by a share transfer.
     def provider_nav_start_dates(account_ids)
+      return {} if account_ids.empty?
+
       IbkrAccount.joins(:account_provider)
         .where(account_providers: { account_id: account_ids })
         .where("ibkr_accounts.institution_metadata ->> 'equity_summary_from' IS NOT NULL")
         .pluck("account_providers.account_id", Arel.sql("ibkr_accounts.institution_metadata ->> 'equity_summary_from'"))
         .to_h { |account_id, date| [ account_id, date.to_date ] }
+    end
+
+    # { account_id => first day the materializer computes a balance for }: the
+    # first entry (the opening anchor is one), or today without any, as
+    # Balance::BaseCalculator#calculation_start_date has it. Before it, an
+    # account's balances are the broker's NAV alone, with no cash and holdings
+    # split, so a series of either starts there when the provider has nothing
+    # earlier.
+    def balance_split_start_dates(account_ids)
+      return {} if account_ids.empty?
+
+      first_entry_dates = Entry.where(account_id: account_ids).excluding_pending.group(:account_id).minimum(:date)
+      account_ids.index_with { |account_id| [ first_entry_dates[account_id], Date.current ].compact.min }
     end
 
     private
@@ -135,24 +155,17 @@ class Balance::LinkedInvestmentSeriesNormalizer
           .minimum(:date)
 
         stable_holding_dates = stable_provider_holding_start_dates(account_ids)
-        reported_nav_dates = provider_nav_start_dates(account_ids)
-        nav_dates = include_nav ? reported_nav_dates : {}
-        split_dates = include_nav ? {} : balance_split_start_dates(reported_nav_dates.keys - activity_dates.keys - stable_holding_dates.keys)
+        if include_nav
+          nav_dates = provider_nav_start_dates(account_ids)
+        else
+          without_other_history = account_ids - activity_dates.keys - stable_holding_dates.keys
+          split_dates = balance_split_start_dates(provider_nav_start_dates(without_other_history).keys)
+        end
 
         account_ids.each_with_object({}) do |account_id, starts|
-          start = [ activity_dates[account_id], stable_holding_dates[account_id], nav_dates[account_id] ].compact.min || split_dates[account_id]
+          start = [ activity_dates[account_id], stable_holding_dates[account_id], nav_dates&.dig(account_id), split_dates&.dig(account_id) ].compact.min
           starts[account_id] = start if start
         end
-      end
-
-      # The first day the materializer computes a balance for (its opening
-      # anchor or first entry). Before it, an account's balances are the
-      # broker's NAV alone, with no cash and holdings split, so a series of
-      # either starts there when the provider has nothing earlier.
-      def balance_split_start_dates(account_ids)
-        return {} if account_ids.empty?
-
-        Entry.where(account_id: account_ids).excluding_pending.group(:account_id).minimum(:date)
       end
 
       def stable_provider_holding_start_dates(account_ids)
@@ -267,13 +280,14 @@ class Balance::LinkedInvestmentSeriesNormalizer
     end
 
     # For a series other than the total, an account with reported NAV and
-    # no other provider history starts where the materializer does.
+    # no other provider history starts where the materializer does. The NAV is
+    # looked up last: most linked accounts have other history.
     def balance_split_start_date
       return @balance_split_start_date if defined?(@balance_split_start_date)
 
       @balance_split_start_date =
-        if view.to_sym != :balance && reported_nav_start_date && first_provider_activity_date.nil? && stable_provider_holding_start_date.nil?
-          account.entries.excluding_pending.minimum(:date)
+        if view.to_sym != :balance && first_provider_activity_date.nil? && stable_provider_holding_start_date.nil? && reported_nav_start_date
+          self.class.balance_split_start_dates([ account.id ])[account.id]
         end
     end
 
@@ -324,7 +338,9 @@ class Balance::LinkedInvestmentSeriesNormalizer
     end
 
     def first_provider_activity_date
-      @first_provider_activity_date ||= account.entries
+      return @first_provider_activity_date if defined?(@first_provider_activity_date)
+
+      @first_provider_activity_date = account.entries
         .excluding_pending
         .where.not(source: nil)
         .where.not(entryable_type: "Valuation")
@@ -336,6 +352,12 @@ class Balance::LinkedInvestmentSeriesNormalizer
     end
 
     def stable_provider_holding_start_date
+      return @stable_provider_holding_start_date if defined?(@stable_provider_holding_start_date)
+
+      @stable_provider_holding_start_date = find_stable_provider_holding_start_date
+    end
+
+    def find_stable_provider_holding_start_date
       date_security_pairs = provider_holdings_scope
         .group(:date)
         .order(date: :desc)
