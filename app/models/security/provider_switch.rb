@@ -26,6 +26,9 @@ class Security::ProviderSwitch
   REASONS = %i[provider_unavailable unchanged shared no_prices].freeze
   # When no account has a price window for the security yet.
   DEFAULT_HISTORY = 30.days
+  # How many times the affected accounts are looked up again when another
+  # account takes up a row while the switch is locking the ones it found.
+  MAX_LOCK_ROUNDS = 3
 
   attr_reader :source, :target, :provider, :error
 
@@ -33,6 +36,9 @@ class Security::ProviderSwitch
     @source = source
     @provider = provider.to_s
     @user = user
+    # Kept for the support log: the switch reassigns source's provider in
+    # memory, and a rollback does not undo that.
+    @previous_provider = source.price_provider
     @target = if same_listing?(ticker, exchange_operating_mic)
       source
     else
@@ -66,9 +72,7 @@ class Security::ProviderSwitch
     return false if @error
 
     Account.transaction do
-      # Lock the accounts first, in id order, as a sync and a remap take
-      # them, so this waits for a running sync instead of interleaving.
-      Account.where(id: accounts.map(&:id)).order(:id).lock.load
+      lock_accounts!
       # Ask again under the locks, for an account that took up the row since.
       fail_with(:shared) if shared_feed_change?
 
@@ -103,6 +107,25 @@ class Security::ProviderSwitch
       return :shared if shared_feed_change?
 
       nil
+    end
+
+    # Locks the affected accounts, as a sync and a remap take them, so this
+    # waits for a running sync instead of interleaving. An account that took
+    # up either row since they were found is looked up and locked too, so it
+    # is moved and recalculated with the rest.
+    def lock_accounts!
+      locked = []
+
+      MAX_LOCK_ROUNDS.times do
+        @accounts = @moving_accounts = @writable_account_ids = nil
+        missing = accounts.map(&:id) - locked
+        return if missing.empty?
+
+        Account.where(id: missing).order(:id).lock.load
+        locked |= missing
+      end
+
+      raise "The accounts holding #{source.ticker} kept changing while the switch locked them"
     end
 
     def fail_with(reason)
@@ -159,10 +182,27 @@ class Security::ProviderSwitch
         clear_cache: !manual_closes
       )
 
-      # A row already on this provider may have nothing new to fetch.
-      return if imported.to_i.positive? || (already_on_provider && security.prices.exists?)
+      # A row already on this provider may have nothing new to fetch, and
+      # hand-entered closes may cover every date, so nothing is imported.
+      return if imported.to_i.positive?
+      return if already_on_provider && security.prices.exists?
+      return if manual_closes && provider_quotes?(security, start_date)
 
       fail_with(:no_prices)
+    end
+
+    # Asks the provider directly, without storing anything, whether it quotes
+    # the security at all.
+    def provider_quotes?(security, start_date)
+      response = security.price_data_provider&.fetch_security_prices(
+        symbol: security.ticker,
+        exchange_operating_mic: security.exchange_operating_mic,
+        start_date: start_date,
+        end_date: Date.current
+      )
+      return false unless response&.success?
+
+      Array(response.data).any? { |price| price.price.to_f.positive? }
     end
 
     # Moves an account's positions as a holding remap does. An account with
@@ -224,7 +264,7 @@ class Security::ProviderSwitch
           security_id: source.id,
           ticker: target.ticker,
           exchange_operating_mic: target.exchange_operating_mic,
-          previous_provider: source.price_provider
+          previous_provider: @previous_provider
         }.merge(details)
       )
     end
