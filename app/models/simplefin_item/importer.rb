@@ -121,7 +121,7 @@ class SimplefinItem::Importer
         account_type: (account_data["type"].presence || account_data[:type].presence || sfa.account_type.presence || "unknown"),
         currency: (account_data[:currency].presence || account_data["currency"].presence || sfa.currency.presence || sfa.current_account&.currency.presence || simplefin_item.family&.currency.presence || "USD"),
         current_balance: account_data[:balance],
-        available_balance: account_data[:"available-balance"],
+        available_balance: parse_optional_decimal(account_data[:"available-balance"]),
         balance_date: normalize_balance_date(account_data["balance-date"] || account_data[:"balance-date"]),
         raw_payload: account_data,
         org_data: account_data[:org]
@@ -873,6 +873,19 @@ class SimplefinItem::Importer
       nil
     end
 
+    # Malformed provider amounts must stay unknown instead of casting to zero.
+    def parse_optional_decimal(value)
+      return nil if value.blank?
+
+      decimal = case value
+      when String then BigDecimal(value)
+      when Numeric then BigDecimal(value.to_s)
+      end
+      decimal if decimal&.finite?
+    rescue ArgumentError, TypeError
+      nil
+    end
+
     # The rotation for `stored` against `transactions`, and the payload they merge
     # into (see import_account). A method so the save can run it again against
     # the payload as stored.
@@ -995,7 +1008,7 @@ class SimplefinItem::Importer
         account_type: (account_data["type"].presence || account_data[:type].presence || "unknown"),
         currency: (account_data[:currency].presence || account_data["currency"].presence || simplefin_account.currency.presence || simplefin_account.current_account&.currency.presence || simplefin_item.family&.currency.presence || "USD"),
         current_balance: account_data[:balance],
-        available_balance: account_data[:"available-balance"],
+        available_balance: parse_optional_decimal(account_data[:"available-balance"]),
         balance_date: normalize_balance_date(account_data["balance-date"] || account_data[:"balance-date"]),
         raw_payload: account_data,
         org_data: account_data[:org]

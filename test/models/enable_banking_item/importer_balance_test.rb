@@ -451,6 +451,95 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("9500"), @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
   end
 
+  test "interim available credit abstains when an eligible pending hold amount cannot be parsed" do
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_rows_by_account).returns(
+      @enable_banking_account.id => [
+        {
+          transaction_amount: { amount: "unknown", currency: "EUR" },
+          credit_debit_indicator: "DBIT"
+        }
+      ]
+    )
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "6500.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    assert_nil @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+  end
+
+  test "interim available credit accepts a known zero hold" do
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_rows_by_account).returns(
+      @enable_banking_account.id => [
+        {
+          transaction_amount: { amount: "0.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT"
+        }
+      ]
+    )
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "6500.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    assert_equal BigDecimal("9500"), @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+  end
+
+  test "interim available credit ignores an unparseable hold in another currency" do
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_rows_by_account).returns(
+      @enable_banking_account.id => [
+        {
+          transaction_amount: { amount: "unknown", currency: "USD" },
+          credit_debit_indicator: "DBIT"
+        }
+      ]
+    )
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "6500.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    assert_equal BigDecimal("9500"), @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+  end
+
   test "interim available credit without pending data does not infer a total limit" do
     reference_date = Date.current.to_s
     balances = [
@@ -493,6 +582,66 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
 
     assert_nil account.reload.accountable.credit_limit
+  end
+
+  test "inference ignores a stale closing booked balance when a matching interim pair exists" do
+    link_account(CreditCard.create!)
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_rows_by_account).returns(@enable_banking_account.id => [])
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "CLBD",
+        balance_amount: { amount: "1000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: Date.yesterday.to_s
+      },
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "6500.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    assert_equal BigDecimal("9500"), @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+  end
+
+  test "inference ignores a stale closing available balance when a matching interim pair exists" do
+    link_account(CreditCard.create!)
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_rows_by_account).returns(@enable_banking_account.id => [])
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "CLAV",
+        balance_amount: { amount: "5000.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: Date.yesterday.to_s
+      },
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "6500.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    assert_equal BigDecimal("9500"), @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
   end
 
   test "fetch_and_update_balance falls back to booked balance when treated as available credit and no available balance is reported" do

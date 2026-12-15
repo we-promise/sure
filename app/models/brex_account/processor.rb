@@ -59,9 +59,16 @@ class BrexAccount::Processor
           attributes[:available_credit] = brex_account.available_balance
           attributes[:available_credit_meaning] = "remaining" if account.accountable.respond_to?(:available_credit_meaning=)
         end
-        attributes[:credit_limit] = brex_account.account_limit if brex_account.account_limit&.to_d&.positive?
+        credit_limit = brex_account.account_limit&.to_d
+        if credit_limit&.positive? && credit_limit < CreditCard::CREDIT_LIMIT_CEILING
+          attributes[:credit_limit] = credit_limit
+        end
 
-        account.accountable.enrich_attributes(attributes, source: "brex") if attributes.any?
+        if attributes.any?
+          card = account.accountable
+          card.enrich_attributes(attributes, source: "brex")
+          raise ActiveRecord::RecordInvalid.new(card) if card.errors.any?
+        end
       end
     end
 

@@ -234,7 +234,12 @@ class UI::Account::Chart < ApplicationComponent
     if percent.positive? && percent < 1
       I18n.t("UI.account.chart.credit_limit.under_one_percent")
     elsif percent > 100
-      "#{trimmed_decimal(percent.ceil(2))}%"
+      ActiveSupport::NumberHelper.number_to_percentage(
+        percent.ceil(2),
+        precision: 2,
+        strip_insignificant_zeros: true,
+        locale: I18n.locale
+      )
     else
       "#{percent.floor}%"
     end
@@ -259,13 +264,6 @@ class UI::Account::Chart < ApplicationComponent
   def credit_limit_over_limit_money
     available = credit_limit_available_money
     Money.new(-available.amount, available.currency) if available&.negative?
-  end
-
-  def trimmed_decimal(value)
-    formatted = value.to_s("F")
-    return formatted unless formatted.include?(".")
-
-    formatted.sub(/0+\z/, "").sub(/\.\z/, "")
   end
 
   # Label displayed above the main indicator, based on account type and chart view.

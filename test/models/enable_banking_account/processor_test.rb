@@ -142,6 +142,46 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 1000.0, cc_account.accountable.reload.credit_limit
   end
 
+  test "omits an unsupported provider credit limit while keeping available credit" do
+    cc_account = accounts(:credit_card)
+    cc_account.accountable.update!(available_credit: nil, credit_limit: nil)
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 99_999_000.00,
+      credit_limit: CreditCard::CREDIT_LIMIT_CEILING,
+      treat_balance_as_available_credit: false
+    )
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    assert_equal 99_999_000.0, cc_account.reload.cash_balance
+    card = cc_account.accountable.reload
+    assert_nil card.credit_limit
+    assert_equal 1_000.0, card.available_credit
+  end
+
+  test "available credit mode ignores an unsupported provider credit limit" do
+    cc_account = accounts(:credit_card)
+    card = cc_account.accountable
+    card.update!(available_credit: nil, credit_limit: nil)
+    relink_provider_to(cc_account)
+    balance_before = cc_account.cash_balance
+
+    @enable_banking_account.update!(
+      current_balance: 1_000.00,
+      credit_limit: CreditCard::CREDIT_LIMIT_CEILING,
+      treat_balance_as_available_credit: true
+    )
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    assert_equal balance_before, cc_account.reload.cash_balance
+    card.reload
+    assert_nil card.credit_limit
+    assert_nil card.available_credit
+  end
+
   test "available credit mode keeps a manually locked credit limit" do
     cc_account = accounts(:credit_card)
     card = cc_account.accountable

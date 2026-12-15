@@ -843,6 +843,22 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_includes fill[:style], "background-color: var(--color-destructive)"
   end
 
+  test "credit card over-limit percentage follows the page locale" do
+    account = accounts(:credit_card)
+    account.update!(balance: 100_010, currency: "EUR")
+    account.credit_card.update!(credit_limit: 100_000)
+    account.reload
+    component = UI::Account::Chart.new(account: account)
+
+    I18n.with_locale(:de) do
+      assert_equal "100,01%", component.credit_limit_percent_label
+    end
+
+    I18n.with_locale(:fr) do
+      assert_equal "100,01%", component.credit_limit_percent_label
+    end
+  end
+
   test "credit card fills the bar and shows the excess when over limit" do
     render_credit_limit(limit: 100_000, used: 120_000)
 

@@ -455,12 +455,8 @@ class EnableBankingItem::Importer
     end
 
     def matching_credit_card_limit(enable_banking_account, balances)
-      booked = balance_with_type(balances, "clbd", "closingbooked") ||
-        balance_with_type(balances, "itbd", "interimbooked")
-      available = balance_with_type(balances, "clav", "closingavailable") ||
-        balance_with_type(balances, "itav", "interimavailable")
+      booked, available = matching_credit_card_balance_pair(balances)
       return if booked.blank? || available.blank?
-      return unless matching_balance_observation?(booked, available)
 
       remaining = signed_balance_amount(available)
       return if remaining.nil? || remaining < 0
@@ -475,6 +471,30 @@ class EnableBankingItem::Importer
       return if pending_holds.nil?
 
       remaining - booked_balance + pending_holds
+    end
+
+    # Find a date-and-currency-matching pair before applying type priority, so
+    # a stale CLBD or CLAV cannot hide a valid interim pair. Within the chosen
+    # pair, the closing types still outrank the interim ones.
+    def matching_credit_card_balance_pair(balances)
+      booked_types = %w[clbd closingbooked itbd interimbooked]
+      available_types = %w[clav closingavailable itav interimavailable]
+
+      booked_types.each do |booked_type|
+        balances.each do |booked|
+          next unless normalize_balance_type(booked[:balance_type]) == booked_type
+
+          available = available_types.filter_map do |available_type|
+            balances.find do |candidate|
+              normalize_balance_type(candidate[:balance_type]) == available_type &&
+                matching_balance_observation?(booked, candidate)
+            end
+          end.first
+          return [ booked, available ] if available
+        end
+      end
+
+      nil
     end
 
     # An interim available balance (ITAV) nets out pending card authorisations
@@ -493,12 +513,18 @@ class EnableBankingItem::Importer
       return nil if rows.nil?
 
       currency = balance_currency(balance) || enable_banking_account.currency
-      holds = rows.filter_map { |tx|
+      eligible_amounts = []
+      rows.each do |tx|
         tx_currency = parse_currency(tx.dig(:transaction_amount, :currency)) || parse_currency(tx[:currency])
         next unless currency.nil? || tx_currency.nil? || tx_currency == currency
 
-        pending_flow_amount(tx)
-      }.select(&:positive?)
+        amount = pending_flow_amount(tx)
+        return nil if amount.nil?
+
+        eligible_amounts << amount
+      end
+
+      holds = eligible_amounts.select(&:positive?)
       return BigDecimal("0") if holds.empty?
 
       # A hold that settles between the transaction fetch and the balance fetch

@@ -202,6 +202,35 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     end
   end
 
+  [ :import_account, :import_account_minimal_and_balance ].each do |path|
+    test "#{path} keeps available credit when the provider available-balance is malformed" do
+      source = create_simplefin_account("sf_bad_credit", "Card", "credit", -100)
+      account = accounts(:credit_card)
+      account.update!(simplefin_account_id: source.id)
+      account.accountable.update!(available_credit: 5000)
+
+      @importer.send(path, { id: source.account_id, name: source.name, currency: "USD",
+        balance: "-10", "available-balance": "not-a-number" })
+      SimplefinAccount::Liabilities::CreditProcessor.new(source.reload).process
+
+      assert_nil source.reload.available_balance
+      assert_equal 5000, account.accountable.reload.available_credit
+    end
+  end
+
+  test "import_account accepts a reported zero available-balance" do
+    source = create_simplefin_account("sf_zero_credit", "Card", "credit", -100)
+    account = accounts(:credit_card)
+    account.update!(simplefin_account_id: source.id)
+    account.accountable.update!(available_credit: 5000)
+
+    @importer.send(:import_account, { id: source.account_id, name: source.name, currency: "USD",
+      balance: "-10", "available-balance": "0" })
+
+    assert_equal 0, source.reload.available_balance
+    assert_equal 0, account.accountable.reload.available_credit
+  end
+
   test "an accepted empty holdings snapshot uses the full balance as cash after a newer balance-only response" do
     source = create_simplefin_account("sf_empty_cash", "Brokerage", "investment", 200)
     account = accounts(:investment)

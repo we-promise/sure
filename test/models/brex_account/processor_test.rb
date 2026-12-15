@@ -54,4 +54,36 @@ class BrexAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("9999"), card.credit_limit
     assert_equal BigDecimal("1000"), card.available_credit
   end
+
+  test "treats an unchanged or locked update as a no-op" do
+    card = @account.accountable
+    card.update!(credit_limit: 9_999, available_credit: 1_000)
+    card.lock_attr!(:credit_limit)
+
+    BrexAccount::Processor.new(@brex_account).process
+
+    card.reload
+    assert_equal BigDecimal("9999"), card.credit_limit
+    assert_equal BigDecimal("1000"), card.available_credit
+  end
+
+  test "propagates a refused card update when available credit is outside the card range" do
+    @brex_account.update!(available_balance: CreditCard::CREDIT_LIMIT_CEILING)
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      BrexAccount::Processor.new(@brex_account).process
+    end
+
+    assert_nil @account.reload.accountable.available_credit
+  end
+
+  test "omits a provider credit limit outside the card range while keeping available credit" do
+    @brex_account.update!(account_limit: CreditCard::CREDIT_LIMIT_CEILING)
+
+    BrexAccount::Processor.new(@brex_account).process
+
+    card = @account.reload.accountable
+    assert_nil card.credit_limit
+    assert_equal BigDecimal("1000"), card.available_credit
+  end
 end
