@@ -204,6 +204,30 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 1000.0, card.available_credit
   end
 
+  test "keeps a credit limit locked after the card was loaded" do
+    cc_account = accounts(:credit_card)
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 3000.00,
+      credit_limit: 10000.00,
+      treat_balance_as_available_credit: false
+    )
+
+    # Cache the accountable on the provider's account chain, then edit it
+    # through a fresh instance as a concurrent manual edit would.
+    @enable_banking_account.current_account.accountable
+    concurrent = CreditCard.find(cc_account.accountable_id)
+    concurrent.update!(credit_limit: 12000.00)
+    concurrent.lock_attr!(:credit_limit)
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    card = cc_account.accountable.reload
+    assert_equal 12000.0, card.credit_limit
+    assert_equal 7000.0, card.available_credit
+  end
+
   test "when treat_balance_as_available_credit is true and card is overpaid, floors debt at zero" do
     cc_account = accounts(:credit_card)
 

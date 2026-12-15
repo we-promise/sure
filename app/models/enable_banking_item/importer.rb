@@ -516,6 +516,11 @@ class EnableBankingItem::Importer
       # limit.
       return nil if pending_set_incomplete.include?(enable_banking_account.id)
 
+      # Deduplication may have collapsed two identical pending holds into one
+      # row, which would understate the holds added back below. A redelivered
+      # copy looks the same as a second real hold, so abstain rather than guess.
+      return nil if pending_dedup_collapsed.include?(enable_banking_account.id)
+
       rows = pending_rows_by_account[enable_banking_account.id]
       return nil if rows.nil?
 
@@ -1277,7 +1282,16 @@ class EnableBankingItem::Importer
       # Deduplicate API response: Enable Banking sometimes returns the same logical
       # transaction with different entry_reference IDs in the same response.
       # Remove content-level duplicates before storing. (Issue #954)
+      #
+      # A pending row removed here may have been a second real hold collapsed
+      # into the row that survives, so the credit-limit inference (which sums
+      # the surviving holds) must abstain for this account. Stored-transaction
+      # deduplication is unchanged.
+      pending_before_dedup = all_transactions.count { |tx| EnableBankingEntry::Processor.pending_payload?(tx) }
       all_transactions = deduplicate_api_transactions(all_transactions)
+      if all_transactions.count { |tx| EnableBankingEntry::Processor.pending_payload?(tx) } < pending_before_dedup
+        pending_dedup_collapsed << enable_banking_account.id
+      end
 
       # The pending rows the bank reports right now, which pending_balance_adjustment
       # adds back to a pending-inclusive balance. Taken before the date filter:
@@ -1577,6 +1591,13 @@ class EnableBankingItem::Importer
     # rejected the PDNG request, or a transaction fetch kept a partial result.
     def pending_set_incomplete
       @pending_set_incomplete ||= Set.new
+    end
+
+    # Accounts whose pending rows content deduplication collapsed this sync:
+    # a removed pending row may have been a second real hold rather than a
+    # redelivery of the row that survived.
+    def pending_dedup_collapsed
+      @pending_dedup_collapsed ||= Set.new
     end
 
     # Ids are resolved over stored and fetched rows together so rows sharing a

@@ -308,6 +308,43 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("10000"), @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
   end
 
+  test "identical pending holds collapsed by deduplication abstain from limit inference" do
+    @importer.stubs(:include_pending?).returns(true)
+    hold = {
+      transaction_id: nil,
+      booking_date: Date.current.to_s,
+      transaction_amount: { amount: "250.00", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      creditor: { name: "Shop" },
+      status: "PDNG"
+    }
+    @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "PDNG")).returns([ [ hold, hold.dup ], false ])
+
+    assert @importer.send(:fetch_and_store_transactions, @enable_banking_account)[:success]
+    assert_equal 1, @importer.send(:pending_rows_by_account)[@enable_banking_account.id].size
+    assert_includes @importer.send(:pending_dedup_collapsed), @enable_banking_account.id
+
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "6500.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    assert_nil @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+  end
+
   test "interim available credit does not infer a limit when the booked balance changed after the pending snapshot" do
     @importer.stubs(:include_pending?).returns(true)
     @importer.stubs(:pending_rows_by_account).returns(

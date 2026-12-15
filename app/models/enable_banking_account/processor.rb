@@ -149,7 +149,12 @@ class EnableBankingAccount::Processor
             attributes[:credit_limit] = explicit_limit if explicit_limit
           end
 
-          account.accountable.enrich_attributes(attributes, source: "enable_banking")
+          # Reload the card under its row lock before enriching: a manual edit
+          # committed since the card was loaded must stay authoritative for
+          # the fields it locked, while unlocked fields still enrich.
+          account.accountable.with_lock do
+            account.accountable.enrich_attributes(attributes, source: "enable_banking")
+          end
         end
 
         if skip_balance_update

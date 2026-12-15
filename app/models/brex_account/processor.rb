@@ -66,7 +66,12 @@ class BrexAccount::Processor
 
         if attributes.any?
           card = account.accountable
-          card.enrich_attributes(attributes, source: "brex")
+          # Reload the card under its row lock before enriching: a manual edit
+          # committed since the card was loaded must stay authoritative for
+          # the fields it locked, while unlocked fields still enrich.
+          card.with_lock do
+            card.enrich_attributes(attributes, source: "brex")
+          end
           raise ActiveRecord::RecordInvalid.new(card) if card.errors.any?
         end
       end

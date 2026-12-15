@@ -55,6 +55,21 @@ class BrexAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1000"), card.available_credit
   end
 
+  test "keeps a credit limit locked after the card was loaded" do
+    # Cache the accountable on the provider's account chain, then edit it
+    # through a fresh instance as a concurrent manual edit would.
+    @brex_account.current_account.accountable
+    concurrent = CreditCard.find(@account.accountable_id)
+    concurrent.update!(credit_limit: 9_999)
+    concurrent.lock_attr!(:credit_limit)
+
+    BrexAccount::Processor.new(@brex_account).process
+
+    card = @account.reload.accountable
+    assert_equal BigDecimal("9999"), card.credit_limit
+    assert_equal BigDecimal("1000"), card.available_credit
+  end
+
   test "treats an unchanged or locked update as a no-op" do
     card = @account.accountable
     card.update!(credit_limit: 9_999, available_credit: 1_000)
