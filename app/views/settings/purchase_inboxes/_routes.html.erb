@@ -1,5 +1,4 @@
 <%# locals: (users:, config:) %>
-<% local_part, domain = config.username.to_s.downcase.split("@", 2) %>
 <div class="space-y-4">
   <% users.each do |user| %>
     <% routes = user.purchase_inbox_routes.sort_by(&:created_at) %>
@@ -10,13 +9,7 @@
         <div class="flex items-center justify-between gap-3 text-sm">
           <div class="min-w-0">
             <p class="text-secondary"><%= t(".kinds.#{route.kind}") %></p>
-            <p class="text-primary truncate">
-              <% if route.tag? && domain.present? %>
-                <%= "#{local_part}+#{route.value}@#{domain}" %>
-              <% else %>
-                <%= route.value %>
-              <% end %>
-            </p>
+            <p class="text-primary truncate"><%= purchase_inbox_route_address(route, config) %></p>
           </div>
           <%= render DS::Button.new(text: t(".remove"), href: settings_purchase_inbox_route_path(route), method: :delete,
                                     variant: :ghost, size: :sm, data: { turbo_confirm: t(".remove_confirm") }) %>
