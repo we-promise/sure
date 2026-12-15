@@ -858,6 +858,15 @@ class Import < ApplicationRecord
       # First, normalize spaces and remove any characters that aren't numbers, delimiters, separators, or minus signs
       sanitized = value.to_s.strip
 
+      # Bank CSVs often use Unicode dash characters for negatives (e.g. U+2212).
+      # The allowlist below only keeps ASCII "-", so map the same variants mobile
+      # AmountParser._normalizeMinus already accepts.
+      sanitized = sanitized
+        .gsub("\u2212", "-") # MINUS SIGN
+        .gsub("\u2012", "-") # FIGURE DASH
+        .gsub("\u2013", "-") # EN DASH
+        .gsub("\u2014", "-") # EM DASH
+
       # Accounting notation, "(1,234.56)" or "($1,234.56)", means a negative amount
       negative = false
       if parentheses_negative && (wrapped = sanitized.match(/\A[^\d()\-]*\(([^()]*)\)[^\d()\-]*\z/))
