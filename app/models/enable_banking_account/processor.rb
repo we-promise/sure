@@ -145,7 +145,7 @@ class EnableBankingAccount::Processor
             attributes[:credit_limit] = explicit_limit if explicit_limit
           end
 
-          account.accountable.update!(attributes)
+          account.accountable.enrich_attributes(attributes, source: "enable_banking")
         end
 
         if skip_balance_update

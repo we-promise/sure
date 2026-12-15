@@ -585,7 +585,9 @@ class Account::ProviderImportAdapter
         price: price,
         amount: amount,
         account_provider_id: account_provider_id,
-        external_id: external_id
+        external_id: external_id,
+        # The provider's own price replaces any calculated one priced at 1:1.
+        price_at_parity: false
       }
 
       corrections = corrections_from(carried, provider_security_id: security.id)
@@ -639,7 +641,8 @@ class Account::ProviderImportAdapter
             updates = {
               qty: quantity,
               price: price,
-              amount: amount
+              amount: amount,
+              price_at_parity: false
             }
 
             # Reconcile cost_basis to respect priority hierarchy
@@ -808,7 +811,12 @@ class Account::ProviderImportAdapter
 
     return false if valid_attributes.empty?
 
-    account.accountable.update!(valid_attributes)
+    accountable = account.accountable
+    accountable.enrich_attributes(valid_attributes, source: source)
+    if accountable.errors.any?
+      Rails.logger.error("Failed to update #{account.accountable_type} attributes from #{source}: #{accountable.errors.full_messages.join(', ')}")
+      return false
+    end
     true
   rescue => e
     Rails.logger.error("Failed to update #{account.accountable_type} attributes from #{source}: #{e.message}")

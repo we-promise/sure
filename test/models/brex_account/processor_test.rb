@@ -42,4 +42,16 @@ class BrexAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1500"), @account.accountable.credit_limit
     assert_nil @account.accountable.available_credit
   end
+
+  test "keeps a manually locked credit limit" do
+    card = @account.accountable
+    card.update!(credit_limit: 9_999)
+    card.lock_attr!(:credit_limit)
+
+    BrexAccount::Processor.new(@brex_account).process
+
+    card.reload
+    assert_equal BigDecimal("9999"), card.credit_limit
+    assert_equal BigDecimal("1000"), card.available_credit
+  end
 end

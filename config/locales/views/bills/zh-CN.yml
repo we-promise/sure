@@ -17,12 +17,20 @@ zh-CN:
       monthly_subscriptions: 我每月在订阅上花费多少？
       safe_to_spend: 本期可以安全支出的金额是多少？
     smart_configurations:
+      create:
+        title: "%{name} 的 AI 建议"
+        waiting: 正在读取此账单的付款历史以检查其配置。
+        worker_unhealthy: 运行 AI 任务的后台工作进程可能已停止或发生积压。
+        failed: 无法启动分析。此账单的配置未作变动。
       show:
         trigger: 由 AI 进行配置
         title: "%{name} 的 AI 建议"
         intro: 勾选要应用的更改。未勾选的项将保持原样。
         no_changes: 此账单已与其付款历史匹配。无需更改。
         failed: 当前无法分析此账单。其配置未作变动。
+        stop: 停止
+        stopped: 已停止。模型可能仍会完成此请求；此处不会有任何更改。
+        back: 返回账单
         field_name: 名称
         field_amount: 金额
         field_schedule: 周期安排

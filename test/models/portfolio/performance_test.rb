@@ -26,6 +26,22 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_in_delta 0.21, performance.twr.to_f, 0.000001
   end
 
+  # A linked account whose history starts after its holdings were bought: its
+  # first row opens at 0.0006 of cash and closes with 1,188.11 of positions
+  # first priced that day. They arrived, so the period is flat.
+  test "twr does not count an arriving account's first priced positions as a gain" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    lay_balance account: arriving, date: @day_two, opening: BigDecimal("0.0006"), closing: BigDecimal("1188.1106"),
+                market_flow: BigDecimal("1188.11")
+
+    result = performance(account_ids: [ @account.id, arriving.id ])
+
+    assert_not_nil result.twr, "a withheld twr is nil, and nil.to_f would read as the flat 0.0"
+    assert_in_delta 0.0, result.twr, 0.000001
+  end
+
   # Two days of history annualised is a number with no meaning:
   # a 21% fortnight compounds to something absurd, and printing it would be
   # presenting an artefact of the arithmetic as a fact about the portfolio.
@@ -52,7 +68,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
   # and the trading-day convention would overstate the result by about 19%.
   test "volatility annualises calendar daily returns by sqrt 365" do
     day_three = @day_two + 1.day
-    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_100, market_flow: 100
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_100, market_flow: 100, start_non_cash: 1_000
     lay_balance account: @account, date: @day_two, opening: 1_100, closing: 990, market_flow: -110
     lay_balance account: @account, date: day_three, opening: 990, closing: 990
 
@@ -169,6 +185,42 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_empty result.index_series
   end
 
+  # The account and the family are both USD, so only the balance's own mark
+  # says a holding in it was valued at 1:1 for want of a rate.
+  test "every ratio is withheld when a balance was built from a holding at 1:1" do
+    ordinary = create_portfolio_account(family: @family)
+    [ [ @account, true ], [ ordinary, false ] ].each do |account, at_parity|
+      lay_balance account: account, date: @day_one, opening: 1_000, closing: 1_000
+      lay_balance account: account, date: @day_two, opening: 1_000, closing: 1_100, market_flow: 100,
+                  holdings_valued_at_parity: at_parity
+    end
+
+    flagged = performance(account_ids: [ @account.id ])
+    unflagged = performance(account_ids: [ ordinary.id ])
+
+    assert flagged.rate_missing?
+    assert_nil flagged.twr
+    assert_not unflagged.rate_missing?, "the same balances without the mark"
+    assert_in_delta 0.1, unflagged.twr.to_f, 0.000001
+  end
+
+  # A caller that builds a Performance only to read index_series must not pay
+  # for income. Income carries a by-security read of its own, so if it rode
+  # along in the shared metrics every such caller would run it for a figure it
+  # never shows.
+  test "income is computed only when it is asked for" do
+    build_textbook_case
+    subject = performance
+
+    metric_queries = capture_sql_queries { subject.index_series }
+    income_queries = capture_sql_queries { subject.income }
+
+    assert_empty metric_queries.grep(/AS security_id/), "reading a return must not run the by-security query"
+    assert_equal 1, income_queries.grep(/AS security_id/).size, "asking for income runs it once"
+    assert_equal 1, income_queries.grep(/AS value_close/).size,
+                 "beside one read of the daily rows of its own, so the total and the attribution are one snapshot"
+  end
+
   # The same withholding for the fee ratio. Fees and income are money and are
   # still reported (see Portfolio::Drivers), but a ratio over a value some of
   # which could not be converted is a percentage of the wrong number.
@@ -204,10 +256,10 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_in_delta 10 / 995.0, result.income[:fee_ratio].to_f, 0.000001
   end
 
-  # A rate stored after an instance read its returns does not mix snapshots:
-  # that instance's income is still the one its returns came from, and the
-  # rows it read are not cached under the key a later instance reads, which
-  # computes the income from rows that have the rate.
+  # A rate stored after an instance read its returns: the rows it read are not
+  # cached under the key a later instance reads, which computes the income
+  # from rows that have the rate. The instance's own income is read at its
+  # miss too, so it has the rate -- data newer than its key, never older.
   test "an income read after a rate is stored is not cached under the newer key" do
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     eur = eur_account_with_fee
@@ -220,7 +272,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
       set_rate from: "EUR", to: "USD", date: @day_two, rate: 1.0
     end
 
-    assert_nil earlier.income[:fee_ratio], "one instance reports one snapshot"
+    assert_in_delta 10 / 995.0, earlier.income[:fee_ratio].to_f, 0.000001, "read at the miss, not from the returns' rows"
     later = performance(account_ids: [ eur.id ])
     assert_in_delta 10 / 995.0, later.income[:fee_ratio].to_f, 0.000001
     warm = performance(account_ids: [ eur.id ])
@@ -249,10 +301,29 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_in_delta 10 / 995.0, warm.income[:fee_ratio].to_f, 0.000001, "a later instance reads the cached entry, which has the rate"
   end
 
-  # A guard rather than a test of a fix: under one key the two entries share
-  # one series, so the income after the returns does not run the series query
-  # again.
-  test "the returns and the income under one key build the series once" do
+  # A dividend booked after this instance read its returns, with no sync to
+  # move the key: the income's total and its attribution have to come from one
+  # read, or the cached entry pairs a total without the dividend with an
+  # attribution that has it, and says -10 of the income named no security.
+  test "the income's total and its attribution come from one read of the data" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    result = performance
+    result.twr
+
+    income_trade account: @account, date: @day_two, amount: 10
+    income = result.income
+    by_security = Portfolio::IncomeBySecurity.new(amounts: income[:by_security], total: income[:total])
+
+    assert_equal BigDecimal(10), by_security.amount_for(security_under_test)
+    assert_equal BigDecimal(0), by_security.unattributed, "the total and the attribution read the same entries"
+  end
+
+  # The income does not reuse the series the returns read, even under one
+  # key and with nothing changed: its total and its attribution have to be
+  # read together, and the query cache would hand back the returns' rows.
+  test "the income after the returns reads the series again" do
     eur = eur_account_with_fee
     set_rate from: "EUR", to: "USD", date: @day_one, rate: 1.0
     set_rate from: "EUR", to: "USD", date: @day_two, rate: 1.0
@@ -263,7 +334,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
       result.income
     end
 
-    assert_equal 1, queries.count { |sql| sql.include?("balances_by_date") }
+    assert_equal 2, queries.count { |sql| sql.include?("balances_by_date") }
   end
 
   # #income is its own cache entry so that asking for it does not pay for the
@@ -435,6 +506,44 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_nil result.mwr
   end
 
+  # The chained figure removes only the flows it knows about. A valuation-tracked
+  # account has none on record, so a deposit into it moves its stated value and
+  # chains as return: the aggregate cannot be called time-weighted once any
+  # account in it is valuation tracked.
+  test "flows are known only when no account in the scope is valuation tracked" do
+    build_textbook_case
+    valued = build_valuation_tracked_account
+
+    assert performance.flows_known?, "every account records its flows"
+    refute performance(account_ids: [ @account.id, valued.id ]).flows_known?,
+           "one valuation-tracked account makes the scope's flows unknown"
+    refute performance(account_ids: [ valued.id ]).flows_known?
+  end
+
+  # An account with no balances in the period has nothing chained, so it cannot
+  # turn the label either.
+  test "an account with no balances in the period does not make the flows unknown" do
+    build_textbook_case
+    empty = create_portfolio_account(family: @family)
+
+    assert performance(account_ids: [ @account.id, empty.id ]).flows_known?
+  end
+
+  # An account with one balance day is not valuation tracked -- ReturnScope
+  # cannot classify it -- but it still feeds the chained figures (its arrival
+  # is a composition flow), and one day does not show whether its flows are
+  # on record. Its flows are not known, so the scope's are not either.
+  test "an account with one balance day beside a trade-tracked one makes the flows unknown" do
+    build_textbook_case
+    one_row = create_portfolio_account(family: @family)
+    lay_balance account: one_row, date: @day_two, opening: 500, closing: 550, market_flow: 50
+
+    assert performance.flows_known?, "the trade-tracked account alone records its flows"
+    mixed = performance(account_ids: [ @account.id, one_row.id ])
+    assert_not_nil mixed.twr, "the one-day account does not withhold the chained figure"
+    refute mixed.flows_known?, "so the chained figure is not labelled time-weighted"
+  end
+
   # The rule must not overreach: an account with no balances in the period
   # contributes nothing, so it cannot make the scope's flows unknown.
   test "an account with no balances in the period does not withhold mwr" do
@@ -581,7 +690,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     one_row = create_portfolio_account(family: @family)
     lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
     lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_010, market_flow: 10
-    lay_balance account: one_row, date: @day_two, opening: 500, closing: 550, market_flow: 50
+    lay_balance account: one_row, date: @day_two, opening: 500, closing: 550, market_flow: 50, start_non_cash: 500
 
     result = performance(account_ids: [ @account.id, one_row.id ])
 
@@ -866,6 +975,25 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     refute_equal "v7", Portfolio::Performance::CACHE_VERSION, "v7 entries were cached without the flag"
     refute_equal "v8", Portfolio::Performance::CACHE_VERSION, "v8 entries were cached before family scoping and the one-day TWR change"
     refute_equal "v9", Portfolio::Performance::CACHE_VERSION, "v9 drivers left a trade's commission in market"
+    refute_equal "v10", Portfolio::Performance::CACHE_VERSION, "v10 entries predate income by security, so their income has no by_security"
+    refute_equal "v11", Portfolio::Performance::CACHE_VERSION, "v11 entries converted a foreign journal in one step"
+    refute_equal "v12", Portfolio::Performance::CACHE_VERSION, "v12 entries read a transfer leg with a pending counterpart as internal"
+    refute_equal "v14", Portfolio::Performance::CACHE_VERSION, "v14 entries were cached without flows_known"
+    refute_equal "v15", Portfolio::Performance::CACHE_VERSION, "v15 entries counted a one-day account's flows as known"
+    refute_equal "v16", Portfolio::Performance::CACHE_VERSION, "v16 entries counted an account's first priced positions as a gain"
+    refute_equal "v17", Portfolio::Performance::CACHE_VERSION, "v17 entries counted a first row's sale with no holdings row as a gain"
+  end
+
+  test "the cached metrics carry whether the flows are known" do
+    build_textbook_case
+    valued = build_valuation_tracked_account
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+
+    refute performance(account_ids: [ @account.id, valued.id ]).flows_known?, "the cold read computes it"
+
+    warm = performance(account_ids: [ @account.id, valued.id ])
+    warm.expects(:compute).never
+    refute warm.flows_known?, "the warm read is served from the cache with the flag intact"
   end
 
   # End to end, with nothing set by hand between the layers. Every other
@@ -929,7 +1057,8 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
 
     (start_date..end_date).each_with_index do |date, i|
       market = BigDecimal((((i * 7) % 11) - 5).to_s) * BigDecimal("1.37")
-      lay_balance account: @account, date: date, opening: opening, closing: opening + market, market_flow: market
+      lay_balance account: @account, date: date, opening: opening, closing: opening + market, market_flow: market,
+                  start_non_cash: opening
       opening += market
     end
 
@@ -1088,7 +1217,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     end
 
     def build_textbook_case
-      lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_100, market_flow: 100
+      lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_100, market_flow: 100, start_non_cash: 1_000
       lay_balance account: @account, date: @day_two, opening: 1_100, closing: 2_310,
                   cash_flow: 1_000, market_flow: 210
       deposit account: @account, date: @day_two, amount: 1_000

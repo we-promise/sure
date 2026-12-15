@@ -15,8 +15,8 @@ RSpec.describe 'API V1 Imports', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-user@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 
@@ -147,8 +147,9 @@ RSpec.describe 'API V1 Imports', type: :request do
           },
           type: {
             type: :string,
-            enum: Import::TYPES - %w[MonarchImport],
-            description: 'Import type (defaults to TransactionImport). MonarchImport imports are created in the web app; requesting one here returns 422 unsupported_type.'
+            enum: Import.api_creatable_types,
+            description: 'Import type (defaults to TransactionImport when omitted). MonarchImport is created in the web app and ' \
+                         'the API refuses it with 422 unsupported_type. Any other type outside this list returns 422 invalid_import_type.'
           },
           account_id: {
             type: :string,
@@ -267,8 +268,8 @@ RSpec.describe 'API V1 Imports', type: :request do
         let(:user) do
           family.users.create!(
             email: 'api-guest@example.com',
-            password: 'password123',
-            password_confirmation: 'password123',
+            password: 'Password123!',
+            password_confirmation: 'Password123!',
             role: 'guest'
           )
         end
@@ -277,7 +278,7 @@ RSpec.describe 'API V1 Imports', type: :request do
         run_test!
       end
 
-      response '422', 'validation error or publish rejection' do
+      response '422', 'validation error, publish rejection, invalid_import_type, or unsupported_type (MonarchImport)' do
         schema oneOf: [
           { '$ref' => '#/components/schemas/ErrorResponse' },
           { '$ref' => '#/components/schemas/ErrorResponseWithImportId' }
@@ -518,8 +519,8 @@ RSpec.describe 'API V1 Imports', type: :request do
         let(:read_only_account) do
           owner = family.users.create!(
             email: 'api-account-owner@example.com',
-            password: 'password123',
-            password_confirmation: 'password123'
+            password: 'Password123!',
+            password_confirmation: 'Password123!'
           )
           Account.create!(
             family: family,

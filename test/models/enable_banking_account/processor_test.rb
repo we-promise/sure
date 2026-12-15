@@ -142,6 +142,26 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 1000.0, cc_account.accountable.reload.credit_limit
   end
 
+  test "available credit mode keeps a manually locked credit limit" do
+    cc_account = accounts(:credit_card)
+    card = cc_account.accountable
+    card.update!(available_credit: 2000.00, credit_limit: 2000.00)
+    card.lock_attr!(:credit_limit)
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 900.00,
+      credit_limit: 1000.00,
+      treat_balance_as_available_credit: true
+    )
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    card.reload
+    assert_equal 2000.0, card.credit_limit
+    assert_equal 1000.0, card.available_credit
+  end
+
   test "when treat_balance_as_available_credit is true and card is overpaid, floors debt at zero" do
     cc_account = accounts(:credit_card)
 

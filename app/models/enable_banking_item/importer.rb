@@ -446,11 +446,11 @@ class EnableBankingItem::Importer
       return unless credit_limit&.positive?
 
       card = account.accountable
-      # Re-read the manual lock and write under the row lock: the card can be
-      # edited between the checks above and the write, and the inference must
-      # not overwrite a limit the user just entered and locked.
+      # Re-read the manual lock under the row lock before enriching: the card
+      # can be edited between the checks above and the write, and the inference
+      # must not overwrite a limit the user just entered and locked.
       card.with_lock do
-        card.update!(credit_limit: credit_limit) unless card.locked?(:credit_limit)
+        card.enrich_attribute(:credit_limit, credit_limit, source: "enable_banking")
       end
     end
 

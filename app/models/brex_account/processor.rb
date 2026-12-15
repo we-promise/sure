@@ -61,7 +61,7 @@ class BrexAccount::Processor
         end
         attributes[:credit_limit] = brex_account.account_limit if brex_account.account_limit&.to_d&.positive?
 
-        account.accountable.update!(attributes) if attributes.any?
+        account.accountable.enrich_attributes(attributes, source: "brex") if attributes.any?
       end
     end
 
