@@ -110,7 +110,17 @@ class ReceiptsService {
         throw const ReceiptUploadException('unreadable answer', interrupted: true);
       }
     }
-    throw _failure(response.statusCode, response.body);
+    throw _failure(response.statusCode, _readableBody(response));
+  }
+
+  // A body that can't be decoded (malformed UTF-8, say) still leaves the
+  // status to decide the outcome.
+  static String? _readableBody(http.Response response) {
+    try {
+      return response.body;
+    } on FormatException {
+      return null;
+    }
   }
 
   Future<http.Response> _send(

@@ -230,6 +230,31 @@ void main() {
       );
     });
 
+    test('a 409 with a body that cannot be decoded is still a conflict', () async {
+      final service = ReceiptsService(
+        client: MockClient((_) async => http.Response.bytes(
+              [0x7B, 0xFF, 0xFE, 0x7D],
+              409,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            )),
+      );
+
+      expect(
+        () => service.upload(
+            accessToken: 'token', accountId: 'acct_1', clientUploadId: 'upload-1', files: [photo('a.jpg')]),
+        throwsA(isA<ReceiptUploadException>().having((e) => e.conflict, 'conflict', isTrue)),
+      );
+    });
+
+    test('a 202 with review reasons that are not a list may hide a created scan', () async {
+      final error = await uploadFails((_) async => http.Response(
+            jsonEncode({'id': 'scan_1', 'account_id': 'acct_1', 'review_reasons': {}}),
+            202,
+          ));
+
+      expect(error.interrupted, isTrue);
+    });
+
     test('maps a 422 message to ReceiptUploadException', () async {
       final service = ReceiptsService(
         client: MockClient((_) async => http.Response(
