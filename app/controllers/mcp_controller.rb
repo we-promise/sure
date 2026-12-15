@@ -14,6 +14,7 @@ class McpController < ApplicationController
   skip_before_action :detect_os
 
   before_action :authenticate_mcp_token!
+  localize_after_authentication
   after_action :set_mcp_response_headers
 
   def handle
@@ -122,11 +123,20 @@ class McpController < ApplicationController
         return nil
       end
 
-      fn = fn_class.new(mcp_user)
       Usage.capture("mcp_call_served_daily")
-      result = fn.call(arguments)
 
-      { content: [ { type: "text", text: result.to_json } ] }
+      # A tool with an AI feature runs in the worker. One with no route keeps
+      # its own fallback (search_family_files' metadata search) on this thread.
+      if fn_class.ai_feature && Ai.available?(fn_class.ai_feature, family: mcp_user.family, user: mcp_user)
+        result = Ai::ToolJob.run(fn_class, mcp_user, arguments)
+      else
+        result = fn_class.new(mcp_user).call(arguments)
+      end
+
+      tool_error = result.delete("tool_error") if result.is_a?(Hash)
+      envelope = { content: [ { type: "text", text: result.to_json } ] }
+      envelope[:isError] = true if tool_error
+      envelope
     rescue => e
       Rails.logger.error "MCP tools/call error: #{e.class}: #{e.message}"
 
@@ -154,6 +164,8 @@ class McpController < ApplicationController
       access_token&.revoke_previous_refresh_token!
       return false unless access_token&.accessible?
       return false unless access_token.scopes.include?(REQUIRED_SCOPE)
+      # The mobile app uses /api/v1 only, and Settings > MCP leaves its tokens out.
+      return false if MobileDevice.oauth_access_tokens.exists?(access_token.id)
 
       user = User.find_by(id: access_token.resource_owner_id)
       return false unless user&.active?
