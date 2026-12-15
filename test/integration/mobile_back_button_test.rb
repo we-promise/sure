@@ -61,7 +61,7 @@ class MobileBackButtonTest < ActionDispatch::IntegrationTest
       get path
       assert_response :ok
 
-      assert_select BACK, { count: 1 }, "#{path} has no Back arrow" do |links|
+      assert_select BACK, { count: 1 }, "#{path} is missing its Back arrow" do |links|
         assert_equal chats_path, links.first["href"], path
       end
     end
