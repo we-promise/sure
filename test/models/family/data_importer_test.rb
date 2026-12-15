@@ -1885,6 +1885,31 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal entered_at, entry.trade.created_at
   end
 
+  # A null or blank entry time is missing, like an absent key: the trade's
+  # time stands for both, not the import's.
+  test "an export with a null or blank entry time restores the trade's time to both" do
+    source, security = cost_basis_lock_source
+    entered_at = Time.zone.parse("2024-03-04 05:06:07.123456")
+    create_trade(security, account: source.accounts.sole, qty: 1, price: 200, date: 2.days.ago.to_date)
+      .tap { |entry| entry.update_columns(created_at: entered_at + 5.seconds) }
+      .trade.update_columns(created_at: entered_at)
+    export = full_export_ndjson(source)
+
+    { "null" => nil, "blank" => "" }.each do |label, value|
+      family = Family.create!(name: "Target entry #{label} time", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      imported_at = 1.hour.from_now.change(usec: 0)
+
+      result = travel_to(imported_at) do
+        Family::DataImporter.new(family, edit_trades(export) { |data| data["entry_created_at"] = value }).import!
+      end
+
+      entry = family.accounts.find_by!(name: "Lock Round Trip").entries.where(entryable_type: "Trade").sole
+      assert_equal entered_at, entry.created_at, label
+      assert_equal entered_at, entry.trade.created_at, label
+      assert_equal 0, result[:summary].dig("trades", "skipped").to_i, label
+    end
+  end
+
   # Restoring the times must not widen a lock to a trade it did not cover.
   test "a trade entered after a lock is still entered after it once restored" do
     source, security = cost_basis_lock_source

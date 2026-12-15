@@ -1388,12 +1388,14 @@ class Family::DataImporter
     # trade keeps the time it was entered, on every import as for the fee:
     # stamped with the import's time, every trade would read as entered after
     # every restored lock. A file written before the entry's time was added
-    # carries the trade's only, which then stands for both. A file without
-    # one, such as one written by hand, leaves the import's time. A value
-    # that is not a time is dropped and counted; the record still imports.
+    # carries the trade's only, which then stands for both. A null or blank
+    # value is missing like an absent key, so it falls back the same way. A
+    # file without one, such as one written by hand, leaves the import's
+    # time. A value that is not a time is dropped and counted; the record
+    # still imports.
     def import_trade_created_at(entry, trade, data)
       created_at = import_entered_time(data, "created_at")
-      entry_created_at = data.key?("entry_created_at") ? import_entered_time(data, "entry_created_at") : created_at
+      entry_created_at = missing_import_value?(data["entry_created_at"]) ? created_at : import_entered_time(data, "entry_created_at")
 
       trade.created_at = created_at if created_at
       entry.created_at = entry_created_at if entry_created_at
@@ -1419,12 +1421,21 @@ class Family::DataImporter
     # instead takes an id that sorts after every one this import gave before
     # it, so the file's order stays the replay order, and the times are
     # never moved to break a tie, which could carry a trade across a lock.
-    # The ids are time-ordered (UUID v7), so a later chunk of a session sorts
-    # after an earlier one.
+    # Across chunks that guarantee does not extend automatically: each chunk
+    # runs through its own importer instance, so @last_trade_entry_id does
+    # not carry over. A later chunk's ids (UUID v7) sort after an earlier
+    # chunk's only when their times separate in the UUIDv7 timestamp bits;
+    # if those bits are equal, the random bits can reverse the order. The
+    # increment below orders ids only within one instance (one chunk).
     def next_trade_entry_id
       id = SecureRandom.uuid_v7(extra_timestamp_bits: 12)
       if @last_trade_entry_id && id <= @last_trade_entry_id
-        following = (@last_trade_entry_id.delete("-").to_i(16) + 1).to_s(16).rjust(32, "0")
+        # .last(32) keeps the id at 128 bits instead of widening it on a
+        # carry past 128 bits. If @last_trade_entry_id were all ones, the
+        # increment would wrap to zero; that is unreachable in practice, and
+        # with no id above 128 bits for it to sort after, order cannot be
+        # preserved there. The cap makes no ordering claim at overflow.
+        following = (@last_trade_entry_id.delete("-").to_i(16) + 1).to_s(16).rjust(32, "0").last(32)
         id = following.unpack("a8a4a4a4a12").join("-")
       end
       @last_trade_entry_id = id
