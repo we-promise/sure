@@ -72,12 +72,12 @@ class RecurringTransaction
     # (see Entry#split_counterparts): once one side of a split pays a bill, the
     # other side has nothing left.
     def self.remaining_by_entry(entries, allocations: RecurringAllocation.all)
-      remaining_from(entries, allocation_rows(entries, allocations))
+      remaining_from(entries, allocation_rows(entries, allocations: allocations))
     end
 
     # The rows remaining_from reads, one per entry and occurrence:
     # [entry_id, parent_entry_id, recurring_occurrence_id, used, unmeasurable].
-    def self.allocation_rows(entries, allocations = RecurringAllocation.all)
+    def self.allocation_rows(entries, allocations: RecurringAllocation.all)
       ids = entries.map(&:id)
       scope = active_allocations(allocations).joins(:entry)
 

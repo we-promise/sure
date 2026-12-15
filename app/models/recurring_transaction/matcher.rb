@@ -898,7 +898,7 @@ class RecurringTransaction
         occurrence_ids = occurrences.map(&:id).to_set
         by_id = entries.index_by(&:id)
 
-        rows = Allocator.allocation_rows(entries, @allocations)
+        rows = Allocator.allocation_rows(entries, allocations: @allocations)
         remaining_by_entry.merge!(Allocator.remaining_from(entries, rows))
         rows.select { |entry_id, _parent_id, occurrence_id| by_id.key?(entry_id) && occurrence_ids.include?(occurrence_id) }
             .group_by { |row| row[2] }
