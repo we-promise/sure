@@ -3,6 +3,7 @@ require "test_helper"
 class PurchaseMailerTest < ActionMailer::TestCase
   setup do
     @user = users(:family_admin)
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => true))
     @purchase = purchases(:allegro_matched)
     @purchase.update!(merchant: "Amazon.com", order_number: "112-1234567-1234567", total: BigDecimal("10.00"), currency: "USD")
   end
@@ -30,6 +31,7 @@ class PurchaseMailerTest < ActionMailer::TestCase
     @purchase.update!(merchant: nil)
 
     %i[processed matched unmatched needs_matching].each do |action|
+      @purchase.update!(status: action) unless action == :processed
       mail = PurchaseMailer.with(purchase: @purchase).public_send(action)
 
       body = mail.text_part.body.decoded
@@ -70,6 +72,7 @@ class PurchaseMailerTest < ActionMailer::TestCase
 
   test "needs_matching says the payment couldn't be picked" do
     purchase = purchases(:allegro_awaiting)
+    purchase.update!(status: :needs_matching)
 
     mail = PurchaseMailer.with(purchase:).needs_matching
 
@@ -84,6 +87,7 @@ class PurchaseMailerTest < ActionMailer::TestCase
     purchase.flag!(:duplicate, purchase_id: @purchase.id)
 
     %i[processed matched unmatched needs_matching failed].each do |action|
+      @purchase.update!(status: action) if action.to_s.in?(PurchaseMailer::STATUS_NOTICES)
       mail = PurchaseMailer.with(purchase: @purchase).public_send(action)
       [ mail.text_part, mail.html_part ].each { |part| refute_match %r{/purchases}, part.body.decoded, action }
     end
@@ -119,6 +123,26 @@ class PurchaseMailerTest < ActionMailer::TestCase
 
     refute_includes mail.text_part.body.decoded, "secret upstream detail"
     refute_includes mail.html_part.body.decoded, "secret upstream detail"
+  end
+
+  test "nothing about a purchase is sent once its owner has turned preview features off" do
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
+
+    assert_no_emails do
+      %i[processed matched failed].each { PurchaseMailer.with(purchase: @purchase).public_send(_1).deliver_now }
+    end
+    assert_emails(1) { PurchaseMailer.with(user: @user).preview_required.deliver_now }
+  end
+
+  test "a status notice is dropped when the purchase has left that status by delivery" do
+    assert_no_emails do
+      PurchaseMailer.with(purchase: @purchase).unmatched.deliver_now
+      PurchaseMailer.with(purchase: @purchase).needs_matching.deliver_now
+    end
+    assert_emails(1) { PurchaseMailer.with(purchase: @purchase).matched.deliver_now }
+
+    @purchase.update!(status: :awaiting_payment)
+    assert_emails(1) { PurchaseMailer.with(purchase: @purchase).processed.deliver_now }
   end
 
   test "preview_required points at the preferences" do

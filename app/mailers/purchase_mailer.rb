@@ -1,5 +1,9 @@
 # Tells a user what became of an order email they forwarded to the order mailbox.
 class PurchaseMailer < ApplicationMailer
+  # Sent by Purchase::MatchPendingJob for the purchase's status of the same name; one the purchase
+  # has left by delivery would tell an outdated story and isn't sent.
+  STATUS_NOTICES = %w[matched unmatched needs_matching].freeze
+
   helper_method :purchase_heading, :purchase_total, :purchase_transaction_entry
 
   def processed
@@ -36,9 +40,14 @@ class PurchaseMailer < ApplicationMailer
   end
 
   private
+    # Checked when the mail is delivered, not only when it was queued: the user may have turned
+    # preview features off, or the purchase moved on, meanwhile.
     def purchase_mail(action)
       @purchase = params[:purchase]
       @user = @purchase.user
+      return unless @user.preview_features_enabled?
+      return if action.to_s.in?(STATUS_NOTICES) && @purchase.status != action.to_s
+
       I18n.with_locale(locale_for(@user)) do
         mail(to: @user.email, subject: t("purchase_mailer.#{action}.subject", merchant: merchant_name, total: purchase_total))
       end
