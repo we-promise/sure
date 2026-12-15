@@ -1086,14 +1086,13 @@ class User < ApplicationRecord
       move_purchase_item_categories!(new_family)
       # Candidate and rejected payments keep only entries that move along: the rest stay in the
       # old family, where the purchase can no longer be linked to them.
-      kept = ->(column) do
-        "#{column} = ARRAY(SELECT e FROM unnest(#{column}) WITH ORDINALITY AS t(e, n) " \
-          "WHERE e IN (SELECT entries.id FROM entries WHERE entries.account_id IN (:accounts)) ORDER BY n)"
-      end
-      purchases.update_all([
-        "family_id = :family, updated_at = :now, #{kept.call("match_candidate_entry_ids")}, #{kept.call("rejected_entry_ids")}",
-        { family: new_family.id, now: Time.current, accounts: moving_account_ids.presence || [ nil ] }
-      ])
+      purchases.update_all([ <<~SQL.squish, { family: new_family.id, now: Time.current, accounts: moving_account_ids.presence || [ nil ] } ])
+        family_id = :family, updated_at = :now,
+        match_candidate_entry_ids = ARRAY(SELECT e FROM unnest(match_candidate_entry_ids) WITH ORDINALITY AS t(e, n)
+          WHERE e IN (SELECT entries.id FROM entries WHERE entries.account_id IN (:accounts)) ORDER BY n),
+        rejected_entry_ids = ARRAY(SELECT e FROM unnest(rejected_entry_ids) WITH ORDINALITY AS t(e, n)
+          WHERE e IN (SELECT entries.id FROM entries WHERE entries.account_id IN (:accounts)) ORDER BY n)
+      SQL
     end
 
     # Item categories belong to the old family: each item takes the new family's category of the

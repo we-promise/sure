@@ -11,11 +11,10 @@ class ReceiptScan::Matcher
   # A read receipt whose total and date can be relied on to stand for a payment: no review reason
   # the scan itself won't match on (ReceiptScan::Processor::UNMATCHABLE_REASONS), unless the user
   # has edited its transaction since. Rows that aren't receipts pass. Needs TRANSACTIONS_JOIN.
-  MATCHABLE_READING_SQL = (
-    "(entries.user_modified OR NOT (COALESCE(transactions.extra -> 'receipt' -> 'review_reasons', '[]'::jsonb) @> ANY (ARRAY[" +
-    ReceiptScan::Processor::UNMATCHABLE_REASONS.map { "'#{[ { reason: _1 } ].to_json}'::jsonb" }.join(", ") +
-    "])))"
-  ).freeze
+  MATCHABLE_READING_SQL = ActiveRecord::Base.sanitize_sql_array([
+    "(entries.user_modified OR NOT (COALESCE(transactions.extra -> 'receipt' -> 'review_reasons', '[]'::jsonb) @> ANY (ARRAY[?]::jsonb[])))",
+    ReceiptScan::Processor::UNMATCHABLE_REASONS.map { [ { reason: _1 } ].to_json }
+  ]).freeze
 
   def initialize(scan, extraction)
     @scan = scan
