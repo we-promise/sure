@@ -174,6 +174,8 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
     assert_difference -> { DebugLogEntry.count }, 1 do
       assert_raises(RuntimeError) { switch_to("AAPL", "XNAS").save }
     end
+    assert_equal "yahoo_finance", DebugLogEntry.order(:created_at).last.metadata["previous_provider"],
+      "the log names the provider before the switch, not the one it tried"
     assert_equal "yahoo_finance", @security.reload.price_provider
     assert_equal [ 999 ], @security.prices.pluck(:price).map(&:to_i)
   end
@@ -190,6 +192,32 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
 
     assert_not switch.save
     assert_equal :provider_unavailable, switch.error
+  end
+
+  test "hand-entered closes on every date still let a provider with prices take over" do
+    @security.update!(price_provider: nil, offline: true, offline_reason: nil)
+    @security.prices.delete_all
+    (10.days.ago.to_date..Date.current).each { |date| @security.prices.create!(date: date, price: 150, currency: "USD") }
+
+    switch = switch_to("AAPL", "XNAS")
+
+    assert switch.save, switch.error.inspect
+    assert_equal [ 150 ], @security.prices.distinct.pluck(:price).map(&:to_i), "no hand-entered close is overwritten"
+    assert_equal "eodhd", @security.reload.price_provider
+  end
+
+  test "an account that takes up the listing before the locks is switched with the rest" do
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+    assert_equal [ @account ], switch.moving_accounts
+
+    late = @user.family.accounts.create!(name: "Late account", owner: @user, balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
+    entry = late.entries.create!(name: "Buy", date: 2.days.ago.to_date, amount: 1000, currency: "USD",
+                                 entryable: Trade.new(security: @security, qty: 5, price: 200, currency: "USD"))
+    Balance::Materializer.any_instance.stubs(:materialize_balances)
+
+    assert switch.save, switch.error.inspect
+    assert_includes switch.moving_accounts, late
+    assert_equal "AAPL.EUFUND", entry.entryable.reload.security.ticker
   end
 
   private
