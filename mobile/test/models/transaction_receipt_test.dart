@@ -77,6 +77,18 @@ void main() {
     expect(item(null, 5).netAmount, isNull);
   });
 
+  test('a line item reads amounts in exponent notation exactly', () {
+    ReceiptLineItem item(Object? amount, Object? discount) =>
+        ReceiptLineItem.fromJson({'name': 'Coin', 'amount': amount, 'discount': discount});
+
+    // A JSON number this small reads back as "1e-7".
+    expect(0.0000001.toString(), '1e-7');
+    expect(item(30, 0.0000001).netAmount, '29.9999999');
+    expect(item('1.5E-3', '0.0005').netAmount, '0.0010');
+    expect(item('2e2', '1').netAmount, '199');
+    expect(item(-30, '1e-7').netAmount, '-29.9999999');
+  });
+
   test('a line discount survives the offline database round trip', () {
     const item = ReceiptLineItem(name: 'Cheese', amount: '30.00', discount: '5.00');
 

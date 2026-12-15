@@ -327,15 +327,22 @@ class _Decimal {
 
   const _Decimal(this.units, this.scale);
 
-  static final _pattern = RegExp(r'^(-?)(\d+)(?:[.,](\d+))?$');
+  static final _pattern =
+      RegExp(r'^(-?)(\d+)(?:[.,](\d+))?(?:[eE]([+-]?\d{1,2}))?$');
 
-  /// Reads "12.99", "12,99" or "-3"; null for anything else.
+  /// Reads "12.99", "12,99", "-3" or exponent notation such as "1e-7", which
+  /// is how a JSON number that small reads back; null for anything else.
   static _Decimal? tryParse(String text) {
     final match = _pattern.firstMatch(text.trim());
     if (match == null) return null;
     final fraction = match.group(3) ?? '';
-    final units = BigInt.parse('${match.group(2)}$fraction');
-    return _Decimal(match.group(1) == '-' ? -units : units, fraction.length);
+    var units = BigInt.parse('${match.group(2)}$fraction');
+    var scale = fraction.length - int.parse(match.group(4) ?? '0');
+    if (scale < 0) {
+      units *= BigInt.from(10).pow(-scale);
+      scale = 0;
+    }
+    return _Decimal(match.group(1) == '-' ? -units : units, scale);
   }
 
   BigInt unitsAt(int scale) => units * BigInt.from(10).pow(scale - this.scale);
