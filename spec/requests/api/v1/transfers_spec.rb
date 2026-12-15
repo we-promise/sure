@@ -15,8 +15,8 @@ RSpec.describe 'API V1 Transfers', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-user@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 
@@ -77,8 +77,8 @@ RSpec.describe 'API V1 Transfers', type: :request do
   let(:read_only_account) do
     owner = family.users.create!(
       email: 'api-owner@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
     family.accounts.create!(owner: owner, name: 'Shared Checking', balance: 1000, currency: 'USD', accountable: Depository.create!).tap do |account|
       account.account_shares.create!(user: user, permission: 'read_only', include_in_finances: true)
@@ -92,8 +92,7 @@ RSpec.describe 'API V1 Transfers', type: :request do
       produces 'application/json'
       parameter name: :page, in: :query, type: :integer, required: false,
                 description: 'Page number (default: 1)'
-      parameter name: :per_page, in: :query, type: :integer, required: false,
-                description: 'Items per page (default: 25, max: 100)'
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
       parameter name: :status, in: :query, required: false,
                 schema: { type: :string, enum: %w[pending confirmed] },
                 description: 'Filter by transfer status'
@@ -109,6 +108,10 @@ RSpec.describe 'API V1 Transfers', type: :request do
 
       response '200', 'transfers listed' do
         schema '$ref' => '#/components/schemas/TransferDecisionCollection'
+
+        # Without it rswag sends `status=` (the integration session's own
+        # #status is nil), which the API rejects as an empty filter.
+        let(:status) { 'confirmed' }
 
         run_test!
       end

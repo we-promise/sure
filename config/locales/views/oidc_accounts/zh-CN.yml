@@ -39,4 +39,5 @@ zh-CN:
     create_user:
       no_pending_oidc: 未找到待处理的 OIDC 认证。
       account_creation_disabled: SSO 账户创建已禁用。请联系管理员。
+      duplicate_account: 使用这些信息的账户或登录身份已存在
       account_created: 欢迎！你的账户已创建。

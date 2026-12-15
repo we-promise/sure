@@ -351,4 +351,53 @@ class OnchainWalletItem::ImporterTest < ActiveSupport::TestCase
 
     assert_equal [ "recent" ], account.reload.raw_movements_payload["movements"].map { |m| m["external_id"] }
   end
+
+  test "a price-only change is stored once a day without marking the asset changed" do
+    account = create_onchain_wallet_account(item: @item, asset: fake_native_asset(quantity: 0))
+    snapshot = ->(price) { Onchain::Snapshot.new(assets: [ fake_native_asset(quantity: "2").with(usd_price: price && BigDecimal(price)) ], movements: []) }
+    price_key = OnchainWalletItem::Importer::INDEXER_PRICE_KEY
+    date_key = OnchainWalletItem::Importer::INDEXER_PRICE_DATE_KEY
+
+    stub_fake_snapshot(OnchainTestHelper::FAKE_ADDRESS, snapshot.call("10"))
+    assert_equal [ account.id ], OnchainWalletItem::Importer.new(@item).import[:changed_account_ids]
+    digest = account.reload.content_hash
+    assert_equal [ "10.0", Date.current.iso8601 ], account.raw_payload.values_at(price_key, date_key)
+
+    stub_fake_snapshot(OnchainTestHelper::FAKE_ADDRESS, snapshot.call("11"))
+    assert_no_changes -> { account.reload.updated_at } do
+      assert_empty OnchainWalletItem::Importer.new(@item).import[:changed_account_ids]
+    end
+    assert_equal "10.0", account.raw_payload[price_key], "the first read of the day is kept"
+
+    travel 1.day do
+      stub_fake_snapshot(OnchainTestHelper::FAKE_ADDRESS, snapshot.call("12.5"))
+      assert_empty OnchainWalletItem::Importer.new(@item).import[:changed_account_ids]
+
+      account.reload
+      assert_equal digest, account.content_hash
+      assert_equal [ "12.5", Date.current.iso8601 ], account.raw_payload.values_at(price_key, date_key)
+    end
+  end
+
+  test "a price the indexer no longer reports is removed" do
+    account = create_onchain_wallet_account(item: @item, asset: fake_native_asset(quantity: 0))
+    stub_fake_snapshot(OnchainTestHelper::FAKE_ADDRESS, Onchain::Snapshot.new(assets: [ fake_native_asset(quantity: "2").with(usd_price: BigDecimal("10")) ], movements: []))
+    OnchainWalletItem::Importer.new(@item).import
+
+    stub_fake_snapshot(OnchainTestHelper::FAKE_ADDRESS, Onchain::Snapshot.new(assets: [ fake_native_asset(quantity: "2") ], movements: []))
+    assert_empty OnchainWalletItem::Importer.new(@item).import[:changed_account_ids]
+
+    assert_empty account.reload.raw_payload.slice(*OnchainWalletItem::Importer::INDEXER_PRICE_KEYS)
+  end
+
+  test "a row stored before indexer prices existed keeps its digest" do
+    account = create_onchain_wallet_account(item: @item, asset: fake_native_asset(quantity: 0))
+    stub_fake_snapshot(OnchainTestHelper::FAKE_ADDRESS, Onchain::Snapshot.new(assets: [ fake_native_asset(quantity: "2") ], movements: []))
+    OnchainWalletItem::Importer.new(@item).import
+    digest = account.reload.content_hash
+
+    stub_fake_snapshot(OnchainTestHelper::FAKE_ADDRESS, Onchain::Snapshot.new(assets: [ fake_native_asset(quantity: "2").with(usd_price: BigDecimal("5")) ], movements: []))
+    assert_empty OnchainWalletItem::Importer.new(@item).import[:changed_account_ids]
+    assert_equal digest, account.reload.content_hash
+  end
 end
