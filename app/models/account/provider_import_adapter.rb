@@ -300,7 +300,8 @@ class Account::ProviderImportAdapter
 
         # Only while the leg is a contribution: a matched transfer can make it
         # a plain transfer above, which carries no category.
-        if auto_category.present? && entry.transaction.category_id.blank? && entry.transaction.kind == "investment_contribution"
+        if auto_category.present? && entry.transaction.category_id.blank? &&
+            entry.transaction.kind == "investment_contribution" && entry.transaction.enrichable?(:category_id)
           entry.transaction.assign_attributes(category: auto_category)
         end
       end

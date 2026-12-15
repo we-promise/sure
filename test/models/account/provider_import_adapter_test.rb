@@ -152,6 +152,20 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_nil broker_entry.transaction.category
   end
 
+  test "re-importing an unmatched investment contribution respects a cleared and locked category" do
+    broker = Account::ProviderImportAdapter.new(accounts(:investment))
+    deposit = { external_id: "broker_deposit_category_lock", amount: -250.00, currency: "USD", date: Date.current,
+                name: "Deposit", source: "plaid", investment_activity_label: "Contribution" }
+    entry = broker.import_transaction(**deposit)
+    assert_equal @family.investment_contributions_category, entry.transaction.category
+
+    entry.transaction.update!(category: nil)
+    entry.transaction.lock_attr!(:category_id)
+    broker.import_transaction(**deposit)
+
+    assert_nil entry.transaction.reload.category
+  end
+
   test "a deposit labelled as a contribution on a bank account stays a standard inflow" do
     entry = @adapter.import_transaction(
       external_id: "snaptrade_chequing_deposit_1",
