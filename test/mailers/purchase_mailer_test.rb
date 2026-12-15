@@ -115,6 +115,24 @@ class PurchaseMailerTest < ActionMailer::TestCase
     assert_includes body, I18n.t("purchase_mailer.rejected.duplicate")
   end
 
+  test "failed names the email it couldn't read" do
+    purchase = purchases(:allegro_awaiting)
+    purchase.update!(status: :failed, merchant: nil, ai_metadata: { "subject" => "Fwd: Your order 123" })
+
+    mail = PurchaseMailer.with(purchase:).failed
+
+    [ mail.text_part, mail.html_part ].each { assert_includes _1.body.decoded, "Fwd: Your order 123" }
+  end
+
+  test "a payment whose transaction the owner can no longer see is still reported as linked" do
+    Account.stubs(:accessible_by).returns(Account.none)
+
+    %i[processed matched].each do |action|
+      body = PurchaseMailer.with(purchase: @purchase).public_send(action).text_part.body.decoded
+      assert_includes body, I18n.t("purchase_mailer.linked"), action
+    end
+  end
+
   test "failed never shows the provider's error message" do
     purchase = purchases(:allegro_awaiting)
     purchase.update!(status: :failed, error: "secret upstream detail")

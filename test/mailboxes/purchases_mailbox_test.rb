@@ -162,6 +162,12 @@ class PurchasesMailboxTest < ActionMailbox::TestCase
     assert_equal inbound.source, purchase.original_email.download
   end
 
+  test "the purchase keeps the email's subject before it is read" do
+    inbound = receive_inbound_email_from_source(fixture("amazon_manual_forward.eml"))
+
+    assert_equal inbound.mail.subject, Purchase.find_by!(inbound_email_message_id: inbound.message_id).ai_metadata["subject"]
+  end
+
   test "a retry that finds its purchase read meanwhile leaves it alone" do
     inbound = receive_inbound_email_from_source(fixture("amazon_manual_forward.eml"))
     purchase = Purchase.find_by!(inbound_email_message_id: inbound.message_id)

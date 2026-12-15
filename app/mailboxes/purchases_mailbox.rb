@@ -69,8 +69,10 @@ class PurchasesMailbox < ApplicationMailbox
           user.lock!
           next if previous_purchase(user)
 
+          # The subject names the email in a failure notice sent before anything was read.
           purchase = Purchase.create!(
-            family: user.family, user:, source: :email, status: :processing, inbound_email_message_id: inbound_email.message_id
+            family: user.family, user:, source: :email, status: :processing, inbound_email_message_id: inbound_email.message_id,
+            ai_metadata: { "subject" => mail.subject }.compact
           )
           purchase.original_email.attach(blob)
         end
