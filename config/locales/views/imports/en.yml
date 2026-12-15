@@ -217,6 +217,7 @@ en:
     mappings:
       form:
         security_placeholder: Search securities
+        exchange_placeholder: Choose an exchange
         current_security: "Matched: %{security}"
     confirms:
       sure_import:

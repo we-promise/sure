@@ -1,9 +1,7 @@
 class Import::SecurityMapping < Import::Mapping
   # Every security must resolve to a real Security before the import can be
   # published. Auto-matched rows satisfy this immediately; others require an
-  # explicit selection. A brand-new ticker not yet in the local DB is confirmed
-  # once via the combobox — the documented tradeoff — rather than silently
-  # resolving to an offline, unpriced security.
+  # explicit selection, which resolves only to the exact listing chosen.
   validates :mappable, presence: true
 
   # "TICKER|MIC", where a "|" or "\" inside the ticker is backslash-escaped, so
@@ -148,36 +146,54 @@ class Import::SecurityMapping < Import::Mapping
   end
 
   def create_mappable!
-    # Already resolved (auto-matched or user-mapped): nothing to do. Avoids
-    # re-running Security::Resolver — and a possible provider call — inside the
-    # publish transaction when TradeImport#import! runs this over every mapping.
+    # Already resolved (auto-matched or user-mapped): nothing to do, so
+    # publishing makes no provider calls for these.
     return if mappable.present?
 
     # No-op on a blank value too. An explicit user clear is handled by the
     # controller, which alone knows a blank was deliberately submitted.
     return if value.blank?
 
-    parsed = Security.parse_combobox_id(value)
-    return if parsed[:ticker].blank?
-
-    # A ticker typed without an exchange keeps the CSV row's exchange, so it
-    # can't resolve to another listing of the same symbol.
-    security = Security::Resolver.new(
-      parsed[:ticker],
-      exchange_operating_mic: parsed[:exchange_operating_mic] || exchange_operating_mic.presence,
-      price_provider: parsed[:price_provider]
-    ).resolve
-
-    update!(mappable: security)
+    security = selected_security
+    update!(mappable: security) if security
   end
 
   # Apply a user's combobox (or ticker) selection, replacing any existing
-  # security. The previous mappable is dropped first because create_mappable!
-  # deliberately keeps an already-resolved mapping as is.
-  def select!(combobox_value)
+  # security. exchange_operating_mic is the exchange picked for a typed
+  # ticker listed on several. Returns false, with the reason in errors, when
+  # the selection can't be resolved to one listing; the mapping then stays
+  # unresolved, which blocks publishing.
+  def select!(combobox_value, exchange_operating_mic: nil)
+    parsed = Security.parse_combobox_id(combobox_value)
+    if exchange_operating_mic.present? && parsed[:exchange_operating_mic].blank?
+      combobox_value = [ parsed[:ticker], exchange_operating_mic ].join("|")
+    end
+
+    errors.clear
     transaction do
       update_columns(value: combobox_value, mappable_id: nil, mappable_type: nil)
       create_mappable!
+    end
+
+    errors.empty?
+  end
+
+  # The ticker the user entered, while it has not resolved to a security.
+  def entered_ticker
+    Security.parse_combobox_id(value)[:ticker] if mappable.blank?
+  end
+
+  # Exchanges to choose from when an entered ticker is listed on several
+  # and neither the CSV row nor the entry names one.
+  def exchange_choices
+    return [] if entered_ticker.blank? || exchange_operating_mic.present?
+    return [] if Security.parse_combobox_id(value)[:exchange_operating_mic].present?
+
+    listings = local_listings(entered_ticker.strip.upcase)
+    return [] unless listings.many?
+
+    listings.filter_map(&:exchange_operating_mic).uniq.map do |mic|
+      [ "#{Security.exchange_name_for(mic)} (#{mic})", mic ]
     end
   end
 
@@ -189,6 +205,84 @@ class Import::SecurityMapping < Import::Mapping
   end
 
   private
+    # The security for value, resolved to exactly the listing it names. A
+    # shared security that already exists is used as is: choosing it never
+    # changes its price provider or other data every family relies on. A new
+    # one is created only once the chosen provider confirms that exact
+    # listing, and with no provider configured, only for an unambiguous
+    # ticker. Otherwise nothing is returned and errors say why.
+    def selected_security
+      parsed = Security.parse_combobox_id(value)
+      symbol = parsed[:ticker].to_s.strip.upcase
+      return if symbol.blank?
+
+      # A ticker entered without an exchange keeps the CSV row's exchange, so
+      # it can't resolve to another listing of the same symbol.
+      mic = Security.canonical_exchange_operating_mic(parsed[:exchange_operating_mic].presence || exchange_operating_mic.presence)
+
+      if mic.present?
+        local = Security.find_by_ticker_and_exchange(ticker: symbol, exchange_operating_mic: mic)
+        return local if local
+      else
+        listings = local_listings(symbol)
+        return listings.first if listings.one?
+        return unresolved(:ambiguous_exchange, symbol) if listings.many?
+      end
+
+      if Security.providers.any?
+        verified_provider_listing(symbol, mic, parsed[:price_provider])
+      else
+        # Nothing to verify against: the same unpriced security publishing
+        # would create for this row.
+        Security::Resolver.new(symbol, exchange_operating_mic: mic).resolve
+      end
+    end
+
+    def local_listings(symbol)
+      Security.where("UPPER(ticker) = ?", symbol).order(:exchange_operating_mic, :id).to_a
+    end
+
+    # Searches the providers for symbol and accepts only a result with that
+    # exact ticker, on the chosen exchange and from the chosen provider when
+    # those are known.
+    def verified_provider_listing(symbol, mic, price_provider)
+      search_failed = false
+      results = Security.search_provider(
+        symbol,
+        exchange_operating_mic: mic,
+        technical_failure: ->(_provider) { search_failed = true }
+      )
+
+      matches = results.select do |result|
+        result.ticker.to_s.upcase == symbol &&
+          (mic.blank? || Security.canonical_exchange_operating_mic(result.exchange_operating_mic) == mic) &&
+          (price_provider.blank? || result.price_provider == price_provider)
+      end
+
+      listing_mics = matches.map { |result| Security.canonical_exchange_operating_mic(result.exchange_operating_mic) }.uniq
+      return unresolved(:ambiguous_exchange, symbol) if listing_mics.many?
+
+      match = matches.first
+      return unresolved(search_failed ? :provider_unavailable : :not_found, symbol) unless match
+
+      security = Security.find_or_initialize_by_ticker_and_exchange(
+        ticker: match.ticker,
+        exchange_operating_mic: match.exchange_operating_mic
+      )
+      return security if security.persisted?
+
+      security.name = match.name
+      security.assign_country(match.country_code, source: "provider") if match.country_code.present?
+      security.price_provider = match.price_provider
+      security.save!
+      security
+    end
+
+    def unresolved(reason, symbol)
+      errors.add(:base, reason, ticker: symbol)
+      nil
+    end
+
     def key_parts
       escaped_ticker, mic = key.to_s.match(KEY_FORMAT)&.captures
       [ escaped_ticker.to_s.gsub(/\\(.)/m, '\1'), mic.to_s ]

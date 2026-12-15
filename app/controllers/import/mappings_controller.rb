@@ -11,11 +11,12 @@ class Import::MappingsController < ApplicationController
     if @mapping.is_a?(Import::SecurityMapping)
       # Security selections arrive as a combobox id in :value with no
       # mappable_id. A blank submission is an explicit clear; otherwise resolve
-      # it now so the confirm screen reflects the matched state immediately.
+      # it now so the confirm screen reflects the matched state immediately,
+      # or says why it couldn't be matched.
       if mapping_params[:value].blank?
         @mapping.clear_selection!
-      else
-        @mapping.select!(mapping_params[:value])
+      elsif !@mapping.select!(mapping_params[:value], exchange_operating_mic: mapping_params[:exchange_operating_mic])
+        flash[:alert] = @mapping.errors.full_messages.to_sentence
       end
     else
       @mapping.update! \
@@ -29,7 +30,7 @@ class Import::MappingsController < ApplicationController
 
   private
     def mapping_params
-      params.require(:import_mapping).permit(:key, :mappable_id, :value)
+      params.require(:import_mapping).permit(:key, :mappable_id, :value, :exchange_operating_mic)
     end
 
     def set_import

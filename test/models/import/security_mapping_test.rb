@@ -53,10 +53,11 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
   test "create_mappable! does not take part of a piped label as the exchange" do
     key = Import::SecurityMapping.key_for(ticker: "VANGUARD | BOND ETF", exchange_operating_mic: nil)
     mapping = build_mapping(key: key, value: "BND")
+    Security.stubs(:providers).returns([])
 
     resolver = mock
     resolver.expects(:resolve).returns(securities(:aapl))
-    Security::Resolver.expects(:new).with("BND", exchange_operating_mic: nil, price_provider: nil).returns(resolver)
+    Security::Resolver.expects(:new).with("BND", exchange_operating_mic: nil).returns(resolver)
 
     mapping.create_mappable!
   end
@@ -194,10 +195,7 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
   test "create_mappable! keeps the row's exchange for a ticker typed without one" do
     mapping = build_mapping(key: "ABC|XLON", value: "ABC")
     security = Security.create!(ticker: "ABC", exchange_operating_mic: "XLON", name: "ABC plc")
-
-    resolver = mock
-    resolver.expects(:resolve).returns(security)
-    Security::Resolver.expects(:new).with("ABC", exchange_operating_mic: "XLON", price_provider: nil).returns(resolver)
+    Security.create!(ticker: "ABC", exchange_operating_mic: "XNAS", name: "ABC Inc")
 
     mapping.create_mappable!
 
@@ -206,12 +204,12 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
 
   test "create_mappable! lets a selected exchange override the row's" do
     mapping = build_mapping(key: "ABC|XLON", value: "ABC|XNAS|")
-
-    resolver = mock
-    resolver.expects(:resolve).returns(securities(:aapl))
-    Security::Resolver.expects(:new).with("ABC", exchange_operating_mic: "XNAS", price_provider: nil).returns(resolver)
+    Security.create!(ticker: "ABC", exchange_operating_mic: "XLON", name: "ABC plc")
+    nasdaq = Security.create!(ticker: "ABC", exchange_operating_mic: "XNAS", name: "ABC Inc")
 
     mapping.create_mappable!
+
+    assert_equal nasdaq, mapping.reload.mappable
   end
 
   test "an unresolved descriptive label is invalid so the import cannot be published" do
@@ -264,20 +262,105 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
     assert_equal bnd, mapping.reload.mappable, "resync must not wipe the user's mapping"
   end
 
-  test "create_mappable! resolves a combobox value to a security" do
+  test "create_mappable! resolves a combobox value to the existing listing without a provider call" do
     msft = securities(:msft)
-    resolver = mock
-    resolver.stubs(:resolve).returns(msft)
-
-    Security::Resolver.expects(:new)
-                      .with("MSFT", exchange_operating_mic: "XNAS", price_provider: nil)
-                      .returns(resolver)
+    Security.expects(:search_provider).never
+    Security::Resolver.expects(:new).never
 
     mapping = build_mapping(key: "MICROSOFT CORP", value: "MSFT|XNAS|")
 
     mapping.create_mappable!
 
     assert_equal msft, mapping.reload.mappable
+  end
+
+  test "choosing a listing from one provider leaves the shared security's price provider alone" do
+    msft = securities(:msft)
+    msft.update!(price_provider: "yahoo_finance")
+    mapping = build_mapping(key: "MICROSOFT CORP")
+
+    assert mapping.select!("MSFT|XNAS|twelve_data")
+
+    assert_equal msft, mapping.reload.mappable
+    assert_equal "yahoo_finance", msft.reload.price_provider
+    assert_equal "MSFT|XNAS|twelve_data", mapping.value
+  end
+
+  test "a listing new to the database is created once its provider confirms the exact ticker and exchange" do
+    Security.stubs(:providers).returns([ :provider ])
+    Security.expects(:search_provider).with("NEWCO", exchange_operating_mic: "XNAS", technical_failure: anything).returns([
+      Security.new(ticker: "NEWCOX", exchange_operating_mic: "XNAS", price_provider: "twelve_data"),
+      Security.new(ticker: "NEWCO", exchange_operating_mic: "XNAS", price_provider: "yahoo_finance"),
+      Security.new(ticker: "NEWCO", exchange_operating_mic: "XNAS", name: "NewCo", country_code: "US", price_provider: "twelve_data")
+    ])
+    mapping = build_mapping(key: "NEWCO HOLDINGS")
+
+    assert mapping.select!("NEWCO|XNAS|twelve_data")
+
+    security = mapping.reload.mappable
+    assert_equal [ "NEWCO", "XNAS", "NewCo", "US", "twelve_data" ],
+      [ security.ticker, security.exchange_operating_mic, security.name, security.country_code, security.price_provider ]
+    assert_not security.offline?
+  end
+
+  test "a selection the provider only matches loosely is left unresolved" do
+    Security.stubs(:providers).returns([ :provider ])
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "NEWCOX", exchange_operating_mic: "XNAS", price_provider: "twelve_data"),
+      Security.new(ticker: "NEWCO", exchange_operating_mic: "XNYS", price_provider: "twelve_data"),
+      Security.new(ticker: "NEWCO", exchange_operating_mic: "XNAS", price_provider: "yahoo_finance")
+    ])
+    mapping = build_mapping(key: "NEWCO HOLDINGS")
+
+    assert_no_difference "Security.count" do
+      assert_not mapping.select!("NEWCO|XNAS|twelve_data")
+    end
+
+    assert_nil mapping.reload.mappable
+    assert_equal "NEWCO|XNAS|twelve_data", mapping.value
+    assert_equal [ "NEWCO wasn't found on that exchange, so it wasn't mapped. Choose another result." ], mapping.errors.full_messages
+  end
+
+  test "a selection that can't be confirmed because the search failed says so" do
+    Security.stubs(:providers).returns([ :provider ])
+    Security.stubs(:search_provider).with do |_symbol, technical_failure:, **|
+      technical_failure.call(:provider)
+      true
+    end.returns([])
+    mapping = build_mapping(key: "NEWCO HOLDINGS")
+
+    assert_no_difference "Security.count" do
+      assert_not mapping.select!("NEWCO|XNAS|twelve_data")
+    end
+
+    assert_nil mapping.reload.mappable
+    assert_equal [ "Couldn't reach the securities provider to confirm NEWCO. Try selecting it again." ], mapping.errors.full_messages
+  end
+
+  test "a typed ticker listed on several exchanges waits for the user to choose one" do
+    london = Security.create!(ticker: "ABC", exchange_operating_mic: "XLON", name: "ABC plc")
+    Security.create!(ticker: "ABC", exchange_operating_mic: "XNAS", name: "ABC Inc")
+    Security.stubs(:providers).returns([])
+    mapping = build_mapping(key: "ABC HOLDINGS")
+
+    assert_not mapping.select!("abc")
+    assert_nil mapping.reload.mappable
+    assert_equal "abc", mapping.entered_ticker
+    assert_equal [ "ABC is listed on more than one exchange. Choose the exchange to use." ], mapping.errors.full_messages
+    assert_equal [ "XLON", "XNAS" ], mapping.exchange_choices.map(&:last)
+
+    assert mapping.select!("abc", exchange_operating_mic: "XLON")
+    assert_equal london, mapping.reload.mappable
+    assert_empty mapping.exchange_choices
+  end
+
+  test "a typed ticker with a single local listing resolves to it" do
+    Security.stubs(:providers).returns([])
+    mapping = build_mapping(key: "MICROSOFT CORP")
+
+    assert mapping.select!("msft")
+
+    assert_equal securities(:msft), mapping.reload.mappable
   end
 
   test "create_mappable! preserves an auto-matched mapping whose value is untouched" do
@@ -306,11 +389,7 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
   test "select! replaces an existing security with the newly selected one" do
     mapping = build_mapping(key: "MICROSOFT CORP", value: "AAPL|XNAS|", mappable: securities(:aapl))
 
-    resolver = mock
-    resolver.expects(:resolve).returns(securities(:msft))
-    Security::Resolver.expects(:new).with("MSFT", exchange_operating_mic: "XNAS", price_provider: nil).returns(resolver)
-
-    mapping.select!("MSFT|XNAS|")
+    assert mapping.select!("MSFT|XNAS|")
 
     mapping.reload
     assert_equal securities(:msft), mapping.mappable

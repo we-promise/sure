@@ -26,14 +26,24 @@
                           id: dom_id(mapping, :value),
                           mobile_at: "767px",
                           disabled: mapping.import.complete?,
-                          data: { "auto-submit-form-target": "auto", "autosubmit-trigger-event": "hw-combobox:selection" } %>
+                          data: { "auto-submit-form-target": "auto", "autosubmit-trigger-event": "hw-combobox:selection", "autosubmit-debounce-timeout": 0 } %>
       </div>
     <% else %>
-      <%= form.text_field :value,
-                          value: mapping.mappable&.ticker,
-                          placeholder: t(".security_placeholder"),
+      <% exchange_choices = mapping.exchange_choices %>
+      <div class="space-y-1">
+        <%= form.text_field :value,
+                            value: mapping.mappable&.ticker || mapping.entered_ticker,
+                            placeholder: t(".security_placeholder"),
+                            disabled: mapping.import.complete?,
+                            "data-auto-submit-form-target": "auto", "data-autosubmit-trigger-event": "change", "data-autosubmit-debounce-timeout": 0, id: dom_id(mapping, :value) %>
+        <% if exchange_choices.any? %>
+          <%= form.select :exchange_operating_mic,
+                          exchange_choices,
+                          { include_blank: t(".exchange_placeholder"), selected: nil },
                           disabled: mapping.import.complete?,
-                          "data-auto-submit-form-target": "auto", "data-autosubmit-trigger-event": "change", id: dom_id(mapping, :value) %>
+                          "data-auto-submit-form-target": "auto", id: dom_id(mapping, :exchange_operating_mic) %>
+        <% end %>
+      </div>
     <% end %>
   <% elsif mapping.mappable_class.present? %>
     <%= form.select :mappable_id,

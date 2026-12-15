@@ -213,13 +213,8 @@ class TradeImportTest < ActiveSupport::TestCase
     mapping = @import.mappings.securities.find_by(key: "VANGUARD TOTAL BOND ETF MARKET")
     assert_nil mapping.mappable, "descriptive label should not auto-match"
 
-    # Simulate the user mapping the label to BND via the combobox (mirrors the
-    # controller: persist the raw value, then resolve).
-    resolver = mock
-    resolver.stubs(:resolve).returns(bnd)
-    Security::Resolver.stubs(:new).returns(resolver)
-    mapping.update_column(:value, "BND|XNAS|")
-    mapping.create_mappable!
+    # The user maps the label to BND via the combobox.
+    assert mapping.select!("BND|XNAS|")
 
     assert_difference -> { Trade.count } => 1 do
       @import.publish
@@ -272,14 +267,15 @@ class TradeImportTest < ActiveSupport::TestCase
     assert_nil mapping.mappable, "a ticker absent from the local DB is not auto-matched"
     assert_not @import.publishable?, "an unresolved security must block publishing (hard gate)"
 
-    # User confirms the ticker via the combobox (resolve-on-update). The
-    # resolver creates/returns the real security at selection time.
-    tsla = Security.create!(ticker: "TSLA", exchange_operating_mic: "XNAS", name: "Tesla")
-    resolver = mock
-    resolver.stubs(:resolve).returns(tsla)
-    Security::Resolver.stubs(:new).returns(resolver)
-    mapping.update_column(:value, "TSLA|XNAS|")
-    mapping.create_mappable!
+    # The user picks the provider's listing, which creates the security once
+    # the provider confirms it.
+    Security.stubs(:providers).returns([ :provider ])
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "TSLA", exchange_operating_mic: "XNAS", name: "Tesla", price_provider: "twelve_data")
+    ])
+    assert mapping.select!("TSLA|XNAS|twelve_data")
+    tsla = mapping.reload.mappable
+    assert_equal [ "TSLA", "XNAS", "twelve_data" ], [ tsla.ticker, tsla.exchange_operating_mic, tsla.price_provider ]
     @import.reload
 
     assert @import.publishable?, "once mapped, the import is publishable"

@@ -121,6 +121,37 @@ class Import::ConfirmsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/Matched: Microsoft/, response.body)
   end
 
+  test "offers the exchanges of a typed ticker listed on several, keeping what was typed" do
+    import = imports(:trade)
+    import.update!(
+      account: accounts(:depository),
+      raw_file_str: "date,ticker,qty,price\n01/01/2024,ABC HOLDINGS,10,400.00\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+    import.generate_rows_from_csv
+    import.sync_mappings
+    Security.create!(ticker: "ABC", exchange_operating_mic: "XLON", name: "ABC plc")
+    Security.create!(ticker: "ABC", exchange_operating_mic: "XNAS", name: "ABC Inc")
+    mapping = import.mappings.securities.find_by!(key: "ABC HOLDINGS")
+    mapping.update_column(:value, "abc")
+    TradeImport.any_instance.stubs(:cleaned?).returns(true)
+    Security.stubs(:providers).returns([])
+
+    get import_confirm_path(import, step: import.mapping_steps.index(Import::SecurityMapping) + 1)
+
+    assert_response :success
+    assert_select "input[name='import_mapping[value]'][value='abc']"
+    assert_select "select[name='import_mapping[exchange_operating_mic]']" do
+      assert_select "option[value='XLON']"
+      assert_select "option[value='XNAS']"
+    end
+  end
+
   test "redirects if not cleaned" do
     import = imports(:transaction)
 
