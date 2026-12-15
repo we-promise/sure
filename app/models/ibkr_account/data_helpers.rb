@@ -119,9 +119,10 @@ module IbkrAccount::DataHelpers
       return nil if ticker.blank?
 
       mic = listing_exchange_mic(data)
-      existing_security_for(ticker, mic) || create_security_from_row(ticker, mic)
+      conid = data[:conid].to_s.strip.presence
+      existing_security_for(ticker, mic, conid) || create_security_from_row(ticker, mic)
     rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
-      existing_security_for(ticker, mic)
+      existing_security_for(ticker, mic, conid)
     end
 
     def listing_exchange_mic(row)
@@ -134,24 +135,27 @@ module IbkrAccount::DataHelpers
     # once it reads the listing). A row with a listing resolves to that
     # exchange's row. Without one the pick has to be the same on every sync, or
     # a position moves between rows: the row the account's latest IBKR holding
-    # of the ticker is on, then the row without an exchange, then a fixed order.
-    def existing_security_for(ticker, mic)
+    # of this contract is on (its conid is in the external id), then of the
+    # ticker, then the row without an exchange, then a fixed order.
+    def existing_security_for(ticker, mic, conid = nil)
       return Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: mic) if mic
 
-      held_security_for(ticker) || preferred_security_for(ticker)
+      held_security_for(ticker, conid) || preferred_security_for(ticker)
     end
 
-    def held_security_for(ticker)
+    def held_security_for(ticker, conid)
       account = @ibkr_account&.current_account
       provider_id = @ibkr_account&.account_provider&.id
       return nil unless account && provider_id
 
-      security_id = account.holdings
+      held = account.holdings
         .where(account_provider_id: provider_id)
         .joins(:security)
         .where("UPPER(securities.ticker) = ?", ticker)
         .order(date: :desc, id: :asc)
-        .pick(:security_id)
+        .pluck(:security_id, :external_id)
+      prefix = "ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_" if conid
+      security_id = (prefix && held.find { |_, external_id| external_id.to_s.start_with?(prefix) } || held.first)&.first
       security_id && Security.find_by(id: security_id)
     end
 

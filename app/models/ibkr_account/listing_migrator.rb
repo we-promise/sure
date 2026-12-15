@@ -9,12 +9,15 @@
 #
 # A (ticker, currency) moves only when every STK or FUND row of it in the
 # report names the same known listing and the same contract, and only from a
-# row that holds nothing of the account but that contract's IBKR history:
-# its IBKR holdings and trades in that currency, and the account's
-# calculated holdings, lots and dividends of it.
-# A row that also holds another contract, another provider's holdings, a
-# trade the user entered or a holding the user remapped stays as it is.
-# Everything of a row moves in one transaction, or nothing does.
+# row whose IBKR holdings of the account are all of that contract, in that
+# currency, with at least one there to say so. The account's trades in that
+# currency (IBKR's, and ones imported or entered by hand, which landed on the
+# row by ticker), its calculated holdings, lots and the contract's dividends
+# move with them. A row that also holds another provider's holding, a trade
+# in another currency or a holding the user remapped stays as it is, and so
+# does one whose move would meet another provider's or contract's holding,
+# or a cost basis or remap the user set, on the listing's row. Everything of
+# a row moves in one transaction, or nothing does.
 class IbkrAccount::ListingMigrator
   include IbkrAccount::DataHelpers
 
@@ -75,20 +78,28 @@ class IbkrAccount::ListingMigrator
     end
 
     def migrate_contract(ticker, currency, conid, mic)
-      sources = Security.where("UPPER(ticker) = ?", ticker).to_a
-      target = sources.find { |security| Security.canonical_exchange_operating_mic(security.exchange_operating_mic) == mic }
-      sources -= [ target ]
+      # The row resolve_security picks for the listing, so the history lands
+      # where the import puts the report.
+      target = Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: mic)
+      sources = Security.where("UPPER(ticker) = ?", ticker).where.not(id: target&.id).to_a
       sources.select! { |source| account_history?(source, currency) }
       return if sources.empty?
 
-      target ||= create_security_from_row(ticker, mic)
+      target ||= listing_security(ticker, mic)
       sources.each do |source|
         Security.transaction(requires_new: true) do
           # The account first, as other writers of its holdings take it.
           Account.where(id: account.id).lock.pick(:id)
-          move_history(source, target, currency, conid) if movable?(source, target, currency, conid)
+          stale_ids = movable_collisions(source, target, currency, conid)
+          move_history(source, target, currency, conid, stale_ids) if stale_ids
         end
       end
+    end
+
+    def listing_security(ticker, mic)
+      create_security_from_row(ticker, mic)
+    rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
+      Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: mic)
     end
 
     def account_history?(source, currency)
@@ -108,33 +119,68 @@ class IbkrAccount::ListingMigrator
       Trade.where(security_id: security.id).where(id: account.entries.where(entryable_type: "Trade").select(:entryable_id))
     end
 
-    def movable?(source, target, currency, conid)
+    # The ids of the holdings the move replaces, or nil when the row's
+    # history cannot move whole.
+    def movable_collisions(source, target, currency, conid)
       prefix = "ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_"
       holdings = account.holdings.where(security_id: source.id)
 
-      # Nothing on the row but this contract's IBKR history in this currency.
-      return false unless holdings.where.not(account_provider_id: [ provider_id, nil ]).none?
-      return false unless holdings.where(account_provider_id: provider_id).where.not(currency: currency).none?
-      return false unless ibkr_holdings(source, currency).pluck(:external_id).all? { |id| id.to_s.start_with?(prefix) }
-      return false if holdings.where(security_locked: true).exists?
-      return false unless account_trades(source).where.not(id: ibkr_trades(source, currency).select(:id)).none?
+      # Nothing on the row but this contract's IBKR history in this currency,
+      # and at least one of its holdings to say the history is this contract's.
+      return nil unless holdings.where.not(account_provider_id: [ provider_id, nil ]).none?
+      return nil unless holdings.where(account_provider_id: provider_id).where.not(currency: currency).none?
+      external_ids = ibkr_holdings(source, currency).pluck(:external_id)
+      return nil unless external_ids.any? && external_ids.all? { |id| id.to_s.start_with?(prefix) }
+      # A remap onto the row, or away from it, is the user's: moving the
+      # history under it would cut it from the rows it carries over from.
+      return nil if holdings.where(security_locked: true).exists?
+      return nil if account.holdings.where(provider_security_id: source.id, security_locked: true).exists?
+      return nil unless account_trades(source).where.not(currency: currency).none?
 
-      # The listing's row has no other provider's holding on a day the move
-      # brings one to.
-      account.holdings.where(security_id: target.id, date: holdings.select(:date))
-        .where.not(account_provider_id: [ provider_id, nil ]).none?
+      collision_survivors(holdings, target, prefix)
     end
 
-    def move_history(source, target, currency, conid)
+    # Where the listing's row already has the account's holding of a day and
+    # currency, a provider's snapshot is kept over a calculated holding (which
+    # every sync rewrites), and otherwise the one written last, as
+    # Security::Merger keeps it. That holds only for this contract's IBKR holding or a calculated one:
+    # another provider's or contract's holding, or a cost basis or remap the
+    # user set on either row, keeps the whole history where it is. Both rows
+    # stay locked until the move commits.
+    def collision_survivors(holdings, target, prefix)
+      collisions = holdings
+        .joins(Holding.sanitize_sql_array([ <<~SQL, target.id ]))
+          INNER JOIN holdings kept ON kept.security_id = ?
+            AND kept.account_id = holdings.account_id
+            AND kept.date = holdings.date
+            AND kept.currency = holdings.currency
+        SQL
+        .lock
+        .pluck(
+          "holdings.id", "holdings.updated_at", "holdings.cost_basis_locked", "holdings.account_provider_id",
+          "kept.id", "kept.updated_at", "kept.account_provider_id", "kept.external_id", "kept.cost_basis_locked", "kept.security_locked"
+        )
+
+      collisions.each_with_object([]) do |(id, updated_at, cost_locked, own_provider_id, kept_id, kept_updated_at, kept_provider_id, kept_external_id, kept_cost_locked, kept_remapped), stale|
+        return nil if cost_locked || kept_cost_locked || kept_remapped
+        return nil unless kept_provider_id.nil? || (kept_provider_id == provider_id && kept_external_id.to_s.start_with?(prefix))
+
+        rank = [ own_provider_id ? 1 : 0, updated_at ]
+        kept_rank = [ kept_provider_id ? 1 : 0, kept_updated_at ]
+        stale << ((rank <=> kept_rank) > 0 ? kept_id : id)
+      end
+    end
+
+    def move_history(source, target, currency, conid, stale_ids)
       now = Time.current
       holdings = account.holdings.where(security_id: source.id)
-      drop_colliding_holdings(holdings, target)
+      Holding.where(id: stale_ids).delete_all if stale_ids.any?
       holdings.where(provider_security_id: source.id).update_all(provider_security_id: target.id)
       # Holdings keep the time they were written: the latest provider write
       # is read by it.
       holdings.update_all(security_id: target.id)
 
-      ibkr_trades(source, currency).update_all(security_id: target.id, updated_at: now)
+      account_trades(source).update_all(security_id: target.id, updated_at: now)
       lots = account.holding_lots.where(security_id: source.id)
       HoldingLot.move!(derived: lots.derived, opening: lots.opening, to: target)
 
@@ -146,21 +192,5 @@ class IbkrAccount::ListingMigrator
         .each_slice(500) do |ids|
           Transaction.where(id: ids).update_all([ "extra = jsonb_set(extra, '{security_id}', to_jsonb(?::text)), updated_at = ?", target.id.to_s, now ])
         end
-    end
-
-    # Where the listing's row already has the account's holding of a day, the
-    # one written last is kept, as Security::Merger keeps it.
-    def drop_colliding_holdings(holdings, target)
-      collisions = holdings
-        .joins(Holding.sanitize_sql_array([ <<~SQL, target.id ]))
-          INNER JOIN holdings kept ON kept.security_id = ?
-            AND kept.account_id = holdings.account_id
-            AND kept.date = holdings.date
-            AND kept.currency = holdings.currency
-        SQL
-        .pluck("holdings.id", "holdings.updated_at", "kept.id", "kept.updated_at")
-
-      stale_ids = collisions.map { |id, updated_at, kept_id, kept_updated_at| updated_at > kept_updated_at ? kept_id : id }
-      Holding.where(id: stale_ids).delete_all if stale_ids.any?
     end
 end

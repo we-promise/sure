@@ -60,6 +60,30 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal listed, @resolver.resolve_security(position("ADSK", "265681", "SMART"))
   end
 
+  test "a row without a listing stays on its own contract's row before the ticker's latest" do
+    xams = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
+    xnas = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XNAS")
+    ibkr_holding_on(xams, Date.new(2026, 5, 6), conid: "117902840", currency: "EUR")
+    ibkr_holding_on(xnas, Date.new(2026, 5, 7), conid: "4652")
+
+    assert_equal xams, @resolver.resolve_security(position("ASML", "117902840", nil, currency: "EUR"))
+    assert_equal xnas, @resolver.resolve_security(position("ASML", "555", nil))
+  end
+
+  test "a trade repeated without a listing stays on the security it was imported to" do
+    xams = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
+    xnas = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XNAS")
+    trade = ibkr_trade_on(xams, "9", currency: "EUR")
+    ibkr_holding_on(xnas, Date.new(2026, 5, 7), conid: "4652")
+    @ibkr_account.update!(raw_holdings_payload: [], raw_activities_payload: {
+      "trades" => [ trade_row("ASML", "117902840", "9", currency: "EUR").merge("fx_rate_to_base" => "1.1") ]
+    })
+
+    IbkrAccount::ActivitiesProcessor.new(@ibkr_account).process
+
+    assert_equal xams, trade.reload.trade.security
+  end
+
   test "a row without a listing and no position picks the row without an exchange" do
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
     old_row = Security.create!(ticker: "ADSK", name: "ADSK")

@@ -73,9 +73,9 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
       "another contract" => -> { ibkr_holding_on(@old_row, Date.new(2026, 5, 6), conid: "999") },
       "another currency" => -> { ibkr_holding_on(@old_row, Date.new(2026, 5, 6), currency: "EUR") },
       "another provider" => -> { other_provider_holding_on(@old_row, Date.new(2026, 5, 6)) },
-      "a manual trade" => -> {
-        @account.entries.create!(date: Date.new(2026, 3, 3), amount: 300, currency: "USD", name: "Buy",
-                                 entryable: Trade.new(security: @old_row, qty: 1, price: 300, currency: "USD"))
+      "a trade in another currency" => -> {
+        @account.entries.create!(date: Date.new(2026, 3, 3), amount: 300, currency: "EUR", name: "Buy",
+                                 entryable: Trade.new(security: @old_row, qty: 1, price: 300, currency: "EUR"))
       },
       "a remapped holding" => -> { @account.holdings.where(security: @old_row).update_all(security_locked: true) }
     }
@@ -90,6 +90,87 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
       assert_equal @old_row, snapshot.reload.security, name
       Entry.where(account: @account).destroy_all
     end
+  end
+
+  test "a trade the user imported on the row moves with the contract" do
+    csv = @account.entries.create!(date: Date.new(2026, 3, 3), amount: 300, currency: "USD", name: "Buy",
+                                   entryable: Trade.new(security: @old_row, qty: 1, price: 300, currency: "USD"))
+    snapshot = ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
+
+    migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+
+    listed = Security.find_by!(ticker: "ADSK", exchange_operating_mic: "XNAS")
+    assert_equal [ listed, listed ], [ csv.reload.trade.security, snapshot.reload.security ]
+    assert_equal [ listed ], Security.where(ticker: "ADSK").where.not(id: @old_row.id).to_a
+  end
+
+  test "a row with only trades and no holding of the contract stays" do
+    trade = ibkr_trade_on(@old_row, "1")
+
+    migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+
+    assert_equal @old_row, trade.reload.trade.security
+  end
+
+  test "history stays when its move would meet another contract's or a corrected holding" do
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    snapshot = ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
+    other_contract = ibkr_holding_on(listed, Date.new(2026, 5, 7), conid: "999")
+
+    migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+    assert_equal [ @old_row, listed ], [ snapshot.reload.security, other_contract.reload.security ]
+
+    other_contract.delete
+    corrected = @account.holdings.create!(security: listed, date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD",
+                                          cost_basis: 250, cost_basis_source: "manual", cost_basis_locked: true)
+    corrected.update_columns(updated_at: 1.day.ago)
+
+    migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+    assert_equal @old_row, snapshot.reload.security
+    assert Holding.exists?(corrected.id)
+
+    corrected.delete
+    snapshot.update_columns(cost_basis: 250, cost_basis_source: "manual", cost_basis_locked: true)
+    newer = @account.holdings.create!(security: listed, date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD")
+
+    migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+    assert_equal @old_row, snapshot.reload.security
+    assert Holding.exists?(newer.id)
+  end
+
+  test "a provider's snapshot outranks a calculated holding written later" do
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    snapshot = ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
+    snapshot.update_columns(updated_at: 2.days.ago)
+    calculated = @account.holdings.create!(security: listed, date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD")
+
+    migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+
+    assert_equal listed, snapshot.reload.security
+    assert_not Holding.exists?(calculated.id)
+  end
+
+  test "history moves to the row the import resolves the listing to" do
+    sap = Security.create!(ticker: "SAP", name: "SAP")
+    xetr = Security.create!(ticker: "SAP", name: "SAP", exchange_operating_mic: "XETR")
+    # A legacy alias row stored before the alias was mapped.
+    Security.create!(ticker: "SAP", name: "SAP", exchange_operating_mic: "XSWX").update_columns(exchange_operating_mic: "GER", created_at: 1.year.ago)
+    snapshot = ibkr_holding_on(sap, Date.new(2026, 5, 7), conid: "14204", currency: "EUR")
+
+    migrate(positions: [ position("SAP", "14204", "IBIS", currency: "EUR") ])
+
+    assert_equal xetr, snapshot.reload.security
+  end
+
+  test "a holding the user remapped away from the row keeps its history there" do
+    snapshot = ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
+    target = Security.create!(ticker: "TGT", name: "Target")
+    remapped = ibkr_holding_on(target, Date.new(2026, 5, 6))
+    remapped.update_columns(provider_security_id: @old_row.id, security_locked: true)
+
+    migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+
+    assert_equal @old_row, snapshot.reload.security
   end
 
   test "history stays when another provider holds the listing on one of its days" do

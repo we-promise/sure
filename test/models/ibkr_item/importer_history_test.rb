@@ -248,6 +248,19 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     assert_equal [ CURRENT ], provider.calls
   end
 
+  test "a history window's trades are migrated to their listing before they import" do
+    trades_seen = []
+    migrator = stub(migrate: nil)
+    IbkrAccount::ListingMigrator.stubs(:new).with do |ibkr_account|
+      trades_seen << Array(ibkr_account.raw_activities_payload.with_indifferent_access[:trades]).map { |trade| trade[:trade_id] }
+      true
+    end.returns(migrator)
+
+    import(history_provider)
+
+    assert_includes trades_seen, [ "901" ]
+  end
+
   private
 
     def new_account(name: "IBKR Investment")
