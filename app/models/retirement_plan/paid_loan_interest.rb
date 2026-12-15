@@ -11,9 +11,13 @@
 # buckets of the monthly median.
 #
 # The interest is the loan's own rows that are not a transfer leg, with any
-# fee or escrow posted beside it, which the payment covers too. A line of
-# credit or home-equity loan is left alone: purchases and draws are made on
-# it, so its rows are not only interest.
+# fee or escrow posted beside it, which the payment covers too. Only a loan
+# with repayment terms (Loan#amortizable?) qualifies: its repayment is the
+# loan's cost, which the planner models from those terms while it runs. A
+# loan with no terms, such as a line of credit a provider links as a Loan
+# with no subtype, keeps all its rows. A line of credit or home-equity loan is left alone even
+# with terms: purchases and draws are made on it, so its rows are not only
+# interest.
 class RetirementPlan::PaidLoanInterest
   include IncomeStatement::ScopedTransactionsQuery
 
@@ -24,13 +28,19 @@ class RetirementPlan::PaidLoanInterest
   end
 
   def entry_ids
-    return [] if @account_ids.empty?
+    return [] if amortising_loan_ids.empty?
 
-    sql = ActiveRecord::Base.sanitize_sql_array([ query_sql, base_sql_params(range_start: @date_range.begin, range_end: @date_range.end) ])
+    params = base_sql_params(range_start: @date_range.begin, range_end: @date_range.end).merge(loan_ids: amortising_loan_ids)
+    sql = ActiveRecord::Base.sanitize_sql_array([ query_sql, params ])
     ActiveRecord::Base.connection.select_values(sql)
   end
 
   private
+    def amortising_loan_ids
+      @amortising_loan_ids ||= Account.where(id: @account_ids, accountable_type: "Loan").includes(:accountable)
+        .select { |account| account.accountable.amortizable? }.map(&:id)
+    end
+
     def query_sql
       <<~SQL
         WITH paid_months AS (
@@ -58,7 +68,8 @@ class RetirementPlan::PaidLoanInterest
         JOIN accounts la ON la.id = ie.account_id AND la.accountable_type = 'Loan'
         JOIN loans l ON l.id = la.accountable_id
         JOIN paid_months p ON p.loan_id = ie.account_id AND p.month = date_trunc('month', ie.date)
-        WHERE it.kind NOT IN (#{Transaction::TRANSFER_KINDS.map { |k| "'#{k}'" }.join(", ")})
+        WHERE la.id IN (:loan_ids)
+          AND it.kind NOT IN (#{Transaction::TRANSFER_KINDS.map { |k| "'#{k}'" }.join(", ")})
           AND l.subtype IS DISTINCT FROM 'line_of_credit'
           AND l.subtype IS DISTINCT FROM 'home_equity'
       SQL

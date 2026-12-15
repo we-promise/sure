@@ -303,7 +303,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
   # planner stream covers, so it is neither living costs nor a second expense.
   test "interest on a loan paid from the user's accounts counts in neither living costs nor spending" do
     mine = own_account(owner: @member, amount: 1_000)
-    loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
     create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
     create_transfer(from_account: mine, to_account: loan, amount: 1_500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
     create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
@@ -319,7 +319,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
   test "interest on a loan paid from elsewhere still counts" do
     mine = own_account(owner: @member, amount: 1_000)
     theirs = own_account(owner: @admin, amount: 1_000)
-    loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
     create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
     create_transfer(from_account: theirs, to_account: loan, amount: 1_500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
     create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
@@ -342,7 +342,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
       }
     }.each do |label, setup|
       mine = own_account(owner: @member, amount: 1_000)
-      loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+      loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
       create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
       paid_on = label == "before the window" ? Date.new(2025, 2, 28) : AS_OF - 1.month
       setup.call(create_transfer(from_account: mine, to_account: loan, amount: 1_500, date: paid_on))
@@ -364,7 +364,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
     }.each do |label, (source, extra)|
       mine = own_account(owner: @member, amount: 1_000)
       from = own_account(owner: @member, amount: 1_000, accountable: source)
-      loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+      loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
       create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
       create_transfer(from_account: from, to_account: loan, amount: 1_500, date: AS_OF - 1.month)
         .outflow_transaction.update!(kind: "loan_payment", extra: extra)
@@ -396,7 +396,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
   # matched month must not take the other eleven repayments with it.
   test "repayments recorded on the loan still count when one month's payment is matched" do
     mine = own_account(owner: @member, amount: 1_000)
-    loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
     12.times do |i|
       date = Date.new(2025, 3, 15) + i.months
       create_transaction(account: mine, date: date, amount: 2_000)
@@ -415,7 +415,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
 
   test "a repayment recorded on the loan pays that month's interest" do
     mine = own_account(owner: @member, amount: 1_000)
-    loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
     create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
     create_transaction(account: loan, date: AS_OF - 1.month, amount: -1_500, kind: "loan_payment")
     create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
@@ -431,7 +431,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
   # interest.
   test "a payment out of the loan pays none of its interest" do
     mine = own_account(owner: @member, amount: 1_000)
-    loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
     create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
     create_transaction(account: loan, date: AS_OF - 1.month, amount: 1_000, kind: "loan_payment")
     create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
@@ -447,7 +447,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
   # medians are 2,300 and 3,050 a month.
   test "interest in a month with no counted payment stays" do
     mine = own_account(owner: @member, amount: 1_000)
-    loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
     [ Date.new(2026, 1, 15), Date.new(2026, 2, 15) ].each do |date|
       create_transaction(account: mine, date: date, amount: 2_000)
       create_transaction(account: loan, date: date, amount: 600)
@@ -464,8 +464,8 @@ class RetirementPlanTest < ActiveSupport::TestCase
   # only the two loans' interest goes.
   test "a loan's payment to another loan still counts" do
     mine = own_account(owner: @member, amount: 1_000)
-    loan_a = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
-    loan_b = own_account(owner: @member, amount: 50_000, accountable: Loan.new)
+    loan_a = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    loan_b = own_account(owner: @member, amount: 50_000, accountable: amortising_loan)
     create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
     create_transfer(from_account: mine, to_account: loan_a, amount: 1_500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
     create_transfer(from_account: loan_a, to_account: loan_b, amount: 1_000, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
@@ -484,7 +484,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
   test "a payment with no rate into the family's currency leaves the interest in" do
     pounds = own_account(owner: @member, amount: 1_000, currency: "GBP")
     mine = own_account(owner: @member, amount: 1_000)
-    loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
     create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
     create_transfer(from_account: pounds, to_account: loan, amount: 1_000, date: AS_OF - 1.month, currency: "GBP")
       .outflow_transaction.update!(kind: "loan_payment")
@@ -502,7 +502,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
   # not only interest. They all stay, paid or not.
   test "a line of credit keeps its charges" do
     mine = own_account(owner: @member, amount: 1_000)
-    line = own_account(owner: @member, amount: 5_000, accountable: Loan.new(subtype: "line_of_credit"))
+    line = own_account(owner: @member, amount: 5_000, accountable: amortising_loan(subtype: "line_of_credit"))
     create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
     create_transfer(from_account: mine, to_account: line, amount: 500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
     create_transaction(account: line, date: AS_OF - 1.month, amount: 600)
@@ -517,7 +517,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
   # spared the same way: a draw on it stays spending in a month it is paid.
   test "a home-equity loan keeps its charges" do
     mine = own_account(owner: @member, amount: 1_000)
-    loan = own_account(owner: @member, amount: 50_000, accountable: Loan.new(subtype: "home_equity"))
+    loan = own_account(owner: @member, amount: 50_000, accountable: amortising_loan(subtype: "home_equity"))
     create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
     create_transfer(from_account: mine, to_account: loan, amount: 500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
     create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
@@ -526,6 +526,40 @@ class RetirementPlanTest < ActiveSupport::TestCase
 
     assert_equal BigDecimal("31200"), projection.annual_living_costs
     assert_equal BigDecimal("37200"), projection.annual_expenses
+  end
+
+  # A loan with no repayment terms has no stream of its own, and may be a
+  # line of credit linked as a Loan with no subtype, so its rows stay
+  # spending in a month it is repaid.
+  test "a loan with no repayment terms keeps its charges" do
+    mine = own_account(owner: @member, amount: 1_000)
+    line = own_account(owner: @member, amount: 5_000, accountable: Loan.new)
+    12.times do |i|
+      date = Date.new(2025, 3, 15) + i.months
+      create_transaction(account: mine, date: date, amount: 2_000)
+      create_transaction(account: line, date: date, amount: -300, kind: "loan_payment")
+      create_transaction(account: line, date: date, amount: 40)
+    end
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("24480"), projection.annual_living_costs
+    assert_equal BigDecimal("28080"), projection.annual_expenses
+  end
+
+  test "beside a loan with repayment terms, a loan without them keeps its charges" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    line = own_account(owner: @member, amount: 5_000, accountable: Loan.new)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    [ loan, line ].each { |account| create_transaction(account: account, date: AS_OF - 1.month, amount: -300, kind: "loan_payment") }
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+    create_transaction(account: line, date: AS_OF - 1.month, amount: 40)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("24480"), projection.annual_living_costs
+    assert_equal BigDecimal("31680"), projection.annual_expenses
   end
 
   # AS_OF is 15 March 2026, so the window is 1 March 2025 to 28 February 2026.
@@ -599,6 +633,11 @@ class RetirementPlanTest < ActiveSupport::TestCase
   end
 
   private
+    # Rate, term and principal: enough for Loan#amortizable?.
+    def amortising_loan(subtype: nil)
+      Loan.new(subtype: subtype, rate_type: "fixed", interest_rate: 6, term_months: 300, initial_balance: 200_000)
+    end
+
     def own_account(owner:, amount:, currency: "USD", accountable: Depository.new, date: AS_OF)
       account = Account.create!(
         family: @family, owner: owner, accountable: accountable,
