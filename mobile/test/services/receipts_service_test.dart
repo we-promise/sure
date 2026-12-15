@@ -272,5 +272,34 @@ void main() {
         throwsA(isA<ReceiptUploadException>().having((e) => e.timedOut, 'timedOut', isTrue)),
       );
     });
+
+    test('a failure status wins over a body that stalls or breaks', () async {
+      Future<ReceiptUploadException> failsWith(int status, Stream<List<int>> body) async {
+        final service = ReceiptsService(
+          client: _ManualClient(() async => http.StreamedResponse(body, status)),
+          timeout: const Duration(milliseconds: 10),
+        );
+        try {
+          await service.upload(accessToken: 'token', accountId: 'a', clientUploadId: 'upload-1', files: [photo('a.jpg')]);
+        } on ReceiptUploadException catch (error) {
+          return error;
+        }
+        fail('the upload should have failed');
+      }
+
+      final stalled = StreamController<List<int>>();
+      addTearDown(stalled.close);
+      final conflict = await failsWith(409, stalled.stream);
+      expect(conflict.conflict, isTrue);
+      expect(conflict.timedOut, isFalse);
+      expect(conflict.message, 'Failed to upload receipt');
+
+      final broken = await failsWith(409, Stream.error(http.ClientException('Connection reset by peer')));
+      expect(broken.conflict, isTrue);
+      expect(broken.interrupted, isFalse);
+
+      final unauthorized = await failsWith(401, Stream.error(http.ClientException('Connection reset by peer')));
+      expect(unauthorized.unauthorized, isTrue);
+    });
   });
 }
