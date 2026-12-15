@@ -39,6 +39,12 @@ module Security::Provided
         !Setting.enabled_securities_providers.include?(KEYLESS_FALLBACK_PROVIDER)
     end
 
+    # Registry keys of the enabled providers that can be built, which a
+    # security can be switched onto.
+    def switchable_price_providers
+      Setting.enabled_securities_providers.select { |name| provider_for(name).present? }
+    end
+
     # Backward compat: first enabled provider
     def provider
       providers.first
@@ -71,10 +77,12 @@ module Security::Provided
     # "no such security" — can pass a callback here instead of us changing
     # the return type for all callers (e.g. SecuritiesController just wants
     # the plain result array).
-    def search_provider(symbol, country_code: nil, exchange_operating_mic: nil, technical_failure: nil)
+    # With `provider`, a registry key, only that provider is searched, and
+    # only when it is enabled.
+    def search_provider(symbol, country_code: nil, exchange_operating_mic: nil, provider: nil, technical_failure: nil)
       return [] if symbol.blank?
 
-      active_providers = providers.compact
+      active_providers = provider.present? ? [ provider_for(provider) ].compact : providers.compact
       return [] if active_providers.empty?
 
       params = {
@@ -276,6 +284,12 @@ module Security::Provided
 
   # Returns the health status of this security's provider link.
   # Delegates to price_data_provider to avoid duplicating provider lookup logic.
+  # The registry key of the provider pricing this security: the one assigned,
+  # or the default it falls back to without one.
+  def pricing_provider_key
+    price_provider.presence || price_data_provider&.then { |provider| self.class.provider_key_for(provider) }
+  end
+
   def provider_status
     resolved = price_data_provider
 

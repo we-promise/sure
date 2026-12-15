@@ -185,7 +185,7 @@
         </div>
       </div>
     <% end %>
-    <% if @holding.cost_basis_locked? || (@holding.security_remapped? && @holding.account.linked?) || @holding.account.can_delete_holdings? || !@holding.security.offline? || @holding.security.provider_status == :provider_unavailable %>
+    <% if @holding.cost_basis_locked? || (@holding.security_remapped? && @holding.account.linked?) || @holding.account.can_delete_holdings? || !@holding.security.offline? || @holding.security.provider_status == :provider_unavailable || @can_switch_price_provider %>
       <% dialog.with_section(title: t(".settings"), open: true) do %>
         <div class="pb-4">
           <% if @holding.security.provider_status == :provider_unavailable %>
@@ -225,6 +225,22 @@
                       title: t(".reset_confirm_title"),
                       body: t(".reset_confirm_body", current: @holding.security.ticker, original: @holding.provider_security.ticker)
                     )
+                  ) %>
+            </div>
+          <% end %>
+          <% if @can_switch_price_provider %>
+            <div class="flex items-center justify-between gap-2 p-3 border-b border-tertiary">
+              <div class="text-sm space-y-1">
+                <h4 class="text-primary"><%= t(".price_provider_label") %></h4>
+                <p class="text-secondary">
+                  <%= @price_provider_key ? t(".price_provider_description", provider: price_provider_name(@price_provider_key)) : t(".price_provider_none") %>
+                </p>
+              </div>
+              <%= render DS::Link.new(
+                    text: t(".change_price_provider"),
+                    variant: :secondary,
+                    href: edit_holding_price_provider_path(@holding),
+                    frame: :modal
                   ) %>
             </div>
           <% end %>

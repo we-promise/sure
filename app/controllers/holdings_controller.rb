@@ -21,6 +21,9 @@ class HoldingsController < ApplicationController
     # cleared.
     @lots_provider_cost = @lots.any? && @holding.provider_cost_position?
     @can_write_lots = Account.writable_by(Current.user).exists?(id: @holding.account_id)
+    @price_provider_key = @holding.security.pricing_provider_key
+    @can_switch_price_provider = @can_write_lots && !@holding.security.cash? &&
+      (Security.switchable_price_providers - [ @price_provider_key ]).any?
   end
 
   def update

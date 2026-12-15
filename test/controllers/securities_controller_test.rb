@@ -17,4 +17,12 @@ class SecuritiesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, response.body.scan("IE00B579F325").size
     assert_includes response.body, "Another fund"
   end
+
+  test "index searches only the provider it names" do
+    Security.expects(:search_provider).with("zero", country_code: nil, provider: "eodhd").returns([])
+
+    get securities_url(q: "zero", provider: "eodhd"), as: :turbo_stream
+
+    assert_response :success
+  end
 end
