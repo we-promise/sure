@@ -250,6 +250,19 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_not @purchase.reload.categories_held_back?
   end
 
+  test "an excluded payment isn't offered a split, and applying one is refused" do
+    @entry.entryable.update!(category: @shopping)
+    @entry.entryable.lock_attr!(:category_id)
+    @purchase.link!(@entry)
+    @entry.update!(excluded: true)
+
+    assert_not @purchase.reload.categories_held_back?
+    assert_raises(Purchase::LinkError) { @purchase.apply_categories!(users(:family_admin)) }
+    assert_not @entry.reload.split_parent?
+    assert_equal @shopping, @entry.entryable.category
+    assert_equal "matched", @purchase.reload.status
+  end
+
   test "applying one category replaces the user's and locks it" do
     @purchase.items.where(name: "Soap").update_all(category_id: @food.id)
     @entry.entryable.update!(category: @shopping)
