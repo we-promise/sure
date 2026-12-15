@@ -4,17 +4,22 @@
 # by ticker and exchange. That leaves two cases:
 #
 # - The new provider lists the security under the same ticker and exchange,
-#   so the row itself changes provider. Its price history is replaced with the
-#   new provider's, which every account holding the row sees: the switch is
-#   refused when any of them is one the user cannot edit, such as another
-#   family's.
+#   so the row itself changes provider.
 # - The new provider lists it under another ticker or exchange (a fund's code,
 #   say), so this family's holdings, trades and lots move to that row, as a
 #   holding remap does, in every account the user can edit. Other accounts keep
 #   the old row and its provider.
 #
+# Whichever row ends up on the new provider, if it was priced by another feed
+# (an assigned provider or the default one), its price history is replaced
+# with the new provider's, which every account holding it sees. So that is
+# refused when any of those accounts is one the user cannot edit, such as
+# another family's, and every one of them is recalculated.
+#
 # The new provider's prices are fetched before anything else is kept: when it
-# returns none, the switch rolls back and nothing changes.
+# returns none, the switch rolls back and nothing changes. A row no provider
+# ever priced may hold closes the user entered by hand; those are kept, and the
+# provider fills the dates around them.
 class Security::ProviderSwitch
   Error = Class.new(StandardError)
 
@@ -39,12 +44,17 @@ class Security::ProviderSwitch
     target.equal?(source)
   end
 
-  # The accounts whose holdings and balances this switch changes.
+  # The accounts whose positions move from the source row to the target.
+  def moving_accounts
+    @moving_accounts ||= in_place? ? [] : Account.where(id: account_ids_using(source) & writable_account_ids).order(:id).to_a
+  end
+
+  # Every account whose holdings and balances this switch changes: those that
+  # move, and those already on a row whose feed is replaced.
   def accounts
     @accounts ||= begin
-      # A remap moves an account's trades and lots along with its holding
-      # rows, so an account is switched through one of those rows.
-      ids = in_place? ? account_ids_using(source) : Holding.where(security: source, account_id: writable_account_ids).distinct.pluck(:account_id)
+      ids = moving_accounts.map(&:id)
+      ids |= account_ids_using(target) if target_feed_changes?
       Account.where(id: ids).order(:id).to_a
     end
   end
@@ -59,13 +69,11 @@ class Security::ProviderSwitch
       # Lock the accounts first, in id order, as a sync and a remap take
       # them, so this waits for a running sync instead of interleaving.
       Account.where(id: accounts.map(&:id)).order(:id).lock.load
-      switch_feed!(target)
+      # Ask again under the locks, for an account that took up the row since.
+      fail_with(:shared) if shared_feed_change?
 
-      unless in_place?
-        accounts.each do |account|
-          account.holdings.find_by(security: source)&.remap_security!(target)
-        end
-      end
+      switch_feed!
+      moving_accounts.each { |account| move_positions(account) }
 
       accounts.each do |account|
         strategy = account.linked? ? :reverse : :forward
@@ -77,6 +85,9 @@ class Security::ProviderSwitch
   rescue Error
     log_no_prices if @error == :no_prices
     false
+  rescue StandardError => e
+    log_failure(e)
+    raise
   end
 
   private
@@ -89,25 +100,42 @@ class Security::ProviderSwitch
     def precondition_error
       return :provider_unavailable if Security.provider_for(provider).nil?
       return :unchanged if in_place? && source.pricing_provider_key == provider
-      return :shared if changes_feed?(target) && (account_ids_using(target) - writable_account_ids).any?
+      return :shared if shared_feed_change?
 
       nil
     end
 
-    # A row already priced by another provider loses its history to the new
-    # one; a new row, or one already on this provider, only gains prices.
-    def changes_feed?(security)
-      return true if security.equal?(source)
-
-      security.persisted? && security.price_provider.present? && security.price_provider != provider
+    def fail_with(reason)
+      @error = reason
+      raise Error
     end
 
-    def switch_feed!(security)
-      replacing = changes_feed?(security)
-      # A security created offline, never priced by a provider, may hold
-      # closes the user entered by hand. Those are kept; the new provider's
-      # prices overwrite them only on the dates it quotes.
+    def shared_feed_change?
+      target_feed_changes? && (account_ids_using(target) - writable_account_ids).any?
+    end
+
+    # True when the row is already online on the new provider, whether
+    # assigned or as the default, so the switch only adds prices to it.
+    def already_on_provider?(security)
+      security.persisted? && !security.offline? && security.pricing_provider_key == provider
+    end
+
+    # A target priced by another feed, or holding closes no provider gave, is
+    # changed for everyone holding it. A new row is held by no one yet.
+    # Settled before the switch reassigns the target's provider.
+    def target_feed_changes?
+      return @target_feed_changes if defined?(@target_feed_changes)
+
+      @target_feed_changes = in_place? || (target.persisted? && !already_on_provider?(target))
+    end
+
+    def switch_feed!
+      security = target
+      replacing = target_feed_changes?
+      already_on_provider = already_on_provider?(security)
       manual_closes = security.offline? && security.offline_reason.blank?
+      # Computed before the positions move, from both rows' windows.
+      start_date = price_window_start
 
       # A listing new to Sure is the same instrument, so it starts with the
       # name it had, which a details sync may refine later.
@@ -119,46 +147,44 @@ class Security::ProviderSwitch
         failed_fetch_count: 0,
         failed_fetch_at: nil
       )
-      if replacing
-        security.assign_attributes(first_provider_price_on: nil, first_provider_price_source: nil)
-        security.save!
-        security.prices.delete_all unless manual_closes
-      else
-        security.save!
-      end
+      security.assign_attributes(first_provider_price_on: nil, first_provider_price_source: nil) if replacing
+      security.save!
+      security.prices.delete_all if replacing && !manual_closes
 
-      imported, provider_error = security.import_provider_prices(
-        start_date: price_window_start,
+      # Without clear_cache the importer keeps every stored close and fills
+      # the dates around them, which is what hand-entered closes need.
+      imported, @provider_error = security.import_provider_prices(
+        start_date: start_date,
         end_date: Date.current,
-        clear_cache: true
+        clear_cache: !manual_closes
       )
 
-      # A listing already on this provider may have nothing new to fetch.
-      return if imported.to_i.positive? || (!replacing && security.prices.exists?)
+      # A row already on this provider may have nothing new to fetch.
+      return if imported.to_i.positive? || (already_on_provider && security.prices.exists?)
 
-      @error = :no_prices
-      @provider_error = provider_error
-      raise Error
+      fail_with(:no_prices)
     end
 
-    # Logged after the rollback, which would otherwise take the entry with it.
-    def log_no_prices
-      DebugLogEntry.capture(
-        category: "provider_sync",
-        level: "warn",
-        message: "Price provider switch found no prices",
-        source: self.class.name,
-        provider_key: provider,
-        family: user.family,
-        metadata: { security_id: source.id, ticker: target.ticker, exchange_operating_mic: target.exchange_operating_mic, error: @provider_error }
-      )
+    # Moves an account's positions as a holding remap does. An account with
+    # trades whose holdings have not been calculated yet has no holding row
+    # to remap through, so its trades and lots move directly.
+    def move_positions(account)
+      if (holding = account.holdings.find_by(security: source))
+        holding.remap_security!(target)
+      else
+        account.trades.where(security: source).update_all(security_id: target.id)
+        lots = account.holding_lots.where(security: source)
+        HoldingLot.move!(derived: lots.derived, opening: lots.opening, to: target)
+      end
     end
 
-    # The earliest date any of the switched accounts needs a price for, as
-    # the account sync would ask for it.
+    # The earliest date any affected account needs a price for, on either
+    # row, as the account sync would ask for it.
     def price_window_start
-      starts = accounts.filter_map do |account|
-        Security::Price::ImportWindows.new(account).to_h[source.id]&.start_date
+      ids = [ source.id, target.id ].compact.uniq
+      starts = accounts.flat_map do |account|
+        windows = Security::Price::ImportWindows.new(account).to_h
+        ids.filter_map { |id| windows[id]&.start_date }
       end
       starts.min || DEFAULT_HISTORY.ago.to_date
     end
@@ -173,5 +199,33 @@ class Security::ProviderSwitch
 
     def writable_account_ids
       @writable_account_ids ||= user.family.accounts.writable_by(user).pluck(:id)
+    end
+
+    # Both are logged after the rollback, which would otherwise take the
+    # entry with it.
+    def log_no_prices
+      capture_debug_log(level: "warn", message: "Price provider switch found no prices", error: @provider_error)
+    end
+
+    def log_failure(exception)
+      capture_debug_log(level: "error", message: "Price provider switch failed",
+                        error: exception.message, error_class: exception.class.name)
+    end
+
+    def capture_debug_log(level:, message:, **details)
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: level,
+        message: message,
+        source: self.class.name,
+        provider_key: provider,
+        family: user.family,
+        metadata: {
+          security_id: source.id,
+          ticker: target.ticker,
+          exchange_operating_mic: target.exchange_operating_mic,
+          previous_provider: source.price_provider
+        }.merge(details)
+      )
     end
 end
