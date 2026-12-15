@@ -8,8 +8,8 @@ pt-BR:
         admin: "%{feature} está indisponível: nenhum dos modelos de IA configurados pode fazê-la. Verifique os modelos em Configurações → Endpoints de IA."
         member: "%{feature} não está disponível: nenhum dos modelos de IA configurados consegue fazer isso."
       cost_cap_reached:
-        admin: "%{feature} está pausada: %{limit} atingiu seu limite de %{cap} neste mês. Modelos grátis continuam funcionando. Reinicia em %{resets_on}."
-        member: "%{feature} está pausada: o limite de gastos de IA deste mês foi atingido. Reinicia em %{resets_on}."
+        admin: "Limite de gastos de IA atingido: %{limit} (%{cap}). %{feature} está pausada até %{resets_on}, quando os modelos pagos voltam; modelos grátis continuam funcionando."
+        member: "Limite de gastos de IA atingido: %{limit} (%{cap}). %{feature} está pausada até %{resets_on}, quando os modelos pagos voltam; modelos grátis continuam funcionando."
       no_family_consent:
         member: "%{feature} precisa que um administrador da família ative a IA. Ele pode ativá-la no assistente de IA."
       not_configured:
@@ -39,3 +39,7 @@ pt-BR:
       transaction_notes: Observações das transações
       transaction_types: Se cada transação é uma receita ou uma despesa
       uploaded_document: O documento que você envia
+    spend_limits:
+      endpoint: o limite do servidor para %{name}
+      operator_family: o limite do administrador do servidor para esta família
+      own: o limite próprio da sua família

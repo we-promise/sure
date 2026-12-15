@@ -2,6 +2,129 @@
 zh-CN:
   settings:
     ai:
+      families:
+        index:
+          limit: 每月上限（USD）
+          no_limit: 无上限
+          privacy: 此处不显示家庭自己的密钥、模型及其支出。
+          save: 保存
+          subtitle: 本月每个家庭使用服务器密钥产生的 AI 支出及其上限。
+          title: 家庭
+        update:
+          invalid: 上限必须是大于等于零的金额，或留空表示不设上限。
+          saved: 已保存 %{family} 的上限。
+      family_models:
+        create:
+          added: "%{name} 已添加。"
+        destroy:
+          removed: "%{name} 已移除。"
+        update:
+          updated: "%{name} 已保存。"
+      family_routes:
+        copy_chat:
+          copied:
+            one: "%{feature} 现在使用你聊天路由中的 1 个模型。"
+            other: "%{feature} 现在使用你聊天路由中的 %{count} 个模型。"
+          skipped: 已跳过，因为它们无法完成此操作：%{models}。
+        customise:
+          customised: "%{feature} 现在使用你自己的列表，该列表以服务器的列表为基础。"
+        destroy:
+          reset: "%{feature} 重新使用服务器的路由。"
+        feature:
+          copy_chat: 复制我们的聊天路由
+          copy_chat_body: 这会用你聊天路由中能完成此功能的模型替换该列表。
+          copy_chat_title: 替换 %{feature} 的模型？
+          customise: 自定义
+          empty: 目前没有模型能完成此功能。
+          off_warning: 你的家庭不会对 %{feature} 使用 AI。如需关闭某个功能，请在 AI 功能中设置。
+          reset: 重置为默认
+          state:
+            customised: 已自定义
+            default: 实例默认
+            "off": 未配置
+          turn_off: 关闭
+          turn_off_body: 在重置之前，你的家庭不会对此功能使用 AI。
+          turn_off_title: 为你的家庭关闭 %{feature}？
+        index:
+          key_help: 如果你为某端点添加了密钥，则该端点上的服务器模型会使用你的密钥运行，否则使用服务器的密钥。
+          keys_link: 密钥和支出
+          subtitle: 你的家庭中每个功能使用哪些模型。未自定义的功能使用服务器的路由。
+          title: 我们的路由
+        turn_off:
+          turned_off: "%{feature} 已对你的家庭关闭。"
+        update:
+          saved: "%{feature} 已保存。"
+      keys:
+        chip:
+          ours: 我们的密钥
+          server: 服务器的密钥
+        destroy:
+          removed: 你在 %{endpoint} 上的密钥已移除。
+        endpoint:
+          add: 添加密钥
+          needs_own_key: 添加你自己的密钥后才能使用此端点。
+          no_server_key: 服务器未为此端点配置密钥。
+          our_key: 我们的密钥
+          remove: 移除密钥
+          remove_body: 这也会移除你在此端点上的 %{models} 个模型以及你路由中的 %{entries} 条条目。
+          remove_title: 移除你在 %{endpoint} 上的密钥？
+          replace: 替换密钥
+          server_key: 服务器为此端点配置了密钥。
+          set_on_endpoint: 你管理此服务器，请在端点页面上设置该端点的密钥。
+        family_model:
+          no_capabilities: 无能力
+          remove: 移除
+          remove_body:
+            one: 它在你的 1 条路由条目中，该条目也会被移除。
+            other: 它在你的 %{count} 条路由条目中，这些条目也会被移除。
+          remove_title: 移除 %{name}？
+        family_model_form:
+          add: 添加模型
+          capabilities_help: 若使用建议的模型，请将这些留空以采用提供商列出的能力。能力是模型的事实信息，因此只勾选它确实具备的能力。
+          endpoint: 端点
+          name: 模型名称
+          name_help: 建议来自提供商的已知模型。任何名称都可以使用。
+          registry_price: 提供商列出的价格
+        index:
+          add_model: 添加模型
+          keys: 密钥
+          keys_subtitle: 为端点添加你的家庭自己的密钥。之后你通过该端点的调用会使用你的密钥，费用由你承担。
+          models_need_key: 先在上方添加密钥，才能添加你自己的模型。
+          no_endpoints: 此服务器尚无云端端点。
+          no_limit: 无上限
+          no_models: 尚无你自己的模型。
+          on_our_keys: 使用我们的密钥
+          on_server_keys: 使用服务器的密钥
+          our_models: 我们的模型
+          our_models_subtitle: 你添加的模型只使用你自己的密钥，绝不会使用服务器的密钥。
+          own_limit: 我们的每月上限（USD）
+          own_limit_help: 达到上限时，我们密钥上的付费模型会停止运行，直到每月 1 日。免费模型继续运行。
+          save_limit: 保存上限
+          server_limit_help: 此上限由你的服务器管理员设置。
+          spending: 支出
+          spending_subtitle: 本月的 AI 支出，以美元计。每月 1 日（UTC）重置。
+          title: 密钥和支出
+        limit:
+          invalid: 上限必须是大于等于零的金额，或留空表示不设上限。
+          saved: 上限已保存。
+        limit_reached: 已达到 AI 支出上限：%{limit}（%{cap}）。付费模型将在 %{resets_on} 恢复运行；免费模型继续运行。
+        price:
+          free: 免费
+          none: 无价格
+          per_million: 每百万 token %{input} / %{output}
+        status:
+          checking: 检查中…
+          failures:
+            invalid_response: 无法理解该端点的响应
+            model_not_available: 用于检查的模型不可用
+            no_credit: 此密钥已无余额
+            request_failed: 检查失败
+            timeout: 检查超时
+            unauthorized: 密钥被拒绝
+            unreachable: 无法连接到该端点
+          working: 正常
+        update:
+          saved: 已保存 %{endpoint} 的密钥。正在检查…
       not_authorized: 只有管理此实例设置的人才能更改 AI 的运行位置。
       read_only:
         ui: 目前无法更改这些 AI 设置。
@@ -53,6 +176,7 @@ zh-CN:
         judge: 从给定的答案中选择，而不是自行撰写。
         calibrated_confidence: 说明每个答案的确定程度。
       endpoints:
+        family_loss: 家庭也会因此失去：各自的 %{keys} 个密钥、%{models} 个模型和 %{entries} 条路由条目，涉及 %{families} 个家庭。
         index:
           title: AI 端点
           subtitle: AI 可以运行的位置。每个端点是一台服务器，拥有自己的密钥、模型和可选的每月支出上限。

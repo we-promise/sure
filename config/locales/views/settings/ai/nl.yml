@@ -2,6 +2,129 @@
 nl:
   settings:
     ai:
+      families:
+        index:
+          limit: Maandelijkse limiet (USD)
+          no_limit: Geen limiet
+          privacy: De eigen sleutels, modellen en uitgaven van een huishouden worden hier niet getoond.
+          save: Opslaan
+          subtitle: De AI-uitgaven van elk huishouden op de sleutels van de server deze maand, en de limiet.
+          title: Huishoudens
+        update:
+          invalid: De limiet moet een bedrag van nul of meer zijn, of leeg voor geen limiet.
+          saved: Limiet opgeslagen voor %{family}.
+      family_models:
+        create:
+          added: "%{name} toegevoegd."
+        destroy:
+          removed: "%{name} verwijderd."
+        update:
+          updated: "%{name} opgeslagen."
+      family_routes:
+        copy_chat:
+          copied:
+            one: "%{feature} gebruikt nu 1 model uit jouw chatroute."
+            other: "%{feature} gebruikt nu %{count} modellen uit jouw chatroute."
+          skipped: "Overgeslagen, omdat ze het niet kunnen: %{models}."
+        customise:
+          customised: "%{feature} gebruikt nu jouw eigen lijst, beginnend bij die van de server."
+        destroy:
+          reset: "%{feature} gebruikt weer de route van de server."
+        feature:
+          copy_chat: Onze chatroute kopiëren
+          copy_chat_body: Dit vervangt de lijst door de modellen in jouw chatroute die deze functie kunnen uitvoeren.
+          copy_chat_title: De modellen van %{feature} vervangen?
+          customise: Aanpassen
+          empty: Nog geen modellen kunnen deze functie uitvoeren.
+          off_warning: Jouw huishouden gebruikt geen AI voor %{feature}. Om een functie uit te zetten, gebruik je AI-functies.
+          reset: Terugzetten naar standaard
+          state:
+            customised: Aangepast
+            default: Standaard van de instantie
+            "off": Niet ingesteld
+          turn_off: Uitzetten
+          turn_off_body: Jouw huishouden gebruikt geen AI voor deze functie totdat je die terugzet.
+          turn_off_title: "%{feature} uitzetten voor jouw huishouden?"
+        index:
+          key_help: Een model van de server draait op jouw sleutel als je er een hebt toegevoegd voor het endpoint, anders op de sleutel van de server.
+          keys_link: Sleutels en uitgaven
+          subtitle: Welke modellen elke functie voor jouw huishouden gebruikt. Een functie die je niet hebt aangepast, gebruikt de route van de server.
+          title: Onze routes
+        turn_off:
+          turned_off: "%{feature} staat uit voor jouw huishouden."
+        update:
+          saved: "%{feature} opgeslagen."
+      keys:
+        chip:
+          ours: Onze sleutel
+          server: Sleutel van de server
+        destroy:
+          removed: Je sleutel voor %{endpoint} is verwijderd.
+        endpoint:
+          add: Sleutel toevoegen
+          needs_own_key: Voeg je eigen sleutel toe om dit endpoint te gebruiken.
+          no_server_key: De server heeft geen sleutel voor dit endpoint.
+          our_key: Onze sleutel
+          remove: Sleutel verwijderen
+          remove_body: Hiermee worden ook %{models} van jouw modellen erop en %{entries} items in jouw routes verwijderd.
+          remove_title: Je sleutel voor %{endpoint} verwijderen?
+          replace: Sleutel vervangen
+          server_key: De server heeft een sleutel voor dit endpoint.
+          set_on_endpoint: Jij beheert deze server, dus stel de sleutel van dit endpoint in op de endpointpagina.
+        family_model:
+          no_capabilities: Geen mogelijkheden
+          remove: Verwijderen
+          remove_body:
+            one: Het staat in 1 van jouw route-items, dat ook wordt verwijderd.
+            other: Het staat in %{count} van jouw route-items, die ook worden verwijderd.
+          remove_title: "%{name} verwijderen?"
+        family_model_form:
+          add: Model toevoegen
+          capabilities_help: Laat deze leeg bij een voorgesteld model om te gebruiken wat de provider aangeeft. Een mogelijkheid is een eigenschap van het model, dus vink alleen aan wat het kan.
+          endpoint: Eindpunt
+          name: Modelnaam
+          name_help: Suggesties komen van de bekende modellen van de provider. Elke naam werkt.
+          registry_price: De door de provider opgegeven prijs
+        index:
+          add_model: Een model toevoegen
+          keys: Sleutels
+          keys_subtitle: Voeg de eigen sleutel van je huishouden toe aan een endpoint. Je aanroepen erop gebruiken dan jouw sleutel en je betaalt ervoor.
+          models_need_key: Voeg hierboven een sleutel toe om eigen modellen toe te voegen.
+          no_endpoints: Deze server heeft nog geen cloud-endpoints.
+          no_limit: Geen limiet
+          no_models: Nog geen eigen modellen.
+          on_our_keys: Op onze sleutels
+          on_server_keys: Op de sleutels van de server
+          our_models: Onze modellen
+          our_models_subtitle: Modellen die jij toevoegt draaien op jouw eigen sleutel, nooit op die van de server.
+          own_limit: Onze maandelijkse limiet (USD)
+          own_limit_help: Bij de limiet stoppen betaalde modellen op onze sleutels tot de 1e. Gratis modellen blijven draaien.
+          save_limit: Limiet opslaan
+          server_limit_help: Je serverbeheerder stelt deze limiet in.
+          spending: Uitgaven
+          spending_subtitle: De AI-uitgaven van deze maand, in Amerikaanse dollars. Ze worden op de 1e gereset (UTC).
+          title: Sleutels en uitgaven
+        limit:
+          invalid: De limiet moet een bedrag van nul of meer zijn, of leeg voor geen limiet.
+          saved: Limiet opgeslagen.
+        limit_reached: "AI-uitgavenlimiet bereikt: %{limit} (%{cap}). Betaalde modellen lopen weer vanaf %{resets_on}; gratis modellen blijven draaien."
+        price:
+          free: Gratis
+          none: Geen prijs
+          per_million: "%{input} / %{output} per miljoen tokens"
+        status:
+          checking: Controleren…
+          failures:
+            invalid_response: Het antwoord van het endpoint werd niet begrepen
+            model_not_available: Het model om mee te controleren is niet beschikbaar
+            no_credit: Geen saldo meer op deze sleutel
+            request_failed: De controle mislukte
+            timeout: De controle kreeg een time-out
+            unauthorized: De sleutel werd geweigerd
+            unreachable: Het endpoint kon niet worden bereikt
+          working: Werkt
+        update:
+          saved: Sleutel opgeslagen voor %{endpoint}. Controleren…
       not_authorized: Alleen wie de instellingen van deze instantie beheert, kan wijzigen waar AI draait.
       read_only:
         ui: Deze AI-instellingen kunnen nu niet worden gewijzigd.
@@ -53,6 +176,7 @@ nl:
         judge: Kiest uit gegeven antwoorden in plaats van er zelf een te schrijven.
         calibrated_confidence: Geeft aan hoe zeker elk antwoord is.
       endpoints:
+        family_loss: "Huishoudens verliezen ermee: %{keys} van hun eigen sleutels, %{models} van hun eigen modellen en %{entries} route-items, bij %{families} huishoudens."
         index:
           title: AI-endpunten
           subtitle: Waar AI kan draaien. Elk endpoint is een server met een eigen sleutel, modellen en een optionele maandelijkse uitgavenlimiet.

@@ -8,9 +8,12 @@ uk:
       ai_categorization_label: Категоризація
       ai_documents_label: Документи
       ai_endpoints_label: Кінцеві точки
+      ai_families_label: Домашні господарства
+      ai_family_routes_label: Наші маршрути
       ai_features_label: особливості ШІ
       ai_household_section_title: Побутовий ШІ
       ai_instance_section_title: Примірник ШІ
+      ai_keys_label: Ключі та витрати
       ai_prompts_label: Промпти ШІ
       ai_routes_label: Маршрути
       auto_matches_label: Автоматичне зіставлення

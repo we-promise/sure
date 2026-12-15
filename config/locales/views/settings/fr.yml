@@ -8,9 +8,12 @@ fr:
       ai_categorization_label: Catégorisation
       ai_documents_label: Documents
       ai_endpoints_label: Points de terminaison
+      ai_families_label: Foyers
+      ai_family_routes_label: Nos routes
       ai_features_label: Fonctionnalités IA
       ai_household_section_title: IA du foyer
       ai_instance_section_title: "IA de l'instance"
+      ai_keys_label: Clés et dépenses
       ai_prompts_label: Prompts IA
       ai_routes_label: Itinéraires
       auto_matches_label: Rapprochements automatiques

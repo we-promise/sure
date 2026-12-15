@@ -6,7 +6,10 @@ uk:
     ai_categorization: Категоризація
     ai_documents: Документи
     ai_endpoints: Кінцеві точки ШІ
+    ai_families: Домашні господарства
+    ai_family_routes: Наші маршрути
     ai_features: особливості ШІ
+    ai_keys: Ключі та витрати
     ai_prompts: Промпти ШІ
     ai_routes: ШІ маршрути
     api_key: API-ключ

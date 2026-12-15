@@ -11,6 +11,9 @@ de:
       ai_endpoints_label: Endpunkte
       ai_routes_label: Routen
       ai_documents_label: Dokumente
+      ai_family_routes_label: Unsere Routen
+      ai_keys_label: Schlüssel und Ausgaben
+      ai_families_label: Haushalte
       advanced_section_title: Erweitert
       ai_prompts_label: KI-Eingabeaufforderungen
       auto_matches_label: Automatischer Abgleich

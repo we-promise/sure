@@ -13,9 +13,12 @@ zh-CN:
       ai_categorization_label: 分类
       ai_documents_label: 文档
       ai_endpoints_label: 端点
+      ai_families_label: 家庭
+      ai_family_routes_label: 我们的路由
       ai_features_label: AI 功能
       ai_household_section_title: 家庭 AI
       ai_instance_section_title: 实例 AI
+      ai_keys_label: 密钥和支出
       ai_prompts_label: AI 提示词
       ai_routes_label: 路由
       auto_matches_label: 自动匹配

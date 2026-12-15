@@ -10,6 +10,9 @@ de:
     ai_prompts: KI-Prompts
     ai_endpoints: KI-Endpunkte
     ai_routes: KI-Routen
+    ai_keys: Schlüssel und Ausgaben
+    ai_family_routes: Unsere Routen
+    ai_families: Haushalte
     ai_documents: Dokumente
     ai_features: KI-Funktionen
     ai_categorization: Kategorisierung

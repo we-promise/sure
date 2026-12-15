@@ -35,7 +35,6 @@ de:
     status:
       retry: Erneut versuchen
       stop: Anhalten
-      stopping: "Wird angehalten ..."
       queued: Wartet auf das Senden
       withdraw: Zurücknehmen
     index:
