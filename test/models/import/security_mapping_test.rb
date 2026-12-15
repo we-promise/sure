@@ -97,6 +97,15 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
     assert_not_equal aapl_nasdaq, result["AAPL|XLON"]
   end
 
+  test "mappables_by_key prefers the canonical exchange code over a legacy alias" do
+    # Saving normalizes the code, so the legacy row is written directly.
+    Security.create!(ticker: "PKN", exchange_operating_mic: "XLON").update_column(:exchange_operating_mic, "WAR")
+    canonical = Security.create!(ticker: "PKN", exchange_operating_mic: "XWAR")
+    create_row(ticker: "PKN", exchange_operating_mic: "WAR")
+
+    assert_equal canonical, Import::SecurityMapping.mappables_by_key(@import)["PKN|XWAR"]
+  end
+
   test "mappables_by_key keeps same-ticker-different-MIC rows as distinct mappings" do
     securities(:aapl) # XNAS
     aapl_lse = Security.create!(ticker: "AAPL", exchange_operating_mic: "XLON", name: "Apple LSE")

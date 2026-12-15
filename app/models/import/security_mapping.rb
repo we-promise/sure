@@ -63,8 +63,12 @@ class Import::SecurityMapping < Import::Mapping
       # listings: the online local securities sharing the row's ticker.
       def match_security(listings, exchange_operating_mic:)
         if exchange_operating_mic.present?
+          # The canonical MIC comes first; a row still stored under a legacy
+          # alias matches only when no canonical row exists, as in
+          # Security.find_by_ticker_and_exchange.
           mics = Security.exchange_operating_mic_lookup_values(exchange_operating_mic).map(&:upcase)
-          listings.find { |security| mics.include?(security.exchange_operating_mic.to_s.upcase) }
+          listings.select { |security| mics.include?(security.exchange_operating_mic.to_s.upcase) }
+            .min_by { |security| mics.index(security.exchange_operating_mic.to_s.upcase) }
         elsif listings.size == 1
           # No MIC on the row: auto-match only when there is a single local
           # listing. Multiple listings are ambiguous, so defer to the user.
