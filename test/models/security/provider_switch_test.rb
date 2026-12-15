@@ -220,7 +220,41 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
     assert_equal "AAPL.EUFUND", entry.entryable.reload.security.ticker
   end
 
+  test "accounts that keep joining while the switch locks are locked again, whole and in order" do
+    a, b, c = @account, *2.times.map { |n| extra_account("Joiner #{n}") }
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+    # Looked up once to lock and once to check, per attempt: the set grows
+    # twice, then holds still on the third attempt.
+    switch.stubs(:account_ids_using).with(@security)
+          .returns([ a.id ]).then.returns([ a.id, b.id ])
+          .then.returns([ a.id, b.id ]).then.returns([ a.id, b.id, c.id ])
+          .then.returns([ a.id, b.id, c.id ])
+    Balance::Materializer.any_instance.stubs(:materialize_balances)
+
+    assert switch.save, switch.error.inspect
+    assert_equal [ a, b, c ].sort_by(&:id), switch.moving_accounts
+  end
+
+  test "a switch whose accounts never stop changing rolls back" do
+    a, b, c, d = @account, *3.times.map { |n| extra_account("Joiner #{n}") }
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+    switch.stubs(:account_ids_using).with(@security)
+          .returns([ a.id ]).then.returns([ a.id, b.id ])
+          .then.returns([ a.id, b.id ]).then.returns([ a.id, b.id, c.id ])
+          .then.returns([ a.id, b.id, c.id ]).then.returns([ a.id, b.id, c.id, d.id ])
+
+    assert_difference -> { DebugLogEntry.count }, 1 do
+      assert_raises(RuntimeError) { switch.save }
+    end
+    assert_not Security.exists?(ticker: "AAPL.EUFUND"), "nothing was kept"
+    assert @account.holdings.where(security: @security).exists?
+  end
+
   private
+    def extra_account(name)
+      @user.family.accounts.create!(name: name, owner: @user, balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
+    end
+
     def switch_to(ticker, mic, provider: "eodhd")
       Security::ProviderSwitch.new(@security, ticker: ticker, exchange_operating_mic: mic, provider: provider, user: @user)
     end
