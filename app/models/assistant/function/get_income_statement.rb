@@ -41,6 +41,11 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
   end
 
   def call(params = {})
+    # One tool object serves a whole chat turn, and a statement keeps its totals:
+    # a rate stored since the last call has to reach them, not only the check
+    # for missing rates.
+    @income_statement = nil
+
     period = Period.custom(start_date: Date.parse(params["start_date"]), end_date: Date.parse(params["end_date"]))
 
     account_ids = params["account_ids"].presence
@@ -120,8 +125,8 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
       @income_statement ||= family.income_statement(user: user)
     end
 
-    def missing_rates_for(period, account_ids)
-      missing_exchange_rates(income_statement.reportable_currencies(period: period, account_ids: account_ids))
+    def missing_rates_for(period, account_ids, **options)
+      missing_exchange_rates(income_statement.reportable_currencies(period: period, account_ids: account_ids, **options))
     end
 
     def full_result(period)
@@ -217,7 +222,7 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
         net: format_money(previous_totals.income_money.amount - previous_totals.expense_money.amount),
         income_change: change_stats(previous_totals.income_money.amount, current_totals.income_money.amount),
         expenses_change: change_stats(previous_totals.expense_money.amount, current_totals.expense_money.amount)
-      }.merge(missing_rates_for(previous, account_ids))
+      }.merge(missing_rates_for(previous, account_ids, include_invested: false))
     end
 
     def change_stats(previous_amount, current_amount)

@@ -261,12 +261,13 @@ class IncomeStatement
   end
 
   # Currencies of the entries the period's totals cover. `account_ids` narrows
-  # them to those accounts, matching `totals_for`.
-  def reportable_currencies(period:, account_ids: nil)
+  # them to those accounts, matching `totals_for`. Pass `include_invested: false`
+  # where only income and expenses are shown.
+  def reportable_currencies(period:, account_ids: nil, include_invested: true)
     scope = period_transactions(period)
     scope = scope.where(entries: { account_id: account_ids }) if account_ids.present?
 
-    Totals.new(family, transactions_scope: scope, date_range: period.date_range, included_account_ids:).currencies
+    Totals.new(family, transactions_scope: scope, date_range: period.date_range, included_account_ids:).currencies(include_invested:)
   end
 
   # The accounts these reports count; nil means every family account.

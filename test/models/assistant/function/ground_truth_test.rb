@@ -22,7 +22,7 @@ require "test_helper"
 # reason, and the "the fixture would expose..." tests remove that reason to prove
 # the row can move the total.
 class Assistant::Function::GroundTruthTest < ActiveSupport::TestCase
-  include EntriesTestHelper
+  include EntriesTestHelper, BalanceTestHelper, ProviderTestHelper
 
   MARCH = { "start_date" => "2026-03-01", "end_date" => "2026-03-31" }.freeze
   MARCH_EXPENSES = "$472.37"
@@ -218,6 +218,155 @@ class Assistant::Function::GroundTruthTest < ActiveSupport::TestCase
     assert_not Assistant::Function::GetBalanceSheet.new(member).call.key?(:missing_exchange_rates)
   end
 
+  # Rows the list shows and the totals never count: a rate would change nothing.
+  test "a currency the transaction totals never count is not named" do
+    ira = create_account("IRA", 0, accountable: Investment.new(subtype: "ira"))
+    create_transaction(account: ira, name: "Won dividend", amount: -50_000, currency: "KRW", date: Date.new(2026, 3, 5))
+    create_transaction(account: @checking, name: "Yen trip", amount: 20_000, currency: "JPY", date: Date.new(2026, 4, 20))
+
+    march = transactions(MARCH)
+    assert_includes march[:transactions].map { |row| row[:name] }, "Won dividend"
+    assert_equal "$3,000.00", march[:total_income]
+    assert_not march.key?(:missing_exchange_rates)
+
+    everything = transactions({})
+    assert_includes everything[:transactions].map { |row| row[:name] }, "Yen trip"
+    assert_not everything.key?(:missing_exchange_rates)
+
+    # Asked to look ahead, the totals do cover the booked trip.
+    assert_equal [ "JPY" ], missing_currencies(transactions("end_date" => "2026-04-30"))
+    assert_equal [ "JPY" ], missing_currencies(transactions("start_date" => "2026-04-16"))
+
+    create_transaction(account: @checking, name: "Won snack", amount: 1_000, currency: "KRW", date: Date.new(2026, 3, 6))
+    assert_equal [ "KRW" ], missing_currencies(transactions(MARCH))
+  end
+
+  # Working out a holding's weight can fetch and store the rate of its snapshot
+  # date, after the total has already left the holding out.
+  test "a holding left out of the total is named even when its rate is stored during the call" do
+    broker = create_account("Broker", 1_000, accountable: Investment.new)
+    item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    link = AccountProvider.create!(account: broker, provider: item.coinstats_accounts.create!(name: "Provider", currency: "USD"))
+    create_holding(broker, amount: 70_000, currency: "KRW", date: Date.yesterday, account_provider: link)
+
+    provider = mock
+    ExchangeRate.stubs(:provider).returns(provider)
+    provider.stubs(:fetch_exchange_rate).returns(provider_error_response(StandardError.new("down")))
+    provider.stubs(:fetch_exchange_rate).with(from: "KRW", to: "USD", date: Date.yesterday)
+      .returns(provider_success_response(Provider::ExchangeRateConcept::Rate.new(date: Date.yesterday, from: "KRW", to: "USD", rate: 0.001)))
+
+    result = holdings
+    assert ExchangeRate.exists?(from_currency: "KRW", to_currency: "USD"), "the call has to store the rate"
+    assert_equal "$0.00", result[:total_value]
+    assert_equal [ "KRW" ], missing_currencies(result)
+
+    # The next call has the rate: 70,000 * 0.001
+    assert_equal "$70.00", holdings[:total_value]
+    assert_not holdings.key?(:missing_exchange_rates)
+  end
+
+  # The same tool objects serve a whole chat turn, and another tool or a sync
+  # can store a rate between two calls.
+  test "a rate stored between two calls never leaves a partial total without its note" do
+    won = create_account("Seoul", 5_000_000, currency: "KRW")
+    create_transaction(account: won, name: "Seoul rent", amount: 900_000, currency: "KRW", date: Date.new(2026, 3, 5))
+    user = asker
+    net_worth_tool = Assistant::Function::GetBalanceSheet.new(user)
+    spending_tool = Assistant::Function::GetIncomeStatement.new(user)
+
+    assert_equal [ "KRW" ], missing_currencies(net_worth_tool.call)
+    assert_equal [ "KRW" ], missing_currencies(spending_tool.call(MARCH))
+
+    ExchangeRate.create!(from_currency: "KRW", to_currency: "USD", date: Date.new(2026, 3, 1), rate: 0.001)
+
+    # A family keeps the balance sheet it built, so this one is still partial.
+    net_worth = net_worth_tool.call
+    assert_equal "$4,650.00", net_worth[:net_worth][:current]
+    assert_equal [ "KRW" ], missing_currencies(net_worth)
+
+    # 472.37 + 900.00
+    spending = spending_tool.call(MARCH)
+    assert_equal "$1,372.37", spending[:expense][:total]
+    assert_not spending.key?(:missing_exchange_rates)
+  end
+
+  # The history also covers accounts the member keeps out of their own finances.
+  test "net worth history names the currencies it leaves out, apart from today's totals" do
+    won = create_account("Seoul", 5_000_000, currency: "KRW")
+    yen = create_account("Osaka", 0, currency: "JPY")
+    create_balance(account: won, date: Date.new(2026, 2, 1), balance: 5_000_000)
+    create_balance(account: yen, date: Date.new(2026, 2, 1), balance: 30_000)
+    create_balance(account: yen, date: Date.new(2026, 3, 1), balance: 0)
+    member = @family.users.create!(first_name: "Mem", last_name: "Ber", email: "ground-truth-member@example.com", password: user_password_test, role: :member)
+    [ won, yen ].each { |account| account.share_with!(member, include_in_finances: false) }
+    ask = ->(args = {}) { Assistant::Function::GetBalanceSheet.new(User.find(member.id)).call(args) }
+    since_february = { "start_date" => "2026-02-01", "end_date" => "2026-04-15" }
+
+    result = ask.call(since_february)
+    assert_not result.key?(:missing_exchange_rates), "today's totals count neither account"
+    assert_equal %w[JPY KRW], result[:net_worth].dig(:history_missing_exchange_rates, :currencies)
+    assert_equal %w[JPY KRW], result[:assets].dig(:history_missing_exchange_rates, :currencies)
+    assert_not result[:liabilities].key?(:history_missing_exchange_rates)
+    assert_equal [ 0.0 ], result[:net_worth][:monthly_history][:values].uniq
+
+    # The yen had been spent by March, so that history needs no yen rate.
+    since_march = ask.call("start_date" => "2026-03-01", "end_date" => "2026-04-15")
+    assert_equal %w[KRW], since_march[:net_worth].dig(:history_missing_exchange_rates, :currencies)
+
+    today = ask.call("start_date" => "2026-04-15", "end_date" => "2026-04-15")
+    assert_empty today[:net_worth][:monthly_history]
+    assert_not today[:net_worth].key?(:history_missing_exchange_rates)
+
+    ExchangeRate.create!(from_currency: "KRW", to_currency: "USD", date: Date.new(2026, 2, 1), rate: 0.001)
+    ExchangeRate.create!(from_currency: "JPY", to_currency: "USD", date: Date.new(2026, 2, 1), rate: 0.01)
+    complete = ask.call(since_february)
+    # 5,000,000 * 0.001, plus 30,000 * 0.01 until March
+    assert_equal [ 5_300.0, 5_000.0 ], complete[:net_worth][:monthly_history][:values].uniq
+    assert_not complete[:net_worth].key?(:history_missing_exchange_rates)
+  end
+
+  # With investing kept out of spending, a contribution feeds only `invested`,
+  # which the previous period does not return.
+  test "the previous period names a contribution's currency only when it counts as spending" do
+    won = create_account("Seoul", 0, currency: "KRW")
+    contribution = create_transaction(account: won, name: "Won pension", amount: 900_000, currency: "KRW", date: Date.new(2026, 2, 10), kind: "investment_contribution")
+    comparison = MARCH.merge("compare_previous_period" => true)
+    one_account = comparison.merge("account_ids" => [ won.id ])
+
+    assert_equal [ "KRW" ], missing_currencies(income_statement(comparison)[:previous_period])
+
+    @family.update!(investment_contributions_as_spending: false)
+    [ comparison, one_account ].each do |args|
+      assert_not income_statement(args)[:previous_period].key?(:missing_exchange_rates)
+    end
+
+    create_transaction(account: won, name: "Won lunch", amount: 10_000, currency: "KRW", date: Date.new(2026, 2, 11))
+    [ comparison, one_account ].each do |args|
+      assert_equal [ "KRW" ], missing_currencies(income_statement(args)[:previous_period])
+    end
+
+    # The period asked about does return `invested`. The budget never does.
+    contribution.update!(date: Date.new(2026, 3, 10))
+    march = income_statement(MARCH)
+    assert_equal "$0.00", march[:invested][:total]
+    assert_equal [ "KRW" ], missing_currencies(march)
+    assert_not budget("2026-03")[:months].sole.key?(:missing_exchange_rates)
+  end
+
+  test "a zero in a currency with no rate leaves nothing out" do
+    won = create_account("Seoul", 0, currency: "KRW")
+    create_transaction(account: won, name: "Waived fee", amount: 0, currency: "KRW", date: Date.new(2026, 3, 5))
+    create_holding(create_account("Broker", 0, currency: "KRW", accountable: Investment.new), amount: 0, currency: "KRW")
+
+    {
+      "get_balance_sheet" => balance_sheet,
+      "get_income_statement" => income_statement(MARCH),
+      "get_transactions" => transactions(MARCH),
+      "get_holdings" => holdings,
+      "get_budget" => budget("2026-03")[:months].sole
+    }.each { |tool, result| assert_not result.key?(:missing_exchange_rates), tool }
+  end
+
   # A failed call must come back as an error with no figures in it. A zero would
   # reach the user as "you spent nothing".
   {
@@ -271,9 +420,13 @@ class Assistant::Function::GroundTruthTest < ActiveSupport::TestCase
       Assistant::Function::GetBudget.new(asker).call("month" => month)
     end
 
-    def create_holding(account, amount:, currency:)
+    def missing_currencies(result)
+      result.dig(:missing_exchange_rates, :currencies)
+    end
+
+    def create_holding(account, amount:, currency:, date: Date.current, **attributes)
       security = Security.create!(ticker: "GT#{SecureRandom.hex(2)}", name: "Ground Truth Fund")
-      account.holdings.create!(security: security, date: Date.current, qty: 1, price: amount, amount: amount, currency: currency)
+      account.holdings.create!(security: security, date: date, qty: 1, price: amount, amount: amount, currency: currency, **attributes)
     end
 
     # The path a chat turn takes: JSON arguments in, stored result out.
