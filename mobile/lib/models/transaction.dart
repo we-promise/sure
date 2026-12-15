@@ -217,6 +217,9 @@ class Transaction {
 }
 
 class TransactionReceipt {
+  /// The scan this receipt came from. A bank transaction the server merged a
+  /// receipt into carries the scan of the placeholder it replaced.
+  final String? scanId;
   final String? status;
 
   /// The currency the line items are in, which can differ from the
@@ -227,6 +230,7 @@ class TransactionReceipt {
   final List<TransactionAttachment> attachments;
 
   TransactionReceipt({
+    this.scanId,
     this.status,
     this.currency,
     List<String> reviewReasons = const [],
@@ -246,9 +250,11 @@ class TransactionReceipt {
   }
 
   static TransactionReceipt fromJson(Map<String, dynamic> json) {
+    final scanId = json['scan_id']?.toString().trim();
     final status = json['status']?.toString().trim();
     final currency = json['currency']?.toString().trim();
     return TransactionReceipt(
+      scanId: scanId == null || scanId.isEmpty ? null : scanId,
       status: status == null || status.isEmpty ? null : status,
       currency: currency == null || currency.isEmpty ? null : currency,
       reviewReasons: [
@@ -269,6 +275,7 @@ class TransactionReceipt {
 
   /// The form stored in the offline database (see TransactionReceipt.fromJson).
   Map<String, dynamic> toJson() => {
+        'scan_id': scanId,
         'status': status,
         'currency': currency,
         'review_reasons': [for (final reason in reviewReasons) {'reason': reason}],

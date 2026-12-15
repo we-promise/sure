@@ -59,6 +59,16 @@ void main() {
     expect(receipt('')!.currency, isNull);
   });
 
+  test('keeps the scan id through the offline database', () {
+    final receipt = Transaction.fromJson({
+      ...base(),
+      'receipt': {'scan_id': 'scan_1', 'status': 'processing'},
+    }).receipt!;
+
+    expect(receipt.scanId, 'scan_1');
+    expect(TransactionReceipt.fromJson(receipt.toJson()).scanId, 'scan_1');
+  });
+
   test('a line item shows its amount after the discount', () {
     ReceiptLineItem item(Object? amount, Object? discount) =>
         ReceiptLineItem.fromJson({'name': 'Cheese', 'amount': amount, 'discount': discount});

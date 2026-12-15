@@ -179,6 +179,7 @@ class TransactionsProvider with ChangeNotifier {
           _log.info('TransactionsProvider',
               'Sync successful, synced ${result.syncedCount} transactions');
           await _dropDestroyedSplitChildren();
+          if (accountId != null) await _dropMergedReceiptPlaceholders(accountId);
           resyncMarks.forEach((id, mark) {
             if (_accountsNeedingResync[id] == mark) {
               _accountsNeedingResync.remove(id);
@@ -478,6 +479,34 @@ class TransactionsProvider with ChangeNotifier {
           'Failed to drop a removed split child with ${e.runtimeType}',
         );
       }
+    }
+  }
+
+  /// Removes cached receipt placeholders the server merged into a bank
+  /// transaction and destroyed. An account-scoped sync only upserts, so the
+  /// placeholder would stay listed as processing; the merged transaction
+  /// gives it away by carrying the placeholder's scan.
+  Future<void> _dropMergedReceiptPlaceholders(String accountId) async {
+    try {
+      final rows = await _offlineStorage.getTransactions(accountId: accountId);
+      final mergedScanIds = {
+        for (final row in rows)
+          if (!row.receiptProcessing && row.receipt?.scanId != null)
+            row.receipt!.scanId!,
+      };
+      for (final row in rows) {
+        final id = row.id;
+        if (id != null &&
+            row.receiptProcessing &&
+            mergedScanIds.contains(row.receipt?.scanId)) {
+          await _offlineStorage.deleteTransactionByServerId(id);
+        }
+      }
+    } catch (e) {
+      _log.error(
+        'TransactionsProvider',
+        'Failed to drop merged receipt placeholders with ${e.runtimeType}',
+      );
     }
   }
 
