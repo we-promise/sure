@@ -70,7 +70,7 @@
               <% elsif nothing_due %>
                 <%= t(".nothing_to_pay") %>
               <% else %>
-                <%= summary.accrued ? format_money(summary.accrued) : t(".unknown") %>
+                <%= t(".unknown") %>
               <% end %>
             <% end %>
             <div class="mt-1 space-y-1 text-sm text-secondary">

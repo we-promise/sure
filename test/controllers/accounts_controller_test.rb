@@ -1707,6 +1707,42 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Without an APR the forecast waits on current balance records. While a
+  # charge sits after them, what this cycle owes so far is not the next
+  # statement, so the hero says the statement is unknown.
+  test "credit card overview shows an unknown next statement while the records are behind" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: nil, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 14) do
+      account.entries.create!(name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 300, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Statement payment", date: Date.new(2026, 10, 12), amount: -300, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "New charge", date: Date.new(2026, 10, 13), amount: 45, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+    end
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(name: "Imported charge", date: Date.new(2026, 10, 16), amount: 20, currency: "USD", entryable: Transaction.new)
+      summary = account.credit_card.statement_summary(as_of: Date.current, viewer: users(:family_admin))
+      assert_nil summary.forecast
+      # The records end before the 20 charge, so this cycle reads 45, not 65
+      assert_equal Money.new(45, "USD"), summary.accrued
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='credit-card-hero']", count: 1 do
+        assert_select "h4", text: I18n.t("credit_cards.tabs.overview.next_statement")
+        assert_select "p.text-2xl", text: I18n.t("credit_cards.tabs.overview.unknown")
+        assert_select "p.text-2xl", text: "$45.00", count: 0
+      end
+      cycle_card = Nokogiri::HTML(response.body).css("[data-testid=credit-card-summary-grid] > section:last-child").first
+      rows = cycle_card.css("dl > div").to_h { |row| [ row.at_css("dt").text.strip, row.at_css("dd").text.strip ] }
+      assert_equal "$45.00", rows[I18n.t("credit_cards.tabs.overview.since_last_statement")]
+    end
+  end
+
   test "credit card overview shows the real use of the limit when over it" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
