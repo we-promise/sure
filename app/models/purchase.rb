@@ -47,9 +47,11 @@ class Purchase < ApplicationRecord
   LinkError = Class.new(StandardError)
 
   # An amount read by the AI, or nil when it is too large to store (a misread order or barcode
-  # number). A purchase's and its items' amount columns are sized like an entry's amount.
+  # number). A purchase's and its items' amount columns are sized like an entry's amount, and
+  # checked as rounded to that column's scale, as they are saved: 999999999999999.99996 becomes
+  # a 16-digit 1000000000000000.
   def self.storable_amount(value)
-    value if value && ReceiptScan::Processor.storable_amount?(value)
+    value if value && ReceiptScan::Processor.storable_amount?(value.round(Entry.columns_hash["amount"].scale))
   end
 
   scope :to_match, -> { where(status: OPEN_STATUSES) }
