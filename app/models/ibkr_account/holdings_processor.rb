@@ -89,6 +89,8 @@ class IbkrAccount::HoldingsProcessor
       aggregate = valid_lots(rows)
       return unless aggregate
 
+      history_state = listing_history_state
+
       # Resolved after the lots, so a group with nothing importable in it does
       # not leave a security behind with no holding on it. Resolution can move
       # the contract's history onto its listing; that commits with the
@@ -106,7 +108,7 @@ class IbkrAccount::HoldingsProcessor
       unsaved = [ security, report_date, extract_currency(sample, fallback: @ibkr_account.currency) ]
     ensure
       if unsaved
-        forget_listing_history_checks
+        restore_listing_history_state(history_state)
         capture_unsaved_position(*unsaved)
       end
     end

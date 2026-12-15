@@ -659,7 +659,13 @@ class Account::ProviderImportAdapter
               incoming_source: "provider"
             )
 
-            if collision_reconciled[:should_update]
+            # A cost basis the user locked on the position's earlier row of
+            # this security carries onto the row taken over, as it would onto
+            # a new one; a lock already on that row stays.
+            if corrections.key?(:cost_basis) && carried.security_id == security.id && !existing.cost_basis_locked?
+              updates.merge!(corrections.slice(:cost_basis, :cost_basis_source, :cost_basis_locked))
+              updates[:cost_basis_carried] = true
+            elsif collision_reconciled[:should_update]
               updates[:cost_basis] = collision_reconciled[:cost_basis]
               updates[:cost_basis_source] = collision_reconciled[:cost_basis_source]
             end

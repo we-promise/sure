@@ -207,16 +207,7 @@ module IbkrAccount::DataHelpers
       account = ibkr_linked_account
       return nil unless account
 
-      # A listed row before one without an exchange: a snapshot lands on the
-      # latter only while the listing is taken, which makes it no less the
-      # contract's listing.
-      security_id = conid && account.holdings
-        .where(account_provider_id: @ibkr_account.account_provider&.id)
-        .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_")}%")
-        .joins(:security)
-        .where("UPPER(securities.ticker) = ?", ticker)
-        .order(Arel.sql("NULLIF(securities.exchange_operating_mic, '') IS NULL"), date: :desc, id: :asc)
-        .pick(:security_id)
+      security_id = conid && contract_held_security_id(account, ticker, conid)
       security_id ||= account.holdings
         .where(account_provider_id: [ @ibkr_account.account_provider&.id, nil ].uniq)
         .joins(:security)
@@ -225,6 +216,26 @@ module IbkrAccount::DataHelpers
         .pick(:security_id)
 
       security_id && Security.find_by(id: security_id)
+    end
+
+    # The row of the contract's latest holding, unless that holding sits on a
+    # row without an exchange because the contract's listed row was taken that
+    # day: placed there for the day, it makes the listing no less the
+    # contract's.
+    def contract_held_security_id(account, ticker, conid)
+      rows = account.holdings
+        .where(account_provider_id: @ibkr_account.account_provider&.id)
+        .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_")}%")
+        .joins(:security)
+        .where("UPPER(securities.ticker) = ?", ticker)
+        .order(date: :desc, id: :asc)
+        .pluck(:security_id, :date, :currency, Arel.sql("NULLIF(securities.exchange_operating_mic, '') IS NOT NULL"))
+      latest_id, latest_date, latest_currency, latest_listed = rows.first
+      return latest_id if latest_id.nil? || latest_listed
+
+      listed_id = rows.find { |*, listed| listed }&.first
+      taken = listed_id && account.holdings.exists?(security_id: listed_id, date: latest_date, currency: latest_currency)
+      taken ? listed_id : latest_id
     end
 
     # The row without an exchange first, as this import has always created
@@ -257,14 +268,14 @@ module IbkrAccount::DataHelpers
       used_here = holdings.where(account_id: account.id).exists? || trade_entries.where(account_id: account.id).exists?
       return false unless used_here
 
-      # A row another account's or provider's remap came from is where its
-      # reset returns the holding, so it counts as theirs too.
+      # A row any remap came from, this connection's included, is where its
+      # reset returns the holding, which naming the row after a listing would
+      # send to that listing.
       remap_origins = Holding.where(provider_security_id: security.id).where.not(security_id: security.id)
 
       !holdings.where.not(account_id: account.id).exists? &&
         !holdings.where(account_id: account.id).where.not(account_provider_id: own_provider_ids).exists? &&
-        !remap_origins.where.not(account_id: account.id).exists? &&
-        !remap_origins.where(account_id: account.id).where.not(account_provider_id: own_provider_ids).exists? &&
+        !remap_origins.exists? &&
         !trade_entries.where.not(account_id: account.id).exists? &&
         !trade_entries.where(account_id: account.id).where("entries.source IS DISTINCT FROM ?", "ibkr").exists?
     end
@@ -366,9 +377,9 @@ module IbkrAccount::DataHelpers
       other_listings = reported_listing_mics(ticker, category, currency: currency) - [ mic ]
       unless other_listings.empty?
         # Another named listing of the ticker may be where this history
-        # belongs, so it stays with this contract's later rows; a row that
-        # names none leaves the question open.
-        hold_listing_history_back(contract_holdings, conid, currency, previous, security) unless other_listings.include?(:unknown)
+        # belongs, so it stays with this contract's later rows. A row that
+        # names none leaves the question open, unless another row names one.
+        hold_listing_history_back(contract_holdings, conid, currency, previous, security) if (other_listings - [ :unknown ]).any?
         return
       end
 
@@ -449,10 +460,15 @@ module IbkrAccount::DataHelpers
       security_id && Security.find_by(id: security_id)
     end
 
-    # A move rolled back with the row that made it is tried again.
-    def forget_listing_history_checks
-      @listing_history_checked = nil
-      @listing_history_kept = nil
+    # What the checks have decided so far. A row that fails restores what was
+    # decided before it, so a move rolled back with it is tried again while
+    # the decisions of rows that committed stand.
+    def listing_history_state
+      [ @listing_history_checked&.dup, @listing_history_kept&.dup ]
+    end
+
+    def restore_listing_history_state(state)
+      @listing_history_checked, @listing_history_kept = state
     end
 
     # IBKR's holdings of the ticker on the old row were all of this contract,

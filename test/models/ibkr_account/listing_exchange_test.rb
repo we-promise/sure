@@ -982,6 +982,36 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_not @account.holdings.exists?(security: listed, date: Date.new(2026, 5, 8))
   end
 
+  test "a snapshot taking over a calculated holding keeps the cost basis the user locked before" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6)).update_columns(cost_basis: 250, cost_basis_source: "manual", cost_basis_locked: true)
+    calculated = @account.holdings.create!(security: old_row, date: Date.new(2026, 5, 8), qty: 1, price: 1, amount: 1, currency: "USD")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other_provider_holding_on(listed, Date.new(2026, 5, 6))
+
+    assert process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    imported = @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
+    assert_equal [ calculated.id, 250, true, true ], [ imported.id, imported.cost_basis.to_i, imported.cost_basis_locked, imported.cost_basis_carried ]
+  end
+
+  test "a snapshot taking over a calculated holding the user locked keeps that lock" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6)).update_columns(cost_basis: 250, cost_basis_source: "manual", cost_basis_locked: true)
+    calculated = @account.holdings.create!(
+      security: old_row, date: Date.new(2026, 5, 8), qty: 1, price: 1, amount: 1, currency: "USD",
+      cost_basis: 180, cost_basis_source: "manual", cost_basis_locked: true
+    )
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other_provider_holding_on(listed, Date.new(2026, 5, 6))
+
+    assert process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_equal [ 180, true, false ], [ calculated.reload.cost_basis.to_i, calculated.cost_basis_locked, calculated.cost_basis_carried ]
+  end
+
   test "a snapshot placed beside a taken listing does not pull the contract's trades off it" do
     old_row = Security.create!(ticker: "ADSK", name: "ADSK")
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
@@ -1001,10 +1031,33 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
     ibkr_holding_on(listed, Date.new(2026, 5, 6))
     ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    other_provider_holding_on(listed, Date.new(2026, 5, 7))
 
     assert process_holdings(position("ADSK", "265681", nil))
 
     assert_equal listed, @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD").security
+  end
+
+  test "a report without the listing keeps a contract beside its latest history when the listing was free" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    ibkr_holding_on(listed, Date.new(2026, 5, 6))
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+
+    assert process_holdings(position("ADSK", "265681", nil))
+
+    assert_equal old_row, @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD").security
+  end
+
+  test "a row this connection's own remap came from is not adopted" do
+    old_row = Security.create!(ticker: "ASML", name: "ASML")
+    target = Security.create!(ticker: "TGT", name: "Target")
+    ibkr_holding_on(target, Date.new(2026, 5, 6)).update_columns(provider_security_id: old_row.id, security_locked: true)
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "EUR", conid: "117902840")
+
+    @resolver.resolve_security(listed_row("ASML", "AEB", "117902840", currency: "EUR"))
+
+    assert_nil old_row.reload.exchange_operating_mic
   end
 
   test "a row another provider's remap came from is not adopted" do
@@ -1029,6 +1082,36 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal old_row, @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD").security
   end
 
+  test "a row without the listing does not cancel history held back by another named listing" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6))
+    Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    @ibkr_account.update!(raw_activities_payload: {
+      "trades" => [ trade_row("ADSK", "999", "2", listing_exchange: "IBIS"), trade_row("ADSK", "888", "3", listing_exchange: "") ]
+    })
+
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_equal old_row, @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD").security
+  end
+
+  test "a replayed trade already on its listing stays there when history is held back" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    trade = ibkr_trade_on(listed, "ibkr_trade_9", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6))
+    other_provider_holding_on(listed, Date.new(2026, 5, 6))
+
+    result = process_activities(trades: [
+      trade_row("ADSK", "265681", "9", listing_exchange: "NASDAQ").merge("quantity" => "2"),
+      trade_row("ADSK", "999", "10", listing_exchange: "IBIS")
+    ])
+
+    assert_equal [], result[:failed_rows]
+    assert_equal [ listed, 2 ], [ trade.reload.trade.security, trade.trade.qty ]
+  end
+
   test "history the locked recheck holds back keeps a replayed trade with it" do
     old_row = Security.create!(ticker: "ADSK", name: "ADSK")
     trade = ibkr_trade_on(old_row, "ibkr_trade_9", currency: "USD")
@@ -1036,11 +1119,50 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
     processor = IbkrAccount::ActivitiesProcessor.new(@ibkr_account)
     processor.stubs(:movable_contract_history?).returns(true).then.returns(false)
-    @ibkr_account.update!(raw_activities_payload: { "trades" => [ trade_row("ADSK", "265681", "9", listing_exchange: "NASDAQ") ] })
+    @ibkr_account.update!(raw_activities_payload: { "trades" => [ trade_row("ADSK", "265681", "9", listing_exchange: "NASDAQ").merge("quantity" => "2") ] })
 
-    assert_equal [], processor.process[:failed_rows]
+    result = processor.process
 
-    assert_equal old_row, trade.reload.trade.security
+    assert_equal [ 1, [] ], [ result[:trades], result[:failed_rows] ]
+    assert_equal [ old_row, 2 ], [ trade.reload.trade.security, trade.trade.qty ]
+  end
+
+  test "a replayed trade stays on a listing that has the contract's history when the locked recheck refuses" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    trade = ibkr_trade_on(listed, "ibkr_trade_9", currency: "USD")
+    ibkr_holding_on(listed, Date.new(2026, 5, 5))
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6))
+    other_provider_holding_on(listed, Date.new(2026, 5, 6))
+    processor = IbkrAccount::ActivitiesProcessor.new(@ibkr_account)
+    processor.stubs(:movable_contract_history?).returns(true).then.returns(false)
+    @ibkr_account.update!(raw_activities_payload: { "trades" => [ trade_row("ADSK", "265681", "9", listing_exchange: "NASDAQ").merge("quantity" => "2") ] })
+
+    result = processor.process
+
+    assert_equal [ 1, [] ], [ result[:trades], result[:failed_rows] ]
+    assert_equal [ listed, 2 ], [ trade.reload.trade.security, trade.trade.qty ]
+  end
+
+  test "a failed row keeps the history decisions of rows that committed" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_trade_on(old_row, "ibkr_trade_9", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6))
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other_provider_holding_on(listed, Date.new(2026, 5, 6))
+    @ibkr_account.update!(raw_holdings_payload: [ position("ADSK", "265681", "NASDAQ").except("currency") ])
+    @ibkr_account.update!(raw_activities_payload: {
+      "trades" => [ trade_row("ADSK", "265681", "9", listing_exchange: "NASDAQ"), trade_row("MSFT", "272093", "77") ],
+      "cash_transactions" => [ dividend_row("265681") ]
+    })
+    processor = IbkrAccount::ActivitiesProcessor.new(@ibkr_account)
+    processor.stubs(:user_remapped_trade_security).with { |row| row[:trade_id] == "77" }.raises(StandardError, "boom")
+    processor.stubs(:user_remapped_trade_security).with { |row| row[:trade_id] != "77" }.returns(nil)
+
+    result = processor.process
+
+    assert_equal [ "trade 77" ], result[:failed_rows]
+    assert_equal old_row.id, dividend_security_id
   end
 
   test "a dividend finds held-back history when the position names no currency" do

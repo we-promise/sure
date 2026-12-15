@@ -65,6 +65,7 @@ class IbkrAccount::ActivitiesProcessor
     end
 
     def process_trade(row)
+      history_state = listing_history_state
       unless supported_trade?(row)
         # A trade of a category the import takes, missing what it needs, is
         # rejected; other categories are reported as skipped.
@@ -136,13 +137,14 @@ class IbkrAccount::ActivitiesProcessor
       fees = separate && import_commission_transaction(row, security, date) ? 1 : 0
       { imported: true, fees: fees }
     rescue => e
-      forget_listing_history_checks
+      restore_listing_history_state(history_state)
       @failed_rows << "trade #{row[:trade_id]}"
       Rails.logger.error("IbkrAccount::ActivitiesProcessor - Failed to process trade #{row[:trade_id]}: #{e.message}")
       { imported: false, fees: 0 }
     end
 
     def process_cash_transaction(row)
+      history_state = listing_history_state
       unless supported_cash_transaction?(row)
         @failed_rows << "cash #{row[:transaction_id]}" if malformed_cash_transaction?(row)
         return false
@@ -170,7 +172,7 @@ class IbkrAccount::ActivitiesProcessor
 
       true
     rescue => e
-      forget_listing_history_checks
+      restore_listing_history_state(history_state)
       @failed_rows << "cash #{row[:transaction_id]}"
       Rails.logger.error("IbkrAccount::ActivitiesProcessor - Failed to process cash transaction #{row[:transaction_id]}: #{e.message}")
       false
@@ -442,9 +444,7 @@ class IbkrAccount::ActivitiesProcessor
     # this IBKR position does, as another provider's remap is not this
     # position's.
     def user_remapped_trade_security(row)
-      return nil if row[:trade_id].blank?
-
-      security = account.entries.find_by(source: "ibkr", external_id: "ibkr_trade_#{row[:trade_id]}")&.trade&.security
+      security = imported_trade_security(row)
       return nil unless security
 
       symbol = row[:symbol].to_s.strip.upcase
@@ -466,15 +466,27 @@ class IbkrAccount::ActivitiesProcessor
     # its lots and snapshots there.
     def listing_trade_security(row, currency)
       security = replayed_trade_security(row) || resolve_security(row)
-      security && (kept_listing_history_security(row[:conid], currency) || security)
+      return nil unless security
+
+      kept = kept_listing_history_security(row[:conid], currency)
+      # A trade imported onto its listing before stays there.
+      return security if kept.nil? || imported_trade_security(row) == security
+
+      kept
+    end
+
+    def imported_trade_security(row)
+      return nil if row[:trade_id].blank?
+
+      account.entries.find_by(source: "ibkr", external_id: "ibkr_trade_#{row[:trade_id]}")&.trade&.security
     end
 
     # A trade imported before stays on its security when a later report
     # repeats it without the listing, which would otherwise resolve by ticker.
     def replayed_trade_security(row)
-      return nil if bond?(row) || listing_exchange_mic(row) || row[:trade_id].blank?
+      return nil if bond?(row) || listing_exchange_mic(row)
 
-      security = account.entries.find_by(source: "ibkr", external_id: "ibkr_trade_#{row[:trade_id]}")&.trade&.security
+      security = imported_trade_security(row)
       security if security && security.ticker.to_s.upcase == row[:symbol].to_s.strip.upcase
     end
 
