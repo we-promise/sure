@@ -453,6 +453,7 @@ de:
       sources:
         ai: "KI"
         bayes: "den lokalen Bayes-Klassifikator"
+        merchant_category: "die übliche Kategorie des Händlers"
       labels:
         ai:
           current: "KI"
@@ -460,3 +461,6 @@ de:
         bayes:
           current: "Bayes"
           history: "Bayes-Verlauf"
+        merchant_category:
+          current: "Händler"
+          history: "Händler-Verlauf"

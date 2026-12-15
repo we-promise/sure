@@ -44,6 +44,25 @@ class Family::MerchantCategoryFillerTest < ActiveSupport::TestCase
     assert_nil missing.reload.category_id
   end
 
+  test "a tie at the top is never dominant" do
+    transaction(merchant: @shop, category: @clothing)
+    transaction(merchant: @shop, category: @gifts)
+    missing = transaction(merchant: @shop)
+
+    assert_equal 0, Family::MerchantCategoryFiller.new(@family, min_share: 0.5).fill([ missing.id ])
+    assert_nil missing.reload.category_id
+  end
+
+  test "a category locked after selection is left alone and its enrichment untouched" do
+    2.times { transaction(merchant: @shop, category: @clothing) }
+    target = transaction(merchant: @shop)
+    Transaction.any_instance.stubs(:locked?).returns(true)
+    Transaction.any_instance.expects(:enrich_attribute).never
+    DataEnrichment.expects(:where).never
+
+    assert_equal 0, fill(target)
+  end
+
   test "leaves locked, categorized, excluded, transfer and merchantless transactions alone" do
     2.times { transaction(merchant: @shop, category: @clothing) }
 

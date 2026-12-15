@@ -229,11 +229,7 @@ class Transaction < ApplicationRecord
   REASSIGN_TOUCH_BATCH_SIZE = 5_000
 
   # DataEnrichment sources that represent automatic category assignment
-  AUTO_CATEGORY_SOURCES = %w[ai bayes].freeze
-
-  # Automatic category sources whose claim ends when someone else changes the
-  # category (#supersede_automatic_category_claims).
-  SUPERSEDABLE_CATEGORY_SOURCES = (AUTO_CATEGORY_SOURCES + %w[merchant_category]).freeze
+  AUTO_CATEGORY_SOURCES = %w[ai bayes merchant_category].freeze
 
   # Excludes enrichments (aliased de) whose value a later change superseded;
   # see #supersede_automatic_category_claims.
@@ -377,7 +373,7 @@ class Transaction < ApplicationRecord
   # transactions' row locks, so the enrichments are locked after them, as a
   # save followed by Enrichable#log_enrichment locks them.
   def self.supersede_automatic_category_claims!(transaction_ids)
-    DataEnrichment.where(enrichable_type: name, enrichable_id: transaction_ids, attribute_name: "category_id", source: SUPERSEDABLE_CATEGORY_SOURCES)
+    DataEnrichment.where(enrichable_type: name, enrichable_id: transaction_ids, attribute_name: "category_id", source: AUTO_CATEGORY_SOURCES)
                   .update_all(Arel.sql(%(metadata = COALESCE(metadata, '{}'::jsonb) || '{"superseded": true}'::jsonb)))
   end
 

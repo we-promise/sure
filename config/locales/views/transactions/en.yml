@@ -195,6 +195,7 @@ en:
       sources:
         ai: AI
         bayes: the local Bayes classifier
+        merchant_category: its merchant's usual category
       labels:
         ai:
           current: AI
@@ -202,6 +203,9 @@ en:
         bayes:
           current: Bayes
           history: Bayes history
+        merchant_category:
+          current: Merchant
+          history: Merchant history
     transaction:
       pending: Pending
       pending_tooltip: Pending transaction — may change when posted

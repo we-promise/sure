@@ -12,8 +12,10 @@ class Family::MerchantCategoryFiller
   MIN_SHARE = 0.8
   SELF_GRACE_PERIOD = 90.days
 
-  def initialize(family)
+  def initialize(family, min_examples: MIN_EXAMPLES, min_share: MIN_SHARE)
     @family = family
+    @min_examples = min_examples
+    @min_share = min_share
   end
 
   # Returns how many of transaction_ids got a category.
@@ -31,13 +33,15 @@ class Family::MerchantCategoryFiller
       # someone may have categorized, locked or excluded it since it was selected.
       transaction.with_lock do
         next false unless transaction.category_id.nil? && transaction.merchant_id && categories.key?(transaction.merchant_id)
-        next false if Transaction::UNCATEGORIZED_EXCLUDED_KINDS.include?(transaction.kind)
+        next false if transaction.locked?(:category_id) || Transaction::UNCATEGORIZED_EXCLUDED_KINDS.include?(transaction.kind)
         # The entry is locked after the transaction, the order saves use.
         next false if transaction.entry.lock!.excluded?
 
         filled = transaction.enrich_attribute(:category_id, categories.fetch(transaction.merchant_id), source: SOURCE)
-        refresh_label_time(transaction) if filled
-        filled
+        next false unless filled
+
+        refresh_label_time(transaction)
+        true
       end
     end
   end
@@ -50,12 +54,15 @@ class Family::MerchantCategoryFiller
     counts.group_by { |(merchant_id, _), _| merchant_id }.filter_map do |merchant_id, rows|
       total = rows.sum { |_, count| count }
       (_, category_id), top = rows.max_by { |_, count| count }
-      [ merchant_id, category_id ] if total >= MIN_EXAMPLES && top >= total * MIN_SHARE
+      # A tie at the top has no dominant category, whatever the share.
+      next if rows.count { |_, count| count == top } > 1
+
+      [ merchant_id, category_id ] if total >= min_examples && top >= total * min_share
     end.to_h
   end
 
   private
-    attr_reader :family
+    attr_reader :family, :min_examples, :min_share
 
     def history
       family.transactions.joins(:entry)
