@@ -36,6 +36,13 @@ class Purchase::EmailText
   # another copy of what it holds, so a deeper chain stops here and the deepest unwrapped
   # message is read; an order is rarely forwarded more than twice.
   MAX_NESTED_MESSAGES = 3
+  # Far more MIME nesting and parts than a mail app writes, checked on each message before Mail's
+  # all_parts walks it: that walk takes time growing with the square of the nesting, seconds for a
+  # few hundred levels that fit in a small email.
+  MAX_MIME_DEPTH = 20
+  MAX_MIME_PARTS = 500
+
+  TooComplex = Class.new(StandardError)
 
   # "Allegro <x@powiadomienia.allegro.pl>" -> "allegro.pl"; nil when no address can be read.
   def self.registrable_domain(address)
@@ -78,14 +85,28 @@ class Purchase::EmailText
       messages.last
     end
 
-    # The email and each message forwarded inside it, outermost first.
+    # The email and each message forwarded inside it, outermost first. Each is checked before its
+    # parts are searched; the body and files are read from these messages only.
     def messages
-      @messages ||= [ mail ].tap do |chain|
+      @messages ||= [ bounded(mail) ].tap do |chain|
         while chain.size <= MAX_NESTED_MESSAGES &&
             (part = chain.last.all_parts.find { |candidate| candidate.mime_type == "message/rfc822" })
-          chain << Mail.new(part.body.decoded)
+          chain << bounded(Mail.new(part.body.decoded))
         end
       end
+    end
+
+    # Walks the parts a level at a time, stopping at the first level or part past the limits.
+    def bounded(message)
+      level = [ message ]
+      count = 1
+      depth = 0
+      while (level = level.select(&:multipart?).flat_map(&:parts)).any?
+        depth += 1
+        count += level.size
+        raise TooComplex, "The email nests its parts too deeply or has too many" if depth > MAX_MIME_DEPTH || count > MAX_MIME_PARTS
+      end
+      message
     end
 
     # The same file can show up both in a forwarded message and in the email around it. Attached

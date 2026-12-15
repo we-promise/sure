@@ -220,6 +220,8 @@ class Purchase < ApplicationRecord
 
     domain = shop_domain(Purchase::EmailText.new(Mail.new(original_email.download)).call.original_from_domain)
     domain.present? && update!(merchant_domain: domain)
+  rescue Purchase::EmailText::TooComplex
+    false
   end
 
   def flag!(reason_key, **details)
