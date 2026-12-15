@@ -126,6 +126,7 @@ en:
       reprocessing: Reading the email again.
     apply_categories:
       applied: The order's categories were applied to the transaction.
+      not_applied: The order's categories couldn't be applied to this transaction.
   purchase_links:
     new:
       title: Link a transaction

@@ -49,7 +49,7 @@ class PurchasesController < ApplicationController
     @purchase.apply_categories!(Current.user)
     redirect_to purchase_path(@purchase), notice: t(".applied")
   rescue Purchase::LinkError
-    redirect_to purchase_path(@purchase), alert: t("purchases.not_authorized")
+    redirect_to purchase_path(@purchase), alert: t(".not_applied")
   end
 
   def original_email

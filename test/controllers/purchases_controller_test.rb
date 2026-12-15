@@ -200,6 +200,16 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_equal categories(:food_and_drink), @matched.linked_transaction.reload.category
   end
 
+  test "categories that can't be applied say so" do
+    hold_back_categories
+    Purchase.any_instance.stubs(:apply_categories!).raises(Purchase::LinkError, "The transaction can't be split")
+
+    post apply_categories_purchase_url(@matched)
+
+    assert_redirected_to purchase_path(@matched)
+    assert_equal I18n.t("purchases.apply_categories.not_applied"), flash[:alert]
+  end
+
   test "applied categories leave nothing to offer" do
     get purchase_url(@matched)
 

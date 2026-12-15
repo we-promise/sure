@@ -134,6 +134,7 @@ pl:
       reprocessing: Odczytujemy mail ponownie.
     apply_categories:
       applied: Kategorie z zamówienia zostały przypisane do transakcji.
+      not_applied: Nie udało się przypisać kategorii z zamówienia do tej transakcji.
   purchase_links:
     new:
       title: Powiąż transakcję
