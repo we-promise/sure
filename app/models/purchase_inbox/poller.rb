@@ -155,7 +155,7 @@ class PurchaseInbox::Poller
       return [] if raw.blank?
 
       Array(Mail.new(raw).header["Authentication-Results"]).filter_map do |field|
-        field.value.to_s.split(";").first.to_s.strip.split(/\s+/).first&.downcase
+        PurchaseInbox::SenderResolver.authserv_id(field.value.to_s)
       end.uniq
     end
 end

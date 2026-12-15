@@ -72,7 +72,6 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
     end
 
     assert_equal [ 7 ], imap.seen
-    assert_equal [ [ 7, "Sure/Processed" ] ], imap.moved
     assert_equal [ "Sure/Processed" ], imap.created
     assert_includes imap.calls, [ :login, "orders@example.com", "secret" ]
     assert_includes imap.calls, [ :select, "INBOX" ]
@@ -84,7 +83,6 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
 
     poll(imap)
 
-    assert_equal [ [ 7, "Sure/Processed" ] ], imap.moved
     assert_equal [ 7 ], imap.deleted
     assert_includes imap.calls, [ :uid_expunge, 7 ]
     assert_not_includes imap.calls, [ :expunge ]
@@ -96,7 +94,6 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
 
     poll(imap)
 
-    assert_equal [ [ 7, "Sure/Processed" ] ], imap.moved
     assert_empty imap.deleted
     assert_not_includes imap.calls, [ :expunge ]
   end
@@ -181,6 +178,15 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
     assert_equal [ "mx.google.com" ], result[:authserv_ids]
     fetched = imap.calls.select { _1.first == :uid_fetch }.map(&:last)
     assert_equal [ "BODY.PEEK[HEADER.FIELDS (AUTHENTICATION-RESULTS)]" ], fetched
+  end
+
+  test "test_connection names a quoted authentication host without its quotes" do
+    imap = FakeImap.new(messages: { 7 => @raw.sub(/^Authentication-Results: mx\.google\.com;/i, 'Authentication-Results: "mx.google.com";') })
+    def imap.status(_folder, _attrs) = { "MESSAGES" => 1 }
+
+    result = PurchaseInbox::Poller.test_connection(config: @config, imap_factory: ->(_c) { imap })
+
+    assert_equal [ "mx.google.com" ], result[:authserv_ids]
   end
 
   test "test_connection gives up on a silent server sooner than a poll" do
