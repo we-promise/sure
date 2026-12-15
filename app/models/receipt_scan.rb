@@ -51,8 +51,9 @@ class ReceiptScan < ApplicationRecord
       readers.any? { _1.capable?(:vision) } || (readers.any? && models.any? { _1.capable?(:ocr) })
     end
 
+    # Only a string can be a code: imported receipt metadata can hold any JSON value.
     def known_currency?(code)
-      code.present? && Money::Currency.new(code).present?
+      code.is_a?(String) && code.present? && Money::Currency.new(code).present?
     rescue Money::Currency::UnknownCurrencyError
       false
     end
