@@ -108,12 +108,20 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
   test "an upload rejected under the locks purges the files it stored" do
     member = users(:family_member)
     Account.stubs(:writable_by).with(member).returns(Account.none)
+    service = ActiveStorage::Blob.service
 
     assert_no_difference "ActiveStorage::Blob.count" do
-      assert_raises(ReceiptScan::InvalidUpload) do
-        ReceiptScan.create_from_upload!(family: @family, user: member, account: @account, uploads: [ uploaded("rotated.jpg", "image/jpeg") ])
+      keys = stored_keys do
+        assert_raises(ReceiptScan::InvalidUpload) do
+          ReceiptScan.create_from_upload!(family: @family, user: member, account: @account, uploads: [ uploaded("rotated.jpg", "image/jpeg") ])
+        end
       end
+      assert_equal 1, keys.size
+      assert service.exist?(keys.first), "the file was stored before access was checked"
+
       perform_enqueued_jobs(only: ActiveStorage::PurgeJob)
+
+      assert_not service.exist?(keys.first)
     end
   end
 
@@ -325,13 +333,19 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     member = users(:family_member)
     Account.stubs(:writable_by).with(member).returns(Account.none)
     ActiveStorage::Blob.any_instance.stubs(:purge_later).raises(RedisClient::CannotConnectError)
+    error = nil
 
     assert_no_difference "ActiveStorage::Blob.count" do
-      assert_raises(ReceiptScan::InvalidUpload) do
-        ReceiptScan.create_from_upload!(family: @family, user: member, account: @account,
-                                         uploads: [ uploaded("rotated.jpg", "image/jpeg"), uploaded("rotated.jpg", "image/jpeg") ])
+      keys = stored_keys do
+        error = assert_raises(ReceiptScan::InvalidUpload) do
+          ReceiptScan.create_from_upload!(family: @family, user: member, account: @account,
+                                           uploads: [ uploaded("rotated.jpg", "image/jpeg"), uploaded("rotated.jpg", "image/jpeg") ])
+        end
       end
+      assert_equal 2, keys.size
+      keys.each { assert_not ActiveStorage::Blob.service.exist?(_1), "deleted without waiting for a job" }
     end
+    assert_equal I18n.t("receipt_scans.errors.account_not_writable"), error.message
   end
 
   # Two scans can pick the same bank entry before either has merged: the second must
