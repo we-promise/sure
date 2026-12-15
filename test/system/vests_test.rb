@@ -303,14 +303,44 @@ class VestsTest < ApplicationSystemTestCase
     assert_field "vest[price]", with: "12.34"
 
     # The money field enters an "x" as the "*" it means, itself.
-    find_field("vest[price]").send_keys(:end, "x2", :tab)
+    find_field("vest[price]").send_keys(:end, "x", :tab)
     typed = find_field("vest[price]").value
-    assert_not_equal "12.34", typed
+    assert_equal "12.34*", typed
     fill_in I18n.t("vests.form.date"), with: @day_before
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
 
     assert_field "vest[price]", with: typed
     assert_no_text I18n.t("vests.form.price_found")
+  end
+
+  test "a price pasted while the close is being looked up is kept when the close comes first" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    hold_close_lookups
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    wait_for_held_lookup
+
+    # The close answers after the paste but before the paste is marked as typed.
+    hold_timers
+    paste_into "input[name='vest[price]']", "$15.20"
+    pasted = find_field("vest[price]").value
+    assert_not_equal "", pasted
+    answer_held_lookup(wait: "setTimeoutNow")
+    release_timers
+
+    assert_field "vest[price]", with: pasted
+    assert_no_text I18n.t("vests.form.price_found")
+
+    release_close_lookups
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: pasted
   end
 
   test "a vest sent and refused while its close was being looked up looks the close up again" do
@@ -376,11 +406,27 @@ class VestsTest < ApplicationSystemTestCase
       end
     end
 
-    def answer_held_lookup
+    def answer_held_lookup(wait: "setTimeout")
       page.execute_script("window.answerClose()")
       page.evaluate_async_script(<<~JS)
         const done = arguments[0];
-        window.closeAnswer.then((response) => response.clone().json()).then(() => setTimeout(done, 100));
+        window.closeAnswer.then((response) => response.clone().json()).then(() => window.#{wait}(done, 100));
+      JS
+    end
+
+    # Holds the page's timers, so what was put off runs only on release_timers.
+    def hold_timers
+      page.execute_script(<<~JS)
+        window.heldTimers = [];
+        window.setTimeoutNow = window.setTimeout;
+        window.setTimeout = (callback) => window.heldTimers.push(callback);
+      JS
+    end
+
+    def release_timers
+      page.execute_script(<<~JS)
+        window.setTimeout = window.setTimeoutNow;
+        window.heldTimers.forEach((callback) => callback());
       JS
     end
 
