@@ -779,6 +779,9 @@ class Transaction < ApplicationRecord
       # If a concurrent request already destroyed the pending entry, lock! raises
       # RecordNotFound — treat that as an idempotent success.
       begin
+        # The purchases paid by either transaction come first: linking, unlinking and a family
+        # transfer lock a purchase before its transaction.
+        Purchase.where(transaction_id: [ id, posted_entry.entryable_id ]).order(:id).lock.pluck(:id)
         lock!
         pending_entry.lock!
       rescue ActiveRecord::RecordNotFound
