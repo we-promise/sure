@@ -85,6 +85,18 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
+  test "rejects an upload to an account whose deletion started after the caller checked it" do
+    stale = Account.find(@account.id)
+    @account.update_columns(status: "pending_deletion")
+
+    assert_no_difference [ "ReceiptScan.count", "Entry.count" ] do
+      error = assert_raises(ReceiptScan::InvalidUpload) do
+        ReceiptScan.create_from_upload!(family: @family, user: @user, account: stale, uploads: [ uploaded("rotated.jpg", "image/jpeg") ])
+      end
+      assert_equal I18n.t("receipt_scans.errors.account_not_writable"), error.message
+    end
+  end
+
   test "files that can't be stored leave no scan, transaction or run behind" do
     ActiveStorage::Blob.any_instance.stubs(:upload_without_unfurling).raises(StandardError, "storage down")
 
