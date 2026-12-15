@@ -283,10 +283,21 @@ class Transaction::Search
   def totals
     @totals ||= begin
       # Bump the version whenever Totals members or aggregation semantics change.
-      # v5 adds refund_money and excluded_scheduled_count; refunds net against
-      # expenses. v4 payloads from either older branch have incompatible Data
-      # layouts and may survive deployment.
-      Rails.cache.fetch("transaction_search_totals/v5/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
+      # v3: bumped because the Uncategorized filter's exclusion set changed
+      # (see #2592) -- without a version bump, a totals entry cached under the
+      # old logic would keep being served (same cache_key_base) after
+      # deploy, disagreeing with the (uncached) transactions_scope list
+      # until entries_cache_version next changes for that family.
+      # v4: Totals gained excluded_scheduled_count.
+      # v5 (each branch independently): the sums leave excluded entries out,
+      # Totals gained transfer_count and expense_count on one side and
+      # refund_money (refunds net against expenses) on the other.
+      # v6: the merged Totals carries all of those members and semantics. A
+      # v5 (or older) entry written under either branch's logic must not be
+      # loaded into the new Totals: the field sets differ, and a size
+      # mismatch makes Marshal.load raise a TypeError that the cache store
+      # does not rescue.
+      Rails.cache.fetch("transaction_search_totals/v6/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
         scope = transactions_scope
         excluded_scheduled_count = 0
 
@@ -317,25 +328,43 @@ class Transaction::Search
           on: "entries.date"
         )
 
+        # The list shows excluded entries; the sums leave them out, as the
+        # reports do. The counts ignore the excluded flag
+        # (so an excluded row still counts), but are taken after the scheduled
+        # and tax-advantaged exclusions above. transfer_count lets the summary
+        # tell a transfer-only result set from one whose sums are all zero
+        # because its entries are excluded, and expense_count counts the rows
+        # the expense sum covers, leaving out a row with no rate, so a
+        # per-purchase average divides by purchases rather than listed rows.
+        # Refund rows net against the expense sum but are not purchases, so
+        # they stay out of expense_count.
         result = scope
                   .select(
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN (entries.amount >= 0 OR transactions.kind = 'refund') AND transactions.kind NOT IN (?) THEN entries.amount * #{rate} ELSE 0 END), 0) as expense_total",
+                      "COALESCE(SUM(CASE WHEN (entries.amount >= 0 OR transactions.kind = 'refund') AND transactions.kind NOT IN (?) AND entries.excluded = false THEN entries.amount * #{rate} ELSE 0 END), 0) as expense_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind != 'refund' AND transactions.kind NOT IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as income_total",
+                      "COUNT(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) AND entries.excluded = false AND #{rate} IS NOT NULL THEN entries.id END) as expense_count",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_inflow_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind != 'refund' AND transactions.kind NOT IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as income_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_outflow_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_inflow_total",
                       Transaction::TRANSFER_KINDS
                     ]),
-                    "COALESCE(SUM(CASE WHEN transactions.kind = 'refund' THEN -entries.amount * #{rate} ELSE 0 END), 0) as refund_total",
+                    ActiveRecord::Base.sanitize_sql_array([
+                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_outflow_total",
+                      Transaction::TRANSFER_KINDS
+                    ]),
+                    ActiveRecord::Base.sanitize_sql_array([
+                      "COUNT(CASE WHEN transactions.kind IN (?) THEN entries.id END) as transfer_count",
+                      Transaction::TRANSFER_KINDS
+                    ]),
+                    "COALESCE(SUM(CASE WHEN transactions.kind = 'refund' AND entries.excluded = false THEN -entries.amount * #{rate} ELSE 0 END), 0) as refund_total",
                     "COUNT(entries.id) as transactions_count"
                   )
                   .take
@@ -343,6 +372,8 @@ class Transaction::Search
         Totals.new(
           count: result&.transactions_count.to_i,
           excluded_scheduled_count: excluded_scheduled_count,
+          transfer_count: result&.transfer_count.to_i,
+          expense_count: result&.expense_count.to_i,
           income_money: Money.new((result&.income_total || 0), family.currency),
           expense_money: Money.new((result&.expense_total || 0), family.currency),
           refund_money: Money.new((result&.refund_total || 0), family.currency),
@@ -371,7 +402,17 @@ class Transaction::Search
   end
 
   private
-    Totals = Data.define(:count, :excluded_scheduled_count, :income_money, :expense_money, :refund_money, :transfer_inflow_money, :transfer_outflow_money)
+    Totals = Data.define(
+      :count,
+      :excluded_scheduled_count,
+      :transfer_count,
+      :expense_count,
+      :income_money,
+      :expense_money,
+      :refund_money,
+      :transfer_inflow_money,
+      :transfer_outflow_money
+    )
 
     # The budget's rows depend on the viewer: two members can see the same
     # shared account while only one counts it in their finances.

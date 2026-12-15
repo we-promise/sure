@@ -25,7 +25,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
   def index
     transactions_query = @search.transactions_scope.includes(
       { entry: :account },
-      :category, :merchant, :tags,
+      :category, :tags,
+      merchant: { logo_attachment: :blob },
       transfer_as_outflow: { inflow_transaction: { entry: :account } },
       transfer_as_inflow: { outflow_transaction: { entry: :account } }
     ).reverse_chronological
@@ -91,7 +92,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       return
     end
 
-    account = family.accounts.writable_by(current_resource_owner).find(account_id_param)
+    account = family.accounts.accessible_by(current_resource_owner).find(account_id_param)
+    return unless require_api_account_permission!(account, :write)
 
     if idempotency_key_requested? && (existing_entry = existing_idempotent_entry(account))
       return render_existing_idempotent_entry(existing_entry)
@@ -137,8 +139,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     else
       raise
     end
-  rescue ActiveRecord::RecordNotFound
-    render json: { error: "not_found", message: "Transaction or account not found" }, status: :not_found
+  rescue ActiveRecord::RecordNotFound => e
+    handle_not_found(e)
   rescue ActiveRecord::RecordInvalid, ArgumentError => e
     render json: { error: "validation_failed", message: e.message }, status: :unprocessable_entity
   rescue => e
