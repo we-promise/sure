@@ -219,7 +219,10 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
       loop do
         unless sync_thread.alive?
-          flunk "sync finished without waiting on the user edit" if must_wait
+          if must_wait
+            sync_thread.value # Propagate the sync's own failure first.
+            flunk "sync finished without waiting on the user edit"
+          end
           return
         end
 
