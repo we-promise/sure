@@ -1,9 +1,9 @@
 # Folds one security row into another that stands for the same instrument and
 # deletes it, moving everything that references it: holdings, trades, lots,
-# prices, splits and tags. Rows the target already has for the same key win,
-# except holdings, where the most recently written row for an
-# (account, date, currency) is kept, and splits, where a manual row outranks a
-# provider's (Security::Split.move!). Accounts that referenced the merged row
+# prices, splits, tags and import mappings. Rows the target already has for
+# the same key win, except holdings, where the most recently written row for
+# an (account, date, currency) is kept, and splits, where a manual row
+# outranks a provider's (Security::Split.move!). Accounts that referenced the merged row
 # are synced afterwards so their holdings and balances are rebuilt on one row.
 class Security::Merger
   COUNTS = %i[holdings_moved holdings_removed trades lots references].freeze
@@ -81,6 +81,7 @@ class Security::Merger
         Security::Split.move!(from: from, to: into)
         move_classification_proposals!
         move_taggings!
+        move_import_mappings!(now)
         source.reload.destroy!
         # After the source is gone, and without validating: another row of
         # the same ticker can still exist while a group is merged.
@@ -154,6 +155,13 @@ class Security::Merger
       source.where(family_id: target.select(:family_id)).delete_all
       # Approval compares this time with the provider's classification time.
       source.update_all(security_id: into.id)
+    end
+
+    # An import that chose the source security keeps its choice, so reopening
+    # it shows the surviving security rather than a deleted one.
+    def move_import_mappings!(now)
+      Import::Mapping.where(mappable_type: "Security", mappable_id: from.id)
+        .update_all(mappable_id: into.id, updated_at: now)
     end
 
     def move_taggings!
