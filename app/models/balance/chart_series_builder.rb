@@ -21,6 +21,12 @@ class Balance::ChartSeriesBuilder
     raise
   end
 
+  # Currencies the balance series leaves out of at least one of its days: an
+  # account holds a balance then and there is no usable rate to convert it.
+  def missing_currencies
+    query_data.flat_map { |row| row[:missing_currencies] || [] }.uniq.sort
+  end
+
   def cash_balance_series
     build_series_for(:end_cash_balance)
   rescue => e
@@ -219,8 +225,8 @@ class Balance::ChartSeriesBuilder
     # Builds a balance series for a balance column and its matching start column.
     def build_series_for(column, data = query_data)
       values = data.map do |datum|
-        if @strict_currency_conversion && datum[:missing_currency].present?
-          raise Money::ConversionError.new(from_currency: datum[:missing_currency], to_currency: currency, date: datum.date)
+        if @strict_currency_conversion && datum[:missing_currencies].present?
+          raise Money::ConversionError.new(from_currency: datum[:missing_currencies].min, to_currency: currency, date: datum.date)
         end
         # Map column names to their start equivalents
         previous_column = case column
@@ -298,7 +304,7 @@ class Balance::ChartSeriesBuilder
     # 1 for an account already in the target currency, else the rate the
     # lateral join below found. NULL when the currency has no usable rate, so
     # the account drops out of the day's sum rather than counting at 1.
-    # Strict conversion raises on that same gap instead (see missing_currency).
+    # Strict conversion raises on that same gap instead (see missing_currencies).
     def balance_rate_sql
       "CASE WHEN accounts.currency = :target_currency THEN 1 WHEN er.rate > 0 THEN er.rate END"
     end
@@ -326,10 +332,10 @@ class Balance::ChartSeriesBuilder
         SELECT
           d.date,
           BOOL_OR(last_bal.end_balance IS NOT NULL AND (#{balance_rate_sql}) IS NOT NULL) AS has_valued_balance,
-          MIN(accounts.currency) FILTER (
+          ARRAY_AGG(DISTINCT accounts.currency) FILTER (
             WHERE accounts.currency <> :target_currency
               AND last_bal.end_balance <> 0 AND (er.rate IS NULL OR er.rate <= 0)
-          ) AS missing_currency,
+          ) AS missing_currencies,
           -- Use flows_factor: already handles asset (+1) vs liability (-1)
           COALESCE(SUM(last_bal.end_balance * last_bal.flows_factor * #{balance_rate_sql} * :sign_multiplier::integer), 0) AS end_balance,
           COALESCE(SUM(last_bal.end_cash_balance * last_bal.flows_factor * #{balance_rate_sql} * :sign_multiplier::integer), 0) AS end_cash_balance,
@@ -340,12 +346,21 @@ class Balance::ChartSeriesBuilder
               ELSE 0
             END * #{balance_rate_sql} * :sign_multiplier::integer
           ), 0) AS end_holdings_balance,
-          -- Previous balances
-          COALESCE(SUM(last_bal.start_balance * last_bal.flows_factor * #{balance_rate_sql} * :sign_multiplier::integer), 0) AS start_balance,
-          COALESCE(SUM(last_bal.start_cash_balance * last_bal.flows_factor * #{balance_rate_sql} * :sign_multiplier::integer), 0) AS start_cash_balance,
+          -- Previous balances: the level at the start of the date. A row dated
+          -- on the date gives its start columns. A row carried forward from an
+          -- earlier day is a level already reached, so its end columns are the
+          -- opening level; its start columns describe that earlier day.
+          COALESCE(SUM(
+            CASE WHEN last_bal.date = d.date THEN last_bal.start_balance ELSE last_bal.end_balance END
+              * last_bal.flows_factor * #{balance_rate_sql} * :sign_multiplier::integer
+          ), 0) AS start_balance,
+          COALESCE(SUM(
+            CASE WHEN last_bal.date = d.date THEN last_bal.start_cash_balance ELSE last_bal.end_cash_balance END
+              * last_bal.flows_factor * #{balance_rate_sql} * :sign_multiplier::integer
+          ), 0) AS start_cash_balance,
           COALESCE(SUM(
             CASE WHEN last_bal.flows_factor = 1
-              THEN last_bal.start_non_cash_balance
+              THEN CASE WHEN last_bal.date = d.date THEN last_bal.start_non_cash_balance ELSE last_bal.end_non_cash_balance END
               ELSE 0
             END * #{balance_rate_sql} * :sign_multiplier::integer
           ), 0) AS start_holdings_balance
@@ -353,7 +368,8 @@ class Balance::ChartSeriesBuilder
         LEFT JOIN selected_accounts accounts
           ON accounts.active_until_date IS NULL OR d.date <= accounts.active_until_date
         LEFT JOIN LATERAL (
-          SELECT b.end_balance,
+          SELECT b.date,
+                 b.end_balance,
                  b.end_cash_balance,
                  b.end_non_cash_balance,
                  b.start_balance,
