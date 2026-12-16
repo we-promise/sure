@@ -7,6 +7,7 @@ class Settings::Ai::HealthController < Settings::Ai::BaseController
   def show
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_health"), nil ])
     @health = Ai::Health.new
+    @diagnostics = Ai::Diagnostics.new(@health).to_s
   end
 
   def create

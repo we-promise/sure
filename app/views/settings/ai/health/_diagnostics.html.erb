@@ -1,0 +1,9 @@
+<%# locals: (diagnostics:) %>
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <div class="space-y-3" data-controller="clipboard" data-clipboard-copied-text-value="<%= t(".copied") %>">
+    <%# The browser allows the copy button over HTTPS only; `select-all` covers the rest. %>
+    <pre class="select-all max-h-96 overflow-auto rounded-lg bg-container-inset p-3 text-xs text-primary focus-ring" tabindex="0" role="region"
+         aria-label="<%= t(".title") %>" data-clipboard-target="source"><%= diagnostics %></pre>
+    <%= render DS::Button.new(text: t(".copy"), icon: "copy", variant: :outline, size: :sm, data: { action: "clipboard#copy" }) %>
+  </div>
+<% end %>
