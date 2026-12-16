@@ -360,6 +360,30 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ "access_lost" ], scan.review_reasons.map { _1["reason"] }
   end
 
+  test "a scan whose uploader was deactivated before it was read sends nothing" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    requests = stub_extraction
+    @user.update_columns(active: false)
+
+    process(scan)
+
+    assert_empty requests
+    assert scan.reload.failed?
+    assert_equal [ "access_lost" ], scan.review_reasons.map { _1["reason"] }
+  end
+
+  test "rejects an upload from a user deactivated after the caller checked them" do
+    stale = User.find(@user.id)
+    @user.update_columns(active: false)
+
+    assert_no_difference [ "ReceiptScan.count", "Entry.count" ] do
+      error = assert_raises(ReceiptScan::InvalidUpload) do
+        ReceiptScan.create_from_upload!(family: @family, user: stale, account: @account, uploads: [ uploaded("rotated.jpg", "image/jpeg") ])
+      end
+      assert_equal I18n.t("receipt_scans.errors.account_not_writable"), error.message
+    end
+  end
+
   test "a scan whose uploader moved to another family is not read" do
     scan = upload("rotated.jpg", "image/jpeg")
     requests = stub_extraction
