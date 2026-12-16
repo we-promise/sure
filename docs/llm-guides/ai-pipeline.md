@@ -7,7 +7,7 @@ proposal (#4440, `docs/proposals/v0.8/ai-plumbing-redesign.md` on that branch).
 
 ```mermaid
 flowchart LR
-  Caller["AiHealth::Probe"] --> T["Ai::Transport.for(endpoint)<br/>Compatible | Anthropic"]
+  Caller["Ai::Health::Probe"] --> T["Ai::Transport.for(endpoint)<br/>Compatible | Anthropic"]
   T --> CC["Ai::CallContext.call<br/>usage owner + workflow"]
   CC --> R["RubyLLM.context per endpoint"]
   R --> I["Ai::Transport::Instrumenter<br/>attempt budget"]
@@ -367,6 +367,8 @@ flowchart LR
   when the feature is available, on the feature's lane. The job rechecks the user's authorized
   function list, runs as that user, and writes the answer to `Ai::SharedState` for the web to
   poll. Chat keeps calling its tools inline inside its own job.
+- **Down marks are in `Ai::SharedState`**, so the web and every worker see them. When it can't be
+  read, nothing counts as down. The router never looks at them; `Ai::FeatureStatus` does, for pages.
 - **Down marks wait only for jobs.** When every route is marked down (`Ai::DownMarks`), a call in
   the interactive lane, where someone waits, tries the routes anyway; prompt and background jobs
   fail at once with `Ai::Error::MarkedDown`, which `Ai::GenerationJob` waits out without spending
@@ -471,6 +473,34 @@ flowchart LR
 
   Free models can take minutes per batch. With the default request timeout, every request in a
   92-sample run timed out, so raise `OPENAI_REQUEST_TIMEOUT`.
+
+## AI health
+
+Opening **Settings → AI health** calls no model: `Ai::Health` reads what the workers stored.
+
+| Concern | File |
+|---|---|
+| What the page shows | `app/models/ai/health.rb`, `settings/ai/health/*` |
+| One model's checks, stored for 24 hours | `app/models/ai/health/{probe,check,result,report}.rb`, queued by `Ai::ProbeJob` (one job per model) |
+| The document store's check | `app/models/ai/health/document_store.rb` |
+| Failovers, escalations and unusable answers per model | `app/models/ai/health/rates.rb`, from `llm_usages.metadata` |
+| Comparison agreement by confidence | `app/models/ai/health/agreement.rb` |
+| What each worker loaded at startup, in its Sidekiq labels | `app/models/ai/health/worker.rb` |
+| What a server says about itself (slots, context window) | `app/models/ai/server_info.rb` |
+| Whether a row of the AI features page works now, and the banner | `app/models/ai/feature_status.rb`, `app/helpers/ai_banner_helper.rb` |
+| The text to paste into a bug report | `app/models/ai/diagnostics.rb` |
+
+- **Check with production's calls.** A check goes through `Ai::Transport.for` on the model's own
+  endpoint, with `feature: :probe`, which keeps it out of traces and usage.
+- **A new capability with a feature behind it gets a check** in `Ai::Health::Probe`, and each failure
+  code needs words under `settings.ai.health.failures`.
+- **Diagnostics name their fields.** Add a field by hand, and add its secret neighbours to
+  `diagnostics_test` with the marker; never print an endpoint, an agent's settings or an error's
+  message.
+- **Record why a call moved.** Code that tries another route wraps the next call in
+  `Ai::CallContext.moved_from(failed_over_from: route)` (or `escalated_from:`), which the rates count.
+- **`context_probe:` in a preset** names how to ask that server for its context window
+  (`Ai::Preset::CONTEXT_PROBES`).
 
 ## Judgements and shadow runs
 
