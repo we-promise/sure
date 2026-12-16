@@ -308,6 +308,7 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
 
   test "a store from before stores recorded their model is labelled with the one in use, on the same backend" do
     use_ai_routes(vector_store_backend: :pgvector)
+    VectorStore::Pgvector.stubs(:available?).returns(true)
     Ai::Embeddings.stubs(:identity).returns("pgvector:embed/nomic-embed-text")
     document = @family.family_documents.create!(filename: "tax.pdf", provider_file_id: "file-1", status: "ready",
                                                 metadata: { "vector_store" => "pgvector" })
