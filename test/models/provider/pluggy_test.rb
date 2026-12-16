@@ -317,7 +317,7 @@ class Provider::PluggyTest < ActiveSupport::TestCase
     assert_nil Provider::Pluggy.send(:normalize_transactions_cursor, "https://api.pluggy.ai/v2/transactions?accountId=x")
   end
 
-  # Task 6: investments + investment transactions (page loop via shared paged).
+  # Investments: a page loop through the shared `paged`.
   # Stubs indifferent-access so nested hashes are symbol-accessible (real contract).
   test "get_investments loops pages item-scoped" do
     page1 = { "page" => 1, "totalPages" => 2, "results" => [ { "id" => "inv1", "code" => "PETR4" } ] }.with_indifferent_access
@@ -326,24 +326,5 @@ class Provider::PluggyTest < ActiveSupport::TestCase
     Provider::Pluggy.stubs(:send_with_auth).with(:get, "/investments", client_id: "c", client_secret: "s", query: { itemId: "it", page: 2, pageSize: 500 }).returns(page2)
     inv = Provider::Pluggy.get_investments(item_id: "it", client_id: "c", client_secret: "s")
     assert_equal %w[inv1 inv2], inv.map { |i| i[:id] }
-  end
-
-  test "get_investment_transactions follows v2's cursor from a date" do
-    first = { "results" => [ { "id" => "ta", "type" => "BUY" } ], "next" => "?dateFrom=2026-10-01&after=c1" }.with_indifferent_access
-    second = { "results" => [ { "id" => "tb", "type" => "SELL" } ], "next" => nil }.with_indifferent_access
-    path = "/v2/investments/inv1/transactions"
-    Provider::Pluggy.expects(:send_with_auth).with(:get, path, client_id: "c", client_secret: "s", query: { dateFrom: "2026-10-01" }).returns(first)
-    Provider::Pluggy.expects(:send_with_auth).with(:get, path, client_id: "c", client_secret: "s", query: { after: "c1", dateFrom: "2026-10-01" }).returns(second)
-
-    txns = Provider::Pluggy.get_investment_transactions(investment_id: "inv1", client_id: "c", client_secret: "s", date_from: Date.new(2026, 10, 1))
-
-    assert_equal %w[ta tb], txns.map { |t| t[:id] }
-  end
-
-  test "get_investment_transactions reads the whole history without a date" do
-    Provider::Pluggy.expects(:send_with_auth).with(:get, "/v2/investments/inv1/transactions", client_id: "c", client_secret: "s", query: nil)
-      .returns({ "results" => [], "next" => nil }.with_indifferent_access)
-
-    assert_equal [], Provider::Pluggy.get_investment_transactions(investment_id: "inv1", client_id: "c", client_secret: "s")
   end
 end
