@@ -43,11 +43,12 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
 
     PlaidAccount::Importer.any_instance.expects(:import).once
 
-    @plaid_item.expects(:update!).with(next_cursor: "test_cursor_1")
+    @plaid_item.update_column(:next_cursor, "before")
     @plaid_item.expects(:upsert_plaid_snapshot!).with(item_data)
     @plaid_item.expects(:upsert_plaid_institution_snapshot!).with(institution_data)
 
-    @importer.import
+    assert_equal "test_cursor_1", @importer.import
+    assert_equal "before", @plaid_item.reload.next_cursor
   end
 
   # At institutions with tokenized account numbers, such as Chase, re-consenting

@@ -2,6 +2,7 @@ class PlaidAccount::Processor
   include PlaidAccount::TypeMappable
 
   BalanceError = Class.new(StandardError)
+  Result = Data.define(:transactions_applied, :holdings_processed, :snapshot_rejected)
 
   attr_reader :plaid_account, :as_of
 
@@ -24,7 +25,7 @@ class PlaidAccount::Processor
 
     account, balance_info = process_account!
     transactions_ok = process_transactions
-    investments_ok = process_investments
+    investments_ok, holdings_processed = process_investments
     process_liabilities
 
     anchor_account!(
@@ -33,18 +34,24 @@ class PlaidAccount::Processor
       reuse_explained_anchor: transactions_ok && investments_ok
     )
     account.sync_later
+    Result.new(transactions_ok, holdings_processed, false)
   end
 
   private
     def process_split_holdings(snapshot)
-      account = publish_snapshot(snapshot)
-      return unless account
+      account, published = publish_snapshot(snapshot)
+      unless account
+        # Don't hold back the whole Item's cursor for an empty account batch.
+        pending = (plaid_account.raw_transactions_payload || {}).values_at("added", "modified", "removed").any?(&:present?)
+        return Result.new(!pending, 0, true)
+      end
 
       # Keep independent transaction imports outside the account lock, even
       # when an existing account's holdings could not be reconciled.
-      process_transactions
+      transactions_ok = process_transactions
       process_investments(import_holdings: false)
       account.sync_later
+      Result.new(transactions_ok, published ? snapshot.positions.size : 0, !published)
     end
 
     def publish_snapshot(snapshot)
@@ -54,7 +61,7 @@ class PlaidAccount::Processor
       PlaidAccount.transaction(requires_new: true) do
         account, balance_info = process_account!(cash_balance: cash)
         anchor_account!(account, balance_info, reuse_explained_anchor: false, split_snapshot: snapshot)
-        account
+        [ account, true ]
       end
     rescue PlaidAccount::Investments::HoldingsSnapshot::Unreconciled => error
       account = plaid_account.reload.current_account
@@ -64,7 +71,7 @@ class PlaidAccount::Processor
         family: family, account: account, account_provider: plaid_account.account_provider,
         metadata: { reason: error.message }
       )
-      account
+      [ account, false ]
     end
 
     def family
@@ -204,11 +211,11 @@ class PlaidAccount::Processor
 
     def process_investments(import_holdings: true)
       PlaidAccount::Investments::TransactionsProcessor.new(plaid_account, security_resolver: security_resolver).process
-      holdings_processor.process if import_holdings
-      true
+      count = holdings_processor.process if import_holdings
+      [ true, count || 0 ]
     rescue => e
       report_exception(e)
-      false
+      [ false, 0 ]
     end
 
     def holdings_processor

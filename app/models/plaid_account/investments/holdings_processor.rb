@@ -12,7 +12,7 @@ class PlaidAccount::Investments::HoldingsProcessor
     snapshot_date = plaid_account.holdings_snapshot_date
     capture_unparseable_price_dates(snapshot_date)
 
-    holdings.each do |plaid_holding|
+    written = holdings.filter_map do |plaid_holding|
       resolved_security_result = security_resolver.resolve(plaid_security_id: plaid_holding["security_id"])
 
       next unless resolved_security_result.security.present?
@@ -39,10 +39,11 @@ class PlaidAccount::Investments::HoldingsProcessor
         account_provider_id: plaid_account.account_provider&.id,
         source: "plaid",
         delete_future_holdings: false  # Plaid doesn't allow holdings deletion
-      )
+      )&.id
     end
 
     retire_rows_after(snapshot_date)
+    written.uniq.size
   end
 
   # The account processor holds the account lock and commits these rows and

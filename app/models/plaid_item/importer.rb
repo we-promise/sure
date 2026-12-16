@@ -6,10 +6,12 @@ class PlaidItem::Importer
 
   def import
     fetch_and_import_item_data
-    fetch_and_import_accounts_data
+    cursor = fetch_and_import_accounts_data
     plaid_item.good! if plaid_item.requires_update?
+    cursor
   rescue Plaid::ApiError => e
     handle_plaid_error(e)
+    nil
   end
 
   private
@@ -66,10 +68,11 @@ class PlaidItem::Importer
         end
 
         clear_liabilities_of_omitted_accounts(snapshot)
-
-        # Once we know all data has been imported, save the cursor to avoid re-fetching the same data next time
-        plaid_item.update!(next_cursor: transactions_cursor)
       end
+
+      # Storing a raw batch does not apply it to the ledger. The syncer
+      # acknowledges this cursor after processing all accounts.
+      transactions_cursor
     end
 
     def plaid_account_for(raw_account, returned_ids:)

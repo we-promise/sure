@@ -5,6 +5,52 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     @plaid_item = plaid_items(:one)
   end
 
+  test "an unlinked split account retries its transaction batch and counts only published positions" do
+    account = plaid_accounts(:one)
+    account.account.update!(plaid_account_id: nil)
+    account.reload
+    prepare_split_import(account, balance: 60)
+    sync = syncs(:plaid_item)
+    syncer = PlaidItem::Syncer.new(@plaid_item)
+    syncer.perform_sync(sync)
+
+    assert_equal "before", @plaid_item.reload.next_cursor
+    assert_nil account.reload.current_account
+    assert_equal 2, sync.sync_stats.fetch("holdings_found")
+    assert_equal 0, sync.sync_stats.fetch("holdings_processed")
+    assert_equal 2, sync.sync_stats.fetch("total_errors")
+
+    account.update!(current_balance: 50)
+    syncer.perform_sync(sync)
+
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_equal 1, account.reload.current_account.entries.where(external_id: "batch-entry").count
+    assert_equal 1, sync.sync_stats.fetch("holdings_processed")
+    assert_equal 0, sync.sync_stats.fetch("total_errors")
+  end
+
+  test "a rejected linked snapshot reports an error but acknowledges applied transactions" do
+    account = plaid_accounts(:one)
+    prepare_split_import(account, balance: 60)
+    sync = syncs(:plaid_item)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
+
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_equal 1, account.reload.current_account.entries.where(external_id: "batch-entry").count
+    assert_equal 0, sync.sync_stats.fetch("holdings_processed")
+    assert_equal "holdings", sync.sync_stats.fetch("errors").sole.fetch("category")
+  end
+
+  test "a failed split balance write leaves the whole Item cursor replayable" do
+    prepare_split_import(plaid_accounts(:one), balance: 50)
+    failure = Account::CurrentBalanceManager::Result.new(success?: false, error: "failed")
+    Account::CurrentBalanceManager.any_instance.stubs(:set_current_balance).returns(failure)
+    assert_raises(PlaidAccount::Processor::BalanceError) do
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    end
+    assert_equal "before", @plaid_item.reload.next_cursor
+  end
+
   # A Plaid rate change is dated to the sync. The syncer reads the clock once
   # and hands that date to the processing phase.
   test "the processing phase is given the sync's date" do
@@ -13,7 +59,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     travel_to Time.zone.local(2026, 1, 15, 12, 0, 0) do
       @plaid_item.stubs(:import_latest_plaid_data)
       @plaid_item.stubs(:schedule_account_syncs)
-      @plaid_item.expects(:process_accounts).with { |**kwargs| dated = kwargs[:as_of] }
+      @plaid_item.expects(:process_accounts).with { |**kwargs| dated = kwargs[:as_of] }.returns([])
 
       PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     end
@@ -31,7 +77,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     travel_to Time.utc(2026, 1, 15, 19, 0, 0) do
       @plaid_item.stubs(:import_latest_plaid_data)
       @plaid_item.stubs(:schedule_account_syncs)
-      @plaid_item.expects(:process_accounts).with { |**kwargs| dated = kwargs[:as_of] }
+      @plaid_item.expects(:process_accounts).with { |**kwargs| dated = kwargs[:as_of] }.returns([])
 
       PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     end
@@ -103,6 +149,26 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
   end
 
   private
+    def prepare_split_import(account, balance:)
+      @plaid_item.update!(next_cursor: "before")
+      @plaid_item.stubs(:schedule_account_syncs)
+      @plaid_item.stubs(:plaid_provider).returns(mock("provider"))
+      PlaidItem::Importer.any_instance.stubs(:fetch_and_import_item_data)
+      PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([ OpenStruct.new(account_id: account.plaid_id) ])
+      PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_cursor).returns("after")
+      PlaidItem::AccountsSnapshot.any_instance.stubs(:get_account_data)
+      PlaidAccount::Importer.any_instance.stubs(:import)
+      account.update!(
+        plaid_type: "investment", plaid_subtype: "brokerage", current_balance: balance,
+        raw_transactions_payload: { added: [ { transaction_id: "batch-entry", amount: 5, iso_currency_code: "USD",
+                                               date: Date.current.iso8601, merchant_name: "Example" } ] },
+        raw_holdings_payload: {
+          holdings: [ 2, 3 ].map { |qty| { security_id: "fund", quantity: qty, institution_price: 10 } },
+          securities: [ { security_id: "fund", ticker_symbol: "AAPL" } ]
+        }
+      )
+    end
+
     def stub_sync
       sync = mock("sync")
       sync.stubs(:respond_to?).returns(true)

@@ -15,14 +15,17 @@ class PlaidItem::Syncer
 
     # Phase 1: Import data from Plaid API
     sync.update!(status_text: "Importing accounts from Plaid...") if sync.respond_to?(:status_text)
-    plaid_item.import_latest_plaid_data
+    cursor = plaid_item.import_latest_plaid_data
 
     # Phase 2: Process the raw Plaid data and create/update internal domain objects
     # This must happen before the linked/unlinked check because process_accounts
     # is what creates Account and AccountProvider records for new PlaidAccounts.
     sync.update!(status_text: "Processing accounts...") if sync.respond_to?(:status_text)
     mark_import_started(sync)
-    plaid_item.process_accounts(as_of: as_of)
+    results = plaid_item.process_accounts(as_of: as_of)
+    # On failure the next fetch replays the batch from the last acknowledged
+    # cursor. Already applied transactions are keyed by their Plaid IDs.
+    plaid_item.update!(next_cursor: cursor) if cursor.present? && results.all?(&:transactions_applied)
 
     # Phase 3: Collect setup statistics (now that accounts have been processed)
     sync.update!(status_text: "Checking account configuration...") if sync.respond_to?(:status_text)
@@ -51,11 +54,17 @@ class PlaidItem::Syncer
       # Phase 5: Collect transaction and holdings statistics
       account_ids = linked_accounts.filter_map { |pa| pa.current_account&.id }
       collect_transaction_stats(sync, account_ids: account_ids, source: "plaid")
-      collect_holdings_stats(sync, holdings_count: count_holdings(linked_accounts), label: "processed")
     end
 
-    # Mark sync health
-    collect_health_stats(sync, errors: nil)
+    collect_holdings_stats(sync, holdings_count: count_holdings(plaid_item.plaid_accounts))
+    collect_holdings_stats(sync, holdings_count: results.sum(&:holdings_processed), label: "processed")
+    errors = results.flat_map do |result|
+      messages = []
+      messages << { category: "holdings", message: "Plaid split holdings snapshot was not published" } if result.snapshot_rejected
+      messages << { category: "transactions", message: "Plaid transaction changes are pending retry" } unless result.transactions_applied
+      messages
+    end
+    collect_health_stats(sync, errors: errors)
   rescue => e
     collect_health_stats(sync, errors: [ { message: e.message, category: "sync_error" } ])
     raise
