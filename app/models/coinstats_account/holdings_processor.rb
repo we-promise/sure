@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class CoinstatsAccount::HoldingsProcessor
+  # How far rounding to the column may move a cost basis, as a share of it.
+  MAX_COST_BASIS_ROUNDING = BigDecimal("0.01")
+
   def initialize(coinstats_account)
     @coinstats_account = coinstats_account
   end
@@ -42,7 +45,7 @@ class CoinstatsAccount::HoldingsProcessor
         currency: coinstats_account.inferred_currency,
         date: holding_date,
         price: coinstats_account.asset_price,
-        cost_basis: coinstats_account.average_buy_price,
+        cost_basis: storable_cost_basis(coinstats_account.average_buy_price),
         external_id: single_asset_external_id,
         account_provider_id: account_provider&.id,
         source: "coinstats",
@@ -79,6 +82,15 @@ class CoinstatsAccount::HoldingsProcessor
         source: "coinstats",
         delete_future_holdings: false
       )
+    end
+
+    # A coin worth a fraction of a cent can lose much of its price to the column's four
+    # decimals, and the gain shown would be wrong by as much. Such a cost counts as unknown.
+    def storable_cost_basis(cost)
+      return if cost.nil?
+
+      stored = cost.round(Holding.columns_hash["cost_basis"].scale)
+      cost if (stored - cost).abs <= cost.abs * MAX_COST_BASIS_ROUNDING
     end
 
     def process_exchange_portfolio_holdings

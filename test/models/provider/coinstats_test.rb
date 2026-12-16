@@ -200,6 +200,22 @@ class Provider::CoinstatsTest < ActiveSupport::TestCase
     assert_equal 1, @provider.get_wallet_transactions("ethereum:0x123abc").data[:result].size
   end
 
+  test "reads a wallet's profit and loss" do
+    @provider.stubs(:min_request_interval).returns(0)
+    body = { result: [ { coin: { identifier: "ethereum" }, averageBuy: { unrealized: { USD: 1500 } } } ], summary: {} }
+    Provider::Coinstats.expects(:get)
+      .with(
+        "#{Provider::Coinstats::BASE_URL}/wallet/pl",
+        headers: { "X-API-KEY" => "test_api_key", "Accept" => "application/json" },
+        query: { address: "0x123abc", connectionId: "ethereum" }
+      )
+      .returns(Struct.new(:code, :body, :headers).new(200, body.to_json, {}))
+
+    response = @provider.get_wallet_profit_loss(address: "0x123abc", connection_id: "ethereum")
+
+    assert_equal 1500, response.data.dig(:result, 0, :averageBuy, :unrealized, :USD)
+  end
+
   test "extract_wallet_transactions finds matching wallet transactions" do
     bulk_data = [
       {

@@ -15,6 +15,7 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     # Transaction syncs finish by the first check unless a test says otherwise
     @mock_provider.stubs(:sync_wallet_transactions).returns(success_response({ status: "syncing" }))
     @mock_provider.stubs(:get_wallet_sync_status).returns(success_response({ status: "synced" }))
+    @mock_provider.stubs(:get_wallet_profit_loss).returns(success_response({ result: [] }))
     CoinstatsItem::Importer.any_instance.stubs(:sleep)
   end
 
@@ -39,6 +40,25 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
 
   def eth_transaction(hash, address: "0x123abc")
     { hash: { id: hash }, address: address, connectionId: "ethereum", type: "Received", date: "2026-12-01T10:00:00.000Z", transactions: [ { items: [ { coin: { id: "ethereum" } } ] } ] }
+  end
+
+  def stub_eth_wallet(amount: 1.5)
+    balances = [ { coinId: "ethereum", name: "Ethereum", symbol: "ETH", amount: amount, price: 2000 } ]
+    @mock_provider.stubs(:get_wallet_balances).returns(success_response([ { address: "0x123abc", connectionId: "ethereum", balances: balances } ]))
+    @mock_provider.stubs(:extract_wallet_balance).returns(balances)
+    @mock_provider.stubs(:get_wallet_transactions).returns(success_response({ result: [] }))
+    @mock_provider.stubs(:extract_wallet_transactions).returns([])
+  end
+
+  # Bought at 1000 and 1500, with the 1000 ones sold since: what is left cost 1500.
+  # 1.5 ETH held at a price of $2,000, of which `bought` were bought and the rest received.
+  def eth_profit_loss(held_average: 1500, bought: 1.5)
+    success_response({ result: [ {
+      count: 1.5, coin: { identifier: "ethereum", symbol: "ETH" },
+      averageBuy: { allTime: { USD: 1250, BTC: 0.02 }, unrealized: { USD: held_average, BTC: 0.03 } },
+      profit: { unrealized: { USD: bought * (2000 - held_average) } },
+      profitPercent: { unrealized: { USD: (2000 - held_average) * 100.0 / held_average } }
+    } ] })
   end
 
   # Parse responses as the real client does, so tests cover what ends up on each account.
@@ -917,6 +937,115 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
 
     assert result[:success]
     assert_equal [ "0xold" ], transaction_hashes(coinstats_account)
+  end
+
+  test "a wallet coin's holding shows the gain on what the coins still held cost" do
+    coinstats_account = link_wallet("0x123abc")
+    stub_eth_wallet
+    @mock_provider.expects(:get_wallet_profit_loss).with(address: "0x123abc", connection_id: "ethereum").once.returns(eth_profit_loss)
+
+    CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+    CoinstatsAccount::HoldingsProcessor.new(coinstats_account.reload).process
+
+    holding = coinstats_account.current_account.holdings.sole
+    assert_equal Money.new(1500, "USD"), holding.avg_cost
+    assert_equal Money.new(750, "USD"), holding.trend.value
+  end
+
+  test "a wallet coin's holding shows no gain once it includes coins that were not bought" do
+    coinstats_account = link_wallet("0x123abc")
+    stub_eth_wallet
+    @mock_provider.stubs(:get_wallet_profit_loss).returns(eth_profit_loss(bought: 1.49), eth_profit_loss(bought: 1))
+    sync = -> do
+      CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+      CoinstatsAccount::HoldingsProcessor.new(coinstats_account.reload).process
+      coinstats_account.current_account.holdings.order(:date).last
+    end
+
+    # Interest adds coins that were never bought. That little does not hide the gain.
+    assert_equal Money.new(1500, "USD"), sync.call.avg_cost
+
+    travel 1.day do
+      assert_nil sync.call.avg_cost
+    end
+  end
+
+  test "reads average buy prices once a day and keeps them in between" do
+    coinstats_account = link_wallet("0x123abc")
+    stub_eth_wallet
+    @mock_provider.expects(:get_wallet_profit_loss).twice.returns(eth_profit_loss, eth_profit_loss(held_average: 1600))
+    import = -> { CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import }
+
+    travel_to Time.zone.local(2026, 12, 1, 6) do
+      import.call
+      assert_equal 1500, coinstats_account.reload.average_buy_price
+    end
+
+    travel_to Time.zone.local(2026, 12, 1, 18) do
+      stub_eth_wallet(amount: 2)
+      import.call
+      import.call
+      assert_equal 4000, coinstats_account.reload.current_balance
+      assert_equal 1500, coinstats_account.average_buy_price
+    end
+
+    travel_to Time.zone.local(2026, 12, 2, 6) do
+      import.call
+      assert_equal 1600, coinstats_account.reload.average_buy_price
+    end
+  end
+
+  test "a coin too cheap for its cost to be stored accurately has no cost basis" do
+    { 0.00016 => nil, 0.0002 => 0.0002, 0.01234 => 0.0123 }.each do |average, stored|
+      coinstats_account = link_wallet("0xpaid#{average}")
+      coinstats_account.update!(raw_payload: coinstats_account.raw_payload.merge(
+        symbol: "ETH", amount: 1.5, price: 1, averageBuy: { USD: average }
+      ))
+
+      CoinstatsAccount::HoldingsProcessor.new(coinstats_account).process
+
+      cost_basis = coinstats_account.current_account.holdings.sole.reload.cost_basis
+      stored ? assert_equal(stored.to_d, cost_basis) : assert_nil(cost_basis)
+    end
+  end
+
+  test "drops an average buy price CoinStats no longer reports" do
+    coinstats_account = link_wallet("0x123abc")
+    coinstats_account.update!(raw_payload: coinstats_account.raw_payload.merge("averageBuy" => { "USD" => 1500 }, "average_buy_updated_on" => "2026-11-30"))
+    stub_eth_wallet
+
+    CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+
+    assert_nil coinstats_account.reload.average_buy_price
+  end
+
+  test "does not read average buy prices from an unfinished transaction sync" do
+    coinstats_account = link_wallet("0x123abc")
+    stub_eth_wallet
+    @mock_provider.stubs(:get_wallet_sync_status).returns(success_response({ status: "syncing" }))
+    @mock_provider.expects(:get_wallet_profit_loss).never
+
+    CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+
+    refute coinstats_account.reload.average_buy_updated_today?
+  end
+
+  test "failing to read average buy prices keeps the last ones and does not fail the import" do
+    coinstats_account = link_wallet("0x123abc")
+    coinstats_account.update!(raw_payload: coinstats_account.raw_payload.merge("averageBuy" => { "USD" => 1500 }, "average_buy_updated_on" => "2026-11-30"))
+    stub_eth_wallet
+    @mock_provider.stubs(:get_wallet_profit_loss).returns(error_response("Credits limit reached"))
+
+    result = nil
+    message = "CoinStats wallet average buy prices could not be fetched"
+    assert_difference -> { DebugLogEntry.where(message: message).count }, 1 do
+      result = CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+    end
+
+    assert result[:success]
+    assert_equal 3000, coinstats_account.reload.current_balance
+    assert_equal 1500, coinstats_account.average_buy_price
+    refute coinstats_account.average_buy_updated_today?
   end
 
   test "uses bulk endpoint for multiple unique wallets and falls back on error" do

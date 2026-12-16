@@ -10,6 +10,9 @@ class CoinstatsItem::Importer
   ].freeze
   # Seconds to wait before each check on a requested transaction sync, about a minute in all.
   TRANSACTION_SYNC_POLL_DELAYS = [ 2, 4, 8, 16, 30 ].freeze
+  # How much of a position must have been bought for its average price to stand for all of it.
+  # The rest can be interest, which adds coins in small amounts.
+  MIN_BOUGHT_SHARE = BigDecimal("0.99")
 
   attr_reader :coinstats_item, :coinstats_provider
 
@@ -73,7 +76,9 @@ class CoinstatsItem::Importer
     end
 
     # Balances are already in hand, so a wallet whose transactions fail still gets its balance updated.
-    wallet_transactions, failed_transaction_wallet_keys = fetch_transactions_for_accounts(wallet_accounts)
+    wallet_transactions, failed_transaction_wallet_keys, syncing_wallet_keys = fetch_transactions_for_accounts(wallet_accounts)
+    # An average over part of a wallet's history would be wrong, so wait until all of it is in.
+    wallet_average_buys = fetch_average_buys_for_accounts(wallet_accounts, wallet_transactions.keys - syncing_wallet_keys)
     portfolio_coins_data = fetch_portfolio_coins_for_exchange(exchange_accounts)
     portfolio_transactions_data = fetch_portfolio_transactions_for_exchange(exchange_accounts)
 
@@ -96,7 +101,8 @@ class CoinstatsItem::Importer
             update_wallet_account(
               coinstats_account,
               bulk_balance_data: bulk_balance_data,
-              wallet_transactions: wallet_transactions
+              wallet_transactions: wallet_transactions,
+              wallet_average_buys: wallet_average_buys
             )
           end
         accounts_updated += 1 if result[:success]
@@ -190,7 +196,8 @@ class CoinstatsItem::Importer
     # per wallet and read each wallet once it finishes, so a slow or failing one doesn't hold
     # up the others. CoinStats bills per wallet, so one combined request would cost the same.
     # @param linked_accounts [Array<CoinstatsAccount>] Accounts to fetch transactions for
-    # @return [Array(Hash, Set)] Transaction responses by wallet key, and the keys of wallets that failed
+    # @return [Array(Hash, Set, Array)] Transaction responses by wallet key, the keys of wallets
+    #   that failed, and the keys of wallets still syncing
     def fetch_transactions_for_accounts(linked_accounts)
       transactions = {}
       failed_wallet_keys = Set.new
@@ -222,7 +229,57 @@ class CoinstatsItem::Importer
         end
       end
 
-      [ transactions, failed_wallet_keys ]
+      [ transactions, failed_wallet_keys, syncing.map { |wallet| wallet_key(**wallet) } ]
+    end
+
+    # Fetches the average price paid for each coin in the given wallets. CoinStats bills this
+    # per wallet, so a wallet is read once a day; its accounts keep the last figure in between.
+    # @param linked_accounts [Array<CoinstatsAccount>] Accounts to fetch average prices for
+    # @param synced_wallet_keys [Array<String>] Keys of the wallets whose transactions are up to date
+    # @return [Hash] By wallet key, a hash of average price (by currency code) by coin ID
+    def fetch_average_buys_for_accounts(linked_accounts, synced_wallet_keys)
+      due_accounts = linked_accounts.reject(&:average_buy_updated_today?)
+
+      unique_wallets(due_accounts).each_with_object({}) do |wallet, average_buys|
+        key = wallet_key(**wallet)
+        next unless synced_wallet_keys.include?(key)
+
+        average_buys[key] = fetch_wallet_average_buys(wallet)
+      rescue => e
+        # Gains are an extra: the balance and transactions of this wallet are still good.
+        log_debug_event(
+          level: "warn",
+          message: "CoinStats wallet average buy prices could not be fetched",
+          metadata: {
+            coinstats_item_id: coinstats_item.id,
+            wallet: masked_wallet_keys([ key ]).first,
+            error_class: e.class.name,
+            error_message: e.message
+          }
+        )
+      end
+    end
+
+    def fetch_wallet_average_buys(wallet)
+      data = response_data!(coinstats_provider.get_wallet_profit_loss(address: wallet[:address], connection_id: wallet[:blockchain]))
+
+      Array(data.with_indifferent_access[:result]).to_h do |coin|
+        [ coin.dig(:coin, :identifier), held_coins_average_buy(coin) ]
+      end
+    end
+
+    # averageBuy.unrealized covers the coins still held, which is what a holding's cost basis
+    # means; averageBuy.allTime also counts coins that were sold since.
+    #
+    # Both only cover coins that were bought. What coins sent to the wallet cost is unknown,
+    # so a position holding any has no average, as with transfers elsewhere in Sure.
+    def held_coins_average_buy(coin)
+      average_buy = coin.dig(:averageBuy, :unrealized)
+      profit, percent = %i[profit profitPercent].map { |figure| coin.dig(figure, :unrealized, :USD).to_d }
+      return if average_buy.blank? || percent.zero?
+
+      bought_cost = profit / percent * 100
+      average_buy if bought_cost >= average_buy[:USD].to_d * coin[:count].to_d * MIN_BOUGHT_SHARE
     end
 
     # Runs one step of a wallet's transaction refresh. A failure is recorded and returns
@@ -344,8 +401,9 @@ class CoinstatsItem::Importer
     # @param coinstats_account [CoinstatsAccount] Account to update
     # @param bulk_balance_data [Array, nil] Pre-fetched balance data
     # @param wallet_transactions [Hash] Pre-fetched transaction data by wallet key
+    # @param wallet_average_buys [Hash] Pre-fetched average buy prices by wallet key
     # @return [Hash] Result with :success and :transactions_count
-    def update_wallet_account(coinstats_account, bulk_balance_data:, wallet_transactions:)
+    def update_wallet_account(coinstats_account, bulk_balance_data:, wallet_transactions:, wallet_average_buys:)
       # Get the wallet address and blockchain from the raw payload
       raw = coinstats_account.raw_payload || {}
       address = raw["address"] || raw[:address]
@@ -389,7 +447,11 @@ class CoinstatsItem::Importer
         coinstats_account.upsert_coinstats_snapshot!(normalize_balance_data(balance_data, coinstats_account))
       end
 
-      transactions_data = wallet_transactions[wallet_key(address: address, blockchain: blockchain)]
+      key = wallet_key(address: address, blockchain: blockchain)
+      average_buys = wallet_average_buys[key]
+      coinstats_account.update_average_buy!(average_buys[coinstats_account.account_id]) if average_buys
+
+      transactions_data = wallet_transactions[key]
       transactions_count = fetch_and_merge_transactions(coinstats_account, address, blockchain, transactions_data)
 
       { success: true, transactions_count: transactions_count }
@@ -595,7 +657,7 @@ class CoinstatsItem::Importer
       # CoinStats get_wallet_balance returns an array of token balances directly
       # Normalize it to match our expected schema
       # Preserve existing address/blockchain from raw_payload
-      existing_raw = coinstats_account.raw_payload || {}
+      existing_raw = coinstats_account.raw_payload.to_h.with_indifferent_access
 
       # Find the matching token for this account to extract id, logo, and balance
       matching_token = find_matching_token(balance_data, coinstats_account)
@@ -608,9 +670,12 @@ class CoinstatsItem::Importer
         name: coinstats_account.name,
         balance: coinstats_account.inferred_current_balance(source_snapshot),
         currency: coinstats_account.inferred_currency(source_snapshot),
-        address: existing_raw["address"] || existing_raw[:address],
-        blockchain: existing_raw["blockchain"] || existing_raw[:blockchain],
-        price_history_from: existing_raw["price_history_from"],
+        address: existing_raw[:address],
+        blockchain: existing_raw[:blockchain],
+        # Fetched separately, and less often, than balances
+        averageBuy: existing_raw[:averageBuy],
+        average_buy_updated_on: existing_raw[:average_buy_updated_on],
+        price_history_from: existing_raw[:price_history_from],
         # Extract logo from the matching token
         institution_logo: matching_token&.dig(:imgUrl),
         # Preserve original data

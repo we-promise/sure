@@ -322,6 +322,7 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
         "/wallet/transactions" => { meta: { page: 1, limit: 200 }, result: [ movement.call("Sent", -0.5, 0.1, 3), movement.call("Received", 2, nil, 5) ] },
         "/wallet/defi" => { protocols: [] },
         "/wallet/status" => { status: "synced" },
+        "/wallet/pl" => { result: [] },
         "/coins/ethereum/charts" => 7.downto(0).map { |days| [ day.call(days).to_i, 100 * (6 - days), 0.05, 1 ] }
       )
       create_wallet_coin("ethereum", "ETH")

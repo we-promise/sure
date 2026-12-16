@@ -52,6 +52,19 @@ class CoinstatsAccount < ApplicationRecord
     update!(attrs)
   end
 
+  # Stores the average price paid for a wallet coin, which wallet balances don't include.
+  # @param average_buy [Hash, nil] Price by currency code, or nil when CoinStats doesn't know it
+  def update_average_buy!(average_buy)
+    update!(raw_payload: raw_payload.to_h.with_indifferent_access.merge(
+      averageBuy: average_buy,
+      average_buy_updated_on: Date.current.iso8601
+    ))
+  end
+
+  def average_buy_updated_today?
+    raw_payload.to_h.with_indifferent_access[:average_buy_updated_on] == Date.current.iso8601
+  end
+
   # Stores transaction data from CoinStats API for later processing.
   # @param transactions_snapshot [Hash, Array] Raw transactions response or array
   def upsert_coinstats_transactions_snapshot!(transactions_snapshot)

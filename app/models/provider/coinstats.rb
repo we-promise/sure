@@ -477,6 +477,25 @@ class Provider::Coinstats < Provider
     raise Error, "CoinStats API request failed: #{e.message}"
   end
 
+  # Get profit and loss per coin in a wallet, including what its coins cost on average.
+  # Worked out from the wallet's synced transactions: see sync_wallet_transactions.
+  # https://coinstats.app/api-docs/openapi/get-wallet-pl
+  def get_wallet_profit_loss(address:, connection_id:)
+    with_provider_response do
+      with_retries("GET /wallet/pl") do
+        res = self.class.get(
+          "#{BASE_URL}/wallet/pl",
+          headers: auth_headers,
+          query: { address: address, connectionId: connection_id }
+        )
+        handle_response(res)
+      end
+    end
+  rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+    Rails.logger.error "CoinStats API: GET /wallet/pl failed: #{e.class}: #{e.message}"
+    raise Error, "CoinStats API request failed: #{e.message}"
+  end
+
   # Extract transaction data for a specific wallet from bulk response
   # The transactions API returns {result: Array<transactions>, meta: {...}}
   # and each transaction names its wallet
