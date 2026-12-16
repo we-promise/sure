@@ -5,7 +5,14 @@ pl:
     settings_nav:
       accounts_label: Konta
       advanced_section_title: Zaawansowane
+      ai_categorization_label: Kategoryzacja
+      ai_documents_label: Dokumenty
+      ai_endpoints_label: Punkty końcowe
+      ai_features_label: Funkcje AI
+      ai_household_section_title: AI gospodarstwa domowego
+      ai_instance_section_title: AI instancji
       ai_prompts_label: Prompty AI
+      ai_routes_label: Trasy
       auto_matches_label: Automatyczne dopasowywanie
       api_key_label: Klucz API
       api_keys_label: Klucz API

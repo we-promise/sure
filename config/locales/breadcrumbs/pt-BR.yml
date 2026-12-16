@@ -4,7 +4,12 @@ pt-BR:
     account_sharings: Compartilhamento de contas
     account_statements: Cofre de extratos
     accounts: Contas
+    ai_categorization: Categorização
+    ai_documents: Documentos
+    ai_endpoints: Endpoints de IA
+    ai_features: Funcionalidades de IA
     ai_prompts: Prompts de IA
+    ai_routes: Rotas de IA
     api_key: Chave de API
     api_keys: Chaves de API
     appearance: Aparência

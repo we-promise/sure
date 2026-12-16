@@ -2,13 +2,18 @@
 pt-BR:
   ai:
     availability:
+      assistant_off:
+        admin: "%{feature} está desativada: o assistente desta família está definido como Nenhum no aplicativo. Altere em Configurações → Funcionalidades de IA."
       capability_missing:
-        admin: "%{feature} não está disponível: nenhum dos modelos de IA configurados consegue fazer isso. Verifique os modelos em Configurações → Auto-hospedagem."
+        admin: "%{feature} está indisponível: nenhum dos modelos de IA configurados pode fazê-la. Verifique os modelos em Configurações → Endpoints de IA."
         member: "%{feature} não está disponível: nenhum dos modelos de IA configurados consegue fazer isso."
+      cost_cap_reached:
+        admin: "%{feature} está pausada: %{limit} atingiu seu limite de %{cap} neste mês. Modelos grátis continuam funcionando. Reinicia em %{resets_on}."
+        member: "%{feature} está pausada: o limite de gastos de IA deste mês foi atingido. Reinicia em %{resets_on}."
       no_family_consent:
         member: "%{feature} precisa que um administrador da família ative a IA. Ele pode ativá-la no assistente de IA."
       not_configured:
-        admin: "%{feature} não está disponível: nenhum modelo de IA está configurado para isso. Adicione um em Configurações → Auto-hospedagem."
+        admin: "%{feature} está indisponível: nenhum modelo de IA está configurado para ela. Adicione um em Configurações → Rotas de IA."
         member: "%{feature} não está disponível: a IA não está configurada para isso nesta instância."
       user_disabled:
         member: "%{feature} precisa que a IA esteja ativada. Você pode ativá-la no assistente de IA."

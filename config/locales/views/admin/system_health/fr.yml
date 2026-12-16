@@ -121,6 +121,7 @@ fr:
               message: Sure n'a pas pu créer un court embedding de test via le point de terminaison et le modèle configurés. Vérifiez EMBEDDING_URI_BASE, EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN et les journaux du fournisseur d'embeddings. L'échec a été consigné dans Paramètres → Journaux de débogage et dans Rails.logger.
               title: La vérification en direct des embeddings a échoué
             embedding_probe_timeout:
+              message: "L'endpoint d'embedding n'a pas répondu avant le délai d'attente de la vérification IA. Augmente ce délai dans Paramètres → Auto-hébergement → Général si le fournisseur est lent. Si les appels d'embedding normaux expirent aussi, augmente le délai d'attente propre à l'endpoint d'embedding."
               title: La vérification en direct des embeddings a expiré
             function_calling_not_used:
               message: 'Le point de terminaison a accepté le paramètre tools, mais le modèle a répondu par du texte au lieu d''appeler l''outil de vérification. L''assistant IA ne peut pas lire les données financières sans appels d''outils : le chat risque donc de ne rien répondre ou d''inventer des chiffres. Préférez un modèle dont le fournisseur documente la prise en charge des appels de fonctions.'
@@ -271,7 +272,7 @@ fr:
               configuration: Configuration
               process: Processus worker
             settings_origin:
-              database_backed: 'Les paramètres de fournisseur, de modèle et de clé d''API modifiés dans Paramètres → Auto-hébergement sont stockés en base de données. rails-settings-cached invalide le cache partagé à l''écriture : le web comme le worker résolvent donc la nouvelle valeur dès la requête ou la tâche suivante, sans redémarrage.'
+              database_backed: "Les paramètres d'endpoint, de modèle et de clé modifiés sur les pages Paramètres → IA sont stockés dans la base de données. rails-settings-cached invalide le cache partagé lors de l'écriture, donc le web et le worker résolvent la nouvelle valeur pour la requête ou la tâche en file suivante -- aucun redémarrage nécessaire."
               env_backed: 'La configuration des embeddings, ainsi que toute valeur définie uniquement par variable d''environnement, est figée au démarrage de chaque conteneur. Rails ne peut pas modifier l''environnement d''un autre conteneur : changer ces valeurs impose donc de redémarrer ou de recréer à la fois le service web et le service worker. Tout outillage de déploiement qui n''en redémarre qu''un seul (déploiement partiel, Secret mis à jour sans redémarrage du pod) ne prendra pas le changement en compte.'
               title: Quels paramètres exigent un redémarrage ?
             statuses:

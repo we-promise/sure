@@ -5,7 +5,14 @@ uk:
     settings_nav:
       accounts_label: Рахунки
       advanced_section_title: Розширені
+      ai_categorization_label: Категоризація
+      ai_documents_label: Документи
+      ai_endpoints_label: Кінцеві точки
+      ai_features_label: особливості ШІ
+      ai_household_section_title: Побутовий ШІ
+      ai_instance_section_title: Примірник ШІ
       ai_prompts_label: Промпти ШІ
+      ai_routes_label: Маршрути
       auto_matches_label: Автоматичне зіставлення
       background_jobs_label: Фонові завдання
       api_key_label: Ключі API
