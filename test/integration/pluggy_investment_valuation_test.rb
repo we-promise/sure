@@ -24,14 +24,15 @@ class PluggyInvestmentValuationTest < ActionDispatch::IntegrationTest
     container = @pluggy_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@pluggy_item.id}", name: "Investimentos", account_type: "investment", currency: "BRL")
     AccountProvider.create!(account: @investment, provider: container)
 
-    provider = stub("PluggyProvider")
+    @provider = provider = stub("PluggyProvider")
     provider.stubs(:get_item).returns({ "connector" => { "name" => "Banco" } })
     provider.stubs(:get_accounts).returns([
       { "id" => "bank-1", "type" => "BANK", "subtype" => "CHECKING_ACCOUNT", "name" => "Conta", "balance" => 4000.0, "currencyCode" => "BRL" }
     ])
     provider.stubs(:get_account_transactions).with(account_id: "bank-1", date_from: nil).returns([
       { "id" => "tx-salary", "amount" => 5000.0, "status" => "POSTED", "date" => (APPLIED_ON - 5).iso8601, "currencyCode" => "BRL", "description" => "Salário" },
-      { "id" => "tx-application", "amount" => -1000.0, "status" => "POSTED", "date" => APPLIED_ON.iso8601, "currencyCode" => "BRL", "description" => "Aplicação CDB" }
+      { "id" => "tx-application", "amount" => -1000.0, "status" => "POSTED", "date" => APPLIED_ON.iso8601, "currencyCode" => "BRL", "description" => "Aplicação CDB",
+        "category" => "Fixed income", "categoryId" => "03020000" }
     ])
     # Ten days on, each of the 1,000 units bought at 1.00 is worth 1.10.
     provider.stubs(:get_investments).returns([
@@ -69,6 +70,35 @@ class PluggyInvestmentValuationTest < ActionDispatch::IntegrationTest
     transfer = contribution.transfer_as_inflow
     assert_equal application, transfer&.outflow_transaction, "the application and its contribution are one transfer"
     assert transfer.confirmed?, "linked by the sync itself, with nothing left for the user to confirm"
+  end
+
+  test "the next day's sync keeps one transfer, zero cash, and re-estimates only up to the new price" do
+    perform_enqueued_jobs { @pluggy_item.syncs.create!.perform }
+    @investment.entries.find_by!(source: "pluggy", external_id: "mov-buy:in").update!(notes: "CDB do mês")
+
+    travel_to (TODAY + 1).in_time_zone.change(hour: 12)
+    @provider.stubs(:get_account_transactions).returns([])
+    @provider.stubs(:get_investments).returns([
+      { "id" => "inv-cdb", "name" => "CDB Banco", "type" => "FIXED_INCOME", "subtype" => "CDB", "currencyCode" => "BRL",
+        "quantity" => 1000, "value" => 1.111, "amount" => 1111.0, "amountOriginal" => 1000.0, "purchaseDate" => "#{APPLIED_ON.iso8601}T00:00:00.000Z" }
+    ])
+    @provider.stubs(:get_investment_transactions).returns([
+      { "id" => "mov-buy", "type" => "BUY", "movementType" => "CREDIT", "date" => "#{APPLIED_ON.iso8601}T00:00:00.000Z",
+        "quantity" => 1000, "value" => 1.0, "amount" => 1000.0 }
+    ])
+
+    assert_no_difference [ "Transfer.count", -> { @investment.entries.where(source: "pluggy").count } ] do
+      perform_enqueued_jobs { @pluggy_item.syncs.create!.perform }
+    end
+
+    assert_equal "good", @pluggy_item.reload.status
+    assert_equal 0, @investment.entries.where(source: "pluggy").sum(:amount), "the trade and its contribution still net to zero"
+    assert_equal "CDB do mês", @investment.entries.find_by!(source: "pluggy", external_id: "mov-buy:in").notes
+    assert_in_delta 1100, balance_on(@investment, TODAY), 0.01, "yesterday's reported value is now a known price"
+    assert_in_delta 1111, balance_on(@investment, TODAY + 1), 0.01
+    assert_in_delta 1000 * 1.1**(5.0 / 10), balance_on(@investment, APPLIED_ON + 5), 0.01, "earlier estimates stand"
+    security = @investment.holdings.find_by!(date: TODAY + 1).security
+    assert_not Security::Price.exists?(security: security, date: [ APPLIED_ON, TODAY, TODAY + 1 ]), "known days carry no estimate"
   end
 
   private

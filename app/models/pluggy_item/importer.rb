@@ -347,10 +347,14 @@ class PluggyItem::Importer
     # available (docs.pluggy.ai, accounts). Each reserved balance with a name or
     # money in it becomes an account of its own, offered in the setup wizard
     # as savings, whose balance is the reserved amount. Pluggy reports no
-    # movements for them. One
-    # no longer reported under its account is set to zero rather than left at
-    # its last amount; nothing is zeroed when the account itself is missing,
-    # or the login needs the user (an expired consent lists no accounts).
+    # movements for them.
+    #
+    # One its account no longer lists is gone at the bank: linked, it is set
+    # to zero rather than left at its last amount; not linked, it is deleted,
+    # so the setup wizard stops offering it. Nothing is concluded when the
+    # account itself is missing, when it comes without a reservedBalances
+    # list at all, or when the login needs the user (an expired consent lists
+    # no accounts).
     def import_reserved_balances!(accounts_data, attention_reason)
       reported = accounts_data.flat_map do |acc|
         Array(acc.dig("bankData", "reservedBalances")).filter_map { |reserved| reserved_account_hash(acc, reserved) }
@@ -358,11 +362,11 @@ class PluggyItem::Importer
       reported_ids = reported.map { |hash| hash["id"] }
 
       unless attention_reason
-        reported_account_ids = accounts_data.map { |acc| acc["id"].to_s }
-        @pluggy_item.pluggy_accounts.reserved_balances.where.not(account_id: reported_ids).find_each do |gone|
-          next unless (gone.raw_payload.presence || {})["reservedFrom"].to_s.in?(reported_account_ids)
+        listing_account_ids = accounts_data.filter_map { |acc| acc["id"].to_s if acc.dig("bankData", "reservedBalances").is_a?(Array) }
+        @pluggy_item.pluggy_accounts.reserved_balances.includes(:account_provider).where.not(account_id: reported_ids).find_each do |gone|
+          next unless (gone.raw_payload.presence || {})["reservedFrom"].to_s.in?(listing_account_ids)
 
-          gone.update!(current_balance: 0)
+          gone.account_provider.nil? ? gone.destroy! : gone.update!(current_balance: 0)
         end
       end
 
@@ -372,8 +376,11 @@ class PluggyItem::Importer
     def reserved_account_hash(acc, reserved)
       return unless reserved.is_a?(Hash) && reserved["identification"].present?
 
-      amounts = Array(reserved["availableAmounts"])
-      amount = amounts.sum { |available| available["amount"].to_d }
+      # A reservation is one account in one currency: amounts Pluggy lists
+      # in another are not added to it.
+      amounts = Array(reserved["availableAmounts"]).select { |available| available.is_a?(Hash) }
+      currency = amounts.first&.dig("currencyCode").presence || acc["currencyCode"]
+      amount = amounts.sum { |available| available["currencyCode"].presence.in?([ nil, currency ]) ? available["amount"].to_d : 0 }
       account_id = "#{PluggyAccount::RESERVED_ID_PREFIX}#{reserved['identification']}"
       return if reserved["name"].blank? && amount.zero? && !@pluggy_item.pluggy_accounts.exists?(account_id: account_id)
 
@@ -385,7 +392,7 @@ class PluggyItem::Importer
         "type" => "BANK",
         "subtype" => "RESERVED_BALANCE",
         "balance" => amount,
-        "currencyCode" => amounts.first&.dig("currencyCode").presence || acc["currencyCode"],
+        "currencyCode" => currency,
         "reservedFrom" => acc["id"]
       }
     end

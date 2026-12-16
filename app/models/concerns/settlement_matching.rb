@@ -19,6 +19,11 @@
 #   settlement_targets(unit)   the bank-fed accounts that may hold its bank side
 #   day_unit(units)            one unit standing for a day's trades settled together
 #   transfer_link_failed(leg, other, error)   what to log when a pair can't be linked
+#
+# It may also narrow which trades of a day are settled as one amount:
+#
+#   day_side(unit)             trades are combined only with those of the same side
+#   combinable_day?(units)     whether these trades may be combined at all
 module SettlementMatching
   extend ActiveSupport::Concern
 
@@ -77,8 +82,8 @@ module SettlementMatching
     # Some brokers settle a day's trades as one net amount.
     def combine_days(units, claimed)
       groups = units.select { |unit| unit.kind == :trade && settlement_targets(unit).any? && unit.bank_entry.nil? }
-        .group_by { |unit| [ settlement_targets(unit).map(&:id).sort, unit.date, unit.currency ] }
-        .select { |_, group| group.size > 1 }
+        .group_by { |unit| [ settlement_targets(unit).map(&:id).sort, unit.date, unit.currency, day_side(unit) ] }
+        .select { |_, group| group.size > 1 && combinable_day?(group) }
 
       groups.each_value do |group|
         day = day_unit(group)
@@ -94,6 +99,16 @@ module SettlementMatching
       end
 
       units
+    end
+
+    # A day's purchases and sales net into one amount unless the including
+    # class tells them apart.
+    def day_side(_unit)
+      nil
+    end
+
+    def combinable_day?(_units)
+      true
     end
 
     def find_bank_entry(unit, claimed)

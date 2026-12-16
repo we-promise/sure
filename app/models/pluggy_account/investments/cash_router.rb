@@ -13,11 +13,19 @@
 #
 # The other side is usually in a bank account of the same connection, which
 # Sure already reads. Each cash entry is looked for there (SettlementMatching:
-# by amount and direction within SETTLEMENT_WINDOW_DAYS, a day's trades paid
-# as one amount included) and the two are linked as a confirmed transfer. One
-# with no bank side there (paid from another bank, older than the bank's
-# history, or a connection with no bank account) stays as it is, with no
-# transfer, where Sure's own matching can still pair it with any account.
+# by amount and direction within SETTLEMENT_WINDOW_DAYS, a day's purchases,
+# or its redemptions, paid as one amount included). Amount and date alone
+# also fit a Pix of the same value, so what is found is linked as a
+# confirmed transfer only when Pluggy files the bank transaction under
+# investments (#investment_move?); anything else is left as a suggestion
+# for the user to confirm or reject. One with no bank side there (paid from
+# another bank, older than the bank's history, or a connection with no bank
+# account) stays as it is, with no transfer, where Sure's own matching can
+# still pair it with any account.
+#
+# Entries the user worked on are theirs: a day is not combined over one, and
+# a day already linked to its bank transaction stays linked whatever shows
+# up later.
 class PluggyAccount::Investments::CashRouter
   include SettlementMatching
 
@@ -81,7 +89,9 @@ class PluggyAccount::Investments::CashRouter
           kind: unit.amount.positive? ? nil : "funds_movement",
           extra: unit.extra
         )
-        confirm_link(leg, unit.bank_entry) if unit.bank_entry
+        next unless unit.bank_entry
+
+        investment_move?(unit.bank_entry) ? confirm_link(leg, unit.bank_entry) : suggest_link(leg, unit.bank_entry)
       end
     rescue => e
       DebugLogEntry.capture(
@@ -103,6 +113,68 @@ class PluggyAccount::Investments::CashRouter
 
       transfer = leg.entryable.reload.transfer
       transfer.confirm! if transfer&.pending?
+    end
+
+    # Pluggy's category of the bank transaction: 03 is investments, 0306 the
+    # interest and dividends they pay, which is income and no transfer.
+    INVESTMENT_CATEGORY = /\A03(?!06)\d{6}\z/
+
+    def investment_move?(bank_entry)
+      bank_entry.entryable.extra&.dig("pluggy", "category_id").to_s.match?(INVESTMENT_CATEGORY)
+    end
+
+    # A pair found by amount and date alone waits for the user, as one of
+    # Sure's own suggestions does. One they rejected is not suggested again.
+    def suggest_link(leg, bank_entry)
+      leg_transaction = leg.entryable
+      bank_transaction = bank_entry.entryable
+      return if leg_transaction.transfer || bank_transaction.transfer
+
+      inflow, outflow = leg.amount.negative? ? [ leg_transaction, bank_transaction ] : [ bank_transaction, leg_transaction ]
+      return if RejectedTransfer.exists?(inflow_transaction_id: inflow.id, outflow_transaction_id: outflow.id)
+
+      Transfer.create!(inflow_transaction: inflow, outflow_transaction: outflow, status: "pending")
+    rescue ActiveRecord::RecordInvalid => e
+      transfer_link_failed(leg, bank_entry, e)
+    end
+
+    # A day already paid as one amount and linked to its bank transaction is
+    # kept before its trades are looked for one by one: a later transaction
+    # of one trade's amount would otherwise take that trade and undo the day.
+    def match_bank_transactions(units)
+      days = units.group_by { |unit| [ unit.date, unit.currency, day_side(unit) ] }.values.filter_map do |group|
+        next unless group.size > 1
+
+        day = day_unit(group)
+        linked = linked_bank_entry(day.key, settlement_targets(day))
+        next unless linked && linked.amount == in_cents(day)
+
+        day.bank_entry = linked
+        day
+      end
+
+      days + super(units - days.flat_map(&:members))
+    end
+
+    # A purchase and a redemption reach the bank as two transactions, never
+    # as their difference.
+    def day_side(unit)
+      unit.amount.positive? ? :in : :out
+    end
+
+    # Combining replaces each trade's cash entry with the day's, so a day
+    # with an entry the user worked on, or in a confirmed transfer, keeps one
+    # entry per trade.
+    def combinable_day?(units)
+      units.none? { |unit| (entry = offset_entry(unit.key)) && worked_on?(entry) }
+    end
+
+    def worked_on?(entry)
+      transaction = entry.entryable
+      entry.protected_from_sync? || entry.notes.present? || entry.locked_attributes.present? ||
+        entry.parent_entry_id.present? || entry.child_entries.exists? ||
+        (transaction.locked_attributes.keys - %w[kind]).any? || transaction.taggings.exists? ||
+        transaction.transfer&.confirmed?
     end
 
     # A day once paid as one amount whose trades now stand on their own (one
