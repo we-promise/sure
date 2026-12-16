@@ -124,7 +124,7 @@ When such a connection's login fails or its consent expires, open it in **Settin
 - **A credit card's balance** is Pluggy's (the limit in use) less the installments of the coming bills, which are imported as scheduled transactions on their bill's month. Each enters the balance on its date, and the account's projected balance is Pluggy's figure.
 - **Foreign card purchases** are booked in the card's currency, at the amount the bill charges, with the original amount kept on the transaction.
 - **Moves between your own accounts and into or out of investments** are kept out of budgets and income, from Pluggy's category (same person transfer, investments). A cash withdrawal still counts as spending, and interest and dividends as income. When both sides are in Sure, matching them as a transfer still works, and a confirmed transfer, or a transaction you edited, keeps its own type.
-- **Investments** import their current positions on every sync. Listed assets (stocks, FIIs, ETFs, BDRs) take market prices from B3.
+- **Investments** import their current positions on every sync. Listed assets (stocks, FIIs, ETFs, BDRs) take market prices from B3. Anything else (fixed income, funds, pension plans) gets a security of its own, with a ticker that starts with `PLUGGY:`, so it is never confused with a security you or another provider created.
 - **Accounts Pluggy stops listing** are removed if nothing is linked to them; a linked one keeps its history.
 
 ## When a connection needs attention
