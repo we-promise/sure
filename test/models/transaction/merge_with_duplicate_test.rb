@@ -304,13 +304,13 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_nil merge_meta
   end
 
-  test "locks each transaction before its entry, the order a provider import takes them in" do
+  test "locks both transactions before their entries, in ReceiptLocks' order" do
     statements = []
     callback = ->(*, payload) { statements << payload[:sql] if payload[:sql].include?("FOR UPDATE") }
     ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { @pending_entry.transaction.merge_with_duplicate! }
 
     tables = statements.map { _1[/FROM "(\w+)"/, 1] }
-    assert_equal %w[transactions entries transactions entries], tables.first(4)
+    assert_equal %w[transactions transactions entries entries], tables.first(4)
   end
 
   test "does not merge a pending entry a sync booked after it was loaded" do
@@ -342,9 +342,9 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
 
   test "returns false when posted entry is deleted between check and lock" do
     # Simulate the race: posted_entry exists at find_by time but is gone at lock! time.
-    # Use a stub rather than dup so id and account_id are real values — dup gives id: nil.
-    ghost = stub(account_id: @posted_entry.account_id, id: @posted_entry.id, entryable: nil)
-    ghost.stubs(:lock!).raises(ActiveRecord::RecordNotFound)
+    ghost = Entry.find(@posted_entry.id)
+    ghost.entryable
+    Entry.where(id: ghost.id).delete_all
     @pending_entry.transaction.stubs(:potential_duplicate_entry).returns(ghost)
 
     result = nil

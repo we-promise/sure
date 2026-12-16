@@ -1,9 +1,9 @@
 # Measures receipt extraction against a folder of receipts whose correct values are known, so a
-# model or prompt change can be judged on real receipts before it ships. Each receipt is read as
-# an upload is (Ai::PdfReading, Auto from the first way), and the report says which way answered. The folder holds
+# model or prompt change can be judged on real receipts before it ships (bin/rails evals:receipts).
+# Each receipt is read as an upload is, and the report says which way answered. The folder holds
 # NAME.jpg|png|webp|heic|pdf next to NAME.json with the expected merchant, date, total, currency
 # and optionally nip. Never commit such a folder: receipts carry personal data.
-class ReceiptScan::Evaluation
+class ReceiptScanEvaluation
   FIELDS = %w[merchant date total currency nip].freeze
   CONTENT_TYPES = {
     ".jpg" => "image/jpeg", ".jpeg" => "image/jpeg", ".png" => "image/png", ".webp" => "image/webp",

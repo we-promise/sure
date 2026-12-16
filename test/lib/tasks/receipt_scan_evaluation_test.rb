@@ -1,6 +1,7 @@
 require "test_helper"
+require Rails.root.join("lib/tasks/receipt_scan_evaluation")
 
-class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
+class ReceiptScanEvaluationTest < ActiveSupport::TestCase
   ai_capsule!
 
   setup do
@@ -151,7 +152,7 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
   end
 
   private
-    def evaluate = ReceiptScan::Evaluation.new(dir: @dir, family: @family, user: @user).run
+    def evaluate = ReceiptScanEvaluation.new(dir: @dir, family: @family, user: @user).run
 
     def write_pair(name, **expected)
       FileUtils.cp(file_fixture("receipts/rotated.jpg"), @dir.join("#{name}.jpg"))
