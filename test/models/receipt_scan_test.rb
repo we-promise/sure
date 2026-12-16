@@ -32,7 +32,8 @@ class ReceiptScanTest < ActiveSupport::TestCase
 
   test "deleting the transaction deletes its receipt and the receipt's files" do
     scan = upload
-    blob_ids = [ scan.file.blob_id ]
+    blob = scan.file.blob
+    assert blob.service.exist?(blob.key)
 
     purchase = scan.purchase
 
@@ -40,7 +41,8 @@ class ReceiptScanTest < ActiveSupport::TestCase
 
     assert_not ReceiptScan.exists?(scan.id)
     assert_not Purchase.exists?(purchase.id)
-    assert_not ActiveStorage::Blob.exists?(id: blob_ids)
+    assert_not ActiveStorage::Blob.exists?(blob.id)
+    assert_not blob.service.exist?(blob.key)
   end
 
   test "deleting the family deletes its receipts and their purchases" do
@@ -69,10 +71,13 @@ class ReceiptScanTest < ActiveSupport::TestCase
     scan = upload
     transaction = scan.linked_transaction
     attachment = transaction.attachments.first
+    blob = attachment.blob
+    assert blob.service.exist?(blob.key)
 
     transaction.purge_attachment(attachment)
 
-    assert_not ActiveStorage::Blob.exists?(attachment.blob_id)
+    assert_not ActiveStorage::Blob.exists?(blob.id)
+    assert_not blob.service.exist?(blob.key)
     assert_not scan.reload.file.attached?
   end
 
@@ -81,10 +86,14 @@ class ReceiptScanTest < ActiveSupport::TestCase
     other = Entry.create!(account: @account, name: "Other", date: Date.current, amount: 1, currency: "USD", entryable: Transaction.new)
     other.entryable.attachments.attach(scan.file.blob)
     blob_id = scan.file.blob_id
+    bytes = scan.file.download
+    scan.linked_transaction.attachments.find_by!(blob_id:).delete
 
     perform_enqueued_jobs(only: ActiveStorage::PurgeJob) { scan.destroy! }
 
-    assert ActiveStorage::Blob.exists?(blob_id)
+    kept = other.entryable.reload.attachments.sole
+    assert_equal blob_id, kept.blob_id
+    assert_equal bytes, kept.download
   end
 
   test "account must belong to the family" do

@@ -64,6 +64,25 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_nil account.entries.find_by(external_id: retracted_id)
   end
 
+  test "a receipt a retracted pending transaction claimed stays, waiting for its booking" do
+    account = @plaid_account.current_account
+    receipt = account.entries.create!(
+      name: "Corner Grocer", date: Date.current, amount: 50, currency: "USD",
+      external_id: "retracted_hold", source: PlaidEntry::Processor::SOURCE,
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => true } })
+    )
+    attach_receipt(receipt)
+    @plaid_account.update!(raw_transactions_payload: { added: [], modified: [], removed: [ { "transaction_id" => "retracted_hold" } ] })
+
+    assert_no_difference [ "Entry.count", "Purchase.count", "ReceiptScan.count" ] do
+      PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    end
+
+    receipt.reload
+    assert_equal [ nil, nil ], [ receipt.external_id, receipt.source ]
+    assert_not receipt.transaction.pending?
+  end
+
   test "leaves another provider's entry with the same external id alone" do
     account = @plaid_account.current_account
     shared_id = "shared_external_id"

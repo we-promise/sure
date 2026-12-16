@@ -105,6 +105,15 @@ class Purchase::CategoryAllocatorTest < ActiveSupport::TestCase
     assert_equal [ [ @food, BigDecimal("25.00") ], [ @household, BigDecimal("20.00") ] ], summary(groups)
   end
 
+  test "a line whose amount wasn't read gets no share, whatever its discount" do
+    groups = allocate(total: "10.00", items: [
+      item("Cheese", "12.00", "Food & Drink"),
+      item("Soap", nil, "Household", discount: "2.00")
+    ])
+
+    assert_equal [ [ @food, BigDecimal("10.00") ] ], summary(groups)
+  end
+
   test "remainder lands on largest" do
     groups = allocate(total: "10.00", items: [
       item("A", "3.33", "Food & Drink"),

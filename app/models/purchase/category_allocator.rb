@@ -45,13 +45,7 @@ class Purchase::CategoryAllocator
   private
     attr_reader :total, :items, :categories, :precision
 
-    # A line's amount after its discount. The discount is positive on a refund line too, where it
-    # makes the negative amount smaller; an unreadable number counts as 0.
-    def net(item)
-      amount = ReceiptScan::Extraction.decimal(item["amount"]) || BigDecimal("0")
-      discount = ReceiptScan::Extraction.decimal(item["discount"]) || BigDecimal("0")
-      amount.negative? ? amount + discount : amount - discount
-    end
+    def net(item) = ReceiptScan::Extraction.net(item)
 
     def fold_small(groups)
       largest, *rest = groups
