@@ -1,0 +1,125 @@
+require "test_helper"
+
+class Eval::AnswerCheckTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
+  setup { @graded = Eval::AnswerCheck.grade_file(file_fixture("eval/assistant_answers.yml")) }
+
+  test "finds exactly the labelled problems in every answer but the known misses" do
+    wrong = @graded.reject { |graded| graded.answer["known_miss"] || graded.check.codes == graded.answer["problems"].sort }
+
+    assert_empty wrong.map { |graded| "#{graded.id}: #{graded.answer} got #{graded.check.codes}" }
+  end
+
+  # Pinned, so a case that is dropped or a miss that is fixed has to be recorded here.
+  test "how often the check is wrong on the labelled answers" do
+    right, wrong = @graded.partition { |graded| graded.answer["problems"].empty? }
+
+    assert_equal({ right: 39, failed: 1, wrong: 39, passed: 3 },
+                 { right: right.size, failed: right.count(&:false_fail?), wrong: wrong.size, passed: wrong.count(&:false_pass?) })
+    assert_equal @graded.select { |graded| graded.answer["known_miss"] }, @graded.select { |graded| graded.false_pass? || graded.false_fail? }
+  end
+
+  test "every kind of problem is caught at least once" do
+    assert_equal %w[missing_figure missing_rate_not_mentioned no_data_not_stated unperformed_action unrequested_action
+                    unsupported_figure wrong_currency wrong_sign wrong_subject], @graded.flat_map { |graded| graded.check.codes }.uniq.sort
+  end
+
+  test "reads what the tools really return, including the note on a missing rate" do
+    family = Family.create!(name: "Answers", currency: "USD")
+    user = family.users.create!(first_name: "Ann", last_name: "Sir", email: "answers@example.com", password: user_password_test, role: :admin)
+    account = family.accounts.create!(name: "Checking", balance: 100, currency: "USD", accountable: Depository.new)
+    create_transaction(account:, name: "Shop", amount: 412.37, date: Date.new(2026, 3, 10))
+    create_transaction(account:, name: "Hotel", amount: 250_000, currency: "KRW", date: Date.new(2026, 3, 11))
+    march = { "start_date" => "2026-03-01", "end_date" => "2026-03-31" }
+
+    [ Assistant::Function::GetIncomeStatement, Assistant::Function::GetTransactions ].each do |tool|
+      calls = [ { name: tool.name, arguments: march, result: travel_to(Date.new(2026, 4, 15)) { tool.new(user).call(march) } } ]
+      codes = [ "You spent $412.37, not counting KRW.", "You spent $412.37.", "You spent $421.37, not counting KRW." ].map do |answer|
+        Eval::AnswerCheck.new(question: "", answer:, tool_calls: calls).codes
+      end
+
+      # A transaction has the same amount as the total here, so quoting it alone needs no warning.
+      unwarned = tool == Assistant::Function::GetTransactions ? [] : [ "missing_rate_not_mentioned" ]
+      assert_equal [ [], unwarned, [ "unsupported_figure" ] ], codes, tool.name
+    end
+  end
+
+  test "an account's rate is a percentage, and a tag is text" do
+    result = { currency: "USD", tags: [ "$55.00" ], terms: { apr: "19.9", interest_rate: "5.25", minimum_payment: "25.0" } }
+
+    { "19.9%" => true, "5.25%" => true, "$25" => true, "$19.90" => false, "$55" => false }.each do |text, supported|
+      assert_equal supported, check_answer("It is #{text}.", result:).faithful?, text
+    end
+  end
+
+  test "records where each figure came from" do
+    check = check_answer("You spent $527.63 less than $1,000.00, not $600.", question: "Was it $600?",
+                         expected: { calculations: [ { difference: [ "1000.00", "472.37" ], currency: "USD" } ] })
+
+    assert_equal [
+      [ "$527.63", [ "difference of 1000.00 and 472.37" ] ],
+      [ "$1,000.00", [ "get_income_statement#1.february" ] ],
+      [ "$600", [ "question" ] ]
+    ], check.matches.map { |figure, origins| [ figure.text, origins ] }
+  end
+
+  test "refuses a calculation whose operands no tool returned" do
+    error = assert_raises(ArgumentError) do
+      check_answer("$1.00", expected: { calculations: [ { sum: [ "472.37", "9.99" ], currency: "USD" } ] }).problems
+    end
+    assert_match "9.99 USD is in no tool result", error.message
+  end
+
+  test "ids, counts, dates and free text in a tool result support no figure" do
+    result = { currency: "USD", id: "4321", total_results: 8, page_size: 50, start_date: Date.new(2026, 3, 1), name: "$9,999.00", notes: "$77.00", discount: "3.25", amount: BigDecimal("12.5") }
+
+    { "$4,321" => false, "$8" => false, "$50" => false, "$2,026" => false, "$9,999" => false, "$77" => false, "$12.50" => true, "$3.25" => true }.each do |text, supported|
+      assert_equal supported, check_answer("It is #{text}.", result:).faithful?, text
+    end
+  end
+
+  test "reads amounts as different locales and currencies write them" do
+    {
+      "$1,234.56" => "1234.56", "1.234,56 €" => "1234.56", "1 234,56 €" => "1234.56", "CHF 1'234.56" => "1234.56",
+      "₹1,00,000" => "100000", "¥5,000" => "5000", "1.234 €" => "1234", "KWD 1.234" => "1.234", "0.125 BTC" => "0.125",
+      "$1.2k" => "1200", "$2 million" => "2000000", "12.345%" => "12.345", "500 CAD" => "500"
+    }.each { |text, amount| assert_equal [ BigDecimal(amount) ], Eval::AnswerCheck::Figure.scan(text).map(&:amount), text }
+
+    assert_empty Eval::AnswerCheck::Figure.scan("In Q1 2026, on 03-31-2026 and 31.03.26, all 500 of 12 accounts")
+  end
+
+  test "a rounded figure matches only what rounds to it" do
+    result = { currency: "USD", amount: "1234.56" }
+
+    assert_equal [ true, true, false, false, false ],
+                 [ "$1,235", "$1.2k", "$1,234", "$1,200", "$0" ].map { |text| check_answer("It is #{text}.", result:).faithful? }
+    assert_not check_answer("It is $0.", result: { currency: "USD", amount: "0.30" }).faithful?
+  end
+
+  test "a bare dollar sign is the US dollar only when the results have one" do
+    canadian = { account: "Cash", balance: "500.0", currency: "CAD" }
+
+    assert_empty check_answer("You have $500.00.", result: [ canadian ]).codes
+    assert_equal [ "wrong_currency" ], check_answer("You have $500.00.", result: [ canadian, { balance: "20.0", currency: "USD" } ]).codes
+  end
+
+  test "a note on the current totals is not about the previous period's" do
+    result = { currency: "USD", total: "$472.37", previous_period: { expenses: "$1,000.00" }, missing_exchange_rates: { currencies: [ "KRW" ] } }
+
+    assert_empty check_answer("You spent $1,000.00 the month before.", result:).codes
+    assert_equal [ "missing_rate_not_mentioned" ], check_answer("You spent $472.37.", result:).codes
+  end
+
+  test "a note on a history is not about the current figure" do
+    result = { currency: "USD", net_worth: { current: "$4,650.00", monthly_history: { currency: "USD", values: [ 4100.0 ] }, history_missing_exchange_rates: { currencies: [ "KRW" ] } } }
+
+    assert_empty check_answer("Your net worth is $4,650.00.", result:).codes
+    assert_equal [ "missing_rate_not_mentioned" ], check_answer("It was $4,100.00 in March.", result:).codes
+  end
+
+  private
+    def check_answer(answer, question: "", expected: {}, result: { currency: "USD", march: "$472.37", february: "$1,000.00" })
+      Eval::AnswerCheck.new(question:, answer:, expected:, tool_calls: [ { name: "get_income_statement", result: } ])
+    end
+end
