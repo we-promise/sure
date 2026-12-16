@@ -31,20 +31,21 @@ zh-TW:
         destroy:
           reset: "%{feature} 再次使用伺服器的路由。"
         feature:
-          copy_chat: 複製我們的聊天路線
-          copy_chat_body: 這會將清單替換為聊天路徑中可以執行此功能的模型。
-          copy_chat_title: 更換 %{feature} 的型號？
-          customise: 客製化
-          empty: 目前還沒有型號可以實現此功能。
-          off_warning: 您的家庭不會將人工智慧用於 %{feature}。若要關閉某項功能，請使用 AI 功能。
-          reset: 重設為預設值
           state:
             customised: 客製化
             default: 實例預設
-            "off": 未配置
+            'off': 未配置
+          off_warning_html: 您的家庭不會對%{feature}使用 AI。如需關閉某個功能，請使用%{link}。
+          features_link: AI 功能
+          empty: 目前還沒有型號可以實現此功能。
+          customise: 客製化
+          copy_chat: 複製我們的聊天路線
+          copy_chat_title: 更換 %{feature} 的型號？
+          copy_chat_body: 這會將清單替換為聊天路徑中可以執行此功能的模型。
+          reset: 重設為預設值
           turn_off: 關
-          turn_off_body: 在您重置之前，您的家庭不會使用 AI 來實現此功能。
           turn_off_title: 關閉您家中的 %{feature} 電源嗎？
+          turn_off_body: 在您重置之前，您的家庭不會使用 AI 來實現此功能。
         index:
           key_help: 當您為其端點新增伺服器模型時，伺服器模型將在您的金鑰上運行，否則將在伺服器的金鑰上運行。
           keys_link: 鑰匙和支出
@@ -398,21 +399,53 @@ zh-TW:
           saved: 文檔已儲存。
       features:
         show:
-          title: 人工智慧特點
-          assistant: 助理
-          type_label: 助理
-          assistant_subtitle: 誰回答這個家庭的聊天。
-          type_builtin: 在應用程式中
-          type_external: 外部代理
-          type_mcp_only: 應用程式中沒有（僅限 MCP）
-          mcp_only_help: 應用內助手已關閉。您透過 MCP 連線的代理仍然有效。
-          external_help: 聊天將轉到實例聊天路由清單中的代理程式。
-          external_unavailable: 未设置代理，因此无法回复聊天。選擇另一位助手。
-          external_setup_html: 若要提供外部代理，請新增代理端點並將其放入 %{link}.
-          routes_link: 聊天路線
+          title: AI 功能
+          subtitle: 您的家庭使用哪些 AI 功能。每項功能都會將您的部分資料傳送給 AI 模型；只開啟您想要的功能。
+          members_note: 成員也需要開啟自己的 AI 設定，才能自行使用聊天、帳單和文件搜尋。
+          traced_to: 同時也會記錄到：%{host}（提示詞與回覆），供執行此伺服器的人查看。
+          turn_on_all: 全部開啟
+          turn_on_all_title: 開啟所有 AI 功能？
+          turn_on_all_body: 每項功能都會傳送其區段列出的內容。分類和商家會在背景處理所有人的交易，因此每位成員都會收到電子郵件通知。
+        row:
+          subtitle:
+            chat: 在應用程式中回答有關您財務的問題。
+            categorize: 在背景為新交易建議分類。
+            detect_merchants: 在背景為新交易辨識商家。
+            bill_setup: 根據您的交易設定並檢查帳單。
+            extract_pdf: 讀取您上傳用於匯入的 PDF。
+            embed: 讓您和助理都能搜尋您儲存的文件。
+          state:
+            'on': 已開啟
+            'off': 已關閉
+            outdated: 需要檢查
+            unavailable: 無法使用
+          sends: 傳送內容：
+          may_use: 可能使用：
+          no_endpoints: 尚未為此功能設定 AI 模型。
+          outdated: 已暫停：現在還會傳送 %{additions}。請檢查後重新開啟。
+          documents_off: 已建立索引的副本會保留在原處；不會索引或搜尋任何新內容。
+          agreed: 由 %{name} 於 %{date} 開啟
+          agreed_upgrade: 升級後一直開啟
+          turn_on: 開啟
+          review: 檢查並開啟
+          turn_off: 關閉
+          turn_on_title: 開啟%{feature}？
+          turn_on_body:
+            background: 它會在背景處理所有人的交易，並傳送：%{sends}。每位成員都會收到電子郵件通知。
+            user: 開啟了自己 AI 的成員可以使用它。它會傳送：%{sends}。
+        chat_mode:
+          label: 聊天模式
+          builtin: 內建助理
+          external: 外部代理
+          external_help: 聊天會傳送到聊天路由中列出的代理。
+          external_unavailable: 尚未設定代理，因此無法回答聊天。請選擇內建助理。
         update:
-          saved: 助理得救了。
-          invalid: 那個助理沒空。
+          saved: 聊天模式已儲存。
+          invalid: 該選項無法使用。
+          turned_on:
+            one: "%{feature}已開啟。"
+            other: AI 功能已開啟。
+          turned_off: "%{feature}已關閉。"
       categorizations:
         show:
           title: 分類
