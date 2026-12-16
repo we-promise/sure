@@ -266,9 +266,11 @@ class ReceiptScan::Processor
       self.class.precision_for(ReceiptScan.known_currency?(extraction.currency) ? extraction.currency : scan.account.currency)
     end
 
-    # A category the user chose is kept.
+    # A category the user chose is kept. A reading with a negative discount isn't split: its
+    # lines can add up to the total only because the discount was added to them.
     def categorize(entry)
       return if extraction.total.nil? || entry.amount != extraction.total || entry.currency != extraction.currency
+      return if problems.any? { _1["reason"] == "negative_discount" }
       return if entry.entryable.category_set_by_user?
 
       groups = Purchase::CategoryAllocator.new(total: extraction.total, items: extraction.line_items, categories: family.categories, precision:).groups

@@ -691,6 +691,20 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_includes scan.review_reasons.map { _1["reason"] }, "missing_total"
   end
 
+  test "a reading with a negative discount is flagged and not split" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    stub_extraction(total: "12.00", line_items: [ item("Cheese", "5.00", "Food & Drink").merge("discount" => -2),
+                                                  item("Soap", "5.00", "Household") ])
+
+    process(scan)
+
+    entry = scan.reload.linked_transaction.entry
+    assert_includes scan.review_reasons.map { _1["reason"] }, "negative_discount"
+    assert_equal BigDecimal("12.00"), entry.amount
+    assert_not entry.split_parent?
+    assert_nil entry.entryable.category
+  end
+
 
   test "a refund completes on its own transaction with no blocking problem" do
     scan = upload("rotated.jpg", "image/jpeg")
