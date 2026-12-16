@@ -8,8 +8,8 @@
 [`pr-7d-features-consent.md`](pr-7d-features-consent.md). Register rows: "OpenAI vector stores vs
 pgvector" (the threshold and dimensions per embedding model) and "Shadow runs: the operator sets
 the rate and route, each family opts in" in [`rubyllm-spike-report.md`](rubyllm-spike-report.md).
-**Status** (2026-12-16): planned. To be built as `feat/ai-shadow-embedding-retention` (worktree
-`~/src/sure-ai-7e`, test database `sure_test_ai_7e`) on #6517 (7d) at the top of stack #6292.
+**Status** (2026-12-16): built as draft #6518, `feat/ai-shadow-embedding-retention` (worktree
+`~/src/sure-ai-7e`, test database `sure_test_ai_7e`), on #6517 (7d) at the top of stack #6292.
 English only; the 13 other locales follow in their own PR. 6c stays above it as a local branch
 until #5708 lands in `main`.
 
@@ -23,19 +23,19 @@ Sure keeps the files behind its documents and statements.
 
 ## Done when (§19 7e)
 
-- [ ] **A changed embedding model or key deletes nothing.** Older copies are listed, and not
+- [x] **A changed embedding model or key deletes nothing.** Older copies are listed, and not
       searched, until a family admin re-indexes or deletes them.
-- [ ] **Dimensions.** A model with another vector size indexes into its own table; nothing fails
+- [x] **Dimensions.** A model with another vector size indexes into its own table; nothing fails
       with `InvalidOutput`.
-- [ ] **Store moves re-ask.** Moving `embed` between a vector store and an embedding model gives
+- [x] **Store moves re-ask.** Moving `embed` between a vector store and an embedding model gives
       `:consent_outdated` until a family admin reviews Documents.
-- [ ] **A family's key** on the embedding endpoint is used for that family only.
-- [ ] **Threshold.** Each embedding model's search score threshold applies to both stores.
-- [ ] **Shadow comparisons.** A family turns them on without affecting others. The rate is the
+- [x] **A family's key** on the embedding endpoint is used for that family only.
+- [x] **Threshold.** Each embedding model's search score threshold applies to both stores.
+- [x] **Shadow comparisons.** A family turns them on without affecting others. The rate is the
       instance's, per feature. Shadow calls show under their own operation in usage.
-- [ ] **Retention.** Flipping either switch deletes nothing already stored. With statement files
+- [x] **Retention.** Flipping either switch deletes nothing already stored. With statement files
       not kept, the vault shows "file not kept" and "Read again" is gone.
-- [ ] Screenshots of the pages in the PR.
+- [x] Screenshots of the pages in the PR.
 
 ## Design
 
