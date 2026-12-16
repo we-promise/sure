@@ -1,8 +1,8 @@
 <%# locals: (key:) %>
 <% name = t("ai.consent_rows.#{key}") %>
-<% status = ai_feature_status(key) %>
-<% state = status.is_a?(Symbol) ? status : :unavailable %>
-<% tone = { on: :success, off: :neutral, outdated: :warning, unavailable: :warning }.fetch(state) %>
+<% status = ai_feature_statuses.fetch(key) %>
+<% state = status.state %>
+<% tone = { on: :success, off: :neutral, outdated: :warning, unavailable: :warning, down: :error }.fetch(state) %>
 <% badge = render(DS::Pill.new(label: t("settings.ai.features.row.state.#{state}"), tone:, marker: false)) %>
 <% background = Ai::Routes.background?(key) %>
 <div id="<%= key %>">
@@ -30,7 +30,7 @@
     <% if state == :outdated %>
       <%= render DS::Alert.new(variant: :warning, message: t("settings.ai.features.row.outdated",
             additions: Current.family.ai_consent_additions(key).map { t("ai.sends.#{_1}") }.to_sentence)) %>
-    <% elsif state == :unavailable %>
+    <% elsif status.problem? %>
       <%= render DS::Alert.new(variant: :warning, message: status.message_for(Current.user)) %>
     <% end %>
 
