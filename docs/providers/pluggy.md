@@ -145,7 +145,7 @@ Works:
 Doesn't, or only partly:
 
 - **Investments** show only the balance Pluggy reports for the bank's investment account, not their positions.
-- **Meu Pluggy doesn't tell Sure which bank a connection is**: its API reports Meu Pluggy itself as the institution. Sure can't name the connection after the bank on its own, as it does for Pluggy Connect; type the bank's name in the connection's **Connection name** field.
+- **Meu Pluggy doesn't tell Sure which bank a connection is**: its API reports Meu Pluggy itself as the institution. Sure recognizes the most common banks from the bank code of the connection's bank account, names the connection after it unless you already named it, and shows the bank's icon from Pluggy on its accounts (for most of those banks). A connection with only a credit card, or a bank Sure doesn't list, keeps its name: type the bank's name in the connection's **Connection name** field.
 - **A credit card payment can show up before the account that paid it.** Pluggy refreshes each account on its own, and a bank can post the card's credit before the checking account's debit (Nubank does, by a day or more). Until both are in, the card's "Pagamento recebido" is an uncategorized inflow, counted as income. The sync that brings the debit suggests the two as a credit card payment; open it and click **Confirm match**, and only then does the credit stop counting as income. Meanwhile leave it as it is: don't categorize it or match it by hand.
 - **Accounts without a name in Pluggy can't be linked.** Set a name on Pluggy's side and sync again.
 - **No webhooks**: changes reach Sure on its next sync, not as they happen.

@@ -24,7 +24,7 @@ class PluggyItem::Importer
 
     # Accounts + per-account banking transactions
     accounts_data = @pluggy_provider.get_accounts
-    record_institution!(item_id, connector)
+    record_institution!(item_id, connector, accounts_data)
     @pluggy_item.name_after_institution!
     @pluggy_item.upsert_pluggy_snapshot!(accounts_data)
     result[:accounts] = accounts_data.size
@@ -93,11 +93,11 @@ class PluggyItem::Importer
     # The connector tells whether deleting the connection deletes its item at
     # Pluggy (PluggyItem#reconnectable?), so an import that read the item the
     # connection had before an Item ID edit stops here instead of saving it.
-    def record_institution!(item_id, connector)
+    def record_institution!(item_id, connector, accounts_data)
       @pluggy_item.with_lock do
         raise ItemChanged, I18n.t("pluggy_items.errors.item_changed_during_sync") unless @pluggy_item.pluggy_item_id == item_id
 
-        @pluggy_item.update!(raw_institution_payload: connector, **institution_attributes(connector))
+        @pluggy_item.update!(raw_institution_payload: connector, **institution_attributes(connector, accounts_data))
       end
     end
 
@@ -205,11 +205,15 @@ class PluggyItem::Importer
 
     # The bank behind the connection, from Pluggy's connector. A Meu Pluggy
     # item's connector is Meu Pluggy itself, not the bank whose data the user
-    # shared, so it names no institution and the connection's own name stands
+    # shared, so its bank comes from its accounts' bank code (PluggyItem::Bank);
+    # without one it names no institution and the connection's own name stands
     # for the bank. The domain is a bare hostname, as
     # PluggyAdapter#institution_domain reads it.
-    def institution_attributes(connector)
-      return { institution_name: nil, institution_url: nil, institution_domain: nil, institution_color: nil } if connector["id"].to_i == PluggyItem::MEU_PLUGGY_CONNECTOR_ID
+    def institution_attributes(connector, accounts_data)
+      if connector["id"].to_i == PluggyItem::MEU_PLUGGY_CONNECTOR_ID
+        return PluggyItem::Bank.institution_attributes_for(accounts_data) ||
+          { institution_name: nil, institution_url: nil, institution_domain: nil, institution_color: nil }
+      end
 
       color = connector["primaryColor"].to_s.delete_prefix("#").presence
       {

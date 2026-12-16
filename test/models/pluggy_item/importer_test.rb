@@ -119,6 +119,41 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     assert_nil @pluggy_item.institution_domain
   end
 
+  test "a Meu Pluggy connection takes its bank from its bank account's code" do
+    @pluggy_item.update!(name: I18n.t("pluggy_items.default_connection_name"), owner: users(:family_admin))
+    @provider.expects(:get_item).returns("connector" => { "id" => PluggyItem::MEU_PLUGGY_CONNECTOR_ID, "name" => "MeuPluggy", "institutionUrl" => "https://meu.pluggy.ai" })
+    @provider.expects(:get_accounts).returns([
+      { "id" => "card-1", "name" => "Cartão", "type" => "CREDIT", "currencyCode" => "BRL", "balance" => 10.0 },
+      { "id" => "acc-1", "name" => "Conta", "type" => "BANK", "currencyCode" => "BRL", "balance" => 100.0,
+        "bankData" => { "transferNumber" => "341/0001/12345-6" } }
+    ])
+    @provider.stubs(:get_account_transactions).returns([])
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    @pluggy_item.reload
+    assert_equal "Itaú", @pluggy_item.institution_name
+    assert_equal "itau.com.br", @pluggy_item.institution_domain
+    assert_equal "https://itau.com.br", @pluggy_item.institution_url
+    assert_equal "Itaú · #{users(:family_admin).first_name}", @pluggy_item.name
+    assert_not @pluggy_item.reconnectable?, "it is still a Meu Pluggy item"
+  end
+
+  test "a Meu Pluggy bank code keeps a connection name the user typed" do
+    @provider.expects(:get_item).returns("connector" => { "id" => PluggyItem::MEU_PLUGGY_CONNECTOR_ID, "name" => "MeuPluggy" })
+    @provider.expects(:get_accounts).returns([
+      { "id" => "acc-1", "name" => "Conta", "type" => "BANK", "currencyCode" => "BRL", "balance" => 100.0,
+        "bankData" => { "transferNumber" => "260/0001/12345-6" } }
+    ])
+    @provider.stubs(:get_account_transactions).returns([])
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert_equal "Test Pluggy", @pluggy_item.reload.name
+    assert_equal "Nubank", @pluggy_item.institution_name
+    assert_equal "nubank.com.br", @pluggy_item.institution_domain
+  end
+
   test "an account Pluggy no longer lists is deleted unless linked, and nothing is pruned on an empty list" do
     gone = @pluggy_item.pluggy_accounts.create!(account_id: "acc-gone", name: "Fechada", account_type: "BANK", currency: "BRL")
     linked_gone = @pluggy_item.pluggy_accounts.create!(account_id: "acc-linked-gone", name: "Antiga", account_type: "BANK", currency: "BRL")
