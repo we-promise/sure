@@ -1575,6 +1575,10 @@ class AppLocalizationsSv extends AppLocalizations {
       'Kvittots varor summerar inte till totalbeloppet.';
 
   @override
+  String get receiptReasonNegativeDiscount =>
+      'En rad på kvittot har en negativ rabatt, så kvittot delades inte upp efter kategori. Kontrollera raderna.';
+
+  @override
   String get receiptReasonMissingDate => 'Datumet kunde inte läsas.';
 
   @override

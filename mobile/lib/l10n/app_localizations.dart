@@ -2830,6 +2830,12 @@ abstract class AppLocalizations {
   /// **'The receipt items don\'t add up to the total.'**
   String get receiptReasonItemsTotalMismatch;
 
+  /// Receipt review reason `negative_discount` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'A line on the receipt has a negative discount, so it wasn\'t split by category. Check the items.'**
+  String get receiptReasonNegativeDiscount;
+
   /// Receipt review reason `missing_date` on the transaction screen.
   ///
   /// In en, this message translates to:
