@@ -16,6 +16,8 @@ id:
       title: Apakah Anda yakin?
     money_field:
       above_max: Masukkan jumlah maksimal %{max}.
+      above_max_decimals:
+        other: "Masukkan jumlah dengan maksimal %{count} angka desimal."
       below_min: Masukkan jumlah minimal %{min}.
       invalid_amount: Masukkan jumlah atau rumus yang valid.
       hint_rejected_character: "Hanya angka, + − × ÷ dan ( )"

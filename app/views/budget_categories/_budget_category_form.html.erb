@@ -52,6 +52,7 @@
               placeholder: budget_category.subcategory? ? t("budget_categories.budget_category_form.shared_placeholder") : "0",
               title: budget_category.subcategory? ? t("budget_categories.budget_category_form.shared_title") : nil,
               id: dom_id(budget_category, :budgeted_spending),
+              min_precision: amount_decimals(budget_category.budgeted_spending),
               min: 0,
               hide_currency: true,
               currency_value_override: currency.iso_code,

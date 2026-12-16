@@ -53,7 +53,11 @@
      data-money-field-finish-expression-hint-value="<%= t(".hint_finish_expression") %>"
      data-money-field-reenter-amount-hint-value="<%= t(".hint_reenter_amount") %>"
      data-money-field-min-message-value="<%= t(".below_min", min: amount_min) %>"
-     data-money-field-max-message-value="<%= t(".above_max", max: amount_max) %>">
+     data-money-field-max-message-value="<%= t(".above_max", max: amount_max) %>"
+     <%# The decimals the column behind the field stores, when fewer than an
+         amount can have (a KWD 12.345 in a decimal(10, 2) column), so more
+         are refused instead of cut when saved. %>
+     <% if options[:max_decimals] %> data-money-field-max-decimals-value="<%= options[:max_decimals] %>" data-money-field-max-decimals-message-value="<%= t(".above_max_decimals", count: options[:max_decimals]) %>"<% end %>>
   <% if options[:label_tooltip] %>
     <div class="form-field__header">
       <%= form.label amount_method, label_options do %>
