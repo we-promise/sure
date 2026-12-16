@@ -61,11 +61,9 @@ class ReceiptScan < ApplicationRecord
       false
     end
 
-    # Stores the files, photos cleaned, and gives the user a "Processing receipt…" transaction on
-    # the account right away, with the run that reads the first file (ReceiptScan::Processor)
-    # queued once it commits. The files are uploaded first, so the run never reads a scan without
-    # its file. The caller authorizes the account. client_upload_id: the client's id for this
-    # upload (see Api::V1::ReceiptsController#create); unique per user.
+    # Stores the files (photos cleaned) and gives the user a placeholder transaction right away,
+    # with the run that reads the first file queued. The caller authorizes the account.
+    # client_upload_id: the client's id for this upload, unique per user.
     def create_from_upload!(family:, user:, account:, uploads:, client_upload_id: nil)
       blobs = []
       stored_files!(Array(uploads).compact).each do |file|

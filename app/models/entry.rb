@@ -217,11 +217,8 @@ class Entry < ApplicationRecord
   scope :excluding_scheduled, -> { where("entries.date <= ?", Date.current) }
 
   # Find stale pending transactions (pending for more than X days with no matching posted version)
-  #
-  # A pending that claimed a receipt keeps the receipt's date, which can be up to
-  # ReceiptScan::MATCH_DATE_WINDOW days before the provider's, and the parts of a split receipt
-  # share their parent's date. Those get that much longer, so they aren't excluded before their
-  # booking can arrive.
+  # A receipt hold, and the parts of a split receipt, carry the receipt's date, so they get
+  # ReceiptScan::MATCH_DATE_WINDOW days longer.
   scope :stale_pending, ->(days: 8) {
     cutoff = days.days.ago.to_date
     receipts = { receipts: Purchase.receipt_transaction_ids, receipt_entries: Entry.with_receipt.select(:id) }
@@ -311,10 +308,8 @@ class Entry < ApplicationRecord
   # @param mark [Boolean] Remember on the transaction that the exclusion was automatic,
   #   so an import that later books the same bank id can re-activate the entry
   #   (see Account::ProviderImportAdapter). Entries excluded by the user carry no mark.
-  #   The parts of a split and receipts are marked either way: no import finds a part
-  #   by its id, and the mark is how they count again once their parent is booked
-  #   (see #sync_split_parts_pending!); a receipt a hold claimed is the user's
-  #   transaction, which its booking makes count again under any id.
+  #   Split parts and receipts are marked either way: the mark is how they count again once
+  #   booked, under any id (see #sync_split_parts_pending!).
   # @return [Integer] Number of entries excluded
   def self.auto_exclude_stale_pending(account:, days: 8, mark: false)
     stale_entries = account.entries.stale_pending(days: days).where(excluded: false)
@@ -679,14 +674,9 @@ class Entry < ApplicationRecord
     transaction? && entryable.from_receipt? && external_id.present?
   end
 
-  # A receipt whose claiming hold disappeared goes back to waiting for its payment: no provider
-  # identity and no provider metadata, so the booking, under any id, can claim it again. Its
-  # split parts lose the hold's pending flag with it, and what the stale-pending cleanup excluded
-  # (the receipt, or its parts) counts again.
-  #
-  # Checked again under the locks: the caller read the entry before them, and a sync that has
-  # booked the receipt since (another id, or no longer pending) keeps it. Returns true when it
-  # released the claim.
+  # A receipt whose claiming hold disappeared goes back to waiting for its payment, without the
+  # provider's id or metadata, so a booking under any id can claim it again. One a sync has booked
+  # since keeps it. Returns true when it released the claim.
   def release_receipt_claim!(provider)
     provider = provider.to_s
     claimed_id = external_id
@@ -702,13 +692,9 @@ class Entry < ApplicationRecord
     end
   end
 
-  # A split's parts are the parent's money, and reports read each transaction's own pending
-  # flag, so the parts take the parent's provider pending flags whenever those change. A part
-  # the stale-pending cleanup excluded counts again once its parent is no longer pending, as an
-  # automatically excluded pending entry does when its booking arrives.
-  #
-  # Each part's transaction is read again under its lock before the flags are merged into its
-  # extra, which can change while only the parent is locked (an exchange rate the user saves).
+  # Reports read each transaction's own pending flag, so a split's parts take the parent's
+  # provider pending flags, and a part the stale-pending cleanup excluded counts again once its
+  # parent is booked. Each part is read again under its lock: its extra can change meanwhile.
   def sync_split_parts_pending!
     parent_extra = entryable.extra || {}
     parent_pending = entryable.pending?

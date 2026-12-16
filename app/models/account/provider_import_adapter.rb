@@ -86,10 +86,9 @@ class Account::ProviderImportAdapter
           # for pending and booked, so the entry is found by external_id rather than going
           # through the auto-claim path. Without this, a user who categorised a pending entry
           # (setting user_modified=true) would see the pending badge stuck forever.
-          # Excluded and import_locked entries are intentionally left untouched, except a
-          # split parent: it is excluded because its parts carry the amounts, not by the user.
-          # An import-locked receipt is the other exception: only the receipt claim below
-          # writes a pending flag on it, so the provider's booking clears that flag.
+          # Excluded and import_locked entries are intentionally left untouched, except a split
+          # parent (excluded for its parts, not by the user) and an import-locked receipt, whose
+          # pending flag only the receipt claim below wrote.
           #
           # Load-bearing even though the namespace refresh below usually rewrites the
           # same branch: an entry that is both user_modified and import_locked reaches
@@ -154,9 +153,8 @@ class Account::ProviderImportAdapter
           entry = scheduled
           entry.assign_attributes(external_id: external_id, source: source, date: date)
         elsif receipt&.import_locked?
-          # An import owns this entry: link the provider's id and change nothing else, except the
-          # provider's pending flag. A booking under a new id finds its pending entry by that flag,
-          # and would otherwise import the same payment a second time.
+          # An import owns this entry: link the provider's id and change nothing else but the
+          # pending flag, by which a booking under a new id finds it.
           receipt.update!(external_id: external_id, source: source)
           if incoming_pending
             apply_provider_extra(receipt, pending_flags_from(extra), [])

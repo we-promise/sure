@@ -1,7 +1,5 @@
 # Looks for the transaction already recorded for a receipt's payment on the account the user
-# picked: the bank's, when bank data arrived before the photo, or one typed or imported by hand.
-# A pending bank entry counts: the provider later books that same entry, so attaching the receipt
-# to it avoids a second expense. Name is deliberately ignored: receipt merchant names and bank
+# picked, pending bank entries included. Name is ignored: receipt merchant names and bank
 # descriptions rarely agree.
 class ReceiptScan::Matcher
   Result = Data.define(:kind, :entries)
@@ -53,12 +51,9 @@ class ReceiptScan::Matcher
       placeholder_entry_id ? scope.where.not(id: placeholder_entry_id) : scope
     end
 
-    # Another receipt on this account for the same amount and receipt date. Compared on the date
-    # read from that receipt, since a receipt merged into or claimed by a bank entry carries the
-    # bank's posting date. Left out: one still being read, whose amount may be anyone's edit, and
-    # one whose reading isn't relied on (ReceiptScan#matchable). One paid another way (cash,
-    # against this card receipt) is another purchase; an unknown way of paying matches either. So
-    # is one from another seller, when both readings name theirs.
+    # Another read, matchable receipt on this account for the same amount and receipt date (its
+    # read date: a claimed receipt carries the bank's). One paid another way, or by another seller
+    # when both readings name theirs, is another purchase.
     def earlier_receipt_entry
       return if extraction.total.nil? || extraction.date.nil? || extraction.currency.blank?
 
