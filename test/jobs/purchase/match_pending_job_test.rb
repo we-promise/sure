@@ -209,6 +209,21 @@ class Purchase::MatchPendingJobTest < ActiveJob::TestCase
     assert_equal "awaiting_payment", @purchase.reload.status
   end
 
+  test "an order forwarded after the horizon isn't searched again but is told it's overdue, once" do
+    ordered_on = Date.current - Purchase::MATCH_HORIZON_DAYS - 1.day
+    @purchase.update!(ordered_on:, match_deadline_on: ordered_on + Purchase::DEADLINE_DAYS)
+    payment(date: ordered_on)
+
+    assert_enqueued_email_with PurchaseMailer, :unmatched, params: { purchase: @purchase } do
+      perform
+    end
+    assert_equal "unmatched", @purchase.reload.status
+    assert_nil @purchase.transaction_id
+    assert_not_nil @purchase.unmatched_notified_at
+
+    assert_no_enqueued_emails { perform }
+  end
+
   test "a candidate list is refreshed and a sole remaining candidate is linked" do
     first = payment(date: @ordered_on)
     second = payment(date: @ordered_on + 1.day)

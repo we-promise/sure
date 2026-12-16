@@ -10,9 +10,12 @@ class Purchase::MatchPendingJob < ApplicationJob
 
   def perform
     Purchase.email.where(pending_notification: NOTIFICATIONS).find_each { |purchase| notify(purchase) }
-    Purchase.email.to_match
-      .where(ordered_on: (Date.current - Purchase::MATCH_HORIZON_DAYS)..)
-      .find_each { |purchase| process(purchase) }
+    horizon = Date.current - Purchase::MATCH_HORIZON_DAYS
+    Purchase.email.to_match.where(ordered_on: horizon..).find_each { |purchase| process(purchase) }
+    # An order forwarded after the horizon was searched for once on arrival; it is only told
+    # it's overdue.
+    Purchase.email.where(status: %w[awaiting_payment needs_matching], unmatched_notified_at: nil)
+      .where(ordered_on: ...horizon).find_each { |purchase| expire(purchase) }
   end
 
   private
@@ -29,9 +32,7 @@ class Purchase::MatchPendingJob < ApplicationJob
           if purchase.matched?
             "matched"
           elsif overdue?(purchase)
-            status = purchase.needs_matching? ? "needs_matching" : "unmatched"
-            purchase.update!(status:, unmatched_notified_at: Time.current)
-            status
+            mark_overdue(purchase)
           elsif purchase.needs_matching? && !was_needs_matching
             "needs_matching"
           end
@@ -41,6 +42,24 @@ class Purchase::MatchPendingJob < ApplicationJob
       notify(purchase) if outcome
     rescue StandardError => e
       log_failure(purchase, "Matching a purchase failed", e)
+    end
+
+    def expire(purchase)
+      outcome = ReceiptLocks.hold(purchase:) do
+        next unless overdue?(purchase)
+
+        purchase.update!(pending_notification: mark_overdue(purchase))
+      end
+      notify(purchase) if outcome
+    rescue StandardError => e
+      log_failure(purchase, "Marking a purchase overdue failed", e)
+    end
+
+    # @return [String] the notification to send
+    def mark_overdue(purchase)
+      status = purchase.needs_matching? ? "needs_matching" : "unmatched"
+      purchase.update!(status:, unmatched_notified_at: Time.current)
+      status
     end
 
     # Queues the purchase's pending email, unless its status has changed since (the user linked
