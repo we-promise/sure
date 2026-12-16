@@ -250,4 +250,89 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
 
     assert_equal 0, sync.reload.sync_stats["total_errors"]
   end
+
+  test "a wallet's past balances follow what it held and what that was worth" do
+    coinstats_account = stub_ether_wallet
+    # What an earlier version imported for one of the transactions
+    coinstats_account.account.entries.create!(
+      entryable: Transaction.new, external_id: "coinstats_0x5", source: "coinstats", name: "Received ETH", date: 5.days.ago.to_date, amount: -800, currency: "USD"
+    )
+
+    2.times { sync_wallet_coin(coinstats_account) }
+
+    assert_equal({ 6 => 0, 5 => 200, 4 => 400, 3 => 420, 2 => 560, 1 => 700, 0 => 840 }, balances_by_days_ago(coinstats_account))
+  end
+
+  test "a coin whose symbol has another coin's prices is valued at its own" do
+    coinstats_account = stub_ether_wallet
+    other_coins = Security.create!(ticker: "CRYPTO:ETH", offline: true)
+    7.downto(0) { |days| other_coins.prices.create!(date: days.days.ago.to_date, price: 5, currency: "USD") }
+
+    2.times { sync_wallet_coin(coinstats_account) }
+
+    assert_equal({ 6 => 0, 5 => 200, 4 => 400, 3 => 420, 2 => 560, 1 => 700, 0 => 840 }, balances_by_days_ago(coinstats_account))
+
+    travel 1.day do
+      # The account can be synced before the day's first import.
+      sync_account(coinstats_account)
+      sync_wallet_coin(coinstats_account)
+
+      holding = coinstats_account.account.holdings.find_by!(date: Date.current)
+      assert_equal [ "CRYPTO:ETH:ETHEREUM", 600, coinstats_account.account_provider.id ], [ holding.security.ticker, holding.price, holding.account_provider_id ]
+      assert_equal [ 840, 840 ], balances_by_days_ago(coinstats_account).values_at(1, 0)
+    end
+  end
+
+  private
+    def create_wallet_coin(coin_id, symbol)
+      account = @family.accounts.create!(accountable: Crypto.new, name: symbol, balance: 0, cash_balance: 0, currency: "USD")
+      @coinstats_item.coinstats_accounts.create!(
+        name: symbol, currency: "USD", account_id: coin_id, wallet_address: "0x123abc",
+        raw_payload: { address: "0x123abc", blockchain: "ethereum", coinId: coin_id, symbol: symbol }
+      ).tap { |coinstats_account| AccountProvider.create!(account: account, provider: coinstats_account) }
+    end
+
+    # 2 ETH received five days ago and 0.5 sent, for a fee of 0.1, three days ago. ETH went
+    # up by $100 a day and is at $600 now.
+    def stub_ether_wallet
+      day = ->(days) { days.days.ago.utc.change(hour: 9) }
+      movement = ->(type, count, fee, days) do
+        {
+          type: type, date: day.call(days).iso8601, hash: { id: "0x#{days}" }, address: "0x123abc", connectionId: "ethereum",
+          coinData: { count: count, symbol: "ETH", currentValue: count.abs * 400 },
+          fee: ({ coin: { id: "ethereum", symbol: "ETH" }, count: fee, totalWorth: fee * 300 } if fee),
+          transactions: [ { action: type, items: [ { coin: { id: "ethereum", symbol: "ETH" }, count: count, totalWorth: count.abs * 100 * (6 - days) } ] } ]
+        }
+      end
+      stub_coinstats(
+        "/wallet/balances" => [ { blockchain: "ethereum", connectionId: "ethereum", address: "0x123abc", balances: [ { coinId: "ethereum", name: "Ethereum", symbol: "ETH", amount: 1.4, price: 600 } ] } ],
+        "/wallet/transactions" => { meta: { page: 1, limit: 200 }, result: [ movement.call("Sent", -0.5, 0.1, 3), movement.call("Received", 2, nil, 5) ] },
+        "/wallet/defi" => { protocols: [] },
+        "/coins/ethereum/charts" => 7.downto(0).map { |days| [ day.call(days).to_i, 100 * (6 - days), 0.05, 1 ] }
+      )
+      create_wallet_coin("ethereum", "ETH")
+    end
+
+    def sync_wallet_coin(coinstats_account)
+      @syncer.perform_sync(@coinstats_item.syncs.create!)
+      sync_account(coinstats_account)
+    end
+
+    def sync_account(coinstats_account)
+      account = Account.find(coinstats_account.account.id)
+      Account::Syncer.new(account).perform_sync(account.syncs.create!)
+    end
+
+    def balances_by_days_ago(coinstats_account)
+      coinstats_account.account.balances.order(:date).to_h { |balance| [ (Date.current - balance.date).to_i, balance.end_balance ] }
+    end
+
+    def stub_coinstats(bodies)
+      Provider::Coinstats.any_instance.stubs(:min_request_interval).returns(0)
+      Account.any_instance.stubs(:sync_later)
+      response = Struct.new(:code, :body, :headers)
+      bodies.each do |path, body|
+        Provider::Coinstats.stubs(:get).with { |url, *| url.end_with?(path) }.returns(response.new(200, body.to_json, {}))
+      end
+    end
 end

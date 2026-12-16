@@ -401,27 +401,15 @@ class CoinstatsItem::Importer
 
       # Filter transactions to only include those relevant to this coin/token
       coin_id = coinstats_account.account_id
-      relevant_transactions = filter_transactions_by_coin(new_transactions, coin_id)
+      relevant_transactions = filter_transactions_by_coin(new_transactions, coin_id) |
+        new_transactions.select { |tx| tx.with_indifferent_access.dig(:fee, :coin, :id).to_s.casecmp?(coin_id.to_s) }
       return 0 if relevant_transactions.empty?
 
-      # Get existing transactions (already extracted as array)
-      existing_transactions = coinstats_account.raw_transactions_payload.to_a
-
-      # Build a set of existing transaction IDs to avoid duplicates
-      existing_ids = existing_transactions.map { |tx| extract_coinstats_transaction_id(tx) }.compact.to_set
-
-      # Filter to only new transactions
-      transactions_to_add = relevant_transactions.select do |tx|
-        tx_id = extract_coinstats_transaction_id(tx)
-        tx_id.present? && !existing_ids.include?(tx_id)
+      # A fetched transaction replaces the stored one, as CoinStats may have corrected it since.
+      stored, fetched = [ coinstats_account.raw_transactions_payload.to_a, relevant_transactions ].map do |transactions|
+        transactions.index_by { |tx| extract_coinstats_transaction_id(tx) }.except(nil)
       end
-
-      if transactions_to_add.any?
-        # Merge new transactions with existing ones
-        merged_transactions = existing_transactions + transactions_to_add
-        coinstats_account.upsert_coinstats_transactions_snapshot!(merged_transactions)
-        Rails.logger.info "CoinstatsItem::Importer - Added #{transactions_to_add.count} new transactions for account #{coinstats_account.id}"
-      end
+      coinstats_account.upsert_coinstats_transactions_snapshot!(stored.merge(fetched).values) if fetched.any?
 
       relevant_transactions.count
     end
@@ -530,6 +518,7 @@ class CoinstatsItem::Importer
         currency: coinstats_account.inferred_currency(source_snapshot),
         address: existing_raw["address"] || existing_raw[:address],
         blockchain: existing_raw["blockchain"] || existing_raw[:blockchain],
+        price_history_from: existing_raw["price_history_from"],
         # Extract logo from the matching token
         institution_logo: matching_token&.dig(:imgUrl),
         # Preserve original data

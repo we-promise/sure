@@ -189,10 +189,22 @@ class CoinstatsItem::DefiAccountManager
       coinstats_account.save!
 
       ensure_local_account!(coinstats_account)
+      start_history_when_linked!(coinstats_account.reload.account)
       true
     rescue => e
       Rails.logger.warn "CoinstatsItem::DefiAccountManager - Failed to upsert account #{account_id}: #{e.message}"
       false
+    end
+
+    # CoinStats reports what a position holds, not since when. The two years of history an
+    # account starts with would count its coins twice: here, and in the wallet they came from.
+    # An opening date the user picked stays.
+    def start_history_when_linked!(account)
+      linked_on = account.created_at.to_date
+      return unless account.has_opening_anchor? && account.opening_anchor_date == linked_on - 2.years
+
+      Account::OpeningBalanceManager.new(account)
+        .set_opening_balance(balance: account.opening_anchor_balance, date: linked_on.prev_day)
     end
 
     # Sets balance to zero for DeFi accounts no longer present in the API response.

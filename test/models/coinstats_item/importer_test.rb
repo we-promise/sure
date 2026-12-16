@@ -175,6 +175,25 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 2, coinstats_account.raw_transactions_payload.count
   end
 
+  test "a transaction CoinStats corrected replaces the stored one" do
+    account = @family.accounts.create!(accountable: Crypto.create!, name: "Ethereum", balance: 1000, currency: "USD")
+    transaction = ->(count) { { "hash" => { "id" => "0x1" }, "type" => "Received", "date" => "2025-01-01T10:00:00.000Z", "transactions" => [ { "items" => [ { "count" => count, "coin" => { "id" => "ethereum" } } ] } ] } }
+    coinstats_account = @coinstats_item.coinstats_accounts.create!(
+      name: "Ethereum", currency: "USD", account_id: "ethereum",
+      raw_payload: { address: "0x123abc", blockchain: "ethereum" },
+      raw_transactions_payload: [ transaction.call(25) ]
+    )
+    AccountProvider.create!(account: account, provider: coinstats_account)
+    @mock_provider.stubs(:get_wallet_balances).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_balance).returns([])
+    @mock_provider.stubs(:get_wallet_transactions).returns(success_response([ { address: "0x123abc" } ]))
+    @mock_provider.stubs(:extract_wallet_transactions).returns([ transaction.call(2) ])
+
+    CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+
+    assert_equal [ transaction.call(2) ], coinstats_account.reload.raw_transactions_payload
+  end
+
   test "bails and preserves wallet snapshot when transactions fetch is rate limited" do
     crypto = Crypto.create!
     account = @family.accounts.create!(
@@ -957,6 +976,36 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     assert_equal "ETH (Lido Staking)", defi_account.name
   end
 
+  test "a staking position's history starts when it was linked" do
+    account = @family.accounts.create!(accountable: Crypto.create!, name: "Ethereum", balance: 1000, currency: "USD")
+    coinstats_account = @coinstats_item.coinstats_accounts.create!(
+      name: "Ethereum", currency: "USD", account_id: "ethereum", raw_payload: { address: "0x123abc", blockchain: "ethereum" }
+    )
+    AccountProvider.create!(account: account, provider: coinstats_account)
+    @mock_provider.stubs(:get_wallet_defi).returns(success_response({ protocols: [ { id: "lido", name: "Lido", investments: [
+      { name: "Staking", assets: [ { title: "Deposit", coinId: "ethereum", symbol: "ETH", amount: 32, price: { USD: 70_272 } } ] }
+    ] } ] }))
+    @mock_provider.stubs(:get_wallet_balances).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_balance).returns([])
+    @mock_provider.stubs(:get_wallet_transactions).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_transactions).returns([])
+    import = -> { CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import }
+
+    import.call
+    staking = @coinstats_item.coinstats_accounts.find_by!(wallet_address: "0x123abc").account
+    assert_equal Date.yesterday, staking.opening_anchor_date
+
+    # One linked before this, with the default two years of history.
+    Account::OpeningBalanceManager.new(staking).set_opening_balance(balance: 70_272, date: Date.current - 2.years)
+    import.call
+    assert_equal Date.yesterday, Account.find(staking.id).opening_anchor_date
+
+    # One whose opening date the user picked.
+    Account::OpeningBalanceManager.new(staking).set_opening_balance(balance: 50_000, date: Date.current - 90)
+    import.call
+    assert_equal Date.current - 90, Account.find(staking.id).opening_anchor_date
+  end
+
   test "zeros out DeFi account when staking position is no longer active" do
     crypto = Crypto.create!
     account = @family.accounts.create!(
@@ -1258,5 +1307,35 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     @mock_provider.stubs(:extract_wallet_transactions).returns([])
 
     CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+  end
+
+  test "stores transactions that only cost a coin its network fee and keeps how far back its prices go" do
+    account = @family.accounts.create!(accountable: Crypto.create!, name: "Ethereum", balance: 0, currency: "USD")
+    coinstats_account = @coinstats_item.coinstats_accounts.create!(
+      name: "Ethereum", currency: "USD", account_id: "ethereum",
+      raw_payload: { address: "0x123abc", blockchain: "ethereum", price_history_from: "2025-01-14" }
+    )
+    AccountProvider.create!(account: account, provider: coinstats_account)
+    token_item = { coin: { id: "usd-coin", symbol: "USDC" }, count: -100, totalWorth: 100 }
+    transactions = [ "ethereum", "matic-network" ].map do |fee_coin|
+      {
+        type: "Sent", date: "2025-01-15T10:00:00.000Z", hash: { id: "0x#{fee_coin}" },
+        fee: { coin: { id: fee_coin, symbol: "ETH" }, count: 0.01, totalWorth: 20 },
+        transactions: [ { action: "Sent", items: [ token_item ] } ]
+      }
+    end
+    balances = [ { coinId: "ethereum", name: "Ethereum", symbol: "ETH", amount: 1, price: 2000 } ]
+    wallet = { blockchain: "ethereum", address: "0x123abc", connectionId: "ethereum" }
+
+    @mock_provider.stubs(:get_wallet_balances).returns(success_response([ wallet.merge(balances: balances) ]))
+    @mock_provider.stubs(:extract_wallet_balance).returns(balances)
+    @mock_provider.stubs(:get_wallet_transactions).returns(success_response([ wallet.merge(transactions: transactions) ]))
+    @mock_provider.stubs(:extract_wallet_transactions).returns(transactions)
+
+    CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+
+    coinstats_account.reload
+    assert_equal [ "0xethereum" ], coinstats_account.raw_transactions_payload.map { |transaction| transaction.dig("hash", "id") }
+    assert_equal "2025-01-14", coinstats_account.raw_payload["price_history_from"]
   end
 end
