@@ -71,6 +71,18 @@ class PluggyAccount::Investments::FixedIncomePricerTest < ActiveSupport::TestCas
     assert_not Security::Price.exists?(security: @security, date: Date.new(2026, 1, 6))
   end
 
+  test "estimates left outside the known prices are removed, and an unchanged series is not written again" do
+    assert_equal 9, PluggyAccount::Investments::FixedIncomePricer.new(@container).price
+    assert_equal 0, PluggyAccount::Investments::FixedIncomePricer.new(@container).price, "nothing changed"
+
+    # The purchase turns out to have been later: the days before it are no
+    # longer between two known prices.
+    @account.entries.find_by!(external_id: "buy-1").update!(date: Date.new(2026, 1, 5))
+    PluggyAccount::Investments::FixedIncomePricer.new(@container).price
+
+    assert_equal (Date.new(2026, 1, 6)..Date.new(2026, 1, 10)).to_a, Security::Price.where(security: @security).order(:date).pluck(:date)
+  end
+
   test "another family with the same bond, even through the same Pluggy item, gets a security of its own, so neither one's prices move the other's" do
     bond = ->(**terms) { [ { "id" => "inv-shared", "code" => "CDB123", "name" => "CDB Banco", "type" => "FIXED_INCOME", "currencyCode" => "BRL" }.merge(terms.stringify_keys) ] }
     today = Date.new(2026, 1, 11)
