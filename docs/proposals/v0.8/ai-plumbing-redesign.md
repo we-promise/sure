@@ -2041,7 +2041,7 @@ ActiveSupport::Notifications.subscribe("compare.ai_shadow", Ai::Instrumentation:
 - Every event carries a **correlation id** (`sync_id`, `rule_run_id`, `chat_id`, `pdf_import_id`),
   written to `llm_usages.metadata` and Langfuse. It answers "did AI run last night, and for what?".
 - `llm_usages.operation` values become feature keys, so usage sums per feature. A data migration
-  rewrites existing rows.
+  rewrites existing rows (in 8b: no earlier PR built it).
 - The table keeps its columns: `provider` holds the endpoint's name, `model` the model's name,
   and `estimated_cost` the provider's reported cost when it gives one, otherwise the cost from
   the model's prices. Since #4549 (v0.7.6), an OpenRouter call records OpenRouter's own
@@ -3339,9 +3339,11 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      and destination. Health and evals agree on what
      "down" means: both read the `Ai::Error` classes in `Ai::DownMarks::FAILOVER`, which the
      eval outage check already uses.
-   - **8b. Usage and the move to `/settings/ai`.** The usage pages and the prompts (behind
+   - **8b. Usage and the move to `/settings/ai`** (delivery plan: [`pr-8b-usage.md`](pr-8b-usage.md)). The usage pages and the prompts (behind
      "Advanced") moved under `/settings/ai` (7b already moved the categorization page), with redirects from the old
      paths. Needs 7b.
+     A super admin sees each household's month per feature and model, on the operator's keys only, and
+     the Households menu entry is hidden with one household (calls by @josh-sanders, 2026-12-17).
      *What a user gets:* everything AI is under one settings section, and an admin sees what each
      feature used and cost.
      *Done when:* usage is grouped by call, with its attempts inside; costs are attributed to a
