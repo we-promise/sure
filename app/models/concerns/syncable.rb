@@ -114,11 +114,10 @@ module Syncable
     latest_sync_record&.error
   end
 
-  # The latest sync's own error or, failing that, one from a sync it scheduled
-  # for one of these accounts: what a viewer of only these accounts may see.
+  # An error from a sync the latest sync scheduled for one of these accounts.
   def sync_error_for(accounts)
     account_ids = accounts.map(&:id)
-    own_sync_error || latest_sync_record&.children&.filter_map { |child| child.error if account_ids.include?(child.syncable_id) }&.first
+    latest_sync_record&.children&.filter_map { |child| child.error if account_ids.include?(child.syncable_id) }&.first
   end
 
   def last_synced_at

@@ -296,8 +296,9 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
   ].freeze
 
   # An item's sync schedules one sync per account, and a failed account sync's
-  # error is that account's. A viewer gets it only for an account they see; the
-  # item sync's own error goes to anyone who sees the card.
+  # error is that account's. A viewer gets it only for an account they see. The
+  # item sync's own error can name accounts too, so a viewer of only some
+  # accounts gets a generic label in its place.
   SYNC_ERROR_CARDS.each do |key|
     test "#{key}: a member shown one of two accounts gets no error from the other account's sync" do
       item, shared, hidden = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
@@ -305,7 +306,7 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
 
       html = render_html(key, item, user: :family_member, visible: [ shared ])
 
-      assert_equal({ message: false, label: false }, sync_error_details(key, html, ACCOUNT_SYNC_ERROR))
+      assert_equal({ message: false, label: false, generic: false }, sync_error_details(key, html, ACCOUNT_SYNC_ERROR))
     end
 
     test "#{key}: a member shown one of two accounts gets the error from that account's sync" do
@@ -326,22 +327,29 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       assert sync_error_details(key, html, ACCOUNT_SYNC_ERROR)[key == :plaid ? :label : :message]
     end
 
-    test "#{key}: a member shown one of two accounts gets the connection's own sync error" do
+    test "#{key}: only a viewer of every account gets the connection's own sync error" do
       item, shared, = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
       item.syncs.ordered.first.update!(status: "failed", error: ITEM_SYNC_ERROR)
 
-      html = render_html(key, item, user: :family_member, visible: [ shared ])
+      partial = render_html(key, item, user: :family_member, visible: [ shared ])
+      admin = render_html(key, item, user: :family_admin, visible: item.accounts.to_a)
 
-      assert sync_error_details(key, html, ITEM_SYNC_ERROR)[key == :plaid ? :label : :message]
+      assert_equal({ message: false, label: true, generic: key != :plaid }, sync_error_details(key, partial, ITEM_SYNC_ERROR))
+      assert_equal({ message: key != :plaid, label: true, generic: false }, sync_error_details(key, admin, ITEM_SYNC_ERROR))
     end
   end
 
   # Enable Banking shows its connection's own sync error in the sync summary.
-  test "enable_banking: a member shown one of two accounts gets the connection's own sync error" do
+  test "enable_banking: only a viewer of every account gets the connection's own sync error" do
     item, shared, = build_connection(PROVIDERS[:enable_banking], linked: 2, unlinked: 0)
     item.syncs.ordered.first.update!(status: "failed", error: ITEM_SYNC_ERROR)
+    generic = I18n.t("provider_sync_summary.health.sync_failed")
 
-    assert_includes render_html(:enable_banking, item, user: :family_member, visible: [ shared ]), ITEM_SYNC_ERROR
+    partial = render_html(:enable_banking, item, user: :family_member, visible: [ shared ])
+    admin = render_html(:enable_banking, item, user: :family_admin, visible: item.accounts.to_a)
+
+    assert_equal [ false, true ], [ partial.include?(ITEM_SYNC_ERROR), partial.include?(generic) ]
+    assert_equal [ true, false ], [ admin.include?(ITEM_SYNC_ERROR), admin.include?(generic) ]
   end
 
   # SimpleFIN's status line counts transactions across every linked account.
@@ -384,7 +392,8 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
 
     def sync_error_details(key, html, message)
       label = ERB::Util.html_escape(I18n.t("#{key}_items.#{key}_item.error"))
-      { message: html.include?(message), label: html.include?(%(<span class="text-destructive">#{label}</span>)) }
+      generic = html.include?(I18n.t("provider_sync_summary.health.sync_failed"))
+      { message: html.include?(message), label: html.include?(%(<span class="text-destructive">#{label}</span>)), generic: generic }
     end
 
     def build_connection(provider, linked:, unlinked:)

@@ -59,16 +59,21 @@ class ProviderItem::CardComponent < ApplicationComponent
     @whole_connection_visible = self.class.whole_connection_visible?(item, visible_accounts)
   end
 
-  # The error shown in the header: an account sync's error belongs to that
-  # account, so a viewer who cannot see them all gets the connection's own, or
-  # else one from an account they see. The legacy provider cards call the
-  # class method; the card's own reader reuses its memoized rule.
+  # The error shown in the header. An account sync's error belongs to that
+  # account, and the connection's own error can name or count any of them, so a
+  # viewer who cannot see them all is only told the connection's sync failed,
+  # or else gets the error from an account they see. The legacy provider cards
+  # call the class method; the card's own reader reuses its memoized rule.
   def self.visible_sync_error(item, visible_accounts)
-    whole_connection_visible?(item, visible_accounts) ? item.sync_error : item.sync_error_for(visible_accounts)
+    whole_connection_visible?(item, visible_accounts) ? item.sync_error : partial_sync_error(item, visible_accounts)
+  end
+
+  def self.partial_sync_error(item, visible_accounts)
+    item.own_sync_error.present? ? I18n.t("provider_sync_summary.health.sync_failed") : item.sync_error_for(visible_accounts)
   end
 
   def sync_error
-    whole_connection_visible? ? item.sync_error : item.sync_error_for(visible_accounts)
+    whole_connection_visible? ? item.sync_error : self.class.partial_sync_error(item, visible_accounts)
   end
 
   # The title and description of the prompt to set up accounts: for imported

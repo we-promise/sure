@@ -52,18 +52,20 @@ class ProviderSyncSummaryTest < ActiveSupport::TestCase
     assert_includes render_summary(stats, show_account_counts: true), health
   end
 
-  # The connection's own sync error belongs to no account, so every viewer gets
-  # it, in place of the stats' errors; those stay hidden from a partial viewer.
-  test "every viewer gets the connection's own errors" do
+  # Every viewer is told the connection's own sync failed, in place of the stats'
+  # errors, which stay hidden from a partial viewer. Its message can name or
+  # count accounts, so only a viewer of every account gets the message itself.
+  test "every viewer learns of the connection's own errors, and only a viewer of every account gets their messages" do
     stats = { "tx_seen" => 1, "total_errors" => 2, "errors" => [ { "message" => "Account 941 failed" }, { "message" => "Account 942 failed" } ] }
     own = { connection_errors: [ "Bank session 941 expired" ] }
     errors = ->(count) { I18n.t("provider_sync_summary.health.errors", count: count) }
+    generic = I18n.t("provider_sync_summary.health.sync_failed")
 
     partial = render_summary(stats, show_account_counts: false, **own)
     admin = render_summary(stats, show_account_counts: true, **own)
 
-    assert_equal [ true, true, false ], [ partial.include?("Bank session 941 expired"), partial.include?(errors.call(1)), partial.include?("Account 941 failed") ]
-    assert_equal [ true, true, false ], [ admin.include?("Bank session 941 expired"), admin.include?(errors.call(1)), admin.include?(errors.call(2)) ]
+    assert_equal [ false, true, true, false ], [ partial.include?("Bank session 941 expired"), partial.include?(generic), partial.include?(errors.call(1)), partial.include?("Account 941 failed") ]
+    assert_equal [ true, false, true, false ], [ admin.include?("Bank session 941 expired"), admin.include?(generic), admin.include?(errors.call(1)), admin.include?(errors.call(2)) ]
   end
 
   # A partial viewer would get an empty panel: no counts, and nothing else to show.

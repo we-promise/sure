@@ -34,8 +34,9 @@ class ProviderSyncSummary < ViewComponent::Base
   #   (transactions, holdings, trades and health), which are totals over every
   #   account; only a rate limit still shows.
   # @param connection_errors [Array<String>] The connection's own sync errors,
-  #   which belong to no account: every viewer gets them, in place of the
-  #   stats' errors.
+  #   shown in place of the stats' errors. Every viewer learns of them, but
+  #   their messages can name or count accounts, so a viewer without
+  #   show_account_details gets a generic label instead.
   def initialize(stats:, provider_item:, institutions_count: nil, activities_pending: false, show_account_details: true, show_account_counts: true, connection_errors: [])
     @stats = stats || {}
     @provider_item = provider_item
@@ -179,7 +180,7 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def error_details
-    return connection_errors.map { |message| { "message" => message } } if connection_errors.any?
+    return connection_errors.map { |message| { "message" => show_account_details ? message : t("provider_sync_summary.health.sync_failed") } } if connection_errors.any?
     return [] unless show_account_details
     stats["errors"] || []
   end

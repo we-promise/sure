@@ -188,10 +188,20 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     assert_includes render_card_with_account_sync_error(user: :family_admin, visible: :all), "Brex Card sync 941 failed"
   end
 
-  test "a member shown one of two linked accounts gets the connection's own sync error" do
+  # The connection's own error can name or count accounts the viewer cannot
+  # see, so a viewer of only some accounts is told just that the sync failed.
+  test "a member shown one of two linked accounts gets a generic label for the connection's own sync error" do
     html = render_card_with_account_sync_error(user: :family_member, visible: :linked, own_error: "Connection sync 941 failed")
 
+    assert_not_includes html, "Connection sync 941 failed"
+    assert_includes html, I18n.t("provider_sync_summary.health.sync_failed")
+  end
+
+  test "a viewer of every account gets the connection's own sync error" do
+    html = render_card_with_account_sync_error(user: :family_admin, visible: :all, own_error: "Connection sync 941 failed")
+
     assert_includes html, "Connection sync 941 failed"
+    assert_not_includes html, I18n.t("provider_sync_summary.health.sync_failed")
   end
 
   # The sync summary's figures are totals over every account on the connection.

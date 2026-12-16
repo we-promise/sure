@@ -45,8 +45,9 @@ module SyncableInterfaceTest
     assert_equal "Latest sync failed", @syncable.sync_error
   end
 
-  # A viewer of only some accounts may still see why one of theirs failed.
-  test "sync_error_for adds the errors of the syncs scheduled for the accounts given" do
+  # A viewer of only some accounts may still see why one of theirs failed. The
+  # latest sync's own error is left to the caller, since it can name any account.
+  test "sync_error_for gives only the errors of the syncs scheduled for the accounts given" do
     latest = @syncable.syncs.create!(status: "completed", completed_at: Time.current)
     shown = accounts(:depository)
     accounts(:credit_card).syncs.create!(parent: latest, status: "failed", error: "Hidden account failed", created_at: 1.hour.ago)
@@ -62,7 +63,7 @@ module SyncableInterfaceTest
 
     latest.update!(status: "failed", error: "Latest sync failed")
 
-    assert_equal "Latest sync failed", @syncable.reload.sync_error_for([ shown ])
+    assert_equal "Shown account failed", @syncable.reload.sync_error_for([ shown ])
   end
 
   test "second sync request widens existing pending window" do
