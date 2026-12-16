@@ -8,10 +8,10 @@ es:
       fee_name: Comisión de Wise
       refund_name: Reembolso de Wise
     activities:
-      jar_deposit: Transferencia a hucha
-      jar_withdrawal: Transferencia desde hucha
-      transfer_to_jar: Transferencia a %{jar}
-      transfer_from_jar: Transferencia desde %{jar}
+      jar_deposit: Traspaso a hucha
+      jar_withdrawal: Traspaso desde hucha
+      transfer_to_jar: Traspaso a %{jar}
+      transfer_from_jar: Traspaso desde %{jar}
       interest: Intereses de Wise
       asset_fee: Comisión de Wise Assets
       default_name: Actividad de Wise

@@ -157,7 +157,7 @@ es:
         new_balance: Nuevo saldo
         new_trade: Nueva operación
         new_transaction: Nueva transacción
-        new_transfer: Nueva transferencia
+        new_transfer: Nuevo traspaso
         no_entries: No se encontraron entradas
         pending: Pendiente
         search:

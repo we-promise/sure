@@ -4,21 +4,21 @@ es:
     title: Coincidencias automáticas
     settings:
       enable_label: Activar coincidencia automática
-      enable_description: Detecta y sugiere automáticamente coincidencias de transferencias entre cuentas en cada sincronización. Las sugerencias no se aplican hasta que las confirmes a continuación.
+      enable_description: Detecta y sugiere automáticamente coincidencias de traspasos entre cuentas en cada sincronización. Las sugerencias no se aplican hasta que las confirmes a continuación.
       admin_only: Solo los administradores pueden cambiar esta configuración.
     update_settings:
       settings_updated: Configuración de coincidencia automática actualizada
     bulk_update:
       invalid_selection: Selecciona al menos una sugerencia para confirmar o rechazar
       bulk_confirmed:
-        one: Se confirmó 1 transferencia
-        other: "Se confirmaron %{count} transferencias"
+        one: Se confirmó 1 traspaso
+        other: "Se confirmaron %{count} traspasos"
       bulk_rejected:
-        one: Se rechazó 1 transferencia
-        other: "Se rechazaron %{count} transferencias"
+        one: Se rechazó 1 traspaso
+        other: "Se rechazaron %{count} traspasos"
     empty:
       title: No hay sugerencias de coincidencia automática pendientes
-      description: Cuando una sincronización detecte una posible transferencia entre dos de tus cuentas, aparecerá aquí para su revisión.
+      description: Cuando una sincronización detecte un posible traspaso entre dos de tus cuentas, aparecerá aquí para su revisión.
     table:
       from: Desde
       to: Hasta

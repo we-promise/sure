@@ -37,8 +37,8 @@ es:
       insurance_rate_type: Tipo de seguro
       insurance_rate_type_decreasing_life: Decreciente
       insurance_rate_type_level_term: Prima constante
-      principal_only_transfers: Las transferencias vinculadas son solo capital
-      principal_only_transfers_hint: Actívalo si transfieres solo el capital y registras los intereses por separado. Déjalo desactivado si la transferencia vinculada es el pago completo.
+      principal_only_transfers: Los traspasos vinculados son solo capital
+      principal_only_transfers_hint: Actívalo si traspasas solo el capital y registras los intereses por separado. Déjalo desactivado si el traspaso vinculado es el pago completo.
     new:
       title: Introduce los detalles del préstamo
     overview:

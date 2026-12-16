@@ -7,7 +7,7 @@ es:
       invalid_type: Tipo no válido
       supported_types: 'type debe ser uno de: %{types}'
     form:
-      account: Cuenta de transferencia (opcional)
+      account: Cuenta de traspaso (opcional)
       account_prompt: Buscar cuenta
       amount: Importe
       fee: Comisión de la transacción
@@ -41,7 +41,7 @@ es:
       reinvestment: Reinversión
       sweep_in: Barrido de entrada
       sweep_out: Barrido de salida
-      transfer: Transferencia
+      transfer: Traspaso
       withdrawal: Retirada
       current_market_price_label: Precio de mercado actual
       overview: Resumen

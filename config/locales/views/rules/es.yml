@@ -189,7 +189,7 @@ es:
       transaction_type:
         income: Ingreso
         expense: Gasto
-        transfer: Transferencia
+        transfer: Traspaso
         equal_to: Igual a
       operators:
         contains: Contiene

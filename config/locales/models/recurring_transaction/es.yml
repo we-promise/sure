@@ -24,11 +24,11 @@ es:
             anchor_date:
               required_for_intervals: es obligatoria cuando una regla se repite cada 2 o más periodos
             bill_type:
-              transfer_shape_mismatch: solo puede ser transferencia si hay una cuenta de destino
+              transfer_shape_mismatch: solo puede ser traspaso si hay una cuenta de destino
             expected_amount_min:
               greater_than_max: no puede ser mayor que el importe máximo previsto
             account:
-              required_for_transfer: es obligatoria en una transferencia recurrente
+              required_for_transfer: es obligatoria en un traspaso recurrente
               wrong_family: debe pertenecer a esta familia
             destination_account:
               same_as_source: no puede ser la misma que la cuenta de origen

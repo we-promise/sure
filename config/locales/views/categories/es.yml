@@ -61,7 +61,7 @@ es:
     update:
       success: Categoría actualizada con éxito
     virtual:
-      transfer: Transferencia
+      transfer: Traspaso
       payment: Pago
       trade: Operación
   category:
@@ -69,7 +69,7 @@ es:
       show:
         bootstrap: Generar categorías predeterminadas
         empty: No se encontraron categorías
-        match_transfer: Emparejar transferencia/pago
+        match_transfer: Emparejar traspaso/pago
         one_time: '%{type} puntual'
         income: ingreso
         expense: gasto

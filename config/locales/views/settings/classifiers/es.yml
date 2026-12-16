@@ -16,8 +16,8 @@ es:
         categories_all: Todas las categorías
         categories_hint: Las categorías sin marcar, con sus subcategorías, quedan fuera del entrenamiento, así que Bayes nunca las elige.
         categories_some: "%{count} de %{total} categorías"
-        exclude_transfers: Excluir transferencias
-        exclude_transfers_hint: Transferencias y pagos entre tus cuentas.
+        exclude_transfers: Excluir traspasos
+        exclude_transfers_hint: Traspasos y pagos entre tus cuentas.
         search_categories: Buscar categorías
         skip_self_labels: No aprender de las propias suposiciones de Bayes hasta que se confirmen o tengan esta antigüedad en días
         skip_self_labels_hint: Confirmada significa que la has cambiado o bloqueado. Una suposición errónea no se realimenta ni se refuerza; si se deja tanto tiempo sin tocar, cuenta como aceptada.
@@ -79,7 +79,7 @@ es:
         lock_similar_merchants: Bloquear los comercios que asigna el emparejador
         lock_similar_merchants_hint: Impide que las reglas, la IA y las sincronizaciones los cambien, salvo que pulses Aplicar en una regla. Sus propios bloqueos no cuentan como confirmados (Ajuste del emparejador de comercios).
         rule: Rellenar los comercios que faltan a partir de casi duplicados
-        rule_hint: La regla Emparejador de comercios, que se activa y desactiva con esta opción en Reglas. En el orden de tus reglas, una transacción sin comercio recibe el que tienen todos sus casi duplicados, como "NETFLIX.COM 8812" y "Netflix com". Las transferencias quedan fuera.
+        rule_hint: La regla Emparejador de comercios, que se activa y desactiva con esta opción en Reglas. En el orden de tus reglas, una transacción sin comercio recibe el que tienen todos sus casi duplicados, como "NETFLIX.COM 8812" y "Netflix com". Los traspasos quedan fuera.
         similar_threshold: Similitud
         similar_threshold_hint: Similitud mínima de las descripciones, sin contar números ni códigos de referencia (0,5–0,99). Más baja rellena más, con más errores. El Aplicar del ajuste automático también la fija.
       matcher_tuning:

@@ -149,7 +149,7 @@ es:
       confirm_delete_body: "%{name} y su historial de aportaciones se eliminarán definitivamente. Tus cuentas vinculadas, saldos y transacciones no se verán afectados. Para conservarlo como registro, archívalo."
       confirm_delete_cta: Eliminar objetivo
       record_pledge_cta: Registrar aportación
-      pledge_just_transferred: Registra una transferencia que ya has hecho
+      pledge_just_transferred: Registra un traspaso que ya has hecho
       pledge_just_saved: Registra dinero que has apartado
       funding_accounts_heading: Cuentas de financiación
       funding_accounts:
@@ -259,7 +259,7 @@ es:
         cta: Establecer fecha objetivo
       empty:
         heading: Aún no hay ingresos
-        body: Haz una transferencia a tu cuenta vinculada. Sure la detectará en la próxima sincronización. O actualiza el saldo de tu cuenta manual.
+        body: Haz un traspaso a tu cuenta vinculada. Sure lo detectará en la próxima sincronización. O actualiza el saldo de tu cuenta manual.
     errors:
       not_found: No se ha encontrado este objetivo. Puede que se haya eliminado.
     states:

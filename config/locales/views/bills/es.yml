@@ -97,7 +97,7 @@ es:
     match:
       same_merchant: Mismo comercio
       name_matches: El nombre coincide
-      same_transfer: Transferencia a la misma cuenta
+      same_transfer: Traspaso a la misma cuenta
       exact_amount: Importe exacto
       amount_off: "%{amount} de diferencia"
       due_date: Coincide con el vencimiento
@@ -249,7 +249,7 @@ es:
         subscription: Suscripción
         installment: Pago a plazos
         income: Ingreso
-        transfer: Transferencia
+        transfer: Traspaso
         other: Otro
     show:
       edit: Editar recibo

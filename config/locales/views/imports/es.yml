@@ -302,8 +302,8 @@ es:
       rules: Reglas
       merchants: Comercios
       recurring_transactions: Transacciones recurrentes
-      transfers: Transferencias
-      rejected_transfers: Transferencias rechazadas
+      transfers: Traspasos
+      rejected_transfers: Traspasos rechazados
       trades: Operaciones
       holdings: Posiciones
       valuations: Valoraciones

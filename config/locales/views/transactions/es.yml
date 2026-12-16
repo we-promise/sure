@@ -60,7 +60,7 @@ es:
       submit: Añadir transacción
       tag_search_placeholder: Buscar o crear etiqueta
       tags_label: Etiquetas
-      transfer: Transferencia
+      transfer: Traspaso
     create:
       created: Transacción creada
     update:
@@ -68,10 +68,10 @@ es:
     new:
       new_transaction: Nueva transacción
     transaction_category:
-      set_on_outflow: La categoría pertenece al lado de salida de esta transferencia y solo se puede cambiar allí
+      set_on_outflow: La categoría pertenece al lado de salida de este traspaso y solo se puede cambiar allí
     show:
-      category_set_on_hidden_outflow: Este es el lado de entrada de una transferencia. Su categoría pertenece al lado de salida, en una cuenta a la que no tienes acceso, y solo se puede cambiar allí.
-      category_set_on_outflow: Este es el lado de entrada de una transferencia. Su categoría pertenece al lado de salida y solo se puede cambiar allí, para que los presupuestos la cuenten una sola vez.
+      category_set_on_hidden_outflow: Este es el lado de entrada de un traspaso. Su categoría pertenece al lado de salida, en una cuenta a la que no tienes acceso, y solo se puede cambiar allí.
+      category_set_on_outflow: Este es el lado de entrada de un traspaso. Su categoría pertenece al lado de salida y solo se puede cambiar allí, para que los presupuestos la cuenten una sola vez.
       keep_both: No, mantener ambas
       loan_payment: Pago de préstamo
       mark_recurring: Marcar como recurrente
@@ -84,7 +84,7 @@ es:
       merge_duplicate: Sí, combinarlas
       potential_duplicate_description: Esta transacción pendiente puede ser la misma que la transacción contabilizada de abajo. Si es así, combínalas para evitar contarlas dos veces.
       potential_duplicate_title: Posible duplicado detectado
-      transfer: Transferencia
+      transfer: Traspaso
       account_label: Cuenta
       amount: Importe
       category_label: Categoría
@@ -143,19 +143,19 @@ es:
         reference_number: Número de referencia
         type: Tipo
         website: Sitio web
-      transfer_or_debt_payment: ¿Transferencia o pago de deuda?
+      transfer_or_debt_payment: ¿Traspaso o pago de deuda?
       open_matcher: Abrir emparejador
       convert: Convertir
     activity_labels:
       buy: Compra
       sell: Venta
-      sweep_in: Transferencia de barrido (entrada)
-      sweep_out: Transferencia de barrido (salida)
+      sweep_in: Traspaso de barrido (entrada)
+      sweep_out: Traspaso de barrido (salida)
       dividend: Dividendo
       reinvestment: Reinversión
       interest: Interés
       fee: Comisión
-      transfer: Transferencia
+      transfer: Traspaso
       contribution: Aportación
       withdrawal: Retirada
       exchange: Intercambio
@@ -179,7 +179,7 @@ es:
       confirm_match: Confirmar coincidencia
       payment_confirmed: El pago está confirmado
       reject_match: Rechazar coincidencia
-      transfer_confirmed: La transferencia está confirmada
+      transfer_confirmed: El traspaso está confirmado
     transaction:
       pending: Pendiente
       pending_tooltip: Transacción pendiente — puede cambiar al confirmarse
@@ -194,9 +194,9 @@ es:
       split: Dividida
       split_tooltip: Esta transacción se ha dividido en varias entradas
       split_child_tooltip: Parte de una transacción dividida
-      transfer_hint: "¿Transferencia?"
-      transfer_hint_dismiss: No es una transferencia
-      transfer_hint_tooltip: Una transacción equivalente en otra cuenta parece el otro lado de una transferencia; haz clic para emparejarlas
+      transfer_hint: "¿Traspaso?"
+      transfer_hint_dismiss: No es un traspaso
+      transfer_hint_tooltip: Una transacción equivalente en otra cuenta parece el otro lado de un traspaso; haz clic para emparejarlas
       view_merchant: Ver comercio
     dismiss_duplicate:
       success: Mantenidas como transacciones separadas
@@ -368,7 +368,7 @@ es:
           income: Ingreso
           on_or_after: en o después de %{date}
           on_or_before: en o antes de %{date}
-          transfer: Transferencia
+          transfer: Traspaso
           confirmed: Confirmada
           pending: Pendiente
           ai_current: IA
@@ -386,7 +386,7 @@ es:
         type_filter:
           expense: Gasto
           income: Ingreso
-          transfer: Transferencia
+          transfer: Traspaso
         status_filter:
           confirmed: Confirmada
           pending: Pendiente

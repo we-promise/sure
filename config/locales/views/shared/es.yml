@@ -64,7 +64,7 @@ es:
     transaction_tabs:
       expense: Gasto
       income: Ingreso
-      transfer: Transferencia
+      transfer: Traspaso
     sidekiq_health_banner:
       title: Algunos datos pueden estar desactualizados
       body: No se están procesando las tareas en segundo plano, así que los saldos, el patrimonio neto y las sincronizaciones de cuentas pueden estar desactualizados o faltar.

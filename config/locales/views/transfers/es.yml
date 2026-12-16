@@ -2,17 +2,17 @@
 es:
   transfers:
     create:
-      success: Transferencia creada
+      success: Traspaso creado
       exchange_rate_unavailable: No hay tipo de cambio disponible para las divisas y la fecha seleccionadas
       date_invalid: no es válida
       stale_form: Este formulario ya se envió con otros datos. Recarga la página e inténtalo de nuevo.
     destroy:
-      success: Transferencia eliminada
+      success: Traspaso eliminado
     form:
       amount: Importe
       bank_charges: Comisiones bancarias
-      outgoing_fee: Comisión de transferencia saliente
-      incoming_fee: Comisión de transferencia entrante
+      outgoing_fee: Comisión de traspaso saliente
+      incoming_fee: Comisión de traspaso entrante
       date: Fecha
       destination_amount: Importe de destino
       destination_amount_display: 'Importe de destino: %{amount}'
@@ -22,29 +22,29 @@ es:
       income: Ingreso
       select_account: Seleccionar cuenta
       source_amount: Importe de origen
-      submit: Crear transferencia
+      submit: Crear traspaso
       to: Hacia
-      transfer: Transferencia
+      transfer: Traspaso
     new:
-      title: Nueva transferencia
+      title: Nuevo traspaso
     show:
-      delete: Eliminar transferencia
-      delete_subtitle: Esto eliminará la transferencia. No se eliminarán las transacciones subyacentes.
-      delete_title: ¿Eliminar transferencia?
+      delete: Eliminar traspaso
+      delete_subtitle: Esto eliminará el traspaso. No se eliminarán las transacciones subyacentes.
+      delete_title: ¿Eliminar traspaso?
       details: Detalles
-      investment_contribution_subtitle: Cuenta esta transferencia como gasto en presupuestos e informes. Desactívalo si la cuenta de bolsa o de cripto solo convierte el dinero a otra divisa.
+      investment_contribution_subtitle: Cuenta este traspaso como gasto en presupuestos e informes. Desactívalo si la cuenta de bolsa o de cripto solo convierte el dinero a otra divisa.
       investment_contribution_title: Aportación a inversión
       mark_recurring: Marcar como recurrente
-      mark_recurring_subtitle: Haz seguimiento de esta transferencia como un patrón recurrente en el feed de próximos movimientos y en la página de recurrentes.
-      mark_recurring_title: Marcar transferencia como recurrente
+      mark_recurring_subtitle: Haz seguimiento de este traspaso como un patrón recurrente en el feed de próximos movimientos y en la página de recurrentes.
+      mark_recurring_title: Marcar traspaso como recurrente
       note_label: Notas
-      note_placeholder: Añade una nota a esta transferencia
+      note_placeholder: Añade una nota a este traspaso
       overview: Resumen
       settings: Configuración
       from: Origen
       to: Destino
       date: Fecha
-      transfer_amount: Importe de la transferencia
+      transfer_amount: Importe del traspaso
       total: Total
       bank_charges: Comisiones bancarias
       source_fee: Comisión de origen
@@ -52,4 +52,4 @@ es:
       category: Categoría
       uncategorized: Sin categorizar
     update:
-      success: Transferencia actualizada
+      success: Traspaso actualizado

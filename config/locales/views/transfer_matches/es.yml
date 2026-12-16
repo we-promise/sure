@@ -2,10 +2,10 @@
 es:
   transfer_matches:
     create:
-      success: Transferencia creada
+      success: Traspaso creado
     new:
       header:
-        title: Vincular transferencia o pago
+        title: Vincular traspaso o pago
         subtitle: Vincula la transacción correspondiente en otra cuenta o crea una si no existe.
       from_account: Cuenta de origen
       from_account_named: 'Cuenta de origen: %{name}'
@@ -13,7 +13,7 @@ es:
       to_account_named: 'Cuenta de destino: %{name}'
       outflow_transaction: Transacción de salida
       inflow_transaction: Transacción de entrada
-      create_transfer_match: Crear emparejamiento de transferencia
+      create_transfer_match: Crear emparejamiento de traspaso
     matching_fields:
       select_method: Selecciona un método para emparejar tus transacciones.
       match_existing_recommended: Emparejar con una transacción existente (recomendado)

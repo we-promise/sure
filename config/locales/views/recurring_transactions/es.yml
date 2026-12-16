@@ -126,7 +126,7 @@ es:
       income_frequency_hint: Cada cuánto cobras. Ajusta el día para que coincida con tu día de cobro.
       income_frequency_label: Cada cuánto cobras
       income_frequency_new_hint: El día de cobro sale de la fecha de arriba. Puedes afinar el calendario después de guardar.
-      income_notes_placeholder: Transferencia directa, repartida entre dos cuentas
+      income_notes_placeholder: Traspaso directo, repartido entre dos cuentas
       income_notes_hint: Cualquier cosa que convenga recordar sobre este ingreso.
       name_label: Nombre
       name_placeholder: Alquiler, Iberdrola, Netflix
@@ -223,8 +223,8 @@ es:
     dismissed: Descartado. Este patrón no se volverá a sugerir.
     badges:
       manual: Manual
-    transfer_marked_as_recurring: Transferencia marcada como recurrente
-    transfer_already_exists: Ya existe una transferencia recurrente para este par de cuentas
-    transfer_creation_failed: Error al crear la transferencia recurrente. Revisa los detalles de la transferencia e inténtalo de nuevo.
+    transfer_marked_as_recurring: Traspaso marcado como recurrente
+    transfer_already_exists: Ya existe un traspaso recurrente para este par de cuentas
+    transfer_creation_failed: Error al crear el traspaso recurrente. Revisa los detalles del traspaso e inténtalo de nuevo.
     transfer_feature_disabled: Las transacciones recurrentes están desactivadas para esta familia
     expected_on: Esperado el %{date}

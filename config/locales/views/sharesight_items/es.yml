@@ -14,17 +14,17 @@ es:
         broker: En el bróker
         settlement: Se liquida en otra cuenta
         untracked: Sin seguimiento (solo acciones)
-      cash_mode_help: Si el efectivo está en otra cuenta o no se sigue, esta cuenta muestra solo acciones. El efectivo de cada operación se compensa con una transferencia, vinculada a la cuenta por la que se liquidó.
+      cash_mode_help: Si el efectivo está en otra cuenta o no se sigue, esta cuenta muestra solo acciones. El efectivo de cada operación se compensa con un traspaso, vinculado a la cuenta por la que se liquidó.
       settlement_account: Cuenta de liquidación
       settlement_starts_on: Se liquida allí desde
       settlement_window_days: Días que puede tardar el banco en mostrarlo
-      settlement_help: Cada compra y venta, y cada dividendo cobrado allí, se empareja por importe con una transacción de esa cuenta y se vincula como transferencia. En una cuenta manual se registra la transacción automáticamente. Antes de la fecha de inicio, el efectivo lo tenía el bróker.
+      settlement_help: Cada compra y venta, y cada dividendo cobrado allí, se empareja por importe con una transacción de esa cuenta y se vincula como traspaso. En una cuenta manual se registra la transacción automáticamente. Antes de la fecha de inicio, el efectivo lo tenía el bróker.
       choose_account: Elige una cuenta
       no_account: Ninguna
       funding_account: Cuenta de aportaciones
       funding_match_terms: Texto de las transacciones de aportación
       funding_match_terms_placeholder: CMC Share Transfer, CMC Markets
-      funding_help: Los ingresos y retiradas de la cuenta de aportaciones cuyo nombre o notas contengan alguno de estos textos (separados por comas) se reflejan aquí y se vinculan como transferencias.
+      funding_help: Los ingresos y retiradas de la cuenta de aportaciones cuyo nombre o notas contengan alguno de estos textos (separados por comas) se reflejan aquí y se vinculan como traspasos.
       cash_anchor_amount: Efectivo en el bróker
       cash_anchor_on: Fecha
       cash_anchor_help: 'Para el efectivo que Sharesight no ve: el saldo en esa fecha, actualizado con todo lo registrado aquí desde entonces. Cámbialo cada vez que revises el bróker.'
