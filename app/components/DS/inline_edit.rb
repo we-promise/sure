@@ -24,7 +24,7 @@ class DS::InlineEdit < DesignSystemComponent
 
   def input_classes
     class_names(
-      "min-w-0 max-w-full field-sizing-content bg-transparent border-0 p-0 text-right text-sm font-medium text-primary",
+      "min-w-0 max-w-full field-sizing-content resize-none outline-none bg-transparent border-0 p-0 text-right text-sm font-medium text-primary",
       opts[:class]
     )
   end
@@ -33,7 +33,7 @@ class DS::InlineEdit < DesignSystemComponent
     options = opts.except(:class, :aria)
     options.merge(
       value: value,
-      size: [ value.to_s.length, 4 ].max,
+      rows: 1,
       inline: true,
       required: required,
       autocomplete: autocomplete,

@@ -1,13 +1,13 @@
-<%# locals: (transfer:, form: nil, readable_account_ids: nil) %>
+<%# locals: (transfer:, editable: false, readable_account_ids: nil) %>
 
-<% if form %>
+<% if editable %>
   <p class="text-xs text-secondary"><%= t("transfers.show.transaction_name_help") %></p>
 <% end %>
 
 <%# DS::DetailRow renders a dt/dd row, not a list, so each section groups its
     rows in a single <dl> (see merchants/show.html.erb). %>
 <div class="space-y-3">
-  <dl>
+  <dl class="space-y-3">
     <%= render DS::DetailRow.new(label: t("transfers.show.from")) do |row| %>
       <% row.with_value do %>
         <span class="flex items-center gap-2 font-medium">
@@ -16,14 +16,14 @@
         </span>
       <% end %>
     <% end %>
-    <% if form %>
+    <% if editable %>
       <%= render "transfers/name_row",
-            form: form,
+            transfer: transfer,
             method: :outflow_name,
             account: transfer.from_account,
             value: transfer.outflow_transaction.entry.name %>
     <% elsif readable_account_ids&.include?(transfer.from_account&.id) %>
-      <%= render DS::DetailRow.new(label: t("transfers.show.transaction_name"), value: transfer.outflow_transaction.entry.name, value_class: "font-medium") %>
+      <%= render DS::DetailRow.new(label: t("transfers.show.transaction"), value: transfer.outflow_transaction.entry.name, value_class: "font-medium") %>
     <% end %>
     <%= render DS::DetailRow.new(label: t("transfers.show.date"), value: l(transfer.outflow_transaction.entry.date, format: :long), value_class: "font-medium") %>
     <%= render DS::DetailRow.new(label: t("transfers.show.transfer_amount"), value: format_money(transfer.outflow_transaction.entry.amount_money * -1), value_class: "font-medium text-destructive privacy-sensitive") %>
@@ -37,7 +37,7 @@
 <%= render "shared/ruler", classes: "my-2" %>
 
 <div class="space-y-3">
-  <dl>
+  <dl class="space-y-3">
     <%= render DS::DetailRow.new(label: t("transfers.show.to")) do |row| %>
       <% row.with_value do %>
         <span class="flex items-center gap-2 font-medium">
@@ -46,14 +46,14 @@
         </span>
       <% end %>
     <% end %>
-    <% if form %>
+    <% if editable %>
       <%= render "transfers/name_row",
-            form: form,
+            transfer: transfer,
             method: :inflow_name,
             account: transfer.to_account,
             value: transfer.inflow_transaction.entry.name %>
     <% elsif readable_account_ids&.include?(transfer.to_account&.id) %>
-      <%= render DS::DetailRow.new(label: t("transfers.show.transaction_name"), value: transfer.inflow_transaction.entry.name, value_class: "font-medium") %>
+      <%= render DS::DetailRow.new(label: t("transfers.show.transaction"), value: transfer.inflow_transaction.entry.name, value_class: "font-medium") %>
     <% end %>
     <%= render DS::DetailRow.new(label: t("transfers.show.date"), value: l(transfer.inflow_transaction.entry.date, format: :long), value_class: "font-medium") %>
     <%= render DS::DetailRow.new(label: t("transfers.show.transfer_amount"), value: "+#{format_money(transfer.inflow_transaction.entry.amount_money * -1)}", value_class: "font-medium text-success privacy-sensitive") %>
