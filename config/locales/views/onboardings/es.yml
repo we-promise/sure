@@ -20,7 +20,7 @@ es:
       group_name_placeholder: Nombre del grupo
       household_name: Nombre del hogar
       household_name_placeholder: Nombre del hogar
-      moniker_prompt: "Usaré %{product_name} con..."
+      moniker_prompt: Usaré %{product_name} con...
       moniker_family: Miembros de la familia (solo tú o con pareja, adolescentes, etc.)
       moniker_group: Un grupo de personas (empresa, club, asociación o cualquier otro tipo)
       country: País
@@ -43,7 +43,7 @@ es:
       subtitle: Un par de decisiones para hacer tuyo %{product_name}.
       starting_point:
         eyebrow: Tu punto de partida
-        title: ¿Qué has estado usando?
+        title: "¿Qué has estado usando?"
         description: Elige las herramientas que usas para gestionar las finanzas de tu hogar.
         select: Selecciona tus herramientas
         other_placeholder: Otra herramienta (opcional)
@@ -53,7 +53,7 @@ es:
           other: Otra
       ai:
         eyebrow: Tu preferencia de IA
-        title: ¿Cómo quieres usar %{product_name}?
+        title: "¿Cómo quieres usar %{product_name}?"
         description: Tú decides. Elige lo que mejor te encaje.
         default: Por defecto
         modes:
@@ -78,6 +78,11 @@ es:
           external:
             title: Conecta tu agente cuando quieras.
             body: Esto mantiene la IA activada para tu cuenta. Cuando tu hogar esté configurado para el chat externo, las conversaciones usarán tu asistente externo en lugar del asistente integrado de %{product_name}, en la misma interfaz de chat. %{product_name} sigue encargándose de las importaciones, la categorización y el resto de procesos como registro principal de tus datos. Tu agente puede interactuar con él mediante MCP o sure-cli; para conectarlo, ve a Ajustes → MCP. Esta elección no configura el servicio de chat ni crea, cambia o elimina ninguna conexión.
+          admin_html: Esto solo afecta a tu propia cuenta. Como administrador, eliges qué funciones de IA usa tu hogar y ves qué envía cada una en la página %{link}.
+          features_link: Funciones de IA
+        household:
+          note_html: Como eres el único miembro de tu hogar, esto también activa sus funciones de IA. Cada una envía algunos de tus datos a un modelo de IA; puedes desactivar cada una más adelante en la página %{link}.
+          what_it_sends: Qué envía cada función
       submit: Siguiente
     trial:
       title: Prueba Sure durante 45 días

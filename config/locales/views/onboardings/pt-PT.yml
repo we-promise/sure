@@ -20,7 +20,7 @@ pt-PT:
       group_name_placeholder: Nome do grupo
       household_name: Nome do agregado familiar
       household_name_placeholder: Nome do agregado familiar
-      moniker_prompt: "Vai utilizar o %{product_name} com ..."
+      moniker_prompt: Vai utilizar o %{product_name} com ...
       moniker_family: Membros da família (apenas consigo ou com o parceiro, adolescentes, etc.)
       moniker_group: Grupo de pessoas (empresa, clube, associação, qualquer outro tipo)
       country: País
@@ -78,6 +78,11 @@ pt-PT:
           external:
             title: Ligue o seu agente quando quiser.
             body: Isto mantém a IA ativada na sua conta. Quando o seu agregado familiar estiver configurado para chat externo, as conversas usam o seu assistente externo em vez do assistente integrado do %{product_name}, na mesma interface de chat. O %{product_name} continua a tratar das importações, da categorização e dos restantes processos como registo principal dos seus dados. O seu agente pode interagir com ele através de MCP ou sure-cli; para o ligar, aceda a Definições → MCP. Esta escolha não configura o serviço de chat nem cria, altera ou remove nenhuma ligação.
+          admin_html: Isto afeta apenas a sua conta. Como administrador, escolhe quais as funcionalidades de IA que o seu agregado usa e vê o que cada uma envia na página %{link}.
+          features_link: Funcionalidades de IA
+        household:
+          note_html: Como é o único membro do seu agregado, isto também ativa as funcionalidades de IA dele. Cada uma envia alguns dos seus dados para um modelo de IA; pode desativar cada uma mais tarde na página %{link}.
+          what_it_sends: O que cada funcionalidade envia
       submit: Seguinte
     trial:
       title: Experimente o Sure durante 45 dias
