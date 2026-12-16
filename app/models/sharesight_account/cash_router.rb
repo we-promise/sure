@@ -6,8 +6,9 @@
 # history. If the money went to an account in Sure, we link that entry to the
 # other side as a confirmed transfer:
 # - If the account comes from a bank feed, the transaction's already there, so
-#   we look for it (SettlementMatching). Anything not found is retried each
-#   sync and reported once it's overdue.
+#   we look for it by amount (to the cent) and direction within the settlement
+#   window, including a day's trades settled as one amount. Anything not found
+#   is retried each sync and reported once it's overdue.
 # - If it's a manual account, we book the other side ourselves.
 class SharesightAccount::CashRouter
   include SharesightAccount::TransferLinking
@@ -84,37 +85,93 @@ class SharesightAccount::CashRouter
       target&.linked?
     end
 
-    def offset_account
-      account
+    # Keep links from earlier syncs first, so a later look-alike can't steal them.
+    def match_bank_transactions(units)
+      claimed = Set.new
+      matchable = units.select { |unit| bank_fed?(unit.target) }
+
+      matchable.each do |unit|
+        linked = linked_bank_entry(unit.key, unit.target)
+        next unless linked
+
+        if linked.amount == in_cents(unit) && claimed.add?(linked.id)
+          unit.bank_entry = linked
+        else
+          offset_entry(unit.key).entryable.transfer&.destroy!
+        end
+      end
+
+      matchable.each do |unit|
+        next if unit.bank_entry
+
+        unit.bank_entry = find_bank_entry(unit, claimed)
+        claimed << unit.bank_entry.id if unit.bank_entry
+      end
+
+      combine_days(units, claimed)
     end
 
-    def offset_source
-      "sharesight"
+    # Some brokers settle a day's trades as one net amount.
+    def combine_days(units, claimed)
+      groups = units.select { |unit| unit.kind == :trade && bank_fed?(unit.target) && unit.bank_entry.nil? }
+        .group_by { |unit| [ unit.target, unit.date, unit.currency ] }
+        .select { |_, group| group.size > 1 }
+
+      groups.each do |(target, date, currency), group|
+        day = Unit.new(
+          key: "day_#{date.iso8601}_#{currency}",
+          kind: :trade,
+          date: date,
+          currency: currency,
+          amount: group.sum(&:amount),
+          target: target,
+          description: "Sharesight trades on #{date.iso8601}"
+        )
+        next if day.amount.zero?
+
+        linked = linked_bank_entry(day.key, target)
+        day.bank_entry = linked if linked && linked.amount == in_cents(day) && claimed.add?(linked.id)
+        day.bank_entry ||= find_bank_entry(day, claimed)
+        next unless day.bank_entry
+
+        claimed << day.bank_entry.id
+        units = (units - group) + [ day ]
+      end
+
+      units
     end
 
-    def offset_external_id(key)
-      "#{OFFSET_PREFIX}#{key}"
+    def find_bank_entry(unit, claimed)
+      window = @sharesight_account.settlement_window_days
+      rejected = rejected_partner_ids(unit.key)
+
+      unit.target.entries
+        .where(entryable_type: "Transaction", excluded: false, currency: unit.currency, amount: in_cents(unit))
+        .where(date: (unit.date - 1)..(unit.date + window))
+        .where.not(id: claimed.to_a)
+        .includes(:entryable)
+        .reject { |entry| entry.entryable.transfer.present? || rejected.include?(entry.entryable_id) }
+        .min_by { |entry| [ (entry.date - unit.date).abs, entry.date ] }
     end
 
-    def settlement_window_days
-      @sharesight_account.settlement_window_days
+    def offset_entry(key)
+      account.entries.find_by(source: "sharesight", external_id: "#{OFFSET_PREFIX}#{key}")
     end
 
-    def settlement_targets(unit)
-      bank_fed?(unit.target) ? [ unit.target ] : []
+    # The other side of an offset entry's transfer, if it's in the target account.
+    def linked_bank_entry(key, target)
+      transfer = offset_entry(key)&.entryable&.transfer
+      return unless transfer
+
+      [ transfer.inflow_transaction, transfer.outflow_transaction ].map(&:entry).find { |entry| entry.account_id == target.id }
     end
 
-    def day_unit(units)
-      first = units.first
-      Unit.new(
-        key: "day_#{first.date.iso8601}_#{first.currency}",
-        kind: :trade,
-        date: first.date,
-        currency: first.currency,
-        amount: units.sum(&:amount),
-        target: first.target,
-        description: "Sharesight trades on #{first.date.iso8601}"
-      )
+    def rejected_partner_ids(key)
+      leg_transaction_id = offset_entry(key)&.entryable_id
+      return Set.new unless leg_transaction_id
+
+      RejectedTransfer.where(inflow_transaction_id: leg_transaction_id).pluck(:outflow_transaction_id).to_set |
+        RejectedTransfer.where(outflow_transaction_id: leg_transaction_id).pluck(:inflow_transaction_id)
     end
 
     # Books the offset entry and links it. Returns the counterpart's entry id if
@@ -175,6 +232,12 @@ class SharesightAccount::CashRouter
       )
     end
 
+    # Banks deal in whole cents, but a trade's amount (quantity x price + fee)
+    # can come to a fraction of one.
+    def in_cents(unit)
+      unit.amount.round(Money::Currency.new(unit.currency).default_precision)
+    end
+
     def counterpart_external_id(unit)
       "#{COUNTERPART_PREFIX}#{@sharesight_account.id}_#{unit.key}"
     end
@@ -208,8 +271,10 @@ class SharesightAccount::CashRouter
     end
 
     def report_unsettled(units)
+      window = @sharesight_account.settlement_window_days
+
       units.each do |unit|
-        next unless bank_fed?(unit.target) && unit.bank_entry.nil? && !unit.leftover && unit.date + settlement_window_days < Date.current
+        next unless bank_fed?(unit.target) && unit.bank_entry.nil? && !unit.leftover && unit.date + window < Date.current
 
         @notices << {
           message: I18n.t(

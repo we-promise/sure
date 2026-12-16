@@ -77,7 +77,7 @@ class PluggyItem::Importer
     ensure_same_item!(item_id)
     result[:imported].concat(import_reserved_balances!(accounts_data, attention_reason))
     prune_accounts_no_longer_reported(accounts_data) unless attention_reason
-    import_investments!(investments_data, container_id, attention_reason, result)
+    import_investments!(investments_data, container_id, attention_reason, result, item_id)
 
     record_bank_login_status!(item, attention_reason)
     result.merge(success: result[:errors].empty?, accounts_failed: result[:errors].size)
@@ -183,6 +183,10 @@ class PluggyItem::Importer
       synced_at.to_date - TRANSACTIONS_LOOKBACK
     end
 
+    # Every investment's movements, each tagged with its investment's id: a
+    # Pluggy investment transaction does not name the investment it belongs to.
+    # An investment whose movements cannot be read is left out of this sync's
+    # snapshot; its holding is still imported.
     # Investments are item-scoped, so their snapshot attaches to ONE container
     # only, otherwise HoldingsProcessor re-imports the same rows under each
     # account and the balance multi-counts. The container is refreshed here,
@@ -191,7 +195,7 @@ class PluggyItem::Importer
     # investment-type account in /accounts; a synthesized, linkable container
     # holds them then, and is refreshed once they are all redeemed too. An
     # empty list proves nothing while the login needs the user.
-    def import_investments!(investments_data, container_id, attention_reason, result)
+    def import_investments!(investments_data, container_id, attention_reason, result, item_id)
       return if investments_data.empty? && attention_reason
 
       container =
@@ -204,7 +208,20 @@ class PluggyItem::Importer
         end
       return unless container
 
+      # The holdings snapshot is what makes an investment known, so it is
+      # saved only after the movements were read: a read cut short (a login
+      # Pluggy stops accepting) leaves the new ones to be read in full.
+      known_investment_ids = Array(container.raw_holdings_payload).filter_map { |investment| investment["id"] if investment.is_a?(Hash) }
+      activities, complete, history_missing = investment_transactions(investments_data, container, known_investment_ids)
+      # The reads above take a while: the Item ID is checked again before
+      # what they returned is saved.
+      ensure_same_item!(item_id)
       container.upsert_pluggy_holdings_snapshot!(investments_data)
+      container.upsert_pluggy_activities_snapshot!(activities, complete: complete)
+      # The investment is in the holdings snapshot now, so the next sync
+      # would read it from the container's window: clearing the window has
+      # every investment read in full instead.
+      container.update!(last_activities_sync: nil) if history_missing
       result[:imported] << container.id unless result[:imported].include?(container.id)
     rescue Provider::Pluggy::AuthenticationError, ItemChanged
       raise
@@ -220,6 +237,57 @@ class PluggyItem::Importer
         account_provider: container&.account_provider,
         metadata: { pluggy_item_id: @pluggy_item.id, container_id: container_id, error_class: e.class.name, error: e.message }
       )
+    end
+
+    # The movements of every investment, whether all of them could be read,
+    # and whether one that had to be read in full could not be. One that
+    # could not is skipped, and the container's window is not moved on, so
+    # the next sync reads it again. The window moves on when the processor
+    # has imported a snapshot read in full (PluggyAccount::Processor). An investment the last snapshot did not
+    # list is read in full: the container's window says nothing about its
+    # history.
+    def investment_transactions(investments_data, container, known_investment_ids)
+      # Movements read before and never imported (the sync died in between)
+      # say nothing about what the account holds: everything is read in full.
+      window_from = investment_transactions_date_from(container)
+      window_from = nil if container.activities_fetch_pending?
+      complete = true
+      history_missing = false
+      activities = investments_data.flat_map do |investment|
+        date_from = investment["id"].in?(known_investment_ids) ? window_from : nil
+        @pluggy_provider.get_investment_transactions(investment_id: investment["id"], date_from: date_from)
+          .map { |transaction| transaction.to_h.merge("investmentId" => investment["id"]) }
+      rescue Provider::Pluggy::AuthenticationError
+        raise
+      rescue Provider::Pluggy::Error => e
+        complete = false
+        history_missing ||= date_from.nil?
+        DebugLogEntry.capture(
+          category: "provider_sync_error",
+          level: "warn",
+          message: "Pluggy investment transactions could not be read for investment #{investment['id']}",
+          source: self.class.name,
+          provider_key: "pluggy",
+          family: @pluggy_item.family,
+          metadata: { investment_id: investment["id"], error_class: e.class.name, error_type: e.error_type }
+        )
+        []
+      end
+      [ activities, complete, history_missing ]
+    end
+
+    # As #transactions_date_from, from the last time the container's
+    # movements were all read and imported. An investment account's history
+    # counts as imported only once it holds Pluggy trades: its balance
+    # valuations are there from the first sync.
+    def investment_transactions_date_from(container)
+      return @sync_start_date.to_date if @sync_start_date.present?
+
+      synced_at = container.last_activities_sync
+      account = container.current_account
+      return if synced_at.nil? || account.nil? || !account.entries.where(source: "pluggy", entryable_type: "Trade").exists?
+
+      synced_at.to_date - TRANSACTIONS_LOOKBACK
     end
 
     def investment_account?(acc)

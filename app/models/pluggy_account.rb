@@ -18,6 +18,7 @@ class PluggyAccount < ProviderAccount
     encrypts :raw_payload
     encrypts :raw_transactions_payload
     encrypts :raw_holdings_payload
+    encrypts :raw_activities_payload
   end
 
   belongs_to :pluggy_item
@@ -132,6 +133,14 @@ class PluggyAccount < ProviderAccount
 
   def upsert_pluggy_holdings_snapshot!(holdings)
     update!(raw_holdings_payload: holdings, last_holdings_sync: Time.current)
+  end
+
+  # A snapshot in which every investment's movements were read waits to be
+  # imported (activities_fetch_pending): PluggyAccount::Processor moves
+  # last_activities_sync, where the next sync reads from, once it has imported
+  # them. One a read cut short leaves the window where it was.
+  def upsert_pluggy_activities_snapshot!(activities, complete: true)
+    update!(raw_activities_payload: activities, activities_fetch_pending: complete)
   end
 
   private

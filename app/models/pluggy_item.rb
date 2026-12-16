@@ -84,7 +84,12 @@ class PluggyItem < ProviderItem
   def process_accounts
     return [] if pluggy_accounts.empty?
 
-    pluggy_accounts.joins(:account).merge(Account.visible).includes(account_provider: :account).map do |pluggy_account|
+    # Investments go last: their cash is settled against the bank accounts'
+    # transactions (PluggyAccount::Investments::CashRouter), which have to be
+    # in first.
+    linked = pluggy_accounts.joins(:account).merge(Account.visible).includes(account_provider: :account)
+      .sort_by { |pluggy_account| pluggy_account.account_type.to_s.casecmp?("investment") ? 1 : 0 }
+    linked.map do |pluggy_account|
       result = PluggyAccount::Processor.new(pluggy_account).process
       # Processor#process returns `{ error: }` for an account-level failure
       # instead of raising; count it as a failure so the sync reports it.

@@ -124,7 +124,9 @@ When such a connection's login fails or its consent expires, open it in **Settin
 - **A credit card's balance** is Pluggy's (the limit in use) less the installments of the coming bills, which are imported as scheduled transactions on their bill's month. Each enters the balance on its date, and the account's projected balance is Pluggy's figure.
 - **Foreign card purchases** are booked in the card's currency, at the amount the bill charges, with the original amount kept on the transaction.
 - **Moves between your own accounts and into or out of investments** are kept out of budgets and income, from Pluggy's category (same person transfer, investments). A cash withdrawal still counts as spending, and interest and dividends as income. When both sides are in Sure, matching them as a transfer still works, and a confirmed transfer, or a transaction you edited, keeps its own type.
-- **Investments** import their current positions on every sync. Listed assets (stocks, FIIs, ETFs, BDRs) take market prices from B3.
+- **Investments** import their current positions on every sync, and their purchases and redemptions as trades. Listed assets (stocks, FIIs, ETFs, BDRs) take market prices from B3.
+- **Investment cash**: Pluggy investments hold no cash, so each purchase comes with a contribution into the investment account and each redemption with a withdrawal out of it. When the money moved through a bank account of the same connection, Sure links the two as a transfer on its own, by the exact amount within a few days, including several redemptions a bank pays as one credit. Whether contributions count as spending is the **Count investing as spending** preference.
+- **Interest and coupons** are not imported on the investment: they are paid into your bank account, which reports them.
 - **Accounts Pluggy stops listing** are removed if nothing is linked to them; a linked one keeps its history.
 
 ## When a connection needs attention
@@ -142,11 +144,14 @@ Pluggy support is **alpha**. It has been used daily, through **Meu Pluggy**, wit
 Works:
 
 - Balances and transactions of checking accounts and credit cards, pending card purchases, and foreign card purchases.
-- Investment positions on every sync, and money a bank sets aside as a savings account.
+- Investment positions on every sync, with purchases and redemptions as trades, and money a bank sets aside as a savings account.
 - Connections that need the user, Reconnect (Pluggy Connect), and syncs that hit Pluggy's rate limit.
 
 Doesn't, or only partly:
 
+- **Investment taxes and transfers** (Pluggy's `TAX` and `TRANSFER` movements) are not imported. A redemption's tax shows only as the fee on its trade.
+- **Investment cash is matched only within one connection.** A purchase paid from another bank, or older than the bank account's history, keeps its contribution with no transfer. Sure may still suggest one, as for any provider; nothing changes until you confirm it.
+- **Investment movements can be incomplete.** Itaú, for example, reports fewer investment movements than the "Aplicação" entries on its checking account. The investment's balance still follows Pluggy's positions.
 - **A position Pluggy sends without a value** keeps the last value Sure has for it, and the debug log says so; one that never had a value adds nothing to the balance.
 - **A position Pluggy sends with an amount and no units** keeps the units it last had; the balance always uses Pluggy's amount.
 - **The same security listed more than once** by a bank (two applications in one fund) is one position in Sure, with the units and amounts added up.

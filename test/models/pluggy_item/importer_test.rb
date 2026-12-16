@@ -6,6 +6,7 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     @pluggy_item.stubs(:pluggy_item_id).returns("item-123")
     @provider = stub("PluggyItem::Provider")
     @pluggy_item.stubs(:pluggy_provider).returns(@provider)
+    @provider.stubs(:get_investment_transactions).returns([])
   end
 
   test "import fetches item, accounts, transactions, investments and upserts accounts" do
@@ -18,6 +19,9 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     ])
     @provider.expects(:get_investments).returns([
       { "id" => "inv-1", "code" => "PETR4", "quantity" => 10, "price" => 30.0, "currencyCode" => "BRL" }
+    ])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: nil).returns([
+      { "id" => "itx-1", "type" => "BUY", "amount" => 300.0, "quantity" => 10, "value" => 30.0, "date" => "2025-12-01" }
     ])
     @provider.expects(:get_account_transactions).with(account_id: "acc-1", date_from: nil).returns([
       { "id" => "tx-1", "amount" => -50.0, "currencyCode" => "BRL",
@@ -41,6 +45,9 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     assert_equal "https://www.bank.example", @pluggy_item.institution_url
     assert_equal "#EF294B", @pluggy_item.institution_color
     assert @pluggy_item.reconnectable?, "the connector is kept to tell widget items from Meu Pluggy ones"
+    container = @pluggy_item.pluggy_accounts.find_by(account_id: "synthetic-investment-#{@pluggy_item.id}")
+    assert_equal [ [ "itx-1", "inv-1" ] ], container.raw_activities_payload.map { |transaction| transaction.values_at("id", "investmentId") },
+                 "each movement is tagged with the investment it belongs to"
   end
 
   test "import flips status to requires_update on AuthenticationError" do
@@ -112,6 +119,57 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     @provider.expects(:get_account_transactions).with(account_id: "acc-new", date_from: nil).returns([])
 
     PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+  end
+
+  test "investment movements are read in full until the account holds Pluggy trades, then from shortly before they were last all read" do
+    travel_to Time.zone.parse("2026-12-07 12:00")
+    @pluggy_item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-07 11:00"))
+    container = @pluggy_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@pluggy_item.id}", name: "Investments", account_type: "investment", currency: "BRL")
+    account = @pluggy_item.family.accounts.create!(name: "Investimentos", balance: 0, currency: "BRL", accountable: Investment.new)
+    AccountProvider.create!(account: account, provider: container)
+    account.entries.create!(name: "Saldo", date: Date.new(2026, 12, 1), amount: 0, currency: "BRL", source: "pluggy", entryable: Valuation.new)
+
+    stub_investment_import
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: nil).returns([])
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+    assert container.reload.activities_fetch_pending, "the movements read wait to be imported"
+
+    # What PluggyAccount::Processor does once it has imported them.
+    account.entries.create!(name: "Compra", date: Date.new(2026, 11, 1), amount: 10, currency: "BRL", source: "pluggy", external_id: "itx-old",
+                            entryable: Trade.new(security: securities(:aapl), qty: 1, price: 10, currency: "BRL"))
+    container.update!(last_activities_sync: Time.current, activities_fetch_pending: false)
+    stub_investment_import
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: Date.new(2026, 10, 8)).returns([])
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+  end
+
+  test "movements read and never imported are read in full again" do
+    travel_to Time.zone.parse("2026-12-07 12:00")
+    container = @pluggy_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@pluggy_item.id}", name: "Investments", account_type: "investment", currency: "BRL",
+                                                     raw_holdings_payload: [ { "id" => "inv-1" } ], last_activities_sync: Time.zone.parse("2026-12-06 10:00"),
+                                                     activities_fetch_pending: true)
+    account = @pluggy_item.family.accounts.create!(name: "Investimentos", balance: 0, currency: "BRL", accountable: Investment.new)
+    AccountProvider.create!(account: account, provider: container)
+    account.entries.create!(name: "Compra", date: Date.new(2026, 11, 1), amount: 10, currency: "BRL", source: "pluggy", external_id: "itx-old",
+                            entryable: Trade.new(security: securities(:aapl), qty: 1, price: 10, currency: "BRL"))
+
+    stub_investment_import
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: nil).returns([])
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+  end
+
+  test "an investment whose movements cannot be read is left out without failing the import" do
+    stub_investment_import
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: nil).raises(Provider::Pluggy::Error.new("boom", :fetch_failed))
+    DebugLogEntry.expects(:capture).with { |attributes| attributes[:metadata][:investment_id] == "inv-1" }
+
+    result = PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert result[:success]
+    container = @pluggy_item.pluggy_accounts.find_by(account_id: "synthetic-investment-#{@pluggy_item.id}")
+    assert_equal 1, container.raw_holdings_payload.size
+    assert_empty container.raw_activities_payload
+    assert_nil container.last_activities_sync, "the next sync reads the movements again"
   end
 
   test "money a bank account reserves becomes an account of its own, and one no longer reported drops to zero" do
@@ -191,11 +249,102 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     @provider.expects(:get_investments).returns([ { "id" => "inv-new", "type" => "FIXED_INCOME", "currencyCode" => "BRL" } ])
     @provider.expects(:get_accounts).returns([ { "id" => "inv-b", "name" => "Investimentos", "type" => "INVESTMENT", "currencyCode" => "BRL", "balance" => 0 } ])
     @provider.expects(:get_account_transactions).returns([])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-new", date_from: nil).returns([])
 
     PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
 
     assert_equal [ "inv-new" ], container.reload.raw_holdings_payload.map { |investment| investment["id"] }
     assert_empty @pluggy_item.pluggy_accounts.find_by!(account_id: "inv-b").raw_holdings_payload
+  end
+
+  test "an investment the last snapshot did not list is read in full" do
+    travel_to Time.zone.parse("2026-12-07 12:00")
+    container = @pluggy_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@pluggy_item.id}", name: "Investments", account_type: "investment", currency: "BRL",
+                                                     raw_holdings_payload: [ { "id" => "inv-1" } ], last_activities_sync: Time.zone.parse("2026-12-06 10:00"))
+    account = @pluggy_item.family.accounts.create!(name: "Investimentos", balance: 0, currency: "BRL", accountable: Investment.new)
+    AccountProvider.create!(account: account, provider: container)
+    account.entries.create!(name: "Compra", date: Date.new(2026, 11, 1), amount: 10, currency: "BRL", source: "pluggy", external_id: "itx-old",
+                            entryable: Trade.new(security: securities(:aapl), qty: 1, price: 10, currency: "BRL"))
+    @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.expects(:get_accounts).returns([])
+    @provider.expects(:get_investments).returns([ { "id" => "inv-1", "type" => "FIXED_INCOME", "currencyCode" => "BRL" },
+                                                  { "id" => "inv-2", "type" => "FIXED_INCOME", "currencyCode" => "BRL" } ])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: Date.new(2026, 10, 7)).returns([])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-2", date_from: nil).returns([])
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+  end
+
+  test "a new investment whose history could not be read has every investment read in full next time" do
+    travel_to Time.zone.parse("2026-12-07 12:00")
+    container = @pluggy_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@pluggy_item.id}", name: "Investments", account_type: "investment", currency: "BRL",
+                                                     raw_holdings_payload: [ { "id" => "inv-1" } ], last_activities_sync: Time.zone.parse("2026-12-06 10:00"))
+    account = @pluggy_item.family.accounts.create!(name: "Investimentos", balance: 0, currency: "BRL", accountable: Investment.new)
+    AccountProvider.create!(account: account, provider: container)
+    account.entries.create!(name: "Compra", date: Date.new(2026, 11, 1), amount: 10, currency: "BRL", source: "pluggy", external_id: "itx-old",
+                            entryable: Trade.new(security: securities(:aapl), qty: 1, price: 10, currency: "BRL"))
+    investments = [ { "id" => "inv-1", "type" => "FIXED_INCOME", "currencyCode" => "BRL" }, { "id" => "inv-2", "type" => "FIXED_INCOME", "currencyCode" => "BRL" } ]
+    @provider.stubs(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.stubs(:get_accounts).returns([])
+    @provider.stubs(:get_investments).returns(investments)
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: Date.new(2026, 10, 7)).returns([])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-2", date_from: nil).raises(Provider::Pluggy::Error.new("down", :fetch_failed))
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+    assert_nil container.reload.last_activities_sync
+
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: nil).returns([])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-2", date_from: nil).returns([])
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+  end
+
+  test "a failed full read clears the window even before the account holds Pluggy trades" do
+    container = @pluggy_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@pluggy_item.id}", name: "Investments", account_type: "investment", currency: "BRL",
+                                                     raw_holdings_payload: [ { "id" => "inv-1" } ], last_activities_sync: 1.day.ago)
+    @provider.stubs(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.stubs(:get_accounts).returns([])
+    @provider.stubs(:get_investments).returns([ { "id" => "inv-1", "type" => "FIXED_INCOME", "currencyCode" => "BRL" }, { "id" => "inv-2", "type" => "FIXED_INCOME", "currencyCode" => "BRL" } ])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: nil).returns([])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-2", date_from: nil).raises(Provider::Pluggy::Error.new("down", :fetch_failed))
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert_nil container.reload.last_activities_sync
+    assert_not container.activities_fetch_pending
+
+    # The next import asks for the whole history again, also once the
+    # account holds a Pluggy trade.
+    account = @pluggy_item.family.accounts.create!(name: "Investimentos", balance: 0, currency: "BRL", accountable: Investment.new)
+    AccountProvider.create!(account: account, provider: container)
+    account.entries.create!(name: "Compra", date: Date.new(2026, 11, 1), amount: 10, currency: "BRL", source: "pluggy", external_id: "itx-old",
+                            entryable: Trade.new(security: securities(:aapl), qty: 1, price: 10, currency: "BRL"))
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: nil).returns([])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-2", date_from: nil).returns([])
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+  end
+
+  test "a login Pluggy stops accepting while it reads movements leaves new investments unknown" do
+    container = @pluggy_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@pluggy_item.id}", name: "Investments", account_type: "investment", currency: "BRL",
+                                                     raw_holdings_payload: [ { "id" => "inv-1" } ])
+    @provider.stubs(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.stubs(:get_accounts).returns([])
+    @provider.stubs(:get_investments).returns([ { "id" => "inv-1", "type" => "FIXED_INCOME", "currencyCode" => "BRL" }, { "id" => "inv-2", "type" => "FIXED_INCOME", "currencyCode" => "BRL" } ])
+    # The first investment's read succeeds before Pluggy refuses the login.
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: nil).returns([])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-2", date_from: nil).raises(Provider::Pluggy::AuthenticationError.new("401", :unauthorized))
+
+    assert_raises(Provider::Pluggy::AuthenticationError) do
+      PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+    end
+
+    assert_equal [ "inv-1" ], container.reload.raw_holdings_payload.map { |investment| investment["id"] }
+
+    # Still unknown, so the next import asks for its whole history.
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: nil).returns([])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-2", date_from: nil).returns([])
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert_equal %w[inv-1 inv-2], container.reload.raw_holdings_payload.map { |investment| investment["id"] }
   end
 
   test "a Meu Pluggy connection names no institution: Meu Pluggy is not the bank" do
@@ -613,6 +762,12 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
   end
 
   private
+    def stub_investment_import
+      @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
+      @provider.expects(:get_accounts).returns([])
+      @provider.expects(:get_investments).returns([ { "id" => "inv-1", "type" => "FIXED_INCOME", "subtype" => "CDB", "quantity" => 1, "value" => 100.0, "currencyCode" => "BRL" } ])
+    end
+
     def stub_empty_import(upstream_status)
       @provider.expects(:get_item).returns({ "connector" => { "name" => "Nubank" } }.merge(upstream_status))
       @provider.expects(:get_investments).returns([])

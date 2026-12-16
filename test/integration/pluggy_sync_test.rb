@@ -63,6 +63,7 @@ class PluggySyncTest < ActionDispatch::IntegrationTest
     @provider = stub("PluggyProvider")
     @provider.stubs(:get_item).returns({ "connector" => { "name" => "Test Bank", "website_url" => "https://test.bank" } })
     @provider.stubs(:get_investments).returns(investments_payload)
+    @provider.stubs(:get_investment_transactions).returns([])
     @provider.stubs(:get_accounts).returns(accounts_payload)
     @provider.stubs(:get_account_transactions).with(account_id: "bank-1", date_from: nil).returns(banking_txns_payload)
     @provider.stubs(:get_account_transactions).with(account_id: "inv-1", date_from: nil).returns([])
