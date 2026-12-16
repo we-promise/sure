@@ -35,6 +35,7 @@ en:
         success: "%{name} now gets its prices from %{provider}."
         listing_required: Pick a listing from %{provider}'s search results.
         errors:
+          cash: Cash positions don't have a price provider.
           provider_unavailable: "%{provider} is not enabled or has no API key."
           unchanged: "%{name} already gets its prices from %{provider}."
           shared: Accounts you can't edit also hold this listing, so its price provider can't be changed here.
