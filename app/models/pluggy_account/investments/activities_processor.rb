@@ -139,14 +139,24 @@ class PluggyAccount::Investments::ActivitiesProcessor
 
     # The investment's security, as HoldingsProcessor keys it, with the units
     # moved and their unit price. Pluggy's `value` is the unit price
-    # (quantity * value == amount); without units the movement is one unit at
-    # its amount.
+    # (quantity * value == amount). A movement without units is counted in
+    # the position's own: its amount over its unit price, else over the unit
+    # price the position has now, so its price stays comparable with the
+    # position's other prices. With no unit price anywhere it is one unit at
+    # its amount, as such a position itself is booked.
     def trade_terms(data, investment, gross)
       security = resolve_security(security_key(investment), investment)
-      quantity = parse_decimal(data[:quantity])&.abs
-      quantity = 1 if quantity.nil? || quantity.zero?
-      price = parse_decimal(data[:value])&.abs || (gross / quantity)
-      [ security, quantity, price ]
+      quantity = positive_decimal(data[:quantity])
+      price = positive_decimal(data[:value])
+      price ||= gross / quantity if quantity
+      price ||= positive_decimal(investment[:value])
+      quantity ||= price && gross.positive? ? gross / price : 1
+      [ security, quantity, price || gross / quantity ]
+    end
+
+    def positive_decimal(value)
+      decimal = parse_decimal(value)&.abs
+      decimal if decimal&.positive?
     end
 
     def investment_name(investment)

@@ -41,6 +41,19 @@ class PluggyAccount::Investments::ActivitiesProcessorTest < ActiveSupport::TestC
     assert_equal 0, @account.entries.sum(:amount), "the account's cash nets to zero"
   end
 
+  test "a movement without units is counted in the position's units, at its own or the position's unit price" do
+    @container.update!(raw_activities_payload: [
+      movement("buy-1", "BUY", date: "2026-01-14", value: 1.0, amount: 1000, net: 1000),
+      movement("amort-1", "AMORTIZATION", date: "2026-03-01", amount: 55, net: 55)
+    ])
+
+    process
+
+    assert_equal [ 1000, 1 ], [ trade_entry("buy-1").trade.qty, trade_entry("buy-1").trade.price ]
+    amortization = trade_entry("amort-1").trade
+    assert_equal [ -50, BigDecimal("1.1") ], [ amortization.qty, amortization.price ], "55 at the 1.10 a unit is worth now, not one unit at 55"
+  end
+
   test "a redemption corrected to withhold nothing clears the fee it had" do
     @container.update!(raw_activities_payload: [ movement("sell-1", "SELL", date: "2026-07-22", quantity: 1000, value: 1.1, amount: 1100, net: 1080) ])
     process
