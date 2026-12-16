@@ -280,6 +280,16 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_equal "matched", @purchase.reload.status
   end
 
+  test "applying categories to a payment split since they were offered is refused" do
+    @entry.entryable.update!(category: @shopping)
+    @entry.entryable.lock_attr!(:category_id)
+    @purchase.link!(@entry)
+    @entry.split_once!([ { name: "Part", amount: 70, category_id: @shopping.id }, { name: "Rest", amount: 30, category_id: @shopping.id } ])
+
+    assert_raises(Purchase::LinkError) { @purchase.apply_categories!(users(:family_admin)) }
+    assert_equal [ @shopping ], @entry.reload.child_entries.map { _1.entryable.category }.uniq
+  end
+
   test "applying one category replaces the user's and locks it" do
     @purchase.items.where(name: "Soap").update_all(category_id: @food.id)
     @entry.entryable.update!(category: @shopping)

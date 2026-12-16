@@ -68,6 +68,7 @@ class Purchase::Linker
       entry = transaction.entry
       raise Purchase::LinkError, "The account can't be changed by this user" unless annotatable?(entry, user)
       raise Purchase::LinkError, "The transaction doesn't match the order" if mismatch_reason(entry)
+      raise Purchase::LinkError, "The transaction is already split" if entry.split_parent? || entry.split_child?
       raise Purchase::LinkError, "The transaction can't be split" if categorize(entry, override_user: true) == false
     end
   end
