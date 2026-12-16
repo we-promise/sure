@@ -51,7 +51,17 @@ class Family::AiRoutesTest < ActiveSupport::TestCase
     assert_equal [ "embed/nomic-embed-text/family-key" ], described(:embed)
     assert_equal [ "embed/nomic-embed-text/test-key" ], described(:embed, family: families(:empty)), "another household keeps the server's key"
     assert_not AiFamilyRoute.new(family: @family, feature: "embed").valid?
-    assert_match(/\+\h{12}\z/, Ai::Embeddings.identity(@family), "a key of its own is a store of its own")
+    assert_equal Ai::Embeddings.identity(families(:empty)), Ai::Embeddings.identity(@family),
+                 "an embedding model's vectors compare whatever key made them"
+  end
+
+  test "on a vector store endpoint, a household's own key is a store of its own" do
+    Ai::Config::Endpoint.any_instance.stubs(:vector_store?).returns(true)
+    operator = Ai::Embeddings.identity(@family)
+    @family.ai_endpoint_credentials.new(ai_endpoint: ai_endpoints(:embed), api_key: "family-key").save!(validate: false)
+
+    assert_match(/\+\h{12}\z/, Ai::Embeddings.identity(@family))
+    assert_not_equal operator, Ai::Embeddings.identity(@family)
   end
 
   test "the shadow route is the operator's, on the server's keys" do

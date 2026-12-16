@@ -591,7 +591,9 @@ flowchart LR
 - **pgvector keeps a chunks table per vector size** (`vector_store_chunks_<dims>`), created when
   first needed, so a model of another size starts its own table. Sure sends no `dimensions`.
 - **A family's store belongs to one embedding identity** (`Ai::Embeddings.identity`: backend,
-  embed endpoint and model, and the family's own key when it holds one there). Each copy records
+  embed endpoint and model, and on a vector store endpoint the family's own key when it holds one
+  there, since that store lives in the key's account; an embedding model's vectors compare
+  whatever key made them). Each copy records
   it in `family_documents.metadata` (`indexed_with`, `store_id`, `endpoint_url`, `family_key`).
   Search reads only the current identity's store; older copies are listed on the AI features page
   until a family admin re-indexes or deletes them (`OlderDocumentsJob`). Reach a copy through

@@ -31,13 +31,15 @@ module Ai::Embeddings
   end
 
   # What a family's search copies are made with: the store, the `embed` route's endpoint and model,
-  # and whose key (a digest of the family's own, so a new key is a new account). nil without a
-  # route. Copies made with another identity aren't searched (Family#older_documents).
+  # and, on a vector store endpoint, whose key: that store lives in the key's account, so a new key
+  # is a new store (a digest of the family's own). An embedding model's vectors compare whatever
+  # key made them, so there the key isn't part of it. nil without a route. Copies made with another
+  # identity aren't searched (Family#older_documents).
   def identity(family)
     route = family.ai_routes_for(:embed).first
     return unless route
 
-    key = "+#{Digest::SHA256.hexdigest(route.endpoint.api_key).first(12)}" if family_key?(family, route)
+    key = "+#{Digest::SHA256.hexdigest(route.endpoint.api_key).first(12)}" if route.endpoint.vector_store? && family_key?(family, route)
     "#{Ai::Config.current.vector_store_backend}:#{route.endpoint.name}/#{route.model.name}#{key}"
   end
 
