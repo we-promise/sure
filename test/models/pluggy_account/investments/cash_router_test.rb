@@ -89,7 +89,7 @@ class PluggyAccount::Investments::CashRouterTest < ActiveSupport::TestCase
     assert_equal payment.entryable, transfer.outflow_transaction
   end
 
-  test "a pair Sure's matching suggested within the connection is confirmed" do
+  test "a pair Sure's matching suggested within the connection is confirmed when Pluggy files the bank side under investments" do
     application = bank_transaction(@checking, 1000, "2026-01-14", "Aplicação RDB")
     movements(movement("buy-1", "BUY", date: "2026-01-14", amount: 1000, net: 1000))
     PluggyAccount::Investments::CashRouter.any_instance.stubs(:settlement_targets).returns([])
@@ -129,6 +129,124 @@ class PluggyAccount::Investments::CashRouterTest < ActiveSupport::TestCase
     assert_nil cash("buy-1:in").entryable.transfer
   end
 
+  test "a bank transaction of the same amount that Pluggy does not file under investments is only suggested" do
+    pix = bank_transaction(@checking, 500, "2026-01-17", "Pix enviado - Maria", category_id: "05070000")
+    interest = bank_transaction(@checking, -80, "2026-01-15", "Rendimentos", category_id: "03060000")
+    movements(
+      movement("buy-1", "BUY", date: "2026-01-14", amount: 500, net: 500),
+      movement("sell-1", "SELL", date: "2026-01-15", amount: 80, net: 80).merge("investmentId" => "inv-lci")
+    )
+
+    2.times { process }
+
+    [ [ "buy-1:in", pix ], [ "sell-1:out", interest ] ].each do |external_id, bank_entry|
+      transfer = cash(external_id).entryable.reload.transfer
+      assert transfer.pending?, "#{external_id} waits for the user"
+      assert_includes [ transfer.inflow_transaction, transfer.outflow_transaction ], bank_entry.entryable
+    end
+    assert_nil pix.entryable.reload.kind.presence_in(%w[funds_movement investment_contribution]), "the Pix still counts as spending"
+
+    cash("buy-1:in").entryable.transfer.reject!
+    process
+    assert_nil pix.entryable.reload.transfer, "a suggestion the user rejected is not made again"
+  end
+
+  test "a day is not combined over a contribution the user annotated or put in a transfer of their own" do
+    other_bank = @family.accounts.create!(name: "Outro banco", balance: 0, currency: "BRL", accountable: Depository.new)
+    movements(
+      movement("buy-1", "BUY", date: "2026-01-14", amount: 100, net: 100),
+      movement("buy-2", "BUY", date: "2026-01-14", amount: 200, net: 200).merge("investmentId" => "inv-lci"),
+      movement("buy-3", "BUY", date: "2026-02-14", amount: 100, net: 100),
+      movement("buy-4", "BUY", date: "2026-02-14", amount: 200, net: 200).merge("investmentId" => "inv-lci")
+    )
+    process
+    cash("buy-1:in").update!(notes: "paid from my other bank")
+    outside = bank_transaction(other_bank, 100, "2026-02-14", "TED")
+    Transfer.create!(inflow_transaction: cash("buy-3:in").entryable, outflow_transaction: outside.entryable, status: "confirmed")
+    january = bank_transaction(@checking, 300, "2026-01-15", "Aplicação")
+    february = bank_transaction(@checking, 300, "2026-02-15", "Aplicação")
+
+    process
+
+    assert_equal "paid from my other bank", cash("buy-1:in").notes
+    assert_equal outside.entryable, cash("buy-3:in").entryable.reload.transfer.outflow_transaction
+    assert_nil january.entryable.reload.transfer
+    assert_nil february.entryable.reload.transfer
+    assert_equal 0, @account.entries.sum(:amount)
+  end
+
+  test "trades booked one by one are replaced, not doubled, when their day is later paid as one amount" do
+    movements(
+      movement("buy-1", "BUY", date: "2026-01-14", amount: 100, net: 100),
+      movement("buy-2", "BUY", date: "2026-01-14", amount: 200, net: 200).merge("investmentId" => "inv-lci")
+    )
+    process
+    assert_equal [ -100, -200 ], [ cash("buy-1:in").amount, cash("buy-2:in").amount ]
+    application = bank_transaction(@checking, 300, "2026-01-15", "Aplicação")
+
+    process
+
+    assert_nil cash("buy-1:in")
+    assert_nil cash("buy-2:in")
+    assert_linked cash("day_2026-01-14_BRL:in"), application
+    assert_equal 0, @account.entries.sum(:amount), "the cash is booked once"
+  end
+
+  test "a day linked to its bank transaction stays linked when a look-alike of one of its trades shows up" do
+    credit = bank_transaction(@checking, -3000, "2026-11-01", "Resgate RDB")
+    movements(
+      movement("sell-1", "SELL", date: "2026-11-01", amount: 1000, net: 1000),
+      movement("sell-2", "SELL", date: "2026-11-01", amount: 2000, net: 2000).merge("investmentId" => "inv-lci")
+    )
+    process
+    look_alike = bank_transaction(@checking, -1000, "2026-11-03", "Pix recebido", category_id: "05070000")
+
+    process
+
+    assert_linked cash("day_2026-11-01_BRL:out"), credit
+    assert_nil look_alike.entryable.reload.transfer
+    assert_nil cash("sell-1:out")
+  end
+
+  test "a purchase and a redemption on one day are never settled as their difference" do
+    unrelated = bank_transaction(@checking, 200, "2026-01-15", "Aplicação")
+    movements(
+      movement("buy-1", "BUY", date: "2026-01-14", amount: 300, net: 300),
+      movement("sell-1", "SELL", date: "2026-01-14", amount: 100, net: 100).merge("investmentId" => "inv-lci")
+    )
+
+    process
+
+    assert_nil unrelated.entryable.reload.transfer
+    assert_equal [ -300, 100 ], [ cash("buy-1:in").amount, cash("sell-1:out").amount ]
+  end
+
+  test "only the connection's bank accounts in the trade's currency are searched" do
+    card = @family.accounts.create!(name: "Cartão", balance: 0, currency: "BRL", accountable: CreditCard.new)
+    AccountProvider.create!(account: card, provider: @pluggy_item.pluggy_accounts.create!(account_id: "acc-card", name: "Cartão", account_type: "CREDIT", currency: "BRL"))
+    dollars = @family.accounts.create!(name: "Conta global", balance: 0, currency: "USD", accountable: Depository.new)
+    AccountProvider.create!(account: dollars, provider: @pluggy_item.pluggy_accounts.create!(account_id: "acc-usd", name: "Conta global", account_type: "BANK", currency: "USD"))
+    on_card = bank_transaction(card, 1000, "2026-01-14", "Aplicação")
+    in_dollars = bank_transaction(dollars, 1000, "2026-01-14", "Aplicação", currency: "BRL")
+    movements(movement("buy-1", "BUY", date: "2026-01-14", amount: 1000, net: 1000))
+
+    process
+
+    assert_nil cash("buy-1:in").entryable.transfer
+    assert_nil on_card.entryable.reload.transfer
+    assert_nil in_dollars.entryable.reload.transfer
+  end
+
+  test "a linked contribution is booked in whole cents, as its bank side is" do
+    application = bank_transaction(@checking, 1000.13, "2026-01-14", "Aplicação")
+    movements(movement("buy-1", "BUY", date: "2026-01-14", amount: 1000.126, net: 1000.126))
+
+    process
+
+    assert_equal BigDecimal("-1000.13"), cash("buy-1:in").amount
+    assert_linked cash("buy-1:in"), application
+  end
+
   test "a connection with no bank account books the cash and links nothing" do
     @checking.account_providers.destroy_all
     bank_transaction(@checking, 1000, "2026-01-14", "Aplicação RDB")
@@ -162,8 +280,10 @@ class PluggyAccount::Investments::CashRouterTest < ActiveSupport::TestCase
       account
     end
 
-    def bank_transaction(account, amount, date, name)
-      account.entries.create!(name: name, date: Date.iso8601(date), amount: amount, currency: "BRL", entryable: Transaction.new)
+    # Filed by Pluggy under investments (03) unless another category is given.
+    def bank_transaction(account, amount, date, name, category_id: "03000000", currency: "BRL")
+      extra = category_id ? { "pluggy" => { "category_id" => category_id } } : {}
+      account.entries.create!(name: name, date: Date.iso8601(date), amount: amount, currency: currency, entryable: Transaction.new(extra: extra))
     end
 
     def cash(external_id)

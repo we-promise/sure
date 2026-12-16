@@ -10,7 +10,8 @@ class PluggyAccount::Investments::FixedIncomePricerTest < ActiveSupport::TestCas
       { "id" => "inv-cdb", "name" => "CDB Banco", "type" => "FIXED_INCOME", "subtype" => "CDB", "currencyCode" => "BRL" },
       { "id" => "inv-stock", "code" => "PETR4", "name" => "Petrobras", "type" => "EQUITY", "currencyCode" => "BRL" }
     ])
-    @security = Security.create!(ticker: "INV-CDB", name: "CDB Banco", offline: true)
+    @scope = @pluggy_item.id.delete("-").first(12).upcase
+    @security = Security.create!(ticker: "PLUGGY:INV-CDB:#{@scope}", name: "CDB Banco", offline: true)
     @account.entries.create!(name: "CDB Banco", date: Date.new(2026, 1, 1), amount: 1000, currency: "BRL", source: "pluggy", external_id: "buy-1",
                              entryable: Trade.new(security: @security, qty: 1000, price: 1.0, currency: "BRL"))
     @account.holdings.create!(security: @security, date: Date.new(2026, 1, 11), qty: 1000, price: 1.1, amount: 1100, currency: "BRL",
@@ -44,7 +45,7 @@ class PluggyAccount::Investments::FixedIncomePricerTest < ActiveSupport::TestCas
   end
 
   test "a position bought before Pluggy's history starts from its purchase" do
-    bond = Security.create!(ticker: "INV-BOND", name: "Tesouro", offline: true)
+    bond = Security.create!(ticker: "PLUGGY:INV-BOND:#{@scope}", name: "Tesouro", offline: true)
     @container.update!(raw_holdings_payload: [
       { "id" => "inv-bond", "name" => "Tesouro", "type" => "FIXED_INCOME", "subtype" => "TREASURY",
         "purchaseDate" => "2026-01-01T00:00:00.000Z", "quantity" => 2, "amountOriginal" => 200 }
@@ -70,28 +71,43 @@ class PluggyAccount::Investments::FixedIncomePricerTest < ActiveSupport::TestCas
     assert_not Security::Price.exists?(security: @security, date: Date.new(2026, 1, 6))
   end
 
-  test "another family holding the same coded bond gets a security of its own, so neither one's prices move the other's" do
-    bond = ->(id, **terms) { [ { "id" => id, "code" => "CDB123", "name" => "CDB Banco", "type" => "FIXED_INCOME", "currencyCode" => "BRL" }.merge(terms.stringify_keys) ] }
+  test "estimates left outside the known prices are removed, and an unchanged series is not written again" do
+    assert_equal 9, PluggyAccount::Investments::FixedIncomePricer.new(@container).price
+    assert_equal 0, PluggyAccount::Investments::FixedIncomePricer.new(@container).price, "nothing changed"
+
+    # The purchase turns out to have been later: the days before it are no
+    # longer between two known prices.
+    @account.entries.find_by!(external_id: "buy-1").update!(date: Date.new(2026, 1, 5))
+    PluggyAccount::Investments::FixedIncomePricer.new(@container).price
+
+    assert_equal (Date.new(2026, 1, 6)..Date.new(2026, 1, 10)).to_a, Security::Price.where(security: @security).order(:date).pluck(:date)
+  end
+
+  test "another family with the same bond, even through the same Pluggy item, gets a security of its own, so neither one's prices move the other's" do
+    bond = ->(**terms) { [ { "id" => "inv-shared", "code" => "CDB123", "name" => "CDB Banco", "type" => "FIXED_INCOME", "currencyCode" => "BRL" }.merge(terms.stringify_keys) ] }
     today = Date.new(2026, 1, 11)
-    @container.update!(raw_holdings_payload: bond.call("inv-a", quantity: 1000, value: 1.1, amount: 1100, purchaseDate: "2026-01-01T00:00:00.000Z", amountOriginal: 1000))
+    @container.update!(raw_holdings_payload: bond.call(quantity: 1000, value: 1.1, amount: 1100, purchaseDate: "2026-01-01T00:00:00.000Z", amountOriginal: 1000))
     PluggyAccount::Investments::HoldingsProcessor.new(@container, date: today).process
     PluggyAccount::Investments::FixedIncomePricer.new(@container).price
-    ours = Security.find_by!(ticker: "INV-A")
+    ours = @account.holdings.find_by!(date: today).security
     prices = -> { Security::Price.where(security: ours).order(:date).pluck(:date, :price, :carried_forward) }
     before = prices.call
     assert_equal 9, before.size
 
-    other_item = PluggyItem.create!(family: families(:empty), name: "Other bank", client_id: "other_client", client_secret: "other_secret", pluggy_item_id: "item-2")
+    # The same Item ID, connected by another family: Pluggy's investment id
+    # is the same one.
+    other_item = PluggyItem.create!(family: families(:empty), name: "Same bank", client_id: "other_client", client_secret: "other_secret", pluggy_item_id: @pluggy_item.pluggy_item_id)
     other_container = other_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{other_item.id}", name: "Investments", account_type: "investment", currency: "BRL")
     other_account = families(:empty).accounts.create!(name: "Investimentos", balance: 0, currency: "BRL", accountable: Investment.new)
     AccountProvider.create!(account: other_account, provider: other_container)
     # Reported by its amount alone, so it is booked as one unit at the whole
     # amount: a unit price nothing like the other family's.
-    other_container.update!(raw_holdings_payload: bond.call("inv-b", amount: 52_000, purchaseDate: "2025-12-01T00:00:00.000Z", quantity: 1, amountOriginal: 50_000))
+    other_container.update!(raw_holdings_payload: bond.call(amount: 52_000, purchaseDate: "2025-12-01T00:00:00.000Z", quantity: 1, amountOriginal: 50_000))
     PluggyAccount::Investments::HoldingsProcessor.new(other_container, date: today).process
     PluggyAccount::Investments::FixedIncomePricer.new(other_container).price
 
-    theirs = Security.find_by!(ticker: "INV-B")
+    theirs = other_account.holdings.find_by!(date: today).security
+    assert_not_equal ours, theirs
     assert Security::Price.where(security: theirs).exists?
     assert_equal before, prices.call
     assert_equal "CDB Banco", ours.reload.name

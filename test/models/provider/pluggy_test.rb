@@ -317,7 +317,7 @@ class Provider::PluggyTest < ActiveSupport::TestCase
     assert_nil Provider::Pluggy.send(:normalize_transactions_cursor, "https://api.pluggy.ai/v2/transactions?accountId=x")
   end
 
-  # Task 6: investments + investment transactions (page loop via shared paged).
+  # Investments: a page loop through the shared `paged`.
   # Stubs indifferent-access so nested hashes are symbol-accessible (real contract).
   test "get_investments loops pages item-scoped" do
     page1 = { "page" => 1, "totalPages" => 2, "results" => [ { "id" => "inv1", "code" => "PETR4" } ] }.with_indifferent_access

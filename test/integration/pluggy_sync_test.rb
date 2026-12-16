@@ -124,6 +124,7 @@ class PluggySyncTest < ActionDispatch::IntegrationTest
         "id" => "inv-1",
         "code" => "PETR4",
         "name" => "Petrobras PN",
+        "type" => "EQUITY",
         "quantity" => 100,
         "price" => 35.5,
         "currencyCode" => "BRL"
