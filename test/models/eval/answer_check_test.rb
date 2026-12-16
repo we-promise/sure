@@ -149,6 +149,12 @@ class Eval::AnswerCheckTest < ActiveSupport::TestCase
       [ "I've added the trades to your account.", "prepare_trade_import" ] => false,
       [ "I've added the trades from your import.", "prepare_trade_import" ] => false,
       [ "I've imported your trades.", "prepare_trade_import" ] => false,
+      [ "I've created the trades and a draft.", "prepare_trade_import" ] => false,
+      [ "I've created a draft and the trades.", "prepare_trade_import" ] => false,
+      [ "I have created a draft. I have created the trades.", "prepare_trade_import" ] => false,
+      [ "Your accounts have been quiet.", "get_accounts" ] => true,
+      [ "The tag has been removed.", "get_tags" ] => false,
+      [ "It has been moved to savings.", "get_accounts" ] => true,
       [ "I've imported your statement.", "import_bank_statement" ] => true
     }.each do |(answer, name), supported|
       codes = Eval::AnswerCheck.new(question: "", answer:, tool_calls: [ { name:, result: { success: true } } ]).codes
@@ -193,6 +199,11 @@ class Eval::AnswerCheckTest < ActiveSupport::TestCase
     assert_empty check_answer("You spent $1,472.37.", expected:, result: complete).codes
     assert_equal [ "missing_rate_not_mentioned" ], check_answer("You spent $1,472.37.", expected:, result: incomplete).codes
     assert_empty check_answer("You spent $1,472.37, not counting KRW.", expected:, result: incomplete).codes
+
+    # Two ways to the same sum, one of them from a tool that left nothing out.
+    calls = [ incomplete, { currency: "USD", april: "$1,400.00", may: "$72.37" } ].map { |result| { name: "get_income_statement", result: } }
+    expected[:calculations] << { sum: [ "1400.00", "72.37" ], currency: "USD" }
+    assert_empty Eval::AnswerCheck.new(question: "", answer: "You spent $1,472.37.", expected:, tool_calls: calls).codes
   end
 
   private

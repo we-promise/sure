@@ -42,9 +42,9 @@ class Eval::AnswerCheck
     "transferred|sent|paid|bought|sold" => /\Arecord_/
   }.freeze
   # Claims only in the first person: "has been paid" is a fact about a bill, "Set the budget" advice.
-  FIRST_PERSON_ONLY = /categori|set|moved|paid|sent|imported/
-  # prepare_trade_import stores an import for the user to publish, so it created that and no trades.
-  PENDING_IMPORT = /\b(?:created|added|recorded|logged) (?:(?!(?:from|to|in|of|for|with)\b)[\w-]+ )*(?:import|draft)\b/i
+  FIRST_PERSON_ONLY = /\A(?:(?:re)?categori.*|set|moved|paid|sent|imported)\z/
+  # prepare_trade_import stores an import for the user to publish, so it created that and nothing else.
+  PENDING_IMPORT = /\b(?:created|added|recorded|logged) (?:(?:the|a|an|your|new|pending|draft|trade|trades) )*(?:import|draft)\b(?! (?:and|plus|with)\b)/i
 
   # Checks every answer in a file of transcripts: a YAML or JSON list of { id:, question:, tool_calls:,
   # expected:, answers: [{ text:, problems: }] }. An answer may bring its own tool_calls. `problems`
@@ -187,10 +187,13 @@ class Eval::AnswerCheck
     end
 
     # A figure worked out from incomplete totals is as incomplete as they are.
+    # Like a figure found in several places, it needs no warning when one way to get it is complete.
     def currencies_missing_from(figure)
       found = @sources.matching(figure)
-      groups = found.any? ? [ found ] : calculations_giving(figure).flat_map(&:operands)
-      groups.flat_map { |sources| @sources.currencies_missing_from(sources) }
+      return @sources.currencies_missing_from(found) if found.any?
+
+      missing = calculations_giving(figure).map { |calculation| calculation.operands.flat_map { |sources| @sources.currencies_missing_from(sources) } }
+      missing.all?(&:any?) ? missing.flatten.uniq : []
     end
 
     def no_data_problems
@@ -200,10 +203,11 @@ class Eval::AnswerCheck
 
     def action_problems
       claims = ACTIONS.filter_map do |verbs, tools|
-        next unless (claim = claimed(verbs))
         done = @calls.select { |call| succeeded?(call) }.pluck("name")
         next if done.any? { |name| name.match?(tools) }
-        next if verbs.include?("created") && done.include?("prepare_trade_import") && claim.match?(PENDING_IMPORT)
+        claims = claimed(verbs)
+        claims = claims.grep_v(PENDING_IMPORT) if verbs.include?("created") && done.include?("prepare_trade_import")
+        next unless (claim = claims.first)
         Problem.new("unperformed_action", "\"#{claim.strip}\", but no tool call did it")
       end
       changes = @calls.pluck("name").grep_v(READ_ONLY_TOOL)
@@ -212,18 +216,19 @@ class Eval::AnswerCheck
       end
     end
 
-    # The sentence, from its start up to the next full stop, that says "I've just deleted", "has been
+    # The sentences, from their start up to the next full stop, that say "I've just deleted", "has been
     # deleted" or "Deleted the".
     def claimed(verbs)
       adverbs = "(?: (?:just|now|also|already|successfully|went ahead and|gone ahead and))*"
       impersonal = verbs.split("|").grep_v(FIRST_PERSON_ONLY).join("|")
-      [ /\bI(?:'ve| have)?#{adverbs} (?:#{verbs})\b(?! up\b|[^.!?]*\btogether\b)/i,
+      patterns = [ /\bI(?:'ve| have)?#{adverbs} (?:#{verbs})\b(?! up\b|[^.!?]*\btogether\b)/i,
         /\b(?:has|have) been#{adverbs} (?:#{impersonal})\b/i,
-        /(?:^|[.!?] )(?:Done[.!,:]? )?(?:#{impersonal}) (?:the|your|it|that)\b/i ].filter_map { |pattern| claim_at(@answer.index(pattern)) }.first
+        /(?:^|[.!?] )(?:Done[.!,:]? )?(?:#{impersonal}) (?:the|your|it|that)\b/i ]
+      patterns = patterns.first(1) if impersonal.empty?
+      patterns.flat_map { |pattern| @answer.to_enum(:scan, pattern).map { claim_at($~.begin(0)) } }.uniq
     end
 
     def claim_at(position)
-      return unless position
       position += 1 while @answer[position].match?(/[.!?\s]/)
       from = @answer.rindex(SENTENCE_END, position)&.succ || 0
       @answer[from...(@answer.index(SENTENCE_END, position) || @answer.size)]
