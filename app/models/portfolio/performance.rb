@@ -316,6 +316,7 @@ class Portfolio::Performance
     def build_daily_returns
       Portfolio::DailyReturns.new(
         account_ids: account_ids,
+        loaded_accounts: accounts,
         currency: family.currency,
         period: period,
         active_until_dates: active_until_dates

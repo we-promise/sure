@@ -8,6 +8,19 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
     @account = accounts(:investment)
   end
 
+  test "verified investments allow renaming but reject changes to valuation and currency" do
+    @account.update!(verified_investment_snapshot_date: Date.current)
+    Account.any_instance.expects(:set_current_balance).never
+    assert_no_changes -> { @account.reload.attributes.slice("balance", "currency", "name") } do
+      [ { balance: @account.balance + 1 }, { currency: "EUR" } ].each do |change|
+        patch investment_path(@account), params: { account: change.merge(name: "Rejected") }
+        assert_response :unprocessable_entity
+      end
+    end
+    patch investment_path(@account), params: { account: { name: "Renamed", balance: @account.balance, currency: @account.currency } }
+    assert_equal "Renamed", @account.reload.name
+  end
+
   test "the investment type select is labelled from the locale" do
     get new_investment_url
     assert_response :success

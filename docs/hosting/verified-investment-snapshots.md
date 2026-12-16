@@ -10,6 +10,14 @@ Some SimpleFIN connections provide transaction activity but do not provide a rel
 - The holdings history API is date-based, not a current-position endpoint. For an all-cash observation, request its date to distinguish the empty position set from earlier holdings.
 - An observation states value, not complete cash flows. Periods containing a verified close do not qualify for money-weighted returns. The gains chart uses only the positions and known costs from that close until the next observation.
 
+Performance calculations stop including this account after its latest close or an earlier account cutoff. A later deposit cannot be compared with an unchanged valuation. Account values remain visible as of the published date. Clearing the data cache retains the entire history of verified accounts.
+
+## Deployment and recovery
+
+Migrate before activating this feature. Drain old jobs and upgrade every web process, scheduler and worker before publishing. Older writers do not honor the snapshot date. Pause writes and capture a restorable backup immediately before first publication.
+
+After activation, do not run an older release against the activated database. To roll back, stop all writers, preserve the current database and source exports, and restore the pre-publication backup in isolation with its matching release. Reconcile intervening activity before switching over. If an old worker ran after publication, compare holdings, balances and cached totals against the source exports and a known-good backup; restarting or clearing the cache cannot recover overwritten data.
+
 ## Publishing
 
 Back up the database and rehearse with an isolated restore. Work as a trusted operator and confirm the account belongs to the intended household, currency, and sole SimpleFIN link. An observation must contain real security IDs, quantities, values and posted cash in that account's currency. Include settlement cash once; do not count it as both a holding and cash. Do not infer missing basis from the amount invested. Preserve the source export separately.

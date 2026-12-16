@@ -10,6 +10,20 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     @holding = @account.holdings.first
   end
 
+  test "remap rechecks publication under lock before saving the target" do
+    Security.stubs(:parse_combobox_id).with do |_id|
+      @account.update!(verified_investment_snapshot_date: Date.current)
+      true
+    end.returns({ ticker: "LOCKEDVSI", exchange_operating_mic: "XNAS" })
+
+    assert_no_difference "Security.count" do
+      patch remap_security_holding_path(@holding), params: { security_id: "LOCKEDVSI|XNAS" }, as: :turbo_stream
+    end
+    assert_turbo_stream_redirect_to account_path(@account, tab: "holdings")
+    assert_equal I18n.t("verified_investment_snapshot.read_only"), flash[:alert]
+    assert_nil flash[:notice]
+  end
+
   test "gets holdings" do
     get holdings_url(account_id: @account.id)
     assert_response :success

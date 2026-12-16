@@ -105,6 +105,8 @@ class HoldingsController < ApplicationController
     account = Account.find(@holding.account_id)
     begin
       account.with_lock do
+        next if refuse_verified_write(account)
+
         new_security.save!
         @holding.remap_security!(new_security)
         strategy = account.linked? ? :reverse : :forward
@@ -117,6 +119,8 @@ class HoldingsController < ApplicationController
       redirect_to_holdings_tab
       return
     end
+
+    return if performed?
 
     flash[:notice] = t(".success")
     redirect_to_holdings_tab
@@ -171,6 +175,8 @@ class HoldingsController < ApplicationController
     account = Account.find(@holding.account_id)
     begin
       account.with_lock do
+        next if refuse_verified_write(account)
+
         @holding.reset_security_to_provider!
         if reset
           strategy = account.linked? ? :reverse : :forward
@@ -184,6 +190,8 @@ class HoldingsController < ApplicationController
       redirect_to_holdings_tab
       return
     end
+
+    return if performed?
 
     flash[:notice] = t(".success")
     redirect_to_holdings_tab
@@ -215,11 +223,11 @@ class HoldingsController < ApplicationController
     # followed in that frame, which the account page doesn't have, so the
     # drawer shows "Content missing" and the flash never appears. A
     # turbo-stream request gets a redirect action, which visits the page.
-    def redirect_to_holdings_tab
+    def redirect_to_holdings_tab(status: :found)
       url = account_path(@holding.account, tab: "holdings")
 
       respond_to do |format|
-        format.html { redirect_to url }
+        format.html { redirect_to url, status: status }
         format.turbo_stream { render turbo_stream: turbo_stream.action(:redirect, url) }
       end
     end
@@ -234,10 +242,15 @@ class HoldingsController < ApplicationController
     def require_holding_write_permission!
       account = @holding.account
       require_account_permission!(account)
-      return if performed?
+      refuse_verified_write(account) unless performed?
+    end
+
+    def refuse_verified_write(account)
       return unless account.verified_investment_snapshot_date?
 
-      redirect_to account_path(account, tab: "holdings"), alert: t("verified_investment_snapshot.read_only"), status: :see_other
+      flash[:alert] = t("verified_investment_snapshot.read_only")
+      redirect_to_holdings_tab(status: :see_other)
+      true
     end
 
     def holding_params

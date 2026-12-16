@@ -249,6 +249,21 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     assert_in_delta 0.10, daily_returns.returns.last.last.to_f, 0.000001
   end
 
+  test "later deposits cannot create a loss against a frozen verified close" do
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    @account.update!(verified_investment_snapshot_date: @day_one)
+    deposit account: @account, date: @day_two, amount: 100
+    series = daily_returns
+    assert_equal 0, series.rows.last.external_flow
+    assert series.rows.last.suppressed
+    assert_equal 0, series.returns.to_h.fetch(@day_two)
+
+    later = Portfolio::DailyReturns.new(account_ids: [ @account.id ], currency: "USD",
+      period: Period.custom(start_date: @day_two, end_date: @day_two.next_day))
+    assert_equal [ 0, 0 ], later.rows.map(&:value_close)
+    assert_equal 0, later.rows.first.external_flow
+  end
+
   test "a disabled account stops contributing after its cut off date" do
     lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
 

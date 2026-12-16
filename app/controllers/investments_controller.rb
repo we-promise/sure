@@ -12,6 +12,19 @@ class InvestmentsController < ApplicationController
 
   private
 
+    def with_account_update_lock
+      @account.with_lock do
+        if @account.verified_investment_snapshot_date? &&
+            ((account_params[:balance].present? && account_params[:balance].to_d != @account.balance) ||
+             (account_params.key?(:currency) && account_params[:currency] != @account.currency))
+          @error_message = t("verified_investment_snapshot.read_only")
+          next false
+        end
+
+        yield
+      end
+    end
+
     def update_sharesight_settings
       sharesight_account = @account.provider_account_for("SharesightAccount")
       return unless sharesight_account

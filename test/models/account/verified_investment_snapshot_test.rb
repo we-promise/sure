@@ -45,6 +45,18 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
     end
   end
 
+  test "clearing caches keeps the whole history of a verified investment only" do
+    Family::MarketDataRefresher.any_instance.stubs(:refresh)
+    publish(date: Date.yesterday)
+    @publisher.publish!(date: Date.current, total: 100, cash: 100, positions: [])
+    ordinary = @family.accounts.create!(name: "Savings", currency: "USD", balance: 20, accountable: Depository.new)
+    ordinary.balances.create!(date: Date.current, balance: 20, currency: "USD")
+    assert_no_changes -> { [ @account.holdings.order(:id).ids, @account.balances.order(:id).ids ] } do
+      DataCacheClearJob.perform_now(@family)
+    end
+    assert_empty ordinary.balances.reload
+  end
+
   test "full import saves the feed without recomputing verified cash or queuing holdings" do
     publish
     @provider.update!(raw_holdings_payload: [ { "id" => "old" } ])
