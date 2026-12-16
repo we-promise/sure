@@ -1,0 +1,12 @@
+---
+pl:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: Funkcje AI działają teraz na transakcjach Twojego gospodarstwa domowego w %{product_name}
+      greeting: Cześć %{name},
+      intro: "%{admin} włączył(a) w %{product} funkcje AI, które działają w tle na transakcjach Twojego gospodarstwa domowego, w tym Twoich. Działają bez czyjejś prośby, dlatego Cię o tym informujemy."
+      an_admin: Administrator rodziny
+      sends: 'Do modelu AI wysyłane są:'
+      own_switch: Funkcje AI, które uruchamiasz samodzielnie, takie jak czat, nadal zależą od Twojego własnego ustawienia AI.
+      settings_button: Twoje ustawienia AI
+      footer_note: Administrator rodziny może wyłączyć te funkcje w Ustawienia → Funkcje AI.
