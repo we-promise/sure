@@ -328,7 +328,7 @@ zh-CN:
           response_timeout: 聊天轮次超时（秒）
           response_timeout_help: 一次回复最长可用时间。
           local_chat_first: 本地聊天优先
-          local_chat_first_help: 在本地模型服务器上，聊天优先于后台任务。
+          local_chat_first_help: 在本地模型服务器上，聊天优先于后台任务，停止回复会立即结束对模型的请求。
           save_options: 保存选项
         feature:
           status:
