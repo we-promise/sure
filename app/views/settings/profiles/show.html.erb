@@ -80,35 +80,35 @@
                 </div>
               </div>
               <% if Current.user.admin? %>
-              <div class="flex items-center justify-end gap-4">
-                <% if invitation_link %>
-                  <div class="flex items-center gap-2 min-w-0 flex-1" data-controller="clipboard">
-                    <p class="text-secondary text-sm shrink-0"><%= t(".invitation_link") %></p>
-                    <span data-clipboard-target="source" class="hidden"><%= accept_invitation_url(invitation.token) %></span>
-                    <input type="text"
-                               readonly
-                               autocomplete="off"
-                               value="<%= accept_invitation_url(invitation.token) %>"
-                               class="text-sm bg-surface-inset px-2 py-1 rounded border border-secondary min-w-0 flex-1 @2xl:flex-none @2xl:w-72">
-                    <button data-action="clipboard#copy" class="text-secondary hover:text-primary shrink-0">
-                      <span data-clipboard-target="iconDefault">
-                        <%= icon "copy" %>
-                      </span>
-                      <span class="hidden" data-clipboard-target="iconSuccess">
-                        <%= icon "check" %>
-                      </span>
-                    </button>
-                  </div>
-                <% end %>
+                <div class="flex items-center justify-end gap-4">
+                  <% if invitation_link %>
+                    <div class="flex items-center gap-2 min-w-0 flex-1" data-controller="clipboard">
+                      <p class="text-secondary text-sm shrink-0"><%= t(".invitation_link") %></p>
+                      <span data-clipboard-target="source" class="hidden"><%= accept_invitation_url(invitation.token) %></span>
+                      <input type="text"
+                                 readonly
+                                 autocomplete="off"
+                                 value="<%= accept_invitation_url(invitation.token) %>"
+                                 class="text-sm bg-surface-inset px-2 py-1 rounded border border-secondary min-w-0 flex-1 @2xl:flex-none @2xl:w-72">
+                      <button data-action="clipboard#copy" class="text-secondary hover:text-primary shrink-0">
+                        <span data-clipboard-target="iconDefault">
+                          <%= icon "copy" %>
+                        </span>
+                        <span class="hidden" data-clipboard-target="iconSuccess">
+                          <%= icon "check" %>
+                        </span>
+                      </button>
+                    </div>
+                  <% end %>
 
-                <%= render DS::Button.new(
-                  variant: "icon",
-                  icon: "x",
-                  href: invitation_path(invitation),
-                  method: :delete,
-                  confirm: CustomConfirm.for_resource_deletion(invitation.email, high_severity: true)
-                ) %>
-              </div>
+                  <%= render DS::Button.new(
+                    variant: "icon",
+                    icon: "x",
+                    href: invitation_path(invitation),
+                    method: :delete,
+                    confirm: CustomConfirm.for_resource_deletion(invitation.email, high_severity: true)
+                  ) %>
+                </div>
               <% end %>
             </div>
           <% end %>
