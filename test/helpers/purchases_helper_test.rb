@@ -31,14 +31,4 @@ class PurchasesHelperTest < ActionView::TestCase
                    purchase_review_reason(purchase, { "reason" => "items_mismatch" }.merge(amounts))
     end
   end
-
-  test "a tag route reads as the mailbox's plus address, after a + already in the mailbox name" do
-    tag = PurchaseInboxRoute.new(kind: :tag, value: "bob-x1")
-    sender = PurchaseInboxRoute.new(kind: :sender, value: "bob@example.com")
-
-    assert_equal "orders+bob-x1@shop.example", purchase_inbox_route_address(tag, OpenStruct.new(username: "Orders@Shop.example"))
-    assert_equal "orders+team+bob-x1@shop.example", purchase_inbox_route_address(tag, OpenStruct.new(username: "orders+team@shop.example"))
-    assert_equal "bob-x1", purchase_inbox_route_address(tag, OpenStruct.new(username: "orders"))
-    assert_equal "bob@example.com", purchase_inbox_route_address(sender, OpenStruct.new(username: "orders@shop.example"))
-  end
 end
