@@ -33,6 +33,7 @@ en:
       not_an_order: "It doesn't look like an order confirmation: %{reason}"
       no_reason: no order details were found.
       duplicate: This order is already in your purchases.
+      duplicate_of_member: Another member of your family has already forwarded this order.
     failed:
       subject: "We couldn't read your order email: %{merchant}"
       heading: We couldn't read the order email you forwarded

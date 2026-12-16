@@ -23,7 +23,11 @@ class PurchaseMailer < ApplicationMailer
   end
 
   def rejected
-    @reason = params[:purchase].review_reasons.reverse.find { _1["reason"].in?(%w[duplicate not_an_order]) }
+    purchase = params[:purchase]
+    @reason = purchase.review_reasons.reverse.find { _1["reason"].in?(%w[duplicate not_an_order]) }
+    # Duplicates are found family-wide; another member's copy may not be one the user can see.
+    @duplicate_visible = @reason&.dig("reason") == "duplicate" && purchase.user.present? &&
+      Purchase.visible_to(purchase.user).exists?(id: @reason["purchase_id"])
     purchase_mail(:rejected)
   end
 

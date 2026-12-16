@@ -3,7 +3,7 @@
   <p><%= t(".subject_line", subject: @purchase.ai_metadata["subject"]) %></p>
 <% end %>
 <% if @reason&.dig("reason") == "duplicate" %>
-  <p><%= t(".duplicate") %></p>
+  <p><%= t(@duplicate_visible ? ".duplicate" : ".duplicate_of_member") %></p>
 <% else %>
   <p><%= t(".not_an_order", reason: @purchase.ai_metadata.dig("raw_output", "not_order_reason").presence || t(".no_reason")) %></p>
 <% end %>
