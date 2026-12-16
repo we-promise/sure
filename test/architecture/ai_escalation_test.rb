@@ -7,8 +7,6 @@ class AiEscalationTest < ActiveSupport::TestCase
   ai_capsule!
   setup do
     @family = families(:dylan_family)
-    @cache = ActiveSupport::Cache::MemoryStore.new
-    Rails.stubs(:cache).returns(@cache)
 
     openai = AiTestHelper.test_config.endpoint(:openai)
     gpu = AiTestHelper.test_config.endpoint(:gpu)
@@ -98,7 +96,7 @@ class AiEscalationTest < ActiveSupport::TestCase
       assert result.success?
       assert_equal "qwen3-20b", result.route.model.name
       assert_equal %w[gpu/qwen3-3b gpu/qwen3-20b], requests.map { served_by(_1) }
-      assert_empty @cache.instance_variable_get(:@data).keys
+      assert Ai::Config.current.routes_for(:categorize).none? { Ai::DownMarks.down?(_1) }
     end
   end
 end
