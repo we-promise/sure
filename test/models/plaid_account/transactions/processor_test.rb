@@ -83,6 +83,51 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_not receipt.transaction.pending?
   end
 
+  test "a receipt matched to a booked transaction Plaid removed stays, without Plaid's id" do
+    account = @plaid_account.current_account
+    receipt = account.entries.create!(
+      name: "Corner Grocer", date: Date.current, amount: 50, currency: "USD",
+      external_id: "removed_booking", source: PlaidEntry::Processor::SOURCE,
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => false } })
+    )
+    attach_receipt(receipt)
+    @plaid_account.update!(raw_transactions_payload: { added: [], modified: [], removed: [ { "transaction_id" => "removed_booking" } ] })
+
+    assert_no_difference [ "Entry.count", "Purchase.count", "ReceiptScan.count" ] do
+      PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    end
+
+    receipt.reload
+    assert_equal [ nil, nil ], [ receipt.external_id, receipt.source ]
+    assert_nil receipt.transaction.extra["plaid"]
+  end
+
+  test "a receipt a scan attached while the removal waited for its locks stays" do
+    account = @plaid_account.current_account
+    entry = account.entries.create!(
+      name: "Corner Grocer", date: Date.current, amount: 50, currency: "USD",
+      external_id: "removed_hold", source: PlaidEntry::Processor::SOURCE,
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => true } })
+    )
+    @plaid_account.update!(raw_transactions_payload: { added: [], modified: [], removed: [ { "transaction_id" => "removed_hold" } ] })
+    written = false
+    callback = lambda do |*, payload|
+      next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id" = .* FOR UPDATE/)
+
+      written = true
+      attach_receipt(Transaction.find(entry.entryable_id))
+    end
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    end
+
+    assert written
+    entry.reload
+    assert_nil entry.external_id
+    assert entry.transaction.from_receipt?
+  end
+
   test "leaves another provider's entry with the same external id alone" do
     account = @plaid_account.current_account
     shared_id = "shared_external_id"
