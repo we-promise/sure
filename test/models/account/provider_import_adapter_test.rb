@@ -1939,7 +1939,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
   test "a bank charge does not claim a receipt paid in cash" do
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
-    receipt.entryable.update!(extra: { "receipt" => { "status" => "completed", "payment_method" => "cash" } })
+    attach_receipt(receipt, payment_method: "cash")
 
     entry = @adapter.import_transaction(
       external_id: "simplefin_receipt_cash", amount: 61.37, currency: "USD",
@@ -1951,7 +1951,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
   test "a bank charge does not claim a receipt paid partly in cash" do
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
-    receipt.entryable.update!(extra: { "receipt" => { "status" => "completed", "payment_method" => "mixed" } })
+    attach_receipt(receipt, payment_method: "mixed")
 
     entry = @adapter.import_transaction(
       external_id: "simplefin_receipt_mixed", amount: 61.37, currency: "USD",
@@ -1963,14 +1963,14 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
   test "a same-day statement row does not merge into a receipt paid partly in cash" do
     receipt = create_receipt_entry(date: Date.current, amount: 61.37)
-    receipt.entryable.update!(extra: { "receipt" => { "status" => "completed", "payment_method" => "mixed" } })
+    attach_receipt(receipt, payment_method: "mixed")
 
     assert_nil @adapter.find_duplicate_transaction(date: Date.current, amount: 61.37, currency: "USD")
   end
 
   test "a same-day statement row merges into a receipt paid by card" do
     receipt = create_receipt_entry(date: Date.current, amount: 61.37)
-    receipt.entryable.update!(extra: { "receipt" => { "status" => "completed", "payment_method" => "card" } })
+    attach_receipt(receipt, payment_method: "card")
 
     assert_equal receipt, @adapter.find_duplicate_transaction(date: Date.current, amount: 61.37, currency: "USD")
   end
@@ -1978,7 +1978,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   test "a bank charge does not claim a receipt flagged with a reason the scan won't match on" do
     %w[missing_date incomplete_reading].each do |reason|
       receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
-      receipt.entryable.update!(extra: { "receipt" => { "status" => "needs_review", "review_reasons" => [ { "reason" => reason } ] } })
+      attach_receipt(receipt, status: "needs_review", review_reasons: [ { "reason" => reason } ])
 
       entry = @adapter.import_transaction(
         external_id: "simplefin_flagged_#{reason}", amount: 61.37, currency: "USD",
@@ -1992,10 +1992,10 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
   test "a bank charge claims a flagged receipt once the user edited it, or one flagged for another reason" do
     reviewed = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
-    reviewed.entryable.update!(extra: { "receipt" => { "status" => "needs_review", "review_reasons" => [ { "reason" => "missing_date" } ] } })
+    attach_receipt(reviewed, status: "needs_review", review_reasons: [ { "reason" => "missing_date" } ])
     reviewed.update!(user_modified: true)
     mismatched = create_receipt_entry(date: Date.current - 1.day, amount: 12.5)
-    mismatched.entryable.update!(extra: { "receipt" => { "status" => "needs_review", "review_reasons" => [ { "reason" => "items_total_mismatch" } ] } })
+    attach_receipt(mismatched, status: "needs_review", review_reasons: [ { "reason" => "items_total_mismatch" } ])
 
     assert_equal reviewed.id, @adapter.import_transaction(
       external_id: "simplefin_reviewed", amount: 61.37, currency: "USD",
@@ -2010,8 +2010,9 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   test "a zero amount booking does not claim a receipt that was never read" do
     failed = @account.entries.create!(
       date: Date.current, amount: 0, currency: "USD", name: "Processing receipt…",
-      entryable: Transaction.new(extra: { "receipt" => { "status" => "needs_review" } })
+      entryable: Transaction.new
     )
+    attach_receipt(failed, status: "needs_review")
 
     entry = @adapter.import_transaction(
       external_id: "simplefin_zero_hold", amount: 0, currency: "USD",
@@ -2024,8 +2025,9 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   test "a receipt still being read is not claimed as an upcoming payment" do
     placeholder = @account.entries.create!(
       date: Date.current + 1.day, amount: 61.37, currency: "USD", name: "Processing receipt…",
-      entryable: Transaction.new(extra: { "receipt" => { "status" => "processing" } })
+      entryable: Transaction.new
     )
+    attach_receipt(placeholder, status: "processing")
 
     entry = @adapter.import_transaction(
       external_id: "simplefin_upcoming", amount: 61.37, currency: "USD",
@@ -2052,7 +2054,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
   test "a receipt dated ahead is not claimed as an upcoming payment" do
     receipt = create_receipt_entry(date: Date.current + 2.days, amount: 61.37)
-    receipt.entryable.update!(extra: { "receipt" => { "status" => "needs_review" } })
+    attach_receipt(receipt, status: "needs_review")
 
     entry = @adapter.import_transaction(
       external_id: "simplefin_receipt_ahead", amount: 61.37, currency: "USD",
@@ -2065,7 +2067,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
   test "a same-day bank charge does not merge into a receipt paid in cash" do
     receipt = create_receipt_entry(date: Date.current, amount: 61.37)
-    receipt.entryable.update!(extra: { "receipt" => { "status" => "completed", "payment_method" => "cash" } })
+    attach_receipt(receipt, payment_method: "cash")
 
     entry = @adapter.import_transaction(
       external_id: "simplefin_cash_same_day", amount: 61.37, currency: "USD",
@@ -2088,7 +2090,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
 
     account_lock = queries.index { _1.match?(/FROM "accounts".*FOR UPDATE/m) }
-    receipt_lookup = queries.index { _1.include?("extra ? 'receipt'") && !_1.include?("NOT (transactions.extra ? 'receipt')") }
+    receipt_lookup = queries.index { _1.start_with?('SELECT "entries".') && _1.include?('"entries"."entryable_id" IN (SELECT "purchases"."transaction_id"') }
     assert account_lock, "the import should lock the account row"
     assert receipt_lookup, "the import should look for a receipt"
     assert_operator account_lock, :<, receipt_lookup
@@ -2160,9 +2162,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id"/)
 
       written = true
-      Transaction.where(id: entry.entryable_id).update_all(
-        extra: entry.transaction.reload.extra.merge("receipt" => { "scan_id" => "scan", "status" => "completed" })
-      )
+      attach_receipt(Transaction.find(entry.entryable_id))
     end
 
     ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
@@ -2171,14 +2171,13 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
 
     assert written
-    extra = entry.transaction.reload.extra
-    assert_equal "completed", extra.dig("receipt", "status")
-    assert_equal "b", extra.dig("simplefin", "memo")
+    assert entry.transaction.reload.from_receipt?
+    assert_equal "b", entry.transaction.extra.dig("simplefin", "memo")
   end
 
   test "a bank charge does not claim an invoice, which the scan doesn't match either" do
     invoice = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
-    invoice.entryable.update!(extra: { "receipt" => { "status" => "completed", "document_kind" => "invoice" } })
+    attach_receipt(invoice, document_kind: "invoice")
 
     entry = @adapter.import_transaction(
       external_id: "simplefin_invoice", amount: 61.37, currency: "USD",
@@ -2191,7 +2190,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
   test "a statement row does not merge into a receipt only partly read, until the user edited it" do
     receipt = create_receipt_entry(date: Date.current, amount: 61.37)
-    receipt.entryable.update!(extra: { "receipt" => { "status" => "needs_review", "review_reasons" => [ { "reason" => "incomplete_reading" } ] } })
+    attach_receipt(receipt, status: "needs_review", review_reasons: [ { "reason" => "incomplete_reading" } ])
 
     assert_nil @adapter.find_duplicate_transaction(date: Date.current, amount: 61.37, currency: "USD", include_provider_entries: true)
 
@@ -2222,9 +2221,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       external_id: "up_hold_scanned", source: "up", entryable: Transaction.new(extra: { "up" => { "pending" => true } })
     )
     found = Entry.find(hold.id)
-    Transaction.where(id: hold.entryable_id).update_all(
-      extra: { "up" => { "pending" => true }, "receipt" => { "scan_id" => "scan", "status" => "completed" } }
-    )
+    attach_receipt(Transaction.find(hold.entryable_id))
     @adapter.stubs(:find_pending_transaction).returns(found)
 
     entry = @adapter.import_transaction(external_id: "up_transfer_scanned", amount: 61.37, currency: "USD", date: Date.current,
@@ -2273,9 +2270,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id"/)
 
       written = true
-      Transaction.where(id: pending.entryable_id).update_all(
-        extra: { "plaid" => { "pending" => true }, "receipt" => { "scan_id" => "scan", "status" => "completed" } }
-      )
+      attach_receipt(Transaction.find(pending.entryable_id))
     end
 
     entry = ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
@@ -2286,8 +2281,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
     assert written
     assert_equal pending.id, entry.id
-    extra = entry.transaction.reload.extra
-    assert_equal "completed", extra.dig("receipt", "status")
+    assert entry.transaction.reload.from_receipt?
     assert_not entry.transaction.pending?
   end
 
@@ -2425,8 +2419,9 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   test "a claimed receipt keeps its date when nothing locked it, on later syncs too" do
     receipt = @account.entries.create!(
       date: Date.current - 2.days, amount: 61.37, currency: "USD", name: "Corner Grocer",
-      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } })
+      entryable: Transaction.new
     )
+    attach_receipt(receipt)
     assert_not receipt.locked?(:date)
 
     2.times do
@@ -2443,8 +2438,9 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   test "a booking claiming an import-locked receipt only links it" do
     receipt = @account.entries.create!(
       date: Date.current - 1.day, amount: 61.37, currency: "USD", name: "Corner Grocer", import_locked: true,
-      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } })
+      entryable: Transaction.new
     )
+    attach_receipt(receipt)
 
     entry = @adapter.import_transaction(
       external_id: "simplefin_receipt_import_locked", amount: 61.37, currency: "USD",
@@ -2458,21 +2454,22 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "Corner Grocer", receipt.name
     assert_equal Date.current - 1.day, receipt.date
     assert_nil receipt.notes
-    assert_equal({ "receipt" => { "status" => "completed" } }, receipt.transaction.extra)
+    assert_equal({}, receipt.transaction.extra)
   end
 
   test "a pending claim of an import-locked receipt is booked onto it under a new id" do
     receipt = @account.entries.create!(
       date: Date.current - 3.days, amount: 61.37, currency: "USD", name: "Corner Grocer", import_locked: true,
-      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } })
+      entryable: Transaction.new
     )
+    attach_receipt(receipt)
 
     pending = @adapter.import_transaction(
       external_id: "simplefin_locked_pending", amount: 61.37, currency: "USD", date: Date.current - 2.days,
       name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true, "memo" => "card" } }
     )
     assert_equal receipt.id, pending.id
-    assert_equal({ "receipt" => { "status" => "completed" }, "simplefin" => { "pending" => true } }, receipt.reload.transaction.extra)
+    assert_equal({ "simplefin" => { "pending" => true } }, receipt.reload.transaction.extra)
 
     assert_no_difference "@account.entries.count" do
       booked = @adapter.import_transaction(
@@ -2488,8 +2485,9 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   test "a pending claim of an import-locked receipt is booked under the same id" do
     receipt = @account.entries.create!(
       date: Date.current - 3.days, amount: 61.37, currency: "USD", name: "Corner Grocer", import_locked: true,
-      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } })
+      entryable: Transaction.new
     )
+    attach_receipt(receipt)
     @adapter.import_transaction(
       external_id: "simplefin_locked_same_id", amount: 61.37, currency: "USD", date: Date.current - 2.days,
       name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } }
@@ -2558,8 +2556,9 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   test "a same-day transaction does not claim a receipt still being processed" do
     placeholder = @account.entries.create!(
       date: Date.current, amount: 61.37, currency: "USD", name: "Processing receipt…",
-      entryable: Transaction.new(extra: { "receipt" => { "status" => "processing" } })
+      entryable: Transaction.new
     )
+    attach_receipt(placeholder, status: "processing")
 
     assert_difference "@account.entries.count", 1 do
       @adapter.import_transaction(
@@ -3911,8 +3910,9 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     def create_receipt_entry(date:, amount:)
       entry = @account.entries.create!(
         date: date, amount: amount, currency: "USD", name: "Corner Grocer",
-        entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } })
+        entryable: Transaction.new
       )
+      attach_receipt(entry)
       entry.lock_saved_attributes!
       entry
     end

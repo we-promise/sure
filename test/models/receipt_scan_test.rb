@@ -34,10 +34,35 @@ class ReceiptScanTest < ActiveSupport::TestCase
     scan = upload
     blob_ids = [ scan.file.blob_id ]
 
+    purchase = scan.purchase
+
     perform_enqueued_jobs(only: ActiveStorage::PurgeJob) { scan.linked_transaction.entry.destroy! }
 
     assert_not ReceiptScan.exists?(scan.id)
+    assert_not Purchase.exists?(purchase.id)
     assert_not ActiveStorage::Blob.exists?(id: blob_ids)
+  end
+
+  test "deleting the family deletes its receipts and their purchases" do
+    family = Family.create!(name: "Receipts Family")
+    user = family.users.create!(email: "receipts-family@example.com", password: "Password1!", first_name: "R", last_name: "F")
+    account = family.accounts.create!(owner: user, name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    scan = ReceiptScan.create!(family:, user:, account:)
+    purchase = scan.create_purchase!(family:, user:, source: :receipt)
+
+    family.destroy!
+
+    assert_not ReceiptScan.exists?(scan.id)
+    assert_not Purchase.exists?(purchase.id)
+  end
+
+  test "a transaction keeps one receipt" do
+    scan = upload
+    other = ReceiptScan.create!(family: @family, user: @user, account: @account)
+
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      other.create_purchase!(family: @family, user: @user, source: :receipt, linked_transaction: scan.linked_transaction)
+    end
   end
 
   test "deleting the receipt's file from its transaction deletes the file" do
@@ -103,13 +128,26 @@ class ReceiptScanTest < ActiveSupport::TestCase
     assert_not ReceiptScan.exists?(scan.id)
   end
 
-  test "from_receipt? reads the transaction's extra" do
+  test "from_receipt? and receipt_processing? read the transaction's receipt scan" do
     transaction = transactions(:one)
     assert_not transaction.from_receipt?
+    assert_not transaction.receipt_processing?
 
-    transaction.update!(extra: { "receipt" => { "status" => "processing" } })
+    attach_receipt(transaction, status: "processing")
 
     assert transaction.from_receipt?
+    assert transaction.receipt_processing?
+    assert_not Transaction.find(transaction.id).tap { attach_receipt(_1) }.receipt_processing?
+  end
+
+  test "a scan is matchable unless a reason it won't be matched on is flagged" do
+    scan = upload
+
+    assert scan.matchable?
+    scan.flag!(:items_total_mismatch)
+    assert scan.reload.matchable?
+    scan.flag!(:missing_date)
+    assert_not scan.reload.matchable?
   end
 
   private

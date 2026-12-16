@@ -326,7 +326,7 @@ class EntrySplitTest < ActiveSupport::TestCase
   end
 
   test "a receipt still being read can't be split" do
-    Transaction.where(id: @entry.entryable_id).update_all(extra: { "receipt" => { "status" => "processing" } })
+    attach_receipt(Transaction.find(@entry.entryable_id), status: "processing")
     entry = Entry.find(@entry.id)
 
     assert_not entry.entryable.splittable?
@@ -335,7 +335,7 @@ class EntrySplitTest < ActiveSupport::TestCase
   end
 
   test "a receipt that was read can be split" do
-    Transaction.where(id: @entry.entryable_id).update_all(extra: { "receipt" => { "status" => "completed" } })
+    attach_receipt(Transaction.find(@entry.entryable_id))
 
     assert Entry.find(@entry.id).entryable.splittable?
   end

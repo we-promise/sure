@@ -24,6 +24,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       { entry: :account },
       :category, :tags,
       { attachments_attachments: :blob },
+      { purchase: [ :receipt_scan, { items: :category } ] },
       merchant: { logo_attachment: :blob },
       transfer_as_outflow: { inflow_transaction: { entry: :account } },
       transfer_as_inflow: { outflow_transaction: { entry: :account } }

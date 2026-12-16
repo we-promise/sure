@@ -29,6 +29,7 @@ class User < ApplicationRecord
   has_many :chats, dependent: :destroy
   # A scan belongs to its account; it stays there when the member who uploaded it is removed.
   has_many :receipt_scans, dependent: :nullify
+  has_many :purchases, dependent: :nullify
   has_many :api_keys, dependent: :destroy
   has_many :push_subscriptions, dependent: :destroy
   has_many :web_push_subscriptions, dependent: :destroy
@@ -477,6 +478,7 @@ class User < ApplicationRecord
         AccountStatement.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current)
         # Scans follow their account, whichever member uploaded them.
         ReceiptScan.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current)
+        Purchase.where(receipt_scan_id: ReceiptScan.where(account: accounts_to_move).select(:id)).update_all(family_id: new_family.id, updated_at: Time.current)
         requeue_waiting_receipt_scans(accounts_to_move, new_family)
       end
 

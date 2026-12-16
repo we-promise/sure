@@ -630,12 +630,14 @@ class EntryTest < ActiveSupport::TestCase
     plain = create_pending(account, date: 9.days.ago.to_date, amount: 25)
     receipt = create_transaction(
       account: account, date: 9.days.ago.to_date, amount: 30,
-      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" }, "simplefin" => { "pending" => true } })
+      entryable: Transaction.new(extra: { "simplefin" => { "pending" => true } })
     )
+    attach_receipt(receipt)
     old_receipt = create_transaction(
       account: account, date: (9 + window).days.ago.to_date, amount: 35,
-      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" }, "simplefin" => { "pending" => true } })
+      entryable: Transaction.new(extra: { "simplefin" => { "pending" => true } })
     )
+    attach_receipt(old_receipt)
 
     stale = account.entries.stale_pending(days: 8)
 
@@ -647,7 +649,8 @@ class EntryTest < ActiveSupport::TestCase
   test "the pending parts of a split go stale with their receipt, not before it" do
     account = accounts(:depository)
     parent = create_transaction(account: account, date: 9.days.ago.to_date, amount: 30,
-                                entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } }))
+                                entryable: Transaction.new)
+    attach_receipt(parent)
     part = parent.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
     part.transaction.update!(extra: { "simplefin" => { "pending" => true } })
 
@@ -668,10 +671,12 @@ class EntryTest < ActiveSupport::TestCase
   test "releasing a receipt claim counts again what the stale-pending cleanup excluded" do
     account = accounts(:depository)
     receipt = create_transaction(account: account, date: 20.days.ago.to_date, amount: 30,
-                                 entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } }))
+                                 entryable: Transaction.new)
+    attach_receipt(receipt)
     part = receipt.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
     unsplit = create_transaction(account: account, date: 20.days.ago.to_date, amount: 35,
-                                 entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } }))
+                                 entryable: Transaction.new)
+    attach_receipt(unsplit)
     [ receipt, unsplit ].each.with_index do |entry, index|
       entry.update!(external_id: "hold_#{index}", source: "up")
       entry.transaction.update!(extra: entry.transaction.extra.merge("up" => { "pending" => true }))
@@ -692,7 +697,8 @@ class EntryTest < ActiveSupport::TestCase
   test "releasing a receipt claim leaves a part the user excluded excluded" do
     account = accounts(:depository)
     receipt = create_transaction(account: account, date: 2.days.ago.to_date, amount: 30,
-                                 entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } }))
+                                 entryable: Transaction.new)
+    attach_receipt(receipt)
     part = receipt.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
     part.update!(excluded: true)
     receipt.update!(external_id: "hold", source: "up")
@@ -708,7 +714,8 @@ class EntryTest < ActiveSupport::TestCase
   test "the unmarked stale-pending cleanup marks a receipt a hold claimed, and only that" do
     account = accounts(:depository)
     receipt = create_transaction(account: account, date: 20.days.ago.to_date, amount: 30,
-                                 entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" }, "simplefin" => { "pending" => true } }))
+                                 entryable: Transaction.new(extra: { "simplefin" => { "pending" => true } }))
+    attach_receipt(receipt)
     plain = create_pending(account, date: 20.days.ago.to_date, amount: 35)
 
     assert_equal 2, Entry.auto_exclude_stale_pending(account: account)
@@ -743,7 +750,7 @@ class EntryTest < ActiveSupport::TestCase
     hold = create_transaction(account: accounts(:depository), amount: 30, external_id: "up_hold", source: "up",
                               entryable: Transaction.new(extra: { "up" => { "pending" => true } }))
     loaded = Entry.includes(:entryable).find(hold.id)
-    hold.transaction.update!(extra: hold.transaction.extra.merge("receipt" => { "status" => "completed" }))
+    attach_receipt(hold)
 
     assert loaded.with_stale_hold_lock("up") { loaded.claimed_receipt? }
   end

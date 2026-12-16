@@ -21,8 +21,9 @@ class Transaction < ApplicationRecord
     attachable.variant :thumbnail, resize_to_limit: [ 150, 150 ]
   end
 
-  # A receipt goes with its transaction, files and all.
-  has_one :receipt_scan, foreign_key: :transaction_id, dependent: :destroy, inverse_of: :linked_transaction
+  # A receipt goes with its transaction, its reading and files and all.
+  has_one :purchase, foreign_key: :transaction_id, dependent: :destroy, inverse_of: :linked_transaction
+  has_one :receipt_scan, through: :purchase
 
   # Attachment validation constants
   MAX_ATTACHMENTS_PER_TRANSACTION = 10
@@ -659,17 +660,13 @@ class Transaction < ApplicationRecord
   end
 
   def from_receipt?
-    extra.is_a?(Hash) && extra.key?("receipt")
+    receipt_scan.present?
   end
 
   # A receipt still being read: its amount is a placeholder until the reading fills it in.
   def receipt_processing?
-    receipt = extra.is_a?(Hash) && extra["receipt"]
-    receipt.is_a?(Hash) && receipt["status"] == "processing"
+    receipt_scan&.processing? || false
   end
-
-  # Leaves out receipts still being read, for queries joining transactions.
-  RECEIPT_READ_SQL = "transactions.extra -> 'receipt' ->> 'status' IS DISTINCT FROM 'processing'".freeze
 
   def pending?
     self.class.pending_extra?(extra)
@@ -868,11 +865,6 @@ class Transaction < ApplicationRecord
           end
         end
 
-        # A receipt read onto the pending transaction moves to the posted one, which has none (a
-        # merge where both do is refused above); carry_over_user_additions moves its scan.
-        receipt = pending_transaction.extra["receipt"] if pending_transaction.is_a?(Transaction)
-        tx_attrs[:extra] = (tx_attrs[:extra] || posted_tx.extra).merge("receipt" => receipt) if receipt.present?
-
         posted_tx.update!(tx_attrs) if tx_attrs.any?
 
         # Keep what the user added to the pending transaction (e.g. a receipt attached
@@ -951,8 +943,8 @@ class Transaction < ApplicationRecord
       .where.not(id: entry.id)
       .where(currency: entry.currency)
       .where(Transaction.not_pending_sql)
-      .where(RECEIPT_READ_SQL)
-    from_receipt? ? candidates.where.not("transactions.extra ? 'receipt'") : candidates
+      .without_unread_receipt
+    from_receipt? ? candidates.without_receipt : candidates
   end
 
   private
@@ -1005,11 +997,14 @@ class Transaction < ApplicationRecord
       new_tags = from.tags.where.not(id: to.tags.select(:id))
       to.tags << new_tags if new_tags.any?
 
-      # The receipt's scan follows it; merge_with_duplicate! copies the receipt itself in its one
-      # save of the posted transaction.
-      return if from.extra["receipt"].blank?
+      # The receipt follows them: the posted transaction has none (a merge where both do is
+      # refused). Both are read again, so the moved purchase isn't destroyed with `from`.
+      return unless Purchase.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current).positive?
 
-      ReceiptScan.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current)
+      [ from, to ].each do |transaction|
+        transaction.reset_purchase
+        transaction.reset_receipt_scan
+      end
     end
 
     def attachment_count_after_merge(from:, to:)
