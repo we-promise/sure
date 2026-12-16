@@ -156,6 +156,19 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("settings.ai.features.reindex_documents.unavailable"), flash[:alert]
   end
 
+  test "Documents has the household's file retention switches, saved as they change" do
+    get settings_ai_features_url
+
+    assert_select "#ai_file_retention input[type=checkbox][name='family[ai_keep_statement_files]'][checked]"
+    assert_select "#ai_file_retention input[type=checkbox][name='family[ai_keep_document_files]']:not([checked])"
+
+    patch settings_ai_features_url, params: { family: { ai_keep_document_files: "1", ai_keep_statement_files: "0" } }
+
+    assert_redirected_to settings_ai_features_url(anchor: "embed")
+    assert @family.reload.ai_keep_document_files?
+    assert_not @family.ai_keep_statement_files?
+  end
+
   test "a member can't change it" do
     sign_in users(:family_member)
 

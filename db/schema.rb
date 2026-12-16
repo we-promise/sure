@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_000003) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_000004) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -59,6 +59,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_000003) do
     t.string "institution_name_hint", limit: 200
     t.decimal "match_confidence", precision: 5, scale: 4
     t.decimal "opening_balance", precision: 19, scale: 4
+    t.datetime "original_file_purged_at"
     t.decimal "parser_confidence", precision: 5, scale: 4
     t.date "period_end_on"
     t.date "period_start_on"
@@ -968,6 +969,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_000003) do
 
   create_table "families", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.jsonb "ai_consents", default: {}, null: false
+    t.boolean "ai_keep_document_files", default: false, null: false
+    t.boolean "ai_keep_statement_files", default: true, null: false
     t.decimal "ai_operator_cost_cap", precision: 10, scale: 2
     t.decimal "ai_own_cost_cap", precision: 10, scale: 2
     t.jsonb "ai_prompt_overrides", default: {}, null: false

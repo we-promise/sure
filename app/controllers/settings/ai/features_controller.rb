@@ -10,7 +10,7 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
   end
 
   def update
-    return update_chat_mode if params.key?(:family)
+    return update_family_settings if params.key?(:family)
 
     keys = if params[:all].present?
       Ai::Routes::CONSENT_ROWS
@@ -41,15 +41,18 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
   end
 
   private
-    def update_chat_mode
-      type = params.require(:family).permit(:assistant_type)[:assistant_type].to_s
-      type = "builtin" if type == "external" && !agent_available?
-      if Family::ASSISTANT_TYPES.include?(type)
-        Current.family.update!(assistant_type: type)
-        redirect_to settings_ai_features_path, notice: t(".saved")
-      else
-        redirect_to settings_ai_features_path, alert: t(".invalid")
+    # The chat mode, or what the household keeps once its files are indexed.
+    def update_family_settings
+      settings = params.require(:family).permit(:assistant_type, :ai_keep_document_files, :ai_keep_statement_files)
+      if settings.key?(:assistant_type)
+        type = settings[:assistant_type].to_s
+        type = "builtin" if type == "external" && !agent_available?
+        return redirect_to(settings_ai_features_path, alert: t(".invalid")) unless Family::ASSISTANT_TYPES.include?(type)
+
+        settings[:assistant_type] = type
       end
+      Current.family.update!(settings)
+      redirect_to settings_ai_features_path(anchor: settings.key?(:assistant_type) ? "chat" : "embed"), notice: t(".saved")
     end
 
     def row_name(key) = t("ai.consent_rows.#{key}")

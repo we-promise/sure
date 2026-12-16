@@ -318,6 +318,12 @@ en:
           turn_on_body:
             background: "It runs in the background on everyone's transactions and sends: %{sends}. Every member will be emailed."
             user: "Members who turn their own AI on can use it. It sends: %{sends}."
+        retention:
+          title: Files kept after indexing
+          ai_keep_document_files: Keep uploaded documents
+          ai_keep_document_files_help: Off, an uploaded document's file is dropped once it's indexed, so it can't be re-indexed with another embedding model; upload it again instead. Files already dropped don't come back.
+          ai_keep_statement_files: Keep statement files
+          ai_keep_statement_files_help: Off, a statement's file is dropped once it's indexed and its import is final. You can no longer download it, read it again another way, or re-index it with another embedding model. Its transactions, details and search copy stay. Files already stored aren't dropped by turning this off.
         documents:
           title: Older document copies
           older:

@@ -47,6 +47,7 @@
 
     <% if key == :embed && state != :off %>
       <%= render "settings/ai/features/documents" %>
+      <%= render "settings/ai/features/retention" %>
     <% end %>
 
     <% if key == :chat && state != :off && (@agent_available || Current.family.chat_mode_external?) %>
