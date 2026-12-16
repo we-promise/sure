@@ -135,13 +135,11 @@ class ReceiptScan::Processor
       return record_failure(error, reason: error.is_a?(Ai::Error::Unavailable) ? :unusable_answer : :read_failed)
     end
 
-    scan.with_lock do
+    with_scan_locks do |transaction|
       next unless scan.processing?
 
       scan.flag!(:ai_unavailable, cause: error.reason.to_s)
-      if (transaction = locked_placeholder)
-        rename_unread(transaction.entry)
-      end
+      rename_unread(transaction.entry) if transaction
     end
   end
 
@@ -169,30 +167,26 @@ class ReceiptScan::Processor
     # flagged as dated in the future.
     def today = family.local_date
 
-    # The uploader, then the account, then the scan: the order User#transfer_to_family! takes
-    # them in, so a transfer and a scan finishing at the same time don't wait on each other. The
-    # uploader is looked up rather than reloaded, since they may have been removed meanwhile (the
-    # scan's user_id is then nil once the scan is read again). The placeholder is locked and read
-    # again last: the user may have edited it while the receipt was read.
+    # The uploader is locked by id: they may have been removed meanwhile. The placeholder is read
+    # again under its lock: the user may have edited it while the receipt was read.
     def with_completion_locks
-      ReceiptScan.transaction do
-        User.lock.find_by(id: scan.user_id)
-        scan.account.lock!
-        scan.lock!
-        @placeholder = locked_placeholder
+      with_scan_locks(user: scan.user_id, accounts: scan.account) do |transaction|
+        @placeholder = transaction
         yield
       end
     end
 
     attr_reader :placeholder
 
-    # The scan's transaction and its entry, locked and read again; nil when it was deleted.
-    def locked_placeholder
-      transaction = Transaction.lock.find_by(id: scan.purchase&.transaction_id)
-      return unless transaction&.entry
-
-      transaction.entry.lock!
-      transaction
+    # Locks the scan with its transaction and entry, and yields the transaction read again, or nil
+    # when it was deleted.
+    def with_scan_locks(**locks)
+      transaction_id = Purchase.where(receipt_scan_id: scan.id).pick(:transaction_id)
+      entries = Entry.where(entryable_type: "Transaction", entryable_id: transaction_id) if transaction_id
+      ReceiptLocks.hold(**locks, transactions: transaction_id, entries:, scan:) do
+        transaction = Transaction.find_by(id: transaction_id) if transaction_id && scan.purchase&.transaction_id == transaction_id
+        yield(transaction&.entry ? transaction : nil)
+      end
     end
 
     # The upload's own rule, checked again: access can be lost while the receipt is read, and a
@@ -225,13 +219,11 @@ class ReceiptScan::Processor
     # goes to the review reasons, so the user can tell whether reading again may help.
     def record_failure(error, reason:)
       message = failure_message(error)
-      failed = scan.with_lock do
+      failed = with_scan_locks do |transaction|
         next false unless scan.processing?
 
         scan.update!(status: :failed, error: message, review_reasons: scan.review_reasons + [ { "reason" => reason.to_s } ])
-        if (transaction = locked_placeholder)
-          rename_unread(transaction.entry)
-        end
+        rename_unread(transaction.entry) if transaction
         true
       end
       return unless failed
@@ -288,11 +280,11 @@ class ReceiptScan::Processor
     end
 
     # Holds the bank entry's lock until the scan's work commits, so two scans that both picked it
-    # don't both merge: the second sees the first one's receipt and keeps its placeholder. What
-    # the user added to the placeholder while the receipt was read (tags, notes, other files)
-    # moves to the bank's transaction with the receipt.
+    # don't both merge. What the user added to the placeholder while the receipt was read (tags,
+    # notes, other files) moves to the bank's transaction with the receipt.
     #
-    # The transaction is locked before its entry, the order Entry#with_split_lock takes them in.
+    # Locked after the scan, outside ReceiptLocks' order, as the match is made under the scan's
+    # lock: the account lock taken first keeps imports and other scans of the account waiting.
     def merge_into(bank_transaction)
       bank_transaction = Transaction.lock.find_by(id: bank_transaction.id)
       bank_entry = bank_transaction && Entry.lock.find_by(id: bank_transaction.entry&.id)

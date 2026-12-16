@@ -771,23 +771,18 @@ class Transaction < ApplicationRecord
     merge_succeeded = false
 
     ApplicationRecord.transaction(requires_new: true) do
-      # Row-level locks prevent concurrent merges on the same pair of entries. Each
-      # transaction is locked before its entry, the order a provider import and a split
-      # take them in, so a sync refreshing either side waits rather than deadlocks.
-      # If a concurrent request already destroyed the pending entry, lock! raises
-      # RecordNotFound — treat that as an idempotent success.
+      # Row-level locks prevent concurrent merges on the same pair of entries. If a
+      # concurrent request already destroyed the pending entry, treat that as an
+      # idempotent success.
       begin
-        lock!
-        pending_entry.lock!
+        posted_transaction = posted_entry.entryable if posted_entry.entryable.is_a?(Transaction)
+        ReceiptLocks.hold(transactions: [ self, posted_transaction ], entries: [ pending_entry, posted_entry ])
       rescue ActiveRecord::RecordNotFound
-        Rails.logger.info("Pending entry #{pending_entry_id} already destroyed (concurrent merge), skipping")
-        return true
-      end
+        unless Entry.exists?(pending_entry_id)
+          Rails.logger.info("Pending entry #{pending_entry_id} already destroyed (concurrent merge), skipping")
+          return true
+        end
 
-      begin
-        posted_entry.entryable.lock! if posted_entry.entryable.is_a?(Transaction)
-        posted_entry.lock!
-      rescue ActiveRecord::RecordNotFound
         Rails.logger.info("Posted entry #{posted_entry.id} deleted concurrently; aborting merge")
         raise ActiveRecord::Rollback
       end

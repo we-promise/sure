@@ -325,14 +325,12 @@ class Entry < ApplicationRecord
     count
   end
 
-  # Excludes the entries and marks the exclusion automatic. Re-checked under a row lock: an
+  # Excludes the entries and marks the exclusion automatic. Re-checked under the row locks: an
   # entry the user excluded, or the import claimed, since the query keeps its state and gets no
-  # mark. Transactions first, then entries: the same order as a Transaction save, which touches
-  # its entry, so the two cannot deadlock.
+  # mark.
   def self.exclude_marking_automatic(stale_entries)
-    transaction do
-      transaction_ids = Transaction.where(id: stale_entries.select(:entryable_id)).order(:id).lock.pluck(:id)
-      ids = stale_entries.where(entryable_id: transaction_ids).order(:id).lock("FOR UPDATE OF entries").pluck(:id)
+    ReceiptLocks.hold(transactions: Transaction.where(id: stale_entries.select(:entryable_id))) do |locked|
+      ids = ReceiptLocks.hold(entries: stale_entries.where(entryable_id: locked[:transactions]))[:entries]
 
       Transaction.where(id: Entry.where(id: ids).select(:entryable_id))
         .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", AUTO_EXCLUDED_PENDING_KEY ])
@@ -724,12 +722,9 @@ class Entry < ApplicationRecord
     end
   end
 
-  # A pending hold the provider no longer reports, read again under its locks (transaction, then
-  # entry: the order a finishing scan merging its receipt takes them in). Yields the transaction
-  # while the entry is still the provider's pending hold under the id it was loaded with, so the
-  # caller chooses between releasing a receipt and deleting the hold on what is stored now rather
-  # than on a copy loaded before a scan attached its receipt. Returns the block's value, or nil
-  # when the hold changed or is gone.
+  # Yields the transaction of a pending hold the provider no longer reports, locked and read
+  # again, while it is still that provider's hold under the id it was loaded with: a scan may have
+  # attached its receipt since. Returns the block's value, or nil when the hold changed or is gone.
   def with_stale_hold_lock(provider)
     provider = provider.to_s
     loaded_id = external_id

@@ -76,12 +76,9 @@ class ReceiptScan < ApplicationRecord
         blob.upload_without_unfurling(file[:io])
       end
 
-      transaction do
-        # Reloads the account's family under the lock, so a transfer that just committed fails
-        # the family check instead of leaving the scan in the old family. The uploader is
-        # locked first, in the order User#transfer_to_family! takes them.
-        user.lock!
-        account.lock!
+      # Reloads the account's family under the lock, so a transfer that just committed fails the
+      # family check instead of leaving the scan in the old family.
+      ReceiptLocks.hold(user:, accounts: account) do
         # Access is checked again under the locks: a member removed from the account since the
         # caller checked can't add to it, nor to one moved to another family or being deleted.
         raise InvalidUpload, I18n.t("receipt_scans.errors.account_not_writable") unless Account.writable_by(user).visible.exists?(account.id)
