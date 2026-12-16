@@ -208,6 +208,21 @@ class EnableBankingItemTest < ActiveSupport::TestCase
     assert_equal "SMART", @item.aspsp_auth_method
   end
 
+  test "complete_authorization writes the method even when a stale instance holds the same value" do
+    @item.aspsp_auth_method = "BPERCARD"
+    @item.save!
+    stale = EnableBankingItem.find(@item.id)
+    # Another callback stores its own method after this instance was loaded.
+    @item.update_columns(aspsp_auth_method: "SMART")
+    stale.stubs(:enable_banking_provider).returns(stub(create_session: { session_id: "card_sess", accounts: [] }))
+
+    stale.complete_authorization(code: "code", auth_method: "BPERCARD")
+
+    @item.reload
+    assert_equal "card_sess", @item.session_id
+    assert_equal "BPERCARD", @item.aspsp_auth_method
+  end
+
   test "begin_authorization! with a blank auth method chooses automatically instead of reusing the stored one" do
     @item.aspsp_auth_method = "BPERCARD"
     @item.aspsp_name = "BPER Banca"

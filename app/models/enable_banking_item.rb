@@ -217,13 +217,18 @@ class EnableBankingItem < ApplicationRecord
 
     result = provider.create_session(code: code)
 
+    # The method is written with the session even when this instance already
+    # holds the same value: another callback for this connection may have
+    # changed it since this one was loaded, and a partial update would skip it.
+    self.aspsp_auth_method = auth_method.presence
+    aspsp_auth_method_will_change!
+
     # Store session information
     update!(
       session_id: result[:session_id],
       session_expires_at: parse_session_expiry(result),
       authorization_id: nil,  # Clear the authorization ID
       requested_consent_valid_until: nil,  # Only needed as a fallback until the session is established
-      aspsp_auth_method: auth_method.presence,
       status: :good
     )
 
