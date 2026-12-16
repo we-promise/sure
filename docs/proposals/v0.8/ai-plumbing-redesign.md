@@ -1106,8 +1106,10 @@ end
     which on an OpenAI store leaves the file in OpenAI's Files API until this section's fix lands
     in 2e. Files that earlier removals left there can't be traced to a row; 2e's release note
     says so and how to find them (call by @josh-sanders during development of PR #4440).
-  - **Not decided yet:** whether turning Documents off deletes the copies already in a cloud
-    store, and whether catching up skips statements whose uploader has the switch off.
+  - **Turning Documents off deletes nothing** (call by @josh-sanders, 2026-12-16, 7d): it stops
+    indexing and search, and the copies stay until a family admin confirms deleting them on 7e's
+    screen. **The Documents row alone decides indexing**: catching up indexes every stored
+    statement, and an upload no longer checks its uploader's switch (same call).
 - **A changed `embed` route never moves or deletes documents silently** (call by @josh-sanders
   during development of PR #4440, committed on #4791). When a family's `embed` route moves to
   another endpoint or model (PR 7), or between the instance's key and the family's own key
@@ -1164,9 +1166,10 @@ deletes the line when the consent migration turns those families' Chat row off.
 **The user switch before PR 7** (call by @josh-sanders during development of PR #4440). `users.ai_enabled` defaults to off, and only chat's
 consent prompt turns it on, so PR 2b keeps today's checks instead of the final rule: chat and
 bills need the switch; PDF import, document embedding and document search don't. Nothing is added
-to the prompt. PR 7 then applies the rule in `Ai::Consent` below to every user feature, and its
-consent migration uses who clicked "Enable AI Chats" (`ai_enabled` on). What it does for users
-who never did is PR 7's decision.
+to the prompt. **7d keeps 2b's rule** (call by @josh-sanders, 2026-12-16): chat, bills and
+document search need the switch, PDF import doesn't (the upload is the ask), and indexing follows
+the Documents row only. The consent migration uses who clicked "Enable AI Chats" (`ai_enabled`
+on) and doesn't change anyone's switch.
 
 **Two family AI pages.** The AI features page holds everything about what AI the family uses: six
 rows (Chat, Categories, Merchants, Bills, PDF import, Documents), each with its switch, manifest
@@ -1208,7 +1211,7 @@ end
 | Setting | Column | Default |
 |---|---|---|
 | Each row on or off (a consent key: six rows), on the AI features page with its data manifest and where the data may go (PR 7) | `families.ai_consents` (jsonb) | See the migration below |
-| Chat mode: built-in or external | `families.chat_mode`, a string with a check constraint on `built_in`, `external` | From `assistant_type`: `builtin` → `built_in`, `external` → `external`, `mcp_only` → `built_in` with chat switched off |
+| Chat mode: built-in or external | `families.assistant_type`, kept, with a check constraint on `builtin`, `external` (7d; a `chat_mode` rename dropped as churn, call by @josh-sanders, 2026-12-16) | `mcp_only` → `builtin` with chat switched off |
 | Endpoints this family allows (PR 9) | `families.ai_blocked_endpoint_ids` | None blocked. A new endpoint is allowed at once. |
 | The family's own key per cloud endpoint (7c) | `ai_endpoint_credentials` (section 4.2) | None: the endpoint's own key is used |
 | The family's own models (7c) | `ai_family_models`: on the family's credential; name, capabilities, prices (null: no price) | None |
@@ -1234,16 +1237,19 @@ end
   `{ "categorize" => { "sends" => [...], "at" => "<ISO 8601>", "by" => "<user id>" } }`, so who
   consented and when is recorded (M5). For `embed`, whose manifest depends on the route,
   `sends:` resolves per adapter: `whole_documents` for a vector store endpoint, `document_chunks`
-  for an embedding model, so moving `embed` to a vector store re-asks. When a release makes a feature send more (for example
+  for an embedding model, so moving `embed` to a vector store re-asks. That resolution is 7e's,
+  with its route-move confirm; 7d keeps one `depends_on_vector_store` entry (call by
+  @josh-sanders, 2026-12-16). When a release makes a feature send more (for example
   categorization starting to send account names), that feature resolves to `:consent_outdated`
   until a family admin reviews it on the AI features page, and members get the usual notice when
   it's turned back on. A feature that sends less, or whose wording changes, isn't re-asked.
-- **Consent migration.** Every feature is consented for families where any member has
-  `ai_enabled` today, with its current `sends:` keys, except chat for families whose
-  `assistant_type` is `mcp_only`. `categorize` and `detect_merchants` are also consented for families with
-  active AI rules, because rule-driven AI runs today without anyone's consent. Families with
-  neither start with every feature off. Shadow runs aren't covered by any of these: their switch
-  is on only for families with a non-zero `categorization_shadow_rate` today (section 8.2).
+- **Consent migration** (7d: keeps what runs today, nothing more; call by @josh-sanders,
+  2026-12-16). The background features (`categorize`, `detect_merchants`) are consented where
+  an active admin has `ai_enabled`, which is the stand-in that gates them today, AI rules
+  included. The user features (chat, bills, PDF import, Documents) are consented where any
+  member has `ai_enabled`, except chat for families whose `assistant_type` is `mcp_only`. Shadow
+  runs are consented where the stand-in holds and `categorization_shadow_rate` is above zero
+  (section 8.2). Families with none of these start with every feature off.
 - **New families start with every feature off.** Their first visit to the AI features page shows
   each row's manifest with "Turn on", and "Turn on all" for convenience. Members get one email
   for the background rows turned on together.
@@ -3218,13 +3224,14 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      - the super admin never sees a family's keys or own-key spend;
      - a key is never shown back;
      - one family's 429 doesn't mark another family's key down.
-   - **7d. The family AI features page and consent.** The family AI features page with chat mode
-     and each feature's switch and manifest: `families.ai_consents`, the consent migration (an
-     `mcp_only` family gets chat switched off, and PR 6's `mcp_only` line goes), member emails,
-     `:no_family_consent` and `:consent_outdated`.
-     `families.chat_mode` (built-in or external) replaces `assistant_type`, which is dropped.
-     Turning Documents on indexes the stored statements not yet indexed (section 5.5). Adds the
-     consent test.
+   - **7d. The family AI features page and consent** (delivery plan:
+     [`pr-7d-features-consent.md`](pr-7d-features-consent.md)). The family AI features page with
+     chat mode and each feature's switch and manifest: `families.ai_consents`, the consent
+     migration (an `mcp_only` family gets chat switched off, and PR 6's `mcp_only` line goes),
+     member emails, `:no_family_consent` and `:consent_outdated`. `assistant_type` stays, as
+     `builtin` or `external`, shown as "Chat mode" (no `chat_mode` rename; call by
+     @josh-sanders, 2026-12-16). Turning Documents on indexes the stored statements not yet
+     indexed, and turning it off deletes nothing (section 5.5). Adds the consent test.
      *What a user gets:* a family admin sees and controls which AI features run on the family's
      data, and members are told when a background feature is turned on.
      *Still on old code:* the shadow rate, the embedding settings and file retention, 7e's.
@@ -3232,7 +3239,7 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      consent is stored against the manifest's version, and a changed manifest asks again;
      members get the email when a background feature is turned on; an `mcp_only` family keeps
      the behaviour it had.
-     **Onboarding "No AI" (#4779; proposed 2026-12-12, to settle when 7d is planned).** #5808's
+     **Onboarding "No AI" (#4779; proposed 2026-12-12, confirmed in 7d's plan 2026-12-16).** #5808's
      Tools/AI step today turns off only the answering user's `ai_enabled`.
      - A family admin's "No AI" leaves every family feature off. A new family already starts that
        way, so nothing is written.
