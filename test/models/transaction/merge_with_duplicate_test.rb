@@ -106,6 +106,21 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_equal "Posted receipt", posted_tx.reload.purchase.merchant
   end
 
+  test "a pending receipt is not merged into a split part, which a change to the split would destroy" do
+    parent = create_transaction(account: @account, name: "Groceries", date: @pending_entry.date, amount: 25, currency: "USD")
+    parent.split!([ { name: "Food", amount: 10, category_id: nil }, { name: "Other", amount: 15, category_id: nil } ])
+    part = parent.child_entries.find_by!(amount: 10)
+    pending_tx = @pending_entry.transaction
+    pending_tx.update!(extra: pending_tx.extra.deep_merge("potential_posted_match" => { "entry_id" => part.id }))
+    scan = attach_receipt(pending_tx)
+
+    assert_not_includes pending_tx.pending_duplicate_candidates, part
+    assert_no_difference [ "Entry.count", "Purchase.count" ] do
+      assert_not pending_tx.merge_with_duplicate!
+    end
+    assert_equal pending_tx, scan.reload.linked_transaction
+  end
+
   test "destroys the pending entry on successful merge" do
     pending_id = @pending_entry.id
     assert_difference "Entry.count", -1 do
