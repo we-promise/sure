@@ -58,6 +58,12 @@ class ReceiptScan::ValidatorTest < ActiveSupport::TestCase
     assert_equal "50.0", problem["total"]
   end
 
+  test "a line whose amount wasn't read adds nothing, whatever its discount" do
+    items = [ { "name" => "A", "amount" => "12.00", "discount" => "0" }, { "name" => "B", "amount" => nil, "discount" => "2.00" } ]
+
+    assert_includes reasons(total: BigDecimal("10.00"), line_items: items), "items_total_mismatch"
+  end
+
   test "items total within a cent is fine" do
     items = [ { "name" => "A", "amount" => "50.01", "discount" => "0" } ]
 
