@@ -35,7 +35,8 @@ class CategoriesController < ApplicationController
 
     if @category.save
       if @transaction
-        @transaction.update(category_id: @category.id)
+        # The user's own pick, as in TransactionCategoriesController: a finishing receipt keeps it.
+        @transaction.claim_category_for_user!(@category.id)
         @transaction.record_category_usage!
       end
 

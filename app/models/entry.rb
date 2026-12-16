@@ -696,14 +696,17 @@ class Entry < ApplicationRecord
 
   # Reports read each transaction's own pending flag, so a split's parts take the parent's
   # provider pending flags, and a part the stale-pending cleanup excluded counts again once its
-  # parent is booked. Each part is read again under its lock: its extra can change meanwhile.
+  # parent is booked. Each part is read again under its locks, its transaction's then its own:
+  # the cleanup can exclude it meanwhile. Parts are taken in transaction id order, the order the
+  # cleanup locks them in.
   def sync_split_parts_pending!
     parent_extra = entryable.extra || {}
     parent_pending = entryable.pending?
 
-    child_entries.where(entryable_type: "Transaction").includes(:entryable).find_each do |part|
+    child_entries.where(entryable_type: "Transaction").includes(:entryable).order(:entryable_id).each do |part|
       self.class.transaction do
         part.transaction.lock!
+        part.lock!
         part_extra = Transaction.without_pending_flags(part.transaction.extra)
         Transaction::PENDING_PROVIDERS.each do |provider|
           next unless parent_extra[provider].is_a?(Hash) && parent_extra[provider].key?("pending")
