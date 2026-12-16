@@ -133,18 +133,16 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
   test "transaction page shows the receipt panel" do
     set_preview(true)
     entry = entries(:transaction)
-    entry.entryable.update!(extra: { "receipt" => {
-      "status" => "needs_review", "merchant" => "Corner Grocer", "nip" => "5260250274",
-      "review_reasons" => [ { "reason" => "items_total_mismatch", "items_total" => "45.0", "total" => "50.0" } ],
-      "line_items" => [ { "name" => "Cheese", "amount" => "30.00", "discount" => "0", "category_name" => "Food & Drink" } ],
-      "vat_breakdown" => []
-    } })
+    scan = attach_receipt(entry, status: "needs_review", merchant: "Corner Grocer", nip: "5260250274",
+      review_reasons: [ { "reason" => "items_total_mismatch", "items_total" => "45.0", "total" => "50.0" } ])
+    scan.purchase.items.create!(name: "Cheese", amount: 30, discount: 0, category: categories(:food_and_drink))
 
     get transaction_url(entry)
 
     assert_response :success
     assert_includes response.body, "Corner Grocer"
     assert_includes response.body, "Cheese"
+    assert_includes response.body, ERB::Util.html_escape(categories(:food_and_drink).name)
     assert_includes response.body, I18n.t("transactions.receipt.status.needs_review")
     assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.items_total_mismatch"))
   end
@@ -152,7 +150,7 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
   test "transaction page hides the receipt panel without preview" do
     set_preview(false)
     entry = entries(:transaction)
-    entry.entryable.update!(extra: { "receipt" => { "status" => "completed" } })
+    attach_receipt(entry)
 
     get transaction_url(entry)
 
@@ -163,7 +161,7 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
   test "transaction page says a receipt couldn't be read" do
     set_preview(true)
     entry = entries(:transaction)
-    entry.entryable.update!(extra: { "receipt" => { "status" => "failed", "review_reasons" => [] } })
+    attach_receipt(entry, status: "failed")
 
     get transaction_url(entry)
 
@@ -175,7 +173,7 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     set_preview(true)
     @user.family.update!(date_format: "%d/%m/%Y")
     entry = entries(:transaction)
-    entry.entryable.update!(extra: { "receipt" => { "status" => "completed", "due_date" => "2026-12-31" } })
+    attach_receipt(entry, due_on: Date.new(2026, 12, 31))
 
     get transaction_url(entry)
 
@@ -183,23 +181,34 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "31/12/2026"
   end
 
-  test "transaction page opens without a receipt panel when the stored receipt is empty" do
+  test "transaction page opens without a receipt panel for a purchase that wasn't scanned" do
     set_preview(true)
     entry = entries(:transaction)
-    entry.entryable.update!(extra: { "receipt" => nil })
+    Purchase.create!(family: @user.family, user: @user, source: :receipt, linked_transaction: entry.entryable, merchant: "Corner Grocer")
 
     get transaction_url(entry)
 
     assert_response :success
     assert_not_includes response.body, I18n.t("transactions.receipt.status.processing")
+    assert_not_includes response.body, "Corner Grocer"
+  end
+
+  test "transaction page shows a receipt still being read" do
+    set_preview(true)
+    entry = entries(:transaction)
+    attach_receipt(entry, status: "processing")
+
+    get transaction_url(entry)
+
+    assert_response :success
+    assert_includes response.body, I18n.t("transactions.receipt.status.processing")
   end
 
   test "the deferred split reason says to wait while the payment is pending" do
     set_preview(true)
     entry = entries(:transaction)
-    entry.entryable.update!(extra: { "plaid" => { "pending" => true }, "receipt" => {
-      "status" => "needs_review", "review_reasons" => [ { "reason" => "split_after_booking" } ]
-    } })
+    entry.entryable.update!(extra: { "plaid" => { "pending" => true } })
+    attach_receipt(entry, status: "needs_review", review_reasons: [ { "reason" => "split_after_booking" } ])
 
     get transaction_url(entry)
 
@@ -211,9 +220,7 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
   test "the deferred split reason says the split can be made once the payment is booked" do
     set_preview(true)
     entry = entries(:transaction)
-    entry.entryable.update!(extra: { "receipt" => {
-      "status" => "needs_review", "review_reasons" => [ { "reason" => "split_after_booking" } ]
-    } })
+    attach_receipt(entry, status: "needs_review", review_reasons: [ { "reason" => "split_after_booking" } ])
 
     get transaction_url(entry)
 
@@ -225,10 +232,8 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
   test "split advice goes once the payment is split, the other reasons stay" do
     set_preview(true)
     entry = entries(:transaction)
-    entry.entryable.update!(extra: { "receipt" => {
-      "status" => "needs_review",
-      "review_reasons" => [ { "reason" => "split_after_booking" }, { "reason" => "split_after_review" }, { "reason" => "items_total_mismatch" } ]
-    } })
+    attach_receipt(entry, status: "needs_review",
+      review_reasons: [ { "reason" => "split_after_booking" }, { "reason" => "split_after_review" }, { "reason" => "items_total_mismatch" } ])
     entry.split!([ { name: "Part 1", amount: 6 }, { name: "Part 2", amount: 4 } ])
 
     get transaction_url(entry)
@@ -246,13 +251,10 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     deleted = create_transaction(account: @account, amount: 10, name: "Deleted candidate")
     foreign = families(:empty).accounts.create!(name: "X", balance: 0, currency: "USD", accountable: Depository.new, owner: users(:empty))
     foreign_entry = create_transaction(account: foreign, amount: 10, name: "Foreign")
-    entry.entryable.update!(extra: { "receipt" => {
-      "status" => "needs_review",
-      "review_reasons" => [
-        { "reason" => "possible_duplicates", "entry_ids" => [ kept.id, deleted.id, foreign_entry.id ] },
-        { "reason" => "duplicate_receipt", "entry_id" => deleted.id }
-      ]
-    } })
+    attach_receipt(entry, status: "needs_review", review_reasons: [
+      { "reason" => "possible_duplicates", "entry_ids" => [ kept.id, deleted.id, foreign_entry.id ] },
+      { "reason" => "duplicate_receipt", "entry_id" => deleted.id }
+    ])
     deleted.destroy!
 
     get transaction_url(entry)
@@ -267,21 +269,18 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
   test "the receipt's line items have a visible heading" do
     set_preview(true)
     entry = entries(:transaction)
-    entry.entryable.update!(extra: { "receipt" => {
-      "status" => "completed", "line_items" => [ { "name" => "Milk", "amount" => "4.00" } ]
-    } })
+    attach_receipt(entry).purchase.items.create!(name: "Milk", amount: 4)
 
     get transaction_url(entry)
 
     assert_select "h3", text: I18n.t("transactions.receipt.line_items")
+    assert_includes response.body, I18n.t("transactions.receipt.uncategorized")
   end
 
   test "a receipt left unsplit for review says why" do
     set_preview(true)
     entry = entries(:transaction)
-    entry.entryable.update!(extra: { "receipt" => {
-      "status" => "needs_review", "review_reasons" => [ { "reason" => "split_after_review" } ]
-    } })
+    attach_receipt(entry, status: "needs_review", review_reasons: [ { "reason" => "split_after_review" } ])
 
     get transaction_url(entry)
 

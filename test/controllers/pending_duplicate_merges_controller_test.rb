@@ -46,7 +46,7 @@ class PendingDuplicateMergesControllerTest < ActionDispatch::IntegrationTest
   test "create refuses a receipt still being read as the posted transaction" do
     pending_transaction = create_pending_transaction(amount: -50, account: @account)
     placeholder = create_transaction(amount: 0, account: @account)
-    placeholder.transaction.update!(extra: { "receipt" => { "status" => "processing" } })
+    attach_receipt(placeholder, status: "processing")
 
     assert_no_difference "Entry.count" do
       post transaction_pending_duplicate_merges_path(pending_transaction), params: {
@@ -220,9 +220,9 @@ class PendingDuplicateMergesControllerTest < ActionDispatch::IntegrationTest
 
   test "create rejects a posted receipt for a pending receipt, and any entry for a split pending" do
     pending_transaction = create_pending_transaction(amount: -50, account: @account)
-    pending_transaction.entryable.update!(extra: pending_transaction.entryable.extra.merge("receipt" => { "status" => "completed" }))
+    attach_receipt(pending_transaction)
     receipt = create_transaction(amount: -50, account: @account)
-    receipt.entryable.update!(extra: { "receipt" => { "status" => "completed" } })
+    attach_receipt(receipt)
     plain = create_transaction(amount: -50, account: @account)
 
     assert_no_difference "Entry.count" do

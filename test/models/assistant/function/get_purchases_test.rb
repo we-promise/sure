@@ -5,7 +5,7 @@ class Assistant::Function::GetPurchasesTest < ActiveSupport::TestCase
     @user = users(:family_admin)
     @fn = Assistant::Function::GetPurchases.new(@user)
     @awaiting = purchases(:allegro_awaiting)
-    @matched = purchases(:allegro_matched)
+    @matched = linked_fixture_purchase
   end
 
   test "definition" do

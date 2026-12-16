@@ -8,7 +8,7 @@ class TransactionTest < ActiveSupport::TestCase
     transaction.attachments.attach(io: StringIO.new("receipt"), filename: "receipt.pdf", content_type: "application/pdf")
     attachment = transaction.attachments.first
     account = transaction.entry.account
-    scan = ReceiptScan.create!(family: account.family, user: users(:family_admin), account: account, status: :completed, linked_transaction: transaction)
+    scan = attach_receipt(transaction)
     scan.file.attach(attachment.blob)
     attachment.stubs(:delete).raises(ActiveRecord::StatementInvalid, "connection lost")
 

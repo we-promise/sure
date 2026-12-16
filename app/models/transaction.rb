@@ -21,9 +21,10 @@ class Transaction < ApplicationRecord
     attachable.variant :thumbnail, resize_to_limit: [ 150, 150 ]
   end
 
-  # A receipt goes with its transaction, files and all.
-  has_one :receipt_scan, foreign_key: :transaction_id, dependent: :destroy, inverse_of: :linked_transaction
+  # A receipt goes with its transaction, its reading and files and all; an order waits for its
+  # payment again (Purchase#release_transaction!).
   has_one :purchase, foreign_key: :transaction_id, inverse_of: :linked_transaction
+  has_one :receipt_scan, through: :purchase
   before_destroy :release_purchase
 
   # Attachment validation constants
@@ -337,6 +338,9 @@ class Transaction < ApplicationRecord
 
   scope :excluding_pending, -> { where(Transaction.not_pending_sql) }
 
+  # Not money moving between accounts, which pays for nothing.
+  scope :not_transfer, -> { where(arel_table[:kind].eq(nil).or(arel_table[:kind].not_in(TRANSFER_KINDS))) }
+
   # Transactions carrying any of the given tags. A subquery rather than a
   # join, so a transaction with several of them is returned once.
   scope :with_any_tag, ->(tag_ids) {
@@ -397,11 +401,8 @@ class Transaction < ApplicationRecord
     end
   end
 
-  # The user picked the category the transaction already has. The save changes nothing, so
-  # nothing would record the choice; it becomes theirs as a change would make it: locked, and
-  # no longer the value any automatic source (AI, Bayes, a rule, a receipt) holds a claim on.
-  # chosen_category_id is what the user picked: an automatic source (a finishing receipt) can set
-  # another one between their save and this lock, and the user's pick is the one kept.
+  # Makes the user's pick theirs, as a change would: locked, and no longer the value any automatic
+  # source holds a claim on. Their pick wins over one a finishing receipt set meanwhile.
   def claim_category_for_user!(chosen_category_id)
     with_lock do
       update!(category_id: chosen_category_id) if category_id != chosen_category_id
@@ -661,17 +662,13 @@ class Transaction < ApplicationRecord
   end
 
   def from_receipt?
-    extra.is_a?(Hash) && extra.key?("receipt")
+    receipt_scan.present?
   end
 
   # A receipt still being read: its amount is a placeholder until the reading fills it in.
   def receipt_processing?
-    receipt = extra.is_a?(Hash) && extra["receipt"]
-    receipt.is_a?(Hash) && receipt["status"] == "processing"
+    receipt_scan&.processing? || false
   end
-
-  # Leaves out receipts still being read, for queries joining transactions.
-  RECEIPT_READ_SQL = "transactions.extra -> 'receipt' ->> 'status' IS DISTINCT FROM 'processing'".freeze
 
   def pending?
     self.class.pending_extra?(extra)
@@ -773,26 +770,18 @@ class Transaction < ApplicationRecord
     merge_succeeded = false
 
     ApplicationRecord.transaction(requires_new: true) do
-      # Row-level locks prevent concurrent merges on the same pair of entries. Each
-      # transaction is locked before its entry, the order a provider import and a split
-      # take them in, so a sync refreshing either side waits rather than deadlocks.
-      # If a concurrent request already destroyed the pending entry, lock! raises
-      # RecordNotFound — treat that as an idempotent success.
+      # Row-level locks prevent concurrent merges on the same pair of entries. If a
+      # concurrent request already destroyed the pending entry, treat that as an
+      # idempotent success.
       begin
-        # The purchases paid by either transaction come first: linking, unlinking and a family
-        # transfer lock a purchase before its transaction.
-        Purchase.where(transaction_id: [ id, posted_entry.entryable_id ]).order(:id).lock.pluck(:id)
-        lock!
-        pending_entry.lock!
+        posted_transaction = posted_entry.entryable if posted_entry.entryable.is_a?(Transaction)
+        ReceiptLocks.hold(transactions: [ self, posted_transaction ], entries: [ pending_entry, posted_entry ])
       rescue ActiveRecord::RecordNotFound
-        Rails.logger.info("Pending entry #{pending_entry_id} already destroyed (concurrent merge), skipping")
-        return true
-      end
+        unless Entry.exists?(pending_entry_id)
+          Rails.logger.info("Pending entry #{pending_entry_id} already destroyed (concurrent merge), skipping")
+          return true
+        end
 
-      begin
-        posted_entry.entryable.lock! if posted_entry.entryable.is_a?(Transaction)
-        posted_entry.lock!
-      rescue ActiveRecord::RecordNotFound
         Rails.logger.info("Posted entry #{posted_entry.id} deleted concurrently; aborting merge")
         raise ActiveRecord::Rollback
       end
@@ -826,10 +815,10 @@ class Transaction < ApplicationRecord
         raise ActiveRecord::Rollback
       end
 
-      # A transaction keeps one receipt, and the pending one's scan would be destroyed with its
-      # entry, so two receipts are two purchases until the user says otherwise.
-      if posted_tx.is_a?(Transaction) && posted_tx.from_receipt? && pending_entry.entryable.try(:from_receipt?)
-        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} and posted entry #{posted_entry.id} both have a receipt")
+      # A transaction pays for one purchase, and the pending one's would be released or destroyed
+      # with its entry, so two purchases stay two until the user says otherwise.
+      if posted_tx.is_a?(Transaction) && posted_tx.purchase && pending_entry.entryable.try(:purchase)
+        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} and posted entry #{posted_entry.id} both pay for a purchase")
         raise ActiveRecord::Rollback
       end
 
@@ -872,11 +861,6 @@ class Transaction < ApplicationRecord
             tx_attrs[:category_id] = pending_transaction.category_id
           end
         end
-
-        # A receipt read onto the pending transaction moves to the posted one, which has none (a
-        # merge where both do is refused above); carry_over_user_additions moves its scan.
-        receipt = pending_transaction.extra["receipt"] if pending_transaction.is_a?(Transaction)
-        tx_attrs[:extra] = (tx_attrs[:extra] || posted_tx.extra).merge("receipt" => receipt) if receipt.present?
 
         posted_tx.update!(tx_attrs) if tx_attrs.any?
 
@@ -942,11 +926,8 @@ class Transaction < ApplicationRecord
       .offset(offset)
   end
 
-  # The posted entries this pending transaction may be merged into: the picker's list and the
-  # check on the entry a merge request names. Same account and currency, not pending, not a
-  # receipt still being read, and none of what merge_with_duplicate! refuses on its own: every
-  # entry while this one is split or a split part, and one with a receipt while this one has a
-  # receipt too.
+  # The posted entries this pending transaction may be merged into, for the picker and for the
+  # check on a merge request: none of what merge_with_duplicate! would refuse.
   def mergeable_posted_entries
     return Entry.none unless pending? && entry.present?
     return Entry.none if entry.split_parent? || entry.split_child?
@@ -956,8 +937,8 @@ class Transaction < ApplicationRecord
       .where.not(id: entry.id)
       .where(currency: entry.currency)
       .where(Transaction.not_pending_sql)
-      .where(RECEIPT_READ_SQL)
-    from_receipt? ? candidates.where.not("transactions.extra ? 'receipt'") : candidates
+      .without_unread_receipt
+    purchase ? candidates.where.not(entryable_id: Purchase.where.not(transaction_id: nil).select(:transaction_id)) : candidates
   end
 
   private
@@ -1014,31 +995,13 @@ class Transaction < ApplicationRecord
       new_tags = from.tags.where.not(id: to.tags.select(:id))
       to.tags << new_tags if new_tags.any?
 
-      carry_over_receipt(from:, to:)
-      carry_over_purchase(from:, to:)
-    end
+      # The receipt follows them: the posted transaction has none (a merge where both do is
+      # refused). Both are read again, so the moved purchase isn't destroyed with `from`.
+      return unless Purchase.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current).positive?
 
-    # The receipt's scan follows it; merge_with_duplicate! copies the receipt itself in its one
-    # save of the posted transaction, and refuses a merge where the posted transaction has a
-    # receipt too.
-    def carry_over_receipt(from:, to:)
-      return if from.extra["receipt"].blank?
-
-      ReceiptScan.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current)
-    end
-
-    # The purchase paid by the pending transaction is paid by its booking. If the booking already
-    # has a purchase, that one stays and the pending's is released with the pending entry; its
-    # receipt files, carried over with the pending's attachments, come off the booking again.
-    def carry_over_purchase(from:, to:)
-      moving = Purchase.find_by(transaction_id: from.id)
-      return unless moving
-
-      if Purchase.exists?(transaction_id: to.id)
-        to.attachments_attachments.where(blob_id: moving.receipt_files.blobs.select(:id)).delete_all
-      else
-        moving.update_columns(transaction_id: to.id, updated_at: Time.current)
-        from.association(:purchase).reset
+      [ from, to ].each do |transaction|
+        transaction.reset_purchase
+        transaction.reset_receipt_scan
       end
     end
 

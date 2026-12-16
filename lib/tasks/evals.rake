@@ -311,7 +311,8 @@ namespace :evals do
     # Read under one member's AI switch, as their upload would be: USER_ID, or the first member with AI on.
     user = ENV["USER_ID"] ? family.users.find(ENV["USER_ID"]) : family.users.find_by!(ai_enabled: true)
     dir = args[:dir] || Rails.root.join("tmp/receipt_eval")
-    report = Ai::Capsule.outside { ReceiptScan::Evaluation.new(dir:, family:, user:).run }
+    require_relative "receipt_scan_evaluation"
+    report = Ai::Capsule.outside { ReceiptScanEvaluation.new(dir:, family:, user:).run }
 
     puts "Receipts: #{report["count"]}"
     report["accuracy"].each { |field, value| puts format("  %-9s %5.1f%%", field, value * 100) }

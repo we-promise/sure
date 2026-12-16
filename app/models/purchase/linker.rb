@@ -2,15 +2,9 @@
 # was bought: one category is set and locked, several split the transaction. Categories set by
 # rules, AI or other automatic sources are replaced; a transaction the user already split or
 # categorized by hand is linked without being changed, until the user asks for the order's
-# categories (apply_categories!).
+# categories (apply_categories!). A receipt is on its transaction from the upload and isn't
+# linked or unlinked here.
 class Purchase::Linker
-  # Held until the link commits, so a family transfer moving the account (which locks it before
-  # the purchases) either waits and then unlinks the purchase, or has moved it and link! refuses.
-  # Taken before the purchase's lock, in the transfer's order.
-  def self.lock_account(entry)
-    Account.where(id: entry.account_id).lock("FOR KEY SHARE").pluck(:id)
-  end
-
   def initialize(purchase)
     @purchase = purchase
   end
@@ -18,26 +12,19 @@ class Purchase::Linker
   def link!(entry, manual: false)
     transaction = entry.entryable
     raise Purchase::LinkError, "Only transactions can be linked" unless transaction.is_a?(Transaction)
+    raise Purchase::LinkError, "A receipt stays on its own transaction" if purchase.receipt?
 
-    Purchase.transaction do
-      # Already held when called from Purchase#with_match_lock.
-      self.class.lock_account(entry)
-      # Checked on the locked purchase: a family transfer may have moved it since it was loaded.
-      purchase.lock!
-      # The amount and the user's category are checked below on current rows: the transaction,
-      # then the entry, the order Entry#with_split_lock takes them in. Locking reads them again.
-      transaction.lock!
-      entry.lock!
+    # The owner and the account are held so a family transfer of either waits and then unlinks
+    # the purchase, or has moved it and the checks below refuse.
+    ReceiptLocks.hold(user: purchase.user_id, accounts: entry.account_id, transactions: transaction, entries: entry, purchase:) do
       raise Purchase::LinkError, "The account can't be changed by this user" unless annotatable?(entry)
       existing = Purchase.where(transaction_id: transaction.id).where.not(id: purchase.id)
       raise Purchase::LinkError, "The transaction already belongs to another purchase" if existing.exists?
-      # Linking elsewhere would leave the first transaction carrying this purchase: unlink first.
       if purchase.transaction_id.present? && purchase.transaction_id != transaction.id
         raise Purchase::LinkError, "The purchase is already linked to another transaction"
       end
-      # An automatic pick is checked again on the locked rows: a payment changed, excluded or
-      # moved out of the date window since the matcher chose it is left unlinked, so a later run
-      # can find the right one. A manual link is flagged.
+      # An automatic pick is checked again on the locked rows, so a later run can find the right
+      # payment; a manual link is flagged instead.
       reason = mismatch_reason(entry)
       if !manual && (reason || !Purchase::Matcher.new(purchase).candidate?(entry))
         raise Purchase::LinkError, "The transaction no longer matches the order"
@@ -49,7 +36,6 @@ class Purchase::Linker
         matched_at: Time.current,
         match_candidate_entry_ids: []
       )
-      transaction.update!(extra: transaction.extra.merge("purchase" => summary))
       forget_candidate_elsewhere(entry)
       attach_receipt_files(transaction)
 
@@ -76,16 +62,10 @@ class Purchase::Linker
 
   # Applies the order's categories over the one the user chose, when they ask for it.
   def apply_categories!(user)
-    Purchase.transaction do
-      purchase.lock!
-      transaction = purchase.linked_transaction
+    with_linked_locks do |transaction|
       raise Purchase::LinkError, "The purchase isn't linked to a transaction" unless purchase.matched? && transaction
 
-      # Locked in link!'s order and held until the categories are set, so the amount checked below
-      # can't change before then.
-      transaction.lock!
       entry = transaction.entry
-      entry.lock!
       raise Purchase::LinkError, "The account can't be changed by this user" unless annotatable?(entry, user)
       raise Purchase::LinkError, "The transaction doesn't match the order" if mismatch_reason(entry)
       raise Purchase::LinkError, "The transaction can't be split" if categorize(entry, override_user: true) == false
@@ -93,21 +73,20 @@ class Purchase::Linker
   end
 
   # Reopens the purchase for matching and remembers the entry as not its payment. Returns false
-  # and changes nothing when nothing is linked (checked on the locked purchase), so a rejected,
-  # failed or dismissed purchase stays as it is.
+  # and changes nothing when nothing is linked, so a rejected, failed or dismissed purchase stays
+  # as it is.
   def unlink!
-    Purchase.transaction do
-      purchase.lock!
-      transaction = purchase.linked_transaction
+    return false if purchase.receipt?
+
+    with_linked_locks do |transaction|
       next false unless transaction
 
-      transaction.update!(extra: transaction.extra.except("purchase"))
       detach_receipt_files(transaction)
       purchase.update!(
         linked_transaction: nil,
         matched_at: nil,
         rejected_entry_ids: purchase.rejected_entry_ids | [ transaction.entry.id ],
-        status: purchase.email? ? :awaiting_payment : :unmatched
+        status: :awaiting_payment
       )
       true
     end
@@ -115,6 +94,17 @@ class Purchase::Linker
 
   private
     attr_reader :purchase
+
+    # Locks the linked transaction and its entry with the purchase, and yields the transaction,
+    # or nil when the purchase is no longer linked to it.
+    def with_linked_locks
+      transaction_id = Purchase.where(id: purchase.id).pick(:transaction_id)
+      entries = Entry.where(entryable_type: "Transaction", entryable_id: transaction_id) if transaction_id
+      ReceiptLocks.hold(transactions: transaction_id, entries:, purchase:) do
+        transaction = Transaction.find_by(id: transaction_id) if transaction_id && purchase.transaction_id == transaction_id
+        yield(transaction&.entry ? transaction : nil)
+      end
+    end
 
     # The receipt goes along with the payment, unless the transaction has no room left for it.
     def attach_receipt_files(transaction)
@@ -142,10 +132,6 @@ class Purchase::Linker
 
     def annotatable?(entry, user = purchase.user)
       Account.annotatable_by(user).where(id: entry.account_id, family_id: purchase.family_id).exists?
-    end
-
-    def summary
-      { "purchase_id" => purchase.id, "merchant" => purchase.merchant, "order_number" => purchase.order_number }
     end
 
     # Why the purchase's items can't be applied to this entry, or nil when they can.

@@ -11,21 +11,20 @@ class ReceiptScan < ApplicationRecord
   # Ways of paying whose receipt total is not one bank charge: in cash, or partly in cash
   # (the reading gives no card share).
   NOT_ONE_BANK_CHARGE = %w[cash mixed].freeze
-  NOT_ONE_BANK_CHARGE_SQL = "COALESCE(transactions.extra -> 'receipt' ->> 'payment_method', '') " \
-                            "NOT IN (#{NOT_ONE_BANK_CHARGE.map { "'#{_1}'" }.join(", ")})".freeze
 
   belongs_to :family
   belongs_to :account
   # Who uploaded it; nil once that member is removed.
   belongs_to :user, optional: true
-  # Not `:transaction`: that name would shadow ActiveRecord::Base#transaction.
-  belongs_to :linked_transaction, class_name: "Transaction", foreign_key: :transaction_id, optional: true
-  has_one :purchase, dependent: :nullify
+  # What was read, and the link to the transaction the receipt is on.
+  has_one :purchase, inverse_of: :receipt_scan
+  has_one :linked_transaction, through: :purchase
 
   # The file that is read: the first one uploaded. Every uploaded file is an attachment of the
   # transaction, this one too. A blob is deleted once neither holds it: see purge_unshared_file.
   has_one_attached :file, dependent: false
 
+  before_save :derive_matchable
   before_destroy :release_file
   after_destroy_commit :purge_unshared_file
 
@@ -37,6 +36,9 @@ class ReceiptScan < ApplicationRecord
   }, validate: true
 
   validate :account_belongs_to_family
+
+  scope :read, -> { where.not(status: :processing) }
+  scope :unmatchable, -> { where(matchable: false) }
 
   InvalidUpload = Class.new(StandardError)
 
@@ -52,18 +54,16 @@ class ReceiptScan < ApplicationRecord
       readers.any? { _1.capable?(:vision) } || (readers.any? && models.any? { _1.capable?(:ocr) })
     end
 
-    # Only a string can be a code: imported receipt metadata can hold any JSON value.
+    # Only a string can be a code.
     def known_currency?(code)
       code.is_a?(String) && code.present? && Money::Currency.new(code).present?
     rescue Money::Currency::UnknownCurrencyError
       false
     end
 
-    # Stores the files, photos cleaned, and gives the user a "Processing receipt…" transaction on
-    # the account right away, with the run that reads the first file (ReceiptScan::Processor)
-    # queued once it commits. The files are uploaded first, so the run never reads a scan without
-    # its file. The caller authorizes the account. client_upload_id: the client's id for this
-    # upload (see Api::V1::ReceiptsController#create); unique per user.
+    # Stores the files (photos cleaned) and gives the user a placeholder transaction right away,
+    # with the run that reads the first file queued. The caller authorizes the account.
+    # client_upload_id: the client's id for this upload, unique per user.
     def create_from_upload!(family:, user:, account:, uploads:, client_upload_id: nil)
       blobs = []
       stored_files!(Array(uploads).compact).each do |file|
@@ -74,12 +74,9 @@ class ReceiptScan < ApplicationRecord
         blob.upload_without_unfurling(file[:io])
       end
 
-      transaction do
-        # Reloads the account's family under the lock, so a transfer that just committed fails
-        # the family check instead of leaving the scan in the old family. The uploader is
-        # locked first, in the order User#transfer_to_family! takes them.
-        user.lock!
-        account.lock!
+      # Reloads the account's family under the lock, so a transfer that just committed fails the
+      # family check instead of leaving the scan in the old family.
+      ReceiptLocks.hold(user:, accounts: account) do
         # Access is checked again under the locks: a member removed from the account since the
         # caller checked can't add to it, nor to one moved to another family or being deleted.
         raise InvalidUpload, I18n.t("receipt_scans.errors.account_not_writable") unless Account.writable_by(user).visible.exists?(account.id)
@@ -93,10 +90,11 @@ class ReceiptScan < ApplicationRecord
           date: family.local_date,
           amount: 0,
           currency: account.currency,
-          entryable: Transaction.new(extra: { "receipt" => { "scan_id" => scan.id, "status" => "processing" } })
+          entryable: Transaction.new
         )
         entry.entryable.attachments.attach(blobs)
-        scan.update!(linked_transaction: entry.entryable)
+        # Empty until the reading fills it in.
+        scan.create_purchase!(family:, user:, source: :receipt, linked_transaction: entry.entryable)
         Ai::GenerationRun.enqueue(:scan_receipt, family:, ids: [ scan.id ])
         scan
       end
@@ -165,6 +163,12 @@ class ReceiptScan < ApplicationRecord
   end
 
   private
+    # A reading flagged with a reason ReceiptScan::Processor::UNMATCHABLE_REASONS names is not
+    # matched to a bank entry from either side.
+    def derive_matchable
+      self.matchable = review_reasons.none? { ReceiptScan::Processor::UNMATCHABLE_REASONS.include?(_1["reason"]) }
+    end
+
     def release_file
       @released_blob_id = file_attachment&.blob_id
       file_attachment&.delete

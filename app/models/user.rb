@@ -29,7 +29,10 @@ class User < ApplicationRecord
   has_many :chats, dependent: :destroy
   # A scan belongs to its account; it stays there when the member who uploaded it is removed.
   has_many :receipt_scans, dependent: :nullify
-  has_many :purchases, dependent: :destroy
+  # A scanned receipt is its account's, like the scan; every other purchase is the member's own
+  # and goes with them. Declared first, so it is destroyed before the rest is nullified.
+  has_many :own_purchases, -> { where.not(source: :receipt) }, class_name: "Purchase", dependent: :destroy
+  has_many :purchases, dependent: :nullify
   has_many :purchase_inbox_routes, dependent: :destroy
   has_many :api_keys, dependent: :destroy
   has_many :push_subscriptions, dependent: :destroy
@@ -456,17 +459,14 @@ class User < ApplicationRecord
   end
 
   def transfer_to_family!(new_family, role: self.role)
-    transaction do
-      lock_waiting_receipt_runs
-      lock_waiting_purchase_runs
-      lock!
-
+    # The runs of scans and order emails waiting to be read come first: Ai::GenerationJob holds a
+    # run while its step locks the uploader and the account, and the transfer deletes it.
+    ReceiptLocks.hold(runs: waiting_receipt_runs.or(waiting_purchase_runs), user: self) do
       accounts_to_move = owned_accounts.order(:id).to_a
       provider_items_to_move = provider_items_for_transfer(accounts_to_move)
       moving_default_account = accounts_to_move.any? { |account| account.id == default_account_id }
 
-      provider_items_to_move.sort_by(&:id).each(&:lock!)
-      accounts_to_move.each(&:lock!)
+      ReceiptLocks.hold(provider_items: provider_items_to_move, accounts: accounts_to_move)
 
       account_shares.delete_all
 
@@ -480,6 +480,7 @@ class User < ApplicationRecord
         AccountStatement.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current)
         # Scans follow their account, whichever member uploaded them.
         ReceiptScan.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current)
+        Purchase.where(receipt_scan_id: ReceiptScan.where(account: accounts_to_move).select(:id)).update_all(family_id: new_family.id, updated_at: Time.current)
         requeue_waiting_receipt_scans(accounts_to_move, new_family)
       end
       transfer_purchases!(new_family, accounts_to_move)
@@ -1070,29 +1071,28 @@ class User < ApplicationRecord
   end
 
   private
-    # The user's purchases follow them. A link that would cross the families is dropped: theirs
-    # to a transaction left behind, and other members' to a transaction that moves.
+    # The user's own purchases follow them, and receipts follow their account (above). A link that
+    # would cross the families is dropped: theirs to a transaction left behind, and other members'
+    # to a transaction that moves. The user and the moving accounts are locked, so no such link
+    # is made meanwhile.
     def transfer_purchases!(new_family, accounts_to_move)
       moving_account_ids = accounts_to_move.map(&:id)
       moving_transactions = Transaction.joins(:entry).where(entries: { account_id: moving_account_ids }).select(:id)
-      # The purchases changed below, locked in one id order. The linker locks the payment's account
-      # before the purchase, and the moving accounts are locked already: a link onto one of them
-      # has committed and is seen here, and a link made meanwhile finds the purchase moved.
-      Purchase.where(user_id: id).or(Purchase.where(transaction_id: moving_transactions)).order(:id).lock.pluck(:id)
-      Purchase.where(transaction_id: moving_transactions).where.not(user_id: id).find_each(&:unlink!)
-      purchases.where.not(transaction_id: nil).where.not(transaction_id: moving_transactions).find_each(&:unlink!)
+      crossing = Purchase.where.not(source: :receipt).where(transaction_id: moving_transactions).where.not(user_id: id)
+        .or(Purchase.where(user_id: id).where.not(source: :receipt).where.not(transaction_id: nil).where.not(transaction_id: moving_transactions))
+      ReceiptLocks.hold(
+        transactions: Transaction.where(id: crossing.select(:transaction_id)),
+        entries: Entry.where(entryable_type: "Transaction", entryable_id: crossing.select(:transaction_id)),
+        purchase: Purchase.where(user_id: id).or(Purchase.where(transaction_id: moving_transactions))
+      )
+      crossing.find_each(&:unlink!)
 
-      # The same for receipt scans, which follow their account.
-      moving_scans = ReceiptScan.where(account_id: accounts_to_move.map(&:id)).select(:id)
-      Purchase.where(receipt_scan_id: moving_scans).where.not(user_id: id).update_all(receipt_scan_id: nil, updated_at: Time.current)
-      purchases.where.not(receipt_scan_id: nil).where.not(receipt_scan_id: moving_scans).update_all(receipt_scan_id: nil, updated_at: Time.current)
-
-      move_purchase_item_categories!(new_family)
+      moving_receipts = Purchase.receipt.where(receipt_scan_id: ReceiptScan.where(account_id: moving_account_ids).select(:id))
+      move_purchase_item_categories!([ own_purchases, moving_receipts ], new_family)
       # Candidate and rejected payments keep only entries that move along: the rest stay in the
       # old family, where the purchase can no longer be linked to them. A purchase left with no
-      # payment to pick waits for its payment again, as the matcher would leave it; its pending
-      # choice email then no longer matches its status and isn't sent.
-      purchases.update_all([ <<~SQL.squish, { family: new_family.id, now: Time.current, accounts: moving_account_ids.presence || [ nil ] } ])
+      # payment to pick waits for its payment again, as the matcher would leave it.
+      own_purchases.update_all([ <<~SQL.squish, { family: new_family.id, now: Time.current, accounts: moving_account_ids.presence || [ nil ] } ])
         family_id = :family, updated_at = :now,
         status = CASE WHEN status = 'needs_matching' AND NOT EXISTS (SELECT 1 FROM unnest(match_candidate_entry_ids) AS t(e)
           WHERE e IN (SELECT entries.id FROM entries WHERE entries.account_id IN (:accounts))) THEN 'awaiting_payment' ELSE status END,
@@ -1105,16 +1105,13 @@ class User < ApplicationRecord
     end
 
     # An order email still waiting to be read gets a run in its new family, as a waiting receipt
-    # scan does: the old family's run is deleted with that family, which would leave the purchase
-    # processing. The old run's queued job then finds no run and stops.
-    # Locked before the user, as Ai::GenerationJob locks a run before its step reads the purchase.
-    def lock_waiting_purchase_runs
-      Ai::GenerationRun.where(feature: "extract_purchase", id: Ai::GenerationRun::Item.where(item_id: purchases.email.processing.select(:id)).select(:run_id))
-        .order(:id).lock.pluck(:id)
+    # scan does. The old run's queued job then finds no run and stops.
+    def waiting_purchase_runs
+      Ai::GenerationRun.where(feature: "extract_purchase", id: Ai::GenerationRun::Item.where(item_id: own_purchases.processing.select(:id)).select(:run_id))
     end
 
     def requeue_waiting_purchases(new_family)
-      waiting = purchases.email.processing.pluck(:id)
+      waiting = own_purchases.processing.pluck(:id)
       return if waiting.empty?
 
       Ai::GenerationRun.where(feature: "extract_purchase", id: Ai::GenerationRun::Item.where(item_id: waiting).select(:run_id)).delete_all
@@ -1123,9 +1120,9 @@ class User < ApplicationRecord
 
     # Item categories belong to the old family: each item takes the new family's category of the
     # same name, as the linker matches them, or none.
-    def move_purchase_item_categories!(new_family)
+    def move_purchase_item_categories!(moving, new_family)
       new_ids = new_family.categories.pluck(:name, :id).to_h { |name, id| [ name.downcase, id ] }
-      items = PurchaseItem.where(purchase_id: purchases.select(:id)).where.not(category_id: nil).includes(:category)
+      items = moving.map { PurchaseItem.where(purchase_id: _1.select(:id)) }.reduce(:or).where.not(category_id: nil).includes(:category)
       items.group_by { new_ids[_1.category.name.downcase] }.each do |category_id, moved|
         PurchaseItem.where(id: moved.map(&:id)).update_all(category_id:, updated_at: Time.current)
       end
@@ -1142,12 +1139,8 @@ class User < ApplicationRecord
       waiting.each { Ai::GenerationRun.enqueue(:scan_receipt, family: new_family, ids: [ _1 ]) }
     end
 
-    # The runs of the scans waiting on this user's accounts, locked before the user and the
-    # accounts: Ai::GenerationJob holds a scan's run while ReceiptScan::Processor locks the
-    # uploader and the account, so a transfer takes them in that order too and the two don't
-    # deadlock when the transfer deletes the run.
-    def lock_waiting_receipt_runs
-      receipt_runs_for(ReceiptScan.processing.where(account: owned_accounts).select(:id)).order(:id).lock.pluck(:id)
+    def waiting_receipt_runs
+      receipt_runs_for(ReceiptScan.processing.where(account: owned_accounts).select(:id))
     end
 
     def receipt_runs_for(scan_ids)

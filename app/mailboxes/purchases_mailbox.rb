@@ -35,7 +35,7 @@ class PurchasesMailbox < ApplicationMailbox
     # still processing is read again only when no run is left to read it: its first run's worker
     # may have died, but a run still waiting will read it.
     def reopen(purchase)
-      purchase.with_lock do
+      ReceiptLocks.hold(purchase:) do
         next false unless purchase.processing? || purchase.failed?
         next false if purchase.processing? && being_read?(purchase)
 
@@ -63,10 +63,9 @@ class PurchasesMailbox < ApplicationMailbox
     def create_purchase(user)
       purchase = nil
       with_uploaded_original do |blob|
-        Purchase.transaction do
-          # A family transfer takes the same lock, so the purchase lands in the family the user
-          # is in now. Routings of the same email take it too, so only one creates the purchase.
-          user.lock!
+        # A family transfer takes the same lock, so the purchase lands in the family the user is
+        # in now. Routings of the same email take it too, so only one creates the purchase.
+        ReceiptLocks.hold(user:) do
           next if previous_purchase(user)
 
           # The subject names the email in a failure notice sent before anything was read.
@@ -108,13 +107,13 @@ class PurchasesMailbox < ApplicationMailbox
     # rather than left processing, so the user can read it again from its page; under its lock
     # again, and only while no other routing's run reads it.
     def start_reading(purchase)
-      purchase.with_lock do
+      ReceiptLocks.hold(purchase:) do
         next unless purchase.processing? && !being_read?(purchase)
 
         Ai::GenerationRun.enqueue(:extract_purchase, family: purchase.family, ids: [ purchase.id ])
       end
     rescue StandardError => e
-      purchase.with_lock do
+      ReceiptLocks.hold(purchase:) do
         next unless purchase.processing? && !being_read?(purchase)
 
         purchase.update!(status: :failed, error: "The email couldn't be queued for reading: #{e.message}")

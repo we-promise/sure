@@ -54,7 +54,7 @@ class Purchase::EmailProcessor
 
     @extraction = Purchase::Extraction.from_ai(result.value, files: files.size)
     @route = result.route
-    outcome = purchase.with_lock do
+    outcome = ReceiptLocks.hold(purchase:) do
       next unless purchase.processing?
 
       apply_extraction
@@ -256,7 +256,7 @@ class Purchase::EmailProcessor
 
     # Only a purchase still being read fails: another run may have finished it meanwhile.
     def record_failure(error)
-      failed = purchase.with_lock do
+      failed = ReceiptLocks.hold(purchase:) do
         next false unless purchase.processing?
 
         purchase.update!(status: :failed, error: error&.message)

@@ -66,9 +66,22 @@ class Purchase::MatcherTest < ActiveSupport::TestCase
   end
 
   test "a receipt placeholder still processing is not a candidate" do
-    payment(date: @ordered_on, extra: { "receipt" => { "status" => "processing" } })
+    attach_receipt(payment(date: @ordered_on), status: "processing")
 
     assert_equal :none, match.kind
+  end
+
+  test "a transaction holding a scanned receipt is not a candidate" do
+    attach_receipt(payment(date: @ordered_on))
+
+    assert_equal :none, match.kind
+  end
+
+  test "a purchase paid partly in cash is not matched" do
+    payment(date: @ordered_on)
+    @purchase.update!(payment_method: :mixed)
+
+    assert_equal :skipped, match.kind
   end
 
   test "an entry the user unlinked before is not offered again" do

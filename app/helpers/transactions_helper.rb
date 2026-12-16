@@ -488,13 +488,18 @@ module TransactionsHelper
 
   # A receipt line's amount after its discount, as money: in the receipt's currency, or the
   # transaction's when the receipt named none Sure knows. nil when the line has no amount.
-  def receipt_item_amount(item, receipt:, fallback_currency:)
-    return if ReceiptScan::Extraction.decimal(item["amount"]).nil?
+  def receipt_item_amount(item, purchase:, fallback_currency:)
+    return if item.amount.nil?
 
-    amount = ReceiptScan::Extraction.net(item)
+    currency = ReceiptScan.known_currency?(purchase.currency) ? purchase.currency : fallback_currency
+    format_money(Money.new(item.amount, currency))
+  end
 
-    currency = ReceiptScan.known_currency?(receipt["currency"]) ? receipt["currency"] : fallback_currency
-    format_money(Money.new(amount, currency))
+  RECEIPT_STATUS_TONES = { "completed" => :success, "needs_review" => :warning, "failed" => :error }.freeze
+
+  # The pill tone for a receipt scan's status.
+  def receipt_status_tone(scan)
+    RECEIPT_STATUS_TONES.fetch(scan.status, :neutral)
   end
 
   # Review reasons that only ask for the payment to be split.
@@ -503,8 +508,8 @@ module TransactionsHelper
   # A receipt's review messages, each with the matched entries the user can still open. Split
   # advice goes once the payment is split; the split due after booking also changes once the
   # bank books the payment.
-  def receipt_review_reasons(receipt, pending:, split:)
-    reasons = Array(receipt["review_reasons"]).select { |reason| reason.is_a?(Hash) }
+  def receipt_review_reasons(scan, pending:, split:)
+    reasons = Array(scan.review_reasons).select { |reason| reason.is_a?(Hash) }
     reasons = reasons.reject { |reason| reason["reason"].in?(RECEIPT_SPLIT_ADVICE) } if split
     match_ids = reasons.map { |reason| Array(reason["entry_ids"].presence || reason["entry_id"]).map(&:to_s) }
     openable = match_ids.flatten.any? ? Current.accessible_entries.where(id: match_ids.flatten.uniq).pluck(:id).to_set : Set.new
