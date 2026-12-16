@@ -35,10 +35,10 @@ class Rule::Registry::TransactionResourceTest < ActiveSupport::TestCase
     assert_not_includes keys, "auto_categorize"
   end
 
-  test "AI actions aren't offered while no family admin has turned AI on" do
+  test "AI actions aren't offered while the family's Categories and Merchants rows are off" do
     rule = build_rule(action_type: "exclude_transaction")
     use_ai_routes
-    @family.users.update_all(ai_enabled: false)
+    @family.withdraw_ai_consent!(%i[categorize detect_merchants])
 
     keys = rule.registry.action_executors.map(&:key)
 

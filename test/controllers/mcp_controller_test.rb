@@ -536,8 +536,8 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "tools stay available to external agents when the in-app assistant is off" do
-    @user.family.update!(assistant_type: "mcp_only")
+  test "tools stay available to external agents when the family's Chat row is off" do
+    @user.family.withdraw_ai_consent!(:chat)
 
     with_mcp_env do
       post "/mcp", params: jsonrpc_request("tools/list").to_json,

@@ -6,9 +6,6 @@ de:
       operator_family: "das Limit deines Server-Admins für diesen Haushalt"
       own: "das eigene Limit deines Haushalts"
     availability:
-      assistant_off:
-        admin: "%{feature} ist ausgeschaltet: Der Assistent dieses Haushalts steht auf „Keiner in der App“. Ändern kannst du das unter Einstellungen → KI-Funktionen."
-        member: "%{feature} ist ausgeschaltet: Dieser Haushalt nutzt stattdessen einen eigenen Agenten über MCP."
       capability_missing:
         admin: "%{feature} ist nicht verfügbar: Keines der eingerichteten KI-Modelle kann das. Prüfe die Modelle unter Einstellungen → KI-Endpunkte."
         member: "%{feature} ist nicht verfügbar: Keines der eingerichteten KI-Modelle kann das."

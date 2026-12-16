@@ -722,7 +722,7 @@ class User < ApplicationRecord
   # "Nothing yet" excludes every other tool and unknown values are dropped.
   # Built-in and external AI enable this user's AI features; only no AI turns them off.
   # The household's assistant settings still select the conversation backend.
-  # For an admin that switch is also the household's AI consent (Family#ai_consented?).
+  # It never changes the household's AI features, which a family admin turns on in Settings.
   # Guests always have AI on, so they aren't asked.
   # rendered_ai_mode is the choice the page showed: when the user left it as it was,
   # the AI switch stays as it is now, even if it changed after the page rendered.

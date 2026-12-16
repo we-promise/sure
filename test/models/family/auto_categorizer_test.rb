@@ -496,9 +496,9 @@ class Family::AutoCategorizerTest < ActiveSupport::TestCase
     assert_equal txns.first(2).map(&:id), entry.metadata["requested_transaction_ids"]
   end
 
-  # #5709: without a family admin's AI switch nothing is sent, and the rule run says why.
-  test "sends nothing while no family admin has turned AI on, and the rule run fails" do
-    @family.users.update_all(ai_enabled: false)
+  # #5709: with the family's Categories row off nothing is sent, and the rule run says why.
+  test "sends nothing while the family's Categories row is off, and the rule run fails" do
+    @family.withdraw_ai_consent!(:categorize)
     txns = 2.times.map { |i| create_transaction(account: @account, name: "Coffee shop #{i}").transaction }
     rule_run = ai_rule_run(txns.size)
     requests = stub_ai(:categorize) { flunk "sent without consent" }
