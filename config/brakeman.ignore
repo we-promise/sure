@@ -219,25 +219,25 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "571ad8b2ccc29276c3f5fc3be2c8c2ab17a0beb1ff05743e2f5a3c7a1dec5dbc",
+      "fingerprint": "c993f1219ec91efd632ef2735ebbb762d1391f1082a3c1b6c1e4ec255e54f788",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/models/vector_store/pgvector.rb",
-      "line": 108,
+      "line": 98,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "connection.exec_insert(\"INSERT INTO #{quoted(table)}\\n  (id, store_id, file_id, filename, chunk_index, content, embedding, metadata, created_at, updated_at)\\nVALUES\\n  ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\\n\", \"VectorStore::Pgvector InsertChunk\", [bind_param(\"id\", SecureRandom.uuid), bind_param(\"store_id\", store_id), bind_param(\"file_id\", SecureRandom.uuid), bind_param(\"filename\", filename), bind_param(\"chunk_index\", index), bind_param(\"content\", chunk_content), bind_param(\"embedding\", \"[#{Ai::Embeddings.index(chunk_text(extract_text(file_content, filename)), :family => family)[index].join(\",\")}]\", ActiveRecord::Type::String.new), bind_param(\"metadata\", \"{}\"), bind_param(\"created_at\", Time.current), bind_param(\"updated_at\", Time.current)])",
+      "code": "connection.exec_insert(\"INSERT INTO #{quoted(ensure_table!(Ai::Embeddings.index(chunk_text(extract_text(file_content, filename)), :family => family)))}\\n  (id, store_id, file_id, filename, chunk_index, content, embedding, metadata, created_at, updated_at)\\nVALUES\\n  ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\\n\", \"VectorStore::Pgvector InsertChunk\", [bind_param(\"id\", SecureRandom.uuid), bind_param(\"store_id\", store_id), bind_param(\"file_id\", SecureRandom.uuid), bind_param(\"filename\", filename), bind_param(\"chunk_index\", index), bind_param(\"content\", chunk_content), bind_param(\"embedding\", \"[#{Ai::Embeddings.index(chunk_text(extract_text(file_content, filename)), :family => family)[index].join(\",\")}]\", ActiveRecord::Type::String.new), bind_param(\"metadata\", \"{}\"), bind_param(\"created_at\", Time.current), bind_param(\"updated_at\", Time.current)])",
       "render_path": null,
       "location": {
         "type": "method",
         "class": "VectorStore::Pgvector",
         "method": "upload_file"
       },
-      "user_input": "quoted(table)",
+      "user_input": "quoted(ensure_table!(Ai::Embeddings.index(chunk_text(extract_text(file_content, filename)), :family => family)))",
       "confidence": "Medium",
       "cwe_id": [
         89
       ],
-      "note": "The table name is vector_store_chunks_ plus Integer(dimensions), one table per vector size, and is quoted by the connection; every value is a bind parameter."
+      "note": "The table name is vector_store_chunks_ plus an Integer dimension count, one table per vector size, and is quoted by the connection; every value is a bind parameter."
     },
     {
       "warning_type": "SQL Injection",
@@ -265,25 +265,25 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "8f94f4ebe87f31233affc5b7f9dff07945a390749f91db513d425b25a2bff117",
+      "fingerprint": "d301da8b838aa2c36ffebd741647aec93fdc541cc22a8b162372fdd98dd5d287",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/models/vector_store/pgvector.rb",
-      "line": 160,
+      "line": 151,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "connection.exec_query(\"SELECT content, filename, file_id,\\n       1 - (embedding <=> $1::vector) AS score\\nFROM   #{quoted(table)}\\nWHERE  store_id = $2\\nORDER  BY embedding <=> $1::vector\\nLIMIT  $3\\n\", \"VectorStore::Pgvector Search\", [bind_param(\"embedding\", \"[#{Ai::Embeddings.query(query, :family => family, :user => user).join(\",\")}]\", ActiveRecord::Type::String.new), bind_param(\"store_id\", store_id), bind_param(\"limit\", max_results)])",
+      "code": "connection.exec_query(\"SELECT content, filename, file_id,\\n       1 - (embedding <=> $1::vector) AS score\\nFROM   #{quoted(self.class.table_name(Ai::Embeddings.query(query, :family => family, :user => user).size))}\\nWHERE  store_id = $2\\nORDER  BY embedding <=> $1::vector\\nLIMIT  $3\\n\", \"VectorStore::Pgvector Search\", [bind_param(\"embedding\", \"[#{Ai::Embeddings.query(query, :family => family, :user => user).join(\",\")}]\", ActiveRecord::Type::String.new), bind_param(\"store_id\", store_id), bind_param(\"limit\", max_results)])",
       "render_path": null,
       "location": {
         "type": "method",
         "class": "VectorStore::Pgvector",
         "method": "search"
       },
-      "user_input": "quoted(table)",
+      "user_input": "quoted(self.class.table_name(Ai::Embeddings.query(query, :family => family, :user => user).size))",
       "confidence": "Medium",
       "cwe_id": [
         89
       ],
-      "note": "The table name is vector_store_chunks_ plus Integer(dimensions), one table per vector size, and is quoted by the connection; every value is a bind parameter."
+      "note": "The table name is vector_store_chunks_ plus an Integer dimension count, one table per vector size, and is quoted by the connection; every value is a bind parameter."
     },
     {
       "warning_type": "SQL Injection",
