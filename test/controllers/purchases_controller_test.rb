@@ -193,6 +193,14 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid=purchase-payment] form[action='#{purchase_link_path(@matched)}']"
   end
 
+  test "every payment method has a label" do
+    %i[en pl].each do |locale|
+      Purchase.payment_methods.each_key do |method|
+        assert I18n.exists?("purchases.payment_methods.#{method}", locale), "#{locale}: #{method}"
+      end
+    end
+  end
+
   test "applying the order's categories replaces the user's category" do
     hold_back_categories
 

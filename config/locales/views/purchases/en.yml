@@ -41,6 +41,7 @@ en:
       transfer: Bank transfer
       cash_on_delivery: Cash on delivery
       cash: Cash
+      mixed: Mixed
       installments: Installments
       other: Other
       unknown: Unknown

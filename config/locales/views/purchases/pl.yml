@@ -49,6 +49,7 @@ pl:
       transfer: Przelew
       cash_on_delivery: Za pobraniem
       cash: Gotówka
+      mixed: Mieszana
       installments: Raty
       other: Inna
       unknown: Nieznana
