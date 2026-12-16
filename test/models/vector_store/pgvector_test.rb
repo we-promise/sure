@@ -2,7 +2,7 @@ require "test_helper"
 
 class VectorStore::PgvectorTest < ActiveSupport::TestCase
   setup do
-    @adapter = VectorStore::Pgvector.new(dimensions: 3)
+    @adapter = VectorStore::Pgvector.new
     # Schema provisioning is exercised by its own tests below; the operation
     # tests stub it out so their mock connections only see the op's SQL.
     @adapter.stubs(:ensure_schema!)
@@ -12,9 +12,28 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
 
   TABLE = "vector_store_chunks_3".freeze
 
-  test "each vector size has its own table" do
-    assert_equal "vector_store_chunks_3", @adapter.table
-    assert_equal "vector_store_chunks_1024", VectorStore::Pgvector.new(dimensions: 1024).table
+  test "a document's chunks go to the table for the size its vectors have, whatever the model declares" do
+    @adapter.stubs(:extract_text).returns("rent")
+    @adapter.stubs(:chunk_text).returns([ "rent" ])
+    Ai::Embeddings.stubs(:index).returns([ [ 0.1, 0.2, 0.3 ] ])
+    @adapter.expects(:ensure_schema!).with("vector_store_chunks_3", 3)
+    conn = mock("connection")
+    conn.stubs(:transaction).yields
+    conn.expects(:exec_insert).with(regexp_matches(/INSERT INTO vector_store_chunks_3/), anything, anything)
+    @adapter.stubs(:connection).returns(conn)
+
+    assert @adapter.upload_file(store_id: "store-123", file_content: "rent", filename: "a.txt").success?
+  end
+
+  test "embeddings of more than one size are refused, naming the sizes" do
+    @adapter.stubs(:extract_text).returns("a\n\nb")
+    @adapter.stubs(:chunk_text).returns([ "a", "b" ])
+    Ai::Embeddings.stubs(:index).returns([ [ 0.1, 0.2, 0.3 ], [ 0.1, 0.2 ] ])
+
+    response = @adapter.upload_file(store_id: "store-123", file_content: "a", filename: "a.txt")
+
+    assert_not response.success?
+    assert_includes response.error.message, "more than one size: 3, 2"
   end
 
   test "create_store returns a UUID" do
@@ -113,6 +132,7 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
     ]
 
     mock_conn = mock("connection")
+    mock_conn.stubs(:table_exists?).returns(true)
     mock_conn.expects(:exec_query).returns(mock_result)
     @adapter.stubs(:connection).returns(mock_conn)
 
@@ -128,6 +148,7 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
   test "search drops chunks under the embedding model's threshold" do
     Ai::Embeddings.stubs(:query).returns([ 0.1, 0.2, 0.3 ])
     mock_conn = mock("connection")
+    mock_conn.stubs(:table_exists?).returns(true)
     mock_conn.expects(:exec_query).returns([ { "content" => "rent", "filename" => "a.pdf", "file_id" => "f1", "score" => 0.84 },
                                              { "content" => "payroll", "filename" => "b.pdf", "file_id" => "f2", "score" => 0.14 } ])
     @adapter.stubs(:connection).returns(mock_conn)
@@ -147,19 +168,21 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
     assert_includes response.error.message, unavailable.message
   end
 
-  test "a vector the chunks table can't hold is unusable, naming both sizes" do
+  test "a query of a size nothing was indexed at finds nothing" do
     Ai::Embeddings.expects(:query).returns([ 0.1, 0.2, 0.3, 0.4 ])
+    @adapter.stubs(:connection).returns(mock("connection").tap { _1.expects(:table_exists?).with("vector_store_chunks_4").returns(false) })
 
     response = @adapter.search(store_id: "store-123", query: "rent")
 
-    assert_not response.success?
-    assert_includes response.error.message, "expected 3 dimensions, got 4"
+    assert response.success?
+    assert_empty response.data
   end
 
   test "search returns empty array when no results" do
     Ai::Embeddings.expects(:query).returns([ 0.1, 0.2, 0.3 ])
 
     mock_conn = mock("connection")
+    mock_conn.stubs(:table_exists?).returns(true)
     mock_conn.expects(:exec_query).returns([])
     @adapter.stubs(:connection).returns(mock_conn)
 
@@ -186,20 +209,20 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
   end
 
   test "ensure_schema! is a no-op when the table already exists" do
-    adapter = VectorStore::Pgvector.new(dimensions: 3)
+    adapter = VectorStore::Pgvector.new
 
     mock_conn = mock("connection")
     mock_conn.expects(:table_exists?).with(TABLE).returns(true)
     mock_conn.expects(:create_table).never
     adapter.stubs(:connection).returns(mock_conn)
 
-    adapter.send(:ensure_schema!)
+    adapter.send(:ensure_schema!, TABLE, 3)
     # Memoized: a second call must not hit the connection again.
-    adapter.send(:ensure_schema!)
+    adapter.send(:ensure_schema!, TABLE, 3)
   end
 
   test "ensure_schema! provisions extension, table, and indexes when missing" do
-    adapter = VectorStore::Pgvector.new(dimensions: 3)
+    adapter = VectorStore::Pgvector.new
 
     mock_conn = mock("connection")
     mock_conn.expects(:table_exists?).with(TABLE).returns(false)
@@ -209,18 +232,18 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
     mock_conn.expects(:add_index).times(3)
     adapter.stubs(:connection).returns(mock_conn)
 
-    adapter.send(:ensure_schema!)
+    adapter.send(:ensure_schema!, TABLE, 3)
   end
 
   test "ensure_schema! wraps provisioning failures in VectorStore::Error" do
-    adapter = VectorStore::Pgvector.new(dimensions: 3)
+    adapter = VectorStore::Pgvector.new
 
     mock_conn = mock("connection")
     mock_conn.expects(:table_exists?).returns(false)
     mock_conn.expects(:extension_enabled?).raises(ActiveRecord::StatementInvalid.new("permission denied"))
     adapter.stubs(:connection).returns(mock_conn)
 
-    error = assert_raises(VectorStore::Error) { adapter.send(:ensure_schema!) }
+    error = assert_raises(VectorStore::Error) { adapter.send(:ensure_schema!, TABLE, 3) }
     assert_match(/pgvector store unavailable/, error.message)
   end
 

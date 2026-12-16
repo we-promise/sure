@@ -10,9 +10,10 @@
 #   - An embedding model on the `embed` route (EMBEDDING_URI_BASE / EMBEDDING_MODEL),
 #     called through Ai::Embeddings
 #
-# Chunks live in one table per vector size (vector_store_chunks_<dimensions>), created on first use,
-# so an embedding model of another size indexes into its own table and the chunks of the one
-# before stay where they are until the family re-indexes or deletes them.
+# Chunks live in one table per vector size (vector_store_chunks_<dimensions>), chosen by the size
+# the model returns and created on first use, so an embedding model of another size indexes into
+# its own table, whatever size it declares, and the chunks of the one before stay where they are
+# until the family re-indexes or deletes them.
 class VectorStore::Pgvector < VectorStore::Base
   include VectorStore::Embeddable
 
@@ -52,16 +53,6 @@ class VectorStore::Pgvector < VectorStore::Base
     []
   end
 
-  # dimensions: the size of the vectors this adapter writes and searches, the `embed` route's
-  # model's by default.
-  def initialize(dimensions: VectorStore.embedding_dimensions)
-    super()
-    @dimensions = Integer(dimensions)
-    @table = self.class.table_name(@dimensions)
-  end
-
-  attr_reader :dimensions, :table
-
   def supported_extensions
     PGVECTOR_SUPPORTED_EXTENSIONS
   end
@@ -87,7 +78,6 @@ class VectorStore::Pgvector < VectorStore::Base
 
   def upload_file(store_id:, file_content:, filename:, family: nil)
     with_response do
-      ensure_schema!
       text = extract_text(file_content, filename)
       raise VectorStore::Error, "Could not extract text from #{filename}" if text.blank?
 
@@ -95,7 +85,7 @@ class VectorStore::Pgvector < VectorStore::Base
       raise VectorStore::Error, "No chunks produced from #{filename}" if chunks.empty?
 
       vectors = Ai::Embeddings.index(chunks, family:)
-      vectors.each { check_dimensions!(_1) }
+      table = ensure_table!(vectors)
       file_id = SecureRandom.uuid
       now = Time.current
 
@@ -148,9 +138,10 @@ class VectorStore::Pgvector < VectorStore::Base
 
   def search(store_id:, query:, max_results: 10, family: nil, user: nil)
     with_response do
-      ensure_schema!
       query_vector = Ai::Embeddings.query(query, family:, user:)
-      check_dimensions!(query_vector)
+      table = self.class.table_name(query_vector.size)
+      next [] unless connection.table_exists?(table)   # nothing indexed at this size yet
+
       vector_literal = "[#{query_vector.join(',')}]"
 
       results = connection.exec_query(
@@ -183,23 +174,24 @@ class VectorStore::Pgvector < VectorStore::Base
 
   private
 
-    # The table fixes the size; a model that returns another one than it declares would only fail
-    # in PostgreSQL, with nothing saying why.
-    def check_dimensions!(vector)
-      return if vector.size == dimensions
-
-      raise Ai::Error::InvalidOutput, "expected #{dimensions} dimensions, got #{vector.size}"
-    end
-
     def quoted(name) = connection.quote_table_name(name)
 
-    # Provisions this size's chunks table on first use. It can't live in schema.rb, because it
-    # requires the vector extension and its size comes from the embedding model. Idempotent;
-    # memoized per instance.
-    def ensure_schema!
-      return if @schema_ensured
+    # The table for a document's vectors, provisioned on first use. A document's chunks share one
+    # size, so a model mixing sizes can't split a document across tables.
+    def ensure_table!(vectors)
+      sizes = vectors.map(&:size).uniq
+      raise Ai::Error::InvalidOutput, "embeddings of more than one size: #{sizes.join(', ')}" unless sizes.one? && sizes.first.positive?
+
+      self.class.table_name(sizes.first).tap { ensure_schema!(_1, sizes.first) }
+    end
+
+    # A size's chunks table can't live in schema.rb: it requires the vector extension, and its size
+    # comes from the embedding model. Idempotent; memoized per instance and table.
+    def ensure_schema!(table, dimensions)
+      @ensured_tables ||= Set.new
+      return if @ensured_tables.include?(table)
       if connection.table_exists?(table)
-        @schema_ensured = true
+        @ensured_tables << table
         return
       end
 
@@ -223,7 +215,7 @@ class VectorStore::Pgvector < VectorStore::Base
       connection.add_index table, :file_id, if_not_exists: true
       connection.add_index table, [ :store_id, :file_id, :chunk_index ], unique: true,
         name: "index_#{table}_on_store_file_chunk", if_not_exists: true
-      @schema_ensured = true
+      @ensured_tables << table
     rescue StandardError => e
       raise VectorStore::Error, "pgvector store unavailable: #{e.message}"
     end
