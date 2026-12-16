@@ -66,7 +66,9 @@ class PluggyInvestmentValuationTest < ActionDispatch::IntegrationTest
 
     contribution = @investment.entries.find_by!(source: "pluggy", external_id: "mov-buy:in").entryable
     application = @checking.entries.find_by!(source: "pluggy", external_id: "tx-application").entryable
-    assert_equal application, contribution.transfer_as_inflow&.outflow_transaction, "the application and its contribution are one transfer"
+    transfer = contribution.transfer_as_inflow
+    assert_equal application, transfer&.outflow_transaction, "the application and its contribution are one transfer"
+    assert transfer.confirmed?, "linked by the sync itself, with nothing left for the user to confirm"
   end
 
   private

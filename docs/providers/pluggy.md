@@ -125,7 +125,7 @@ When such a connection's login fails or its consent expires, open it in **Settin
 - **Foreign card purchases** are booked in the card's currency, at the amount the bill charges, with the original amount kept on the transaction.
 - **Moves between your own accounts and into or out of investments** are kept out of budgets and income, from Pluggy's category (same person transfer, investments). A cash withdrawal still counts as spending, and interest and dividends as income. When both sides are in Sure, matching them as a transfer still works, and a confirmed transfer, or a transaction you edited, keeps its own type.
 - **Investments** import their current positions on every sync, and their purchases and redemptions as trades. Fixed income (CDBs, Tesouro Direto, LCIs…) has no market price, so between two prices Pluggy gives, Sure estimates its value at a constant daily rate. Listed assets (stocks, FIIs, ETFs, BDRs) take market prices from B3.
-- **Investment cash**: Pluggy investments hold no cash, so each purchase comes with a contribution into the investment account and each redemption with a withdrawal out of it. Sure suggests matching them with your bank account's side as transfers; nothing changes until you confirm a suggestion. Whether contributions count as spending is the **Count investing as spending** preference.
+- **Investment cash**: Pluggy investments hold no cash, so each purchase comes with a contribution into the investment account and each redemption with a withdrawal out of it. When the money moved through a bank account of the same connection, Sure links the two as a transfer on its own, by the exact amount within a few days, including several redemptions a bank pays as one credit. Whether contributions count as spending is the **Count investing as spending** preference.
 - **Interest and coupons** are not imported on the investment: they are paid into your bank account, which reports them.
 - **Accounts Pluggy stops listing** are removed if nothing is linked to them; a linked one keeps its history.
 
@@ -151,7 +151,7 @@ Doesn't, or only partly:
 
 - **Investment taxes and transfers** (Pluggy's `TAX` and `TRANSFER` movements) are not imported. A redemption's tax shows only as the fee on its trade.
 - **Fixed-income values between two prices are estimates**, at a constant daily rate. They are close to the bank's figure, not equal to it.
-- **Some redemptions can't be matched as transfers.** When a bank pays several redemptions in one credit (Nubank does), the investment side has one withdrawal per investment, so no 1:1 match exists. Those withdrawals stay out of spending.
+- **Investment cash is matched only within one connection.** A purchase paid from another bank, or older than the bank account's history, keeps its contribution with no transfer. Sure may still suggest one, as for any provider; nothing changes until you confirm it.
 - **Investment movements can be incomplete.** Itaú, for example, reports fewer investment movements than the "Aplicação" entries on its checking account. The investment's balance still follows Pluggy's positions.
 - **A position Pluggy sends without a value** keeps the last value Sure has for it, and the debug log says so; one that never had a value adds nothing to the balance.
 - **A position Pluggy sends with an amount and no units** keeps the units it last had. If you bought or redeemed in between, the estimated value between two syncs can be off; the balance always uses Pluggy's amount.

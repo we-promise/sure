@@ -90,6 +90,24 @@ class PluggyItemTest < ActiveSupport::TestCase
     assert_not item.reconnectable?
   end
 
+  test "an investment account is processed after the connection's bank accounts" do
+    item = pluggy_items(:one)
+    family = item.family
+    link = ->(account_id, account_type, accountable) do
+      pluggy_account = item.pluggy_accounts.create!(account_id: account_id, name: account_id, account_type: account_type, currency: "BRL")
+      AccountProvider.create!(account: family.accounts.create!(name: account_id, balance: 0, currency: "BRL", accountable: accountable), provider: pluggy_account)
+      pluggy_account
+    end
+    container = link.call("inv-1", "INVESTMENT", Investment.new)
+    checking = link.call("acc-1", "BANK", Depository.new)
+    processed = []
+    PluggyAccount::Processor.stubs(:new).with { |pluggy_account| processed << pluggy_account.id }.returns(stub(process: {}))
+
+    item.process_accounts
+
+    assert_operator processed.index(checking.id), :<, processed.index(container.id)
+  end
+
   test "client_user_id is stable and family-scoped" do
     item = pluggy_items(:one)
     assert_equal "pluggy_#{item.family_id}", item.client_user_id
