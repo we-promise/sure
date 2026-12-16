@@ -128,6 +128,50 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert entry.transaction.from_receipt?
   end
 
+  test "an entry booked under another id while the removal waited for its locks is left alone" do
+    account = @plaid_account.current_account
+    receipt = account.entries.create!(
+      name: "Corner Grocer", date: Date.current, amount: 50, currency: "USD",
+      external_id: "removed_hold", source: PlaidEntry::Processor::SOURCE,
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => true } })
+    )
+    attach_receipt(receipt)
+    provider_only = account.entries.create!(
+      name: "Bookshop", date: Date.current, amount: 20, currency: "USD",
+      external_id: "removed_other", source: PlaidEntry::Processor::SOURCE,
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => true } })
+    )
+    legacy = account.entries.create!(
+      name: "Legacy", date: Date.current, amount: 30, currency: "USD", plaid_id: "removed_legacy", entryable: Transaction.new
+    )
+    rebooked = { receipt.entryable_id => receipt, provider_only.entryable_id => provider_only, legacy.entryable_id => legacy }
+    @plaid_account.update!(raw_transactions_payload: {
+      added: [], modified: [],
+      removed: %w[removed_hold removed_other removed_legacy].map { { "transaction_id" => _1 } }
+    })
+    callback = lambda do |*, payload|
+      next unless payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id" = .* FOR UPDATE/)
+
+      binds = payload[:type_casted_binds]
+      entry = rebooked.delete((binds.respond_to?(:call) ? binds.call : binds).first)
+      next unless entry
+
+      Entry.where(id: entry.id).update_all(entry.plaid_id ? { plaid_id: "posted_legacy" } : { external_id: "posted_#{entry.name.parameterize}" })
+    end
+
+    assert_no_difference [ "Entry.count", "Purchase.count" ] do
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+        PlaidAccount::Transactions::Processor.new(@plaid_account).process
+      end
+    end
+
+    assert_empty rebooked
+    assert_equal [ "posted_corner-grocer", PlaidEntry::Processor::SOURCE ], [ receipt.reload.external_id, receipt.source ]
+    assert receipt.transaction.pending?
+    assert_equal "posted_bookshop", provider_only.reload.external_id
+    assert_equal "posted_legacy", legacy.reload.plaid_id
+  end
+
   test "leaves another provider's entry with the same external id alone" do
     account = @plaid_account.current_account
     shared_id = "shared_external_id"
