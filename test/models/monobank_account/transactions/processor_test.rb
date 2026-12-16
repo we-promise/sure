@@ -129,6 +129,18 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
   end
 
 
+  test "a split hold that vanished stops its parts being pending too" do
+    hold = create_pending_entry("monobank_hold", true)
+    hold.split!([ { name: "Bread", amount: 6, category_id: nil }, { name: "Milk", amount: 4, category_id: nil } ])
+    hold.sync_split_parts_pending!
+    assert hold.child_entries.reload.all? { _1.transaction.pending? }
+
+    result = MonobankAccount::Transactions::Processor.new(@monobank_account).send(:prune_stale_pending_entries, [])
+
+    assert_equal({ pruned: 0, protected: 1 }, result)
+    assert hold.reload.child_entries.none? { _1.transaction.pending? }
+  end
+
   test "a receipt a vanished hold claimed waits for its booking instead of being deleted" do
     receipt = create_pending_entry("monobank_hold", true)
     attach_receipt(receipt)
