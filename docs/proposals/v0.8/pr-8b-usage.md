@@ -3,7 +3,7 @@
 **Companion to:** [`ai-plumbing-redesign.md`](ai-plumbing-redesign.md) §19 item 8b, §10 (usage), §4.2
 (spending limits and who sees spend) and §6 (the AI pages); [`pr-7c-family-keys.md`](pr-7c-family-keys.md),
 [`pr-7d-features-consent.md`](pr-7d-features-consent.md) and [`pr-8a-health.md`](pr-8a-health.md).
-**Status** (2026-12-17): planned, not built. Branch `feat/ai-usage` on `feat/ai-health` (#6532), at the top of
+**Status** (2026-12-17): built as draft #6547, `feat/ai-usage` on `feat/ai-health` (#6532), at the top of
 the stack (worktree `~/src/sure-ai-8b`, test database `sure_test_ai_8b`). 8a's translations PR goes between
 them later. English only; 8b's translations follow in their own PR.
 
@@ -21,15 +21,15 @@ and cost." Today:
 
 ## Done when
 
-- [ ] Usage has one row per call, with its requests inside (exists since 2a; kept).
-- [ ] Every feature used in the period shows calls, tokens and cost, with or without a known price.
-- [ ] Calls from before the upgrade count under the same feature as new ones.
-- [ ] A family admin sees which calls ran on the household's own key.
-- [ ] A super admin sees each household's month per feature and model, on the operator's keys only, and can
+- [x] Usage has one row per call, with its requests inside (exists since 2a; kept).
+- [x] Every feature used in the period shows calls, tokens and cost, with or without a known price.
+- [x] Calls from before the upgrade count under the same feature as new ones.
+- [x] A family admin sees which calls ran on the household's own key.
+- [x] A super admin sees each household's month per feature and model, on the operator's keys only, and can
       answer "why did we run out?" from that page (the support call below).
-- [ ] With one household, the usage page answers the same question and Households isn't in the menu.
-- [ ] `/settings/llm_usage` and `/settings/ai_prompts` redirect, keeping the date filter.
-- [ ] Screenshots are in the PR.
+- [x] With one household, the usage page answers the same question and Households isn't in the menu.
+- [x] `/settings/llm_usage` and `/settings/ai_prompts` redirect, keeping the date filter.
+- [x] Screenshots are in the PR.
 
 ## Design
 
@@ -81,6 +81,8 @@ just themselves. In 8b the usage page is enough on its own for them:
   because a customised route must stay editable.
 
 ## Before 8b: the fix on 7d
+
+Pushed to #6517 as `8e4a17019`; not merged up.
 
 The only "Disable AI" button is on the admin-only prompts page, and 7d's email to members links there.
 
@@ -134,7 +136,7 @@ button moves with the page and goes at the merge-up.
   hard-coded "HTTP Status:" and `strftime`.
 
 ### 4. Households page
-- `Ai::Spend.by_family_feature_and_model`: one query with the same month and operator-key scope as
+- `Ai::Spend.breakdown_by_family`: one query with the same month and operator-key scope as
   `by_family`, so the split always adds up to the total shown.
 - Each household with usage gets a `DS::Disclosure` with a table, highest cost first: feature, endpoint /
   model, calls, input and output tokens, cost, cost per call. Shadow runs are their own rows.
@@ -198,7 +200,7 @@ relink with the new PR between #6532 and 8b. GitHub can't insert into a stack, s
 
 ## Size
 
-About 500 new production lines, plus moved files. That is under the 1,000–3,000 guide, and it is one outcome.
+318 new production lines, plus moved files. That is under the 1,000–3,000 guide, and it is one outcome.
 
 ## Compliance with the spike register and redesign
 
