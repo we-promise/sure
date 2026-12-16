@@ -995,11 +995,9 @@ class Account::ProviderImportAdapter
     return if amount.to_d.zero?
 
     account.entries
-      .where(external_id: nil, amount: amount, currency: currency, parent_entry_id: nil)
-      .where(date: (date - date_window.days)..(date + date_window.days))
+      .payment_candidates(amount:, currency:, dates: (date - date_window.days)..(date + date_window.days))
+      .where(external_id: nil)
       .with_receipt
-      .without_unread_receipt
-      .where("entries.excluded = FALSE OR EXISTS (SELECT 1 FROM entries parts WHERE parts.parent_entry_id = entries.id)")
       # Paid fully or partly in cash: a bank charge of the total is another expense.
       .without_cash_receipt
       # An invoice is paid by its due date; a receipt not read yet counts as a receipt.

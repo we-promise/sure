@@ -336,6 +336,9 @@ class Transaction < ApplicationRecord
 
   scope :excluding_pending, -> { where(Transaction.not_pending_sql) }
 
+  # Not money moving between accounts, which pays for nothing.
+  scope :not_transfer, -> { where(arel_table[:kind].eq(nil).or(arel_table[:kind].not_in(TRANSFER_KINDS))) }
+
   # Transactions carrying any of the given tags. A subquery rather than a
   # join, so a transaction with several of them is returned once.
   scope :with_any_tag, ->(tag_ids) {

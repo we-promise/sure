@@ -85,13 +85,9 @@ class ReceiptScan::Matcher
     def bank_candidates
       window = ReceiptScan::MATCH_DATE_WINDOW.days
 
-      same_payment
-        .where(date: (extraction.date - window)..(extraction.date + window))
+      scan.account.entries
+        .payment_candidates(amount: extraction.total, currency: extraction.currency, dates: (extraction.date - window)..(extraction.date + window))
         .without_receipt
-        # Transfers and card payments move money, they don't buy anything.
-        .where("transactions.kind IS NULL OR transactions.kind NOT IN (?)", Transaction::TRANSFER_KINDS)
-        # A payment the user split is excluded, but it is still this payment; its parts are not.
-        .where("entries.excluded = FALSE OR EXISTS (SELECT 1 FROM entries parts WHERE parts.parent_entry_id = entries.id)")
         .order(:date, :created_at)
     end
 end

@@ -179,6 +179,16 @@ class Entry < ApplicationRecord
   # pending entries, pending duplicates of a posted transaction).
   scope :not_excluded_or_split_parent, -> { where("entries.excluded = FALSE OR #{SPLIT_PARENT_SQL}") }
 
+  # Top-level transaction entries that could be one payment of this amount: counted (or split),
+  # not a transfer, and not a receipt still being read.
+  scope :payment_candidates, ->(amount:, currency:, dates:) {
+    joins(TRANSACTIONS_JOIN)
+      .where(amount:, currency:, parent_entry_id: nil, date: dates)
+      .not_excluded_or_split_parent
+      .merge(Transaction.not_transfer)
+      .without_unread_receipt
+  }
+
   # Balance updates: reconciliation valuations. On linked accounts most of them
   # are the provider's daily balance, kept as a waypoint by
   # Account::CurrentBalanceManager#preserve_anchor_as_reconciliation_if_stale.
