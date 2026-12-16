@@ -328,7 +328,7 @@ fr:
           response_timeout: Délai d'attente d'un tour de chat (secondes)
           response_timeout_help: La durée maximale d'une réponse.
           local_chat_first: Chat local en premier
-          local_chat_first_help: Sur un serveur de modèles local, le chat passe avant les tâches en arrière-plan.
+          local_chat_first_help: Sur un serveur de modèles local, le chat passe avant les tâches en arrière-plan, et arrêter une réponse met fin immédiatement à la requête au modèle.
           save_options: Enregistrer les options
         feature:
           status:
