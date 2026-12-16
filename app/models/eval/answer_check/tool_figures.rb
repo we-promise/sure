@@ -69,7 +69,7 @@ class Eval::AnswerCheck::ToolFigures
     end
 
     def add(value, path:, key:, currency:)
-      return (@names << value if value.to_s.match?(/\p{L}/) && value.to_s.match?(/\d/)) if key.match?(TEXT_KEY)
+      return (@names << value.to_s if value.to_s.match?(/\p{L}/) && value.to_s.match?(/\d/)) if key.match?(TEXT_KEY)
       return if key.match?(COUNT_KEY)
 
       if value.is_a?(Numeric) || value.match?(/\A-?\d+(?:\.\d+)?\z/)

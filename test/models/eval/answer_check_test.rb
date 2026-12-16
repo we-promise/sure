@@ -151,6 +151,8 @@ class Eval::AnswerCheckTest < ActiveSupport::TestCase
       [ "I've imported your trades.", "prepare_trade_import" ] => false,
       [ "I've created the trades and a draft.", "prepare_trade_import" ] => false,
       [ "I've created a draft and the trades.", "prepare_trade_import" ] => false,
+      [ "I've created a draft, and I've created the trades.", "prepare_trade_import" ] => false,
+      [ "Your account has been successfully linked.", "get_accounts" ] => true,
       [ "I have created a draft. I have created the trades.", "prepare_trade_import" ] => false,
       [ "Your accounts have been quiet.", "get_accounts" ] => true,
       [ "The tag has been removed.", "get_tags" ] => false,
@@ -204,6 +206,10 @@ class Eval::AnswerCheckTest < ActiveSupport::TestCase
     calls = [ incomplete, { currency: "USD", april: "$1,400.00", may: "$72.37" } ].map { |result| { name: "get_income_statement", result: } }
     expected[:calculations] << { sum: [ "1400.00", "72.37" ], currency: "USD" }
     assert_empty Eval::AnswerCheck.new(question: "", answer: "You spent $1,472.37.", expected:, tool_calls: calls).codes
+  end
+
+  test "a number under a text key is read as text" do
+    assert_empty check_answer("You spent $472.37 in March.", result: { currency: "USD", march: "$472.37", hint: 1.0e21 }).codes
   end
 
   private

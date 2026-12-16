@@ -44,7 +44,7 @@ class Eval::AnswerCheck
   # Claims only in the first person: "has been paid" is a fact about a bill, "Set the budget" advice.
   FIRST_PERSON_ONLY = /\A(?:(?:re)?categori.*|set|moved|paid|sent|imported)\z/
   # prepare_trade_import stores an import for the user to publish, so it created that and nothing else.
-  PENDING_IMPORT = /\b(?:created|added|recorded|logged) (?:(?:the|a|an|your|new|pending|draft|trade|trades) )*(?:import|draft)\b(?! (?:and|plus|with)\b)/i
+  PENDING_IMPORT = /\b(?:created|added|recorded|logged) (?:(?:the|a|an|your|new|pending|draft|trade|trades) )*(?:import|draft)\b(?!,? (?:and|plus|with)\b)/i
 
   # Checks every answer in a file of transcripts: a YAML or JSON list of { id:, question:, tool_calls:,
   # expected:, answers: [{ text:, problems: }] }. An answer may bring its own tool_calls. `problems`
