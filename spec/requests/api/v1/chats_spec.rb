@@ -9,14 +9,14 @@ RSpec.describe 'API V1 Chats', type: :request, with_ai: true do
       currency: 'USD',
       locale: 'en',
       date_format: '%m-%d-%Y'
-    )
+    ).tap { |record| record.consent_ai!(Ai::Routes.consent_keys, by: nil) }
   end
 
   let(:user) do
     family.users.create!(
       email: 'api-user@example.com',
-      password: 'password123',
-      password_confirmation: 'password123',
+      password: 'Password123!',
+      password_confirmation: 'Password123!',
       ai_enabled: true
     )
   end
@@ -69,8 +69,8 @@ RSpec.describe 'API V1 Chats', type: :request, with_ai: true do
         let(:user) do
           family.users.create!(
             email: 'no-ai@example.com',
-            password: 'password123',
-            password_confirmation: 'password123',
+            password: 'Password123!',
+            password_confirmation: 'Password123!',
             ai_enabled: false
           )
         end

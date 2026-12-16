@@ -329,7 +329,7 @@ pl:
           response_timeout: Limit czasu włączenia czatu (sekundy)
           response_timeout_help: Najdłużej może zająć jedna odpowiedź.
           local_chat_first: Najpierw czat lokalny
-          local_chat_first_help: Na lokalnym serwerze modelu czat wyprzedza pracę w tle.
+          local_chat_first_help: Na lokalnym serwerze modelu czat wyprzedza pracę w tle, a zatrzymanie odpowiedzi od razu kończy żądanie do modelu.
           save_options: Zapisz opcje
         feature:
           status:

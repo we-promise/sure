@@ -329,7 +329,7 @@ pt-PT:
           response_timeout: Tempo limite da interação de chat (segundos)
           response_timeout_help: O tempo máximo que uma resposta pode demorar.
           local_chat_first: Chat local primeiro
-          local_chat_first_help: Num servidor de modelos local, o chat tem prioridade sobre o trabalho em segundo plano.
+          local_chat_first_help: Num servidor de modelos local, o chat tem prioridade sobre o trabalho em segundo plano, e parar uma resposta termina de imediato o pedido ao modelo.
           save_options: Guardar opções
         feature:
           status:
