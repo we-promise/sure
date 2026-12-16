@@ -1601,8 +1601,8 @@ class AccountTest < ActiveSupport::TestCase
     target = @family.accounts.create!(name: "Current", balance: 0, currency: "USD", accountable: Depository.new)
     moved = create_transaction(account: source, amount: 20)
     kept = create_transaction(account: source, amount: 30)
-    moved_scan = ReceiptScan.create!(family: @family, user: users(:family_admin), account: source, status: :completed, linked_transaction: moved.transaction)
-    own_scan = ReceiptScan.create!(family: @family, user: users(:family_admin), account: source, status: :completed, linked_transaction: kept.transaction)
+    moved_scan = attach_receipt(moved)
+    own_scan = attach_receipt(kept)
     Entry.where(id: moved.id).update_all(account_id: target.id)
 
     source.reload.destroy!

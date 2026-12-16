@@ -97,6 +97,7 @@ class ReceiptScan::Processor
   def apply_ai(result)
     return 0 unless scan
 
+    @route = result.route
     @extraction = self.class.with_stored_total(ReceiptScan::Extraction.from_ai(result.value), account: scan.account)
 
     outcome = with_completion_locks do
@@ -140,7 +141,6 @@ class ReceiptScan::Processor
       scan.flag!(:ai_unavailable, cause: error.reason.to_s)
       if (transaction = locked_placeholder)
         rename_unread(transaction.entry)
-        write_receipt_extra(transaction)
       end
     end
   end
@@ -188,7 +188,7 @@ class ReceiptScan::Processor
 
     # The scan's transaction and its entry, locked and read again; nil when it was deleted.
     def locked_placeholder
-      transaction = Transaction.lock.find_by(id: scan.transaction_id)
+      transaction = Transaction.lock.find_by(id: scan.purchase&.transaction_id)
       return unless transaction&.entry
 
       transaction.entry.lock!
@@ -213,11 +213,9 @@ class ReceiptScan::Processor
       fill(transaction) if transaction == placeholder
       # Recorded as read before the split: a receipt still being read can't be split.
       scan.update!(status: :completed) if scan.processing?
-      write_receipt_extra(transaction, extraction:)
+      record_reading
 
-      flagged = scan.review_reasons.size
       categorize(transaction.entry)
-      write_receipt_extra(transaction, extraction:) if scan.review_reasons.size != flagged
     end
 
     def blocked? = (problems.map { _1["reason"] } & BLOCKING_PROBLEMS).any?
@@ -233,7 +231,6 @@ class ReceiptScan::Processor
         scan.update!(status: :failed, error: message, review_reasons: scan.review_reasons + [ { "reason" => reason.to_s } ])
         if (transaction = locked_placeholder)
           rename_unread(transaction.entry)
-          write_receipt_extra(transaction)
         end
         true
       end
@@ -311,7 +308,7 @@ class ReceiptScan::Processor
         return placeholder
       end
 
-      if bank_transaction.extra["receipt"].present?
+      if bank_transaction.purchase
         scan.flag!(:duplicate_receipt, entry_id: bank_entry.id)
         return placeholder
       end
@@ -333,9 +330,11 @@ class ReceiptScan::Processor
       bank_transaction.update!(tag_ids: (bank_transaction.tag_ids + placeholder.tag_ids).uniq)
       notes = [ bank_entry.notes, placeholder.entry.notes ].compact_blank.uniq.join("\n\n")
       bank_entry.update!(notes:) if notes != bank_entry.notes.to_s
-      scan.update!(linked_transaction: bank_transaction)
+      scan.purchase.update!(linked_transaction: bank_transaction)
+      scan.reset_linked_transaction
       placeholder.attachments.detach
-      placeholder.entry.destroy!
+      # Read again, so the moved purchase isn't destroyed with the placeholder.
+      placeholder.reload.entry.destroy!
       bank_transaction
     end
 
@@ -368,7 +367,7 @@ class ReceiptScan::Processor
       return if extraction.total.nil? || entry.amount != extraction.total || entry.currency != extraction.currency
       return if entry.split_parent? || entry.entryable.category_set_by_user?
 
-      groups = ReceiptScan::CategoryAllocator.new(extraction, categories: family.categories, precision:).groups
+      groups = Purchase::CategoryAllocator.new(total: extraction.total, items: extraction.line_items, categories: family.categories, precision:).groups
       if groups.one?
         entry.entryable.update!(category: groups.first[:category]) if groups.first[:category]
       elsif groups.many? && entry.entryable.pending?
@@ -389,17 +388,50 @@ class ReceiptScan::Processor
       { name: [ extraction.merchant, label ].compact.join(" — "), amount: group[:amount], category_id: group[:category]&.id, tag_ids: }
     end
 
-    # Merged into the transaction's extra as it is now: the caller holds its lock. extraction: what
-    # was read, given only once the result may be applied.
-    def write_receipt_extra(transaction, extraction: nil)
-      return unless transaction
-
-      receipt = (transaction.extra["receipt"] || {}).merge(
-        "scan_id" => scan.id,
-        "status" => scan.status,
-        "review_reasons" => scan.review_reasons
+    # The reading, on the scan's purchase, replacing an earlier one. What read it is kept too, so
+    # results can be compared after a model or prompt change.
+    def record_reading
+      purchase = scan.purchase
+      purchase.update!(
+        document_kind: extraction.document_kind,
+        merchant: extraction.merchant,
+        nip: extraction.nip,
+        ordered_on: storable_date(extraction.date),
+        due_on: storable_date(extraction.due_date),
+        total: extraction.total,
+        currency: extraction.currency,
+        payment_method: extraction.payment_method,
+        ai_metadata: {
+          "endpoint" => @route&.model&.endpoint&.name,
+          "model" => @route&.model&.name,
+          "prompt" => @route&.prompt.presence || Ai::Generations::ScanReceipt.prompt_key,
+          "read_with" => @generation&.outcome&.way&.to_s,
+          "extracted_at" => Time.current.iso8601,
+          "raw_output" => extraction.to_h.as_json,
+          "validation" => problems
+        }
       )
-      receipt.merge!(extraction.to_h.as_json) if extraction
-      transaction.update!(extra: transaction.extra.merge("receipt" => receipt))
+      replace_items(purchase)
     end
+
+    def replace_items(purchase)
+      categories = family.categories.to_a
+      purchase.items.delete_all
+      extraction.line_items.each_with_index do |item, position|
+        purchase.items.create!(
+          name: item["name"].to_s.presence || "?",
+          quantity: storable_decimal(item["quantity"]),
+          # Unread when the receipt's own amount is: the discount alone is no line total.
+          amount: (Purchase.storable_amount(ReceiptScan::Extraction.net(item)) if ReceiptScan::Extraction.decimal(item["amount"])),
+          discount: storable_decimal(item["discount"]),
+          category: Purchase::CategoryAllocator.category_named(categories, item["category_name"]),
+          position:
+        )
+      end
+    end
+
+    def storable_decimal(value) = Purchase.storable_amount(ReceiptScan::Extraction.decimal(value))
+
+    # PostgreSQL's calendar is proleptic Gregorian: a Julian date Ruby reads (1500-02-29) has no day there.
+    def storable_date(date) = (date unless date.nil? || date.julian?)
 end

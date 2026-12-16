@@ -363,8 +363,9 @@ class TransactionImportTest < ActiveSupport::TestCase
     account = accounts(:depository)
     receipt = account.entries.create!(
       date: Date.new(2024, 1, 1), amount: 100, currency: "USD", name: "Coffee Shop",
-      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed", "payment_method" => "card" } })
+      entryable: Transaction.new
     )
+    attach_receipt(receipt, payment_method: "card")
     @import.update!(
       account: account,
       raw_file_str: "date,name,amount\n01/01/2024,Coffee Shop,100\n",

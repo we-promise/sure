@@ -25,7 +25,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal I18n.t("receipt_scans.placeholder_name"), entry.name
     assert_equal 0, entry.amount
     assert_equal Date.current, entry.date
-    assert_equal "processing", scan.linked_transaction.extra.dig("receipt", "status")
+    assert_equal "processing", scan.linked_transaction.receipt_scan.status
     assert_equal "image/jpeg", scan.file.content_type
     assert_equal [ scan.file.blob_id ], scan.linked_transaction.attachments.map(&:blob_id)
   end
@@ -163,8 +163,38 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert entry.split_parent?
     assert_equal({ @food.id => BigDecimal("30.00"), @household.id => BigDecimal("20.00") },
                  entry.child_entries.to_h { [ _1.entryable.category_id, _1.amount ] })
-    assert_equal "completed", entry.entryable.extra.dig("receipt", "status")
-    assert_equal "Corner Grocer", entry.entryable.extra.dig("receipt", "merchant")
+    assert_equal "completed", entry.entryable.receipt_scan.status
+    assert_equal "Corner Grocer", entry.entryable.purchase.merchant
+  end
+
+  test "stores the reading on the scan's purchase" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    assert_equal [ scan.linked_transaction, "receipt", nil ], [ scan.purchase.linked_transaction, scan.purchase.source, scan.purchase.merchant ]
+    stub_extraction(nip: "526-104-08-28", due_date: (@date + 14.days).iso8601, payment_method: "mixed",
+                    line_items: [ item("Cheese", "30.00", "Food & Drink").merge("discount" => 2.5, "quantity" => 2), item("Bag", "1", nil).merge("amount" => nil) ])
+
+    process(scan)
+
+    purchase = scan.reload.purchase
+    assert_equal [ "receipt", "Corner Grocer", "5261040828", @date, @date + 14.days, "USD", "mixed" ],
+                 [ purchase.document_kind, purchase.merchant, purchase.nip, purchase.ordered_on, purchase.due_on, purchase.currency, purchase.payment_method ]
+    assert_equal [ [ "Cheese", BigDecimal("2"), BigDecimal("27.5"), BigDecimal("2.5"), @food ], [ "Bag", BigDecimal("1"), nil, BigDecimal("0"), nil ] ],
+                 purchase.items.map { [ _1.name, _1.quantity, _1.amount, _1.discount, _1.category ] }
+    assert_equal "Corner Grocer", purchase.ai_metadata.dig("raw_output", "merchant")
+  end
+
+  test "reading a receipt again replaces what was stored" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
+    process(scan)
+    scan.reload.update!(status: :processing)
+    Ai::GenerationRun.enqueue(:scan_receipt, family: @family, ids: [ scan.id ])
+    stub_extraction(merchant: "Other Grocer", line_items: [ item("Soap", "50.00", nil) ])
+
+    process(scan)
+
+    assert_equal "Other Grocer", scan.reload.purchase.merchant
+    assert_equal [ "Soap" ], scan.purchase.items.map(&:name)
   end
 
   test "a total read with more decimals than the currency has is rounded to it" do
@@ -222,7 +252,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_not Entry.exists?(placeholder_entry.id)
     assert_equal bank.entryable, scan.reload.linked_transaction
     assert_equal [ scan.file.blob_id ], bank.entryable.attachments.map(&:blob_id)
-    assert_equal "Corner Grocer", bank.entryable.reload.extra.dig("receipt", "merchant")
+    assert_equal "Corner Grocer", bank.entryable.reload.purchase.merchant
     assert_equal @food, bank.entryable.category
   end
 
@@ -273,7 +303,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
     assert_equal placeholder, scan.reload.linked_transaction
     assert_equal @household, placeholder.reload.category
-    assert_nil bank.entryable.reload.extra["receipt"]
+    assert_nil bank.entryable.reload.purchase
     assert_equal [ bank.id ], scan.review_reasons.find { _1["reason"] == "possible_duplicates" }["entry_ids"]
   end
 
@@ -361,11 +391,11 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
     bank.entryable # the matcher hands over this instance, loaded before the other receipt lands
     ReceiptScan::Matcher.any_instance.stubs(:result).returns(ReceiptScan::Matcher::Result.new(kind: :single, entries: [ bank ]))
-    Transaction.find(bank.entryable_id).update!(extra: { "receipt" => { "scan_id" => "other-scan", "merchant" => "First" } })
+    attach_receipt(Transaction.find(bank.entryable_id), merchant: "First")
 
     process(scan)
 
-    assert_equal "First", bank.entryable.reload.extra.dig("receipt", "merchant")
+    assert_equal "First", bank.entryable.reload.purchase.merchant
     assert_not_equal bank.entryable, scan.reload.linked_transaction
     assert_includes scan.review_reasons.map { _1["reason"] }, "duplicate_receipt"
   end
@@ -383,7 +413,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
     assert_equal placeholder, scan.reload.linked_transaction
     assert Entry.exists?(placeholder.entry.id)
-    assert_nil bank.entryable.reload.extra["receipt"]
+    assert_nil bank.entryable.reload.purchase
   end
 
   test "a bank transaction that became a transfer after matching keeps the placeholder" do
@@ -399,7 +429,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
     assert_equal placeholder, scan.reload.linked_transaction
     assert Entry.exists?(placeholder.entry.id)
-    assert_nil bank.entryable.reload.extra["receipt"]
+    assert_nil bank.entryable.reload.purchase
   end
 
   test "a scan whose uploader lost access to the account while it was read fails and leaves it alone" do
@@ -417,9 +447,9 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ "access_lost" ], scan.review_reasons.map { _1["reason"] }
     assert_equal placeholder, scan.linked_transaction
     assert_equal 0, placeholder.entry.reload.amount
-    assert_equal "failed", placeholder.reload.extra.dig("receipt", "status")
-    assert_nil placeholder.extra.dig("receipt", "merchant"), "what was read isn't kept on an account the uploader lost"
-    assert_nil placeholder.extra.dig("receipt", "line_items")
+    assert_equal "failed", placeholder.reload.receipt_scan.status
+    assert_nil placeholder.purchase.merchant, "what was read isn't kept on an account the uploader lost"
+    assert_empty placeholder.purchase.items
   end
 
   test "a scan whose uploader lost access before it was read sends nothing" do
@@ -542,7 +572,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert scan.reload.needs_review?
     assert_equal [ "ai_unavailable" ], scan.review_reasons.map { _1["reason"] }
     assert scan.review_reasons.first["cause"].present?
-    assert_equal "needs_review", scan.linked_transaction.extra.dig("receipt", "status")
+    assert_equal "needs_review", scan.linked_transaction.receipt_scan.status
   end
 
   test "an answer no route can use marks the scan failed, names its transaction and logs" do
@@ -555,7 +585,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
     assert scan.reload.failed?
     assert_equal [ "unusable_answer" ], scan.review_reasons.map { _1["reason"] }
-    assert_equal "failed", scan.linked_transaction.extra.dig("receipt", "status")
+    assert_equal "failed", scan.linked_transaction.receipt_scan.status
     assert_equal I18n.t("receipt_scans.failed_name"), scan.linked_transaction.entry.name
   end
 
@@ -653,7 +683,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal shopping, entry.entryable.category
     assert_not entry.split_parent?
     assert_equal "4.1", entry.entryable.extra["exchange_rate"]
-    assert_equal "Corner Grocer", entry.entryable.extra.dig("receipt", "merchant")
+    assert_equal "Corner Grocer", entry.entryable.purchase.merchant
   end
 
   test "validation problems flag the scan but still fill the transaction" do
@@ -710,7 +740,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
   test "an error after extraction marks the scan failed instead of raising" do
     scan = upload("rotated.jpg", "image/jpeg")
     stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-    ReceiptScan::CategoryAllocator.any_instance.stubs(:groups).raises(StandardError, "boom")
+    Purchase::CategoryAllocator.any_instance.stubs(:groups).raises(StandardError, "boom")
 
     assert_difference -> { DebugLogEntry.count }, 1 do
       assert_nothing_raised { process(scan) }
@@ -741,8 +771,8 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     blob_ids = placeholder.attachments.map(&:blob_id)
     stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
     linked_when_raised = nil
-    ReceiptScan::CategoryAllocator.any_instance.stubs(:groups).with do
-      linked_when_raised = ReceiptScan.find(scan.id).transaction_id
+    Purchase::CategoryAllocator.any_instance.stubs(:groups).with do
+      linked_when_raised = ReceiptScan.find(scan.id).purchase.transaction_id
       true
     end.raises(StandardError, "boom")
 
@@ -755,7 +785,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal blob_ids, placeholder.reload.attachments.map(&:blob_id)
     bank_transaction = bank.entryable.reload
     assert_empty bank_transaction.attachments
-    assert_nil bank_transaction.extra["receipt"]
+    assert_nil bank_transaction.purchase
   end
 
   test "an unreadable currency keeps the account currency" do
@@ -819,7 +849,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     process(scan)
 
     assert_equal placeholder, scan.reload.linked_transaction
-    assert_nil bank.entryable.reload.extra["receipt"]
+    assert_nil bank.entryable.reload.purchase
   end
 
   test "a receipt for a payment the user already split joins it and keeps their parts" do
@@ -865,7 +895,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal placeholder, scan.reload.linked_transaction
     assert Entry.exists?(placeholder.entry.id)
     assert_equal BigDecimal("50.00"), placeholder.entry.reload.amount
-    assert_nil bank.entryable.reload.extra["receipt"]
+    assert_nil bank.entryable.reload.purchase
     assert_equal [ "incomplete_reading" ], scan.review_reasons.map { _1["reason"] }
   end
 
@@ -877,7 +907,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
     assert scan.reload.needs_review?
     assert_equal Date.current, scan.linked_transaction.entry.date
-    assert_equal "1990-05-01", scan.linked_transaction.extra.dig("receipt", "date")
+    assert_equal Date.new(1990, 5, 1), scan.purchase.ordered_on
     assert_includes scan.review_reasons.map { _1["reason"] }, "missing_date", "the upload's date isn't matched on"
   end
 
@@ -918,7 +948,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_not entry.user_modified?
     assert_equal BigDecimal("50.00"), entry.amount
     assert_equal %w[incomplete_reading split_after_review], scan.review_reasons.map { _1["reason"] }
-    assert_equal %w[incomplete_reading split_after_review], entry.entryable.extra.dig("receipt", "review_reasons").map { _1["reason"] },
+    assert_equal %w[incomplete_reading split_after_review], entry.entryable.receipt_scan.review_reasons.map { _1["reason"] },
                  "the transaction carries the reason a bank import reads before claiming it"
   end
 
