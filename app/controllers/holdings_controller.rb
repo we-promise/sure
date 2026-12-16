@@ -1,7 +1,7 @@
 class HoldingsController < ApplicationController
-  include StreamExtensions
+  include StreamExtensions, HoldingScoped
 
-  before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices]
+  before_action -> { set_holding(params[:id]) }, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices]
   before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices]
 
   def index
@@ -212,30 +212,6 @@ class HoldingsController < ApplicationController
           end
         }
       end
-    end
-
-    # The drawer's forms submit inside its turbo-frame. A plain redirect is
-    # followed in that frame, which the account page doesn't have, so the
-    # drawer shows "Content missing" and the flash never appears. A
-    # turbo-stream request gets a redirect action, which visits the page.
-    def redirect_to_holdings_tab
-      url = account_path(@holding.account, tab: "holdings")
-
-      respond_to do |format|
-        format.html { redirect_to url }
-        format.turbo_stream { render turbo_stream: turbo_stream.action(:redirect, url) }
-      end
-    end
-
-    def set_holding
-      @holding = Current.family.holdings
-                   .joins(:account)
-                   .merge(Account.accessible_by(Current.user))
-                   .find(params[:id])
-    end
-
-    def require_holding_write_permission!
-      require_account_permission!(@holding.account)
     end
 
     def holding_params

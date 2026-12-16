@@ -22,15 +22,15 @@
 # provider fills the dates around them.
 class Security::ProviderSwitch
   Error = Class.new(StandardError)
-  # Raised when another account took up a row while the switch locked the
-  # accounts it found; the attempt rolls back and starts over.
+  # Raised when the locks reveal more affected accounts than were locked,
+  # because another account took up a row or the target changed feed
+  # meanwhile; the attempt rolls back and starts over.
   AccountsChanged = Class.new(StandardError)
 
-  REASONS = %i[provider_unavailable unchanged shared no_prices].freeze
+  REASONS = %i[cash provider_unavailable unchanged shared no_prices].freeze
   # When no account has a price window for the security yet.
   DEFAULT_HISTORY = 30.days
-  # How many times the switch starts over when another account takes up a
-  # row while it is locking the ones it found.
+  # How many attempts the switch makes before giving up on AccountsChanged.
   MAX_LOCK_ATTEMPTS = 3
 
   attr_reader :source, :target, :provider, :error
@@ -100,6 +100,7 @@ class Security::ProviderSwitch
     end
 
     def precondition_error
+      return :cash if source.cash? || target.cash?
       return :provider_unavailable if Security.provider_for(provider).nil?
       return :unchanged if in_place? && source.pricing_provider_key == provider
       return :shared if shared_feed_change?
@@ -112,9 +113,10 @@ class Security::ProviderSwitch
         # Read uncached: the request's query cache would answer these
         # lookups with what they returned before the locks were taken.
         Account.uncached do
-          lock_accounts!
-          # Ask again under the locks, for an account that took up the row since.
-          fail_with(:shared) if shared_feed_change?
+          lock_rows!
+          # Ask again under the locks, of the rows as they are now.
+          reason = precondition_error
+          fail_with(reason) if reason
         end
 
         switch_feed!
@@ -129,20 +131,23 @@ class Security::ProviderSwitch
 
     # Locks every affected account in one statement, in id order, as a sync
     # and a remap take them, so this waits for a running sync instead of
-    # interleaving. The accounts are then looked up once more: if another
-    # took up either row meanwhile, the attempt rolls back, which releases
-    # every lock, and the next one locks the larger set in the same order.
-    def lock_accounts!
-      forget_accounts
+    # interleaving. Then locks and re-reads the target, so no other switch
+    # can change its feed until this one commits, and looks the accounts up
+    # once more: if there are others now, the attempt rolls back, which
+    # releases every lock, and the next one locks the larger set in the same
+    # order.
+    def lock_rows!
+      forget_lookups
       ids = accounts.map(&:id)
       Account.where(id: ids).order(:id).lock.load
+      target.lock! if target.persisted?
 
-      forget_accounts
+      forget_lookups
       raise AccountsChanged if (accounts.map(&:id) - ids).any?
     end
 
-    def forget_accounts
-      @accounts = @moving_accounts = @writable_account_ids = nil
+    def forget_lookups
+      @accounts = @moving_accounts = @writable_account_ids = @target_feed_changes = nil
     end
 
     def fail_with(reason)
@@ -164,7 +169,7 @@ class Security::ProviderSwitch
     # changed for everyone holding it. A new row is held by no one yet.
     # Settled before the switch reassigns the target's provider.
     def target_feed_changes?
-      return @target_feed_changes if defined?(@target_feed_changes)
+      return @target_feed_changes unless @target_feed_changes.nil?
 
       @target_feed_changes = in_place? || (target.persisted? && !already_on_provider?(target))
     end
@@ -173,7 +178,7 @@ class Security::ProviderSwitch
       security = target
       replacing = target_feed_changes?
       already_on_provider = already_on_provider?(security)
-      manual_closes = security.offline? && security.offline_reason.blank?
+      manual_closes = security.untracked?
       # Computed before the positions move, from both rows' windows.
       start_date = price_window_start
 

@@ -250,23 +250,89 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
     assert @account.holdings.where(security: @security).exists?
   end
 
-  test "the accounts are looked up past the request's query cache once locking starts" do
+  # The next two write through the raw connection, as another process would:
+  # a write through Active Record would clear the query cache they test.
+  test "an account that takes up the security after the first lookup is seen past the query cache" do
+    late = extra_account("Late account")
+    holding = late.holdings.create!(security: securities(:msft), date: Date.current, qty: 1, price: 10, amount: 10, currency: "USD")
     switch = switch_to("AAPL.EUFUND", "EUFUND")
-    source = @security # Mocha runs the matcher with another self.
-    cached_lookups = []
-    switch.stubs(:account_ids_using).with do |security|
-      cached_lookups << Account.connection.query_cache_enabled if security == source
-      true
-    end.returns([ @account.id ])
-    Balance::Materializer.any_instance.stubs(:materialize_balances)
+    before_locking(switch) { raw_update(holding, security_id: @security.id) }
 
-    Account.cache { assert switch.save, switch.error.inspect }
+    Account.cache do
+      assert_equal [ @account ], switch.accounts, "warms the cache"
+      assert switch.save, switch.error.inspect
+    end
 
-    refute_empty cached_lookups, "the accounts were looked up"
-    assert_equal [ false ], cached_lookups.uniq
+    assert_includes switch.accounts, late
+    assert_equal switch.target, holding.reload.security
+  end
+
+  test "another family that takes up the security after the first check is seen past the query cache" do
+    other = families(:empty).accounts.create!(name: "Other Brokerage", balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
+    holding = other.holdings.create!(security: securities(:msft), date: Date.current, qty: 1, price: 10, amount: 10, currency: "USD")
+    switch = switch_to("AAPL", "XNAS")
+    before_locking(switch) { raw_update(holding, security_id: @security.id) }
+
+    Account.cache { assert_not switch.save }
+
+    assert_equal :shared, switch.error
+    assert_equal "yahoo_finance", @security.reload.price_provider
+    assert_equal [ 999 ], @security.prices.pluck(:price).map(&:to_i)
+  end
+
+  test "a target another switch moved to a different feed meanwhile is switched back whole" do
+    target = Security.create!(ticker: "AAPL.EUFUND", exchange_operating_mic: "EUFUND", name: "Apple fund", price_provider: "eodhd")
+    target.prices.create!(date: Date.current, price: 50, currency: "USD")
+    holder = extra_account("Fund account")
+    holder.holdings.create!(security: target, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+    assert_equal [ @account ], switch.accounts, "the target's own feed was not changing"
+    before_locking(switch) { raw_update(target, price_provider: "yahoo_finance") }
+
+    assert switch.save, switch.error.inspect
+
+    assert_equal "eodhd", target.reload.price_provider
+    assert_equal [ 200 ], target.prices.distinct.pluck(:price).map(&:to_i)
+    assert_includes switch.accounts, holder
+  end
+
+  test "prices of an offline security with an assigned provider are not taken for hand-entered ones" do
+    @security.update!(offline: true, offline_reason: nil)
+
+    assert switch_to("AAPL", "XNAS").save
+
+    assert_equal [ 200 ], @security.prices.distinct.pluck(:price).map(&:to_i)
+  end
+
+  test "cash is refused on either side of the switch" do
+    cash = Security.cash_for(@account)
+
+    from_cash = Security::ProviderSwitch.new(cash, ticker: "AAPL", exchange_operating_mic: "XNAS", provider: "eodhd", user: @user)
+    assert_not from_cash.save
+    assert_equal :cash, from_cash.error
+
+    to_cash = switch_to(cash.ticker, nil)
+    assert_not to_cash.save
+    assert_equal :cash, to_cash.error
+    assert cash.reload.offline?
   end
 
   private
+    # Runs the block between the switch's first checks and its locks.
+    def before_locking(switch, &block)
+      switch.define_singleton_method(:apply!) do
+        block.call
+        super()
+      end
+    end
+
+    def raw_update(record, attributes)
+      column, value = attributes.first
+      Account.connection.raw_connection.exec_params(
+        "UPDATE #{record.class.table_name} SET #{column} = $1 WHERE id = $2", [ value, record.id ]
+      )
+    end
+
     def extra_account(name)
       @user.family.accounts.create!(name: name, owner: @user, balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
     end
