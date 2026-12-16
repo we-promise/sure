@@ -94,8 +94,6 @@ class UsersController < ApplicationController
         redirect_to trial_onboarding_path
       when "appearance"
         redirect_to settings_appearance_path, notice: notice
-      when "ai_prompts"
-        redirect_to settings_ai_prompts_path, notice: notice
       when "chats"
         redirect_to chats_path, notice: notice
       when "back"

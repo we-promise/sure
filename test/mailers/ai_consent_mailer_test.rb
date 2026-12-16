@@ -12,6 +12,7 @@ class AiConsentMailerTest < ActionMailer::TestCase
     assert_includes body, users(:family_admin).display_name
     assert_includes body, I18n.t("ai.consent_rows.categorize")
     assert_includes body, I18n.t("ai.sends.transaction_notes")
+    assert_includes body, "/settings/preferences#ai"
   end
 
   test "is written in the member's language, not that of the admin who saved" do

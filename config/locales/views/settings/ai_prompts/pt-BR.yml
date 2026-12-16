@@ -12,7 +12,6 @@ pt-BR:
         format_risk: "Seu prompt para %{provider} removeu o exemplo {\"%{key}\": ...}. Cada requisição ainda solicita esse formato, então a leitura da resposta geralmente continua funcionando, mas uma personalização que peça um formato de saída diferente vai quebrá-la."
       show:
         page_title: Prompts de IA
-        disable_ai: Desativar Assistente de IA
         save: Salvar prompts
         save_confirm:
           title: Salvar prompts de IA personalizados?

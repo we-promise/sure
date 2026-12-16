@@ -3,7 +3,6 @@ ca:
   settings:
     ai_prompts:
       show:
-        disable_ai: Desactiva l'assistent d'IA
         main_system_prompt:
           subtitle: Instruccions bàsiques que defineixen el comportament de l'assistent
             d'IA a totes les converses
