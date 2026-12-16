@@ -267,7 +267,7 @@ class Assistant::Function::GetTransactions < Assistant::Function
       total_pages: pagy.pages,
       total_income: totals.income_money.format,
       total_expenses: totals.expense_money.format
-    }
+    }.merge(missing_exchange_rates(search.totaled_currencies))
   end
 
   private
