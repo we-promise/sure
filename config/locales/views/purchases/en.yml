@@ -67,6 +67,7 @@ en:
       duplicate_receipt: Another receipt on this account already records this payment.
       invalid_nip: The tax ID read from the receipt isn't valid.
       items_total_mismatch: The receipt items don't add up to the total.
+      negative_discount: A line on the receipt has a negative discount, so it wasn't split by category. Check the items.
       old_date: The date read from the receipt is more than two years ago.
       possible_duplicates: Several bank transactions could be this payment.
       split_after_booking: The bank hasn't booked this payment yet. Split it by category once it's booked.

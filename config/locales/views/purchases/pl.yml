@@ -75,6 +75,7 @@ pl:
       duplicate_receipt: Inny paragon na tym koncie już zapisuje tę płatność.
       invalid_nip: NIP odczytany z paragonu jest nieprawidłowy.
       items_total_mismatch: Pozycje paragonu nie sumują się do kwoty.
+      negative_discount: Pozycja paragonu ma ujemny rabat, więc nie podzielono go na kategorie. Sprawdź pozycje.
       old_date: Data odczytana z paragonu jest sprzed ponad dwóch lat.
       possible_duplicates: Ta płatność może być jedną z kilku transakcji bankowych.
       split_after_booking: Bank nie zaksięgował jeszcze tej płatności. Podziel ją na kategorie po zaksięgowaniu.
