@@ -115,7 +115,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal I18n.t("chat.errors.rate_limited", locale: :de), @chat.reload.reply_error
 
     @chat.update_columns(reply_error: nil)
-    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(0.2)
+    Ai::Config.any_instance.stubs(:response_timeout).returns(0.2)
     stub_replies ([ "a reply that takes far too long to finish" ] * 5).join(" "), interval: 0.3
     ChatResponseJob.perform_now(@chat)
     assert_equal I18n.t("chat.errors.timed_out", locale: :de), @chat.reload.reply_error
