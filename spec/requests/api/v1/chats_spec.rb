@@ -9,7 +9,7 @@ RSpec.describe 'API V1 Chats', type: :request, with_ai: true do
       currency: 'USD',
       locale: 'en',
       date_format: '%m-%d-%Y'
-    )
+    ).tap { |record| record.consent_ai!(Ai::Routes.consent_keys, by: nil) }
   end
 
   let(:user) do

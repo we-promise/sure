@@ -13,7 +13,10 @@ RSpec.describe 'API V1 Auth', type: :request do
       app_version: '1.0.0'
     }
   end
-  let(:family) { Family.create!(name: 'Auth Docs Family', currency: 'USD', locale: 'en', date_format: '%m-%d-%Y') }
+  let(:family) do
+    Family.create!(name: 'Auth Docs Family', currency: 'USD', locale: 'en', date_format: '%m-%d-%Y')
+          .tap { |record| record.consent_ai!(Ai::Routes.consent_keys, by: nil) }
+  end
   let(:user) do
     family.users.create!(
       email: 'auth-docs-user@example.com',
