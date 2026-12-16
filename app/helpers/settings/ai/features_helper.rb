@@ -16,6 +16,16 @@ module Settings::Ai::FeaturesHelper
     features.flat_map { Current.family.ai_routes_for(_1) }.map(&:endpoint).uniq(&:name)
   end
 
+  # Where an older copy was indexed, from Ai::Embeddings.identity ("backend:endpoint/model[+key]"),
+  # or a store from before stores recorded it ("older:backend").
+  def older_documents_label(identity)
+    return t("settings.ai.features.documents.older_store", backend: identity.delete_prefix("older:")) if identity.to_s.start_with?("older:")
+
+    endpoint_model, key = identity.to_s.split(":", 2).last.split("+", 2)
+    endpoint, model = endpoint_model.split("/", 2)
+    t("settings.ai.features.documents.older_model#{"_own_key" if key}", model:, endpoint:)
+  end
+
   # The shadow panel's raw materials: how many comparisons, the agreement rate, the five most
   # recent disagreements and their category names by id (Ai::Comparison#category_name).
   def categorization_shadow_summary(family)

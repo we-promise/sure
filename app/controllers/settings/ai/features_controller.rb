@@ -1,6 +1,7 @@
 # The household's AI features: a family admin turns each row on or off, seeing what it sends and
 # where it may go, lets the instance compare a second model on its data (a shadow switch under the
-# primary's row), and picks who answers chat when the chat route lists an agent endpoint.
+# primary's row), picks who answers chat when the chat route lists an agent endpoint, and moves or
+# deletes document copies made with an embedding model, key or store no longer in use.
 class Settings::Ai::FeaturesController < Settings::Ai::BaseController
   def show
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_features"), nil ])
@@ -25,6 +26,18 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
       Current.family.withdraw_ai_consent!(keys)
       redirect_to settings_ai_features_path, notice: t(".turned_off", feature: row_name(keys.first))
     end
+  end
+
+  def reindex_documents
+    return redirect_to(settings_ai_features_path(anchor: "embed"), alert: t(".unavailable")) unless Current.family.embedding_allowed?
+
+    OlderDocumentsJob.perform_later(Current.family, "reindex")
+    redirect_to settings_ai_features_path(anchor: "embed"), notice: t(".queued")
+  end
+
+  def delete_older_documents
+    OlderDocumentsJob.perform_later(Current.family, "delete")
+    redirect_to settings_ai_features_path(anchor: "embed"), notice: t(".queued")
   end
 
   private

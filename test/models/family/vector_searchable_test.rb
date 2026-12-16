@@ -338,6 +338,58 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     assert_equal :family_store, VectorStore::Openai.for_store(url, family: @family)
   end
 
+  test "re-indexing makes and records the new copy before deleting the older one" do
+    older = older_copy
+    current = mock("current_store")
+    current.expects(:upload_file).with(has_entries(store_id: "vs_test", file_content: "rent", filename: "lease.pdf"))
+           .returns(VectorStore::Response.new(success?: true, data: { file_id: "file-new", status: "ready" }, error: nil))
+    @family.stubs(:vector_store_adapter).returns(current)
+    previous = mock("older_store")
+    previous.expects(:remove_file).with(store_id: "vs-old", file_id: "file-old").returns(ok)
+    previous.expects(:delete_store).with(store_id: "vs-old").returns(ok)
+    @family.stubs(:document_adapter).returns(previous)
+
+    assert_equal :reindexed, @family.reindex_document(older)
+
+    older.reload
+    assert_equal "file-new", older.provider_file_id
+    assert_equal [ "vs_test", "pgvector:embed/nomic-embed-text" ], older.metadata.values_at("store_id", "indexed_with")
+    assert_empty @family.older_documents
+  end
+
+  test "a failed re-index leaves the older copy as it was" do
+    older = older_copy
+    current = mock("current_store")
+    current.expects(:upload_file).returns(VectorStore::Response.new(success?: false, data: nil, error: VectorStore::Error.new("down")))
+    @family.stubs(:vector_store_adapter).returns(current)
+    @family.stubs(:document_adapter).returns(mock("older_store").tap { _1.expects(:remove_file).never })
+
+    assert_equal :failed, @family.reindex_document(older)
+    assert_equal [ older ], @family.older_documents.to_a
+  end
+
+  test "a document whose file wasn't kept can't be re-indexed" do
+    older = older_copy
+    older.file.purge
+
+    assert_equal :not_kept, @family.reindex_document(older)
+    assert_nil @family.kept_file(older)
+  end
+
+  test "deleting an older copy removes it from its store, and a copy on a server that's gone just goes" do
+    first = older_copy
+    second = older_copy(file_id: "file-gone")
+    previous = mock("older_store")
+    previous.expects(:remove_file).with(store_id: "vs-old", file_id: "file-old").returns(ok)
+    @family.stubs(:document_adapter).with(first).returns(previous)
+    @family.stubs(:document_adapter).with(second).returns(nil)
+
+    assert @family.delete_older_document(first)
+    assert @family.delete_older_document(second)
+    assert_empty @family.older_documents
+    assert DebugLogEntry.where(message: "Couldn't delete an older document copy").exists?
+  end
+
   test "a document is removed through the backend that accepted it, not the configured one" do
     document = @family.family_documents.create!(filename: "tax.pdf", provider_file_id: "file-1", status: "ready",
                                                 metadata: { "vector_store" => "openai" })
@@ -350,4 +402,18 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     assert_not @family.remove_document(document)
     assert document.reload.persisted?, "the row keeps the file id until the original server deletes it"
   end
+
+  private
+    def ok = VectorStore::Response.new(success?: true, data: nil, error: nil)
+
+    # A copy made with an earlier model, its file kept, while the store in use is pgvector's nomic one.
+    def older_copy(file_id: "file-old")
+      @family.family_documents.where(provider_file_id: [ nil, "file-abc123", "file-def456" ]).delete_all
+      Ai::Embeddings.stubs(:identity).returns("pgvector:embed/nomic-embed-text")
+      @family.update!(vector_store_identity: "pgvector:embed/nomic-embed-text")
+      document = @family.family_documents.create!(filename: "lease.pdf", provider_file_id: file_id, status: "ready",
+                                                   metadata: { "vector_store" => "pgvector", "store_id" => "vs-old", "indexed_with" => "pgvector:embed/granite" })
+      document.file.attach(io: StringIO.new("rent"), filename: "lease.pdf")
+      document
+    end
 end

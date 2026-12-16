@@ -45,6 +45,10 @@
       <p class="text-secondary"><%= t("settings.ai.features.row.documents_off") %></p>
     <% end %>
 
+    <% if key == :embed && state != :off %>
+      <%= render "settings/ai/features/documents" %>
+    <% end %>
+
     <% if key == :chat && state != :off && (@agent_available || Current.family.chat_mode_external?) %>
       <%= render "settings/ai/features/chat_mode" %>
     <% end %>

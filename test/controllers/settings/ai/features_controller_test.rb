@@ -2,6 +2,7 @@ require "test_helper"
 
 class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
   include ActionMailer::TestHelper
+  include ActiveJob::TestHelper
 
   setup do
     sign_in users(:family_admin)
@@ -128,6 +129,31 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_match "Also traced to: langfuse.example.test", response.body
+  end
+
+  test "Documents lists older copies with what each action does, and queues it" do
+    @family.family_documents.delete_all
+    @family.family_documents.create!(filename: "lease.pdf", provider_file_id: "file-old", status: "ready",
+                                     metadata: { "store_id" => "vs-old", "indexed_with" => "pgvector:openai/text-embedding-3-small+0123456789ab" })
+    @family.update!(vector_store_id: "vs-new", vector_store_identity: Ai::Embeddings.identity(@family))
+
+    get settings_ai_features_url
+
+    assert_select "#older_documents", text: /1 document was indexed with text-embedding-3-small on openai, with your household's key/
+    assert_select "#older_documents", text: /can't be re-indexed because its file wasn't kept/
+    assert_select "#older_documents button", text: I18n.t("settings.ai.features.documents.delete")
+    assert_select "#older_documents button", text: I18n.t("settings.ai.features.documents.reindex"), count: 0
+
+    assert_enqueued_with(job: OlderDocumentsJob, args: [ @family, "delete" ]) { post delete_older_documents_settings_ai_features_url }
+    assert_redirected_to settings_ai_features_url(anchor: "embed")
+    assert_enqueued_with(job: OlderDocumentsJob, args: [ @family, "reindex" ]) { post reindex_documents_settings_ai_features_url }
+  end
+
+  test "re-indexing is refused while Documents is off" do
+    @family.withdraw_ai_consent!(%i[embed])
+
+    assert_no_enqueued_jobs(only: OlderDocumentsJob) { post reindex_documents_settings_ai_features_url }
+    assert_equal I18n.t("settings.ai.features.reindex_documents.unavailable"), flash[:alert]
   end
 
   test "a member can't change it" do
