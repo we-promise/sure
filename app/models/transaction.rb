@@ -820,6 +820,13 @@ class Transaction < ApplicationRecord
         raise ActiveRecord::Rollback
       end
 
+      # A split part is destroyed and recreated whenever its split changes, and a receipt moved
+      # onto one would go with it.
+      if posted_entry.split_child? && pending_entry.entryable.try(:from_receipt?)
+        Rails.logger.info("merge_with_duplicate! rejected: posted entry #{posted_entry.id} is a split part and pending entry #{pending_entry_id} has a receipt")
+        raise ActiveRecord::Rollback
+      end
+
       # Moving the attachments bypasses validation, so refuse a merge that would
       # leave the posted transaction over the limit instead of dropping files.
       if posted_tx.is_a?(Transaction) && pending_entry.entryable.is_a?(Transaction) &&
@@ -936,7 +943,7 @@ class Transaction < ApplicationRecord
       .where(currency: entry.currency)
       .where(Transaction.not_pending_sql)
       .without_unread_receipt
-    from_receipt? ? candidates.without_receipt : candidates
+    from_receipt? ? candidates.without_receipt.where(parent_entry_id: nil) : candidates
   end
 
   private
