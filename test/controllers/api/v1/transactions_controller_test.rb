@@ -1506,6 +1506,24 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert @transaction.locked?(:category_id)
   end
 
+  test "update with a null category_id clears a category assigned after loading the transaction" do
+    @transaction.update!(category: nil)
+    category = @family.investment_contributions_category
+    Api::V1::TransactionsController.any_instance.expects(:invalid_nature?).with do
+      Transaction.find(@transaction.id).update!(category: category)
+      true
+    end.returns(false)
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { category_id: nil } },
+        headers: api_headers(@api_key), as: :json
+
+    assert_response :success
+    assert_nil JSON.parse(response.body)["category"]
+    assert_nil @transaction.reload.category_id
+    assert @transaction.locked?(:category_id)
+  end
+
   test "update without category_id keeps the category" do
     category = @family.categories.first
     @transaction.update!(category: category)

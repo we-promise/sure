@@ -161,10 +161,15 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     return render_validation_error("Unknown category id") if unknown_category_id?
     return render_validation_error("Unknown merchant id") if unknown_merchant_id?
 
-    rule_input = @entry.rule_input_snapshot
+    rule_input = nil
     updated = false
 
     Entry.transaction do
+      # Re-read the category under the same row lock used by provider sync.
+      # Otherwise a category assigned after lookup can look like nil to this update.
+      @entry.transaction.lock! if category_clear_requested?
+      rule_input = @entry.rule_input_snapshot
+
       if @entry.update(entry_params_for_update)
         sync_needed = @entry.saved_changes_affect_balances?
 

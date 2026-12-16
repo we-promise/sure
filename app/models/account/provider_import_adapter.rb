@@ -65,6 +65,8 @@ class Account::ProviderImportAdapter
       # excluded rather than being re-excluded on every sync.
       if entry.persisted? && !incoming_pending && entry.auto_excluded_pending? &&
           (entry.user_modified? || !entry.import_locked?)
+        # Take the transaction lock before writing its entry, as category edits do.
+        Transaction.lock.find(entry.entryable_id)
         entry.update!(excluded: false) # also drops the mark (Entry callback)
       end
 
@@ -232,11 +234,25 @@ class Account::ProviderImportAdapter
       end
       entry.assign_attributes(financial_attributes)
 
+      # Auto-detect investment activity labels for investment accounts
+      detected_label = investment_activity_label
+      if account.investment? && detected_label.nil? && entry.entryable.is_a?(Transaction)
+        detected_label = detect_activity_label(name, entry.amount)
+      end
+      contribution = detected_label == "Contribution" && (account.investment? || account.crypto?)
+
+      # Read the current category and its lock before any entry writes, and hold
+      # the row lock through the save. A separate copy preserves pending metadata
+      # already assigned on the transaction being imported.
+      category_state = if category_id || contribution
+        entry.transaction.persisted? ? Transaction.lock.find(entry.transaction.id) : entry.transaction
+      end
+
       # Use enrichment pattern to respect user overrides
       entry.enrich_attribute(:name, name, source: source)
 
       # Enrich transaction-specific attributes
-      if category_id
+      if category_id && category_state.enrichable?(:category_id)
         entry.transaction.enrich_attribute(:category_id, category_id, source: source)
       end
 
@@ -251,12 +267,6 @@ class Account::ProviderImportAdapter
       # Persist extra provider metadata on the transaction (non-enriched; always merged)
       apply_provider_extra(entry, extra, replace_extra_namespaces)
 
-      # Auto-detect investment activity labels for investment accounts
-      detected_label = investment_activity_label
-      if account.investment? && detected_label.nil? && entry.entryable.is_a?(Transaction)
-        detected_label = detect_activity_label(name, entry.amount)
-      end
-
       # Determine the transaction kind. Activity-label and account-type classification
       # take precedence; an explicit kind supplied by the provider is used as a fallback
       # for the standard case. A provider such as Up flags internal transfers and
@@ -268,7 +278,7 @@ class Account::ProviderImportAdapter
       auto_category = nil
       if Transaction::INTERNAL_MOVEMENT_LABELS.include?(detected_label)
         auto_kind = "funds_movement"
-      elsif detected_label == "Contribution" && (account.investment? || account.crypto?)
+      elsif contribution
         # Some providers (SnapTrade for Wealthsimple cash accounts) label every
         # deposit on a bank account CONTRIBUTION. There it is salary or another
         # inflow, not money moving into an investment, so it keeps its own kind.
@@ -301,7 +311,8 @@ class Account::ProviderImportAdapter
         # Only while the leg is a contribution: a matched transfer can make it
         # a plain transfer above, which carries no category.
         if auto_category.present? && entry.transaction.category_id.blank? &&
-            entry.transaction.kind == "investment_contribution" && entry.transaction.enrichable?(:category_id)
+            entry.transaction.kind == "investment_contribution" &&
+            category_state.category_id.blank? && category_state.enrichable?(:category_id)
           entry.transaction.assign_attributes(category: auto_category)
         end
       end
