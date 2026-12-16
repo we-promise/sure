@@ -658,14 +658,20 @@ class Loan < ApplicationRecord
   # plus the deposit. That is the purchase price, not today's value: a loan
   # carries no link to the property it financed, so a revaluation does not move
   # this. Nil without a down payment for the same reason leverage is: a price
-  # we only know half of is not a price.
+  # we only know half of is not a price. Nil without a balance too, since an
+  # unknown balance is not a loan paid off.
   def loan_to_value_percentage
     return nil unless down_payment&.positive?
+
+    # Before original_balance, which falls back to this balance when no
+    # principal or valuation is recorded and cannot read a missing one.
+    balance = account&.balance
+    return nil if balance.nil?
 
     borrowed = original_balance.amount
     return nil unless borrowed.positive?
 
-    [ account.balance.to_d, 0 ].max / (borrowed + down_payment) * 100
+    [ balance, 0 ].max.fdiv(borrowed + down_payment) * 100
   end
 
   # Where the loan is heading from today's balance, optionally with an extra

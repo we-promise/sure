@@ -62,6 +62,13 @@ class LoanTest < ActiveSupport::TestCase
     assert_equal 0, loan.loan_to_value_percentage, "an overpaid loan owes nothing against the price"
   end
 
+  test "loan-to-value is unknown, not zero, without a balance" do
+    loan = build_loan_account(balance: 80_000, down_payment: 20_000).loan
+    loan.account.balance = nil
+
+    assert_nil loan.loan_to_value_percentage
+  end
+
   test "loan-to-value needs a down payment and an amount borrowed" do
     loan = build_loan_account(balance: 80_000, down_payment: nil).loan
     assert_nil loan.loan_to_value_percentage
