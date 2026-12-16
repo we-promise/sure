@@ -64,7 +64,7 @@ class Purchase::Linker
       entry = transaction.entry
       raise Purchase::LinkError, "The account can't be changed by this user" unless annotatable?(entry, user)
       raise Purchase::LinkError, "The transaction doesn't match the order" if mismatch_reason(entry)
-      raise Purchase::LinkError, "The transaction can't be split" if categorize(entry, override_user: true) == false
+      raise Purchase::LinkError, "The transaction can't be split" if categorize(entry, user, override_user: true) == false
     end
   end
 
@@ -124,7 +124,7 @@ class Purchase::Linker
     end
 
     # Returns false when the order needs a split the transaction can't take.
-    def categorize(entry, override_user: false)
+    def categorize(entry, user = purchase.user, override_user: false)
       transaction = entry.entryable
       return if entry.split_parent? || entry.split_child?
       return if !override_user && transaction.category_set_by_user?
@@ -137,7 +137,7 @@ class Purchase::Linker
         transaction.enrich_attribute(:category_id, category.id, source: "purchase", ignore_locks: true)
         transaction.lock_attr!(:category_id)
       elsif groups.many?
-        return false unless splittable?(groups, entry)
+        return false unless splittable?(groups, entry, user)
 
         # The parts carry the transaction's tags, as the receipt scan's split does.
         tag_ids = transaction.tag_ids
@@ -146,9 +146,11 @@ class Purchase::Linker
     end
 
     # A total finer than the currency's smallest unit, or a part too large to store, leaves the
-    # transaction unsplit.
-    def splittable?(groups, entry)
+    # transaction unsplit. Splitting changes the ledger, so it needs write access, not just the
+    # annotation access that categorizing does.
+    def splittable?(groups, entry, user = purchase.user)
       return false if entry.excluded? || entry.entryable.receipt_processing?
+      return false unless user && Account.writable_by(user).exists?(entry.account_id)
 
       purchase.total == purchase.total.round(precision) && groups.all? { ReceiptScan::Processor.storable_amount?(_1[:amount]) }
     end
