@@ -12,8 +12,6 @@ class PluggyAccount < ProviderAccount
     encrypts :raw_payload
     encrypts :raw_transactions_payload
     encrypts :raw_bills_payload
-    encrypts :raw_holdings_payload
-    encrypts :raw_activities_payload
   end
 
   belongs_to :pluggy_item

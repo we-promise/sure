@@ -150,7 +150,7 @@ module ActiveRecordEncryptionConfig
     akahu_accounts: [ "AkahuAccount", %i[raw_payload raw_transactions_payload formatted_account] ],
     binance_accounts: [ "BinanceAccount", %i[raw_payload raw_transactions_payload] ],
     brex_accounts: [ "BrexAccount", %i[raw_payload raw_transactions_payload] ],
-    pluggy_accounts: [ "PluggyAccount", %i[raw_payload raw_transactions_payload raw_bills_payload raw_holdings_payload raw_activities_payload] ],
+    pluggy_accounts: [ "PluggyAccount", %i[raw_payload raw_transactions_payload raw_bills_payload] ],
     ibkr_accounts: [ "IbkrAccount", %i[raw_holdings_payload raw_activities_payload raw_cash_report_payload raw_equity_summary_payload] ],
     indexa_capital_accounts: [ "IndexaCapitalAccount", %i[raw_payload raw_holdings_payload raw_activities_payload] ],
     kraken_accounts: [ "KrakenAccount", %i[raw_payload raw_transactions_payload] ],
