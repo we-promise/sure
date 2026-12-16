@@ -96,6 +96,34 @@ class UserTest < ActiveSupport::TestCase
     assert_equal original_type, user.family.assistant_type
   end
 
+  test "an admin's household question turns every row on, separately from their own answer" do
+    use_ai_routes
+    user = users(:family_admin)
+    user.family.update!(ai_consents: {})
+    assert user.offered_household_ai?
+
+    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none", household_ai: false)
+    assert_equal({}, user.family.reload.ai_consents)
+
+    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "builtin", household_ai: true)
+    assert_equal Ai::Routes::CONSENT_ROWS.map(&:to_s).sort, user.family.reload.ai_consents.keys.sort
+    assert_equal user.id, user.family.ai_consents.dig("chat", "by")
+    assert_not user.offered_household_ai?, "asked only while every row is off"
+  end
+
+  test "the household question isn't asked of members, nor with no AI model to send to, nor honoured with No AI" do
+    use_ai_routes
+    family = families(:dylan_family)
+    family.update!(ai_consents: {})
+
+    assert_not users(:family_member).offered_household_ai?
+    users(:family_admin).save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "none", household_ai: true)
+    assert_equal({}, family.reload.ai_consents)
+
+    Ai::Config.override = Ai::Config.new
+    assert_not users(:family_admin).offered_household_ai?
+  end
+
   test "an admin's No AI answer, given again, withdraws none of the household's AI features" do
     user = users(:family_admin)
     consents = user.family.ai_consents

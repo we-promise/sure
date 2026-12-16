@@ -112,6 +112,22 @@
           <% end %>
         <% end %>
       </div>
+
+      <% if @user.offered_household_ai? %>
+        <div class="hidden group-has-[#ai-mode-builtin:checked]:block group-has-[#ai-mode-external:checked]:block space-y-2" data-ai-household>
+          <label class="flex items-start gap-2 text-sm text-primary cursor-pointer">
+            <%= check_box_tag "user[household_ai]", "1", false, id: "household-ai", class: "mt-0.5" %>
+            <span><%= t(".ai.household.label") %></span>
+          </label>
+          <%= render DS::Disclosure.new(title: t(".ai.household.what_it_sends")) do %>
+            <ul class="text-sm text-secondary space-y-1">
+              <% Ai::Routes::CONSENT_ROWS.each do |key| %>
+                <li><span class="text-primary"><%= t("ai.consent_rows.#{key}") %>:</span> <%= Ai::Routes.sends_for(key).map { t("ai.sends.#{_1}") }.to_sentence %></li>
+              <% end %>
+            </ul>
+          <% end %>
+        </div>
+      <% end %>
     </section>
     <% end %>
 

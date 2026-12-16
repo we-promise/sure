@@ -104,6 +104,21 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an admin of a household with every row off is asked, unticked, whether to turn its AI features on" do
+    use_ai_routes
+    @family.update!(ai_consents: {})
+
+    get tools_onboarding_url
+    assert_select "[data-ai-household] input[type=checkbox][name='user[household_ai]']:not([checked])"
+    assert_select "[data-ai-household] li", count: Ai::Routes::CONSENT_ROWS.size
+
+    patch tools_onboarding_url, params: { user: { onboarding_ai_mode: "builtin", rendered_ai_mode: "none", household_ai: "1" } }
+    assert @family.reload.ai_consented?(:chat)
+
+    get tools_onboarding_url
+    assert_select "[data-ai-household]", count: 0
+  end
+
   test "members don't see the household's AI features link" do
     sign_in users(:family_member)
     get tools_onboarding_url
