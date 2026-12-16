@@ -610,7 +610,7 @@ shadow_rates:
   when the file's digest matches `Setting.ai_config_digest`, and takes a Postgres advisory lock so
   two AI workers booting together don't race.
 - The loader records the digest it loaded in `Setting.ai_config_digest` (7a). Each AI worker
-  also records the digest it loaded in its Sidekiq process info, and if two AI workers have
+  also records the digest it loaded in its Sidekiq process info (a label set at startup), and if two AI workers have
   different digests, the health page says "AI workers have different AI config" (section 13).
   Both of those are 8a's.
 - Endpoints are upserted by `name`, so their ids survive a reload, and so do families' choices of
@@ -977,9 +977,11 @@ end
 - **One failover layer.** Sure's list is the only one: RubyLLM's `with_fallbacks` isn't used
   (section 8.4). Several models on one gateway are several entries, each with its own settings,
   and every model that may see the family's data is one the admin listed.
-- **Down marks: the smallest thing the error proves broken.** The router marks it down in
-  `Rails.cache` for 60 seconds, so the next call skips it without waiting for the same timeout. A
-  fresh failed probe result marks it down too. This is a call by @josh-sanders during development of PR #4440,
+- **Down marks: the smallest thing the error proves broken.** The router marks it down for
+  60 seconds, so the next call skips it without waiting for the same timeout. The marks are in
+  `Rails.cache`; 8a moves them to `Ai::SharedState`, so the web sees a worker's marks on every
+  install. A fresh failed reachability probe marks it down too (8a), except a model the server's
+  list leaves out, since some gateways don't list every model they serve. This is a call by @josh-sanders during development of PR #4440,
   from the spike's "Failover on a gateway"; other behaviour is for an issue.
   - **The server**, keyed by normalised base URL (host and port: a chat server can be down while
     the embedding server on the same host is up), so every endpoint row on it is skipped: when no
@@ -1018,6 +1020,10 @@ end
   unavailable: no allowed endpoint is reachable." Nothing is stored: the status is worked out on
   each page load from `Ai.availability` and the down marks. Dismissing the banner hides it for
   that user until they next sign in (a session value); the row still shows it.
+  The banner is only for a feature that stopped working: every route down, a spending limit
+  reached, or consent outdated. One with no model, or no capable model, says so on its row and the
+  health page only, or a family that turned everything on would be told at every sign-in about a
+  feature nobody set up (call by @josh-sanders, 2026-12-16).
 
 ### 5.5 Chat continuation and the vector store
 
@@ -2375,7 +2381,7 @@ and a PDF import.
 - **Probes run per model**, for every model that appears in any route. `Ai::ProbeJob` runs on
   `ai_background` through `route.transport.probe(model)`, so a probe exercises the same client,
   headers, timeout and proxy as production. It checks the declared capabilities: tool calling,
-  structured output, vision, documents (a PDF accepted as a file), OCR and embedding.
+  structured output, vision, documents (a PDF accepted as a file), OCR, embedding and judging.
 - `AiHealth::Probe` keeps its caching, redaction, debug logging and `confirming_tools_refusal`
   logic, but stops building its own clients (call by @josh-sanders during development of PR #4440). #3155's 60-second cache, "Run checks
   again" and "opening a tab triggers no AI request" stay; only the probe itself moves into a job,
@@ -2389,7 +2395,9 @@ and a PDF import.
   after 5.
 - **Probes queue like other background work.** On a busy local host a probe re-enqueues
   (Rule 3), so that host's result can be minutes old while it serves chat. The page shows each
-  result's age.
+  result's age. Results are kept 24 hours and look stale after 5 minutes; #3155's 60 seconds
+  becomes the shortest gap between two checks of one model, because with a job per model the first
+  results would expire before the last check ends (call by @josh-sanders, 2026-12-16).
 - **The health page** (`settings/ai/health`) shows, per endpoint and model: up or down, latency,
   declared and confirmed capabilities, and any down mark. Per model and feature, it shows the
   invalid-output rate and how often calls escalated past it ("qwen3-3b: 30% escalated for
@@ -3307,7 +3315,7 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
 8. **Health and settings pages**, in two parts, each its own PR into `main` (call by
    @josh-sanders, 2026-12-08): health answers "is it working?", usage "what is it doing and
    costing?".
-   - **8a. Health.** The health page (lanes, down marks, AI threads per worker, rates, the context
+   - **8a. Health** (delivery plan: [`pr-8a-health.md`](pr-8a-health.md)). The health page (lanes, down marks, AI threads per worker, rates, the context
      window check, where the config came from with each AI worker's loaded digest and the "AI
      workers have different AI config" warning, "Copy diagnostics"), and each row's status on the AI features page with the
      "AI unavailable" banner. Adds the diagnostics test. Needs 7b, and 7d for the AI features page.
@@ -3325,8 +3333,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      can't run.
      *Done when:* every feature that can't run says why, in words; two AI workers that loaded
      different config digests are named on the health page; probes use the same transport
-     settings as real calls, and the PDF checks probe the `extract_pdf` route's first model and
-     its endpoint, not chat's (#6294 review); the diagnostics copy carries no keys, headers,
+     settings as real calls, and the PDF checks probe the `extract_pdf` route's models on
+     their own endpoints, not chat's (#6294 review); the diagnostics copy carries no keys, headers,
      family names, prompts, transaction data or local hostnames; the Tracing panel shows the mode
      and destination. Health and evals agree on what
      "down" means: both read the `Ai::Error` classes in `Ai::DownMarks::FAILOVER`, which the
