@@ -192,10 +192,11 @@ class ReceiptScan::Processor
 
     # The upload's own rule, checked again: access can be lost while the receipt is read, and a
     # share can outlast a move of the account to another family or the uploader's deactivation.
-    # The uploader is read again, as the scan's copy may predate either.
+    # The account may have been disabled or put up for deletion meanwhile too. The uploader is
+    # read again, as the scan's copy may be stale.
     def uploader_can_write?
       scan.user.present? && User.where(id: scan.user_id, family_id: scan.family_id, active: true).exists? &&
-        Account.writable_by(scan.user).exists?(scan.account_id)
+        Account.writable_by(scan.user).visible.exists?(scan.account_id)
     end
 
     def apply_extraction
@@ -335,8 +336,9 @@ class ReceiptScan::Processor
     end
 
     # Fills in what the user hasn't set themselves while the receipt was read. An amount and its
-    # currency go together: when the user set either, neither is read. A date Entry can't hold
-    # (a misread decades back) stays in the receipt's details only.
+    # currency go together: unless both were read and the user set neither, the placeholder keeps
+    # its own pair (a total with no known currency stays in the receipt's details). A date Entry
+    # can't hold (a misread decades back) stays in the receipt's details only.
     def fill(transaction)
       entry = transaction.entry
       read = {
@@ -345,7 +347,7 @@ class ReceiptScan::Processor
         amount: extraction.total,
         currency: (extraction.currency if ReceiptScan.known_currency?(extraction.currency))
       }.compact.reject { |attribute, _| entry.locked?(attribute) }
-      read.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
+      read.except!(:amount, :currency) unless read.key?(:amount) && read.key?(:currency)
       entry.update!(read)
       entry.lock_saved_attributes!
       entry.sync_account_later
@@ -356,9 +358,11 @@ class ReceiptScan::Processor
     end
 
     # A payment the user already split keeps their parts. An unmatchable reading is flagged rather
-    # than split: a split counts as the user's edit, which would let a bank import claim it.
+    # than split: a split counts as the user's edit, which would let a bank import claim it. A reading
+    # with a negative discount isn't split: its lines can add up only because of that discount.
     def categorize(entry)
       return if extraction.total.nil? || entry.amount != extraction.total || entry.currency != extraction.currency
+      return if problems.any? { _1["reason"] == "negative_discount" }
       return if entry.split_parent? || entry.entryable.category_set_by_user?
 
       groups = Purchase::CategoryAllocator.new(total: extraction.total, items: extraction.line_items, categories: family.categories, precision:).groups
