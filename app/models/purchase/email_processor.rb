@@ -176,7 +176,7 @@ class Purchase::EmailProcessor
       replaced = ActiveStorage::Blob.where(id: purchase.receipt_files_attachments.select(:blob_id)).to_a
       purchase.receipt_files.detach
       blobs = []
-      ActiveRecord::Base.current_transaction.after_rollback { blobs.each(&:delete) }
+      ActiveRecord::Base.current_transaction.after_rollback { blobs.each { delete_upload(_1) } }
       receipt_file_numbers.each do |number|
         file = files[number - 1]
         io = StringIO.new(file[:data])
@@ -186,6 +186,22 @@ class Purchase::EmailProcessor
       end
       purchase.receipt_files.attach(blobs) if blobs.any?
       ActiveRecord.after_all_transactions_commit { replaced.each(&:purge_later) }
+    end
+
+    # Each upload is deleted on its own; one left in storage is logged with its key to remove by
+    # hand, and the read's own error is kept.
+    def delete_upload(blob)
+      blob.delete
+    rescue StandardError => e
+      DebugLogEntry.capture(
+        category: "purchase_inbox",
+        level: "warn",
+        message: "Couldn't delete an unused receipt file: #{e.message}",
+        source: self.class.name,
+        family:,
+        user: purchase.user,
+        metadata: { purchase_id: purchase.id, blob_key: blob.key, service_name: blob.service_name, error_class: e.class.name }
+      )
     end
 
     def receipt_file_numbers
