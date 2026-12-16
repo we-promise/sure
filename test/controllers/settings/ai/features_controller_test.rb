@@ -165,6 +165,7 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     patch settings_ai_features_url, params: { family: { ai_keep_document_files: "1", ai_keep_statement_files: "0" } }
 
     assert_redirected_to settings_ai_features_url(anchor: "embed")
+    assert_equal I18n.t("settings.ai.features.update.files_saved"), flash[:notice]
     assert @family.reload.ai_keep_document_files?
     assert_not @family.ai_keep_statement_files?
   end

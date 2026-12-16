@@ -368,6 +368,7 @@ en:
           external_unavailable: No agent is set up, so chats can't be answered. Choose the built-in assistant.
         update:
           saved: Chat mode saved.
+          files_saved: Files kept after indexing saved.
           invalid: That isn't available.
           turned_on:
             one: "%{feature} turned on."

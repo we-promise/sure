@@ -52,7 +52,8 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
         settings[:assistant_type] = type
       end
       Current.family.update!(settings)
-      redirect_to settings_ai_features_path(anchor: settings.key?(:assistant_type) ? "chat" : "embed"), notice: t(".saved")
+      chat = settings.key?(:assistant_type)
+      redirect_to settings_ai_features_path(anchor: chat ? "chat" : "embed"), notice: t(chat ? ".saved" : ".files_saved")
     end
 
     def row_name(key) = t("ai.consent_rows.#{key}")
