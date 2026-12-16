@@ -1,6 +1,6 @@
 # Connecting Your Bank with Pluggy
 
-[Pluggy](https://pluggy.ai) is a banking and investment aggregator for Brazil, built on Open Finance. Connect it to Sure to sync your **accounts**, **transactions** and **credit cards**.
+[Pluggy](https://pluggy.ai) is a banking and investment aggregator for Brazil, built on Open Finance. Connect it to Sure to sync your **accounts**, **transactions**, **credit cards** and **investments**.
 
 > [!NOTE]
 > Pluggy covers Brazilian institutions. For banks elsewhere, see [Plaid](plaid.md) and the other providers.
@@ -117,13 +117,14 @@ When such a connection's login fails or its consent expires, open it in **Settin
 
 ## After the first sync
 
-- **Accounts wait for you to set them up.** After a connection's first sync, its card shows **Set Up New Accounts**: each account Pluggy reports is listed with its type already chosen from Pluggy's (checking or savings account, credit card), and you confirm, change or skip it. Accounts Pluggy reports later show up the same way.
+- **Accounts wait for you to set them up.** After a connection's first sync, its card shows **Set Up New Accounts**: each account Pluggy reports is listed with its type already chosen from Pluggy's (checking or savings account, credit card, or an **Investments** account for the bank's investments), and you confirm, change or skip it. Accounts Pluggy reports later show up the same way.
 - **Money a bank sets aside** (a Mercado Pago "Cofrinho", for example) is reported by Pluggy apart from the account's balance. Sure lists it under **Set Up New Accounts** as a savings account of its own, named after the connection.
 - **Transactions** are read in full on the first sync, then from 60 days before the last time the account's transactions were all read and imported, so card purchases that stay pending until their bill closes are updated. A card purchase already on a bill counts as posted. Pending transactions follow the instance's "include pending transactions" setting (`PLUGGY_INCLUDE_PENDING=0` or `1` overrides it).
 - **Transactions Pluggy stops reporting** inside the period it just read (some, like a card bill payment or a refund, come back under a new id, and a card authorization that never posts goes away) are removed, so they are not counted twice. One you edited (category, notes, tags, a confirmed transfer, a split) is kept instead. Either way the debug log names its Pluggy id. One sync removes at most 5 of them, or 10% of the account's Pluggy transactions when that is more; the rest go on the next syncs. A transaction dated on the first day of the period read is left alone, since the read may have started partway through that day.
 - **A credit card's balance** is Pluggy's (the limit in use) less the installments of the coming bills, which are imported as scheduled transactions on their bill's month. Each enters the balance on its date, and the account's projected balance is Pluggy's figure.
 - **Foreign card purchases** are booked in the card's currency, at the amount the bill charges, with the original amount kept on the transaction.
 - **Moves between your own accounts and into or out of investments** are kept out of budgets and income, from Pluggy's category (same person transfer, investments). A cash withdrawal still counts as spending, and interest and dividends as income. When both sides are in Sure, matching them as a transfer still works, and a confirmed transfer, or a transaction you edited, keeps its own type.
+- **Investments** import their current positions on every sync. Listed assets (stocks, FIIs, ETFs, BDRs) take market prices from B3.
 - **Accounts Pluggy stops listing** are removed if nothing is linked to them; a linked one keeps its history.
 
 ## When a connection needs attention
@@ -136,17 +137,19 @@ Pluggy limits requests per minute. A sync that hits the limit waits the time Plu
 
 ## What works and what doesn't
 
-Pluggy support is **alpha**. It has been used daily, through **Meu Pluggy**, with Nubank, C6 Bank, Itaú and Mercado Pago: their checking accounts, Nubank and C6 credit cards, and a Mercado Pago cofrinho. **Pluggy Connect** and loans are covered by automated tests only, not yet with a real bank. Other banks and account types may work, but nobody has confirmed it yet.
+Pluggy support is **alpha**. It has been used daily, through **Meu Pluggy**, with Nubank, C6 Bank, Itaú and Mercado Pago: their checking accounts, Nubank and C6 credit cards, investments in CDBs and Tesouro Direto, and a Mercado Pago cofrinho. **Pluggy Connect**, loans and listed assets (stocks, FIIs, ETFs) are covered by automated tests only, not yet with a real bank. Other banks and account types may work, but nobody has confirmed it yet.
 
 Works:
 
 - Balances and transactions of checking accounts and credit cards, pending card purchases, and foreign card purchases.
-- Money a bank sets aside, as a savings account.
+- Investment positions on every sync, and money a bank sets aside as a savings account.
 - Connections that need the user, Reconnect (Pluggy Connect), and syncs that hit Pluggy's rate limit.
 
 Doesn't, or only partly:
 
-- **Investments** show only the balance Pluggy reports for the bank's investment account, not their positions.
+- **A position Pluggy sends without a value** keeps the last value Sure has for it, and the debug log says so; one that never had a value adds nothing to the balance.
+- **A position Pluggy sends with an amount and no units** keeps the units it last had; the balance always uses Pluggy's amount.
+- **The same security listed more than once** by a bank (two applications in one fund) is one position in Sure, with the units and amounts added up.
 - **Meu Pluggy doesn't tell Sure which bank a connection is**: its API reports Meu Pluggy itself as the institution. Sure recognizes the most common banks from the bank code of the connection's bank account, names the connection after it unless you already named it, and shows the bank's icon from Pluggy on its accounts (for most of those banks). A connection with only a credit card, or a bank Sure doesn't list, keeps its name: type the bank's name in the connection's **Connection name** field.
 - **A credit card payment can show up before the account that paid it.** Pluggy refreshes each account on its own, and a bank can post the card's credit before the checking account's debit (Nubank does, by a day or more). Until both are in, the card's "Pagamento recebido" is an uncategorized inflow, counted as income. The sync that brings the debit suggests the two as a credit card payment; open it and click **Confirm match**, and only then does the credit stop counting as income. Meanwhile leave it as it is: don't categorize it or match it by hand.
 - **Accounts without a name in Pluggy can't be linked.** Set a name on Pluggy's side and sync again.

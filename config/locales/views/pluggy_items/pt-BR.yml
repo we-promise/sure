@@ -60,6 +60,10 @@ pt-BR:
       client_secret_expired: O secret da Pluggy venceu. Gere um novo no painel da Pluggy e informe-o aqui.
       credentials_required: Informe o client ID e o secret, ou escolha uma conexão para copiá-los.
       invalid_credentials: A Pluggy não aceitou o client ID e o secret.
+      investments_incomplete:
+        one: "%{count} posição de investimento não pôde ser importada; a próxima sincronização tenta de novo."
+        other: "%{count} posições de investimento não puderam ser importadas; a próxima sincronização tenta de novo."
+      investments_unconvertible: "Uma posição de investimento não pôde ser convertida para %{currency}, então o saldo não foi atualizado; a próxima sincronização tenta de novo."
       item_already_connected: Este Item ID já está conectado.
       item_changed_during_sync: O Item ID mudou enquanto esta conexão sincronizava. Sincronize de novo para ler o novo item.
       item_id_required: Informe o Item ID ou abra o Pluggy Connect.
@@ -76,6 +80,7 @@ pt-BR:
         one: "%{count} instituição"
         other: "%{count} instituições"
       none: Nenhuma instituição conectada
+    investments_account_name: Investimentos
     link_accounts:
       all_already_linked:
         one: A conta selecionada (%{names}) já está vinculada

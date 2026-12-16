@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2052,10 +2052,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_120000) do
     t.string "currency"
     t.decimal "current_balance", precision: 19, scale: 4
     t.jsonb "institution_metadata"
+    t.datetime "last_holdings_sync"
     t.string "name"
     t.string "account_id"
     t.uuid "pluggy_item_id", null: false
     t.string "provider"
+    t.jsonb "raw_holdings_payload", default: [], null: false
     t.jsonb "raw_payload"
     t.jsonb "raw_transactions_payload"
     t.date "sync_start_date"

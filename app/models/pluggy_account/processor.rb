@@ -9,19 +9,28 @@ class PluggyAccount::Processor
     @pluggy_account = pluggy_account
   end
 
-  # Imports a linked Pluggy account's transactions, then anchors it to the
-  # balance Pluggy reports, as Plaid and Enable Banking do: a standing anchor
-  # the new entries explain then moves forward instead of becoming a waypoint.
-  # Auth errors are re-raised so the importer/syncer can mark the item for
-  # reconnect.
+  # Dispatch a linked Pluggy account to the right child processor based on the
+  # account type recorded in the snapshot: banking accounts → transactions,
+  # investment accounts → holdings. Auth errors are re-raised so the
+  # importer/syncer can mark the item for reconnect.
   def process
     return unless account.present?
 
-    # Captured before the import, which can cross midnight.
-    date = Date.current
-    result = process_banking
-    upsert_balance(date, transactions_ok: result[:transactions_ok])
-    result.except(:transactions_ok)
+    # A banking account imports its transactions, then anchors to the balance
+    # Pluggy reports, as Plaid and Enable Banking do: a standing anchor the new
+    # entries explain then moves forward instead of becoming a waypoint. An
+    # investment account's value comes from its holdings, and the balance
+    # Pluggy exposes on the (often synthesized) investment container is 0, so
+    # holdings are imported first and the balance is derived from them.
+    if investment?
+      process_investments
+    else
+      # Captured before the import, which can cross midnight.
+      date = Date.current
+      result = process_banking
+      upsert_balance(date, transactions_ok: result[:transactions_ok])
+      result.except(:transactions_ok)
+    end
   rescue Provider::Pluggy::AuthenticationError
     raise
   rescue => e
@@ -34,6 +43,11 @@ class PluggyAccount::Processor
 
     def account
       @account ||= pluggy_account.current_account
+    end
+
+    def investment?
+      type = (pluggy_account.raw_payload || {})["type"] || pluggy_account.account_type
+      type.to_s.downcase == "investment"
     end
 
     # Upsert the linked Account's balance. A credit card's Pluggy balance is
@@ -137,5 +151,60 @@ class PluggyAccount::Processor
         account_provider: pluggy_account.account_provider,
         metadata: { pluggy_account_id: pluggy_account.id, **metadata }
       )
+    end
+
+    # Today's total is anchored only when every position imported and could
+    # be converted: until then the last valuation stands.
+    def process_investments
+      date = Date.current
+      failed_holdings = PluggyAccount::Investments::HoldingsProcessor.new(pluggy_account, date: date).process
+      balance_error = upsert_investment_balance(date) if failed_holdings.to_i.zero?
+      account.broadcast_sync_complete
+
+      if failed_holdings.to_i > 0
+        return { error: I18n.t("pluggy_items.errors.investments_incomplete", count: failed_holdings) }
+      end
+      return { error: balance_error } if balance_error
+
+      { holdings: true }
+    end
+
+    # Investment accounts derive value from holdings, not the balance Pluggy reports
+    # on the investment container: synthesized containers report 0, and even real
+    # ones don't reliably expose a total that matches holdings. Holdings were just
+    # imported above for `date`, so sum them and re-anchor — mirrors
+    # Coinbase's holdings-value fallback. cash_balance is 0 (the value is invested,
+    # none is brokerage cash); re-anchoring keeps the event-sourced ledger + the
+    # reverse balance calc in sync so the holdings chart stops reading 0.
+    # Returns an error message, without anchoring anything, when a position
+    # cannot be converted to the balance's currency.
+    def upsert_investment_balance(date)
+      # Scope to THIS provider's holdings only (account_provider_id). An Account
+      # can carry holdings from multiple providers (or manual entries) when a
+      # Pluggy link is added to an account that already had holdings; summing all
+      # of them would double-count the non-Pluggy value into the balance. Mirrors
+      # HoldingsProcessor's own account_provider_id scoping.
+      provider_id = pluggy_account.account_provider&.id
+      holdings_scope = account.holdings.where(date: date)
+      holdings_scope = holdings_scope.where(account_provider_id: provider_id) if provider_id
+      # The container holds every investment, so positions in another
+      # currency are converted, at the day's rate, to the currency the
+      # balance is saved in.
+      currency = pluggy_account.currency || account.currency
+      balance = holdings_scope.to_a.sum(0.to_d) do |holding|
+        Money.new(holding.amount, holding.currency).exchange_to(currency, date: date).amount
+      end
+
+      account.assign_attributes(
+        balance: balance,
+        cash_balance: 0,
+        currency: currency
+      )
+      account.save!
+      account.set_current_balance(balance, schedule_sync: false)
+      nil
+    rescue Money::ConversionError => e
+      capture_failure("Pluggy investments for account #{pluggy_account.id} could not be converted to #{currency}", error: e.message)
+      I18n.t("pluggy_items.errors.investments_unconvertible", currency: currency)
     end
 end

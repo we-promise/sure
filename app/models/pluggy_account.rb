@@ -17,6 +17,7 @@ class PluggyAccount < ProviderAccount
   if encryption_ready?
     encrypts :raw_payload
     encrypts :raw_transactions_payload
+    encrypts :raw_holdings_payload
   end
 
   belongs_to :pluggy_item
@@ -127,6 +128,10 @@ class PluggyAccount < ProviderAccount
     )
 
     save!
+  end
+
+  def upsert_pluggy_holdings_snapshot!(holdings)
+    update!(raw_holdings_payload: holdings, last_holdings_sync: Time.current)
   end
 
   private

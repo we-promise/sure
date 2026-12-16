@@ -18,18 +18,37 @@ class PluggyItem::AccountFlow < ProviderItem::AccountFlow
     def fetch_accounts
       raise NoApiTokenError unless item&.credentials_configured? && item.pluggy_item_id.present?
 
-      item.pluggy_provider.get_accounts.map { |account| account.to_h.with_indifferent_access }
+      accounts = item.pluggy_provider.get_accounts.map { |account| account.to_h.with_indifferent_access }
+      accounts + local_investment_containers(accounts)
     end
 
-    # Pluggy types an account BANK or CREDIT; a CREDIT account is a card.
+    # The investment container the importer synthesizes when /accounts lists
+    # no investment account exists only here, so it is offered from its
+    # stored payload.
+    def local_investment_containers(accounts)
+      listed_ids = accounts.map { |account| account[:id].to_s }
+      item.pluggy_accounts.where("pluggy_accounts.account_id LIKE ?", "synthetic-investment-%")
+          .where.not(account_id: listed_ids)
+          .filter_map { |container| container.raw_payload.presence&.to_h&.with_indifferent_access }
+    end
+
     def account_offered_as?(account, accountable_type)
-      credit = account.with_indifferent_access[:type].to_s.casecmp?("credit")
-      accountable_type == "CreditCard" ? credit : !credit
+      offered_as?(account.with_indifferent_access[:type], accountable_type)
     end
 
     def provider_account_offered_as?(provider_account, accountable_type)
-      credit = provider_account.account_type.to_s.casecmp?("credit")
-      accountable_type == "CreditCard" ? credit : !credit
+      offered_as?(provider_account.account_type, accountable_type)
+    end
+
+    # Pluggy types an account BANK or CREDIT, and an investment container
+    # INVESTMENT: a card is offered only as a credit card, a container only
+    # as an investment, and a bank account as anything else.
+    def offered_as?(pluggy_type, accountable_type)
+      case pluggy_type.to_s.downcase
+      when "credit" then accountable_type == "CreditCard"
+      when "investment" then accountable_type == "Investment"
+      else !accountable_type.in?(%w[CreditCard Investment])
+      end
     end
 
     def provider_account_snapshot_changed?(pluggy_account, account_data)
