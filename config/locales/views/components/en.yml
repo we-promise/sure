@@ -60,6 +60,11 @@ en:
           start_principal: The principal balance at the beginning of this day
           start_value: The asset value at the beginning of this day
       chart:
+        credit_card:
+          balance: Balance
+          credit_limit: Credit limit
+          legend: Chart series
+          near_limit: "%{share} or more of the limit"
         loan:
           actual: Recorded balance
           scheduled: Original schedule
