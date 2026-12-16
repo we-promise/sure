@@ -180,6 +180,19 @@ class Purchase::EmailTextTest < ActiveSupport::TestCase
     assert_equal "level#{depth}.example", result.original_from_domain
   end
 
+  test "files in messages attached deeper than the chain that is unwrapped aren't parsed" do
+    depth = Purchase::EmailText::MAX_NESTED_MESSAGES
+    message = Mail.new(from: "shop@example.com", subject: "Deepest", body: "Receipt attached")
+    message.add_file(filename: "deep.pdf", content: fake_pdf)
+    (depth + 1).downto(0) do |level|
+      outer = Mail.new(from: "shop@level#{level}.example", subject: "Level #{level}", body: "")
+      outer.attachments["forwarded.eml"] = { mime_type: "message/rfc822", content: message.to_s }
+      message = outer
+    end
+
+    assert_empty Purchase::EmailText.new(Mail.new(message.to_s)).call.files
+  end
+
   test "an email nested deeper than any mail app writes isn't read" do
     shallow = nested_multipart(Purchase::EmailText::MAX_MIME_DEPTH)
     deep = nested_multipart(Purchase::EmailText::MAX_MIME_DEPTH + 1)
