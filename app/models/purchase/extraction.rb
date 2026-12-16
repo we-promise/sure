@@ -1,6 +1,5 @@
-# What was read from an order email (Ai::Generations::ExtractPurchase), normalized: the date as a
-# Date, amounts as BigDecimals, an unknown payment method as "unknown". Items keep string keys, as
-# they are stored with the purchase's AI metadata.
+# What was read from an order email, normalized. Items keep string keys, as they are stored with
+# the purchase's AI metadata.
 Purchase::Extraction = Data.define(
   :is_order, :not_order_reason, :merchant, :order_number, :order_date, :currency, :total,
   :shipping_cost, :discount_total, :payment_method, :items, :receipt_files

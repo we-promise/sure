@@ -1,9 +1,6 @@
-# Links a purchase to the transaction that paid for it and classifies that transaction by what
-# was bought: one category is set and locked, several split the transaction. Categories set by
-# rules, AI or other automatic sources are replaced; a transaction the user already split or
-# categorized by hand is linked without being changed, until the user asks for the order's
-# categories (apply_categories!). A receipt is on its transaction from the upload and isn't
-# linked or unlinked here.
+# Links a purchase to its payment and categorizes or splits that transaction by what was bought,
+# unless the user categorized or split it (then only on apply_categories!). A receipt stays on
+# the transaction it was scanned onto.
 class Purchase::Linker
   def initialize(purchase)
     @purchase = purchase
@@ -73,8 +70,7 @@ class Purchase::Linker
   end
 
   # Reopens the purchase for matching and remembers the entry as not its payment. Returns false
-  # and changes nothing when nothing is linked, so a rejected, failed or dismissed purchase stays
-  # as it is.
+  # when nothing is linked.
   def unlink!
     return false if purchase.receipt?
 
@@ -168,10 +164,8 @@ class Purchase::Linker
       end
     end
 
-    # A total finer than the currency's smallest unit can't be split into parts that add up to it,
-    # and misread item amounts can scale a part past what an entry's amount stores; the
-    # transaction is then linked without a split. Entry#split_once! also refuses an excluded
-    # entry and one whose receipt is still being read.
+    # A total finer than the currency's smallest unit, or a part too large to store, leaves the
+    # transaction unsplit.
     def splittable?(groups, entry)
       return false if entry.excluded? || entry.entryable.receipt_processing?
 

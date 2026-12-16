@@ -1071,10 +1071,8 @@ class User < ApplicationRecord
   end
 
   private
-    # The user's own purchases follow them, and receipts follow their account (above). A link that
-    # would cross the families is dropped: theirs to a transaction left behind, and other members'
-    # to a transaction that moves. The user and the moving accounts are locked, so no such link
-    # is made meanwhile.
+    # The user's own purchases follow them and receipts their account; a link that would cross the
+    # families is dropped. The user and the moving accounts are locked, so none is made meanwhile.
     def transfer_purchases!(new_family, accounts_to_move)
       moving_account_ids = accounts_to_move.map(&:id)
       moving_transactions = Transaction.joins(:entry).where(entries: { account_id: moving_account_ids }).select(:id)
@@ -1089,9 +1087,8 @@ class User < ApplicationRecord
 
       moving_receipts = Purchase.receipt.where(receipt_scan_id: ReceiptScan.where(account_id: moving_account_ids).select(:id))
       move_purchase_item_categories!([ own_purchases, moving_receipts ], new_family)
-      # Candidate and rejected payments keep only entries that move along: the rest stay in the
-      # old family, where the purchase can no longer be linked to them. A purchase left with no
-      # payment to pick waits for its payment again, as the matcher would leave it.
+      # Candidate and rejected payments keep only entries that move along; one left with none to
+      # pick waits for its payment again.
       own_purchases.update_all([ <<~SQL.squish, { family: new_family.id, now: Time.current, accounts: moving_account_ids.presence || [ nil ] } ])
         family_id = :family, updated_at = :now,
         status = CASE WHEN status = 'needs_matching' AND NOT EXISTS (SELECT 1 FROM unnest(match_candidate_entry_ids) AS t(e)

@@ -44,9 +44,8 @@ class Purchase::Validator
       { "reason" => "unknown_currency", "currency" => extraction.currency } unless known_currency?(extraction.currency)
     end
 
-    # Items plus delivery, less order-level discounts, should give the total. Shops often show a
-    # saving (free delivery in a bundle, a coupon) that the item prices already include, and the
-    # model may still report it as a discount, so the total may also match without subtracting it.
+    # Items plus delivery, less discounts, should give the total, or without the discount: shops
+    # often show a saving the item prices already include.
     def items_problem
       return if extraction.total.nil? || items.empty?
 

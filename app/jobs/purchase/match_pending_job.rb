@@ -1,10 +1,6 @@
-# Keeps looking for the payment of forwarded orders: links one that has shown up since, refreshes
-# the candidates of ambiguous ones (asking the user to pick when an order first gets several),
-# and tells the user once when an order passes its deadline unpaid or unpicked. Unmatched orders
-# keep being tried until MATCH_HORIZON_DAYS, for statements imported weeks later.
-#
-# The email is saved on the purchase as its pending_notification together with the change it
-# reports, and cleared once queued, so one that couldn't be queued is queued by the next run.
+# Keeps looking for the payment of forwarded orders until MATCH_HORIZON_DAYS, and tells the user
+# once when one is linked, needs a pick or passes its deadline. A notice is saved with the change
+# it reports (pending_notification), so one that couldn't be queued goes out with the next run.
 class Purchase::MatchPendingJob < ApplicationJob
   queue_as :scheduled
   sidekiq_options lock: :until_executed, on_conflict: :log

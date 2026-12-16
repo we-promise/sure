@@ -99,9 +99,8 @@ class Purchase < ApplicationRecord
     Purchase::Linker.new(self).unlink!
   end
 
-  # The receipt's files the user may open, by the rule blob access applies: a scanned receipt's
-  # follow the scan's account; an emailed receipt's, once on the linked transaction, follow that
-  # transaction's account (for the owner too), and before that belong to the owner.
+  # The receipt's files the user may open: a scan's follow its account, an email's the linked
+  # transaction's account, or the owner before it is linked.
   def receipt_documents_for(user)
     account = linked_transaction&.entry&.account
     allowed =
@@ -153,9 +152,8 @@ class Purchase < ApplicationRecord
     end
   end
 
-  # Looks for the payment and yields what was found under the locks linking it needs, for
-  # apply_match!. Nothing is yielded when a family transfer moved the purchase meanwhile: what
-  # was found is the old family's, and a later run looks again.
+  # Looks for the payment and yields what was found under the locks linking it needs. Nothing is
+  # yielded when a family transfer moved the purchase meanwhile.
   def with_match_lock
     searched_family_id = family_id
     result = Purchase::Matcher.new(self).result
@@ -166,8 +164,7 @@ class Purchase < ApplicationRecord
   end
 
   # Records what the matcher found, linking a single payment. Returns the match kind, or :stale
-  # when the payment found changed before it could be linked: the purchase is left as it was for
-  # a later run.
+  # when that payment changed before it could be linked.
   def apply_match!(result = Purchase::Matcher.new(self).result)
     case result.kind
     when :single
@@ -239,9 +236,8 @@ class Purchase < ApplicationRecord
     update!(review_reasons: review_reasons + [ { "reason" => reason_key.to_s, **details.deep_stringify_keys } ])
   end
 
-  # Called when the linked transaction is about to be deleted: a receipt goes with it, and an
-  # order email waits for its payment again. Its receipt files come off that transaction (they
-  # stay on the purchase), and a later link attaches them afresh.
+  # Before the linked transaction is deleted: a receipt goes with it, an order email waits for its
+  # payment again, its receipt files kept on the purchase only.
   def release_transaction!
     return destroy! if receipt?
 

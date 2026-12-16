@@ -1,11 +1,6 @@
-# Decides whose an incoming email is, and whether it can be trusted. A manual forward comes from
-# the user's own address (a `sender` route); an automatic forward keeps the shop's From and is
-# delivered to the mailbox's plus address (a `tag` route) from an allowed shop domain. The tag is
-# read only from the topmost Delivered-To, which the receiving server prepends; lower copies and
-# To/Cc are written by the sender. A manual forward is always authenticated, an automatic one when
-# sender authentication is on: the mail server's Authentication-Results must show DMARC pass for
-# the From domain or DKIM pass aligned with it. Only the topmost Authentication-Results counts, and
-# only if the configured mail server wrote it, since anyone can add such a header further down.
+# Decides whose an incoming email is and whether it is trusted: a `sender` route by the From of
+# a manual forward, a `tag` route by the topmost Delivered-To of a shop's automatic forward. See
+# docs/hosting/order-mailbox.md for the headers relied on and why.
 class PurchaseInbox::SenderResolver
   Result = Data.define(:user, :route_kind, :reason)
 
@@ -24,10 +19,8 @@ class PurchaseInbox::SenderResolver
   # A quoted property value kept: a single token, so it can't read as more properties or results.
   QUOTED_SINGLE_VALUE = /\A[^\s;"()\\]+\z/
 
-  # The value without its RFC 8601 comments, and without its quoted strings unless keep_quoted:
-  # the sender's own text can end up in either. "dkim=pass (header.d=a.example) header.d=b.example"
-  # reads as "dkim=pass header.d=b.example". A property's quoted value that is a single token is
-  # kept unquoted: header.d="a.example" reads as header.d=a.example.
+  # The value without RFC 8601 comments, or quoted strings unless keep_quoted, where the sender's
+  # text can end up; a single-token quoted value is kept unquoted.
   def self.without_comments(value, keep_quoted: false)
     kept = +""
     depth = 0
@@ -138,9 +131,8 @@ class PurchaseInbox::SenderResolver
       methods.any? { |method| dmarc_pass?(method) || dkim_pass?(method) }
     end
 
-    # The topmost Authentication-Results, the one the receiving server added last, and only if the
-    # configured server wrote it. A lower header with the server's name may be the sender's own when
-    # the server didn't check the message. Mail keeps repeated headers in their order in the message.
+    # Only the topmost Authentication-Results, and only if the configured server wrote it: a lower
+    # one with its name may be the sender's.
     def trusted_results
       return if config.authserv_id.blank?
 

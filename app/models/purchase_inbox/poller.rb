@@ -1,6 +1,5 @@
-# Fetches new messages from the order mailbox over IMAP and hands each to Action Mailbox. A
-# fetched message is marked seen and moved to the processed folder (copied, where the server
-# can't move or expunge a single message), so it is read once.
+# Fetches new messages from the order mailbox over IMAP and hands each to Action Mailbox, then
+# moves it to the processed folder, so it is read once.
 class PurchaseInbox::Poller
   MAX_MESSAGES = 50
   MAX_BYTES = 25.megabytes
@@ -92,11 +91,8 @@ class PurchaseInbox::Poller
       stored
     end
 
-    # A message stored by an earlier poll isn't stored again: it is looked up first, as Action
-    # Mailbox uploads the raw email before its insert finds the duplicate (and then returns nil).
-    # Its routing is queued only after its commit, so a queue that was down then left it pending
-    # with nothing to route it: queue it again. Should that raise, the message stays unseen for the
-    # next poll. Routing the same email twice reuses its purchase.
+    # A message stored by an earlier poll is looked up rather than uploaded again, and routed again
+    # if its routing never got queued.
     def store(raw)
       stored = ActionMailbox::InboundEmail.where(message_checksum: OpenSSL::Digest::SHA1.hexdigest(raw))
       return true if stored.none? && ActionMailbox::InboundEmail.create_and_extract_message_id!(raw)
