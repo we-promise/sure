@@ -105,11 +105,12 @@ module AccountableResource
       # Rollback undoes these writes without being swallowed by that outer scope.
       Account.transaction(requires_new: true) do
         # Check the actual account, regardless of which resource route was used.
-        if @account.accountable_type == "Investment"
+        if @account.accountable_type == "Investment" || @account.verified_investment_snapshot_date?
           @account.lock!
           if @account.verified_investment_snapshot_date? &&
               ((account_params[:balance].present? && account_params[:balance].to_d != @account.balance) ||
-               (account_params.key?(:currency) && account_params[:currency] != @account.currency))
+               (account_params.key?(:currency) && account_params[:currency] != @account.currency) ||
+               (account_params.key?(:accountable_type) && account_params[:accountable_type] != @account.accountable_type))
             @error_message = t("verified_investment_snapshot.read_only")
             raise ActiveRecord::Rollback
           end
@@ -248,7 +249,7 @@ module AccountableResource
     end
 
     def set_manageable_account
-      @account = Current.user.accessible_accounts.find(params[:id])
+      @account = Current.user.accessible_accounts.where(accountable_type: accountable_type.name).find(params[:id])
       require_account_permission!(@account)
     end
 

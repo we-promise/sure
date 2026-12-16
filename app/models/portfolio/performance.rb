@@ -272,6 +272,13 @@ class Portfolio::Performance
     def compute
       rows = daily_returns.rows
       returns = daily_returns.returns
+      # A verified close ends the sample only when no account remains active.
+      # Calendar padding after that point is not evidence of flat returns.
+      if verified_closes.any? && account_ids.all? { |id| performance_cutoffs.key?(id) }
+        last_day = performance_cutoffs.values_at(*account_ids).max
+        rows = rows.take_while { |row| row.date <= last_day }
+        returns = returns.take(rows.size)
+      end
       rate_missing = daily_returns.rate_missing?
 
       drivers = Portfolio::Drivers.new(daily_returns)
@@ -291,10 +298,10 @@ class Portfolio::Performance
 
       {
         twr: chained,
-        annualized_twr: annualize(chained),
+        annualized_twr: annualize(chained, rows.size),
         # Period basis. The annualised form is :annualized_mwr, nil under a year.
         mwr: money_weighted_rate,
-        annualized_mwr: annualize(money_weighted_rate),
+        annualized_mwr: annualize(money_weighted_rate, rows.size),
         # From the same solve as :mwr, and false whenever :mwr is nil.
         mwr_ambiguous: money_weighted_result.present? && money_weighted_result.fetch(:ambiguous),
         volatility: withhold_time_weighted ? nil : annualized_volatility(returns),
@@ -377,11 +384,11 @@ class Portfolio::Performance
     # Float for the fractional root, as Portfolio::Xirr is for its solve:
     # BigDecimal has no non-integer power. The figure is shown to 0.01%, far
     # inside a Float's precision.
-    def annualize(chained)
+    def annualize(chained, days)
       return nil if chained.nil?
-      return nil if period.days < MIN_DAYS_FOR_ANNUALISATION
+      return nil if days < MIN_DAYS_FOR_ANNUALISATION
 
-      years = period.days / DAYS_PER_YEAR
+      years = days / DAYS_PER_YEAR
       growth = (1 + chained).to_f
       # A total loss (growth 0) annualises to -1. Losing more than everything
       # has no real root, so it has no annualised figure.

@@ -11,6 +11,23 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     @day_two = Date.new(2026, 3, 3)
   end
 
+  test "an extended window does not dilute verified returns with unobserved days" do
+    lay_balance account: @account, date: @day_one, opening: 1000, closing: 1100, market_flow: 100
+    lay_balance account: @account, date: @day_two, opening: 1100, closing: 1100
+    @account.update!(verified_investment_snapshot_date: @day_two)
+    observed = performance
+    extended = performance(end_date: @day_two + 370)
+    assert_not_nil observed.volatility
+    assert_equal observed.volatility, extended.volatility
+    assert_equal observed.index_series, extended.index_series
+    assert_nil extended.annualized_twr
+
+    other = create_portfolio_account(family: @family)
+    lay_balance account: other, date: @day_one, opening: 500, closing: 500
+    mixed = performance(account_ids: [ @account.id, other.id ], end_date: @day_two.next_day)
+    assert_equal 3, mixed.index_series.size
+  end
+
   test "a verified cutoff excludes later flows only from performance" do
     lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
     @account.update!(verified_investment_snapshot_date: @day_one)

@@ -46,6 +46,8 @@ module Account::Chartable
   # after it, while net contributions always count from it, so there is no
   # line to set beside those points.
   def net_contributions_comparable?(value_dates:)
+    return false if verified_investment_snapshot_date? && value_dates.any? { |date| date > verified_investment_snapshot_date }
+
     anchor_date = net_contributions_anchor_date
     anchor_date.nil? || value_dates.none? { |date| date < anchor_date }
   end

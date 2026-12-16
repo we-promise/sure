@@ -47,6 +47,11 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
     end
   end
 
+  test "the contribution comparison stops at the verified close" do
+    publish(date: Date.yesterday)
+    refute @account.net_contributions_comparable?(value_dates: [ Date.yesterday, Date.current ])
+  end
+
   test "a period starting on a verified deposit day opens at the previous close" do
     @publisher.publish!(date: Date.current - 2, total: 1000, cash: 1000, positions: [])
     deposit account: @account, date: Date.yesterday, amount: 100

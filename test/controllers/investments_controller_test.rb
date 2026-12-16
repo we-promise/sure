@@ -11,11 +11,13 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
   test "verified investments allow renaming but reject changes to valuation and currency" do
     @account.update!(verified_investment_snapshot_date: Date.current)
     Account.any_instance.expects(:set_current_balance).never
-    assert_no_changes -> { @account.reload.attributes.slice("balance", "currency", "name") } do
+    assert_no_changes -> { @account.reload.attributes.slice("balance", "currency", "name", "accountable_type") } do
       patch depository_path(@account), params: { account: { balance: @account.balance + 1, currency: "EUR" } }
-      assert_response :unprocessable_entity
+      assert_response :not_found
+      patch property_path(@account), params: { account: { currency: "EUR" } }
+      assert_response :not_found
 
-      [ { balance: @account.balance + 1 }, { currency: "EUR" } ].each do |change|
+      [ { balance: @account.balance + 1 }, { currency: "EUR" }, { accountable_type: "Depository" } ].each do |change|
         patch investment_path(@account), params: { account: change.merge(name: "Rejected") }
         assert_response :unprocessable_entity
       end

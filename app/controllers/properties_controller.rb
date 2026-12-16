@@ -330,7 +330,7 @@ class PropertiesController < ApplicationController
     end
 
     def set_property
-      @account = accessible_accounts.find(params[:id])
+      @account = accessible_accounts.where(accountable_type: "Property").find(params[:id])
       @property = @account.property
     end
 
