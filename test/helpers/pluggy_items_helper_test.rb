@@ -14,4 +14,11 @@ class PluggyItemsHelperTest < ActionView::TestCase
     assert_equal({ account_type: "Depository", depository_subtype: "checking" }, defaults[unnamed.id])
     assert_equal({ account_type: "CreditCard", depository_subtype: "" }, defaults[card.id])
   end
+
+  test "money a bank account reserves starts as savings" do
+    reserved = pluggy_items(:one).pluggy_accounts.create!(account_id: "reserved-res-1", name: "Cofrinho", currency: "BRL", account_type: "BANK",
+                                                          raw_payload: { "type" => "BANK", "subtype" => "RESERVED_BALANCE" })
+
+    assert_equal({ account_type: "Depository", depository_subtype: "savings" }, pluggy_account_setup_defaults([ reserved ])[reserved.id])
+  end
 end

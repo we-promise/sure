@@ -17,7 +17,8 @@ module PluggyItemsHelper
   end
 
   # Each account starts on the type its Pluggy type suggests, and a bank
-  # account on the subtype Pluggy names, else checking.
+  # account on the subtype Pluggy names, else checking; money a bank account
+  # sets aside starts as savings.
   def pluggy_account_setup_defaults(pluggy_accounts)
     pluggy_accounts.to_h do |pluggy_account|
       account_type = pluggy_account.suggested_accountable_type

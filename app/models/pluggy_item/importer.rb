@@ -66,6 +66,7 @@ class PluggyItem::Importer
     end
 
     ensure_same_item!(item_id)
+    result[:imported].concat(import_reserved_balances!(accounts_data, attention_reason))
     prune_accounts_no_longer_reported(accounts_data) unless attention_reason
 
     record_bank_login_status!(item, attention_reason)
@@ -184,6 +185,7 @@ class PluggyItem::Importer
       reported_ids = accounts_data.map { |acc| acc["id"].to_s }
       missing = @pluggy_item.pluggy_accounts.includes(:account_provider)
         .where.not(account_id: reported_ids)
+        .where.not("pluggy_accounts.account_id LIKE ?", "#{PluggyAccount::RESERVED_ID_PREFIX}%")
 
       missing.each do |pluggy_account|
         if pluggy_account.account_provider.nil?
@@ -201,6 +203,62 @@ class PluggyItem::Importer
           )
         end
       end
+    end
+
+    # Money a bank account sets aside (a Mercado Pago "Cofrinho", a goal box)
+    # is reported under the account's bankData.reservedBalances, and on Open
+    # Finance it is not part of the account's `balance`, which is only what is
+    # available (docs.pluggy.ai, accounts). Each reserved balance with a name or
+    # money in it becomes an account of its own, offered in the setup wizard
+    # as savings, whose balance is the reserved amount. Pluggy reports no
+    # movements for them. One
+    # no longer reported under its account is set to zero rather than left at
+    # its last amount; nothing is zeroed when the account itself is missing,
+    # or the login needs the user (an expired consent lists no accounts).
+    def import_reserved_balances!(accounts_data, attention_reason)
+      reported = accounts_data.flat_map do |acc|
+        Array(acc.dig("bankData", "reservedBalances")).filter_map { |reserved| reserved_account_hash(acc, reserved) }
+      end
+      reported_ids = reported.map { |hash| hash["id"] }
+
+      unless attention_reason
+        reported_account_ids = accounts_data.map { |acc| acc["id"].to_s }
+        @pluggy_item.pluggy_accounts.reserved_balances.where.not(account_id: reported_ids).find_each do |gone|
+          next unless (gone.raw_payload.presence || {})["reservedFrom"].to_s.in?(reported_account_ids)
+
+          gone.update!(current_balance: 0)
+        end
+      end
+
+      reported.map { |hash| PluggyAccount.upsert_from_pluggy!(hash, pluggy_item: @pluggy_item).id }
+    end
+
+    def reserved_account_hash(acc, reserved)
+      return unless reserved.is_a?(Hash) && reserved["identification"].present?
+
+      amounts = Array(reserved["availableAmounts"])
+      amount = amounts.sum { |available| available["amount"].to_d }
+      account_id = "#{PluggyAccount::RESERVED_ID_PREFIX}#{reserved['identification']}"
+      return if reserved["name"].blank? && amount.zero? && !@pluggy_item.pluggy_accounts.exists?(account_id: account_id)
+
+      {
+        "id" => account_id,
+        # Named after the connection, which names the bank even when Pluggy
+        # reports none.
+        "name" => "#{@pluggy_item.name} · #{reserved['name'].presence || family_t('pluggy_items.reserved_balance_name', account: acc['name'])}",
+        "type" => "BANK",
+        "subtype" => "RESERVED_BALANCE",
+        "balance" => amount,
+        "currencyCode" => amounts.first&.dig("currencyCode").presence || acc["currencyCode"],
+        "reservedFrom" => acc["id"]
+      }
+    end
+
+    # A name made up here is stored on the account and offered in the setup
+    # wizard, so it is written in the family's language: the sync job runs
+    # with no request locale.
+    def family_t(key, **options)
+      I18n.with_locale(@pluggy_item.family.locale.presence || I18n.default_locale) { I18n.t(key, **options) }
     end
 
     # The bank behind the connection, from Pluggy's connector. A Meu Pluggy

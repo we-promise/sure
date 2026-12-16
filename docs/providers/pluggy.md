@@ -118,6 +118,7 @@ When such a connection's login fails or its consent expires, open it in **Settin
 ## After the first sync
 
 - **Accounts wait for you to set them up.** After a connection's first sync, its card shows **Set Up New Accounts**: each account Pluggy reports is listed with its type already chosen from Pluggy's (checking or savings account, credit card), and you confirm, change or skip it. Accounts Pluggy reports later show up the same way.
+- **Money a bank sets aside** (a Mercado Pago "Cofrinho", for example) is reported by Pluggy apart from the account's balance. Sure lists it under **Set Up New Accounts** as a savings account of its own, named after the connection.
 - **Transactions** are read in full on the first sync, then from 60 days before the last time the account's transactions were all read and imported, so card purchases that stay pending until their bill closes are updated. A card purchase already on a bill counts as posted. Pending transactions follow the instance's "include pending transactions" setting (`PLUGGY_INCLUDE_PENDING=0` or `1` overrides it).
 - **Transactions Pluggy stops reporting** inside the period it just read (some, like a card bill payment or a refund, come back under a new id, and a card authorization that never posts goes away) are removed, so they are not counted twice. One you edited (category, notes, tags, a confirmed transfer, a split) is kept instead. Either way the debug log names its Pluggy id. One sync removes at most 5 of them, or 10% of the account's Pluggy transactions when that is more; the rest go on the next syncs. A transaction dated on the first day of the period read is left alone, since the read may have started partway through that day.
 - **A credit card's balance** is Pluggy's (the limit in use) less the installments of the coming bills, which are imported as scheduled transactions on their bill's month. Each enters the balance on its date, and the account's projected balance is Pluggy's figure.
@@ -135,11 +136,12 @@ Pluggy limits requests per minute. A sync that hits the limit waits the time Plu
 
 ## What works and what doesn't
 
-Pluggy support is **alpha**. It has been used daily, through **Meu Pluggy**, with Nubank, C6 Bank, Itaú and Mercado Pago: their checking accounts and the Nubank and C6 credit cards. **Pluggy Connect** and loans are covered by automated tests only, not yet with a real bank. Other banks and account types may work, but nobody has confirmed it yet.
+Pluggy support is **alpha**. It has been used daily, through **Meu Pluggy**, with Nubank, C6 Bank, Itaú and Mercado Pago: their checking accounts, Nubank and C6 credit cards, and a Mercado Pago cofrinho. **Pluggy Connect** and loans are covered by automated tests only, not yet with a real bank. Other banks and account types may work, but nobody has confirmed it yet.
 
 Works:
 
 - Balances and transactions of checking accounts and credit cards, pending card purchases, and foreign card purchases.
+- Money a bank sets aside, as a savings account.
 - Connections that need the user, Reconnect (Pluggy Connect), and syncs that hit Pluggy's rate limit.
 
 Doesn't, or only partly:

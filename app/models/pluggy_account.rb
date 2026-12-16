@@ -5,6 +5,12 @@ class PluggyAccount < ProviderAccount
   # in reais.
   DEFAULT_CURRENCY = "BRL"
 
+  # Money a bank account sets aside (PluggyItem::Importer#import_reserved_balances!)
+  # is kept under this prefix and the reservation's identification.
+  RESERVED_ID_PREFIX = "reserved-"
+
+  scope :reserved_balances, -> { where("pluggy_accounts.account_id LIKE ?", "#{RESERVED_ID_PREFIX}%") }
+
   include CurrencyNormalizable, Encryptable
   include PluggyAccount::DataHelpers
 
@@ -60,10 +66,11 @@ class PluggyAccount < ProviderAccount
   end
 
   # The depository subtype Pluggy's own subtype names: "savings" for a
-  # SAVINGS_ACCOUNT, "checking" for a CHECKING_ACCOUNT, nil otherwise.
+  # SAVINGS_ACCOUNT and for money a bank account sets aside, "checking" for
+  # a CHECKING_ACCOUNT, nil otherwise.
   def suggested_depository_subtype
     case (raw_payload.presence || {})["subtype"].to_s.upcase
-    when "SAVINGS_ACCOUNT" then "savings"
+    when "SAVINGS_ACCOUNT", "RESERVED_BALANCE" then "savings"
     when "CHECKING_ACCOUNT" then "checking"
     end
   end

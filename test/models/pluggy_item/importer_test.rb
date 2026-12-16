@@ -108,6 +108,59 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
   end
 
+  test "money a bank account reserves becomes an account of its own, and one no longer reported drops to zero" do
+    checking = { "id" => "acc-mp", "name" => "Conta", "type" => "BANK", "subtype" => "CHECKING_ACCOUNT", "currencyCode" => "BRL", "balance" => 100.0,
+                 "bankData" => { "closingBalance" => 100.0, "hasReservedBalance" => true, "reservedBalances" => [
+                   { "identification" => "res-empty", "availableAmounts" => [ { "amount" => 0, "currencyCode" => "BRL" } ] },
+                   { "identification" => "res-1", "name" => "Cofrinho da virada", "availableAmounts" => [ { "amount" => 50.5, "currencyCode" => "BRL" } ] }
+                 ] } }
+    @provider.expects(:get_item).returns("connector" => { "name" => "Mercado Pago" }).twice
+    @provider.expects(:get_accounts).returns([ checking ], [ checking.merge("bankData" => { "reservedBalances" => [] }) ]).twice
+    @provider.expects(:get_account_transactions).with(account_id: "acc-mp", date_from: nil).returns([]).twice
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    reserved = @pluggy_item.pluggy_accounts.find_by!(account_id: "reserved-res-1")
+    assert_equal "#{@pluggy_item.name} · Cofrinho da virada", reserved.name
+    assert_equal 50.5, reserved.current_balance
+    assert_equal "Depository", reserved.suggested_accountable_type
+    assert_equal "savings", reserved.suggested_depository_subtype
+    assert_not @pluggy_item.pluggy_accounts.exists?(account_id: "reserved-res-empty"), "an empty, unnamed reservation is not an account"
+    assert_equal 100.0, @pluggy_item.pluggy_accounts.find_by!(account_id: "acc-mp").current_balance, "the bank account keeps its available balance"
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert_equal 0, reserved.reload.current_balance
+  end
+
+  test "a reservation is not zeroed when its account is missing or the login needs the user" do
+    reserved = @pluggy_item.pluggy_accounts.create!(account_id: "reserved-res-1", name: "Cofrinho", account_type: "BANK", currency: "BRL",
+                                                    current_balance: 50.5, raw_payload: { "id" => "reserved-res-1", "reservedFrom" => "acc-mp" })
+    other = { "id" => "acc-other", "name" => "Outra", "type" => "BANK", "currencyCode" => "BRL", "balance" => 1.0 }
+    @provider.expects(:get_item).returns({ "connector" => { "name" => "Mercado Pago" } }, { "connector" => { "name" => "Mercado Pago" }, "status" => "LOGIN_ERROR" }).twice
+    @provider.expects(:get_accounts).returns([ other ], []).twice
+    @provider.expects(:get_account_transactions).with(account_id: "acc-other", date_from: nil).returns([])
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+    assert_equal 50.5, reserved.reload.current_balance, "its account was not in the list"
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+    assert_equal 50.5, reserved.reload.current_balance, "an empty list while the login needs the user"
+  end
+
+  test "an unnamed reservation's name is written in the family's language, whatever the job's locale" do
+    @pluggy_item.family.update!(locale: "pt-BR")
+    checking = { "id" => "acc-1", "name" => "Conta", "type" => "BANK", "subtype" => "CHECKING_ACCOUNT", "currencyCode" => "BRL", "balance" => 100.0,
+                 "bankData" => { "reservedBalances" => [ { "identification" => "res-1", "availableAmounts" => [ { "amount" => 50, "currencyCode" => "BRL" } ] } ] } }
+    @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.expects(:get_accounts).returns([ checking ])
+    @provider.expects(:get_account_transactions).with(account_id: "acc-1", date_from: nil).returns([])
+
+    I18n.with_locale(:en) { PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import }
+
+    assert_equal "#{@pluggy_item.name} · Conta · reservado", @pluggy_item.pluggy_accounts.find_by!(account_id: "reserved-res-1").name
+  end
+
   test "a Meu Pluggy connection names no institution: Meu Pluggy is not the bank" do
     @pluggy_item.update!(institution_name: "MeuPluggy", institution_domain: "meu.pluggy.ai")
     @provider.expects(:get_item).returns("connector" => { "id" => PluggyItem::MEU_PLUGGY_CONNECTOR_ID, "name" => "MeuPluggy", "institutionUrl" => "https://meu.pluggy.ai" })
