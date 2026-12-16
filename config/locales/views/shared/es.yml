@@ -24,6 +24,9 @@ es:
       title: ¿Estás seguro?
     money_field:
       above_max: Introduce un importe de como máximo %{max}.
+      above_max_decimals:
+        one: "Introduce un importe con como máximo %{count} decimal."
+        other: "Introduce un importe con como máximo %{count} decimales."
       below_min: Introduce un importe de al menos %{min}.
       invalid_amount: Introduce un importe o una expresión válidos.
       hint_rejected_character: "Solo números, + − × ÷ y ( )"

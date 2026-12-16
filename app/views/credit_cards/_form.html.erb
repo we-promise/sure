@@ -10,6 +10,8 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <%= credit_card_form.money_field :available_credit,
                                         label: t("credit_cards.form.available_credit"),
+                                        min_precision: amount_decimals(credit_card_form.object.available_credit),
+                                        max_decimals: CreditCard::AMOUNT_DECIMALS,
                                         placeholder: t("credit_cards.form.available_credit_placeholder"),
                                         min: 0,
                                         hide_currency: true,
@@ -17,6 +19,8 @@
                                         currency_source: "select[name='account[currency]']" %>
         <%= credit_card_form.money_field :credit_limit,
                                         label: t("credit_cards.form.credit_limit"),
+                                        min_precision: amount_decimals(credit_card_form.object.credit_limit),
+                                        max_decimals: CreditCard::AMOUNT_DECIMALS,
                                         placeholder: t("credit_cards.form.credit_limit_placeholder"),
                                         min: 0,
                                         hide_currency: true,
@@ -31,6 +35,8 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <%= credit_card_form.money_field :minimum_payment,
                                         label: t("credit_cards.form.minimum_payment"),
+                                        min_precision: amount_decimals(credit_card_form.object.minimum_payment),
+                                        max_decimals: CreditCard::AMOUNT_DECIMALS,
                                         placeholder: t("credit_cards.form.minimum_payment_placeholder"),
                                         default_currency: Current.family.currency %>
 
@@ -53,6 +59,8 @@
                                           step: 0.01 %>
           <%= credit_card_form.money_field :minimum_payment_floor,
                                           label: t("credit_cards.form.minimum_payment_floor"),
+                                          min_precision: amount_decimals(credit_card_form.object.minimum_payment_floor),
+                                          max_decimals: CreditCard::AMOUNT_DECIMALS,
                                           placeholder: t("credit_cards.form.minimum_payment_floor_placeholder"),
                                           min: 0,
                                           hide_currency: true,
@@ -85,6 +93,8 @@
                                       label: t("credit_cards.form.expiration_date") %>
         <%= credit_card_form.money_field :annual_fee,
                                         label: t("credit_cards.form.annual_fee"),
+                                        min_precision: amount_decimals(credit_card_form.object.annual_fee),
+                                        max_decimals: CreditCard::AMOUNT_DECIMALS,
                                         placeholder: t("credit_cards.form.annual_fee_placeholder"),
                                         min: 0,
                                         hide_currency: true,

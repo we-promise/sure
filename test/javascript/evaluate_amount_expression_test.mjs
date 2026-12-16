@@ -1145,6 +1145,20 @@ describe("bounds on the submitted text", () => {
     return amountBoundViolation(amount, { ...bounds, precision, raw })
   }
 
+  it("refuses more decimals than the column stores, not trailing zeros", () => {
+    // A KWD field (3 decimals) in a decimal(10, 2) column.
+    assert.equal(check("12.345", { maxDecimals: 2 }, 3), "decimals")
+    assert.equal(check("12.350", { maxDecimals: 2 }, 3), null)
+    assert.equal(check("12.34", { maxDecimals: 2 }, 3), null)
+    // An expression is checked on what it submits: 10/8 is 1.25.
+    assert.equal(check("10/8", { maxDecimals: 2 }, 3), null)
+    assert.equal(check("10/16", { maxDecimals: 2 }, 3), "decimals")
+    // Unrounded fields too, and the bounds come first.
+    assert.equal(check("0.001", { maxDecimals: 2 }, null), "decimals")
+    assert.equal(check("-1.001", { min: 0, maxDecimals: 2 }, 3), "min")
+    assert.equal(check("12.345", {}, 3), null)
+  })
+
   it("catches an unrounded amount just past the maximum or minimum", () => {
     assert.equal(check("99999999999999.001", { max: MAX }, null), "max")
     assert.equal(check("99999999999999.0000001", { max: MAX }, null), "max")

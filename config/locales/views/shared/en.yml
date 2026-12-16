@@ -35,6 +35,9 @@ en:
       title: Are you sure?
     money_field:
       above_max: Enter an amount of at most %{max}.
+      above_max_decimals:
+        one: "Enter an amount with at most %{count} decimal place."
+        other: "Enter an amount with at most %{count} decimal places."
       below_min: Enter an amount of at least %{min}.
       invalid_amount: Enter a valid amount or expression.
       hint_rejected_character: Numbers, + − × ÷ and ( ) only

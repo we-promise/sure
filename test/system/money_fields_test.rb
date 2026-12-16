@@ -90,6 +90,48 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     assert_equal BigDecimal("24.99"), saved.after_intro_apr
   end
 
+  test "a card's stored amounts keep their decimals in a currency without them" do
+    account = @user.family.accounts.create!(
+      name: "JPY card", balance: 1000, currency: "JPY",
+      accountable: CreditCard.new(available_credit: 1234.56, credit_limit: 1234.56, minimum_payment_floor: 12.34, annual_fee: 0.5)
+    )
+    visit edit_credit_card_path(account)
+    # Shown as stored, not rounded to JPY's whole yen.
+    { "available_credit" => "1234.56", "credit_limit" => "1234.56", "minimum_payment_floor" => "12.34", "annual_fee" => "0.5" }.each do |field, shown|
+      assert_equal shown, find_field("account[accountable_attributes][#{field}]").value, field
+    end
+    find("form [type='submit']").click
+    assert_no_selector "input[name='account[accountable_attributes][credit_limit]']"
+
+    # Saving without a change keeps them, and locks nothing against syncs.
+    card = account.reload.credit_card
+    assert_equal BigDecimal("1234.56"), card.credit_limit
+    assert_equal BigDecimal("1234.56"), card.available_credit
+    assert_equal BigDecimal("12.34"), card.minimum_payment_floor
+    assert_not card.locked?(:credit_limit), "an unchanged limit is not locked"
+  end
+
+  test "a card's amount with more decimals than it stores is refused, not cut" do
+    account = @user.family.accounts.create!(
+      name: "KWD card", balance: 1000, currency: "KWD", accountable: CreditCard.new(credit_limit: 500)
+    )
+    visit edit_credit_card_path(account)
+    # KWD has three decimals; the card's columns store two.
+    %w[available_credit credit_limit minimum_payment_floor].each do |field|
+      input = find_field("account[accountable_attributes][#{field}]")
+      input.fill_in with: "12.345"
+      input.send_keys :tab
+      assert_selector "input[name='account[accountable_attributes][#{field}]']:invalid"
+      assert_equal "Enter an amount with at most 2 decimal places.", input.evaluate_script("this.validationMessage"), field
+      input.fill_in with: ""
+    end
+
+    find_field("account[accountable_attributes][credit_limit]").fill_in with: "12.345"
+    find("form [type='submit']").click
+    assert_selector "input[name='account[accountable_attributes][credit_limit]']:invalid"
+    assert_equal BigDecimal("500"), account.reload.credit_card.credit_limit
+  end
+
   test "a transfer's amount shows the currency of the account it leaves" do
     eur_account = @user.family.accounts.create!(name: "EUR Savings", balance: 1000, currency: "EUR", accountable: Depository.new)
 
