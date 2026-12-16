@@ -2,6 +2,7 @@
 nb:
   password_resets:
     edit:
+      submit: Tilbakestill passord
       title: Tilbakestill passord
     new:
       requested: Vennligst sjekk e-posten din for en lenke til å tilbakestille passordet ditt.

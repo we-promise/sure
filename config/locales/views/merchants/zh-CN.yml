@@ -79,6 +79,7 @@ zh-CN:
     enhance:
       success: 已开始增强提供商商户。商户很快会得到增强并合并重复项。
       already_running: 增强已在进行中，请等待完成。
+      enqueue_failed: 无法启动商户增强，请稍后重试。
     update:
       success: 商户更新成功
       converted_success: 商户已成功转换并更新

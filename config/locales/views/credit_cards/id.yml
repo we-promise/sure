@@ -18,6 +18,8 @@ id:
       apr_placeholder: '15.99'
       available_credit: Kredit tersedia
       available_credit_placeholder: '10000'
+      credit_limit: "Batas kredit"
+      credit_limit_placeholder: '10000'
       due_day: Tanggal jatuh tempo pembayaran
       expiration_date: Tanggal kedaluwarsa
       minimum_payment: Pembayaran minimum
@@ -46,22 +48,33 @@ id:
         kemudian dihitung dari batas kredit yang dilaporkan bank Anda, atau dari kolom
         Kredit tersedia jika bank Anda tidak menyediakannya.
       treat_balance_as_available_credit_label: Saldo adalah kredit yang tersedia
+      treat_balance_as_available_credit_limit_note: "Jika bank Anda tidak melaporkan batas, masukkan batas total kartu di kolom Kredit tersedia: utang dihitung dari nilai tersebut. Kolom Batas kredit tidak mengubah utang; kolom ini hanya menentukan seberapa banyak batas yang ditampilkan sebagai terpakai."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Masukkan batas total kartu di kolom Kredit tersedia: utang dihitung dari nilai tersebut. Kolom Batas kredit tidak mengubah utang; kolom ini hanya menentukan seberapa banyak batas yang ditampilkan sebagai terpakai."
     tabs:
       overview:
         above_minimum: "Tagihan ini berjumlah %{balance}, di atas minimum %{minimum}.
           Membayar hanya jumlah minimum akan menyisakan saldo pada kartu dengan bunga APR ini."
+        unpaid_after_due_date: "%{remaining} dari tagihan ini masih belum dibayar dan dikenakan bunga dengan APR ini."
+        earlier_unpaid_after_due_date: "%{remaining} dari tagihan terdahulu yang jatuh tempo %{date} masih belum dibayar dan dikenakan bunga dengan APR ini."
+        unpaid_after_payment: "%{remaining} dari tagihan ini masih belum dibayar. Jika tidak dibayar penuh paling lambat pada tanggal jatuh tempo, jumlah ini dikenakan bunga dengan APR ini."
         annual_percentage_rate: Tingkat Persentase Tahunan
         apr: APR
         balance_carried_label: Sisa saldo terutang
         charges: Beban biaya
         estimated_interest_label: Estimasi bunga
-        monthly_rate_label: Suku bunga bulanan
-        per_month: "%{amount}/bulan"
+        interest_awaiting_sync: "Bunga belum diketahui sampai saldo Anda diperbarui."
+        interest_if_not_paid_by: "%{amount} jika tidak dibayar penuh paling lambat %{date}"
+        interest_not_paid_by: "%{amount}, tidak dibayar penuh paling lambat %{date}"
+        interest_if_not_paid: "%{amount} jika tagihan tidak dibayar penuh"
+        interest_residual: "%{amount}, bunga sisa dari tagihan sebelumnya yang tidak dibayar penuh"
+        daily_rate_label: Suku bunga harian
         credit_toward_next: Kredit menuju tagihan berikutnya
         edit_card_details: Edit detail kartu
         scheduled_payment: "Pembayaran terjadwal %{amount} pada %{date}"
         since_last_statement: Sejak Tagihan Terakhir
         statement_balance: Saldo Tagihan
+        credit_limit: "Batas Kredit"
+        utilization: "Menggunakan %{percent} dari batas"
         status_paid: Lunas
         status_partial: Dibayar sebagian
         multi_currency_unavailable: Tagihan ini menjumlahkan entri yang dicatat dalam
