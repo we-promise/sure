@@ -204,7 +204,7 @@ nl:
           response_timeout: Time-out per chatbeurt (seconden)
           response_timeout_help: De langste duur die één antwoord mag duren.
           local_chat_first: Lokale chat eerst
-          local_chat_first_help: Op een lokale modelserver gaat chat vóór achtergrondwerk.
+          local_chat_first_help: Op een lokale modelserver gaat chat vóór achtergrondwerk, en een antwoord stoppen beëindigt het verzoek aan het model meteen.
           save_options: Opties opslaan
         feature:
           status:

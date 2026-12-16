@@ -203,7 +203,7 @@ zh-TW:
           max_tool_rounds: 每個聊天回合的工具輪次
           response_timeout_help: 一次回覆可能需要最長的時間。
           response_timeout: 聊天回合超時（秒）
-          local_chat_first_help: 在本地模型伺服器上，聊天先於後台工作。
+          local_chat_first_help: 在本地模型伺服器上，聊天先於背景工作，停止回覆會立即結束對模型的請求。
           local_chat_first: 先本地聊天
           save_options: 儲存選項
         feature:

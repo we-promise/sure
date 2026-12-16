@@ -8,6 +8,11 @@ require "test_helper"
 class Ai::ConversationStopTest < ActiveSupport::TestCase
   ai_capsule!
 
+  # Seconds to wait for the turn or the assistant. A checkpoint on the test database can stall
+  # writes for 10 seconds. Half the endpoint's read timeout, so a connection that closes in time
+  # was cut.
+  WAIT = 15
+
   # Answers like an external assistant running its tools: the stream opens with the role, then
   # nothing until `speak` sends `late`. Reports :request once the request arrived and :closed once
   # the client closed the connection.
@@ -106,7 +111,7 @@ class Ai::ConversationStopTest < ActiveSupport::TestCase
     @chat.user.family.update!(assistant_type: "external")
     route_chat_to(:agent, "openclaw/main")
     turn = Thread.new { Rails.application.executor.wrap { Ai::Conversation.new(@chat).respond } }
-    assert_equal :request, @agent.events.pop(timeout: 5)
+    assert_equal :request, @agent.events.pop(timeout: WAIT)
 
     Chat.find(@chat.id).stop!
 
@@ -115,7 +120,7 @@ class Ai::ConversationStopTest < ActiveSupport::TestCase
     # RubyLLM polls the chat for a cancel at most once a second.
     assert_nil turn.join(RubyLLM::ActiveRecord::ChatMethods::CANCELLATION_POLL_INTERVAL + 0.2), "the turn waits for the next chunk"
     @agent.speak
-    assert turn.join(10)
+    assert turn.join(WAIT)
     assert_not @chat.messages.reload.any? { _1.content.to_s.include?("Late text.") }
     assert_equal I18n.t("chat.errors.stopped"), @chat.reload.reply_error
     assert_not @chat.stopping?
@@ -123,20 +128,17 @@ class Ai::ConversationStopTest < ActiveSupport::TestCase
     turn&.join(1)
   end
 
-  test "with local chat first, a Stop while an external assistant is silent ends the turn within a few seconds, and closes its connection" do
+  test "with local chat first, a Stop while an external assistant is silent closes its connection and ends the turn" do
     Setting.ai_local_chat_first = true
     @chat.user.family.update!(assistant_type: "external")
     route_chat_to(:agent, "openclaw/main")
     turn = Thread.new { Rails.application.executor.wrap { Ai::Conversation.new(@chat).respond } }
-    assert_equal :request, @agent.events.pop(timeout: 5)
+    assert_equal :request, @agent.events.pop(timeout: WAIT)
 
-    stopped_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     Chat.find(@chat.id).stop!
 
-    assert turn.join(10), "the turn should end soon after the Stop, not at the read timeout"
-    # Well under the endpoint's 30-second read timeout, with room for a loaded suite.
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - stopped_at, :<, Ai::Conversation::DEADLINE_CHECK + 4
-    assert_equal :closed, @agent.events.pop(timeout: 2), "the assistant should see the connection close"
+    assert_equal :closed, @agent.events.pop(timeout: WAIT), "the assistant should see the connection close"
+    assert turn.join(WAIT)
     assert_equal I18n.t("chat.errors.stopped"), @chat.reload.reply_error
   ensure
     turn&.join(1)
@@ -146,14 +148,17 @@ class Ai::ConversationStopTest < ActiveSupport::TestCase
     Setting.ai_local_chat_first = true
     @chat.user.family.update!(assistant_type: "external")
     route_chat_to(:agent, "openclaw/main")
-    # Time to send the request under a loaded parallel run; the read timeout is 30 s.
-    Ai::Conversation.any_instance.stubs(:turn_seconds).returns(3)
+    conversation = conversation_on_test_clock
+    turn = Thread.new { Rails.application.executor.wrap { conversation.respond } }
+    assert_equal :request, @agent.events.pop(timeout: WAIT)
 
-    Timeout.timeout(15) { Ai::Conversation.new(@chat).respond }
+    pass_deadline
 
-    assert_equal :request, @agent.events.pop(timeout: 1)
-    assert_equal :closed, @agent.events.pop(timeout: 2)
+    assert_equal :closed, @agent.events.pop(timeout: WAIT)
+    assert turn.join(WAIT)
     assert_equal I18n.t("chat.errors.timed_out"), @chat.reload.reply_error
+  ensure
+    turn&.join(1)
   end
 
   test "with local chat first, a message queued when the deadline cuts a silent turn is answered in a run of its own" do
@@ -162,18 +167,32 @@ class Ai::ConversationStopTest < ActiveSupport::TestCase
     @agent = SilentAgent.new(answer: "You have no debts.")
     @chat.user.family.update!(assistant_type: "external")
     route_chat_to(:agent, "openclaw/main")
-    Ai::Conversation.any_instance.stubs(:turn_seconds).returns(3)
-    turn = Thread.new { Rails.application.executor.wrap { Ai::Conversation.new(@chat).respond } }
-    assert_equal :request, @agent.events.pop(timeout: 5)
+    conversation = conversation_on_test_clock
+    turn = Thread.new { Rails.application.executor.wrap { conversation.respond } }
+    assert_equal :request, @agent.events.pop(timeout: WAIT)
     Chat.find(@chat.id).ask_assistant_later("And my debts?")
 
-    assert turn.join(15)
+    pass_deadline
+
+    assert turn.join(WAIT)
     assert_equal "You have no debts.", @chat.reload.messages.last.content
   ensure
     turn&.join(1)
   end
 
   private
+    # A turn whose deadline passes when the test calls `pass_deadline`, so a slow database can't
+    # make it pass before the request is sent.
+    def conversation_on_test_clock
+      @clock_skew = 0
+      skew = -> { @clock_skew }
+      Ai::Conversation.new(@chat).tap do |conversation|
+        conversation.define_singleton_method(:monotonic_now) { super() + skew.call }
+      end
+    end
+
+    def pass_deadline = @clock_skew = 1.hour.to_i
+
     # Chat on the named endpoint of the test setup, pointed at the silent server.
     def route_chat_to(endpoint_name, model_name)
       base = ai_test_config
