@@ -1,13 +1,11 @@
-<%# locals: (receipt:, currency:, pending: false, split: false) %>
-<% status = receipt["status"].presence || "processing" %>
-<% reasons = receipt_review_reasons(receipt, pending:, split:) %>
-<% line_items = Array(receipt["line_items"]) %>
-<% due_date = ReceiptScan::Extraction.date(receipt["due_date"]) %>
+<%# locals: (scan:, purchase:, currency:, pending: false, split: false) %>
+<% reasons = receipt_review_reasons(scan, pending:, split:) %>
+<% line_items = purchase.items.includes(:category).to_a %>
 <div class="space-y-3">
   <div class="flex items-center gap-2">
     <%= render DS::Pill.new(
-          label: t("transactions.receipt.status.#{status}"),
-          tone: { "completed" => :success, "needs_review" => :warning, "failed" => :error }.fetch(status, :neutral),
+          label: t("transactions.receipt.status.#{scan.status}"),
+          tone: receipt_status_tone(scan),
           marker: false
         ) %>
   </div>
@@ -28,18 +26,18 @@
   <% end %>
 
   <dl>
-    <%= render DS::DetailRow.new(label: t("transactions.receipt.merchant"), value: receipt["merchant"]) if receipt["merchant"].present? %>
-    <%= render DS::DetailRow.new(label: t("transactions.receipt.nip"), value: receipt["nip"]) if receipt["nip"].present? %>
-    <%= render DS::DetailRow.new(label: t("transactions.receipt.due_date"), value: format_date(due_date)) if due_date %>
+    <%= render DS::DetailRow.new(label: t("transactions.receipt.merchant"), value: purchase.merchant) if purchase.merchant.present? %>
+    <%= render DS::DetailRow.new(label: t("transactions.receipt.nip"), value: purchase.nip) if purchase.nip.present? %>
+    <%= render DS::DetailRow.new(label: t("transactions.receipt.due_date"), value: format_date(purchase.due_on)) if purchase.due_on %>
   </dl>
 
   <% if line_items.any? %>
     <div class="space-y-2">
       <h3 class="text-sm font-medium text-primary"><%= t("transactions.receipt.line_items") %></h3>
       <%= render DS::Table.new(rows: line_items, inset: true, label: t("transactions.receipt.line_items")) do |table| %>
-        <% table.with_column(t("transactions.receipt.item")) { |item| item["name"].to_s } %>
-        <% table.with_column(t("transactions.receipt.category")) { |item| item["category_name"].presence || t("transactions.receipt.uncategorized") } %>
-        <% table.with_column(t("transactions.receipt.amount"), numeric: true, class: "privacy-sensitive") { |item| receipt_item_amount(item, receipt:, fallback_currency: currency) } %>
+        <% table.with_column(t("transactions.receipt.item")) { |item| item.name } %>
+        <% table.with_column(t("transactions.receipt.category")) { |item| item.category&.name || t("transactions.receipt.uncategorized") } %>
+        <% table.with_column(t("transactions.receipt.amount"), numeric: true, class: "privacy-sensitive") { |item| receipt_item_amount(item, purchase:, fallback_currency: currency) } %>
       <% end %>
     </div>
   <% end %>

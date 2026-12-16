@@ -2070,6 +2070,44 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.index ["provider_key", "period"], name: "index_provider_request_counts_on_provider_key_and_period", unique: true
   end
 
+  create_table "purchase_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "purchase_id", null: false
+    t.uuid "category_id"
+    t.string "name", null: false
+    t.decimal "quantity", precision: 19, scale: 4
+    t.decimal "unit_price", precision: 19, scale: 4
+    t.decimal "amount", precision: 19, scale: 4
+    t.decimal "discount", precision: 19, scale: 4
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["category_id"], name: "index_purchase_items_on_category_id"
+    t.index ["purchase_id", "position"], name: "index_purchase_items_on_purchase_id_and_position"
+  end
+
+  create_table "purchases", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "user_id"
+    t.uuid "transaction_id"
+    t.uuid "receipt_scan_id"
+    t.string "source", null: false
+    t.string "document_kind"
+    t.string "merchant"
+    t.string "nip"
+    t.date "ordered_on"
+    t.date "due_on"
+    t.decimal "total", precision: 19, scale: 4
+    t.string "currency"
+    t.string "payment_method", default: "unknown", null: false
+    t.jsonb "ai_metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id"], name: "index_purchases_on_family_id"
+    t.index ["receipt_scan_id"], name: "index_purchases_on_receipt_scan_id", unique: true
+    t.index ["transaction_id"], name: "index_purchases_on_transaction_id", unique: true
+    t.index ["user_id"], name: "index_purchases_on_user_id"
+  end
+
   create_table "push_deliveries", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "attempted_at"
     t.datetime "created_at", null: false
@@ -2158,9 +2196,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.uuid "family_id", null: false
     t.uuid "account_id", null: false
     t.uuid "user_id"
-    t.uuid "transaction_id"
     t.string "status", default: "processing", null: false
     t.jsonb "review_reasons", default: [], null: false
+    t.boolean "matchable", default: true, null: false
     t.text "error"
     t.string "read_with"
     t.string "read_model"
@@ -2172,7 +2210,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.index ["account_id"], name: "index_receipt_scans_on_account_id"
     t.index ["family_id", "created_at"], name: "index_receipt_scans_on_family_id_and_created_at"
     t.index ["family_id"], name: "index_receipt_scans_on_family_id"
-    t.index ["transaction_id"], name: "index_receipt_scans_on_transaction_id"
     t.index ["user_id", "client_upload_id"], name: "index_receipt_scans_on_user_id_and_client_upload_id", unique: true, where: "(client_upload_id IS NOT NULL)"
     t.index ["user_id"], name: "index_receipt_scans_on_user_id"
   end
@@ -3512,13 +3549,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "plaid_items", "families"
   add_foreign_key "plaid_items", "users", column: "owner_id", on_delete: :nullify
   add_foreign_key "properties", "tags", column: "cost_tag_id", on_delete: :nullify
+  add_foreign_key "purchase_items", "categories", on_delete: :nullify
+  add_foreign_key "purchase_items", "purchases", on_delete: :cascade
+  add_foreign_key "purchases", "families"
+  add_foreign_key "purchases", "receipt_scans", on_delete: :cascade
+  add_foreign_key "purchases", "transactions", on_delete: :nullify
+  add_foreign_key "purchases", "users", on_delete: :nullify
   add_foreign_key "push_deliveries", "insights"
   add_foreign_key "push_subscriptions", "users"
   add_foreign_key "questrade_accounts", "questrade_items"
   add_foreign_key "questrade_items", "families"
   add_foreign_key "receipt_scans", "accounts"
   add_foreign_key "receipt_scans", "families"
-  add_foreign_key "receipt_scans", "transactions", on_delete: :nullify
   add_foreign_key "receipt_scans", "users", on_delete: :nullify
   add_foreign_key "recurrence_rules", "recurring_transactions", on_delete: :cascade
   add_foreign_key "recurring_allocations", "entries", on_delete: :nullify

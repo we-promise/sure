@@ -54,20 +54,20 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
 
   test "a receipt on the pending transaction moves to the posted one with its scan" do
     pending_tx = @pending_entry.transaction
-    scan = ReceiptScan.create!(family: @family, user: users(:family_admin), account: @account, status: :completed, linked_transaction: pending_tx)
-    pending_tx.update!(extra: pending_tx.extra.merge("receipt" => { "scan_id" => scan.id, "merchant" => "Starbucks" }))
+    scan = attach_receipt(pending_tx, merchant: "Starbucks")
 
-    pending_tx.merge_with_duplicate!
+    assert_no_difference [ "ReceiptScan.count", "Purchase.count" ] do
+      pending_tx.merge_with_duplicate!
+    end
 
     posted_tx = @posted_entry.transaction.reload
-    assert_equal "Starbucks", posted_tx.extra.dig("receipt", "merchant")
+    assert_equal "Starbucks", posted_tx.purchase.merchant
     assert_equal posted_tx, scan.reload.linked_transaction
   end
 
   test "the receipt, the merge record and the category reach the posted transaction in one save" do
     pending_tx = @pending_entry.transaction
-    ReceiptScan.create!(family: @family, user: users(:family_admin), account: @account, status: :completed, linked_transaction: pending_tx)
-    pending_tx.update!(extra: pending_tx.extra.merge("receipt" => { "merchant" => "Starbucks" }))
+    attach_receipt(pending_tx, merchant: "Starbucks")
     posted_tx = @posted_entry.transaction
     updates = []
     callback = ->(*, payload) { updates << payload[:sql] if payload[:sql].start_with?('UPDATE "transactions"') }
@@ -78,7 +78,7 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
 
     assert_equal 1, updates.size, "the posted transaction should be saved once"
     posted_tx.reload
-    assert_equal "Starbucks", posted_tx.extra.dig("receipt", "merchant")
+    assert_equal "Starbucks", posted_tx.purchase.merchant
     assert_equal "enable_banking_PDNG123", posted_tx.extra["manual_merge"].last["merged_from_external_id"]
     assert_equal @category_a, posted_tx.category
   end
@@ -98,7 +98,7 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
   end
 
   test "a receipt still being read is not a merge target and isn't offered as one" do
-    @posted_entry.transaction.update!(extra: { "receipt" => { "status" => "processing" } })
+    attach_receipt(@posted_entry, status: "processing")
 
     assert_no_difference "Entry.count" do
       assert_not @pending_entry.transaction.merge_with_duplicate!
@@ -118,18 +118,16 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
 
   test "a pending and a posted transaction that both have a receipt are not merged" do
     pending_tx = @pending_entry.transaction
-    pending_scan = ReceiptScan.create!(family: @family, user: users(:family_admin), account: @account, status: :completed, linked_transaction: pending_tx)
-    pending_tx.update!(extra: pending_tx.extra.merge("receipt" => { "scan_id" => pending_scan.id, "merchant" => "Pending receipt" }))
+    pending_scan = attach_receipt(pending_tx, merchant: "Pending receipt")
     posted_tx = @posted_entry.transaction
-    posted_scan = ReceiptScan.create!(family: @family, user: users(:family_admin), account: @account, status: :completed, linked_transaction: posted_tx)
-    posted_tx.update!(extra: { "receipt" => { "scan_id" => posted_scan.id, "merchant" => "Posted receipt" } })
+    attach_receipt(posted_tx, merchant: "Posted receipt")
 
     assert_no_difference [ "Entry.count", "ReceiptScan.count" ] do
       assert_not pending_tx.merge_with_duplicate!
     end
 
     assert_equal pending_tx, pending_scan.reload.linked_transaction
-    assert_equal "Posted receipt", posted_tx.reload.extra.dig("receipt", "merchant")
+    assert_equal "Posted receipt", posted_tx.reload.purchase.merchant
   end
 
   test "destroys the pending entry on successful merge" do
@@ -326,9 +324,10 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
 
   test "offers no posted entry to a split pending entry, nor one with a receipt to a pending receipt" do
     receipt_posted = create_transaction(account: @account, name: "Receipt", date: 1.day.ago.to_date, amount: 10, currency: "USD",
-                                        entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } }))
+                                        entryable: Transaction.new)
+    attach_receipt(receipt_posted)
     pending_tx = @pending_entry.transaction
-    pending_tx.update!(extra: pending_tx.extra.merge("receipt" => { "status" => "completed" }))
+    attach_receipt(pending_tx)
 
     candidates = pending_tx.pending_duplicate_candidates
     assert_includes candidates, @posted_entry

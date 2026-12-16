@@ -214,18 +214,29 @@ class Entry < ApplicationRecord
   # booking can arrive.
   scope :stale_pending, ->(days: 8) {
     cutoff = days.days.ago.to_date
-    receipt_sql = <<~SQL.squish
-      (transactions.extra ? 'receipt' OR EXISTS (
-        SELECT 1 FROM entries receipt_parents
-        JOIN transactions receipt_parent_transactions
-          ON receipt_parent_transactions.id = receipt_parents.entryable_id AND receipt_parents.entryable_type = 'Transaction'
-        WHERE receipt_parents.id = entries.parent_entry_id AND receipt_parent_transactions.extra ? 'receipt'
-      ))
-    SQL
-    pending.where(<<~SQL.squish, cutoff:, receipt_cutoff: cutoff - ReceiptScan::MATCH_DATE_WINDOW.days)
+    receipts = { receipts: Purchase.receipt_transaction_ids, receipt_entries: Entry.with_receipt.select(:id) }
+    pending.where(<<~SQL.squish, cutoff:, receipt_cutoff: cutoff - ReceiptScan::MATCH_DATE_WINDOW.days, **receipts)
       entries.date < :receipt_cutoff
-      OR (entries.date < :cutoff AND NOT #{receipt_sql})
+      OR (entries.date < :cutoff AND entries.entryable_id NOT IN (:receipts)
+          AND (entries.parent_entry_id IS NULL OR entries.parent_entry_id NOT IN (:receipt_entries)))
     SQL
+  }
+
+  # Transaction entries holding a scanned receipt; `purchases` narrows which receipts count.
+  scope :with_receipt, ->(purchases = Purchase.all) {
+    where(entryable_type: "Transaction", entryable_id: purchases.receipt_transaction_ids)
+  }
+  scope :without_receipt, ->(purchases = Purchase.all) {
+    where.not(entryable_id: purchases.receipt_transaction_ids)
+  }
+  # Leaves out receipts still being read, whose amount is a placeholder.
+  scope :without_unread_receipt, -> { without_receipt(Purchase.being_read) }
+  # Leaves out receipts paid fully or partly in cash: their total is not one bank charge.
+  scope :without_cash_receipt, -> { without_receipt(Purchase.paid_in_cash) }
+  # Leaves out receipts whose reading isn't relied on to stand for a payment
+  # (ReceiptScan#matchable), unless the user has edited the entry since.
+  scope :without_unmatchable_receipt, -> {
+    where(arel_table[:user_modified].eq(true).or(arel_table[:entryable_id].not_in(Purchase.unmatchable.receipt_transaction_ids.arel)))
   }
 
   # Ids among `entry_ids` that have split children, as a Set, in one query that
@@ -295,9 +306,9 @@ class Entry < ApplicationRecord
     count = if mark
       exclude_marking_automatic(stale_entries)
     else
-      always_marked = "entries.parent_entry_id IS NOT NULL OR transactions.extra ? 'receipt'"
-      stale_entries.where.not(always_marked).update_all(excluded: true, updated_at: Time.current) +
-        exclude_marking_automatic(stale_entries.where(always_marked))
+      always_marked = stale_entries.where("entries.parent_entry_id IS NOT NULL OR entries.entryable_id IN (?)", Purchase.receipt_transaction_ids)
+      stale_entries.where(parent_entry_id: nil).without_receipt.update_all(excluded: true, updated_at: Time.current) +
+        exclude_marking_automatic(always_marked)
     end
     Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
 

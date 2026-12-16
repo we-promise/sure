@@ -153,7 +153,7 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
 
   test "a receipt a vanished hold claimed waits for its booking instead of being deleted" do
     receipt = create_pending_entry("akahu_hold", true)
-    receipt.transaction.update!(extra: receipt.transaction.extra.merge("receipt" => { "scan_id" => SecureRandom.uuid }))
+    attach_receipt(receipt)
 
     pruned = AkahuAccount::Transactions::Processor.new(@akahu_account).send(:prune_stale_pending_entries, [])
 

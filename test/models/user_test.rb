@@ -1248,18 +1248,22 @@ class UserTest < ActiveSupport::TestCase
     assert_equal user, plaid_item.owner
   end
 
-  test "transfer_to_family! moves the receipt scans of the accounts, whoever uploaded them" do
+  test "transfer_to_family! moves the receipt scans of the accounts and their purchases, whoever uploaded them" do
     user = users(:family_member)
     source_family = user.family
     new_family = Family.create!(name: "Transferred Receipts Family")
     account = Account.create!(family: source_family, owner: user, name: "Receipts Checking", balance: 100, currency: "USD", accountable: Depository.new)
     scan = ReceiptScan.create!(family: source_family, user: users(:family_admin), account:)
+    purchase = scan.create_purchase!(family: source_family, user: users(:family_admin), source: :receipt)
     other = ReceiptScan.create!(family: source_family, user:, account: accounts(:depository))
+    other_purchase = other.create_purchase!(family: source_family, user:, source: :receipt)
 
     user.transfer_to_family!(new_family, role: "admin")
 
     assert_equal new_family, scan.reload.family
+    assert_equal new_family, purchase.reload.family
     assert_equal source_family, other.reload.family
+    assert_equal source_family, other_purchase.reload.family
   end
 
   test "transfer_to_family! gives a scan still waiting to be read a run in its new family" do

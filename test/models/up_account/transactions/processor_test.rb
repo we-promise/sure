@@ -83,7 +83,7 @@ class UpAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
 
   test "a receipt a vanished hold claimed waits for its booking instead of being deleted" do
     receipt = create_pending_entry("up_hold", true)
-    receipt.transaction.update!(extra: receipt.transaction.extra.merge("receipt" => { "scan_id" => SecureRandom.uuid }))
+    attach_receipt(receipt)
 
     pruned = UpAccount::Transactions::Processor.new(@up_account).send(:prune_stale_pending_entries, [])
 
@@ -97,9 +97,9 @@ class UpAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
   test "a split receipt's parts stop being pending when the hold that claimed it vanishes, and after its booking" do
     receipt = @account.entries.create!(
       name: "Corner Grocer", date: 2.days.ago.to_date, amount: 50, currency: "AUD",
-      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } })
+      entryable: Transaction.new
     )
-    ReceiptScan.create!(family: @family, user: users(:empty), account: @account, status: :completed, linked_transaction: receipt.transaction)
+    attach_receipt(receipt, user: users(:empty))
     receipt.split!([ { name: "Food", amount: 30, category_id: nil }, { name: "Soap", amount: 20, category_id: nil } ])
     adapter = Account::ProviderImportAdapter.new(@account)
     adapter.import_transaction(external_id: "up_hold", amount: 50, currency: "AUD", date: 1.day.ago.to_date,
@@ -121,10 +121,10 @@ class UpAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
 
   test "a receipt a sync booked after the prune read it keeps its booking" do
     receipt = create_pending_entry("up_hold", true)
-    receipt.transaction.update!(extra: receipt.transaction.extra.merge("receipt" => { "scan_id" => SecureRandom.uuid }))
+    attach_receipt(receipt)
     stale = Entry.includes(:entryable).find(receipt.id)
     receipt.update!(external_id: "up_booked")
-    receipt.transaction.update!(extra: { "receipt" => receipt.transaction.extra["receipt"], "up" => { "pending" => false } })
+    receipt.transaction.update!(extra: { "up" => { "pending" => false } })
 
     assert_not stale.release_receipt_claim!("up")
 
@@ -139,7 +139,7 @@ class UpAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
       next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id"/)
 
       written = true
-      Transaction.where(id: hold.entryable_id).update_all(extra: { "up" => { "pending" => true }, "receipt" => { "status" => "completed" } })
+      attach_receipt(Transaction.find(hold.entryable_id))
     end
 
     result = ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
