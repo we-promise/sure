@@ -221,6 +221,10 @@ class Entry < ApplicationRecord
     pending.where("entries.date < ?", days.days.ago.to_date)
   }
 
+  # Transaction entries holding a scanned receipt; `purchases` narrows which receipts count.
+  scope :with_receipt, ->(purchases = Purchase.all) {
+    where(entryable_type: "Transaction", entryable_id: purchases.receipt_transaction_ids)
+  }
   # Leaves out transaction entries holding a scanned receipt; `purchases` narrows which receipts count.
   scope :without_receipt, ->(purchases = Purchase.all) {
     where.not(entryable_id: purchases.receipt_transaction_ids)
@@ -637,6 +641,22 @@ class Entry < ApplicationRecord
   # @return [Boolean] true if entry should be skipped during provider sync
   def protected_from_sync?
     excluded? || user_modified? || import_locked?
+  end
+
+  # A receipt whose provider entry disappeared stays, without the provider's id or metadata: it is
+  # no longer that provider's pending hold, so no later booking of the same amount takes it, and
+  # its receipt, by amount alone. Returns true when it released the entry.
+  def release_receipt_claim!(provider)
+    provider = provider.to_s
+    claimed_id = external_id
+    with_split_lock do |txn|
+      next false unless txn&.from_receipt? && source == provider && external_id == claimed_id
+
+      txn.update!(extra: (txn.extra || {}).except(provider))
+      update!(external_id: nil, source: nil)
+      update!(excluded: false) if auto_excluded_pending? && !txn.pending? # also drops the mark
+      true
+    end
   end
 
   # Bulk-marks the entries of the given transactions as user-modified so a

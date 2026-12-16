@@ -95,14 +95,16 @@ class UpAccount::Transactions::Processor
       account = up_account.current_account
       return 0 unless account.present?
 
-      # A receipt matched to a hold stays, for the booking to claim.
       stale_pending_entries = account.entries
         .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
         .where(source: "up")
         .where(Transaction.pending_sql("transactions", providers: [ "up" ]))
-        .without_receipt
       stale_pending_entries = stale_pending_entries.where.not(external_id: current_pending_external_ids) if current_pending_external_ids.any?
 
+      # A receipt matched to a hold outlives it, as an entry of its own.
+      stale_pending_entries.with_receipt.find_each { |entry| entry.release_receipt_claim!("up") }
+
+      stale_pending_entries = stale_pending_entries.without_receipt
       count = stale_pending_entries.count
       stale_pending_entries.find_each(&:destroy!) if count.positive?
       count
