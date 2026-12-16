@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
+  include PortfolioReturnsTestHelper
+
   setup do
     @family = families(:empty)
     @account = @family.accounts.create!(name: "Brokerage", currency: "USD", balance: 100, accountable: Investment.new)
@@ -43,6 +45,20 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
       end
       assert_equal [ 100.to_d, 10.to_d ], [ @account.reload.balance, @account.cash_balance ]
     end
+  end
+
+  test "a period starting on a verified deposit day opens at the previous close" do
+    @publisher.publish!(date: Date.current - 2, total: 1000, cash: 1000, positions: [])
+    deposit account: @account, date: Date.yesterday, amount: 100
+    @publisher.publish!(date: Date.yesterday, total: 1100, cash: 1100, positions: [])
+    @publisher.publish!(date: Date.current, total: 1100, cash: 1100, positions: [])
+
+    result = Portfolio::Performance.new(family: @family, account_ids: [ @account.id ],
+      period: Period.custom(start_date: Date.yesterday, end_date: Date.current))
+    assert_equal 1000, result.daily_returns.rows.first.value_open
+    assert_equal 100, result.daily_returns.rows.first.external_flow
+    assert_equal 0, result.twr
+    assert_equal 0, result.max_drawdown
   end
 
   test "cannot activate between a cache clear and the queued rebuild" do

@@ -490,10 +490,10 @@ class Portfolio::DailyReturns
         -- The row before the period each account opens it at, read once; see
         -- holdings_at_parity below.
         opening_rows AS (
-          SELECT sa.id AS account_id, ob.holdings_valued_at_parity
+          SELECT sa.id AS account_id, ob.end_balance, ob.holdings_valued_at_parity
           FROM scoped_accounts sa
           JOIN LATERAL (
-            SELECT b.holdings_valued_at_parity
+            SELECT b.end_balance, b.holdings_valued_at_parity
             FROM balances b
             WHERE b.account_id = sa.id
               AND b.currency = sa.currency
@@ -512,13 +512,17 @@ class Portfolio::DailyReturns
             -- The opening level, which is only read for the FIRST day of the
             -- period (#rows carries the previous close afterwards).
             --
-            -- A row dated on this day gives its own start_balance. A row
+            -- A verified observation records only a close. Use the prior
+            -- close when available, without inventing a balancing flow.
+            -- Other rows dated on this day give their own start_balance. A row
             -- CARRIED FORWARD from before the period is a level that was
             -- already reached, so its END balance is the opening value here.
             -- Reading its start_balance instead re-reported that historical
             -- day's change as a return on the period's first day, and left the
             -- difference in Row#unexplained.
-            COALESCE(SUM(CASE WHEN lb.date < d.date THEN lb.end_balance ELSE lb.start_balance END
+            COALESCE(SUM(CASE WHEN lb.date < d.date THEN lb.end_balance
+                              WHEN lb.verified_investment_snapshot THEN COALESCE(ob.end_balance, lb.start_balance)
+                              ELSE lb.start_balance END
                          * lb.flows_factor * prev_er.rate), 0) AS value_open,
             -- Components come from a balance row dated EXACTLY on this day, not
             -- from the carried-forward one. LOCF is right for a level and wrong
@@ -541,6 +545,7 @@ class Portfolio::DailyReturns
             -- day's own components: a market move and an adjustment that
             -- cancel leave the balance at zero, yet each needs converting.
             BOOL_OR((lb.end_balance <> 0 OR (lb.date = d.date AND lb.start_balance <> 0)
+                     OR (lb.verified_investment_snapshot AND ob.end_balance <> 0)
                      OR tb.net_market_flows <> 0 OR tb.cash_adjustments + tb.non_cash_adjustments <> 0)
                     AND sa.currency <> :target_currency
                     AND er.rate IS NULL) AS rate_missing,
@@ -556,7 +561,7 @@ class Portfolio::DailyReturns
           LEFT JOIN scoped_accounts sa
             ON sa.active_until_date IS NULL OR d.date <= sa.active_until_date
           LEFT JOIN LATERAL (
-            SELECT b.date, b.end_balance, b.start_balance, b.flows_factor, b.holdings_valued_at_parity
+            SELECT b.date, b.end_balance, b.start_balance, b.flows_factor, b.holdings_valued_at_parity, b.verified_investment_snapshot
             FROM balances b
             WHERE b.account_id = sa.id
               AND b.currency = sa.currency
