@@ -364,8 +364,9 @@ class Entry < ApplicationRecord
 
     not_pending_sql = Transaction.not_pending_sql
 
-    # Get pending entries to check
-    scope = Entry.pending.where(excluded: false)
+    # Get pending entries to check. A split part is pending only while its parent is, and is
+    # not a payment of its own.
+    scope = Entry.pending.where(excluded: false, parent_entry_id: nil)
     scope = scope.where(account: account) if account
 
     scope.includes(:account, :entryable).find_each do |pending_entry|
@@ -498,7 +499,7 @@ class Entry < ApplicationRecord
   # runs at import time, seen from the posted side.
   def self.sole_pending_for?(posted_entry, date_window:)
     posted_entry.account.entries.pending
-      .where(excluded: false)
+      .where(excluded: false, parent_entry_id: nil)
       .where(currency: posted_entry.currency)
       .where(amount: posted_entry.amount)
       .where(source: posted_entry.source)
