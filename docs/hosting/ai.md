@@ -164,7 +164,7 @@ AI worker names any it finds at startup:
 | --- | --- |
 | `ASSISTANT_TYPE` | Each family's chat mode, in the Chat row of **Settings → AI features** (`mcp_only` became the Chat row off) |
 | `CATEGORIZATION_CONFIDENCE_THRESHOLD` | Each family's value in **Settings → Categorization** (a preview feature) |
-| `CATEGORIZATION_SHADOW_RATE` | The instance's rate beside the comparison route on **Settings → AI routes** (`shadow_rates:` in the AI config file); each household turns comparisons on under Categories |
+| `CATEGORIZATION_SHADOW_RATE` | The instance's rate beside the comparison route on **Settings → AI routes** (`settings: ai_shadow_rates:` in the AI config file); each household turns comparisons on under Categories |
 | `AI_HEALTH_PROBE_TIMEOUT` | The AI check timeout in **Settings → Self-Hosting → General** |
 | `AI_HEALTH_PROBE_CACHE_TTL` | None: results are kept for 60 seconds |
 | `LLM_MAX_HISTORY_TOKENS`, `LLM_SYSTEM_PROMPT_RESERVE` | The model's `context_window` and `max_output_tokens` |
