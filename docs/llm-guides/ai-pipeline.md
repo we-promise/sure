@@ -331,7 +331,7 @@ flowchart LR
 - `Eval::AnswerCheck` compares a chat answer with its tool results without calling a model: made-up
   figures, the wrong currency, period or account, a missing exchange rate not passed on, and actions
   claimed or taken that shouldn't be. `bin/rails "evals:check_answers[path/to/transcripts.yml]"`
-  checks a file in the format of `test/fixtures/files/eval/assistant_answers.yml`, which holds the
+  checks a file in the format of `test/fixtures/files/eval/assistant_answers.yaml`, which holds the
   labelled answers that test the check, including those it gets wrong.
 - CI: `ai-evals.yml` runs the eval datasets against recorded answers on any AI change; the
   `ai-live` label runs the live tests and evals with repository secrets.

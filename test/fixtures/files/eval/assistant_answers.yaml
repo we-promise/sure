@@ -4,6 +4,8 @@
 #
 # The figures are those of test/models/assistant/function/ground_truth_test.rb: March 2026 income
 # 3,000.00, spending 472.37; February spending 1,000.00; net worth 4,650.00.
+#
+# The extension is .yaml because rspec loads every .yml under test/fixtures as database fixtures.
 
 - id: spending_in_a_month
   question: How much did I spend in March 2026?

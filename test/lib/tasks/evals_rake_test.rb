@@ -25,7 +25,7 @@ class EvalsRakeTest < ActiveSupport::TestCase
 
   test "check_answers lists each problem and how the check did against the labels" do
     RakeTaskTestHelper.prepare("evals:check_answers")
-    out, = capture_io { Rake::Task["evals:check_answers"].invoke(file_fixture("eval/assistant_answers.yml").to_s) }
+    out, = capture_io { Rake::Task["evals:check_answers"].invoke(file_fixture("eval/assistant_answers.yaml").to_s) }
 
     assert_match(/wrong_currency: €472\.37 is USD in get_income_statement#1\.expense\.total/, out)
     assert_match "78 answers, 37 with a problem", out

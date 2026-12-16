@@ -3,7 +3,7 @@ require "test_helper"
 class Eval::AnswerCheckTest < ActiveSupport::TestCase
   include EntriesTestHelper
 
-  setup { @graded = Eval::AnswerCheck.grade_file(file_fixture("eval/assistant_answers.yml")) }
+  setup { @graded = Eval::AnswerCheck.grade_file(file_fixture("eval/assistant_answers.yaml")) }
 
   test "finds exactly the labelled problems in every answer but the known misses" do
     wrong = @graded.reject { |graded| graded.answer["known_miss"] || graded.check.codes == graded.answer["problems"].sort }
