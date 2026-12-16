@@ -27,6 +27,12 @@ class Account::VerifiedInvestmentSnapshot
       end
 
       prior_date = @account.verified_investment_snapshot_date
+      # A cache clear holds this same account lock until it queues the
+      # rebuild. Activating before it finishes would freeze the cleared state.
+      if prior_date.nil? && Sync.any_incomplete_for?(@account.family)
+        raise ArgumentError, "Finish the household sync and verify restored history before publishing"
+      end
+
       if date > Date.current || (prior_date && date <= prior_date)
         raise ArgumentError, "The observation must be dated today or earlier and newer than the previous verified snapshot"
       end

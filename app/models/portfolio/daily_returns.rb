@@ -77,7 +77,7 @@ class Portfolio::DailyReturns
   # Where a fragment built elsewhere goes in the query; see #bind_and_splice.
   FRAGMENT_MARKER = %r{/\* fragment (\w+) \*/}
 
-  attr_reader :account_ids, :currency, :period
+  attr_reader :account_ids, :currency, :period, :active_until_dates
 
   # The flow classifier's "inside" is `account_ids` itself: a scope is
   # external to everything it does not contain (see Portfolio::FlowClassifier).
@@ -97,26 +97,13 @@ class Portfolio::DailyReturns
   # A liability is refused when the series is first queried (see
   # #refuse_liabilities!), so building one stays free for a caller that only
   # reads its attributes.
-  def initialize(account_ids:, currency:, period:, active_until_dates: {}, loaded_accounts: nil)
+  def initialize(account_ids:, currency:, period:, active_until_dates: {})
     @account_ids = Array(account_ids).compact.map(&:to_s)
-    @loaded_accounts = loaded_accounts
     @currency = currency
     @period = period
-    @requested_cutoffs = (active_until_dates || {}).compact
+    @active_until_dates = (active_until_dates || {}).compact
       .transform_keys(&:to_s)
       .transform_values { |date| date.to_date.iso8601 }
-  end
-
-  # Once the last verified close passes, exclude both the valuation and any
-  # later flows. The normal departure adjustment keeps this out of returns.
-  def active_until_dates
-    @active_until_dates ||= begin
-      accounts = @loaded_accounts || Account.where(id: account_ids).select(:id, :verified_investment_snapshot_date)
-      verified = accounts.filter_map do |account|
-        [ account.id, account.verified_investment_snapshot_date.iso8601 ] if account.verified_investment_snapshot_date?
-      end.to_h
-      @requested_cutoffs.merge(verified) { |_id, cutoff, close| [ cutoff, close ].min }
-    end
   end
 
   # Signed value of external security journals recognised in the period.

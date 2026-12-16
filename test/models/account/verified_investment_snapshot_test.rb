@@ -45,6 +45,14 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
     end
   end
 
+  test "cannot activate between a cache clear and the queued rebuild" do
+    Family::MarketDataRefresher.any_instance.stubs(:refresh)
+    DataCacheClearJob.perform_now(@family)
+    error = assert_raises(ArgumentError) { publish }
+    assert_match(/household sync/, error.message)
+    assert_nil @account.reload.verified_investment_snapshot_date
+  end
+
   test "clearing caches keeps the whole history of a verified investment only" do
     Family::MarketDataRefresher.any_instance.stubs(:refresh)
     publish(date: Date.yesterday)

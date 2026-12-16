@@ -18,7 +18,7 @@
 class Portfolio::Performance
   # Bumped whenever the meaning of a cached figure changes, so warm caches stop
   # serving the old interpretation under the same name.
-  CACHE_VERSION = "v19".freeze
+  CACHE_VERSION = "v20".freeze
 
   # The balance rows are calendar daily, so the series includes weekends and
   # holidays as structural zeros. Annualising that by the trading-day convention
@@ -283,9 +283,10 @@ class Portfolio::Performance
       #
       # Applied to the whole scope: see #time_weighted_supported? and
       # #money_weighted_supported?.
-      withhold_time_weighted = rate_missing || !time_weighted_supported?
+      gap = verified_valuation_gap?
+      withhold_time_weighted = rate_missing || gap || !time_weighted_supported?
       chained = withhold_time_weighted ? nil : chain(returns)
-      money_weighted_result = rate_missing || !money_weighted_supported?(rows) ? nil : money_weighted(rows)
+      money_weighted_result = rate_missing || gap || !money_weighted_supported?(rows) ? nil : money_weighted(rows)
       money_weighted_rate = money_weighted_result&.fetch(:rate)
 
       {
@@ -301,7 +302,7 @@ class Portfolio::Performance
         index_series: withhold_time_weighted ? [] : rebased_index(returns),
         drivers: drivers.to_h,
         # The rule #money_weighted_supported? applies to each account.
-        flows_known: return_scopes.values.all? { |scope| scope.balance_days.zero? || scope.supports_money_weighted_return? },
+        flows_known: !gap && return_scopes.values.all? { |scope| scope.balance_days.zero? || scope.supports_money_weighted_return? },
         rate_missing: rate_missing,
         suppressed_dates: rows.select(&:suppressed).map(&:date),
         day_count: rows.size
@@ -316,11 +317,42 @@ class Portfolio::Performance
     def build_daily_returns
       Portfolio::DailyReturns.new(
         account_ids: account_ids,
-        loaded_accounts: accounts,
         currency: family.currency,
         period: period,
-        active_until_dates: active_until_dates
+        active_until_dates: performance_cutoffs
       )
+    end
+
+    # Only performance drops an account after its last valuation. Ledger and
+    # chart callers of DailyReturns still need the entire activity window.
+    def performance_cutoffs
+      @performance_cutoffs ||= active_until_dates.compact.transform_keys(&:to_s).transform_values(&:to_date)
+        .merge(verified_closes) { |_id, cutoff, close| [ cutoff, close ].min }
+    end
+
+    def verified_closes
+      @verified_closes ||= accounts.filter_map do |account|
+        [ account.id, account.verified_investment_snapshot_date ] if account.verified_investment_snapshot_date?
+      end.to_h
+    end
+
+    # A deposit during a carried valuation and the next close can look like
+    # a loss and a rebound. Withhold ratios for any period touching that gap,
+    # including a period entirely between observations. Keep the money figures.
+    def verified_valuation_gap?
+      return false if verified_closes.empty?
+
+      previous_close = Arel.sql(<<~SQL.squish)
+        (SELECT MAX(prior.date) FROM balances prior
+         WHERE prior.account_id = balances.account_id AND prior.currency = balances.currency
+           AND prior.date < balances.date)
+      SQL
+      Balance.where(account_id: verified_closes.keys, verified_investment_snapshot: true, date: period.start_date..)
+        .pluck(:account_id, :date, previous_close).any? do |id, date, previous|
+          next false unless previous && previous.next_day < date
+
+          [ previous.next_day, period.start_date ].max <= [ period.end_date, performance_cutoffs.fetch(id) ].min
+        end
     end
 
     def income_metrics(series)

@@ -12,6 +12,9 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
     @account.update!(verified_investment_snapshot_date: Date.current)
     Account.any_instance.expects(:set_current_balance).never
     assert_no_changes -> { @account.reload.attributes.slice("balance", "currency", "name") } do
+      patch depository_path(@account), params: { account: { balance: @account.balance + 1, currency: "EUR" } }
+      assert_response :unprocessable_entity
+
       [ { balance: @account.balance + 1 }, { currency: "EUR" } ].each do |change|
         patch investment_path(@account), params: { account: change.merge(name: "Rejected") }
         assert_response :unprocessable_entity

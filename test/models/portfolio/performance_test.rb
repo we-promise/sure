@@ -11,6 +11,44 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     @day_two = Date.new(2026, 3, 3)
   end
 
+  test "a verified cutoff excludes later flows only from performance" do
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    @account.update!(verified_investment_snapshot_date: @day_one)
+    deposit account: @account, date: @day_two, amount: 100
+    series = performance.daily_returns
+    assert_equal 0, series.rows.last.external_flow
+    assert series.rows.last.suppressed
+    assert_equal 0, series.returns.to_h.fetch(@day_two)
+    later = performance(start_date: @day_two, end_date: @day_two.next_day)
+    assert_equal [ 0, 0 ], later.daily_returns.rows.map(&:value_close)
+
+    ledger = Portfolio::DailyReturns.new(account_ids: [ @account.id ], currency: "USD", period: series.period)
+    assert_equal 100, ledger.rows.last.external_flow
+    assert_equal 0, ledger.rows.last.composition_flow
+  end
+
+  test "a deposit between verified closes cannot produce a drawdown or volatility" do
+    last = @day_two + 2
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: last, opening: 1_100, closing: 1_100
+    @account.balances.update_all(verified_investment_snapshot: true)
+    @account.update!(verified_investment_snapshot_date: last)
+    deposit account: @account, date: @day_two, amount: 100
+    result = performance(end_date: last)
+    assert_nil result.twr
+    assert_nil result.max_drawdown
+    assert_nil result.volatility
+    assert_empty result.index_series
+
+    other = create_portfolio_account(family: @family)
+    [ @day_two, @day_two.next_day ].each { |day| lay_balance account: other, date: day, opening: 500, closing: 500 }
+    deposit account: other, date: @day_two, amount: 500
+    mixed = performance(account_ids: [ other.id, @account.id ], start_date: @day_two, end_date: @day_two.next_day)
+    refute mixed.flows_known?
+    assert_nil mixed.mwr
+    assert_nil mixed.twr
+  end
+
   # The textbook case, worked by hand:
   #
   #   sub-period 1: 1,000 grows to 1,100                  -> 1.10
