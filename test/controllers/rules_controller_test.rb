@@ -37,7 +37,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "input[name='rule[name]'][value=?]", merchant.name
     assert_select "select[name*='[condition_type]'] option[selected][value='transaction_merchant']"
-    assert_select "select[name*='[value]'] option[selected][value=?]", merchant.id
+    assert_select "[data-rule-value-picker='merchant'] input[type='hidden'][name*='[conditions_attributes]'][value=?]", merchant.id
   end
 
   test "should get new with another family's merchant_id falling back to name-only prefill" do
