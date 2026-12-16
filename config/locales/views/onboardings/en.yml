@@ -81,8 +81,8 @@ en:
             title: Bring your own AI agent
             description: Use your own assistant, connected with your permission.
         panels:
-          admin_on: As an admin, this is also your household's consent for AI features that run in the background, like categorization.
-          admin_off: As an admin, this also withdraws your consent for AI features that run in the background, like categorization. They stay on only if another admin has AI turned on.
+          admin_html: This covers only your own account. As an admin, you choose which AI features your household uses, and see what each one sends, on the %{link} page.
+          features_link: AI features
           none:
             title: Your assistant stays off.
             body: This turns off the in-app assistant for your account.

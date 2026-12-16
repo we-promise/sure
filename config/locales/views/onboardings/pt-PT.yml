@@ -67,8 +67,6 @@ pt-PT:
             title: Utilize o seu próprio agente de IA
             description: Utilize o seu próprio assistente, ligado com a sua permissão.
         panels:
-          admin_on: Como administrador, isto também constitui o consentimento do seu agregado familiar para as funcionalidades de IA executadas em segundo plano, como a categorização.
-          admin_off: Como administrador, isto também retira o seu consentimento para as funcionalidades de IA executadas em segundo plano, como a categorização. Só se mantêm ativas se outro administrador tiver a IA ativada.
           none:
             title: O seu assistente mantém-se desativado.
             body: Isto desativa o assistente da aplicação na sua conta.
