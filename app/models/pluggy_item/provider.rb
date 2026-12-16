@@ -24,14 +24,6 @@ class PluggyItem::Provider
     Provider::Pluggy.get_bills(account_id:, client_id:, client_secret:)
   end
 
-  def get_investments
-    Provider::Pluggy.get_investments(item_id:, client_id:, client_secret:)
-  end
-
-  def get_investment_transactions(investment_id:, date_from: nil)
-    Provider::Pluggy.get_investment_transactions(investment_id:, client_id:, client_secret:, date_from:)
-  end
-
   def get_item
     Provider::Pluggy.get_item(item_id:, client_id:, client_secret:)
   end

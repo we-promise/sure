@@ -243,18 +243,6 @@ class Provider::Pluggy
       send_with_auth(:get, "/v2/transactions", client_id:, client_secret:, query:)
     end
 
-    # The movements of one investment (purchases, redemptions, interest, tax),
-    # newest first, from v2's cursor endpoint.
-    def get_investment_transactions(investment_id:, client_id:, client_secret:, date_from: nil)
-      path = "/v2/investments/#{CGI.escape(investment_id.to_s)}/transactions"
-      follow_cursor("transactions for investment #{investment_id}") do |after|
-        query = {}
-        query[:after] = after if after
-        query[:dateFrom] = date_from.iso8601 if date_from
-        send_with_auth(:get, path, client_id:, client_secret:, query: query.presence)
-      end
-    end
-
     # Reads every page of a cursor-paginated list, following `next` until it
     # is null. A cursor that repeats, or a list longer than
     # MAX_TRANSACTION_PAGES, raises :incomplete_pagination instead of
@@ -272,11 +260,6 @@ class Provider::Pluggy
         raise Error.new("Pluggy repeated a cursor while reading #{description}", :incomplete_pagination) unless seen_cursors.add?(after)
       end
       raise Error.new("Pluggy #{description} has more than #{MAX_TRANSACTION_PAGES} pages", :incomplete_pagination)
-    end
-
-    # Investments and their transactions: a page loop through `paged`.
-    def get_investments(item_id:, client_id:, client_secret:)
-      paged("/investments", query_extra: { itemId: item_id }, client_id:, client_secret:)
     end
 
     # A credit card's bills (statements), each with its due and closing dates,
