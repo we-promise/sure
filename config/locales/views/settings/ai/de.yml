@@ -9,9 +9,9 @@ de:
         legacy_env: KI wird über die alten KI-Umgebungsvariablen festgelegt, daher können diese Einstellungen hier nicht geändert werden.
       read_only_banner:
         config_file_title: Über die KI-Konfigurationsdatei festgelegt
-        config_file: "Diese Einstellungen stammen aus der KI-Konfigurationsdatei (AI_CONFIG) und sind hier schreibgeschützt. Ändere die Datei und starte die KI-Worker neu."
+        config_file: Diese Einstellungen stammen aus der KI-Konfigurationsdatei (AI_CONFIG) und sind hier schreibgeschützt. Ändere die Datei und starte die KI-Worker neu.
         legacy_env_title: Über die alten KI-Umgebungsvariablen festgelegt (veraltet)
-        legacy_env: "Diese Einstellungen stammen aus veralteten Umgebungsvariablen und sind hier schreibgeschützt. Führe `bin/rails ai:export_config > ai.yml` aus und binde die Datei als AI_CONFIG ein, oder entferne die Variablen, um KI auf diesen Seiten zu verwalten."
+        legacy_env: Diese Einstellungen stammen aus veralteten Umgebungsvariablen und sind hier schreibgeschützt. Führe `bin/rails ai:export_config > ai.yml` aus und binde die Datei als AI_CONFIG ein, oder entferne die Variablen, um KI auf diesen Seiten zu verwalten.
       spend:
         of_cap: "%{spent} von %{cap} in diesem Monat"
         no_cap: "%{spent} in diesem Monat"
@@ -53,7 +53,7 @@ de:
         judge: Wählt aus vorgegebenen Antworten, statt selbst eine zu schreiben.
         calibrated_confidence: Gibt an, wie sicher jede Antwort ist.
       endpoints:
-        family_loss: "Haushalte verlieren damit: %{keys} eigene Schlüssel, %{models} eigene Modelle und %{entries} Routeneinträge, in %{families} Haushalten."
+        family_loss: 'Haushalte verlieren damit: %{keys} eigene Schlüssel, %{models} eigene Modelle und %{entries} Routeneinträge, in %{families} Haushalten.'
         index:
           title: KI-Endpunkte
           subtitle: Wo KI laufen kann. Jeder Endpunkt ist ein Server mit eigenem Schlüssel, eigenen Modellen und optionalem monatlichem Ausgabenlimit.
@@ -83,7 +83,7 @@ de:
         create:
           title: Endpunkt hinzufügen
           created: Endpunkt hinzugefügt.
-          created_with_routes: "Endpunkt hinzugefügt. %{features} nutzen jetzt seine Modelle."
+          created_with_routes: Endpunkt hinzugefügt. %{features} nutzen jetzt seine Modelle.
         update:
           updated: Endpunkt gespeichert.
         destroy:
@@ -103,14 +103,14 @@ de:
           delete_model_title: "%{name} löschen?"
           delete_model_body:
             one: Es steht in 1 Routeneintrag, der ebenfalls entfernt wird.
-            other: "Es steht in %{count} Routeneinträgen, die ebenfalls entfernt werden."
+            other: Es steht in %{count} Routeneinträgen, die ebenfalls entfernt werden.
           load_agent_models: Modelle laden
           add_model: Modell hinzufügen
           danger_zone: Löschen
           delete_description: Löscht den Endpunkt, seine Modelle und jeden Routeneintrag, der sie nutzt.
           delete: Endpunkt löschen
           delete_title: "%{name} löschen?"
-          delete_body: "Das löscht %{models} Modelle und ihre Einträge in %{features} Funktionen. Das lässt sich nicht rückgängig machen."
+          delete_body: Das löscht %{models} Modelle und ihre Einträge in %{features} Funktionen. Das lässt sich nicht rückgängig machen.
         form:
           name: Name
           name_help: Buchstaben, Ziffern, Punkte, Bindestriche oder Unterstriche. Nutzungsdaten nennen den Endpunkt, daher beginnen seine Monatsausgaben nach einer Umbenennung von vorn.
@@ -128,7 +128,7 @@ de:
           monthly_cost_cap_placeholder: Kein Limit
           monthly_cost_cap_help: Zählt die Aufrufe aller Haushalte über diesen Schlüssel im laufenden Kalendermonat (UTC). Am Limit stoppen nur kostenpflichtige Modelle; ein Modell mit Preis $0 läuft weiter, und ein Modell ohne Preis stoppt.
           local_help_title: Ein Server auf diesem Rechner
-          local_help: "Für Ollama, LM Studio oder llama.cpp auf dem Docker-Host nutze http://host.docker.internal:PORT/v1 und wähle Lokal. Hinter dem Proxy füge host.docker.internal zu NO_PROXY hinzu."
+          local_help: Für Ollama, LM Studio oder llama.cpp auf dem Docker-Host nutze http://host.docker.internal:PORT/v1 und wähle Lokal. Hinter dem Proxy füge host.docker.internal zu NO_PROXY hinzu.
           advanced: Erweitert
           responses_api: Responses-API
           responses_api_help: Der Chat nutzt OpenAIs Responses-API statt Chat Completions.
@@ -155,7 +155,7 @@ de:
           save: Speichern
           create: Endpunkt hinzufügen
         agent_models:
-          error: "Die Modelle des Agenten konnten nicht geladen werden: %{error}"
+          error: 'Die Modelle des Agenten konnten nicht geladen werden: %{error}'
           empty: Der Agent listet keine Modelle.
           add: Hinzufügen
       models:
@@ -186,15 +186,16 @@ de:
           price_cache_read: Cache lesen
           price_cache_write: Cache schreiben
           registry_price: Verzeichnispreis
-          no_price: "Kein Preis: Die Ausgaben dieses Modells werden nicht gezählt, und es stoppt, wenn ein Limit erreicht ist."
+          no_price: 'Kein Preis: Die Ausgaben dieses Modells werden nicht gezählt, und es stoppt, wenn ein Limit erreicht ist.'
           save: Speichern
           create: Modell hinzufügen
       routes:
         needs_part:
-          generation: "schreibt mit %{needs}"
-          judgement: "bewertet mit %{needs}"
-          ocr: "überträgt mit %{needs}"
+          generation: schreibt mit %{needs}
+          judgement: bewertet mit %{needs}
+          ocr: überträgt mit %{needs}
         index:
+          shadow_title: "%{feature}: Vergleich"
           title: KI-Routen
           subtitle: Was jede Funktion nutzt. Das erste Modell ist die normale Wahl; die übrigen werden der Reihe nach versucht, wenn es ausfällt oder ausgelastet ist.
           order_help: Jede KI-Seite listet die Funktionen in dieser Reihenfolge.
@@ -207,13 +208,16 @@ de:
           local_chat_first: Lokaler Chat zuerst
           local_chat_first_help: Auf einem lokalen Modellserver geht der Chat vor Hintergrundarbeit, und „Anhalten“ beendet die Anfrage an das Modell sofort.
           save_options: Optionen speichern
-          shadow_title: "%{feature}: Vergleich"
         feature:
           status:
             no_model: Kein Modell
             no_capable_model: Kein Modell kann das
             no_capable_model_pdf: Kein Modell kann PDFs lesen
-          needs: "Braucht: %{needs}"
+          needs: 'Braucht: %{needs}'
+          shadow_subtitle: Ein zweites Modell, das dieselben Daten sieht, verglichen und nie übernommen. Jeder Haushalt entscheidet, ob seine Daten teilnehmen.
+          shadow_rate: Anteil der verglichenen Läufe
+          shadow_rate_help: Ein Lauf ist ein Stapel Transaktionen. 0 bedeutet keine Vergleiche; jeder Vergleich wird wie der Lauf selbst bezahlt.
+          save_rate: Speichern
           empty: Keine Modelle. Diese Funktion ist aus, bis eines hinzugefügt wird.
           paused: Durch ein Ausgabenlimit pausiert
           move_up: "%{model} nach oben"
@@ -232,24 +236,20 @@ de:
           add: Hinzufügen
           no_candidates: Kein anderes Modell kann das.
           copy_chat: Chat-Route kopieren
-          copy_chat_title: "Die Modelle von %{feature} durch die des Chats ersetzen?"
+          copy_chat_title: Die Modelle von %{feature} durch die des Chats ersetzen?
           copy_chat_body: Die Modelle des Chats, die diese Funktion können, ersetzen diese Liste in der Reihenfolge des Chats. Die Eintragseinstellungen und Agenten des Chats werden nicht kopiert.
-          shadow_subtitle: Ein zweites Modell, das dieselben Daten sieht, verglichen und nie übernommen. Jeder Haushalt entscheidet, ob seine Daten teilnehmen.
-          shadow_rate: Anteil der verglichenen Läufe
-          shadow_rate_help: Ein Lauf ist ein Stapel Transaktionen. 0 bedeutet keine Vergleiche; jeder Vergleich wird wie der Lauf selbst bezahlt.
-          save_rate: Speichern
         update:
           saved: "%{feature} gespeichert."
         copy_chat:
           copied:
-            zero: "Der Chat hat kein Modell, das %{feature} kann, daher ist die Liste jetzt leer."
+            zero: Der Chat hat kein Modell, das %{feature} kann, daher ist die Liste jetzt leer.
             one: "%{feature} nutzt jetzt das Modell des Chats."
             other: "%{feature} nutzt jetzt die %{count} Modelle des Chats."
-          skipped: "Übersprungen, weil sie es nicht können: %{models}."
+          skipped: 'Übersprungen, weil sie es nicht können: %{models}.'
       options:
         update:
           saved: Optionen gespeichert.
-          invalid: "Werkzeugrunden müssen mindestens 1 sein und das Zeitlimit mindestens %{minimum} Sekunden."
+          invalid: Werkzeugrunden müssen mindestens 1 sein und das Zeitlimit mindestens %{minimum} Sekunden.
           invalid_rate: Nutze einen Anteil von 0 bis 1.
       documents:
         show:
@@ -285,17 +285,39 @@ de:
       features:
         show:
           title: KI-Funktionen
-          assistant: Assistent
-          assistant_subtitle: Wer die Chats dieses Haushalts beantwortet.
-          type_label: Assistent
-          type_builtin: In der App
-          type_external: Externer Agent
-          type_mcp_only: Keiner in der App (nur MCP)
-          mcp_only_help: Der Assistent in der App ist aus. Über MCP verbundene Agenten funktionieren weiter.
-          external_help: Chats gehen an den Agenten, den die Chat-Route der Instanz listet.
-          external_unavailable: Es ist kein Agent eingerichtet, daher können Chats nicht beantwortet werden. Wähle einen anderen Assistenten.
-          external_setup_html: "Um einen externen Agenten anzubieten, füge einen Agent-Endpunkt hinzu und setze ihn in die %{link}."
-          routes_link: Chat-Route
+          subtitle: Welche KI-Funktionen dein Haushalt nutzt. Jede sendet einige deiner Daten an ein KI-Modell; schalte nur ein, was du möchtest.
+          members_note: Mitglieder müssen ihre eigene KI-Einstellung ebenfalls einschalten, um Chat, Rechnungen und die Dokumentensuche selbst nutzen zu können.
+          traced_to: 'Außerdem protokolliert an: %{host} (Prompts und Antworten), für den Betreiber dieses Servers.'
+          turn_on_all: Alle einschalten
+          turn_on_all_title: Alle KI-Funktionen einschalten?
+          turn_on_all_body: Jede Funktion sendet, was in ihrem Abschnitt steht. Kategorien und Händler laufen im Hintergrund bei den Transaktionen aller, daher wird jedes Mitglied per E-Mail informiert.
+        row:
+          subtitle:
+            chat: Beantwortet Fragen zu deinen Finanzen in der App.
+            categorize: Schlägt im Hintergrund Kategorien für neue Transaktionen vor.
+            detect_merchants: Findet im Hintergrund Händler für neue Transaktionen.
+            bill_setup: Richtet Rechnungen anhand deiner Transaktionen ein und prüft sie.
+            extract_pdf: Liest die PDFs, die du zum Import hochlädst.
+            embed: Macht deine gespeicherten Dokumente für dich und den Assistenten durchsuchbar.
+          state:
+            'on': An
+            'off': Aus
+            outdated: Prüfung nötig
+            unavailable: Nicht verfügbar
+          sends: 'Sendet:'
+          may_use: 'Kann nutzen:'
+          no_endpoints: Dafür ist noch kein KI-Modell eingerichtet.
+          outdated: 'Pausiert: Es sendet jetzt zusätzlich %{additions}. Prüfe es, um es wieder einzuschalten.'
+          documents_off: Bereits indizierte Kopien bleiben, wo sie sind; nichts Neues wird indiziert oder durchsucht.
+          agreed: Von %{name} am %{date} eingeschaltet
+          agreed_upgrade: Seit dem Upgrade aktiv
+          turn_on: Einschalten
+          review: Prüfen und einschalten
+          turn_off: Ausschalten
+          turn_on_title: "%{feature} einschalten?"
+          turn_on_body:
+            background: 'Es läuft im Hintergrund bei den Transaktionen aller und sendet: %{sends}. Jedes Mitglied wird per E-Mail informiert.'
+            user: 'Mitglieder, die ihre eigene KI einschalten, können es nutzen. Es sendet: %{sends}.'
         retention:
           title: Dateien nach der Indexierung
           ai_keep_document_files: Hochgeladene Dokumente behalten
@@ -328,7 +350,7 @@ de:
         shadow:
           title: Mit einem zweiten Modell vergleichen
           body: Lässt diesen Server einen Teil dieser Läufe auch an ein zweites Modell senden, um seine Antworten zu vergleichen. Sie werden nie auf deine Transaktionen übernommen.
-          runs_on: "Zweites Modell läuft auf:"
+          runs_on: 'Zweites Modell läuft auf:'
           rate: Der Server vergleicht %{percent} der Läufe.
           no_rate: Der Server führt gerade keine Vergleiche durch.
           turn_on_title: Den Server ein zweites Modell vergleichen lassen?
@@ -338,13 +360,23 @@ de:
           results_summary: "%{agreement}%% Übereinstimmung bei %{count} verglichenen Transaktionen."
           disagreements_heading: Letzte Abweichungen
           disagreement_row: "%{applied_provider} wählte %{applied_category}; %{shadow_provider} wählte %{shadow_category}."
-          disagreement_confidence: (Sicherheit %{confidence})
+          disagreement_confidence: "(Sicherheit %{confidence})"
           no_disagreements: Die beiden Modelle stimmten bei jeder verglichenen Transaktion überein.
           no_category: keine Kategorie
+        chat_mode:
+          label: Chat-Modus
+          builtin: Integrierter Assistent
+          external: Externer Agent
+          external_help: Chats gehen an den Agenten, den die Chat-Route listet.
+          external_unavailable: Es ist kein Agent eingerichtet, daher können Chats nicht beantwortet werden. Wähle den integrierten Assistenten.
         update:
-          saved: Assistent gespeichert.
+          saved: Chat-Modus gespeichert.
           files_saved: Dateien nach der Indexierung gespeichert.
-          invalid: Dieser Assistent ist nicht verfügbar.
+          invalid: Das ist nicht verfügbar.
+          turned_on:
+            one: "%{feature} eingeschaltet."
+            other: KI-Funktionen eingeschaltet.
+          turned_off: "%{feature} ausgeschaltet."
         reindex_documents:
           queued: Dokumente werden neu indexiert. Ältere Kopien werden gelöscht, sobald die neuen erstellt sind.
           unavailable: Schalte Dokumente mit einem Einbettungsmodell ein, um neu zu indexieren.
@@ -358,9 +390,20 @@ de:
           confidence_threshold: Sicherheitsschwelle
           confidence_threshold_help: Antworten, die unsicherer sind, werden nicht übernommen. 0 übernimmt jede Antwort.
           no_calibrated: Kein Modell in der Kategorien-Route meldet kalibrierte Sicherheit, daher wird jede Antwort übernommen.
+          shadow_rate: Anteil für den Schattenvergleich
+          shadow_rate_help: Dieser Anteil der Kategorisierungsläufe geht zusätzlich an das Vergleichsmodell der Instanz, das dieselben Transaktionen sieht. 0 schaltet ihn aus.
         update:
           saved: Kategorisierung gespeichert.
           invalid: Nutze eine Zahl von 0 bis 1.
+        shadow_results:
+          shadow_results_heading: Schattenvergleich
+          shadow_results_empty: Noch keine Vergleiche erfasst. Setze einen Anteil für den Schattenvergleich über 0 und starte die Kategorisierung, um welche zu sammeln.
+          shadow_results_summary: "%{agreement}%% Übereinstimmung bei %{count} geprüften Transaktionen."
+          shadow_disagreements_heading: Letzte Abweichungen
+          shadow_disagreement_row: "%{applied_provider} wählte %{applied_category}; %{shadow_provider} wählte %{shadow_category}."
+          shadow_disagreement_confidence: "(Sicherheit %{confidence})"
+          shadow_no_disagreements: Die beiden Modelle stimmten bei jeder geprüften Transaktion überein.
+          shadow_no_category: keine Kategorie
       keys:
         index:
           title: Schlüssel und Ausgaben
@@ -389,8 +432,8 @@ de:
           add: Schlüssel hinzufügen
           replace: Schlüssel ersetzen
           remove: Schlüssel entfernen
-          remove_title: "Deinen Schlüssel für %{endpoint} entfernen?"
-          remove_body: "Damit werden auch %{models} deiner Modelle dort und %{entries} Einträge in deinen Routen entfernt."
+          remove_title: Deinen Schlüssel für %{endpoint} entfernen?
+          remove_body: Damit werden auch %{models} deiner Modelle dort und %{entries} Einträge in deinen Routen entfernt.
           set_on_endpoint: Du verwaltest diesen Server, also setze den Schlüssel auf der Seite des Endpunkts.
         status:
           checking: Wird geprüft…
@@ -410,14 +453,14 @@ de:
         chip:
           ours: Unser Schlüssel
           server: Schlüssel des Servers
-        limit_reached: "KI-Ausgabenlimit erreicht: %{limit} (%{cap}). Kostenpflichtige Modelle laufen am %{resets_on} wieder; kostenlose Modelle laufen weiter."
+        limit_reached: 'KI-Ausgabenlimit erreicht: %{limit} (%{cap}). Kostenpflichtige Modelle laufen am %{resets_on} wieder; kostenlose Modelle laufen weiter.'
         family_model:
           no_capabilities: Keine Fähigkeiten
           remove: Entfernen
           remove_title: "%{name} entfernen?"
           remove_body:
             one: Es steht in 1 deiner Routeneinträge, der ebenfalls entfernt wird.
-            other: "Es steht in %{count} deiner Routeneinträge, die ebenfalls entfernt werden."
+            other: Es steht in %{count} deiner Routeneinträge, die ebenfalls entfernt werden.
         family_model_form:
           endpoint: Endpunkt
           name: Modellname
@@ -426,9 +469,9 @@ de:
           registry_price: Der Listenpreis des Anbieters
           add: Modell hinzufügen
         update:
-          saved: "Schlüssel für %{endpoint} gespeichert. Er wird geprüft…"
+          saved: Schlüssel für %{endpoint} gespeichert. Er wird geprüft…
         destroy:
-          removed: "Dein Schlüssel für %{endpoint} wurde entfernt."
+          removed: Dein Schlüssel für %{endpoint} wurde entfernt.
         limit:
           saved: Limit gespeichert.
           invalid: Das Limit muss ein Betrag von null oder mehr sein, oder leer für kein Limit.
@@ -449,12 +492,13 @@ de:
           state:
             default: Standard der Instanz
             customised: Angepasst
-            "off": Nicht konfiguriert
-          off_warning: "Dein Haushalt nutzt keine KI für %{feature}. Um eine Funktion auszuschalten, nutze KI-Funktionen."
+            'off': Nicht konfiguriert
+          off_warning_html: Dein Haushalt nutzt keine KI für %{feature}. Um eine Funktion auszuschalten, nutze %{link}.
+          features_link: KI-Funktionen
           empty: Noch kann kein Modell diese Funktion übernehmen.
           customise: Anpassen
           copy_chat: Unsere Chat-Route kopieren
-          copy_chat_title: "Die Modelle für %{feature} ersetzen?"
+          copy_chat_title: Die Modelle für %{feature} ersetzen?
           copy_chat_body: Damit wird die Liste durch die Modelle deiner Chat-Route ersetzt, die diese Funktion können.
           reset: Auf Standard zurücksetzen
           turn_off: Ausschalten
@@ -468,7 +512,7 @@ de:
           copied:
             one: "%{feature} nutzt jetzt 1 Modell aus deiner Chat-Route."
             other: "%{feature} nutzt jetzt %{count} Modelle aus deiner Chat-Route."
-          skipped: "Übersprungen, weil sie es nicht können: %{models}."
+          skipped: 'Übersprungen, weil sie es nicht können: %{models}.'
         turn_off:
           turned_off: "%{feature} ist für deinen Haushalt ausgeschaltet."
         destroy:
@@ -482,5 +526,5 @@ de:
           save: Speichern
           privacy: Die eigenen Schlüssel, Modelle und Ausgaben eines Haushalts werden hier nicht angezeigt.
         update:
-          saved: "Limit für %{family} gespeichert."
+          saved: Limit für %{family} gespeichert.
           invalid: Das Limit muss ein Betrag von null oder mehr sein, oder leer für kein Limit.

@@ -6,15 +6,19 @@ pt-BR:
         admin: "%{feature} está indisponível: nenhum dos modelos de IA configurados pode fazê-la. Verifique os modelos em Configurações → Endpoints de IA."
         member: "%{feature} não está disponível: nenhum dos modelos de IA configurados consegue fazer isso."
       cost_cap_reached:
-        admin: "Limite de gastos de IA atingido: %{limit} (%{cap}). %{feature} está pausada até %{resets_on}, quando os modelos pagos voltam; modelos grátis continuam funcionando."
-        member: "Limite de gastos de IA atingido: %{limit} (%{cap}). %{feature} está pausada até %{resets_on}, quando os modelos pagos voltam; modelos grátis continuam funcionando."
+        admin: 'Limite de gastos de IA atingido: %{limit} (%{cap}). %{feature} está pausada até %{resets_on}, quando os modelos pagos voltam; modelos grátis continuam funcionando.'
+        member: 'Limite de gastos de IA atingido: %{limit} (%{cap}). %{feature} está pausada até %{resets_on}, quando os modelos pagos voltam; modelos grátis continuam funcionando.'
       no_family_consent:
-        member: "%{feature} precisa que um administrador da família ative a IA. Ele pode ativá-la no assistente de IA."
+        admin: "%{feature} está desativado para sua família. Ative em Configurações → Funcionalidades de IA."
+        member: "%{feature} está desativado para sua família. Um administrador da família pode ativá-lo."
       not_configured:
         admin: "%{feature} está indisponível: nenhum modelo de IA está configurado para ela. Adicione um em Configurações → Rotas de IA."
         member: "%{feature} não está disponível: a IA não está configurada para isso nesta instância."
       user_disabled:
         member: "%{feature} precisa que a IA esteja ativada. Você pode ativá-la no assistente de IA."
+      consent_outdated:
+        admin: "%{feature} está em pausa: agora envia mais do que sua família concordou. Revise em Configurações → Funcionalidades de IA."
+        member: "%{feature} está em pausa até que um administrador da família revise o que agora é enviado."
     consent_rows:
       bill_setup: Contas a pagar
       categorize: Categorias

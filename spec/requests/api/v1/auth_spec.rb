@@ -13,7 +13,10 @@ RSpec.describe 'API V1 Auth', type: :request do
       app_version: '1.0.0'
     }
   end
-  let(:family) { Family.create!(name: 'Auth Docs Family', currency: 'USD', locale: 'en', date_format: '%m-%d-%Y') }
+  let(:family) do
+    Family.create!(name: 'Auth Docs Family', currency: 'USD', locale: 'en', date_format: '%m-%d-%Y')
+          .tap { |record| record.consent_ai!(Ai::Routes.consent_keys, by: nil) }
+  end
   let(:user) do
     family.users.create!(
       email: 'auth-docs-user@example.com',
@@ -70,7 +73,7 @@ RSpec.describe 'API V1 Auth', type: :request do
             type: :object,
             properties: {
               email: { type: :string, format: :email, description: 'User email address' },
-              password: { type: :string, description: 'Password (min 8 chars, mixed case, number, special char)' },
+              password: { type: :string, description: 'Password (min 8 chars, max 72 bytes, mixed case, number, special char)' },
               first_name: { type: :string },
               last_name: { type: :string }
             },

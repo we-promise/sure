@@ -1,0 +1,12 @@
+---
+de:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: KI-Funktionen laufen jetzt bei den Transaktionen deines Haushalts in %{product_name}
+      greeting: Hallo %{name},
+      intro: "%{admin} hat in %{product} KI-Funktionen eingeschaltet, die im Hintergrund bei den Transaktionen deines Haushalts laufen, auch bei deinen. Sie laufen, ohne dass jemand danach fragt, deshalb informieren wir dich."
+      an_admin: Ein Admin deines Haushalts
+      sends: 'Dabei wird an das KI-Modell gesendet:'
+      own_switch: Die KI-Funktionen, die du selbst startest, wie der Chat, richten sich weiter nach deiner eigenen KI-Einstellung.
+      settings_button: Deine KI-Einstellungen
+      footer_note: Ein Admin deines Haushalts kann diese Funktionen unter Einstellungen → KI-Funktionen ausschalten.

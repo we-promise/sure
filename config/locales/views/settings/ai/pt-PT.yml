@@ -2,129 +2,6 @@
 pt-PT:
   settings:
     ai:
-      families:
-        index:
-          limit: Limite mensal (USD)
-          no_limit: Sem limite
-          privacy: As chaves, modelos e gastos próprios de uma família não são mostrados aqui.
-          save: Guardar
-          subtitle: Os gastos de IA de cada família com as chaves do servidor neste mês, e o seu limite.
-          title: Famílias
-        update:
-          invalid: O limite deve ser um valor igual ou superior a zero, ou deixado em branco para não haver limite.
-          saved: Limite guardado para %{family}.
-      family_models:
-        create:
-          added: "%{name} adicionado."
-        destroy:
-          removed: "%{name} removido."
-        update:
-          updated: "%{name} guardado."
-      family_routes:
-        copy_chat:
-          copied:
-            one: "%{feature} usa agora 1 modelo da tua rota de chat."
-            other: "%{feature} usa agora %{count} modelos da tua rota de chat."
-          skipped: "Ignorados, porque não podem fazê-lo: %{models}."
-        customise:
-          customised: "%{feature} usa agora a tua própria lista, partindo da do servidor."
-        destroy:
-          reset: "%{feature} volta a usar a rota do servidor."
-        feature:
-          copy_chat: Copiar a nossa rota de chat
-          copy_chat_body: Isto substitui a lista pelos modelos da tua rota de chat que podem fazer esta funcionalidade.
-          copy_chat_title: Substituir os modelos de %{feature}?
-          customise: Personalizar
-          empty: Ainda nenhum modelo pode fazer esta funcionalidade.
-          off_warning: A tua família não usará IA para %{feature}. Para desativar uma funcionalidade, usa as funcionalidades de IA.
-          reset: Repor a predefinição
-          state:
-            customised: Personalizado
-            default: Predefinição da instância
-            "off": Não configurado
-          turn_off: Desativar
-          turn_off_body: A tua família não usará IA nesta funcionalidade até a repores.
-          turn_off_title: Desativar %{feature} para a tua família?
-        index:
-          key_help: Um modelo do servidor corre com a tua chave quando adicionaste uma para o respetivo endpoint; caso contrário, corre com a chave do servidor.
-          keys_link: Chaves e gastos
-          subtitle: Quais os modelos que cada funcionalidade usa para a tua família. Uma funcionalidade que não personalizaste usa a rota do servidor.
-          title: As nossas rotas
-        turn_off:
-          turned_off: "%{feature} está desativada para a tua família."
-        update:
-          saved: "%{feature} guardado."
-      keys:
-        chip:
-          ours: A nossa chave
-          server: Chave do servidor
-        destroy:
-          removed: A tua chave para %{endpoint} foi removida.
-        endpoint:
-          add: Adicionar chave
-          needs_own_key: Adiciona a tua própria chave para usar este endpoint.
-          no_server_key: O servidor não tem chave para este endpoint.
-          our_key: A nossa chave
-          remove: Remover chave
-          remove_body: Isto também remove %{models} dos teus modelos nele e %{entries} entradas nas tuas rotas.
-          remove_title: Remover a tua chave para %{endpoint}?
-          replace: Substituir chave
-          server_key: O servidor tem uma chave para este endpoint.
-          set_on_endpoint: Tu geres este servidor, por isso define a chave deste endpoint na página do endpoint.
-        family_model:
-          no_capabilities: Sem capacidades
-          remove: Remover
-          remove_body:
-            one: Está em 1 das tuas entradas de rota, que também é removida.
-            other: Está em %{count} das tuas entradas de rota, que também são removidas.
-          remove_title: Remover %{name}?
-        family_model_form:
-          add: Adicionar modelo
-          capabilities_help: Deixa estes campos em branco para um modelo sugerido usar o que o fornecedor indica. Uma capacidade é um dado sobre o modelo, por isso assinala apenas o que ele pode fazer.
-          endpoint: Ponto final
-          name: Nome do modelo
-          name_help: As sugestões vêm dos modelos conhecidos do fornecedor. Qualquer nome serve.
-          registry_price: O preço indicado pelo fornecedor
-        index:
-          add_model: Adicionar um modelo
-          keys: Chaves
-          keys_subtitle: Adiciona a chave própria da tua família a um endpoint. As tuas chamadas com essa chave passam a usar a tua chave, e pagas por elas.
-          models_need_key: Adiciona uma chave acima para adicionares modelos próprios.
-          no_endpoints: Este servidor ainda não tem endpoints na nuvem.
-          no_limit: Sem limite
-          no_models: Ainda não tens modelos próprios.
-          on_our_keys: Com as nossas chaves
-          on_server_keys: Com as chaves do servidor
-          our_models: Os nossos modelos
-          our_models_subtitle: Os modelos que adicionas correm com a tua própria chave, nunca com a do servidor.
-          own_limit: O nosso limite mensal (USD)
-          own_limit_help: Ao atingir o limite, os modelos pagos com as nossas chaves param até ao dia 1. Os modelos grátis continuam a funcionar.
-          save_limit: Guardar limite
-          server_limit_help: O administrador do teu servidor define este limite.
-          spending: Gastos
-          spending_subtitle: Os gastos de IA deste mês, em dólares americanos. São repostos no dia 1 (UTC).
-          title: Chaves e gastos
-        limit:
-          invalid: O limite deve ser um valor igual ou superior a zero, ou deixado em branco para não haver limite.
-          saved: Limite guardado.
-        limit_reached: "Limite de gastos de IA atingido: %{limit} (%{cap}). Os modelos pagos retomam a %{resets_on}; os modelos grátis continuam a funcionar."
-        price:
-          free: Grátis
-          none: Sem preço
-          per_million: "%{input} / %{output} por milhão de tokens"
-        status:
-          checking: A verificar…
-          failures:
-            invalid_response: A resposta do endpoint não foi compreendida
-            model_not_available: O modelo usado na verificação não está disponível
-            no_credit: Não há crédito restante nesta chave
-            request_failed: A verificação falhou
-            timeout: A verificação excedeu o tempo limite
-            unauthorized: A chave foi recusada
-            unreachable: Não foi possível contactar o endpoint
-          working: A funcionar
-        update:
-          saved: Chave guardada para %{endpoint}. A verificá-la…
       not_authorized: Apenas quem gere as definições desta instância pode alterar onde a IA é executada.
       read_only:
         ui: Estas definições de IA não podem ser alteradas neste momento.
@@ -176,7 +53,7 @@ pt-PT:
         judge: Escolhe entre respostas dadas em vez de escrever uma.
         calibrated_confidence: Indica o grau de certeza de cada resposta.
       endpoints:
-        family_loss: "As famílias perdem com isso: %{keys} chaves próprias, %{models} modelos próprios e %{entries} entradas de rota, em %{families} famílias."
+        family_loss: 'As famílias perdem com isso: %{keys} chaves próprias, %{models} modelos próprios e %{entries} entradas de rota, em %{families} famílias.'
         index:
           title: Endpoints de IA
           subtitle: Onde a IA pode ser executada. Cada endpoint é um servidor com a sua própria chave, modelos e limite de gastos mensal opcional.
@@ -318,6 +195,7 @@ pt-PT:
           judgement: avalia com %{needs}
           ocr: transcreve com %{needs}
         index:
+          shadow_title: "%{feature}: comparação"
           title: Rotas de IA
           subtitle: O que cada funcionalidade usa. O primeiro modelo é a escolha normal; os restantes são tentados por ordem quando falha ou está ocupado.
           order_help: Todas as páginas de IA apresentam as funcionalidades por esta ordem.
@@ -328,15 +206,18 @@ pt-PT:
           response_timeout: Tempo limite da interação de chat (segundos)
           response_timeout_help: O tempo máximo que uma resposta pode demorar.
           local_chat_first: Chat local primeiro
-          local_chat_first_help: Num servidor de modelos local, o chat tem prioridade sobre o trabalho em segundo plano.
+          local_chat_first_help: Num servidor de modelos local, o chat tem prioridade sobre o trabalho em segundo plano, e parar uma resposta termina de imediato o pedido ao modelo.
           save_options: Guardar opções
-          shadow_title: "%{feature}: comparação"
         feature:
           status:
             no_model: Sem modelo
             no_capable_model: Nenhum modelo pode fazer isto
             no_capable_model_pdf: Nenhum modelo pode ler PDFs
           needs: 'Precisa de: %{needs}'
+          shadow_subtitle: Um segundo modelo que vê os mesmos dados, comparado e nunca aplicado. Cada família escolhe se os seus dados participam.
+          shadow_rate: Parte das execuções comparadas
+          shadow_rate_help: Cada execução é um lote de transações. 0 não faz comparações; cada comparação é paga como a própria execução.
+          save_rate: Guardar
           empty: Sem modelos. Esta funcionalidade está desativada até ser adicionado um.
           paused: Pausado por um limite de gastos
           move_up: Mover %{model} para cima
@@ -357,10 +238,6 @@ pt-PT:
           copy_chat: Copiar rota de chat
           copy_chat_title: Substituir os modelos de %{feature} pelos do chat?
           copy_chat_body: Os modelos do chat que podem fazer esta funcionalidade substituem esta lista, pela ordem do chat. As definições das entradas e os agentes do chat não são copiados.
-          shadow_subtitle: Um segundo modelo que vê os mesmos dados, comparado e nunca aplicado. Cada família escolhe se os seus dados participam.
-          shadow_rate: Parte das execuções comparadas
-          shadow_rate_help: Cada execução é um lote de transações. 0 não faz comparações; cada comparação é paga como a própria execução.
-          save_rate: Guardar
         update:
           saved: "%{feature} guardado."
         copy_chat:
@@ -408,17 +285,39 @@ pt-PT:
       features:
         show:
           title: Funcionalidades de IA
-          assistant: Assistente
-          assistant_subtitle: Quem responde aos chats desta família.
-          type_label: Assistente
-          type_builtin: Na aplicação
-          type_external: Agente externo
-          type_mcp_only: Nenhum na aplicação (apenas MCP)
-          mcp_only_help: O assistente na aplicação está desativado. Os agentes que ligas através de MCP continuam a funcionar.
-          external_help: Os chats vão para o agente indicado na rota de chat da instância.
-          external_unavailable: Não há nenhum agente configurado, por isso os chats não podem ser respondidos. Escolhe outro assistente.
-          external_setup_html: Para oferecer um agente externo, adiciona um endpoint de agente e coloca-o na %{link}.
-          routes_link: rota de chat
+          subtitle: Que funcionalidades de IA o seu agregado usa. Cada uma envia alguns dos seus dados para um modelo de IA; ative apenas o que quiser.
+          members_note: Os membros também precisam de ter a própria definição de IA ativada para usar chat, faturas e pesquisa de documentos.
+          traced_to: 'Também registado em: %{host} (prompts e respostas), para quem administra este servidor.'
+          turn_on_all: Ativar tudo
+          turn_on_all_title: Ativar todas as funcionalidades de IA?
+          turn_on_all_body: Cada funcionalidade envia o que a secção dela indica. Categorias e Comerciantes correm em segundo plano nas transações de todos, por isso cada membro receberá um e-mail.
+        row:
+          subtitle:
+            chat: Responde a perguntas sobre as suas finanças na aplicação.
+            categorize: Sugere categorias para novas transações, em segundo plano.
+            detect_merchants: Encontra comerciantes em novas transações, em segundo plano.
+            bill_setup: Configura e revê faturas a partir das suas transações.
+            extract_pdf: Lê os PDFs que carrega para importar.
+            embed: Torna os seus documentos guardados pesquisáveis, para si e para o assistente.
+          state:
+            'on': Ativado
+            'off': Desativado
+            outdated: Revisão necessária
+            unavailable: Indisponível
+          sends: 'Envia:'
+          may_use: 'Pode usar:'
+          no_endpoints: Ainda não há nenhum modelo de IA configurado para isto.
+          outdated: 'Em pausa: agora também envia %{additions}. Reveja para voltar a ativar.'
+          documents_off: As cópias já indexadas permanecem onde estão; nada de novo é indexado ou pesquisado.
+          agreed: Ativado por %{name} em %{date}
+          agreed_upgrade: Ativo desde a atualização
+          turn_on: Ativar
+          review: Rever e ativar
+          turn_off: Desativar
+          turn_on_title: Ativar %{feature}?
+          turn_on_body:
+            background: 'Corre em segundo plano nas transações de todos e envia: %{sends}. Cada membro receberá um e-mail.'
+            user: 'Os membros que ativarem a própria IA podem usar. Envia: %{sends}.'
         retention:
           title: Ficheiros mantidos após a indexação
           ai_keep_document_files: Manter documentos carregados
@@ -451,7 +350,7 @@ pt-PT:
         shadow:
           title: Comparar com um segundo modelo
           body: Permite que este servidor envie também uma parte destas execuções para um segundo modelo, para comparar as respostas. Elas nunca são aplicadas às tuas transações.
-          runs_on: "O segundo modelo executa em:"
+          runs_on: 'O segundo modelo executa em:'
           rate: O servidor compara %{percent} das execuções.
           no_rate: O servidor não está a fazer comparações neste momento.
           turn_on_title: Permitir que o servidor compare com um segundo modelo?
@@ -461,13 +360,23 @@ pt-PT:
           results_summary: "%{agreement}%% de concordância em %{count} transações comparadas."
           disagreements_heading: Divergências mais recentes
           disagreement_row: "%{applied_provider} escolheu %{applied_category}; %{shadow_provider} escolheu %{shadow_category}."
-          disagreement_confidence: (confiança %{confidence})
+          disagreement_confidence: "(confiança %{confidence})"
           no_disagreements: Os dois modelos concordaram em todas as transações comparadas.
           no_category: sem categoria
+        chat_mode:
+          label: Modo de chat
+          builtin: Assistente integrado
+          external: Agente externo
+          external_help: Os chats vão para o agente indicado na rota de chat.
+          external_unavailable: Nenhum agente está configurado, por isso os chats não podem ser respondidos. Escolha o assistente integrado.
         update:
-          saved: Assistente guardado.
+          saved: Modo de chat guardado.
           files_saved: Ficheiros mantidos após a indexação guardados.
-          invalid: Esse assistente não está disponível.
+          invalid: Isso não está disponível.
+          turned_on:
+            one: "%{feature} ativado."
+            other: Funcionalidades de IA ativadas.
+          turned_off: "%{feature} desativado."
         reindex_documents:
           queued: A reindexar documentos. As cópias antigas são eliminadas à medida que as novas são criadas.
           unavailable: Ativa Documentos com um modelo de embedding para reindexar.
@@ -481,6 +390,141 @@ pt-PT:
           confidence_threshold: Limiar de confiança
           confidence_threshold_help: As respostas com menos confiança do que isto não são aplicadas. 0 aplica todas as respostas.
           no_calibrated: Nenhum modelo na rota Categorias comunica confiança calibrada, pelo que todas as respostas são aplicadas.
+          shadow_rate: Taxa de comparação sombra
+          shadow_rate_help: Esta parte das execuções de categorização vai também para o modelo de comparação da instância, que vê as mesmas transações. 0 desativa-a.
         update:
           saved: Categorização guardada.
           invalid: Usa um número entre 0 e 1.
+        shadow_results:
+          shadow_results_heading: Comparação sombra
+          shadow_results_empty: Ainda não há comparações registadas. Define uma taxa de comparação sombra acima de 0 e executa a categorização para as recolher.
+          shadow_results_summary: "%{agreement}%% de concordância em %{count} transações analisadas."
+          shadow_disagreements_heading: Divergências mais recentes
+          shadow_disagreement_row: "%{applied_provider} escolheu %{applied_category}; %{shadow_provider} escolheu %{shadow_category}."
+          shadow_disagreement_confidence: "(confiança %{confidence})"
+          shadow_no_disagreements: Os dois modelos concordaram em todas as transações analisadas.
+          shadow_no_category: sem categoria
+      keys:
+        index:
+          title: Chaves e gastos
+          spending: Gastos
+          spending_subtitle: Os gastos de IA deste mês, em dólares americanos. São repostos no dia 1 (UTC).
+          on_server_keys: Com as chaves do servidor
+          server_limit_help: O administrador do teu servidor define este limite.
+          on_our_keys: Com as nossas chaves
+          own_limit: O nosso limite mensal (USD)
+          no_limit: Sem limite
+          own_limit_help: Ao atingir o limite, os modelos pagos com as nossas chaves param até ao dia 1. Os modelos grátis continuam a funcionar.
+          save_limit: Guardar limite
+          keys: Chaves
+          keys_subtitle: Adiciona a chave própria da tua família a um endpoint. As tuas chamadas com essa chave passam a usar a tua chave, e pagas por elas.
+          no_endpoints: Este servidor ainda não tem endpoints na nuvem.
+          our_models: Os nossos modelos
+          our_models_subtitle: Os modelos que adicionas correm com a tua própria chave, nunca com a do servidor.
+          models_need_key: Adiciona uma chave acima para adicionares modelos próprios.
+          no_models: Ainda não tens modelos próprios.
+          add_model: Adicionar um modelo
+        endpoint:
+          server_key: O servidor tem uma chave para este endpoint.
+          no_server_key: O servidor não tem chave para este endpoint.
+          needs_own_key: Adiciona a tua própria chave para usar este endpoint.
+          our_key: A nossa chave
+          add: Adicionar chave
+          replace: Substituir chave
+          remove: Remover chave
+          remove_title: Remover a tua chave para %{endpoint}?
+          remove_body: Isto também remove %{models} dos teus modelos nele e %{entries} entradas nas tuas rotas.
+          set_on_endpoint: Tu geres este servidor, por isso define a chave deste endpoint na página do endpoint.
+        status:
+          checking: A verificar…
+          working: A funcionar
+          failures:
+            unauthorized: A chave foi recusada
+            no_credit: Não há crédito restante nesta chave
+            model_not_available: O modelo usado na verificação não está disponível
+            unreachable: Não foi possível contactar o endpoint
+            invalid_response: A resposta do endpoint não foi compreendida
+            timeout: A verificação excedeu o tempo limite
+            request_failed: A verificação falhou
+        price:
+          free: Grátis
+          none: Sem preço
+          per_million: "%{input} / %{output} por milhão de tokens"
+        chip:
+          ours: A nossa chave
+          server: Chave do servidor
+        limit_reached: 'Limite de gastos de IA atingido: %{limit} (%{cap}). Os modelos pagos retomam a %{resets_on}; os modelos grátis continuam a funcionar.'
+        family_model:
+          no_capabilities: Sem capacidades
+          remove: Remover
+          remove_title: Remover %{name}?
+          remove_body:
+            one: Está em 1 das tuas entradas de rota, que também é removida.
+            other: Está em %{count} das tuas entradas de rota, que também são removidas.
+        family_model_form:
+          endpoint: Ponto final
+          name: Nome do modelo
+          name_help: As sugestões vêm dos modelos conhecidos do fornecedor. Qualquer nome serve.
+          capabilities_help: Deixa estes campos em branco para um modelo sugerido usar o que o fornecedor indica. Uma capacidade é um dado sobre o modelo, por isso assinala apenas o que ele pode fazer.
+          registry_price: O preço indicado pelo fornecedor
+          add: Adicionar modelo
+        update:
+          saved: Chave guardada para %{endpoint}. A verificá-la…
+        destroy:
+          removed: A tua chave para %{endpoint} foi removida.
+        limit:
+          saved: Limite guardado.
+          invalid: O limite deve ser um valor igual ou superior a zero, ou deixado em branco para não haver limite.
+      family_models:
+        create:
+          added: "%{name} adicionado."
+        update:
+          updated: "%{name} guardado."
+        destroy:
+          removed: "%{name} removido."
+      family_routes:
+        index:
+          title: As nossas rotas
+          subtitle: Quais os modelos que cada funcionalidade usa para a tua família. Uma funcionalidade que não personalizaste usa a rota do servidor.
+          key_help: Um modelo do servidor corre com a tua chave quando adicionaste uma para o respetivo endpoint; caso contrário, corre com a chave do servidor.
+          keys_link: Chaves e gastos
+        feature:
+          state:
+            default: Predefinição da instância
+            customised: Personalizado
+            'off': Não configurado
+          off_warning_html: O seu agregado não usará IA para %{feature}. Para desativar uma funcionalidade, use %{link}.
+          features_link: Funcionalidades de IA
+          empty: Ainda nenhum modelo pode fazer esta funcionalidade.
+          customise: Personalizar
+          copy_chat: Copiar a nossa rota de chat
+          copy_chat_title: Substituir os modelos de %{feature}?
+          copy_chat_body: Isto substitui a lista pelos modelos da tua rota de chat que podem fazer esta funcionalidade.
+          reset: Repor a predefinição
+          turn_off: Desativar
+          turn_off_title: Desativar %{feature} para a tua família?
+          turn_off_body: A tua família não usará IA nesta funcionalidade até a repores.
+        update:
+          saved: "%{feature} guardado."
+        customise:
+          customised: "%{feature} usa agora a tua própria lista, partindo da do servidor."
+        copy_chat:
+          copied:
+            one: "%{feature} usa agora 1 modelo da tua rota de chat."
+            other: "%{feature} usa agora %{count} modelos da tua rota de chat."
+          skipped: 'Ignorados, porque não podem fazê-lo: %{models}.'
+        turn_off:
+          turned_off: "%{feature} está desativada para a tua família."
+        destroy:
+          reset: "%{feature} volta a usar a rota do servidor."
+      families:
+        index:
+          title: Famílias
+          subtitle: Os gastos de IA de cada família com as chaves do servidor neste mês, e o seu limite.
+          limit: Limite mensal (USD)
+          no_limit: Sem limite
+          save: Guardar
+          privacy: As chaves, modelos e gastos próprios de uma família não são mostrados aqui.
+        update:
+          saved: Limite guardado para %{family}.
+          invalid: O limite deve ser um valor igual ou superior a zero, ou deixado em branco para não haver limite.

@@ -2,138 +2,15 @@
 pl:
   settings:
     ai:
-      families:
-        index:
-          limit: Miesięczny limit (USD)
-          no_limit: Brak limitu
-          privacy: Własne klucze, modele i wydatki gospodarstwa domowego nie są tu pokazywane.
-          save: Zapisz
-          subtitle: Wydatki na AI każdego gospodarstwa domowego na kluczach serwera w tym miesiącu oraz jego limit.
-          title: Gospodarstwa domowe
-        update:
-          invalid: Limit musi być kwotą zero lub większą albo pusty, jeśli nie ma limitu.
-          saved: Limit dla %{family} zapisany.
-      family_models:
-        create:
-          added: "%{name} dodany."
-        destroy:
-          removed: "%{name} usunięty."
-        update:
-          updated: "%{name} zapisany."
-      family_routes:
-        copy_chat:
-          copied:
-            one: "%{feature} używa teraz 1 modelu z twojej trasy czatu."
-            other: "%{feature} używa teraz %{count} modeli z twojej trasy czatu."
-          skipped: "Pominięto, bo nie potrafią tego zrobić: %{models}."
-        customise:
-          customised: "%{feature} używa teraz twojej własnej listy, począwszy od listy serwera."
-        destroy:
-          reset: "%{feature} znowu używa trasy serwera."
-        feature:
-          copy_chat: Kopiuj naszą trasę czatu
-          copy_chat_body: To zastępuje listę modelami z twojej trasy czatu, które potrafią obsłużyć tę funkcję.
-          copy_chat_title: Zastąpić modele dla %{feature}?
-          customise: Dostosuj
-          empty: Jeszcze żaden model nie potrafi obsłużyć tej funkcji.
-          off_warning: Twoje gospodarstwo domowe nie będzie używać AI dla %{feature}. Aby wyłączyć funkcję, użyj funkcji AI.
-          reset: Przywróć domyślne
-          state:
-            customised: Dostosowane
-            default: Domyślne instancji
-            "off": Nie skonfigurowane
-          turn_off: Wyłącz
-          turn_off_body: Twoje gospodarstwo domowe nie będzie używać AI dla tej funkcji, dopóki jej nie przywrócisz.
-          turn_off_title: Wyłączyć %{feature} dla twojego gospodarstwa domowego?
-        index:
-          key_help: Model serwera działa na twoim kluczu, jeśli dodałeś go dla jego punktu końcowego, w przeciwnym razie na kluczu serwera.
-          keys_link: Klucze i wydatki
-          subtitle: Których modeli używa każda funkcja w twoim gospodarstwie domowym. Funkcja, której nie dostosowałeś, używa trasy serwera.
-          title: Nasze trasy
-        turn_off:
-          turned_off: "%{feature} jest wyłączone dla twojego gospodarstwa domowego."
-        update:
-          saved: "%{feature} zapisane."
-      keys:
-        chip:
-          ours: Nasz klucz
-          server: Klucz serwera
-        destroy:
-          removed: Twój klucz dla %{endpoint} został usunięty.
-        endpoint:
-          add: Dodaj klucz
-          needs_own_key: Dodaj własny klucz, aby korzystać z tego punktu końcowego.
-          no_server_key: Serwer nie ma klucza do tego punktu końcowego.
-          our_key: Nasz klucz
-          remove: Usuń klucz
-          remove_body: To usuwa również %{models} twoich modeli na nim oraz %{entries} wpisów w twoich trasach.
-          remove_title: Usunąć twój klucz do %{endpoint}?
-          replace: Wymień klucz
-          server_key: Serwer ma klucz do tego punktu końcowego.
-          set_on_endpoint: Zarządzasz tym serwerem, więc ustaw klucz tego punktu końcowego na jego stronie.
-        family_model:
-          no_capabilities: Brak możliwości
-          remove: Usuń
-          remove_body:
-            one: Występuje w 1 z twoich wpisów w trasach, który również zostanie usunięty.
-            other: Występuje w %{count} z twoich wpisów w trasach, które również zostaną usunięte.
-          remove_title: Usunąć %{name}?
-        family_model_form:
-          add: Dodaj model
-          capabilities_help: Zostaw te pola puste dla proponowanego modelu, aby użyć danych podanych przez dostawcę. Możliwość to fakt o modelu, więc zaznacz tylko to, co potrafi.
-          endpoint: Punkt końcowy
-          name: Nazwa modelu
-          name_help: Propozycje pochodzą z znanych modeli dostawcy. Dowolna nazwa zadziała.
-          registry_price: Cena z listy dostawcy
-        index:
-          add_model: Dodaj model
-          keys: Klucze
-          keys_subtitle: Dodaj własny klucz gospodarstwa domowego do punktu końcowego. Twoje wywołania na nim będą wtedy używać twojego klucza i zapłacisz za nie.
-          models_need_key: Dodaj powyżej klucz, aby dodać własne modele.
-          no_endpoints: Ten serwer nie ma jeszcze punktów końcowych w chmurze.
-          no_limit: Brak limitu
-          no_models: Jeszcze brak własnych modeli.
-          on_our_keys: Na naszych kluczach
-          on_server_keys: Na kluczach serwera
-          our_models: Nasze modele
-          our_models_subtitle: Dodawane przez ciebie modele działają zawsze na twoim własnym kluczu, nigdy na kluczu serwera.
-          own_limit: Nasz miesięczny limit (USD)
-          own_limit_help: Przy limicie płatne modele na naszych kluczach zatrzymują się do 1. dnia miesiąca. Darmowe modele działają dalej.
-          save_limit: Zapisz limit
-          server_limit_help: Ten limit ustawia twój administrator serwera.
-          spending: Wydatki
-          spending_subtitle: Wydatki na AI w tym miesiącu, w dolarach amerykańskich. Są resetowane 1. dnia miesiąca (UTC).
-          title: Klucze i wydatki
-        limit:
-          invalid: Limit musi być kwotą zero lub większą albo pusty, jeśli nie ma limitu.
-          saved: Limit zapisany.
-        limit_reached: "Osiągnięto limit wydatków na AI: %{limit} (%{cap}). Płatne modele wznawiają działanie %{resets_on}; darmowe modele działają dalej."
-        price:
-          free: Darmowy
-          none: Brak ceny
-          per_million: "%{input} / %{output} na milion tokenów"
-        status:
-          checking: Sprawdzanie…
-          failures:
-            invalid_response: Nie zrozumiano odpowiedzi punktu końcowego
-            model_not_available: Model użyty do sprawdzenia nie jest dostępny
-            no_credit: Na tym kluczu nie ma już środków
-            request_failed: Sprawdzanie nie powiodło się
-            timeout: Sprawdzanie przekroczyło limit czasu
-            unauthorized: Klucz został odrzucony
-            unreachable: Nie można połączyć się z punktem końcowym
-          working: Działa
-        update:
-          saved: Klucz dla %{endpoint} zapisany. Sprawdzanie…
+      not_authorized: Tylko osoba zarządzająca ustawieniami tej instancji może zmienić miejsce działania AI.
       read_only:
         ui: Tych ustawień AI nie można teraz zmienić.
         config_file: AI jest ustawiane w pliku konfiguracyjnym AI (AI_CONFIG), więc tych ustawień nie można tutaj zmienić.
         legacy_env: AI jest ustawiane na podstawie starych zmiennych środowiskowych AI, więc tych ustawień nie można tutaj zmienić.
-      not_authorized: Tylko osoba zarządzająca ustawieniami tej instancji może zmienić miejsce działania AI.
       read_only_banner:
         config_file_title: Ustawiane przez plik konfiguracyjny AI
-        legacy_env_title: Ustawiane przez stare zmienne środowiskowe AI (przestarzałe)
         config_file: Te ustawienia pochodzą z pliku konfiguracyjnego AI (AI_CONFIG) i są tutaj tylko do odczytu. Zmień plik i zrestartuj pracowników AI.
+        legacy_env_title: Ustawiane przez stare zmienne środowiskowe AI (przestarzałe)
         legacy_env: Te ustawienia pochodzą z przestarzałych zmiennych środowiskowych i są tutaj tylko do odczytu. Uruchom `bin/rails ai:export_config > ai.yml` i zamontuj plik jako AI_CONFIG lub usuń zmienne, aby zarządzać AI na tych stronach.
       spend:
         of_cap: "%{spent} z %{cap} w tym miesiącu"
@@ -142,14 +19,14 @@ pl:
         local: Lokalny
         cloud: Chmura
       protocols:
-        anthropic: Antropiczny
         compatible: Kompatybilny z OpenAI
+        anthropic: Antropiczny
         jev: Jew
       json_modes:
         auto: Automatyczny
+        strict: Strict JSON schema
         json_object: JSON obiekt
         none: Nic
-        strict: Strict JSON schema
       probe_checks:
         models: Lista modeli
         chat: Wyślij małą pogawędkę
@@ -167,6 +44,7 @@ pl:
       capability_help:
         tools: Wywołuje narzędzia asystenta.
         vision: Odczytuje obrazy, takie jak PDF strony.
+        documents: Reads PDFs sent whole.
         ocr: Transkrypcja obrazów stron na tekst.
         thinking: Wymaga wysiłku rozumowania.
         streaming: Przesyła strumieniowo swoje odpowiedzi.
@@ -174,28 +52,27 @@ pl:
         embedding: Zamienia tekst na wektory do wyszukiwania dokumentów.
         judge: Wybiera spośród podanych odpowiedzi zamiast pisać jedną.
         calibrated_confidence: Mówi, jak pewna jest każda odpowiedź.
-        documents: Reads PDFs sent whole.
       endpoints:
-        family_loss: "Gospodarstwa domowe tracą przez to: %{keys} własnych kluczy, %{models} własnych modeli i %{entries} wpisów w trasach, w %{families} gospodarstwach domowych."
+        family_loss: 'Gospodarstwa domowe tracą przez to: %{keys} własnych kluczy, %{models} własnych modeli i %{entries} wpisów w trasach, w %{families} gospodarstwach domowych.'
         index:
           title: Punkty końcowe AI
           subtitle: Gdzie AI może działać. Każdy punkt końcowy to serwer z własnym kluczem, modelami i opcjonalnym miesięcznym limitem wydatków.
           empty: Nie ma jeszcze punktów końcowych. Dodaj jeden, aby zacząć korzystać z AI.
           agent: Agent
+          provider_url: Własność dostawcy URL
           models:
             one: 1 model
             other: "%{count} modele"
-          provider_url: Własność dostawcy URL
           key_set: Zestaw kluczy
-          routes_link: Wybierz, z czego korzysta każda funkcja
           no_key: Brak klucza
+          routes_link: Wybierz, z czego korzysta każda funkcja
           add: Dodaj punkt końcowy
         presets:
           title: Dodaj punkt końcowy
+          subtitle: Zacznij od dostawcy. Jego modele i trasy startowe są wypełnione za Ciebie.
           models:
             one: 1 model
             other: "%{count} modele"
-          subtitle: Zacznij od dostawcy. Jego modele i trasy startowe są wypełnione za Ciebie.
           custom: Zwyczaj
           custom_description: Dowolny serwer zgodny z OpenAI, Anthropic lub Jev
         new:
@@ -274,16 +151,18 @@ pl:
           agent_help: Agent odpowiada na czacie dla gospodarstw domowych, które wybierają asystenta zewnętrznego.
           agent_id: Identyfikator agenta
           allowed_emails: Dozwolone e-maile
+          allowed_emails_help: Oddzielone przecinkami. Blank pozwala każdemu korzystać z agenta.
           save: Ratować
           create: Dodaj punkt końcowy
-          allowed_emails_help: Oddzielone przecinkami. Blank pozwala każdemu korzystać z agenta.
         agent_models:
           error: 'Nie można załadować modeli agenta: %{error}'
-          add: Dodać
           empty: Agent nie podaje żadnych modeli.
+          add: Dodać
       models:
         new:
           title: Dodaj model
+        create:
+          created: "%{name} added."
         update:
           updated: "%{name} zapisane."
         destroy:
@@ -310,14 +189,13 @@ pl:
           no_price: 'Brak ceny: wydatki tego modelu nie są zliczane i zatrzymują się po osiągnięciu limitu.'
           save: Ratować
           create: Dodaj model
-        create:
-          created: "%{name} added."
       routes:
         needs_part:
           generation: pisze z %{needs}
           judgement: sędziowie z %{needs}
           ocr: transkrybuje za pomocą %{needs}
         index:
+          shadow_title: "%{feature}: porównanie"
           title: Trasy AI
           subtitle: Z czego korzysta każda funkcja. Pierwszy model to normalny wybór; pozostałe są sprawdzane w kolejności w przypadku niepowodzenia lub zajętości.
           order_help: Każda strona AI zawiera listę funkcji w tej kolejności.
@@ -328,15 +206,18 @@ pl:
           response_timeout: Limit czasu włączenia czatu (sekundy)
           response_timeout_help: Najdłużej może zająć jedna odpowiedź.
           local_chat_first: Najpierw czat lokalny
-          local_chat_first_help: Na lokalnym serwerze modelu czat wyprzedza pracę w tle.
+          local_chat_first_help: Na lokalnym serwerze modelu czat wyprzedza pracę w tle, a zatrzymanie odpowiedzi od razu kończy żądanie do modelu.
           save_options: Zapisz opcje
-          shadow_title: "%{feature}: porównanie"
         feature:
           status:
             no_model: Brak modelu
             no_capable_model: Żaden model tego nie potrafi
             no_capable_model_pdf: No model can read PDFs
           needs: 'Potrzeby: %{needs}'
+          shadow_subtitle: Drugi model, który widzi te same dane, porównywany, ale nigdy nie stosowany. Każde gospodarstwo domowe wybiera, czy jego dane biorą udział.
+          shadow_rate: Udział porównywanych przebiegów
+          shadow_rate_help: Jeden przebieg to partia transakcji. 0 oznacza brak porównań; każde porównanie jest płatne tak jak sam przebieg.
+          save_rate: Zapisz
           empty: Żadnych modeli. Ta funkcja jest wyłączona, dopóki nie zostanie dodana.
           paused: Wstrzymane ze względu na limit wydatków
           move_up: Przesuń %{model} w górę
@@ -357,10 +238,6 @@ pl:
           copy_chat: Skopiuj trasę czatu
           copy_chat_title: Zamienić modele %{feature} na modele czatu?
           copy_chat_body: Modele czatu, które obsługują tę funkcję, zastępują tę listę w kolejności czatu. Własne ustawienia wpisów Chatu i jego agentów nie są kopiowane.
-          shadow_subtitle: Drugi model, który widzi te same dane, porównywany, ale nigdy nie stosowany. Każde gospodarstwo domowe wybiera, czy jego dane biorą udział.
-          shadow_rate: Udział porównywanych przebiegów
-          shadow_rate_help: Jeden przebieg to partia transakcji. 0 oznacza brak porównań; każde porównanie jest płatne tak jak sam przebieg.
-          save_rate: Zapisz
         update:
           saved: "%{feature} zapisane."
         copy_chat:
@@ -397,8 +274,8 @@ pl:
             one: "%{dimensions} wymiary, 1 sztuka"
             other: "%{dimensions} wymiary, %{count} kawałki"
           pgvector_missing: Nie ma jeszcze tabel fragmentów
-          qdrant_key: Klucz Qdrant
           qdrant_url: Qdrant URL
+          qdrant_key: Klucz Qdrant
           set: Ustawić
           not_set: Nie ustawiono
           qdrant_env_help: URL i klucz Qdrant są ustawione na serwerze za pomocą QDRANT_URL i QDRANT_API_KEY.
@@ -407,18 +284,40 @@ pl:
           invalid_threshold: Użyj progu wyniku od 0 do 1.
       features:
         show:
-          assistant: Asystent
-          title: Funkcje sztucznej inteligencji
-          type_label: Asystent
-          assistant_subtitle: Kto odpowiada na czaty tego gospodarstwa domowego.
-          type_external: Agent zewnętrzny
-          type_builtin: W aplikacji
-          type_mcp_only: Brak w aplikacji (tylko MCP)
-          mcp_only_help: Asystent w aplikacji jest wyłączony. Agenci, z którymi łączysz się poprzez MCP, nadal działają.
-          external_help: Rozmowy trafiają do list tras rozmów agenta instancji.
-          external_unavailable: Żaden agent nie jest skonfigurowany, więc nie można odpowiadać na czatach. Wybierz innego asystenta.
-          external_setup_html: Aby zaoferować agenta zewnętrznego, dodaj punkt końcowy agenta i umieść go w %{link}.
-          routes_link: trasa czatu
+          title: Funkcje AI
+          subtitle: Jakich funkcji AI używa Twoje gospodarstwo domowe. Każda wysyła część Twoich danych do modelu AI; włącz tylko te, których chcesz.
+          members_note: Członkowie muszą też włączyć własne ustawienie AI, aby samodzielnie korzystać z czatu, rachunków i wyszukiwania w dokumentach.
+          traced_to: 'Dodatkowo rejestrowane w: %{host} (podpowiedzi i odpowiedzi), dla osoby prowadzącej ten serwer.'
+          turn_on_all: Włącz wszystkie
+          turn_on_all_title: Włączyć wszystkie funkcje AI?
+          turn_on_all_body: Każda funkcja wysyła to, co wymieniono w jej sekcji. Kategorie i Sprzedawcy działają w tle na transakcjach wszystkich, więc każdy członek otrzyma e-mail.
+        row:
+          subtitle:
+            chat: Odpowiada na pytania o Twoje finanse w aplikacji.
+            categorize: Sugeruje kategorie dla nowych transakcji, w tle.
+            detect_merchants: Wykrywa sprzedawców dla nowych transakcji, w tle.
+            bill_setup: Konfiguruje i sprawdza rachunki na podstawie Twoich transakcji.
+            extract_pdf: Odczytuje pliki PDF, które przesyłasz do importu.
+            embed: Umożliwia przeszukiwanie zapisanych dokumentów Tobie i asystentowi.
+          state:
+            'on': Włączone
+            'off': Wyłączone
+            outdated: Wymaga sprawdzenia
+            unavailable: Niedostępne
+          sends: 'Wysyła:'
+          may_use: 'Może używać:'
+          no_endpoints: Nie skonfigurowano jeszcze modelu AI dla tej funkcji.
+          outdated: 'Wstrzymane: teraz wysyła też %{additions}. Sprawdź, aby włączyć ponownie.'
+          documents_off: Kopie już zindeksowane zostają na miejscu; nic nowego nie jest indeksowane ani wyszukiwane.
+          agreed: Włączone przez %{name} dnia %{date}
+          agreed_upgrade: Włączone od aktualizacji
+          turn_on: Włącz
+          review: Sprawdź i włącz
+          turn_off: Wyłącz
+          turn_on_title: Włączyć %{feature}?
+          turn_on_body:
+            background: 'Działa w tle na transakcjach wszystkich i wysyła: %{sends}. Każdy członek otrzyma e-mail.'
+            user: 'Członkowie, którzy włączą własne AI, mogą z tego korzystać. Wysyła: %{sends}.'
         retention:
           title: Pliki zachowane po indeksacji
           ai_keep_document_files: Zachowaj przesłane dokumenty
@@ -429,26 +328,18 @@ pl:
           title: Starsze kopie dokumentów
           older:
             one: 1 dokument został zindeksowany z %{where} i nie jest wyszukiwany.
-            few: "%{count} dokumenty zostały zindeksowane z %{where} i nie są wyszukiwane."
-            many: "%{count} dokumentów zostało zindeksowanych z %{where} i nie jest wyszukiwanych."
             other: "%{count} dokumentu zostało zindeksowane z %{where} i nie jest wyszukiwane."
           older_model: "%{model} w %{endpoint}"
           older_model_own_key: "%{model} w %{endpoint}, z kluczem gospodarstwa domowego"
           older_store: wcześniejszego magazynu %{backend}
           leftovers:
             one: Nie udało się usunąć 1 pliku z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
-            few: Nie udało się usunąć %{count} plików z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
-            many: Nie udało się usunąć %{count} plików z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
             other: Nie udało się usunąć %{count} pliku z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
           not_kept:
             one: 1 z nich nie może być zindeksowany ponownie, ponieważ jego plik nie został zachowany. Prześlij go ponownie, aby go wyszukać.
-            few: "%{count} z nich nie mogą być zindeksowane ponownie, ponieważ ich pliki nie zostały zachowane. Prześlij je ponownie, aby je wyszukać."
-            many: "%{count} z nich nie może być zindeksowanych ponownie, ponieważ ich pliki nie zostały zachowane. Prześlij je ponownie, aby je wyszukać."
             other: "%{count} z nich nie może być zindeksowane ponownie, ponieważ jego plik nie został zachowany. Prześlij je ponownie, aby je wyszukać."
           unindexed:
             one: 1 zapisany wyciąg nie jest jeszcze zindeksowany.
-            few: "%{count} zapisane wyciągi nie są jeszcze zindeksowane."
-            many: "%{count} zapisanych wyciągów nie jest jeszcze zindeksowanych."
             other: "%{count} zapisanego wyciągu nie jest jeszcze zindeksowane."
           reindex: Zindeksuj ponownie tutaj
           reindex_title: Zindeksować dokumenty ponownie?
@@ -459,7 +350,7 @@ pl:
         shadow:
           title: Porównanie z drugim modelem
           body: Pozwala temu serwerowi wysyłać również część tych przebiegów do drugiego modelu, aby porównać jego odpowiedzi. Nigdy nie są one stosowane do twoich transakcji.
-          runs_on: "Drugi model działa na:"
+          runs_on: 'Drugi model działa na:'
           rate: Serwer porównuje %{percent} przebiegów.
           no_rate: Serwer nie przeprowadza teraz porównań.
           turn_on_title: Pozwolić serwerowi porównywać z drugim modelem?
@@ -469,13 +360,25 @@ pl:
           results_summary: "%{agreement}%% zgodności w %{count} porównanych transakcjach."
           disagreements_heading: Najnowsze nieporozumienia
           disagreement_row: "%{applied_provider} wybrał %{applied_category}; %{shadow_provider} wybrał %{shadow_category}."
-          disagreement_confidence: (pewność %{confidence})
+          disagreement_confidence: "(pewność %{confidence})"
           no_disagreements: Oba modele zgodziły się co do każdej porównanej transakcji.
           no_category: brak kategorii
+        chat_mode:
+          label: Tryb czatu
+          builtin: Wbudowany asystent
+          external: Zewnętrzny agent
+          external_help: Czaty trafiają do agenta wskazanego przez trasę czatu.
+          external_unavailable: Nie skonfigurowano żadnego agenta, więc czaty nie mogą otrzymywać odpowiedzi. Wybierz wbudowanego asystenta.
         update:
-          saved: Asystent został zapisany.
+          saved: Tryb czatu zapisany.
           files_saved: Pliki zachowane po indeksacji zapisane.
-          invalid: Ten asystent jest niedostępny.
+          invalid: To nie jest dostępne.
+          turned_on:
+            one: "%{feature} włączone."
+            other: Funkcje AI włączone.
+            few: Funkcje AI włączone.
+            many: Funkcje AI włączone.
+          turned_off: "%{feature} wyłączone."
         reindex_documents:
           queued: Ponowna indeksacja dokumentów. Starsze kopie są usuwane w miarę tworzenia nowych.
           unavailable: Włącz Dokumenty z modelem osadzania, aby zindeksować ponownie.
@@ -489,6 +392,141 @@ pl:
           confidence_threshold: Próg ufności
           confidence_threshold_help: Odpowiedzi mniej pewne niż ta nie są stosowane. 0 dotyczy każdej odpowiedzi.
           no_calibrated: Żaden model w trasie Kategorie nie raportuje skalibrowanej pewności, więc każda odpowiedź jest stosowana.
+          shadow_rate: Współczynnik porównania cieni
+          shadow_rate_help: Ten udział przebiegów kategoryzacji trafia również do modelu porównawczego instancji, który widzi te same transakcje. 0 wyłącza to.
         update:
           saved: Kategoryzacja została zapisana.
           invalid: Użyj liczby od 0 do 1.
+        shadow_results:
+          shadow_results_heading: Porównanie cieni
+          shadow_results_empty: Nie zarejestrowano jeszcze żadnych porównań. Ustaw współczynnik porównania cieni powyżej 0 i uruchom kategoryzację, aby je zebrać.
+          shadow_disagreements_heading: Najnowsze nieporozumienia
+          shadow_disagreement_row: "%{applied_provider} wybrał %{applied_category}; %{shadow_provider} wybrałem %{shadow_category}."
+          shadow_disagreement_confidence: "(pewność %{confidence})"
+          shadow_no_disagreements: Obydwa modele były zgodne w odniesieniu do każdej transakcji objętej próbą.
+          shadow_no_category: brak kategorii
+          shadow_results_summary: "%{agreement}%% agreement across %{count} sampled transactions."
+      keys:
+        index:
+          title: Klucze i wydatki
+          spending: Wydatki
+          spending_subtitle: Wydatki na AI w tym miesiącu, w dolarach amerykańskich. Są resetowane 1. dnia miesiąca (UTC).
+          on_server_keys: Na kluczach serwera
+          server_limit_help: Ten limit ustawia twój administrator serwera.
+          on_our_keys: Na naszych kluczach
+          own_limit: Nasz miesięczny limit (USD)
+          no_limit: Brak limitu
+          own_limit_help: Przy limicie płatne modele na naszych kluczach zatrzymują się do 1. dnia miesiąca. Darmowe modele działają dalej.
+          save_limit: Zapisz limit
+          keys: Klucze
+          keys_subtitle: Dodaj własny klucz gospodarstwa domowego do punktu końcowego. Twoje wywołania na nim będą wtedy używać twojego klucza i zapłacisz za nie.
+          no_endpoints: Ten serwer nie ma jeszcze punktów końcowych w chmurze.
+          our_models: Nasze modele
+          our_models_subtitle: Dodawane przez ciebie modele działają zawsze na twoim własnym kluczu, nigdy na kluczu serwera.
+          models_need_key: Dodaj powyżej klucz, aby dodać własne modele.
+          no_models: Jeszcze brak własnych modeli.
+          add_model: Dodaj model
+        endpoint:
+          server_key: Serwer ma klucz do tego punktu końcowego.
+          no_server_key: Serwer nie ma klucza do tego punktu końcowego.
+          needs_own_key: Dodaj własny klucz, aby korzystać z tego punktu końcowego.
+          our_key: Nasz klucz
+          add: Dodaj klucz
+          replace: Wymień klucz
+          remove: Usuń klucz
+          remove_title: Usunąć twój klucz do %{endpoint}?
+          remove_body: To usuwa również %{models} twoich modeli na nim oraz %{entries} wpisów w twoich trasach.
+          set_on_endpoint: Zarządzasz tym serwerem, więc ustaw klucz tego punktu końcowego na jego stronie.
+        status:
+          checking: Sprawdzanie…
+          working: Działa
+          failures:
+            unauthorized: Klucz został odrzucony
+            no_credit: Na tym kluczu nie ma już środków
+            model_not_available: Model użyty do sprawdzenia nie jest dostępny
+            unreachable: Nie można połączyć się z punktem końcowym
+            invalid_response: Nie zrozumiano odpowiedzi punktu końcowego
+            timeout: Sprawdzanie przekroczyło limit czasu
+            request_failed: Sprawdzanie nie powiodło się
+        price:
+          free: Darmowy
+          none: Brak ceny
+          per_million: "%{input} / %{output} na milion tokenów"
+        chip:
+          ours: Nasz klucz
+          server: Klucz serwera
+        limit_reached: 'Osiągnięto limit wydatków na AI: %{limit} (%{cap}). Płatne modele wznawiają działanie %{resets_on}; darmowe modele działają dalej.'
+        family_model:
+          no_capabilities: Brak możliwości
+          remove: Usuń
+          remove_title: Usunąć %{name}?
+          remove_body:
+            one: Występuje w 1 z twoich wpisów w trasach, który również zostanie usunięty.
+            other: Występuje w %{count} z twoich wpisów w trasach, które również zostaną usunięte.
+        family_model_form:
+          endpoint: Punkt końcowy
+          name: Nazwa modelu
+          name_help: Propozycje pochodzą z znanych modeli dostawcy. Dowolna nazwa zadziała.
+          capabilities_help: Zostaw te pola puste dla proponowanego modelu, aby użyć danych podanych przez dostawcę. Możliwość to fakt o modelu, więc zaznacz tylko to, co potrafi.
+          registry_price: Cena z listy dostawcy
+          add: Dodaj model
+        update:
+          saved: Klucz dla %{endpoint} zapisany. Sprawdzanie…
+        destroy:
+          removed: Twój klucz dla %{endpoint} został usunięty.
+        limit:
+          saved: Limit zapisany.
+          invalid: Limit musi być kwotą zero lub większą albo pusty, jeśli nie ma limitu.
+      family_models:
+        create:
+          added: "%{name} dodany."
+        update:
+          updated: "%{name} zapisany."
+        destroy:
+          removed: "%{name} usunięty."
+      family_routes:
+        index:
+          title: Nasze trasy
+          subtitle: Których modeli używa każda funkcja w twoim gospodarstwie domowym. Funkcja, której nie dostosowałeś, używa trasy serwera.
+          key_help: Model serwera działa na twoim kluczu, jeśli dodałeś go dla jego punktu końcowego, w przeciwnym razie na kluczu serwera.
+          keys_link: Klucze i wydatki
+        feature:
+          state:
+            default: Domyślne instancji
+            customised: Dostosowane
+            'off': Nie skonfigurowane
+          off_warning_html: Twoje gospodarstwo domowe nie będzie używać AI dla %{feature}. Aby wyłączyć funkcję, użyj %{link}.
+          features_link: Funkcje AI
+          empty: Jeszcze żaden model nie potrafi obsłużyć tej funkcji.
+          customise: Dostosuj
+          copy_chat: Kopiuj naszą trasę czatu
+          copy_chat_title: Zastąpić modele dla %{feature}?
+          copy_chat_body: To zastępuje listę modelami z twojej trasy czatu, które potrafią obsłużyć tę funkcję.
+          reset: Przywróć domyślne
+          turn_off: Wyłącz
+          turn_off_title: Wyłączyć %{feature} dla twojego gospodarstwa domowego?
+          turn_off_body: Twoje gospodarstwo domowe nie będzie używać AI dla tej funkcji, dopóki jej nie przywrócisz.
+        update:
+          saved: "%{feature} zapisane."
+        customise:
+          customised: "%{feature} używa teraz twojej własnej listy, począwszy od listy serwera."
+        copy_chat:
+          copied:
+            one: "%{feature} używa teraz 1 modelu z twojej trasy czatu."
+            other: "%{feature} używa teraz %{count} modeli z twojej trasy czatu."
+          skipped: 'Pominięto, bo nie potrafią tego zrobić: %{models}.'
+        turn_off:
+          turned_off: "%{feature} jest wyłączone dla twojego gospodarstwa domowego."
+        destroy:
+          reset: "%{feature} znowu używa trasy serwera."
+      families:
+        index:
+          title: Gospodarstwa domowe
+          subtitle: Wydatki na AI każdego gospodarstwa domowego na kluczach serwera w tym miesiącu oraz jego limit.
+          limit: Miesięczny limit (USD)
+          no_limit: Brak limitu
+          save: Zapisz
+          privacy: Własne klucze, modele i wydatki gospodarstwa domowego nie są tu pokazywane.
+        update:
+          saved: Limit dla %{family} zapisany.
+          invalid: Limit musi być kwotą zero lub większą albo pusty, jeśli nie ma limitu.
