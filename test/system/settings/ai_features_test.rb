@@ -30,12 +30,16 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
     within("#chat") { click_button I18n.t("settings.ai.features.row.turn_on") }
     assert_selector "#confirm-dialog[open]"
     within("#confirm-dialog") { find("button[value='confirm']:not([hidden])").click }
-    assert_selector "a[href='#{chats_path}']", visible: :all
+    within("#chat") { assert_button I18n.t("settings.ai.features.row.turn_off") }
     capture "features-chat-on"
+    visit root_path
+    assert_selector "[data-action='app-layout#toggleRightSidebar']"
 
+    visit settings_ai_features_path
     within("#chat") { click_button I18n.t("settings.ai.features.row.turn_off") }
     assert_text I18n.t("settings.ai.features.update.turned_off", feature: I18n.t("ai.consent_rows.chat"))
-    assert_no_selector "a[href='#{chats_path}']", visible: :all
+    visit root_path
+    assert_no_selector "[data-action='app-layout#toggleRightSidebar']"
     assert_not @family.reload.ai_consented?(:chat)
     assert @family.ai_consented?(:categorize)
   end

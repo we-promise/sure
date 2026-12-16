@@ -5,8 +5,9 @@
 <% tone = { on: :success, off: :neutral, outdated: :warning, unavailable: :warning }.fetch(state) %>
 <% badge = render(DS::Pill.new(label: t("settings.ai.features.row.state.#{state}"), tone:, marker: false)) %>
 <% background = Ai::Routes.background?(key) %>
+<div id="<%= key %>">
 <%= settings_section title: name, subtitle: t("settings.ai.features.row.subtitle.#{key}"), badge: do %>
-  <div id="<%= key %>" class="space-y-4 text-sm">
+  <div class="space-y-4 text-sm">
     <div>
       <p class="font-medium text-primary"><%= t("settings.ai.features.row.sends") %></p>
       <ul class="list-disc pl-5 text-secondary">
@@ -64,3 +65,4 @@
     </div>
   </div>
 <% end %>
+</div>
