@@ -163,6 +163,7 @@ class CategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "New Category", new_category.name
     assert_equal color, new_category.color
     assert_equal @transaction.reload.category, new_category
+    assert @transaction.category_set_by_user?, "a finishing receipt keeps the category the user made and chose"
   end
 
   test "edit" do

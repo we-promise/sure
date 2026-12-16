@@ -256,6 +256,46 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal @food, bank.entryable.category
   end
 
+  test "the bank transaction is locked with the placeholder, in id order as a bulk edit locks them" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    placeholder_id = scan.linked_transaction.id
+    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD",
+                         amount: BigDecimal("50.00"), entryable: Transaction.new(id: "00000000-0000-4000-8000-000000000001"))
+    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
+    locked = []
+    callback = lambda do |*, payload|
+      next unless payload[:sql].match?(/FROM "transactions" WHERE .* FOR UPDATE/)
+
+      binds = payload[:type_casted_binds]
+      locked << (binds.respond_to?(:call) ? binds.call : binds)
+    end
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { process(scan) }
+
+    # One query, ordered by id, locks both.
+    assert_equal [ bank.entryable_id, placeholder_id ].sort, locked.first.sort
+    assert_equal bank.entryable, scan.reload.linked_transaction
+  end
+
+  test "a payment matched under the locks other than the one locked first is left to the user" do
+    first = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD",
+                          amount: BigDecimal("50.00"), entryable: Transaction.new)
+    other = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date, currency: "USD",
+                          amount: BigDecimal("50.00"), entryable: Transaction.new)
+    scan = upload("rotated.jpg", "image/jpeg")
+    placeholder = scan.linked_transaction
+    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
+    ReceiptScan::Matcher.any_instance.stubs(:result)
+      .returns(ReceiptScan::Matcher::Result.new(kind: :single, entries: [ first ]))
+      .then.returns(ReceiptScan::Matcher::Result.new(kind: :single, entries: [ other ]))
+
+    process(scan)
+
+    assert_equal placeholder, scan.reload.linked_transaction
+    assert_nil other.entryable.reload.purchase
+    assert_includes scan.review_reasons, { "reason" => "possible_duplicates", "entry_ids" => [ other.id ] }
+  end
+
   test "what the user added to the placeholder moves to the bank transaction" do
     bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD", notes: "From the bank",
                          amount: BigDecimal("50.00"), entryable: Transaction.new(tags: [ tags(:one) ]))
@@ -475,6 +515,33 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_empty requests
     assert scan.reload.failed?
     assert_equal [ "access_lost" ], scan.review_reasons.map { _1["reason"] }
+  end
+
+  test "a scan whose account was disabled before it was read sends nothing" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    requests = stub_extraction
+    @account.disable!
+
+    process(scan)
+
+    assert_empty requests
+    assert scan.reload.failed?
+    assert_equal [ "access_lost" ], scan.review_reasons.map { _1["reason"] }
+  end
+
+  test "a scan whose account was disabled while it was read leaves its transaction alone" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    answer = receipt_ai_answer(date: @date.iso8601, line_items: [ item("Cheese", "50.00", "Food & Drink") ])
+    stub_ai(:scan_receipt) do
+      @account.disable!
+      answer
+    end
+
+    process(scan)
+
+    assert scan.reload.failed?
+    assert_equal [ "access_lost" ], scan.review_reasons.map { _1["reason"] }
+    assert_equal 0, scan.linked_transaction.entry.reload.amount
   end
 
   test "rejects an upload from a user deactivated after the caller checked them" do
@@ -823,8 +890,35 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
     process(scan)
 
-    assert_equal "USD", scan.reload.linked_transaction.entry.currency
+    entry = scan.reload.linked_transaction.entry
+    assert_equal [ BigDecimal("0"), "USD" ], [ entry.amount, entry.currency ], "a total with no known currency isn't put under the account's"
+    assert_equal BigDecimal("50.00"), scan.purchase.total
     assert_includes scan.review_reasons.map { _1["reason"] }, "unknown_currency"
+  end
+
+  test "a currency read with no total leaves the placeholder's amount and currency as a pair" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    stub_ai(:scan_receipt, returns: receipt_ai_answer(date: @date.iso8601, total: nil, currency: "EUR", line_items: []))
+
+    process(scan)
+
+    entry = scan.reload.linked_transaction.entry
+    assert_equal [ BigDecimal("0"), "USD" ], [ entry.amount, entry.currency ]
+    assert_includes scan.review_reasons.map { _1["reason"] }, "missing_total"
+  end
+
+  test "a reading with a negative discount is flagged and not split" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    stub_extraction(total: "12.00", line_items: [ item("Cheese", "5.00", "Food & Drink").merge("discount" => -2),
+                                                  item("Soap", "5.00", "Household") ])
+
+    process(scan)
+
+    entry = scan.reload.linked_transaction.entry
+    assert_includes scan.review_reasons.map { _1["reason"] }, "negative_discount"
+    assert_equal BigDecimal("12.00"), entry.amount
+    assert_not entry.split_parent?
+    assert_nil entry.entryable.category
   end
 
 

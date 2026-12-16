@@ -97,6 +97,7 @@ en:
         items_total_mismatch: The receipt items don't add up to the total.
         missing_date: The date could not be read.
         missing_total: The total could not be read.
+        negative_discount: A line on the receipt has a negative discount, so it wasn't split by category. Check the items.
         old_date: The date read from the receipt is more than two years ago.
         possible_duplicates: This receipt couldn't be matched to a bank transaction automatically, so it was added as a transaction of its own. If the bank already has this payment, check which transaction is the extra one before deleting it.
         read_failed: Something went wrong while the receipt was read. Upload it again, or fill in the transaction yourself.
