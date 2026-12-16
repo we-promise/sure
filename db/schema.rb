@@ -2131,10 +2131,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.string "order_number"
     t.decimal "shipping_cost", precision: 19, scale: 4
     t.string "merchant_domain"
+    t.text "error"
     t.date "match_deadline_on"
     t.datetime "unmatched_notified_at"
     t.string "pending_notification"
-    t.text "error"
     t.index "family_id, lower((merchant)::text), lower((order_number)::text)", name: "index_purchases_on_family_merchant_order_number"
     t.index ["family_id", "ordered_on"], name: "index_purchases_on_family_id_and_ordered_on"
     t.index ["family_id", "status"], name: "index_purchases_on_family_id_and_status"
