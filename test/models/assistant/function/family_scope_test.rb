@@ -40,13 +40,16 @@ class Assistant::Function::FamilyScopeTest < ActiveSupport::TestCase
   end
 
   test "searching by another family's names finds nothing" do
-    account = @other_family.accounts.visible.first
-    category = @other_family.categories.first
+    transaction = transactions(:one)
+    filters = {
+      "accounts" => [ transaction.entry.account.name ],
+      "categories" => [ transaction.category.name ]
+    }
 
-    result = Assistant::Function::GetTransactions.new(@outsider).call(
-      "accounts" => [ account.name ],
-      "categories" => [ category.name ]
-    )
+    own = Assistant::Function::GetTransactions.new(users(:family_admin)).call(filters)
+    assert_includes own[:transactions].map { |row| row[:id] }, transaction.id, "the filters have to match something for its owner"
+
+    result = Assistant::Function::GetTransactions.new(@outsider).call(filters)
 
     assert_equal 0, result[:total_results]
     assert_empty result[:transactions]

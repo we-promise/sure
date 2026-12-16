@@ -382,7 +382,7 @@ class Portfolio::DailyReturns
     # deliberately: the same LATERAL LOCF over balances, the same two-way LOCF
     # over exchange_rates for balance levels, and the same active-until
     # windowing. The builder has since gained strict currency conversion and a
-    # missing_currency column; those are not mirrored here, where a missing
+    # missing_currencies column; those are not mirrored here, where a missing
     # rate raises Row#rate_missing instead. The FX half is why -- the older pattern in
     # InvestmentStatement#period_return_trend joins `er.date = b.date` and
     # COALESCEs a miss to 1, silently converting at parity on every weekend and
