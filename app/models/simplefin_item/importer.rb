@@ -1106,7 +1106,7 @@ class SimplefinItem::Importer
           end
 
           # If holdings changed for an investment/crypto account, enqueue holdings apply job and recompute cash balance
-          if holdings_changed && [ "Investment", "Crypto" ].include?(acct.accountable_type)
+          if holdings_changed && [ "Investment", "Crypto" ].include?(acct.accountable_type) && !acct.lock!.verified_investment_snapshot_date?
             SimplefinHoldingsApplyJob.perform_later(simplefin_account.id)
 
             # Recompute cash balance using existing calculator; avoid altering canonical ledger balances

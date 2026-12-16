@@ -40,6 +40,18 @@ class Portfolio::ReturnScopeTest < ActiveSupport::TestCase
     assert_equal "value_return", scope.return_label_key
   end
 
+  test "trades do not establish complete flows across a verified close" do
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_200, revaluation: 200
+    @account.balances.find_by!(date: @day_two).update!(verified_investment_snapshot: true)
+    buy_trade account: @account, date: @day_one, qty: 2, price: 100
+
+    direct = Portfolio::ReturnScope.new(account: @account, period: @period)
+    batch = Portfolio::ReturnScope.resolve_all(accounts: [ @account ], period: @period).fetch(@account.id)
+    assert direct.valuation_tracked?
+    refute batch.supports_money_weighted_return?
+  end
+
   test "an account with trades is trade tracked and supports both methods" do
     lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
     lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000

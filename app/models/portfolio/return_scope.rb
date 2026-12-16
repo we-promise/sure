@@ -58,6 +58,7 @@ class Portfolio::ReturnScope
     return if resolved.nil?
 
     @balance_days = resolved.fetch(:balance_days)
+    @verified_close = resolved.fetch(:verified_close, false)
     @trades = resolved.fetch(:trades)
     @external_transactions = resolved.fetch(:external_transactions)
   end
@@ -104,7 +105,8 @@ class Portfolio::ReturnScope
         # default to zero rather than go missing: `balance_days.zero?` is a
         # load-bearing case at both Performance call sites, where it means
         # "holds nothing here, so it neither contributes nor withholds".
-        balance_days: days.fetch(account.id, 0),
+        balance_days: days.fetch(account.id, [ 0, false ]).first,
+        verified_close: days[account.id]&.last,
         trades: traded.include?(account.id),
         external_transactions: external.include?(account.id)
       }
@@ -130,7 +132,8 @@ class Portfolio::ReturnScope
         cutoffs: cutoffs.transform_values(&:iso8601).to_json
       )
       .group(:account_id)
-      .count
+      .pluck(:account_id, Arel.sql("COUNT(*)"), Arel.sql("BOOL_OR(balances.verified_investment_snapshot)"))
+      .to_h { |id, count, verified| [ id, [ count, verified ] ] }
   end
   private_class_method :balance_days_by_account
 
@@ -207,6 +210,9 @@ class Portfolio::ReturnScope
     @kind ||= begin
       if balance_days < 2
         INSUFFICIENT
+      elsif @verified_close
+        # A complete valuation is not evidence of complete cash flows.
+        VALUATION_TRACKED
       elsif trades? || external_transactions?
         TRADE_TRACKED
       else
@@ -245,7 +251,8 @@ class Portfolio::ReturnScope
     @balance_days ||= begin
       rows = account.balances.where(currency: account.currency, date: period.date_range)
       rows = rows.where(date: ..active_until_date) if active_until_date
-      rows.count
+      count, @verified_close = rows.pick(Arel.sql("COUNT(*)"), Arel.sql("BOOL_OR(balances.verified_investment_snapshot)"))
+      count
     end
   end
 
