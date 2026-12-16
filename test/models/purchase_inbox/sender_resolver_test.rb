@@ -193,12 +193,24 @@ class PurchaseInbox::SenderResolverTest < ActiveSupport::TestCase
     assert_equal "unknown_sender", resolve(raw).reason
   end
 
-  test "authentication can be turned off" do
+  test "authentication can be turned off for a plus tag" do
+    @config = inbox_config(require_sender_auth: false)
+    mail = Mail.new(fixture("amazon_auto_forward.eml"))
+    mail.header["Authentication-Results"] = nil
+
+    result = resolve(mail.to_s)
+
+    assert_nil result.reason
+    assert_equal "tag", result.route_kind
+  end
+
+  test "a manual forward is authenticated even with authentication turned off" do
     @config = inbox_config(require_sender_auth: false)
     mail = Mail.new(fixture("amazon_manual_forward.eml"))
     mail.header["Authentication-Results"] = nil
 
-    assert_nil resolve(mail.to_s).reason
+    assert_equal "sender_not_authenticated", resolve(mail.to_s).reason
+    assert_nil resolve(fixture("amazon_manual_forward.eml")).reason
   end
 
   private

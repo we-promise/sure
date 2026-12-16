@@ -2,10 +2,10 @@
 # the user's own address (a `sender` route); an automatic forward keeps the shop's From and is
 # delivered to the mailbox's plus address (a `tag` route) from an allowed shop domain. The tag is
 # read only from the topmost Delivered-To, which the receiving server prepends; lower copies and
-# To/Cc are written by the sender. When sender authentication is on, the mail server's
-# Authentication-Results must show DMARC pass for the From domain or DKIM pass aligned with it.
-# Only the topmost Authentication-Results counts, and only if the configured mail server wrote it,
-# since anyone can add such a header further down.
+# To/Cc are written by the sender. A manual forward is always authenticated, an automatic one when
+# sender authentication is on: the mail server's Authentication-Results must show DMARC pass for
+# the From domain or DKIM pass aligned with it. Only the topmost Authentication-Results counts, and
+# only if the configured mail server wrote it, since anyone can add such a header further down.
 class PurchaseInbox::SenderResolver
   Result = Data.define(:user, :route_kind, :reason)
 
@@ -68,7 +68,7 @@ class PurchaseInbox::SenderResolver
   def result
     route = tag_route || sender_route
     return failure("unknown_sender") unless route
-    return failure("sender_not_authenticated") if config.require_sender_auth && !authenticated?
+    return failure("sender_not_authenticated") if requires_auth?(route) && !authenticated?
 
     Result.new(user: route.user, route_kind: route.kind, reason: nil)
   end
@@ -119,6 +119,12 @@ class PurchaseInbox::SenderResolver
 
     def shop_domain?(domain)
       domain.present? && config.shop_domains.any? { |shop| domain == shop || domain.end_with?(".#{shop}") }
+    end
+
+    # A sender route trusts From alone, which anyone can write, so it is always verified. Turning
+    # verification off only lets an allowed shop's mail through at a plus address.
+    def requires_auth?(route)
+      route.sender? || config.require_sender_auth
     end
 
     def authenticated?
