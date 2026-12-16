@@ -677,13 +677,14 @@ class Entry < ApplicationRecord
 
   # A receipt whose claiming hold disappeared goes back to waiting for its payment, without the
   # provider's id or metadata, so a booking under any id can claim it again. One a sync has booked
-  # since keeps it. Returns true when it released the claim.
-  def release_receipt_claim!(provider)
+  # since keeps it, unless `booked` says the provider removed that booking too. Returns true when
+  # it released the claim.
+  def release_receipt_claim!(provider, booked: false)
     provider = provider.to_s
     claimed_id = external_id
     with_split_lock do |txn|
       next false unless txn&.from_receipt? && source == provider && external_id == claimed_id &&
-                        Transaction.pending_extra?(txn.extra.slice(provider))
+                        (booked || Transaction.pending_extra?(txn.extra.slice(provider)))
 
       txn.update!(extra: txn.extra.except(provider))
       update!(external_id: nil, source: nil)

@@ -180,9 +180,11 @@ class ReceiptScan::Processor
     end
 
     # The upload's own rule, checked again: access can be lost while the receipt is read, and a
-    # share can outlast a move of the account to another family.
+    # share can outlast a move of the account to another family or the uploader's deactivation.
+    # The uploader is read again, as the scan's copy may predate either.
     def uploader_can_write?
-      scan.user.present? && scan.user.family_id == scan.family_id && Account.writable_by(scan.user).exists?(scan.account_id)
+      scan.user.present? && User.where(id: scan.user_id, family_id: scan.family_id, active: true).exists? &&
+        Account.writable_by(scan.user).exists?(scan.account_id)
     end
 
     def apply_extraction
