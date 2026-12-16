@@ -37,7 +37,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     # These tests persist global Setting.* values; reset them so state can't
     # leak into later (order-dependent) tests.
     %i[anthropic_access_token anthropic_base_url anthropic_model jev_api_key jev_endpoint jev_model categorization_provider llm_provider twelve_data_api_key openai_access_token openai_request_timeout ai_response_timeout ai_health_probe_timeout external_assistant_url external_assistant_token external_assistant_model external_assistant_agent_id rentcast_api_key realie_api_key chimnie_api_key terrascoutx_api_key demo_family_refresh_enabled demo_family_refresh_family_id
-       web_push_vapid_public_key web_push_vapid_private_key web_push_vapid_subject market_data_sync_enabled market_data_sync_time market_data_sync_timezone page_cache_days page_cache_max_mb page_cache_cooldown_minutes].each do |key|
+       web_push_vapid_public_key web_push_vapid_private_key web_push_vapid_subject market_data_sync_enabled market_data_sync_time market_data_sync_timezone page_cache_days page_cache_max_mb page_cache_cooldown_minutes plaid_transactions_refresh_mode].each do |key|
       Setting.public_send("#{key}=", nil)
     end
   end
@@ -293,7 +293,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_entity
 
       demo_family = Family.create!(name: "Disposable Demo")
-      demo_family.users.create!(first_name: "Demo", last_name: "Owner", email: demo_email, password: "password123", role: :admin)
+      demo_family.users.create!(first_name: "Demo", last_name: "Owner", email: demo_email, password: "Password123!", role: :admin)
       patch settings_hosting_url, params: { setting: { demo_family_refresh_family_id: demo_family.id } }
       assert_redirected_to settings_hosting_path
       patch settings_hosting_url, params: { setting: { demo_family_refresh_enabled: "1" } }
@@ -305,7 +305,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     demo_email = "demo-selection@example.com"
     Rails.application.stubs(:config_for).with(:demo).returns({ email: demo_email })
     demo_family = Family.create!(name: "Demo Selection")
-    demo_user = demo_family.users.create!(first_name: "Demo", last_name: "Member", email: demo_email, password: "password123", role: :member)
+    demo_user = demo_family.users.create!(first_name: "Demo", last_name: "Member", email: demo_email, password: "Password123!", role: :member)
     sign_in users(:sure_support_staff)
 
     with_self_hosting do
@@ -321,7 +321,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       get settings_hosting_url
       assert_select "option[value='#{demo_family.id}']", count: 0
       demo_user.update!(role: :admin)
-      other_admin = demo_family.users.create!(first_name: "Instance", last_name: "Admin", email: "instance-admin@example.com", password: "password123", role: :super_admin)
+      other_admin = demo_family.users.create!(first_name: "Instance", last_name: "Admin", email: "instance-admin@example.com", password: "Password123!", role: :super_admin)
       get settings_hosting_url
       assert_select "option[value='#{demo_family.id}']", count: 0
       other_admin.update!(role: :member)
@@ -2465,6 +2465,27 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       assert_equal "Settings::HostingsController", entry.source
       assert_equal users(:family_admin), entry.user
       assert_equal "cron create failed", entry.metadata["exception_message"]
+    end
+  end
+
+  test "updates plaid_transactions_refresh_mode setting and ignores invalid modes" do
+    with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => nil) do
+      with_self_hosting do
+        assert_equal "manual", Setting.plaid_transactions_refresh_mode_in_effect
+
+        patch settings_hosting_url, params: { setting: { plaid_transactions_refresh_mode: "never" } }
+        assert_redirected_to settings_hosting_path
+        assert_equal "never", Setting.plaid_transactions_refresh_mode
+
+        patch settings_hosting_url, params: { setting: { plaid_transactions_refresh_mode: "all" } }
+        assert_redirected_to settings_hosting_path
+        assert_equal "all", Setting.plaid_transactions_refresh_mode
+
+        patch settings_hosting_url, params: { setting: { plaid_transactions_refresh_mode: "bogus" } }
+        assert_redirected_to settings_hosting_path
+        assert_equal I18n.t("settings.hostings.update.invalid_plaid_refresh_mode"), flash[:alert]
+        assert_equal "all", Setting.plaid_transactions_refresh_mode
+      end
     end
   end
 
