@@ -22,6 +22,8 @@ class Provider::Coinstats < Provider
   MAX_RETRIES = 2
   INITIAL_RETRY_DELAY = 1
   MAX_RETRY_DELAY = 10
+  # The most /wallet/transactions returns per page; it defaults to 20.
+  WALLET_TRANSACTIONS_LIMIT = 200
 
   headers "User-Agent" => "Sure Finance CoinStats Client (https://github.com/we-promise/sure)"
   default_options.merge!({ timeout: 120 }.merge(httparty_ssl_options))
@@ -427,13 +429,51 @@ class Provider::Coinstats < Provider
         res = self.class.get(
           "#{BASE_URL}/wallet/transactions",
           headers: auth_headers,
-          query: { wallets: wallets }
+          query: { wallets: wallets, limit: WALLET_TRANSACTIONS_LIMIT }
         )
         handle_response(res)
       end
     end
   rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
     Rails.logger.error "CoinStats API: GET /wallet/transactions failed: #{e.class}: #{e.message}"
+    raise Error, "CoinStats API request failed: #{e.message}"
+  end
+
+  # Ask CoinStats to refresh a wallet's transactions. get_wallet_transactions only
+  # returns what the last such sync found, and nothing for a wallet never synced.
+  # The sync runs in the background: follow it with get_wallet_sync_status.
+  # https://coinstats.app/api-docs/openapi/transactions-sync
+  def sync_wallet_transactions(address:, connection_id:)
+    with_provider_response do
+      with_retries("PATCH /wallet/transactions") do
+        res = self.class.patch(
+          "#{BASE_URL}/wallet/transactions",
+          headers: auth_headers,
+          query: { address: address, connectionId: connection_id }
+        )
+        handle_response(res)
+      end
+    end
+  rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+    Rails.logger.error "CoinStats API: PATCH /wallet/transactions failed: #{e.class}: #{e.message}"
+    raise Error, "CoinStats API request failed: #{e.message}"
+  end
+
+  # Get the state of a wallet's transaction sync: "syncing", "synced" or "error".
+  # https://coinstats.app/api-docs/openapi/get-wallet-sync-status
+  def get_wallet_sync_status(address:, connection_id:)
+    with_provider_response do
+      with_retries("GET /wallet/status") do
+        res = self.class.get(
+          "#{BASE_URL}/wallet/status",
+          headers: auth_headers,
+          query: { address: address, connectionId: connection_id }
+        )
+        handle_response(res)
+      end
+    end
+  rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+    Rails.logger.error "CoinStats API: GET /wallet/status failed: #{e.class}: #{e.message}"
     raise Error, "CoinStats API request failed: #{e.message}"
   end
 

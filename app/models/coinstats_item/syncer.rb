@@ -71,7 +71,7 @@ class CoinstatsItem::Syncer
   private
 
     # Translates the importer result into health stats so a sync that could not
-    # refresh wallet balances or DeFi positions is not shown as fully successful.
+    # refresh wallet balances, transactions or DeFi positions is not shown as fully successful.
     # The sync itself still completes: existing balances were preserved.
     def import_health_stats(import_result)
       return {} unless import_result.is_a?(Hash)
@@ -87,6 +87,10 @@ class CoinstatsItem::Syncer
 
       Array(import_result[:defi_failed_wallets]).each do |wallet|
         errors << { "message" => I18n.t("provider_warnings.coinstats_defi_refresh_failed", wallet: wallet), "category" => "defi_sync" }
+      end
+
+      Array(import_result[:transactions_failed_wallets]).each do |wallet|
+        errors << { "message" => I18n.t("provider_warnings.coinstats_transactions_refresh_failed", wallet: wallet), "category" => "coinstats_transaction_sync" }
       end
 
       if errors.any?

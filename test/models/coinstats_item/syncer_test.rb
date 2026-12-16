@@ -229,6 +229,19 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
     assert_match "ethereum:0x1234...abcd", stats["errors"].last["message"]
   end
 
+  test "perform_sync reports wallets whose transactions could not be refreshed" do
+    sync = Sync.create!(syncable: @coinstats_item)
+    @coinstats_item.expects(:import_latest_coinstats_data).returns(
+      success: false, defi_failed_wallets: [], transactions_failed_wallets: [ "ethereum:0x1234...abcd" ]
+    )
+
+    @syncer.perform_sync(sync)
+
+    error = sync.reload.sync_stats["errors"].sole
+    assert_equal "coinstats_transaction_sync", error["category"]
+    assert_match "ethereum:0x1234...abcd", error["message"]
+  end
+
   test "perform_sync reports a DeFi refresh whose wallets are unknown as one error" do
     sync = Sync.create!(syncable: @coinstats_item)
     @coinstats_item.expects(:import_latest_coinstats_data).returns(
@@ -308,6 +321,7 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
         "/wallet/balances" => [ { blockchain: "ethereum", connectionId: "ethereum", address: "0x123abc", balances: [ { coinId: "ethereum", name: "Ethereum", symbol: "ETH", amount: 1.4, price: 600 } ] } ],
         "/wallet/transactions" => { meta: { page: 1, limit: 200 }, result: [ movement.call("Sent", -0.5, 0.1, 3), movement.call("Received", 2, nil, 5) ] },
         "/wallet/defi" => { protocols: [] },
+        "/wallet/status" => { status: "synced" },
         "/coins/ethereum/charts" => 7.downto(0).map { |days| [ day.call(days).to_i, 100 * (6 - days), 0.05, 1 ] }
       )
       create_wallet_coin("ethereum", "ETH")
@@ -330,7 +344,9 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
     def stub_coinstats(bodies)
       Provider::Coinstats.any_instance.stubs(:min_request_interval).returns(0)
       Account.any_instance.stubs(:sync_later)
+      CoinstatsItem::Importer.any_instance.stubs(:sleep)
       response = Struct.new(:code, :body, :headers)
+      Provider::Coinstats.stubs(:patch).returns(response.new(200, { status: "syncing" }.to_json, {}))
       bodies.each do |path, body|
         Provider::Coinstats.stubs(:get).with { |url, *| url.end_with?(path) }.returns(response.new(200, body.to_json, {}))
       end

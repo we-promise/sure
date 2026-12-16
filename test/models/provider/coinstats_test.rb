@@ -179,6 +179,27 @@ class Provider::CoinstatsTest < ActiveSupport::TestCase
     assert_equal 1, result.size
   end
 
+  test "requests a wallet transaction sync and reads its status and transactions" do
+    ok = ->(body) { Struct.new(:code, :body, :headers).new(200, body.to_json, {}) }
+    headers = { "X-API-KEY" => "test_api_key", "Accept" => "application/json" }
+    wallet = { address: "0x123abc", connectionId: "ethereum" }
+    @provider.stubs(:min_request_interval).returns(0)
+
+    Provider::Coinstats.expects(:patch)
+      .with("#{Provider::Coinstats::BASE_URL}/wallet/transactions", headers: headers, query: wallet)
+      .returns(ok.call({ status: "syncing" }))
+    Provider::Coinstats.expects(:get)
+      .with("#{Provider::Coinstats::BASE_URL}/wallet/status", headers: headers, query: wallet)
+      .returns(ok.call({ status: "synced" }))
+    Provider::Coinstats.expects(:get)
+      .with("#{Provider::Coinstats::BASE_URL}/wallet/transactions", headers: headers, query: { wallets: "ethereum:0x123abc", limit: 200 })
+      .returns(ok.call({ result: [ { type: "Received" } ] }))
+
+    assert_equal "syncing", @provider.sync_wallet_transactions(address: "0x123abc", connection_id: "ethereum").data[:status]
+    assert_equal "synced", @provider.get_wallet_sync_status(address: "0x123abc", connection_id: "ethereum").data[:status]
+    assert_equal 1, @provider.get_wallet_transactions("ethereum:0x123abc").data[:result].size
+  end
+
   test "extract_wallet_transactions finds matching wallet transactions" do
     bulk_data = [
       {
