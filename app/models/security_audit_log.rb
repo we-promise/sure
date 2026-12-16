@@ -5,11 +5,9 @@
 # login/link/unlink events and has a `provider` column these events have no
 # use for.
 #
-# Scope: API key create/revoke, MFA enable/disable, password changes and
-# WebAuthn credential add/remove. Deliberately not (yet) covering email
-# change, session revocation, backup-code consumption/regeneration or role
-# elevation (the latter is Rails.logger-only in Admin::UsersController) —
-# left out to keep this PR reviewable, not because they're lower value.
+# Covers API key creation and revocation, MFA changes and failed password
+# confirmations for those changes, password changes and WebAuthn credential
+# addition and removal.
 #
 # Currently console-only: nothing in app/views or the API reads this table
 # (same as SsoAuditLog). There's no retention/pruning job — rows are kept
@@ -45,6 +43,7 @@ class SecurityAuditLog < ApplicationRecord
     api_key_revoked
     mfa_enabled
     mfa_disabled
+    mfa_password_failed
     password_changed
     webauthn_credential_added
     webauthn_credential_removed
@@ -103,6 +102,17 @@ class SecurityAuditLog < ApplicationRecord
         user: user,
         user_email: user.email,
         event_type: "mfa_disabled",
+        ip_address: request.remote_ip,
+        user_agent: request.user_agent&.truncate(500),
+        metadata: actor_metadata(actor, user)
+      )
+    end
+
+    def log_mfa_password_failed!(user:, request:, actor: nil)
+      create!(
+        user: user,
+        user_email: user.email,
+        event_type: "mfa_password_failed",
         ip_address: request.remote_ip,
         user_agent: request.user_agent&.truncate(500),
         metadata: actor_metadata(actor, user)

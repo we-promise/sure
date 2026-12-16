@@ -24,13 +24,8 @@ class MfaController < ApplicationController
     # trail.
     return redirect_to root_path if Current.user.otp_required?
 
-    unless password_confirmed?
-      # Deliberately not disable_mfa! here: a wrong password must not throw away
-      # the otp_secret and backup codes the user is midway through setting up.
-      # Only a code mismatch below does that.
-      redirect_to new_mfa_path, alert: t(".invalid_password")
-      return
-    end
+    # A failed password check must preserve the setup in progress.
+    return unless confirm_password(fallback: new_mfa_path)
 
     case Current.user.verify_otp(params[:code])
     when :accepted
@@ -153,10 +148,7 @@ class MfaController < ApplicationController
   end
 
   def disable
-    unless password_confirmed?
-      redirect_to settings_security_path, alert: t(".invalid_password")
-      return
-    end
+    return unless confirm_password(fallback: settings_security_path)
 
     Current.user.disable_mfa!
 
@@ -177,11 +169,24 @@ class MfaController < ApplicationController
 
   private
 
-    # Turning the second factor on or off changes how the account is protected,
-    # so it is confirmed with the password rather than with possession of an
-    # already-open session.
-    def password_confirmed?
-      Current.user.authenticate(params[:password]).present?
+    def confirm_password(fallback:)
+      case Current.user.confirm_mfa_password(params[:password])
+      when :accepted
+        return true
+      when :rate_limited
+        response.headers["Retry-After"] = User::MFA_PASSWORD_WINDOW.to_i.to_s
+        render json: { error: t("mfa.rate_limited") }, status: :too_many_requests
+      else
+        log_password_failure
+        redirect_to fallback, alert: t(".invalid_password")
+      end
+      false
+    end
+
+    def log_password_failure
+      SecurityAuditLog.log_mfa_password_failed!(user: Current.user, request: request, actor: Current.true_user)
+    rescue ActiveRecord::ActiveRecordError => e
+      Rails.logger.error("[Mfa] Failed to audit password failure for user #{Current.user.id}: #{e.class}")
     end
 
     # A user who signs in through an identity provider has no local password to

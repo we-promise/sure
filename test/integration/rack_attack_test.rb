@@ -35,6 +35,7 @@ class RackAttackTest < ActionDispatch::IntegrationTest
     %w[
       logins/ip logins/email
       mfa/verify/ip mfa/verify/user
+      mfa/manage/ip mfa/manage/user
       password_resets/ip password_resets/email
       oidc_account_link/ip oidc_account_link/email
       api_login/ip api_login/email
@@ -80,6 +81,72 @@ class RackAttackTest < ActionDispatch::IntegrationTest
 
     no_session_request = throttle_request("/mfa/verify", method: "POST")
     assert_nil user_block.call(no_session_request)
+  end
+
+  test "MFA management counts only signed-in enrollment and disable submissions" do
+    ip = Rack::Attack.throttles.fetch("mfa/manage/ip").block
+    user = Rack::Attack.throttles.fetch("mfa/manage/user").block
+    account = users(:family_admin)
+    session_id = account.sessions.create!.id
+
+    { "POST" => "/mfa.json", "DELETE" => "/mfa/disable.html" }.each do |method, path|
+      request = throttle_request(path, method: method, session_cookie: session_id)
+      assert_equal "203.0.113.5", ip.call(request)
+      assert_equal "user:#{account.id}", user.call(request)
+
+      anonymous = throttle_request(path, method: method)
+      assert_nil ip.call(anonymous)
+      assert_nil user.call(anonymous)
+    end
+
+    [ [ "GET", "/mfa/new" ], [ "POST", "/mfa/verify" ], [ "POST", "/mfa/disable" ] ].each do |method, path|
+      request = throttle_request(path, method: method, session_cookie: session_id)
+      assert_nil ip.call(request)
+      assert_nil user.call(request)
+    end
+
+    travel Session::INACTIVITY_TIMEOUT + 1.minute
+    expired = throttle_request("/mfa", method: "POST", session_cookie: session_id)
+    assert_nil ip.call(expired)
+    assert_nil user.call(expired)
+  end
+
+  test "MFA changes share a user limit across sessions and IPs, including the disable form" do
+    user = users(:family_member)
+    sign_in user
+    other = open_session
+    other.post sessions_path, params: { email: user.email, password: user_password_test }
+    freeze_time
+
+    with_rack_attack_enabled do
+      5.times do
+        post mfa_path, params: { password: "wrong" }, env: { "REMOTE_ADDR" => "198.51.100.1" }
+        assert_redirected_to new_mfa_path
+        other.delete disable_mfa_path, params: { password: "wrong" }, env: { "REMOTE_ADDR" => "198.51.100.2" }
+        assert_equal 302, other.response.status
+      end
+
+      post disable_mfa_path, params: { _method: "delete", password: user_password_test }
+      assert_response :too_many_requests
+      assert_equal "60", response.headers["Retry-After"]
+    end
+  end
+
+  test "MFA changes share an IP limit across users" do
+    sign_in users(:family_admin)
+    other = open_session
+    other.post sessions_path, params: { email: users(:family_member).email, password: user_password_test }
+    freeze_time
+
+    with_rack_attack_enabled do
+      10.times do
+        delete disable_mfa_path, params: { password: "wrong" }
+        assert_redirected_to settings_security_path
+      end
+
+      other.post mfa_path, params: { password: "wrong" }
+      assert_equal 429, other.response.status
+    end
   end
 
   test "api login and sso-link throttles match their own paths only" do
