@@ -45,6 +45,8 @@ class User < ApplicationRecord
   accepts_nested_attributes_for :family, update_only: true
 
   MFA_BACKUP_CODE_COUNT = 8
+  MFA_PASSWORD_ATTEMPTS = 10
+  MFA_PASSWORD_WINDOW = 15.minutes
 
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
   validate :ensure_valid_profile_image
@@ -596,6 +598,20 @@ class User < ApplicationRecord
   end
 
   # MFA
+  def confirm_mfa_password(password)
+    # Reserve the attempt before hashing so concurrent submissions count
+    # against the same limit. A correct password clears the failure count.
+    key = "mfa-password:#{id}"
+    attempts = Rails.cache.increment(key, 1, expires_in: MFA_PASSWORD_WINDOW)
+    # An unavailable counter must not open up unlimited confirmations.
+    return :rate_limited if attempts.nil? && !Rails.cache.is_a?(ActiveSupport::Cache::NullStore)
+    return :rate_limited if attempts.to_i > MFA_PASSWORD_ATTEMPTS
+    return :invalid unless authenticate(password)
+
+    Rails.cache.delete(key)
+    :accepted
+  end
+
   def setup_mfa!
     update!(
       otp_secret: ROTP::Base32.random(32),

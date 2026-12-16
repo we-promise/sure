@@ -65,7 +65,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     totp = ROTP::TOTP.new(@user.otp_secret, issuer: "Sure Finances")
     SecurityAuditLog.stubs(:log_mfa_enabled!).raises(ActiveRecord::RecordInvalid.new(SecurityAuditLog.new))
 
-    post mfa_path, params: { code: totp.now }
+    post mfa_path, params: { code: totp.now, password: user_password_test }
 
     assert_redirected_to new_mfa_path
     assert_not @user.reload.otp_required?
@@ -540,6 +540,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to new_mfa_path
     assert_not @user.reload.otp_required?
+    assert SecurityAuditLog.exists?(user: @user, event_type: "mfa_password_failed")
   end
 
   test "a wrong password while enabling does not discard the setup in progress" do
@@ -560,6 +561,62 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to settings_security_path
     assert @user.reload.otp_required?, "MFA must stay on"
+    assert SecurityAuditLog.exists?(user: @user, event_type: "mfa_password_failed")
+  end
+
+  test "repeated MFA password failures pause both changes until the user limit expires" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    freeze_time
+    @user.setup_mfa!
+    secret = @user.otp_secret
+
+    assert_difference -> { SecurityAuditLog.by_event("mfa_password_failed").count }, 10 do
+      10.times do
+        post mfa_path, params: { password: "wrong-password" }
+        assert_redirected_to new_mfa_path
+      end
+    end
+
+    travel 2.minutes
+    assert_no_difference "SecurityAuditLog.count" do
+      delete disable_mfa_path, params: { password: user_password_test }
+      assert_response :too_many_requests
+      post mfa_path, params: { password: user_password_test, code: ROTP::TOTP.new(secret).now }
+      assert_response :too_many_requests
+    end
+    assert_equal secret, @user.reload.otp_secret
+    assert_not @user.otp_required?
+
+    travel 14.minutes
+    post mfa_path, params: { password: user_password_test, code: ROTP::TOTP.new(secret).now }
+    assert_response :success
+    assert @user.reload.otp_required?
+  end
+
+  test "confirming the MFA password clears prior failures" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    @user.setup_mfa!
+
+    9.times { post mfa_path, params: { password: "wrong-password" } }
+    post mfa_path, params: { password: user_password_test, code: ROTP::TOTP.new(@user.otp_secret).now }
+    assert_response :success
+
+    delete disable_mfa_path, params: { password: user_password_test }
+    assert_redirected_to settings_security_path
+    assert_not @user.reload.otp_required?
+  end
+
+  test "an unavailable counter prevents changing MFA" do
+    @user.setup_mfa!
+    @user.enable_mfa!
+    cache = ActiveSupport::Cache::MemoryStore.new
+    cache.stubs(:increment).returns(nil)
+    Rails.stubs(:cache).returns(cache)
+
+    delete disable_mfa_path, params: { password: user_password_test }
+
+    assert_response :too_many_requests
+    assert @user.reload.otp_required?
   end
 
   # A user with no local password can never satisfy that prompt, so the MFA
