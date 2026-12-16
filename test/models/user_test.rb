@@ -1346,7 +1346,7 @@ class UserTest < ActiveSupport::TestCase
   test "transfer_to_family! puts a purchase left with no payment to pick back to awaiting its payment" do
     user = users(:family_member)
     staying_entry = accounts(:depository).entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new)
-    left = Purchase.create!(family: user.family, user:, source: :email, status: :needs_matching,
+    left = Purchase.create!(family: user.family, user:, source: :email, status: :needs_matching, pending_notification: "needs_matching",
                             match_candidate_entry_ids: [ staying_entry.id ])
     moving = Account.create!(family: user.family, owner: user, name: "Moving", balance: 100, currency: "USD", accountable: Depository.new)
     moving_entry = moving.entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new)
