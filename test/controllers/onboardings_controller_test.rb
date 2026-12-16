@@ -104,19 +104,27 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "an admin of a household with every row off is asked, unticked, whether to turn its AI features on" do
+  test "a household's only member is told choosing AI turns its features on, with what each sends" do
+    use_ai_routes
+    solo = Family.create!(name: "Solo").users.create!(email: "solo@example.com", password: user_password_test, first_name: "Solo", last_name: "Admin", role: "admin")
+    sign_in solo
+
+    get tools_onboarding_url
+    assert_select "[data-ai-household] li", count: Ai::Routes::CONSENT_ROWS.size
+    assert_select "[data-ai-household] input", count: 0
+    assert_select "[data-ai-panel=builtin] a[href='#{settings_ai_features_path}']", count: 0
+
+    patch tools_onboarding_url, params: { user: { onboarding_ai_mode: "builtin", rendered_ai_mode: "none" } }
+    assert solo.family.reload.ai_consented?(:chat)
+  end
+
+  test "an admin of a household with other members is pointed to AI features instead" do
     use_ai_routes
     @family.update!(ai_consents: {})
 
     get tools_onboarding_url
-    assert_select "[data-ai-household] input[type=checkbox][name='user[household_ai]']:not([checked])"
-    assert_select "[data-ai-household] li", count: Ai::Routes::CONSENT_ROWS.size
-
-    patch tools_onboarding_url, params: { user: { onboarding_ai_mode: "builtin", rendered_ai_mode: "none", household_ai: "1" } }
-    assert @family.reload.ai_consented?(:chat)
-
-    get tools_onboarding_url
     assert_select "[data-ai-household]", count: 0
+    assert_select "[data-ai-panel=builtin] a[href='#{settings_ai_features_path}']"
   end
 
   test "members don't see the household's AI features link" do

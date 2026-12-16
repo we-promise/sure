@@ -96,32 +96,35 @@ class UserTest < ActiveSupport::TestCase
     assert_equal original_type, user.family.assistant_type
   end
 
-  test "an admin's household question turns every row on, separately from their own answer" do
+  test "a household's only member choosing AI at onboarding turns its AI features on" do
     use_ai_routes
-    user = users(:family_admin)
-    user.family.update!(ai_consents: {})
-    assert user.offered_household_ai?
+    family = Family.create!(name: "Solo")
+    user = family.users.create!(email: "solo@example.com", password: "password123!A", first_name: "Solo", last_name: "Admin", role: "admin")
+    assert user.turns_on_household_ai?
 
-    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none", household_ai: false)
-    assert_equal({}, user.family.reload.ai_consents)
+    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none")
 
-    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "builtin", household_ai: true)
-    assert_equal Ai::Routes::CONSENT_ROWS.map(&:to_s).sort, user.family.reload.ai_consents.keys.sort
-    assert_equal user.id, user.family.ai_consents.dig("chat", "by")
-    assert_not user.offered_household_ai?, "asked only while every row is off"
+    assert_equal Ai::Routes::CONSENT_ROWS.map(&:to_s).sort, family.reload.ai_consents.keys.sort
+    assert_equal user.id, family.ai_consents.dig("chat", "by")
+    assert Ai.available?(:chat, family:, user: user.reload)
+    assert_not user.turns_on_household_ai?, "only while every row is off"
   end
 
-  test "the household question isn't asked of members, nor with no AI model to send to, nor honoured with No AI" do
+  test "choosing AI at onboarding leaves the household alone when it has other members, the answer is No AI, or there's no AI model" do
     use_ai_routes
     family = families(:dylan_family)
     family.update!(ai_consents: {})
 
-    assert_not users(:family_member).offered_household_ai?
-    users(:family_admin).save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "none", household_ai: true)
+    assert_not users(:family_admin).turns_on_household_ai?, "another member lives here"
+    users(:family_admin).save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none")
     assert_equal({}, family.reload.ai_consents)
 
+    solo = Family.create!(name: "Solo").users.create!(email: "solo2@example.com", password: "password123!A", first_name: "S", last_name: "A", role: "admin")
+    solo.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "none", rendered_ai_mode: "builtin")
+    assert_equal({}, solo.family.reload.ai_consents)
+
     Ai::Config.override = Ai::Config.new
-    assert_not users(:family_admin).offered_household_ai?
+    assert_not solo.turns_on_household_ai?
   end
 
   test "an admin's No AI answer, given again, withdraws none of the household's AI features" do

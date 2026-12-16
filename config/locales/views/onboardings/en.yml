@@ -81,7 +81,7 @@ en:
             title: Bring your own AI agent
             description: Use your own assistant, connected with your permission.
         household:
-          label: Turn on AI features for my household. Each one sends some of your household's data to an AI model; you can turn each off later.
+          note_html: As your household's only member, this also turns on its AI features. Each one sends some of your data to an AI model; you can turn each off later on the %{link} page.
           what_it_sends: What each feature sends
         panels:
           admin_html: This covers only your own account. As an admin, you choose which AI features your household uses, and see what each one sends, on the %{link} page.

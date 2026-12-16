@@ -43,7 +43,7 @@ With Chat off, the buttons that start a chat go too, including the bills AI revi
 
 Each household decides which AI features send its data, on **Settings → AI features** (family admins only). The page has six rows: Chat, Categories, Merchants, Bills, PDF import and Documents. Each shows what it sends, the endpoints its route may use (local or cloud) and its status.
 
-- **A new household starts with every row off.** At onboarding, an admin who chooses AI is also asked, separately and unticked, whether to turn the household's AI features on; ticking it turns every row on. Each person's own answer covers only their account, and nothing at onboarding turns a row off.
+- **A new household starts with every row off.** At onboarding, an admin who is the household's only member and chooses AI also turns every row on; the step says so and lists what each sends. In a household with other members, each person's answer covers only their own account, and the admin turns rows on in Settings. Nothing at onboarding turns a row off.
 - **Members also need their own AI switch** for chat, bills and document search. PDF import doesn't: uploading the PDF is the request.
 - **Members are emailed** when Categories or Merchants is turned on, because those run in the background on everyone's transactions.
 - **Consent covers what the row sent when it was turned on.** A release whose feature sends more pauses that row until an admin reviews it; one that sends less doesn't.
