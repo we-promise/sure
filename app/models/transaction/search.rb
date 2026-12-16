@@ -271,34 +271,23 @@ class Transaction::Search
   def totals
     @totals ||= begin
       # v3: bumped because the Uncategorized filter's exclusion set changed
-      # (see #2592) -- without a version bump, a totals entry cached under
-      # the old logic would keep being served (same cache_key_base) after
+      # (see #2592) -- without a version bump, a totals entry cached under the
+      # old logic would keep being served (same cache_key_base) after
       # deploy, disagreeing with the (uncached) transactions_scope list
       # until entries_cache_version next changes for that family.
       # v4: Totals gained excluded_scheduled_count.
-      Rails.cache.fetch("transaction_search_totals/v4/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
-        scope = transactions_scope
-        excluded_scheduled_count = 0
-
-        # Exclude scheduled (future-dated) entries from totals by default -- they
-        # haven't happened yet, so they shouldn't count toward this period's
-        # income/expenses (see Entry#scheduled?). An explicit end_date filter, or
-        # a start_date after today, is a deliberate request to look ahead (e.g.
-        # "next 30 days", "everything from next month"), so it's left untouched
-        # in that case.
-        #
-        # The list still shows them, so count how many were left out -- the
-        # summary uses it to say how many of the listed rows are scheduled.
-        # (Tax-advantaged accounts, filtered below, also stay out of the
-        # money figures; this count deliberately ignores that.)
-        unless look_ahead?
-          excluded_scheduled_count = scope.where("entries.date > ?", Date.current).count
-          scope = scope.where("entries.date <= ?", Date.current)
-        end
-
-        # Exclude tax-advantaged accounts from totals calculation
-        tax_advantaged_ids = family.tax_advantaged_account_ids
-        scope = scope.where.not(accounts: { id: tax_advantaged_ids }) if tax_advantaged_ids.present?
+      # v5: bumped because the sums now leave excluded entries out and Totals
+      # gained transfer_count and expense_count. A v4 entry written under the
+      # old logic (or by the merged-in branch) must not be loaded into the
+      # new Totals: the field sets differ, and a size mismatch makes
+      # Marshal.load raise a TypeError that the cache store does not rescue.
+      Rails.cache.fetch("transaction_search_totals/v5/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
+        # The list still shows scheduled entries, so count how many the totals
+        # left out -- the summary uses it to say how many of the listed rows
+        # are scheduled. (Tax-advantaged accounts also stay out of the money
+        # figures; this count deliberately ignores that.)
+        excluded_scheduled_count = look_ahead? ? 0 : transactions_scope.where("entries.date > ?", Date.current).count
+        scope = totals_scope
 
         # Left out, not counted at 1, when the currency has no rate.
         rate = ExchangeRate.rate_sql(
@@ -307,22 +296,38 @@ class Transaction::Search
           on: "entries.date"
         )
 
+        # The list shows excluded entries; the sums leave them out, as the
+        # reports do. The counts ignore the excluded flag
+        # (so an excluded row still counts), but are taken after the scheduled
+        # and tax-advantaged exclusions above. transfer_count lets the summary
+        # tell a transfer-only result set from one whose sums are all zero
+        # because its entries are excluded, and expense_count counts the rows
+        # the expense sum covers, leaving out a row with no rate, so a
+        # per-purchase average divides by purchases rather than listed rows.
         result = scope
                   .select(
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as expense_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as expense_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind NOT IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as income_total",
+                      "COUNT(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) AND entries.excluded = false AND #{rate} IS NOT NULL THEN entries.id END) as expense_count",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_inflow_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind NOT IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as income_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_outflow_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_inflow_total",
+                      Transaction::TRANSFER_KINDS
+                    ]),
+                    ActiveRecord::Base.sanitize_sql_array([
+                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_outflow_total",
+                      Transaction::TRANSFER_KINDS
+                    ]),
+                    ActiveRecord::Base.sanitize_sql_array([
+                      "COUNT(CASE WHEN transactions.kind IN (?) THEN entries.id END) as transfer_count",
                       Transaction::TRANSFER_KINDS
                     ]),
                     "COUNT(entries.id) as transactions_count"
@@ -332,6 +337,8 @@ class Transaction::Search
         Totals.new(
           count: result&.transactions_count.to_i,
           excluded_scheduled_count: excluded_scheduled_count,
+          transfer_count: result&.transfer_count.to_i,
+          expense_count: result&.expense_count.to_i,
           income_money: Money.new((result&.income_total || 0), family.currency),
           expense_money: Money.new((result&.expense_total || 0), family.currency),
           transfer_inflow_money: Money.new((result&.transfer_inflow_total || 0), family.currency),
@@ -339,6 +346,16 @@ class Transaction::Search
         )
       end
     end
+  end
+
+  # Currencies of the rows the income and expense sums cover, with or without a
+  # rate. Transfers and excluded rows are listed, but add to neither sum.
+  def totaled_currencies
+    totals_scope
+      .where(entries: { excluded: false })
+      .where.not(kind: Transaction::TRANSFER_KINDS)
+      .where.not(entries: { amount: 0 })
+      .distinct.pluck("entries.currency")
   end
 
   # Generate cache key based on search filters and family state
@@ -359,7 +376,33 @@ class Transaction::Search
   end
 
   private
-    Totals = Data.define(:count, :excluded_scheduled_count, :income_money, :expense_money, :transfer_inflow_money, :transfer_outflow_money)
+    Totals = Data.define(
+      :count,
+      :excluded_scheduled_count,
+      :transfer_count,
+      :expense_count,
+      :income_money,
+      :expense_money,
+      :transfer_inflow_money,
+      :transfer_outflow_money
+    )
+
+    # The listed rows `totals` covers.
+    #
+    # Scheduled (future-dated) entries stay out by default -- they haven't
+    # happened yet, so they shouldn't count toward this period's income/expenses
+    # (see Entry#scheduled?). An explicit end_date filter, or a start_date after
+    # today, is a deliberate request to look ahead (e.g. "next 30 days",
+    # "everything from next month"), so they stay in then. Tax-advantaged
+    # accounts always stay out.
+    def totals_scope
+      scope = transactions_scope
+      scope = scope.where("entries.date <= ?", Date.current) unless look_ahead?
+
+      tax_advantaged_ids = family.tax_advantaged_account_ids
+      scope = scope.where.not(accounts: { id: tax_advantaged_ids }) if tax_advantaged_ids.present?
+      scope
+    end
 
     # The budget's rows depend on the viewer: two members can see the same
     # shared account while only one counts it in their finances.

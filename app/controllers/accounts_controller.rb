@@ -2,7 +2,10 @@ class AccountsController < ApplicationController
   include StreamExtensions
   include FilterClearable
 
-  before_action :set_account, only: %i[show sparkline sync set_default remove_default clear_filter]
+  # Sparkline frames load lazily from the sidebar on every page and render no
+  # layout: skip layout-only setup and never start an auto-sync from them.
+  skip_before_action :sync_family, :set_default_chat, :restore_active_tabs, :detect_os, only: :sparkline
+  before_action :set_account, only: %i[show activity_filters sparkline sync set_default remove_default clear_filter]
   before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports reconcile_all destroy unlink confirm_unlink select_provider]
   before_action :ensure_linked_account, only: %i[confirm_unlink unlink]
   include Periodable
@@ -63,6 +66,14 @@ class AccountsController < ApplicationController
     redirect_to accounts_path, notice: t("accounts.sync_all.syncing")
   end
 
+  # The activity feed's Filter menu, loaded into its popover when it opens, so
+  # the account page does not build the category, tag and merchant lists on
+  # every view.
+  def activity_filters
+    @q = activity_search_params
+    render layout: false if turbo_frame_request?
+  end
+
   def show
     @breadcrumbs = [
       [ t("breadcrumbs.home"), root_path ],
@@ -109,8 +120,9 @@ class AccountsController < ApplicationController
                                                                  extra_frequency: @extra_repayment.frequency)
       end
     end
+    @chart_card_requested = chart_card_requested?
     @loan_chart = loan_payoff_chart(@account, as_of: @as_of, period: @period, projection: @loan_projection,
-                                    extra_projection: @loan_extra_projection) if chart_card_requested?
+                                    extra_projection: @loan_extra_projection) if @chart_card_requested
 
     per_page = safe_per_page(stored_per_page_default)
     store_per_page!(per_page) if params[:per_page].present?

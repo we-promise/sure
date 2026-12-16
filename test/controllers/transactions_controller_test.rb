@@ -21,6 +21,18 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][name='q[merchants][]']", count: 0
   end
 
+  test "index counts its pages without joining entries twice" do
+    queries = []
+    ActiveSupport::Notifications.subscribed(->(*, payload) { queries << payload[:sql] }, "sql.active_record") do
+      get transactions_url
+    end
+
+    assert_response :success
+    page_count = queries.find { |sql| sql.start_with?('SELECT COUNT(*) FROM "transactions"') }
+    assert page_count, "expected the page count query"
+    assert_equal 1, page_count.scan('JOIN "entries"').size, page_count
+  end
+
   test "index keeps active filters in the search form until the filter menu loads" do
     get transactions_url(q: { categories: [ "Food & Drink", "Income" ], start_date: "2026-10-01" })
 
@@ -236,6 +248,127 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_no_match bill_path(series), response.body,
       "the preview-gated bill link must not render for a user without the flag"
+  end
+
+  test "create rule link is prefilled with the merchant name and merchant id when a merchant is set" do
+    entry = create_transaction(account: accounts(:depository), name: "Payee String", merchant: merchants(:netflix))
+
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "a[href=?]", new_rule_path(resource_type: "transaction", name: merchants(:netflix).name, merchant_id: merchants(:netflix).id)
+  end
+
+  test "create rule link is refreshed after an update that changes the merchant" do
+    entry = create_transaction(account: accounts(:depository), name: "Payee String", merchant: merchants(:netflix))
+
+    patch transaction_url(entry), params: {
+      entry: { entryable_type: "Transaction", entryable_attributes: { id: entry.entryable_id, merchant_id: merchants(:amazon).id } }
+    }, as: :turbo_stream
+
+    assert_response :success
+    assert_select "turbo-stream[target='#{dom_id(entry, :create_rule)}']" do
+      assert_select "a[href=?]", new_rule_path(resource_type: "transaction", name: merchants(:amazon).name, merchant_id: merchants(:amazon).id)
+      assert_select "a[href=?]", new_rule_path(resource_type: "transaction", name: merchants(:netflix).name, merchant_id: merchants(:netflix).id), false
+    end
+  end
+
+  test "create rule link is repopulated when an update fails validation" do
+    entry = create_transaction(account: accounts(:depository), name: "Payee String", merchant: merchants(:netflix))
+
+    patch transaction_url(entry), params: { entry: { name: "" } }, as: :turbo_stream
+
+    assert_response :unprocessable_entity
+    assert_select "a[href=?]", new_rule_path(resource_type: "transaction", name: merchants(:netflix).name, merchant_id: merchants(:netflix).id)
+  end
+
+  test "create rule link prefills the transaction category as the rule action" do
+    category = categories(:food_and_drink)
+    entry = create_transaction(account: accounts(:depository), name: "Payee String", merchant: merchants(:netflix), category: category)
+
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "a[href=?]", new_rule_path(
+      resource_type: "transaction",
+      name: merchants(:netflix).name,
+      merchant_id: merchants(:netflix).id,
+      action_type: "set_transaction_category",
+      action_value: category.id
+    )
+  end
+
+  test "create rule link picks up a category set by an update" do
+    category = categories(:food_and_drink)
+    entry = create_transaction(account: accounts(:depository), name: "Payee String")
+
+    patch transaction_url(entry), params: {
+      entry: { entryable_type: "Transaction", entryable_attributes: { id: entry.entryable_id, category_id: category.id } }
+    }, as: :turbo_stream
+
+    assert_response :success
+    assert_select "turbo-stream[target='#{dom_id(entry, :create_rule)}']" do
+      assert_select "a[href=?]", new_rule_path(
+        resource_type: "transaction",
+        name: "Payee String",
+        action_type: "set_transaction_category",
+        action_value: category.id
+      )
+    end
+  end
+
+  test "create rule link falls back to the transaction name without a merchant" do
+    entry = create_transaction(account: accounts(:depository), name: "Payee String")
+
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "a[href=?]", new_rule_path(resource_type: "transaction", name: "Payee String")
+  end
+
+  test "create rule section is localized in German" do
+    entry = create_transaction(account: accounts(:depository), name: "Payee String")
+
+    get transaction_url(entry, locale: "de"), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "##{dom_id(entry, :create_rule)}" do
+      assert_select "h4", text: "Regel erstellen"
+      assert_select "p", text: "Künftige Transaktionen wie diese automatisch bearbeiten."
+      assert_select "a", text: /Regel erstellen/
+    end
+  end
+
+  test "create rule link is hidden for split child transactions" do
+    parent = create_transaction(account: accounts(:depository), amount: 100)
+    parent.split!([ { name: "Part 1", amount: 60, category_id: nil }, { name: "Part 2", amount: 40, category_id: nil } ])
+    child = parent.child_entries.first
+
+    get transaction_url(child), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "a[href^='#{rules_path}']", false
+  end
+
+  test "create rule link is hidden for guests" do
+    @entry.account.update!(owner: family_guest)
+    sign_in family_guest
+
+    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "##{dom_id(@entry, :create_rule)}", false
+  end
+
+  test "create rule link is hidden without edit permission" do
+    # credit_card is shared read-only with family_member, see fixtures/account_shares.yml
+    entry = create_transaction(account: accounts(:credit_card), name: "Payee String", merchant: merchants(:netflix))
+
+    sign_in users(:family_member)
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "a[href^='#{rules_path}']", false
   end
 
   test "index explains a pending transfer match in its tooltip and opens the transfer" do
@@ -1291,6 +1424,7 @@ end
     totals = OpenStruct.new(
       count: 1,
       excluded_scheduled_count: 0,
+      transfer_count: 0,
       expense_money: Money.new(10000, "USD"),
       income_money: Money.new(0, "USD"),
       transfer_inflow_money: Money.new(0, "USD"),
@@ -1316,6 +1450,7 @@ end
     totals = OpenStruct.new(
       count: 1,
       excluded_scheduled_count: 0,
+      transfer_count: 0,
       expense_money: Money.new(10000, "USD"),
       income_money: Money.new(0, "USD"),
       transfer_inflow_money: Money.new(0, "USD"),
@@ -1340,6 +1475,7 @@ end
     totals = OpenStruct.new(
       count: 2,
       excluded_scheduled_count: 0,
+      transfer_count: 2,
       expense_money: Money.new(0, "USD"),
       income_money: Money.new(0, "USD"),
       transfer_inflow_money: Money.new(5000, "USD"),
@@ -1353,6 +1489,50 @@ end
     assert_response :success
     assert_select "#total-income", text: totals.transfer_inflow_money.format
     assert_select "#total-expense", text: totals.transfer_outflow_money.format
+  end
+
+  test "keeps inflow/outflow labels when every matching transfer is excluded" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: -100, kind: "funds_movement", excluded: true)
+
+    get transactions_url(q: { types: [ "transfer" ] })
+
+    assert_response :success
+    assert_select "#total-transactions", text: "1"
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.inflow")
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.outflow")
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.income"), count: 0
+    assert_select "#total-income", text: Money.new(0, "USD").format
+  end
+
+  test "keeps income/expenses labels when the only non-transfer entry is excluded" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 80, kind: "standard", excluded: true)
+    create_transaction(account: account, amount: -100, kind: "funds_movement")
+
+    get transactions_url
+
+    assert_response :success
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.income")
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.expenses")
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.inflow"), count: 0
+  end
+
+  test "keeps income/expenses labels when the search matches nothing" do
+    family = families(:empty)
+    sign_in users(:empty)
+    family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+
+    get transactions_url(q: { types: [ "transfer" ] })
+
+    assert_response :success
+    assert_select "#total-transactions", text: "0"
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.income")
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.inflow"), count: 0
   end
 
   test "mark_as_recurring creates a manual recurring transaction" do
