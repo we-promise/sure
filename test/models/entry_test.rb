@@ -769,6 +769,49 @@ class EntryTest < ActiveSupport::TestCase
     assert_equal({ "exchange_rate" => "4.2", "simplefin" => { "pending" => true } }, part.transaction.reload.extra)
   end
 
+  test "mirroring the pending flags locks the parts in transaction id order" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, date: 2.days.ago.to_date, amount: 30)
+    parent.split!([ { name: "Food", amount: 20, category_id: nil }, { name: "Home", amount: 10, category_id: nil } ])
+    # The first part by entry id gets the higher transaction id.
+    parent.child_entries.order(:id).zip(%w[ffffffff-ffff-4fff-bfff-ffffffffffff 00000000-0000-4000-8000-000000000001]).each do |part, id|
+      Transaction.where(id: part.entryable_id).update_all(id:)
+      part.update_columns(entryable_id: id)
+    end
+    parent.transaction.update!(extra: { "simplefin" => { "pending" => true } })
+    locked = []
+    callback = lambda do |*, payload|
+      next unless payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id" = .* FOR UPDATE/)
+
+      binds = payload[:type_casted_binds]
+      locked << (binds.respond_to?(:call) ? binds.call : binds).first
+    end
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { Entry.find(parent.id).sync_split_parts_pending! }
+
+    assert_equal %w[00000000-0000-4000-8000-000000000001 ffffffff-ffff-4fff-bfff-ffffffffffff], locked
+  end
+
+  test "a booked parent counts again a part the stale-pending cleanup excluded after it was loaded" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, date: 2.days.ago.to_date, amount: 30)
+    part = parent.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
+    excluded = false
+    callback = lambda do |*, payload|
+      next if excluded || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id" = .* FOR UPDATE/)
+
+      excluded = true
+      Transaction.where(id: part.entryable_id).update_all(extra: { Entry::AUTO_EXCLUDED_PENDING_KEY => true })
+      Entry.where(id: part.id).update_all(excluded: true)
+    end
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { Entry.find(parent.id).sync_split_parts_pending! }
+
+    assert excluded
+    assert_not part.reload.excluded?
+    assert_nil part.transaction.reload.extra[Entry::AUTO_EXCLUDED_PENDING_KEY]
+  end
+
   test "a stale hold is decided on what is stored under its locks" do
     hold = create_transaction(account: accounts(:depository), amount: 30, external_id: "up_hold", source: "up",
                               entryable: Transaction.new(extra: { "up" => { "pending" => true } }))

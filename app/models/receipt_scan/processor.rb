@@ -91,6 +91,7 @@ class ReceiptScan::Processor
 
     @route = result.route
     @extraction = self.class.with_stored_total(ReceiptScan::Extraction.from_ai(result.value), account: scan.account)
+    @candidate_id = bank_candidate_id
 
     outcome = with_completion_locks do
       next unless scan.processing?
@@ -158,9 +159,11 @@ class ReceiptScan::Processor
     def today = family.local_date
 
     # The uploader is locked by id: they may have been removed meanwhile. The placeholder is read
-    # again under its lock: the user may have edited it while the receipt was read.
+    # again under its lock: the user may have edited it while the receipt was read. The bank
+    # transaction the receipt may merge into is locked with it, in id order as a bulk edit locks
+    # them, so neither waits for the other in the reverse order.
     def with_completion_locks
-      with_scan_locks(user: scan.user_id, accounts: scan.account) do |transaction|
+      with_scan_locks(user: scan.user_id, accounts: scan.account, bank_transaction_id: @candidate_id) do |transaction|
         @placeholder = transaction
         yield
       end
@@ -168,12 +171,20 @@ class ReceiptScan::Processor
 
     attr_reader :placeholder
 
-    # Locks the scan with its transaction and entry, and yields the transaction read again, or nil
-    # when it was deleted.
-    def with_scan_locks(**locks)
+    # The bank transaction a match would merge into, picked before any lock is taken. The match is
+    # made again under the locks, and merge_into checks the payment again.
+    def bank_candidate_id
+      match = ReceiptScan::Matcher.new(scan, extraction).result
+      match.entries.first.entryable_id if match.kind == :single
+    end
+
+    # Locks the scan with its transaction and entry, and those of `bank_transaction_id`, and
+    # yields the scan's transaction read again, or nil when it was deleted.
+    def with_scan_locks(bank_transaction_id: nil, **locks)
       transaction_id = Purchase.where(receipt_scan_id: scan.id).pick(:transaction_id)
-      entries = Entry.where(entryable_type: "Transaction", entryable_id: transaction_id) if transaction_id
-      ReceiptLocks.hold(**locks, transactions: transaction_id, entries:, scan:) do
+      transaction_ids = [ transaction_id, bank_transaction_id ].compact
+      entries = Entry.where(entryable_type: "Transaction", entryable_id: transaction_ids) if transaction_ids.any?
+      ReceiptLocks.hold(**locks, transactions: transaction_ids, entries:, scan:) do
         transaction = Transaction.find_by(id: transaction_id) if transaction_id && scan.purchase&.transaction_id == transaction_id
         yield(transaction&.entry ? transaction : nil)
       end
@@ -181,10 +192,11 @@ class ReceiptScan::Processor
 
     # The upload's own rule, checked again: access can be lost while the receipt is read, and a
     # share can outlast a move of the account to another family or the uploader's deactivation.
-    # The uploader is read again, as the scan's copy may predate either.
+    # The account may have been disabled or put up for deletion meanwhile too. The uploader is
+    # read again, as the scan's copy may be stale.
     def uploader_can_write?
       scan.user.present? && User.where(id: scan.user_id, family_id: scan.family_id, active: true).exists? &&
-        Account.writable_by(scan.user).exists?(scan.account_id)
+        Account.writable_by(scan.user).visible.exists?(scan.account_id)
     end
 
     def apply_extraction
@@ -258,7 +270,14 @@ class ReceiptScan::Processor
       match = ReceiptScan::Matcher.new(scan, extraction).result
       case match.kind
       when :single
-        merge_into(match.entries.first.entryable)
+        bank_entry = match.entries.first
+        if bank_entry.entryable_id == @candidate_id
+          merge_into(bank_entry.entryable)
+        else
+          # Another payment than the one locked with the placeholder: the user decides.
+          scan.flag!(:possible_duplicates, entry_ids: [ bank_entry.id ])
+          placeholder
+        end
       when :ambiguous
         scan.flag!(:possible_duplicates, entry_ids: match.entries.map(&:id))
         placeholder
@@ -271,8 +290,8 @@ class ReceiptScan::Processor
     end
 
     # What the user added to the placeholder meanwhile (tags, notes, files) moves with the receipt.
-    # The bank entry is locked after the scan, outside ReceiptLocks' order, since it is matched
-    # under the scan's lock; the account lock taken first keeps imports and other scans waiting.
+    # The bank transaction and entry are already locked (with_completion_locks); they are read
+    # again here.
     def merge_into(bank_transaction)
       bank_transaction = Transaction.lock.find_by(id: bank_transaction.id)
       bank_entry = bank_transaction && Entry.lock.find_by(id: bank_transaction.entry&.id)
@@ -317,8 +336,9 @@ class ReceiptScan::Processor
     end
 
     # Fills in what the user hasn't set themselves while the receipt was read. An amount and its
-    # currency go together: when the user set either, neither is read. A date Entry can't hold
-    # (a misread decades back) stays in the receipt's details only.
+    # currency go together: unless both were read and the user set neither, the placeholder keeps
+    # its own pair (a total with no known currency stays in the receipt's details). A date Entry
+    # can't hold (a misread decades back) stays in the receipt's details only.
     def fill(transaction)
       entry = transaction.entry
       read = {
@@ -327,7 +347,7 @@ class ReceiptScan::Processor
         amount: extraction.total,
         currency: (extraction.currency if ReceiptScan.known_currency?(extraction.currency))
       }.compact.reject { |attribute, _| entry.locked?(attribute) }
-      read.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
+      read.except!(:amount, :currency) unless read.key?(:amount) && read.key?(:currency)
       entry.update!(read)
       entry.lock_saved_attributes!
       entry.sync_account_later
@@ -338,9 +358,11 @@ class ReceiptScan::Processor
     end
 
     # A payment the user already split keeps their parts. An unmatchable reading is flagged rather
-    # than split: a split counts as the user's edit, which would let a bank import claim it.
+    # than split: a split counts as the user's edit, which would let a bank import claim it. A reading
+    # with a negative discount isn't split: its lines can add up only because of that discount.
     def categorize(entry)
       return if extraction.total.nil? || entry.amount != extraction.total || entry.currency != extraction.currency
+      return if problems.any? { _1["reason"] == "negative_discount" }
       return if entry.split_parent? || entry.entryable.category_set_by_user?
 
       groups = Purchase::CategoryAllocator.new(total: extraction.total, items: extraction.line_items, categories: family.categories, precision:).groups

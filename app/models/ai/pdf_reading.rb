@@ -380,8 +380,9 @@ class Ai::PdfReading
       transcription
     end
 
-    # [the page's text, or nil when every route refused or couldn't read it; why not: a render
-    # error's code, :timeout when a route that timed out this run might have read it, or :unreadable].
+    # [the page's text, or nil when every route refused or couldn't read it; why not: :unrendered
+    # (pdftoppm's own timeout included, which retrying the job won't help), :timeout when an OCR
+    # route that timed out this run might have read it, or :unreadable].
     def transcribe_page(number, routes, timed_out:, cancelled:)
       page = begin
         file.page_images(pages: [ number ]).first
@@ -389,7 +390,7 @@ class Ai::PdfReading
         raise unless error.code.in?(PAGE_LOCAL_RENDER_ERRORS)
 
         Rails.logger.warn("[Ai::PdfReading] OCR page #{number} couldn't be rendered: #{error.code}")
-        return [ nil, error.code ]
+        return [ nil, :unrendered ]
       end
       routes.each do |route|
         next if timed_out.include?(route) || Ai::DownMarks.down?(route)
