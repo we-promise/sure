@@ -2916,6 +2916,21 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a split pending entry is not suggested as a duplicate of a booking with a tip" do
+    pending_entry = @adapter.import_transaction(
+      external_id: "simplefin_pending_split", amount: 100.00, currency: "USD", date: Date.today - 1.day,
+      name: "Restaurant", source: "simplefin", extra: { "simplefin" => { "pending" => true } }
+    )
+    pending_entry.split!([ { name: "Food", amount: 80, category_id: nil }, { name: "Drinks", amount: 20, category_id: nil } ])
+
+    @adapter.import_transaction(
+      external_id: "simplefin_posted_split", amount: 105.00, currency: "USD", date: Date.today,
+      name: "Restaurant", source: "simplefin", extra: { "simplefin" => { "pending" => false } }
+    )
+
+    assert_not pending_entry.reload.transaction.has_potential_duplicate?
+  end
+
   test "does not reconcile pending when amount difference exceeds tolerance" do
     # Import pending transaction
     pending_entry = @adapter.import_transaction(
