@@ -31,11 +31,15 @@ class IbkrAccount::ListingMigrator
     @ibkr_account = ibkr_account
   end
 
+  # Returns the "TICKER (CURRENCY)" pairs whose move failed, so a caller
+  # that would not see the report again can retry it. A refused move is not a
+  # failure: it is decided again on every sync.
   def migrate
-    return unless account && provider_id
+    return [] unless account && provider_id
 
-    reported_listings.each do |(ticker, currency), (conid, mic)|
+    reported_listings.filter_map do |(ticker, currency), (conid, mic)|
       migrate_contract(ticker, currency, conid, mic)
+      nil
     rescue => e
       DebugLogEntry.capture(
         category: "provider_sync_error", level: "error",
@@ -44,6 +48,7 @@ class IbkrAccount::ListingMigrator
         family: @ibkr_account.ibkr_item&.family,
         metadata: { ticker: ticker, currency: currency, conid: conid, mic: mic, error_class: e.class.name }
       )
+      "#{ticker} (#{currency})"
     end
   end
 

@@ -151,6 +151,19 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     assert @account.entries.exists?(external_id: "ibkr_trade_901", source: "ibkr")
   end
 
+  test "a window whose listing move fails is fetched again by the next sync" do
+    IbkrAccount::ListingMigrator.any_instance.stubs(:migrate).returns([ "AAPL (USD)" ])
+    provider = history_provider
+    import(provider)
+    assert_equal [ CURRENT, WINDOW_1 ], provider.calls
+
+    IbkrAccount::ListingMigrator.any_instance.unstub(:migrate)
+    provider = history_provider
+    import(provider)
+
+    assert_equal [ CURRENT, WINDOW_1, WINDOW_2, WINDOW_3, WINDOW_4 ], provider.calls
+  end
+
   test "a row that keeps failing is skipped after repeated syncs and the walk goes on" do
     bad = %(<CashTransaction type="Deposits/Withdrawals" transactionID="77" amount="100" currency="CHF" fxRateToBase="1" reportDate="2024-06-03" />)
     Account::ProviderImportAdapter.any_instance.stubs(:import_transaction).raises(ActiveRecord::RecordInvalid.new(Entry.new))
@@ -250,7 +263,7 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
 
   test "a history window's trades are migrated to their listing before they import" do
     trades_seen = []
-    migrator = stub(migrate: nil)
+    migrator = stub(migrate: [])
     IbkrAccount::ListingMigrator.stubs(:new).with do |ibkr_account|
       trades_seen << Array(ibkr_account.raw_activities_payload.with_indifferent_access[:trades]).map { |trade| trade[:trade_id] }
       true

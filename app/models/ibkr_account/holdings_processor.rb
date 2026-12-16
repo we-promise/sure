@@ -87,6 +87,10 @@ class IbkrAccount::HoldingsProcessor
 
       currency = extract_currency(sample, fallback: @ibkr_account.currency)
       external_id = [ "ibkr", @ibkr_account.ibkr_account_id, position_key(sample), report_date, currency ].join("_")
+      # A snapshot written before stays where it is, as a replayed trade does:
+      # ListingMigrator has already moved it when the contract's history could
+      # move, and one still elsewhere stays with the rest of that history.
+      security = existing_snapshot_security(external_id) || security
 
       import_adapter.import_holding(
         security: security,
@@ -157,6 +161,10 @@ class IbkrAccount::HoldingsProcessor
       return money.abs if money&.finite? && money.positive?
 
       units * cost_basis_price * scale
+    end
+
+    def existing_snapshot_security(external_id)
+      account.holdings.find_by(account_provider_id: @ibkr_account.account_provider&.id, external_id: external_id)&.security
     end
 
     def resolve_position_security(row)

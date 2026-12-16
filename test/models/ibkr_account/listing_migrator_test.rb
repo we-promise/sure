@@ -283,6 +283,27 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
     assert_equal [ listed ], @account.holdings.where(account_provider_id: @ibkr_account.account_provider.id).map(&:security).uniq
   end
 
+  test "a refused row keeps the snapshot the report repeats" do
+    snapshot = ibkr_holding_on(@old_row, Date.new(2026, 5, 8))
+    @account.entries.create!(date: Date.new(2026, 3, 3), amount: 300, currency: "EUR", name: "Buy",
+                             entryable: Trade.new(security: @old_row, qty: 1, price: 300, currency: "EUR"))
+    reported = position("ADSK", "265681", "NASDAQ").merge("security_id" => "US0527691069", "security_id_type" => "ISIN")
+    @ibkr_account.update!(raw_holdings_payload: [ reported ], raw_activities_payload: {})
+
+    IbkrAccount::Processor.new(@ibkr_account).process
+
+    assert_equal [ @old_row, 10 ], [ snapshot.reload.security, snapshot.qty.to_i ]
+  end
+
+  test "a failed move is reported so the caller can retry it" do
+    ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
+    HoldingLot.stubs(:move!).raises(StandardError, "boom")
+
+    assert_equal [ "ADSK (USD)" ], migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+    HoldingLot.unstub(:move!)
+    assert_equal [], migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+  end
+
   private
 
     def migrate(positions: [], trades: [])

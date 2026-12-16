@@ -170,9 +170,11 @@ class IbkrItem::Importer
     def import_history_rows(ibkr_account, data)
       ibkr_account.raw_activities_payload = data.slice(:trades, :cash_transactions)
       # A contract only this window names still moves to its listing before
-      # its trades import there.
-      IbkrAccount::ListingMigrator.new(ibkr_account).migrate
-      IbkrAccount::ActivitiesProcessor.new(ibkr_account).process[:failed_rows]
+      # its trades import there. A failed move keeps the window to retry, as
+      # a failed row does: once the cursor passes it, no later sync sees the
+      # listing evidence again.
+      failed_moves = IbkrAccount::ListingMigrator.new(ibkr_account).migrate.map { |pair| "listing move of #{pair}" }
+      failed_moves + IbkrAccount::ActivitiesProcessor.new(ibkr_account).process[:failed_rows]
     ensure
       ibkr_account.restore_attributes([ :raw_activities_payload ])
     end
