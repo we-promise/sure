@@ -24,7 +24,9 @@ class PurchaseMailer < ApplicationMailer
 
   def rejected
     @reason = params[:purchase].review_reasons.reverse.find { _1["reason"].in?(%w[duplicate not_an_order]) }
-    @existing_purchase_url = purchase_url(@reason["purchase_id"]) if existing_purchase_visible?(@reason&.dig("purchase_id"))
+    # Duplicates are found family-wide; another member's copy may not be one the user can see.
+    @duplicate_visible = @reason&.dig("reason") == "duplicate" && existing_purchase_visible?(@reason["purchase_id"])
+    @existing_purchase_url = purchase_url(@reason["purchase_id"]) if @duplicate_visible
     purchase_mail(:rejected)
   end
 
@@ -59,7 +61,7 @@ class PurchaseMailer < ApplicationMailer
     # The earlier purchase may be another member's that this user can't open.
     def existing_purchase_visible?(id)
       purchase = params[:purchase]
-      id.present? && Purchase.visible_to(purchase.user).where(family: purchase.family).exists?(id)
+      id.present? && purchase.user.present? && Purchase.visible_to(purchase.user).where(family: purchase.family).exists?(id)
     end
 
     def locale_for(user)

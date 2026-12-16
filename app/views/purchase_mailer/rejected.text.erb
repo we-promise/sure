@@ -5,7 +5,7 @@
 <% end %>
 
 <% if @reason&.dig("reason") == "duplicate" %>
-<%= t(".duplicate") %>
+<%= t(@duplicate_visible ? ".duplicate" : ".duplicate_of_member") %>
 <% if @existing_purchase_url %><%= t("purchase_mailer.view_purchase") %>: <%= @existing_purchase_url %><% end %>
 <% else %>
 <%= t(".not_an_order", reason: @purchase.ai_metadata.dig("raw_output", "not_order_reason").presence || t(".no_reason")) %>

@@ -629,7 +629,7 @@ class EntryTest < ActiveSupport::TestCase
     dates = (Date.current - 3.days)..Date.current
     payment = create_transaction(account:, amount: 41.5, date: Date.current - 1.day)
     split = create_transaction(account:, amount: 41.5, date: Date.current - 1.day)
-    part = split.split!([ { name: "A", amount: 20, category_id: nil }, { name: "B", amount: 21.5, category_id: nil } ]).first
+    part = split.split!([ { name: "A", amount: 41.5, category_id: nil } ]).first
     excluded = create_transaction(account:, amount: 41.5, excluded: true)
     transfer = create_transaction(account:, amount: 41.5, kind: "funds_movement")
     unread = create_transaction(account:, amount: 41.5)
@@ -799,6 +799,19 @@ class EntryTest < ActiveSupport::TestCase
     Entry.reconcile_pending_duplicates(account: account)
 
     assert pending.reload.excluded?
+  end
+
+  test "reconcile_pending_duplicates leaves the parts of a pending split alone" do
+    account = accounts(:depository)
+    pending = create_transaction(account:, date: 3.days.ago.to_date, amount: 25, external_id: "simplefin_split", source: "simplefin",
+                                 entryable: Transaction.new(extra: { "simplefin" => { "pending" => true } }))
+    pending.split!([ { name: "A", amount: 20, category_id: nil }, { name: "B", amount: 5, category_id: nil } ])
+    pending.sync_split_parts_pending!
+    create_transaction(account:, date: 1.day.ago.to_date, amount: 5)
+
+    Entry.reconcile_pending_duplicates(account:)
+
+    assert pending.child_entries.reload.none?(&:excluded?)
   end
 
   test "reconcile_pending_duplicates keeps both same-amount pendings when only one booked" do

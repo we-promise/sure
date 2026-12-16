@@ -166,6 +166,20 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert_empty @purchase.reload.receipt_files
   end
 
+  test "an upload that can't be deleted doesn't stop the others from being deleted, and is logged" do
+    attach_email_with_files
+    stub_purchase_extraction(build_purchase_extraction(receipt_files: [ 1, 2 ]))
+    ActiveStorage::Blob.any_instance.stubs(:upload_without_unfurling).returns(true).then.raises(Errno::EFBIG)
+    ActiveStorage::Blob.any_instance.expects(:delete).twice.raises(Errno::ECONNREFUSED).then.returns(true)
+
+    process
+
+    assert_empty @purchase.reload.receipt_files
+    logs = DebugLogEntry.where("message LIKE ?", "Couldn't delete an unused receipt file%")
+    assert_equal 1, logs.count
+    assert logs.first.metadata["blob_key"].present?
+  end
+
   test "a receipt replaced by a new read is removed once the read is saved" do
     old = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("old receipt"), filename: "old.jpg", content_type: "image/jpeg")
     @purchase.receipt_files.attach(old)
@@ -293,11 +307,13 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
 
   test "a notification that can't be sent doesn't fail a purchase that was read" do
     stub_purchase_extraction
-    ActionMailer::MessageDelivery.any_instance.stubs(:deliver_later).raises(RedisClient::CannotConnectError)
+    ActionMailer::MessageDelivery.any_instance.expects(:deliver_later).raises(RedisClient::CannotConnectError)
 
     process
 
     assert_equal "awaiting_payment", @purchase.reload.status
+    log = DebugLogEntry.find_by!(source: "Purchase::EmailProcessor", level: "warn")
+    assert_equal "RedisClient::CannotConnectError", log.metadata["error_class"]
   end
 
   test "a user-excluded transaction isn't offered as the payment" do

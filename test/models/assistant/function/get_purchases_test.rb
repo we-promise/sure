@@ -69,10 +69,17 @@ class Assistant::Function::GetPurchasesTest < ActiveSupport::TestCase
   end
 
   test "limit is capped" do
+    now = Time.current
+    Purchase.insert_all!(Array.new(Assistant::Function::GetPurchases::MAX_LIMIT) do
+      { family_id: @user.family_id, user_id: @user.id, source: "email", status: "matched", merchant: "Shop", created_at: now, updated_at: now }
+    end)
+    visible = Purchase.visible_to(@user).where(family: @user.family).count
+    assert_operator visible, :>, Assistant::Function::GetPurchases::MAX_LIMIT
+
     result = @fn.call({ "limit" => 500 })
 
-    assert_operator result[:purchases].size, :<=, Assistant::Function::GetPurchases::MAX_LIMIT
-    assert_equal 50, Assistant::Function::GetPurchases::MAX_LIMIT
+    assert_equal Assistant::Function::GetPurchases::MAX_LIMIT, result[:purchases].size
+    assert_equal visible, result[:total_results]
   end
 
   test "is offered only to users with preview features" do

@@ -125,6 +125,21 @@ class PurchaseMailerTest < ActionMailer::TestCase
     refute_includes mail.html_part.body.decoded, routes.purchase_url(others, host: "example.com")
   end
 
+  test "rejected as a duplicate of another member's order it can't see says a member forwarded it" do
+    other = Purchase.create!(family: @user.family, user: users(:family_member), source: :email, status: :awaiting_payment,
+                             merchant: "Amazon.com", order_number: "112-1234567-1234567")
+    purchase = purchases(:allegro_awaiting)
+    purchase.update!(status: :rejected)
+    purchase.flag!(:duplicate, purchase_id: other.id)
+
+    mail = PurchaseMailer.with(purchase:).rejected
+
+    [ mail.text_part, mail.html_part ].each do |part|
+      assert_includes part.body.decoded, I18n.t("purchase_mailer.rejected.duplicate_of_member")
+      refute_includes part.body.decoded, I18n.t("purchase_mailer.rejected.duplicate")
+    end
+  end
+
   test "failed names the email it couldn't read" do
     purchase = purchases(:allegro_awaiting)
     purchase.update!(status: :failed, merchant: nil, ai_metadata: { "subject" => "Fwd: Your order 123" })

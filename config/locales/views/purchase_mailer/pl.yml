@@ -36,6 +36,7 @@ pl:
       not_an_order: "To nie wygląda na potwierdzenie zamówienia: %{reason}"
       no_reason: nie znaleziono szczegółów zamówienia.
       duplicate: To zamówienie jest już w Twoich zakupach.
+      duplicate_of_member: Inny członek Twojej rodziny przesłał już to zamówienie.
     failed:
       subject: "Nie udało się odczytać maila z zamówieniem: %{merchant}"
       heading: Nie udało się odczytać przekazanego maila z zamówieniem

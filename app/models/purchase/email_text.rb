@@ -108,7 +108,7 @@ class Purchase::EmailText
     # take the slots ahead of an invoice.
     def receipt_files
       seen = Set.new
-      parts = messages.flat_map(&:attachments).each_with_index.sort_by { |part, index| [ part.inline? ? 1 : 0, index ] }.map(&:first)
+      parts = messages.flat_map { attached_parts(_1) }.each_with_index.sort_by { |part, index| [ part.inline? ? 1 : 0, index ] }.map(&:first)
       parts.each_with_object([]) do |part, files|
         break files if files.size >= MAX_FILES
         next unless seen.add?(Digest::SHA256.digest(part.body.raw_source.to_s))
@@ -119,6 +119,12 @@ class Purchase::EmailText
 
         files << file
       end
+    end
+
+    # From the parts bounded has walked. Mail's own attachments list parses every attached message
+    # again, with no limit on how deep; the ones read are in messages already.
+    def attached_parts(message)
+      message.all_parts.select { |part| part.parts.empty? && part.mime_type != "message/rfc822" && part.attachment? }
     end
 
     # Labels some mail apps use for JPEG photos.
