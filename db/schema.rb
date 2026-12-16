@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_000003) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -299,6 +299,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_000002) do
     t.string "name", null: false
     t.string "ocr_prompt"
     t.decimal "output_cost_per_mtok", precision: 12, scale: 6
+    t.decimal "search_threshold", precision: 4, scale: 3, default: "0.3", null: false
     t.datetime "updated_at", null: false
     t.index ["ai_endpoint_id", "name"], name: "index_ai_models_on_ai_endpoint_id_and_name", unique: true
     t.index ["ai_endpoint_id"], name: "index_ai_models_on_ai_endpoint_id"
@@ -1003,6 +1004,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_000002) do
     t.datetime "updated_at", null: false
     t.string "vector_store_endpoint"
     t.string "vector_store_id"
+    t.string "vector_store_identity"
     t.index ["bills_feed_token"], name: "index_families_on_bills_feed_token", unique: true
     t.check_constraint "assistant_type::text = ANY (ARRAY['builtin'::character varying::text, 'external'::character varying::text])", name: "chk_families_assistant_type"
     t.check_constraint "categorization_confidence_threshold >= 0::numeric AND categorization_confidence_threshold <= 1::numeric", name: "chk_families_categorization_confidence_threshold"

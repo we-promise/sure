@@ -68,12 +68,12 @@ class Assistant::Function::SearchFamilyFiles < Assistant::Function
       return statement_fallback(query, max_results, reason: availability.reason.to_s, availability:)
     end
 
-    unless family.vector_store_id.present?
-      Rails.logger.debug("[SearchFamilyFiles] family #{family.id} has no vector_store_id")
+    unless family.current_vector_store?
+      Rails.logger.debug("[SearchFamilyFiles] family #{family.id} has nothing indexed with the embedding model in use")
       return statement_fallback(query, max_results, reason: "no_vector_store")
     end
 
-    adapter = VectorStore.adapter
+    adapter = VectorStore.adapter(family:)
     return statement_fallback(query, max_results, reason: "not_configured") unless adapter
 
     # The same candidate retrieval as Family#search_documents: a restricted hit must not spend the

@@ -215,7 +215,7 @@ flowchart LR
 | `chat` | interactive | tools, streaming | Chat (user) | Your chat messages; The financial data the assistant looks up to answer; The text of statements stored in your vault |
 | `bill_setup` | interactive | structured_output | Bills (user) | Transaction dates; Transaction amounts; Transaction names; Your category names; The bill's current settings |
 | `extract_pdf` | prompt | generation: structured_output; ocr: ocr | PDF import (user) | The document you upload |
-| `embed` | prompt | embedding | Documents (user) | Your uploaded documents, as whole files to a vector store or as text chunks to an embedding model |
+| `embed` | prompt | embedding | Documents (user) | Text chunks of your stored documents, to an embedding model |
 | `search_documents` | interactive | embedding | Documents (user) | Your search text |
 | `categorize` | background | generation: structured_output; judgement: judge | Categories (family) | Transaction names; Transaction notes; Transaction amounts; Whether each transaction is income or an expense; Merchant names; Your category names |
 | `shadow_categorize` | background | generation: structured_output; judgement: judge | Categories (shadow runs) (family) | Transaction names; Transaction notes; Transaction amounts; Whether each transaction is income or an expense; Merchant names; Your category names |

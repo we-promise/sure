@@ -2,11 +2,19 @@ require "test_helper"
 
 class VectorStore::PgvectorTest < ActiveSupport::TestCase
   setup do
-    @adapter = VectorStore::Pgvector.new
+    @adapter = VectorStore::Pgvector.new(dimensions: 3)
     # Schema provisioning is exercised by its own tests below; the operation
     # tests stub it out so their mock connections only see the op's SQL.
     @adapter.stubs(:ensure_schema!)
-    @adapter.stubs(:column_dimensions).returns(nil)   # the dimension check has its own test below
+    @adapter.stubs(:quoted).with { true }.returns(TABLE)
+    VectorStore::Pgvector.stubs(:tables).returns([ TABLE ])
+  end
+
+  TABLE = "vector_store_chunks_3".freeze
+
+  test "each vector size has its own table" do
+    assert_equal "vector_store_chunks_3", @adapter.table
+    assert_equal "vector_store_chunks_1024", VectorStore::Pgvector.new(dimensions: 1024).table
   end
 
   test "create_store returns a UUID" do
@@ -18,7 +26,7 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
   test "delete_store executes delete query" do
     mock_conn = mock("connection")
     mock_conn.expects(:exec_delete).with(
-      "DELETE FROM vector_store_chunks WHERE store_id = $1",
+      "DELETE FROM #{TABLE} WHERE store_id = $1",
       "VectorStore::Pgvector DeleteStore",
       anything
     ).returns(0)
@@ -70,7 +78,7 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
   test "upload_file inserts multiple chunks in a transaction" do
     @adapter.expects(:extract_text).returns("chunk1\n\nchunk2")
     @adapter.expects(:chunk_text).returns([ "chunk1", "chunk2" ])
-    Ai::Embeddings.expects(:index).returns([ [ 0.1 ], [ 0.2 ] ])
+    Ai::Embeddings.expects(:index).returns([ [ 0.1, 0.1, 0.1 ], [ 0.2, 0.2, 0.2 ] ])
 
     mock_conn = mock("connection")
     mock_conn.expects(:transaction).yields
@@ -84,7 +92,7 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
   test "remove_file executes delete with store_id and file_id" do
     mock_conn = mock("connection")
     mock_conn.expects(:exec_delete).with(
-      "DELETE FROM vector_store_chunks WHERE store_id = $1 AND file_id = $2",
+      "DELETE FROM #{TABLE} WHERE store_id = $1 AND file_id = $2",
       "VectorStore::Pgvector RemoveFile",
       anything
     ).returns(1)
@@ -117,8 +125,8 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
     assert_equal "file-xyz", response.data.first[:file_id]
   end
 
-  test "search drops chunks under the similarity floor" do
-    Ai::Embeddings.stubs(:query).returns([ 0.1 ])
+  test "search drops chunks under the embedding model's threshold" do
+    Ai::Embeddings.stubs(:query).returns([ 0.1, 0.2, 0.3 ])
     mock_conn = mock("connection")
     mock_conn.expects(:exec_query).returns([ { "content" => "rent", "filename" => "a.pdf", "file_id" => "f1", "score" => 0.84 },
                                              { "content" => "payroll", "filename" => "b.pdf", "file_id" => "f2", "score" => 0.14 } ])
@@ -140,7 +148,6 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
   end
 
   test "a vector the chunks table can't hold is unusable, naming both sizes" do
-    @adapter.stubs(:column_dimensions).returns(3)
     Ai::Embeddings.expects(:query).returns([ 0.1, 0.2, 0.3, 0.4 ])
 
     response = @adapter.search(store_id: "store-123", query: "rent")
@@ -150,7 +157,7 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
   end
 
   test "search returns empty array when no results" do
-    Ai::Embeddings.expects(:query).returns([ 0.1 ])
+    Ai::Embeddings.expects(:query).returns([ 0.1, 0.2, 0.3 ])
 
     mock_conn = mock("connection")
     mock_conn.expects(:exec_query).returns([])
@@ -179,10 +186,10 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
   end
 
   test "ensure_schema! is a no-op when the table already exists" do
-    adapter = VectorStore::Pgvector.new
+    adapter = VectorStore::Pgvector.new(dimensions: 3)
 
     mock_conn = mock("connection")
-    mock_conn.expects(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(true)
+    mock_conn.expects(:table_exists?).with(TABLE).returns(true)
     mock_conn.expects(:create_table).never
     adapter.stubs(:connection).returns(mock_conn)
 
@@ -192,13 +199,13 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
   end
 
   test "ensure_schema! provisions extension, table, and indexes when missing" do
-    adapter = VectorStore::Pgvector.new
+    adapter = VectorStore::Pgvector.new(dimensions: 3)
 
     mock_conn = mock("connection")
-    mock_conn.expects(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(false)
+    mock_conn.expects(:table_exists?).with(TABLE).returns(false)
     mock_conn.expects(:extension_enabled?).with("vector").returns(false)
     mock_conn.expects(:enable_extension).with("vector")
-    mock_conn.expects(:create_table).with(VectorStore::Pgvector::TABLE_NAME, id: :uuid, if_not_exists: true)
+    mock_conn.expects(:create_table).with(TABLE, id: :uuid, if_not_exists: true)
     mock_conn.expects(:add_index).times(3)
     adapter.stubs(:connection).returns(mock_conn)
 
@@ -206,7 +213,7 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
   end
 
   test "ensure_schema! wraps provisioning failures in VectorStore::Error" do
-    adapter = VectorStore::Pgvector.new
+    adapter = VectorStore::Pgvector.new(dimensions: 3)
 
     mock_conn = mock("connection")
     mock_conn.expects(:table_exists?).returns(false)
@@ -217,17 +224,19 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
     assert_match(/pgvector store unavailable/, error.message)
   end
 
-  test "available? is true when the chunks table exists" do
+  test "available? is true when a chunks table exists" do
+    VectorStore::Pgvector.unstub(:tables)
     conn = mock("connection")
-    conn.expects(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(true)
+    conn.expects(:tables).returns([ "vector_store_chunks_384" ])
     ActiveRecord::Base.stubs(:connection).returns(conn)
 
     assert VectorStore::Pgvector.available?
   end
 
   test "available? is true when the extension is available but the table is missing" do
+    VectorStore::Pgvector.unstub(:tables)
     conn = mock("connection")
-    conn.expects(:table_exists?).returns(false)
+    conn.expects(:tables).returns([])
     conn.expects(:select_value).returns(1)
     ActiveRecord::Base.stubs(:connection).returns(conn)
 
@@ -235,8 +244,9 @@ class VectorStore::PgvectorTest < ActiveSupport::TestCase
   end
 
   test "available? is false when neither table nor extension is available" do
+    VectorStore::Pgvector.unstub(:tables)
     conn = mock("connection")
-    conn.expects(:table_exists?).returns(false)
+    conn.expects(:tables).returns([])
     conn.expects(:select_value).returns(nil)
     ActiveRecord::Base.stubs(:connection).returns(conn)
 

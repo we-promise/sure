@@ -13,7 +13,7 @@ class AiConfigFieldsTest < ActiveSupport::TestCase
       "parallel_requests" => 3, "exact_base_url" => true, "streaming" => false, "monthly_cost_cap" => 25.0,
       "models" => [
         { "name" => "qwen3-8b", "capabilities" => %w[tools structured_output vision thinking], "context_window" => 32_768,
-          "max_output_tokens" => 4096, "batch_size" => 10, "embedding_dimensions" => 768, "ocr_prompt" => "markdown",
+          "max_output_tokens" => 4096, "batch_size" => 10, "embedding_dimensions" => 768, "ocr_prompt" => "markdown", "search_threshold" => 0.55,
           "prices" => { "input" => 0.5, "output" => 1.5, "cache_read" => 0.05, "cache_write" => 0.6 } }
       ] },
     { "name" => "agent", "protocol" => "compatible", "base_url" => "https://agent.example.test/v1", "api_key" => "sk-agent",

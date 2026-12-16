@@ -4,7 +4,7 @@ module Settings::Ai::FeaturesHelper
   def ai_feature_status(key)
     family = Current.family
     return :off unless family.ai_consented?(key)
-    return :outdated unless family.ai_consent_covers?(key, Ai::Routes.sends_for(key))
+    return :outdated unless family.ai_consent_covers?(key, Ai::Routes.sends_for(key, family:))
 
     availability = Ai.availability(key, family:, user: Current.user)
     availability.offered? ? :on : availability

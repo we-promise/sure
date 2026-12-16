@@ -14,8 +14,15 @@ module Family::VectorSearchable
   SEARCH_CANDIDATE_FACTOR = 3
   SEARCH_CANDIDATE_LIMIT = 50
 
+  # The store for the embedding model and key the family's `embed` route uses now. A changed model,
+  # key or store starts a new one: the copies in the one before stay, and aren't searched, until a
+  # family admin re-indexes or deletes them (older_documents).
   def ensure_vector_store!
-    return vector_store_id if vector_store_id.present?
+    identity = Ai::Embeddings.identity(self)
+    return nil unless identity
+
+    adopt_unlabelled_store!
+    return vector_store_id if vector_store_id.present? && vector_store_identity == identity
 
     adapter = vector_store_adapter
     return nil unless adapter
@@ -23,8 +30,7 @@ module Family::VectorSearchable
     response = adapter.create_store(name: "Family #{id} Documents")
     return nil unless response.success?
 
-    if update(vector_store_id: response.data[:id], vector_store_endpoint: adapter.try(:endpoint_url))
-      @vector_store_backend = VectorStore.backend_name(adapter)
+    if update(vector_store_id: response.data[:id], vector_store_endpoint: adapter.try(:endpoint_url), vector_store_identity: identity)
       vector_store_id
     else
       adapter.delete_store(store_id: response.data[:id]) rescue nil
@@ -32,12 +38,29 @@ module Family::VectorSearchable
     end
   end
 
+  # Whether search has a store to read: one made with the embedding model and key in use now.
+  def current_vector_store?
+    return false if vector_store_id.blank?
+
+    adopt_unlabelled_store!
+    vector_store_identity.present? && vector_store_identity == Ai::Embeddings.identity(self)
+  end
+
+  # Search copies made with another embedding model, key or store than the one in use now: kept,
+  # and not searched, until a family admin re-indexes or deletes them.
+  def older_documents
+    adopt_unlabelled_store!
+    identity = Ai::Embeddings.identity(self)
+    indexed = family_documents.where.not(provider_file_id: nil)
+    identity ? indexed.where("metadata->>'indexed_with' IS DISTINCT FROM ?", identity) : indexed.none
+  end
+
   # Ask wider than the caller's limit, then widen again while withheld hits hide readable ones.
   # A single wide request can still be exhausted by restricted rows, so the retry is bounded by
   # SEARCH_CANDIDATE_LIMIT rather than by the first candidate count. Returns the hits and the last
   # adapter response, so a caller that needs the provider error can report it.
   def search_document_hits(query, max_results:, user: nil)
-    return [ [], nil ] unless vector_store_id.present?
+    return [ [], nil ] unless current_vector_store?
 
     adapter = vector_store_adapter
     return [ [], nil ] unless adapter
@@ -145,7 +168,10 @@ module Family::VectorSearchable
       family: self
     )
 
-    metadata = document.metadata.to_h.except("indexing_since").merge("vector_store" => VectorStore.backend_name(adapter))
+    metadata = document.metadata.to_h.except("indexing_since").merge(
+      "vector_store" => VectorStore.backend_name(adapter), "store_id" => store_id, "endpoint_url" => adapter.try(:endpoint_url),
+      "indexed_with" => vector_store_identity, "family_key" => Ai::Embeddings.family_key?(self)
+    ).compact
 
     # A failed compensating deletion leaves an uploaded file with no store attachment. Keep its
     # id in an error row so a later remove_file, or deleting the family, can still delete it. The
@@ -172,43 +198,32 @@ module Family::VectorSearchable
 
   def remove_document(family_document)
     adapter = document_adapter(family_document)
-    return false unless adapter && vector_store_id.present? && family_document.provider_file_id.present?
+    store_id = document_store_id(family_document)
+    return false unless adapter && store_id.present? && family_document.provider_file_id.present?
 
-    response = adapter.remove_file(
-      store_id: vector_store_id,
-      file_id: family_document.provider_file_id
-    )
-
+    response = adapter.remove_file(store_id:, file_id: family_document.provider_file_id)
     return false unless response.success?
 
     family_document.destroy
     true
   end
 
-  # The backend that accepted the document, which can differ from the configured one.
-  def document_adapter(document) = store_adapter(document.metadata.to_h["vector_store"].presence || vector_store_backend)
+  # The store, server and key that accepted the document, which can differ from the ones in use now.
+  # nil when that server, or the family's key on it, is gone.
+  def document_adapter(document)
+    adopt_unlabelled_store!
+    metadata = document.metadata.to_h
+    VectorStore.adapter_for(metadata["vector_store"].presence || vector_store_backend,
+                            endpoint_url: metadata["endpoint_url"].presence || vector_store_endpoint,
+                            family: (self if metadata["family_key"]))
+  end
 
+  def document_store_id(document) = document.metadata.to_h["store_id"].presence || vector_store_id
+
+  # Every store the family's documents went to: the current one and any an older embedding model
+  # or key used.
   def delete_vector_store
-    return if vector_store_id.blank?
-
-    adapter = VectorStore.adapter_for(@vector_store_backend, endpoint_url: vector_store_endpoint)
-    unless adapter
-      Rails.logger.warn("[Family] no #{@vector_store_backend || 'configured'} vector store adapter to delete store #{vector_store_id} for family #{id}")
-      return
-    end
-
-    # The store lists only attached files, so files whose attachment failed are deleted by id.
-    Array(@unattached_file_ids).each do |file_id|
-      removed = adapter.remove_file(store_id: vector_store_id, file_id:).success?
-      Rails.logger.warn("[Family] couldn't delete unattached file #{file_id} for family #{id}") unless removed
-    rescue StandardError => error
-      Rails.logger.warn("[Family] couldn't delete unattached file #{file_id} for family #{id}: #{error.class}")
-    end
-
-    response = adapter.delete_store(store_id: vector_store_id)
-    Rails.logger.warn("[Family] couldn't delete vector store for family #{id}") unless response.success?
-  rescue StandardError => error
-    Rails.logger.warn("[Family] couldn't delete vector store for family #{id}: #{error.class}")
+    Array(@vector_stores).each { delete_store(**_1) }
   end
 
   private
@@ -238,17 +253,47 @@ module Family::VectorSearchable
       Rails.logger.warn("[Family] couldn't remove unrecorded file #{file_id}: #{cleanup_error&.class || 'unsuccessful response'}") unless removed
     end
 
+    # Each store, with what reaches it and the files never attached to it, before the dependent
+    # destroy removes the documents that recorded them; deleted after the family's deletion commits.
     def remember_vector_store_cleanup
-      @vector_store_backend = vector_store_backend
-      @unattached_file_ids = family_documents.unattached.pluck(:provider_file_id)
+      adopt_unlabelled_store!
+      documents = family_documents.where.not(provider_file_id: nil).to_a
+      stores = documents.group_by { document_store_id(_1) }.filter_map do |store_id, held|
+        next if store_id.blank?
+
+        { store_id:, adapter: document_adapter(held.first), unattached: held.select { _1.metadata.to_h["cleanup_error"].present? }.map(&:provider_file_id) }
+      end
+      if vector_store_id.present? && stores.none? { _1[:store_id] == vector_store_id }
+        stores << { store_id: vector_store_id, adapter: VectorStore.adapter_for(vector_store_backend, endpoint_url: vector_store_endpoint), unattached: [] }
+      end
+      @vector_stores = stores
     end
 
-    # The configured backend for a new store. An existing store stays on the backend, and the
-    # server, that created it, whatever is configured now.
-    def vector_store_adapter = vector_store_id.present? ? store_adapter(vector_store_backend) : VectorStore.adapter
+    def delete_store(store_id:, adapter:, unattached:)
+      unless adapter
+        Rails.logger.warn("[Family] no vector store adapter to delete store #{store_id} for family #{id}")
+        return
+      end
 
-    # The backend that created the store: OpenAI when its server is recorded, otherwise the one its
-    # newest document recorded. nil (before either was recorded) means the configured backend.
+      # The store lists only attached files, so files whose attachment failed are deleted by id.
+      unattached.each do |file_id|
+        removed = adapter.remove_file(store_id:, file_id:).success?
+        Rails.logger.warn("[Family] couldn't delete unattached file #{file_id} for family #{id}") unless removed
+      rescue StandardError => error
+        Rails.logger.warn("[Family] couldn't delete unattached file #{file_id} for family #{id}: #{error.class}")
+      end
+
+      response = adapter.delete_store(store_id:)
+      Rails.logger.warn("[Family] couldn't delete vector store #{store_id} for family #{id}") unless response.success?
+    rescue StandardError => error
+      Rails.logger.warn("[Family] couldn't delete vector store #{store_id} for family #{id}: #{error.class}")
+    end
+
+    # The store for the `embed` route in use now, on the family's key when it holds one.
+    def vector_store_adapter = VectorStore.adapter(family: self)
+
+    # The backend of a store made before stores recorded their identity: OpenAI when its server is
+    # recorded, otherwise the one its newest document recorded.
     def vector_store_backend
       return "openai" if vector_store_endpoint.present?
 
@@ -256,11 +301,21 @@ module Family::VectorSearchable
                       .pick(Arel.sql("metadata->>'vector_store'"))
     end
 
-    # An OpenAI store from before its server was recorded is pinned on first use to the server that
-    # reaches it, which after the upgrade is its creator.
-    def store_adapter(backend)
-      VectorStore.adapter_for(backend, endpoint_url: vector_store_endpoint).tap do |adapter|
-        update_column(:vector_store_endpoint, adapter.endpoint_url) if adapter.is_a?(VectorStore::Openai) && vector_store_endpoint.blank?
+    # A store from before stores recorded the model and key they were made with is labelled on first
+    # use: with the identity in use now when it's on the same backend (nothing else could have
+    # indexed it), otherwise as an older store. Its documents record where they are.
+    def adopt_unlabelled_store!
+      return if vector_store_id.blank? || vector_store_identity.present?
+
+      backend = vector_store_backend
+      identity = Ai::Embeddings.identity(self)
+      current_backend = Ai::Config.current.vector_store_backend&.to_s
+      label = identity && (backend.nil? || backend == current_backend) ? identity : "older:#{backend}"
+      family_documents.where.not(provider_file_id: nil).where("metadata->>'indexed_with' IS NULL").find_each do |document|
+        document.update_columns(metadata: document.metadata.to_h.reverse_merge(
+          "indexed_with" => label, "store_id" => vector_store_id, "endpoint_url" => vector_store_endpoint, "vector_store" => backend
+        ).compact)
       end
+      update_columns(vector_store_identity: label)
     end
 end

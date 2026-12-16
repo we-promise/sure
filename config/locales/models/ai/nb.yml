@@ -21,7 +21,6 @@ nb:
       bill_configuration: "Regningens nåværende innstillinger"
       category_names: "Kategorinavnene dine"
       chat_messages: "Chatmeldingene dine"
-      depends_on_vector_store: "Dokumentene du har lastet opp, som hele filer til et vektorlager eller som tekstbiter til en embedding-modell"
       looked_up_financial_data: "De økonomiske dataene assistenten slår opp for å svare"
       merchant_names: "Forhandlernavn"
       search_query: "Søketeksten din"

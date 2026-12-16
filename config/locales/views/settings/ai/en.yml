@@ -257,7 +257,9 @@ en:
           subtitle: Where your documents' text goes for search. Changing the model means indexing again.
           embedding_model: Embedding model
           none: None
-          one_model_help: One model only. Vectors from two models can't be searched together, so there's no fallback; with none, document search is off.
+          one_model_help: One model only. Vectors from two models can't be searched together, so there's no fallback; with none, document search is off. Each household's documents indexed with the model before stay, unsearched, until its admin re-indexes or deletes them.
+          search_threshold: Search score threshold
+          search_threshold_help: A search result scoring below this isn't a match. Models score differently; 0.3 suits OpenAI's store, while many embedding models need more.
           store: Store
           stores:
             pgvector: pgvector (this database)
@@ -271,7 +273,7 @@ en:
           pgvector_summary:
             one: "%{dimensions} dimensions, 1 chunk"
             other: "%{dimensions} dimensions, %{count} chunks"
-          pgvector_missing: Not set up yet
+          pgvector_missing: No chunks tables yet
           qdrant_url: Qdrant URL
           qdrant_key: Qdrant key
           set: Set
@@ -279,6 +281,7 @@ en:
           qdrant_env_help: Qdrant's URL and key are set with QDRANT_URL and QDRANT_API_KEY on the server.
         update:
           saved: Documents saved.
+          invalid_threshold: Use a score threshold from 0 to 1.
       features:
         show:
           title: AI features
