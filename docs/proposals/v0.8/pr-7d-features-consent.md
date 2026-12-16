@@ -34,9 +34,9 @@ feature starts sending their transactions. An upgrade changes nothing that runs 
       `mcp_only` turned it off only as a side effect.
 - [x] **Documents.** Turning Documents on indexes the stored statements not yet indexed.
       Turning it off deletes nothing.
-- [x] **Onboarding (#4779).** A person's own answer never changes the family's consent. An
-      admin of a household with every row off is asked, separately and unticked, whether to turn
-      its AI features on. Answering again never withdraws anything.
+- [x] **Onboarding (#4779).** An answer changes the household only for an admin who is its only
+      member and chooses AI, and then only to turn every row on. Answering again never withdraws
+      anything.
 - [x] Screenshots of the page in the PR.
 
 ## Design
@@ -182,12 +182,12 @@ end
   so an admin's "No AI" turns nothing off for the family.
 - A new family starts with every row off, so "No AI" leaves every family feature off with no
   write.
-- **The household question** (call 8): while every row is off and the instance has an AI model,
-  an admin who chooses Built-in or External also sees one unticked checkbox, "Turn on AI features
-  for my household", with what each row sends folded beneath it. Ticking it turns every row on
-  (`Family#turn_on_ai_features!`, `by:` the admin), as "Turn on all" does. Nothing at onboarding
-  turns a row off.
-- Every admin panel links to the AI features page.
+- **A sole admin's answer turns the household on** (call 8): while every row is off and the
+  instance has an AI model, an admin who is the household's only member and chooses Built-in or
+  External also turns every row on (`User#turns_on_household_ai?`, then
+  `Family#turn_on_ai_features!` with `by:` the admin). The step says so, with what each row sends
+  folded beneath. Nothing at onboarding turns a row off.
+- In a household with other members, the admin panels link to the AI features page instead.
 - The step's wording says what each choice covers.
 - With the routing table's `sends:` list as #4779's audit, 7d closes #4779.
 
@@ -233,12 +233,14 @@ The plan was reviewed for simplicity ("keep it simple stupid"); calls 5–7 came
    (chat's row replaces it), and a check constraint keeps `builtin`/`external`. The page calls
    it "Chat mode". This avoids a rename across ~25 test files, the layout, a helper and a `down`
    migration, for no change in behaviour.
-8. **Onboarding asks a new household's admin (2026-12-16, after the build).** Linking to the page
-   alone left an admin who chose AI with none: their switch was on, every row off. Both levels
-   stay opt-in (consent records what was shown, and a pre-ticked box isn't consent), and the
-   household question is separate from the admin's own answer, so #4779's fix holds. It narrows
-   "onboarding never changes family consent" to "only the explicit household question does, and
-   only to turn rows on".
+8. **Onboarding turns a sole admin's household on (2026-12-16, after the build).** Linking to the
+   page alone left an admin who chose AI with none: their switch on, every row off. A first
+   version asked a separate, unticked household question; review found it duplicated the AI
+   choice, and its unticked state recreated the trap. So an admin who is the household's only
+   member and chooses AI turns every row on, and the step says so with what each sends. Both
+   levels stay opt-in: "No AI" is the default, and choosing AI with the list shown is the active,
+   informed choice. #4779's fix holds, since the answer decides for no one else. With other
+   members, the household is decided on the AI features page, where they are emailed.
 
 ## Technical calls
 
@@ -301,9 +303,8 @@ The plan was reviewed for simplicity ("keep it simple stupid"); calls 5–7 came
   - A statement being processed by `ProcessPdfJob` at the same time isn't indexed twice.
   - A vault upload by a member with the switch off is indexed while Documents is on and not
     while it's off.
-- **Onboarding:** no answer changes `ai_consents`, and answering again withdraws nothing; the
-  household question is shown only to admins of a household with every row off, unticked, and
-  ticking it turns every row on.
+- **Onboarding:** a sole admin choosing AI turns every row on; with other members, no answer
+  changes `ai_consents`; answering again withdraws nothing.
 - **Controller:** family admins only; a save writes the agreed `sends`; "Turn on all"; the
   chat-mode select only with an agent route.
 - **Updated:** the tests that set `assistant_type: "mcp_only"` or read `assistant_enabled?`

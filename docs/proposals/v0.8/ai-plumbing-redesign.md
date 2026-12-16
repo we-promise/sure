@@ -3245,9 +3245,10 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
        way, so nothing is written.
      - "Built-in AI" links to the AI features page, where each feature is turned on with its
        manifest.
-     - **Decided 2026-12-16 (after the build):** while every row is off, an admin who chooses
-       Built-in or External is also asked one separate, unticked household question, with what
-       each row sends folded beneath it; ticking it turns every row on. Both levels stay opt-in.
+     - **Decided 2026-12-16 (after the build):** while every row is off, an admin who is the
+       household's only member and chooses Built-in or External also turns every row on; the step
+       says so, with what each row sends folded beneath. With other members the household is
+       decided on the AI features page. Both levels stay opt-in ("No AI" is the default).
      - A member's answer still changes only their own switch.
      - Answering onboarding again never turns off a feature already consented to. That is done on
        the AI features page.
