@@ -31,7 +31,9 @@ class ProviderSyncSummary < ViewComponent::Base
   #   (#3630).
   # @param show_account_counts [Boolean] Whether the viewer may see the connection's
   #   account counts. False hides the Accounts section.
-  def initialize(stats:, provider_item:, institutions_count: nil, activities_pending: false, show_account_details: true, show_account_counts: true)
+  def initialize(stats:, provider_item:, visible_accounts: [], posted_ledger_dates: nil, institutions_count: nil, activities_pending: false, show_account_details: true, show_account_counts: true)
+    @visible_accounts = visible_accounts
+    @posted_ledger_dates = posted_ledger_dates || {}
     @stats = stats || {}
     @provider_item = provider_item
     @institutions_count = institutions_count
@@ -45,7 +47,22 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def render?
-    stats.present?
+    stats.present? || posted_activity.any?
+  end
+
+  # Match ids to the accounts the current viewer may see. A sync can outlive
+  # an account link or a sharing grant.
+  def posted_activity
+    @posted_activity ||= @visible_accounts.filter_map do |account|
+      next unless @posted_ledger_dates.key?(account.id)
+
+      ledger = @posted_ledger_dates[account.id]
+      dates = stats.fetch("posted_activity", {}).fetch(account.id, {})
+      provider = Date.iso8601(dates["provider"]) if dates["provider"]
+      missing = Date.iso8601(dates["missing"]) if dates["missing"]
+      observed_at = Date.iso8601(dates["observed_at"]) if dates["observed_at"]
+      [ account.name, ledger, provider, (missing if missing && (!ledger || missing > ledger)), observed_at ]
+    end
   end
 
   # Account statistics

@@ -43,10 +43,20 @@ class AccountsController < ApplicationController
       [ item.id, { accounts: visible, address_count: item.address_count_for(visible) } ]
     end
 
+    bank_account_ids = (@enable_banking_items.to_a + @lunchflow_items.to_a).flat_map(&:accounts).map(&:id) & @accessible_account_ids
+    @posted_ledger_dates = SyncStats::PostedActivity.ledger_dates(bank_account_ids)
+
     preload_latest_sync_metadata_for_index!
 
     # Build sync stats maps for all providers
     build_sync_stats_maps
+
+    SyncStats::PostedActivity.new(EnableBankingAccount.where(enable_banking_item_id: @enable_banking_sync_stats_map.keys),
+      source: "enable_banking", family: family)
+      .prepare_for_display!(@enable_banking_sync_stats_map, @posted_ledger_dates, items: @enable_banking_items)
+    SyncStats::PostedActivity.new(LunchflowAccount.where(lunchflow_item_id: @lunchflow_sync_stats_map.keys),
+      source: "lunchflow", family: family)
+      .prepare_for_display!(@lunchflow_sync_stats_map, @posted_ledger_dates, items: @lunchflow_items)
 
     # Prevent Turbo Drive from caching this page to ensure fresh account lists
     expires_now

@@ -90,6 +90,20 @@ module SyncStats
       tx_stats
     end
 
+    def collect_posted_activity(sync, provider_accounts:, source:, start_date:, family:, configured_start_date: nil)
+      return unless sync.respond_to?(:sync_stats)
+
+      dates = SyncStats::PostedActivity.new(provider_accounts, source: source, start_date: start_date, family: family).dates_by_account
+      stats = { "posted_activity" => dates }
+      override_key = "posted_activity_overridden_start_date"
+      overridden_start = configured_start_date if start_date && configured_start_date && start_date < configured_start_date
+      # Recollecting this sync must also clear an override its new window no longer needs.
+      if overridden_start || sync.sync_stats&.key?(override_key)
+        stats[override_key] = overridden_start&.iso8601
+      end
+      merge_sync_stats(sync, stats)
+    end
+
     # Collects holdings statistics.
     #
     # @param sync [Sync] The sync record to update
