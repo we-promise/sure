@@ -332,6 +332,9 @@ en:
           older_model: "%{model} on %{endpoint}"
           older_model_own_key: "%{model} on %{endpoint}, with your household's key"
           older_store: an earlier %{backend} store
+          leftovers:
+            one: 1 file couldn't be deleted from an earlier store. Delete older copies tries again.
+            other: "%{count} files couldn't be deleted from an earlier store. Delete older copies tries again."
           not_kept:
             one: 1 of them can't be re-indexed because its file wasn't kept. Upload it again to search it.
             other: "%{count} of them can't be re-indexed because their files weren't kept. Upload them again to search them."

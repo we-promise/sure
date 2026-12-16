@@ -239,7 +239,8 @@ module Family::VectorSearchable
     file = kept_file(document)
     return :not_kept unless file
 
-    older = { adapter: document_adapter(document), store_id: document_store_id(document), file_id: document.provider_file_id }
+    older = { adapter: document_adapter(document), store_id: document_store_id(document), file_id: document.provider_file_id,
+              metadata: document.metadata.to_h }
     adapter = vector_store_adapter
     store_id = ensure_vector_store!
     return :failed unless adapter && store_id
@@ -250,8 +251,8 @@ module Family::VectorSearchable
     write_index_result(document, adapter, store_id, response.data[:file_id],
       provider_file_id: response.data[:file_id],
       status: response.data[:status] || "ready",
-      metadata: document.metadata.to_h.except("cleanup_error", "upload_error").merge(store_metadata(adapter, store_id)).compact)
-    remove_older_file(**older)
+      metadata: document.metadata.to_h.except("cleanup_error", "upload_error", "moving_since").merge(store_metadata(adapter, store_id)).compact)
+    remove_older_file(document, **older)
     :reindexed
   end
 
@@ -278,10 +279,23 @@ module Family::VectorSearchable
         "indexed_with" => vector_store_identity, "family_key" => Ai::Embeddings.family_key?(self) }
     end
 
-    def remove_older_file(adapter:, store_id:, file_id:)
-      removed = adapter&.remove_file(store_id:, file_id:)&.success?
-      log_unremoved_file(store_id:, file_id:) unless removed
-      delete_emptied_store(adapter:, store_id:)
+    STORE_KEYS = %w[vector_store store_id endpoint_url indexed_with family_key].freeze
+
+    # The re-indexed row records the new copy now, so an older file the store wouldn't delete is
+    # kept on a row of its own, never attached to a search: Delete older copies, or deleting the
+    # family, removes it by id.
+    def remove_older_file(document, adapter:, store_id:, file_id:, metadata:)
+      error = begin
+        adapter ? (adapter.remove_file(store_id:, file_id:).success? ? nil : "unsuccessful response") : "no adapter"
+      rescue StandardError => e
+        e.class.name
+      end
+      if error
+        family_documents.create!(filename: document.filename, provider_file_id: file_id, status: "error",
+                                 metadata: metadata.slice(*STORE_KEYS).merge("cleanup_error" => error, "older_copy_of" => document.id))
+      else
+        delete_emptied_store(adapter:, store_id:)
+      end
     rescue StandardError
       log_unremoved_file(store_id:, file_id:)
     end

@@ -34,4 +34,18 @@ class OlderDocumentsJobTest < ActiveJob::TestCase
       OlderDocumentsJob.perform_now(@family, "delete")
     end
   end
+
+  test "a copy another job is moving is skipped, and a lost job's claim is taken over" do
+    @unattached.destroy!
+    @older.update!(metadata: @older.metadata.merge("moving_since" => 5.minutes.ago.iso8601))
+    Family.any_instance.expects(:reindex_document).never
+    OlderDocumentsJob.perform_now(@family, "reindex")
+
+    @older.update!(metadata: @older.metadata.merge("moving_since" => 2.hours.ago.iso8601))
+    Family.any_instance.unstub(:reindex_document)
+    Family.any_instance.expects(:reindex_document).with { |document| document.metadata.key?("moving_since") }.returns(:failed)
+    OlderDocumentsJob.perform_now(@family, "reindex")
+
+    assert_not @older.reload.metadata.key?("moving_since"), "a failed move releases its claim"
+  end
 end

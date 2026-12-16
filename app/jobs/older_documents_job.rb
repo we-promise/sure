@@ -1,7 +1,8 @@
 # Moves a family's older search copies, made with an embedding model, key or store no longer in
 # use, into the store in use now ("reindex"), or deletes them ("delete"), on `embed`'s lane. Each
-# copy is handled under its row lock, so a second job queued by a second click skips it. A re-index
-# also indexes the stored statements that have no copy yet.
+# copy is claimed first (FamilyDocument#claim_for_moving!), so its upload runs outside the row lock
+# and a second job queued by a second click skips it. A re-index also indexes the stored statements
+# that have no copy yet.
 class OlderDocumentsJob < ApplicationJob
   queue_as { Ai::Routes.queue_for(:embed) }
 
@@ -21,15 +22,17 @@ class OlderDocumentsJob < ApplicationJob
 
   private
     def move(family, document, reindex:)
-      document.with_lock do
-        next unless family.older_documents.exists?(document.id)
+      return unless document.claim_for_moving! { family.older_documents.exists?(document.id) }
 
+      begin
         # A file never attached to its store isn't a search copy: there's nothing to re-index.
         if reindex && document.metadata.to_h["cleanup_error"].blank?
           family.reindex_document(document)
         else
           family.delete_older_document(document)
         end
+      ensure
+        document.release_moving_claim!
       end
     rescue StandardError => e
       DebugLogEntry.capture(category: "documents", level: "warn", message: "Older document copy not moved: #{e.class}: #{e.message}",

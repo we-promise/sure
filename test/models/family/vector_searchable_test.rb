@@ -357,6 +357,25 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     assert_empty @family.older_documents
   end
 
+  test "an older file its store won't delete is kept on a row of its own, for Delete older copies to retry" do
+    older = older_copy
+    current = mock("current_store")
+    current.expects(:upload_file).returns(VectorStore::Response.new(success?: true, data: { file_id: "file-new", status: "ready" }, error: nil))
+    @family.stubs(:vector_store_adapter).returns(current)
+    previous = mock("older_store")
+    previous.expects(:remove_file).with(store_id: "vs-old", file_id: "file-old")
+            .returns(VectorStore::Response.new(success?: false, data: nil, error: VectorStore::Error.new("down")))
+    previous.expects(:delete_store).never
+    @family.stubs(:document_adapter).returns(previous)
+
+    assert_equal :reindexed, @family.reindex_document(older)
+
+    leftover = @family.older_documents.sole
+    assert_equal [ "file-old", "error", "vs-old" ], [ leftover.provider_file_id, leftover.status, leftover.metadata["store_id"] ]
+    assert_equal older.id, leftover.metadata["older_copy_of"]
+    assert_equal "file-new", older.reload.provider_file_id
+  end
+
   test "a failed re-index leaves the older copy as it was" do
     older = older_copy
     current = mock("current_store")

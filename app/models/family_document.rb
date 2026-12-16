@@ -92,6 +92,24 @@ class FamilyDocument < ApplicationRecord
     end
   end
 
+  # Takes an older copy for one re-index or delete (OlderDocumentsJob) while the block, run under
+  # the row lock, still holds; the upload then runs outside the lock, and a second job skips the
+  # row. A claim older than INDEXING_CLAIM_TTL is a lost job's, and is taken over.
+  def claim_for_moving!
+    with_lock do
+      since = metadata.to_h["moving_since"]
+      next false if since.present? && Time.iso8601(since) > INDEXING_CLAIM_TTL.ago
+      next false unless yield
+
+      update!(metadata: metadata.to_h.merge("moving_since" => Time.current.iso8601))
+      true
+    end
+  end
+
+  def release_moving_claim!
+    update!(metadata: metadata.to_h.except("moving_since")) if persisted? && metadata.to_h.key?("moving_since")
+  end
+
   def indexing_claimed?
     since = metadata.to_h["indexing_since"]
     since.present? && Time.iso8601(since) > INDEXING_CLAIM_TTL.ago

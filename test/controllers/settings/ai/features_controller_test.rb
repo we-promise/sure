@@ -135,11 +135,15 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     @family.family_documents.delete_all
     @family.family_documents.create!(filename: "lease.pdf", provider_file_id: "file-old", status: "ready",
                                      metadata: { "store_id" => "vs-old", "indexed_with" => "pgvector:openai/text-embedding-3-small+0123456789ab" })
+    @family.family_documents.create!(filename: "lease.pdf", provider_file_id: "file-older", status: "error",
+                                     metadata: { "store_id" => "vs-old", "indexed_with" => "pgvector:openai/text-embedding-3-small",
+                                                 "cleanup_error" => "unsuccessful response" })
     @family.update!(vector_store_id: "vs-new", vector_store_identity: Ai::Embeddings.identity(@family))
 
     get settings_ai_features_url
 
     assert_select "#older_documents", text: /1 document was indexed with text-embedding-3-small on openai, with your household's key/
+    assert_select "#older_documents", text: /1 file couldn't be deleted from an earlier store/
     assert_select "#older_documents", text: /can't be re-indexed because its file wasn't kept/
     assert_select "#older_documents button", text: I18n.t("settings.ai.features.documents.delete")
     assert_select "#older_documents button", text: I18n.t("settings.ai.features.documents.reindex"), count: 0
