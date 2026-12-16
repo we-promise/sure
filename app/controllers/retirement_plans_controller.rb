@@ -109,7 +109,7 @@ class RetirementPlansController < ApplicationController
 
     # The figures behind the savings rate, which the form shows beside it.
     def set_projection
-      @projection = @retirement_plan.savings_projection
+      @projection = @retirement_plan.savings_projection(as_of: Date.current)
     end
 
     # The page's own date, passed in the frame's URL, so the run matches the
