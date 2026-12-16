@@ -70,12 +70,13 @@ class Purchase::Linker
   end
 
   # Reopens the purchase for matching and remembers the entry as not its payment. Returns false
-  # when nothing is linked.
-  def unlink!
+  # when nothing is linked; raises when `by` can't change the transaction linked under the locks.
+  def unlink!(by: nil)
     return false if purchase.receipt?
 
     with_linked_locks do |transaction|
       next false unless transaction
+      raise Purchase::LinkError, "The account can't be changed by this user" if by && !annotatable?(transaction.entry, by)
 
       detach_receipt_files(transaction)
       purchase.update!(

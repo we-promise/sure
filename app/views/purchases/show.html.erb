@@ -31,6 +31,10 @@
     </dl>
   <% end %>
 
+  <% if @purchase.being_read? %>
+    <%= render DS::Alert.new(variant: :info, message: t(".being_read")) %>
+  <% end %>
+
   <% if @purchase.review_reasons.any? %>
     <%# A total that didn't add up is described with its amounts. %>
     <div class="privacy-sensitive">

@@ -22,32 +22,21 @@ class PurchaseLinksController < ApplicationController
     redirect_to purchase_path(@purchase), alert: t(".not_linkable")
   end
 
-  # Unlinking reopens the purchase for matching, so a purchase with nothing linked stays as it
-  # is. It also changes the linked transaction, so the user must still be able to annotate the
-  # one linked when the purchase is locked. Someone else's purchase is out of sight once
-  # unlinked, so its viewer goes back to the list.
+  # Unlinking changes the linked transaction, so the user must be able to annotate it. Someone
+  # else's purchase is out of sight once unlinked, so its viewer goes back to the list.
   def destroy
-    outcome = @purchase.with_lock do
-      entry = @purchase.linked_transaction&.entry
-      next :not_linked unless entry
-      next :not_authorized unless Current.annotatable_entries.exists?(entry.id)
+    return redirect_to purchase_path(@purchase), alert: t(".not_linked") unless @purchase.unlink!(by: Current.user)
 
-      @purchase.unlink!
-      :unlinked
-    end
-
-    case outcome
-    when :not_linked then redirect_to purchase_path(@purchase), alert: t(".not_linked")
-    when :not_authorized then redirect_to purchase_path(@purchase), alert: t("purchases.not_authorized")
-    else
-      visible = Purchase.visible_to(Current.user).exists?(@purchase.id)
-      redirect_to visible ? purchase_path(@purchase) : purchases_path, notice: t(".unlinked")
-    end
+    visible = Purchase.visible_to(Current.user).exists?(@purchase.id)
+    redirect_to visible ? purchase_path(@purchase) : purchases_path, notice: t(".unlinked")
+  rescue Purchase::LinkError
+    redirect_to purchase_path(@purchase), alert: t("purchases.not_authorized")
   end
 
   private
+    # A receipt stays on the transaction it was scanned onto.
     def set_purchase
-      @purchase = Purchase.visible_to(Current.user).where(family: Current.family).find(params[:purchase_id])
+      @purchase = Purchase.email.visible_to(Current.user).where(family: Current.family).find(params[:purchase_id])
     end
 
     def ensure_can_change

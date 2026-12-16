@@ -228,6 +228,21 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame#modal"
   end
 
+  test "the drawer shows an order email's purchase, and a receipt's only as its receipt" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+    linked_fixture_purchase(@entry.transaction)
+
+    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
+    assert_includes response.body, purchase_path(purchases(:allegro_matched))
+
+    purchases(:allegro_matched).update!(linked_transaction: nil, status: :awaiting_payment)
+    receipt = attach_receipt(@entry, merchant: "Corner Grocer").purchase
+
+    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
+    assert_includes response.body, "Corner Grocer"
+    refute_includes response.body, purchase_path(receipt)
+  end
+
   test "the bill link-back stays hidden without preview access" do
     series = @user.family.recurring_transactions.create!(
       account: accounts(:depository), name: "Watson Property", amount: 2000,

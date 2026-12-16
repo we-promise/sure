@@ -162,6 +162,20 @@ class PurchaseLinksControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ other_entry.id ], twin.reload.match_candidate_entry_ids
   end
 
+  test "a receipt can't be linked or unlinked by hand" do
+    receipt = attach_receipt(transactions(:one)).purchase
+
+    get new_purchase_link_url(receipt)
+    assert_response :not_found
+
+    post purchase_link_url(receipt), params: { entry_id: @entry.id }
+    assert_response :not_found
+
+    delete purchase_link_url(receipt)
+    assert_response :not_found
+    assert_equal transactions(:one), receipt.reload.linked_transaction
+  end
+
   test "a search leaves out transactions linked to another purchase" do
     taken = create_transaction(account: accounts(:depository), amount: 5, date: @purchase.ordered_on, name: "Corner shop taken")
     create_transaction(account: accounts(:depository), amount: 6, date: @purchase.ordered_on, name: "Corner shop free")

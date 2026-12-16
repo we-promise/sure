@@ -108,6 +108,7 @@ en:
       download_email: Download the original email
       view_receipt: View the receipt
       linked_elsewhere: Linked to a transaction on an account you can't see.
+      being_read: The receipt is still being read. Its total and items show up when it is done.
       categories_held_back: You set this transaction's category yourself, so the order's categories weren't used.
       apply_categories: Use the order's categories
       no_payment:

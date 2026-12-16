@@ -116,6 +116,7 @@ pl:
       download_email: Pobierz oryginalny mail
       view_receipt: Zobacz paragon
       linked_elsewhere: Powiązano z transakcją na koncie, którego nie widzisz.
+      being_read: Paragon jest jeszcze odczytywany. Kwota i pozycje pojawią się po zakończeniu.
       categories_held_back: Kategoria tej transakcji została ustawiona ręcznie, więc kategorie z zamówienia nie zostały użyte.
       apply_categories: Użyj kategorii z zamówienia
       no_payment:

@@ -10,7 +10,7 @@ class PurchasesController < ApplicationController
     @summary = Purchase::Summary.new(visible_purchases, currency: Current.family.currency).call
     @to_match_count = @summary.to_match_count
 
-    scope = visible_purchases.includes(items: :category, linked_transaction: :merchant)
+    scope = visible_purchases.includes(:receipt_scan, items: :category, linked_transaction: :merchant)
     scope = scope.to_match if @tab == "to_match"
     scope = search(scope) if @query.present?
     @start_date = parse_date(params[:start_date])
@@ -25,8 +25,9 @@ class PurchasesController < ApplicationController
     @entry = @purchase.linked_transaction&.entry
     @entry = nil unless @entry && Current.accessible_entries.exists?(@entry.id)
     @changeable = @purchase.changeable_by?(Current.user)
-    # Unlinking and applying categories change the transaction, so they need the right to annotate it.
-    @payment_changeable = @changeable && @entry.present? && Current.annotatable_entries.exists?(@entry.id)
+    # Unlinking and applying categories change the transaction, so they need the right to annotate
+    # it. A receipt's payment is the transaction it was scanned onto, and its categories its own.
+    @payment_changeable = @changeable && @purchase.email? && @entry.present? && Current.annotatable_entries.exists?(@entry.id)
   end
 
   def dismiss
@@ -46,6 +47,9 @@ class PurchasesController < ApplicationController
   end
 
   def apply_categories
+    # A receipt's categories come from its scan.
+    return redirect_to purchase_path(@purchase), alert: t(".not_applied") if @purchase.receipt?
+
     @purchase.apply_categories!(Current.user)
     redirect_to purchase_path(@purchase), notice: t(".applied")
   rescue Purchase::LinkError

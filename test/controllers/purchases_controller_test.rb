@@ -1,12 +1,14 @@
 require "test_helper"
 
 class PurchasesControllerTest < ActionDispatch::IntegrationTest
+  include EntriesTestHelper
+
   setup do
     @user = users(:family_admin)
     @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => true))
     sign_in @user
     @awaiting = purchases(:allegro_awaiting)
-    @matched = purchases(:allegro_matched)
+    @matched = linked_fixture_purchase
   end
 
   test "needs preview features" do
@@ -217,13 +219,66 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a scanned receipt's photo is shown on its purchase" do
-    scan = receipt_scans(:processing)
-    scan.file.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
-    purchase = Purchase.create!(family: @user.family, user: @user, source: :receipt, status: :unmatched, receipt_scan: scan)
+    purchase = receipt_purchase
+    purchase.receipt_scan.file.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
 
     get purchase_url(purchase)
 
     assert_select "[data-testid=purchase-receipt] img[src*='receipt.jpg']"
+  end
+
+  test "a receipt shows its transaction but can't be unlinked, relinked or recategorized" do
+    purchase = receipt_purchase
+    entry = purchase.linked_transaction.entry
+    transaction = purchase.linked_transaction
+    transaction.update!(category: @user.family.categories.create!(name: "Shopping", color: "#000000"))
+    transaction.lock_attr!(:category_id)
+
+    get purchase_url(purchase)
+
+    assert_select "[data-testid=purchase-payment]" do
+      assert_select "a[href='#{transaction_path(entry)}']"
+      assert_select "form[action='#{purchase_link_path(purchase)}']", count: 0
+      assert_select "a[href='#{new_purchase_link_path(purchase)}']", count: 0
+      assert_select "form[action='#{dismiss_purchase_path(purchase)}']", count: 0
+      assert_select "form[action='#{apply_categories_purchase_path(purchase)}']", count: 0
+    end
+  end
+
+  test "a receipt's categories aren't replaced from the purchase page" do
+    purchase = receipt_purchase
+    Purchase.any_instance.expects(:apply_categories!).never
+
+    post apply_categories_purchase_url(purchase)
+
+    assert_redirected_to purchase_path(purchase)
+    assert_equal I18n.t("purchases.apply_categories.not_applied"), flash[:alert]
+  end
+
+  test "a receipt still being read shows as reading, with no total yet" do
+    purchase = receipt_purchase(status: "processing", merchant: nil, total: nil)
+
+    get purchases_url
+    assert_select "a[href='#{purchase_path(purchase)}']", text: /#{I18n.t("purchases.statuses.processing")}/
+
+    get purchase_url(purchase)
+    assert_select "[data-testid=purchase-header]", text: /—/
+    assert_select "[data-testid=purchase-header]", text: /#{I18n.t("purchases.statuses.processing")}/
+    assert_includes response.body, I18n.t("purchases.show.being_read")
+  end
+
+  test "a receipt whose uploader left the family still shows to those who see its account" do
+    purchase = receipt_purchase
+    purchase.update_column(:user_id, nil)
+    member = users(:family_member)
+    member.update!(preferences: member.preferences.merge("preview_features_enabled" => true))
+    sign_in member
+
+    get purchase_url(purchase)
+
+    assert_response :success
+    assert_includes response.body, "Corner Grocer"
+    assert_select "pre.privacy-sensitive", count: 0
   end
 
   test "an emailed receipt shows its photo and PDF" do
@@ -345,9 +400,10 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a receipt purchase has no original email to download" do
-    @matched.update!(source: :receipt)
+    purchase = receipt_purchase
+    purchase.original_email.attach(io: StringIO.new("From: a@b.c\r\n\r\nOrder"), filename: "order.eml", content_type: "message/rfc822")
 
-    get original_email_purchase_url(@matched)
+    get original_email_purchase_url(purchase)
 
     assert_response :not_found
   end
@@ -427,6 +483,11 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def receipt_purchase(status: "completed", **reading)
+      entry = create_transaction(account: accounts(:depository), amount: 50, date: Date.current, name: "Corner Grocer")
+      attach_receipt(entry, status:, merchant: "Corner Grocer", total: 50, currency: "USD", **reading).purchase
+    end
+
     def hold_back_categories
       transaction = @matched.linked_transaction
       transaction.update!(category: @user.family.categories.create!(name: "Shopping", color: "#000000"))

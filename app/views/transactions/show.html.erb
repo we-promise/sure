@@ -49,8 +49,7 @@
       <% end %>
     <% end %>
     <%= render "entries/protection_indicator", entry: @entry, unlock_path: unlock_transaction_path(@entry.transaction) %>
-    <% purchase = @entry.transaction.purchase %>
-    <% if purchase&.email? && preview_features_enabled? && Purchase.visible_to(Current.user).exists?(purchase.id) %>
+    <% if preview_features_enabled? && (purchase = transaction_order_purchase(@entry.transaction)) %>
       <% dialog.with_section(title: t(".purchase"), open: true) do %>
         <%= render "transactions/purchase", purchase: purchase %>
       <% end %>

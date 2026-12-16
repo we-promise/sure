@@ -1,5 +1,23 @@
 module PurchasesHelper
   MISMATCH_AMOUNTS = %w[items shipping discount expected actual].freeze
+  STATUS_TONES = { "matched" => :success, "awaiting_payment" => :info, "needs_matching" => :warning, "unmatched" => :warning,
+                   "rejected" => :error, "failed" => :error, "processing" => :info }.freeze
+
+  # A receipt is matched from its upload, so while it is read its badge says so instead.
+  def purchase_status(purchase)
+    purchase.being_read? ? "processing" : purchase.status
+  end
+
+  def purchase_status_tone(purchase)
+    STATUS_TONES.fetch(purchase_status(purchase), :neutral)
+  end
+
+  # The order email's purchase on a transaction, when the user may see it; a receipt's shows as
+  # the transaction's receipt.
+  def transaction_order_purchase(transaction)
+    purchase = transaction.purchase
+    purchase if purchase&.email? && Purchase.visible_to(Current.user).exists?(purchase.id)
+  end
 
   # One review note on a purchase, with the numbers when a total didn't add up and all of them
   # were stored.
