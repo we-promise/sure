@@ -195,7 +195,6 @@ de:
           judgement: bewertet mit %{needs}
           ocr: überträgt mit %{needs}
         index:
-          shadow_title: "%{feature}: Vergleich"
           title: KI-Routen
           subtitle: Was jede Funktion nutzt. Das erste Modell ist die normale Wahl; die übrigen werden der Reihe nach versucht, wenn es ausfällt oder ausgelastet ist.
           order_help: Jede KI-Seite listet die Funktionen in dieser Reihenfolge.
@@ -208,16 +207,13 @@ de:
           local_chat_first: Lokaler Chat zuerst
           local_chat_first_help: Auf einem lokalen Modellserver geht der Chat vor Hintergrundarbeit, und „Anhalten“ beendet die Anfrage an das Modell sofort.
           save_options: Optionen speichern
+          shadow_title: "%{feature}: Vergleich"
         feature:
           status:
             no_model: Kein Modell
             no_capable_model: Kein Modell kann das
             no_capable_model_pdf: Kein Modell kann PDFs lesen
           needs: 'Braucht: %{needs}'
-          shadow_subtitle: Ein zweites Modell, das dieselben Daten sieht, verglichen und nie übernommen. Jeder Haushalt entscheidet, ob seine Daten teilnehmen.
-          shadow_rate: Anteil der verglichenen Läufe
-          shadow_rate_help: Ein Lauf ist ein Stapel Transaktionen. 0 bedeutet keine Vergleiche; jeder Vergleich wird wie der Lauf selbst bezahlt.
-          save_rate: Speichern
           empty: Keine Modelle. Diese Funktion ist aus, bis eines hinzugefügt wird.
           paused: Durch ein Ausgabenlimit pausiert
           move_up: "%{model} nach oben"
@@ -238,6 +234,10 @@ de:
           copy_chat: Chat-Route kopieren
           copy_chat_title: Die Modelle von %{feature} durch die des Chats ersetzen?
           copy_chat_body: Die Modelle des Chats, die diese Funktion können, ersetzen diese Liste in der Reihenfolge des Chats. Die Eintragseinstellungen und Agenten des Chats werden nicht kopiert.
+          shadow_subtitle: Ein zweites Modell, das dieselben Daten sieht, verglichen und nie übernommen. Jeder Haushalt entscheidet, ob seine Daten teilnehmen.
+          shadow_rate: Anteil der verglichenen Läufe
+          shadow_rate_help: Ein Lauf ist ein Stapel Transaktionen. 0 bedeutet keine Vergleiche; jeder Vergleich wird wie der Lauf selbst bezahlt.
+          save_rate: Speichern
         update:
           saved: "%{feature} gespeichert."
         copy_chat:
@@ -258,8 +258,6 @@ de:
           embedding_model: Einbettungsmodell
           none: Keins
           one_model_help: Nur ein Modell. Vektoren zweier Modelle lassen sich nicht gemeinsam durchsuchen, daher gibt es keinen Ersatz; ohne Modell ist die Dokumentsuche aus. Dokumente eines Haushalts, die mit dem früheren Modell indexiert wurden, bleiben bestehen, werden nicht durchsucht, bis ihr Admin sie neu indexiert oder löscht.
-          search_threshold: Schwelle für die Suchbewertung
-          search_threshold_help: Ein Suchergebnis unter dieser Bewertung gilt nicht als Treffer. Modelle bewerten unterschiedlich; 0,3 passt zu OpenAIs Speicher, viele Einbettungsmodelle brauchen mehr.
           store: Speicher
           stores:
             pgvector: pgvector (diese Datenbank)
@@ -279,6 +277,8 @@ de:
           set: Gesetzt
           not_set: Nicht gesetzt
           qdrant_env_help: URL und Schlüssel von Qdrant werden auf dem Server mit QDRANT_URL und QDRANT_API_KEY gesetzt.
+          search_threshold: Schwelle für die Suchbewertung
+          search_threshold_help: Ein Suchergebnis unter dieser Bewertung gilt nicht als Treffer. Modelle bewerten unterschiedlich; 0,3 passt zu OpenAIs Speicher, viele Einbettungsmodelle brauchen mehr.
         update:
           saved: Dokumente gespeichert.
           invalid_threshold: Nutze eine Schwelle von 0 bis 1.
@@ -318,6 +318,20 @@ de:
           turn_on_body:
             background: 'Es läuft im Hintergrund bei den Transaktionen aller und sendet: %{sends}. Jedes Mitglied wird per E-Mail informiert.'
             user: 'Mitglieder, die ihre eigene KI einschalten, können es nutzen. Es sendet: %{sends}.'
+        chat_mode:
+          label: Chat-Modus
+          builtin: Integrierter Assistent
+          external: Externer Agent
+          external_help: Chats gehen an den Agenten, den die Chat-Route listet.
+          external_unavailable: Es ist kein Agent eingerichtet, daher können Chats nicht beantwortet werden. Wähle den integrierten Assistenten.
+        update:
+          saved: Chat-Modus gespeichert.
+          invalid: Das ist nicht verfügbar.
+          turned_on:
+            one: "%{feature} eingeschaltet."
+            other: KI-Funktionen eingeschaltet.
+          turned_off: "%{feature} ausgeschaltet."
+          files_saved: Dateien nach der Indexierung gespeichert.
         retention:
           title: Dateien nach der Indexierung
           ai_keep_document_files: Hochgeladene Dokumente behalten
@@ -363,20 +377,6 @@ de:
           disagreement_confidence: "(Sicherheit %{confidence})"
           no_disagreements: Die beiden Modelle stimmten bei jeder verglichenen Transaktion überein.
           no_category: keine Kategorie
-        chat_mode:
-          label: Chat-Modus
-          builtin: Integrierter Assistent
-          external: Externer Agent
-          external_help: Chats gehen an den Agenten, den die Chat-Route listet.
-          external_unavailable: Es ist kein Agent eingerichtet, daher können Chats nicht beantwortet werden. Wähle den integrierten Assistenten.
-        update:
-          saved: Chat-Modus gespeichert.
-          files_saved: Dateien nach der Indexierung gespeichert.
-          invalid: Das ist nicht verfügbar.
-          turned_on:
-            one: "%{feature} eingeschaltet."
-            other: KI-Funktionen eingeschaltet.
-          turned_off: "%{feature} ausgeschaltet."
         reindex_documents:
           queued: Dokumente werden neu indexiert. Ältere Kopien werden gelöscht, sobald die neuen erstellt sind.
           unavailable: Schalte Dokumente mit einem Einbettungsmodell ein, um neu zu indexieren.
@@ -389,9 +389,9 @@ de:
           preview: Vorschau
           confidence_threshold: Sicherheitsschwelle
           confidence_threshold_help: Antworten, die unsicherer sind, werden nicht übernommen. 0 übernimmt jede Antwort.
-          no_calibrated: Kein Modell in der Kategorien-Route meldet kalibrierte Sicherheit, daher wird jede Antwort übernommen.
           shadow_rate: Anteil für den Schattenvergleich
           shadow_rate_help: Dieser Anteil der Kategorisierungsläufe geht zusätzlich an das Vergleichsmodell der Instanz, das dieselben Transaktionen sieht. 0 schaltet ihn aus.
+          no_calibrated: Kein Modell in der Kategorien-Route meldet kalibrierte Sicherheit, daher wird jede Antwort übernommen.
         update:
           saved: Kategorisierung gespeichert.
           invalid: Nutze eine Zahl von 0 bis 1.

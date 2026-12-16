@@ -2,19 +2,143 @@
 tr:
   settings:
     ai:
-      not_authorized: Yapay zekanın çalıştığı yeri yalnızca bu örneğin ayarlarını yöneten kişi değiştirebilir.
+      families:
+        index:
+          limit: Aylık limit (USD)
+          no_limit: Sınır yok
+          privacy: Bir hanenin kendi anahtarları, modelleri ve bunlar için yaptığı harcamalar burada gösterilmemiştir.
+          save: Kaydetmek
+          subtitle: Her hanenin yapay zekası bu ay sunucunun anahtarlarına harcadı ve limiti.
+          title: Haneler
+        update:
+          invalid: Limit, sıfır veya daha fazla bir tutar olmalıdır veya limit olmaması için boş olmalıdır.
+          saved: Limit %{family} için kaydedildi.
+      family_models:
+        create:
+          added: "%{name} eklendi."
+        destroy:
+          removed: "%{name} kaldırıldı."
+        update:
+          updated: "%{name} kaydedildi."
+      family_routes:
+        copy_chat:
+          copied:
+            one: "%{feature} artık sohbet rotanızdaki 1 modeli kullanıyor."
+            other: "%{feature} artık sohbet rotanızdaki %{count} modellerini kullanıyor."
+          skipped: 'Yapamadıkları için atlandı: %{models}.'
+        customise:
+          customised: "%{feature} artık sunucununkinden başlayarak kendi listenizi kullanıyor."
+        destroy:
+          reset: "%{feature} sunucunun rotasını tekrar kullanır."
+        feature:
+          state:
+            customised: Özelleştirilmiş
+            default: Örnek varsayılanı
+            'off': Yapılandırılmadı
+          off_warning_html: Hanenz %{feature} için yapay zeka kullanmayacak. Bir özelliği kapatmak için %{link} kullanın.
+          features_link: Yapay zeka özellikleri
+          empty: Henüz hiçbir model bu özelliği sağlayamıyor.
+          customise: Özelleştirmek
+          copy_chat: Sohbet rotamızı kopyalayın
+          copy_chat_title: "%{feature}'nin modelleri değiştirilsin mi?"
+          copy_chat_body: Bu, listeyi sohbet rotanızdaki bu özelliği yapabilen modellerle değiştirir.
+          reset: Varsayılana sıfırla
+          turn_off: Kapamak
+          turn_off_title: Eviniz için %{feature} kapatılsın mı?
+          turn_off_body: Siz sıfırlayana kadar haneniz bu özellik için yapay zekayı kullanmayacaktır.
+        index:
+          key_help: Uç noktası için bir sunucu modeli eklediğinizde anahtarınızda, aksi halde sunucunun anahtarında bir sunucu modeli çalışır.
+          keys_link: Anahtarlar ve harcamalar
+          subtitle: Her özelliğin evinizde hangi modelleri kullandığı. Kişiselleştirmediğiniz bir özellik sunucunun rotasını kullanır.
+          title: Rotalarımız
+        turn_off:
+          turned_off: "%{feature} evinizde kapalı."
+        update:
+          saved: "%{feature} kaydedildi."
+      keys:
+        chip:
+          ours: Bizim anahtarımız
+          server: Sunucunun anahtarı
+        destroy:
+          removed: "%{endpoint} anahtarınız kaldırılır."
+        endpoint:
+          add: Anahtar ekle
+          needs_own_key: Bu uç noktayı kullanmak için kendi anahtarınızı ekleyin.
+          no_server_key: Sunucunun bu uç nokta için anahtarı yok.
+          our_key: Bizim anahtarımız
+          remove: Anahtarı kaldır
+          remove_body: Bu aynı zamanda üzerindeki modellerinizin %{models}'sini ve rotalarınızdaki %{entries} girişleri de kaldırır.
+          remove_title: "%{endpoint} anahtarınız çıkarılsın mı?"
+          replace: Anahtarı değiştir
+          server_key: Sunucunun bu uç nokta için bir anahtarı vardır.
+          set_on_endpoint: Bu sunucuyu siz yönetiyorsunuz, dolayısıyla bu uç noktanın anahtarını uç nokta sayfasında ayarlayın.
+        family_model:
+          no_capabilities: Yetenek yok
+          remove: Kaldırmak
+          remove_body:
+            one: Rota girişlerinizden 1'inde bulunur ve o da kaldırılmıştır.
+            other: Kaldırılan rota girişlerinizin %{count}'sinde bulunur.
+          remove_title: "%{name} kaldırılsın mı?"
+        family_model_form:
+          add: Model ekle
+          capabilities_help: Sağlayıcının listelediklerini kullanmak üzere önerilen model için bunları boş bırakın. Yetenek, modele ilişkin bir gerçektir; bu nedenle yalnızca ne yapabileceğini işaretleyin.
+          endpoint: Uç nokta
+          name: Model adı
+          name_help: Öneriler sağlayıcının bilinen modellerinden gelir. Herhangi bir isim işe yarar.
+          registry_price: Sağlayıcının listelenen fiyatı
+        index:
+          add_model: Model ekle
+          keys: Anahtarlar
+          keys_subtitle: Evinizin kendi anahtarını bir uç noktaya ekleyin. Aramalarınız daha sonra anahtarınızı kullanır ve onlar için ödeme yaparsınız.
+          models_need_key: Kendi modellerinizi eklemek için yukarıya bir anahtar ekleyin.
+          no_endpoints: Bu sunucunun henüz bulut uç noktası yok.
+          no_limit: Sınır yok
+          no_models: Henüz kendinize ait bir model yok.
+          on_our_keys: Anahtarlarımızın üzerinde
+          on_server_keys: Sunucunun anahtarlarında
+          our_models: Modellerimiz
+          our_models_subtitle: Eklediğiniz modeller asla sunucunun anahtarıyla değil, kendi anahtarınızla çalışır.
+          own_limit: Aylık limitimiz (USD)
+          own_limit_help: Sınırda, anahtarlarımızdaki ücretli modeller ayın 1'ine kadar durur. Ücretsiz modeller yayınlanmaya devam ediyor.
+          save_limit: Sınırı kaydet
+          server_limit_help: Bu sınırı sunucu yöneticiniz belirler.
+          spending: Harcama
+          spending_subtitle: Bu ayın yapay zeka harcaması ABD doları cinsinden. 1'inde (UTC) sıfırlanır.
+          title: Anahtarlar ve harcamalar
+        limit:
+          invalid: Limit, sıfır veya daha fazla bir tutar olmalıdır veya limit olmaması için boş olmalıdır.
+          saved: Sınır kaydedildi.
+        limit_reached: 'AI harcama sınırına ulaşıldı: %{limit} (%{cap}). Ücretli modeller %{resets_on} tarihinde devam eder; ücretsiz modeller çalışmaya devam ediyor.'
+        price:
+          free: Özgür
+          none: Fiyat yok
+          per_million: Milyon jeton başına %{input} / %{output}
+        status:
+          checking: Kontrol ediliyor…
+          failures:
+            invalid_response: Uç noktanın yanıtı anlaşılmadı
+            model_not_available: Kontrol edilecek model mevcut değil
+            no_credit: Bu anahtarda kredi kalmadı
+            request_failed: Kontrol başarısız oldu
+            timeout: Kontrol zaman aşımına uğradı
+            unauthorized: Anahtar reddedildi
+            unreachable: Son noktaya ulaşılamadı
+          working: Çalışma
+        update:
+          saved: Anahtar %{endpoint} için kaydedildi. Kontrol ediliyor…
       read_only:
         ui: Bu AI ayarları şu anda değiştirilemez.
         config_file: AI, AI yapılandırma dosyası (AI_CONFIG) tarafından ayarlanır, dolayısıyla bu ayarlar burada değiştirilemez.
         legacy_env: AI, eski AI ortam değişkenleri tarafından ayarlandığından bu ayarlar burada değiştirilemez.
+      not_authorized: Yapay zekanın çalıştığı yeri yalnızca bu örneğin ayarlarını yöneten kişi değiştirebilir.
       read_only_banner:
         config_file_title: AI yapılandırma dosyası tarafından ayarlanır
-        config_file: Bu ayarlar AI yapılandırma dosyasından (AI_CONFIG) gelir ve burada salt okunurdur. Dosyayı değiştirin ve AI çalışanlarını yeniden başlatın.
         legacy_env_title: Eski AI ortam değişkenleri tarafından ayarlandı (kullanımdan kaldırıldı)
+        config_file: Bu ayarlar AI yapılandırma dosyasından (AI_CONFIG) gelir ve burada salt okunurdur. Dosyayı değiştirin ve AI çalışanlarını yeniden başlatın.
         legacy_env: Bu ayarlar kullanımdan kaldırılmış ortam değişkenlerinden gelir ve burada salt okunurdur. `bin/rails ai:export_config > ai.yml` komutunu çalıştırın ve dosyayı AI_CONFIG olarak bağlayın veya bu sayfalarda yapay zekayı yönetmek için değişkenleri kaldırın.
       spend:
-        of_cap: "%{spent} / %{cap} (bu ay)"
         no_cap: "%{spent} bu ay"
+        of_cap: "%{spent} / %{cap} (bu ay)"
       locations:
         local: Yerel
         cloud: Bulut
@@ -44,7 +168,6 @@ tr:
       capability_help:
         tools: Asistanın araçlarını çağırır.
         vision: PDF sayfaları gibi görüntüleri okur.
-        documents: Tümüyle gönderilen PDF'leri okur.
         ocr: Sayfa görüntülerini metne dönüştürür.
         thinking: Mantık yürütme çabası gerektirir.
         streaming: Yanıtlarını aktarır.
@@ -52,6 +175,7 @@ tr:
         embedding: Belge araması için metni vektörlere dönüştürür.
         judge: Bir cevap yazmak yerine verilen cevaplardan seçim yapın.
         calibrated_confidence: Her cevabın ne kadar emin olduğunu söylüyor.
+        documents: Tümüyle gönderilen PDF'leri okur.
       endpoints:
         family_loss: 'Haneler de bununla birlikte kaybeder: %{keys} kendi anahtarı, %{models} kendi modeli ve %{families} hanede %{entries} rota girdisi.'
         index:
@@ -69,11 +193,11 @@ tr:
           add: Uç nokta ekle
         presets:
           title: Uç nokta ekle
-          subtitle: Bir sağlayıcıdan başlayın. Modelleri ve başlangıç ​​rotaları sizler için doldurulmuştur.
           models:
             one: 1 model
             other: "%{count} modeller"
           custom: Gelenek
+          subtitle: Bir sağlayıcıdan başlayın. Modelleri ve başlangıç ​​rotaları sizler için doldurulmuştur.
           custom_description: Herhangi bir OpenAI uyumlu, Antropik veya Jev sunucusu
         new:
           title: Uç nokta ekle
@@ -86,15 +210,13 @@ tr:
           created_with_routes: Uç nokta eklendi. %{features} şimdi onun modellerini kullanın.
         update:
           updated: Uç nokta kaydedildi.
-        destroy:
-          deleted: "%{name} modelleri ve rota girişleriyle birlikte silindi."
         show:
           subtitle: Bu ayki harcaması ve onu kullanan özellikler.
-          spend_this_month: Anahtarına harcayın
           used_by: Kullanan
-          unused: Henüz özellik yok
+          spend_this_month: Anahtarına harcayın
           settings: Ayarlar
           models_title: Modeller
+          unused: Henüz özellik yok
           models_subtitle: Her modelin yapabilecekleri, hizmet edebileceği özellikleri belirler.
           no_models: Henüz model yok.
           no_capabilities: Hiçbir özellik işaretlenmedi
@@ -108,35 +230,37 @@ tr:
           add_model: Model ekle
           danger_zone: Silmek
           delete_description: Uç noktayı, modellerini ve bunları kullanan her rota girişini siler.
-          delete: Uç noktayı sil
           delete_title: "%{name} silinsin mi?"
+          delete: Uç noktayı sil
           delete_body: Bu, %{models} modellerini ve bunların %{features} özelliklerindeki girişlerini siler. Bu geri alınamaz.
+        destroy:
+          deleted: "%{name} modelleri ve rota girişleriyle birlikte silindi."
         form:
           name: İsim
           name_help: Harfler, rakamlar, noktalar, kısa çizgiler veya alt çizgiler. Kullanım kayıtları uç noktayı adlandırır, dolayısıyla yeniden adlandırıldığında aylık harcama yeniden başlatılır.
-          protocol: sağlayıcı
           base_url: URL
-          base_url_placeholder: https://api.example.com/v1
+          protocol: sağlayıcı
           base_url_help: Blank, sağlayıcının kendi URL'sini kullanır. Kendi ağınızdaki bir sunucu http kullanıyor olabilir.
+          base_url_placeholder: https://api.example.com/v1
           api_key: Anahtar
-          api_key_help: Bir daha asla gösterilmedi. Kaydedilen anahtarı saklamak için olduğu gibi bırakın.
           remove_api_key: Kaydedilen anahtarı kaldır
+          api_key_help: Bir daha asla gösterilmedi. Kaydedilen anahtarı saklamak için olduğu gibi bırakın.
           location: Konum
-          timeout_seconds: Zaman aşımı (saniye)
           json_mode: JSON modu
+          timeout_seconds: Zaman aşımı (saniye)
           monthly_cost_cap: Aylık harcama limiti (ABD Doları)
           monthly_cost_cap_placeholder: Sınır yok
-          monthly_cost_cap_help: Bu takvim ayında (UTC) her ailenin bu tuştaki aramalarını sayar. Sınırda yalnızca ücretli modeller durur; 0 ABD Doları olarak fiyatlandırılan bir model çalışmaya devam eder ve fiyatı durmayan bir model.
           local_help_title: Bu makinedeki bir sunucu
-          local_help: Docker ana bilgisayarında çalışan Ollama, LM Studio veya llama.cpp için http://host.docker.internal:PORT/v1 kullanın ve Yerel'i seçin. Proxy'nin arkasına host.docker.internal'ı NO_PROXY'ye ekleyin.
+          monthly_cost_cap_help: Bu takvim ayında (UTC) her ailenin bu tuştaki aramalarını sayar. Sınırda yalnızca ücretli modeller durur; 0 ABD Doları olarak fiyatlandırılan bir model çalışmaya devam eder ve fiyatı durmayan bir model.
           advanced: Gelişmiş
+          local_help: Docker ana bilgisayarında çalışan Ollama, LM Studio veya llama.cpp için http://host.docker.internal:PORT/v1 kullanın ve Yerel'i seçin. Proxy'nin arkasına host.docker.internal'ı NO_PROXY'ye ekleyin.
           responses_api: Yanıtlar API
           responses_api_help: Sohbet, sohbeti tamamlamak yerine OpenAI'nin Yanıtlarını API kullanır.
-          vector_store: Vektör mağazası
           vector_store_help: Sunucu belgeleri kendisi saklar (OpenAI'nin vektör depoları).
+          vector_store: Vektör mağazası
           streaming: Akış
-          streaming_help: Akış yapamayan bir sunucu için kapalı; her yanıt daha sonra bütün olarak gelir.
           exact_base_url: URL harfini yazıldığı gibi kullanın
+          streaming_help: Akış yapamayan bir sunucu için kapalı; her yanıt daha sonra bütün olarak gelir.
           exact_base_url_help: URL'ye /v1 eklemeyin.
           max_retries: Yeniden denemeler
           parallel_requests: Paralel istekler
@@ -146,38 +270,36 @@ tr:
             one: 1 başlık seti; onun yerine yenilerini girin
             other: "%{count} başlıklar seti; onların yerine yenilerini girin"
           extra_headers_help: Her istekle birlikte gönderilir. Değerler bir daha asla gösterilmez.
-          remove_extra_headers: Kaydedilen başlıkları kaldırın
           agent: Harici temsilci
-          agent_help: Bir temsilci, harici asistanı seçen haneler için sohbete yanıt verir.
+          remove_extra_headers: Kaydedilen başlıkları kaldırın
           agent_id: Temsilci Kimliği
-          allowed_emails: İzin verilen e-postalar
+          agent_help: Bir temsilci, harici asistanı seçen haneler için sohbete yanıt verir.
           allowed_emails_help: Virgülle ayrılmış. Boş herkesin aracıyı kullanmasına izin verir.
+          allowed_emails: İzin verilen e-postalar
           save: Kaydetmek
           create: Uç nokta ekle
         agent_models:
-          error: 'Temsilcinin modelleri yüklenemedi: %{error}'
           empty: Temsilci hiçbir modeli listelemiyor.
+          error: 'Temsilcinin modelleri yüklenemedi: %{error}'
           add: Eklemek
       models:
-        new:
-          title: Model ekle
         create:
           created: "%{name} eklendi."
-        update:
-          updated: "%{name} kaydedildi."
+        new:
+          title: Model ekle
         destroy:
           deleted: "%{name} rota girişleriyle birlikte silinmiştir."
         form:
           name: İsim
           name_help: Sunucu olarak modelin adını biliyor.
-          capabilities: Ne yapabilir?
           capabilities_help: Model hakkında gerçekler. Bir özellik yalnızca ihtiyaç duyduğu modelleri kullanabilir.
-          context_window: Bağlam penceresi (belirteçler)
+          capabilities: Ne yapabilir?
           unknown: Bilinmiyor
           max_output_tokens: Cevap sınırı (jetonlar)
+          context_window: Bağlam penceresi (belirteçler)
           none: Hiçbiri
-          batch_size: Arama başına öğeler
           embedding_dimensions: Gömme boyutları
+          batch_size: Arama başına öğeler
           ocr_prompt: OCR istemi
           prices: Fiyatlar (milyon jeton başına ABD Doları)
           prices_help: Blank, bir modeli listelediğinde bu model için RubyLLM'nin kayıt fiyatını kullanır.
@@ -186,20 +308,21 @@ tr:
           price_cache_read: Önbellek okuma
           price_cache_write: Önbelleğe yazma
           registry_price: Kayıt fiyatı
-          no_price: 'Fiyat yok: Bu modelin harcaması sayılmaz ve bir sınıra ulaşıldığında durur.'
           save: Kaydetmek
+          no_price: 'Fiyat yok: Bu modelin harcaması sayılmaz ve bir sınıra ulaşıldığında durur.'
           create: Model ekle
+        update:
+          updated: "%{name} kaydedildi."
       routes:
         needs_part:
-          generation: "%{needs} ile yazıyor"
           judgement: "%{needs} ile yargıçlar"
+          generation: "%{needs} ile yazıyor"
           ocr: "%{needs} ile yazıya dökülür"
         index:
-          shadow_title: "%{feature}: karşılaştırma"
-          title: AI rotaları
           subtitle: Her özelliğin ne kullandığı. İlk model normal seçimdir; geri kalanı başarısız olduğunda veya meşgul olduğunda sırasıyla denenir.
-          order_help: Her AI sayfası, özellikleri bu sırayla listeler.
+          title: AI rotaları
           endpoints_link: Uç noktaları ve modelleri yönetin
+          order_help: Her AI sayfası, özellikleri bu sırayla listeler.
           options: Seçenekler
           max_tool_rounds: Sohbet turu başına alet turu
           max_tool_rounds_help: Bir yanıtın kaç tur araç çağrısı gerektirebileceği.
@@ -208,16 +331,13 @@ tr:
           local_chat_first: Önce yerel sohbet
           local_chat_first_help: Yerel bir model sunucusunda sohbet, arka plan çalışmasının önüne geçer ve bir yanıtı durdurmak modele giden isteği hemen sonlandırır.
           save_options: Seçenekleri kaydet
+          shadow_title: "%{feature}: karşılaştırma"
         feature:
           status:
             no_model: Model yok
             no_capable_model: Hiçbir model bunu yapamaz
             no_capable_model_pdf: PDF okuyabilen model yok
           needs: 'İhtiyaçlar: %{needs}'
-          shadow_subtitle: Aynı verileri gören ikinci bir model; karşılaştırılır, ancak hiçbir zaman uygulanmaz. Her hane halkı verilerinin katılıp katılmayacağına karar verir.
-          shadow_rate: Karşılaştırılan çalıştırmaların oranı
-          shadow_rate_help: Her çalıştırma bir işlem grubudur. 0 karşılaştırma yapmaz; her karşılaştırma çalıştırma gibi ücretlendirilir.
-          save_rate: Kaydet
           empty: Model yok. Bu özellik bir tane eklenene kadar kapalıdır.
           paused: Harcama sınırı nedeniyle duraklatıldı
           move_up: "%{model}'yi yukarı taşı"
@@ -238,6 +358,10 @@ tr:
           copy_chat: Sohbet rotasını kopyala
           copy_chat_title: "%{feature}'nin modelleri sohbet modelleri ile değiştirilsin mi?"
           copy_chat_body: Bu özelliği yapabilen sohbet modelleri, sohbet sırasına göre bu listenin yerini alıyor. Sohbetin kendi giriş ayarları ve temsilcileri kopyalanmaz.
+          shadow_subtitle: Aynı verileri gören ikinci bir model; karşılaştırılır, ancak hiçbir zaman uygulanmaz. Her hane halkı verilerinin katılıp katılmayacağına karar verir.
+          shadow_rate: Karşılaştırılan çalıştırmaların oranı
+          shadow_rate_help: Her çalıştırma bir işlem grubudur. 0 karşılaştırma yapmaz; her karşılaştırma çalıştırma gibi ücretlendirilir.
+          save_rate: Kaydet
         update:
           saved: "%{feature} kaydedildi."
         copy_chat:
@@ -258,8 +382,6 @@ tr:
           embedding_model: Gömme modeli
           none: Hiçbiri
           one_model_help: Yalnızca bir model. İki modelin vektörleri birlikte aranamaz, dolayısıyla geri dönüş olmaz; hiçbiri olmadığında belge arama kapalıdır. Bir hane halkının önceki modelle dizinlenen belgeleri kalır, ancak yöneticisi onları yeniden dizinleyene veya silene kadar aranmaz.
-          search_threshold: Arama puanı eşiği
-          search_threshold_help: Puanı bu eşiğin altında kalan sonuç eşleşme sayılmaz. Modeller farklı puan verir; 0,3 OpenAI'nin deposu için uygundur, birçok gömme modeli ise daha yüksek bir değer gerektirir.
           store: Mağaza
           stores:
             pgvector: pgvector (bu veritabanı)
@@ -277,8 +399,10 @@ tr:
           qdrant_url: Qdrant URL
           qdrant_key: Qdrant anahtarı
           set: Ayarlamak
-          not_set: Ayarlanmadı
           qdrant_env_help: Qdrant'ın URL ve anahtarı sunucuda QDRANT_URL ve QDRANT_API_KEY ile ayarlanır.
+          not_set: Ayarlanmadı
+          search_threshold: Arama puanı eşiği
+          search_threshold_help: Puanı bu eşiğin altında kalan sonuç eşleşme sayılmaz. Modeller farklı puan verir; 0,3 OpenAI'nin deposu için uygundur, birçok gömme modeli ise daha yüksek bir değer gerektirir.
         update:
           saved: Belgeler kaydedildi.
           invalid_threshold: 0 ile 1 arasında bir puan eşiği kullanın.
@@ -318,6 +442,20 @@ tr:
           turn_on_body:
             background: 'Herkesin işlemlerinde arka planda çalışır ve şunları gönderir: %{sends}. Her üyeye e-posta gönderilir.'
             user: 'Kendi yapay zekasını açan üyeler bunu kullanabilir. Şunları gönderir: %{sends}.'
+        chat_mode:
+          label: Sohbet modu
+          builtin: Yerleşik asistan
+          external: Harici ajan
+          external_help: Sohbetler, sohbet yönlendirmesinin listelediği ajana gider.
+          external_unavailable: Ayarlanmış bir ajan yok, bu yüzden sohbetler yanıtlanamaz. Yerleşik asistanı seçin.
+        update:
+          saved: Sohbet modu kaydedildi.
+          invalid: Bu kullanılamıyor.
+          turned_on:
+            one: "%{feature} açıldı."
+            other: Yapay zeka özellikleri açıldı.
+          turned_off: "%{feature} kapatıldı."
+          files_saved: Dizinleme sonrası dosya saklama ayarı kaydedildi.
         retention:
           title: Dizinlemeden sonra saklanan dosyalar
           ai_keep_document_files: Yüklenen belgeleri sakla
@@ -363,20 +501,6 @@ tr:
           disagreement_confidence: "(güven %{confidence})"
           no_disagreements: İki model, karşılaştırılan her işlemde anlaştı.
           no_category: kategori yok
-        chat_mode:
-          label: Sohbet modu
-          builtin: Yerleşik asistan
-          external: Harici ajan
-          external_help: Sohbetler, sohbet yönlendirmesinin listelediği ajana gider.
-          external_unavailable: Ayarlanmış bir ajan yok, bu yüzden sohbetler yanıtlanamaz. Yerleşik asistanı seçin.
-        update:
-          saved: Sohbet modu kaydedildi.
-          files_saved: Dizinleme sonrası dosya saklama ayarı kaydedildi.
-          invalid: Bu kullanılamıyor.
-          turned_on:
-            one: "%{feature} açıldı."
-            other: Yapay zeka özellikleri açıldı.
-          turned_off: "%{feature} kapatıldı."
         reindex_documents:
           queued: Belgeler yeniden dizinleniyor. Eski kopyalar yenileri oluşturuldukça siliniyor.
           unavailable: Yeniden dizinlemek için Belgeler'i bir gömme modeliyle açın.
@@ -389,9 +513,9 @@ tr:
           preview: Önizleme
           confidence_threshold: Güven eşiği
           confidence_threshold_help: Bundan daha az emin olan cevaplar uygulanmaz. 0 her cevaba uygulanır.
-          no_calibrated: Kategoriler rotasındaki hiçbir model kalibre edilmiş güven bildirmiyor, bu yüzden tüm yanıtlar uygulanıyor.
           shadow_rate: Gölge karşılaştırma oranı
           shadow_rate_help: Kategorizasyon çalıştırmalarının bu payı, aynı işlemleri gören örneğin karşılaştırma modeline de gider. 0 kapatır.
+          no_calibrated: Kategoriler rotasındaki hiçbir model kalibre edilmiş güven bildirmiyor, bu yüzden tüm yanıtlar uygulanıyor.
         update:
           saved: Kategorizasyon kaydedildi.
           invalid: 0'dan 1'e kadar bir sayı kullanın.
@@ -404,127 +528,3 @@ tr:
           shadow_disagreement_confidence: "(güven %{confidence})"
           shadow_no_disagreements: İki model, örneklenen her işlem üzerinde anlaştı.
           shadow_no_category: kategori yok
-      keys:
-        index:
-          title: Anahtarlar ve harcamalar
-          spending: Harcama
-          spending_subtitle: Bu ayın yapay zeka harcaması ABD doları cinsinden. 1'inde (UTC) sıfırlanır.
-          on_server_keys: Sunucunun anahtarlarında
-          server_limit_help: Bu sınırı sunucu yöneticiniz belirler.
-          on_our_keys: Anahtarlarımızın üzerinde
-          own_limit: Aylık limitimiz (USD)
-          no_limit: Sınır yok
-          own_limit_help: Sınırda, anahtarlarımızdaki ücretli modeller ayın 1'ine kadar durur. Ücretsiz modeller yayınlanmaya devam ediyor.
-          save_limit: Sınırı kaydet
-          keys: Anahtarlar
-          keys_subtitle: Evinizin kendi anahtarını bir uç noktaya ekleyin. Aramalarınız daha sonra anahtarınızı kullanır ve onlar için ödeme yaparsınız.
-          no_endpoints: Bu sunucunun henüz bulut uç noktası yok.
-          our_models: Modellerimiz
-          our_models_subtitle: Eklediğiniz modeller asla sunucunun anahtarıyla değil, kendi anahtarınızla çalışır.
-          models_need_key: Kendi modellerinizi eklemek için yukarıya bir anahtar ekleyin.
-          no_models: Henüz kendinize ait bir model yok.
-          add_model: Model ekle
-        endpoint:
-          server_key: Sunucunun bu uç nokta için bir anahtarı vardır.
-          no_server_key: Sunucunun bu uç nokta için anahtarı yok.
-          needs_own_key: Bu uç noktayı kullanmak için kendi anahtarınızı ekleyin.
-          our_key: Bizim anahtarımız
-          add: Anahtar ekle
-          replace: Anahtarı değiştir
-          remove: Anahtarı kaldır
-          remove_title: "%{endpoint} anahtarınız çıkarılsın mı?"
-          remove_body: Bu aynı zamanda üzerindeki modellerinizin %{models}'sini ve rotalarınızdaki %{entries} girişleri de kaldırır.
-          set_on_endpoint: Bu sunucuyu siz yönetiyorsunuz, dolayısıyla bu uç noktanın anahtarını uç nokta sayfasında ayarlayın.
-        status:
-          checking: Kontrol ediliyor…
-          working: Çalışma
-          failures:
-            unauthorized: Anahtar reddedildi
-            no_credit: Bu anahtarda kredi kalmadı
-            model_not_available: Kontrol edilecek model mevcut değil
-            unreachable: Son noktaya ulaşılamadı
-            invalid_response: Uç noktanın yanıtı anlaşılmadı
-            timeout: Kontrol zaman aşımına uğradı
-            request_failed: Kontrol başarısız oldu
-        price:
-          free: Özgür
-          none: Fiyat yok
-          per_million: Milyon jeton başına %{input} / %{output}
-        chip:
-          ours: Bizim anahtarımız
-          server: Sunucunun anahtarı
-        limit_reached: 'AI harcama sınırına ulaşıldı: %{limit} (%{cap}). Ücretli modeller %{resets_on} tarihinde devam eder; ücretsiz modeller çalışmaya devam ediyor.'
-        family_model:
-          no_capabilities: Yetenek yok
-          remove: Kaldırmak
-          remove_title: "%{name} kaldırılsın mı?"
-          remove_body:
-            one: Rota girişlerinizden 1'inde bulunur ve o da kaldırılmıştır.
-            other: Kaldırılan rota girişlerinizin %{count}'sinde bulunur.
-        family_model_form:
-          endpoint: Uç nokta
-          name: Model adı
-          name_help: Öneriler sağlayıcının bilinen modellerinden gelir. Herhangi bir isim işe yarar.
-          capabilities_help: Sağlayıcının listelediklerini kullanmak üzere önerilen model için bunları boş bırakın. Yetenek, modele ilişkin bir gerçektir; bu nedenle yalnızca ne yapabileceğini işaretleyin.
-          registry_price: Sağlayıcının listelenen fiyatı
-          add: Model ekle
-        update:
-          saved: Anahtar %{endpoint} için kaydedildi. Kontrol ediliyor…
-        destroy:
-          removed: "%{endpoint} anahtarınız kaldırılır."
-        limit:
-          saved: Sınır kaydedildi.
-          invalid: Limit, sıfır veya daha fazla bir tutar olmalıdır veya limit olmaması için boş olmalıdır.
-      family_models:
-        create:
-          added: "%{name} eklendi."
-        update:
-          updated: "%{name} kaydedildi."
-        destroy:
-          removed: "%{name} kaldırıldı."
-      family_routes:
-        index:
-          title: Rotalarımız
-          subtitle: Her özelliğin evinizde hangi modelleri kullandığı. Kişiselleştirmediğiniz bir özellik sunucunun rotasını kullanır.
-          key_help: Uç noktası için bir sunucu modeli eklediğinizde anahtarınızda, aksi halde sunucunun anahtarında bir sunucu modeli çalışır.
-          keys_link: Anahtarlar ve harcamalar
-        feature:
-          state:
-            default: Örnek varsayılanı
-            customised: Özelleştirilmiş
-            'off': Yapılandırılmadı
-          off_warning_html: Hanenz %{feature} için yapay zeka kullanmayacak. Bir özelliği kapatmak için %{link} kullanın.
-          features_link: Yapay zeka özellikleri
-          empty: Henüz hiçbir model bu özelliği sağlayamıyor.
-          customise: Özelleştirmek
-          copy_chat: Sohbet rotamızı kopyalayın
-          copy_chat_title: "%{feature}'nin modelleri değiştirilsin mi?"
-          copy_chat_body: Bu, listeyi sohbet rotanızdaki bu özelliği yapabilen modellerle değiştirir.
-          reset: Varsayılana sıfırla
-          turn_off: Kapamak
-          turn_off_title: Eviniz için %{feature} kapatılsın mı?
-          turn_off_body: Siz sıfırlayana kadar haneniz bu özellik için yapay zekayı kullanmayacaktır.
-        update:
-          saved: "%{feature} kaydedildi."
-        customise:
-          customised: "%{feature} artık sunucununkinden başlayarak kendi listenizi kullanıyor."
-        copy_chat:
-          copied:
-            one: "%{feature} artık sohbet rotanızdaki 1 modeli kullanıyor."
-            other: "%{feature} artık sohbet rotanızdaki %{count} modellerini kullanıyor."
-          skipped: 'Yapamadıkları için atlandı: %{models}.'
-        turn_off:
-          turned_off: "%{feature} evinizde kapalı."
-        destroy:
-          reset: "%{feature} sunucunun rotasını tekrar kullanır."
-      families:
-        index:
-          title: Haneler
-          subtitle: Her hanenin yapay zekası bu ay sunucunun anahtarlarına harcadı ve limiti.
-          limit: Aylık limit (USD)
-          no_limit: Sınır yok
-          save: Kaydetmek
-          privacy: Bir hanenin kendi anahtarları, modelleri ve bunlar için yaptığı harcamalar burada gösterilmemiştir.
-        update:
-          saved: Limit %{family} için kaydedildi.
-          invalid: Limit, sıfır veya daha fazla bir tutar olmalıdır veya limit olmaması için boş olmalıdır.
