@@ -310,9 +310,15 @@ class Holding::LotBook
     # Keeps the open lots in order of acquisition, the opening lot first. A
     # lot usually arrives last, but a transfer-in can carry an earlier date
     # than lots booked before it; a lot on the same date as others goes after
-    # them, so a tie keeps the order the lots were booked in.
+    # them, so a tie keeps the order the lots were booked in. Dated lots stay
+    # sorted, so one no earlier than the last lot is appended without a scan.
     def insert_lot(lot)
-      index = lot.acquired_on && @lots.index { |open| open.source_id && open.acquired_on && open.acquired_on > lot.acquired_on }
+      return @lots << lot unless lot.acquired_on
+
+      last = @lots.last
+      return @lots << lot if last&.source_id && last.acquired_on && last.acquired_on <= lot.acquired_on
+
+      index = @lots.index { |open| open.source_id && open.acquired_on && open.acquired_on > lot.acquired_on }
       index ? @lots.insert(index, lot) : @lots << lot
     end
 

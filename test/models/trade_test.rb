@@ -554,6 +554,18 @@ class TradeTest < ActiveSupport::TestCase
     assert trade.errors.of_kind?(:acquired_on, :less_than_or_equal_to)
   end
 
+  test "a value that is not a date is refused, and a blank one clears the date" do
+    trade = acquisition_date_trade(qty: 10, label: Trade::TRANSFER_LABEL).trade
+    trade.update!(acquired_on: Date.new(2019, 3, 4))
+
+    assert_not trade.update(acquired_on: "not-a-date")
+    assert trade.errors.of_kind?(:acquired_on, :invalid)
+    assert_equal Date.new(2019, 3, 4), trade.reload.acquired_on
+
+    assert trade.update(acquired_on: "")
+    assert_nil trade.reload.acquired_on
+  end
+
   test "a trade that is not a transfer-in refuses an acquisition date" do
     [ [ 10, "Buy" ], [ -10, "Sell" ], [ -10, Trade::TRANSFER_LABEL ] ].each do |qty, label|
       trade = acquisition_date_trade(qty: qty, label: label).trade

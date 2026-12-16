@@ -675,6 +675,8 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     buy.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL)
     get trade_url(buy)
     assert_select date_field, count: 1
+    # The entry's date can change while the drawer stays open, so the limit is checked on save only.
+    assert_select "#{date_field}[max]", count: 0
 
     patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, acquired_on: "2019-03-04" } } }
 

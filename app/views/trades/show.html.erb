@@ -96,7 +96,6 @@
             <%= f.fields_for :entryable do |ef| %>
               <%= ef.date_field :acquired_on,
                     label: t(".acquired_on_label"),
-                    max: @entry.date,
                     "data-auto-submit-form-target": "auto" %>
             <% end %>
             <p class="text-xs text-secondary mt-1"><%= t(".acquired_on_hint") %></p>

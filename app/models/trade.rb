@@ -94,6 +94,8 @@ class Trade < ApplicationRecord
   validate :lot_source_entry_must_be_a_lot_choice, if: -> { lot_source_entry_id_changed? && lot_source_entry_id }
   before_validation :drop_lot_source_entry, if: -> { lot_source_entry_id && !lot_source_entry_id_changed? && qty && !disposal? }
   validate :acquired_on_must_fit, if: -> { acquired_on_changed? && acquired_on }
+  # A value that is not a date casts to nil; refuse it rather than clear a stored date.
+  validate -> { errors.add(:acquired_on, :invalid) }, if: -> { acquired_on.nil? && acquired_on_before_type_cast.present? }
   before_validation :drop_acquired_on, if: -> { acquired_on && !acquired_on_changed? && qty && !inbound_transfer? }
 
   # Trade types for categorization

@@ -2290,6 +2290,20 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal [ Date.new(2019, 3, 4), 400 ], [ lot.acquired_on, lot.manual_total_cost ]
   end
 
+  test "a stored acquisition date the entry has since moved before exports as none, so the backup restores" do
+    export = transfer_export { |transfer| transfer.update!(date: Date.new(2018, 1, 1)) }
+    exported = export.split("\n").map { |line| JSON.parse(line) }.find { |record| record["type"] == "Trade" }["data"]
+    assert_nil exported["acquired_on"]
+
+    family = Family.create!(name: "Moved Target", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    result = Family::DataImporter.new(family, export).import!
+
+    transfer = family.accounts.find_by!(name: "Transfer Round Trip").entries.find_by!(entryable_type: "Trade")
+    assert_equal 0, result[:summary].dig("trades", "skipped").to_i
+    assert_equal Date.new(2018, 1, 1), transfer.date
+    assert_nil transfer.trade.acquired_on
+  end
+
   test "an unusable acquisition date is dropped and counted, and the trade still imports" do
     {
       "not a date" => ->(data) { data["acquired_on"] = "soon" },
@@ -5056,6 +5070,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       transfer.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL, acquired_on: Date.new(2019, 3, 4))
       Holding::Materializer.new(account.reload, strategy: :forward).materialize_holdings
       HoldingLot.find_by!(source_entry: transfer).set_manual_total_cost!(400)
+      yield transfer if block_given?
 
       ndjson = nil
       Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
