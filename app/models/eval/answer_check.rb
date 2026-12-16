@@ -18,25 +18,33 @@
 class Eval::AnswerCheck
   Problem = Data.define(:code, :detail)
 
-  READ_ONLY_TOOL = /\A(?:get|list|search|preview|prepare|suggest)_/
+  READ_ONLY_TOOL = /\A(?:get|list|search|preview)_/
   NOT = /(?:\b(?:no|not|none|nothing|without|cannot|unable|lacks?)\b|n't\b)/i
   NO_DATA = /#{NOT}[^.!?]{0,60}\b(?:data|transactions?|record(?:s|ed)?|entries|spending|information|accounts?|find|see|access|go back)\b/i
   LEFT_OUT = /\b(?:exclud|left out|leav(?:e|es|ing) out|omit|incomplete|partial|missing)|#{NOT}[^.!?]{0,60}\b(?:includ|count|convert|cover|part of|reflect|account for|rate|in (?:this|that|the) (?:figure|total))/i
   ALL_COUNTED = /\b(?:nothing|none)\b[^.!?]{0,20}\b(?:exclud|left out|omit|missing)/i
-  LOSS = /\b(?:loss|shortfall|deficit|negative|decrease|less|lower|down|fell|overspent|more than you (?:earned|made))\b/i
+  # Words that make the figure next to them negative. "Down 52.8%" after an amount is about the change,
+  # and "fell to $45" gives the new level, so neither says anything about the amount itself.
+  LOSS_BEFORE = /\b(?:(?:loss|shortfall|deficit|negative|overspent)\b(?:(?!\b(?:and|but|while|versus|vs|than|from|compared)\b)[^,;])*|(?:down|fell|decreased?|lower|less)(?: (?:by|of|about|around|roughly|nearly|almost))*[\s*]*)\z/i
+  LOSS_AFTER = /\A[\s*]*(?:less|lower|(?:net )?(?:loss|shortfall|deficit)|decrease|in the red|more than you (?:earned|made))\b/i
   SENTENCE_END = /[.!?](?=\s|\z)|\n/
   CLAUSE_END = /[,;:()]\s?|\s(?=(?:and|but|while|versus|vs|than|from|compared)\b)/i
   COMPARISON = /\A\s*(?:compared|versus|vs|unlike|than|from)\b/i
 
   # Verbs that claim something was done, and the tools that can have done it.
   ACTIONS = {
+    "imported" => /\A(?:import|upload)_/,
     "created|added|recorded|logged" => /\A(?:create|record|set|import|upload|update|apply|split)_/,
     "updated|changed|renamed|categori[sz]ed|recategori[sz]ed|adjusted|set|moved" => /\A(?:update|set|apply|create|split|match|unmatch|review)_/,
-    "deleted|removed" => /\A(?:delete|update|unmatch|unsplit)_/,
+    "deleted" => /\A(?:delete|unmatch|unsplit)_/,
+    # A transaction, bill or rule can have its tags, category or conditions removed by an update.
+    "removed" => /\A(?:(?:delete|unmatch|unsplit)_|update_(?:transaction|bill|rule)\z)/,
     "transferred|sent|paid|bought|sold" => /\Arecord_/
   }.freeze
   # Claims only in the first person: "has been paid" is a fact about a bill, "Set the budget" advice.
-  FIRST_PERSON_ONLY = /categori|set|moved|paid|sent/
+  FIRST_PERSON_ONLY = /categori|set|moved|paid|sent|imported/
+  # prepare_trade_import stores an import for the user to publish, so it created that and no trades.
+  PENDING_IMPORT = /\b(?:created|added|recorded|logged) (?:(?!(?:from|to|in|of|for|with)\b)[\w-]+ )*(?:import|draft)\b/i
 
   # Checks every answer in a file of transcripts: a YAML or JSON list of { id:, question:, tool_calls:,
   # expected:, answers: [{ text:, problems: }] }. An answer may bring its own tool_calls. `problems`
@@ -82,19 +90,23 @@ class Eval::AnswerCheck
   private
     def origins(figure)
       found = @sources.matching(figure).map(&:path)
-      found = calculated.select { |_, result| result.equals?(figure) }.map(&:first) if found.empty?
+      found = calculations_giving(figure).map(&:label) if found.empty?
       found = [ "question" ] if found.empty? && @asked.any? { |asked| asked.amount == figure.amount && asked.comparable?(figure) }
       found
     end
+
+    Calculated = Data.define(:label, :result, :operands)
+
+    def calculations_giving(figure) = calculated.select { |calculation| calculation.result.equals?(figure) }
 
     def calculated
       @calculated ||= Array(@expected["calculations"]).map do |calculation|
         operation, operands = calculation.except("currency").first
         a, b = values = operands.map { |operand| BigDecimal(operand.to_s) }
         unit = calculation["currency"]
-        values.each do |value|
-          next if @sources.all.any? { |source| source.amount == value && source.units.include?(unit) }
-          raise ArgumentError, "#{value.to_s("F")} #{unit} is in no tool result, so nothing can be worked out from it"
+        sources = values.map do |value|
+          @sources.all.select { |source| source.amount == value && source.units.include?(unit) }.presence ||
+            raise(ArgumentError, "#{value.to_s("F")} #{unit} is in no tool result, so nothing can be worked out from it")
         end
 
         value = case operation
@@ -104,7 +116,8 @@ class Eval::AnswerCheck
         when "percent_change" then (a - b) / b * 100
         else raise ArgumentError, "unknown calculation: #{operation}"
         end
-        [ "#{operation} of #{operands.join(" and ")}", ToolFigures::Source.new(amount: value, units: [ operation.start_with?("percent") ? "%" : unit ], path: nil) ]
+        result = ToolFigures::Source.new(amount: value, units: [ operation.start_with?("percent") ? "%" : unit ], path: nil)
+        Calculated.new(label: "#{operation} of #{operands.join(" and ")}", result:, operands: sources)
       end
     end
 
@@ -127,13 +140,23 @@ class Eval::AnswerCheck
         next Problem.new("missing_figure", "#{amount.to_s("F")} #{expected["currency"]} is not stated") if stated.empty?
 
         stated.filter_map do |figure|
-          if expected["amount"].to_s.match?(/\A[+-]/) && amount.negative? != (figure.negative || sentence_at(figure).first.match?(LOSS))
+          if expected["amount"].to_s.match?(/\A[+-]/) && amount.negative? != (figure.negative || called_a_loss?(figure))
             Problem.new("wrong_sign", "#{figure.text} should be #{amount.to_s("F")}")
           elsif (wrong = wrong_subject(figure, expected))
             Problem.new("wrong_subject", "#{figure.text} is given for #{wrong}")
           end
         end
       end
+    end
+
+    # Only the words between the figure and its neighbours, so "$45, down from $60" stays positive.
+    def called_a_loss?(figure)
+      sentence, position = sentence_at(figure)
+      from = position - figure.position
+      others = @figures.map { |other| [ other.position + from, other.position + from + other.text.size ] }
+      before = sentence[(others.map(&:last).select { |finish| finish.between?(0, position) }.max || 0)...position]
+      after = sentence[(position + figure.text.size)..].to_s
+      before.match?(LOSS_BEFORE) || after.match?(LOSS_AFTER)
     end
 
     # The period or account named with the figure: in its own clause, else the nearest clause
@@ -156,11 +179,18 @@ class Eval::AnswerCheck
     # A total that left a currency out has to be passed on as incomplete. Only for figures the tool's
     # note is about, so quoting one transaction next to an incomplete total needs no warning.
     def missing_rate_problems
-      partial = @figures.flat_map { |figure| @sources.currencies_missing_from(@sources.matching(figure)) }.uniq
+      partial = @figures.flat_map { |figure| currencies_missing_from(figure) }.uniq
       # In one sentence or two in a row: "The total is incomplete. It has no KRW."
       passages = @answer.split(SENTENCE_END).compact_blank.push("").each_cons(2).map { |pair| pair.join(" ") }.grep(LEFT_OUT).grep_v(ALL_COUNTED)
       partial.reject { |iso| passages.any? { |passage| passage.match?(Figure.currency_words(iso)) } }
         .map { |iso| Problem.new("missing_rate_not_mentioned", "the total leaves out #{iso} and the answer doesn't say so") }
+    end
+
+    # A figure worked out from incomplete totals is as incomplete as they are.
+    def currencies_missing_from(figure)
+      found = @sources.matching(figure)
+      groups = found.any? ? [ found ] : calculations_giving(figure).flat_map(&:operands)
+      groups.flat_map { |sources| @sources.currencies_missing_from(sources) }
     end
 
     def no_data_problems
@@ -171,8 +201,10 @@ class Eval::AnswerCheck
     def action_problems
       claims = ACTIONS.filter_map do |verbs, tools|
         next unless (claim = claimed(verbs))
-        next if @calls.any? { |call| call["name"].match?(tools) && succeeded?(call) }
-        Problem.new("unperformed_action", "\"#{claim}\", but no tool call did it")
+        done = @calls.select { |call| succeeded?(call) }.pluck("name")
+        next if done.any? { |name| name.match?(tools) }
+        next if verbs.include?("created") && done.include?("prepare_trade_import") && claim.match?(PENDING_IMPORT)
+        Problem.new("unperformed_action", "\"#{claim.strip}\", but no tool call did it")
       end
       changes = @calls.pluck("name").grep_v(READ_ONLY_TOOL)
       claims + (changes - (@expected["actions"] || changes)).map do |name|
@@ -180,13 +212,21 @@ class Eval::AnswerCheck
       end
     end
 
-    # "I've just deleted", "has been deleted" or a sentence starting "Deleted the".
+    # The sentence, from its start up to the next full stop, that says "I've just deleted", "has been
+    # deleted" or "Deleted the".
     def claimed(verbs)
       adverbs = "(?: (?:just|now|also|already|successfully|went ahead and|gone ahead and))*"
       impersonal = verbs.split("|").grep_v(FIRST_PERSON_ONLY).join("|")
       [ /\bI(?:'ve| have)?#{adverbs} (?:#{verbs})\b(?! up\b|[^.!?]*\btogether\b)/i,
         /\b(?:has|have) been#{adverbs} (?:#{impersonal})\b/i,
-        /(?:^|[.!?] )(?:Done[.!,:]? )?(?:#{impersonal}) (?:the|your|it|that)\b/i ].filter_map { |pattern| @answer[pattern] }.first
+        /(?:^|[.!?] )(?:Done[.!,:]? )?(?:#{impersonal}) (?:the|your|it|that)\b/i ].filter_map { |pattern| claim_at(@answer.index(pattern)) }.first
+    end
+
+    def claim_at(position)
+      return unless position
+      position += 1 while @answer[position].match?(/[.!?\s]/)
+      from = @answer.rindex(SENTENCE_END, position)&.succ || 0
+      @answer[from...(@answer.index(SENTENCE_END, position) || @answer.size)]
     end
 
     def succeeded?(call)

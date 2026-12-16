@@ -35,9 +35,12 @@ class Eval::AnswerCheck::ToolFigures
 
   def matching(figure) = all.select { |source| source.equals?(figure) }
 
-  # Blanks out names that hold digits ("Savings $500"), which an answer may quote.
+  # Blanks out names that hold digits ("Savings $500") where the answer puts them in quotes. Without
+  # quotes the same words are the answer's own claim, as when it repeats "Your balance is $9,999.00".
   def mask_names(answer)
-    @names.uniq.sort_by { |name| -name.size }.reduce(answer) { |text, name| text.gsub(name) { " " * name.size } }
+    @names.uniq.sort_by { |name| -name.size }.reduce(answer) do |text, name|
+      text.gsub(/(?<=["'`“‘«„])#{Regexp.escape(name.tr("’−", "'-"))}(?=["'`”“»])/) { |quoted| " " * quoted.size }
+    end
   end
 
   # The currencies left out of a figure, when every value it can be falls under such a note.
@@ -72,16 +75,18 @@ class Eval::AnswerCheck::ToolFigures
       if value.is_a?(Numeric) || value.match?(/\A-?\d+(?:\.\d+)?\z/)
         unit = key.match?(PERCENT_KEY) ? "%" : currency
         @all << Source.new(amount: BigDecimal(value.to_s), units: [ unit ], path:) if unit
-      elsif (figure = Figure.parse(value, dollar: [ "USD" ])) && figure.units
-        @all << Source.new(amount: figure.negative ? -figure.amount : figure.amount, units: figure.units, path:)
+      elsif (figure = Figure.parse(value, dollar: Figure::DOLLARS.include?(currency) ? [ currency ] : [ "USD" ])) && figure.units
+        # "500,00 kr" beside currency: "SEK" is Swedish. The symbol alone would be Norwegian too.
+        units = figure.units.include?(currency) ? [ currency ] : figure.units
+        @all << Source.new(amount: figure.negative ? -figure.amount : figure.amount, units:, path:)
       end
     end
 
-    # A note covers the totals beside and below it. It isn't about single rows, the previous period has
-    # its own, and a history's is only about the series.
+    # A note covers the totals beside and below it. It isn't about single rows. The previous period and
+    # a history have their own, and a history's is only about the series.
     def covers?(note, source)
       rest = source.path.delete_prefix(note.path)
       return false if rest == source.path || rest.match?(ROWS)
-      note.history ? rest.include?("[") : !rest.include?(".previous_period")
+      note.history ? rest.include?("[") : !rest.match?(/\.(?:previous_period|monthly_history)\b/)
     end
 end

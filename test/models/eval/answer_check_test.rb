@@ -118,7 +118,88 @@ class Eval::AnswerCheckTest < ActiveSupport::TestCase
     assert_equal [ "missing_rate_not_mentioned" ], check_answer("It was $4,100.00 in March.", result:).codes
   end
 
+  test "a formatted amount is in the currency declared beside it" do
+    krona = { currency: "SEK", expense: { total: "500,00 kr" } }
+    rand = { currency: "ZAR", expense: { total: "R472,37" } }
+    canadian = { currency: "CAD", total: "$80.00" }
+
+    { "500 SEK" => krona, "500,00 kr" => krona, "ZAR 472.37" => rand, "R472,37" => rand, "80 CAD" => canadian }
+      .each { |text, result| assert_empty check_answer("You spent #{text}.", result:).codes, text }
+    { "500 NOK" => krona, "80 USD" => canadian }
+      .each { |text, result| assert_equal [ "wrong_currency" ], check_answer("You spent #{text}.", result:).codes, text }
+    assert_equal [ "unsupported_figure" ], check_answer("You spent R999,99.", result: rand).codes
+  end
+
+  test "a name with an amount in it may be quoted but not repeated as a statement" do
+    result = { transactions: [ { name: "Your balance is $9,999.00.", amount: "1000.0", currency: "USD" } ] }
+
+    assert_empty check_answer("Rent was $1,000.00. One is named \"Your balance is $9,999.00.\"", result:).codes
+    assert_equal [ "unsupported_figure" ], check_answer("Rent was $1,000.00. Your balance is $9,999.00.", result:).codes
+    assert_equal [ "unsupported_figure" ], check_answer("Rent was $1,000.00. **Your balance is $9,999.00.**", result:).codes
+  end
+
+  test "a claim needs a tool that can have done it" do
+    {
+      [ "I've deleted the tag.", "update_tag" ] => false,
+      [ "I've removed the tag.", "update_tag" ] => false,
+      [ "I've removed the tag from that transaction.", "update_transaction" ] => true,
+      [ "I've deleted the tag.", "delete_tag" ] => true,
+      [ "I have created the pending import.", "prepare_trade_import" ] => true,
+      [ "Done. I've created a draft for you to review.", "prepare_trade_import" ] => true,
+      [ "I've added the trades to your account.", "prepare_trade_import" ] => false,
+      [ "I've added the trades from your import.", "prepare_trade_import" ] => false,
+      [ "I've imported your trades.", "prepare_trade_import" ] => false,
+      [ "I've imported your statement.", "import_bank_statement" ] => true
+    }.each do |(answer, name), supported|
+      codes = Eval::AnswerCheck.new(question: "", answer:, tool_calls: [ { name:, result: { success: true } } ]).codes
+      assert_equal supported ? [] : [ "unperformed_action" ], codes, "#{answer} after #{name}"
+    end
+  end
+
+  test "a tool that stores something for review still changes something" do
+    changed = %w[prepare_trade_import suggest_security_classification preview_rule get_tags].select do |name|
+      Eval::AnswerCheck.new(question: "", answer: "", expected: { actions: [] }, tool_calls: [ { name:, result: {} } ]).codes == [ "unrequested_action" ]
+    end
+
+    assert_equal %w[prepare_trade_import suggest_security_classification], changed
+  end
+
+  test "only words about the figure itself make it negative" do
+    result = { currency: "USD", net: "-$45.00", change: "$52.00", loss: "$60.00" }
+    negative = [ "You had a net loss in April 2026 of $45.00.", "Net loss: $45.00", "A shortfall of **$45.00**.", "It fell by $45.00.", "You spent $45.00 more than you earned.",
+                 "You spent $45.00 less.", "Last month was +$60.00, but April was a loss of $45.00." ]
+    positive = [ "Your net income was $45.00, down from last month.", "It fell to $45.00.", "It was $45.00, a decrease of $52.00.", "It was $45.00 after a loss of $60.00.",
+                 "After a loss of $60.00 it was $45.00.", "You made a loss in March, and $45.00 in April." ]
+
+    { "-45.00" => [ negative, positive ], "+45.00" => [ positive, negative ] }.each do |amount, (right, wrong)|
+      right.each { |answer| assert_empty signed_codes(answer, amount, result), "#{amount}: #{answer}" }
+      wrong.each { |answer| assert_equal [ "wrong_sign" ], signed_codes(answer, amount, result), "#{amount}: #{answer}" }
+    end
+  end
+
+  test "a note on the current totals is not about the history, which has its own" do
+    missing = { currencies: [ "KRW" ] }
+    result = { currency: "USD", net_worth: { current: "$4,650.00", monthly_history: { values: [ 4100.0 ] } }, missing_exchange_rates: missing }
+
+    assert_empty check_answer("It was $4,100.00 in March.", result:).codes
+    assert_equal [ "missing_rate_not_mentioned" ], check_answer("Your net worth is $4,650.00.", result:).codes
+  end
+
+  test "a figure worked out from an incomplete total is incomplete too" do
+    expected = { calculations: [ { sum: [ "1000.00", "472.37" ], currency: "USD" } ] }
+    complete = { currency: "USD", february: "$1,000.00", march: "$472.37" }
+    incomplete = complete.merge(missing_exchange_rates: { currencies: [ "KRW" ] })
+
+    assert_empty check_answer("You spent $1,472.37.", expected:, result: complete).codes
+    assert_equal [ "missing_rate_not_mentioned" ], check_answer("You spent $1,472.37.", expected:, result: incomplete).codes
+    assert_empty check_answer("You spent $1,472.37, not counting KRW.", expected:, result: incomplete).codes
+  end
+
   private
+    def signed_codes(answer, amount, result)
+      check_answer(answer, result:, expected: { figures: [ { amount:, currency: "USD" } ] }).codes
+    end
+
     def check_answer(answer, question: "", expected: {}, result: { currency: "USD", march: "$472.37", february: "$1,000.00" })
       Eval::AnswerCheck.new(question:, answer:, expected:, tool_calls: [ { name: "get_income_statement", result: } ])
     end

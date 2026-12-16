@@ -5,12 +5,16 @@
 #        matches what it was rounded from and nothing further away.
 class Eval::AnswerCheck::Figure < Data.define(:text, :amount, :negative, :units, :step, :position)
   DOLLARS = Money::Currency.all_instances.select { |currency| currency.symbol == "$" }.map(&:iso_code).freeze
-  # One-letter symbols (Q, R, K) read as words and units, so those amounts count as having no currency.
+  # One-letter symbols (Q, R, K) also read as words and units, so they are kept apart, in LETTERS.
   SYMBOLS = Money::Currency.all_instances.each_with_object(Hash.new { |hash, key| hash[key] = [] }) do |currency, symbols|
     symbols[currency.iso_code] << currency.iso_code
     symbols["#{currency.iso_code.first(2)}$"] << currency.iso_code if currency.symbol == "$"
     symbols[currency.symbol] << currency.iso_code unless currency.symbol.blank? || currency.symbol == "$" || currency.symbol.match?(/\A(?:\p{L}|[\d.,\s%-]+)\z/)
   end.freeze
+
+  # They count only right before an amount with two decimals: "R472,37", not "Q1 2026".
+  LETTERS = Money::Currency.all_instances.select { |currency| currency.symbol.to_s.match?(/\A\p{L}\z/) }
+                           .group_by(&:symbol).transform_values { |currencies| currencies.map(&:iso_code) }.freeze
 
   # Currencies a reply spells out after the number: "500 euros".
   WORDS = %w[euro pound yen won franc rupee peso krona krone yuan].index_with do |word|
@@ -20,7 +24,7 @@ class Eval::AnswerCheck::Figure < Data.define(:text, :amount, :negative, :units,
   CURRENCY = /#{Regexp.union([ *SYMBOLS.keys, "$" ].sort_by { |symbol| -symbol.size })}/
   NUMBER = /\d+(?:(?:[,.'  ]\d{2,3}|(?<!\d{4}) \d{3})(?!\d))*(?:[.,]\d+)?/
   SCALES = { "k" => 1_000, "thousand" => 1_000, "m" => 1_000_000, "million" => 1_000_000, "bn" => 1_000_000_000, "billion" => 1_000_000_000 }.freeze
-  PATTERN = /(?<![\p{L}\d.,])(?<sign>-)?(?<before>#{CURRENCY})?\s?(?<inner_sign>-)?(?<number>#{NUMBER})(?:\s?(?<scale>#{Regexp.union(SCALES.keys)})(?!\p{L}))?(?:\s?(?<after>%|percent\b|(?:dollar|#{WORDS.keys.join("|")})s?\b|#{CURRENCY}(?!\p{L}|\s?\d)))?/i
+  PATTERN = /(?<![\p{L}\d.,])(?<sign>-)?(?<before>#{CURRENCY}|(?-i:#{Regexp.union(LETTERS.keys)})(?=-?#{NUMBER}(?<=[.,]\d\d)(?![\d.,]*\d)))?\s?(?<inner_sign>-)?(?<number>#{NUMBER})(?:\s?(?<scale>#{Regexp.union(SCALES.keys)})(?!\p{L}))?(?:\s?(?<after>%|percent\b|(?:dollar|#{WORDS.keys.join("|")})s?\b|#{CURRENCY}(?!\p{L}|\s?\d)))?/i
   DATE = %r{\b\d{1,4}([-/.])\d{1,2}\1\d{1,4}\b}
 
   class << self
@@ -53,6 +57,9 @@ class Eval::AnswerCheck::Figure < Data.define(:text, :amount, :negative, :units,
         when nil then nil
         when "%", /\Apercent\z/i then [ "%" ]
         when "$", /\Adollars?\z/i then dollar
+        when *LETTERS.keys then LETTERS[symbol]
+        # "500 kr." may be Danish, whose symbol has the full stop, or the end of a sentence.
+        when /[^.]\.\z/ then SYMBOLS.fetch(symbol) | SYMBOLS.fetch(symbol.chomp("."), [])
         else SYMBOLS.fetch(symbol) { WORDS.fetch(symbol.downcase.delete_suffix("s")) }
         end
         return if units.nil? && !number.match?(/[,.]\d{2,3}\z/)
