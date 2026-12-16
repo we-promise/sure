@@ -25,26 +25,27 @@ nl:
           copied:
             one: "%{feature} gebruikt nu 1 model uit jouw chatroute."
             other: "%{feature} gebruikt nu %{count} modellen uit jouw chatroute."
-          skipped: "Overgeslagen, omdat ze het niet kunnen: %{models}."
+          skipped: 'Overgeslagen, omdat ze het niet kunnen: %{models}.'
         customise:
           customised: "%{feature} gebruikt nu jouw eigen lijst, beginnend bij die van de server."
         destroy:
           reset: "%{feature} gebruikt weer de route van de server."
         feature:
-          copy_chat: Onze chatroute kopiëren
-          copy_chat_body: Dit vervangt de lijst door de modellen in jouw chatroute die deze functie kunnen uitvoeren.
-          copy_chat_title: De modellen van %{feature} vervangen?
-          customise: Aanpassen
-          empty: Nog geen modellen kunnen deze functie uitvoeren.
-          off_warning: Jouw huishouden gebruikt geen AI voor %{feature}. Om een functie uit te zetten, gebruik je AI-functies.
-          reset: Terugzetten naar standaard
           state:
             customised: Aangepast
             default: Standaard van de instantie
-            "off": Niet ingesteld
+            'off': Niet ingesteld
+          off_warning_html: Je huishouden gebruikt geen AI voor %{feature}. Gebruik %{link} om een functie uit te schakelen.
+          features_link: AI-functies
+          empty: Nog geen modellen kunnen deze functie uitvoeren.
+          customise: Aanpassen
+          copy_chat: Onze chatroute kopiëren
+          copy_chat_title: De modellen van %{feature} vervangen?
+          copy_chat_body: Dit vervangt de lijst door de modellen in jouw chatroute die deze functie kunnen uitvoeren.
+          reset: Terugzetten naar standaard
           turn_off: Uitzetten
-          turn_off_body: Jouw huishouden gebruikt geen AI voor deze functie totdat je die terugzet.
           turn_off_title: "%{feature} uitzetten voor jouw huishouden?"
+          turn_off_body: Jouw huishouden gebruikt geen AI voor deze functie totdat je die terugzet.
         index:
           key_help: Een model van de server draait op jouw sleutel als je er een hebt toegevoegd voor het endpoint, anders op de sleutel van de server.
           keys_link: Sleutels en uitgaven
@@ -107,7 +108,7 @@ nl:
         limit:
           invalid: De limiet moet een bedrag van nul of meer zijn, of leeg voor geen limiet.
           saved: Limiet opgeslagen.
-        limit_reached: "AI-uitgavenlimiet bereikt: %{limit} (%{cap}). Betaalde modellen lopen weer vanaf %{resets_on}; gratis modellen blijven draaien."
+        limit_reached: 'AI-uitgavenlimiet bereikt: %{limit} (%{cap}). Betaalde modellen lopen weer vanaf %{resets_on}; gratis modellen blijven draaien.'
         price:
           free: Gratis
           none: Geen prijs
@@ -176,7 +177,7 @@ nl:
         judge: Kiest uit gegeven antwoorden in plaats van er zelf een te schrijven.
         calibrated_confidence: Geeft aan hoe zeker elk antwoord is.
       endpoints:
-        family_loss: "Huishoudens verliezen ermee: %{keys} van hun eigen sleutels, %{models} van hun eigen modellen en %{entries} route-items, bij %{families} huishoudens."
+        family_loss: 'Huishoudens verliezen ermee: %{keys} van hun eigen sleutels, %{models} van hun eigen modellen en %{entries} route-items, bij %{families} huishoudens.'
         index:
           title: AI-endpunten
           subtitle: Waar AI kan draaien. Elk endpoint is een server met een eigen sleutel, modellen en een optionele maandelijkse uitgavenlimiet.
@@ -399,20 +400,52 @@ nl:
       features:
         show:
           title: AI-functies
-          assistant: Assistent
-          assistant_subtitle: Wie de chats van dit huishouden beantwoordt.
-          type_label: Assistent
-          type_builtin: In de app
-          type_external: Externe agent
-          type_mcp_only: Geen in de app (alleen MCP)
-          mcp_only_help: De assistent in de app staat uit. Agents die je via MCP verbindt, werken nog steeds.
-          external_help: Chats gaan naar de agent die in de chatroute van de instantie staat.
-          external_unavailable: Er is geen agent ingesteld, dus chats kunnen niet worden beantwoord. Kies een andere assistent.
-          external_setup_html: Om een externe agent aan te bieden, voeg een agentendpoint toe en zet het in de %{link}.
-          routes_link: chatroute
+          subtitle: Welke AI-functies je huishouden gebruikt. Elke functie stuurt een deel van je gegevens naar een AI-model; zet alleen aan wat je wilt.
+          members_note: Leden moeten ook hun eigen AI-instelling aanzetten om zelf chat, rekeningen en documentzoeken te gebruiken.
+          traced_to: 'Ook gelogd naar: %{host} (prompts en antwoorden), voor wie deze server beheert.'
+          turn_on_all: Alles inschakelen
+          turn_on_all_title: Alle AI-functies inschakelen?
+          turn_on_all_body: Elke functie stuurt wat in de sectie staat. Categorieën en Handelaren draaien op de achtergrond op ieders transacties, dus elk lid krijgt een e-mail.
+        row:
+          subtitle:
+            chat: Beantwoordt vragen over je financiën in de app.
+            categorize: Stelt op de achtergrond categorieën voor nieuwe transacties voor.
+            detect_merchants: Vindt op de achtergrond handelaren voor nieuwe transacties.
+            bill_setup: Stelt rekeningen in en controleert ze op basis van je transacties.
+            extract_pdf: Leest de pdf's die je uploadt om te importeren.
+            embed: Maakt je opgeslagen documenten doorzoekbaar, voor jou en de assistent.
+          state:
+            'on': Aan
+            'off': Uit
+            outdated: Controle nodig
+            unavailable: Niet beschikbaar
+          sends: 'Stuurt:'
+          may_use: 'Kan gebruiken:'
+          no_endpoints: Er is hiervoor nog geen AI-model ingesteld.
+          outdated: 'Gepauzeerd: het stuurt nu ook %{additions}. Controleer het om het weer in te schakelen.'
+          documents_off: Al geïndexeerde kopieën blijven waar ze zijn; er wordt niets nieuws geïndexeerd of doorzocht.
+          agreed: Ingeschakeld door %{name} op %{date}
+          agreed_upgrade: Aan sinds de upgrade
+          turn_on: Inschakelen
+          review: Controleren en inschakelen
+          turn_off: Uitschakelen
+          turn_on_title: "%{feature} inschakelen?"
+          turn_on_body:
+            background: 'Het draait op de achtergrond op ieders transacties en stuurt: %{sends}. Elk lid krijgt een e-mail.'
+            user: 'Leden die hun eigen AI aanzetten, kunnen het gebruiken. Het stuurt: %{sends}.'
+        chat_mode:
+          label: Chatmodus
+          builtin: Ingebouwde assistent
+          external: Externe agent
+          external_help: Chats gaan naar de agent die in de chatroute staat.
+          external_unavailable: Er is geen agent ingesteld, dus chats kunnen niet worden beantwoord. Kies de ingebouwde assistent.
         update:
-          saved: Assistent opgeslagen.
-          invalid: Die assistent is niet beschikbaar.
+          saved: Chatmodus opgeslagen.
+          invalid: Dat is niet beschikbaar.
+          turned_on:
+            one: "%{feature} ingeschakeld."
+            other: AI-functies ingeschakeld.
+          turned_off: "%{feature} uitgeschakeld."
       categorizations:
         show:
           title: Categorisatie

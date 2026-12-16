@@ -25,26 +25,27 @@ pl:
           copied:
             one: "%{feature} używa teraz 1 modelu z twojej trasy czatu."
             other: "%{feature} używa teraz %{count} modeli z twojej trasy czatu."
-          skipped: "Pominięto, bo nie potrafią tego zrobić: %{models}."
+          skipped: 'Pominięto, bo nie potrafią tego zrobić: %{models}.'
         customise:
           customised: "%{feature} używa teraz twojej własnej listy, począwszy od listy serwera."
         destroy:
           reset: "%{feature} znowu używa trasy serwera."
         feature:
-          copy_chat: Kopiuj naszą trasę czatu
-          copy_chat_body: To zastępuje listę modelami z twojej trasy czatu, które potrafią obsłużyć tę funkcję.
-          copy_chat_title: Zastąpić modele dla %{feature}?
-          customise: Dostosuj
-          empty: Jeszcze żaden model nie potrafi obsłużyć tej funkcji.
-          off_warning: Twoje gospodarstwo domowe nie będzie używać AI dla %{feature}. Aby wyłączyć funkcję, użyj funkcji AI.
-          reset: Przywróć domyślne
           state:
             customised: Dostosowane
             default: Domyślne instancji
-            "off": Nie skonfigurowane
+            'off': Nie skonfigurowane
+          off_warning_html: Twoje gospodarstwo domowe nie będzie używać AI dla %{feature}. Aby wyłączyć funkcję, użyj %{link}.
+          features_link: Funkcje AI
+          empty: Jeszcze żaden model nie potrafi obsłużyć tej funkcji.
+          customise: Dostosuj
+          copy_chat: Kopiuj naszą trasę czatu
+          copy_chat_title: Zastąpić modele dla %{feature}?
+          copy_chat_body: To zastępuje listę modelami z twojej trasy czatu, które potrafią obsłużyć tę funkcję.
+          reset: Przywróć domyślne
           turn_off: Wyłącz
-          turn_off_body: Twoje gospodarstwo domowe nie będzie używać AI dla tej funkcji, dopóki jej nie przywrócisz.
           turn_off_title: Wyłączyć %{feature} dla twojego gospodarstwa domowego?
+          turn_off_body: Twoje gospodarstwo domowe nie będzie używać AI dla tej funkcji, dopóki jej nie przywrócisz.
         index:
           key_help: Model serwera działa na twoim kluczu, jeśli dodałeś go dla jego punktu końcowego, w przeciwnym razie na kluczu serwera.
           keys_link: Klucze i wydatki
@@ -107,7 +108,7 @@ pl:
         limit:
           invalid: Limit musi być kwotą zero lub większą albo pusty, jeśli nie ma limitu.
           saved: Limit zapisany.
-        limit_reached: "Osiągnięto limit wydatków na AI: %{limit} (%{cap}). Płatne modele wznawiają działanie %{resets_on}; darmowe modele działają dalej."
+        limit_reached: 'Osiągnięto limit wydatków na AI: %{limit} (%{cap}). Płatne modele wznawiają działanie %{resets_on}; darmowe modele działają dalej.'
         price:
           free: Darmowy
           none: Brak ceny
@@ -176,7 +177,7 @@ pl:
         calibrated_confidence: Mówi, jak pewna jest każda odpowiedź.
         documents: Reads PDFs sent whole.
       endpoints:
-        family_loss: "Gospodarstwa domowe tracą przez to: %{keys} własnych kluczy, %{models} własnych modeli i %{entries} wpisów w trasach, w %{families} gospodarstwach domowych."
+        family_loss: 'Gospodarstwa domowe tracą przez to: %{keys} własnych kluczy, %{models} własnych modeli i %{entries} wpisów w trasach, w %{families} gospodarstwach domowych.'
         index:
           title: Punkty końcowe AI
           subtitle: Gdzie AI może działać. Każdy punkt końcowy to serwer z własnym kluczem, modelami i opcjonalnym miesięcznym limitem wydatków.
@@ -398,21 +399,55 @@ pl:
           saved: Dokumenty zapisane.
       features:
         show:
-          assistant: Asystent
-          title: Funkcje sztucznej inteligencji
-          type_label: Asystent
-          assistant_subtitle: Kto odpowiada na czaty tego gospodarstwa domowego.
-          type_external: Agent zewnętrzny
-          type_builtin: W aplikacji
-          type_mcp_only: Brak w aplikacji (tylko MCP)
-          mcp_only_help: Asystent w aplikacji jest wyłączony. Agenci, z którymi łączysz się poprzez MCP, nadal działają.
-          external_help: Rozmowy trafiają do list tras rozmów agenta instancji.
-          external_unavailable: Żaden agent nie jest skonfigurowany, więc nie można odpowiadać na czatach. Wybierz innego asystenta.
-          external_setup_html: Aby zaoferować agenta zewnętrznego, dodaj punkt końcowy agenta i umieść go w %{link}.
-          routes_link: trasa czatu
+          title: Funkcje AI
+          subtitle: Jakich funkcji AI używa Twoje gospodarstwo domowe. Każda wysyła część Twoich danych do modelu AI; włącz tylko te, których chcesz.
+          members_note: Członkowie muszą też włączyć własne ustawienie AI, aby samodzielnie korzystać z czatu, rachunków i wyszukiwania w dokumentach.
+          traced_to: 'Dodatkowo rejestrowane w: %{host} (podpowiedzi i odpowiedzi), dla osoby prowadzącej ten serwer.'
+          turn_on_all: Włącz wszystkie
+          turn_on_all_title: Włączyć wszystkie funkcje AI?
+          turn_on_all_body: Każda funkcja wysyła to, co wymieniono w jej sekcji. Kategorie i Sprzedawcy działają w tle na transakcjach wszystkich, więc każdy członek otrzyma e-mail.
+        row:
+          subtitle:
+            chat: Odpowiada na pytania o Twoje finanse w aplikacji.
+            categorize: Sugeruje kategorie dla nowych transakcji, w tle.
+            detect_merchants: Wykrywa sprzedawców dla nowych transakcji, w tle.
+            bill_setup: Konfiguruje i sprawdza rachunki na podstawie Twoich transakcji.
+            extract_pdf: Odczytuje pliki PDF, które przesyłasz do importu.
+            embed: Umożliwia przeszukiwanie zapisanych dokumentów Tobie i asystentowi.
+          state:
+            'on': Włączone
+            'off': Wyłączone
+            outdated: Wymaga sprawdzenia
+            unavailable: Niedostępne
+          sends: 'Wysyła:'
+          may_use: 'Może używać:'
+          no_endpoints: Nie skonfigurowano jeszcze modelu AI dla tej funkcji.
+          outdated: 'Wstrzymane: teraz wysyła też %{additions}. Sprawdź, aby włączyć ponownie.'
+          documents_off: Kopie już zindeksowane zostają na miejscu; nic nowego nie jest indeksowane ani wyszukiwane.
+          agreed: Włączone przez %{name} dnia %{date}
+          agreed_upgrade: Włączone od aktualizacji
+          turn_on: Włącz
+          review: Sprawdź i włącz
+          turn_off: Wyłącz
+          turn_on_title: Włączyć %{feature}?
+          turn_on_body:
+            background: 'Działa w tle na transakcjach wszystkich i wysyła: %{sends}. Każdy członek otrzyma e-mail.'
+            user: 'Członkowie, którzy włączą własne AI, mogą z tego korzystać. Wysyła: %{sends}.'
+        chat_mode:
+          label: Tryb czatu
+          builtin: Wbudowany asystent
+          external: Zewnętrzny agent
+          external_help: Czaty trafiają do agenta wskazanego przez trasę czatu.
+          external_unavailable: Nie skonfigurowano żadnego agenta, więc czaty nie mogą otrzymywać odpowiedzi. Wybierz wbudowanego asystenta.
         update:
-          saved: Asystent został zapisany.
-          invalid: Ten asystent jest niedostępny.
+          saved: Tryb czatu zapisany.
+          invalid: To nie jest dostępne.
+          turned_on:
+            one: "%{feature} włączone."
+            few: Funkcje AI włączone.
+            many: Funkcje AI włączone.
+            other: Funkcje AI włączone.
+          turned_off: "%{feature} wyłączone."
       categorizations:
         show:
           title: Kategoryzacja

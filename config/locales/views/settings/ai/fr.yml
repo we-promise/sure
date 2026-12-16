@@ -6,9 +6,9 @@ fr:
         index:
           limit: Limite mensuelle (USD)
           no_limit: Aucune limite
-          privacy: "Les clés, modèles et dépenses propres d'un foyer ne sont pas affichés ici."
+          privacy: Les clés, modèles et dépenses propres d'un foyer ne sont pas affichés ici.
           save: Enregistrer
-          subtitle: "Les dépenses d'IA de chaque foyer avec les clés du serveur ce mois-ci, et sa limite."
+          subtitle: Les dépenses d'IA de chaque foyer avec les clés du serveur ce mois-ci, et sa limite.
           title: Foyers
         update:
           invalid: La limite doit être un montant supérieur ou égal à zéro, ou vide pour ne pas avoir de limite.
@@ -25,30 +25,31 @@ fr:
           copied:
             one: "%{feature} utilise maintenant 1 modèle de ta route de chat."
             other: "%{feature} utilise maintenant %{count} modèles de ta route de chat."
-          skipped: "Ignorés, car ils ne peuvent pas le faire : %{models}."
+          skipped: 'Ignorés, car ils ne peuvent pas le faire : %{models}.'
         customise:
           customised: "%{feature} utilise maintenant ta propre liste, à partir de celle du serveur."
         destroy:
           reset: "%{feature} utilise à nouveau la route du serveur."
         feature:
-          copy_chat: Copier notre route de chat
-          copy_chat_body: Cela remplace la liste par les modèles de ta route de chat qui peuvent assurer cette fonctionnalité.
-          copy_chat_title: Remplacer les modèles de %{feature} ?
-          customise: Personnaliser
-          empty: Aucun modèle ne peut encore assurer cette fonctionnalité.
-          off_warning: "Ton foyer n'utilisera pas l'IA pour %{feature}. Pour désactiver une fonctionnalité, utilise les fonctionnalités IA."
-          reset: Réinitialiser à la valeur par défaut
           state:
             customised: Personnalisé
-            default: "Valeur par défaut de l'instance"
-            "off": Non configuré
+            default: Valeur par défaut de l'instance
+            'off': Non configuré
+          off_warning_html: Votre foyer n'utilisera pas l'IA pour %{feature}. Pour désactiver une fonctionnalité, utilisez %{link}.
+          features_link: Fonctionnalités IA
+          empty: Aucun modèle ne peut encore assurer cette fonctionnalité.
+          customise: Personnaliser
+          copy_chat: Copier notre route de chat
+          copy_chat_title: Remplacer les modèles de %{feature} ?
+          copy_chat_body: Cela remplace la liste par les modèles de ta route de chat qui peuvent assurer cette fonctionnalité.
+          reset: Réinitialiser à la valeur par défaut
           turn_off: Désactiver
-          turn_off_body: "Ton foyer n'utilisera pas l'IA pour cette fonctionnalité tant que tu ne la réinitialises pas."
           turn_off_title: Désactiver %{feature} pour ton foyer ?
+          turn_off_body: Ton foyer n'utilisera pas l'IA pour cette fonctionnalité tant que tu ne la réinitialises pas.
         index:
           key_help: Un modèle du serveur fonctionne avec ta clé si tu en as ajouté une pour son endpoint, sinon avec la clé du serveur.
           keys_link: Clés et dépenses
-          subtitle: "Quels modèles chaque fonctionnalité utilise pour ton foyer. Une fonctionnalité que tu n'as pas personnalisée utilise la route du serveur."
+          subtitle: Quels modèles chaque fonctionnalité utilise pour ton foyer. Une fonctionnalité que tu n'as pas personnalisée utilise la route du serveur.
           title: Nos routes
         turn_off:
           turned_off: "%{feature} est désactivé pour ton foyer."
@@ -63,7 +64,7 @@ fr:
         endpoint:
           add: Ajouter une clé
           needs_own_key: Ajoute ta propre clé pour utiliser cet endpoint.
-          no_server_key: "Le serveur n'a pas de clé pour cet endpoint."
+          no_server_key: Le serveur n'a pas de clé pour cet endpoint.
           our_key: Notre clé
           remove: Retirer la clé
           remove_body: Cela retire aussi %{models} de tes modèles dessus et %{entries} entrées dans tes routes.
@@ -80,34 +81,34 @@ fr:
           remove_title: Retirer %{name} ?
         family_model_form:
           add: Ajouter un modèle
-          capabilities_help: "Laisse ces champs vides pour qu'un modèle suggéré utilise les informations du fournisseur. Une capacité est une caractéristique du modèle, coche donc seulement ce qu'il peut faire."
+          capabilities_help: Laisse ces champs vides pour qu'un modèle suggéré utilise les informations du fournisseur. Une capacité est une caractéristique du modèle, coche donc seulement ce qu'il peut faire.
           endpoint: Point de terminaison
           name: Nom du modèle
-          name_help: "Les suggestions viennent des modèles connus du fournisseur. N'importe quel nom convient."
+          name_help: Les suggestions viennent des modèles connus du fournisseur. N'importe quel nom convient.
           registry_price: Le prix indiqué par le fournisseur
         index:
           add_model: Ajouter un modèle
           keys: Clés
           keys_subtitle: Ajoute la propre clé de ton foyer à un endpoint. Tes appels dessus utilisent alors ta clé, et tu les paies.
           models_need_key: Ajoute une clé ci-dessus pour ajouter tes propres modèles.
-          no_endpoints: "Ce serveur n'a pas encore d'endpoints cloud."
+          no_endpoints: Ce serveur n'a pas encore d'endpoints cloud.
           no_limit: Aucune limite
-          no_models: "Aucun modèle personnel pour l'instant."
+          no_models: Aucun modèle personnel pour l'instant.
           on_our_keys: Avec nos clés
           on_server_keys: Avec les clés du serveur
           our_models: Nos modèles
           our_models_subtitle: Les modèles que tu ajoutes fonctionnent avec ta propre clé, jamais avec celle du serveur.
           own_limit: Notre limite mensuelle (USD)
-          own_limit_help: "À la limite, les modèles payants sur nos clés s'arrêtent jusqu'au 1er. Les modèles gratuits continuent de fonctionner."
+          own_limit_help: À la limite, les modèles payants sur nos clés s'arrêtent jusqu'au 1er. Les modèles gratuits continuent de fonctionner.
           save_limit: Enregistrer la limite
-          server_limit_help: "L'admin de ton serveur fixe cette limite."
+          server_limit_help: L'admin de ton serveur fixe cette limite.
           spending: Dépenses
-          spending_subtitle: "Les dépenses d'IA de ce mois, en dollars américains. Elles sont remises à zéro le 1er (UTC)."
+          spending_subtitle: Les dépenses d'IA de ce mois, en dollars américains. Elles sont remises à zéro le 1er (UTC).
           title: Clés et dépenses
         limit:
           invalid: La limite doit être un montant supérieur ou égal à zéro, ou vide pour ne pas avoir de limite.
           saved: Limite enregistrée.
-        limit_reached: "Limite de dépenses IA atteinte : %{limit} (%{cap}). Les modèles payants reprennent le %{resets_on} ; les modèles gratuits continuent de fonctionner."
+        limit_reached: 'Limite de dépenses IA atteinte : %{limit} (%{cap}). Les modèles payants reprennent le %{resets_on} ; les modèles gratuits continuent de fonctionner.'
         price:
           free: Gratuit
           none: Aucun prix
@@ -115,13 +116,13 @@ fr:
         status:
           checking: Vérification…
           failures:
-            invalid_response: "La réponse de l'endpoint n'a pas été comprise"
-            model_not_available: "Le modèle de vérification n'est pas disponible"
+            invalid_response: La réponse de l'endpoint n'a pas été comprise
+            model_not_available: Le modèle de vérification n'est pas disponible
             no_credit: Plus de crédit sur cette clé
             request_failed: La vérification a échoué
             timeout: La vérification a expiré
             unauthorized: La clé a été refusée
-            unreachable: "L'endpoint était inaccessible"
+            unreachable: L'endpoint était inaccessible
           working: Fonctionne
         update:
           saved: Clé enregistrée pour %{endpoint}. Vérification en cours…
@@ -176,7 +177,7 @@ fr:
         judge: Choisit parmi des réponses données au lieu d'en écrire une.
         calibrated_confidence: Indique le niveau de confiance de chaque réponse.
       endpoints:
-        family_loss: "Les foyers perdent avec lui : %{keys} de leurs propres clés, %{models} de leurs propres modèles et %{entries} entrées de route, dans %{families} foyers."
+        family_loss: 'Les foyers perdent avec lui : %{keys} de leurs propres clés, %{models} de leurs propres modèles et %{entries} entrées de route, dans %{families} foyers.'
         index:
           title: Endpoints IA
           subtitle: Où l'IA peut s'exécuter. Chaque endpoint est un serveur avec sa propre clé, ses modèles et une limite de dépenses mensuelle facultative.
@@ -399,20 +400,52 @@ fr:
       features:
         show:
           title: Fonctionnalités IA
-          assistant: Assistant
-          assistant_subtitle: Qui répond aux chats de ce foyer.
-          type_label: Assistant
-          type_builtin: Dans l'application
-          type_external: Agent externe
-          type_mcp_only: Aucun dans l'application (MCP uniquement)
-          mcp_only_help: L'assistant intégré à l'application est désactivé. Les agents que tu connectes via MCP fonctionnent toujours.
-          external_help: Les chats vont à l'agent indiqué par la route de chat de l'instance.
-          external_unavailable: Aucun agent n'est configuré, donc les chats ne peuvent pas être pris en charge. Choisis un autre assistant.
-          external_setup_html: Pour proposer un agent externe, ajoute un endpoint agent et place-le dans la %{link}.
-          routes_link: route de chat
+          subtitle: Les fonctionnalités IA utilisées par votre foyer. Chacune envoie certaines de vos données à un modèle d'IA ; n'activez que celles que vous voulez.
+          members_note: Les membres doivent aussi activer leur propre réglage IA pour utiliser eux-mêmes la discussion, les factures et la recherche de documents.
+          traced_to: 'Aussi tracé vers : %{host} (instructions et réponses), pour la personne qui gère ce serveur.'
+          turn_on_all: Tout activer
+          turn_on_all_title: Activer toutes les fonctionnalités IA ?
+          turn_on_all_body: Chaque fonctionnalité envoie ce que sa section indique. Catégories et Marchands s'exécutent en arrière-plan sur les transactions de tout le monde, donc chaque membre recevra un e-mail.
+        row:
+          subtitle:
+            chat: Répond aux questions sur vos finances dans l'application.
+            categorize: Suggère des catégories pour les nouvelles transactions, en arrière-plan.
+            detect_merchants: Détecte les marchands des nouvelles transactions, en arrière-plan.
+            bill_setup: Configure et vérifie les factures à partir de vos transactions.
+            extract_pdf: Lit les PDF que vous importez.
+            embed: Rend vos documents enregistrés consultables, pour vous et l'assistant.
+          state:
+            'on': Activé
+            'off': Désactivé
+            outdated: À vérifier
+            unavailable: Indisponible
+          sends: 'Envoie :'
+          may_use: 'Peut utiliser :'
+          no_endpoints: Aucun modèle d'IA n'est encore configuré pour cela.
+          outdated: 'En pause : cela envoie maintenant aussi %{additions}. Vérifiez-le pour le réactiver.'
+          documents_off: Les copies déjà indexées restent en place ; rien de nouveau n'est indexé ni recherché.
+          agreed: Activé par %{name} le %{date}
+          agreed_upgrade: Actif depuis la mise à jour
+          turn_on: Activer
+          review: Vérifier et activer
+          turn_off: Désactiver
+          turn_on_title: Activer %{feature} ?
+          turn_on_body:
+            background: 'Cela s''exécute en arrière-plan sur les transactions de tout le monde et envoie : %{sends}. Chaque membre recevra un e-mail.'
+            user: 'Les membres qui activent leur propre IA peuvent l''utiliser. Cela envoie : %{sends}.'
+        chat_mode:
+          label: Mode de discussion
+          builtin: Assistant intégré
+          external: Agent externe
+          external_help: Les discussions vont à l'agent indiqué par la route de discussion.
+          external_unavailable: Aucun agent n'est configuré, les discussions ne peuvent donc pas recevoir de réponse. Choisissez l'assistant intégré.
         update:
-          saved: Assistant enregistré.
-          invalid: Cet assistant n'est pas disponible.
+          saved: Mode de discussion enregistré.
+          invalid: Ce n'est pas disponible.
+          turned_on:
+            one: "%{feature} activé."
+            other: Fonctionnalités IA activées.
+          turned_off: "%{feature} désactivé."
       categorizations:
         show:
           title: Catégorisation
