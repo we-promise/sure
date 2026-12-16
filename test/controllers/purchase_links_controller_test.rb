@@ -37,6 +37,19 @@ class PurchaseLinksControllerTest < ActionDispatch::IntegrationTest
     assert_select "header p.privacy-sensitive", text: /249\.99/
   end
 
+  test "a purchase whose email is still being read can't be linked by hand" do
+    @purchase.update!(status: :processing)
+
+    get new_purchase_link_url(@purchase)
+    assert_redirected_to purchase_url(@purchase)
+    assert_equal I18n.t("purchase_links.not_linkable"), flash[:alert]
+
+    post purchase_link_url(@purchase), params: { entry_id: @entry.id }
+    assert_redirected_to purchase_url(@purchase)
+    assert_equal "processing", @purchase.reload.status
+    assert_nil @purchase.transaction_id
+  end
+
   test "links the chosen transaction" do
     post purchase_link_url(@purchase), params: { entry_id: @entry.id }
 

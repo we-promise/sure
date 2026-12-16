@@ -117,6 +117,21 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_equal "matched", @purchase.reload.status
   end
 
+  test "a manual link is refused while the email is read or after it failed, and kept for a dismissed purchase" do
+    %i[processing failed rejected].each do |status|
+      @purchase.update!(status:)
+
+      assert_raises(Purchase::LinkError) { @purchase.link!(@entry, manual: true) }
+      assert_equal status.to_s, @purchase.reload.status
+      assert_nil @purchase.transaction_id
+    end
+
+    @purchase.update!(status: :dismissed)
+    @purchase.link!(@entry, manual: true)
+
+    assert_equal "matched", @purchase.reload.status
+  end
+
   test "a receipt's purchase is neither linked elsewhere nor unlinked" do
     scan = attach_receipt(create_transaction(account: accounts(:depository), amount: 100, name: "Corner Grocer"))
 

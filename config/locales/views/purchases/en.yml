@@ -130,6 +130,7 @@ en:
       applied: The order's categories were applied to the transaction.
       not_applied: The order's categories couldn't be applied to this transaction.
   purchase_links:
+    not_linkable: This purchase can't be linked to a transaction now.
     new:
       title: Link a transaction
       subtitle: "Pick the payment of %{total}."

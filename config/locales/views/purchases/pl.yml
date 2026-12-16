@@ -138,6 +138,7 @@ pl:
       applied: Kategorie z zamówienia zostały przypisane do transakcji.
       not_applied: Nie udało się przypisać kategorii z zamówienia do tej transakcji.
   purchase_links:
+    not_linkable: Tego zakupu nie można teraz powiązać z transakcją.
     new:
       title: Powiąż transakcję
       subtitle: "Wybierz płatność na kwotę %{total}."

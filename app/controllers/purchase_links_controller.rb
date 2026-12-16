@@ -6,6 +6,7 @@ class PurchaseLinksController < ApplicationController
   before_action :require_preview_features!
   before_action :set_purchase
   before_action :ensure_can_change
+  before_action :ensure_linkable, only: %i[new create]
 
   def new
     @query = params[:q].to_s.strip
@@ -41,6 +42,10 @@ class PurchaseLinksController < ApplicationController
 
     def ensure_can_change
       redirect_to purchase_path(@purchase), alert: t("purchases.not_authorized") unless @purchase.changeable_by?(Current.user)
+    end
+
+    def ensure_linkable
+      redirect_to purchase_path(@purchase), alert: t("purchase_links.not_linkable") unless @purchase.linkable?
     end
 
     # Transactions the user may link, leaving out those another purchase already holds.

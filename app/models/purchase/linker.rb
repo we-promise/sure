@@ -14,6 +14,9 @@ class Purchase::Linker
     # The owner and the account are held so a family transfer of either waits and then unlinks
     # the purchase, or has moved it and the checks below refuse.
     ReceiptLocks.hold(user: purchase.user_id, accounts: entry.account_id, transactions: transaction, entries: entry, purchase:) do
+      # By hand only while a payment is awaited or was marked as never paid, so it can't take an
+      # email over from its reading.
+      raise Purchase::LinkError, "The purchase can't be linked by hand now" if manual && !purchase.linkable?
       raise Purchase::LinkError, "The account can't be changed by this user" unless annotatable?(entry)
       existing = Purchase.where(transaction_id: transaction.id).where.not(id: purchase.id)
       raise Purchase::LinkError, "The transaction already belongs to another purchase" if existing.exists?
