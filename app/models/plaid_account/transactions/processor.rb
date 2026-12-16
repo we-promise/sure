@@ -44,8 +44,10 @@ class PlaidAccount::Transactions::Processor
 
     # Entries are imported through Account::ProviderImportAdapter, which keys them
     # on external_id + source and leaves plaid_id empty. Only entries that predate
-    # the adapter carry plaid_id, so a removal has to look in both places. A receipt a pending
-    # Plaid transaction claimed outlives it: it waits for its booking instead.
+    # the adapter carry plaid_id, so a removal has to look in both places. A receipt outlives the
+    # Plaid transaction, pending or booked, that it was matched to: it waits for a booking instead.
+    # Decided under the locks a scan attaches its receipt under, since one can attach after the
+    # batch was loaded.
     def remove_plaid_transaction(raw_transaction)
       transaction_id = raw_transaction["transaction_id"]
       return if transaction_id.blank?
@@ -54,9 +56,16 @@ class PlaidAccount::Transactions::Processor
              .where(external_id: transaction_id, source: PlaidEntry::Processor::SOURCE)
              .or(account.entries.where(plaid_id: transaction_id))
              .find_each do |entry|
-               next if entry.claimed_receipt? && entry.release_receipt_claim!(PlaidEntry::Processor::SOURCE)
-
-               entry.destroy!
+               transaction = entry.entryable if entry.entryable.is_a?(Transaction)
+               ReceiptLocks.hold(transactions: transaction, entries: entry) do
+                 if entry.entryable.try(:from_receipt?)
+                   entry.release_receipt_claim!(PlaidEntry::Processor::SOURCE, booked: true)
+                 else
+                   entry.destroy!
+                 end
+               end
+             rescue ActiveRecord::RecordNotFound
+               nil # deleted meanwhile
              end
     end
 
