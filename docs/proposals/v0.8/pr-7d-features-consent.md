@@ -8,8 +8,9 @@ stored statements when Documents is turned on" and "Turning Documents off delete
 in [`rubyllm-spike-report.md`](rubyllm-spike-report.md).
 **Status** (2026-12-16): built, draft PR #6517 (`feat/ai-features-consent`, worktree
 `~/src/sure-ai-7d`, test database `sure_test_ai_7d`), stacked on #6445 (`i18n/ai-family-locales`,
-7c's translations) at the top of stack #6292. Its translations PR (`i18n/ai-features-locales`)
-follows above it. 6c stays above both as a local branch until #5708 lands in `main`. Closes
+7c's translations) at the top of stack #6292. Its translations PR #6521
+(`i18n/ai-features-locales`) follows above it. 6c stays above both as a local branch until #5708
+lands in `main`. Closes
 #4779.
 
 ## Outcome
