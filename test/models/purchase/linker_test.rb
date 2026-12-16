@@ -409,6 +409,22 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_nil @purchase.reload.transaction_id
   end
 
+  test "an account shared for annotating only is categorized but never split" do
+    account_shares(:depository_shared_with_member).update!(permission: "read_write")
+    @purchase.update!(user: users(:family_member))
+
+    @purchase.link!(@entry)
+
+    assert_equal "matched", @purchase.reload.status
+    assert_not @entry.reload.split_parent?
+
+    @entry.entryable.update!(category: @shopping)
+    @entry.entryable.lock_attr!(:category_id)
+    assert_not @purchase.reload.categories_held_back?
+    assert_raises(Purchase::LinkError) { @purchase.apply_categories!(users(:family_member)) }
+    assert_not @entry.reload.split_parent?
+  end
+
   test "a purchase moved to another family since it was loaded isn't linked to the old family's transaction" do
     Purchase.where(id: @purchase.id).update_all(family_id: families(:empty).id)
 

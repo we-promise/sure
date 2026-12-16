@@ -342,14 +342,14 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     service = ActiveStorage::Blob.service
     stored_keys = []
     upload = service.method(:upload)
+    # The second upload stores its bytes and then fails, as a connection lost after the write.
     service.define_singleton_method(:upload) do |key, *args, **options|
-      raise StandardError, "storage down" if stored_keys.size == 1
-
       upload.call(key, *args, **options).tap { stored_keys << key }
+      raise StandardError, "storage down" if stored_keys.size == 2
     end
 
     begin
-      assert_raises(StandardError) do
+      error = assert_raises(StandardError) do
         ReceiptScan.create_from_upload!(family: @family, user: @user, account: @account,
                                          uploads: [ uploaded("rotated.jpg", "image/jpeg"), uploaded("rotated.jpg", "image/jpeg") ])
       end
@@ -358,9 +358,10 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     end
     perform_enqueued_jobs(only: ActiveStorage::PurgeJob)
 
+    assert_equal "storage down", error.message
     assert_equal blob_count, ActiveStorage::Blob.count
-    assert_equal 1, stored_keys.size
-    assert_not service.exist?(stored_keys.first), "the first file's bytes are deleted too"
+    assert_equal 2, stored_keys.size
+    stored_keys.each { |key| assert_not service.exist?(key), "both files' bytes are deleted" }
   end
 
   test "an upload's error stands when its files can't be queued for deletion, and they are deleted at once" do
@@ -652,12 +653,16 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
       assert_equal "ocr", ReceiptScan.last_passing_way(account: @account, model: "gpt-4.1-mini")
 
       requests.clear
-      upload("rotated.jpg", "image/jpeg")
+      second = upload("rotated.jpg", "image/jpeg")
       process(nil)
+
+      assert_equal [ "ocr", BigDecimal("50") ], [ second.reload.read_with, second.linked_transaction.entry.amount ]
     end
 
     assert_kind_of Ai::Transport::Base::OcrRequest, requests.first, "the next upload is transcribed first"
-    assert_empty requests.reject { _1.is_a?(Ai::Transport::Base::OcrRequest) }.flat_map(&:attachments), "and its photo isn't sent to the reader"
+    readings = requests.reject { _1.is_a?(Ai::Transport::Base::OcrRequest) }
+    assert readings.any?, "its transcript is read"
+    assert_empty readings.flat_map(&:attachments), "and its photo isn't sent to the reader"
   end
 
   test "what the user changed on the placeholder while it was read is kept" do
