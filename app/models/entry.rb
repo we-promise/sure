@@ -14,6 +14,9 @@ class Entry < ApplicationRecord
   # Key in transactions.extra marking a stale pending the sync excluded on its own.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
 
+  # Joins each transaction entry to its own transaction row, for conditions on transactions.*.
+  TRANSACTIONS_JOIN = "INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'".freeze
+
   # Raised when a split would be replaced or removed while one of its parts is
   # a leg of a confirmed transfer. Destroying that part destroys the transfer
   # and leaves the other leg behind as a standalone entry, so the transfer has
@@ -175,6 +178,16 @@ class Entry < ApplicationRecord
   # excluded entry is dropped: user exclusions and system ones alike (stale
   # pending entries, pending duplicates of a posted transaction).
   scope :not_excluded_or_split_parent, -> { where("entries.excluded = FALSE OR #{SPLIT_PARENT_SQL}") }
+
+  # Top-level transaction entries that could be one payment of this amount: counted (or split),
+  # not a transfer, and not a receipt still being read.
+  scope :payment_candidates, ->(amount:, currency:, dates:) {
+    joins(TRANSACTIONS_JOIN)
+      .where(amount:, currency:, parent_entry_id: nil, date: dates)
+      .not_excluded_or_split_parent
+      .merge(Transaction.not_transfer)
+      .without_unread_receipt
+  }
 
   # Balance updates: reconciliation valuations. On linked accounts most of them
   # are the provider's daily balance, kept as a waypoint by

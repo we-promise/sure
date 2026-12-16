@@ -6,6 +6,8 @@ class CreateReceiptScans < ActiveRecord::Migration[8.1]
       t.references :user, foreign_key: { on_delete: :nullify }, type: :uuid
       t.string :status, null: false, default: "processing"
       t.jsonb :review_reasons, null: false, default: []
+      # No review reason that keeps the reading from being matched to a bank entry.
+      t.boolean :matchable, null: false, default: true
       t.text :error
       # The way the receipt was read and the model that answered (Ai::PdfReading::Remembered).
       t.string :read_with
