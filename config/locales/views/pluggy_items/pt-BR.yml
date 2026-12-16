@@ -80,6 +80,7 @@ pt-BR:
         one: "%{count} instituição"
         other: "%{count} instituições"
       none: Nenhuma instituição conectada
+    investments_account_name: Investimentos
     link_accounts:
       all_already_linked:
         one: A conta selecionada (%{names}) já está vinculada

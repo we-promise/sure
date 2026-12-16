@@ -214,6 +214,21 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 50.5, reserved.reload.current_balance, "an empty list while the login needs the user"
   end
 
+  test "the names the importer makes up are written in the family's language, whatever the job's locale" do
+    @pluggy_item.family.update!(locale: "pt-BR")
+    checking = { "id" => "acc-1", "name" => "Conta", "type" => "BANK", "subtype" => "CHECKING_ACCOUNT", "currencyCode" => "BRL", "balance" => 100.0,
+                 "bankData" => { "reservedBalances" => [ { "identification" => "res-1", "availableAmounts" => [ { "amount" => 50, "currencyCode" => "BRL" } ] } ] } }
+    @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.expects(:get_accounts).returns([ checking ])
+    @provider.expects(:get_investments).returns([ { "id" => "inv-1", "type" => "FIXED_INCOME", "subtype" => "CDB", "quantity" => 1, "value" => 100.0, "currencyCode" => "BRL" } ])
+    @provider.expects(:get_account_transactions).with(account_id: "acc-1", date_from: nil).returns([])
+
+    I18n.with_locale(:en) { PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import }
+
+    assert_equal "Investimentos", @pluggy_item.pluggy_accounts.find_by!(account_id: "synthetic-investment-#{@pluggy_item.id}").name
+    assert_equal "#{@pluggy_item.name} · Conta · reservado", @pluggy_item.pluggy_accounts.find_by!(account_id: "reserved-res-1").name
+  end
+
   test "a synthesized container whose investments were all redeemed is refreshed to nothing" do
     container = @pluggy_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@pluggy_item.id}", name: "Investments", account_type: "investment", currency: "BRL",
                                                      raw_holdings_payload: [ { "id" => "inv-1", "type" => "FIXED_INCOME" } ])

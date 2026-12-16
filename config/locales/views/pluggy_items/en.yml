@@ -80,6 +80,7 @@ en:
         one: "%{count} institution"
         other: "%{count} institutions"
       none: No institutions connected
+    investments_account_name: Investments
     link_accounts:
       all_already_linked:
         one: The selected account (%{names}) is already linked

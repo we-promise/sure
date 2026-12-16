@@ -381,13 +381,20 @@ class PluggyItem::Importer
         "id" => account_id,
         # Named after the connection, which names the bank even when Pluggy
         # reports none.
-        "name" => "#{@pluggy_item.name} · #{reserved['name'].presence || I18n.t('pluggy_items.reserved_balance_name', account: acc['name'])}",
+        "name" => "#{@pluggy_item.name} · #{reserved['name'].presence || family_t('pluggy_items.reserved_balance_name', account: acc['name'])}",
         "type" => "BANK",
         "subtype" => "RESERVED_BALANCE",
         "balance" => amount,
         "currencyCode" => amounts.first&.dig("currencyCode").presence || acc["currencyCode"],
         "reservedFrom" => acc["id"]
       }
+    end
+
+    # A name made up here is stored on the account and offered in the setup
+    # wizard, so it is written in the family's language: the sync job runs
+    # with no request locale.
+    def family_t(key, **options)
+      I18n.with_locale(@pluggy_item.family.locale.presence || I18n.default_locale) { I18n.t(key, **options) }
     end
 
     def synthetic_investment_account_id
@@ -399,7 +406,7 @@ class PluggyItem::Importer
     def synthesize_investment_account!(investments_data)
       synthetic_hash = {
         "id" => synthetic_investment_account_id,
-        "name" => "Investments",
+        "name" => family_t("pluggy_items.investments_account_name"),
         "type" => "investment",
         "currencyCode" => investments_data.first&.dig("currencyCode").presence || PluggyAccount::DEFAULT_CURRENCY,
         "balance" => 0,
