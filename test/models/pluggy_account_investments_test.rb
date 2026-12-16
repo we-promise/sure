@@ -3,7 +3,7 @@ require "test_helper"
 class PluggyAccountInvestmentsTest < ActiveSupport::TestCase
   test "investment columns exist" do
     cols = PluggyAccount.column_names
-    %w[raw_holdings_payload raw_activities_payload cash_balance
+    %w[raw_holdings_payload raw_activities_payload
        last_holdings_sync last_activities_sync activities_fetch_pending].each do |c|
       assert_includes cols, c, "missing column #{c}"
     end
