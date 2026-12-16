@@ -226,6 +226,7 @@ class CoinstatsItem::Importer
       syncing.each do |wallet|
         refreshing_transactions(wallet, failed_wallet_keys) do
           transactions[wallet_key(**wallet)] = fetch_wallet_transactions(wallet)
+          log_unfinished_refresh(wallet)
         end
       end
 
@@ -300,6 +301,17 @@ class CoinstatsItem::Importer
         }
       )
       nil
+    end
+
+    def log_unfinished_refresh(wallet)
+      log_debug_event(
+        level: "warn",
+        message: "CoinStats wallet transactions read before their refresh finished",
+        metadata: {
+          coinstats_item_id: coinstats_item.id,
+          wallet: masked_wallet_keys([ wallet_key(**wallet) ]).first
+        }
+      )
     end
 
     def wallet_sync_status(wallet)
@@ -518,14 +530,12 @@ class CoinstatsItem::Importer
     # @param wallet_transactions_data [Hash, Array, nil] Pre-fetched transaction data for this wallet
     # @return [Integer] Number of relevant transactions found
     def fetch_and_merge_transactions(coinstats_account, address, blockchain, wallet_transactions_data)
-      transactions_data = if wallet_transactions_data.present?
-        coinstats_provider.extract_wallet_transactions(wallet_transactions_data, address, blockchain)
-      else
-        []
-      end
+      # Nothing was read for the wallet. A list with no transactions is an answer all the
+      # same: it still tells which of the stored ones are not the wallet's.
+      return 0 if wallet_transactions_data.blank?
 
+      transactions_data = coinstats_provider.extract_wallet_transactions(wallet_transactions_data, address, blockchain)
       new_transactions = transactions_data.is_a?(Array) ? transactions_data : (transactions_data[:result] || [])
-      return 0 if new_transactions.empty?
 
       # Filter transactions to only include those relevant to this coin/token
       coin_id = coinstats_account.account_id
@@ -533,17 +543,32 @@ class CoinstatsItem::Importer
         new_transactions.select { |tx| tx.with_indifferent_access.dig(:fee, :coin, :id).to_s.casecmp?(coin_id.to_s) }
 
       others, own = coinstats_account.raw_transactions_payload.to_a.partition { |tx| other_wallets_transaction?(tx, address, blockchain) }
-      return 0 if relevant_transactions.empty? && others.empty?
-
       # A fetched transaction replaces the stored one, as CoinStats may have corrected it since.
       others, own, fetched = [ others, own, relevant_transactions ].map do |transactions|
         transactions.index_by { |tx| extract_coinstats_transaction_id(tx) }.except(nil)
       end
-      transactions = own.merge(fetched)
-      coinstats_account.upsert_coinstats_transactions_snapshot!(transactions.values)
-      remove_imported_entries(coinstats_account, others.keys - transactions.keys)
+      # Corrected, a transaction may no longer involve this coin.
+      corrected_away = own.keys & (new_transactions.map { |tx| extract_coinstats_transaction_id(tx) } - fetched.keys)
+      return 0 if fetched.empty? && others.empty? && corrected_away.empty?
+
+      transactions = own.except(*corrected_away).merge(fetched)
+      # Together, so that a transaction stays listed, to be removed next time, if removing
+      # its entry fails.
+      CoinstatsAccount.transaction do
+        coinstats_account.upsert_coinstats_transactions_snapshot!(named_for_wallet(transactions.values, address, blockchain))
+        remove_imported_entries(coinstats_account, (others.keys | corrected_away) - transactions.keys)
+      end
 
       relevant_transactions.count
+    end
+
+    # What is stored without a wallet here is this wallet's: the connection has no other, or
+    # it would not have been kept. Named, it stays this wallet's once another is linked.
+    def named_for_wallet(transactions, address, blockchain)
+      transactions.map do |transaction|
+        transaction = transaction.with_indifferent_access
+        transaction[:address].present? ? transaction : transaction.merge(address: address, connectionId: blockchain)
+      end
     end
 
     # A transaction stored without its wallet could be from any wallet of the connection, so
@@ -675,6 +700,7 @@ class CoinstatsItem::Importer
         # Fetched separately, and less often, than balances
         averageBuy: existing_raw[:averageBuy],
         average_buy_updated_on: existing_raw[:average_buy_updated_on],
+        average_buy_quantity: existing_raw[:average_buy_quantity],
         price_history_from: existing_raw[:price_history_from],
         # Extract logo from the matching token
         institution_logo: matching_token&.dig(:imgUrl),

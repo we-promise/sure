@@ -1,6 +1,8 @@
 require "test_helper"
 
 class CoinstatsEntry::ProcessorTest < ActiveSupport::TestCase
+  include GoalPledgeTestHelper
+
   setup do
     @family = families(:dylan_family)
     @coinstats_item = CoinstatsItem.create!(
@@ -159,6 +161,35 @@ class CoinstatsEntry::ProcessorTest < ActiveSupport::TestCase
 
     transfer.update!(status: "pending")
     assert process_wallet_transaction(ether, "Received", items: items).trade?
+  end
+
+  # Attaching a receipt doesn't mark the entry edited, and a trade can't hold one.
+  test "keeps a cash transaction that carries a receipt" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    cash = create_cash_entry(ether)
+    cash.transaction.attachments.attach(io: StringIO.new("receipt"), filename: "receipt.pdf", content_type: "application/pdf")
+    items = [ leg("ethereum", "ETH", 1.5, 3000) ]
+
+    assert_equal cash, process_wallet_transaction(ether, "Received", items: items)
+    assert cash.reload.transaction.attachments.attached?
+
+    process_wallet_transaction(ether, "Received", items: items, status: "failed")
+    assert_equal [ 0, true ], [ cash.reload.amount, cash.transaction.attachments.attached? ]
+  end
+
+  test "a deposit that paid a goal pledge as a cash transaction can't pay another as a trade" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    cash = create_cash_entry(ether)
+    cash.update!(date: Date.current)
+    paid = open_transfer_pledge(ether.account, amount: 3000)
+    paid.resolve_with!(cash.transaction)
+    waiting = open_transfer_pledge(ether.account, amount: 3000)
+
+    entry = process_wallet_transaction(ether, "Received", date: Time.current.iso8601, items: [ leg("ethereum", "ETH", 1.5, 3000) ])
+
+    assert entry.trade?
+    assert_equal paid.id, entry.trade.reload.extra.dig("goal", "pledge_id")
+    assert_equal %w[matched open], [ paid, waiting ].map { |pledge| pledge.reload.status }
   end
 
   test "only lists a wallet movement that turns out to have failed or to be spam" do

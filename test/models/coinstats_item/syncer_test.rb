@@ -276,6 +276,25 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
     assert_equal({ 6 => 0, 5 => 200, 4 => 400, 3 => 420, 2 => 560, 1 => 700, 0 => 840 }, balances_by_days_ago(coinstats_account))
   end
 
+  # The chart fills the days before the wallet was linked. Each later day keeps the price the
+  # wallet was read at.
+  test "a wallet's balance on the days after it was linked follows the price of each day" do
+    coinstats_account = stub_ether_wallet
+    sync_wallet_coin(coinstats_account)
+    Provider::Coinstats.any_instance.expects(:get_coin_chart).never
+
+    [ 700, 650 ].each.with_index(1) do |price, days|
+      travel days.days do
+        stub_ether_balance(price: price)
+        sync_wallet_coin(coinstats_account)
+      end
+    end
+
+    travel 2.days do
+      assert_equal [ 840, 980, 910 ], balances_by_days_ago(coinstats_account).values_at(2, 1, 0)
+    end
+  end
+
   test "a coin whose symbol has another coin's prices is valued at its own" do
     coinstats_account = stub_ether_wallet
     other_coins = Security.create!(ticker: "CRYPTO:ETH", offline: true)
@@ -318,7 +337,7 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
         }
       end
       stub_coinstats(
-        "/wallet/balances" => [ { blockchain: "ethereum", connectionId: "ethereum", address: "0x123abc", balances: [ { coinId: "ethereum", name: "Ethereum", symbol: "ETH", amount: 1.4, price: 600 } ] } ],
+        "/wallet/balances" => ether_balance(price: 600),
         "/wallet/transactions" => { meta: { page: 1, limit: 200 }, result: [ movement.call("Sent", -0.5, 0.1, 3), movement.call("Received", 2, nil, 5) ] },
         "/wallet/defi" => { protocols: [] },
         "/wallet/status" => { status: "synced" },
@@ -326,6 +345,15 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
         "/coins/ethereum/charts" => 7.downto(0).map { |days| [ day.call(days).to_i, 100 * (6 - days), 0.05, 1 ] }
       )
       create_wallet_coin("ethereum", "ETH")
+    end
+
+    def ether_balance(price:)
+      [ { blockchain: "ethereum", connectionId: "ethereum", address: "0x123abc", balances: [ { coinId: "ethereum", name: "Ethereum", symbol: "ETH", amount: 1.4, price: price } ] } ]
+    end
+
+    def stub_ether_balance(price:)
+      response = Struct.new(:code, :body, :headers).new(200, ether_balance(price: price).to_json, {})
+      Provider::Coinstats.stubs(:get).with { |url, *| url.end_with?("/wallet/balances") }.returns(response)
     end
 
     def sync_wallet_coin(coinstats_account)

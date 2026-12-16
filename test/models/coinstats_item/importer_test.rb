@@ -121,6 +121,62 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
 
     assert_equal %w[older new], transaction_hashes(wallet)
+
+    # They were stored while the wallet was the only one, so they stay its own.
+    link_wallet("0xbbb")
+    CoinstatsItem::Importer.new(@coinstats_item.reload, coinstats_provider: @mock_provider).import
+
+    assert_equal %w[older new], transaction_hashes(wallet)
+  end
+
+  test "an empty answer still tells which stored transactions are another wallet's" do
+    wallets = %w[0xaaa 0xbbb].map { |address| link_wallet(address) }
+    wallets.first.update!(raw_transactions_payload: [ eth_transaction("own", address: "0xaaa"), eth_transaction("others", address: "0xbbb") ])
+    extract_transactions_from_result
+    @mock_provider.stubs(:get_wallet_balances).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_balance).returns([])
+    @mock_provider.stubs(:get_wallet_transactions).returns(success_response({ result: [] }))
+
+    CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+
+    assert_equal %w[own], transaction_hashes(wallets.first)
+  end
+
+  test "drops a stored transaction CoinStats corrected to no longer involve the coin" do
+    wallet = link_wallet("0xaaa")
+    wallet.update!(raw_transactions_payload: [ eth_transaction("kept", address: "0xaaa"), eth_transaction("corrected", address: "0xaaa") ])
+    entries = %w[kept corrected].map do |hash|
+      wallet.account.entries.create!(
+        entryable: Transaction.new, external_id: "coinstats_#{hash}", source: "coinstats", name: hash, amount: -1, currency: "USD", date: Date.current
+      )
+    end
+    corrected = eth_transaction("corrected", address: "0xaaa").merge(transactions: [ { items: [ { coin: { id: "usd-coin" } } ] } ])
+    extract_transactions_from_result
+    @mock_provider.stubs(:get_wallet_balances).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_balance).returns([])
+    @mock_provider.stubs(:get_wallet_transactions).returns(success_response({ result: [ corrected ] }))
+
+    CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+
+    assert_equal %w[kept], transaction_hashes(wallet)
+    assert_equal [ true, false ], entries.map { |entry| Entry.exists?(entry.id) }
+  end
+
+  test "keeps a stored transaction listed until its entry is removed" do
+    wallets = %w[0xaaa 0xbbb].map { |address| link_wallet(address) }
+    wallets.first.update!(raw_transactions_payload: [ eth_transaction("others", address: "0xbbb") ])
+    wallets.first.account.entries.create!(
+      entryable: Transaction.new, external_id: "coinstats_others", source: "coinstats", name: "others", amount: -1, currency: "USD", date: Date.current
+    )
+    extract_transactions_from_result
+    @mock_provider.stubs(:get_wallet_balances).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_balance).returns([])
+    @mock_provider.stubs(:get_wallet_transactions).returns(success_response({ result: [ eth_transaction("own", address: "0xaaa") ] }))
+    Entry.any_instance.stubs(:destroy!).raises(ActiveRecord::RecordNotDestroyed)
+
+    CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+
+    assert_equal %w[others], transaction_hashes(wallets.first)
   end
 
   test "returns early when no linked accounts" do
@@ -291,7 +347,7 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
 
     CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
 
-    assert_equal [ transaction.call(2) ], coinstats_account.reload.raw_transactions_payload
+    assert_equal [ transaction.call(2).merge("address" => "0x123abc", "connectionId" => "ethereum") ], coinstats_account.reload.raw_transactions_payload
   end
 
   test "still updates the balance when the transactions fetch is rate limited" do
@@ -933,10 +989,18 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
       .returns(success_response({ result: [ eth_transaction("0xold") ] }))
     extract_transactions_from_result
 
-    result = CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+    result = nil
+    message = "CoinStats wallet transactions read before their refresh finished"
+    assert_difference -> { DebugLogEntry.where(message: message).count }, 1 do
+      result = CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+    end
 
     assert result[:success]
     assert_equal [ "0xold" ], transaction_hashes(coinstats_account)
+    entry = DebugLogEntry.find_by!(message: message)
+    assert_equal [ "provider_sync_error", "warn", "coinstats", @family.id ], [ entry.category, entry.level, entry.provider_key, entry.family_id ]
+    assert_equal @coinstats_item.id, entry.metadata["coinstats_item_id"]
+    assert_equal "ethereum:0x123abc", entry.metadata["wallet"]
   end
 
   test "a wallet coin's holding shows the gain on what the coins still held cost" do
@@ -1017,6 +1081,40 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
 
     assert_nil coinstats_account.reload.average_buy_price
+  end
+
+  test "a wallet coin's holding shows no gain once it holds more coins than its average buy price is of" do
+    coinstats_account = link_wallet("0x123abc")
+    stub_eth_wallet
+    @mock_provider.expects(:get_wallet_profit_loss).once.returns(eth_profit_loss)
+    sync = -> do
+      CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+      CoinstatsAccount::HoldingsProcessor.new(coinstats_account.reload).process
+      coinstats_account.current_account.holdings.sole
+    end
+
+    assert_equal Money.new(1500, "USD"), sync.call.avg_cost
+
+    stub_eth_wallet(amount: 1.51)
+    assert_equal Money.new(1500, "USD"), sync.call.avg_cost
+
+    stub_eth_wallet(amount: 15)
+    assert_nil sync.call.avg_cost
+  end
+
+  test "drops an average buy price CoinStats stops reporting later the same day" do
+    coinstats_account = link_wallet("0x123abc")
+    coinstats_account.update!(raw_payload: coinstats_account.raw_payload.merge("averageBuy" => { "USD" => 1500 }, "average_buy_updated_on" => "2026-11-30"))
+    stub_eth_wallet
+    @mock_provider.stubs(:get_wallet_profit_loss).returns(error_response("Credits limit reached"), eth_profit_loss(bought: 1))
+    sync = -> do
+      CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+      CoinstatsAccount::HoldingsProcessor.new(coinstats_account.reload).process
+      coinstats_account.current_account.holdings.sole
+    end
+
+    assert_equal Money.new(1500, "USD"), sync.call.avg_cost
+    assert_nil sync.call.avg_cost
   end
 
   test "does not read average buy prices from an unfinished transaction sync" do

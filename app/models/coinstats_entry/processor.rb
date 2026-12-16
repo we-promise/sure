@@ -86,14 +86,23 @@ class CoinstatsEntry::Processor
     attr_reader :coinstats_transaction, :coinstats_account
 
     # Replaces the Transaction that earlier versions imported for the same activity, unless
-    # the user has edited it or confirmed it as one side of a transfer.
+    # the user has edited it, confirmed it as one side of a transfer or attached a file to it.
     def import_security_trade(**attributes)
-      return legacy_transaction_entry if skip_legacy_transaction_migration?
+      return legacy_transaction_entry if skip_legacy_transaction_migration?(replacing: true)
 
       Account.transaction do
+        pledge_id = legacy_transaction_entry&.transaction&.extra&.dig("goal", "pledge_id")
         remove_legacy_transaction_entry!
-        import_adapter.import_trade(external_id: external_id, date: date, source: "coinstats", **attributes)
+        entry = import_adapter.import_trade(external_id: external_id, date: date, source: "coinstats", **attributes)
+        keep_pledge_claim(entry.trade, pledge_id) if pledge_id.present?
+        entry
       end
+    end
+
+    # A deposit that has paid a goal pledge would pay another one as a new trade.
+    def keep_pledge_claim(trade, pledge_id)
+      goal = (trade.extra["goal"] || {}).merge("pledge_id" => pledge_id)
+      trade.update!(extra: trade.extra.merge("goal" => goal))
     end
 
     # Coins moving in or out of a wallet change what it holds, not its cash, which it has
@@ -471,11 +480,15 @@ class CoinstatsEntry::Processor
       @imported_entry = account.entries.find_by(external_id: external_id, source: "coinstats")
     end
 
-    def skip_legacy_transaction_migration?
+    # @param replacing [Boolean] Whether the transaction would be destroyed for a trade, which
+    #   can't hold its attachments, rather than updated
+    def skip_legacy_transaction_migration?(replacing: false)
       return false unless legacy_transaction_entry.present?
 
+      transaction = legacy_transaction_entry.transaction
       skip_reason = import_adapter.send(:determine_skip_reason, legacy_transaction_entry)
-      skip_reason ||= "user_modified" if legacy_transaction_entry.transaction.transfer&.confirmed?
+      skip_reason ||= "user_modified" if transaction.transfer&.confirmed?
+      skip_reason ||= "user_modified" if replacing && transaction.attachments.attached?
       return false if skip_reason.blank?
 
       import_adapter.send(:record_skip, legacy_transaction_entry, skip_reason)

@@ -57,8 +57,16 @@ class CoinstatsAccount < ApplicationRecord
   def update_average_buy!(average_buy)
     update!(raw_payload: raw_payload.to_h.with_indifferent_access.merge(
       averageBuy: average_buy,
-      average_buy_updated_on: Date.current.iso8601
+      average_buy_updated_on: Date.current.iso8601,
+      average_buy_quantity: asset_quantity.to_s
     ))
+  end
+
+  # The average is of the coins held when it was read. Coins that arrive before the next
+  # read may not have been bought, so it no longer stands for a position that has grown.
+  def average_buy_outgrown?
+    covered = raw_payload.to_h.with_indifferent_access[:average_buy_quantity]
+    covered.present? && asset_quantity * CoinstatsItem::Importer::MIN_BOUGHT_SHARE > covered.to_d
   end
 
   def average_buy_updated_today?

@@ -38,19 +38,31 @@ class CoinstatsAccount::HoldingsProcessor
       security = resolve_security(coinstats_account.asset_symbol, coinstats_account.asset_name)
       return unless security
 
-      import_adapter.import_holding(
+      cost_basis = storable_cost_basis(coinstats_account.average_buy_price) unless coinstats_account.average_buy_outgrown?
+      holding = import_adapter.import_holding(
         security: wallet_coin_security(security),
         quantity: quantity.abs,
         amount: coinstats_account.inferred_current_balance,
         currency: coinstats_account.inferred_currency,
         date: holding_date,
         price: coinstats_account.asset_price,
-        cost_basis: storable_cost_basis(coinstats_account.average_buy_price),
+        cost_basis: cost_basis,
         external_id: single_asset_external_id,
         account_provider_id: account_provider&.id,
         source: "coinstats",
         delete_future_holdings: false
       )
+      forget_provider_cost_basis(holding) if cost_basis.nil?
+      holding
+    end
+
+    # An import without a cost leaves the holding's as it is, so a cost CoinStats reported
+    # earlier in the day and no longer does has to be taken off here.
+    def forget_provider_cost_basis(holding)
+      return unless holding&.cost_basis_source == "provider" && !holding.cost_basis_locked?
+      return unless holding.account_provider_id == account_provider&.id
+
+      holding.update!(cost_basis: nil, cost_basis_source: nil)
     end
 
     # A coin that can't share the security of its symbol is reported under one of its own
