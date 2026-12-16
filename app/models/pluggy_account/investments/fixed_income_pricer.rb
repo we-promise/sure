@@ -10,12 +10,11 @@
 # price or a Pluggy holding's), this writes a price for every day in between,
 # growing at the constant daily rate that joins them. Those prices are
 # estimates, stored as carried forward so nothing reads them as quotes, and
-# a day with a real quote keeps it: a security keyed by a bond's code may be
-# shared, and its quotes count as known prices too.
+# a day with a real quote keeps it and counts as a known price. The security
+# is the position's own (DataHelpers#security_key), so one family's
+# estimates never value another's holding.
 class PluggyAccount::Investments::FixedIncomePricer
   include PluggyAccount::Investments::DataHelpers
-
-  FIXED_INCOME_TYPES = %w[FIXED_INCOME].freeze
 
   def initialize(pluggy_account)
     @pluggy_account = pluggy_account
@@ -35,12 +34,12 @@ class PluggyAccount::Investments::FixedIncomePricer
 
     def fixed_income_investments
       Array(@pluggy_account.raw_holdings_payload).select do |investment|
-        investment.is_a?(Hash) && investment["type"].to_s.upcase.in?(FIXED_INCOME_TYPES) && investment["id"].present?
+        investment.is_a?(Hash) && fixed_income?(investment) && investment["id"].present?
       end
     end
 
     def price_investment(investment)
-      security = resolve_security(investment["code"] || investment["isin"] || investment["id"], investment)
+      security = resolve_security(security_key(investment), investment)
       return 0 unless security
 
       quotes = Security::Price.where(security: security, currency: account.currency, carried_forward: false).pluck(:date, :price).to_h

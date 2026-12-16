@@ -40,7 +40,6 @@ class PluggyAccount::Investments::ActivitiesProcessor
 
   SOURCE = "pluggy"
   SELL_TYPES = %w[SELL AMORTIZATION].freeze
-  FIXED_INCOME = "FIXED_INCOME"
   SYNTHETIC_PREFIX = "synthetic-"
   REINVESTMENT_TOLERANCE = BigDecimal("0.01")
 
@@ -180,7 +179,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
           import_cash(data, :in, amount: -purchase[:amount], label: "Contribution", investment:, date: purchase[:date], currency:,
                       extra: { "pluggy" => { "synthetic" => true } })
           entry = import_adapter.import_trade(
-            external_id: data[:id], source: SOURCE, security: resolve_security(security_ticker(investment), investment),
+            external_id: data[:id], source: SOURCE, security: resolve_security(security_key(investment), investment),
             quantity: purchase[:quantity], price: purchase[:price], amount: purchase[:amount], currency:, date: purchase[:date],
             name: investment_name(investment), activity_label: "Buy"
           )
@@ -197,7 +196,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
       return false if reported_purchase(investment).nil?
       return false if activities.any? { |a| a["investmentId"] == investment[:id] && (movement_type(a.with_indifferent_access) == "BUY" || a["type"].to_s.upcase.in?(SELL_TYPES)) }
 
-      security = resolve_security(security_ticker(investment), investment)
+      security = resolve_security(security_key(investment), investment)
       security.present? && !account.entries.where(source: SOURCE, entryable_type: "Trade")
         .where.not("entries.external_id LIKE ?", "#{SYNTHETIC_PREFIX}%")
         .joins("INNER JOIN trades ON trades.id = entries.entryable_id").exists?(trades: { security_id: security.id })
@@ -254,16 +253,12 @@ class PluggyAccount::Investments::ActivitiesProcessor
       "#{SYNTHETIC_PREFIX}#{investment[:id]}"
     end
 
-    def security_ticker(investment)
-      investment[:code] || investment[:isin] || investment[:id]
-    end
-
     # The investment's security, as HoldingsProcessor keys it, with the units
     # moved and their unit price. Pluggy's `value` is the unit price
     # (quantity * value == amount); without units the movement is one unit at
     # its amount.
     def trade_terms(data, investment, gross)
-      security = resolve_security(security_ticker(investment), investment)
+      security = resolve_security(security_key(investment), investment)
       quantity = parse_decimal(data[:quantity])&.abs
       quantity = 1 if quantity.nil? || quantity.zero?
       price = parse_decimal(data[:value])&.abs || (gross / quantity)
@@ -317,10 +312,6 @@ class PluggyAccount::Investments::ActivitiesProcessor
     def reinvestable_buy?(data)
       movement_type(data.with_indifferent_access) == "BUY" && fixed_income?(investments_by_id[data[:investmentId]]) &&
         movement_day(data).present? && parse_decimal(data[:amount]).present?
-    end
-
-    def fixed_income?(investment)
-      investment.present? && investment["type"].to_s.upcase == FIXED_INCOME
     end
 
     # A position Pluggy reports as fully redeemed, or with nothing left in it.

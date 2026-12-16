@@ -69,4 +69,32 @@ class PluggyAccount::Investments::FixedIncomePricerTest < ActiveSupport::TestCas
 
     assert_not Security::Price.exists?(security: @security, date: Date.new(2026, 1, 6))
   end
+
+  test "another family holding the same coded bond gets a security of its own, so neither one's prices move the other's" do
+    bond = ->(id, **terms) { [ { "id" => id, "code" => "CDB123", "name" => "CDB Banco", "type" => "FIXED_INCOME", "currencyCode" => "BRL" }.merge(terms.stringify_keys) ] }
+    today = Date.new(2026, 1, 11)
+    @container.update!(raw_holdings_payload: bond.call("inv-a", quantity: 1000, value: 1.1, amount: 1100, purchaseDate: "2026-01-01T00:00:00.000Z", amountOriginal: 1000))
+    PluggyAccount::Investments::HoldingsProcessor.new(@container, date: today).process
+    PluggyAccount::Investments::FixedIncomePricer.new(@container).price
+    ours = Security.find_by!(ticker: "INV-A")
+    prices = -> { Security::Price.where(security: ours).order(:date).pluck(:date, :price, :carried_forward) }
+    before = prices.call
+    assert_equal 9, before.size
+
+    other_item = PluggyItem.create!(family: families(:empty), name: "Other bank", client_id: "other_client", client_secret: "other_secret", pluggy_item_id: "item-2")
+    other_container = other_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{other_item.id}", name: "Investments", account_type: "investment", currency: "BRL")
+    other_account = families(:empty).accounts.create!(name: "Investimentos", balance: 0, currency: "BRL", accountable: Investment.new)
+    AccountProvider.create!(account: other_account, provider: other_container)
+    # Reported by its amount alone, so it is booked as one unit at the whole
+    # amount: a unit price nothing like the other family's.
+    other_container.update!(raw_holdings_payload: bond.call("inv-b", amount: 52_000, purchaseDate: "2025-12-01T00:00:00.000Z", quantity: 1, amountOriginal: 50_000))
+    PluggyAccount::Investments::HoldingsProcessor.new(other_container, date: today).process
+    PluggyAccount::Investments::FixedIncomePricer.new(other_container).price
+
+    theirs = Security.find_by!(ticker: "INV-B")
+    assert Security::Price.where(security: theirs).exists?
+    assert_equal before, prices.call
+    assert_equal "CDB Banco", ours.reload.name
+    assert_not Security.exists?(ticker: "CDB123")
+  end
 end

@@ -96,14 +96,6 @@ class PluggyAccount::Investments::HoldingsProcessor
       )
     end
 
-    # Pluggy uses `code`/`isin` for tickered securities. Fixed-income holdings
-    # (CDB/LCI/LCA) carry neither, so they fall back to the per-holding `id`
-    # as a unique Security key -- their shared `name`/`issuer` would otherwise
-    # collide and collapse the distinct positions into one.
-    def security_key(data)
-      (data[:code].presence || data[:isin].presence || data[:id]).to_s.upcase.strip
-    end
-
     # [:booked, the holding row] for a position imported, [:unvalued,
     # security] for one Pluggy gives no value for, nil for one it names no
     # security for. `rows` are the investments Pluggy lists for the security.

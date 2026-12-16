@@ -5,12 +5,30 @@ module PluggyAccount::Investments::DataHelpers
   LISTED_TYPES = %w[EQUITY ETF].freeze
   B3_OPERATING_MIC = "BVMF"
 
+  FIXED_INCOME_TYPE = "FIXED_INCOME"
+
+  # What an investment's security is keyed by. Securities are global, shared
+  # by every family, and a fixed-income position's unit prices are its own
+  # (FixedIncomePricer estimates them from one holder's trades and
+  # positions), so it is keyed by Pluggy's investment id and never shares a
+  # security with another holder of the same bond. Anything else is keyed by
+  # its code or ISIN, with the investment id as the fallback.
+  def security_key(investment)
+    investment = investment.with_indifferent_access
+    key = investment[:id] if fixed_income?(investment)
+    key = key.presence || investment[:code].presence || investment[:isin].presence || investment[:id]
+    key.to_s.upcase.strip
+  end
+
+  def fixed_income?(investment)
+    investment.present? && investment["type"].to_s.upcase == FIXED_INCOME_TYPE
+  end
+
   # A listed investment (stock, FII, BDR, ETF) resolves like any provider's
   # ticker, on B3, so it gets market prices. Everything else (fixed income,
   # funds keyed by their CNPJ, pension plans) has no market quote: its
-  # security is keyed by Pluggy's code or investment id with no exchange,
-  # kept offline, and never mistaken for a listed security with the same
-  # ticker.
+  # security is keyed by #security_key with no exchange, kept offline, and
+  # never mistaken for a listed security with the same ticker.
   def resolve_security(symbol, symbol_data = {})
     ticker = symbol.to_s.upcase.strip
     return nil if ticker.blank?

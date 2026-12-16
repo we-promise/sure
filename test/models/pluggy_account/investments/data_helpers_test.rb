@@ -60,4 +60,13 @@ class PluggyAccount::Investments::DataHelpersTest < ActiveSupport::TestCase
 
     assert_equal winner, security
   end
+
+  test "fixed income is keyed by Pluggy's investment id even when it has a code, anything else by its code or ISIN" do
+    assert_equal "INV-1", @helpers.security_key("id" => "inv-1", "code" => "CDB123", "isin" => "BRCDB123", "type" => "FIXED_INCOME")
+    assert_equal "INV-2", @helpers.security_key(id: "inv-2", code: "LTN2029", type: "fixed_income")
+    assert_equal "PETR4", @helpers.security_key("id" => "inv-3", "code" => "petr4 ", "type" => "EQUITY")
+    assert_equal "BRFUND000", @helpers.security_key("id" => "inv-4", "code" => "", "isin" => "BRFUND000", "type" => "MUTUAL_FUND")
+    assert_equal "INV-5", @helpers.security_key("id" => "inv-5", "type" => "MUTUAL_FUND")
+    assert_equal "", @helpers.security_key("type" => "FIXED_INCOME")
+  end
 end
