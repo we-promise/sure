@@ -26,7 +26,7 @@ class AiConfigFieldsTest < ActiveSupport::TestCase
                         "reasoning_effort" => "low", "context_window" => 2048 } ]
   }.freeze
   SETTINGS = { "vector_store_backend" => "qdrant", "ai_max_tool_rounds" => 3, "ai_response_timeout" => 120,
-               "ai_local_chat_first" => true }.freeze
+               "ai_local_chat_first" => true, "ai_shadow_rates" => { "categorize" => 0.25 } }.freeze
   STRUCTURE = { "endpoints" => ENDPOINTS, "routes" => ROUTES, "settings" => SETTINGS }.freeze
 
   test "the values below set every field, each away from its default" do
@@ -62,5 +62,6 @@ class AiConfigFieldsTest < ActiveSupport::TestCase
     end
   ensure
     Setting.ai_local_chat_first = false
+    Setting.ai_shadow_rates = {}
   end
 end

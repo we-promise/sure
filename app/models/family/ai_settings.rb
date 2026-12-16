@@ -13,8 +13,6 @@ module Family::AiSettings
     validates :assistant_type, inclusion: { in: ASSISTANT_TYPES }
     validates :categorization_confidence_threshold,
               numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
-    validates :categorization_shadow_rate,
-              numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
   end
 
   def effective_assistant_type
@@ -26,13 +24,6 @@ module Family::AiSettings
   # the LLM providers return a bare category name.
   def effective_categorization_confidence_threshold
     categorization_confidence_threshold.to_f
-  end
-
-  # Fraction of categorization runs that also ask the provider not in use, for
-  # comparison only. Zero disables it. Doubles spend on the runs it samples, so
-  # it is sampled rather than all-or-nothing.
-  def effective_categorization_shadow_rate
-    categorization_shadow_rate.to_f
   end
 
   # An external agent answers this family's chats: the chat mode the AI features page sets.

@@ -1,7 +1,7 @@
 require "test_helper"
 
-class Settings::Ai::CategorizationsHelperTest < ActionView::TestCase
-  include Settings::Ai::CategorizationsHelper
+class Settings::Ai::FeaturesHelperShadowTest < ActionView::TestCase
+  include Settings::Ai::FeaturesHelper
 
   test "categorization_shadow_summary samples comparisons, agreement and named disagreements" do
     family = families(:dylan_family)

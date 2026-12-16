@@ -195,6 +195,7 @@ en:
           judgement: "judges with %{needs}"
           ocr: "transcribes with %{needs}"
         index:
+          shadow_title: "%{feature}: comparison"
           title: AI routes
           subtitle: What each feature uses. The first model is the normal choice; the rest are tried in order when it fails or is busy.
           order_help: Every AI page lists the features in this order.
@@ -213,6 +214,10 @@ en:
             no_capable_model: No model can do this
             no_capable_model_pdf: No model can read PDFs
           needs: "Needs: %{needs}"
+          shadow_subtitle: A second model that sees the same data, compared and never applied. Each household chooses whether its data takes part.
+          shadow_rate: Share of runs compared
+          shadow_rate_help: Each run is one batch of transactions. 0 runs no comparisons; each comparison is paid like the run itself.
+          save_rate: Save
           empty: No models. This feature is off until one is added.
           paused: Paused by a spending limit
           move_up: "Move %{model} up"
@@ -245,6 +250,7 @@ en:
         update:
           saved: Options saved.
           invalid: "Tool rounds must be at least 1, and the timeout at least %{minimum} seconds."
+          invalid_rate: Use a share from 0 to 1.
       documents:
         show:
           title: Documents
@@ -309,6 +315,22 @@ en:
           turn_on_body:
             background: "It runs in the background on everyone's transactions and sends: %{sends}. Every member will be emailed."
             user: "Members who turn their own AI on can use it. It sends: %{sends}."
+        shadow:
+          title: Compare with a second model
+          body: Lets this server also send a share of these runs to a second model, to compare its answers. They're never applied to your transactions.
+          runs_on: "Second model runs on:"
+          rate: "The server compares %{percent} of runs."
+          no_rate: The server isn't running comparisons at the moment.
+          turn_on_title: Let the server compare a second model?
+          turn_on_body: A share of categorization runs also goes to the second model, which sees the same transactions. Every member will be emailed.
+          results_heading: Comparisons
+          results_empty: No comparisons recorded yet.
+          results_summary: "%{agreement}%% agreement across %{count} compared transactions."
+          disagreements_heading: Most recent disagreements
+          disagreement_row: "%{applied_provider} chose %{applied_category}; %{shadow_provider} chose %{shadow_category}."
+          disagreement_confidence: "(confidence %{confidence})"
+          no_disagreements: The two models agreed on every compared transaction.
+          no_category: no category
         chat_mode:
           label: Chat mode
           builtin: Built-in assistant
@@ -329,20 +351,10 @@ en:
           preview: Preview
           confidence_threshold: Confidence threshold
           confidence_threshold_help: Answers less sure than this aren't applied. 0 applies every answer.
-          shadow_rate: Shadow comparison rate
-          shadow_rate_help: This share of categorization runs also goes to the instance's comparison model, which sees the same transactions. 0 turns it off.
+          no_calibrated: No model in the Categories route reports calibrated confidence, so every answer is applied.
         update:
           saved: Categorization saved.
           invalid: Use a number from 0 to 1.
-        shadow_results:
-          shadow_results_heading: Shadow comparison
-          shadow_results_empty: No comparisons recorded yet. Set a shadow comparison rate above 0 and run categorization to collect some.
-          shadow_results_summary: "%{agreement}%% agreement across %{count} sampled transactions."
-          shadow_disagreements_heading: Most recent disagreements
-          shadow_disagreement_row: "%{applied_provider} chose %{applied_category}; %{shadow_provider} chose %{shadow_category}."
-          shadow_disagreement_confidence: "(confidence %{confidence})"
-          shadow_no_disagreements: The two models agreed on every sampled transaction.
-          shadow_no_category: no category
       keys:
         index:
           title: Keys and spending

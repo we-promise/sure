@@ -49,6 +49,12 @@
       <%= render "settings/ai/features/chat_mode" %>
     <% end %>
 
+    <% if state != :off %>
+      <% Ai::Routes::SHADOW_FEATURES.select { Ai::Routes.fetch(_1)[:shadow_of] == key && Ai::Config.current.routes_for(_1).any? }.each do |feature| %>
+        <%= render "settings/ai/features/shadow", feature: %>
+      <% end %>
+    <% end %>
+
     <div class="flex items-center justify-between gap-2 flex-wrap">
       <p class="text-xs text-secondary"><%= ai_feature_agreed(key) %></p>
       <% if state == :off || state == :outdated %>

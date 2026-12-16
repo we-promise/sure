@@ -46,6 +46,10 @@ module Ai::Routes
   # The AI features page's rows, in the same order, Documents last.
   CONSENT_ROWS = (PAGE_FEATURES + %i[embed]).freeze
 
+  # The operator's comparison routes, each run beside its primary and never applied (Ai::Shadow).
+  # Each has its own consent, a switch under its primary's row.
+  SHADOW_FEATURES = MATRIX.select { |_, spec| spec[:shadow_of] }.keys.freeze
+
   module_function
 
   def features = MATRIX.keys

@@ -30,6 +30,7 @@ en:
       detect_merchants: Merchants
       embed: Documents
       extract_pdf: PDF import
+      shadow_categorize: "Categories: comparison with a second model"
     sends:
       bill_configuration: The bill's current settings
       category_names: Your category names

@@ -76,9 +76,38 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "an unknown row is refused" do
-    patch settings_ai_features_url, params: { key: "shadow_categorize", on: "1" }
+    patch settings_ai_features_url, params: { key: "search_documents", on: "1" }
 
     assert_equal I18n.t("settings.ai.features.update.invalid"), flash[:alert]
+  end
+
+  test "comparisons with a second model are the household's own switch under Categories, off by default" do
+    @family.withdraw_ai_consent!(%i[shadow_categorize])
+    families(:empty).withdraw_ai_consent!(%i[shadow_categorize])
+    get settings_ai_features_url
+    assert_select "#categorize #shadow_categorize button", text: I18n.t("settings.ai.features.row.turn_on")
+    assert_select "#shadow_categorize", text: /#{Regexp.escape(I18n.t("settings.ai.features.shadow.no_rate"))}/
+
+    assert_enqueued_emails(@family.users.where(active: true).where.not(id: users(:family_admin).id).count) do
+      patch settings_ai_features_url, params: { key: "shadow_categorize", on: "1" }
+    end
+    assert @family.reload.ai_consented?(:shadow_categorize)
+    assert_not families(:empty).reload.ai_consented?(:shadow_categorize), "another household is untouched"
+
+    patch settings_ai_features_url, params: { key: "shadow_categorize", on: "0" }
+    assert_not @family.reload.ai_consented?(:shadow_categorize)
+    assert @family.ai_consented?(:categorize), "Categories stays on"
+  end
+
+  test "the switch isn't shown without a comparison route, nor while Categories is off" do
+    AiRoute.where(feature: "shadow_categorize").delete_all
+    get settings_ai_features_url
+    assert_select "#shadow_categorize", count: 0
+
+    use_ai_routes
+    @family.withdraw_ai_consent!(%i[categorize])
+    get settings_ai_features_url
+    assert_select "#shadow_categorize", count: 0
   end
 
   test "the chat mode is offered only when the chat route lists an agent" do

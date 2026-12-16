@@ -1,5 +1,6 @@
 # The household's AI features: a family admin turns each row on or off, seeing what it sends and
-# where it may go, and picks who answers chat when the chat route lists an agent endpoint.
+# where it may go, lets the instance compare a second model on its data (a shadow switch under the
+# primary's row), and picks who answers chat when the chat route lists an agent endpoint.
 class Settings::Ai::FeaturesController < Settings::Ai::BaseController
   def show
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_features"), nil ])
@@ -10,7 +11,11 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
   def update
     return update_chat_mode if params.key?(:family)
 
-    keys = params[:all].present? ? Ai::Routes::CONSENT_ROWS : Ai::Routes::CONSENT_ROWS.select { _1.to_s == params[:key] }
+    keys = if params[:all].present?
+      Ai::Routes::CONSENT_ROWS
+    else
+      (Ai::Routes::CONSENT_ROWS + Ai::Routes::SHADOW_FEATURES).select { _1.to_s == params[:key] }
+    end
     return redirect_to(settings_ai_features_path, alert: t(".invalid")) if keys.empty?
 
     if params[:all].present? || params[:on] == "1"
