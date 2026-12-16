@@ -61,11 +61,9 @@ class ReceiptScan < ApplicationRecord
       false
     end
 
-    # Stores the files, photos cleaned, and gives the user a "Processing receipt…" transaction on
-    # the account right away, with the run that reads the first file (ReceiptScan::Processor)
-    # queued once it commits. The files are uploaded first, so the run never reads a scan without
-    # its file. The caller authorizes the account. client_upload_id: the client's id for this
-    # upload (see Api::V1::ReceiptsController#create); unique per user.
+    # Stores the files (photos cleaned) and gives the user a placeholder transaction right away,
+    # with the run that reads the first file queued. The caller authorizes the account.
+    # client_upload_id: the client's id for this upload, unique per user.
     def create_from_upload!(family:, user:, account:, uploads:, client_upload_id: nil)
       blobs = []
       stored_files!(Array(uploads).compact).each do |file|
@@ -76,12 +74,9 @@ class ReceiptScan < ApplicationRecord
         blob.upload_without_unfurling(file[:io])
       end
 
-      transaction do
-        # Reloads the account's family under the lock, so a transfer that just committed fails
-        # the family check instead of leaving the scan in the old family. The uploader is
-        # locked first, in the order User#transfer_to_family! takes them.
-        user.lock!
-        account.lock!
+      # Reloads the account's family under the lock, so a transfer that just committed fails the
+      # family check instead of leaving the scan in the old family.
+      ReceiptLocks.hold(user:, accounts: account) do
         # Access is checked again under the locks: a member removed from the account since the
         # caller checked can't add to it, nor to one moved to another family or being deleted.
         raise InvalidUpload, I18n.t("receipt_scans.errors.account_not_writable") unless Account.writable_by(user).visible.exists?(account.id)

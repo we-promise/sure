@@ -1,9 +1,6 @@
-# What a photographed or uploaded receipt, bill or invoice says: the seller, date, total and
-# payment method, the VAT lines and the line items, each assigned to one of the family's own
-# categories so the receipt can be split without a second call.
-#
-# It reads one file through Ai::PdfReading, as PDF import does: the PDF itself, its text layer,
-# its page images or the cleaned photo, or an OCR transcription, whichever way Auto reaches.
+# What a photographed or uploaded receipt, bill or invoice says, its line items assigned to the
+# family's categories so the receipt can be split without a second call. One file is read through
+# Ai::PdfReading, as PDF import does.
 class Ai::Generations::ScanReceipt < Ai::Generation
   include Ai::PdfReading::Pages
 
