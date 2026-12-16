@@ -180,6 +180,14 @@ class Security < ApplicationRecord
     kind == "cash"
   end
 
+  # Offline with no reason and no assigned provider means no provider ever
+  # matched the ticker, so its stored prices were entered by hand. Any other
+  # offline security is a listed one that is down for now
+  # ("health_check_failed", "provider_disabled", "resolution_pending").
+  def untracked?
+    offline? && offline_reason.blank? && price_provider.blank?
+  end
+
   # The country may be only a family's search hint, not where the instrument
   # is listed. A hint the exchange's own country confirms is the listing
   # country either way, so it is not treated as one.

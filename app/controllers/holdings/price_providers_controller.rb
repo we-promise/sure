@@ -1,6 +1,9 @@
 class Holdings::PriceProvidersController < ApplicationController
+  include HoldingScoped
+
   before_action :set_holding
   before_action :require_holding_write_permission!
+  before_action :refuse_cash!
   before_action :set_providers
 
   def edit
@@ -36,15 +39,13 @@ class Holdings::PriceProvidersController < ApplicationController
   end
 
   private
-    def set_holding
-      @holding = Current.family.holdings
-                   .joins(:account)
-                   .merge(Account.accessible_by(Current.user))
-                   .find(params[:holding_id])
-    end
+    # A cash position has no market price. The drawer does not offer the
+    # switch for one, but these actions can be requested directly.
+    def refuse_cash!
+      return unless @holding.security.cash?
 
-    def require_holding_write_permission!
-      require_account_permission!(@holding.account)
+      flash[:alert] = t("holdings.price_providers.update.errors.cash")
+      redirect_to_holdings_tab
     end
 
     # The enabled providers other than the one already pricing the security,
@@ -57,16 +58,5 @@ class Holdings::PriceProvidersController < ApplicationController
 
     def provider_name(key)
       helpers.price_provider_name(key)
-    end
-
-    # The modal's form submits inside the modal frame; a turbo-stream
-    # redirect visits the account page instead of looking for that frame.
-    def redirect_to_holdings_tab
-      url = account_path(@holding.account, tab: "holdings")
-
-      respond_to do |format|
-        format.html { redirect_to url }
-        format.turbo_stream { render turbo_stream: turbo_stream.action(:redirect, url) }
-      end
     end
 end

@@ -58,6 +58,21 @@ class Holdings::PriceProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
   end
 
+  test "a cash position cannot be switched by requesting the actions directly" do
+    cash = Security.cash_for(@holding.account)
+    holding = @holding.account.holdings.create!(security: cash, date: Date.current, qty: 100, price: 1, amount: 100, currency: "USD")
+
+    get edit_holding_price_provider_path(holding)
+    assert_redirected_to account_path(holding.account, tab: "holdings")
+
+    assert_no_difference -> { Security.count } do
+      patch holding_price_provider_path(holding), params: { provider: "eodhd", security_id: "NEWCO|XNAS|eodhd" }
+    end
+    assert_redirected_to account_path(holding.account, tab: "holdings")
+    assert_equal I18n.t("holdings.price_providers.update.errors.cash"), flash[:alert]
+    assert_equal cash, holding.reload.security
+  end
+
   test "the holding drawer links to the switch" do
     get holding_path(@holding)
 
