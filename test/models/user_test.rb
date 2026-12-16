@@ -1314,6 +1314,20 @@ class UserTest < ActiveSupport::TestCase
     assert_nil no_match.reload.category
   end
 
+  test "transfer_to_family! gives the items of a receipt moving with its account the new family's categories" do
+    user = users(:family_member)
+    new_family = Family.create!(name: "Transferred Receipts Family")
+    new_food = new_family.categories.create!(name: "Food & Drink", color: "#000000")
+    account = Account.create!(family: user.family, owner: user, name: "Receipts Checking", balance: 100, currency: "USD", accountable: Depository.new)
+    receipt = attach_receipt(account.entries.create!(name: "Shop", date: Date.current, amount: 10, currency: "USD", entryable: Transaction.new), user: users(:family_admin)).purchase
+    item = receipt.items.create!(name: "Coffee", amount: 10, category: categories(:food_and_drink), position: 0)
+
+    user.transfer_to_family!(new_family, role: "admin")
+
+    assert_equal new_family, receipt.reload.family
+    assert_equal new_food, item.reload.category
+  end
+
   test "transfer_to_family! keeps only candidate and rejected payments that move with the purchase" do
     user = users(:family_member)
     moving = Account.create!(family: user.family, owner: user, name: "Moving", balance: 100, currency: "USD", accountable: Depository.new)
