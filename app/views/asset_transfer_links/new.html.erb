@@ -1,0 +1,22 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t(".title"), subtitle: t(".description")) %>
+  <% dialog.with_body do %>
+    <%= render DS::Pill.new(label: t(".preview")) %>
+    <% if @link %>
+      <p class="text-primary"><%= t(".linked") %></p>
+      <p class="text-secondary"><%= t(".from", account: @link.outgoing_entry.account.name, date: @link.outgoing_entry.date ? l(@link.outgoing_entry.date) : t(".unknown_date")) %></p>
+      <p class="text-secondary"><%= t(".to", account: @link.incoming_entry.account.name, date: @link.incoming_entry.date ? l(@link.incoming_entry.date) : t(".unknown_date")) %></p>
+      <% if @link.needs_review? %>
+        <%= render DS::Alert.new(message: t(".changed"), variant: :warning) %>
+      <% end %>
+      <%= render DS::Button.new(text: t(".unlink"), variant: :destructive, href: trade_asset_transfer_link_path(@entry), method: :delete, data: { turbo_frame: :_top }) %>
+    <% elsif @candidates.any? %>
+      <%= styled_form_with url: trade_asset_transfer_link_path(@entry), data: { turbo_frame: :_top } do |f| %>
+        <%= f.select :candidate_id, @candidates.map { |candidate| [ t(".candidate", account: candidate.account.name, date: l(candidate.date), quantity: format_quantity(candidate.trade.qty.abs, exact: true)), candidate.id ] }, { label: t(".choose"), include_blank: true }, { required: true } %>
+        <%= f.submit t(".confirm") %>
+      <% end %>
+    <% else %>
+      <p class="text-secondary"><%= t(".none") %></p>
+    <% end %>
+  <% end %>
+<% end %>
