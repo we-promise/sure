@@ -307,11 +307,13 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
 
   test "a notification that can't be sent doesn't fail a purchase that was read" do
     stub_purchase_extraction
-    ActionMailer::MessageDelivery.any_instance.stubs(:deliver_later).raises(RedisClient::CannotConnectError)
+    ActionMailer::MessageDelivery.any_instance.expects(:deliver_later).raises(RedisClient::CannotConnectError)
 
     process
 
     assert_equal "awaiting_payment", @purchase.reload.status
+    log = DebugLogEntry.find_by!(source: "Purchase::EmailProcessor", level: "warn")
+    assert_equal "RedisClient::CannotConnectError", log.metadata["error_class"]
   end
 
   test "a user-excluded transaction isn't offered as the payment" do
