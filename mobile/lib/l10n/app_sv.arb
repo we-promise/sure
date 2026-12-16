@@ -459,6 +459,7 @@
   "receiptReasonIncompleteReading": "En del av kvittot kunde inte läsas, till exempel en skannad sida. Kontrollera beloppen.",
   "receiptReasonInvalidNip": "Skattenumret som lästes från kvittot är inte giltigt.",
   "receiptReasonItemsTotalMismatch": "Kvittots varor summerar inte till totalbeloppet.",
+  "receiptReasonNegativeDiscount": "En rad på kvittot har en negativ rabatt, så kvittot delades inte upp efter kategori. Kontrollera raderna.",
   "receiptReasonMissingDate": "Datumet kunde inte läsas.",
   "receiptReasonMissingTotal": "Totalbeloppet kunde inte läsas.",
   "receiptReasonOldDate": "Datumet som lästes från kvittot är mer än två år gammalt.",

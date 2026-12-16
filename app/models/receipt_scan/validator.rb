@@ -26,6 +26,7 @@ class ReceiptScan::Validator
       *total_problems,
       *date_problems,
       *nip_problems,
+      *discount_problems,
       *items_problems,
       *vat_problems,
       *currency_problems
@@ -63,6 +64,12 @@ class ReceiptScan::Validator
       return [] if extraction.nip.blank? || self.class.valid_nip?(extraction.nip)
 
       [ problem(:invalid_nip, nip: extraction.nip) ]
+    end
+
+    # The prompt asks for a discount as a positive reduction; a negative one would raise its line.
+    def discount_problems
+      discounts = extraction.line_items.filter_map { ReceiptScan::Extraction.decimal(_1["discount"]) }.select(&:negative?)
+      discounts.empty? ? [] : [ problem(:negative_discount, discount: discounts.first.to_s) ]
     end
 
     def items_problems

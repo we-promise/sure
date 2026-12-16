@@ -58,6 +58,8 @@ class PlaidAccount::Transactions::Processor
              .find_each do |entry|
                transaction = entry.entryable if entry.entryable.is_a?(Transaction)
                ReceiptLocks.hold(transactions: transaction, entries: entry) do
+                 next unless removed_transaction?(entry, transaction_id)
+
                  if entry.entryable.try(:from_receipt?)
                    entry.release_receipt_claim!(PlaidEntry::Processor::SOURCE, booked: true)
                  else
@@ -67,6 +69,12 @@ class PlaidAccount::Transactions::Processor
              rescue ActiveRecord::RecordNotFound
                nil # deleted meanwhile
              end
+    end
+
+    # Whether the entry, read again under its locks, is still the transaction Plaid removed: a sync
+    # may have booked it under another id while the removal waited.
+    def removed_transaction?(entry, transaction_id)
+      (entry.external_id == transaction_id && entry.source == PlaidEntry::Processor::SOURCE) || entry.plaid_id == transaction_id
     end
 
     # Since we find_or_create_by transactions, we don't need a distinction between added/modified

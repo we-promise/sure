@@ -261,6 +261,7 @@ pl:
         items_total_mismatch: Pozycje paragonu nie sumują się do kwoty całkowitej.
         missing_date: Nie udało się odczytać daty.
         missing_total: Nie udało się odczytać kwoty całkowitej.
+        negative_discount: Pozycja paragonu ma ujemny rabat, więc nie podzielono go na kategorie. Sprawdź pozycje.
         old_date: Data odczytana z paragonu jest starsza niż dwa lata.
         possible_duplicates: Nie udało się automatycznie dopasować paragonu do transakcji
           bankowej, więc został dodany jako osobna transakcja. Jeśli bank ma już tę płatność,
