@@ -48,6 +48,15 @@ module PurchasesHelper
       purchase.linked_transaction&.merchant&.logo_url.presence&.then { Setting.transform_brand_fetch_url(_1) }
   end
 
+  # What a mailbox route matches, as the user would type it: a tag as the mailbox's plus address
+  # once the login has a domain, anything else as stored.
+  def purchase_inbox_route_address(route, config)
+    local_part, domain = config.username.to_s.downcase.split("@", 2)
+    return route.value unless route.tag? && domain.present?
+
+    "#{local_part}+#{route.value}@#{domain}"
+  end
+
   # "2×" for an item bought twice; nil when the email didn't say how many.
   def purchase_item_quantity(item)
     "#{item.quantity.to_s("F").delete_suffix(".0")}×" if item.quantity
