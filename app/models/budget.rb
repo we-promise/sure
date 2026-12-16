@@ -220,6 +220,15 @@ class Budget < ApplicationRecord
     income_statement.included_account_ids
   end
 
+  # The categories of left-out lines, with their subcategories: a parent's
+  # totals include its subcategories, so they leave the budget together.
+  def left_out_category_ids
+    @left_out_category_ids ||= begin
+      parent_ids = budget_categories.select { |bc| !bc.subcategory? && bc.left_out? }.map(&:category_id)
+      parent_ids.empty? ? [] : parent_ids + family.categories.where(parent_id: parent_ids).pluck(:id)
+    end
+  end
+
   # --- Cash on hand, next to the plan ---
   #
   # DELIBERATELY OUTSIDE the allocation arithmetic. `budgeted_spending`,
@@ -608,15 +617,6 @@ class Budget < ApplicationRecord
     def income_statement
       @income_statement ||= family.income_statement(user: current_user, accounts: income_statement_accounts,
         excluding_category_ids: left_out_category_ids)
-    end
-
-    # The categories of left-out lines, with their subcategories: a parent's
-    # totals include its subcategories, so they leave the budget together.
-    def left_out_category_ids
-      @left_out_category_ids ||= begin
-        parent_ids = budget_categories.select { |bc| !bc.subcategory? && bc.left_out? }.map(&:category_id)
-        parent_ids.empty? ? [] : parent_ids + family.categories.where(parent_id: parent_ids).pluck(:id)
-      end
     end
 
     # Everything the family's reports count, for showing what a left-out line

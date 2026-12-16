@@ -137,10 +137,10 @@ class BudgetCategory < ApplicationRecord
       end
 
       # The stored flag of the line that decides, the parent's for a
-      # subcategory, read from the rows the move has locked: a line's memoized
-      # parent outlives its reload. A parent with no line yet (a budget reached
-      # through a share, not synced since the category appeared) counts as left
-      # out, since the line it gets may inherit Leave out.
+      # subcategory, read from the rows the move has locked. A parent with no
+      # line yet (a budget reached through a share, not synced since the
+      # category appeared) counts as left out, since the line it gets may
+      # inherit Leave out.
       def left_out_now?(budget_category)
         category_id = budget_category.category.parent_id || budget_category.category_id
         where(budget_id: budget_category.budget_id, category_id: category_id).pick(:left_out) != false
@@ -297,6 +297,12 @@ class BudgetCategory < ApplicationRecord
   def parent_budget_category
     return nil unless subcategory?
     @parent_budget_category ||= budget.budget_categories.find { |bc| bc.category.id == category.parent_id }
+  end
+
+  # A move saves the parent's new amount, then redraws the parent from here.
+  def reload(*)
+    @parent_budget_category = nil
+    super
   end
 
   def available_to_spend

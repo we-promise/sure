@@ -36,26 +36,23 @@
 
     <%# A subcategory line follows its parent, so it has nothing to set. %>
     <% unless left_out && budget_category.subcategory? %>
-      <%= form_with model: [budget_category.budget, budget_category], url: budget_budget_category_path(budget_category.budget, budget_category, **budget_owner_query), data: { controller: "auto-submit-form preserve-focus" } do |f| %>
-        <div class="flex items-center gap-3">
-          <%# Stacked, so a parent line's second switch takes no width from its name. %>
-          <div class="flex flex-col items-end gap-1">
-            <% unless budget_category.subcategory? %>
-              <%= render "budget_categories/line_switch", budget_category: budget_category, attribute: :left_out, checked: left_out,
-                    label: t("budget_categories.budget_category_form.left_out_label"),
-                    title: t("budget_categories.budget_category_form.left_out_title") %>
-            <% end %>
-            <% unless left_out %>
-              <%= render "budget_categories/line_switch", budget_category: budget_category, attribute: :rollover_enabled, checked: budget_category.rollover_enabled?,
-                    label: t("budget_categories.budget_category_form.rollover_label"),
-                    title: t("budget_categories.budget_category_form.rollover_title") %>
-            <% end %>
-          </div>
+      <div class="flex items-center gap-3">
+        <%# Stacked, so a parent line's second switch takes no width from its name. %>
+        <div class="flex flex-col items-end gap-1">
+          <% unless budget_category.subcategory? %>
+            <%= render "budget_categories/line_switch", budget_category: budget_category, attribute: :left_out, checked: left_out,
+                  label: t("budget_categories.budget_category_form.left_out_label"),
+                  title: t("budget_categories.budget_category_form.left_out_title") %>
+          <% end %>
+          <% unless left_out %>
+            <%= render "budget_categories/line_switch", budget_category: budget_category, attribute: :rollover_enabled, checked: budget_category.rollover_enabled?,
+                  label: t("budget_categories.budget_category_form.rollover_label"),
+                  title: t("budget_categories.budget_category_form.rollover_title") %>
+          <% end %>
+        </div>
 
-          <% if left_out %>
-            <%# Kept so switching the line back in restores its amount. %>
-            <%= f.hidden_field :budgeted_spending, id: dom_id(budget_category, :budgeted_spending) %>
-          <% else %>
+        <% unless left_out %>
+          <%= form_with model: [budget_category.budget, budget_category], url: budget_budget_category_path(budget_category.budget, budget_category, **budget_owner_query), data: { controller: "auto-submit-form preserve-focus" } do |f| %>
             <div class="form-field w-[120px]">
               <div class="flex items-center privacy-sensitive privacy-sensitive-interactive">
                 <span class="text-secondary text-sm mr-2"><%= currency.symbol %></span>
@@ -70,8 +67,8 @@
               </div>
             </div>
           <% end %>
-        </div>
-      <% end %>
+        <% end %>
+      </div>
     <% end %>
   </div>
 </div>

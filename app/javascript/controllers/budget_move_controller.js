@@ -27,6 +27,7 @@ export default class extends Controller {
   ]
 
   #source = null
+  #chosen = null
 
   open({ params }) {
     this.fromIdTarget.value = params.fromId
@@ -39,16 +40,21 @@ export default class extends Controller {
       categoryId: String(params.categoryId),
       parentId: String(params.parentId || ""),
     }
-    this.#refreshOptions()
+    this.#refreshOptions({ pickFirst: true })
     this.dialogTarget.showModal()
     this.amountTarget.focus()
   }
 
   // The update stream replaces the destination list when a line is left out
   // or back in, which can land while the dialog is open: filter the new list
-  // for the dialog's source.
+  // for the dialog's source, keeping the destination already chosen.
   toSelectTargetConnected() {
     if (this.#source) this.#refreshOptions()
+  }
+
+  choose() {
+    this.#chosen = this.toSelectTarget.value || null
+    this.submitTarget.disabled = this.#chosen === null
   }
 
   close() {
@@ -61,9 +67,10 @@ export default class extends Controller {
     if (event.detail?.success) this.close()
   }
 
-  #refreshOptions() {
+  #refreshOptions({ pickFirst = false } = {}) {
     const { fromId, categoryId, parentId } = this.#source
     let firstEnabled = null
+    let chosenEnabled = false
 
     for (const option of this.toSelectTarget.options) {
       const optionCategoryId = option.dataset.categoryId
@@ -75,16 +82,23 @@ export default class extends Controller {
         optionParentId === categoryId ||
         option.dataset.movable === "false"
 
-      if (!option.disabled && firstEnabled === null) firstEnabled = option
+      if (option.disabled) continue
+      firstEnabled ??= option
+      if (option.value === this.#chosen) chosenEnabled = true
     }
 
-    if (firstEnabled) this.toSelectTarget.value = firstEnabled.value
+    // Opening picks the first destination. A redraw keeps the one chosen, or
+    // leaves none chosen once it is no longer allowed, so Move never sends the
+    // money somewhere the user did not pick.
+    if (pickFirst) this.#chosen = firstEnabled?.value ?? null
+    else if (!chosenEnabled) this.#chosen = null
+    this.toSelectTarget.value = this.#chosen ?? ""
 
     // A lone envelope, or one whose only peers are its own parent and
     // children, has nowhere to send money. Leaving submit enabled offers a
     // button whose only outcome is a server error.
     const hasDestination = firstEnabled !== null
-    this.submitTarget.disabled = !hasDestination
+    this.submitTarget.disabled = this.#chosen === null
     this.toSelectTarget.disabled = !hasDestination
     this.amountTarget.disabled = !hasDestination
     this.noDestinationTarget.classList.toggle("hidden", hasDestination)

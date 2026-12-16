@@ -42,14 +42,37 @@ class BudgetLeftOutTest < ApplicationSystemTestCase
     assert_selector "select#to_id option[value='#{@line.id}']:not([disabled])", visible: :all
 
     # A Leave out save of another line that comes back while the dialog is open.
-    page.execute_script(<<~JS)
-      const form = document.querySelector("##{dom_id(@line, :form)} form");
-      form.querySelector("input[type=checkbox][name='budget_category[left_out]']").checked = true;
-      form.requestSubmit();
-    JS
+    switch_left_out(@line, true)
 
     assert_selector "select#to_id option[value='#{@line.id}'][disabled]", visible: :all
     assert_selector "select#to_id option[value='#{food.id}'][disabled]", visible: :all
+  end
+
+  test "the move dialog keeps the chosen destination when the list is redrawn, and drops it once that line is left out" do
+    food = @budget.budget_categories.find_by!(category: categories(:food_and_drink))
+    food.update!(budgeted_spending: 100)
+    kept, revived, *others = @budget.budget_categories.reject { |line| line.subcategory? || line.id.in?([ food.id, @line.id ]) }
+    [ revived, *others ].each { |line| line.update!(left_out: true) }
+
+    visit budget_budget_categories_path(@budget)
+    within "##{dom_id(food, :form)}" do
+      find("button[aria-label='#{I18n.t("budget_categories.move.button_title")}']").click
+    end
+    first_offered = find("select#to_id").value
+    chosen = first_offered == @line.id ? kept : @line
+    find("select#to_id option[value='#{chosen.id}']").select_option
+
+    switch_left_out(revived, false)
+    assert_selector "select#to_id option[value='#{revived.id}']:not([disabled])", visible: :all
+    assert_equal chosen.id, find("select#to_id").value
+
+    switch_left_out(chosen, true)
+    assert_selector "select#to_id option[value='#{chosen.id}'][disabled]", visible: :all
+    assert_equal "", find("select#to_id").value
+    assert_selector "[data-budget-move-target='submit'][disabled]"
+
+    find("select#to_id option[value='#{revived.id}']").select_option
+    assert_selector "[data-budget-move-target='submit']:not([disabled])"
   end
 
   test "leaving a line out takes away its amount and lists it apart on the budget page" do
@@ -70,4 +93,15 @@ class BudgetLeftOutTest < ApplicationSystemTestCase
       assert_text "Side business"
     end
   end
+
+  private
+    # A Leave out save made behind an open dialog, as another tab or a slow
+    # response would make it.
+    def switch_left_out(line, value)
+      page.execute_script(<<~JS)
+        const input = document.querySelector("##{dom_id(line, :form)} input[type=checkbox][name='budget_category[left_out]']");
+        input.checked = #{value};
+        input.form.requestSubmit();
+      JS
+    end
 end

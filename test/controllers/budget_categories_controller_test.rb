@@ -171,21 +171,20 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
 
   test "leaving a parent line out keeps its amount and takes its subcategories along" do
     patch budget_budget_category_path(@budget, @parent_budget_category),
-          params: { budget_category: { budgeted_spending: 500, left_out: "1" } },
+          params: { budget_category: { left_out: "1" } },
           as: :turbo_stream
 
     assert_response :success
     assert @parent_budget_category.reload.left_out?
     assert @electric_budget_category.reload.left_out?
     assert_equal 500.0, @parent_budget_category.budgeted_spending.to_f
-    # The line's own form comes back without its amount field and rollover
-    # switch, but keeps the amount for switching back.
+    # The line's own form comes back without its amount field and rollover switch.
     assert_includes response.body, %(target="#{dom_id(@parent_budget_category, :form)}")
-    assert_includes response.body, %(type="hidden" value="500.0" name="budget_category[budgeted_spending]")
+    assert_not_includes response.body, dom_id(@parent_budget_category, :budgeted_spending)
     assert_not_includes response.body, dom_id(@parent_budget_category, :rollover_enabled)
 
     patch budget_budget_category_path(@budget, @parent_budget_category),
-          params: { budget_category: { budgeted_spending: "500.0", left_out: "0" } },
+          params: { budget_category: { left_out: "0" } },
           as: :turbo_stream
 
     assert_response :success
@@ -198,7 +197,7 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     later_line = later_budget.budget_categories.find_by!(category: @parent_category)
     later_line.update!(left_out: true)
 
-    # The switch's hidden off-field comes with every save of the line.
+    # A request that repeats the stored Leave out along with the amount.
     patch budget_budget_category_path(@budget, @parent_budget_category),
           params: { budget_category: { budgeted_spending: 600, left_out: "0" } },
           as: :turbo_stream
@@ -221,22 +220,49 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_not @parent_budget_category.reload.left_out?
   end
 
-  test "switching Leave out with the whole form keeps a later month's own rollover choice" do
+  test "switching Leave out in a request that repeats the stored rollover keeps a later month's own rollover choice" do
     later_budget = Budget.find_or_bootstrap(@family, start_date: @budget.start_date.next_month)
     later_line = later_budget.budget_categories.find_by!(category: @parent_category)
     later_line.update!(rollover_enabled: true)
 
-    # The counted line's form sends both switches; the left-out one sends only its own.
     patch budget_budget_category_path(@budget, @parent_budget_category),
           params: { budget_category: { budgeted_spending: 500, rollover_enabled: "0", left_out: "1" } },
           as: :turbo_stream
     patch budget_budget_category_path(@budget, @parent_budget_category),
-          params: { budget_category: { budgeted_spending: "500.0", left_out: "0" } },
+          params: { budget_category: { left_out: "0" } },
           as: :turbo_stream
 
     assert_response :success
     assert later_line.reload.rollover_enabled?
     assert_not later_line.left_out?
+  end
+
+  test "a switch saved from a page loaded before a Leave out keeps that Leave out and the amount" do
+    later_budget = Budget.find_or_bootstrap(@family, start_date: @budget.start_date.next_month)
+    later_line = later_budget.budget_categories.find_by!(category: @parent_category)
+    @parent_budget_category.update!(left_out: true)
+    later_line.update!(left_out: true)
+
+    patch budget_budget_category_path(@budget, @parent_budget_category),
+          params: { budget_category: { rollover_enabled: "1" } },
+          as: :turbo_stream
+
+    assert_response :success
+    @parent_budget_category.reload
+    assert @parent_budget_category.rollover_enabled?
+    assert @parent_budget_category.left_out?
+    assert_equal 500.0, @parent_budget_category.budgeted_spending.to_f
+    assert later_line.reload.left_out?
+  end
+
+  test "each switch and the amount of a line save in a form of their own" do
+    get budget_budget_categories_path(@budget)
+
+    assert_response :success
+    fields = css_select("##{dom_id(@parent_budget_category, :form)} form").map do |form|
+      form.css("input[name^='budget_category[']").map { |input| input["name"] }.uniq
+    end
+    assert_equal [ [ "budget_category[left_out]" ], [ "budget_category[rollover_enabled]" ], [ "budget_category[budgeted_spending]" ] ], fields
   end
 
   test "a line save whose amount fails keeps neither switch" do
@@ -266,7 +292,7 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select#to_id option[value=?][data-movable=false]", @electric_budget_category.id
 
     patch budget_budget_category_path(@budget, @parent_budget_category),
-          params: { budget_category: { budgeted_spending: "500.0", left_out: "0" } },
+          params: { budget_category: { left_out: "0" } },
           as: :turbo_stream
 
     assert_includes response.body, %(<turbo-stream action="replace" target="to_id">)
@@ -290,7 +316,7 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "##{dom_id(@parent_budget_category, :form)}" do
-      assert_select "input[type=hidden][name='budget_category[budgeted_spending]']"
+      assert_select "input[name='budget_category[budgeted_spending]']", count: 0
       assert_select "input[name='budget_category[left_out]'][checked]"
       assert_select "input[name='budget_category[rollover_enabled]']", count: 0
     end
@@ -451,6 +477,21 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 250, source.reload.budgeted_spending.to_i
     assert_equal 250, destination.reload.budgeted_spending.to_i
     assert_equal before, @budget.reload.allocated_spending
+  end
+
+  test "a move out of a subcategory redraws its parent at the new amount" do
+    other = Category.create!(name: "Transport controller test", family: @family, color: "#e99537")
+    destination = BudgetCategory.create!(budget: @budget, category: other, budgeted_spending: 0, currency: @budget.currency)
+
+    post move_budget_budget_categories_path(@budget),
+         params: { from_id: @electric_budget_category.id, to_id: destination.id, budget_category_move: { amount: "50" } },
+         as: :turbo_stream
+
+    assert_response :success
+    assert_equal 450, @parent_budget_category.reload.budgeted_spending.to_i
+    assert_turbo_stream action: "replace", target: dom_id(@parent_budget_category, :form) do
+      assert_select "input##{dom_id(@parent_budget_category, :budgeted_spending)}[value=?]", "450.0"
+    end
   end
 
   test "move refuses an amount the source does not have and says why" do
