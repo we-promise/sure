@@ -329,7 +329,7 @@ it:
           response_timeout: Timeout del turno di chat (secondi)
           response_timeout_help: Il tempo massimo che una risposta può richiedere.
           local_chat_first: Prima la chat locale
-          local_chat_first_help: Su un server di modelli locale, la chat ha priorità rispetto alle attività in background.
+          local_chat_first_help: Su un server di modelli locale, la chat ha priorità rispetto alle attività in background e interrompere una risposta termina subito la richiesta al modello.
           save_options: Salva opzioni
         feature:
           status:

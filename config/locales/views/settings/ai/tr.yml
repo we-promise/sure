@@ -329,7 +329,7 @@ tr:
           response_timeout: Sohbet dönüşü zaman aşımı (saniye)
           response_timeout_help: En uzun cevap alabilir.
           local_chat_first: Önce yerel sohbet
-          local_chat_first_help: Yerel model bir sunucuda sohbet, arka plan çalışmasının önüne geçer.
+          local_chat_first_help: Yerel bir model sunucusunda sohbet, arka plan çalışmasının önüne geçer ve bir yanıtı durdurmak modele giden isteği hemen sonlandırır.
           save_options: Seçenekleri kaydet
         feature:
           status:
