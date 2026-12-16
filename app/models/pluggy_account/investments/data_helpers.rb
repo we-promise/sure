@@ -8,10 +8,11 @@ module PluggyAccount::Investments::DataHelpers
   FIXED_INCOME_TYPE = "FIXED_INCOME"
 
   # What an investment's security is keyed by. Securities are global, shared
-  # by every family, and a fixed-income position's unit prices are its own,
-  # so it is keyed by Pluggy's investment id and never shares a security
-  # with another holder of the same bond. Anything else is keyed by its code
-  # or ISIN, with the investment id as the fallback.
+  # by every family, and a fixed-income position's unit prices are its own
+  # (FixedIncomePricer estimates them from one holder's trades and
+  # positions), so it is keyed by Pluggy's investment id and never shares a
+  # security with another holder of the same bond. Anything else is keyed by
+  # its code or ISIN, with the investment id as the fallback.
   def security_key(investment)
     investment = investment.with_indifferent_access
     key = investment[:id] if fixed_income?(investment)
@@ -73,7 +74,9 @@ module PluggyAccount::Investments::DataHelpers
   # The application Pluggy reports on the position itself: its date
   # (purchaseDate, else issueDate, the calendar day as written), units, the
   # amount applied (amountOriginal) and so its unit price. Nil when any of
-  # them is missing or zero, as for a position redeemed in full.
+  # them is missing or zero, as for a position redeemed in full. It starts
+  # FixedIncomePricer's prices and the synthetic purchase of a position
+  # Pluggy sends no BUY for, so both begin at the same point.
   def reported_purchase(investment)
     investment = investment.with_indifferent_access
     date = Date.iso8601((investment[:purchaseDate] || investment[:issueDate]).to_s[0, 10]) rescue nil

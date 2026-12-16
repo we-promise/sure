@@ -382,6 +382,7 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
       @pluggy_account.stubs(:account_type).returns("investment")
       @pluggy_account.stubs(:raw_payload).returns("type" => "investment")
       PluggyAccount::Investments::ActivitiesProcessor.any_instance.stubs(:process).returns(trades: 0, skipped: 0, failed: 0)
+      PluggyAccount::Investments::FixedIncomePricer.any_instance.stubs(:price)
     end
 
     def stub_holdings(holdings)

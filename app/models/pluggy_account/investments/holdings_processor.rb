@@ -154,8 +154,8 @@ class PluggyAccount::Investments::HoldingsProcessor
     # value may be missing while the amount is there; the position is still
     # imported, the missing figure derived from the others. When both are
     # missing it keeps the units it was last booked with, so its unit price
-    # stays comparable with its earlier ones, and is one unit at its amount
-    # when it has none. Nil when nothing gives its value.
+    # stays comparable with the earlier ones FixedIncomePricer reads, and is
+    # one unit at its amount when it has none. Nil when nothing gives its value.
     def position_terms(data, security)
       quantity = parse_decimal(data[:quantity])
       price = parse_decimal(data[:value]) || parse_decimal(data[:price])
