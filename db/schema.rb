@@ -2048,20 +2048,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_120000) do
     t.string "account_number"
     t.string "account_status"
     t.string "account_type"
-    t.boolean "activities_fetch_pending", default: false, null: false
-    t.decimal "cash_balance", precision: 19, scale: 4
     t.datetime "created_at", null: false
     t.string "currency"
     t.decimal "current_balance", precision: 19, scale: 4
     t.jsonb "institution_metadata"
-    t.datetime "last_activities_sync"
-    t.datetime "last_holdings_sync"
     t.string "name"
     t.string "account_id"
     t.uuid "pluggy_item_id", null: false
     t.string "provider"
-    t.jsonb "raw_activities_payload", default: [], null: false
-    t.jsonb "raw_holdings_payload", default: [], null: false
     t.jsonb "raw_payload"
     t.jsonb "raw_transactions_payload"
     t.date "sync_start_date"
