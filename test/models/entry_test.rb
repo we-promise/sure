@@ -629,7 +629,7 @@ class EntryTest < ActiveSupport::TestCase
     dates = (Date.current - 3.days)..Date.current
     payment = create_transaction(account:, amount: 41.5, date: Date.current - 1.day)
     split = create_transaction(account:, amount: 41.5, date: Date.current - 1.day)
-    part = split.split!([ { name: "A", amount: 20, category_id: nil }, { name: "B", amount: 21.5, category_id: nil } ]).first
+    part = split.split!([ { name: "A", amount: 41.5, category_id: nil } ]).first
     excluded = create_transaction(account:, amount: 41.5, excluded: true)
     transfer = create_transaction(account:, amount: 41.5, kind: "funds_movement")
     unread = create_transaction(account:, amount: 41.5)
