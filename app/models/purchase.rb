@@ -1,16 +1,18 @@
-# Something a family member bought, with its line items and, once known, the transaction that paid
-# for it.
+# Something a family member bought, read from a scanned receipt or a forwarded order email, with
+# its line items and, once known, the transaction that paid for it.
 class Purchase < ApplicationRecord
   # Days after the order date in which a bank transaction counts as its payment.
   MATCH_WINDOW_DAYS = 3
   # Cash on delivery is paid when the parcel arrives and recorded by hand.
   COD_MATCH_WINDOW_DAYS = 14
+  # After this many days without a payment the user is told the purchase is unmatched.
+  DEADLINE_DAYS = 14
   # Matching keeps trying this long after the order date, for statements imported monthly.
   MATCH_HORIZON_DAYS = 90
   OPEN_STATUSES = %w[awaiting_payment needs_matching unmatched].freeze
 
   belongs_to :family
-  # Who recorded it. A receipt stays when that member is removed; any other purchase goes.
+  # Who uploaded or forwarded it. A receipt stays when that member is removed; an order email goes.
   belongs_to :user, optional: true
   # Not `:transaction`: that name would shadow ActiveRecord::Base#transaction.
   belongs_to :linked_transaction, class_name: "Transaction", foreign_key: :transaction_id, optional: true, inverse_of: :purchase
@@ -18,15 +20,21 @@ class Purchase < ApplicationRecord
   belongs_to :receipt_scan, optional: true, dependent: :destroy, inverse_of: :purchase
 
   has_many :items, -> { order(:position) }, class_name: "PurchaseItem", dependent: :delete_all, inverse_of: :purchase
+  has_one_attached :original_email
+  # The receipt or invoice files of an emailed purchase; they also go onto its linked transaction.
+  has_many_attached :receipt_files
 
   # A receipt purchase is created on its transaction and stays matched; it is never matched again.
   enum :source, { receipt: "receipt", email: "email" }, validate: true
   enum :status, {
+    processing: "processing",
     awaiting_payment: "awaiting_payment",
     needs_matching: "needs_matching",
     matched: "matched",
     unmatched: "unmatched",
-    dismissed: "dismissed"
+    dismissed: "dismissed",
+    rejected: "rejected",
+    failed: "failed"
   }, validate: true
   enum :payment_method, {
     card: "card",
@@ -89,6 +97,23 @@ class Purchase < ApplicationRecord
 
   def unlink!
     Purchase::Linker.new(self).unlink!
+  end
+
+  # The receipt's files the user may open: a scan's follow its account, an email's the linked
+  # transaction's account, or the owner before it is linked.
+  def receipt_documents_for(user)
+    account = linked_transaction&.entry&.account
+    allowed =
+      if receipt_scan
+        receipt_scan.family_id == family_id && receipt_scan.account.shared_with?(user)
+      elsif account
+        account.shared_with?(user)
+      else
+        user_id == user.id
+      end
+    return [] unless allowed
+
+    receipt_scan ? Array(receipt_scan.file_attachment) : receipt_files.attachments.includes(:blob).to_a
   end
 
   # One of this purchase's amounts as Money, or nil when there's no amount or its currency is one
@@ -159,15 +184,66 @@ class Purchase < ApplicationRecord
     result.kind
   end
 
+  # Starts reading a failed order email again. Returns whether it started a run.
+  def reprocess!
+    ReceiptLocks.hold(purchase: self) do
+      # A purchase whose original email was never stored has nothing to read.
+      next false unless failed? && email? && original_email.attached?
+
+      update!(status: :processing, error: nil)
+      Ai::GenerationRun.enqueue(:extract_purchase, family:, ids: [ id ])
+    end
+  end
+
+  # Re-checks the stored AI read against the current total rules, without calling the AI again.
+  # Clears an items_mismatch the rules now accept; returns whether it did.
+  def revalidate_items_total!
+    ReceiptLocks.hold(purchase: self) do
+      raw = ai_metadata["raw_output"]
+      next false unless email? && raw.is_a?(Hash) && review_reasons.any? { _1["reason"] == "items_mismatch" }
+
+      problems = Purchase::Validator.new(Purchase::Validator.extraction_from(raw), family:).problems
+      next false if problems.any? { _1["reason"] == "items_mismatch" }
+
+      update!(
+        review_reasons: review_reasons.reject { _1["reason"] == "items_mismatch" },
+        ai_metadata: ai_metadata.merge("validation" => Array(ai_metadata["validation"]).reject { _1["reason"] == "items_mismatch" })
+      )
+      true
+    end
+  end
+
+  # The shop's domain for its logo, unless it is the domain the user forwards from: a manual
+  # forward we couldn't unwrap only shows the forwarder.
+  def shop_domain(domain)
+    return if domain.blank?
+
+    own = user.purchase_inbox_routes.sender.pluck(:value).map { Purchase::EmailText.registrable_domain(_1) }
+    domain unless own.include?(domain)
+  end
+
+  # Fills merchant_domain from the stored email without calling the AI.
+  def backfill_merchant_domain!
+    return false unless email? && merchant_domain.blank? && original_email.attached?
+
+    domain = shop_domain(Purchase::EmailText.new(Mail.new(original_email.download)).call.original_from_domain)
+    domain.present? && update!(merchant_domain: domain)
+  rescue Purchase::EmailText::TooComplex
+    false
+  end
+
   def flag!(reason_key, **details)
     update!(review_reasons: review_reasons + [ { "reason" => reason_key.to_s, **details.deep_stringify_keys } ])
   end
 
-  # Before the linked transaction is deleted: a receipt goes with it, any other purchase waits for
-  # its payment again.
+  # Before the linked transaction is deleted: a receipt goes with it, an order email waits for its
+  # payment again, its receipt files kept on the purchase only.
   def release_transaction!
     return destroy! if receipt?
 
-    update!(transaction_id: nil, matched_at: nil, status: :awaiting_payment)
+    transaction do
+      ActiveStorage::Attachment.where(record_type: "Transaction", record_id: transaction_id, name: "attachments", blob_id: receipt_files.blobs.select(:id)).delete_all
+      update!(transaction_id: nil, matched_at: nil, status: :awaiting_payment)
+    end
   end
 end

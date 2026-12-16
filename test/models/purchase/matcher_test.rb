@@ -147,7 +147,7 @@ class Purchase::MatcherTest < ActiveSupport::TestCase
     first = payment(date: @ordered_on)
     second = payment(date: @ordered_on)
     other = Purchase.create!(family: @purchase.family, user: @purchase.user, source: :email, status: :awaiting_payment,
-                             merchant: "Allegro", ordered_on: @ordered_on, total: @purchase.total, currency: "USD")
+                             merchant: "Allegro", order_number: "A-2002", ordered_on: @ordered_on, total: @purchase.total, currency: "USD")
 
     assert_equal :ambiguous, @purchase.apply_match!
     assert_equal :ambiguous, other.apply_match!
