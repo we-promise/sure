@@ -239,9 +239,7 @@ class PurchaseInbox::SenderResolverTest < ActiveSupport::TestCase
 
     def inbox_config(**overrides)
       PurchaseInbox::Config.new(**{
-        enabled: true, host: "imap.example.com", port: 993, ssl: true, username: "orders@example.com",
-        password: "secret", folder: "INBOX", processed_folder: "Sure/Processed", shop_domains: [ "amazon.com" ],
-        authserv_id: "mx.google.com", require_sender_auth: true
+        username: "orders@example.com", shop_domains: [ "amazon.com" ], authserv_id: "mx.google.com", require_sender_auth: true
       }.merge(overrides))
     end
 end

@@ -1,5 +1,5 @@
 # The requester of :extract_purchase: records what a forwarded order email says, rejects one that
-# isn't an order or repeats one, looks for the payment and tells the user.
+# isn't an order or repeats one, and looks for the payment.
 class Purchase::EmailProcessor
   include Ai::Requester
   ai_feature :extract_purchase
@@ -52,10 +52,7 @@ class Purchase::EmailProcessor
     end
     return 0 unless outcome
 
-    ActiveRecord.after_all_transactions_commit do
-      match if outcome == :processed
-      notify(outcome)
-    end
+    ActiveRecord.after_all_transactions_commit { match } if outcome == :processed
     1
   rescue ActiveRecord::RecordNotFound
     0   # the purchase was deleted while the email was read
@@ -97,7 +94,7 @@ class Purchase::EmailProcessor
 
     def family = purchase.family
 
-    # @return [Symbol] the email to send
+    # @return [Symbol] :processed or :rejected
     def apply_extraction
       problems = Purchase::Validator.new(extraction, family:).problems
       purchase.update!(ai_metadata: ai_metadata(problems))
@@ -118,9 +115,9 @@ class Purchase::EmailProcessor
       keep_receipt_files
       # A cash payment never shows up in a bank account: the user links or adds it by hand.
       if purchase.paid_by_cash?
-        purchase.update!(status: :unmatched, match_deadline_on: nil)
+        purchase.update!(status: :unmatched)
       else
-        purchase.update!(status: :awaiting_payment, match_deadline_on: extraction.order_date&.+(Purchase::DEADLINE_DAYS))
+        purchase.update!(status: :awaiting_payment)
       end
       :processed
     end
@@ -241,21 +238,6 @@ class Purchase::EmailProcessor
       }
     end
 
-    # What was read is already saved: a notice that can't be queued is logged, not a failure.
-    def notify(outcome)
-      PurchaseMailer.with(purchase:).public_send(outcome).deliver_later
-    rescue StandardError => e
-      DebugLogEntry.capture(
-        category: "purchase_inbox",
-        level: "warn",
-        message: "Couldn't queue the #{outcome} email for a purchase: #{e.message}",
-        source: self.class.name,
-        family:,
-        user: purchase.user,
-        metadata: { purchase_id: purchase.id, error_class: e.class.name }
-      )
-    end
-
     # Only a purchase still being read fails: another run may have finished it meanwhile.
     def record_failure(error)
       failed = ReceiptLocks.hold(purchase:) do
@@ -275,7 +257,6 @@ class Purchase::EmailProcessor
         user: purchase.user,
         metadata: { purchase_id: purchase.id, error_class: error&.class&.name }
       )
-      ActiveRecord.after_all_transactions_commit { PurchaseMailer.with(purchase:).failed.deliver_later }
     end
 
     def decimal(value)

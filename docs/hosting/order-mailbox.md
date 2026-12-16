@@ -1,24 +1,8 @@
 # Order Mailbox
 
-Sure can read shop order confirmations from one IMAP mailbox per instance and record them as
-purchases. Family members forward order emails to that mailbox; Sure checks it every five
-minutes, reads each email, and links the purchase to the matching bank transaction.
-
-## Connecting the mailbox
-
-An admin sets up the mailbox on the order mailbox settings page. The connection can also be
-preset with environment variables:
-
-| Variable | Meaning |
-| --- | --- |
-| `PURCHASE_INBOX_IMAP_HOST` | IMAP server, e.g. `imap.gmail.com` |
-| `PURCHASE_INBOX_IMAP_PORT` | Port; empty or invalid means `993` |
-| `PURCHASE_INBOX_IMAP_SSL` | TLS; only an explicit `false` turns it off |
-| `PURCHASE_INBOX_IMAP_USERNAME` | Mailbox address, e.g. `orders@example.com` |
-| `PURCHASE_INBOX_IMAP_PASSWORD` | Password, preferably an app password |
-| `PURCHASE_INBOX_IMAP_FOLDER` | Folder to read; defaults to `INBOX` |
-
-Use a mailbox that receives nothing but order emails.
+Sure can read shop order confirmations that family members forward to one mailbox per instance
+and record them as purchases. It reads each email and links the purchase to the matching bank
+transaction.
 
 ## Whose email it is
 
@@ -43,8 +27,7 @@ and DKIM checks in an `Authentication-Results` header; Sure accepts an email onl
 shows DMARC pass for the `From` domain, or DKIM pass for that domain or a parent of it.
 
 - Set the trusted mail server (`authserv_id`) to the name your server writes at the start of its
-  `Authentication-Results`, e.g. `mx.google.com`. Testing the connection shows the name on the
-  latest email.
+  `Authentication-Results`, e.g. `mx.google.com`.
 - Only the topmost `Authentication-Results` header counts, the one the receiving server added
   last. If it was written by another server, the email is not authenticated, even when a header
   further down names the trusted server. Use a server that adds its own header on top of every

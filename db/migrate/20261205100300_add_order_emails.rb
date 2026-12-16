@@ -5,15 +5,11 @@ class AddOrderEmails < ActiveRecord::Migration[8.1]
       t.string :order_number
       t.decimal :shipping_cost, precision: 19, scale: 4
       t.string :merchant_domain
-      t.date :match_deadline_on
-      t.datetime :unmatched_notified_at
-      t.string :pending_notification
       t.text :error
     end
     add_index :purchases, "family_id, lower(merchant), lower(order_number)", name: "index_purchases_on_family_merchant_order_number"
     # One purchase per forwarded email and user, however many times the email is routed.
     add_index :purchases, %i[user_id inbound_email_message_id], unique: true, where: "inbound_email_message_id IS NOT NULL"
-    add_index :purchases, :pending_notification, where: "pending_notification IS NOT NULL"
     add_column :purchase_items, :seller, :string
 
     create_table :purchase_inbox_routes, id: :uuid do |t|

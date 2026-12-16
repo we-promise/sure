@@ -2,7 +2,7 @@ require "test_helper"
 
 class Purchase::EmailProcessorTest < ActiveSupport::TestCase
   include EntriesTestHelper
-  include ActionMailer::TestHelper
+  include ActiveJob::TestHelper
 
   setup do
     @ordered_on = Date.current - 2.days
@@ -10,13 +10,11 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     @purchase = create_email_purchase
   end
 
-  test "an order matching one bank transaction is linked and the user is emailed" do
+  test "an order matching one bank transaction is linked" do
     entry = payment(date: @ordered_on + 1.day)
     stub_purchase_extraction
 
-    assert_enqueued_email_with PurchaseMailer, :processed, params: { purchase: @purchase } do
-      process
-    end
+    process
 
     @purchase.reload
     assert_equal "matched", @purchase.status
@@ -293,7 +291,6 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     @purchase.reload
     assert_equal "unmatched", @purchase.status
     assert_nil @purchase.linked_transaction
-    assert_nil @purchase.match_deadline_on
   end
 
   test "a failed read that can't be queued again stays failed" do
@@ -303,17 +300,6 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::StatementInvalid) { @purchase.reprocess! }
     assert @purchase.reload.failed?
     assert_equal "timeout", @purchase.error
-  end
-
-  test "a notification that can't be sent doesn't fail a purchase that was read" do
-    stub_purchase_extraction
-    ActionMailer::MessageDelivery.any_instance.expects(:deliver_later).raises(RedisClient::CannotConnectError)
-
-    process
-
-    assert_equal "awaiting_payment", @purchase.reload.status
-    log = DebugLogEntry.find_by!(source: "Purchase::EmailProcessor", level: "warn")
-    assert_equal "RedisClient::CannotConnectError", log.metadata["error_class"]
   end
 
   test "a user-excluded transaction isn't offered as the payment" do
@@ -346,14 +332,12 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert @purchase.reload.processing?
   end
 
-  test "no candidate leaves it awaiting payment with a deadline" do
+  test "no candidate leaves it awaiting payment" do
     stub_purchase_extraction
 
     process
 
-    @purchase.reload
-    assert_equal "awaiting_payment", @purchase.status
-    assert_equal @ordered_on + Purchase::DEADLINE_DAYS, @purchase.match_deadline_on
+    assert_equal "awaiting_payment", @purchase.reload.status
   end
 
   test "installments go straight to unmatched" do
@@ -366,12 +350,10 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert_nil @purchase.transaction_id
   end
 
-  test "not an order is rejected and the user told why" do
+  test "not an order is rejected" do
     stub_purchase_extraction(build_purchase_extraction(is_order: false, not_order_reason: "Shipping notification"))
 
-    assert_enqueued_email_with PurchaseMailer, :rejected, params: { purchase: @purchase } do
-      process
-    end
+    process
 
     @purchase.reload
     assert_equal "rejected", @purchase.status
@@ -384,9 +366,7 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
                                 merchant: "AMAZON.COM", order_number: "112-1234567-1234567")
     stub_purchase_extraction
 
-    assert_enqueued_email_with PurchaseMailer, :rejected, params: { purchase: @purchase } do
-      process
-    end
+    process
 
     @purchase.reload
     assert_equal "rejected", @purchase.status
@@ -437,13 +417,11 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert metadata["extracted_at"].present?
   end
 
-  test "a provider error fails the purchase, logs it and emails the user" do
+  test "a provider error fails the purchase and logs it" do
     stub_purchase_extraction(error: Ai::Error::InvalidOutput.new("boom"))
 
     assert_difference -> { DebugLogEntry.where(source: "Purchase::EmailProcessor").count }, 1 do
-      assert_enqueued_email_with PurchaseMailer, :failed, params: { purchase: @purchase } do
-        process
-      end
+      process
     end
 
     @purchase.reload
@@ -455,9 +433,7 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     stub_purchase_extraction
     Purchase.any_instance.stubs(:apply_match!).raises(ActiveRecord::RecordNotUnique, "race")
 
-    assert_enqueued_email_with PurchaseMailer, :processed, params: { purchase: @purchase } do
-      process
-    end
+    process
 
     @purchase.reload
     assert_equal "awaiting_payment", @purchase.status

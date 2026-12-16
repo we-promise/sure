@@ -56,7 +56,7 @@ module Sure
 
     config.app_mode = (ENV["SELF_HOSTED"] == "true" || ENV["SELF_HOSTING_ENABLED"] == "true" ? "self_hosted" : "managed").inquiry
 
-    # The order mailbox is polled over IMAP (PurchaseInbox::PollJob); no HTTP ingress is used.
+    # Order emails reach Action Mailbox from the app itself; no HTTP ingress is used.
     # config/sidekiq.yml lists its queues explicitly, so Action Mailbox must use existing ones.
     config.action_mailbox.ingress = nil
     config.action_mailbox.queues = { routing: :medium_priority, incineration: :low_priority }

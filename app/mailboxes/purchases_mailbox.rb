@@ -10,10 +10,7 @@ class PurchasesMailbox < ApplicationMailbox
     # A deactivated member's routes stay, but nothing more is recorded for them.
     return reject!("inactive", from: resolver.from_address, user:) unless user.active?
 
-    unless user.preview_features_enabled?
-      notify_preview_required(user)
-      return reject!("preview_required", from: resolver.from_address, user:)
-    end
+    return reject!("preview_required", from: resolver.from_address, user:) unless user.preview_features_enabled?
 
     # The same email routed again (Action Mailbox retries a failed one) reuses its purchase; one
     # that was read already is left alone.
@@ -129,35 +126,5 @@ class PurchasesMailbox < ApplicationMailbox
         metadata: { inbound_email_id: inbound_email.id, reason:, from:, subject: mail.subject }
       )
       bounced!
-    end
-
-    # At most one reminder a day, so a mail filter forwarding many orders doesn't flood the user.
-    # Checked and recorded under the user's lock, on the current preferences.
-    def notify_preview_required(user)
-      today = Date.current.iso8601
-      due = false
-      user.with_locked_preferences do |preferences|
-        next if preferences["purchase_inbox_preview_notice_on"] == today
-
-        preferences["purchase_inbox_preview_notice_on"] = today
-        due = true
-      end
-      queue_preview_required(user, today) if due
-    end
-
-    # A reminder that can't be queued takes today's mark off again, so the user's next email tries
-    # once more; the email is still bounced and listed.
-    def queue_preview_required(user, today)
-      PurchaseMailer.with(user:).preview_required.deliver_later
-    rescue StandardError => e
-      user.with_locked_preferences { _1.delete("purchase_inbox_preview_notice_on") if _1["purchase_inbox_preview_notice_on"] == today }
-      DebugLogEntry.capture(
-        category: "purchase_inbox",
-        level: "warn",
-        message: "Couldn't queue the preview features reminder: #{e.message}",
-        source: self.class.name,
-        user:,
-        metadata: { inbound_email_id: inbound_email.id, error_class: e.class.name }
-      )
     end
 end

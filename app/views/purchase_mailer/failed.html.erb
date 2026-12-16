@@ -1,5 +1,0 @@
-<h1><%= t(".heading") %></h1>
-<% if @purchase.ai_metadata["subject"].present? %>
-  <p><%= t(".subject_line", subject: @purchase.ai_metadata["subject"]) %></p>
-<% end %>
-<p><%= t(".body") %></p>

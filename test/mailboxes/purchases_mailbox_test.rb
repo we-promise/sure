@@ -7,9 +7,7 @@ class PurchasesMailboxTest < ActionMailbox::TestCase
     @user = users(:family_admin)
     @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => true))
     PurchaseInbox.stubs(:config).returns(PurchaseInbox::Config.new(
-      enabled: true, host: "imap.example.com", port: 993, ssl: true, username: "orders@example.com",
-      password: "secret", folder: "INBOX", processed_folder: "Sure/Processed", shop_domains: [ "amazon.com" ],
-      authserv_id: "mx.google.com", require_sender_auth: true
+      username: "orders@example.com", shop_domains: [ "amazon.com" ], authserv_id: "mx.google.com", require_sender_auth: true
     ))
   end
 
@@ -257,42 +255,13 @@ class PurchasesMailboxTest < ActionMailbox::TestCase
     assert_equal "sender_not_authenticated", DebugLogEntry.where(source: "PurchasesMailbox").last.metadata["reason"]
   end
 
-  test "a user without preview features gets one notice a day and nothing is created" do
+  test "an email for a user without preview features is bounced and nothing is created" do
     @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
 
     assert_no_difference -> { Purchase.count } do
-      assert_enqueued_email_with PurchaseMailer, :preview_required, params: { user: @user } do
-        assert receive_inbound_email_from_source(fixture("amazon_manual_forward.eml")).bounced?
-      end
-      assert_no_enqueued_emails do
-        receive_inbound_email_from_source(fixture("amazon_manual_forward.eml").sub(/Message-ID: <[^>]+>/, "Message-ID: <second@fixture.example>"))
-      end
+      assert receive_inbound_email_from_source(fixture("amazon_manual_forward.eml")).bounced?
     end
-  end
-
-  test "a daily notice that couldn't be queued is tried again with the next email" do
-    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
-    ActionMailer::Parameterized::MessageDelivery.any_instance.stubs(:deliver_later).raises(RedisClient::CannotConnectError).then.returns(true)
-
-    assert receive_inbound_email_from_source(fixture("amazon_manual_forward.eml")).bounced?
-    assert_nil @user.reload.preferences["purchase_inbox_preview_notice_on"]
-
-    receive_inbound_email_from_source(fixture("amazon_manual_forward.eml").sub(/Message-ID: <[^>]+>/, "Message-ID: <second@fixture.example>"))
-    assert_equal Date.current.iso8601, @user.reload.preferences["purchase_inbox_preview_notice_on"]
-  end
-
-  test "the daily notice keeps preferences changed since the sender was looked up" do
-    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
-    stale = User.find(@user.id)
-    PurchaseInbox::SenderResolver.any_instance.stubs(:result)
-      .returns(PurchaseInbox::SenderResolver::Result.new(user: stale, route_kind: :sender, reason: nil))
-    User.where(id: @user.id).update_all(preferences: stale.preferences.merge("show_sidebar" => false))
-
-    receive_inbound_email_from_source(fixture("amazon_manual_forward.eml"))
-
-    preferences = @user.reload.preferences
-    assert_equal false, preferences["show_sidebar"]
-    assert_equal Date.current.iso8601, preferences["purchase_inbox_preview_notice_on"]
+    assert_equal "preview_required", DebugLogEntry.where(source: "PurchasesMailbox").last.metadata["reason"]
   end
 
   private
