@@ -256,6 +256,46 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal @food, bank.entryable.category
   end
 
+  test "the bank transaction is locked with the placeholder, in id order as a bulk edit locks them" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    placeholder_id = scan.linked_transaction.id
+    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD",
+                         amount: BigDecimal("50.00"), entryable: Transaction.new(id: "00000000-0000-4000-8000-000000000001"))
+    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
+    locked = []
+    callback = lambda do |*, payload|
+      next unless payload[:sql].match?(/FROM "transactions" WHERE .* FOR UPDATE/)
+
+      binds = payload[:type_casted_binds]
+      locked << (binds.respond_to?(:call) ? binds.call : binds)
+    end
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { process(scan) }
+
+    # One query, ordered by id, locks both.
+    assert_equal [ bank.entryable_id, placeholder_id ].sort, locked.first.sort
+    assert_equal bank.entryable, scan.reload.linked_transaction
+  end
+
+  test "a payment matched under the locks other than the one locked first is left to the user" do
+    first = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD",
+                          amount: BigDecimal("50.00"), entryable: Transaction.new)
+    other = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date, currency: "USD",
+                          amount: BigDecimal("50.00"), entryable: Transaction.new)
+    scan = upload("rotated.jpg", "image/jpeg")
+    placeholder = scan.linked_transaction
+    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
+    ReceiptScan::Matcher.any_instance.stubs(:result)
+      .returns(ReceiptScan::Matcher::Result.new(kind: :single, entries: [ first ]))
+      .then.returns(ReceiptScan::Matcher::Result.new(kind: :single, entries: [ other ]))
+
+    process(scan)
+
+    assert_equal placeholder, scan.reload.linked_transaction
+    assert_nil other.entryable.reload.purchase
+    assert_includes scan.review_reasons, { "reason" => "possible_duplicates", "entry_ids" => [ other.id ] }
+  end
+
   test "what the user added to the placeholder moves to the bank transaction" do
     bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD", notes: "From the bank",
                          amount: BigDecimal("50.00"), entryable: Transaction.new(tags: [ tags(:one) ]))
