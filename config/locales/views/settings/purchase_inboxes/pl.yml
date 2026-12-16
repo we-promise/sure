@@ -29,9 +29,9 @@ pl:
         shop_domains: Sklepy do automatycznego przekazywania
         shop_domains_hint: Domeny, z których maile są przyjmowane na adres z plusem użytkownika, oddzielone przecinkami. Obejmuje też subdomeny.
         require_sender_auth: Weryfikuj nadawców
-        require_sender_auth_hint: Przyjmuj mail tylko wtedy, gdy Twój serwer poczty potwierdził domenę nadawcy (DMARC lub DKIM).
+        require_sender_auth_hint: Przyjmuj automatycznie przekazany mail tylko wtedy, gdy Twój serwer poczty potwierdził domenę nadawcy (DMARC lub DKIM). Maile przekazane ręcznie są zawsze weryfikowane.
         authserv_id: Zaufany serwer poczty
-        authserv_id_hint: "Nazwa, którą Twój serwer poczty wpisuje w Authentication-Results, np. mx.google.com. Przetestuj połączenie, aby zobaczyć nazwy z ostatniego maila. Weryfikacja jest tak pewna jak ten serwer: musi on dopisywać własny Authentication-Results nad otrzymanymi, usuwać otrzymane z jego nazwą i ustawiać Delivered-To przy doręczeniu (Gmail i Microsoft 365 to robią). Nie polegaj na niej z serwerem, który tego nie robi."
+        authserv_id_hint: "Nazwa, którą Twój serwer poczty wpisuje w Authentication-Results, np. mx.google.com. Przetestuj połączenie, aby zobaczyć nazwę z ostatniego maila. Weryfikacja jest tak pewna jak ten serwer: musi on dopisywać własny Authentication-Results na górze każdego doręczanego maila (liczy się tylko najwyższy) i ustawiać Delivered-To przy doręczeniu (Gmail i Microsoft 365 to robią). Nie polegaj na niej z serwerem, który tego nie robi."
         save: Zapisz
         test_connection: Testuj zapisane połączenie
         test_connection_hint: Testuje zapisane ustawienia; najpierw zapisz zmiany.
