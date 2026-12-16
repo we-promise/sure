@@ -152,6 +152,7 @@ class ReceiptDetailsSection extends StatelessWidget {
         'incomplete_reading' => l.receiptReasonIncompleteReading,
         'invalid_nip' => l.receiptReasonInvalidNip,
         'items_total_mismatch' => l.receiptReasonItemsTotalMismatch,
+        'negative_discount' => l.receiptReasonNegativeDiscount,
         'missing_date' => l.receiptReasonMissingDate,
         'missing_total' => l.receiptReasonMissingTotal,
         'old_date' => l.receiptReasonOldDate,
