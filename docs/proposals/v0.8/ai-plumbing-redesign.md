@@ -603,7 +603,7 @@ routes:
   # shadow_categorize: [{ model: gpu/qwen3-8b, prompt: categorize_transactions_trial }]
 
 shadow_rates:
-  categorize: 0.1                          # share of categorize calls that also run on shadow_categorize
+  categorize: 0.1                          # share of categorize runs (batches) that also run on shadow_categorize
 ```
 
 - `Ai::ConfigFile.load!` runs at boot in processes that run the AI capsules. It skips the load
@@ -1116,8 +1116,10 @@ end
   (7c), the copies already indexed stay in the old store. Sure doesn't copy them into the new
   store, which may belong to another provider account, and doesn't delete the old store. Either
   happens only when a family admin confirms it on the AI features page, which names where the
-  documents would go. *Not decided yet:* whether search keeps reading the old store until then,
-  and how the page shows documents still indexed under the old route.
+  documents would go. **Decided 2026-12-16 (7e, call by @josh-sanders):** search reads only the
+  copies indexed with the current model and key, and the Documents row lists older copies, not
+  searched, with "Re-index here" and "Delete older copies". pgvector keeps one chunks table per
+  vector size, so a model of another size never meets the old chunks.
 - **Transaction attachments (#1204, #4999), if they go ahead** (recommended on #4791): an opt-in
   switch next to Documents on the AI features page, off by default, PDF and `.txt` only, as the
   maintainers agreed on #1204. PR 7's catch-up indexing then covers stored attachments as well as
@@ -1237,9 +1239,9 @@ end
   `{ "categorize" => { "sends" => [...], "at" => "<ISO 8601>", "by" => "<user id>" } }`, so who
   consented and when is recorded (M5). For `embed`, whose manifest depends on the route,
   `sends:` resolves per adapter: `whole_documents` for a vector store endpoint, `document_chunks`
-  for an embedding model, so moving `embed` to a vector store re-asks. That resolution is 7e's,
-  with its route-move confirm; 7d keeps one `depends_on_vector_store` entry (call by
-  @josh-sanders, 2026-12-16). When a release makes a feature send more (for example
+  for an embedding model, so moving `embed` to a vector store re-asks. That resolution is 7e's
+  (`sends_for(:embed, family:)`), with its route-move confirm; 7d keeps one
+  `depends_on_vector_store` entry (call by @josh-sanders, 2026-12-16). When a release makes a feature send more (for example
   categorization starting to send account names), that feature resolves to `:consent_outdated`
   until a family admin reviews it on the AI features page, and members get the usual notice when
   it's turned back on. A feature that sends less, or whose wording changes, isn't re-asked.
@@ -1756,7 +1758,10 @@ end
   trial prompt", not the same route twice. `CategorizationComparison` rows migrate into
   `Ai::Comparison`.
 - **Never written to the transaction.** Shadow results live only in `Ai::Comparison`, which feeds
-  the agreement figures on the health page (section 13). They're never written to
+  the agreement figures on the health page (section 13). They have two audiences (call by
+  @josh-sanders, 2026-12-16, 7e): a family admin sees the household's agreement and recent
+  disagreements under the Categories row of the AI features page; the operator sees only totals
+  by confidence band on the health page, never a family's transactions. They're never written to
   `DataEnrichment` or to `transactions.extra`, which holds provider namespaces written by bank
   sync (`Account::ProviderImportAdapter`) and a few app markers such as goal pledges.
 - **Never for conversations.** A chat turn can run write tools, so `Ai::Conversation` can't
@@ -3256,15 +3261,23 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
 
      Every LLM path goes through `Ai::Router`, so the consent check also covers queued jobs and
      the API. With the routing table's `sends:` list as #4779's audit, 7d closes #4779.
-   - **7e. Shadow runs, embedding settings and file retention.** The shadow comparison switch on
+   - **7e. Shadow runs, embedding settings and file retention** (delivery plan:
+     [`pr-7e-shadow-embedding-retention.md`](pr-7e-shadow-embedding-retention.md)). The shadow comparison switch on
      the AI features page, with `Setting.ai_shadow_rates` replacing `families.categorization_shadow_rate` (section
      8.2). Each embedding model carries its search score threshold, for the OpenAI store and
      pgvector alike (default 0.3), and 7e resolves an embedding model whose dimensions don't match
      the chunks table, where 2e fails with `InvalidOutput` (calls by @josh-sanders during
      development of PR #4440). Changing a family's `embed` route leaves the old store's copies in
      place until a family admin confirms re-indexing or deleting them (section 5.5).
-     With that confirm in place, 7e lets a family's own keys and models serve `embed`, which 7c
-     leaves on the instance's route (call by @josh-sanders, 2026-12-12).
+     With that confirm in place, 7e lets a family's own key serve `embed`, which 7c leaves on
+     the instance's route (call by @josh-sanders, 2026-12-12). The family's key runs the
+     instance's one embedding model; families don't choose their own (call by @josh-sanders,
+     2026-12-16). The shadow routes stay the operator's.
+     **Calls 2026-12-16 (planning 7e, @josh-sanders):** the shadow rate moves to the instance per
+     feature as §18 says (one family: copied; several: 0 with an upgrade note), because a shadow
+     run is the operator's deliberate experiment; shadow results show the family its own and the
+     operator only totals (§8.2, §13); pgvector gets one chunks table per vector size; search reads
+     only the current model's copies (§5.5).
      File retention moved here from PR 8 (call by @josh-sanders, 2026-12-08): it's the family's
      Documents row, and the re-indexing above is what keeping a file is for.
 
