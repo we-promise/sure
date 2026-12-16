@@ -372,6 +372,33 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ "access_lost" ], scan.review_reasons.map { _1["reason"] }
   end
 
+  test "a scan whose account was disabled before it was read sends nothing" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    requests = stub_extraction
+    @account.disable!
+
+    process(scan)
+
+    assert_empty requests
+    assert scan.reload.failed?
+    assert_equal [ "access_lost" ], scan.review_reasons.map { _1["reason"] }
+  end
+
+  test "a scan whose account was disabled while it was read leaves its transaction alone" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    answer = receipt_ai_answer(date: @date.iso8601, line_items: [ item("Cheese", "50.00", "Food & Drink") ])
+    stub_ai(:scan_receipt) do
+      @account.disable!
+      answer
+    end
+
+    process(scan)
+
+    assert scan.reload.failed?
+    assert_equal [ "access_lost" ], scan.review_reasons.map { _1["reason"] }
+    assert_equal 0, scan.linked_transaction.entry.reload.amount
+  end
+
   test "rejects an upload from a user deactivated after the caller checked them" do
     stale = User.find(@user.id)
     @user.update_columns(active: false)
