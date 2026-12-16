@@ -131,7 +131,7 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
 
   test "a receipt a vanished hold claimed waits for its booking instead of being deleted" do
     receipt = create_pending_entry("monobank_hold", true)
-    receipt.transaction.update!(extra: receipt.transaction.extra.merge("receipt" => { "scan_id" => SecureRandom.uuid }))
+    attach_receipt(receipt)
 
     result = MonobankAccount::Transactions::Processor.new(@monobank_account).send(:prune_stale_pending_entries, [])
 
@@ -147,7 +147,7 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
       next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id"/)
 
       written = true
-      Transaction.where(id: hold.entryable_id).update_all(extra: { "monobank" => { "pending" => true }, "receipt" => { "status" => "completed" } })
+      attach_receipt(Transaction.find(hold.entryable_id))
     end
 
     result = ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do

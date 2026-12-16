@@ -22,7 +22,8 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_equal "matched", @purchase.status
     assert_equal @entry.entryable, @purchase.linked_transaction
     assert_not_nil @purchase.matched_at
-    assert_equal({ "purchase_id" => @purchase.id, "merchant" => "Allegro", "order_number" => "A-1001" }, @entry.reload.entryable.extra["purchase"])
+    assert_equal @purchase, @entry.reload.entryable.purchase
+    assert_not @entry.entryable.extra.key?("purchase")
   end
 
   test "several category groups split the transaction" do
@@ -89,7 +90,6 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_equal "awaiting_payment", @purchase.status
     assert_nil @purchase.transaction_id
     assert_empty @purchase.review_reasons
-    assert_nil entry.entryable.reload.extra["purchase"]
     assert_empty entry.entryable.attachments
   end
 
@@ -99,7 +99,6 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
 
     assert_raises(Purchase::LinkError) { @purchase.link!(entry) }
     assert_nil @purchase.reload.transaction_id
-    assert_nil entry.entryable.reload.extra["purchase"]
   end
 
   test "an automatic link to a payment moved out of the date window since the matcher chose it is refused" do
@@ -118,17 +117,20 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_equal "matched", @purchase.reload.status
   end
 
-  # A family transfer locks the account before it unlinks the links onto it.
-  test "linking holds the payment's account before locking the purchase" do
+  test "a receipt's purchase is neither linked elsewhere nor unlinked" do
+    scan = attach_receipt(create_transaction(account: accounts(:depository), amount: 100, name: "Corner Grocer"))
+
+    assert_raises(Purchase::LinkError) { scan.purchase.link!(@entry, manual: true) }
+    assert_not scan.purchase.unlink!
+    assert_equal scan.linked_transaction, scan.purchase.reload.linked_transaction
+  end
+
+  test "linking locks the owner, the payment's account, transaction and entry before the purchase" do
     statements = []
-    callback = ->(*, payload) { statements << payload[:sql] }
+    callback = ->(*, payload) { statements << payload[:sql] if payload[:sql].include?("FOR UPDATE") }
     ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { @purchase.link!(@entry) }
 
-    account_lock = statements.index { _1.include?('FROM "accounts"') && _1.include?("FOR KEY SHARE") }
-    purchase_lock = statements.index { _1.include?('FROM "purchases"') && _1.include?("FOR UPDATE") }
-    assert account_lock, "the account isn't locked"
-    assert purchase_lock
-    assert_operator account_lock, :<, purchase_lock
+    assert_equal %w[users accounts transactions entries purchases], statements.first(5).map { _1[/FROM "(\w+)"/, 1] }
   end
 
   test "apply_match! leaves a purchase to match when its payment changed before the link" do
@@ -282,14 +284,14 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     @entry.entryable.update!(category: @shopping)
     @entry.entryable.lock_attr!(:category_id)
     @purchase.link!(@entry)
+    statements = []
+    locked_when_checked = nil
+    Purchase::Linker.any_instance.expects(:mismatch_reason).with { locked_when_checked = statements.dup }.returns(nil)
+    callback = ->(*, payload) { statements << payload[:sql] if payload[:sql].include?("FOR UPDATE") }
 
-    order = sequence("lock before check")
-    Transaction.any_instance.expects(:lock!).in_sequence(order).returns(true)
-    Entry.any_instance.expects(:lock!).in_sequence(order).returns(true)
-    Purchase::Linker.any_instance.expects(:mismatch_reason).in_sequence(order).returns(nil)
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { @purchase.apply_categories!(users(:family_admin)) }
 
-    @purchase.apply_categories!(users(:family_admin))
-
+    assert_equal %w[transactions entries purchases], locked_when_checked.map { _1[/FROM "(\w+)"/, 1] }
     assert_equal @food, @entry.reload.entryable.category
   end
 
@@ -377,7 +379,7 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
 
     assert_raises(Purchase::LinkError) { @purchase.link!(other, manual: true) }
     assert_equal @entry.entryable, @purchase.reload.linked_transaction
-    assert_nil other.entryable.reload.extra["purchase"]
+    assert_nil other.entryable.reload.purchase
   end
 
   test "an already split transaction is linked without changes" do
@@ -412,7 +414,6 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
 
     assert_raises(Purchase::LinkError) { @purchase.link!(@entry) }
     assert_nil @purchase.reload.transaction_id
-    assert_nil @entry.entryable.reload.extra["purchase"]
   end
 
   test "linking an entry another purchase already has raises" do
@@ -430,7 +431,6 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_equal "awaiting_payment", @purchase.status
     assert_nil @purchase.transaction_id
     assert_equal [ @entry.id ], @purchase.rejected_entry_ids
-    assert_nil @entry.reload.entryable.extra["purchase"]
   end
 
   test "unlinking a purchase with nothing linked changes nothing" do

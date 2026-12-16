@@ -179,6 +179,16 @@ class Entry < ApplicationRecord
   # pending entries, pending duplicates of a posted transaction).
   scope :not_excluded_or_split_parent, -> { where("entries.excluded = FALSE OR #{SPLIT_PARENT_SQL}") }
 
+  # Top-level transaction entries that could be one payment of this amount: counted (or split),
+  # not a transfer, and not a receipt still being read.
+  scope :payment_candidates, ->(amount:, currency:, dates:) {
+    joins(TRANSACTIONS_JOIN)
+      .where(amount:, currency:, parent_entry_id: nil, date: dates)
+      .not_excluded_or_split_parent
+      .merge(Transaction.not_transfer)
+      .without_unread_receipt
+  }
+
   # Balance updates: reconciliation valuations. On linked accounts most of them
   # are the provider's daily balance, kept as a waypoint by
   # Account::CurrentBalanceManager#preserve_anchor_as_reconciliation_if_stale.
@@ -207,25 +217,40 @@ class Entry < ApplicationRecord
   scope :excluding_scheduled, -> { where("entries.date <= ?", Date.current) }
 
   # Find stale pending transactions (pending for more than X days with no matching posted version)
-  #
-  # A pending that claimed a receipt keeps the receipt's date, which can be up to
-  # ReceiptScan::MATCH_DATE_WINDOW days before the provider's, and the parts of a split receipt
-  # share their parent's date. Those get that much longer, so they aren't excluded before their
-  # booking can arrive.
+  # A receipt hold, and the parts of a split receipt, carry the receipt's date, so they get
+  # ReceiptScan::MATCH_DATE_WINDOW days longer.
   scope :stale_pending, ->(days: 8) {
     cutoff = days.days.ago.to_date
-    receipt_sql = <<~SQL.squish
-      (transactions.extra ? 'receipt' OR EXISTS (
-        SELECT 1 FROM entries receipt_parents
-        JOIN transactions receipt_parent_transactions
-          ON receipt_parent_transactions.id = receipt_parents.entryable_id AND receipt_parents.entryable_type = 'Transaction'
-        WHERE receipt_parents.id = entries.parent_entry_id AND receipt_parent_transactions.extra ? 'receipt'
-      ))
-    SQL
-    pending.where(<<~SQL.squish, cutoff:, receipt_cutoff: cutoff - ReceiptScan::MATCH_DATE_WINDOW.days)
+    receipts = { receipts: Purchase.receipt_transaction_ids, receipt_entries: Entry.with_receipt.select(:id) }
+    pending.where(<<~SQL.squish, cutoff:, receipt_cutoff: cutoff - ReceiptScan::MATCH_DATE_WINDOW.days, **receipts)
       entries.date < :receipt_cutoff
-      OR (entries.date < :cutoff AND NOT #{receipt_sql})
+      OR (entries.date < :cutoff AND entries.entryable_id NOT IN (:receipts)
+          AND (entries.parent_entry_id IS NULL OR entries.parent_entry_id NOT IN (:receipt_entries)))
     SQL
+  }
+
+  # Transaction entries holding a scanned receipt; `purchases` narrows which receipts count.
+  scope :with_receipt, ->(purchases = Purchase.all) {
+    where(entryable_type: "Transaction", entryable_id: purchases.receipt_transaction_ids)
+  }
+  scope :without_receipt, ->(purchases = Purchase.all) {
+    where.not(entryable_id: purchases.receipt_transaction_ids)
+  }
+  # Leaves out receipts still being read, whose amount is a placeholder.
+  scope :without_unread_receipt, -> { without_receipt(Purchase.being_read) }
+  # Leaves out receipts paid fully or partly in cash: their total is not one bank charge.
+  scope :without_cash_receipt, -> { without_receipt(Purchase.paid_in_cash) }
+  # The entries a statement row (CSV, PDF, Monarch) of the same amount may be a copy of: a receipt
+  # counts only when it stands for one bank payment of its amount, so not one still being read, a
+  # zero-amount placeholder never read, one paid wholly or partly in cash, or one read only in part.
+  scope :statement_duplicate_candidates, -> {
+    without_unread_receipt.without_cash_receipt.without_unmatchable_receipt
+      .where(arel_table[:amount].not_eq(0).or(arel_table[:entryable_id].not_in(Purchase.receipt_transaction_ids.arel)))
+  }
+  # Leaves out receipts whose reading isn't relied on to stand for a payment
+  # (ReceiptScan#matchable), unless the user has edited the entry since.
+  scope :without_unmatchable_receipt, -> {
+    where(arel_table[:user_modified].eq(true).or(arel_table[:entryable_id].not_in(Purchase.unmatchable.receipt_transaction_ids.arel)))
   }
 
   # Ids among `entry_ids` that have split children, as a Set, in one query that
@@ -283,10 +308,8 @@ class Entry < ApplicationRecord
   # @param mark [Boolean] Remember on the transaction that the exclusion was automatic,
   #   so an import that later books the same bank id can re-activate the entry
   #   (see Account::ProviderImportAdapter). Entries excluded by the user carry no mark.
-  #   The parts of a split and receipts are marked either way: no import finds a part
-  #   by its id, and the mark is how they count again once their parent is booked
-  #   (see #sync_split_parts_pending!); a receipt a hold claimed is the user's
-  #   transaction, which its booking makes count again under any id.
+  #   Split parts and receipts are marked either way: the mark is how they count again once
+  #   booked, under any id (see #sync_split_parts_pending!).
   # @return [Integer] Number of entries excluded
   def self.auto_exclude_stale_pending(account:, days: 8, mark: false)
     stale_entries = account.entries.stale_pending(days: days).where(excluded: false)
@@ -295,23 +318,21 @@ class Entry < ApplicationRecord
     count = if mark
       exclude_marking_automatic(stale_entries)
     else
-      always_marked = "entries.parent_entry_id IS NOT NULL OR transactions.extra ? 'receipt'"
-      stale_entries.where.not(always_marked).update_all(excluded: true, updated_at: Time.current) +
-        exclude_marking_automatic(stale_entries.where(always_marked))
+      always_marked = stale_entries.where("entries.parent_entry_id IS NOT NULL OR entries.entryable_id IN (?)", Purchase.receipt_transaction_ids)
+      stale_entries.where(parent_entry_id: nil).without_receipt.update_all(excluded: true, updated_at: Time.current) +
+        exclude_marking_automatic(always_marked)
     end
     Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
 
     count
   end
 
-  # Excludes the entries and marks the exclusion automatic. Re-checked under a row lock: an
+  # Excludes the entries and marks the exclusion automatic. Re-checked under the row locks: an
   # entry the user excluded, or the import claimed, since the query keeps its state and gets no
-  # mark. Transactions first, then entries: the same order as a Transaction save, which touches
-  # its entry, so the two cannot deadlock.
+  # mark.
   def self.exclude_marking_automatic(stale_entries)
-    transaction do
-      transaction_ids = Transaction.where(id: stale_entries.select(:entryable_id)).order(:id).lock.pluck(:id)
-      ids = stale_entries.where(entryable_id: transaction_ids).order(:id).lock("FOR UPDATE OF entries").pluck(:id)
+    ReceiptLocks.hold(transactions: Transaction.where(id: stale_entries.select(:entryable_id))) do |locked|
+      ids = ReceiptLocks.hold(entries: stale_entries.where(entryable_id: locked[:transactions]))[:entries]
 
       Transaction.where(id: Entry.where(id: ids).select(:entryable_id))
         .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", AUTO_EXCLUDED_PENDING_KEY ])
@@ -653,14 +674,9 @@ class Entry < ApplicationRecord
     transaction? && entryable.from_receipt? && external_id.present?
   end
 
-  # A receipt whose claiming hold disappeared goes back to waiting for its payment: no provider
-  # identity and no provider metadata, so the booking, under any id, can claim it again. Its
-  # split parts lose the hold's pending flag with it, and what the stale-pending cleanup excluded
-  # (the receipt, or its parts) counts again.
-  #
-  # Checked again under the locks: the caller read the entry before them, and a sync that has
-  # booked the receipt since (another id, or no longer pending) keeps it. Returns true when it
-  # released the claim.
+  # A receipt whose claiming hold disappeared goes back to waiting for its payment, without the
+  # provider's id or metadata, so a booking under any id can claim it again. One a sync has booked
+  # since keeps it. Returns true when it released the claim.
   def release_receipt_claim!(provider)
     provider = provider.to_s
     claimed_id = external_id
@@ -676,13 +692,9 @@ class Entry < ApplicationRecord
     end
   end
 
-  # A split's parts are the parent's money, and reports read each transaction's own pending
-  # flag, so the parts take the parent's provider pending flags whenever those change. A part
-  # the stale-pending cleanup excluded counts again once its parent is no longer pending, as an
-  # automatically excluded pending entry does when its booking arrives.
-  #
-  # Each part's transaction is read again under its lock before the flags are merged into its
-  # extra, which can change while only the parent is locked (an exchange rate the user saves).
+  # Reports read each transaction's own pending flag, so a split's parts take the parent's
+  # provider pending flags, and a part the stale-pending cleanup excluded counts again once its
+  # parent is booked. Each part is read again under its lock: its extra can change meanwhile.
   def sync_split_parts_pending!
     parent_extra = entryable.extra || {}
     parent_pending = entryable.pending?
@@ -703,12 +715,9 @@ class Entry < ApplicationRecord
     end
   end
 
-  # A pending hold the provider no longer reports, read again under its locks (transaction, then
-  # entry: the order a finishing scan merging its receipt takes them in). Yields the transaction
-  # while the entry is still the provider's pending hold under the id it was loaded with, so the
-  # caller chooses between releasing a receipt and deleting the hold on what is stored now rather
-  # than on a copy loaded before a scan attached its receipt. Returns the block's value, or nil
-  # when the hold changed or is gone.
+  # Yields the transaction of a pending hold the provider no longer reports, locked and read
+  # again, while it is still that provider's hold under the id it was loaded with: a scan may have
+  # attached its receipt since. Returns the block's value, or nil when the hold changed or is gone.
   def with_stale_hold_lock(provider)
     provider = provider.to_s
     loaded_id = external_id

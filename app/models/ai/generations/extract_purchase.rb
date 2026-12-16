@@ -1,9 +1,5 @@
-# What a forwarded order email says: whether it is an order at all, the shop, order number, date,
-# total and payment method, the items, each assigned to one of the family's own categories, and
-# which attached files are the purchase's receipt or invoice.
-#
-# Attachments are sent as images, a PDF as its page images (DocumentFile#page_images), so any model
-# with `vision` reads them; the email's text alone needs no more than structured output.
+# What a forwarded order email says: whether it is an order, the shop, totals, items in the
+# family's categories, and which attachments are its receipt. Attachments go as images.
 class Ai::Generations::ExtractPurchase < Ai::Generation
   feature :extract_purchase
   prompt "extract_purchase"

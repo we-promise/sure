@@ -29,15 +29,17 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("79.98"), @purchase.items.first.amount
   end
 
-  # The read's step holds the purchase's lock until it commits; linking locks the account first.
+  # The read's step holds the purchase's lock until it commits, and linking locks the account first.
   test "the payment is matched once the read is committed, outside its step's transaction" do
     payment(date: @ordered_on + 1.day)
     stub_purchase_extraction
     depth = ActiveRecord::Base.connection.open_transactions
-    Purchase::Linker.expects(:lock_account).at_least_once.with { assert_equal depth + 1, ActiveRecord::Base.connection.open_transactions }.returns([])
+    depths = []
+    callback = ->(*, payload) { depths << ActiveRecord::Base.connection.open_transactions if payload[:sql].match?(/FROM "accounts".*FOR UPDATE/m) }
 
-    process
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { process }
 
+    assert_equal depth + 1, depths.first
     assert_equal "matched", @purchase.reload.status
   end
 

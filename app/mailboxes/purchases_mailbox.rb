@@ -1,6 +1,5 @@
-# Receives forwarded order emails from the order mailbox. Only email from a configured sender or
-# plus tag, passing sender authentication, from an active user with preview features on, becomes a
-# purchase; everything else is bounced without a reply and logged for the settings page.
+# Receives forwarded order emails. Only an authenticated email routed to an active user with
+# preview features on becomes a purchase; anything else is bounced silently and logged.
 class PurchasesMailbox < ApplicationMailbox
   def process
     resolver = PurchaseInbox::SenderResolver.new(mail)
@@ -31,11 +30,9 @@ class PurchasesMailbox < ApplicationMailbox
   end
 
   private
-    # Under the purchase's lock, so a purchase another retry read meanwhile isn't read again. One
-    # still processing is read again only when no run is left to read it: its first run's worker
-    # may have died, but a run still waiting will read it.
+    # A purchase still processing is read again only when no run is left to read it.
     def reopen(purchase)
-      purchase.with_lock do
+      ReceiptLocks.hold(purchase:) do
         next false unless purchase.processing? || purchase.failed?
         next false if purchase.processing? && being_read?(purchase)
 
@@ -57,16 +54,14 @@ class PurchasesMailbox < ApplicationMailbox
       Purchase.email.find_by(user:, inbound_email_message_id: inbound_email.message_id)
     end
 
-    # Created with its original or not at all, so a retry of this email doesn't leave a
-    # purchase behind that nothing will read. nil when another routing of the same email created
+    # Created with its original or not at all. nil when another routing of the same email created
     # it meanwhile: that routing reads it.
     def create_purchase(user)
       purchase = nil
       with_uploaded_original do |blob|
-        Purchase.transaction do
-          # A family transfer takes the same lock, so the purchase lands in the family the user
-          # is in now. Routings of the same email take it too, so only one creates the purchase.
-          user.lock!
+        # A family transfer takes the same lock, so the purchase lands in the family the user is
+        # in now. Routings of the same email take it too, so only one creates the purchase.
+        ReceiptLocks.hold(user:) do
           next if previous_purchase(user)
 
           # The subject names the email in a failure notice sent before anything was read.
@@ -80,9 +75,8 @@ class PurchasesMailbox < ApplicationMailbox
       purchase
     end
 
-    # For a purchase routed before without its original. When storing it fails the purchase is
-    # marked failed and the error re-raised, so Action Mailbox keeps the email failed and routing
-    # it again stores the original and reads it.
+    # For a purchase routed before without its original. A failure is re-raised, so Action
+    # Mailbox keeps the email failed for routing again.
     def store_original(purchase)
       with_uploaded_original { purchase.original_email.attach(_1) }
     rescue StandardError => e
@@ -90,9 +84,8 @@ class PurchasesMailbox < ApplicationMailbox
       raise
     end
 
-    # The original's bytes are stored before its attachment is saved, so another routing that
-    # sees the attachment can read the file. The blob is saved before its bytes go up, so one
-    # whose upload fails, or that ends up unattached, is deleted again.
+    # Uploaded before it is attached, so a routing that sees the attachment can read it; a blob
+    # left unattached is deleted.
     def with_uploaded_original
       io = StringIO.new(inbound_email.source)
       blob = ActiveStorage::Blob.create_after_unfurling!(io:, filename: "order.eml", content_type: "message/rfc822")
@@ -102,19 +95,16 @@ class PurchasesMailbox < ApplicationMailbox
       blob.purge_later if blob && !ActiveStorage::Attachment.exists?(blob_id: blob.id)
     end
 
-    # Checked again and started under the purchase's lock, so of two routings of the same email
-    # that both got this far only one starts a run. The run's job is queued once the run commits,
-    # and delivered again if the queue loses it. A purchase whose run can't even be saved is failed
-    # rather than left processing, so the user can read it again from its page; under its lock
-    # again, and only while no other routing's run reads it.
+    # Of two routings of the same email only one starts a run. A purchase whose run can't be saved
+    # is failed rather than left processing, so the user can read it again.
     def start_reading(purchase)
-      purchase.with_lock do
+      ReceiptLocks.hold(purchase:) do
         next unless purchase.processing? && !being_read?(purchase)
 
         Ai::GenerationRun.enqueue(:extract_purchase, family: purchase.family, ids: [ purchase.id ])
       end
     rescue StandardError => e
-      purchase.with_lock do
+      ReceiptLocks.hold(purchase:) do
         next unless purchase.processing? && !being_read?(purchase)
 
         purchase.update!(status: :failed, error: "The email couldn't be queued for reading: #{e.message}")

@@ -4,7 +4,7 @@ class PurchaseMailerTest < ActionMailer::TestCase
   setup do
     @user = users(:family_admin)
     @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => true))
-    @purchase = purchases(:allegro_matched)
+    @purchase = linked_fixture_purchase
     @purchase.update!(merchant: "Amazon.com", order_number: "112-1234567-1234567", total: BigDecimal("10.00"), currency: "USD")
   end
 

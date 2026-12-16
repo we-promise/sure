@@ -1248,18 +1248,22 @@ class UserTest < ActiveSupport::TestCase
     assert_equal user, plaid_item.owner
   end
 
-  test "transfer_to_family! moves the receipt scans of the accounts, whoever uploaded them" do
+  test "transfer_to_family! moves the receipt scans of the accounts and their purchases, whoever uploaded them" do
     user = users(:family_member)
     source_family = user.family
     new_family = Family.create!(name: "Transferred Receipts Family")
     account = Account.create!(family: source_family, owner: user, name: "Receipts Checking", balance: 100, currency: "USD", accountable: Depository.new)
     scan = ReceiptScan.create!(family: source_family, user: users(:family_admin), account:)
+    purchase = scan.create_purchase!(family: source_family, user: users(:family_admin), source: :receipt)
     other = ReceiptScan.create!(family: source_family, user:, account: accounts(:depository))
+    other_purchase = other.create_purchase!(family: source_family, user:, source: :receipt)
 
     user.transfer_to_family!(new_family, role: "admin")
 
     assert_equal new_family, scan.reload.family
+    assert_equal new_family, purchase.reload.family
     assert_equal source_family, other.reload.family
+    assert_equal source_family, other_purchase.reload.family
   end
 
   test "transfer_to_family! takes the user's purchases along and drops links across the families" do
@@ -1275,15 +1279,16 @@ class UserTest < ActiveSupport::TestCase
     others = Purchase.create!(family: source_family, user: users(:family_admin), source: :email, status: :matched,
                               linked_transaction: moving.entries.create!(name: "Shop", date: Date.current, amount: 40, currency: "USD", entryable: Transaction.new).entryable)
 
-    moving_scan = ReceiptScan.create!(family: source_family, user: users(:family_admin), account: moving)
-    staying_scan = ReceiptScan.create!(family: source_family, user:, account: staying)
-    others_receipt = Purchase.create!(family: source_family, user: users(:family_admin), source: :receipt, status: :unmatched, receipt_scan: moving_scan)
-    own_receipt = Purchase.create!(family: source_family, user:, source: :receipt, status: :unmatched, receipt_scan: staying_scan)
+    others_receipt = attach_receipt(moving.entries.create!(name: "Shop", date: Date.current, amount: 50, currency: "USD", entryable: Transaction.new), user: users(:family_admin)).purchase
+    own_receipt = attach_receipt(staying.entries.create!(name: "Shop", date: Date.current, amount: 60, currency: "USD", entryable: Transaction.new), user:).purchase
 
     user.transfer_to_family!(new_family, role: "admin")
 
-    assert_nil others_receipt.reload.receipt_scan
-    assert_nil own_receipt.reload.receipt_scan
+    # Receipts follow their account, whoever scanned them, and keep their transaction.
+    assert_equal [ new_family, "matched" ], [ others_receipt.reload.family, others_receipt.status ]
+    assert others_receipt.linked_transaction
+    assert_equal [ source_family, "matched" ], [ own_receipt.reload.family, own_receipt.status ]
+    assert own_receipt.linked_transaction
     assert_equal [ new_family, moving_tx ], [ stays_linked.reload.family, stays_linked.linked_transaction ]
     assert_equal new_family, loses_link.reload.family
     assert_nil loses_link.linked_transaction
@@ -1307,6 +1312,20 @@ class UserTest < ActiveSupport::TestCase
 
     assert_equal new_food, same_name.reload.category
     assert_nil no_match.reload.category
+  end
+
+  test "transfer_to_family! gives the items of a receipt moving with its account the new family's categories" do
+    user = users(:family_member)
+    new_family = Family.create!(name: "Transferred Receipts Family")
+    new_food = new_family.categories.create!(name: "Food & Drink", color: "#000000")
+    account = Account.create!(family: user.family, owner: user, name: "Receipts Checking", balance: 100, currency: "USD", accountable: Depository.new)
+    receipt = attach_receipt(account.entries.create!(name: "Shop", date: Date.current, amount: 10, currency: "USD", entryable: Transaction.new), user: users(:family_admin)).purchase
+    item = receipt.items.create!(name: "Coffee", amount: 10, category: categories(:food_and_drink), position: 0)
+
+    user.transfer_to_family!(new_family, role: "admin")
+
+    assert_equal new_family, receipt.reload.family
+    assert_equal new_food, item.reload.category
   end
 
   test "transfer_to_family! keeps only candidate and rejected payments that move with the purchase" do
@@ -1340,25 +1359,23 @@ class UserTest < ActiveSupport::TestCase
     assert_equal [ "needs_matching", [ moving_entry.id ] ], [ kept.reload.status, kept.match_candidate_entry_ids ]
   end
 
-  # A link made at the same time either commits before the transfer reads the purchases, and is
-  # dropped, or waits and finds the purchase in the new family.
-  test "transfer_to_family! locks the user's purchases before reading their links" do
+  # The user and the moving accounts are locked first, so no link onto either is made meanwhile.
+  test "transfer_to_family! locks the links' transactions and entries before the purchases" do
     user = users(:family_member)
     Purchase.create!(family: user.family, user:, source: :email, status: :awaiting_payment)
     sql = []
-    callback = ->(*, payload) { sql << payload[:sql] }
+    callback = ->(*, payload) { sql << payload[:sql] if payload[:sql].include?("FOR UPDATE") }
 
     ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
       user.transfer_to_family!(Family.create!(name: "Transferred Purchases Family"), role: "admin")
     end
 
-    lock = sql.index { |q| q.include?("FOR UPDATE") && q.start_with?('SELECT "purchases"') }
-    read = sql.index { |q| q.include?('"purchases"."transaction_id" IS NOT NULL') }
-    assert lock, "purchases weren't locked"
-    assert lock < read
+    tables = sql.map { _1[/FROM "(\w+)"/, 1] }
+    %w[users transactions entries purchases].each_cons(2) { |first, last| assert_operator tables.index(first), :<, tables.index(last) }
     # Other members' purchases on the moving transactions are in the same lock, in id order.
-    assert_includes sql[lock], '"purchases"."transaction_id" IN'
-    assert_includes sql[lock], 'ORDER BY "purchases"."id"'
+    purchase_lock = sql[tables.index("purchases")]
+    assert_includes purchase_lock, '"purchases"."transaction_id" IN'
+    assert_includes purchase_lock, 'ORDER BY "purchases"."id"'
   end
 
   test "transfer_to_family! gives an order email still waiting to be read a run in its new family" do

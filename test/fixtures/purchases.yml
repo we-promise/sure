@@ -10,6 +10,8 @@ allegro_awaiting:
   currency: USD
   payment_method: card
 
+# Linked to its payment by linked_fixture_purchase, so receipt tests have transactions(:one) to
+# themselves.
 allegro_matched:
   family: dylan_family
   user: family_admin
@@ -21,4 +23,3 @@ allegro_matched:
   total: 10
   currency: USD
   payment_method: card
-  linked_transaction: one

@@ -1,6 +1,5 @@
-# Tells the order mailbox whose an incoming email is: a `sender` route matches the address a user
-# forwards from by hand, a `tag` route matches the plus tag of the mailbox address a user's mail
-# filter forwards shop emails to.
+# Whose an incoming email is: a `sender` route matches the address a user forwards from by hand,
+# a `tag` route the plus tag their mail filter forwards shop emails to.
 class PurchaseInboxRoute < ApplicationRecord
   TAG_FORMAT = /\A[a-z0-9][a-z0-9._-]{0,31}\z/
 

@@ -162,7 +162,7 @@ class Setting < RailsSettings::Base
   field :purchase_inbox_password, type: :string, default: ENV["PURCHASE_INBOX_IMAP_PASSWORD"]
   field :purchase_inbox_folder, type: :string, default: ENV.fetch("PURCHASE_INBOX_IMAP_FOLDER", "INBOX")
   field :purchase_inbox_processed_folder, type: :string, default: "Sure/Processed"
-  field :purchase_inbox_shop_domains, type: :array, default: [ "allegro.pl" ]
+  field :purchase_inbox_shop_domains, type: :array, default: []
   field :purchase_inbox_authserv_id, type: :string
   field :purchase_inbox_require_sender_auth, type: :boolean, default: true
   field :purchase_inbox_last_polled_at, type: :datetime

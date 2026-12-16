@@ -134,20 +134,25 @@ end
 json.created_at transaction.created_at.iso8601
 json.updated_at transaction.updated_at.iso8601
 
-# Receipt the transaction was created from or matched to (see ReceiptScan), or null. Imported
-# metadata can hold anything under "receipt"; only an object with a scan status is a receipt, and
-# only objects in its lists are reasons and lines.
-receipt = transaction.extra.is_a?(Hash) ? transaction.extra["receipt"] : nil
-if receipt.is_a?(Hash) && ReceiptScan.statuses.key?(receipt["status"])
-  objects = ->(list) { list.is_a?(Array) ? list.grep(Hash) : [] }
+# Receipt the transaction was created from or matched to (see ReceiptScan), or null.
+purchase = transaction.purchase
+if (scan = purchase&.receipt_scan)
+  # Whole numbers as integers, as the reading gave them.
+  number = ->(value) { value && (value.frac.zero? ? value.to_i : value.to_f) }
   json.receipt do
-    json.scan_id receipt["scan_id"]
-    json.status receipt["status"]
-    json.merchant receipt["merchant"]
+    json.scan_id scan.id
+    json.status scan.status
+    json.merchant purchase.merchant
     # The currency the line items are in; null when none known was read, and the transaction's applies.
-    json.currency(ReceiptScan.known_currency?(receipt["currency"]) ? receipt["currency"] : nil)
-    json.review_reasons(objects.call(receipt["review_reasons"]).select { _1["reason"].is_a?(String) })
-    json.line_items objects.call(receipt["line_items"])
+    json.currency(ReceiptScan.known_currency?(purchase.currency) ? purchase.currency : nil)
+    json.review_reasons(scan.review_reasons.grep(Hash).select { _1["reason"].is_a?(String) })
+    json.line_items purchase.items do |item|
+      json.name item.name
+      json.quantity number.call(item.quantity)
+      json.amount number.call(item.gross_amount)
+      json.discount number.call(item.discount)
+      json.category_name item.category&.name
+    end
   end
 else
   json.receipt nil

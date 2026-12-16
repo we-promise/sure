@@ -32,6 +32,11 @@ module PurchaseTestHelper
     end.merge(receipt_files: extraction.receipt_files.map { { number: _1 } })
   end
 
+  # The allegro_matched fixture, linked to the transaction it paid.
+  def linked_fixture_purchase(transaction = transactions(:one))
+    purchases(:allegro_matched).tap { _1.update!(linked_transaction: transaction, matched_at: Time.current) }
+  end
+
   def create_email_purchase(user: users(:family_admin), fixture: "amazon_manual_forward.eml")
     purchase = Purchase.create!(family: user.family, user:, source: :email, status: :processing)
     purchase.original_email.attach(io: file_fixture("purchase_emails/#{fixture}").open, filename: "order.eml", content_type: "message/rfc822")

@@ -1,6 +1,6 @@
 # What was read from a receipt (Ai::Generations::ScanReceipt), normalized: dates as Dates,
 # the total as a BigDecimal, unknown kinds and payment methods as "other" and "unknown". VAT rows
-# and line items keep string keys, as they are stored on the transaction.
+# and line items keep string keys, as the model gave them.
 ReceiptScan::Extraction = Data.define(
   :document_kind, :merchant, :nip, :date, :due_date, :total, :currency, :payment_method, :vat_breakdown, :line_items
 ) do

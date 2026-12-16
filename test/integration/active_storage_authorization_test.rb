@@ -509,7 +509,7 @@ class ActiveStorageAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "only the purchase's owner can fetch its original email" do
-    purchase = purchases(:allegro_matched)
+    purchase = linked_fixture_purchase
     purchase.original_email.attach(io: StringIO.new("From: a@b.c\r\n\r\nhome address"), filename: "order.eml", content_type: "message/rfc822")
 
     sign_in users(:family_member)

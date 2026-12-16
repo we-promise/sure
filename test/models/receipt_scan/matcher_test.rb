@@ -8,8 +8,8 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
     @date = Date.current - 5.days
     @total = BigDecimal("437.21")
     @scan = receipt_scans(:processing)
-    @placeholder = add_entry(amount: 0, date: Date.current, extra: { "receipt" => { "status" => "processing" } })
-    @scan.update!(linked_transaction: @placeholder.entryable)
+    @placeholder = add_entry(amount: 0, date: Date.current)
+    Purchase.create!(family: @scan.family, user: @scan.user, source: :receipt, receipt_scan: @scan, linked_transaction: @placeholder.entryable)
   end
 
   test "skips cash" do
@@ -101,7 +101,7 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
   end
 
   test "flags identical earlier receipt" do
-    earlier = add_entry(date: @date, extra: { "receipt" => { "status" => "completed" } })
+    earlier = add_entry(date: @date, receipt: { status: "completed" })
 
     result = match
 
@@ -110,7 +110,7 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
   end
 
   test "flags a re-upload of a receipt already merged into a later bank entry" do
-    merged = add_entry(date: @date + 2.days, extra: { "receipt" => { "status" => "completed", "date" => @date.iso8601 } })
+    merged = add_entry(date: @date + 2.days, receipt: { status: "completed", ordered_on: @date })
 
     result = match
 
@@ -119,7 +119,7 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
   end
 
   test "flags a cash receipt uploaded twice" do
-    earlier = add_entry(date: @date, extra: { "receipt" => { "status" => "completed", "date" => @date.iso8601 } })
+    earlier = add_entry(date: @date, receipt: { status: "completed", ordered_on: @date })
 
     result = match(payment_method: "cash")
 
@@ -128,7 +128,7 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
   end
 
   test "a card receipt is not the cash receipt of the same amount and day" do
-    add_entry(date: @date, extra: { "receipt" => { "status" => "completed", "date" => @date.iso8601, "payment_method" => "cash" } })
+    add_entry(date: @date, receipt: { status: "completed", ordered_on: @date, payment_method: "cash" })
 
     result = match(payment_method: "card")
 
@@ -137,7 +137,7 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
   end
 
   test "a receipt whose way of paying wasn't read is still the same receipt" do
-    earlier = add_entry(date: @date, extra: { "receipt" => { "status" => "completed", "date" => @date.iso8601, "payment_method" => "unknown" } })
+    earlier = add_entry(date: @date, receipt: { status: "completed", ordered_on: @date, payment_method: "unknown" })
 
     result = match(payment_method: "card")
 
@@ -146,7 +146,7 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
   end
 
   test "a receipt still being read is not an earlier receipt of the payment" do
-    add_entry(date: @date, extra: { "receipt" => { "status" => "processing" } })
+    add_entry(date: @date, receipt: { status: "processing" })
     bank = add_entry(date: @date + 1.day)
 
     result = match
@@ -156,7 +156,7 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
   end
 
   test "a receipt whose reading isn't relied on doesn't rule out the bank's entry, until the user edits it" do
-    unread = add_entry(date: @date, extra: { "receipt" => { "status" => "needs_review", "review_reasons" => [ { "reason" => "incomplete_reading" } ] } })
+    unread = add_entry(date: @date, receipt: { status: "needs_review", review_reasons: [ { "reason" => "incomplete_reading" } ] })
     bank = add_entry(date: @date + 1.day)
 
     assert_equal [ bank ], match.entries
@@ -167,7 +167,7 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
   end
 
   test "a receipt from another seller is another purchase" do
-    add_entry(date: @date, extra: { "receipt" => { "status" => "completed", "date" => @date.iso8601, "merchant" => "City Pharmacy" } })
+    add_entry(date: @date, receipt: { status: "completed", ordered_on: @date, merchant: "City Pharmacy" })
     bank = add_entry(date: @date + 1.day)
 
     result = match(merchant: "Corner Grocer")
@@ -177,14 +177,14 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
   end
 
   test "a receipt from the same seller, however its name was read, is the same receipt" do
-    earlier = add_entry(date: @date, extra: { "receipt" => { "status" => "completed", "date" => @date.iso8601, "merchant" => "CORNER GROCER Sp. z o.o." } })
+    earlier = add_entry(date: @date, receipt: { status: "completed", ordered_on: @date, merchant: "CORNER GROCER Sp. z o.o." })
 
     assert_equal [ earlier ], match(merchant: "Corner Grocer").entries
   end
 
   test "sellers are told apart by tax id when both readings have one" do
-    add_entry(date: @date, extra: { "receipt" => { "status" => "completed", "date" => @date.iso8601, "merchant" => "Corner Grocer", "nip" => "1111111111" } })
-    same = add_entry(date: @date, extra: { "receipt" => { "status" => "completed", "date" => @date.iso8601, "merchant" => "Grocer Ltd", "nip" => "2222222222" } })
+    add_entry(date: @date, receipt: { status: "completed", ordered_on: @date, merchant: "Corner Grocer", nip: "1111111111" })
+    same = add_entry(date: @date, receipt: { status: "completed", ordered_on: @date, merchant: "Grocer Ltd", nip: "2222222222" })
 
     result = match(merchant: "Corner Grocer", nip: "2222222222")
 
@@ -192,11 +192,11 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
     assert_equal [ same ], result.entries
   end
 
-  test "a stored receipt date PostgreSQL can't read doesn't fail the lookup" do
-    add_entry(date: @date, extra: { "receipt" => { "status" => "completed", "date" => "1500-02-29" } })
-    bank = add_entry(date: @date + 1.day)
+  test "a receipt whose date wasn't read is compared on its transaction's date" do
+    earlier = add_entry(date: @date, receipt: { status: "needs_review" })
+    add_entry(date: @date + 1.day, receipt: { status: "needs_review" })
 
-    assert_equal [ bank ], match.entries
+    assert_equal [ earlier ], match.entries
   end
 
   private
@@ -205,10 +205,10 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
       ReceiptScan::Matcher.new(@scan, extraction).result
     end
 
-    def add_entry(amount: @total, date:, extra: {})
-      Entry.create!(
-        account: @account, name: "Card payment", date:, currency: "USD", amount:,
-        entryable: Transaction.new(extra:)
-      )
+    # receipt: the scan's status and review_reasons, and the purchase's attributes.
+    def add_entry(amount: @total, date:, extra: {}, receipt: nil)
+      entry = Entry.create!(account: @account, name: "Card payment", date:, currency: "USD", amount:, entryable: Transaction.new(extra:))
+      attach_receipt(entry, **receipt) if receipt
+      entry
     end
 end

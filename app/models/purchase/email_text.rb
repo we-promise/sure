@@ -1,12 +1,10 @@
-# Turns a forwarded order email into plain text for the extraction model: the order's own HTML
-# (or plain text) as readable lines, with the original sender, date and subject on top so the
-# model reads the order date rather than the date it was forwarded.
+# A forwarded order email as plain text for the extraction model, with the original sender, date
+# and subject on top, so the model reads the order date rather than the forwarding's.
 class Purchase::EmailText
   MAX_CHARS = 40_000
 
-  # original_from_domain: the registrable domain of whoever sent the order (the shop), read from
-  # the forwarded block, the attached message, or an automatic forward's own From.
-  # files: attachments that may be the purchase's receipt or invoice, normalized for the model.
+  # original_from_domain: the shop's registrable domain. files: attachments that may be the
+  # purchase's receipt or invoice.
   Result = Data.define(:text, :truncated, :input_chars, :original_from_domain, :files)
 
   FILE_CONTENT_TYPES = (DocumentFile::ImageCleaner::LOADERS.keys + [ DocumentFile::PDF ]).freeze
@@ -32,13 +30,11 @@ class Purchase::EmailText
     "Original-Subject" => /^\s*(?:Subject|Temat):\s*(.+)$/i
   }.freeze
   BLOCK_ELEMENTS = %w[p div br li tr h1 h2 h3 h4 h5 h6 table section article header footer].freeze
-  # Messages forwarded as attachments inside the email that are unwrapped. Each one parsed keeps
-  # another copy of what it holds, so a deeper chain stops here and the deepest unwrapped
-  # message is read; an order is rarely forwarded more than twice.
+  # Attached messages unwrapped: each keeps another copy of what it holds, and an order is rarely
+  # forwarded more than twice.
   MAX_NESTED_MESSAGES = 3
-  # Far more MIME nesting and parts than a mail app writes, checked on each message before Mail's
-  # all_parts walks it: that walk takes time growing with the square of the nesting, seconds for a
-  # few hundred levels that fit in a small email.
+  # Far more nesting than a mail app writes; checked before Mail's all_parts walk, whose time
+  # grows with the square of the nesting.
   MAX_MIME_DEPTH = 20
   MAX_MIME_PARTS = 500
 
@@ -52,9 +48,8 @@ class Purchase::EmailText
     nil
   end
 
-  # forwarders: the user's own addresses, those of their sender routes. A message from one of
-  # them that can't be unwrapped is their manual forward: its From and Date are the user's and the
-  # forwarding's, not the shop's and the order's.
+  # forwarders: the user's sender-route addresses. A message from one that can't be unwrapped is
+  # their manual forward, whose From and Date aren't the shop's.
   def initialize(mail, forwarders: [])
     @mail = mail
     @forwarders = forwarders.map { _1.to_s.downcase }
@@ -109,9 +104,8 @@ class Purchase::EmailText
       message
     end
 
-    # The same file can show up both in a forwarded message and in the email around it. Attached
-    # files come before images embedded in the layout (product photos, banners), which would
-    # otherwise take the slots ahead of an invoice; a phone's photo sent inline still counts.
+    # Each file once, attached files before images embedded in the layout, which would otherwise
+    # take the slots ahead of an invoice.
     def receipt_files
       seen = Set.new
       parts = messages.flat_map(&:attachments).each_with_index.sort_by { |part, index| [ part.inline? ? 1 : 0, index ] }.map(&:first)
@@ -191,9 +185,8 @@ class Purchase::EmailText
       }
     end
 
-    # The header lines right after a "Forwarded message" marker in an inline forward. An order
-    # forwarded on again carries one block per forward; the innermost one with a sender is the
-    # shop's.
+    # The header lines after a "Forwarded message" marker; of several forwards, the innermost one
+    # with a sender is the shop's.
     def inline_forward_headers(body)
       ends = FORWARD_MARKERS.flat_map { |pattern| body.to_enum(:scan, pattern).map { Regexp.last_match.end(0) } }
       ends.sort.reverse_each do |offset|

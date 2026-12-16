@@ -1,10 +1,6 @@
-# Decides whose an incoming email is, and whether it can be trusted. A manual forward comes from
-# the user's own address (a `sender` route); an automatic forward keeps the shop's From and is
-# delivered to the mailbox's plus address (a `tag` route) from an allowed shop domain. The tag is
-# read only from the topmost Delivered-To, which the receiving server prepends; lower copies and
-# To/Cc are written by the sender. When sender authentication is on, the mail server's Authentication-Results
-# must show DMARC pass for the From domain or DKIM pass aligned with it; only results written by
-# the configured mail server are trusted, since anyone can add such a header further down.
+# Decides whose an incoming email is and whether it is trusted: a `sender` route by the From of
+# a manual forward, a `tag` route by the topmost Delivered-To of a shop's automatic forward. See
+# docs/hosting/order-mailbox.md for the headers relied on and why.
 class PurchaseInbox::SenderResolver
   Result = Data.define(:user, :route_kind, :reason)
 
@@ -23,10 +19,8 @@ class PurchaseInbox::SenderResolver
   # A quoted property value kept: a single token, so it can't read as more properties or results.
   QUOTED_SINGLE_VALUE = /\A[^\s;"()\\]+\z/
 
-  # The value without its RFC 8601 comments, and without its quoted strings unless keep_quoted:
-  # the sender's own text can end up in either. "dkim=pass (header.d=a.example) header.d=b.example"
-  # reads as "dkim=pass header.d=b.example". A property's quoted value that is a single token is
-  # kept unquoted: header.d="a.example" reads as header.d=a.example.
+  # The value without RFC 8601 comments, or quoted strings unless keep_quoted, where the sender's
+  # text can end up; a single-token quoted value is kept unquoted.
   def self.without_comments(value, keep_quoted: false)
     kept = +""
     depth = 0
@@ -67,7 +61,7 @@ class PurchaseInbox::SenderResolver
   def result
     route = tag_route || sender_route
     return failure("unknown_sender") unless route
-    return failure("sender_not_authenticated") if config.require_sender_auth && !authenticated?
+    return failure("sender_not_authenticated") if requires_auth?(route) && !authenticated?
 
     Result.new(user: route.user, route_kind: route.kind, reason: nil)
   end
@@ -120,6 +114,12 @@ class PurchaseInbox::SenderResolver
       domain.present? && config.shop_domains.any? { |shop| domain == shop || domain.end_with?(".#{shop}") }
     end
 
+    # A sender route trusts From alone, which anyone can write, so it is always verified. Turning
+    # verification off only lets an allowed shop's mail through at a plus address.
+    def requires_auth?(route)
+      route.sender? || config.require_sender_auth
+    end
+
     def authenticated?
       return false unless Array(mail.from).one?
 
@@ -131,12 +131,13 @@ class PurchaseInbox::SenderResolver
       methods.any? { |method| dmarc_pass?(method) || dkim_pass?(method) }
     end
 
-    # The topmost Authentication-Results written by the configured mail server.
+    # Only the topmost Authentication-Results, and only if the configured server wrote it: a lower
+    # one with its name may be the sender's.
     def trusted_results
       return if config.authserv_id.blank?
 
-      value = Array(mail.header["Authentication-Results"]).map { _1.value.to_s }.find { self.class.authserv_id(_1) == config.authserv_id }
-      self.class.without_comments(value) if value
+      value = Array(mail.header["Authentication-Results"]).first&.value
+      self.class.without_comments(value.to_s) if value && self.class.authserv_id(value.to_s) == config.authserv_id
     end
 
     def dmarc_pass?(method)

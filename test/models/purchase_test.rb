@@ -34,14 +34,14 @@ class PurchaseTest < ActiveSupport::TestCase
   end
 
   test "a linked purchase is visible to users who can access the transaction's account" do
-    purchase = purchases(:allegro_matched)
+    purchase = linked_fixture_purchase
 
     assert_includes Purchase.visible_to(users(:family_member)), purchase
   end
 
   test "to_match lists purchases still waiting for a payment" do
     assert_includes Purchase.to_match, purchases(:allegro_awaiting)
-    refute_includes Purchase.to_match, purchases(:allegro_matched)
+    refute_includes Purchase.to_match, linked_fixture_purchase
   end
 
   test "dismissing marks a purchase waiting for its payment as never paid" do
@@ -76,7 +76,7 @@ class PurchaseTest < ActiveSupport::TestCase
   end
 
   test "deleting the linked transaction reopens an email purchase" do
-    purchase = purchases(:allegro_matched)
+    purchase = linked_fixture_purchase
 
     purchase.linked_transaction.entry.destroy!
 
@@ -86,13 +86,12 @@ class PurchaseTest < ActiveSupport::TestCase
     assert_nil purchase.matched_at
   end
 
-  test "deleting the linked transaction leaves a receipt purchase unmatched" do
-    purchase = purchases(:allegro_matched)
-    purchase.update!(source: :receipt)
+  test "deleting the linked transaction deletes a receipt purchase with its scan" do
+    scan = attach_receipt(create_transaction(account: accounts(:depository), amount: 50, name: "Corner Grocer"))
 
-    purchase.linked_transaction.entry.destroy!
-
-    assert_equal "unmatched", purchase.reload.status
+    assert_difference [ "Purchase.count", "ReceiptScan.count" ], -1 do
+      scan.purchase.linked_transaction.entry.destroy!
+    end
   end
 
   test "match window is 14 days for cash on delivery and 3 otherwise" do

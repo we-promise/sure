@@ -147,18 +147,14 @@ class Purchase::MatchPendingJobTest < ActiveJob::TestCase
     assert_nil @purchase.pending_notification
   end
 
-  # Linking and a family transfer lock the account before the purchase.
-  test "the payment's account is locked before the purchase" do
+  test "the payment's rows are locked before the purchase, in ReceiptLocks' order" do
     payment(date: @ordered_on + 1.day)
-    sql = []
-    callback = ->(*, payload) { sql << payload[:sql] }
+    statements = []
+    callback = ->(*, payload) { statements << payload[:sql] if payload[:sql].include?("FOR UPDATE") }
 
     ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { perform }
 
-    account_lock = sql.index { _1.include?('FROM "accounts"') && _1.include?("FOR KEY SHARE") }
-    purchase_lock = sql.index { _1.include?('FROM "purchases"') && _1.include?("FOR UPDATE") }
-    assert account_lock, "the account isn't locked"
-    assert_operator account_lock, :<, purchase_lock
+    assert_equal %w[users accounts transactions entries purchases], statements.first(5).map { _1[/FROM "(\w+)"/, 1] }
     assert_equal "matched", @purchase.reload.status
   end
 

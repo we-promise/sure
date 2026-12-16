@@ -73,9 +73,8 @@ Rails.application.config.to_prepare do
         false
       end
 
-      # A forwarded order email may hold a delivery address, so only its owner gets it (mirrors
-      # PurchasesController#original_email). Receipt files go to whoever the purchase page shows
-      # them to: once linked, those the transaction's account is shared with, the owner included.
+      # A forwarded order email may hold a delivery address, so only its owner gets it; receipt
+      # files go to those Purchase#receipt_documents_for allows.
       def purchase_attachment_authorized?(attachment)
         purchase = attachment.record
         return false if purchase.nil? || purchase.family_id != Current.family&.id

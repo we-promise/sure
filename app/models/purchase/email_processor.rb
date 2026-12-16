@@ -1,12 +1,5 @@
-# Turns a forwarded order email into a purchase: reads it with the routed AI model, records the
-# order and its items, rejects emails that aren't orders or repeat one already recorded, looks for
-# the payment, and tells the user what happened.
-#
-# The requester of :extract_purchase. The mailbox and Purchase#reprocess! start a one-purchase
-# Ai::GenerationRun; Ai::GenerationJob reads the email (ai_generation) with no database
-# transaction open and applies the answer (apply_ai) under the purchase's lock. A failure that
-# passes (an outage, a busy local model) is retried by the job; one that doesn't ends the
-# purchase as failed (ai_failed).
+# The requester of :extract_purchase: records what a forwarded order email says, rejects one that
+# isn't an order or repeats one, looks for the payment and tells the user.
 class Purchase::EmailProcessor
   include Ai::Requester
   ai_feature :extract_purchase
@@ -14,9 +7,7 @@ class Purchase::EmailProcessor
   # Failures that the attachments may have caused: the email is read once more from its text.
   TEXT_ONLY_RETRY = [ Ai::Error::Refused, Ai::Error::InvalidOutput, Ai::Error::ContextTooLong, DocumentFile::Error ].freeze
 
-  # By id alone: a family transfer may move the purchase while it waits (and gives it a run in
-  # its new family), and it is read where it is now. The run's ids are the purchases the mailbox
-  # queued.
+  # By id alone: a family transfer may move the purchase while it waits.
   def self.from_ai_job(window:, family_id:, text_only: false)
     ids = window.take_matching { |ids| Purchase.where(id: ids).pluck(:id) }
     new(Purchase.find_by(id: ids.first), text_only:)
@@ -54,7 +45,7 @@ class Purchase::EmailProcessor
 
     @extraction = Purchase::Extraction.from_ai(result.value, files: files.size)
     @route = result.route
-    outcome = purchase.with_lock do
+    outcome = ReceiptLocks.hold(purchase:) do
       next unless purchase.processing?
 
       apply_extraction
@@ -134,10 +125,8 @@ class Purchase::EmailProcessor
       :processed
     end
 
-    # After what was read is committed, in a transaction of its own: the payment's account is
-    # locked before the purchase, which the step's transaction, holding the purchase since the read
-    # was applied, couldn't do. A failure here (e.g. two jobs linking the same entry at once) only
-    # costs this attempt: the purchase waits and Purchase::MatchPendingJob retries.
+    # After the read commits, so the payment's rows can be locked before the purchase. A failure
+    # only costs this attempt: Purchase::MatchPendingJob retries.
     def match
       purchase.with_match_lock { |result| purchase.apply_match!(result) if purchase.awaiting_payment? }
     rescue StandardError => e
@@ -181,11 +170,8 @@ class Purchase::EmailProcessor
       end
     end
 
-    # The files are uploaded before they're attached: matching reloads the purchase before this
-    # step commits, which would drop uploads Active Storage leaves for after the commit. Each
-    # upload is deleted from storage if the step rolls back, a later upload failing included: a
-    # blob is kept in `blobs` before its bytes go up, so a partly written one is deleted too.
-    # Files from an earlier read are deleted only once this one is saved.
+    # Uploaded before they're attached, since matching reloads the purchase before this step
+    # commits. Uploads are deleted if the step rolls back, an earlier read's files once it commits.
     def keep_receipt_files
       replaced = ActiveStorage::Blob.where(id: purchase.receipt_files_attachments.select(:blob_id)).to_a
       purchase.receipt_files.detach
@@ -256,7 +242,7 @@ class Purchase::EmailProcessor
 
     # Only a purchase still being read fails: another run may have finished it meanwhile.
     def record_failure(error)
-      failed = purchase.with_lock do
+      failed = ReceiptLocks.hold(purchase:) do
         next false unless purchase.processing?
 
         purchase.update!(status: :failed, error: error&.message)
