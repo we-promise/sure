@@ -2131,10 +2131,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.string "order_number"
     t.decimal "shipping_cost", precision: 19, scale: 4
     t.string "merchant_domain"
+    t.text "error"
     t.date "match_deadline_on"
     t.datetime "unmatched_notified_at"
     t.string "pending_notification"
-    t.text "error"
     t.index "family_id, lower((merchant)::text), lower((order_number)::text)", name: "index_purchases_on_family_merchant_order_number"
     t.index ["family_id", "ordered_on"], name: "index_purchases_on_family_id_and_ordered_on"
     t.index ["family_id", "status"], name: "index_purchases_on_family_id_and_status"
@@ -2236,7 +2236,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.uuid "user_id"
     t.string "status", default: "processing", null: false
     t.jsonb "review_reasons", default: [], null: false
-    t.boolean "matchable", default: true, null: false
     t.text "error"
     t.string "read_with"
     t.string "read_model"
@@ -2244,6 +2243,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.string "client_upload_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "matchable", default: true, null: false
     t.index ["account_id", "read_model", "updated_at"], name: "index_receipt_scans_on_account_and_read_model", where: "(read_with IS NOT NULL)"
     t.index ["account_id"], name: "index_receipt_scans_on_account_id"
     t.index ["family_id", "created_at"], name: "index_receipt_scans_on_family_id_and_created_at"
