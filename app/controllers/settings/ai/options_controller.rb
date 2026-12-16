@@ -23,22 +23,12 @@ class Settings::Ai::OptionsController < Settings::Ai::BaseController
 
   private
     def update_shadow_rates(submitted)
-      rates = submitted.to_h.transform_values { share(_1) }
+      rates = submitted.to_h.transform_values { share_param(_1) || 0.0 }
       anchor = "shadow_#{rates.keys.first}"
       return redirect_to(settings_ai_routes_path(anchor:), alert: t(".invalid_rate")) if rates.value?(:invalid)
 
       Ai::ConfigEdit.call { Setting.ai_shadow_rates = ai_config.shadow_rates.merge(rates).reject { |_, rate| rate.zero? } }
       redirect_to settings_ai_routes_path(anchor:), notice: t(".saved")
-    end
-
-    # A share from 0 to 1 (blank is 0), or :invalid.
-    def share(raw)
-      return 0.0 if raw.blank?
-
-      value = Float(raw.to_s.strip)
-      value.between?(0, 1) ? value : :invalid
-    rescue ArgumentError
-      :invalid
     end
 
     # nil for blank (the default), the integer, or :invalid.

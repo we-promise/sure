@@ -31,6 +31,7 @@ class AddEmbeddingSettings < ActiveRecord::Migration[8.1]
     SQL
     remove_column :families, :vector_store_identity
     remove_column :ai_models, :search_threshold
+    restore_legacy_chunks_table
   end
 
   private
@@ -50,5 +51,15 @@ class AddEmbeddingSettings < ActiveRecord::Migration[8.1]
 
       rename_table LEGACY_TABLE, table
       rename_index table, "index_vector_store_chunks_on_store_file_chunk", "index_#{table}_on_store_file_chunk" if index_name_exists?(table, "index_vector_store_chunks_on_store_file_chunk")
+    end
+
+    # The code before this migration reads one table, so only a single size can go back.
+    def restore_legacy_chunks_table
+      tables = select_values("SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename ~ '^#{LEGACY_TABLE}_[0-9]+$'")
+      return unless tables.one? && !table_exists?(LEGACY_TABLE)
+
+      table = tables.first
+      rename_table table, LEGACY_TABLE
+      rename_index LEGACY_TABLE, "index_#{table}_on_store_file_chunk", "index_vector_store_chunks_on_store_file_chunk" if index_name_exists?(LEGACY_TABLE, "index_#{table}_on_store_file_chunk")
     end
 end

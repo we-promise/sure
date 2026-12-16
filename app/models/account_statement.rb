@@ -406,8 +406,9 @@ class AccountStatement < ApplicationRecord
       next false unless vector_store_document&.status == "ready"
       next false if pdf_imports.any? { !_1.complete? || _1.rereadable? }
 
-      original_file.purge
+      # Recorded first, so the statement stays valid without its file whichever step fails.
       update!(original_file_purged_at: Time.current)
+      original_file.purge
       true
     end
   end

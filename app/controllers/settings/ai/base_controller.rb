@@ -52,4 +52,14 @@ class Settings::Ai::BaseController < ApplicationController
     end
 
     def ai_breadcrumbs(*trail) = [ [ t("breadcrumbs.home"), root_path ], *trail ]
+
+    # A field holding a share from 0 to 1: nil when blank, the number, or :invalid.
+    def share_param(raw)
+      return if raw.blank?
+
+      value = Float(raw.to_s.strip)
+      value.between?(0, 1) ? value : :invalid
+    rescue ArgumentError
+      :invalid
+    end
 end

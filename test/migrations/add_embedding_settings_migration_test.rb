@@ -29,7 +29,7 @@ class AddEmbeddingSettingsMigrationTest < ActiveSupport::TestCase
     assert_equal 0.3, AiModel.first.search_threshold.to_f
   end
 
-  test "the one chunks table is renamed by its vector size" do
+  test "the one chunks table is renamed by its vector size, and back on rollback" do
     skip "pgvector isn't installed here" unless connection.select_value("SELECT 1 FROM pg_available_extensions WHERE name = 'vector'")
 
     connection.enable_extension("vector")
@@ -44,6 +44,12 @@ class AddEmbeddingSettingsMigrationTest < ActiveSupport::TestCase
     assert_not connection.table_exists?(:vector_store_chunks)
     assert connection.table_exists?(:vector_store_chunks_3)
     assert connection.index_name_exists?(:vector_store_chunks_3, "index_vector_store_chunks_3_on_store_file_chunk")
+
+    ActiveRecord::Migration.suppress_messages { AddEmbeddingSettings.new.migrate(:down) }
+    assert connection.table_exists?(:vector_store_chunks)
+    assert connection.index_name_exists?(:vector_store_chunks, "index_vector_store_chunks_on_store_file_chunk")
+    connection.add_column :ai_models, :search_threshold, :decimal, precision: 4, scale: 3, default: "0.3", null: false
+    connection.add_column :families, :vector_store_identity, :string
   end
 
   private

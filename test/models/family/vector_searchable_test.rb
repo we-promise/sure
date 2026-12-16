@@ -329,6 +329,26 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     assert_equal "https://a.example.test/v1", document.reload.metadata["endpoint_url"]
   end
 
+  test "an unlabelled OpenAI store on another server than the one in use now is an older one" do
+    @family.family_documents.delete_all
+    use_ai_routes(vector_store_backend: :openai)
+    Ai::Embeddings.stubs(:identity).returns("openai:b/text-embedding-3-small")
+    @family.update!(vector_store_endpoint: "https://a.example.test/v1")
+    @family.stubs(:vector_store_adapter).returns(VectorStore::Openai.new(endpoint: ai_endpoint(name: "b", base_url: "https://b.example.test/v1", api_key: "k")))
+
+    assert_not @family.current_vector_store?
+    assert_equal "older:openai", @family.reload.vector_store_identity
+  end
+
+  test "an unlabelled OpenAI store on the server in use now stays current" do
+    use_ai_routes(vector_store_backend: :openai)
+    Ai::Embeddings.stubs(:identity).returns("openai:a/text-embedding-3-small")
+    @family.update!(vector_store_endpoint: "https://a.example.test/v1")
+    @family.stubs(:vector_store_adapter).returns(VectorStore::Openai.new(endpoint: ai_endpoint(name: "a", base_url: "https://a.example.test/v1", api_key: "k")))
+
+    assert @family.current_vector_store?
+  end
+
   test "a store on the family's own key is reached only with that key" do
     url = Ai::Transport::Http.openai_base(Ai::Config.current.endpoint("openai"))
     assert_nil VectorStore::Openai.for_store(url, family: @family), "no family key, no store"

@@ -19,7 +19,7 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
   def update
     model = AiModel.includes(:ai_endpoint).find_by(id: params[:ai_model_id].presence)
     store = params[:vector_store_backend].to_s
-    threshold = unit_interval(params[:search_threshold])
+    threshold = share_param(params[:search_threshold])
     return redirect_to(settings_ai_documents_path, alert: t(".invalid_threshold")) if threshold == :invalid
 
     Ai::ConfigEdit.call do
@@ -36,15 +36,4 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
   rescue ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid => e
     redirect_to settings_ai_documents_path, alert: error_message(e)
   end
-
-  private
-    # nil for blank, the share, or :invalid.
-    def unit_interval(raw)
-      return if raw.blank?
-
-      value = Float(raw.to_s.strip)
-      value.between?(0, 1) ? value : :invalid
-    rescue ArgumentError
-      :invalid
-    end
 end

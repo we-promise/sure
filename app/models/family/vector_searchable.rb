@@ -10,6 +10,9 @@ module Family::VectorSearchable
     after_destroy_commit :delete_vector_store
   end
 
+  # Where a search copy is: what each document's metadata records about its store.
+  STORE_KEYS = %w[vector_store store_id endpoint_url indexed_with family_key].freeze
+
   # Ask for more candidates than we will show: a withheld hit must not use up the caller's limit.
   SEARCH_CANDIDATE_FACTOR = 3
   SEARCH_CANDIDATE_LIMIT = 50
@@ -279,14 +282,14 @@ module Family::VectorSearchable
         "indexed_with" => vector_store_identity, "family_key" => Ai::Embeddings.family_key?(self) }
     end
 
-    STORE_KEYS = %w[vector_store store_id endpoint_url indexed_with family_key].freeze
-
     # The re-indexed row records the new copy now, so an older file the store wouldn't delete is
     # kept on a row of its own, never attached to a search: Delete older copies, or deleting the
-    # family, removes it by id.
+    # family, removes it by id. A store that can't be reached any more is only logged.
     def remove_older_file(document, adapter:, store_id:, file_id:, metadata:)
+      return log_unremoved_file(store_id:, file_id:) unless adapter
+
       error = begin
-        adapter ? (adapter.remove_file(store_id:, file_id:).success? ? nil : "unsuccessful response") : "no adapter"
+        adapter.remove_file(store_id:, file_id:).success? ? nil : "unsuccessful response"
       rescue StandardError => e
         e.class.name
       end
@@ -389,20 +392,28 @@ module Family::VectorSearchable
     end
 
     # A store from before stores recorded the model and key they were made with is labelled on first
-    # use: with the identity in use now when it's on the same backend (nothing else could have
-    # indexed it), otherwise as an older store. Its documents record where they are.
+    # use: with the identity in use now when the store in use now is the same one (nothing else could
+    # have indexed it), otherwise as an older store. Its documents record where they are.
     def adopt_unlabelled_store!
       return if vector_store_id.blank? || vector_store_identity.present?
 
       backend = vector_store_backend
       identity = Ai::Embeddings.identity(self)
-      current_backend = Ai::Config.current.vector_store_backend&.to_s
-      label = identity && (backend.nil? || backend == current_backend) ? identity : "older:#{backend}"
+      label = identity && store_in_use?(backend) ? identity : "older:#{backend}"
       family_documents.where.not(provider_file_id: nil).where("metadata->>'indexed_with' IS NULL").find_each do |document|
         document.update_columns(metadata: document.metadata.to_h.reverse_merge(
           "indexed_with" => label, "store_id" => vector_store_id, "endpoint_url" => vector_store_endpoint, "vector_store" => backend
         ).compact)
       end
       update_columns(vector_store_identity: label)
+    end
+
+    # An OpenAI store lives on one server: a store whose server wasn't recorded is taken to be on
+    # the one in use.
+    def store_in_use?(backend)
+      current = vector_store_adapter
+      return false unless current && (backend.nil? || backend == VectorStore.backend_name(current))
+
+      backend != "openai" || vector_store_endpoint.blank? || vector_store_endpoint == current.endpoint_url
     end
 end

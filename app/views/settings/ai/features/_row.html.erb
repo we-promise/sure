@@ -21,14 +21,7 @@
       <p class="font-medium text-primary"><%= t("settings.ai.features.row.may_use") %></p>
       <% endpoints = ai_feature_endpoints(key) %>
       <% if endpoints.any? %>
-        <div class="flex flex-wrap items-center gap-2 pt-1">
-          <% endpoints.each do |endpoint| %>
-            <span class="flex items-center gap-1 text-secondary">
-              <%= endpoint.name %>
-              <%= render DS::Pill.new(label: t("settings.ai.locations.#{endpoint.location}"), tone: endpoint.local? ? :success : :info, marker: false) %>
-            </span>
-          <% end %>
-        </div>
+        <%= render "settings/ai/features/endpoints", endpoints: %>
       <% else %>
         <p class="text-secondary"><%= t("settings.ai.features.row.no_endpoints") %></p>
       <% end %>

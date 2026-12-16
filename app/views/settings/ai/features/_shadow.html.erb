@@ -23,14 +23,7 @@
   </div>
   <div>
     <p class="font-medium text-primary"><%= t("settings.ai.features.shadow.runs_on") %></p>
-    <div class="flex flex-wrap items-center gap-2 pt-1">
-      <% Ai::Config.current.routes_for(feature).map(&:endpoint).uniq(&:name).each do |endpoint| %>
-        <span class="flex items-center gap-1 text-secondary">
-          <%= endpoint.name %>
-          <%= render DS::Pill.new(label: t("settings.ai.locations.#{endpoint.location}"), tone: endpoint.local? ? :success : :info, marker: false) %>
-        </span>
-      <% end %>
-    </div>
+    <%= render "settings/ai/features/endpoints", endpoints: Ai::Config.current.routes_for(feature).map(&:endpoint).uniq(&:name) %>
   </div>
   <p class="text-xs text-secondary">
     <%= rate.positive? ? t("settings.ai.features.shadow.rate", percent: number_to_percentage(rate * 100, precision: 0)) : t("settings.ai.features.shadow.no_rate") %>
