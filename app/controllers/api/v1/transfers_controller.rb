@@ -54,7 +54,14 @@ class Api::V1::TransfersController < Api::V1::BaseController
       return render_existing_transfer(existing)
     end
 
-    return render_validation_error("The counterpart transaction is already part of a transfer") if counterpart&.transfer
+    if (existing = counterpart&.transfer)
+      # The pair may have been linked since the transaction's transfer lookup.
+      if transaction.id.in?([ existing.inflow_transaction_id, existing.outflow_transaction_id ])
+        return render_existing_transfer(existing)
+      end
+
+      return render_validation_error("The counterpart transaction is already part of a transfer")
+    end
 
     matcher = Transfer::Matcher.new(transaction)
     @transfer = counterpart ? matcher.match_with!(counterpart) : matcher.match_to_account!(account)
@@ -174,6 +181,8 @@ class Api::V1::TransfersController < Api::V1::BaseController
 
       @transfer = existing.reload
       render :show, status: :ok
+    rescue ActiveRecord::RecordInvalid => e
+      render_validation_error(e.message, e.record.errors.full_messages)
     end
 
     def same_pair?(transfer, transaction, counterpart, account)

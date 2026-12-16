@@ -180,6 +180,17 @@ class TransferTest < ActiveSupport::TestCase
     assert_equal "funds_movement", transfer.inflow_transaction.reload.kind
   end
 
+  test "confirm! rejects a pending transfer after a cached leg's date changes" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
+    cached_entry = transfer.outflow_transaction.entry
+    Entry.find(cached_entry.id).update!(date: cached_entry.date - 31)
+
+    error = assert_raises(ActiveRecord::RecordInvalid) { transfer.confirm! }
+
+    assert error.record.errors.of_kind?(:base, :within_days)
+    assert transfer.reload.pending?
+  end
+
   test "confirm! schedules recurring detection so suggestions built from the legs are retired" do
     transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
 

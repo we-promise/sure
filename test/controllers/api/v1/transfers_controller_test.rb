@@ -284,6 +284,23 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
     assert pending.reload.confirmed?
   end
 
+  test "match returns validation errors when a pending pair's dates no longer match" do
+    outflow = create_transaction(@account, amount: 60, date: Date.current, name: "Out", kind: "standard")
+    inflow = create_transaction(@destination_account, amount: -60, date: Date.current, name: "In", kind: "standard")
+    pending = Transfer.create!(outflow_transaction: outflow, inflow_transaction: inflow, status: "pending")
+    outflow.entry.update!(date: 31.days.ago.to_date)
+
+    post match_api_v1_transfers_url,
+         params: { transaction_id: outflow.id, counterpart_transaction_id: inflow.id },
+         headers: api_headers(write_key)
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert pending.reload.pending?
+    assert_equal "standard", outflow.reload.kind
+    assert_equal "standard", inflow.reload.kind
+  end
+
   test "match refuses transactions that cannot form a transfer" do
     outflow = create_transaction(@account, amount: 40, date: Date.current, name: "Out", kind: "standard")
     mismatched = create_transaction(@destination_account, amount: -41, date: Date.current, name: "In", kind: "standard")
@@ -301,12 +318,14 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
   test "match refuses a transaction that is already in another transfer" do
     other_inflow = create_transaction(@destination_account, amount: -100, date: Date.parse("2024-01-15"), name: "Other", kind: "standard")
 
-    post match_api_v1_transfers_url,
-         params: { transaction_id: @transfer.outflow_transaction_id, counterpart_transaction_id: other_inflow.id },
-         headers: api_headers(write_key)
+    [ [ @transfer.outflow_transaction_id, other_inflow.id ], [ other_inflow.id, @transfer.outflow_transaction_id ] ].each do |source_id, counterpart_id|
+      post match_api_v1_transfers_url,
+           params: { transaction_id: source_id, counterpart_transaction_id: counterpart_id },
+           headers: api_headers(write_key)
 
-    assert_response :unprocessable_entity
-    assert_match "already part of a transfer", JSON.parse(response.body)["message"]
+      assert_response :unprocessable_entity
+      assert_match "already part of a transfer", JSON.parse(response.body)["message"]
+    end
   end
 
   test "match needs exactly one of counterpart or target account" do
@@ -436,6 +455,31 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
     transfer = Transfer.find(JSON.parse(response.body)["id"])
     assert_equal [ inflow.id, outflow.id ], [ transfer.inflow_transaction_id, transfer.outflow_transaction_id ]
     assert transfer.confirmed?
+  end
+
+  test "match returns the same pair linked between the two leg checks" do
+    outflow = create_transaction(@account, amount: 70, date: Date.current, name: "Out", kind: "standard")
+    inflow = create_transaction(@destination_account, amount: -70, date: Date.current, name: "In", kind: "standard")
+    linked = nil
+    outflow_checked = false
+    after_outflow_lookup = lambda do |*, payload|
+      next if outflow_checked || !payload[:sql].include?('"transfers"."outflow_transaction_id" =')
+      next unless payload[:binds].first&.value_for_database == outflow.id
+
+      outflow_checked = true
+      linked = Transfer.create!(outflow_transaction: outflow, inflow_transaction: inflow, status: "pending")
+    end
+
+    ActiveSupport::Notifications.subscribed(after_outflow_lookup, "sql.active_record") do
+      post match_api_v1_transfers_url,
+           params: { transaction_id: outflow.id, counterpart_transaction_id: inflow.id },
+           headers: api_headers(write_key)
+    end
+
+    assert linked
+    assert_response :ok
+    assert_equal linked.id, JSON.parse(response.body)["id"]
+    assert linked.reload.confirmed?
   end
 
   test "destroy unlinks a transfer and rejects the pair by default" do

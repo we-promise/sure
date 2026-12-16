@@ -11774,9 +11774,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
-          description: the transactions cannot form a transfer, one is already linked,
-            or both or neither of counterpart_transaction_id and target_account_id
-            were passed
+          description: invalid transfer pair, a transaction belongs to another transfer
+            as a leg or fee, or the request did not specify exactly one counterpart
           content:
             application/json:
               schema:

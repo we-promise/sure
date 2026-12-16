@@ -290,7 +290,7 @@ RSpec.describe 'API V1 Transfers', type: :request do
         run_test!
       end
 
-      response '422', 'the transactions cannot form a transfer, one is already linked, or both or neither of counterpart_transaction_id and target_account_id were passed' do
+      response '422', 'invalid transfer pair, a transaction belongs to another transfer as a leg or fee, or the request did not specify exactly one counterpart' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:body) { { transaction_id: loose_outflow.entryable.id } }
