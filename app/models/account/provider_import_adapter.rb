@@ -1028,6 +1028,8 @@ class Account::ProviderImportAdapter
       .where(date: (date - date_window.days)..date) # Pending ON or BEFORE posted
       .where("ABS(entries.amount) BETWEEN ? AND ?", min_pending_abs, max_pending_abs)
       .where(Transaction.pending_sql("transactions"))
+      # merge_with_duplicate! refuses a split pending entry, so it is never suggested.
+      .excluding_split_parents
 
     # If merchant_id is provided, prioritize matching by merchant
     if merchant_id.present?
@@ -1093,6 +1095,7 @@ class Account::ProviderImportAdapter
       .where(date: (date - date_window.days)..date)
       .where("ABS(entries.amount) BETWEEN ? AND ?", min_pending_abs, max_pending_abs)
       .where(Transaction.pending_sql("transactions"))
+      .excluding_split_parents
 
     # For low confidence, require BOTH merchant AND name match (stronger signal needed)
     if merchant_id.present? && name.present?
