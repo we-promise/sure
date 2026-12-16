@@ -8,9 +8,12 @@ agreement), §10 (usage metadata, tracing modes), §11 (gates and workers) and �
 [`pr-7e-shadow-embedding-retention.md`](pr-7e-shadow-embedding-retention.md). Register rows:
 "Health probes as jobs", "One worker per local host" and "#4237's health signals" in
 [`rubyllm-spike-report.md`](rubyllm-spike-report.md).
-**Status** (2026-12-16): planned, not built. Branch `feat/ai-health` (worktree `~/src/sure-ai-8a`,
-test database `sure_test_ai_8a`), on #6529 (7e's translations) at the top of the stack. English
-only; the other locales follow in their own PR. 8b doesn't depend on it.
+**Status** (2026-12-17): built as draft #6532, `feat/ai-health` (worktree `~/src/sure-ai-8a`, test
+database `sure_test_ai_8a`), on #6529 (7e's translations) at the top of the stack. English only; the
+other locales follow in their own PR. 8b doesn't depend on it. Two things the plan didn't have:
+- A gateway's automatic model, which another model answers, counts as up and isn't marked down
+  (`Ai::Error::OtherModel`).
+- `Ai::FeatureStatus` ignores the admin's own AI switch, which says nothing about the household.
 
 ## Outcome
 
@@ -20,15 +23,15 @@ when a feature the household uses stops working, and the feature's row says why.
 
 ## Done when (§19 8a)
 
-- [ ] Every feature that can't run says why, in words, on its row and the health page.
-- [ ] Two AI workers that loaded different configurations are named.
-- [ ] Checks use the same client, headers and timeout as real calls; PDF checks use `extract_pdf`'s
+- [x] Every feature that can't run says why, in words, on its row and the health page.
+- [x] Two AI workers that loaded different configurations are named.
+- [x] Checks use the same client, headers and timeout as real calls; PDF checks use `extract_pdf`'s
       models and endpoints.
-- [ ] Health and evals agree on "down": both read `Ai::DownMarks::FAILOVER`.
-- [ ] The diagnostics hold no keys, headers, family names, prompts, transactions or local host names.
-- [ ] The Tracing panel shows the mode and destination.
-- [ ] The banner appears only for a feature that stopped working.
-- [ ] Screenshots are in the PR.
+- [x] Health and evals agree on "down": both read `Ai::DownMarks::FAILOVER`.
+- [x] The diagnostics hold no keys, headers, family names, prompts, transactions or local host names.
+- [x] The Tracing panel shows the mode and destination.
+- [x] The banner appears only for a feature that stopped working.
+- [x] Screenshots are in the PR.
 
 ## Design
 
