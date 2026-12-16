@@ -101,6 +101,7 @@ class Import < ApplicationRecord
   before_validation :set_default_number_format
   before_validation :ensure_utf8_encoding
   before_save :ensure_utf8_encoding
+  before_save :strip_null_bytes_from_raw_file_str
   # A claim's kind lasts only as long as the claim: every write that leaves `importing` ends it.
   before_save { self.claim = nil unless importing? }
   normalizes :client_chunk_id, with: ->(value) { value.strip.presence }
@@ -249,10 +250,13 @@ class Import < ApplicationRecord
     #   1. Formats that parse ALL samples beat those that only parse some.
     #   2. Among equal parse counts, formats whose parsed dates fall within a
     #      reasonable range (1970..today+5y) score higher.
-    def detect_date_format(samples, candidates: Family::DATE_FORMATS.map(&:last), fallback: "%Y-%m-%d")
+    #
+    # Reads the first +limit+ distinct samples; a nil +limit+ reads them all.
+    def detect_date_format(samples, candidates: Family::DATE_FORMATS.map(&:last), fallback: "%Y-%m-%d", limit: 50)
       return fallback if samples.blank?
 
-      cleaned = samples.map(&:to_s).reject(&:blank?).uniq.first(50)
+      cleaned = samples.map(&:to_s).reject(&:blank?).uniq
+      cleaned = cleaned.first(limit) if limit
       return fallback if cleaned.empty?
 
       reasonable_range = reasonable_date_range
@@ -966,6 +970,18 @@ class Import < ApplicationRecord
         # Handle encoding errors by falling back to common encodings
         try_common_encodings
       end
+    end
+
+    # PostgreSQL text columns cannot store NUL bytes. Strip them after the
+    # encoding has been normalized, since UTF-16 input legitimately contains
+    # NULs until it is converted to UTF-8.
+    def strip_null_bytes_from_raw_file_str
+      return if raw_file_str.nil?
+
+      bytes = raw_file_str.b
+      return unless bytes.include?("\x00")
+
+      self.raw_file_str = bytes.delete("\x00").force_encoding(raw_file_str.encoding)
     end
 
     def try_common_encodings

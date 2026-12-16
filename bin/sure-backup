@@ -1102,6 +1102,82 @@ stopped_help() {
 EOF
 }
 
+# One mount inventory for both volume selection and target validation. Compose
+# normalizes volumes to long syntax, but service-level tmpfs remains a list.
+# Emit type/source/normalized-target records for paths overlapping PG storage.
+db_postgres_mounts() {
+  printf '%s\n' "$resolved" | awk '
+    function emit(kind, source, path) {
+      if (path == "") return
+      gsub(/^["\047]|["\047]$/, "", path)
+      sub(/\/+$/, "", path)
+      if (path == "") path = "/"
+      root = "/var/lib/postgresql"
+      if (path == "/" || path == root || index(path, root "/") == 1 || index(root, path "/") == 1)
+        printf "%s\t%s\t%s\n", kind, (source == "" ? "-" : source), path
+    }
+    function flush() {
+      emit(kind, source, target)
+      kind = source = target = ""
+    }
+    /^  db:$/ { db = 1; next }
+    db && (/^[^ ]/ || /^  [^ ]/) { flush(); db = 0; section = "" }
+    !db { next }
+    /^    [^ ]/ {
+      flush()
+      section = $1
+      next
+    }
+    section == "volumes:" && /^      - type:/ { flush(); kind = $3; next }
+    section == "volumes:" && /^        source:/ { source = $2; next }
+    section == "volumes:" && /^        target:/ { target = $2; next }
+    section == "tmpfs:" && /^      - / {
+      path = $0
+      sub(/^      - /, "", path)
+      sub(/:.*/, "", path)
+      emit("tmpfs", "-", path)
+    }
+    END { flush() }
+  '
+}
+
+# The move/rollback scripts assume the image's versioned layout for 18+.
+# Validate the resolved Compose service, not the still-running old container.
+check_upgrade_target_layout() {
+  [ "$target_major" -ge 18 ] || return 0
+  tmpfs_mounts=$(printf '%s\n' "$data_mounts" | awk -F '\t' '$1 == "tmpfs" { print $3 }')
+  if [ -n "$tmpfs_mounts" ]; then
+    die "the db service has tmpfs mounts overlapping PostgreSQL storage: ${tmpfs_mounts}. Remove these temporary mounts and keep the same persistent data volume; a restored database on tmpfs is lost when the container stops. No services were stopped and no database data was changed."
+  fi
+  target_mounts=$(printf '%s\n' "$data_mounts" | cut -f3)
+  if [ "$target_mounts" != /var/lib/postgresql ]; then
+    die "PostgreSQL ${target_major} requires a single db data volume mounted at /var/lib/postgresql for upgrade-postgres; Compose uses: ${target_mounts:-no supported mount}. Keep the same volume and change only its mount destination (not its name or source); remove overlapping PostgreSQL mounts. No services were stopped and no database data was changed."
+  fi
+
+  # Compose renders environment as a mapping, including values from env_file.
+  # An explicit null/empty PGDATA can unset the image default and is unsafe.
+  target_pgdata=$(printf '%s\n' "$resolved" | awk '
+    /^  db:$/ { db = 1; next }
+    /^[^ ]|^  [^ ]/ { db = 0 }
+    db && /^    environment:$/ { env = 1; next }
+    db && /^    [^ ]/ { env = 0 }
+    db && env && /^      PGDATA:/ {
+      sub(/^      PGDATA:[ ]*/, "")
+      if ($0 == "null" || $0 == "") print "\"\""; else print
+      exit
+    }
+  ')
+  if [ -z "$target_pgdata" ]; then
+    target_pgdata=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$target_image" | sed -n 's/^PGDATA=//p' | tail -n 1)
+  fi
+  # Strip YAML string quotes without evaluating the value as shell input.
+  target_pgdata=$(printf '%s\n' "$target_pgdata" | sed "s/^['\"]//; s/['\"]$//")
+  expected_pgdata="/var/lib/postgresql/${target_major}/docker"
+  if [ "$target_pgdata" != "$expected_pgdata" ]; then
+    die "upgrade-postgres requires PGDATA=${expected_pgdata} for PostgreSQL ${target_major}; the target db configuration uses ${target_pgdata:-an empty PGDATA}. Remove the PGDATA override or set it to ${expected_pgdata}; custom target layouts are not supported by the upgrade/rollback scripts. No services were stopped and no database data was changed."
+  fi
+}
+
 cmd_upgrade_postgres() {
   assume_yes=false
   old_image=""
@@ -1124,10 +1200,8 @@ cmd_upgrade_postgres() {
   target_image=$(printf '%s\n' "$resolved" | awk '
     /^  db:$/ { f = 1; next } /^  [^ ]/ { f = 0 }
     f && $1 == "image:" { print $2; exit }')
-  volume_key=$(printf '%s\n' "$resolved" | awk '
-    /^  db:$/ { f = 1; next } /^  [^ ]/ { f = 0 }
-    f && $1 == "source:" { src = $2 }
-    f && $1 == "target:" && $2 ~ /^\/var\/lib\/postgresql/ { print src; exit }')
+  data_mounts=$(db_postgres_mounts)
+  volume_key=$(printf '%s\n' "$data_mounts" | awk -F '\t' '$1 == "volume" { print $2; exit }')
   volume=$(printf '%s\n' "$resolved" | awk -v k="$volume_key" '
     /^volumes:$/ { v = 1; next } /^[^ ]/ { v = 0 }
     v && $0 == "  " k ":" { hit = 1; next }
@@ -1162,6 +1236,8 @@ cmd_upgrade_postgres() {
   docker pull -q "$target_image" >/dev/null 2>&1 || warn "could not pull ${target_image}; using the local copy, which may be too old to restore the backup"
   target_major=$(docker run --rm --entrypoint postgres "$target_image" --version | major_of)
   case "$target_major" in "" | *[!0-9]*) die "cannot read the PostgreSQL version of ${target_image}" ;; esac
+
+  check_upgrade_target_layout
 
   # What the volume holds. Up to 17 the data sits at the volume root, or in
   # data/ under it with a custom PGDATA; from 18 the image keeps it in
