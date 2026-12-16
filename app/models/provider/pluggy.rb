@@ -274,7 +274,7 @@ class Provider::Pluggy
       raise Error.new("Pluggy #{description} has more than #{MAX_TRANSACTION_PAGES} pages", :incomplete_pagination)
     end
 
-    # Investments and their transactions: a page loop through `paged`.
+    # Investments: a page loop through `paged`.
     def get_investments(item_id:, client_id:, client_secret:)
       paged("/investments", query_extra: { itemId: item_id }, client_id:, client_secret:)
     end

@@ -9,14 +9,26 @@ module PluggyAccount::Investments::DataHelpers
 
   # What an investment's security is keyed by. Securities are global, shared
   # by every family, and a fixed-income position's unit prices are its own,
-  # so it is keyed by Pluggy's investment id and never shares a security
-  # with another holder of the same bond. Anything else is keyed by its code
-  # or ISIN, with the investment id as the fallback.
+  # so it is keyed by Pluggy's investment id and its connection
+  # (#security_scope): it never shares a security with another holder of the
+  # same bond, nor with another family that connected the same Pluggy item.
+  # Anything else is keyed by its code or ISIN, with the investment id as
+  # the fallback.
   def security_key(investment)
     investment = investment.with_indifferent_access
-    key = investment[:id] if fixed_income?(investment)
-    key = key.presence || investment[:code].presence || investment[:isin].presence || investment[:id]
+    key =
+      if fixed_income?(investment) && investment[:id].present?
+        "#{investment[:id]}:#{security_scope}"
+      else
+        investment[:code].presence || investment[:isin].presence || investment[:id]
+      end
     key.to_s.upcase.strip
+  end
+
+  # The connection of the Pluggy account being imported, short enough for a
+  # ticker.
+  def security_scope
+    @pluggy_account.pluggy_item_id.to_s.delete("-").first(12)
   end
 
   def fixed_income?(investment)
@@ -26,8 +38,9 @@ module PluggyAccount::Investments::DataHelpers
   # A listed investment (stock, FII, BDR, ETF) resolves like any provider's
   # ticker, on B3, so it gets market prices. Everything else (fixed income,
   # funds keyed by their CNPJ, pension plans) has no market quote: its
-  # security is keyed by #security_key with no exchange, kept offline, and
-  # never mistaken for a listed security with the same ticker.
+  # security is keyed by #security_key under Pluggy's own prefix, with no
+  # exchange, kept offline, and never mistaken for anyone else's security
+  # with the same ticker.
   def resolve_security(symbol, symbol_data = {})
     ticker = symbol.to_s.upcase.strip
     return nil if ticker.blank?
@@ -43,10 +56,10 @@ module PluggyAccount::Investments::DataHelpers
     symbol_data.respond_to?(:[]) && (symbol_data["type"] || symbol_data[:type]).to_s.upcase.in?(LISTED_TYPES)
   end
 
-  # An existing security with the same ticker and no exchange that gets
-  # market prices is someone else's instrument: renaming it and taking it
-  # offline would change it for every account holding it. The Pluggy
-  # position then gets a security of its own, under a prefixed ticker.
+  # Every unlisted Pluggy security has this prefix. A security with the bare
+  # ticker and no exchange may be someone else's instrument (a market
+  # security, or one another family made by hand): renaming it and taking
+  # it offline would change it for every account holding it.
   UNLISTED_TICKER_PREFIX = "PLUGGY:"
 
   # Securities are global: the savepoint keeps a lost create race from
@@ -66,8 +79,7 @@ module PluggyAccount::Investments::DataHelpers
   end
 
   def unlisted_ticker(ticker)
-    existing = Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: nil, match_blank_mic: true)
-    existing.nil? || existing.offline? ? ticker : "#{UNLISTED_TICKER_PREFIX}#{ticker}"
+    ticker.start_with?(UNLISTED_TICKER_PREFIX) ? ticker : "#{UNLISTED_TICKER_PREFIX}#{ticker}"
   end
 
   # The application Pluggy reports on the position itself: its date

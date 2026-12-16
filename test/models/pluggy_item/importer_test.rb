@@ -193,6 +193,8 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     assert_not @pluggy_item.pluggy_accounts.exists?(account_id: "reserved-res-empty"), "an empty, unnamed reservation is not an account"
     assert_equal 100.0, @pluggy_item.pluggy_accounts.find_by!(account_id: "acc-mp").current_balance, "the bank account keeps its available balance"
 
+    savings = @pluggy_item.family.accounts.create!(name: "Cofrinho", balance: 50.5, currency: "BRL", accountable: Depository.new)
+    AccountProvider.create!(account: savings, provider: reserved)
     PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
 
     assert_equal 0, reserved.reload.current_balance
@@ -212,6 +214,38 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
 
     PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
     assert_equal 50.5, reserved.reload.current_balance, "an empty list while the login needs the user"
+  end
+
+  test "a reservation that is gone is deleted when nothing is linked to it, and kept when its account lists no reservations at all" do
+    unlinked = @pluggy_item.pluggy_accounts.create!(account_id: "reserved-res-1", name: "Cofrinho", account_type: "BANK", currency: "BRL",
+                                                    current_balance: 50.5, raw_payload: { "id" => "reserved-res-1", "reservedFrom" => "acc-mp" })
+    checking = { "id" => "acc-mp", "name" => "Conta", "type" => "BANK", "currencyCode" => "BRL", "balance" => 1.0 }
+    @provider.stubs(:get_investments).returns([])
+    @provider.expects(:get_item).returns("connector" => { "name" => "Mercado Pago" }).twice
+    @provider.expects(:get_accounts).returns([ checking.merge("bankData" => { "closingBalance" => 1.0 }) ], [ checking.merge("bankData" => { "reservedBalances" => [] }) ]).twice
+    @provider.expects(:get_account_transactions).with(account_id: "acc-mp", date_from: nil).returns([]).twice
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+    assert_equal 50.5, unlinked.reload.current_balance, "the account came without a reservedBalances list"
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+    assert_not PluggyAccount.exists?(unlinked.id), "the setup wizard no longer offers it"
+  end
+
+  test "a reservation's amounts in another currency are not added to its balance" do
+    checking = { "id" => "acc-1", "name" => "Conta", "type" => "BANK", "currencyCode" => "BRL", "balance" => 100.0,
+                 "bankData" => { "reservedBalances" => [ { "identification" => "res-1", "name" => "Caixinha", "availableAmounts" => [
+                   { "amount" => 50, "currencyCode" => "BRL" }, { "amount" => 7, "currencyCode" => "USD" }, { "amount" => 2.5, "currencyCode" => "BRL" }
+                 ] } ] } }
+    @provider.stubs(:get_investments).returns([])
+    @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.expects(:get_accounts).returns([ checking ])
+    @provider.expects(:get_account_transactions).with(account_id: "acc-1", date_from: nil).returns([])
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    reserved = @pluggy_item.pluggy_accounts.find_by!(account_id: "reserved-res-1")
+    assert_equal [ 52.5, "BRL" ], [ reserved.current_balance, reserved.currency ]
   end
 
   test "the names the importer makes up are written in the family's language, whatever the job's locale" do
