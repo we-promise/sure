@@ -2106,8 +2106,8 @@ components:
     TransactionReceipt:
       type: object
       nullable: true
-      description: The receipt this transaction was created from or matched to; null
-        when there is none.
+      description: The receipt this transaction was created from; null when there
+        is none.
       required:
       - status
       - review_reasons
@@ -2198,11 +2198,6 @@ components:
           - vat_total_mismatch
           - currency_mismatch
           - unknown_currency
-          - possible_duplicates
-          - duplicate_receipt
-          - too_many_attachments
-          - split_after_booking
-          - split_after_review
           - incomplete_reading
           - transaction_deleted
           - file_deleted
@@ -2237,8 +2232,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: The transaction holding the receipt; changes when the receipt
-            is matched to an existing bank transaction.
+          description: The transaction holding the receipt.
         review_reasons:
           type: array
           items:
@@ -9594,8 +9588,7 @@ paths:
         (10 MB each; JPEG, PNG, WebP, HEIC, PDF) for an account the caller can write
         to. A "Processing receipt…" transaction is created at once with every file
         attached. The first file (a PDF of at most 5 pages) is then read in the background,
-        the transaction filled in and split by category, or the receipt attached to
-        an existing bank transaction for the same payment. Poll the receipt for its
+        the transaction filled in and split by category. Poll the receipt for its
         status.
       tags:
       - Receipts

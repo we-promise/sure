@@ -128,51 +128,6 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert Entry.exists?(current.id)
   end
 
-
-  test "a split hold that vanished stops its parts being pending too" do
-    hold = create_pending_entry("monobank_hold", true)
-    hold.split!([ { name: "Bread", amount: 6, category_id: nil }, { name: "Milk", amount: 4, category_id: nil } ])
-    hold.sync_split_parts_pending!
-    assert hold.child_entries.reload.all? { _1.transaction.pending? }
-
-    result = MonobankAccount::Transactions::Processor.new(@monobank_account).send(:prune_stale_pending_entries, [])
-
-    assert_equal({ pruned: 0, protected: 1 }, result)
-    assert hold.reload.child_entries.none? { _1.transaction.pending? }
-  end
-
-  test "a receipt a vanished hold claimed waits for its booking instead of being deleted" do
-    receipt = create_pending_entry("monobank_hold", true)
-    attach_receipt(receipt)
-
-    result = MonobankAccount::Transactions::Processor.new(@monobank_account).send(:prune_stale_pending_entries, [])
-
-    assert_equal({ pruned: 0, protected: 0 }, result)
-    receipt.reload
-    assert_equal [ nil, nil ], [ receipt.external_id, receipt.source ]
-    assert_not receipt.transaction.pending?
-  end
-  test "a hold a scan attached its receipt to after the prune loaded it is released, not deleted" do
-    hold = create_pending_entry("monobank_hold", true)
-    written = false
-    callback = lambda do |*, payload|
-      next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id"/)
-
-      written = true
-      attach_receipt(Transaction.find(hold.entryable_id))
-    end
-
-    result = ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
-      MonobankAccount::Transactions::Processor.new(@monobank_account).send(:prune_stale_pending_entries, [])
-    end
-
-    assert written
-    assert_equal({ pruned: 0, protected: 0 }, result)
-    hold.reload
-    assert_nil hold.external_id
-    assert hold.transaction.from_receipt?
-  end
-
   private
 
     def create_pending_entry(external_id, pending)

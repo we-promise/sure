@@ -1139,7 +1139,7 @@ RSpec.configure do |config|
           TransactionReceipt: {
             type: :object,
             nullable: true,
-            description: 'The receipt this transaction was created from or matched to; null when there is none.',
+            description: 'The receipt this transaction was created from; null when there is none.',
             required: %w[status review_reasons line_items],
             properties: {
               scan_id: { type: :string, format: :uuid, nullable: true },
@@ -1183,8 +1183,7 @@ RSpec.configure do |config|
               reason: {
                 type: :string,
                 enum: %w[ai_unavailable missing_total zero_total missing_date future_date old_date invalid_nip
-                         items_total_mismatch vat_total_mismatch currency_mismatch unknown_currency possible_duplicates
-                         duplicate_receipt too_many_attachments split_after_booking split_after_review incomplete_reading
+                         items_total_mismatch vat_total_mismatch currency_mismatch unknown_currency incomplete_reading
                          transaction_deleted file_deleted access_lost unusable_answer read_failed]
               }
             },
@@ -1198,7 +1197,7 @@ RSpec.configure do |config|
               status: { type: :string, enum: %w[processing completed needs_review failed] },
               account_id: { type: :string, format: :uuid },
               transaction_id: { type: :string, format: :uuid, nullable: true,
-                                description: 'The transaction holding the receipt; changes when the receipt is matched to an existing bank transaction.' },
+                                description: 'The transaction holding the receipt.' },
               review_reasons: { type: :array, items: { '$ref' => '#/components/schemas/ReceiptReviewReason' } },
               created_at: { type: :string, format: :'date-time' },
               updated_at: { type: :string, format: :'date-time' }

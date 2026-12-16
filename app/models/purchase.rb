@@ -22,11 +22,6 @@ class Purchase < ApplicationRecord
   # Read from a receipt scan and linked to a transaction.
   scope :scanned, -> { where.not(receipt_scan_id: nil).where.not(transaction_id: nil) }
   scope :being_read, -> { where(receipt_scan_id: ReceiptScan.processing.select(:id)) }
-  scope :unmatchable, -> { where(receipt_scan_id: ReceiptScan.unmatchable.select(:id)) }
-  # Paid fully or partly in cash: the total is not one bank charge.
-  scope :paid_in_cash, -> { where(payment_method: ReceiptScan::NOT_ONE_BANK_CHARGE) }
-  # An invoice or another document, paid by its due date rather than on the day it is dated.
-  scope :not_receipt_documents, -> { where.not(document_kind: [ nil, "receipt" ]) }
 
   # The transactions holding these purchases' receipts, as a subquery without NULLs.
   def self.receipt_transaction_ids = scanned.select(:transaction_id)

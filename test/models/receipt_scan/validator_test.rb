@@ -37,11 +37,11 @@ class ReceiptScan::ValidatorTest < ActiveSupport::TestCase
     assert_includes reasons(date: @today - 2.years - 1.day), "old_date"
   end
 
-  test "a date no transaction can hold counts as no date, which blocks matching" do
+  test "a date no transaction can hold counts as no date, which blocks the reading" do
     found = problems(date: Entry.min_supported_date)
 
     assert_equal [ "missing_date" ], found.map { _1["reason"] } & %w[missing_date old_date]
-    assert_includes ReceiptScan::Processor::UNMATCHABLE_REASONS, "missing_date"
+    assert_includes ReceiptScan::Processor::BLOCKING_PROBLEMS, "missing_date"
   end
 
   test "invalid nip" do

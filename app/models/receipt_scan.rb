@@ -6,11 +6,6 @@ class ReceiptScan < ApplicationRecord
   MAX_FILES = 5
   MAX_FILE_SIZE = 10.megabytes
   ACCEPTED_CONTENT_TYPES = %w[image/jpeg image/png image/webp image/heic image/heif application/pdf].freeze
-  # Days either side of the receipt date in which a bank transaction counts as the same payment.
-  MATCH_DATE_WINDOW = 3
-  # Ways of paying whose receipt total is not one bank charge: in cash, or partly in cash
-  # (the reading gives no card share).
-  NOT_ONE_BANK_CHARGE = %w[cash mixed].freeze
 
   belongs_to :family
   belongs_to :account
@@ -24,7 +19,6 @@ class ReceiptScan < ApplicationRecord
   # transaction, this one too. A blob is deleted once neither holds it: see purge_unshared_file.
   has_one_attached :file, dependent: false
 
-  before_save :derive_matchable
   before_destroy :release_file
   after_destroy_commit :purge_unshared_file
 
@@ -36,9 +30,6 @@ class ReceiptScan < ApplicationRecord
   }, validate: true
 
   validate :account_belongs_to_family
-
-  scope :read, -> { where.not(status: :processing) }
-  scope :unmatchable, -> { where(matchable: false) }
 
   InvalidUpload = Class.new(StandardError)
 
@@ -163,12 +154,6 @@ class ReceiptScan < ApplicationRecord
   end
 
   private
-    # A reading flagged with a reason ReceiptScan::Processor::UNMATCHABLE_REASONS names is not
-    # matched to a bank entry from either side.
-    def derive_matchable
-      self.matchable = review_reasons.none? { ReceiptScan::Processor::UNMATCHABLE_REASONS.include?(_1["reason"]) }
-    end
-
     def release_file
       @released_blob_id = file_attachment&.blob_id
       file_attachment&.delete

@@ -2198,7 +2198,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.uuid "user_id"
     t.string "status", default: "processing", null: false
     t.jsonb "review_reasons", default: [], null: false
-    t.boolean "matchable", default: true, null: false
     t.text "error"
     t.string "read_with"
     t.string "read_model"

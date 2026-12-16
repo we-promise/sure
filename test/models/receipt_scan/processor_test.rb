@@ -240,71 +240,16 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal @food, entry.entryable.category
   end
 
-  test "merges into existing bank transaction" do
-    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new)
-    scan = upload("rotated.jpg", "image/jpeg")
-    placeholder_entry = scan.linked_transaction.entry
-    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-
-    process(scan)
-
-    assert_not Entry.exists?(placeholder_entry.id)
-    assert_equal bank.entryable, scan.reload.linked_transaction
-    assert_equal [ scan.file.blob_id ], bank.entryable.attachments.map(&:blob_id)
-    assert_equal "Corner Grocer", bank.entryable.reload.purchase.merchant
-    assert_equal @food, bank.entryable.category
-  end
-
-  test "what the user added to the placeholder moves to the bank transaction" do
-    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD", notes: "From the bank",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new(tags: [ tags(:one) ]))
-    scan = upload("rotated.jpg", "image/jpeg")
-    placeholder = scan.linked_transaction
-    placeholder.update!(tags: [ tags(:two) ])
-    placeholder.entry.update!(notes: "Team lunch")
-    placeholder.attachments.attach(io: file_fixture("receipts/rotated.jpg").open, filename: "extra.jpg", content_type: "image/jpeg")
-    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-
-    process(scan)
-
-    transaction = bank.entryable.reload
-    assert_equal transaction, scan.reload.linked_transaction
-    assert_equal [ tags(:one), tags(:two) ].sort_by(&:id), transaction.tags.sort_by(&:id)
-    assert_equal "From the bank\n\nTeam lunch", bank.reload.notes
-    assert_includes transaction.attachments.map { _1.filename.to_s }, "extra.jpg"
-    assert_equal 2, transaction.attachments.count
-  end
-
   test "a split made from a receipt keeps the transaction's tags" do
-    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new(tags: [ tags(:one) ]))
     scan = upload("rotated.jpg", "image/jpeg")
+    scan.linked_transaction.update!(tags: [ tags(:one) ])
     stub_extraction(line_items: [ item("Cheese", "30.00", "Food & Drink"), item("Soap", "20.00", "Household") ])
 
     process(scan)
 
-    assert bank.reload.split_parent?
-    bank.child_entries.each { assert_equal [ tags(:one) ], _1.entryable.tags.to_a }
-  end
-
-  test "a placeholder the user edited while it was read isn't merged away" do
-    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new)
-    scan = upload("rotated.jpg", "image/jpeg")
-    placeholder = scan.linked_transaction
-    stub_ai(:scan_receipt) do
-      placeholder.update!(category: @household)
-      placeholder.lock_attr!(:category_id)
-      receipt_ai_answer(date: @date.iso8601, line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-    end
-
-    process(scan)
-
-    assert_equal placeholder, scan.reload.linked_transaction
-    assert_equal @household, placeholder.reload.category
-    assert_nil bank.entryable.reload.purchase
-    assert_equal [ bank.id ], scan.review_reasons.find { _1["reason"] == "possible_duplicates" }["entry_ids"]
+    entry = scan.reload.linked_transaction.entry
+    assert entry.split_parent?
+    entry.child_entries.each { assert_equal [ tags(:one) ], _1.entryable.tags.to_a }
   end
 
   test "a scan whose uploader moved to another family with the account while it waited is read there once" do
@@ -381,56 +326,6 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
       keys.each { assert_not ActiveStorage::Blob.service.exist?(_1), "deleted without waiting for a job" }
     end
     assert_equal I18n.t("receipt_scans.errors.account_not_writable"), error.message
-  end
-
-  # Two scans can pick the same bank entry before either has merged: the second must
-  # see the first one's receipt once it holds the entry's lock.
-  test "a bank transaction another receipt merged into meanwhile isn't taken twice" do
-    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new)
-    scan = upload("rotated.jpg", "image/jpeg")
-    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-    bank.entryable # the matcher hands over this instance, loaded before the other receipt lands
-    ReceiptScan::Matcher.any_instance.stubs(:result).returns(ReceiptScan::Matcher::Result.new(kind: :single, entries: [ bank ]))
-    attach_receipt(Transaction.find(bank.entryable_id), merchant: "First")
-
-    process(scan)
-
-    assert_equal "First", bank.entryable.reload.purchase.merchant
-    assert_not_equal bank.entryable, scan.reload.linked_transaction
-    assert_includes scan.review_reasons.map { _1["reason"] }, "duplicate_receipt"
-  end
-
-  test "a bank transaction whose amount changed after matching keeps the placeholder" do
-    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new)
-    scan = upload("rotated.jpg", "image/jpeg")
-    placeholder = scan.linked_transaction
-    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-    ReceiptScan::Matcher.any_instance.stubs(:result).returns(ReceiptScan::Matcher::Result.new(kind: :single, entries: [ bank ]))
-    Entry.find(bank.id).update!(amount: BigDecimal("60.00"))
-
-    process(scan)
-
-    assert_equal placeholder, scan.reload.linked_transaction
-    assert Entry.exists?(placeholder.entry.id)
-    assert_nil bank.entryable.reload.purchase
-  end
-
-  test "a bank transaction that became a transfer after matching keeps the placeholder" do
-    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new)
-    scan = upload("rotated.jpg", "image/jpeg")
-    placeholder = scan.linked_transaction
-    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-    ReceiptScan::Matcher.any_instance.stubs(:result).returns(ReceiptScan::Matcher::Result.new(kind: :single, entries: [ bank ]))
-    Transaction.find(bank.entryable_id).update!(kind: "funds_movement")
-
-    process(scan)
-
-    assert_equal placeholder, scan.reload.linked_transaction
-    assert Entry.exists?(placeholder.entry.id)
-    assert_nil bank.entryable.reload.purchase
   end
 
   test "a scan whose uploader lost access to the account while it was read fails and leaves it alone" do
@@ -516,52 +411,6 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
     assert scan.reload.completed?
     assert_nil scan.error
-  end
-
-  test "a category the user chose on the bank transaction is kept" do
-    shopping = @family.categories.create!(name: "Shopping", color: "#000000")
-    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date + 1.day, currency: "USD",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new(category: shopping))
-    bank.entryable.lock_attr!(:category_id)
-    scan = upload("rotated.jpg", "image/jpeg")
-    stub_extraction(line_items: [ item("Cheese", "30.00", "Food & Drink"), item("Soap", "20.00", "Household") ])
-
-    process(scan)
-
-    assert_equal bank.entryable, scan.reload.linked_transaction
-    assert_equal shopping, bank.entryable.reload.category
-    assert_not bank.reload.split_parent?
-  end
-
-  test "merges into a pending bank transaction and defers the split" do
-    pending = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date, currency: "USD",
-                            amount: BigDecimal("50.00"), entryable: Transaction.new(extra: { "plaid" => { "pending" => true } }))
-    scan = upload("rotated.jpg", "image/jpeg")
-    stub_extraction(line_items: [ item("Cheese", "30.00", "Food & Drink"), item("Soap", "20.00", "Household") ])
-
-    assert_difference -> { Entry.count }, -1 do
-      process(scan)
-    end
-
-    assert_equal pending.entryable, scan.reload.linked_transaction
-    assert_not pending.reload.split_parent?
-    assert_includes scan.review_reasons.map { _1["reason"] }, "split_after_booking"
-  end
-
-  test "ambiguous flags with entry ids" do
-    ids = Array.new(2) do |i|
-      Entry.create!(account: @account, name: "CARD", date: @date + i.days, currency: "USD",
-                    amount: BigDecimal("50.00"), entryable: Transaction.new).id
-    end
-    scan = upload("rotated.jpg", "image/jpeg")
-    stub_extraction
-
-    process(scan)
-
-    reason = scan.reload.review_reasons.find { _1["reason"] == "possible_duplicates" }
-    assert scan.needs_review?
-    assert_equal ids.sort, reason["entry_ids"].sort
-    assert_equal BigDecimal("50.00"), scan.linked_transaction.entry.amount
   end
 
   test "ai unavailable flags needs review" do
@@ -759,38 +608,13 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
   test "an error after the scan was flagged still marks it failed" do
     scan = upload("rotated.jpg", "image/jpeg")
     stub_extraction(line_items: [ item("Cheese", "10.00", "Food & Drink") ])
-    ReceiptScan::Matcher.any_instance.stubs(:result).raises(StandardError, "boom")
+    Purchase::CategoryAllocator.any_instance.stubs(:groups).raises(StandardError, "boom")
 
     assert_nothing_raised { process(scan) }
 
     assert scan.reload.failed?
     assert_equal "StandardError", scan.error
     assert_equal [ "read_failed" ], scan.review_reasons.map { _1["reason"] }, "the apply that raised left no flags of its own"
-  end
-
-  test "an error after merging into a bank transaction still marks the scan failed" do
-    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date, currency: "USD",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new)
-    scan = upload("rotated.jpg", "image/jpeg")
-    placeholder = scan.linked_transaction
-    blob_ids = placeholder.attachments.map(&:blob_id)
-    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-    linked_when_raised = nil
-    Purchase::CategoryAllocator.any_instance.stubs(:groups).with do
-      linked_when_raised = ReceiptScan.find(scan.id).purchase.transaction_id
-      true
-    end.raises(StandardError, "boom")
-
-    assert_nothing_raised { process(scan) }
-
-    assert_equal bank.entryable.id, linked_when_raised, "the receipt was merged before the error"
-    assert scan.reload.failed?
-    assert_equal placeholder, scan.linked_transaction
-    assert Entry.exists?(placeholder.entry.id)
-    assert_equal blob_ids, placeholder.reload.attachments.map(&:blob_id)
-    bank_transaction = bank.entryable.reload
-    assert_empty bank_transaction.attachments
-    assert_nil bank_transaction.purchase
   end
 
   test "an unreadable currency keeps the account currency" do
@@ -828,49 +652,6 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_not entry.split_parent?, "a total in another currency doesn't split the user's amount"
   end
 
-  test "a bank entry deleted after it was matched leaves the receipt on its own transaction" do
-    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date, currency: "USD",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new)
-    scan = upload("rotated.jpg", "image/jpeg")
-    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-    ReceiptScan::Matcher.any_instance.stubs(:result).returns(ReceiptScan::Matcher::Result.new(kind: :single, entries: [ bank ]))
-    bank.destroy!
-
-    process(scan)
-
-    assert scan.reload.completed?
-    assert_equal BigDecimal("50.00"), scan.linked_transaction.entry.amount
-  end
-
-  test "a bank entry moved out of the date window after it was matched isn't merged into" do
-    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date, currency: "USD",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new)
-    scan = upload("rotated.jpg", "image/jpeg")
-    placeholder = scan.linked_transaction
-    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-    ReceiptScan::Matcher.any_instance.stubs(:result).returns(ReceiptScan::Matcher::Result.new(kind: :single, entries: [ bank ]))
-    Entry.find(bank.id).update_column(:date, @date - 10.days)
-
-    process(scan)
-
-    assert_equal placeholder, scan.reload.linked_transaction
-    assert_nil bank.entryable.reload.purchase
-  end
-
-  test "a receipt for a payment the user already split joins it and keeps their parts" do
-    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date, currency: "USD",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new)
-    bank.split!([ { name: "Food", amount: BigDecimal("40.00"), category_id: @food.id },
-                  { name: "Soap", amount: BigDecimal("10.00"), category_id: @household.id } ])
-    scan = upload("rotated.jpg", "image/jpeg")
-    stub_extraction(line_items: [ item("Cheese", "30.00", "Food & Drink"), item("Soap", "20.00", "Household") ])
-
-    process(scan)
-
-    assert_equal bank.entryable, scan.reload.linked_transaction
-    assert_equal [ BigDecimal("10.00"), BigDecimal("40.00") ], bank.reload.child_entries.map(&:amount).sort
-  end
-
   test "a reading with a page left unread is applied but flagged for review" do
     use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])   # reads text only, no OCR
     DocumentFile::TextLayer.stubs(:pages).returns([ "CORNER GROCER\nSUMA 50.00", "" ])   # page 2 is a scan
@@ -883,25 +664,6 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert scan.reload.needs_review?
     assert_equal [ "incomplete_reading" ], scan.review_reasons.map { _1["reason"] }
     assert_nil ReceiptScan.last_passing_way(account: @account, model: "qwen3-8b")
-  end
-
-  test "a reading with a page left unread isn't matched to a bank entry of the same amount" do
-    use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])   # reads text only, no OCR
-    DocumentFile::TextLayer.stubs(:pages).returns([ "CORNER GROCER\nSUBTOTAL 50.00", "" ])   # page 2 is a scan
-    DocumentFile::PageImages.stubs(:page_count).returns(2)
-    bank = Entry.create!(account: @account, name: "CARD OTHER SHOP", date: @date, currency: "USD",
-                         amount: BigDecimal("50.00"), entryable: Transaction.new)
-    scan = upload("receipt.pdf", "application/pdf")
-    placeholder = scan.linked_transaction
-    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-
-    process(scan)
-
-    assert_equal placeholder, scan.reload.linked_transaction
-    assert Entry.exists?(placeholder.entry.id)
-    assert_equal BigDecimal("50.00"), placeholder.entry.reload.amount
-    assert_nil bank.entryable.reload.purchase
-    assert_equal [ "incomplete_reading" ], scan.review_reasons.map { _1["reason"] }
   end
 
   test "a date Entry can't hold stays in the receipt's details only" do
@@ -937,35 +699,6 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     process(scan)
 
     assert_equal %w[incomplete_reading items_total_mismatch], scan.reload.review_reasons.map { _1["reason"] }.sort
-  end
-
-  test "a reading with a page left unread isn't split, so a bank import can't claim it" do
-    use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])   # reads text only, no OCR
-    DocumentFile::TextLayer.stubs(:pages).returns([ "CORNER GROCER\nSUMA 50.00", "" ])   # page 2 is a scan
-    DocumentFile::PageImages.stubs(:page_count).returns(2)
-    scan = upload("receipt.pdf", "application/pdf")
-    stub_extraction(line_items: [ item("Cheese", "30.00", "Food & Drink"), item("Soap", "20.00", "Household") ])
-
-    process(scan)
-
-    entry = scan.reload.linked_transaction.entry
-    assert_not entry.split_parent?
-    assert_not entry.user_modified?
-    assert_equal BigDecimal("50.00"), entry.amount
-    assert_equal %w[incomplete_reading split_after_review], scan.review_reasons.map { _1["reason"] }
-    assert_equal %w[incomplete_reading split_after_review], entry.entryable.receipt_scan.review_reasons.map { _1["reason"] },
-                 "the transaction carries the reason a bank import reads before claiming it"
-  end
-
-  test "a receipt with no date that reads as several categories says why it isn't split" do
-    scan = upload("rotated.jpg", "image/jpeg")
-    stub_extraction(date: nil, line_items: [ item("Cheese", "30.00", "Food & Drink"), item("Soap", "20.00", "Household") ])
-
-    process(scan)
-
-    entry = scan.reload.linked_transaction.entry
-    assert_not entry.split_parent?
-    assert_includes scan.review_reasons.map { _1["reason"] }, "split_after_review"
   end
 
   test "parts too large for an entry leave the receipt unsplit" do

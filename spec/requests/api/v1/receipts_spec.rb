@@ -36,8 +36,7 @@ RSpec.describe 'API V1 Receipts', type: :request do
       description 'Uploads up to 5 photos or PDFs of one receipt, bill or invoice (10 MB each; JPEG, PNG, WebP, HEIC, PDF) ' \
                   'for an account the caller can write to. A "Processing receipt…" transaction is created at once with every ' \
                   'file attached. The first file (a PDF of at most 5 pages) is then read in the background, the transaction ' \
-                  'filled in and split by category, or the receipt attached to an existing bank transaction for the same ' \
-                  'payment. Poll the receipt for its status.'
+                  'filled in and split by category. Poll the receipt for its status.'
       tags 'Receipts'
       security [ { apiKeyAuth: [] } ]
       consumes 'multipart/form-data'

@@ -218,26 +218,6 @@ class PendingDuplicateMergesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Invalid transaction selected for merge", flash[:alert]
   end
 
-  test "create rejects a posted receipt for a pending receipt, and any entry for a split pending" do
-    pending_transaction = create_pending_transaction(amount: -50, account: @account)
-    attach_receipt(pending_transaction)
-    receipt = create_transaction(amount: -50, account: @account)
-    attach_receipt(receipt)
-    plain = create_transaction(amount: -50, account: @account)
-
-    assert_no_difference "Entry.count" do
-      post transaction_pending_duplicate_merges_path(pending_transaction), params: { pending_duplicate_merges: { posted_entry_id: receipt.id } }
-    end
-    assert_equal "Invalid transaction selected for merge", flash[:alert]
-
-    pending_transaction.split!([ { name: "A", amount: -30, category_id: nil }, { name: "B", amount: -20, category_id: nil } ])
-
-    assert_no_difference "Entry.count" do
-      post transaction_pending_duplicate_merges_path(pending_transaction), params: { pending_duplicate_merges: { posted_entry_id: plain.id } }
-    end
-    assert_equal "Invalid transaction selected for merge", flash[:alert]
-  end
-
   private
 
     def create_pending_transaction(attributes = {})

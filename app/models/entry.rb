@@ -14,9 +14,6 @@ class Entry < ApplicationRecord
   # Key in transactions.extra marking a stale pending the sync excluded on its own.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
 
-  # Joins each transaction entry to its own transaction row, for conditions on transactions.*.
-  TRANSACTIONS_JOIN = "INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'".freeze
-
   # Raised when a split would be replaced or removed while one of its parts is
   # a leg of a confirmed transfer. Destroying that part destroys the transfer
   # and leaves the other leg behind as a standalone entry, so the transfer has
@@ -179,16 +176,6 @@ class Entry < ApplicationRecord
   # pending entries, pending duplicates of a posted transaction).
   scope :not_excluded_or_split_parent, -> { where("entries.excluded = FALSE OR #{SPLIT_PARENT_SQL}") }
 
-  # Top-level transaction entries that could be one payment of this amount: counted (or split),
-  # not a transfer, and not a receipt still being read.
-  scope :payment_candidates, ->(amount:, currency:, dates:) {
-    joins(TRANSACTIONS_JOIN)
-      .where(amount:, currency:, parent_entry_id: nil, date: dates)
-      .not_excluded_or_split_parent
-      .merge(Transaction.not_transfer)
-      .without_unread_receipt
-  }
-
   # Balance updates: reconciliation valuations. On linked accounts most of them
   # are the provider's daily balance, kept as a waypoint by
   # Account::CurrentBalanceManager#preserve_anchor_as_reconciliation_if_stale.
@@ -217,41 +204,16 @@ class Entry < ApplicationRecord
   scope :excluding_scheduled, -> { where("entries.date <= ?", Date.current) }
 
   # Find stale pending transactions (pending for more than X days with no matching posted version)
-  # A receipt hold, and the parts of a split receipt, carry the receipt's date, so they get
-  # ReceiptScan::MATCH_DATE_WINDOW days longer.
   scope :stale_pending, ->(days: 8) {
-    cutoff = days.days.ago.to_date
-    receipts = { receipts: Purchase.receipt_transaction_ids, receipt_entries: Entry.with_receipt.select(:id) }
-    pending.where(<<~SQL.squish, cutoff:, receipt_cutoff: cutoff - ReceiptScan::MATCH_DATE_WINDOW.days, **receipts)
-      entries.date < :receipt_cutoff
-      OR (entries.date < :cutoff AND entries.entryable_id NOT IN (:receipts)
-          AND (entries.parent_entry_id IS NULL OR entries.parent_entry_id NOT IN (:receipt_entries)))
-    SQL
+    pending.where("entries.date < ?", days.days.ago.to_date)
   }
 
-  # Transaction entries holding a scanned receipt; `purchases` narrows which receipts count.
-  scope :with_receipt, ->(purchases = Purchase.all) {
-    where(entryable_type: "Transaction", entryable_id: purchases.receipt_transaction_ids)
-  }
+  # Leaves out transaction entries holding a scanned receipt; `purchases` narrows which receipts count.
   scope :without_receipt, ->(purchases = Purchase.all) {
     where.not(entryable_id: purchases.receipt_transaction_ids)
   }
   # Leaves out receipts still being read, whose amount is a placeholder.
   scope :without_unread_receipt, -> { without_receipt(Purchase.being_read) }
-  # Leaves out receipts paid fully or partly in cash: their total is not one bank charge.
-  scope :without_cash_receipt, -> { without_receipt(Purchase.paid_in_cash) }
-  # The entries a statement row (CSV, PDF, Monarch) of the same amount may be a copy of: a receipt
-  # counts only when it stands for one bank payment of its amount, so not one still being read, a
-  # zero-amount placeholder never read, one paid wholly or partly in cash, or one read only in part.
-  scope :statement_duplicate_candidates, -> {
-    without_unread_receipt.without_cash_receipt.without_unmatchable_receipt
-      .where(arel_table[:amount].not_eq(0).or(arel_table[:entryable_id].not_in(Purchase.receipt_transaction_ids.arel)))
-  }
-  # Leaves out receipts whose reading isn't relied on to stand for a payment
-  # (ReceiptScan#matchable), unless the user has edited the entry since.
-  scope :without_unmatchable_receipt, -> {
-    where(arel_table[:user_modified].eq(true).or(arel_table[:entryable_id].not_in(Purchase.unmatchable.receipt_transaction_ids.arel)))
-  }
 
   # Ids among `entry_ids` that have split children, as a Set, in one query that
   # loads no child rows. Shared by the web and API list views to avoid N+1.
@@ -308,38 +270,33 @@ class Entry < ApplicationRecord
   # @param mark [Boolean] Remember on the transaction that the exclusion was automatic,
   #   so an import that later books the same bank id can re-activate the entry
   #   (see Account::ProviderImportAdapter). Entries excluded by the user carry no mark.
-  #   Split parts and receipts are marked either way: the mark is how they count again once
-  #   booked, under any id (see #sync_split_parts_pending!).
   # @return [Integer] Number of entries excluded
   def self.auto_exclude_stale_pending(account:, days: 8, mark: false)
     stale_entries = account.entries.stale_pending(days: days).where(excluded: false)
-    return 0 unless stale_entries.exists?
+    count = stale_entries.count
 
-    count = if mark
-      exclude_marking_automatic(stale_entries)
-    else
-      always_marked = stale_entries.where("entries.parent_entry_id IS NOT NULL OR entries.entryable_id IN (?)", Purchase.receipt_transaction_ids)
-      stale_entries.where(parent_entry_id: nil).without_receipt.update_all(excluded: true, updated_at: Time.current) +
-        exclude_marking_automatic(always_marked)
+    if count > 0
+      if mark
+        transaction do
+          # Re-check under a row lock: an entry the user excluded, or the import
+          # claimed, since the query above keeps its state and gets no mark.
+          # Transactions first, then entries: the same order as a Transaction
+          # save, which touches its entry, so the two cannot deadlock.
+          transaction_ids = Transaction.where(id: stale_entries.select(:entryable_id)).order(:id).lock.pluck(:id)
+          ids = stale_entries.where(entryable_id: transaction_ids).order(:id).lock("FOR UPDATE OF entries").pluck(:id)
+
+          Transaction.where(id: Entry.where(id: ids).select(:entryable_id))
+            .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", AUTO_EXCLUDED_PENDING_KEY ])
+          count = Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
+        end
+      else
+        stale_entries.update_all(excluded: true, updated_at: Time.current)
+      end
+      Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
     end
-    Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
 
     count
   end
-
-  # Excludes the entries and marks the exclusion automatic. Re-checked under the row locks: an
-  # entry the user excluded, or the import claimed, since the query keeps its state and gets no
-  # mark.
-  def self.exclude_marking_automatic(stale_entries)
-    ReceiptLocks.hold(transactions: Transaction.where(id: stale_entries.select(:entryable_id))) do |locked|
-      ids = ReceiptLocks.hold(entries: stale_entries.where(entryable_id: locked[:transactions]))[:entries]
-
-      Transaction.where(id: Entry.where(id: ids).select(:entryable_id))
-        .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", AUTO_EXCLUDED_PENDING_KEY ])
-      Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
-    end
-  end
-  private_class_method :exclude_marking_automatic
 
   def excluded=(value)
     @excluded_assigned = true
@@ -364,9 +321,8 @@ class Entry < ApplicationRecord
 
     not_pending_sql = Transaction.not_pending_sql
 
-    # Get pending entries to check. A split part is pending only while its parent is, and is
-    # not a payment of its own.
-    scope = Entry.pending.where(excluded: false, parent_entry_id: nil)
+    # Get pending entries to check
+    scope = Entry.pending.where(excluded: false)
     scope = scope.where(account: account) if account
 
     scope.includes(:account, :entryable).find_each do |pending_entry|
@@ -499,7 +455,7 @@ class Entry < ApplicationRecord
   # runs at import time, seen from the posted side.
   def self.sole_pending_for?(posted_entry, date_window:)
     posted_entry.account.entries.pending
-      .where(excluded: false, parent_entry_id: nil)
+      .where(excluded: false)
       .where(currency: posted_entry.currency)
       .where(amount: posted_entry.amount)
       .where(source: posted_entry.source)
@@ -670,67 +626,6 @@ class Entry < ApplicationRecord
     excluded? || user_modified? || import_locked?
   end
 
-  # Whether a provider's pending hold claimed this receipt (Account::ProviderImportAdapter).
-  def claimed_receipt?
-    transaction? && entryable.from_receipt? && external_id.present?
-  end
-
-  # A receipt whose claiming hold disappeared goes back to waiting for its payment, without the
-  # provider's id or metadata, so a booking under any id can claim it again. One a sync has booked
-  # since keeps it. Returns true when it released the claim.
-  def release_receipt_claim!(provider)
-    provider = provider.to_s
-    claimed_id = external_id
-    with_split_lock do |txn|
-      next false unless txn&.from_receipt? && source == provider && external_id == claimed_id &&
-                        Transaction.pending_extra?(txn.extra.slice(provider))
-
-      txn.update!(extra: txn.extra.except(provider))
-      update!(external_id: nil, source: nil)
-      update!(excluded: false) if auto_excluded_pending? && !txn.pending? # also drops the mark
-      sync_split_parts_pending!
-      true
-    end
-  end
-
-  # Reports read each transaction's own pending flag, so a split's parts take the parent's
-  # provider pending flags, and a part the stale-pending cleanup excluded counts again once its
-  # parent is booked. Each part is read again under its lock: its extra can change meanwhile.
-  def sync_split_parts_pending!
-    parent_extra = entryable.extra || {}
-    parent_pending = entryable.pending?
-
-    child_entries.where(entryable_type: "Transaction").includes(:entryable).find_each do |part|
-      self.class.transaction do
-        part.transaction.lock!
-        part_extra = Transaction.without_pending_flags(part.transaction.extra)
-        Transaction::PENDING_PROVIDERS.each do |provider|
-          next unless parent_extra[provider].is_a?(Hash) && parent_extra[provider].key?("pending")
-
-          namespace = part_extra[provider].is_a?(Hash) ? part_extra[provider] : {}
-          part_extra[provider] = namespace.merge("pending" => parent_extra[provider]["pending"])
-        end
-        part.transaction.update!(extra: part_extra) if part_extra != (part.transaction.extra || {})
-        part.update!(excluded: false) if !parent_pending && part.auto_excluded_pending? # also drops the mark
-      end
-    end
-  end
-
-  # Yields the transaction of a pending hold the provider no longer reports, locked and read
-  # again, while it is still that provider's hold under the id it was loaded with: a scan may have
-  # attached its receipt since. Returns the block's value, or nil when the hold changed or is gone.
-  def with_stale_hold_lock(provider)
-    provider = provider.to_s
-    loaded_id = external_id
-    with_split_lock do |txn|
-      next unless txn && source == provider && external_id == loaded_id && Transaction.pending_extra?(txn.extra.slice(provider))
-
-      yield txn
-    end
-  rescue ActiveRecord::RecordNotFound
-    nil
-  end
-
   # Bulk-marks the entries of the given transactions as user-modified so a
   # later provider sync won't overwrite them (issue #1977). Used by merchant
   # merge/convert/unlink flows, which reassign merchant_id directly on
@@ -834,15 +729,13 @@ class Entry < ApplicationRecord
   # Replaces the children of a split under the same lock, so a concurrent unsplit can't be undone
   # and two edits can't both insert children. Returns false when the entry is no longer a split
   # parent. Editing an existing split doesn't re-check whether the parent is pending or a transfer:
-  # it creates no new split. The new parts take a pending parent's flags, as the old ones had.
-  # Raises SplitPartTransferredError while a part is a leg of a confirmed transfer.
+  # it creates no new split. Raises SplitPartTransferredError while a part is a leg of a confirmed transfer.
   def resplit!(splits)
     with_split_lock do
       next false unless split_parent?
 
       unsplit!
       split!(splits)
-      sync_split_parts_pending!
       true
     end
   end

@@ -316,28 +316,11 @@ class Transaction < ApplicationRecord
     false
   end
 
-  # A copy of the metadata with every provider's pending flag removed, dropping a provider
-  # namespace that held nothing else.
-  def self.without_pending_flags(extra)
-    ex = (extra || {}).deep_dup
-    ex = {} unless ex.is_a?(Hash)
-    PENDING_PROVIDERS.each do |provider|
-      next unless ex[provider].is_a?(Hash)
-
-      ex[provider].delete("pending")
-      ex.delete(provider) if ex[provider].empty?
-    end
-    ex
-  end
-
   # Pending transaction scopes - filter based on provider pending flags in extra JSONB
   # Works with any provider that stores pending status in extra["provider_name"]["pending"]
   scope :pending, -> { where(Transaction.pending_sql) }
 
   scope :excluding_pending, -> { where(Transaction.not_pending_sql) }
-
-  # Not money moving between accounts, which pays for nothing.
-  scope :not_transfer, -> { where(arel_table[:kind].eq(nil).or(arel_table[:kind].not_in(TRANSFER_KINDS))) }
 
   # Transactions carrying any of the given tags. A subquery rather than a
   # join, so a transaction with several of them is returned once.
@@ -659,10 +642,6 @@ class Transaction < ApplicationRecord
     attachment.blob&.purge
   end
 
-  def from_receipt?
-    receipt_scan.present?
-  end
-
   # A receipt still being read: its amount is a placeholder until the reading fills it in.
   def receipt_processing?
     receipt_scan&.processing? || false
@@ -787,14 +766,6 @@ class Transaction < ApplicationRecord
       # A sync may have booked the pending entry since it was loaded.
       raise ActiveRecord::Rollback unless pending?
 
-      # Destroying a split parent destroys its parts, and they can't simply move to the posted
-      # entry, whose amount may differ (a tip). The user unsplits first. A part is pending only
-      # because its parent is, and is not a payment of its own to merge.
-      if pending_entry.split_parent? || pending_entry.split_child?
-        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} is split or a split part")
-        raise ActiveRecord::Rollback
-      end
-
       # Capture after lock! (which reloads) to guarantee DB-fresh values and avoid
       # stale in-memory cached associations (e.g., loaded via touch: true).
       external_id        = pending_entry.external_id
@@ -810,13 +781,6 @@ class Transaction < ApplicationRecord
       # not see the bank's.
       if posted_tx.is_a?(Transaction) && posted_tx.receipt_processing?
         Rails.logger.info("merge_with_duplicate! rejected: posted entry #{posted_entry.id} is a receipt still being read")
-        raise ActiveRecord::Rollback
-      end
-
-      # A transaction keeps one receipt, and the pending one's scan would be destroyed with its
-      # entry, so two receipts are two purchases until the user says otherwise.
-      if posted_tx.is_a?(Transaction) && posted_tx.from_receipt? && pending_entry.entryable.try(:from_receipt?)
-        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} and posted entry #{posted_entry.id} both have a receipt")
         raise ActiveRecord::Rollback
       end
 
@@ -851,10 +815,9 @@ class Transaction < ApplicationRecord
           tx_attrs[:extra] = posted_tx.extra.merge("manual_merge" => prior + [ new_record ])
         end
 
-        pending_transaction = pending_entry.entryable
-
         # Attribute inheritance — only when the posted entry is not already user-protected.
         unless posted_entry.protected_from_sync?
+          pending_transaction = pending_entry.entryable
           if pending_transaction.is_a?(Transaction) && pending_transaction.category_id.present?
             tx_attrs[:category_id] = pending_transaction.category_id
           end
@@ -864,6 +827,7 @@ class Transaction < ApplicationRecord
 
         # Keep what the user added to the pending transaction (e.g. a receipt attached
         # before the bank booked it); destroying the pending entry would purge it.
+        pending_transaction = pending_entry.entryable
         carry_over_user_additions(from: pending_transaction, to: posted_tx) if pending_transaction.is_a?(Transaction)
       end
 
@@ -928,15 +892,13 @@ class Transaction < ApplicationRecord
   # check on a merge request: none of what merge_with_duplicate! would refuse.
   def mergeable_posted_entries
     return Entry.none unless pending? && entry.present?
-    return Entry.none if entry.split_parent? || entry.split_child?
 
-    candidates = entry.account.entries
+    entry.account.entries
       .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
       .where.not(id: entry.id)
       .where(currency: entry.currency)
       .where(Transaction.not_pending_sql)
       .without_unread_receipt
-    from_receipt? ? candidates.without_receipt : candidates
   end
 
   private
@@ -988,15 +950,6 @@ class Transaction < ApplicationRecord
 
       new_tags = from.tags.where.not(id: to.tags.select(:id))
       to.tags << new_tags if new_tags.any?
-
-      # The receipt follows them: the posted transaction has none (a merge where both do is
-      # refused). Both are read again, so the moved purchase isn't destroyed with `from`.
-      return unless Purchase.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current).positive?
-
-      [ from, to ].each do |transaction|
-        transaction.reset_purchase
-        transaction.reset_receipt_scan
-      end
     end
 
     def attachment_count_after_merge(from:, to:)

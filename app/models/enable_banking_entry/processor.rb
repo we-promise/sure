@@ -431,14 +431,11 @@ class EnableBankingEntry::Processor
       return false if @external_id.nil? || @external_id == plain_id
 
       plain = account.entries.find_by(source: "enable_banking", external_id: plain_id)
-      receipts = import_adapter.receipt_claim
-      # The adapter tries a scheduled entry, a receipt and a manual duplicate before the pending
-      # match, by the same rules; keep those.
+      # The adapter tries a scheduled or manual duplicate before the pending match; keep those.
       plain&.entryable.try(:pending?) &&
-        !import_adapter.find_scheduled_transaction(date: date, amount: amount, currency: currency, candidates: receipts.candidates) &&
-        !receipts.find_receipt_transaction(date: date, amount: amount, currency: currency) &&
-        !import_adapter.find_duplicate_transaction(date: date, amount: amount, currency: currency, candidates: receipts.candidates) &&
-        import_adapter.find_pending_transaction(date: date, amount: amount, currency: currency, source: "enable_banking") { receipts.pending_candidates(_1, _2) } == plain
+        !import_adapter.find_scheduled_transaction(date: date, amount: amount, currency: currency) &&
+        !import_adapter.find_duplicate_transaction(date: date, amount: amount, currency: currency) &&
+        import_adapter.find_pending_transaction(date: date, amount: amount, currency: currency, source: "enable_banking") == plain
     end
 
     # external_ids_for reads the stored entry_reference to tell rows sharing a transaction_id

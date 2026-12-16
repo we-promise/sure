@@ -134,7 +134,7 @@ end
 json.created_at transaction.created_at.iso8601
 json.updated_at transaction.updated_at.iso8601
 
-# Receipt the transaction was created from or matched to (see ReceiptScan), or null.
+# Receipt the transaction was created from (see ReceiptScan), or null.
 purchase = transaction.purchase
 if (scan = purchase&.receipt_scan)
   # Whole numbers as integers, as the reading gave them.
