@@ -210,12 +210,15 @@ class PlaidAccount::Processor
     end
 
     def process_investments(import_holdings: true)
+      # Ordinary positions commit individually, so a later failure does not
+      # undo the rows already written.
+      written = Set.new
       PlaidAccount::Investments::TransactionsProcessor.new(plaid_account, security_resolver: security_resolver).process
-      count = holdings_processor.process if import_holdings
-      [ true, count || 0 ]
+      holdings_processor.process { |id| written << id } if import_holdings
+      [ true, written.size ]
     rescue => e
       report_exception(e)
-      [ false, 0 ]
+      [ false, written.size ]
     end
 
     def holdings_processor

@@ -5,6 +5,32 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     @plaid_item = plaid_items(:one)
   end
 
+  test "ordinary holdings committed before a later validation failure still count as processed" do
+    account = plaid_accounts(:one)
+    @plaid_item.stubs(:import_latest_plaid_data)
+    @plaid_item.stubs(:schedule_account_syncs)
+    account.update!(
+      plaid_type: "investment", plaid_subtype: "brokerage", current_balance: 50,
+      raw_holdings_payload: {
+        holdings: [
+          { security_id: "first", quantity: 5, institution_price: 10 },
+          { security_id: "invalid", quantity: -1, institution_price: 10 }
+        ],
+        securities: [
+          { security_id: "first", ticker_symbol: "AAPL" },
+          { security_id: "invalid", ticker_symbol: "MSFT" }
+        ]
+      }
+    )
+    Sentry.expects(:capture_exception).with(is_a(ActiveRecord::RecordInvalid))
+    sync = syncs(:plaid_item)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
+
+    assert_equal securities(:aapl), account.reload.current_account.current_holdings.sole.security
+    assert_equal 2, sync.sync_stats.fetch("holdings_found")
+    assert_equal 1, sync.sync_stats.fetch("holdings_processed")
+  end
+
   test "an unlinked split account retries its transaction batch and counts only published positions" do
     account = plaid_accounts(:one)
     account.account.update!(plaid_account_id: nil)

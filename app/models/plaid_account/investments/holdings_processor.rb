@@ -12,7 +12,7 @@ class PlaidAccount::Investments::HoldingsProcessor
     snapshot_date = plaid_account.holdings_snapshot_date
     capture_unparseable_price_dates(snapshot_date)
 
-    written = holdings.filter_map do |plaid_holding|
+    holdings.each do |plaid_holding|
       resolved_security_result = security_resolver.resolve(plaid_security_id: plaid_holding["security_id"])
 
       next unless resolved_security_result.security.present?
@@ -29,7 +29,7 @@ class PlaidAccount::Investments::HoldingsProcessor
       # Compute amount using BigDecimal arithmetic to avoid floating point drift
       amount_bd = quantity_bd * price_bd
 
-      import_adapter.import_holding(
+      holding = import_adapter.import_holding(
         security: security,
         quantity: quantity_bd,
         amount: amount_bd,
@@ -39,11 +39,11 @@ class PlaidAccount::Investments::HoldingsProcessor
         account_provider_id: plaid_account.account_provider&.id,
         source: "plaid",
         delete_future_holdings: false  # Plaid doesn't allow holdings deletion
-      )&.id
+      )
+      yield holding.id if block_given? && holding
     end
 
     retire_rows_after(snapshot_date)
-    written.uniq.size
   end
 
   # The account processor holds the account lock and commits these rows and
