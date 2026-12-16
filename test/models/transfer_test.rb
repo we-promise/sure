@@ -544,6 +544,8 @@ class TransferTest < ActiveSupport::TestCase
         transfer.inflow_transaction.entry.destroy!
       end
     end
+  end
+
   test "rename_entries! renames both legs and strips whitespace" do
     transfer = transfers(:one)
 
@@ -551,6 +553,18 @@ class TransferTest < ActiveSupport::TestCase
 
     assert_equal "Rent", transfer.outflow_transaction.entry.reload.name
     assert_equal "Rent received", transfer.inflow_transaction.entry.reload.name
+  end
+
+  test "rename_entries! renames only the side given" do
+    transfer = transfers(:one)
+    inflow_entry = transfer.inflow_transaction.entry
+    inflow_name = inflow_entry.name
+
+    transfer.rename_entries!(outflow_name: "Rent")
+
+    assert_equal "Rent", transfer.outflow_transaction.entry.reload.name
+    assert_equal inflow_name, inflow_entry.reload.name
+    assert_not inflow_entry.locked?(:name)
   end
 
   test "rename_entries! rejects blank names without changing either leg" do

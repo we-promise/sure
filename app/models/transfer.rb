@@ -123,22 +123,22 @@ class Transfer < ApplicationRecord
     I18n.t("transfer.contextual.transfer")
   end
 
-  # Renames both legs. A blank name raises ActiveRecord::RecordInvalid from
-  # Entry's presence validation, so the rule has a single owner and a partial
-  # rename never lands (the caller's transaction rolls back). A changed entry
-  # locks its name so provider syncs do not overwrite it, without freezing
-  # unrelated provider enrichment.
-  def rename_entries!(outflow_name:, inflow_name:)
+  # Renames one or both legs. A blank name raises ActiveRecord::RecordInvalid
+  # from Entry's presence validation, so the rule has a single owner and a
+  # partial rename never lands (the caller's transaction rolls back). A changed
+  # entry locks its name so provider syncs do not overwrite it, without
+  # freezing unrelated provider enrichment.
+  def rename_entries!(outflow_name: nil, inflow_name: nil)
     names = {
-      outflow_transaction.entry => outflow_name.to_s.strip,
-      inflow_transaction.entry => inflow_name.to_s.strip
+      outflow_transaction.entry => outflow_name,
+      inflow_transaction.entry => inflow_name
     }
 
     Transfer.transaction do
       names.each do |entry, new_name|
-        next if entry.name == new_name
+        next if new_name.nil? || entry.name == new_name.to_s.strip
 
-        entry.update!(name: new_name)
+        entry.update!(name: new_name.to_s.strip)
         entry.lock_saved_attributes!
       end
     end

@@ -830,6 +830,8 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     suggestion = DataEnrichment.find_by(enrichable: outflow, attribute_name: "category_id", source: "ai")
     assert suggestion, "the AI's suggestion was deleted, so the transaction leaves the AI history filter"
     assert_equal true, suggestion.metadata["superseded"]
+  end
+
   test "can rename both sides of a transfer" do
     transfer = transfers(:one)
 
@@ -864,15 +866,17 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     get transfer_url(transfer)
 
     assert_response :success
-    assert_select "details[open] input[name='transfer[outflow_name]']"
-    assert_select "details[open] input[name='transfer[inflow_name]']"
-    assert_select "input[name='transfer[outflow_name]'][value=?]", transfer.outflow_transaction.entry.name
-    assert_select "input[name='transfer[inflow_name]'][value=?]", transfer.inflow_transaction.entry.name
-    assert_select "dt", text: I18n.t("transfers.show.transaction_name"), count: 2
-    assert_select "label[for='transfer_outflow_name'] input[name='transfer[outflow_name]']"
-    assert_select "label[for='transfer_inflow_name'] input[name='transfer[inflow_name]']"
-    assert_select "input[name='transfer[outflow_name]'][aria-label=?]", I18n.t("transfers.show.transaction_name_aria", account: transfer.from_account.name)
-    assert_select "input[name='transfer[inflow_name]'][aria-label=?]", I18n.t("transfers.show.transaction_name_aria", account: transfer.to_account.name)
+    assert_select "details[open] textarea[name='transfer[outflow_name]']"
+    assert_select "details[open] textarea[name='transfer[inflow_name]']"
+    assert_select "textarea[name='transfer[outflow_name]']", text: transfer.outflow_transaction.entry.name
+    assert_select "textarea[name='transfer[inflow_name]']", text: transfer.inflow_transaction.entry.name
+    assert_select "textarea[name='transfer[outflow_name]'][data-autosubmit-trigger-event='change']"
+    assert_select "textarea[name='transfer[inflow_name]'][data-autosubmit-trigger-event='change']"
+    assert_select "dt", text: I18n.t("transfers.show.transaction"), count: 2
+    assert_select "label[for='transfer_outflow_name'] textarea[name='transfer[outflow_name]']"
+    assert_select "label[for='transfer_inflow_name'] textarea[name='transfer[inflow_name]']"
+    assert_select "textarea[name='transfer[outflow_name]'][aria-label=?]", I18n.t("transfers.show.transaction_name_aria", account: transfer.from_account.name)
+    assert_select "textarea[name='transfer[inflow_name]'][aria-label=?]", I18n.t("transfers.show.transaction_name_aria", account: transfer.to_account.name)
     assert_select "p", text: I18n.t("transfers.show.transaction_name_help")
     assert_select "#display_name_transfer_#{transfer.id}", text: "Credit card payment"
   end
@@ -883,8 +887,8 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     get transfer_url(transfers(:one))
 
     assert_response :success
-    assert_select "input[name='transfer[outflow_name]']", count: 0
-    assert_select "input[name='transfer[inflow_name]']", count: 0
+    assert_select "textarea[name='transfer[outflow_name]']", count: 0
+    assert_select "textarea[name='transfer[inflow_name]']", count: 0
   end
 
   test "renaming requires write permission on both transfer sides" do
@@ -903,13 +907,27 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal inflow_name, transfer.inflow_transaction.entry.reload.name
   end
 
-  test "rejects blank transfer names without changing either side" do
+  test "renaming one side leaves the other name and lock untouched" do
+    transfer = transfers(:one)
+    inflow_entry = transfer.inflow_transaction.entry
+    inflow_name = inflow_entry.name
+
+    patch transfer_url(transfer), params: { transfer: { outflow_name: "Rent" } }
+
+    assert_redirected_to transactions_url
+    assert_equal "Rent", transfer.outflow_transaction.entry.reload.name
+    assert transfer.outflow_transaction.entry.locked?(:name)
+    assert_equal inflow_name, inflow_entry.reload.name
+    assert_not inflow_entry.locked?(:name)
+  end
+
+  test "rejects a blank transfer name without changing either side" do
     transfer = transfers(:one)
     outflow_name = transfer.outflow_transaction.entry.name
     inflow_name = transfer.inflow_transaction.entry.name
 
     patch transfer_url(transfer), params: {
-      transfer: { outflow_name: "  ", inflow_name: "Rent received" }
+      transfer: { outflow_name: "  " }
     }
 
     assert_redirected_to transactions_url

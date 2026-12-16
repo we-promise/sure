@@ -117,11 +117,7 @@ class TransfersController < ApplicationController
       # other invalid record is a real failure and propagates.
       raise unless submitted_names && e.record.errors.of_kind?(:name, :blank)
 
-      respond_to do |format|
-        format.html { redirect_back_or_to transactions_url, alert: t(".name_required") }
-        format.turbo_stream { stream_redirect_to(request.referer.presence || transactions_url, alert: t(".name_required")) }
-      end
-      return
+      return redirect_after_unsaved_update(t(".name_required"))
     rescue Transfer::Removed
       return redirect_after_unsaved_update(t(".removed"))
     rescue ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked => e
@@ -451,12 +447,7 @@ class TransfersController < ApplicationController
     # the other leg unchanged. Trimming and the blank rule live in
     # Transfer#rename_entries!.
     def submitted_transfer_names
-      return unless transfer_update_params.key?(:outflow_name) || transfer_update_params.key?(:inflow_name)
-
-      {
-        outflow_name: transfer_update_params[:outflow_name],
-        inflow_name: transfer_update_params[:inflow_name]
-      }
+      transfer_update_params.slice(:outflow_name, :inflow_name).to_h.symbolize_keys.presence
     end
 
     def update_transfer_fees_and_amount

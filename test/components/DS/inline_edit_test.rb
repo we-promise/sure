@@ -1,16 +1,16 @@
 require "test_helper"
 
 class DS::InlineEditTest < ViewComponent::TestCase
-  test "renders a content-sized inline input with a pencil affordance" do
+  test "renders a content-sized inline textarea with a pencil affordance" do
     render_inline(DS::InlineEdit.new(form: form_builder, method: :name, value: "Sent to Nancy", aria_label: "Transaction name"))
 
-    assert_selector "label[for='preview_name'] input#preview_name[name='preview[name]'][value='Sent to Nancy']"
-    assert_selector "label[for='preview_name'] input.field-sizing-content.text-right"
-    assert_selector "label[for='preview_name'] input[required][aria-label='Transaction name']"
+    assert_selector "label[for='preview_name'] textarea#preview_name[name='preview[name]']", text: "Sent to Nancy"
+    assert_selector "label[for='preview_name'] textarea.field-sizing-content.resize-none.outline-none.text-right"
+    assert_selector "label[for='preview_name'] textarea[rows='1'][required][aria-label='Transaction name']"
     assert_selector "label[for='preview_name'] svg"
   end
 
-  test "forwards data and extra classes to the input" do
+  test "forwards data and extra classes to the textarea" do
     render_inline(DS::InlineEdit.new(
       form: form_builder,
       method: :name,
@@ -20,15 +20,7 @@ class DS::InlineEditTest < ViewComponent::TestCase
       data: { auto_submit_form_target: "auto" }
     ))
 
-    assert_selector "input.custom-input[data-auto-submit-form-target='auto']"
-  end
-
-  test "sizes to the value with a small minimum" do
-    render_inline(DS::InlineEdit.new(form: form_builder, method: :name, value: "A", aria_label: "Transaction name"))
-    assert_selector "input[size='4']"
-
-    render_inline(DS::InlineEdit.new(form: form_builder, method: :name, value: "Sent to Nancy", aria_label: "Transaction name"))
-    assert_selector "input[size='13']"
+    assert_selector "textarea.custom-input[data-auto-submit-form-target='auto']"
   end
 
   private
