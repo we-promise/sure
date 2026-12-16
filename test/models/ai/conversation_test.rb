@@ -108,6 +108,19 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_empty @chat.messages.where(role: "assistant")
   end
 
+  test "a failure and the deadline are written in the person's language" do
+    @chat.user.update!(locale: "de")
+    stub_replies RubyLLM::RateLimitError.new("Too many requests")
+    ChatResponseJob.perform_now(@chat)
+    assert_equal I18n.t("chat.errors.rate_limited", locale: :de), @chat.reload.reply_error
+
+    @chat.update_columns(reply_error: nil)
+    Ai::Config.any_instance.stubs(:response_timeout).returns(0.2)
+    stub_replies ([ "a reply that takes far too long to finish" ] * 5).join(" "), interval: 0.3
+    ChatResponseJob.perform_now(@chat)
+    assert_equal I18n.t("chat.errors.timed_out", locale: :de), @chat.reload.reply_error
+  end
+
   test "a route that fails before answering passes the turn to the next one" do
     use_ai_routes(chat: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     stub_replies RubyLLM::ServiceUnavailableError.new("down"), "Hello from the cloud."
@@ -191,14 +204,24 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   test "a worker shutting down mid-turn lets go of the chat, and the requeued job answers it" do
     stub_replies ([ "a reply cut short by a deploy" ] * 20).join(" "), interval: 0.1
     turn = Thread.current
+    streaming = Queue.new
+    # The turn waits at its first streamed text until the shutdown reaches it, so however loaded
+    # the run, it can't finish first.
+    Message.any_instance.stubs(:broadcast_replace_to).with do |*args|
+      next true unless args.last.is_a?(Hash) && args.last[:partial] == "messages/assistant"
+
+      streaming << true
+      sleep
+    end
     # What Sidekiq does to a job still running when its shutdown timeout ends.
     shutdown = Thread.new do
-      Timeout.timeout(5) { sleep 0.01 until @chat.messages.exists?(role: "assistant") }
+      Timeout.timeout(10) { streaming.pop }
       turn.raise Sidekiq::Shutdown
     end
 
     assert_raises(Sidekiq::Shutdown) { Ai::Conversation.new(@chat).respond }
     assert shutdown.join(10), "the turn wasn't stopped while it streamed"
+    Message.any_instance.unstub(:broadcast_replace_to)
     assert_nil @chat.reload.claim_token
 
     stub_replies "Your net worth is $124,200."
