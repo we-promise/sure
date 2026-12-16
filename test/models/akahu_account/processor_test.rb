@@ -37,6 +37,16 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal "NZD", @account.currency
   end
 
+  test "transaction processor keeps a receipt matched to a hold that vanished, for the booking to claim" do
+    receipt = create_pending_entry("akahu_hold", true)
+    attach_receipt(receipt)
+
+    pruned = AkahuAccount::Transactions::Processor.new(@akahu_account).send(:prune_stale_pending_entries, [])
+
+    assert_equal 0, pruned
+    assert receipt.reload.transaction.from_receipt?
+  end
+
   test "transaction processor prunes malformed pending rows but keeps false and current rows" do
     malformed = create_pending_entry("akahu_malformed", "maybe")
     false_flag = create_pending_entry("akahu_false", "off")

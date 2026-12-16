@@ -44,7 +44,8 @@ class PlaidAccount::Transactions::Processor
 
     # Entries are imported through Account::ProviderImportAdapter, which keys them
     # on external_id + source and leaves plaid_id empty. Only entries that predate
-    # the adapter carry plaid_id, so a removal has to look in both places.
+    # the adapter carry plaid_id, so a removal has to look in both places. A receipt matched to the
+    # removed transaction is the user's and stays.
     def remove_plaid_transaction(raw_transaction)
       transaction_id = raw_transaction["transaction_id"]
       return if transaction_id.blank?
@@ -52,6 +53,7 @@ class PlaidAccount::Transactions::Processor
       account.entries
              .where(external_id: transaction_id, source: PlaidEntry::Processor::SOURCE)
              .or(account.entries.where(plaid_id: transaction_id))
+             .without_receipt
              .destroy_all
     end
 

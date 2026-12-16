@@ -75,10 +75,12 @@ class AkahuAccount::Transactions::Processor
       account = akahu_account.current_account
       return 0 unless account.present?
 
+      # A receipt matched to a hold stays, for the booking to claim.
       stale_pending_entries = account.entries
         .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
         .where(source: "akahu")
         .where(Transaction.pending_sql("transactions", providers: [ "akahu" ]))
+        .without_receipt
       stale_pending_entries = stale_pending_entries.where.not(external_id: current_pending_external_ids) if current_pending_external_ids.any?
 
       count = stale_pending_entries.count

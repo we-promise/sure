@@ -66,6 +66,16 @@ class UpAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal "Groceries", entry.transaction.category&.name
   end
 
+  test "keeps a receipt matched to a hold that vanished, for the booking to claim" do
+    receipt = create_pending_entry("up_hold", true)
+    attach_receipt(receipt)
+
+    pruned = UpAccount::Transactions::Processor.new(@up_account).send(:prune_stale_pending_entries, [])
+
+    assert_equal 0, pruned
+    assert receipt.reload.transaction.from_receipt?
+  end
+
   test "prunes malformed pending rows but keeps false and current rows" do
     malformed = create_pending_entry("up_malformed", "maybe")
     false_flag = create_pending_entry("up_false", "off")
