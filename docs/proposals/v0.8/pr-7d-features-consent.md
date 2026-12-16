@@ -6,11 +6,11 @@
 [`pr-7c-family-keys.md`](pr-7c-family-keys.md). Register rows: "Two-level consent", "Indexing
 stored statements when Documents is turned on" and "Turning Documents off deletes the copies…"
 in [`rubyllm-spike-report.md`](rubyllm-spike-report.md).
-**Status** (2026-12-16): planned, not built. Branch `feat/ai-features-consent`, worktree
-`~/src/sure-ai-7d`, test database `sure_test_ai_7d`. It is stacked on #6445
-(`i18n/ai-family-locales`, 7c's translations), at the top of stack #6292, with its own
-translations PR (`i18n/ai-features-locales`) above it. 6c stays above both as a local branch
-until #5708 lands in `main`. Closes #4779.
+**Status** (2026-12-16): built, draft PR #6517 (`feat/ai-features-consent`, worktree
+`~/src/sure-ai-7d`, test database `sure_test_ai_7d`), stacked on #6445 (`i18n/ai-family-locales`,
+7c's translations) at the top of stack #6292. Its translations PR (`i18n/ai-features-locales`)
+follows above it. 6c stays above both as a local branch until #5708 lands in `main`. Closes
+#4779.
 
 ## Outcome
 
@@ -20,23 +20,24 @@ feature starts sending their transactions. An upgrade changes nothing that runs 
 
 ## Done when (§19 7d)
 
-- [ ] **Six rows.** The AI features page lists Chat, Categories, Merchants, Bills, PDF import and
+- [x] **Six rows.** The AI features page lists Chat, Categories, Merchants, Bills, PDF import and
       Documents, in that order. Each row has a switch, its data manifest, the endpoints its
       route may use (marked local or cloud), and its status.
-- [ ] **Each on its own.** Each row turns on and off on its own. Turning chat off leaves the
+- [x] **Each on its own.** Each row turns on and off on its own. Turning chat off leaves the
       rest running, and MCP keeps working.
-- [ ] **Consent covers what was shown.** Consent is stored with the manifest the admin saw. A
+- [x] **Consent covers what was shown.** Consent is stored with the manifest the admin saw. A
       release that makes a feature send more asks again (`:consent_outdated`). One that sends
       less doesn't.
-- [ ] **Members are told.** Members get one email when background features are turned on.
-- [ ] **Upgrade.** Everything that runs today keeps running, and nothing new starts. An
+- [x] **Members are told.** Members get one email when background features are turned on.
+- [x] **Upgrade.** Everything that runs today keeps running, and nothing new starts. An
       `mcp_only` family gets chat switched off and keeps MCP. Its bills AI comes back, because
       `mcp_only` turned it off only as a side effect.
-- [ ] **Documents.** Turning Documents on indexes the stored statements not yet indexed.
+- [x] **Documents.** Turning Documents on indexes the stored statements not yet indexed.
       Turning it off deletes nothing.
-- [ ] **Onboarding (#4779).** No onboarding answer changes the family's consent, and answering
-      again never withdraws it.
-- [ ] Screenshots of the page in the PR.
+- [x] **Onboarding (#4779).** A person's own answer never changes the family's consent. An
+      admin of a household with every row off is asked, separately and unticked, whether to turn
+      its AI features on. Answering again never withdraws anything.
+- [x] Screenshots of the page in the PR.
 
 ## Design
 
@@ -181,7 +182,12 @@ end
   so an admin's "No AI" turns nothing off for the family.
 - A new family starts with every row off, so "No AI" leaves every family feature off with no
   write.
-- An admin's "Built-in AI" links to the AI features page.
+- **The household question** (call 8): while every row is off and the instance has an AI model,
+  an admin who chooses Built-in or External also sees one unticked checkbox, "Turn on AI features
+  for my household", with what each row sends folded beneath it. Ticking it turns every row on
+  (`Family#turn_on_ai_features!`, `by:` the admin), as "Turn on all" does. Nothing at onboarding
+  turns a row off.
+- Every admin panel links to the AI features page.
 - The step's wording says what each choice covers.
 - With the routing table's `sends:` list as #4779's audit, 7d closes #4779.
 
@@ -227,6 +233,12 @@ The plan was reviewed for simplicity ("keep it simple stupid"); calls 5–7 came
    (chat's row replaces it), and a check constraint keeps `builtin`/`external`. The page calls
    it "Chat mode". This avoids a rename across ~25 test files, the layout, a helper and a `down`
    migration, for no change in behaviour.
+8. **Onboarding asks a new household's admin (2026-12-16, after the build).** Linking to the page
+   alone left an admin who chose AI with none: their switch was on, every row off. Both levels
+   stay opt-in (consent records what was shown, and a pre-ticked box isn't consent), and the
+   household question is separate from the admin's own answer, so #4779's fix holds. It narrows
+   "onboarding never changes family consent" to "only the explicit household question does, and
+   only to turn rows on".
 
 ## Technical calls
 
@@ -238,8 +250,32 @@ The plan was reviewed for simplicity ("keep it simple stupid"); calls 5–7 came
 - **`by: nil` marks the upgrade's entries.** The page shows "On since the upgrade".
 - **No consent history.** The entry holds the last agreement (who, when, what), which is what
   §6 (M5) asks for.
-- **Saving the page replaces the whole set**, as 7b's and 7c's pages do, with the row lock in
-  `consent_ai!`.
+- **Each row saves on its own** (built): one button per row, with a confirm before a row turns
+  on, and the row lock in `consent_ai!`. A whole-page form would have needed a confirm naming
+  only the rows that changed.
+
+## Calls made during the build (2026-12-16)
+
+- **Chat surfaces follow the Chat row** (`Family#ai_consented?(:chat)`), not
+  `Ai.availability(:chat).offered?`: an instance with no chat model still shows the sidebar and
+  its set-up message, as today. Only the row hides it, as `mcp_only` did.
+- **Who is told how to fix a consent reason:** `no_family_consent` and `consent_outdated` name
+  Settings → AI features to a family admin (`admin?`), not only to whoever manages the instance.
+- **The migration keeps its own copy of each key's `sends`**, so it doesn't change when the
+  routing table does; a later release that sends more pauses the row, as intended.
+- **Catch-up queues one `IndexAccountStatementJob` per statement without a copy**, reusing its
+  failure logging, rather than indexing inline. `ProcessPdfJob` also asks
+  `Family#embedding_allowed?`, so every upload path reads the Documents row.
+- **The mailer's arguments are logged as usual**: a member, the row keys and the admin carry no
+  financial data, unlike `PdfImportMailer`'s reading.
+- **`trace_host` isn't shared with the eval client**, whose lookup also reads a region; it uses
+  the Langfuse initializer's default host.
+- **Onboarding:** one admin line, in all three panels, links to AI features. An admin whose Chat
+  row is off isn't told the assistant is unavailable, since the link is the fix.
+- **Chat mode select:** shown in the Chat row only with an agent route (or while already
+  external). 7b's set-up hint for instance managers is dropped.
+- **Demo families** get every row on, as their users have AI on.
+- New constants: `Ai::Routes::CONSENT_ROWS` (page order) and `Ai::Routes.background?(key)`.
 
 ## Tests
 
@@ -265,7 +301,9 @@ The plan was reviewed for simplicity ("keep it simple stupid"); calls 5–7 came
   - A statement being processed by `ProcessPdfJob` at the same time isn't indexed twice.
   - A vault upload by a member with the switch off is indexed while Documents is on and not
     while it's off.
-- **Onboarding:** no answer changes `ai_consents`, and answering again withdraws nothing.
+- **Onboarding:** no answer changes `ai_consents`, and answering again withdraws nothing; the
+  household question is shown only to admins of a household with every row off, unticked, and
+  ticking it turns every row on.
 - **Controller:** family admins only; a save writes the agreed `sends`; "Turn on all"; the
   chat-mode select only with an agent route.
 - **Updated:** the tests that set `assistant_type: "mcp_only"` or read `assistant_enabled?`
