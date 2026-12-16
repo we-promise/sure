@@ -18,11 +18,15 @@ it:
           invite_only: Solo su invito
       show:
         general: Impostazioni generali
+        ai: AI
+        ai_moved: "Endpoint, modelli e ciò che usa ogni funzionalità dell'IA si configurano in Impostazioni → AI."
+        ai_link: Apri le impostazioni IA
         financial_data_providers: Provider dati finanziari
         sync_settings: Impostazioni sincronizzazione
         invites: Codici invito
         title: Self-Hosting
         danger_zone: Zona pericolosa
+        instance_settings_restricted: "Le credenziali dei provider e le impostazioni di sincronizzazione valgono per ogni famiglia di questa istanza, quindi solo un super amministratore può modificarle. L'assistente usato dalla tua famiglia si imposta in Impostazioni → Funzionalità dell'IA. Chi ha accesso al server può promuovere un utente a super amministratore; la guida Docker per il self-hosting mostra il comando nelle note sull'aggiornamento."
         clear_cache: Svuota cache dati
         clear_cache_warning: "Svuotare la cache dei dati ricalcola i saldi e le posizioni dei conti della tua famiglia e ricarica i tassi di cambio e i prezzi dei titoli che utilizzano. Vengono eliminati solo i saldi e le posizioni della tua famiglia; i tassi di cambio e i prezzi dei titoli sono condivisi con le altre famiglie di questa istanza e vengono aggiornati anche per loro. Questo non eliminerà conti, transazioni, categorie o altri dati degli utenti."
         clear_cache_warning_without_provider: "Svuotare la cache dei dati ricalcola i saldi e le posizioni dei conti della tua famiglia. Non è configurato alcun fornitore di tassi di cambio o di prezzi dei titoli, quindi i tassi di cambio e i prezzi salvati vengono mantenuti. Questo non eliminerà conti, transazioni, categorie o altri dati degli utenti."
@@ -56,6 +60,9 @@ it:
           binance_public: Binance
           moex_public: MOEX
           tinkoff_invest: T-Invest (T-Bank)
+      ai_check_timeout_settings:
+        title: "Timeout dei controlli IA (secondi)"
+        description: "Quanto tempo può impiegare ogni controllo IA live in Impostazioni → System health. Il valore predefinito è 5; aumentalo per un modello eseguito su CPU. Le chiamate IA reali usano il timeout proprio del loro endpoint."
       brand_fetch_settings:
         description: Inserisci il Client ID fornito da Brandfetch
         env_configured_message: Hai configurato con successo il tuo Client ID di Brandfetch tramite la variabile d'ambiente BRAND_FETCH_CLIENT_ID.
@@ -138,6 +145,7 @@ it:
         success: Impostazioni aggiornate
         invalid_onboarding_state: Stato di onboarding non valido
         invalid_sync_time: Formato orario di sincronizzazione non valido. Usa il formato HH:MM (es. 02:30).
+        invalid_ai_health_probe_timeout: "Il timeout dei controlli IA deve essere un numero intero di secondi, almeno 1."
         scheduler_sync_failed: Impostazioni salvate, ma aggiornamento pianificazione sincronizzazione fallito. Riprova o controlla i log del server.
       clear_cache:
         cache_cleared: Cache dati svuotata. Potrebbero volerci alcuni istanti per completare.
