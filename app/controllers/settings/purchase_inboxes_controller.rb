@@ -29,8 +29,7 @@ class Settings::PurchaseInboxesController < ApplicationController
     # One transaction, so a poll reads either the old connection or the new one, never a mix.
     Setting.transaction { save_connection_settings }
     enable = setting_params.key?(:enabled) ? setting_params[:enabled] == "1" : Setting.purchase_inbox_enabled
-    # Checked on every save, so clearing a required field doesn't leave a mailbox that looks on
-    # but is never read.
+    # Checked on every save, so clearing a required field can't leave a mailbox on but unread.
     if enable && !PurchaseInbox.configured?(PurchaseInbox.config.with(enabled: true))
       Setting.purchase_inbox_enabled = false
       return redirect_to settings_purchase_inbox_path, alert: t(".incomplete")
@@ -74,8 +73,7 @@ class Settings::PurchaseInboxesController < ApplicationController
       end
     end
 
-    # Automatic forwarding finds the user by the plus tag on the mailbox's own address, which is
-    # built from the login, so a login without a domain would leave every tagged email unmatched.
+    # Tag routes are plus addresses built from the login, so they need its domain.
     def tag_address_missing_domain?
       values = setting_params
       username = values.key?(:username) ? values[:username].to_s.strip : Setting.purchase_inbox_username.to_s

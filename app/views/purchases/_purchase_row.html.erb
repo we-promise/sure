@@ -1,8 +1,7 @@
 <%# locals: (purchase:) %>
 <% first_item = purchase.items.first %>
 <% shop = purchase.merchant.presence || t("purchases.unknown_merchant") %>
-<%# The title is the first item, or the shop when nothing was read; the line below names the shop
-    only when the title doesn't. %>
+<%# The shop goes in the title when no item was read, else in the line below. %>
 <% details = [
      (first_item ? shop : t("purchases.sources.#{purchase.source}")),
      (l(purchase.ordered_on, format: :short) if purchase.ordered_on),

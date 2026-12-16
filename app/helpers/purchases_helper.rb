@@ -19,8 +19,7 @@ module PurchasesHelper
     purchase if purchase&.email? && Purchase.visible_to(Current.user).exists?(purchase.id)
   end
 
-  # One review note on a purchase, with the numbers when a total didn't add up and all of them
-  # were stored.
+  # One review note on a purchase, with the amounts of a total that didn't add up.
   def purchase_review_reason(purchase, reason)
     key = reason["reason"].to_s
     amounts = reason.values_at(*MISMATCH_AMOUNTS).map { BigDecimal(_1.to_s, exception: false) } if key == "items_mismatch"
@@ -32,8 +31,7 @@ module PurchasesHelper
     end
   end
 
-  # "November 2026" for a month group's heading; languages where a month named on its own takes
-  # another form than in a date (Polish "Listopad", not "listopada") give it as standalone names.
+  # "November 2026"; standalone month names where the language has them (Polish "Listopad").
   def purchase_month_title(month)
     names = I18n.t("date.standalone_month_names", default: nil) || I18n.t("date.month_names")
     "#{names[month.month]} #{month.year}"
@@ -50,9 +48,8 @@ module PurchasesHelper
       purchase.linked_transaction&.merchant&.logo_url.presence&.then { Setting.transform_brand_fetch_url(_1) }
   end
 
-  # What a mailbox route matches, as the user would type it: a tag route's plus address on the
-  # mailbox, after the mailbox's own name even when that holds a "+" already; a sender's address
-  # as stored, and a tag as stored while the mailbox login has no domain.
+  # What a mailbox route matches, as the user would type it: a tag as the mailbox's plus address
+  # once the login has a domain, anything else as stored.
   def purchase_inbox_route_address(route, config)
     local_part, domain = config.username.to_s.downcase.split("@", 2)
     return route.value unless route.tag? && domain.present?
