@@ -2,9 +2,10 @@
 # the user's own address (a `sender` route); an automatic forward keeps the shop's From and is
 # delivered to the mailbox's plus address (a `tag` route) from an allowed shop domain. The tag is
 # read only from the topmost Delivered-To, which the receiving server prepends; lower copies and
-# To/Cc are written by the sender. When sender authentication is on, the mail server's Authentication-Results
-# must show DMARC pass for the From domain or DKIM pass aligned with it; only results written by
-# the configured mail server are trusted, since anyone can add such a header further down.
+# To/Cc are written by the sender. When sender authentication is on, the mail server's
+# Authentication-Results must show DMARC pass for the From domain or DKIM pass aligned with it.
+# Only the topmost Authentication-Results counts, and only if the configured mail server wrote it,
+# since anyone can add such a header further down.
 class PurchaseInbox::SenderResolver
   Result = Data.define(:user, :route_kind, :reason)
 
@@ -131,12 +132,14 @@ class PurchaseInbox::SenderResolver
       methods.any? { |method| dmarc_pass?(method) || dkim_pass?(method) }
     end
 
-    # The topmost Authentication-Results written by the configured mail server.
+    # The topmost Authentication-Results, the one the receiving server added last, and only if the
+    # configured server wrote it. A lower header with the server's name may be the sender's own when
+    # the server didn't check the message. Mail keeps repeated headers in their order in the message.
     def trusted_results
       return if config.authserv_id.blank?
 
-      value = Array(mail.header["Authentication-Results"]).map { _1.value.to_s }.find { self.class.authserv_id(_1) == config.authserv_id }
-      self.class.without_comments(value) if value
+      value = Array(mail.header["Authentication-Results"]).first&.value
+      self.class.without_comments(value.to_s) if value && self.class.authserv_id(value.to_s) == config.authserv_id
     end
 
     def dmarc_pass?(method)

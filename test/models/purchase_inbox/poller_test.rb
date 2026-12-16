@@ -206,6 +206,16 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
     assert_equal [ "mx.google.com" ], result[:authserv_ids]
   end
 
+  test "test_connection names only the server of the topmost authentication header" do
+    raw = @raw.sub(/^Authentication-Results:/i, "Authentication-Results: mx.relay.example; dkim=none\nAuthentication-Results:")
+    imap = FakeImap.new(messages: { 7 => raw })
+    def imap.status(_folder, _attrs) = { "MESSAGES" => 1 }
+
+    result = PurchaseInbox::Poller.test_connection(config: @config, imap_factory: ->(_c) { imap })
+
+    assert_equal [ "mx.relay.example" ], result[:authserv_ids]
+  end
+
   test "test_connection gives up on a silent server sooner than a poll" do
     imap = FakeImap.new(messages: {})
     def imap.status(*) = sleep(5)

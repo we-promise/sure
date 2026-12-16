@@ -29,8 +29,8 @@ class PurchaseInbox::Poller
     end
   end
 
-  # @return [Hash] ok:, message_count:, authserv_ids: (hosts that wrote Authentication-Results on
-  #   the latest message, to help fill the trusted host), error:
+  # @return [Hash] ok:, message_count:, authserv_ids: (the host that wrote the topmost
+  #   Authentication-Results on the latest message, to help fill the trusted host), error:
   def test_connection
     session(timeout: test_timeout) do |imap|
       count = imap.status(config.folder, [ "MESSAGES" ])["MESSAGES"]
@@ -164,8 +164,8 @@ class PurchaseInbox::Poller
       raw = attr&.find { |name, _| name.to_s.upcase.start_with?("BODY[HEADER.FIELDS") }&.last
       return [] if raw.blank?
 
-      Array(Mail.new(raw).header["Authentication-Results"]).filter_map do |field|
-        PurchaseInbox::SenderResolver.authserv_id(field.value.to_s)
-      end.uniq
+      # Only the topmost header is ever trusted, so only its server is worth configuring.
+      field = Array(Mail.new(raw).header["Authentication-Results"]).first
+      Array(field && PurchaseInbox::SenderResolver.authserv_id(field.value.to_s))
     end
 end
