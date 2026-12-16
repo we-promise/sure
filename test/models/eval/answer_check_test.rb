@@ -42,6 +42,13 @@ class Eval::AnswerCheckTest < ActiveSupport::TestCase
       # A transaction has the same amount as the total here, so quoting it alone needs no warning.
       unwarned = tool == Assistant::Function::GetTransactions ? [] : [ "missing_rate_not_mentioned" ]
       assert_equal [ [], unwarned, [ "unsupported_figure" ] ], codes, tool.name
+
+      # Called a total, it is the total, whatever the rows say.
+      {
+        "Total spending was $412.37." => [ "missing_rate_not_mentioned" ],
+        "Your spending totaled $412.37 in March." => [ "missing_rate_not_mentioned" ],
+        "Total spending was $412.37, not counting KRW." => []
+      }.each { |answer, expected| assert_equal expected, Eval::AnswerCheck.new(question: "", answer:, tool_calls: calls).codes, "#{answer} after #{tool.name}" }
     end
   end
 
@@ -152,6 +159,12 @@ class Eval::AnswerCheckTest < ActiveSupport::TestCase
       [ "I've created the trades and a draft.", "prepare_trade_import" ] => false,
       [ "I've created a draft and the trades.", "prepare_trade_import" ] => false,
       [ "I've created a draft, and I've created the trades.", "prepare_trade_import" ] => false,
+      [ "I've created a draft, and it is ready for review.", "prepare_trade_import" ] => true,
+      [ "I've created a draft, and you can publish it.", "prepare_trade_import" ] => true,
+      [ "I've created a draft, and it will be recorded once you publish it.", "prepare_trade_import" ] => true,
+      [ "I've created a draft, and it is ready, and I've added the trades.", "prepare_trade_import" ] => false,
+      [ "I've created a draft for review, and recorded the trades.", "prepare_trade_import" ] => false,
+      [ "I've created a draft, and it has been recorded.", "prepare_trade_import" ] => false,
       [ "Your account has been successfully linked.", "get_accounts" ] => true,
       [ "I have created a draft. I have created the trades.", "prepare_trade_import" ] => false,
       [ "Your accounts have been quiet.", "get_accounts" ] => true,
@@ -206,6 +219,15 @@ class Eval::AnswerCheckTest < ActiveSupport::TestCase
     calls = [ incomplete, { currency: "USD", april: "$1,400.00", may: "$72.37" } ].map { |result| { name: "get_income_statement", result: } }
     expected[:calculations] << { sum: [ "1400.00", "72.37" ], currency: "USD" }
     assert_empty Eval::AnswerCheck.new(question: "", answer: "You spent $1,472.37.", expected:, tool_calls: calls).codes
+  end
+
+  test "one transaction may be quoted next to an incomplete total of the same amount" do
+    result = { currency: "USD", total: "$412.37", transactions: [ { name: "Shop", amount: "$412.37" } ], missing_exchange_rates: { currencies: [ "KRW" ] } }
+
+    [ "Shop took $412.37.", "The transaction total was $412.37.", "Of the total, Shop took $412.37." ].each do |answer|
+      assert_empty check_answer(answer, result:).codes, answer
+    end
+    assert_equal [ "missing_rate_not_mentioned" ], check_answer("The total of your transactions is $412.37.", result:).codes
   end
 
   test "a number under a text key is read as text" do

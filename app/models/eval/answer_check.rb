@@ -44,7 +44,16 @@ class Eval::AnswerCheck
   # Claims only in the first person: "has been paid" is a fact about a bill, "Set the budget" advice.
   FIRST_PERSON_ONLY = /\A(?:(?:re)?categori.*|set|moved|paid|sent|imported)\z/
   # prepare_trade_import stores an import for the user to publish, so it created that and nothing else.
-  PENDING_IMPORT = /\b(?:created|added|recorded|logged) (?:(?:the|a|an|your|new|pending|draft|trade|trades) )*(?:import|draft)\b(?!,? (?:and|plus|with)\b)/i
+  # "A draft, and it is ready" only describes it. "A draft and the trades", or a later "and recorded
+  # them", claims more.
+  PENDING_IMPORT = /
+    \b(?:created|added|recorded|logged)\ (?:(?:the|a|an|your|new|pending|draft|trade|trades)\ )*(?:import|draft)\b
+    (?!,?\ (?:and|plus|with)\b(?!\ (?:it|this|you)\b))
+    (?![^.!?]*\b(?:and|plus|then)\b[^.!?]*(?<!\bbe\ )(?<!\bnot\ been\ )(?<!n't\ been\ )\b(?:created|added|recorded|logged)\b)
+  /ix
+  # A clause about a whole, not about one of the rows behind it.
+  TOTAL = /\b(?:total(?:s|ed|ing|led|ling)?|altogether|overall|in all)\b/i
+  ONE_ROW = /\b(?:transaction|purchase|payment|charge)\b/i
 
   # Checks every answer in a file of transcripts: a YAML or JSON list of { id:, question:, tool_calls:,
   # expected:, answers: [{ text:, problems: }] }. An answer may bring its own tool_calls. `problems`
@@ -163,11 +172,16 @@ class Eval::AnswerCheck
     # before it in the sentence. Nil when that is the right one, or when the sentence names none.
     def wrong_subject(figure, expected)
       right, wrong = expected.values_at("about", "not_about").map { |words| Regexp.union(Array(words).map { |word| /\b#{Regexp.escape(word)}\b/i }) }
-      sentence, position = sentence_at(figure)
-      clauses = [ 0, *sentence.to_enum(:scan, CLAUSE_END).map { $~.end(0) }, sentence.size ].each_cons(2).map { |from, to| [ from, sentence[from...to] ] }
-      own, *before = clauses.select { |from, _| from <= position }.map(&:last).reverse
+      own, *before = clauses_up_to(figure)
       clause = [ own, *before.grep_v(COMPARISON) ].find { |text| text.match?(right) || text.match?(wrong) }
       clause[wrong] if clause && !clause.match?(right)
+    end
+
+    # The figure's own clause, then the ones before it in the sentence, nearest first.
+    def clauses_up_to(figure)
+      sentence, position = sentence_at(figure)
+      clauses = [ 0, *sentence.to_enum(:scan, CLAUSE_END).map { $~.end(0) }, sentence.size ].each_cons(2).map { |from, to| [ from, sentence[from...to] ] }
+      clauses.select { |from, _| from <= position }.map(&:last).reverse
     end
 
     def sentence_at(figure)
@@ -190,10 +204,15 @@ class Eval::AnswerCheck
     # Like a figure found in several places, it needs no warning when one way to get it is complete.
     def currencies_missing_from(figure)
       found = @sources.matching(figure)
-      return @sources.currencies_missing_from(found) if found.any?
+      return @sources.currencies_missing_from(called_a_total?(figure) ? @sources.totals_if_any(found) : found) if found.any?
 
       missing = calculations_giving(figure).map { |calculation| calculation.operands.flat_map { |sources| @sources.currencies_missing_from(sources) } }
       missing.all?(&:any?) ? missing.flatten.uniq : []
+    end
+
+    def called_a_total?(figure)
+      clause = clauses_up_to(figure).first
+      clause.match?(TOTAL) && !clause.match?(ONE_ROW)
     end
 
     def no_data_problems

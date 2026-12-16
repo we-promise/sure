@@ -43,6 +43,9 @@ class Eval::AnswerCheck::ToolFigures
     end
   end
 
+  # A row that happens to have the same amount as a total says nothing about the total.
+  def totals_if_any(sources) = sources.reject { |source| source.path.match?(ROWS) }.presence || sources
+
   # The currencies left out of a figure, when every value it can be falls under such a note.
   def currencies_missing_from(sources)
     missing = sources.map { |source| @notes.select { |note| covers?(note, source) }.flat_map(&:currencies) }
