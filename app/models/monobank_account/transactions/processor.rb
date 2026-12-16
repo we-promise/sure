@@ -135,6 +135,7 @@ class MonobankAccount::Transactions::Processor
             entry.release_receipt_claim!("monobank")
           elsif entry.protected_from_sync?
             clear_pending_flag(entry)
+            entry.sync_split_parts_pending!
             protected_count += 1
           else
             entry.destroy!
