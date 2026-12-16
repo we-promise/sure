@@ -411,9 +411,10 @@ class Family::DataImporter
         account.logo_selection = data["logo_selection"] if Account.logo_selections.key?(data["logo_selection"])
         # Older exports predate custom groups and keep the account's own; a
         # value that isn't text is ignored the same way. Cut to the field's
-        # limit so one long name can't fail the import.
+        # limit, and drop NUL bytes PostgreSQL can't store, so one bad name
+        # can't fail the import.
         if data.key?("custom_group") && (data["custom_group"].nil? || data["custom_group"].is_a?(String))
-          account.custom_group = data["custom_group"].to_s.squish.first(AccountGrouping::CUSTOM_GROUP_MAX_LENGTH)
+          account.custom_group = data["custom_group"].to_s.delete("\u0000").squish.first(AccountGrouping::CUSTOM_GROUP_MAX_LENGTH)
         end
 
         account.save!

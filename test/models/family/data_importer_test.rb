@@ -284,6 +284,16 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "Travel", kept.reload.custom_group
   end
 
+  test "a NUL byte in a custom group is dropped instead of failing the import" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "old-account-1", name: "Test Checking", balance: "100.00", currency: "USD", custom_group: "Home\u0000 loan", accountable_type: "Depository" } }
+    ])
+
+    account_id = Family::DataImporter.new(@family, ndjson).import![:account_ids].first
+
+    assert_equal "Home loan", Account.find(account_id).custom_group
+  end
+
   test "an over-long custom group is cut to the field's limit instead of failing the import" do
     ndjson = build_ndjson([
       {
