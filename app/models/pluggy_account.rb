@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
 class PluggyAccount < ProviderAccount
-  # Money a bank account sets aside (PluggyItem::Importer#import_reserved_balances!)
-  # is kept under this prefix and the reservation's identification.
   # Pluggy aggregates Brazilian institutions: an amount with no currency is
   # in reais.
   DEFAULT_CURRENCY = "BRL"
 
+  # Money a bank account sets aside (PluggyItem::Importer#import_reserved_balances!)
+  # is kept under this prefix and the reservation's identification.
   RESERVED_ID_PREFIX = "reserved-"
 
   scope :reserved_balances, -> { where("pluggy_accounts.account_id LIKE ?", "#{RESERVED_ID_PREFIX}%") }
