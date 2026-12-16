@@ -41,6 +41,10 @@ class CreditCard < ApplicationRecord
   # credit_limit, available_credit, apr and annual_fee are decimal(10, 2),
   # which holds values strictly between -10**8 and 10**8.
   CREDIT_LIMIT_CEILING = 10**8
+  # The decimals those amounts are stored with: an amount field takes no
+  # more (a KWD 12.345 would be cut to 12.35), and shows a stored amount
+  # with all of them (a JPY 1234.56 is not shown as 1235).
+  AMOUNT_DECIMALS = 2
 
   validates :day_count_convention, inclusion: { in: DAY_COUNT_BASES.keys }
   validates :credit_limit, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true

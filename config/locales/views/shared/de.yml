@@ -14,6 +14,9 @@ de:
     money_field:
       label: Betrag
       above_max: "Gib einen Betrag von höchstens %{max} ein."
+      above_max_decimals:
+        one: "Gib einen Betrag mit höchstens %{count} Nachkommastelle ein."
+        other: "Gib einen Betrag mit höchstens %{count} Nachkommastellen ein."
       below_min: "Gib einen Betrag von mindestens %{min} ein."
       number_above_max: "Gib eine Zahl von höchstens %{max} ein."
       number_below_min: "Gib eine Zahl von mindestens %{min} ein."

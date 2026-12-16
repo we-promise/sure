@@ -1,6 +1,12 @@
 require "test_helper"
 
 class CreditCardTest < ActiveSupport::TestCase
+  test "the amount fields take the decimals the card's amount columns store" do
+    %w[available_credit credit_limit minimum_payment minimum_payment_floor annual_fee].each do |column|
+      assert_equal CreditCard::AMOUNT_DECIMALS, CreditCard.columns_hash[column].scale, column
+    end
+  end
+
   test "debt from available credit is the limit minus the reported amount" do
     assert_equal BigDecimal("16.17"),
       CreditCard.debt_from_available_credit(credit_limit: BigDecimal("5000"), available_credit: BigDecimal("4983.83"), clamp_overpayment: false)

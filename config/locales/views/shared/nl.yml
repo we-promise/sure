@@ -16,6 +16,9 @@ nl:
       title: "Weet u het zeker?"
     money_field:
       above_max: "Voer een bedrag in van maximaal %{max}."
+      above_max_decimals:
+        one: "Voer een bedrag in met maximaal %{count} decimaal."
+        other: "Voer een bedrag in met maximaal %{count} decimalen."
       below_min: "Voer een bedrag in van minimaal %{min}."
       number_above_max: "Voer een getal in van maximaal %{max}."
       number_below_min: "Voer een getal in van minimaal %{min}."

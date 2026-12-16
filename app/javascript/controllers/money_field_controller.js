@@ -98,6 +98,8 @@ export default class extends Controller {
     reenterAmountHint: String,
     minMessage: String,
     maxMessage: String,
+    maxDecimals: Number,
+    maxDecimalsMessage: String,
     separator: String,
     delimiter: String,
     separatorCurrency: String,
@@ -338,13 +340,14 @@ export default class extends Controller {
     const violation = amountBoundViolation(result, {
       min: this.hasMinValue ? this.minValue : undefined,
       max: this.hasMaxValue ? this.maxValue : undefined,
+      maxDecimals: this.hasMaxDecimalsValue ? this.maxDecimalsValue : undefined,
       // The precision the amount is submitted with (see #submittedText), so
       // the bounds are checked on the value that is sent.
       precision: this.#submitPrecision(),
       raw,
       read: this.#readOptions(),
     });
-    const messages = { min: this.minMessageValue, max: this.maxMessageValue };
+    const messages = { min: this.minMessageValue, max: this.maxMessageValue, decimals: this.maxDecimalsMessageValue };
     this.amountTarget.setCustomValidity(
       violation ? messages[violation] || violation : "",
     );

@@ -12,6 +12,8 @@ zh-CN:
       title: 确定吗？
     money_field:
       above_max: 输入的金额不能超过 %{max}。
+      above_max_decimals:
+        other: "输入的金额最多只能有 %{count} 位小数。"
       below_min: 输入的金额不能少于 %{min}。
       number_above_max: "输入的数字不能超过 %{max}。"
       number_below_min: "输入的数字不能少于 %{min}。"
