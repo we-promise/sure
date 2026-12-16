@@ -647,6 +647,150 @@ class EntryTest < ActiveSupport::TestCase
     [ part, excluded, transfer, unread, outside, other_amount ].each { assert_not_includes found, _1 }
   end
 
+  test "a pending that claimed a receipt goes stale a receipt window later than a plain pending" do
+    account = accounts(:depository)
+    window = ReceiptScan::MATCH_DATE_WINDOW
+    plain = create_pending(account, date: 9.days.ago.to_date, amount: 25)
+    receipt = create_transaction(
+      account: account, date: 9.days.ago.to_date, amount: 30,
+      entryable: Transaction.new(extra: { "simplefin" => { "pending" => true } })
+    )
+    attach_receipt(receipt)
+    old_receipt = create_transaction(
+      account: account, date: (9 + window).days.ago.to_date, amount: 35,
+      entryable: Transaction.new(extra: { "simplefin" => { "pending" => true } })
+    )
+    attach_receipt(old_receipt)
+
+    stale = account.entries.stale_pending(days: 8)
+
+    assert_includes stale, plain
+    assert_not_includes stale, receipt
+    assert_includes stale, old_receipt
+  end
+
+  test "the pending parts of a split go stale with their receipt, not before it" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, date: 9.days.ago.to_date, amount: 30,
+                                entryable: Transaction.new)
+    attach_receipt(parent)
+    part = parent.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
+    part.transaction.update!(extra: { "simplefin" => { "pending" => true } })
+
+    assert_not_includes account.entries.stale_pending(days: 8), part
+    assert_includes account.entries.stale_pending(days: 5), part
+  end
+
+  test "the pending parts of a split without a receipt go stale like a plain pending" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, date: 9.days.ago.to_date, amount: 30)
+    part = parent.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
+    part.transaction.update!(extra: { "simplefin" => { "pending" => true } })
+
+    assert_includes account.entries.stale_pending(days: 8), part
+    assert_not_includes account.entries.stale_pending(days: 9), part
+  end
+
+  test "releasing a receipt claim counts again what the stale-pending cleanup excluded" do
+    account = accounts(:depository)
+    receipt = create_transaction(account: account, date: 20.days.ago.to_date, amount: 30,
+                                 entryable: Transaction.new)
+    attach_receipt(receipt)
+    part = receipt.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
+    unsplit = create_transaction(account: account, date: 20.days.ago.to_date, amount: 35,
+                                 entryable: Transaction.new)
+    attach_receipt(unsplit)
+    [ receipt, unsplit ].each.with_index do |entry, index|
+      entry.update!(external_id: "hold_#{index}", source: "up")
+      entry.transaction.update!(extra: entry.transaction.extra.merge("up" => { "pending" => true }))
+      entry.sync_split_parts_pending!
+    end
+    Entry.auto_exclude_stale_pending(account: account, mark: true)
+    assert part.reload.excluded?
+    assert unsplit.reload.excluded?
+
+    [ receipt, unsplit ].each { assert Entry.find(_1.id).release_receipt_claim!("up") }
+
+    assert_not part.reload.excluded?
+    assert_not part.transaction.reload.pending?
+    assert_not unsplit.reload.excluded?
+    assert receipt.reload.excluded?, "a split parent stays excluded"
+  end
+
+  test "releasing a receipt claim leaves a part the user excluded excluded" do
+    account = accounts(:depository)
+    receipt = create_transaction(account: account, date: 2.days.ago.to_date, amount: 30,
+                                 entryable: Transaction.new)
+    attach_receipt(receipt)
+    part = receipt.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
+    part.update!(excluded: true)
+    receipt.update!(external_id: "hold", source: "up")
+    receipt.transaction.update!(extra: receipt.transaction.extra.merge("up" => { "pending" => true }))
+    receipt.sync_split_parts_pending!
+
+    assert receipt.release_receipt_claim!("up")
+
+    assert part.reload.excluded?
+    assert_not part.transaction.reload.pending?
+  end
+
+  test "the unmarked stale-pending cleanup marks a receipt a hold claimed, and only that" do
+    account = accounts(:depository)
+    receipt = create_transaction(account: account, date: 20.days.ago.to_date, amount: 30,
+                                 entryable: Transaction.new(extra: { "simplefin" => { "pending" => true } }))
+    attach_receipt(receipt)
+    plain = create_pending(account, date: 20.days.ago.to_date, amount: 35)
+
+    assert_equal 2, Entry.auto_exclude_stale_pending(account: account)
+
+    assert receipt.reload.auto_excluded_pending?
+    assert plain.reload.excluded?
+    assert_not plain.auto_excluded_pending?
+  end
+
+  test "mirroring the pending flags keeps what was written to a part after it was loaded" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, date: 2.days.ago.to_date, amount: 30)
+    part = parent.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
+    parent.transaction.update!(extra: { "simplefin" => { "pending" => true } })
+    written = false
+    callback = lambda do |*, payload|
+      next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id"/)
+
+      written = true
+      Transaction.where(id: part.entryable_id).update_all(extra: { "exchange_rate" => "4.2" })
+    end
+
+    parent = Entry.includes(:entryable).find(parent.id)
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { parent.sync_split_parts_pending! }
+
+    assert written
+    assert_equal({ "exchange_rate" => "4.2", "simplefin" => { "pending" => true } }, part.transaction.reload.extra)
+  end
+
+  test "a stale hold is decided on what is stored under its locks" do
+    hold = create_transaction(account: accounts(:depository), amount: 30, external_id: "up_hold", source: "up",
+                              entryable: Transaction.new(extra: { "up" => { "pending" => true } }))
+    loaded = Entry.includes(:entryable).find(hold.id)
+    attach_receipt(hold)
+
+    assert loaded.with_stale_hold_lock("up") { loaded.claimed_receipt? }
+  end
+
+  test "a stale hold booked or deleted since it was loaded is left alone" do
+    booked = create_transaction(account: accounts(:depository), amount: 30, external_id: "up_hold", source: "up",
+                                entryable: Transaction.new(extra: { "up" => { "pending" => true } }))
+    gone = create_transaction(account: accounts(:depository), amount: 35, external_id: "up_gone", source: "up",
+                              entryable: Transaction.new(extra: { "up" => { "pending" => true } }))
+    loaded = Entry.includes(:entryable).where(id: [ booked.id, gone.id ]).index_by(&:id)
+    booked.transaction.update!(extra: { "up" => { "pending" => false } })
+    gone.destroy!
+
+    assert_nil loaded[booked.id].with_stale_hold_lock("up") { flunk "booked hold yielded" }
+    assert_nil loaded[gone.id].with_stale_hold_lock("up") { flunk "deleted hold yielded" }
+  end
+
   test "reconcile_pending_duplicates excludes a pending with one unambiguous booked match" do
     account = accounts(:depository)
     pending = create_pending(account, date: 3.days.ago.to_date, amount: 25)
@@ -655,6 +799,19 @@ class EntryTest < ActiveSupport::TestCase
     Entry.reconcile_pending_duplicates(account: account)
 
     assert pending.reload.excluded?
+  end
+
+  test "reconcile_pending_duplicates leaves the parts of a pending split alone" do
+    account = accounts(:depository)
+    pending = create_transaction(account:, date: 3.days.ago.to_date, amount: 25, external_id: "simplefin_split", source: "simplefin",
+                                 entryable: Transaction.new(extra: { "simplefin" => { "pending" => true } }))
+    pending.split!([ { name: "A", amount: 20, category_id: nil }, { name: "B", amount: 5, category_id: nil } ])
+    pending.sync_split_parts_pending!
+    create_transaction(account:, date: 1.day.ago.to_date, amount: 5)
+
+    Entry.reconcile_pending_duplicates(account:)
+
+    assert pending.child_entries.reload.none?(&:excluded?)
   end
 
   test "reconcile_pending_duplicates keeps both same-amount pendings when only one booked" do
