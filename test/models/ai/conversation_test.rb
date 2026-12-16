@@ -191,14 +191,24 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   test "a worker shutting down mid-turn lets go of the chat, and the requeued job answers it" do
     stub_replies ([ "a reply cut short by a deploy" ] * 20).join(" "), interval: 0.1
     turn = Thread.current
+    streaming = Queue.new
+    # The turn waits at its first streamed text until the shutdown reaches it, so however loaded
+    # the run, it can't finish first.
+    Message.any_instance.stubs(:broadcast_replace_to).with do |*args|
+      next true unless args.last.is_a?(Hash) && args.last[:partial] == "messages/assistant"
+
+      streaming << true
+      sleep
+    end
     # What Sidekiq does to a job still running when its shutdown timeout ends.
     shutdown = Thread.new do
-      Timeout.timeout(5) { sleep 0.01 until @chat.messages.exists?(role: "assistant") }
+      Timeout.timeout(10) { streaming.pop }
       turn.raise Sidekiq::Shutdown
     end
 
     assert_raises(Sidekiq::Shutdown) { Ai::Conversation.new(@chat).respond }
     assert shutdown.join(10), "the turn wasn't stopped while it streamed"
+    Message.any_instance.unstub(:broadcast_replace_to)
     assert_nil @chat.reload.claim_token
 
     stub_replies "Your net worth is $124,200."
