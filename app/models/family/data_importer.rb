@@ -56,6 +56,22 @@ class Family::DataImporter
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]
   end
 
+  # The Holding records of an NDJSON file, in file order. Only a line that
+  # names the type, or spells something with a \u escape (as JSON may spell
+  # the type), is parsed.
+  def self.holding_records_in(content)
+    content.each_line.filter_map do |line|
+      next unless line.include?("Holding") || line.include?("\\u")
+
+      record = begin
+        JSON.parse(line)
+      rescue JSON::ParserError
+        nil
+      end
+      record if record.is_a?(Hash) && record["type"] == "Holding"
+    end
+  end
+
   MAPPING_TYPES = {
     accounts: "Account",
     categories: "Category",
@@ -124,7 +140,7 @@ class Family::DataImporter
 
   def import!
     records = parse_ndjson
-    @file_lock_times = file_lock_times(records["Holding"] || [])
+    @file_lock_times = file_lock_times(lock_holding_records(records["Holding"] || []))
     @oldest_import_entry_dates_by_account = oldest_import_entry_dates_by_account(records)
     @imported_opening_anchor_account_ids = imported_opening_anchor_account_ids(records["Valuation"] || [])
 
@@ -1501,65 +1517,107 @@ class Family::DataImporter
     # for locks dated on or after the trade's date: those are the locks
     # that can cover the trade (Holding::Materializer#entered_since_lock?).
     # A lock already in the database (an earlier import, or an earlier
-    # chunk of this session) is read from there; the holdings in the file
-    # being imported are read from the records, since holdings import
-    # after trades. A lock in a later chunk of a session is in neither
-    # place when the trade's chunk runs, so a lift there is not capped.
+    # chunk of this session) is read from there; the holdings being
+    # imported are read from the records, since holdings import after
+    # trades: the file's own, or in a session every chunk's (see
+    # lock_holding_records), so a lock in a later chunk caps a lift as it
+    # does in one file. Only the locks the import leaves count: a holding
+    # in the records replaces the one in the database with the same date
+    # and currency, and of several such records the last one is what is
+    # saved (upsert_imported_holding!), so a lock it replaces, or that a
+    # later record of the same holding does, never caps a trade.
     def legacy_lock_times(account, security, data, date, cache)
-      cache[[ account.id, security.id, date ]] ||= begin
-        db_times = account.holdings.where(security: security, cost_basis_locked: true)
-          .where.not(cost_basis_locked_at: nil).where("holdings.date >= ?", date)
-          .pluck(:cost_basis_locked_at)
-        file_times = []
-        # A trade naming a security takes that security's locks and, when
-        # it carries a ticker, the same ticker's locks too: a holding may
-        # be defined by ticker and MIC alone, and the holdings import
-        # accepts and binds such a row, so its lock must not be missed
-        # just because the trade also names the security. The ticker key
-        # carries the trade's exchange MIC, so it matches only a holding
-        # with the same MIC (or none, when the trade has none): the same
-        # ticker on another exchange is another security, and its lock
-        # never caps this trade. Without a security id, the ticker key
-        # is the only one.
-        keys = []
-        keys << [ data["account_id"], data["security_id"] ] if data["security_id"].present?
-        keys << [ data["account_id"], data["ticker"].to_s.upcase, data["exchange_operating_mic"].to_s.upcase ] if data["ticker"].present?
+      # A trade naming a security takes that security's locks and, when
+      # it carries a ticker, the same ticker's locks too: a holding may
+      # be defined by ticker and MIC alone, and the holdings import
+      # accepts and binds such a row, so its lock must not be missed
+      # just because the trade also names the security. The ticker key
+      # carries the trade's exchange MIC, so it matches only a holding
+      # with the same MIC (or none, when the trade has none): the same
+      # ticker on another exchange is another security, and its lock
+      # never caps this trade. Without a security id, the ticker key
+      # is the only one. Two trades resolved to the same security can
+      # name it by different keys, so the keys are part of the cache key:
+      # each trade gets the locks its own keys find.
+      keys = []
+      keys << [ data["account_id"], data["security_id"] ] if data["security_id"].present?
+      keys << [ data["account_id"], data["ticker"].to_s.upcase, data["exchange_operating_mic"].to_s.upcase ] if data["ticker"].present?
+
+      cache[[ account.id, security.id, date, keys ]] ||= begin
+        # The holding a record saves is the account's, security's, date's
+        # and currency's; the last record found for one wins, as in the
+        # holdings import.
+        snapshots = {}
         keys.each do |key|
-          (@file_lock_times[key] || []).each do |lock|
-            file_times << lock[:locked_at] if lock[:date] >= date
+          (@file_lock_times[key] || {}).each do |(holding_date, currency), snapshot|
+            holding = [ holding_date, currency || account.currency ]
+            current = snapshots[holding]
+            snapshots[holding] = snapshot if current.nil? || snapshot[:position] > current[:position]
           end
         end
+
+        db_times = account.holdings.where(security: security, cost_basis_locked: true)
+          .where.not(cost_basis_locked_at: nil).where("holdings.date >= ?", date)
+          .pluck(:date, :currency, :cost_basis_locked_at)
+          .reject { |holding_date, currency, _| snapshots.key?([ holding_date, currency ]) }
+          .map(&:last)
+        file_times = snapshots.filter_map { |(holding_date, _), snapshot| snapshot[:locked_at] if holding_date >= date }
         (db_times + file_times).uniq
       end
     end
 
-    def file_lock_times(records)
-      records.each_with_object(Hash.new { |hash, key| hash[key] = [] }) do |record, times|
-        data = record["data"]
-        next unless data.is_a?(Hash) && truthy?(data["cost_basis_locked"]) && data["cost_basis_locked_at"].present?
+    # A session imports its chunks one at a time, and an export writes the
+    # holdings after every trade, so the chunk with a trade often runs
+    # before the chunk with the holding that locks it. The locks a trade's
+    # lift must not cross are therefore read from the holdings of every
+    # chunk of the session, in chunk order, the order they are saved in.
+    # An import that is not one of its session's stored chunks reads its
+    # own.
+    def lock_holding_records(own_records)
+      return own_records unless @import_session && @import && @import.import_session_id == @import_session.id
 
-        # The holdings import below parses this value with
-        # Time.zone.parse, which accepts a trailing UTC/GMT that the
-        # completeness check refuses; UTC, GMT and Z are the same offset,
-        # so normalize the suffix and let the check judge the rest.
-        locked_at = complete_import_timestamp(data["cost_basis_locked_at"].to_s.strip.sub(/\s*(?:UTC|GMT|UT)\z/i, "Z"))
+      @import_session.holding_records
+    end
+
+    # The last record for a holding (account, security, date, currency) is
+    # the one the holdings import saves, so each is kept by its position:
+    # a lock it replaces, by an unlocked snapshot or a later lock, is gone.
+    # A record the holdings import skips (no ticker, no usable date) saves
+    # nothing and replaces nothing.
+    def file_lock_times(records)
+      records.each_with_index.each_with_object(Hash.new { |hash, key| hash[key] = {} }) do |(record, position), times|
+        data = record["data"]
+        next unless data.is_a?(Hash) && data["account_id"].present? && data["ticker"].present?
+
         date = begin
           Date.parse(data["date"].to_s)
         rescue Date::Error
           nil
         end
-        next unless locked_at && date && data["account_id"].present?
+        next unless date
 
-        lock = { date: date, locked_at: locked_at }
+        # Read as the holdings import reads it, so the lock compared here
+        # is the lock it saves; a value it cannot read leaves no time.
+        locked_at = begin
+          imported_holding_locked_at(data) if truthy?(data["cost_basis_locked"])
+        rescue ArgumentError
+          nil
+        end
+        snapshot = { position: position, locked_at: locked_at }
+        holding = [ date, data["currency"] ]
         # Keyed by the file's own ids, as the trade records naming the same
         # account and security are, with the ticker as a fallback for a
         # record that carries no security id. The fallback key carries
         # the holding's exchange MIC (blank when it has none), matching
         # the trade side's key, so a lock on the same ticker at another
         # exchange never caps an unrelated trade.
-        times[[ data["account_id"], data["security_id"] ]] << lock if data["security_id"].present?
-        times[[ data["account_id"], data["ticker"].to_s.upcase, data["exchange_operating_mic"].to_s.upcase ]] << lock if data["ticker"].present?
+        times[[ data["account_id"], data["security_id"] ]][holding] = snapshot if data["security_id"].present?
+        times[[ data["account_id"], data["ticker"].to_s.upcase, data["exchange_operating_mic"].to_s.upcase ]][holding] = snapshot
       end
+    end
+
+    def imported_holding_locked_at(data)
+      Time.zone.parse(data["cost_basis_locked_at"].to_s) if data["cost_basis_locked_at"].present?
     end
 
     # The latest entry time already imported for the account, day and
@@ -1587,7 +1645,9 @@ class Family::DataImporter
     # one fills the missing parts from the current date (a time-only "09:00"
     # becomes today at 09:00, a numeric 12 the 12th of this month), so the
     # same file would cover different trades by a lock depending on when it
-    # is restored. Anything else supplied is dropped and counted.
+    # is restored. Anything else supplied is dropped and counted, like any
+    # other value a record cannot hold (invalid_record!); a session import,
+    # strict about every field, fails the chunk on it instead.
     def import_entered_time(data, field)
       raw = data[field]
       return if missing_import_value?(raw)
@@ -1807,7 +1867,7 @@ class Family::DataImporter
           cost_basis_carried: truthy?(data["cost_basis_carried"]) || false,
           cost_basis_locked_qty: data["cost_basis_locked_qty"]&.to_d,
           cost_basis_locked_unit_cost: data["cost_basis_locked_unit_cost"]&.to_d,
-          cost_basis_locked_at: (Time.zone.parse(data["cost_basis_locked_at"].to_s) if data["cost_basis_locked_at"].present?),
+          cost_basis_locked_at: imported_holding_locked_at(data),
           security_locked: truthy?(data["security_locked"]) || false
         }
 

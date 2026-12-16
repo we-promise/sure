@@ -2132,24 +2132,22 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       assert_operator position.call(precise_buy), :<, position.call(sale), "precondition: the export lists the lot ahead of the sale"
 
       {
-        "one file" => ->(family) { Family::DataImporter.new(family, export).import! },
+        "one file" => ->(family) { trade_skips(Family::DataImporter.new(family, export).import!) },
         "a chunk per line" => lambda do |family|
           session = family.import_sessions.create!(expected_chunks: lines.size)
-          result = nil
-          lines.each { |line| result = Family::DataImporter.new(family, line, import_session: session).import! }
-          result
+          lines.sum { |line| trade_skips(Family::DataImporter.new(family, line, import_session: session).import!) }
         end
       }.each do |label, import|
         label = "#{variant}, #{label}"
         family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
-        result = import.call(family)
+        skipped = import.call(family)
 
         restored = family.accounts.find_by!(name: "Legacy Lot Round Trip")
         entries = restored.entries.where(entryable_type: "Trade").includes(:entryable).to_a
         precise = entries.find { |entry| entry.trade.price == BigDecimal("3.2736") }
         restored_sale = entries.find { |entry| entry.trade.qty.negative? }
         assert_equal precise.id, restored_sale.trade.reload.lot_source_entry_id, label
-        assert_equal 0, result[:summary].dig("trades", "skipped").to_i, label
+        assert_equal 0, skipped, label
         materialize_forward(restored)
         assert_equal [ [ precise.id, BigDecimal("3.2736") ] ],
           HoldingLotDisposal.where(sale_entry: restored_sale).pluck(:lot_source_entry_id, :unit_cost), label
@@ -2190,24 +2188,22 @@ class Family::DataImporterTest < ActiveSupport::TestCase
 
     import_clock = entered_at.call(9) + 30.minutes
     {
-      "one file" => ->(family) { Family::DataImporter.new(family, export).import! },
+      "one file" => ->(family) { trade_skips(Family::DataImporter.new(family, export).import!) },
       "a chunk per line" => lambda do |family|
         session = family.import_sessions.create!(expected_chunks: lines.size)
-        result = nil
-        lines.each { |line| result = Family::DataImporter.new(family, line, import_session: session).import! }
-        result
+        lines.sum { |line| trade_skips(Family::DataImporter.new(family, line, import_session: session).import!) }
       end
     }.each do |label, import|
       family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
-      result = nil
-      travel_to(import_clock) { result = import.call(family) }
+      skipped = nil
+      travel_to(import_clock) { skipped = import.call(family) }
 
       restored = family.accounts.find_by!(name: "Timeless Sale Round Trip")
       entries = restored.entries.where(entryable_type: "Trade").includes(:entryable).to_a
       precise = entries.find { |entry| entry.trade.price == BigDecimal("3.2736") }
       restored_sale = entries.find { |entry| entry.trade.qty.negative? }
       assert_equal precise.id, restored_sale.trade.reload.lot_source_entry_id, label
-      assert_equal 0, result[:summary].dig("trades", "skipped").to_i, label
+      assert_equal 0, skipped, label
       # The trade keeps the import time it was stamped with; only the
       # entry's time is lifted, just past the lot's.
       assert_equal import_clock, restored_sale.trade.created_at, label
@@ -2276,24 +2272,22 @@ class Family::DataImporterTest < ActiveSupport::TestCase
 
     import_clock = entered_at.call(9, 30)
     {
-      "one file" => ->(family) { Family::DataImporter.new(family, export).import! },
+      "one file" => ->(family) { trade_skips(Family::DataImporter.new(family, export).import!) },
       "a chunk per line" => lambda do |family|
         session = family.import_sessions.create!(expected_chunks: chunk_lines.size)
-        result = nil
-        chunk_lines.each { |line| result = Family::DataImporter.new(family, line, import_session: session).import! }
-        result
+        chunk_lines.sum { |line| trade_skips(Family::DataImporter.new(family, line, import_session: session).import!) }
       end
     }.each do |label, import|
       family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
-      result = nil
-      travel_to(import_clock) { result = import.call(family) }
+      skipped = nil
+      travel_to(import_clock) { skipped = import.call(family) }
 
       restored = family.accounts.find_by!(name: "Locked Timeless Sale Round Trip")
       entries = restored.entries.where(entryable_type: "Trade").includes(:entryable).to_a
       precise = entries.find { |entry| entry.trade.price == BigDecimal("3.2736") }
       restored_sale = entries.find { |entry| entry.trade.qty.negative? }
       assert_equal precise.id, restored_sale.trade.reload.lot_source_entry_id, label
-      assert_equal 0, result[:summary].dig("trades", "skipped").to_i, label
+      assert_equal 0, skipped, label
       # The trade keeps the restore clock it was stamped with; only the
       # entry's time is lifted, just past the lot's and across the lock.
       assert_equal import_clock, restored_sale.trade.created_at, label
@@ -2376,6 +2370,100 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal 125, latest_holding(restored, Security.find_by!(ticker: security.ticker)).cost_basis
   end
 
+  # An export writes the holdings after every trade, so a session that
+  # splits it puts the lock in a later chunk than the trades it covers.
+  # The lift must still stop at it, as it does in one file.
+  test "a legacy lift stops at a lock that a later session chunk carries" do
+    export, at, locked_at = legacy_lift_lock_export
+    holding_lines, other_lines = export.split("\n").partition { |line| JSON.parse(line)["type"] == "Holding" }
+    assert holding_lines.any? { |line| locked_holding_line?(line) }, "precondition: the lock is in the holding records"
+
+    family = Family.create!(name: "Target lock in a later chunk", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    session = family.import_sessions.create!(expected_chunks: 2)
+    session.attach_chunk!(sequence: 1, client_chunk_id: "trades", content: other_lines.join("\n"),
+                          filename: "trades.ndjson", content_type: "application/x-ndjson")
+    session.attach_chunk!(sequence: 2, client_chunk_id: "holdings", content: holding_lines.join("\n"),
+                          filename: "holdings.ndjson", content_type: "application/x-ndjson")
+    session.publish
+
+    assert session.reload.complete?, session.error_details.inspect
+    restored_first, restored_second = restored_legacy_buys(family)
+    assert_equal at.call(11), restored_first.created_at
+    assert_equal locked_at, restored_second.created_at
+    assert_equal 0, session.summary.dig("trades", "skipped").to_i
+  end
+
+  # The holdings import saves the last record of a holding and reads its
+  # lock time with Time.zone.parse, so the lift is capped by exactly the
+  # lock that import leaves: one written with a named zone caps it like
+  # the same instant in UTC, and one a later record of the same holding
+  # unlocks caps nothing.
+  test "a legacy lift is capped only by the locks the holdings import saves" do
+    export, at, locked_at = legacy_lift_lock_export
+
+    named_zone = export.split("\n").map do |line|
+      next line unless locked_holding_line?(line)
+
+      record = JSON.parse(line)
+      record["data"]["cost_basis_locked_at"] = locked_at.in_time_zone("Eastern Time (US & Canada)").strftime("%Y-%m-%d %H:%M:%S %Z")
+      record.to_json
+    end.join("\n")
+    family = Family.create!(name: "Target named zone lock", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    Family::DataImporter.new(family, named_zone).import!
+    _, restored_second = restored_legacy_buys(family)
+    assert_equal locked_at, restored_second.created_at
+
+    lines = export.split("\n")
+    unlocked_later = lines + lines.select { |line| locked_holding_line?(line) }.map do |line|
+      record = JSON.parse(line)
+      record["data"].merge!("cost_basis_locked" => false, "cost_basis_locked_at" => nil)
+      record.to_json
+    end
+    family = Family.create!(name: "Target superseded lock", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    Family::DataImporter.new(family, unlocked_later.join("\n")).import!
+    assert_not family.accounts.find_by!(name: "Lock Round Trip").holdings.where(cost_basis_locked: true).exists?,
+      "precondition: the later records leave no lock"
+    restored_first, restored_second = restored_legacy_buys(family)
+    assert_equal at.call(11), restored_first.created_at
+    assert_equal at.call(11) + Rational(1, 1_000_000), restored_second.created_at
+  end
+
+  # A lock in the database that a holding in the file replaces is gone
+  # once the holdings import, so it caps nothing; one the file leaves is
+  # kept. Two trades resolved to the same security may name it by
+  # different keys, and each gets the locks its own keys find.
+  test "the legacy lock lookup keeps the database locks the file leaves and looks up each trade's keys" do
+    family = Family.create!(name: "Lock lookup", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = family.accounts.create!(name: "Lock lookup", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+    security = Security.create!(ticker: "LKP#{SecureRandom.hex(3).upcase}", name: "Lock lookup", exchange_operating_mic: "XNAS")
+    day = Date.new(2024, 1, 15)
+    replaced_lock = Time.utc(2024, 1, 15, 9)
+    kept_lock = Time.utc(2024, 1, 16, 9)
+    file_lock = Time.utc(2024, 1, 17, 9)
+    [ [ day, replaced_lock ], [ day + 1, kept_lock ] ].each do |date, locked_at|
+      account.holdings.create!(security: security, date: date, qty: 1, price: 1, amount: 1, currency: "USD",
+                               cost_basis_locked: true, cost_basis_locked_at: locked_at)
+    end
+    holding = lambda do |date, locked_at|
+      { "type" => "Holding", "data" => { "account_id" => "a1", "security_id" => "s1", "ticker" => security.ticker,
+                                         "exchange_operating_mic" => "XNAS", "date" => date.to_s, "currency" => "USD",
+                                         "cost_basis_locked" => locked_at.present?, "cost_basis_locked_at" => locked_at&.iso8601 } }
+    end
+    importer = Family::DataImporter.new(family, "")
+    importer.instance_variable_set(:@file_lock_times, importer.send(:file_lock_times, [ holding.call(day, nil), holding.call(day + 2, file_lock) ]))
+    cache = {}
+    # The ticker key carries the holding's MIC, so a trade naming the
+    # ticker without one finds none of the file's holdings and keeps every
+    # database lock; a trade naming the security id, resolved to the same
+    # security, still finds them, the replaced lock gone and the file's
+    # own lock added, rather than the first trade's cached answer.
+    by_ticker = { "account_id" => "a1", "ticker" => security.ticker }
+    by_id = { "account_id" => "a1", "security_id" => "s1", "ticker" => security.ticker }
+
+    assert_equal [ replaced_lock, kept_lock ], importer.send(:legacy_lock_times, account, security, by_ticker, day, cache).sort
+    assert_equal [ kept_lock, file_lock ], importer.send(:legacy_lock_times, account, security, by_id, day, cache).sort
+  end
+
   # A lock's coverage is decided per security (Holding::Materializer
   # entered_since_lock?), so the floor that lifts a legacy time past the
   # file's order is per security too: the other security's trade below is
@@ -2411,16 +2499,14 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_operator position.call(other_buy), :<, position.call(sale), "precondition: the other security's trade is listed ahead of the sale"
 
     {
-      "one file" => ->(family) { Family::DataImporter.new(family, export).import! },
+      "one file" => ->(family) { trade_skips(Family::DataImporter.new(family, export).import!) },
       "a chunk per line" => lambda do |family|
         session = family.import_sessions.create!(expected_chunks: lines.size)
-        result = nil
-        lines.each { |line| result = Family::DataImporter.new(family, line, import_session: session).import! }
-        result
+        lines.sum { |line| trade_skips(Family::DataImporter.new(family, line, import_session: session).import!) }
       end
     }.each do |label, import|
       family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
-      result = import.call(family)
+      skipped = import.call(family)
 
       restored = family.accounts.find_by!(name: "Other Security Lot Round Trip")
       entries = restored.entries.where(entryable_type: "Trade").includes(:entryable).to_a
@@ -2429,7 +2515,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       restored_sale = entries.find { |entry| entry.trade.qty.negative? }
       assert_equal entered_at.call(8), restored_other.created_at, label
       assert_equal precise.id, restored_sale.trade.reload.lot_source_entry_id, label
-      assert_equal 0, result[:summary].dig("trades", "skipped").to_i, label
+      assert_equal 0, skipped, label
     end
   end
 
@@ -5264,6 +5350,44 @@ class Family::DataImporterTest < ActiveSupport::TestCase
 
     def latest_holding(account, security)
       account.holdings.where(security: security).order(:date).last
+    end
+
+    def trade_skips(result)
+      result[:summary].dig("trades", "skipped").to_i
+    end
+
+    # Two same-day buys whose legacy export (entry times omitted) lists the
+    # first, entered at 09:00 but traded at 11:00, ahead of the second,
+    # entered and traded at 10:00, with a lock set at 10:30 between them.
+    def legacy_lift_lock_export
+      source, security = cost_basis_lock_source
+      account = source.accounts.sole
+      account.update!(cost_basis_method: "fifo")
+      day = 2.days.ago.to_date
+      at = ->(hour, minute = 0) { Time.zone.local(day.year, day.month, day.day, hour, minute) }
+      first_buy = create_trade(security, account: account, qty: 10, price: 100, date: day)
+      second_buy = create_trade(security, account: account, qty: 10, price: 300, date: day)
+      first_buy.update_columns(created_at: at.call(9))
+      first_buy.trade.update_columns(created_at: at.call(11))
+      second_buy.update_columns(created_at: at.call(10))
+      second_buy.trade.update_columns(created_at: at.call(10))
+      materialize_forward(account)
+      locked_at = at.call(10, 30)
+      travel_to(locked_at) { latest_holding(account, security).set_manual_cost_basis!(150) }
+      materialize_forward(account)
+
+      export = edit_trades(full_export_ndjson(source)) { |data| data.delete("entry_created_at") }
+      [ export, at, locked_at ]
+    end
+
+    def locked_holding_line?(line)
+      record = JSON.parse(line)
+      record["type"] == "Holding" && record.dig("data", "cost_basis_locked")
+    end
+
+    def restored_legacy_buys(family)
+      entries = family.accounts.find_by!(name: "Lock Round Trip").entries.where(entryable_type: "Trade").includes(:entryable).to_a
+      [ entries.find { |entry| entry.trade.price == BigDecimal("100") }, entries.find { |entry| entry.trade.price == BigDecimal("300") } ]
     end
 
     def edit_trades(ndjson)
