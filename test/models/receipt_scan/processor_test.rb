@@ -674,8 +674,21 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
     process(scan)
 
-    assert_equal "USD", scan.reload.linked_transaction.entry.currency
+    entry = scan.reload.linked_transaction.entry
+    assert_equal [ BigDecimal("0"), "USD" ], [ entry.amount, entry.currency ], "a total with no known currency isn't put under the account's"
+    assert_equal BigDecimal("50.00"), scan.purchase.total
     assert_includes scan.review_reasons.map { _1["reason"] }, "unknown_currency"
+  end
+
+  test "a currency read with no total leaves the placeholder's amount and currency as a pair" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    stub_ai(:scan_receipt, returns: receipt_ai_answer(date: @date.iso8601, total: nil, currency: "EUR", line_items: []))
+
+    process(scan)
+
+    entry = scan.reload.linked_transaction.entry
+    assert_equal [ BigDecimal("0"), "USD" ], [ entry.amount, entry.currency ]
+    assert_includes scan.review_reasons.map { _1["reason"] }, "missing_total"
   end
 
 

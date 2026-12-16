@@ -245,8 +245,9 @@ class ReceiptScan::Processor
     end
 
     # Fills in what the user hasn't set themselves while the receipt was read. An amount and its
-    # currency go together: when the user set either, neither is read. A date Entry can't hold
-    # (a misread decades back) stays in the receipt's details only.
+    # currency go together: unless both were read and the user set neither, the placeholder keeps
+    # its own pair (a total with no known currency stays in the receipt's details). A date Entry
+    # can't hold (a misread decades back) stays in the receipt's details only.
     def fill(transaction)
       entry = transaction.entry
       read = {
@@ -255,7 +256,7 @@ class ReceiptScan::Processor
         amount: extraction.total,
         currency: (extraction.currency if ReceiptScan.known_currency?(extraction.currency))
       }.compact.reject { |attribute, _| entry.locked?(attribute) }
-      read.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
+      read.except!(:amount, :currency) unless read.key?(:amount) && read.key?(:currency)
       entry.update!(read)
       entry.lock_saved_attributes!
       entry.sync_account_later
