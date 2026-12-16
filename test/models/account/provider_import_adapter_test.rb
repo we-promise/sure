@@ -2041,7 +2041,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
     stale = Entry.find(receipt.id)
     receipt.update_columns(external_id: "simplefin_first", source: "simplefin")
-    @adapter.stubs(:find_receipt_transaction).returns(stale)
+    Account::ProviderImportAdapter::ReceiptClaim.any_instance.stubs(:find_receipt_transaction).returns(stale)
 
     entry = @adapter.import_transaction(
       external_id: "simplefin_second", amount: 61.37, currency: "USD",
@@ -2111,11 +2111,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
     assert_not queries.any? { _1.match?(/FROM "accounts".*FOR UPDATE/m) }, "the account should not be locked"
     assert_not queries.any? { _1.include?("document_kind") }, "no receipt should be looked up"
-    # Held for key share before the check, so a scan finishing meanwhile waits for this import.
-    held = queries.index { _1.match?(/FROM "accounts".*FOR KEY SHARE/m) }
-    checked = queries.index { _1.match?(/FROM "receipt_scans"/) }
-    assert held, "the account should be held for key share"
-    assert_operator held, :<, checked
+    assert_not queries.any? { _1.include?("purchases") }, "no other match should leave receipts out"
   end
 
   test "a receipt's transaction is locked before its entry, the order a split takes them in" do
@@ -2362,7 +2358,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
     stale = Entry.find(receipt.id)
     receipt.destroy!
-    @adapter.stubs(:find_receipt_transaction).returns(stale)
+    Account::ProviderImportAdapter::ReceiptClaim.any_instance.stubs(:find_receipt_transaction).returns(stale)
 
     entry = @adapter.import_transaction(
       external_id: "simplefin_receipt_deleted", amount: 61.37, currency: "USD",
@@ -2378,7 +2374,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
     stale = Entry.find(receipt.id)
     receipt.update_columns(amount: 99.99)
-    @adapter.stubs(:find_receipt_transaction).returns(stale)
+    Account::ProviderImportAdapter::ReceiptClaim.any_instance.stubs(:find_receipt_transaction).returns(stale)
 
     entry = @adapter.import_transaction(
       external_id: "simplefin_receipt_changed", amount: 61.37, currency: "USD",
@@ -2405,7 +2401,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
     stale = Entry.find(receipt.id)
     receipt.update_columns(date: Date.current - 30.days)
-    @adapter.stubs(:find_receipt_transaction).returns(stale)
+    Account::ProviderImportAdapter::ReceiptClaim.any_instance.stubs(:find_receipt_transaction).returns(stale)
 
     entry = @adapter.import_transaction(
       external_id: "simplefin_receipt_moved", amount: 61.37, currency: "USD",

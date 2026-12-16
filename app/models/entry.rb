@@ -243,6 +243,13 @@ class Entry < ApplicationRecord
   scope :without_unread_receipt, -> { without_receipt(Purchase.being_read) }
   # Leaves out receipts paid fully or partly in cash: their total is not one bank charge.
   scope :without_cash_receipt, -> { without_receipt(Purchase.paid_in_cash) }
+  # The entries a statement row (CSV, PDF, Monarch) of the same amount may be a copy of: a receipt
+  # counts only when it stands for one bank payment of its amount, so not one still being read, a
+  # zero-amount placeholder never read, one paid wholly or partly in cash, or one read only in part.
+  scope :statement_duplicate_candidates, -> {
+    without_unread_receipt.without_cash_receipt.without_unmatchable_receipt
+      .where(arel_table[:amount].not_eq(0).or(arel_table[:entryable_id].not_in(Purchase.receipt_transaction_ids.arel)))
+  }
   # Leaves out receipts whose reading isn't relied on to stand for a payment
   # (ReceiptScan#matchable), unless the user has edited the entry since.
   scope :without_unmatchable_receipt, -> {
