@@ -4,7 +4,6 @@ allegro_awaiting:
   source: email
   status: awaiting_payment
   merchant: Allegro
-  order_number: "A-1001"
   ordered_on: <%= 2.days.ago.to_date %>
   total: 249.99
   currency: USD
@@ -18,7 +17,6 @@ allegro_matched:
   source: email
   status: matched
   merchant: Allegro
-  order_number: "A-1000"
   ordered_on: <%= 1.day.ago.to_date %>
   total: 10
   currency: USD

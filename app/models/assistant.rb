@@ -40,7 +40,7 @@ module Assistant
     # Writes proposals that change nothing until a person approves them, and
     # nothing in the app lists or approves them yet. Preview until it does.
     Function::SuggestSecurityClassification,
-    # Purchases: read from forwarded order emails and receipts, a preview module.
+    # Purchases, such as scanned receipts: a preview module.
     Function::GetPurchases
   ].freeze
 

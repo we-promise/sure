@@ -6,7 +6,7 @@ class PurchaseTest < ActiveSupport::TestCase
   # Purchase.storable_amount checks values against an entry's amount column.
   test "purchase amount columns are sized like an entry's amount" do
     entry_amount = Entry.columns_hash["amount"]
-    columns = Purchase.columns_hash.values_at("total", "shipping_cost") + PurchaseItem.columns_hash.values_at("quantity", "unit_price", "amount")
+    columns = Purchase.columns_hash.values_at("total") + PurchaseItem.columns_hash.values_at("quantity", "unit_price", "amount")
 
     columns.each do |column|
       assert_equal [ entry_amount.precision, entry_amount.scale ], [ column.precision, column.scale ], column.name
@@ -122,14 +122,5 @@ class PurchaseTest < ActiveSupport::TestCase
     users(:family_member).destroy!
 
     assert_not Purchase.exists?(purchase.id)
-  end
-
-  test "one forwarded email gives a user one purchase" do
-    user = users(:family_admin)
-    Purchase.create!(family: user.family, user:, source: :email, status: :processing, inbound_email_message_id: "<order-1@shop.test>")
-
-    assert_raises(ActiveRecord::RecordNotUnique) do
-      Purchase.create!(family: user.family, user:, source: :email, status: :processing, inbound_email_message_id: "<order-1@shop.test>")
-    end
   end
 end

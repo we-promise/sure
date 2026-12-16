@@ -150,17 +150,6 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_equal pending_tx, scan.reload.linked_transaction
   end
 
-  test "a purchase moved to the posted transaction keeps its receipt files there" do
-    purchase = purchases(:allegro_awaiting)
-    purchase.receipt_files.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
-    purchase.update!(linked_transaction: @pending_entry.transaction, status: :matched)
-    @pending_entry.transaction.attachments.attach(purchase.receipt_files.blobs)
-
-    @pending_entry.transaction.merge_with_duplicate!
-
-    assert_equal [ "receipt.jpg" ], @posted_entry.transaction.reload.attachments.map { _1.filename.to_s }
-  end
-
   test "a pending and a posted transaction that both have a receipt are not merged" do
     pending_tx = @pending_entry.transaction
     pending_scan = attach_receipt(pending_tx, merchant: "Pending receipt")

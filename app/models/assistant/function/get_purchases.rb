@@ -1,4 +1,4 @@
-# What family members bought and when, from forwarded order emails and scanned receipts.
+# What family members bought and when, from their purchases' items.
 class Assistant::Function::GetPurchases < Assistant::Function
   DEFAULT_LIMIT = 20
   MAX_LIMIT = 50
@@ -10,13 +10,13 @@ class Assistant::Function::GetPurchases < Assistant::Function
 
     def description
       <<~INSTRUCTIONS
-        Returns purchases the user recorded from forwarded order emails and scanned receipts:
-        the shop, order date and number, total, status, the transaction that paid for it when
-        known, and each item bought with its quantity, amount and category.
+        Returns purchases the user recorded, such as scanned receipts: the shop, date, total,
+        status, the transaction that paid for it when known, and each item bought with its
+        quantity, amount and category.
 
         Use this for questions about what was bought and when, e.g. "when did I buy the vacuum
         filter?", "what did I order from Amazon last month?" or "how much did I spend on mugs?".
-        `query` matches shop names, order numbers and item names. Newest purchases first.
+        `query` matches shop names and item names. Newest purchases first.
       INSTRUCTIONS
     end
   end
@@ -29,7 +29,7 @@ class Assistant::Function::GetPurchases < Assistant::Function
     build_schema(
       required: [],
       properties: {
-        query: { type: "string", description: "Text to find in shop names, order numbers or item names" },
+        query: { type: "string", description: "Text to find in shop names or item names" },
         start_date: { type: "string", description: "Earliest order date, YYYY-MM-DD" },
         end_date: { type: "string", description: "Latest order date, YYYY-MM-DD" },
         category: { type: "string", description: "Only purchases with an item in this category (exact name)" },
@@ -56,7 +56,7 @@ class Assistant::Function::GetPurchases < Assistant::Function
       if params["query"].present?
         pattern = "%#{ActiveRecord::Base.sanitize_sql_like(params["query"])}%"
         scope = scope.where(
-          "purchases.merchant ILIKE :q OR purchases.order_number ILIKE :q OR EXISTS (" \
+          "purchases.merchant ILIKE :q OR EXISTS (" \
           "SELECT 1 FROM purchase_items WHERE purchase_items.purchase_id = purchases.id AND purchase_items.name ILIKE :q)",
           q: pattern
         )
@@ -89,7 +89,6 @@ class Assistant::Function::GetPurchases < Assistant::Function
         id: purchase.id,
         source: purchase.source,
         merchant: purchase.merchant,
-        order_number: purchase.order_number,
         ordered_on: purchase.ordered_on&.iso8601,
         total: purchase.total&.to_s("F"),
         currency: purchase.currency,

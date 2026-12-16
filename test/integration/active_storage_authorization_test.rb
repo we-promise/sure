@@ -508,53 +508,6 @@ class ActiveStorageAuthorizationTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "only the purchase's owner can fetch its original email" do
-    purchase = linked_fixture_purchase
-    purchase.original_email.attach(io: StringIO.new("From: a@b.c\r\n\r\nhome address"), filename: "order.eml", content_type: "message/rfc822")
-
-    sign_in users(:family_member)
-    get rails_blob_path(purchase.original_email)
-    assert_response :not_found
-
-    sign_in users(:family_admin)
-    get rails_blob_path(purchase.original_email)
-    assert_response :redirect
-  end
-
-  test "a purchase's receipt files follow its owner and the linked account's sharing" do
-    purchase = purchases(:allegro_awaiting)
-    purchase.receipt_files.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
-    purchase.original_email.attach(io: StringIO.new("From: a@b.c\r\n\r\nhome address"), filename: "order.eml", content_type: "message/rfc822")
-
-    sign_in users(:family_member)
-    get rails_blob_path(purchase.receipt_files.first)
-    assert_response :not_found
-
-    shared_entry = accounts(:credit_card).entries.create!(name: "Allegro", date: Date.current, amount: 249.99, currency: "USD", entryable: Transaction.new)
-    purchase.update!(linked_transaction: shared_entry.entryable, status: :matched)
-    get rails_blob_path(purchase.receipt_files.first)
-    assert_response :redirect
-    get rails_blob_path(purchase.original_email)
-    assert_response :not_found
-
-    sign_in users(:family_admin)
-    get rails_blob_path(purchase.receipt_files.first)
-    assert_response :redirect
-  end
-
-  # The receipt didn't make it onto the transaction (it had no room left); the page hides it too.
-  test "a linked purchase's receipt file left off the transaction follows the transaction's account" do
-    purchase = purchases(:allegro_awaiting)
-    purchase.receipt_files.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
-    hidden = Account.create!(family: purchase.family, owner: users(:family_member), name: "Member's", balance: 0, currency: "USD", accountable: Depository.new)
-    entry = hidden.entries.create!(name: "Allegro", date: Date.current, amount: 249.99, currency: "USD", entryable: Transaction.new)
-    purchase.update!(linked_transaction: entry.entryable, status: :matched)
-
-    sign_in users(:family_admin)
-    get rails_blob_path(purchase.receipt_files.first)
-    assert_response :not_found
-  end
-
   test "every attachment is either access-checked or intentionally public" do
     assert_empty unchecked_attachment_owners, "Add new attachment owners to PROTECTED_RECORD_TYPES or mark them public here"
   end

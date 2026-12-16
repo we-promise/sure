@@ -7,8 +7,7 @@ module Ai::Requesters
     categorize: "Family::AutoCategorizer",
     detect_merchants: "Family::AutoMerchantDetector",
     enhance_merchants: "ProviderMerchant::Enhancer",
-    scan_receipt: "ReceiptScan::Processor",
-    extract_purchase: "Purchase::EmailProcessor"
+    scan_receipt: "ReceiptScan::Processor"
   }.freeze
 
   module_function

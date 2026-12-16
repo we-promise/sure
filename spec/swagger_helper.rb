@@ -1129,7 +1129,7 @@ RSpec.configure do |config|
               transfer: { '$ref' => '#/components/schemas/Transfer', nullable: true },
               receipt: { '$ref' => '#/components/schemas/TransactionReceipt' },
               purchase_id: { type: :string, format: :uuid, nullable: true,
-                             description: 'The purchase (forwarded order email or scanned receipt) this transaction paid for.' },
+                             description: 'The purchase this transaction paid for, such as a scanned receipt.' },
               attachments: {
                 type: :array,
                 items: { '$ref' => '#/components/schemas/TransactionAttachment' }

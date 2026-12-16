@@ -1346,7 +1346,7 @@ class UserTest < ActiveSupport::TestCase
   test "transfer_to_family! puts a purchase left with no payment to pick back to awaiting its payment" do
     user = users(:family_member)
     staying_entry = accounts(:depository).entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new)
-    left = Purchase.create!(family: user.family, user:, source: :email, status: :needs_matching, pending_notification: "needs_matching",
+    left = Purchase.create!(family: user.family, user:, source: :email, status: :needs_matching,
                             match_candidate_entry_ids: [ staying_entry.id ])
     moving = Account.create!(family: user.family, owner: user, name: "Moving", balance: 100, currency: "USD", accountable: Depository.new)
     moving_entry = moving.entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new)
@@ -1378,20 +1378,6 @@ class UserTest < ActiveSupport::TestCase
     assert_includes purchase_lock, 'ORDER BY "purchases"."id"'
   end
 
-  test "transfer_to_family! gives an order email still waiting to be read a run in its new family" do
-    user = users(:family_member)
-    source_family = user.family
-    new_family = Family.create!(name: "Transferred Purchases Family")
-    waiting = Purchase.create!(family: source_family, user:, source: :email, status: :processing)
-    Ai::GenerationRun.enqueue(:extract_purchase, family: source_family, ids: [ waiting.id ])
-    old_run = Ai::GenerationRun.find_by!(family: source_family, feature: "extract_purchase")
-
-    user.transfer_to_family!(new_family, role: "admin")
-
-    assert_not Ai::GenerationRun.exists?(old_run.id), "its queued job finds no run and stops"
-    assert_equal [ waiting.id ], Ai::GenerationRun.find_by!(family: new_family, feature: "extract_purchase").items.pluck(:item_id)
-  end
-
   test "transfer_to_family! gives a scan still waiting to be read a run in its new family" do
     user = users(:family_member)
     source_family = user.family
@@ -1407,23 +1393,6 @@ class UserTest < ActiveSupport::TestCase
 
     assert_not Ai::GenerationRun.exists?(old_run.id), "its queued job finds no run and stops"
     assert_equal [ scan.id ], Ai::GenerationRun.find_by!(family: new_family, feature: "scan_receipt").items.pluck(:item_id)
-  end
-
-  test "transfer_to_family! locks a waiting order email's run before the user, as its job does" do
-    user = users(:family_member)
-    purchase = Purchase.create!(family: user.family, user:, source: :email, status: :processing)
-    Ai::GenerationRun.enqueue(:extract_purchase, family: user.family, ids: [ purchase.id ])
-    sql = []
-    callback = ->(*, payload) { sql << payload[:sql] }
-
-    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
-      user.transfer_to_family!(Family.create!(name: "Transferred Purchases Family"), role: "admin")
-    end
-
-    run_lock = sql.index { |q| q.start_with?('SELECT "ai_generation_runs"') && q.include?('"purchases"') && q.end_with?("FOR UPDATE") }
-    user_lock = sql.index { |q| q.start_with?('SELECT "users"') && q.end_with?("FOR UPDATE") }
-    assert run_lock, "the order email's run wasn't locked"
-    assert_operator run_lock, :<, user_lock
   end
 
   test "transfer_to_family! locks a waiting scan's run before the user, as a finishing scan does" do
