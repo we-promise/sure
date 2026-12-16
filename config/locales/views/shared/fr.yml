@@ -31,6 +31,9 @@ fr:
       singular: Famille
     money_field:
       above_max: Saisissez un montant inférieur ou égal à %{max}.
+      above_max_decimals:
+        one: "Saisissez un montant avec au plus %{count} décimale."
+        other: "Saisissez un montant avec au plus %{count} décimales."
       below_min: Saisissez un montant supérieur ou égal à %{min}.
       invalid_amount: Saisissez un montant ou une expression valide.
       hint_rejected_character: "Chiffres, + − × ÷ et ( ) uniquement"

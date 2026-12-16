@@ -705,13 +705,23 @@ export function precisionFromStep(step) {
 // typed `raw` text so a plain number is rounded on its own digits, as the
 // field submits it (fixedAmountText): "0.0049999999999999999999" is about
 // 0.005 as a JS number, which would round to 0.01, but it is sent as 0.00.
-export function amountBoundViolation(amount, { min, max, precision = null, raw, read = {} } = {}) {
+export function amountBoundViolation(amount, { min, max, maxDecimals, precision = null, raw, read = {} } = {}) {
   // Compared as exact decimals: through a JS number "99999999999999.001"
   // would equal a 99999999999999 maximum, though that text is what is sent.
-  const submitted = decimalOf(submittedAmountText(amount, precision, raw, read))
+  const text = submittedAmountText(amount, precision, raw, read)
+  const submitted = decimalOf(text)
   if (Number.isFinite(min) && compareDecimals(submitted, decimalOf(boundText(min))) < 0) return "min"
   if (Number.isFinite(max) && compareDecimals(submitted, decimalOf(boundText(max))) > 0) return "max"
+  // More decimals than the column stores (12.345 in a decimal(10, 2) column)
+  // would be cut by the database without a word, so they are refused.
+  if (Number.isInteger(maxDecimals) && significantDecimals(text) > maxDecimals) return "decimals"
   return null
+}
+
+// The decimals of plain dot text that carry a value ("12.350" has 2).
+function significantDecimals(text) {
+  const fraction = text.split(".")[1] ?? ""
+  return fraction.replace(/0+$/, "").length
 }
 
 // Whether exact dot text is past the largest amount a field reads, so text a
