@@ -607,6 +607,21 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
     end
   end
 
+  test "a page whose rendering timed out isn't an OCR timeout: the answer is kept, flagged" do
+    file = blank_pdf(pages: 2)
+    DocumentFile::PageImages.stubs(:render).with(anything, pages: [ 1 ]).returns([ "\x89PNG page 1".b ])
+    DocumentFile::PageImages.stubs(:render).with(anything, pages: [ 2 ]).raises(DocumentFile::Error.new("pdftoppm took longer than 30s", code: :timeout))
+    stub_ai(:extract_pdf) do |request|
+      next "PARAGON FISKALNY" if request.is_a?(Ai::Transport::Base::OcrRequest)
+
+      { document_type: "other", summary: "A receipt", extracted_data: nil }
+    end
+
+    outcome = with_reading_routes(text_model, ocr_model) { reading(file).answer(Ai::Generations::ReadPdf) }
+
+    assert_equal [ :ocr, false ], [ outcome.way, outcome.passed? ]
+  end
+
   test "an answer whose timed-out OCR page a backup route read finishes normally" do
     skip_without_pdftoppm
     stub_ai(:extract_pdf) do |request|

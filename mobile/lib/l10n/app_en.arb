@@ -1482,6 +1482,8 @@
 
   "receiptReasonItemsTotalMismatch": "The receipt items don't add up to the total.",
   "@receiptReasonItemsTotalMismatch": { "description": "Receipt review reason `items_total_mismatch` on the transaction screen." },
+  "receiptReasonNegativeDiscount": "A line on the receipt has a negative discount, so it wasn't split by category. Check the items.",
+  "@receiptReasonNegativeDiscount": { "description": "Receipt review reason `negative_discount` on the transaction screen." },
 
   "receiptReasonMissingDate": "The date could not be read.",
   "@receiptReasonMissingDate": { "description": "Receipt review reason `missing_date` on the transaction screen." },

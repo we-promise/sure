@@ -49,6 +49,21 @@ class ReceiptScan::ValidatorTest < ActiveSupport::TestCase
     assert_not_includes reasons(nip: "5260250274"), "invalid_nip"
   end
 
+  test "a negative discount is flagged even when the lines it raised add up to the total" do
+    items = [ { "name" => "A", "amount" => "5.00", "discount" => "-2.00" }, { "name" => "B", "amount" => "5.00", "discount" => "0" } ]
+
+    found = reasons(total: BigDecimal("12.00"), line_items: items)
+
+    assert_includes found, "negative_discount"
+    assert_not_includes found, "items_total_mismatch"
+  end
+
+  test "zero and positive discounts, a refund line's included, aren't negative discounts" do
+    items = [ { "name" => "A", "amount" => "30.00", "discount" => "0" }, { "name" => "B", "amount" => "-10.00", "discount" => "2.00" } ]
+
+    assert_not_includes reasons(total: BigDecimal("22.00"), line_items: items), "negative_discount"
+  end
+
   test "items total mismatch" do
     items = [ { "name" => "A", "amount" => "30.00", "discount" => "5.00" }, { "name" => "B", "amount" => "20.00", "discount" => "0" } ]
 

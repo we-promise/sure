@@ -1593,6 +1593,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'The receipt items don\'t add up to the total.';
 
   @override
+  String get receiptReasonNegativeDiscount =>
+      'A line on the receipt has a negative discount, so it wasn\'t split by category. Check the items.';
+
+  @override
   String get receiptReasonMissingDate => 'The date could not be read.';
 
   @override
