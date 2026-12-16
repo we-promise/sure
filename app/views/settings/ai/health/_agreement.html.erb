@@ -1,0 +1,11 @@
+<%# locals: (rows:) %>
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <%= render DS::Table.new(rows:, inset: true, label: t(".title")) do |table| %>
+    <% table.with_column(t(".feature")) { |row| ai_operation_name(row.feature) } %>
+    <% table.with_column(t(".primary")) { |row| row.primary } %>
+    <% table.with_column(t(".shadow")) { |row| row.shadow } %>
+    <% table.with_column(t(".confidence")) { |row| ai_confidence_band(row) } %>
+    <% table.with_column(t(".count"), numeric: true) { |row| number_with_delimiter(row.count) } %>
+    <% table.with_column(t(".agreed"), numeric: true) { |row| number_to_percentage(row.percent, precision: 0) } %>
+  <% end %>
+<% end %>

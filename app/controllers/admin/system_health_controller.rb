@@ -12,8 +12,10 @@ module Admin
     # snapshot up to `SidekiqHealth::CACHE_TTL` old. Also makes the page
     # work in managed mode, where `current_sidekiq_health` is nil.
     def show
+      return redirect_to(settings_ai_health_path(locale: locale_from_param)) if params[:tab] == "ai"
+
       @hosted_usage_available = hosted_usage_available?
-      tabs = %w[background_jobs ai configuration]
+      tabs = %w[background_jobs configuration]
       tabs << "hosted_usage" if @hosted_usage_available
       @active_tab = params[:tab].presence_in(tabs) || "background_jobs"
       @configuration_health = ConfigurationHealth.new
@@ -27,24 +29,10 @@ module Admin
       @health = SidekiqHealth.new
     end
 
-    # The results Ai::ProbeJob stored: opening the tab makes no AI request.
-    def ai_status
-      @ai_health = AiHealth.new
-      @worker_ai_health_results = WorkerAiHealth.recent
-      render layout: false
-    end
-
     # Keep the bounded database snapshot out of the initial health-page load.
     def hosted_usage
       @hosted_usage = HostedUsage.new
       render layout: false
-    end
-
-    # Returns at once: the job's results replace the AI tab when a worker
-    # has run them.
-    def run_ai_checks
-      Ai::ProbeJob.perform_later
-      redirect_to admin_system_health_path(tab: "ai", locale: locale_from_param), notice: t(".queued")
     end
 
     def send_test_push
