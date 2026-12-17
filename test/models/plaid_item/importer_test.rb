@@ -47,7 +47,7 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
     @plaid_item.expects(:upsert_plaid_snapshot!).with(item_data)
     @plaid_item.expects(:upsert_plaid_institution_snapshot!).with(institution_data)
 
-    assert_equal "test_cursor_1", @importer.import
+    assert_equal "test_cursor_1", @importer.import.cursor
     assert_equal "before", @plaid_item.reload.next_cursor
   end
 

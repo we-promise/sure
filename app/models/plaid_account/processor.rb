@@ -2,7 +2,8 @@ class PlaidAccount::Processor
   include PlaidAccount::TypeMappable
 
   BalanceError = Class.new(StandardError)
-  Result = Data.define(:transactions_applied, :holdings_processed, :snapshot_rejected)
+  LinkChanged = Class.new(StandardError)
+  Result = Data.define(:transactions_applied, :holdings_processed, :snapshot_rejected, :ledger_id)
 
   attr_reader :plaid_account, :as_of
 
@@ -34,7 +35,7 @@ class PlaidAccount::Processor
       reuse_explained_anchor: transactions_ok && investments_ok
     )
     account.sync_later
-    Result.new(transactions_ok, holdings_processed, false)
+    Result.new(transactions_ok, holdings_processed, false, nil)
   end
 
   private
@@ -54,22 +55,24 @@ class PlaidAccount::Processor
         process_investments(import_holdings: false)
       end
 
-      account, published = publish_snapshot(snapshot)
+      ledger_id = account&.id
+      account, published = publish_snapshot(snapshot, ledger: account)
       account.sync_later if account && !account.awaiting_plaid_investment_anchor?
-      Result.new(transactions_ok, published ? snapshot.positions.size : 0, !published)
+      Result.new(transactions_ok, published ? snapshot.positions.size : 0, !published, ledger_id)
     end
 
-    def publish_snapshot(snapshot)
+    def publish_snapshot(snapshot, ledger:)
       # Resolve securities before locking the account. Always date the anchor
       # to the verified positions, even if the ledger explains the change.
       cash = snapshot.cash_balance
       PlaidAccount.transaction(requires_new: true) do
-        account, balance_info = process_account!(cash_balance: cash)
+        account, balance_info = process_account!(cash_balance: cash, ledger: ledger)
         anchor_account!(account, balance_info, reuse_explained_anchor: false, split_snapshot: snapshot)
         [ account, true ]
       end
     rescue PlaidAccount::Investments::HoldingsSnapshot::Unreconciled => error
       account = plaid_account.reload.current_account
+      raise LinkChanged, "Plaid ledger changed during import" if ledger && account != ledger
       DebugLogEntry.capture(
         category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
         message: "Could not reconcile a Plaid split holdings snapshot; retained existing holdings and balance",
@@ -88,14 +91,15 @@ class PlaidAccount::Processor
       @security_resolver ||= PlaidAccount::Investments::SecurityResolver.new(plaid_account)
     end
 
-    def process_account!(balance: balance_calculator.balance, cash_balance: balance_calculator.cash_balance)
+    def process_account!(balance: balance_calculator.balance, cash_balance: balance_calculator.cash_balance, ledger: nil)
       # Read from Plaid's data alone, before the account row is locked: an
       # investment's cash balance can wait on security lookups.
       balance_date = self.balance_date
 
       PlaidAccount.transaction do
         # Find existing account through account_provider or legacy plaid_account_id
-        account_provider = AccountProvider.find_by(provider: plaid_account)
+        links = ledger ? AccountProvider.lock : AccountProvider
+        account_provider = links.find_by(provider: plaid_account)
         account = if account_provider
           account_provider.account
         else
@@ -106,6 +110,15 @@ class PlaidAccount::Processor
         # Reloaded under a row lock, so a user edit that commits while this
         # sync runs is seen with its field locks before the enrichment below.
         account&.lock!
+        if ledger
+          # A relink between the ledger and snapshot must leave the cursor
+          # replayable. Never publish part of the batch to a different account.
+          unless account == ledger && (account_provider || account.plaid_account_id == plaid_account.id)
+            raise LinkChanged, "Plaid ledger changed during import"
+          end
+          plaid_account.reset_account_provider
+          plaid_account.reset_linked_account
+        end
 
         # Initialize new account if not found
         if account.nil?
@@ -182,7 +195,14 @@ class PlaidAccount::Processor
             raise PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, "stale_snapshot"
           end
 
-          holdings_processor.import_reconciled_snapshot(split_snapshot, date: balance_date)
+          if split_snapshot.positions.empty?
+            # Cash alone has no dated position to displace an older snapshot.
+            if account.holdings.exists?
+              raise PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, "no_security_positions"
+            end
+          else
+            holdings_processor.import_reconciled_snapshot(split_snapshot, date: balance_date)
+          end
         end
 
         if !behind_anchor && account.currency != plaid_account.currency

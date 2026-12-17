@@ -67,9 +67,6 @@ class PlaidAccount::Investments::HoldingsSnapshot
       end
 
       fail_snapshot!("ambiguous_security") unless positions.map(&:security).uniq.size == positions.size
-      # With no securities there is no dated provider holding to displace a
-      # previous snapshot. Do not move the anchor ahead of those old positions.
-      fail_snapshot!("no_security_positions") if positions.empty?
 
       # Provider precision can exceed the database precision. Rounding each
       # stored position separately must not change the reconciled total.

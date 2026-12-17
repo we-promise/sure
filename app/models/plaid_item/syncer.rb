@@ -15,17 +15,16 @@ class PlaidItem::Syncer
 
     # Phase 1: Import data from Plaid API
     sync.update!(status_text: "Importing accounts from Plaid...") if sync.respond_to?(:status_text)
-    cursor = plaid_item.import_latest_plaid_data
+    batch = plaid_item.import_latest_plaid_data
 
     # Phase 2: Process the raw Plaid data and create/update internal domain objects
     # This must happen before the linked/unlinked check because process_accounts
     # is what creates Account and AccountProvider records for new PlaidAccounts.
     sync.update!(status_text: "Processing accounts...") if sync.respond_to?(:status_text)
     mark_import_started(sync)
-    results = plaid_item.process_accounts(as_of: as_of)
-    # On failure the next fetch replays the batch from the last acknowledged
-    # cursor. Already applied transactions are keyed by their Plaid IDs.
-    plaid_item.update!(next_cursor: cursor) if cursor.present? && results.all?(&:transactions_applied)
+    outcomes = plaid_item.process_accounts(as_of: as_of)
+    acknowledge_transactions(batch, outcomes) if batch&.cursor.present?
+    results = outcomes.values
 
     # Phase 3: Collect setup statistics (now that accounts have been processed)
     sync.update!(status_text: "Checking account configuration...") if sync.respond_to?(:status_text)
@@ -75,6 +74,33 @@ class PlaidItem::Syncer
   end
 
   private
+
+    def acknowledge_transactions(batch, outcomes)
+      # Omitted accounts still retry cached work, but it isn't part of the
+      # new cursor. Retain failed work before advancing the other accounts.
+      failed = outcomes.reject { |_, result| result.transactions_applied }
+      return if failed.any? { |account, _| batch.returned_ids.include?(account.plaid_id) }
+
+      PlaidItem.transaction do
+        verify_ledgers!(outcomes)
+        outcomes.each do |account, result|
+          result.transactions_applied ? account.clear_transaction_retry! : account.retain_transaction_retry!
+        end
+        plaid_item.update!(next_cursor: batch.cursor)
+      end
+    end
+
+    # An earlier account can be relinked while later accounts are processed.
+    # Recheck the destinations under lock before acknowledging the Item.
+    def verify_ledgers!(outcomes)
+      outcomes.each do |account, result|
+        next unless result.ledger_id
+
+        link = AccountProvider.lock.find_by(provider: account)
+        destination = link ? link.account_id : Account.lock.find_by(plaid_account_id: account.id)&.id
+        raise PlaidAccount::Processor::LinkChanged, "Plaid ledger changed during import" unless destination == result.ledger_id
+      end
+    end
 
     def count_holdings(plaid_accounts)
       plaid_accounts.sum do |pa|

@@ -186,6 +186,28 @@ class PlaidAccount::Investments::HoldingsSnapshotTest < ActiveSupport::TestCase
     assert_equal 50, account.reload.balance
   end
 
+  test "publishes reconciled brokerage cash when there is no previous position to displace" do
+    set_snapshot([ row("cash", 40, 1), row("cash", 60, 1) ], balance: 100)
+    processor.process
+    account = @plaid_account.reload.current_account
+    assert_equal 100, account.balance
+    assert_equal 100, account.cash_balance
+    assert_equal @date, account.current_anchor_date
+    assert_empty account.holdings
+  end
+
+  test "cash alone cannot advance the anchor beyond existing positions" do
+    set_snapshot([ row("fund", 2, 10), row("fund", 3, 10) ], balance: 50)
+    processor.process
+    account = @plaid_account.reload.current_account
+    @date += 1
+    set_snapshot([ row("cash", 40, 1), row("cash", 60, 1) ], balance: 100)
+    assert processor.process.snapshot_rejected
+    assert_equal 50, account.reload.balance
+    assert_equal @date - 1, account.current_anchor_date
+    assert_equal 5, account.current_holdings.sole.qty
+  end
+
   test "rejects positions with incompatible prices, missing securities or currencies without summing them" do
     [
       [ [ row("fund", 4, 10), row("fund", 6, 10, value: "60.00496") ], "storage_precision" ],
@@ -195,8 +217,7 @@ class PlaidAccount::Investments::HoldingsSnapshotTest < ActiveSupport::TestCase
       [ [ row("fund", 5, 10), row("fund", 10, 5) ], "inconsistent_prices" ],
       [ [ row("missing", 2, 20), row("missing", 3, 20) ], "unresolved_security" ],
       [ [ row("fund", 2, 10), row("fund", 3, 10), row("foreign", 5, 10, currency: "CAD") ], "mixed_currencies" ],
-      [ [ row("fund", 2, 10), row("fund", 3, 10), row("alias", 5, 10) ], "ambiguous_security" ],
-      [ [ row("cash", 40, 1), row("cash", 60, 1) ], "no_security_positions" ]
+      [ [ row("fund", 2, 10), row("fund", 3, 10), row("alias", 5, 10) ], "ambiguous_security" ]
     ].each do |rows, reason|
       set_snapshot(rows, balance: 100)
 

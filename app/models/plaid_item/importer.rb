@@ -1,4 +1,6 @@
 class PlaidItem::Importer
+  Batch = Data.define(:cursor, :returned_ids)
+
   def initialize(plaid_item, plaid_provider:)
     @plaid_item = plaid_item
     @plaid_provider = plaid_provider
@@ -6,9 +8,9 @@ class PlaidItem::Importer
 
   def import
     fetch_and_import_item_data
-    cursor = fetch_and_import_accounts_data
+    batch = fetch_and_import_accounts_data
     plaid_item.good! if plaid_item.requires_update?
-    cursor
+    batch
   rescue Plaid::ApiError => e
     handle_plaid_error(e)
     nil
@@ -72,7 +74,7 @@ class PlaidItem::Importer
 
       # Storing a raw batch does not apply it to the ledger. The syncer
       # acknowledges this cursor after processing all accounts.
-      transactions_cursor
+      Batch.new(transactions_cursor, returned_ids.to_set)
     end
 
     def plaid_account_for(raw_account, returned_ids:)

@@ -118,6 +118,55 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal 1, account.reload.current_account.entries.where(external_id: "batch-entry").count
   end
 
+  test "an omitted ledger error does not block siblings or lose the retry when fresh data arrives" do
+    account = plaid_accounts(:one)
+    prepare_split_import(account, balance: 60)
+    sibling = @plaid_item.plaid_accounts.create!(plaid_id: "sibling", name: "Checking", plaid_type: "depository",
+                                                plaid_subtype: "checking", currency: "USD", current_balance: 10)
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([ OpenStruct.new(account_id: sibling.plaid_id) ])
+    PlaidEntry::Processor.any_instance.stubs(:process).raises(ArgumentError, "collision")
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "after", @plaid_item.reload.next_cursor
+
+    PlaidEntry::Processor.any_instance.unstub(:process)
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([ OpenStruct.new(account_id: account.plaid_id) ])
+    account.reload.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new([], [], []))
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal 1, account.reload.current_account.entries.where(external_id: "batch-entry").count
+    assert_not account.raw_transactions_payload.key?("retry_on_refresh")
+  end
+
+  test "a relink after ledger import cannot publish to another account or advance the cursor" do
+    account = plaid_accounts(:one)
+    prepare_split_import(account, balance: 50)
+    original = account.current_account
+    link = AccountProvider.create!(account: original, provider: account)
+    other = accounts(:investment)
+    before = other.balance
+    relinker = Object.new
+    relinker.define_singleton_method(:process) { link.update!(account: other) }
+    PlaidAccount::Investments::TransactionsProcessor.stubs(:new).returns(relinker)
+
+    assert_raises(PlaidAccount::Processor::LinkChanged) do
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    end
+    assert_equal 1, original.entries.where(external_id: "batch-entry").count
+    assert_equal before, other.reload.balance
+    assert_empty other.holdings.where(account_provider: link)
+    assert_equal "before", @plaid_item.reload.next_cursor
+  end
+
+  test "newer changes supersede a retained transaction on refresh" do
+    account = plaid_accounts(:one)
+    prepare_split_import(account, balance: 60)
+    account.retain_transaction_retry!
+    removal = { "transaction_id" => "batch-entry" }
+    account.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new([], [], [ removal ]))
+
+    assert_empty account.reload.raw_transactions_payload.fetch("added")
+    assert_equal [ removal ], account.raw_transactions_payload.fetch("removed")
+  end
+
   test "a rejected linked snapshot reports an error but acknowledges applied transactions" do
     account = plaid_accounts(:one)
     prepare_split_import(account, balance: 60)
@@ -151,7 +200,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     travel_to Time.zone.local(2026, 1, 15, 12, 0, 0) do
       @plaid_item.stubs(:import_latest_plaid_data)
       @plaid_item.stubs(:schedule_account_syncs)
-      @plaid_item.expects(:process_accounts).with { |**kwargs| dated = kwargs[:as_of] }.returns([])
+      @plaid_item.expects(:process_accounts).with { |**kwargs| dated = kwargs[:as_of] }.returns({})
 
       PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     end
@@ -169,7 +218,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     travel_to Time.utc(2026, 1, 15, 19, 0, 0) do
       @plaid_item.stubs(:import_latest_plaid_data)
       @plaid_item.stubs(:schedule_account_syncs)
-      @plaid_item.expects(:process_accounts).with { |**kwargs| dated = kwargs[:as_of] }.returns([])
+      @plaid_item.expects(:process_accounts).with { |**kwargs| dated = kwargs[:as_of] }.returns({})
 
       PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     end
