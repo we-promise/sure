@@ -1,0 +1,47 @@
+---
+en:
+  reimbursements:
+    not_found: Some of the selected transactions could not be found.
+    not_grouped: This transaction is not part of a reimbursement.
+    create:
+      success: Reimbursement grouped
+    update:
+      success: Reimbursement updated
+    destroy:
+      success: Reimbursement ungrouped
+    new:
+      title: Group a reimbursement
+      description: Pick the expenses and the repayments that paid them back. The
+        reimbursed part of each expense stops counting as spending, and the repayments
+        stop counting as income.
+      submit: Group reimbursement
+    edit:
+      title: Edit reimbursement
+      description: Add a late repayment, drop a transaction or adjust how much of
+        each expense was reimbursed.
+      members: In this reimbursement
+      shares_hint: Leave the amounts blank to spread the repayments over the expenses
+        in proportion to their size.
+      submit: Update reimbursement
+    form:
+      this_transaction: This transaction
+      candidates: Transactions within 90 days
+      no_candidates: No other transactions in the same currency within 90 days can
+        be grouped.
+      share_label: Reimbursed amount
+    show:
+      button_title: Reimbursement
+      button_description: Net this transaction against the repayments or expenses
+        it belongs with.
+      button: Group
+      preview: Preview
+    summary:
+      title: Reimbursement
+      description: This transaction is grouped with the following transactions.
+      outflow: "Expense, %{share} reimbursed"
+      inflow: Repayment
+      edit: Edit
+      ungroup: Ungroup
+      ungroup_title: Ungroup reimbursement
+      ungroup_confirm: This restores every transaction in the group to how it was
+        before it was grouped.

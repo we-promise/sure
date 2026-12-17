@@ -195,6 +195,33 @@ class ReimbursementTest < ActiveSupport::TestCase
     assert_not reimbursed_part.update(excluded: false)
   end
 
+  test "candidates_for leaves out what group! would refuse" do
+    other_currency = create_transaction(account: @account, date: @date, amount: -10, currency: "EUR")
+    excluded = create_transaction(account: @account, date: @date, amount: -10, excluded: true)
+    far = create_transaction(account: @account, date: @date - 1.year, amount: -10)
+    nearby = create_transaction(account: @account, date: @date + 5.days, amount: -10)
+    grouped_bill = create_transaction(account: @account, date: @date, amount: 650)
+    Reimbursement.group!(family: @family, entries: [ grouped_bill, @repayment ])
+
+    candidates = Reimbursement.candidates_for(@bill, scope: @family.entries)
+
+    assert_includes candidates, nearby
+    [ @bill, @repayment, grouped_bill, other_currency, excluded, far ].each do |entry|
+      assert_not_includes candidates, entry
+    end
+  end
+
+  test "leaves out legs of a transfer, even a standard-kind one" do
+    card_payment = create_transaction(account: accounts(:credit_card), date: @date, amount: -100, name: "Payment received")
+    checking_leg = create_transaction(account: @account, date: @date, amount: 100, name: "Payment to card")
+    Transfer.create!(inflow_transaction: card_payment.transaction, outflow_transaction: checking_leg.transaction, status: "pending", amount: 100)
+
+    assert_not_includes Reimbursement.candidates_for(@bill, scope: @family.entries), checking_leg
+    assert_raises(ActiveRecord::RecordInvalid) do
+      Reimbursement.group!(family: @family, entries: [ checking_leg, @repayment ])
+    end
+  end
+
   test "owning_reimbursement covers the parts of a reimbursed outflow" do
     reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
 
