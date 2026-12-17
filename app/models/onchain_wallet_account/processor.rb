@@ -10,8 +10,6 @@ class OnchainWalletAccount::Processor
   # The label this processor writes on every movement. Named so the repair
   # below and the import above cannot drift apart.
   TRANSFER_LABEL = "Transfer"
-  # security_prices.price is numeric(19, 4).
-  MAX_STORABLE_PRICE = BigDecimal("1e15")
 
   attr_reader :onchain_wallet_account
 
@@ -104,10 +102,20 @@ class OnchainWalletAccount::Processor
       raw = payload[OnchainWalletItem::Importer::INDEXER_PRICE_KEY]
       return nil if raw.blank?
 
-      price = BigDecimal(raw.to_s).round(4)
-      price.finite? && price.positive? && price < MAX_STORABLE_PRICE ? price : nil
+      price = BigDecimal(raw.to_s).round(price_column.scale)
+      price.finite? && price.positive? && price < max_storable_price ? price : nil
     rescue ArgumentError, TypeError
       nil
+    end
+
+    # security_prices.price is numeric(precision, scale): read from the column
+    # so a low-value coin keeps the decimals it can be stored with.
+    def price_column
+      Security::Price.columns_hash["price"]
+    end
+
+    def max_storable_price
+      BigDecimal(10)**(price_column.precision - price_column.scale)
     end
 
     # Any real quote, however old (from the price provider, or a price the user
