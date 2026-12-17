@@ -1,6 +1,12 @@
 <%# locals: (coinstats_item:, visible_accounts:) %>
 
 <% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(coinstats_item, visible_accounts) %>
+<%# The latest sync's stats, read by the header warning and the sync summary. %>
+<% stats = if defined?(@coinstats_sync_stats_map) && @coinstats_sync_stats_map
+     @coinstats_sync_stats_map[coinstats_item.id] || {}
+   else
+     coinstats_item.syncs.ordered.first&.sync_stats || {}
+   end %>
 
 <%= tag.div id: dom_id(coinstats_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
@@ -41,6 +47,13 @@
                   <%= t(".status_never") %>
                 <% end %>
               </p>
+              <%# Balances or DeFi positions the sync could not refresh were kept, so the sync is not shown as a full success. %>
+              <% if stats["total_errors"].to_i.positive? %>
+                <div class="text-warning flex items-center gap-1">
+                  <%= icon "alert-triangle", size: "sm", color: "warning" %>
+                  <%= tag.span t(".partial_sync_warning") %>
+                </div>
+              <% end %>
             <% end %>
           </div>
         </div>
@@ -86,11 +99,6 @@
         <% end %>
 
         <%# Sync summary (collapsible) - using shared ProviderSyncSummary component %>
-        <% stats = if defined?(@coinstats_sync_stats_map) && @coinstats_sync_stats_map
-             @coinstats_sync_stats_map[coinstats_item.id] || {}
-           else
-             coinstats_item.syncs.ordered.first&.sync_stats || {}
-           end %>
         <%= render ProviderSyncSummary.new(
           stats: stats,
           provider_item: coinstats_item, show_account_details: whole_connection_visible,
