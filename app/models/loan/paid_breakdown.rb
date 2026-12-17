@@ -58,11 +58,9 @@ class Loan
 
       def totals
         @totals ||= if (payments = principal_payments)
-          changes = payments.changes.select { |date, _change| date <= as_of }
-
           {
-            principal: changes.sum(BigDecimal("0")) { |_date, change| change.principal_paid },
-            interest: changes.sum(BigDecimal("0")) { |_date, change| change.interest_paid }
+            principal: payments.changes.sum(BigDecimal("0")) { |_date, change| change.principal_paid },
+            interest: payments.changes.sum(BigDecimal("0")) { |_date, change| change.interest_paid }
           }
         else
           {
@@ -79,7 +77,9 @@ class Loan
         # This replay runs while the page renders. Suppress missing-rate
         # diagnostics here; the next sync will inspect the same data.
         sync_cache = Balance::SyncCache.new(loan.account, report_missing_rates: false)
-        entries = sync_cache.entries
+        # A valuation can change the split of a payment before it, so the replay
+        # gets no entries after `as_of`.
+        entries = sync_cache.entries.select { |entry| entry.date <= as_of }
         payments = Loan::PrincipalPayments.for(loan, entries: entries)
 
         # Entries without a rate are dropped from the replay, exactly as the
