@@ -2,8 +2,8 @@
 
 **Companion to:** [`ai-plumbing-redesign.md`](ai-plumbing-redesign.md) §19 item 10 ("Docs that ship with the work"),
 §4 (configuration) and §18 (breaking changes).
-**Status** (2026-12-17): being built as `docs/ai-plumbing` on `chore/pin-ruby-llm` (#6559), at the top of the stack
-(worktree `~/src/sure-ai-10`).
+**Status** (2026-12-17): built as draft #6567 (`docs/ai-plumbing`, on `chore/pin-ruby-llm` #6559). The docs site and
+wiki are #6568, the Render templates #6569, both under #6277. Full suite green.
 
 ## Context
 
