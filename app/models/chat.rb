@@ -12,6 +12,9 @@ class Chat < ApplicationRecord
 
   acts_as_chat owner: :family
 
+  # Who answers the turn now running (Ai::Conversation); each reply it writes keeps a copy.
+  attr_accessor :served_by
+
   validates :title, presence: true
 
   scope :ordered, -> { order(created_at: :desc) }

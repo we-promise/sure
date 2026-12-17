@@ -128,6 +128,9 @@ flowchart LR
 - **No AI ENV.** The cop `Sure/NoAiEnv` flags `ENV` reads of AI-looking names outside
   `Ai::LegacyEnvConfig`; read AI configuration through `Ai::Config` instead. The files on its
   allowlist in `.rubocop.yml` still read ENV; the list only shrinks.
+- **No AI clients of your own.** `Sure/AiClientConstruction` flags `OpenAI::Client.new`,
+  `Anthropic::Client.new` and `RubyLLM.context` (or `.chat`, `.embed`, `.ocr`) outside
+  `app/models/ai/transport/`. Call the route's transport.
 - **A new feature is a row in `Ai::Routes::MATRIX`**, with `sends:` keys described in
   `config/locales/models/ai/en.yml`, and its key is permanent once released. Regenerate the table
   below with `bin/rails ai:routes_doc`; `ai_routing_matrix_test` fails when it's stale.
