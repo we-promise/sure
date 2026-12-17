@@ -8,24 +8,27 @@ class Holding::CurrentForInvestmentAccounts
   # security's latest row in one DISTINCT ON pass, not one lookup per row.
   #
   # An IBKR statement is a snapshot as of its report date, and a sync can write
-  # a later one on the same day as an earlier one, so for an IBKR link only the
-  # latest report date counts: the rows an earlier one left stay out.
+  # a later one on the same day as an earlier one, or import an older one after
+  # a newer one. So an IBKR link counts only its latest report date, whatever
+  # day its rows were written; the import day applies to other providers.
   CURRENT_HOLDINGS_SQL = <<~SQL.squish.freeze
     (
       holdings.account_provider_id IS NOT NULL
-      AND (holdings.account_id, holdings.updated_at::date) IN (
-        SELECT provider_holdings.account_id, MAX(provider_holdings.updated_at::date)
-        FROM holdings provider_holdings
-        WHERE provider_holdings.account_id IN (:account_ids)
-          AND provider_holdings.account_provider_id IS NOT NULL
-        GROUP BY provider_holdings.account_id
-      )
       AND (
-        holdings.account_provider_id NOT IN (
-          SELECT ibkr_links.id
-          FROM account_providers ibkr_links
-          WHERE ibkr_links.account_id IN (:account_ids)
-            AND ibkr_links.provider_type = 'IbkrAccount'
+        (
+          holdings.account_provider_id NOT IN (
+            SELECT ibkr_links.id
+            FROM account_providers ibkr_links
+            WHERE ibkr_links.account_id IN (:account_ids)
+              AND ibkr_links.provider_type = 'IbkrAccount'
+          )
+          AND (holdings.account_id, holdings.updated_at::date) IN (
+            SELECT provider_holdings.account_id, MAX(provider_holdings.updated_at::date)
+            FROM holdings provider_holdings
+            WHERE provider_holdings.account_id IN (:account_ids)
+              AND provider_holdings.account_provider_id IS NOT NULL
+            GROUP BY provider_holdings.account_id
+          )
         )
         OR (holdings.account_provider_id, holdings.date) IN (
           SELECT ibkr_holdings.account_provider_id, MAX(ibkr_holdings.date)

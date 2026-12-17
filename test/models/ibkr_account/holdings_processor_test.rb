@@ -190,6 +190,7 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     sync_positions([], on: Date.new(2026, 5, 6))
 
     assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
+    assert_equal [ "AAPL" ], Holding::CurrentForInvestmentAccounts.new([ @account.id ]).relation.includes(:security).map { |holding| holding.security.ticker }
     assert_not @account.holdings.where(qty: 0).exists?
   end
 
@@ -296,6 +297,17 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal 0, @account.holdings.find_by!(currency: "USD", date: Date.new(2026, 5, 11)).qty
   end
 
+  test "keeps the live quantity when a closed currency row sits beside it" do
+    usd = crypto_position
+    eur = crypto_position.merge("currency" => "EUR")
+    sync_positions([ usd, eur ], on: Date.new(2026, 5, 8))
+    sync_positions([ eur.merge("report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    security_id = @account.holdings.find_by!(currency: "EUR", date: Date.new(2026, 5, 11)).security_id
+
+    assert_equal BigDecimal("0.5"), Holding::PortfolioSnapshot.new(@account).to_h.fetch(security_id)
+  end
+
   test "keeps a position when its row loses the asset category" do
     sync_positions([ crypto_position ], on: Date.new(2026, 5, 8))
 
@@ -358,6 +370,24 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert calculated.cost_basis_locked?
     assert calculated.cost_basis_carried?
     assert_equal 130, calculated.cost_basis
+  end
+
+  test "keeps a security remap when an incomplete report adopts a row with a manual cost basis" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    previous = @account.current_holdings.first
+    original = previous.security
+    remapped = Security.create!(ticker: "AAPLB", name: "AAPL B")
+    previous.update!(security: remapped, provider_security_id: original.id, security_locked: true)
+    calculated = @account.holdings.create!(security: remapped, date: Date.new(2026, 5, 11), qty: 10, price: 150, amount: 1500, currency: previous.currency)
+    calculated.set_manual_cost_basis!(120)
+
+    sync_positions([ stock_position.merge("mark_price" => "", "report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+    assert calculated.reload.security_locked?
+
+    sync_positions([ stock_position.merge("report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    assert_equal [ remapped.id ], @account.holdings.where(date: Date.new(2026, 5, 11)).where.not(qty: 0).pluck(:security_id)
+    assert_equal 120, calculated.reload.cost_basis
   end
 
   test "does not raise for an account without an IBKR id" do

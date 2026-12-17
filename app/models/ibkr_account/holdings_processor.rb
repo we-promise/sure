@@ -241,9 +241,14 @@ class IbkrAccount::HoldingsProcessor
         )
       end
 
+      # The row takes the previous provider security, so it needs the previous
+      # remap lock too, or the next complete report would map it back
+      security_lock = previous.security_locked? && !row.security_locked? ? { security_locked: true } : {}
+
       row.update!(
         account_provider_id: previous.account_provider_id,
         provider_security_id: row.provider_security_id || previous.provider_security_id || previous.security_id,
+        **security_lock,
         qty: previous.qty,
         price: previous.price,
         amount: previous.amount,
