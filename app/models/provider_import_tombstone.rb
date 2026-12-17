@@ -52,19 +52,6 @@ class ProviderImportTombstone < ApplicationRecord
     exists?(account_id: account.id, source: source, external_id: external_id)
   end
 
-  # Clears every tombstone for one provider link, for unlinking an account or
-  # removing the provider: a fresh link must import the provider's history
-  # from scratch instead of inheriting the old link's deletions.
-  #
-  # @param account [Account] the unlinked account
-  # @param source [String] provider source key (e.g. "enable_banking")
-  # @return [Integer] number of tombstones cleared
-  def self.clear_for_account!(account:, source:)
-    return 0 if account.blank? || source.blank?
-
-    where(account_id: account.id, source: source).delete_all
-  end
-
   class << self
     private
 

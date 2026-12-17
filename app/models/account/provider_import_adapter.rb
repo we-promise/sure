@@ -729,12 +729,19 @@ class Account::ProviderImportAdapter
   # @param activity_label [String, nil] Investment activity label (e.g., "Buy", "Sell", "Reinvestment")
   # @param exchange_rate [BigDecimal, Numeric, nil] Optional provider-supplied FX rate into the account currency
   # @param fee [BigDecimal, Numeric, nil] Optional provider-reported transaction fee, already included in `amount`
-  # @return [Entry] The created entry with trade
+  # @return [Entry, nil] The created entry with trade, or nil when the
+  #   external_id was tombstoned: the user deleted it, so it must not be
+  #   re-imported (same contract as import_transaction).
   def import_trade(security:, quantity:, price:, amount:, currency:, date:, name: nil, external_id: nil, source:, activity_label: nil, exchange_rate: nil, fee: nil)
     raise ArgumentError, "security is required" if security.nil?
     raise ArgumentError, "source is required" if source.blank?
 
     Account.transaction do
+      if ProviderImportTombstone.tombstoned?(account: account, source: source, external_id: external_id)
+        Rails.logger.info("ProviderImportAdapter: skipping tombstoned #{source} trade #{external_id} for account #{account.id}")
+        return nil
+      end
+
       # Generate name if not provided
       trade_name = if name.present?
         name

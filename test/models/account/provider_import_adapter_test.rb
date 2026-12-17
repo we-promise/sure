@@ -72,6 +72,27 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
   end
 
+  test "does not re-import a tombstoned trade" do
+    investment_account = accounts(:investment)
+    adapter = Account::ProviderImportAdapter.new(investment_account)
+    ProviderImportTombstone.create!(account: investment_account, source: "plaid", external_id: "plaid_deleted_trade")
+
+    assert_no_difference "investment_account.entries.count" do
+      entry = adapter.import_trade(
+        external_id: "plaid_deleted_trade",
+        security: securities(:aapl),
+        quantity: 5,
+        price: 150.00,
+        amount: 750.00,
+        currency: "USD",
+        date: Date.today,
+        source: "plaid"
+      )
+
+      assert_nil entry
+    end
+  end
+
   test "a destroy by sync code does not tombstone, so the provider can send the row again" do
     entry = @adapter.import_transaction(
       external_id: "plaid_reclassified_1",

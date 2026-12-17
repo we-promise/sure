@@ -132,20 +132,20 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
     assert_equal 0, result[:imported]
   end
 
-  test "unlinking clears the account's tombstones" do
+  test "unlinking keeps the account's tombstones, so a relink does not resurrect deleted rows" do
     ProviderImportTombstone.create!(account: @account, source: "enable_banking", external_id: "enable_banking_gone")
 
     @enable_banking_item.unlink_all!
 
-    assert_empty ProviderImportTombstone.where(account: @account, source: "enable_banking")
+    assert ProviderImportTombstone.tombstoned?(account: @account, source: "enable_banking", external_id: "enable_banking_gone")
   end
 
-  test "removing the provider clears the account's tombstones" do
+  test "removing the provider keeps the account's tombstones" do
     ProviderImportTombstone.create!(account: @account, source: "enable_banking", external_id: "enable_banking_gone")
 
     @enable_banking_account.destroy!
 
-    assert_empty ProviderImportTombstone.where(account: @account, source: "enable_banking")
+    assert ProviderImportTombstone.tombstoned?(account: @account, source: "enable_banking", external_id: "enable_banking_gone")
   end
 
   test "a pending identifierless row earlier in the same batch is left to pending->booked reconciliation" do

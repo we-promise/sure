@@ -86,14 +86,11 @@ class ProviderImportTombstoneTest < ActiveSupport::TestCase
     assert_equal 1, ProviderImportTombstone.where(account: @account, source: "plaid").count
   end
 
-  test "external_ids_for returns tombstoned ids and clear_for_account! removes one provider's" do
+  test "external_ids_for returns tombstoned ids, scoped by source when given" do
     ProviderImportTombstone.create!(account: @account, source: "plaid", external_id: "plaid_gone")
     ProviderImportTombstone.create!(account: @account, source: "simplefin", external_id: "simplefin_gone")
 
     assert_equal Set["plaid_gone"], ProviderImportTombstone.external_ids_for(@account, source: "plaid")
     assert_equal 2, ProviderImportTombstone.external_ids_for(@account).size
-
-    assert_equal 1, ProviderImportTombstone.clear_for_account!(account: @account, source: "plaid")
-    assert_equal Set["simplefin_gone"], ProviderImportTombstone.external_ids_for(@account)
   end
 end
