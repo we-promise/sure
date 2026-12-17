@@ -271,6 +271,37 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal original.id, feed.reload.transaction_retries.sole.account_id
   end
 
+  test "an unreadable raw cache holds affected changes without a retry and survives omission and return" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    cached = feed.raw_transactions_payload
+    sibling = @plaid_item.plaid_accounts.create!(plaid_id: "sibling", name: "Checking", plaid_type: "depository",
+      plaid_subtype: "checking", currency: "USD", current_balance: 10,
+      raw_transactions_payload: { added: [ cached.fetch("added").sole.merge("transaction_id" => "healthy") ] })
+    snapshot = PlaidItem::AccountsSnapshot.any_instance
+    returned = [ OpenStruct.new(account_id: sibling.plaid_id) ]
+    snapshot.stubs(:accounts).returns(returned)
+    removal = Struct.new(:account_id, :transaction_id).new(feed.plaid_id, "batch-entry")
+    snapshot.stubs(:transactions_data).returns(OpenStruct.new(added: [], modified: [], removed: [ removal ]))
+    unreadable = ->(record) do
+      record.stubs(:raw_transactions_payload).raises(ActiveRecord::Encryption::Errors::Decryption) if record.id == feed.id
+    end
+    PlaidAccount.after_find(&unreadable)
+    begin
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+      assert sibling.reload.current_account.entries.exists?(external_id: "healthy")
+      assert_equal "before", @plaid_item.reload.next_cursor
+      returned << OpenStruct.new(account_id: feed.plaid_id)
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+      assert_equal "before", @plaid_item.reload.next_cursor
+    ensure
+      PlaidAccount.skip_callback(:find, :after, unreadable)
+    end
+    assert_equal cached, PlaidAccount.find(feed.id).raw_transactions_payload
+    assert_empty feed.transaction_retries
+    assert_not feed.current_account.entries.exists?(external_id: "batch-entry")
+  end
+
   test "retry replay rechecks a cached provider link after unlink" do
     feed = plaid_accounts(:one)
     prepare_split_import(feed, balance: 60)

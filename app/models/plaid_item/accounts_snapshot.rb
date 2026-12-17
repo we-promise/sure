@@ -53,20 +53,11 @@ class PlaidItem::AccountsSnapshot
   # The original ID then survives only in the retained rows.
   def register_transaction_ids(feed, returned_ids)
     ids = [ feed.plaid_id_in_database ]
-    payloads = retries_by_feed.fetch(feed.id, []).filter_map do |retry_record|
-      retry_record.payload
-    rescue ActiveRecord::Encryption::Errors::Decryption
-      unreadable_ids << feed.plaid_id
-      DebugLogEntry.capture(
-        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
-        message: "Deferred Plaid transactions because a retained payload could not be decrypted",
-        family: plaid_item.family, account: feed.current_account, account_provider: feed.account_provider,
-        metadata: { plaid_item_id: plaid_item.id, plaid_account_id: feed.id, retry_id: retry_record.id }
-      )
-      nil
+    payloads = retries_by_feed.fetch(feed.id, []).map do |retry_record|
+      read_transactions(feed, retry_record) { retry_record.payload }
     end
-    payloads << feed.raw_transactions_payload if feed.raw_transactions_payload
-    payloads.each do |payload|
+    payloads << read_transactions(feed) { feed.raw_transactions_payload }
+    payloads.compact.each do |payload|
       PlaidTransactionRetry::KEYS.each { |key| ids.concat(Array(payload[key]).pluck("account_id")) }
     end
     ids.compact.uniq.each do |id|
@@ -74,9 +65,11 @@ class PlaidItem::AccountsSnapshot
     end
   end
 
-  # An unknown ID may be an alias stored only in an unreadable retry.
-  def routable?(changes)
+  # An unknown ID may be an alias stored only in an unreadable payload.
+  def routable?(changes = nil)
     return true if unreadable_ids.empty?
+    changes ||= transactions_data
+    return false unless changes
 
     healthy = plaid_item.plaid_accounts.pluck(:plaid_id).to_set - unreadable_ids
     (changes.added + changes.modified + changes.removed).all? do |row|
@@ -123,6 +116,19 @@ class PlaidItem::AccountsSnapshot
 
   private
     attr_reader :plaid_item, :plaid_provider
+
+    def read_transactions(feed, retry_record = nil)
+      yield
+    rescue ActiveRecord::Encryption::Errors::Decryption
+      unreadable_ids << feed.plaid_id
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+        message: "Deferred Plaid transactions because a transaction payload could not be decrypted",
+        family: plaid_item.family, account: feed.current_account, account_provider: feed.account_provider,
+        metadata: { plaid_item_id: plaid_item.id, plaid_account_id: feed.id, retry_id: retry_record&.id }.compact
+      )
+      nil
+    end
 
     TransactionsData = Data.define(:added, :modified, :removed)
     LiabilitiesData = Data.define(:credit, :mortgage, :student)

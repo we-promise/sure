@@ -96,7 +96,7 @@ class PlaidItem::Importer
 
       # Storing a raw batch does not apply it to the ledger. The syncer
       # acknowledges this cursor after processing all accounts.
-      Batch.new(transactions_cursor, returned_ids.to_set, snapshot.unreadable_ids, !changes || snapshot.routable?(changes))
+      Batch.new(transactions_cursor, returned_ids.to_set, snapshot.unreadable_ids, snapshot.routable?)
     end
 
     def plaid_account_for(raw_account, returned_ids:)
