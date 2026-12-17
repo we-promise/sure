@@ -3377,6 +3377,13 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
     gets an issue (calls by @josh-sanders, 2026-12-17). Needs 9. Plan: [`pr-10-docs.md`](pr-10-docs.md).
     *Done when:* no doc in the repo teaches an AI variable as the way to set up AI, and CI fails when the presets
     table or the commented config file falls behind the code.
+11. **The developer tools.** The end-to-end tests, the evals and their CI jobs load AI config files
+    instead of the deprecated variables. One end-to-end test keeps that path covered. The
+    release-tag live evals run in `ai-live.yml` (§17), and `llm-evals.yml` is gone. The developer
+    guides' own fixes went on PR 10 (calls by @josh-sanders, 2026-12-18). Needs 10. Plan:
+    [`pr-11-dev-tooling.md`](pr-11-dev-tooling.md).
+    *Done when:* no developer tool sets AI up through the deprecated variables except that one
+    test, and the tag's live evals run.
 
    This was "Allowed endpoints and the member switch", from before 7a–7e existed. Its other parts
    went where they belong (calls by @josh-sanders, 2026-12-17): the member switch to 7d, and the
