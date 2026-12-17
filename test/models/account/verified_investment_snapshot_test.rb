@@ -101,6 +101,13 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
     assert_equal 0, result.max_drawdown
   end
 
+  test "cannot publish after deletion was scheduled" do
+    @account.mark_for_deletion!
+    error = assert_raises(ArgumentError) { publish }
+    assert_match(/deletion/, error.message)
+    assert_nil @account.reload.verified_investment_snapshot_date
+  end
+
   test "cannot activate between a cache clear and the queued rebuild" do
     Family::MarketDataRefresher.any_instance.stubs(:refresh)
     DataCacheClearJob.perform_now(@family)

@@ -31,7 +31,7 @@ class Portfolio::DailyReturns
     :date, :value_open, :value_close, :external_flow, :composition_flow,
     :income, :fees, :market, :revaluations, :fx_effect,
     :rate_missing, :suppressed, :unvalued_journal, :has_valuation, :unobserved_opening,
-    :contribution_rate_missing, :contribution_journal_unpriced
+    :contribution_rate_missing, :contribution_journal_unpriced, :valuation_only_departure
   ) do
     # unvalued_journal says WHY a day is suppressed when the reason is a
     # journal the series could not value, as opposed to a non-positive
@@ -44,7 +44,7 @@ class Portfolio::DailyReturns
     # contributions is not short of anything when an internal move, a
     # dividend or a fee could not be valued.
     def initialize(unvalued_journal: false, has_valuation: true, unobserved_opening: false,
-                   contribution_rate_missing: false, contribution_journal_unpriced: false, **fields)
+                   contribution_rate_missing: false, contribution_journal_unpriced: false, valuation_only_departure: 0, **fields)
       super
     end
 
@@ -98,7 +98,8 @@ class Portfolio::DailyReturns
   # A liability is refused when the series is first queried (see
   # #refuse_liabilities!), so building one stays free for a caller that only
   # reads its attributes.
-  def initialize(account_ids:, currency:, period:, active_until_dates: {})
+  def initialize(account_ids:, currency:, period:, active_until_dates: {}, valuation_only_ids: [])
+    @valuation_only_ids = valuation_only_ids
     @account_ids = Array(account_ids).compact.map(&:to_s)
     @currency = currency
     @period = period
@@ -153,6 +154,7 @@ class Portfolio::DailyReturns
           value_close: value_close,
           external_flow: external_flow,
           composition_flow: composition_flow,
+          valuation_only_departure: decimal(raw["valuation_only_departure"]),
           income: decimal(raw["income"]),
           fees: decimal(raw["fees"]),
           market: decimal(raw["market"]),
@@ -374,6 +376,7 @@ class Portfolio::DailyReturns
     def query_binds
       {
         account_ids: account_ids,
+        valuation_only_ids: @valuation_only_ids,
         target_currency: currency,
         start_date: period.start_date,
         end_date: period.end_date,
@@ -429,6 +432,8 @@ class Portfolio::DailyReturns
           SELECT
             (sa.active_until_date + 1)::date AS date,
             COALESCE(SUM(lb.end_balance * lb.flows_factor * er.rate), 0) AS departed_value,
+            COALESCE(SUM(lb.end_balance * lb.flows_factor * er.rate)
+              FILTER (WHERE sa.id = ANY(array[:valuation_only_ids]::uuid[])), 0) AS valuation_only_departure,
             COALESCE(BOOL_OR(lb.holdings_valued_at_parity), false) AS departed_at_parity,
             -- composition_flow moves the net contributions line, so a value
             -- carried out at no rate leaves that line short on this day.
@@ -1154,6 +1159,7 @@ class Portfolio::DailyReturns
           COALESCE(arr.arrived_value, 0)
             + CASE WHEN b.date > DATE :start_date THEN COALESCE(o.opened_value, 0) ELSE 0 END AS arrived_value,
           COALESCE(dep.departed_value, 0) AS departed_value,
+          COALESCE(dep.valuation_only_departure, 0) AS valuation_only_departure,
           -- A first priced day that repriced units other than an external
           -- journal's is suppressed for the same reason as the journal day,
           -- and so is one whose carry had no rate: it converted to nothing,

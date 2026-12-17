@@ -18,7 +18,7 @@
 class Portfolio::Performance
   # Bumped whenever the meaning of a cached figure changes, so warm caches stop
   # serving the old interpretation under the same name.
-  CACHE_VERSION = "v22".freeze
+  CACHE_VERSION = "v23".freeze
 
   # The balance rows are calendar daily, so the series includes weekends and
   # holidays as structural zeros. Annualising that by the trading-day convention
@@ -220,7 +220,8 @@ class Portfolio::Performance
         Digest::SHA256.hexdigest(
           [
             account_ids.sort.join(","),
-            daily_returns.active_until_dates.map { |id, date| "#{id}:#{date}" }.sort.join(",")
+            daily_returns.active_until_dates.map { |id, date| "#{id}:#{date}" }.sort.join(","),
+            valuation_only_ids.sort.join(",")
           ].join("|")
         ),
         period.start_date, period.end_date,
@@ -281,9 +282,7 @@ class Portfolio::Performance
     def explicit_departure_after?(date)
       return false unless date && date < period.end_date
 
-      active_until_dates.any? do |id, cutoff|
-        account_ids.include?(id.to_s) && cutoff&.to_date == date && performance_cutoffs[id.to_s] == date
-      end
+      (account_ids - valuation_only_ids).any? { |id| performance_cutoffs[id] == date }
     end
 
     def compute
@@ -296,7 +295,10 @@ class Portfolio::Performance
       # departure after a last verified close. It adds no valuation sample.
       driver_rows = rows
       if explicit_departure_after?(rows.last&.date)
-        driver_rows = daily_returns.rows[window.begin..(window.end + 1)]
+        exit_row = daily_returns.rows.fetch(window.end + 1)
+        retained = exit_row.valuation_only_departure
+        driver_rows = rows + [ exit_row.with(value_close: exit_row.value_close + retained,
+                                            composition_flow: exit_row.composition_flow + retained) ]
       end
       drivers = Portfolio::Drivers.new(daily_returns, rows: driver_rows)
 
@@ -343,15 +345,23 @@ class Portfolio::Performance
         account_ids: account_ids,
         currency: family.currency,
         period: period,
-        active_until_dates: performance_cutoffs
+        active_until_dates: performance_cutoffs,
+        valuation_only_ids: valuation_only_ids
       )
     end
 
     # Only performance drops an account after its last valuation. Ledger and
     # chart callers of DailyReturns still need the entire activity window.
     def performance_cutoffs
-      @performance_cutoffs ||= active_until_dates.compact.transform_keys(&:to_s).transform_values(&:to_date)
-        .merge(verified_closes) { |_id, cutoff, close| [ cutoff, close ].min }
+      @performance_cutoffs ||= explicit_cutoffs.merge(verified_closes) { |_id, cutoff, close| [ cutoff, close ].min }
+    end
+
+    def explicit_cutoffs
+      @explicit_cutoffs ||= active_until_dates.compact.transform_keys(&:to_s).transform_values(&:to_date)
+    end
+
+    def valuation_only_ids
+      @valuation_only_ids ||= verified_closes.keys.select { |id| explicit_cutoffs[id].nil? || explicit_cutoffs[id] > verified_closes[id] }
     end
 
     def verified_closes

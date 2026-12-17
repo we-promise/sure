@@ -22,6 +22,24 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_empty performance(end_date: @day_one).income[:by_security]
   end
 
+  test "only explicit departures affect final drivers when verified closes coincide" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    other = create_portfolio_account(family: @family)
+    { @account => 1000, other => 2000 }.each do |account, value|
+      lay_balance account: account, date: @day_one, opening: value, closing: value
+      account.update!(verified_investment_snapshot_date: @day_one)
+    end
+    options = { family: @family, account_ids: [ @account.id, other.id ],
+                period: Period.custom(start_date: @day_one, end_date: @day_two) }
+    implicit = Portfolio::Performance.new(**options)
+    assert_equal 3000, implicit.drivers[:value_close]
+    assert_equal implicit.cache_key, Portfolio::Performance.new(**options, active_until_dates: { @account.id => nil }).cache_key
+    explicit = Portfolio::Performance.new(**options, active_until_dates: { @account.id => @day_one })
+    refute_equal implicit.cache_key, explicit.cache_key
+    assert_equal 2000, explicit.drivers[:value_close]
+    assert_equal(-1000, explicit.drivers[:composition])
+  end
+
   test "an explicit departure before a verified close still leaves the drivers" do
     lay_balance account: @account, date: @day_one, opening: 1000, closing: 1000
     lay_balance account: @account, date: @day_two, opening: 1000, closing: 1000

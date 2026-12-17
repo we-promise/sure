@@ -218,7 +218,7 @@ class SimplefinItemsController < ApplicationController
     }
 
     # Detect stale accounts: linked in DB but no longer in upstream SimpleFin API
-    @stale_simplefin_accounts = detect_stale_simplefin_accounts
+    @stale_simplefin_accounts = detect_stale_simplefin_accounts.reject { |sfa| sfa.current_account&.verified_investment_snapshot_date? }
     if @stale_simplefin_accounts.any?
       # Build list of target accounts for "move transactions to" dropdown
       # Only show accounts from this SimpleFin connection (excluding stale ones)
@@ -417,8 +417,27 @@ class SimplefinItemsController < ApplicationController
       # would otherwise queue its entire history for orphan cleanup.
       ap = AccountProvider.find_or_initialize_by(provider: simplefin_account)
       ids = [ @account.id, ap.account_id, simplefin_account.account&.id ].compact
-      if Account.where(id: ids).order(:id).lock.pluck(:verified_investment_snapshot_date).any?
-        redirect_to account_path(@account), alert: t("verified_investment_snapshot.read_only"), status: :see_other
+      locked = Account.where(id: ids).order(:id).lock.index_by(&:id)
+      @account = locked.fetch(@account.id)
+      if @account.pending_deletion? || locked.values.any?(&:verified_investment_snapshot_date?)
+        # An unassigned successor on the same connection may replace the
+        # activity source in place. Never orphan a verified source account.
+        existing = @account.account_providers.find_by(provider_type: "SimplefinAccount")
+        if @account.verified_investment_snapshot_date? && !@account.pending_deletion? &&
+            ap.new_record? && simplefin_account.account.nil? && existing &&
+            existing.provider.simplefin_item_id == simplefin_account.simplefin_item_id &&
+            simplefin_account.currency == @account.currency
+          @account.update!(simplefin_account_id: simplefin_account.id) if @account.simplefin_account_id.present?
+          existing.update!(provider: simplefin_account)
+          next
+        end
+
+        flash[:alert] = t("verified_investment_snapshot.read_only")
+        if turbo_frame_request?
+          render turbo_stream: Array(flash_notification_stream_items)
+        else
+          redirect_to account_path(@account), alert: flash[:alert], status: :see_other
+        end
         next
       end
 
@@ -474,7 +493,11 @@ class SimplefinItemsController < ApplicationController
     # the block above, an enqueue error would leave it from the commit, past
     # the rescue inside it.
     begin
-      orphaned_account&.destroy_later
+      orphaned_account&.with_lock do
+        next if orphaned_account.verified_investment_snapshot_date? || orphaned_account.account_providers.exists?
+
+        orphaned_account.destroy_later
+      end
     rescue => e
       Rails.logger.warn("Failed disabling-orphan check for account ##{orphaned_account.id}: #{e.class} - #{e.message}")
     end
@@ -626,6 +649,10 @@ class SimplefinItemsController < ApplicationController
 
     def handle_stale_account_delete(simplefin_account, account)
       ActiveRecord::Base.transaction do
+        simplefin_account.lock!
+        account.lock!
+        return false if account.verified_investment_snapshot_date? || simplefin_account.current_account != account
+
         # Destroy the Account (cascades to entries/holdings)
         account.destroy!
         # Destroy the SimplefinAccount
@@ -642,6 +669,10 @@ class SimplefinItemsController < ApplicationController
       return false unless target_account
 
       ActiveRecord::Base.transaction do
+        simplefin_account.lock!
+        source_account.lock!
+        return false if source_account.verified_investment_snapshot_date? || simplefin_account.current_account != source_account
+
         # Handle transfers that would become invalid after moving entries.
         # Transfers linking source entries to target entries would end up with both
         # entries in the same account, violating transfer_has_different_accounts validation.

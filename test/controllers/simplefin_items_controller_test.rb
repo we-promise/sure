@@ -121,6 +121,35 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_equal source.id, link.reload.account_id
     assert_equal I18n.t("verified_investment_snapshot.read_only"), flash[:alert]
+
+    post link_existing_account_simplefin_items_path, params: { account_id: target.id, simplefin_account_id: sfa.id },
+      headers: { "Turbo-Frame" => "modal" }
+    assert_turbo_stream action: "append", target: "notification-tray"
+    assert_includes response.body, I18n.t("verified_investment_snapshot.read_only")
+    assert_equal source.id, link.reload.account_id
+  end
+
+  test "stale setup cannot discard a verified account, but a same-connection successor can take over activity" do
+    source = @family.accounts.create!(name: "Verified", balance: 100, currency: "USD", accountable: Investment.new)
+    target = @family.accounts.create!(name: "Target", balance: 0, currency: "USD", accountable: Investment.new)
+    old, other, successor = %w[old other replacement].map do |name|
+      @simplefin_item.simplefin_accounts.create!(name: name, account_id: name,
+        account_type: "investment", currency: "USD", current_balance: 900)
+    end
+    link = AccountProvider.create!(account: source, provider: old)
+    AccountProvider.create!(account: target, provider: other)
+    source.update!(verified_investment_snapshot_date: Date.current)
+    %w[move delete].each do |action|
+      post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+        stale_account_actions: { old.id => { action: action, target_account_id: target.id } }
+      }
+      assert_equal source.id, link.reload.account_id
+      assert_equal 100, source.reload.balance
+    end
+    post link_existing_account_simplefin_items_path, params: { account_id: source.id, simplefin_account_id: successor.id }
+    assert_equal successor.id, link.reload.provider_id
+    assert_equal source.id, link.account_id
+    assert_equal 100, source.reload.balance
   end
 
   test "relink hides a previously linked orphaned duplicate account" do
