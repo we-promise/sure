@@ -31,6 +31,7 @@ class NoAiSmokeTest < ApplicationSystemTestCase
   end
 
   test "the AI actions this test looks for are there once AI is set up" do
+    VectorStore::Pgvector.stubs(:available?).returns(true) # CI's Postgres lacks it, which hides document upload
     use_ai_routes
     sign_in @user
 
