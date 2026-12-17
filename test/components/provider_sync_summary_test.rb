@@ -68,6 +68,18 @@ class ProviderSyncSummaryTest < ActiveSupport::TestCase
     assert_equal [ true, false, true, false ], [ admin.include?("Bank session 941 expired"), admin.include?(generic), admin.include?(errors.call(1)), admin.include?(errors.call(2)) ]
   end
 
+  # A viewer may see the connection's counts but not its account details: the
+  # connection's own error still names no account, and neither do the stats'.
+  test "a viewer who may see the counts but not the account details gets only the generic sync error" do
+    stats = { "tx_seen" => 1, "total_errors" => 2, "errors" => [ { "message" => "Account 941 failed" } ] }
+    own = { connection_errors: [ "Bank session 941 expired" ] }
+    generic = I18n.t("provider_sync_summary.health.sync_failed")
+
+    counts_only = render_summary(stats, show_account_counts: true, show_account_details: false, **own)
+
+    assert_equal [ false, true, false ], [ counts_only.include?("Bank session 941 expired"), counts_only.include?(generic), counts_only.include?("Account 941 failed") ]
+  end
+
   # A partial viewer would get an empty panel: no counts, and nothing else to show.
   test "a viewer who may not see the connection's counts gets no summary when it would be empty" do
     stats = STATS.except("rate_limited_at")
@@ -80,12 +92,12 @@ class ProviderSyncSummaryTest < ActiveSupport::TestCase
   end
 
   private
-    def render_summary(stats, show_account_counts:, activities_pending: false, connection_errors: [])
+    def render_summary(stats, show_account_counts:, show_account_details: show_account_counts, activities_pending: false, connection_errors: [])
       item = Struct.new(:last_synced_at).new(1.hour.ago)
       ApplicationController.render(
         ProviderSyncSummary.new(
           stats: stats, provider_item: item, activities_pending: activities_pending, connection_errors: connection_errors,
-          show_account_details: show_account_counts, show_account_counts: show_account_counts
+          show_account_details: show_account_details, show_account_counts: show_account_counts
         ),
         layout: false
       )
