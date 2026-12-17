@@ -17,6 +17,7 @@ id:
       requires_update: Kredensial perlu perhatian
       error: Kesalahan
       synced: Disinkronkan %{time} lalu. %{summary}.
+      synced_without_summary: Disinkronkan %{time} lalu.
       never_synced: Belum pernah disinkronkan.
       setup_accounts: Atur rekening
       delete: Hapus
