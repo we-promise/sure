@@ -5,6 +5,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   include OnchainTestHelper
   include EntriesTestHelper
   include TradeRepublicSessionTestHelper
+  include SqlQueryCapture
 
   setup do
     sign_in @user = users(:family_admin)
@@ -3412,6 +3413,19 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_no_enqueued_jobs(only: SnaptradeConnectionCleanupJob) do
       delete unlink_account_url(investment)
     end
+  end
+
+  test "unlink locks Plaid links before detaching holdings, in split publication order" do
+    investment = accounts(:investment)
+    link = AccountProvider.create!(account: investment, provider: plaid_accounts(:one))
+    holding = holdings(:one)
+    holding.update!(account_provider: link)
+
+    queries = capture_sql_queries { delete unlink_account_url(investment) }
+    assert_nil holding.reload.account_provider_id
+    detach = queries.index { |sql| sql.include?('UPDATE "holdings"') }
+    assert detach
+    assert queries.take(detach).any? { |sql| sql.match?(/FROM "account_providers".*FOR UPDATE/) }
   end
 
   test "unlink detaches holdings from SnapTrade provider" do

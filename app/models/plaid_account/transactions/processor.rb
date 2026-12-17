@@ -27,10 +27,9 @@ class PlaidAccount::Transactions::Processor
       end
     end
 
-    PlaidAccount.transaction do
-      removed_transactions.each do |transaction|
-        remove_plaid_transaction(transaction)
-      end
+    PlaidAccount.transaction(requires_new: true) do
+      removed_transactions.each { |transaction| remove_plaid_transaction(transaction) }
+      yield removed_transactions if block_given? && removed_transactions.any?
     end
   end
 

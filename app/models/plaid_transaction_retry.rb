@@ -25,12 +25,14 @@ class PlaidTransactionRetry < ApplicationRecord
 
   # Move the failed cache out of the replaceable provider response. An older
   # worker can refresh the feed without erasing or redirecting this work.
-  def self.retain!(feed, ledger_id)
+  def self.retain!(feed, ledger_id, clear_cache: true)
     feed.with_lock do
       incoming = feed.transactions_for_ledger(ledger_id)
       pending = feed.transaction_retries.find_or_initialize_by(account_id: ledger_id)
       pending.update!(payload: merge_changes(pending.payload, incoming))
-      feed.update!(raw_transactions_payload: {})
+      # Until acknowledgement the cache may still be the only receipt for
+      # rows written before a relink and excluded from this ledger's retry.
+      feed.update!(raw_transactions_payload: {}) if clear_cache
     end
   end
 

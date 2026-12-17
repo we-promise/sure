@@ -382,6 +382,59 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal "after", @plaid_item.reload.next_cursor
   end
 
+  test "a repeated removal cannot delete a previous copy on the replacement ledger" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    original = feed.current_account
+    other = accounts(:investment)
+    link = AccountProvider.create!(account: original, provider: feed)
+    [ original, other ].each do |ledger|
+      PlaidAccount::Transactions::Processor.new(feed, account: ledger).process
+      assert ledger.entries.exists?(external_id: "batch-entry")
+    end
+
+    removal = { "transaction_id" => "batch-entry" }
+    feed.update!(raw_transactions_payload: { removed: [ removal ] })
+    assert PlaidAccount::Processor.new(feed).process.transactions_applied
+    assert_not original.entries.exists?(external_id: "batch-entry")
+
+    link.update!(account: other)
+    feed.reload.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new([], [], [ removal ]))
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert other.entries.exists?(external_id: "batch-entry")
+    assert_equal "after", @plaid_item.reload.next_cursor
+  end
+
+  test "retaining a failed omitted batch preserves another ledger's receipts until acknowledgement" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    original = feed.current_account
+    link = AccountProvider.create!(account: original, provider: feed)
+    row = feed.raw_transactions_payload.fetch("added").sole
+    removal = { "transaction_id" => "pending-removal" }
+    feed.update!(raw_transactions_payload: { added: [ row ], removed: [ removal ] })
+    PlaidAccount::Transactions::Processor.any_instance.stubs(:remove_plaid_transaction).raises(ArgumentError, "failed")
+    refute PlaidAccount::Processor.new(feed).process.transactions_applied
+    assert original.entries.exists?(external_id: "batch-entry")
+
+    other = accounts(:investment)
+    link.update!(account: other)
+    sibling = @plaid_item.plaid_accounts.create!(plaid_id: "sibling", name: "Checking", plaid_type: "depository",
+      plaid_subtype: "checking", currency: "USD", current_balance: 10, raw_transactions_payload: { removed: [ removal ] })
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([ OpenStruct.new(account_id: sibling.plaid_id) ])
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "before", @plaid_item.reload.next_cursor
+    assert_equal other.id, feed.reload.transaction_retries.sole.account_id
+
+    PlaidAccount::Transactions::Processor.any_instance.unstub(:remove_plaid_transaction)
+    feed.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new([ row ], [], [ removal ]))
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_not other.entries.exists?(external_id: "batch-entry")
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_empty feed.reload.raw_transactions_payload
+    assert_empty feed.transaction_retries
+  end
+
   test "a relink delivers a changed version even when the previous ledger committed the same ID" do
     feed = plaid_accounts(:one)
     prepare_split_import(feed, balance: 50)

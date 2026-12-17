@@ -88,10 +88,10 @@ class PlaidItem::Syncer
 
       PlaidItem.transaction do
         verify_ledgers!(outcomes)
-        omitted.each do |account, result|
-          PlaidTransactionRetry.retain!(account, result.ledger_id)
-        end
         advance = current.empty? && batch.routable
+        omitted.each do |account, result|
+          PlaidTransactionRetry.retain!(account, result.ledger_id, clear_cache: advance)
+        end
         cursor = advance ? batch.cursor : plaid_item.next_cursor
         # Older workers process cached rows even for omitted feeds and ignore
         # replay receipts. Retire the batch atomically with acknowledgement.

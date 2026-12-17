@@ -51,16 +51,16 @@ class PlaidAccount < ApplicationRecord
     previous = raw_transactions_payload || {}
     if previous.key?("_cursor") && previous["_cursor"] == plaid_item.next_cursor
       receipts = {}
-      %w[added modified].each do |key|
+      PlaidTransactionRetry::KEYS.each do |key|
         Array(previous[key]).each do |row|
-          receipts[row.except("account_id", "_applied_to")] = row["_applied_to"] if row["_applied_to"]
+          receipts[[ key == "removed", row.except("account_id", "_applied_to") ]] = row["_applied_to"] if row["_applied_to"]
         end
       end
       transactions_snapshot = transactions_snapshot.as_json
-      %w[added modified].each do |key|
+      PlaidTransactionRetry::KEYS.each do |key|
         Array(transactions_snapshot[key]).each do |row|
           row.delete("_applied_to")
-          ledger = receipts[row.except("account_id")]
+          ledger = receipts[[ key == "removed", row.except("account_id") ]]
           row["_applied_to"] = ledger if ledger
         end
       end
@@ -76,7 +76,7 @@ class PlaidAccount < ApplicationRecord
     transaction_retries.where.not(account_id: ledger_id).each do |pending|
       payload = PlaidTransactionRetry.excluding(payload, PlaidTransactionRetry.transaction_ids(pending.payload))
     end
-    payload.merge(%w[added modified].index_with do |key|
+    payload.merge(PlaidTransactionRetry::KEYS.index_with do |key|
       Array(payload[key]).reject { |row| row["_applied_to"] && row["_applied_to"] != ledger_id }
     end)
   end
