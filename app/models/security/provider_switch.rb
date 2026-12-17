@@ -8,7 +8,9 @@
 # - The new provider lists it under another ticker or exchange (a fund's code,
 #   say), so this family's holdings, trades and lots move to that row, as a
 #   holding remap does, in every account the user can edit. Other accounts keep
-#   the old row and its provider.
+#   the old row and its provider, and so does a connected account with trades
+#   but no holding yet: the holding is what records the move, so the next sync
+#   would undo one made without it.
 #
 # Whichever row ends up on the new provider, if it was priced by another feed
 # (an assigned provider or the default one), its price history is replaced
@@ -22,9 +24,9 @@
 # alone, so a row that follows the default provider keeps following it.
 #
 # The new provider's prices are fetched before anything else is kept: when it
-# returns none, the switch rolls back and nothing changes. A row no provider
-# ever priced may hold closes the user entered by hand; those are kept, and the
-# provider fills the dates around them.
+# returns none, the switch rolls back and nothing changes. Closes the user
+# entered by hand are kept on every switch, and the provider fills the dates
+# around them.
 class Security::ProviderSwitch
   Error = Class.new(StandardError)
   # Raised when the locks reveal more affected accounts than were locked,
@@ -63,7 +65,13 @@ class Security::ProviderSwitch
 
   # The accounts whose positions move from the source row to the target.
   def moving_accounts
-    @moving_accounts ||= in_place? ? [] : Account.where(id: account_ids_using(source) & writable_account_ids).order(:id).to_a
+    @moving_accounts ||= if in_place?
+      []
+    else
+      writable = Account.where(id: account_ids_using(source) & writable_account_ids).order(:id).to_a
+      holder_ids = Holding.where(security: source, account: writable).distinct.pluck(:account_id)
+      writable.select { |account| account.unlinked? || holder_ids.include?(account.id) }
+    end
   end
 
   # Every account whose holdings and balances this switch changes: those that
@@ -187,7 +195,6 @@ class Security::ProviderSwitch
       security = target
       replacing = target_feed_changes?
       already_on_provider = already_on_provider?(security)
-      manual_closes = security.untracked?
       # Computed before the positions move, from both rows' windows.
       start_date = price_window_start
 
@@ -206,44 +213,59 @@ class Security::ProviderSwitch
       security.assign_attributes(first_provider_price_on: nil, first_provider_price_source: nil) if replacing
       security.save!
 
-      replaced_prices = replacing && !manual_closes ? take_prices(security) : []
+      replaced_prices = replacing ? take_provider_prices(security) : []
       # Asked for too, so that only what the provider lacks is put back.
       start_date = [ start_date, *replaced_prices.map { |row| row["date"] } ].min
 
-      # Without clear_cache the importer keeps every stored close and fills
-      # the dates around them, which is what hand-entered closes and a row
-      # already on this provider need.
-      imported, @provider_error = security.import_provider_prices(
+      # The importer keeps the hand-entered closes still stored and fills the
+      # dates around them. A row already on this provider is shared as it is,
+      # so it only gains dates: accounts this switch does not recalculate are
+      # valued at the prices it has.
+      _, @provider_error = security.import_provider_prices(
         start_date: start_date,
         end_date: Date.current,
-        clear_cache: replacing && !manual_closes
+        missing_only: already_on_provider
       )
+
+      priced = already_on_provider ? security.prices.exists? : priced_by_new_provider?(security, start_date)
+      fail_with(:no_prices) unless priced
+
       restore_earlier_prices(security, replaced_prices)
-
-      # A row already on this provider may have nothing new to fetch, and
-      # hand-entered closes may cover every date, so nothing is imported.
-      return if imported.to_i.positive?
-      return if already_on_provider && security.prices.exists?
-      return if manual_closes && provider_quotes?(security, start_date)
-
-      fail_with(:no_prices)
     end
 
-    # Removes the row's prices and returns them. They are out of the way
-    # during the import, so the new history is not filled in from them.
-    def take_prices(security)
-      rows = security.prices.map(&:attributes)
-      security.prices.delete_all
+    # Removes the prices the user did not enter by hand, and returns them.
+    # They are out of the way during the import, so the new history is not
+    # filled in from them.
+    def take_provider_prices(security)
+      replaced = security.prices.where(manual: false)
+      rows = replaced.map(&:attributes)
+      replaced.delete_all
       rows
     end
 
-    # Puts back the prices from before the new provider's first one. A
-    # provider may serve only recent months, and a sync on it could never
-    # recover the rest.
+    # Whether the new provider quoted the security at all. Every price not
+    # entered by hand was written by its import, but a carried-forward one may
+    # only repeat a hand-entered close, and hand-entered closes may cover
+    # every date, so the provider is then asked directly.
+    def priced_by_new_provider?(security, start_date)
+      imported = security.prices.where(manual: false)
+      return true if imported.where(carried_forward: false).exists?
+      return imported.exists? unless security.prices.where(manual: true).exists?
+
+      provider_quotes?(security, start_date - Security::Price::Importer::PROVISIONAL_LOOKBACK_DAYS.days)
+    end
+
+    # Puts back the prices from before the new provider's first quote, in
+    # place of any hand-entered close carried over those dates. A provider may
+    # serve only recent months, and a sync on it could never recover the rest.
     def restore_earlier_prices(security, rows)
-      first_date = security.prices.minimum(:date)
-      earlier = first_date ? rows.select { |row| row["date"] < first_date } : []
-      Security::Price.insert_all!(earlier) if earlier.any?
+      imported = security.prices.where(manual: false)
+      first_quote_on = imported.where(carried_forward: false).minimum(:date)
+      earlier = first_quote_on ? rows.select { |row| row["date"] < first_quote_on } : []
+      return if earlier.empty?
+
+      imported.where(date: earlier.map { |row| row["date"] }).delete_all
+      Security::Price.insert_all!(earlier)
     end
 
     # Asks the provider directly, without storing anything, whether it quotes
@@ -262,7 +284,8 @@ class Security::ProviderSwitch
 
     # Moves an account's positions as a holding remap does. An account with
     # trades whose holdings have not been calculated yet has no holding row
-    # to remap through, so its trades and lots move directly.
+    # to remap through, so its trades and lots move directly. Only a manual
+    # account gets here without one (see moving_accounts).
     def move_positions(account)
       if (holding = account.holdings.find_by(security: source))
         holding.remap_security!(target)

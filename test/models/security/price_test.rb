@@ -61,6 +61,19 @@ class Security::PriceTest < ActiveSupport::TestCase
     assert_equal 300, existing_price.reload.price
   end
 
+  test "does not store or return a quote of a provider the security moved off during the request" do
+    price_date = 30.years.ago.to_date
+    quote = Security::Price.new(security: @security, date: price_date, price: 314.34, currency: "USD")
+    @provider.expects(:fetch_security_price).with do |**|
+      Security.where(id: @security.id).update_all(price_provider: "eodhd")
+      true
+    end.returns(provider_success_response(quote))
+
+    assert_no_difference "Security::Price.count" do
+      assert_nil @security.find_or_fetch_price(date: price_date, cache: true)
+    end
+  end
+
   test "returns nil if no price found in DB or from provider" do
     security = securities(:aapl)
     Security::Price.delete_all # Clear any existing prices
