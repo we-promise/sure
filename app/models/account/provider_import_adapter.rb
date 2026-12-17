@@ -852,14 +852,11 @@ class Account::ProviderImportAdapter
     # 7. Not in the excluded IDs list (if provided)
     # 8. Not a part of a split entry: a person's share of another movement,
     #    never a copy of the incoming one
-    # 9. Not a receipt released from a vanished provider entry: no later payment
-    #    of its amount is known to be its own
     query = account.entries
                    .where(entryable_type: "Transaction")
                    .where(amount: amount)
                    .where(currency: currency)
                    .where(parent_entry_id: nil)
-                   .without_released_receipt
 
     query = if date_window.to_i.zero?
       query.where(date: date)

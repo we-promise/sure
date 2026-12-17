@@ -86,29 +86,6 @@ class UpAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ "up_hold", 10.days.ago.to_date ], [ receipt.reload.name, receipt.date ]
   end
 
-  test "a payment on a released receipt's own day and amount gets its own entry, while a manual receipt is still claimed" do
-    released = create_pending_entry("up_hold", true)
-    attach_receipt(released)
-    UpAccount::Transactions::Processor.new(@up_account).send(:prune_stale_pending_entries, [])
-    adapter = Account::ProviderImportAdapter.new(@account)
-
-    payment = adapter.import_transaction(
-      external_id: "up_other", amount: 10, currency: "AUD", date: released.date, name: "Bookshop", source: "up"
-    )
-
-    assert_not_equal released.id, payment.id
-    assert_equal [ nil, nil ], [ released.reload.external_id, released.source ]
-    assert released.transaction.from_receipt?
-
-    manual = @account.entries.create!(name: "Cafe", date: 3.days.ago.to_date, amount: 7, currency: "AUD", entryable: Transaction.new)
-    attach_receipt(manual)
-    booking = adapter.import_transaction(
-      external_id: "up_cafe", amount: 7, currency: "AUD", date: manual.date, name: "CAFE", source: "up"
-    )
-
-    assert_equal manual.id, booking.id
-  end
-
   test "a hold a scan attached its receipt to after the prune loaded it is released, not deleted" do
     hold = create_pending_entry("up_hold", true)
     written = false
