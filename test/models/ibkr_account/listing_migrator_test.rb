@@ -226,6 +226,30 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
     assert_not Holding.exists?(calculated.id)
   end
 
+  test "a snapshot kept through an unlink still outranks a calculated holding" do
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    ibkr_holding_on(@old_row, Date.new(2026, 5, 8))
+    unlinked = ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
+    unlinked.update_columns(account_provider_id: nil, updated_at: 2.days.ago)
+    calculated = @account.holdings.create!(security: listed, date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD")
+
+    migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+
+    assert_equal listed, unlinked.reload.security
+    assert_not Holding.exists?(calculated.id)
+  end
+
+  test "another contract's unlinked snapshot on the listing keeps the history where it is" do
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    snapshot = ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
+    other = ibkr_holding_on(listed, Date.new(2026, 5, 7), conid: "999")
+    other.update_columns(account_provider_id: nil)
+
+    migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+
+    assert_equal [ @old_row, listed ], [ snapshot.reload.security, other.reload.security ]
+  end
+
   test "history moves to the row the import resolves the listing to" do
     sap = Security.create!(ticker: "SAP", name: "SAP")
     xetr = Security.create!(ticker: "SAP", name: "SAP", exchange_operating_mic: "XETR")

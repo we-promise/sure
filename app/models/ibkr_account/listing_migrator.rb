@@ -199,18 +199,30 @@ class IbkrAccount::ListingMigrator
         SQL
         .lock
         .pluck(
-          "holdings.id", "holdings.updated_at", "holdings.cost_basis_locked", "holdings.account_provider_id",
+          "holdings.id", "holdings.updated_at", "holdings.cost_basis_locked", "holdings.account_provider_id", "holdings.external_id",
           "kept.id", "kept.updated_at", "kept.account_provider_id", "kept.external_id", "kept.cost_basis_locked", "kept.security_locked"
         )
 
-      collisions.each_with_object([]) do |(id, updated_at, cost_locked, own_provider_id, kept_id, kept_updated_at, kept_provider_id, kept_external_id, kept_cost_locked, kept_remapped), stale|
+      collisions.each_with_object([]) do |(id, updated_at, cost_locked, own_provider_id, own_external_id, kept_id, kept_updated_at, kept_provider_id, kept_external_id, kept_cost_locked, kept_remapped), stale|
         return nil if cost_locked || kept_cost_locked || kept_remapped
-        return nil unless kept_provider_id.nil? || (kept_provider_id == provider_id && kept_external_id.to_s.start_with?(prefix))
+        # Kept only if calculated, or this contract's snapshot, linked or
+        # kept through an unlink.
+        if kept_external_id.blank?
+          return nil unless kept_provider_id.nil?
+        else
+          return nil unless kept_external_id.start_with?(prefix) && [ nil, provider_id ].include?(kept_provider_id)
+        end
 
-        rank = [ own_provider_id ? 1 : 0, updated_at ]
-        kept_rank = [ kept_provider_id ? 1 : 0, kept_updated_at ]
+        # A snapshot, also one kept through an unlink, outranks a calculated
+        # holding.
+        rank = [ snapshot?(own_provider_id, own_external_id), updated_at ]
+        kept_rank = [ snapshot?(kept_provider_id, kept_external_id), kept_updated_at ]
         stale << ((rank <=> kept_rank) > 0 ? kept_id : id)
       end
+    end
+
+    def snapshot?(provider_id, external_id)
+      (provider_id || external_id.present?) ? 1 : 0
     end
 
     def move_history(source, target, conid, holding_ids, trade_ids, stale_ids)
