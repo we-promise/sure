@@ -14,7 +14,12 @@
 # (an assigned provider or the default one), its price history is replaced
 # with the new provider's, which every account holding it sees. So that is
 # refused when any of those accounts is one the user cannot edit, such as
-# another family's, and every one of them is recalculated.
+# another family's, and every one of them is recalculated. Prices from before
+# the new provider's first one are kept, since it has nothing to replace them.
+#
+# A target already on the new provider is shared as it is: the switch only
+# fills the dates it has no price for, and leaves its provider assignment
+# alone, so a row that follows the default provider keeps following it.
 #
 # The new provider's prices are fetched before anything else is kept: when it
 # returns none, the switch rolls back and nothing changes. A row no provider
@@ -27,7 +32,7 @@ class Security::ProviderSwitch
   # meanwhile; the attempt rolls back and starts over.
   AccountsChanged = Class.new(StandardError)
 
-  REASONS = %i[cash provider_unavailable unchanged shared no_prices].freeze
+  REASONS = %i[cash holding_changed provider_unavailable unchanged shared no_prices].freeze
   # When no account has a price window for the security yet.
   DEFAULT_HISTORY = 30.days
   # How many attempts the switch makes before giving up on AccountsChanged.
@@ -35,8 +40,11 @@ class Security::ProviderSwitch
 
   attr_reader :source, :target, :provider, :error
 
-  def initialize(source, ticker:, exchange_operating_mic:, provider:, user:)
+  # With `holding`, the switch is refused once that holding no longer holds
+  # source, so a choice made for one security never applies to another.
+  def initialize(source, ticker:, exchange_operating_mic:, provider:, user:, holding: nil)
     @source = source
+    @holding = holding
     @provider = provider.to_s
     @user = user
     # Kept for the support log: the switch reassigns source's provider in
@@ -93,7 +101,7 @@ class Security::ProviderSwitch
   end
 
   private
-    attr_reader :user
+    attr_reader :user, :holding
 
     def same_listing?(ticker, exchange_operating_mic)
       ticker.to_s.casecmp?(source.ticker) && exchange_operating_mic.to_s.casecmp?(source.exchange_operating_mic.to_s)
@@ -101,6 +109,7 @@ class Security::ProviderSwitch
 
     def precondition_error
       return :cash if source.cash? || target.cash?
+      return :holding_changed if holding && !Holding.exists?(id: holding.id, security_id: source.id)
       return :provider_unavailable if Security.provider_for(provider).nil?
       return :unchanged if in_place? && source.pricing_provider_key == provider
       return :shared if shared_feed_change?
@@ -185,24 +194,31 @@ class Security::ProviderSwitch
       # A listing new to Sure is the same instrument, so it starts with the
       # name it had, which a details sync may refine later.
       security.name = source.name if security.new_record? && security.name.blank?
-      security.assign_attributes(
-        price_provider: provider,
-        offline: false,
-        offline_reason: nil,
-        failed_fetch_count: 0,
-        failed_fetch_at: nil
-      )
+      unless already_on_provider
+        security.assign_attributes(
+          price_provider: provider,
+          offline: false,
+          offline_reason: nil,
+          failed_fetch_count: 0,
+          failed_fetch_at: nil
+        )
+      end
       security.assign_attributes(first_provider_price_on: nil, first_provider_price_source: nil) if replacing
       security.save!
-      security.prices.delete_all if replacing && !manual_closes
+
+      replaced_prices = replacing && !manual_closes ? take_prices(security) : []
+      # Asked for too, so that only what the provider lacks is put back.
+      start_date = [ start_date, *replaced_prices.map { |row| row["date"] } ].min
 
       # Without clear_cache the importer keeps every stored close and fills
-      # the dates around them, which is what hand-entered closes need.
+      # the dates around them, which is what hand-entered closes and a row
+      # already on this provider need.
       imported, @provider_error = security.import_provider_prices(
         start_date: start_date,
         end_date: Date.current,
-        clear_cache: !manual_closes
+        clear_cache: replacing && !manual_closes
       )
+      restore_earlier_prices(security, replaced_prices)
 
       # A row already on this provider may have nothing new to fetch, and
       # hand-entered closes may cover every date, so nothing is imported.
@@ -211,6 +227,23 @@ class Security::ProviderSwitch
       return if manual_closes && provider_quotes?(security, start_date)
 
       fail_with(:no_prices)
+    end
+
+    # Removes the row's prices and returns them. They are out of the way
+    # during the import, so the new history is not filled in from them.
+    def take_prices(security)
+      rows = security.prices.map(&:attributes)
+      security.prices.delete_all
+      rows
+    end
+
+    # Puts back the prices from before the new provider's first one. A
+    # provider may serve only recent months, and a sync on it could never
+    # recover the rest.
+    def restore_earlier_prices(security, rows)
+      first_date = security.prices.minimum(:date)
+      earlier = first_date ? rows.select { |row| row["date"] < first_date } : []
+      Security::Price.insert_all!(earlier) if earlier.any?
     end
 
     # Asks the provider directly, without storing anything, whether it quotes
