@@ -13,6 +13,9 @@
    amount_max = options[:max] || 99999999999999
    # raw_value: text shown as given, for a value that is not a currency
    # amount (an exchange rate) and must not be rounded to its precision.
+   # max_decimals: the decimals the column behind the field stores, when fewer
+   # than an amount can have (a KWD 12.345 in a decimal(10, 2) column). More
+   # are refused instead of rounded when saved.
    # separator/delimiter: a field that is not in a currency (decimal_field)
    # reads and shows numbers the way the user's language writes them.
    field_separator = options[:separator] || currency.separator
@@ -62,10 +65,7 @@
      data-money-field-reenter-amount-hint-value="<%= t(".hint_reenter_amount") %>"
      data-money-field-min-message-value="<%= t(".below_min", min: amount_min) %>"
      data-money-field-max-message-value="<%= t(".above_max", max: amount_max) %>"
-     <%# The decimals the column behind the field stores, when fewer than an
-         amount can have (a KWD 12.345 in a decimal(10, 2) column), so more
-         are refused instead of cut when saved. %>
-     <% if options[:max_decimals] %> data-money-field-max-decimals-value="<%= options[:max_decimals] %>" data-money-field-max-decimals-message-value="<%= t(".above_max_decimals", count: options[:max_decimals]) %>"<% end %>>
+     <% if options[:max_decimals].present? %> data-money-field-max-decimals-value="<%= options[:max_decimals] %>" data-money-field-max-decimals-message-value="<%= t(".above_max_decimals", count: options[:max_decimals]) %>"<% end %>>
   <% if options[:label_tooltip] %>
     <div class="form-field__header">
       <%= form.label amount_method, label_options do %>

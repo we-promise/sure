@@ -38,7 +38,9 @@
                                         min_precision: amount_decimals(credit_card_form.object.minimum_payment),
                                         max_decimals: CreditCard::AMOUNT_DECIMALS,
                                         placeholder: t("credit_cards.form.minimum_payment_placeholder"),
-                                        default_currency: Current.family.currency %>
+                                        hide_currency: true,
+                                        currency_value_override: account.currency.presence || Current.family.currency,
+                                        currency_source: "select[name='account[currency]']" %>
 
         <%# With an intro rate saved, `apr` is the intro rate. The stored date
             decides the label, so a re-rendered form keeps it. %>
