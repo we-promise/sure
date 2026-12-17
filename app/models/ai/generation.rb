@@ -198,7 +198,7 @@ class Ai::Generation
       raise Ai::Error::Cancelled, "cancelled" if cancelled&.call
 
       route, value = on_routes(routes, nil).first.first
-      result(value:, route:)
+      result(value:, route:, switched_from: (routes.first.label unless route == routes.first))
     end
 
     def call_batched(routes, batches:, cancelled:, answered_before:)
@@ -575,7 +575,7 @@ class Ai::Generation
     # The user's locale when a user started the work, otherwise the family's.
     def prompt_locale = user&.locale.presence || family&.locale.presence
 
-    def result(value:, route:, remaining: [], answered_by: {})
-      Ai::Result.new(value:, route:, remaining:, answered_by:, skipped: @skipped.dup)
+    def result(value:, route:, remaining: [], answered_by: {}, switched_from: nil)
+      Ai::Result.new(value:, route:, remaining:, answered_by:, switched_from:, skipped: @skipped.dup)
     end
 end
