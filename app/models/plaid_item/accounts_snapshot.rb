@@ -44,12 +44,19 @@ class PlaidItem::AccountsSnapshot
     transactions_data.cursor
   end
 
-  # A failed batch can be fetched again after the new ID has been saved.
-  # Its unacknowledged rows still identify the old feed until the cursor moves.
+  def retries_by_feed
+    @retries_by_feed ||= PlaidTransactionRetry.where(plaid_account_id: plaid_item.plaid_accounts.select(:id)).group_by(&:plaid_account_id)
+  end
+
+  # A refetch can follow both an ID change and an omitted-feed failure.
+  # The original ID then survives only in the retained rows.
   def register_transaction_ids(feed, returned_ids)
     ids = [ feed.plaid_id_in_database ]
-    cached = feed.raw_transactions_payload || {}
-    PlaidTransactionRetry::KEYS.each { |key| ids.concat(Array(cached[key]).pluck("account_id")) }
+    payloads = retries_by_feed.fetch(feed.id, []).map(&:payload)
+    payloads << feed.raw_transactions_payload if feed.raw_transactions_payload
+    payloads.each do |payload|
+      PlaidTransactionRetry::KEYS.each { |key| ids.concat(Array(payload[key]).pluck("account_id")) }
+    end
     ids.compact.uniq.each do |id|
       reissued_ids[id] = feed.plaid_id unless id == feed.plaid_id || returned_ids.include?(id)
     end

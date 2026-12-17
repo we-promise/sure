@@ -82,6 +82,7 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
     snapshot.stubs(:investments_data).returns(nil)
     snapshot.stubs(:liabilities_data).returns(nil)
     change = Struct.new(:account_id, :transaction_id)
+    old_id = feed.plaid_id
     snapshot.stubs(:transactions_data).returns(
       OpenStruct.new(added: [ change.new("replacement", "new") ], modified: [ change.new(feed.plaid_id, "updated") ],
                      removed: [ change.new(feed.plaid_id, "removed") ], cursor: "next")
@@ -95,6 +96,19 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
     @importer.import
     assert_equal "updated", feed.reload.raw_transactions_payload.fetch("modified").sole.fetch("transaction_id")
     assert_equal "new", feed.raw_transactions_payload.fetch("added").sole.fetch("transaction_id")
+
+    # An omitted feed's failed batch moves out of the cache while a sibling
+    # failure leaves the same cursor open. Only the retry now knows the old ID.
+    snapshot.stubs(:accounts).returns([ raw_plaid_account(account_id: "sibling", persistent_account_id: "other") ])
+    @importer.import
+    PlaidTransactionRetry.retain!(feed.reload, feed.current_account.id)
+    assert_empty feed.raw_transactions_payload
+    snapshot.stubs(:transactions_data).returns(
+      OpenStruct.new(added: [], modified: [], removed: [ change.new(old_id, "updated") ], cursor: "next")
+    )
+    @importer.import
+    assert_empty feed.reload.transaction_retries.sole.payload.fetch("modified")
+    assert_equal "updated", feed.raw_transactions_payload.fetch("removed").sole.fetch("transaction_id")
   end
 
   test "imports an account with a new persistent_account_id as a new account" do

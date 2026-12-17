@@ -67,7 +67,7 @@ class PlaidItem::Importer
       # Fetch before opening the import transaction so retry diagnostics survive
       # exhausted retries or a later account import failure.
       transactions_cursor = snapshot.transactions_cursor
-      if transactions_cursor.present? && PlaidTransactionRetry.exists?(plaid_account_id: plaid_item.plaid_accounts.select(:id))
+      if transactions_cursor.present? && snapshot.retries_by_feed.any?
         changes = snapshot.transactions_data
         gap = plaid_item.retry_cursor.present? && plaid_item.retry_cursor != plaid_item.next_cursor
         history = snapshot.retry_history if gap
