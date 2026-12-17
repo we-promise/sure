@@ -735,7 +735,7 @@ class CoinstatsItem::Importer
         # Fetched separately, and less often, than balances
         averageBuy: existing_raw[:averageBuy],
         average_buy_updated_on: existing_raw[:average_buy_updated_on],
-        average_buy_quantity: existing_raw[:average_buy_quantity],
+        average_buy_quantity: coinstats_account.bought_still_held(existing_raw[:average_buy_quantity], source_snapshot),
         price_history_from: existing_raw[:price_history_from],
         # Extract logo from the matching token
         institution_logo: matching_token&.dig(:imgUrl),

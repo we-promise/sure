@@ -1223,6 +1223,41 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     assert_equal Money.new(1500, "USD"), sync.call.avg_cost
   end
 
+  test "a wallet coin's holding shows no gain once coins arrive that replace sold ones" do
+    coinstats_account = link_wallet("0x123abc")
+    stub_eth_wallet
+    @mock_provider.expects(:get_wallet_profit_loss).once.returns(eth_profit_loss)
+    sync = -> do
+      CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+      CoinstatsAccount::HoldingsProcessor.new(coinstats_account.reload).process
+      coinstats_account.current_account.holdings.sole
+    end
+
+    assert_equal Money.new(1500, "USD"), sync.call.avg_cost
+
+    stub_eth_wallet(amount: 0.75)
+    assert_equal Money.new(1500, "USD"), sync.call.avg_cost
+
+    stub_eth_wallet
+    assert_nil sync.call.avg_cost
+  end
+
+  test "a wallet coin's average buy price read after a sale isn't kept for coins that arrive later" do
+    coinstats_account = link_wallet("0x123abc")
+    stub_eth_wallet(amount: 0.75)
+    @mock_provider.expects(:get_wallet_profit_loss).once.returns(eth_profit_loss)
+    sync = -> do
+      CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+      CoinstatsAccount::HoldingsProcessor.new(coinstats_account.reload).process
+      coinstats_account.current_account.holdings.sole
+    end
+
+    assert_equal Money.new(1500, "USD"), sync.call.avg_cost
+
+    stub_eth_wallet
+    assert_nil sync.call.avg_cost
+  end
+
   test "leaves the cost the user gave a wallet coin when CoinStats reports none" do
     coinstats_account = link_wallet("0x123abc")
     stub_eth_wallet

@@ -70,8 +70,19 @@ class CoinstatsAccount < ApplicationRecord
     update!(raw_payload: raw_payload.to_h.with_indifferent_access.merge(
       averageBuy: average_buy,
       average_buy_updated_on: Date.current.iso8601,
-      average_buy_quantity: bought_quantity&.to_s
+      average_buy_quantity: bought_still_held(bought_quantity)
     ))
+  end
+
+  # Coins sold since the average was read are counted as bought ones, so coins that arrive
+  # before the next read can't take their place. A coin missing from the balances is sold.
+  # @param bought [String, BigDecimal, nil] How many of the coins held were bought, as stored or read
+  # @param payload [Hash] Snapshot with the quantity held now
+  # @return [String, nil]
+  def bought_still_held(bought, payload = raw_payload)
+    return bought&.to_s if bought.blank?
+
+    [ bought.to_d, asset_quantity(payload) ].min.to_s
   end
 
   # Coins that arrive before the average is read again may not have been bought, so it
