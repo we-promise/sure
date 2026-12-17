@@ -2,7 +2,133 @@
 zh-TW:
   settings:
     ai:
-      not_authorized: 只有管理此伺服器的人可以變更其 AI 供應商。
+      families:
+        index:
+          limit: 每月上限（美元）
+          no_limit: 無限制
+          privacy: 這裡不會顯示家庭自己的金鑰、模型及其支出。
+          save: 儲存
+          subtitle: 每個家庭本月使用伺服器金鑰的 AI 支出，以及其上限。
+          usage: 支出明細
+          endpoint_at_limit: "%{endpoint} 已達到其自身的每月限額，因此該端點的付費呼叫已對所有家庭停止。"
+          title: 家庭
+        update:
+          invalid: 上限必須是零或以上的金額，留空表示無上限。
+          saved: 已儲存 %{family} 的上限。
+      family_models:
+        create:
+          added: "已新增 %{name}。"
+        destroy:
+          removed: "%{name} 已刪除。"
+        update:
+          updated: "%{name} 已儲存。"
+      family_routes:
+        copy_chat:
+          copied:
+            one: "%{feature} 現在使用您對話路由中的 1 個模型。"
+            other: "%{feature} 現在使用您對話路由中的 %{count} 個模型。"
+          skipped: 已略過以下無法執行此功能的模型：%{models}。
+        customise:
+          customised: "%{feature} 現在使用您自己的清單，以伺服器的清單為起點。"
+        destroy:
+          reset: "%{feature} 已改回使用伺服器的路由。"
+        feature:
+          state:
+            customised: 已自訂
+            default: 執行個體預設
+            'off': 未設定
+          off_warning_html: 您的家庭不會對%{feature}使用 AI。如需關閉某個功能，請使用%{link}。
+          features_link: AI 功能
+          empty: 目前還沒有模型可以執行此功能。
+          customise: 自訂
+          copy_chat: 複製我們的對話路由
+          copy_chat_title: 要取代 %{feature} 的模型嗎？
+          copy_chat_body: 這會將清單取代為您對話路由中可執行此功能的模型。
+          reset: 重設為預設值
+          turn_off: 關閉
+          turn_off_title: 要為您的家庭關閉 %{feature} 嗎？
+          turn_off_body: 在您重設之前，您的家庭不會在此功能使用 AI。
+        index:
+          key_help: 若您已為伺服器模型的端點新增金鑰，該模型會使用您的金鑰執行，否則使用伺服器的金鑰。
+          keys_link: 金鑰與支出
+          subtitle: 每項功能為您的家庭使用哪些模型。您尚未自訂的功能會使用伺服器的路由。
+          title: 我們的路由
+        turn_off:
+          turned_off: "%{feature} 已為您的家庭關閉。"
+        update:
+          saved: "%{feature} 已儲存。"
+      keys:
+        chip:
+          ours: 我們的金鑰
+          server: 伺服器的金鑰
+        destroy:
+          removed: 您的 %{endpoint} 金鑰已刪除。
+        endpoint:
+          add: 新增金鑰
+          needs_own_key: 新增您自己的金鑰以使用此端點。
+          no_server_key: 伺服器沒有此端點的金鑰。
+          our_key: 我們的金鑰
+          remove: 移除金鑰
+          remove_body: 這也會移除您在此端點上的 %{models} 個模型，以及您路由中的 %{entries} 個項目。
+          remove_title: 要移除您為 %{endpoint} 設定的金鑰嗎？
+          replace: 更換金鑰
+          server_key: 伺服器已有此端點的金鑰。
+          set_on_endpoint: 您管理此伺服器，因此請在其端點頁面上設定此端點的金鑰。
+        family_model:
+          no_capabilities: 未設定任何能力
+          remove: 移除
+          remove_body:
+            one: 它出現在您 1 個路由項目中，該項目也會一併移除。
+            other: 它出現在您 %{count} 個路由項目中，這些項目也會一併移除。
+          remove_title: 要移除 %{name} 嗎？
+        family_model_form:
+          add: 新增模型
+          capabilities_help: 若使用建議的模型，將這些留空即可採用供應商列出的能力。能力是模型本身的特性，因此只勾選它實際能做到的項目。
+          endpoint: 端點
+          name: 模型名稱
+          name_help: 建議來自供應商已知的模型。任何名稱皆可。
+          registry_price: 供應商列出的價格
+        index:
+          add_model: 新增模型
+          keys: 金鑰
+          keys_subtitle: 為端點新增您的家庭自己的金鑰。之後您在此端點上的呼叫會使用您的金鑰，費用由您支付。
+          models_need_key: 請先在上方新增金鑰，才能新增您自己的模型。
+          no_endpoints: 此伺服器尚無雲端端點。
+          no_limit: 無限制
+          no_models: 還沒有您自己的模型。
+          on_our_keys: 使用我們的金鑰
+          on_server_keys: 使用伺服器的金鑰
+          our_models: 我們的模型
+          our_models_subtitle: 您新增的模型會使用您自己的金鑰執行，絕不使用伺服器的金鑰。
+          own_limit: 我們的每月上限（美元）
+          own_limit_help: 達到上限時，使用我們金鑰的付費模型會停止，直到 1 日為止。免費模型會繼續執行。
+          save_limit: 儲存上限
+          server_limit_help: 此上限由您的伺服器管理員設定。
+          spending: 支出
+          spending_subtitle: 本月的 AI 支出（美元），每月 1 日 (UTC) 重設。
+          title: 金鑰與支出
+        limit:
+          invalid: 上限必須是零或以上的金額，留空表示無上限。
+          saved: 已儲存上限。
+        limit_reached: 已達到 AI 支出上限：%{limit}（%{cap}）。付費模型將於 %{resets_on} 恢復；免費模型繼續執行。
+        price:
+          free: 免費
+          none: 無價格
+          per_million: "每百萬 token %{input} / %{output}"
+        status:
+          checking: 檢查中…
+          failures:
+            invalid_response: 無法理解端點的回應
+            model_not_available: 用於檢查的模型無法使用
+            no_credit: 此金鑰已無可用額度
+            request_failed: 檢查失敗
+            timeout: 檢查逾時
+            unauthorized: 金鑰遭到拒絕
+            unreachable: 無法連線至端點
+          working: 運作正常
+        update:
+          saved: 已儲存 %{endpoint} 的金鑰，正在檢查…
+      not_authorized: 只有管理此執行個體設定的人才能變更 AI 的執行位置。
       read_only:
         ui: 這些 AI 設定目前無法變更。
         config_file: AI 由 AI 設定檔 (AI_CONFIG) 設定，因此無法在此變更這些設定。
