@@ -35,7 +35,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
 
     answer = @chat.messages.where(role: "assistant").sole
     assert_equal "Your net worth is $124,200.", answer.content
-    assert_equal "qwen3-8b", answer.ai_model
+    assert_equal [ "qwen3-8b", "gpu", nil ], served_by(answer)
     assert_nil @chat.reload.reply_error
   end
 
@@ -129,7 +129,18 @@ class Ai::ConversationTest < ActiveSupport::TestCase
 
     answer = @chat.messages.where(role: "assistant").sole
     assert_equal "Hello from the cloud.", answer.content
-    assert_equal "gpt-4.1-mini", answer.ai_model
+    assert_equal [ "gpt-4.1-mini", "openai", "qwen3-8b · gpu" ], served_by(answer)
+  end
+
+  test "an answer says it switched when the usual route was already marked down" do
+    use_ai_routes(chat: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
+    Ai::DownMarks.stubs(:state).returns(:up)
+    Ai::DownMarks.stubs(:state).with { _1.endpoint.name == "gpu" }.returns(:passing)
+    stub_replies "Hello from the cloud."
+
+    Ai::Conversation.new(@chat).respond
+
+    assert_equal [ "gpt-4.1-mini", "openai", "qwen3-8b · gpu" ], served_by(@chat.messages.where(role: "assistant").sole)
   end
 
   test "a route that fails after a tool ran fails the turn, so the next route can't run its tools again" do
@@ -588,7 +599,9 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     end
 
     assert_nil @chat.reload.reply_error
-    assert_equal "-$300.00 across your accounts.", @chat.messages.where(role: "assistant").sole.content
+    answer = @chat.messages.where(role: "assistant").sole
+    assert_equal "-$300.00 across your accounts.", answer.content
+    assert_equal [ "openclaw/main", "agent", nil ], served_by(answer)
     assert_equal "main", sent.headers["X-Openclaw-Agent-Id"]
     assert_equal "sure-chat-#{@chat.id}", sent.headers["X-Openclaw-Session-Key"]
     body = JSON.parse(sent.body)
@@ -720,6 +733,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_nil @chat.reload.reply_error
     assert_equal "-$300.00.", @chat.messages.where(role: "assistant").sole.content
   end
+
   private
     # Filled once the reply's first text is broadcast: a Stop before that would cut off a reply
     # with no text, which isn't kept.
@@ -729,6 +743,8 @@ class Ai::ConversationTest < ActiveSupport::TestCase
         Message.any_instance.stubs(:broadcast_replace_to).with { |*args| args.last.is_a?(Hash) && args.last[:partial] == "messages/assistant" && queue << true }
       end
     end
+
+    def served_by(message) = message.values_at(:ai_model, :ai_endpoint, :ai_switched_from)
 
     # The request shows the question once, then the tool's call and result, then `prompt`.
     def assert_sees_tool_result_before(request, prompt)
