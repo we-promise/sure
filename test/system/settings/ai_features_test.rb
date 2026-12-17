@@ -82,9 +82,10 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
 
     within("#members") { find("label[for='#{ActionView::RecordIdentifier.dom_id(member, :ai_allowed)}']").click }
     assert_text I18n.t("settings.ai.members.update.blocked", name: member.display_name)
+    find("#members").scroll_to(:center)
     capture "features-members"
 
-    sign_out
+    Capybara.reset_sessions!
     sign_in member
     visit chats_path
     assert_text I18n.t("ai.availability.blocked_by_admin.member")
