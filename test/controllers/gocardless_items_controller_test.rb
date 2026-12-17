@@ -80,28 +80,80 @@ class GocardlessItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Other bank", other.reload.name
   end
 
-  test "linked callback enqueues sync for the family connection" do
-    Provider::Gocardless.any_instance.stubs(:get_requisition).with(requisition_id: "requisition-1").returns(status: "LN", accounts: [ "account-1" ])
+  test "a first connection completes in the session that started it" do
+    @item.update!(requisition_id: nil)
+    stub_new_consent
+    reference = start_connection(requisition_id: "requisition-new")
+    assert_not_equal @item.id, reference, "the reference is random, not the item id"
+    assert_equal 730, @item.reload.max_historical_days
+
+    Provider::Gocardless.any_instance.stubs(:get_requisition).with(requisition_id: "requisition-new").returns(status: "LN", accounts: [ "account-1" ])
     GocardlessItem.any_instance.expects(:sync_later).once
-    get callback_gocardless_items_url(ref: @item.id)
+    get callback_gocardless_items_url(ref: reference)
+
     assert_redirected_to accounts_url
     assert_equal "LN", @item.reload.requisition_status
     assert @item.pending_account_setup?
   end
 
-  test "callback rejects another family's reference" do
-    other = families(:empty).gocardless_items.create!(name: "Other bank", secret_id: "id", secret_key: "key")
+  test "a first-connection reference from another session does nothing" do
+    @item.update!(requisition_id: nil)
+    stub_new_consent
+    reference = start_connection(requisition_id: "requisition-new")
+
+    reset!
+    sign_in users(:family_admin)
     Provider::Gocardless.any_instance.expects(:get_requisition).never
-    get callback_gocardless_items_url(ref: other.id)
+    get callback_gocardless_items_url(ref: reference)
+
     assert_redirected_to accounts_url
-    assert_nil other.reload.requisition_status
+    assert_equal I18n.t("gocardless_items.callback.unknown_connection"), flash[:alert]
   end
 
-  test "connect handles an API failure with a valid return route" do
-    Provider::Gocardless.any_instance.stubs(:get_institution).raises(Provider::Gocardless::GocardlessError.new("Unavailable"))
-    post connect_gocardless_items_url, params: { institution_id: "TEST_BANK" }
+  test "the item id is no longer accepted as a callback reference" do
+    Provider::Gocardless.any_instance.expects(:get_requisition).never
+    get callback_gocardless_items_url(ref: @item.id)
+    assert_redirected_to accounts_url
+    assert_nil @item.reload.requisition_status
+  end
+
+  test "an abandoned first connection leaves no live connection, and connecting again reuses the item" do
+    @item.update!(requisition_id: nil)
+    stub_new_consent
+    reference = start_connection(requisition_id: "requisition-new")
+
+    Provider::Gocardless.any_instance.stubs(:get_requisition).with(requisition_id: "requisition-new").returns(status: "RJ", accounts: [])
+    Provider::Gocardless.any_instance.expects(:delete_requisition).with(requisition_id: "requisition-new")
+    get callback_gocardless_items_url(ref: reference)
+
+    assert_nil @item.reload.requisition_id
+    assert_not GocardlessItem.syncable.exists?(@item.id)
+
+    assert_no_difference "GocardlessItem.count" do
+      start_connection(requisition_id: "requisition-again")
+    end
+    assert_equal "requisition-again", @item.reload.requisition_id
+  end
+
+  test "a consent abandoned before the callback is hidden, unsynced and reused" do
+    @item.update!(requisition_id: "requisition-stale", requisition_status: "CR")
+    assert_not GocardlessItem.syncable.exists?(@item.id)
+    stub_new_consent
+    Provider::Gocardless.any_instance.expects(:delete_requisition).with(requisition_id: "requisition-stale")
+
+    assert_no_difference "GocardlessItem.count" do
+      start_connection(requisition_id: "requisition-again")
+    end
+    assert_equal "requisition-again", @item.reload.requisition_id
+  end
+
+  test "connect shows a translated message, not the raw API error" do
+    Provider::Gocardless.any_instance.stubs(:get_institution).raises(Provider::Gocardless::GocardlessError.new("Raw upstream body", :fetch_failed))
+    assert_difference -> { DebugLogEntry.where(provider_key: "gocardless").count }, 1 do
+      post connect_gocardless_items_url, params: { institution_id: "TEST_BANK" }
+    end
     assert_redirected_to new_gocardless_item_url
-    assert_equal "Unavailable", flash[:alert]
+    assert_equal I18n.t("gocardless_items.errors.unexpected"), flash[:alert]
   end
 
   test "consent redirects require HTTPS and a trusted host" do
@@ -265,6 +317,15 @@ class GocardlessItemsControllerTest < ActionDispatch::IntegrationTest
 
     def stub_new_consent
       Provider::Gocardless.any_instance.stubs(:get_institution).returns(id: "TEST_BANK", name: "Test bank", transaction_total_days: "730", max_access_valid_for_days: "730")
-      Provider::Gocardless.any_instance.stubs(:create_agreement).returns(id: "agreement-2", access_valid_for_days: 730)
+      Provider::Gocardless.any_instance.stubs(:create_agreement).returns(id: "agreement-2", access_valid_for_days: 730, max_historical_days: 730)
+    end
+
+    def start_connection(requisition_id:)
+      reference = nil
+      Provider::Gocardless.any_instance.stubs(:create_requisition).with { |args| reference = args[:reference] }
+                          .returns(id: requisition_id, status: "CR", link: "https://bankaccountdata.gocardless.com/psd2/start/x")
+      post connect_gocardless_items_url, params: { institution_id: "TEST_BANK" }
+      assert_redirected_to "https://bankaccountdata.gocardless.com/psd2/start/x"
+      reference
     end
 end

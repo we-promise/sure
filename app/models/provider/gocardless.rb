@@ -40,9 +40,12 @@ class Provider::Gocardless
 
   attr_reader :secret_id
 
-  def initialize(secret_id:, secret_key:)
+  # @param token_store [#access_token, #access_token_expires_at, #update_columns, nil]
+  #   where the bearer token is kept between calls: the item, which encrypts it.
+  def initialize(secret_id:, secret_key:, token_store: nil)
     @secret_id = secret_id
     @secret_key = secret_key
+    @token_store = token_store
   end
 
   # List institutions (banks) available in a country.
@@ -152,7 +155,7 @@ class Provider::Gocardless
 
   private
 
-    attr_reader :secret_key
+    attr_reader :secret_key, :token_store
 
     def get(path, query: nil)
       request(:get, path, query: query)
@@ -195,13 +198,22 @@ class Provider::Gocardless
       }
     end
 
-    # Access tokens last 24h. Minting one is itself a rate-limited network call, so the
-    # token is cached across instances, keyed by a digest of the credentials (never the
-    # credentials themselves) so that rotating them invalidates the cache for free.
+    # Access tokens last 24h and minting one is itself a rate-limited call, so the token
+    # is kept on the item (encrypted, unlike a cache entry) until a minute before it
+    # expires, so it cannot go stale between the check and the call using it.
     def access_token
-      Rails.cache.fetch(token_cache_key, expires_in: cached_token_ttl) do
-        mint_access_token
+      if token_store&.access_token.present? && token_store.access_token_expires_at&.future?
+        return token_store.access_token
       end
+      return @access_token if @access_token && @access_token_expires_at&.future?
+
+      token, expires_at = mint_access_token
+      if token_store
+        token_store.update_columns(access_token: token, access_token_expires_at: expires_at)
+      else
+        @access_token, @access_token_expires_at = token, expires_at
+      end
+      token
     end
 
     def mint_access_token
@@ -216,22 +228,13 @@ class Provider::Gocardless
 
       raise GocardlessError.new("No access token in GoCardless token response", :unauthorized) if token.blank?
 
-      # Expire our cache a minute before GoCardless does, so a token cannot go stale
-      # between the cache read and the API call using it.
-      @cached_token_ttl = [ data[:access_expires].to_i - 60, 60 ].max.seconds
-      token
-    end
-
-    def cached_token_ttl
-      @cached_token_ttl || 23.hours
-    end
-
-    def token_cache_key
-      "gocardless/access_token/#{Digest::SHA256.hexdigest([ secret_id, secret_key ].to_json)}"
+      lifetime = data[:access_expires].presence&.to_i || 24.hours.to_i
+      [ token, [ lifetime - 60, 60 ].max.seconds.from_now ]
     end
 
     def clear_cached_token
-      Rails.cache.delete(token_cache_key)
+      @access_token = @access_token_expires_at = nil
+      token_store&.update_columns(access_token: nil, access_token_expires_at: nil)
     end
 
     def handle_response(response)
@@ -242,7 +245,7 @@ class Provider::Gocardless
         {}
       when 400
         data = parse_error_response_body(response)
-        raise GocardlessError.new("Bad request to GoCardless API: #{response.body}", :bad_request, response_data: data)
+        raise GocardlessError.new("Bad request to GoCardless API", :bad_request, response_data: data)
       when 401
         raise AuthenticationError.new("Invalid GoCardless credentials or expired token", :unauthorized)
       when 403
@@ -251,7 +254,7 @@ class Provider::Gocardless
         raise GocardlessError.new("Resource not found", :not_found)
       when 409
         data = parse_error_response_body(response)
-        raise GocardlessError.new("Conflict from GoCardless API: #{response.body}", :conflict, response_data: data)
+        raise GocardlessError.new("Conflict from GoCardless API", :conflict, response_data: data)
       when 429
         data = parse_error_response_body(response)
         raise GocardlessError.new(
@@ -262,7 +265,7 @@ class Provider::Gocardless
         )
       else
         data = parse_error_response_body(response)
-        raise GocardlessError.new("Failed to fetch data: #{response.code} #{response.message} - #{response.body}", :fetch_failed, response_data: data)
+        raise GocardlessError.new("Failed to fetch data: #{response.code} #{response.message}", :fetch_failed, response_data: data)
       end
     end
 

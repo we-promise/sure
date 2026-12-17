@@ -8,7 +8,7 @@ class GocardlessAccount::DataHelpersTest < ActiveSupport::TestCase
     include GocardlessAccount::DataHelpers
 
     # Make private methods public for testing
-    public :parse_decimal, :parse_date, :extract_currency
+    public :parse_decimal, :parse_date
   end
 
   setup do
@@ -89,26 +89,4 @@ class GocardlessAccount::DataHelpersTest < ActiveSupport::TestCase
   end
 
   # ==========================================================================
-  # extract_currency tests
-  # ==========================================================================
-
-  test "extract_currency returns fallback for nil currency" do
-    result = @helper.extract_currency({}, fallback: "USD")
-    assert_equal "USD", result
-  end
-
-  test "extract_currency extracts string currency" do
-    result = @helper.extract_currency({ currency: "cad" })
-    assert_equal "CAD", result
-  end
-
-  test "extract_currency extracts currency from hash with code key" do
-    result = @helper.extract_currency({ currency: { code: "EUR" } })
-    assert_equal "EUR", result
-  end
-
-  test "extract_currency handles indifferent access" do
-    result = @helper.extract_currency({ "currency" => { "code" => "GBP" } })
-    assert_equal "GBP", result
-  end
 end

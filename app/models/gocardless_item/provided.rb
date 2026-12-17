@@ -6,10 +6,7 @@ module GocardlessItem::Provided
   def gocardless_provider
     return nil unless credentials_configured?
 
-    Provider::Gocardless.new(
-      secret_id: secret_id,
-      secret_key: secret_key
-    )
+    Provider::Gocardless.new(secret_id: secret_id, secret_key: secret_key, token_store: self)
   end
 
   # Returns credentials hash for API calls that need them passed explicitly

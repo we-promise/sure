@@ -40,12 +40,12 @@ class GocardlessAccount::Processor
   private
 
     def update_account_balance(account)
-      # Get balance from provider data
-      balance = gocardless_account.current_balance
       # No balance reported: keep what we have rather than overwrite it with zero.
-      return if balance.nil?
+      return if gocardless_account.current_balance.nil?
 
-      # The provider account already normalises liabilities to Sure's convention.
+      # The stored balance carries the bank's sign; the linked account's type decides
+      # Sure's liability convention.
+      balance = gocardless_account.balance_for(account.accountable_type)
       Rails.logger.info "GocardlessAccount::Processor - Balance update: #{balance}"
 
       account.assign_attributes(

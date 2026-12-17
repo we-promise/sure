@@ -25,17 +25,14 @@ class GocardlessItem::Importer
     # Step 1: Fetch and store all accounts
     import_accounts(credentials)
 
-    # Step 2: For LINKED accounts only, fetch data
-    # Unlinked accounts just need basic info (name, balance) for the setup modal
-    linked_accounts = GocardlessAccount
-      .where(gocardless_item_id: gocardless_item.id)
-      .joins(:account_provider)
+    # Step 2: transactions for linked accounts, plus every account never fetched yet.
+    # UK banks only release more than 90 days of history just after the customer has
+    # authenticated, so the sync started by the consent callback fetches the full
+    # window before setup links anything; the rows wait in the snapshot until then.
+    accounts_to_fetch.each do |gocardless_account|
+      next if @rate_limited_account_ids&.include?(gocardless_account.account_id)
 
-    Rails.logger.info "GocardlessItem::Importer - Found #{linked_accounts.count} linked accounts to process"
-
-    linked_accounts.each do |gocardless_account|
-      Rails.logger.info "GocardlessItem::Importer - Processing linked account #{gocardless_account.id}"
-      import_account_data(gocardless_account, credentials)
+      import_transactions(gocardless_account, credentials)
     end
 
     persist_stats!
@@ -53,6 +50,7 @@ class GocardlessItem::Importer
     }
   rescue Provider::Gocardless::AuthenticationError => e
     gocardless_item.update!(status: :requires_update)
+    gocardless_item.capture_debug("GoCardless authentication failed", error: e, source: self.class.name) unless e.error_type == :consent_expired
     raise
   end
 
@@ -83,7 +81,9 @@ class GocardlessItem::Importer
 
       if requisition[:status].to_s == "EX"
         gocardless_item.update!(status: :requires_update)
-        raise Provider::Gocardless::AuthenticationError.new("GoCardless consent has expired; reconnect the bank", :consent_expired)
+        error = Provider::Gocardless::AuthenticationError.new("GoCardless consent has expired; reconnect the bank", :consent_expired)
+        gocardless_item.capture_debug("GoCardless consent expired", error: error, level: "warn", source: self.class.name)
+        raise error
       end
 
       account_ids = Array(requisition[:accounts]).map(&:to_s).reject(&:blank?)
@@ -110,20 +110,16 @@ class GocardlessItem::Importer
           # merely quota-blocked today.
           if e.rate_limited?
             Rails.logger.info "GocardlessItem::Importer - Account #{account_id} rate limited, skipping until quota resets"
-            stats["accounts_rate_limited"] = stats.fetch("accounts_rate_limited", 0) + 1
+            record_rate_limit(account_id, e)
             upstream_account_ids << account_id
             fetch_failed = true
           else
-            Rails.logger.error "GocardlessItem::Importer - Failed to import account #{account_id}: #{e.message}"
+            record_account_failure(account_id, e)
             fetch_failed = true
-            stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
-            register_error(e, account_data: { account_id: account_id })
           end
         rescue => e
           fetch_failed = true
-          Rails.logger.error "GocardlessItem::Importer - Failed to import account #{account_id}: #{e.message}"
-          stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
-          register_error(e, account_data: { account_id: account_id })
+          record_account_failure(account_id, e)
         end
       end
 
@@ -139,10 +135,21 @@ class GocardlessItem::Importer
     def import_account(account_id, credentials)
       return if account_id.blank?
 
+      gocardless_account = gocardless_item.gocardless_accounts.find_or_initialize_by(account_id: account_id)
+
       metadata = gocardless_provider.get_account(account_id: account_id)
-      details = gocardless_provider.get_account_details(account_id: account_id)
+      stats["api_requests"] = stats.fetch("api_requests", 0) + 1
+
+      # Details (name, currency, product) rarely change and spend the same small daily
+      # quota as balances and transactions, so they are fetched once per account.
+      details = nil
+      if gocardless_account.new_record? || gocardless_account.stored_details.blank?
+        details = gocardless_provider.get_account_details(account_id: account_id)[:account] || {}
+        stats["api_requests"] += 1
+      end
+
       balances = gocardless_provider.get_account_balances(account_id: account_id)
-      stats["api_requests"] = stats.fetch("api_requests", 0) + 3
+      stats["api_requests"] += 1
 
       account_data = {
         id: account_id,
@@ -150,15 +157,12 @@ class GocardlessItem::Importer
         iban: metadata[:iban],
         status: metadata[:status],
         owner_name: metadata[:owner_name],
-        details: details[:account] || {},
+        details: details,
         balances: Array(balances[:balances])
       }
 
-      gocardless_account = gocardless_item.gocardless_accounts.find_or_initialize_by(
-        gocardless_account_id: account_id
-      )
       if gocardless_account.new_record? && (reissued = reissued_account_for(account_data))
-        reissued.gocardless_account_id = account_id
+        reissued.account_id = account_id
         gocardless_account = reissued
       end
 
@@ -167,9 +171,10 @@ class GocardlessItem::Importer
       stats["accounts_imported"] = stats.fetch("accounts_imported", 0) + 1
     end
 
-    def import_account_data(gocardless_account, credentials)
-      # Import transactions
-      import_transactions(gocardless_account, credentials)
+    def accounts_to_fetch
+      gocardless_item.gocardless_accounts.reload.select do |gocardless_account|
+        gocardless_account.account_provider.present? || gocardless_account.raw_transactions_payload.nil?
+      end
     end
 
     def import_transactions(gocardless_account, credentials)
@@ -197,16 +202,18 @@ class GocardlessItem::Importer
 
         # Reconcile even an empty response: a covered pending hold that is no longer
         # returned has been cancelled and must leave the snapshot.
+        # An empty first fetch is still stored, so the account is not fetched again
+        # every sync while it sits unlinked.
+        first_fetch = gocardless_account.raw_transactions_payload.nil?
         existing = gocardless_account.raw_transactions_payload || []
-        transactions_hashes = transactions_data.map { |t| sdk_object_to_hash(t) }
-        merged = merge_transactions(existing, transactions_hashes, covered_from: start_date)
-        gocardless_account.upsert_gocardless_transactions_snapshot!(merged) if merged != existing
+        merged = merge_transactions(existing, transactions_data, covered_from: start_date)
+        gocardless_account.upsert_gocardless_transactions_snapshot!(merged) if first_fetch || merged != existing
         stats["transactions_found"] = stats.fetch("transactions_found", 0) + transactions_data.size if transactions_data.any?
       rescue Provider::Gocardless::GocardlessError => e
         if e.rate_limited?
           # Daily quota is a normal condition; the next sync's window overlaps this one.
           Rails.logger.info "GocardlessItem::Importer - Transactions for account #{gocardless_account.id} rate limited"
-          register_error(e, context: "transactions", account_id: gocardless_account.id)
+          record_rate_limit(gocardless_account.account_id, e, gocardless_account: gocardless_account)
         else
           record_transaction_failure(gocardless_account, e)
         end
@@ -222,34 +229,45 @@ class GocardlessItem::Importer
       Rails.logger.warn "GocardlessItem::Importer - Failed to fetch transactions: #{error.message}"
       register_error(error, context: "transactions", account_id: gocardless_account.id)
 
-      DebugLogEntry.capture(
-        category: "provider_sync_error",
-        level: "error",
-        message: "GoCardless transaction fetch failed: #{error.message}",
-        source: self.class.name,
-        provider_key: "gocardless",
-        family: gocardless_item.family,
-        account_provider: gocardless_account.account_provider,
-        metadata: { gocardless_item_id: gocardless_item.id, gocardless_account_id: gocardless_account.id, error_class: error.class.name }
-      )
+      gocardless_item.capture_debug("GoCardless transaction fetch failed", error: error, gocardless_account: gocardless_account, source: self.class.name)
 
       @transaction_failure ||= error
     end
 
+    def record_account_failure(account_id, error)
+      Rails.logger.error "GocardlessItem::Importer - Failed to import account #{account_id}: #{error.message}"
+      stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
+      register_error(error, account_data: { account_id: account_id })
+      gocardless_item.capture_debug("GoCardless account fetch failed", error: error, source: self.class.name, provider_account_id: account_id)
+    end
+
+    # A spent quota is normal, but every further call for that account today is also
+    # refused and only burns the reset window, so its remaining calls are skipped.
+    def record_rate_limit(account_id, error, gocardless_account: nil)
+      (@rate_limited_account_ids ||= Set.new) << account_id
+      stats["accounts_rate_limited"] = stats.fetch("accounts_rate_limited", 0) + 1
+      stats["rate_limit_reset_seconds"] = [ stats["rate_limit_reset_seconds"], error.retry_after ].compact.max
+      register_error(error, context: "rate_limited", account_id: account_id, retry_after: error.retry_after)
+      gocardless_item.capture_debug("GoCardless daily quota reached", error: error, gocardless_account: gocardless_account,
+                                    level: "info", source: self.class.name, provider_account_id: account_id, retry_after: error.retry_after)
+    end
+
     def calculate_transaction_start_date(gocardless_account)
-      # Use user-specified start date if available
       user_start = gocardless_account.sync_start_date
       return user_start if user_start.present?
 
-      # For accounts with existing transactions, use incremental sync
-      existing_count = (gocardless_account.raw_transactions_payload || []).size
-      if existing_count >= 10 && gocardless_item.last_synced_at.present?
-        # Incremental: go back 7 days from last sync to catch updates
-        (gocardless_item.last_synced_at - 7.days).to_date
-      else
-        # Full sync: go back 90 days
-        90.days.ago.to_date
+      # First fetch: everything the agreement granted.
+      if gocardless_account.raw_transactions_payload.nil?
+        days = gocardless_item.max_historical_days.presence || Provider::Gocardless::DEFAULT_MAX_HISTORICAL_DAYS
+        return days.to_i.days.ago.to_date
       end
+
+      # Afterwards: overlap the last sync by a week to catch late postings. Banks refuse
+      # more than 90 days once the authentication is old, so never ask for more.
+      floor = Provider::Gocardless::DEFAULT_MAX_HISTORICAL_DAYS.days.ago.to_date
+      return floor if gocardless_item.last_synced_at.blank?
+
+      [ (gocardless_item.last_synced_at - 7.days).to_date, floor ].max
     end
 
     # Merge by identity, preferring newer data. A pending hold inside the fetched window
@@ -283,15 +301,21 @@ class GocardlessItem::Importer
 
     # A new consent can reissue account ids for the same bank account. Matching on IBAN
     # moves the existing record (and its linked account and history) onto the new id,
-    # instead of creating a duplicate and pruning the original.
+    # instead of creating a duplicate and pruning the original. Multi-currency accounts
+    # share one IBAN across pockets, so the currency must match too, and an ambiguous
+    # match moves nothing. Compared in Ruby: raw_payload is encrypted.
     def reissued_account_for(account_data)
       iban = account_data[:iban].presence || account_data.dig(:details, :iban).presence
       return if iban.blank?
 
-      gocardless_item.gocardless_accounts
-        .where.not(gocardless_account_id: @requisition_account_ids)
-        .where("raw_payload->>'iban' = :iban OR raw_payload->'details'->>'iban' = :iban", iban: iban.to_s)
-        .first
+      currency = account_data.dig(:details, :currency).presence ||
+                 Array(account_data[:balances]).first&.dig(:balanceAmount, :currency)
+
+      candidates = gocardless_item.gocardless_accounts
+        .where.not(account_id: @requisition_account_ids)
+        .select { |candidate| candidate.iban.to_s == iban.to_s && candidate.currency.to_s == currency.to_s }
+
+      candidates.one? ? candidates.first : nil
     end
 
     def prune_removed_accounts(upstream_account_ids)
@@ -299,7 +323,7 @@ class GocardlessItem::Importer
 
       # Find accounts that exist locally but not upstream
       removed = gocardless_item.gocardless_accounts
-        .where.not(gocardless_account_id: upstream_account_ids)
+        .where.not(account_id: upstream_account_ids)
 
       if removed.any?
         Rails.logger.info "GocardlessItem::Importer - Pruning #{removed.count} removed accounts"

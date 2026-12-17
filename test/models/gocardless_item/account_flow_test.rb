@@ -5,7 +5,7 @@ class GocardlessItem::AccountFlowTest < ActiveSupport::TestCase
     @family = families(:empty)
     @item = @family.gocardless_items.create!(name: "Bank", secret_id: "id", secret_key: "key", requisition_id: "req")
     @cash = @item.gocardless_accounts.create!(account_id: "cash", name: "Current", currency: "GBP", current_balance: 42, account_type: "CACC")
-    @card = @item.gocardless_accounts.create!(account_id: "card", name: "Card", currency: "GBP", current_balance: 12, account_type: "CARD")
+    @card = @item.gocardless_accounts.create!(account_id: "card", name: "Card", currency: "GBP", current_balance: -12, account_type: "CARD")
     @flow = GocardlessItem::AccountFlow.new(family: @family, item: @item)
   end
 

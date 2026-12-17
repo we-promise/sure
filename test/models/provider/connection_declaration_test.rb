@@ -159,7 +159,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "coinstats"      => ->(i) { i.ordered.with_attached_logo.includes(:coinstats_accounts, :accounts) },
     "enable_banking" => ->(i) { i.ordered.with_attached_logo },
     "fio"            => ->(i) { i.active.ordered.with_attached_logo.includes(:fio_accounts) },
-    "gocardless"     => ->(i) { i.where.not(requisition_id: nil).ordered.includes(:gocardless_accounts, :accounts) },
+    "gocardless"     => ->(i) { i.consented.ordered.includes(:gocardless_accounts, :accounts) },
     "ibkr"           => ->(i) { i.ordered.with_attached_logo.includes(:ibkr_accounts) },
     "indexa_capital" => ->(i) { i.ordered.with_attached_logo.includes(:indexa_capital_accounts) },
     "kraken"         => ->(i) { i.ordered.with_attached_logo.includes(:kraken_accounts, :accounts) },

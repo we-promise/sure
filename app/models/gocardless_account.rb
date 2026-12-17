@@ -1,8 +1,15 @@
 # frozen_string_literal: true
 
 class GocardlessAccount < ProviderAccount
-  include CurrencyNormalizable
+  include CurrencyNormalizable, Encryptable
   include GocardlessAccount::DataHelpers
+
+  # raw_payload carries the IBAN and owner name; the transactions payload is the
+  # full statement history.
+  if encryption_ready?
+    encrypts :raw_payload
+    encrypts :raw_transactions_payload
+  end
 
   belongs_to :gocardless_item
 
@@ -16,9 +23,6 @@ class GocardlessAccount < ProviderAccount
   scope :with_linked, -> { joins(:account_provider) }
   scope :without_linked, -> { left_joins(:account_provider).where(account_providers: { id: nil }) }
   scope :ordered, -> { order(created_at: :desc) }
-
-  # Callbacks
-  after_destroy :enqueue_connection_cleanup
 
   # Helper to get account using account_providers system
   def self.name_for(data)
@@ -47,9 +51,11 @@ class GocardlessAccount < ProviderAccount
     account_provider
   end
 
+  # `account_data[:details]` may be nil when the importer skipped the details call
+  # to save quota; the stored details are reused then.
   def upsert_from_gocardless!(account_data)
-    # Convert SDK object to hash if needed
-    data = sdk_object_to_hash(account_data).with_indifferent_access
+    data = account_data.to_h.with_indifferent_access
+    data[:details] = stored_details if data[:details].nil?
 
     details = (data[:details] || {}).with_indifferent_access
     balances = Array(data[:balances])
@@ -68,20 +74,34 @@ class GocardlessAccount < ProviderAccount
              data[:owner_name].presence ||
              details[:iban].presence ||
              data[:iban].presence)&.to_s&.squish,
-      current_balance: normalised_balance(extract_balance(balances), details[:cashAccountType] || details[:product]),
+      # The bank's own sign. balance_for applies Sure's liability convention from the
+      # account type the user chose, which can differ from the bank's ISO code.
+      current_balance: extract_balance(balances),
       # PSD2 always reports a currency per account; only fall back if the bank omits it.
-      currency: details[:currency].presence || balances.first&.dig(:balanceAmount, :currency) || "GBP",
+      currency: details[:currency].presence || balances.first&.dig(:balanceAmount, :currency) ||
+                gocardless_item&.family&.currency,
       account_status: data[:status] || details[:status],
       # cashAccountType follows ISO 20022: CACC current, SVGS savings, CARD card.
       account_type: details[:cashAccountType] || details[:product],
       provider: "gocardless",
       institution_metadata: extract_institution_metadata(data),
-      raw_payload: account_data
+      raw_payload: data
     )
   end
 
+  def stored_details
+    raw_payload.is_a?(Hash) ? raw_payload.with_indifferent_access[:details] : nil
+  end
+
+  def iban
+    return if raw_payload.blank?
+
+    data = raw_payload.with_indifferent_access
+    data[:iban].presence || data.dig(:details, :iban).presence
+  end
+
   # GoCardless reports PSD2 `cashAccountType`, an ISO 20022 code, not Sure's vocabulary.
-  # Lives here rather than in the controller because the balance sign depends on it too.
+  # Only a default for the setup screen; the user's choice decides the balance sign.
   ISO20022_ACCOUNTABLE_TYPES = {
     "card" => "CreditCard",   # card account
     "loan" => "Loan",         # loan account
@@ -94,47 +114,36 @@ class GocardlessAccount < ProviderAccount
     "sacc" => "Depository"    # settlement
   }.freeze
 
-  LIABILITY_ACCOUNTABLE_TYPES = %w[CreditCard Loan OtherLiability].freeze
-
   def self.accountable_type_for(cash_account_type)
     ISO20022_ACCOUNTABLE_TYPES[cash_account_type.to_s.downcase]
   end
 
-  def self.liability?(cash_account_type)
-    LIABILITY_ACCOUNTABLE_TYPES.include?(accountable_type_for(cash_account_type))
-  end
+  # Booked balances first: an "available" figure can include an arranged overdraft,
+  # a card's credit limit and pending holds, so it is the last resort. Matches
+  # EnableBankingItem::Importer::BALANCE_TYPE_PRIORITY.
+  BALANCE_TYPE_PRIORITY = %w[closingBooked interimBooked expected openingBooked interimAvailable forwardAvailable].freeze
 
-  # Picks the balance that best represents "what the account is worth now".
-  #
-  # Banks return several balanceType values and not all return the same set, so this
-  # prefers the interim available figure (what most banks show in-app), then the booked
-  # closing figure, then anything at all. Without this ordering the balance shown depends
-  # on arbitrary array order and can silently disagree with the bank's own app.
-  BALANCE_TYPE_PRIORITY = %w[interimAvailable closingBooked interimBooked expected openingBooked forwardAvailable].freeze
-
-  # Sure stores a liability as a POSITIVE amount owed and subtracts it from net worth.
-  # GoCardless follows the bank's convention, where a card you owe money on reports a
-  # NEGATIVE balance. Storing that verbatim makes debt ADD to net worth: with two cards
-  # this read +£18,759 instead of -£12,088, a £30k swing that still looks like a
-  # plausible number, which is what makes it dangerous.
-  #
-  # Negating rather than taking the absolute value is deliberate: a card in credit
-  # reports positive, and should become a negative liability rather than more debt.
-  def normalised_balance(balance, cash_account_type)
-    return balance if balance.nil?
-    return balance unless self.class.liability?(cash_account_type)
-
-    -balance
+  # Sure stores a liability as a POSITIVE amount owed; banks report a card or loan
+  # you owe on as NEGATIVE. The sign follows the type the user picked at setup, not
+  # the bank's ISO code, since the two can disagree (a LOAN set up as Depository, a
+  # card the bank codes CACC). Negating rather than abs: a card in credit becomes a
+  # negative liability, not more debt.
+  def balance_for(accountable_type)
+    balance = super
+    liability_type?(accountable_type) ? -balance : balance
   end
 
   def extract_balance(balances)
     return nil if balances.blank?
 
-    normalised = balances.map { |b| b.respond_to?(:with_indifferent_access) ? b.with_indifferent_access : b }
+    # A figure with the credit limit included is not money the account holds.
+    usable = balances.map { |b| b.respond_to?(:with_indifferent_access) ? b.with_indifferent_access : b }
+                     .reject { |b| ActiveModel::Type::Boolean.new.cast(b[:creditLimitIncluded]) }
+    return nil if usable.empty?
 
     chosen = BALANCE_TYPE_PRIORITY.lazy.filter_map { |type|
-      normalised.find { |b| b[:balanceType].to_s == type }
-    }.first || normalised.first
+      usable.find { |b| b[:balanceType].to_s == type }
+    }.first || usable.first
 
     parse_decimal(chosen.dig(:balanceAmount, :amount))
   end
@@ -157,16 +166,7 @@ class GocardlessAccount < ProviderAccount
       }.compact
     end
 
-    def enqueue_connection_cleanup
-      return unless gocardless_item
-
-      GocardlessConnectionCleanupJob.perform_later(
-        gocardless_item_id: gocardless_item.id,
-        account_id: id
-      )
-    end
-
-    def log_invalid_currency(currency_value)
-      Rails.logger.warn("Invalid currency code '#{currency_value}' for Gocardless account #{id}, defaulting to USD")
+    def liability_type?(accountable_type)
+      accountable_type.to_s.safe_constantize&.classification == "liability"
     end
 end

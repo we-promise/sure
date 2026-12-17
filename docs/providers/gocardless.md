@@ -31,17 +31,32 @@ can obtain API credentials; check availability with GoCardless before deployment
 
 ## Sync behavior
 
-- Access tokens are cached by a digest of both credentials. A 401 triggers one token
-  refresh and retry; repeated 401s and 403s mark a connection as requiring an update.
-- Account endpoint quotas are small. A 429 leaves existing accounts intact and the
-  next sync can retry. An account fetch failure never treats that account as removed
-  from the requisition.
+- The access token is stored encrypted on the connection until a minute before it
+  expires, and cleared when the credentials change. A 401 triggers one token refresh
+  and retry; repeated 401s and 403s mark a connection as requiring an update.
+- Account endpoint quotas are small (commonly four calls per account per day).
+  Account details are fetched once per account; balances and transactions each sync.
+  A 429 leaves existing accounts intact, skips that account's remaining calls for the
+  sync, and records the reset time. An account fetch failure never treats that
+  account as removed from the requisition.
+- Account and transaction payloads (IBAN, owner name, statement history) are
+  encrypted at rest.
 - Transaction amounts are negated to match Sure's outflow-positive convention.
-  ISO 20022 card/loan balances are normalised once to positive debt; overpaid cards
-  remain negative liabilities.
-- Default history is 90 days. A configured sync start date overrides this. Subsequent
-  imports overlap the previous sync by seven days and deduplicate stable bank IDs.
-- Booked and pending transactions carry metadata under `extra["gocardless"]`.
+- Balances keep the bank's sign. The account type chosen at setup decides the
+  liability sign: debt on a credit card becomes a positive liability, and an overpaid
+  card a negative one. Booked balances are preferred; a balance that includes the
+  credit limit or overdraft is never used.
+- The agreement asks for as much history as the bank allows (up to 730 days). The
+  sync started by the consent callback fetches that whole window for every account,
+  because UK banks only release more than 90 days just after the customer has
+  authenticated. Later syncs overlap the previous one by seven days, never reaching
+  back more than 90 days. A configured sync start date overrides both.
+- Booked and pending transactions carry metadata under `extra["gocardless"]`. A pending
+  hold that posts under a new ID is claimed by the booked row, keeping the user's
+  category, notes and tags. A cancelled hold is removed unless the user edited it; an
+  edited one is kept and loses its pending flag.
+- Connection failures (consent, account fetches, authentication, quota) are recorded
+  in the debug log.
 
 ## Renewing consent
 
@@ -50,16 +65,20 @@ the expiry and shows a **Reconnect** button on the connection from 14 days befor
 or as soon as the requisition expires or sync reports an authentication failure.
 Reconnecting creates a fresh agreement for the same bank and, once the bank confirms,
 swaps it in and revokes the old requisition. Accounts stay linked: if the bank issues
-new account IDs, existing records are matched by IBAN rather than recreated.
+new account IDs, existing records are matched by IBAN and currency rather than
+recreated. An ambiguous match moves nothing. Every consent, first connection or
+reconnect, can only complete in the browser session that started it.
 
 ## Current limitations
 
-- Pending-to-booked reconciliation needs verification for banks that omit stable
-  transaction IDs. Surrogate IDs can leave a pending copy alongside a booked entry.
+- Pending-to-booked reconciliation claims a hold by amount and date. A hold whose
+  booked amount differs (tips, currency conversion) still imports as a second entry,
+  and the hold is then removed as cancelled.
 - Country selection currently lists 15 countries rather than discovering all supported
   countries dynamically.
-- Deleting a connection revokes its requisition. Consents abandoned before the bank
-  redirect are not swept and lapse on their own at GoCardless.
+- Deleting a connection revokes its requisition. A consent the user abandons or the
+  bank rejects is revoked and cleared; one abandoned before any redirect stays hidden
+  and unsynced, and is revoked and reused by the next connection.
 - Accounts without an IBAN (some cards) cannot be matched if a bank reissues their
   IDs on reconnect; they reappear as new accounts to set up.
 

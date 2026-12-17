@@ -7,52 +7,27 @@ class GocardlessItemsController < ProviderItemsController
 
   before_action :set_gocardless_item, only: [ :reauthorize ]
 
-  REAUTH_SESSION_KEY = :gocardless_pending_reauths
-  MAX_PENDING_REAUTHS = 5
+  PENDING_CONSENTS_SESSION_KEY = :gocardless_pending_consents
+  MAX_PENDING_CONSENTS = 5
 
   # GoCardless sends the user's browser back here after they consent at their bank, with
-  # the `ref` we set on the requisition. A reconnect uses a random ref held in this
-  # session; a first connection uses the item's own uuid. Both lookups are scoped to the
-  # current family, so a guessed or replayed value cannot reach another family's item.
+  # the `ref` we set on the requisition. Every ref, for a first connection or a
+  # reconnect, is random and held in this session, so the callback only completes in
+  # the browser that started it and a guessed or replayed value reaches nothing.
   def callback
-    if (pending = consume_pending_reauth(params[:ref]))
+    pending = consume_pending_consent(params[:ref])
+
+    if pending.nil?
+      redirect_to accounts_path, alert: t(".unknown_connection"), status: :see_other
+    elsif pending["kind"] == "reauthorize"
       complete_reauthorization(pending)
-      return
-    end
-
-    item = Current.family.gocardless_items.find_by(id: params[:ref])
-
-    if item.nil?
-      redirect_to accounts_path, alert: t(".unknown_connection", default: "That bank connection could not be found."), status: :see_other
-      return
-    end
-
-    provider = Provider::GocardlessAdapter.build_provider(family: Current.family)
-    requisition = provider.get_requisition(requisition_id: item.requisition_id)
-    item.update(requisition_status: requisition[:status])
-
-    # LN (linked) is the only status where accounts are readable. Anything else means the
-    # user abandoned or the bank rejected the consent, and retrying the same requisition
-    # will not help: a fresh one is needed.
-    if requisition[:status].to_s == "LN"
-      item.update(pending_account_setup: true)
-
-      # Consent alone creates no local records: the accounts still have to be fetched
-      # from the requisition. Without this the setup screen renders an empty list,
-      # because there is nothing to show until the importer has run.
-      item.sync_later
-
-      redirect_to accounts_path,
-                  notice: t(".success", default: "Connected to #{item.institution_name || 'your bank'}. Your accounts are being synced."),
-                  status: :see_other
     else
-      redirect_to accounts_path,
-                  alert: t(".not_linked", default: "The bank did not complete the connection (status #{requisition[:status]}). Please try connecting again."),
-                  status: :see_other
+      complete_connection(pending)
     end
   rescue Provider::Gocardless::GocardlessError => e
     Rails.logger.error "GocardlessItemsController#callback - #{e.message}"
-    redirect_to accounts_path, alert: e.message, status: :see_other
+    capture_flow_failure("GoCardless consent callback failed", e)
+    redirect_to accounts_path, alert: gocardless_error_message(e), status: :see_other
   end
 
   # Creates the consent and hands the user to their bank.
@@ -65,19 +40,15 @@ class GocardlessItemsController < ProviderItemsController
     institution_id = params[:institution_id]
     provider = Provider::GocardlessAdapter.build_provider(family: Current.family)
 
-    if provider.nil?
-      redirect_to settings_providers_path, alert: t(".not_configured", default: "Add your GoCardless credentials first."), status: :see_other
-      return
-    end
-
-    @gocardless_item = connection_item_for_new_bank
+    @gocardless_item = connection_item_for_new_bank if provider
 
     if @gocardless_item.nil?
-      redirect_to settings_providers_path, alert: t(".not_configured", default: "Add your GoCardless credentials first."), status: :see_other
+      redirect_to settings_providers_path, alert: t(".not_configured"), status: :see_other
       return
     end
 
-    institution, agreement, requisition = create_consent(provider, institution_id, reference: @gocardless_item.id)
+    reference = SecureRandom.urlsafe_base64(32)
+    institution, agreement, requisition = create_consent(provider, institution_id, reference: reference)
 
     @gocardless_item.update!(
       institution_id: institution_id,
@@ -86,17 +57,20 @@ class GocardlessItemsController < ProviderItemsController
       agreement_id: agreement[:id],
       requisition_id: requisition[:id],
       requisition_status: requisition[:status],
+      max_historical_days: agreement[:max_historical_days],
       consent_expires_at: consent_expiry_for(agreement)
     )
+    remember_pending_consent(reference, kind: "connect", item: @gocardless_item, agreement: agreement, requisition: requisition)
 
     safe_redirect_to_gocardless(
       requisition[:link],
       fallback_path: new_gocardless_item_path,
-      fallback_alert: t(".invalid_redirect", default: "The bank connection returned an unexpected address, so it was not followed.")
+      fallback_alert: t(".invalid_redirect")
     )
   rescue Provider::Gocardless::GocardlessError => e
     Rails.logger.error "GocardlessItemsController#connect - #{e.message}"
-    redirect_to new_gocardless_item_path, alert: e.message, status: :see_other
+    capture_flow_failure("GoCardless connect failed", e, item: @gocardless_item, institution_id: institution_id)
+    redirect_to new_gocardless_item_path, alert: gocardless_error_message(e), status: :see_other
   end
 
   # Renews consent for an existing connection. PSD2 consent lapses after the agreed
@@ -112,16 +86,17 @@ class GocardlessItemsController < ProviderItemsController
 
     reference = SecureRandom.urlsafe_base64(32)
     _institution, agreement, requisition = create_consent(provider, @gocardless_item.institution_id, reference: reference)
-    remember_pending_reauth(reference, @gocardless_item, agreement, requisition)
+    remember_pending_consent(reference, kind: "reauthorize", item: @gocardless_item, agreement: agreement, requisition: requisition)
 
     safe_redirect_to_gocardless(
       requisition[:link],
       fallback_path: accounts_path,
-      fallback_alert: t("gocardless_items.connect.invalid_redirect", default: "The bank connection returned an unexpected address, so it was not followed.")
+      fallback_alert: t("gocardless_items.connect.invalid_redirect")
     )
   rescue Provider::Gocardless::GocardlessError => e
     Rails.logger.error "GocardlessItemsController#reauthorize - #{e.message}"
-    redirect_to accounts_path, alert: e.message, status: :see_other
+    capture_flow_failure("GoCardless reconnect failed", e, item: @gocardless_item)
+    redirect_to accounts_path, alert: gocardless_error_message(e), status: :see_other
   end
 
   # Bank picker. Institutions are scoped to a country by the API, so the country select
@@ -131,16 +106,15 @@ class GocardlessItemsController < ProviderItemsController
     provider = Provider::GocardlessAdapter.build_provider(family: Current.family)
 
     if provider.nil?
-      redirect_to settings_providers_path,
-                  alert: t(".not_configured", default: "Add your GoCardless credentials first."),
-                  status: :see_other
+      redirect_to settings_providers_path, alert: t(".not_configured"), status: :see_other
       return
     end
 
     @institutions = provider.get_institutions(country: @country).sort_by { |i| i[:name].to_s }
   rescue Provider::Gocardless::GocardlessError => e
+    capture_flow_failure("GoCardless bank list failed", e, country: @country)
     @institutions = []
-    @error_message = e.message
+    @error_message = gocardless_error_message(e)
   end
 
   # Configuring credentials must not sync before a bank has granted consent.
@@ -172,7 +146,7 @@ class GocardlessItemsController < ProviderItemsController
   # user choose a connection before entering the kit's account picker.
   def select_existing_account
     @account = Current.family.accounts.writable_by(Current.user).find_by(id: params[:account_id])
-    @connections = Current.family.gocardless_items.active.with_credentials.where.not(requisition_id: nil).ordered
+    @connections = Current.family.gocardless_items.active.with_credentials.consented.ordered
     if @account && params[:gocardless_item_id].blank? && @connections.many?
       render :select_connection
     else
@@ -184,6 +158,35 @@ class GocardlessItemsController < ProviderItemsController
 
     def authorize_consent_flow!
       require_admin!
+    end
+
+    # Raw API errors stay in the debug log; the user gets a translated message.
+    def gocardless_error_message(error)
+      key = case error.error_type
+      when :rate_limited then "rate_limited"
+      when :unauthorized, :access_forbidden then "credentials_invalid"
+      when :not_found then "not_found"
+      when :request_failed then "network"
+      else "unexpected"
+      end
+      t("gocardless_items.errors.#{key}")
+    end
+
+    def capture_flow_failure(message, error, item: nil, **metadata)
+      DebugLogEntry.capture(
+        category: "provider_connection_error",
+        level: "error",
+        message: "#{message}: #{error.message}",
+        source: self.class.name,
+        provider_key: "gocardless",
+        family: Current.family,
+        metadata: {
+          gocardless_item_id: item&.id,
+          error_class: error.class.name,
+          error_type: error.error_type,
+          response: error.response_data
+        }.merge(metadata).compact
+      )
     end
 
     # Credentials are account-level, so editing them on one connection updates the rest.
@@ -230,10 +233,41 @@ class GocardlessItemsController < ProviderItemsController
       days.to_i.days.from_now
     end
 
+    # LN (linked) is the only status where accounts are readable. Anything else means the
+    # user abandoned or the bank rejected the consent; a fresh requisition is needed, so
+    # this one is revoked and the item cleared, leaving no live connection behind.
+    def complete_connection(pending)
+      item = Current.family.gocardless_items.find_by(id: pending["item_id"], requisition_id: pending["requisition_id"])
+      if item.nil?
+        redirect_to accounts_path, alert: t("gocardless_items.callback.unknown_connection"), status: :see_other
+        return
+      end
+
+      provider = Provider::GocardlessAdapter.build_provider(family: Current.family)
+      requisition = provider.get_requisition(requisition_id: item.requisition_id)
+
+      unless requisition[:status].to_s == "LN"
+        revoke_requisition(item.requisition_id)
+        item.update!(requisition_id: nil, agreement_id: nil, requisition_status: requisition[:status], consent_expires_at: nil)
+        redirect_to accounts_path, alert: t("gocardless_items.callback.not_linked"), status: :see_other
+        return
+      end
+
+      item.update!(requisition_status: requisition[:status], pending_account_setup: true)
+
+      # Consent alone creates no local records: the accounts still have to be fetched
+      # from the requisition, along with the full history the bank only releases now.
+      item.sync_later
+
+      redirect_to accounts_path,
+                  notice: t("gocardless_items.callback.success", institution: item.institution_display_name),
+                  status: :see_other
+    end
+
     def complete_reauthorization(pending)
       item = Current.family.gocardless_items.find_by(id: pending["item_id"])
       if item.nil?
-        redirect_to accounts_path, alert: t("gocardless_items.callback.unknown_connection", default: "That bank connection could not be found."), status: :see_other
+        redirect_to accounts_path, alert: t("gocardless_items.callback.unknown_connection"), status: :see_other
         return
       end
 
@@ -242,9 +276,7 @@ class GocardlessItemsController < ProviderItemsController
 
       unless requisition[:status].to_s == "LN"
         revoke_requisition(pending["requisition_id"])
-        redirect_to accounts_path,
-                    alert: t("gocardless_items.callback.not_linked", default: "The bank did not complete the connection (status #{requisition[:status]}). Please try connecting again."),
-                    status: :see_other
+        redirect_to accounts_path, alert: t("gocardless_items.callback.not_linked"), status: :see_other
         return
       end
 
@@ -253,6 +285,7 @@ class GocardlessItemsController < ProviderItemsController
         requisition_id: pending["requisition_id"],
         agreement_id: pending["agreement_id"],
         requisition_status: requisition[:status],
+        max_historical_days: pending["max_historical_days"] || item.max_historical_days,
         consent_expires_at: Time.zone.parse(pending["consent_expires_at"].to_s),
         status: :good
       )
@@ -262,35 +295,37 @@ class GocardlessItemsController < ProviderItemsController
       redirect_to accounts_path, notice: t("gocardless_items.reauthorize.success", institution: item.institution_display_name), status: :see_other
     end
 
-    # Pending reconnects map an unguessable requisition reference to the item being
-    # renewed, held in the session so the callback only completes in the browser that
-    # started it. Bounded so abandoned flows cannot grow the session cookie.
-    def remember_pending_reauth(reference, item, agreement, requisition)
-      pending = pending_reauths.merge(
+    # Pending consents map an unguessable requisition reference to the item it is for,
+    # held in the session so the callback only completes in the browser that started
+    # it. Bounded so abandoned flows cannot grow the session cookie.
+    def remember_pending_consent(reference, kind:, item:, agreement:, requisition:)
+      pending = pending_consents.merge(
         reference => {
+          "kind" => kind,
           "item_id" => item.id,
           "agreement_id" => agreement[:id],
           "requisition_id" => requisition[:id],
+          "max_historical_days" => agreement[:max_historical_days],
           "consent_expires_at" => consent_expiry_for(agreement).iso8601
-        }
+        }.compact
       )
-      session[REAUTH_SESSION_KEY] = pending.to_a.last(MAX_PENDING_REAUTHS).to_h
+      session[PENDING_CONSENTS_SESSION_KEY] = pending.to_a.last(MAX_PENDING_CONSENTS).to_h
     end
 
-    def consume_pending_reauth(reference)
+    def consume_pending_consent(reference)
       return if reference.blank?
 
-      pending = pending_reauths
+      pending = pending_consents
       matched = pending.keys.find { |candidate| ActiveSupport::SecurityUtils.secure_compare(candidate, reference.to_s) }
       return unless matched
 
       entry = pending.delete(matched)
-      session[REAUTH_SESSION_KEY] = pending
+      session[PENDING_CONSENTS_SESSION_KEY] = pending
       entry
     end
 
-    def pending_reauths
-      pending = session[REAUTH_SESSION_KEY]
+    def pending_consents
+      pending = session[PENDING_CONSENTS_SESSION_KEY]
       pending.is_a?(Hash) ? pending.to_h : {}
     end
 
@@ -308,14 +343,20 @@ class GocardlessItemsController < ProviderItemsController
       credentials_source = Current.family.gocardless_items.where.not(secret_id: nil).first
       return nil if credentials_source.nil?
 
-      unconfigured = Current.family.gocardless_items
-                            .where.not(secret_id: nil)
-                            .where(requisition_id: nil)
-                            .first
-      return unconfigured if unconfigured
+      # Also reuse a consent the user abandoned before the callback ran: it never
+      # linked, holds no accounts, and would otherwise sync every night.
+      unused = Current.family.gocardless_items
+                     .where.not(secret_id: nil)
+                     .where.missing(:gocardless_accounts)
+                     .where("requisition_id IS NULL OR requisition_status IN (?)", GocardlessItem::UNCONSENTED_REQUISITION_STATUSES)
+                     .first
+      if unused
+        revoke_requisition(unused.requisition_id)
+        return unused
+      end
 
       Current.family.gocardless_items.create!(
-        name: "GoCardless Connection",
+        name: t("gocardless_items.default_connection_name"),
         secret_id: credentials_source.secret_id,
         secret_key: credentials_source.secret_key
       )
@@ -362,7 +403,6 @@ class GocardlessItemsController < ProviderItemsController
     def item_params
       permitted = params.require(:gocardless_item).permit(
         :name,
-        :sync_start_date,
         :secret_id,
         :secret_key
       )

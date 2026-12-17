@@ -10,7 +10,7 @@ class Provider::GocardlessAdapter < Provider::Base
                       lists: {
                         settings_page: %i[active with_credentials ordered],
                         settings_panel: %i[active ordered],
-                        accounts_index: ->(items) { items.where.not(requisition_id: nil).ordered.includes(:gocardless_accounts, :accounts) }
+                        accounts_index: ->(items) { items.consented.ordered.includes(:gocardless_accounts, :accounts) }
                       }
 
   # PSD2 account information covers payment accounts and card accounts. Loans are not
@@ -26,7 +26,7 @@ class Provider::GocardlessAdapter < Provider::Base
     [ {
       key: "gocardless",
       name: "GoCardless",
-      description: "Connect to your bank via GoCardless open banking (UK and EU)",
+      description: I18n.t("gocardless_items.connection_description"),
       can_connect: true,
       # Institution must be chosen before a requisition can be created, so the entry
       # point is the item's own new/select-bank flow rather than account selection.
@@ -60,10 +60,7 @@ class Provider::GocardlessAdapter < Provider::Base
     gocardless_item = family.gocardless_items.where.not(secret_id: nil).first
     return nil unless gocardless_item&.credentials_configured?
 
-    Provider::Gocardless.new(
-      secret_id: gocardless_item.secret_id,
-      secret_key: gocardless_item.secret_key
-    )
+    gocardless_item.gocardless_provider
   end
 
   def sync_path
@@ -106,9 +103,5 @@ class Provider::GocardlessAdapter < Provider::Base
     return nil unless metadata.present?
 
     metadata["url"] || item&.institution_url
-  end
-
-  def institution_color
-    item&.institution_color
   end
 end

@@ -2,9 +2,22 @@
 en:
   gocardless_items:
     default_connection_name: GoCardless Connection
+    connection_description: Connect to your bank via GoCardless open banking (UK and EU)
     errors:
       unexpected_error: An unexpected error occurred. Please try again later.
       provider_not_configured: GoCardless provider is not configured
+      rate_limited: Your bank's daily limit for GoCardless requests has been reached. Please try again tomorrow.
+      credentials_invalid: GoCardless rejected your credentials. Check them in Provider Settings.
+      not_found: GoCardless could not find that bank or connection. Please start again.
+      network: Could not reach GoCardless. Please try again in a few minutes.
+      unexpected: Something went wrong talking to GoCardless. Please try again.
+    callback:
+      unknown_connection: That bank connection could not be found. Please start the connection again.
+      success: Connected to %{institution}. Your accounts are being synced.
+      not_linked: The bank did not complete the connection. Please try connecting again.
+    connect:
+      not_configured: Add your GoCardless credentials first.
+      invalid_redirect: The bank connection returned an unexpected address, so it was not followed.
     provider_connection:
       default_description: Connect to your bank via GoCardless
       default_name: GoCardless
@@ -332,6 +345,18 @@ en:
       not_configured: Add your GoCardless credentials first.
       success: Reconnected to %{institution}. Your accounts are being synced.
     new:
+      not_configured: Add your GoCardless credentials first.
+      title: Choose your bank
+      description: You will be sent to your bank to approve access. Sure only reads balances and transactions.
+      country_label: Country
+      search_placeholder: Search for your bank...
+      search_label: Search for your bank
+      history_days:
+        one: "%{count} day of history"
+        other: "%{count} days of history"
+      no_search_results: No banks match your search.
+      no_banks: No banks available for this country.
+      cancel: Cancel
       countries:
         gb: United Kingdom
         ie: Ireland
@@ -348,8 +373,6 @@ en:
         se: Sweden
         'no': Norway
         pl: Poland
-    preload_accounts:
-      no_credentials_configured: Please configure your GoCardless credentials first in Provider Settings.
     select_connection:
       title: Choose a bank connection
     provider_panel:

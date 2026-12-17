@@ -9,7 +9,12 @@ class GocardlessItem < ProviderItem
   if encryption_ready?
     encrypts :secret_id, deterministic: true
     encrypts :secret_key, deterministic: true
+    # The bearer token can read every requisition under these credentials.
+    encrypts :access_token
   end
+
+  # A token minted for the old credentials must not outlive them.
+  before_save :clear_access_token, if: -> { will_save_change_to_secret_id? || will_save_change_to_secret_key? }
 
   validates :name, presence: true
   validates :secret_id, presence: true, on: :create
@@ -28,7 +33,15 @@ class GocardlessItem < ProviderItem
   # `*_items` association whose model includes Syncable is expected to answer
   # `syncable`. Without it the nightly family sync raises NoMethodError for EVERY
   # provider, not just this one.
-  scope :syncable, -> { active.where.not(requisition_id: nil) }
+  scope :syncable, -> { active.consented }
+
+  # Requisition statuses before the user finishes at the bank, or after a rejection.
+  # Such an item holds no usable consent and must not sync or show on /accounts.
+  UNCONSENTED_REQUISITION_STATUSES = %w[CR GC UA RJ SA GA].freeze
+  scope :consented, -> {
+    where.not(requisition_id: nil)
+         .where("gocardless_items.requisition_status IS NULL OR gocardless_items.requisition_status NOT IN (?)", UNCONSENTED_REQUISITION_STATUSES)
+  }
 
   scope :with_credentials, -> { where.not(secret_id: [ nil, *BLANK_TOKEN_SENTINELS ]).where.not(secret_key: [ nil, *BLANK_TOKEN_SENTINELS ]) }
 
@@ -57,6 +70,7 @@ class GocardlessItem < ProviderItem
         results << { gocardless_account_id: gocardless_account.id, success: true, result: result }
       rescue => e
         Rails.logger.error "GocardlessItem #{id} - Failed to process account #{gocardless_account.id}: #{e.message}"
+        capture_debug("GoCardless account processing failed", error: e, gocardless_account: gocardless_account)
         results << { gocardless_account_id: gocardless_account.id, success: false, error: e.message }
       end
     end
@@ -135,7 +149,32 @@ class GocardlessItem < ProviderItem
   end
 
   def institution_display_name
-    institution_name.presence || institution_domain.presence || name
+    institution_name.presence || name
+  end
+
+  def clear_access_token
+    self.access_token = nil
+    self.access_token_expires_at = nil
+  end
+
+  # Support-visible record of a failure (docs/llm-guides/providers.md). Never raises.
+  def capture_debug(message, error: nil, gocardless_account: nil, level: "error", source: self.class.name, **metadata)
+    DebugLogEntry.capture(
+      category: "provider_sync_error",
+      level: level,
+      message: [ message, error&.message ].compact.join(": "),
+      source: source,
+      provider_key: "gocardless",
+      family: family,
+      account_provider: gocardless_account&.account_provider,
+      metadata: {
+        gocardless_item_id: id,
+        gocardless_account_id: gocardless_account&.id,
+        error_class: error&.class&.name,
+        error_type: error.respond_to?(:error_type) ? error.error_type : nil,
+        response: error.respond_to?(:response_data) ? error.response_data : nil
+      }.merge(metadata).compact
+    )
   end
 
   def connected_institutions

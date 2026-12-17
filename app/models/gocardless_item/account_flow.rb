@@ -12,7 +12,7 @@ class GocardlessItem::AccountFlow < ProviderItem::AccountFlow
     end
 
     def resolve_item(id)
-      items = credentialed_items.where.not(requisition_id: nil)
+      items = credentialed_items.consented
       id.present? ? items.find_by(id: id) : (items.first if items.one?)
     end
 

@@ -10,10 +10,9 @@ class GocardlessAccount::Transactions::Processor
   end
 
   def process
-    remove_cancelled_pending_entries
-
     unless gocardless_account.raw_transactions_payload.present?
       Rails.logger.info "GocardlessAccount::Transactions::Processor - No transactions in raw_transactions_payload for gocardless_account #{gocardless_account.id}"
+      remove_cancelled_pending_entries
       return { success: true, total: 0, imported: 0, failed: 0, errors: [] }
     end
 
@@ -56,6 +55,10 @@ class GocardlessAccount::Transactions::Processor
       end
     end
 
+    # After the import, so a hold that posted under a new id has already been claimed
+    # by the booked row (and keeps the user's edits) before anything is removed.
+    remove_cancelled_pending_entries
+
     result = {
       success: failed_count == 0,
       total: total_count,
@@ -80,7 +83,10 @@ class GocardlessAccount::Transactions::Processor
     end
 
     # The importer drops a pending hold from the snapshot once the bank stops returning
-    # it (cancelled), so its entry must go too. Booked entries are never touched.
+    # it, so an unclaimed hold whose id has left the snapshot was cancelled. One the user
+    # has edited is kept and only loses its pending flag (the Monobank rule in
+    # docs/llm-guides/providers.md), since destroying it would take splits and
+    # transfers with it. Booked entries are never touched.
     def remove_cancelled_pending_entries
       payload = gocardless_account.raw_transactions_payload
       return if payload.nil? || account.blank?
@@ -90,7 +96,21 @@ class GocardlessAccount::Transactions::Processor
              .where.not(external_id: kept)
              .includes(:entryable)
              .select { |entry| entry.entryable.pending? }
-             .each(&:destroy)
+             .each do |entry|
+               if entry.protected_from_sync?
+                 clear_pending_flag(entry.entryable)
+               else
+                 entry.destroy!
+               end
+             end
+    end
+
+    def clear_pending_flag(transaction)
+      extra = (transaction.extra || {}).deep_dup
+      return unless extra["gocardless"].is_a?(Hash)
+
+      extra["gocardless"].delete("pending")
+      transaction.update!(extra: extra)
     end
 
     def import_adapter
@@ -154,11 +174,8 @@ class GocardlessAccount::Transactions::Processor
     # entries frequently arrive WITHOUT one, so a deterministic surrogate is derived from
     # the fields that do exist.
     #
-    # Caveat worth knowing: when such a pending entry later posts, it arrives with a real
-    # transactionId and no longer matches the surrogate, so it can appear twice until the
-    # pending copy ages out. Banks that do send transactionId on pending entries are
-    # unaffected. Preferred over dropping pending entries entirely, which would leave
-    # recent spending invisible.
+    # When such a pending entry posts it arrives with a real transactionId, and the import
+    # adapter claims the pending entry for it by amount and date, keeping the user's edits.
     def external_id_for(data)
       transaction_identity(data)
     end

@@ -142,4 +142,118 @@ class GocardlessItem::ImporterTest < ActiveSupport::TestCase
     assert item.reload.requires_update?
     assert item.needs_reconnect?
   end
+
+  test "the first fetch asks for the agreement's full history, for unlinked accounts too" do
+    item = families(:empty).gocardless_items.create!(name: "Test bank", secret_id: "test-id", secret_key: "test-key",
+                                                     requisition_id: "requisition-5", max_historical_days: 730)
+    provider = account_provider_stub("acc-1")
+    provider.expects(:get_account_transactions)
+            .with(account_id: "acc-1", date_from: 730.days.ago.to_date, date_to: Date.current)
+            .returns(transactions: { booked: [ txn(id: "t1") ], pending: [] })
+
+    GocardlessItem::Importer.new(item, gocardless_provider: provider).import
+
+    account = item.gocardless_accounts.find_by!(account_id: "acc-1")
+    assert_nil account.account_provider, "rows wait in the snapshot until setup links the account"
+    assert_equal [ "t1" ], account.raw_transactions_payload.map { |t| t["transactionId"] }
+  end
+
+  test "later fetches overlap the last sync and never ask for more than 90 days" do
+    item = families(:empty).gocardless_items.create!(name: "Test bank", secret_id: "test-id", secret_key: "test-key",
+                                                     requisition_id: "requisition-6", max_historical_days: 730)
+    account = item.gocardless_accounts.create!(name: "Current", currency: "GBP", account_id: "acc-1", raw_transactions_payload: [])
+    importer = GocardlessItem::Importer.new(item, gocardless_provider: nil)
+
+    item.stubs(:last_synced_at).returns(3.days.ago)
+    assert_equal 10.days.ago.to_date, importer.send(:calculate_transaction_start_date, account)
+
+    item.stubs(:last_synced_at).returns(200.days.ago)
+    assert_equal 90.days.ago.to_date, importer.send(:calculate_transaction_start_date, account)
+  end
+
+  test "an unlinked account already fetched is not fetched again" do
+    item = families(:empty).gocardless_items.create!(name: "Test bank", secret_id: "test-id", secret_key: "test-key", requisition_id: "requisition-7")
+    item.gocardless_accounts.create!(name: "Current", currency: "GBP", account_id: "acc-1",
+                                     raw_payload: { details: { currency: "GBP", name: "Current" } }, raw_transactions_payload: [])
+    provider = account_provider_stub("acc-1")
+    provider.expects(:get_account_details).never
+    provider.expects(:get_account_transactions).never
+
+    GocardlessItem::Importer.new(item, gocardless_provider: provider).import
+  end
+
+  test "account details are fetched only for a new account" do
+    item = families(:empty).gocardless_items.create!(name: "Test bank", secret_id: "test-id", secret_key: "test-key", requisition_id: "requisition-8")
+    provider = account_provider_stub("acc-1")
+    provider.expects(:get_account_details).once.returns(account: { currency: "GBP", name: "Current" })
+    provider.stubs(:get_account_transactions).returns(transactions: { booked: [], pending: [] })
+    importer = GocardlessItem::Importer.new(item, gocardless_provider: provider)
+
+    2.times { importer.send(:import_accounts, item.gocardless_credentials) }
+
+    assert_equal "Current", item.gocardless_accounts.find_by!(account_id: "acc-1").name
+  end
+
+  test "a rate-limited account makes no further calls in the same sync" do
+    item = families(:empty).gocardless_items.create!(name: "Test bank", secret_id: "test-id", secret_key: "test-key", requisition_id: "requisition-9")
+    provider = mock("GoCardless")
+    provider.stubs(:get_requisition).returns(status: "LN", accounts: [ "acc-1" ])
+    provider.stubs(:get_account).raises(Provider::Gocardless::GocardlessError.new("Rate limited", :rate_limited, retry_after: 3600))
+    item.gocardless_accounts.create!(name: "Current", currency: "GBP", account_id: "acc-1")
+    provider.expects(:get_account_transactions).never
+
+    result = GocardlessItem::Importer.new(item, gocardless_provider: provider).import
+
+    assert_equal 3600, result[:stats]["rate_limit_reset_seconds"]
+  end
+
+  test "the same bank account can be connected by two families" do
+    families(:empty).gocardless_items.create!(name: "A", secret_id: "id", secret_key: "key", requisition_id: "req-a")
+                    .gocardless_accounts.create!(name: "Current", currency: "GBP", account_id: "shared-id")
+    other = families(:dylan_family).gocardless_items.create!(name: "B", secret_id: "id", secret_key: "key", requisition_id: "req-b")
+
+    assert_nothing_raised { other.gocardless_accounts.create!(name: "Current", currency: "GBP", account_id: "shared-id") }
+  end
+
+  test "a reissue matches IBAN and currency, so a multi-currency pocket keeps its own history" do
+    item = families(:empty).gocardless_items.create!(name: "Test bank", secret_id: "test-id", secret_key: "test-key", requisition_id: "requisition-10")
+    iban = "GB33BUKB20201555555555" # pipelock:ignore IBAN
+    eur = item.gocardless_accounts.create!(name: "EUR", currency: "EUR", account_id: "old-eur", raw_payload: { iban: iban })
+    gbp = item.gocardless_accounts.create!(name: "GBP", currency: "GBP", account_id: "old-gbp", raw_payload: { iban: iban })
+    provider = mock("GoCardless")
+    provider.stubs(:get_requisition).returns(status: "LN", accounts: [ "new-gbp" ])
+    provider.stubs(:get_account).returns(iban: iban, status: "READY")
+    provider.stubs(:get_account_details).returns(account: { currency: "GBP", name: "GBP" })
+    provider.stubs(:get_account_balances).returns(balances: [])
+
+    GocardlessItem::Importer.new(item, gocardless_provider: provider).send(:import_accounts, item.gocardless_credentials)
+
+    assert_equal "new-gbp", gbp.reload.account_id
+    assert_not GocardlessAccount.exists?(eur.id), "the EUR pocket left the requisition and is pruned, not merged"
+  end
+
+  test "account payloads are encrypted at rest" do
+    skip "encryption not configured" unless GocardlessAccount.encryption_ready?
+
+    item = families(:empty).gocardless_items.create!(name: "Test bank", secret_id: "test-id", secret_key: "test-key")
+    account = item.gocardless_accounts.create!(name: "Current", currency: "GBP", account_id: "acc-1",
+                                               raw_payload: { iban: "GB33BUKB20201555555555" }, # pipelock:ignore IBAN
+                                               raw_transactions_payload: [ { "transactionId" => "t1" } ])
+    raw = GocardlessAccount.connection.select_one("SELECT raw_payload::text AS p, raw_transactions_payload::text AS t FROM gocardless_accounts WHERE id = '#{account.id}'")
+
+    assert_not_includes raw["p"], "GB33BUKB"
+    assert_not_includes raw["t"], "t1"
+    assert_equal "GB33BUKB20201555555555", account.reload.iban # pipelock:ignore IBAN
+  end
+
+  private
+
+    def account_provider_stub(account_id)
+      provider = mock("GoCardless")
+      provider.stubs(:get_requisition).returns(status: "LN", accounts: [ account_id ])
+      provider.stubs(:get_account).returns(status: "READY")
+      provider.stubs(:get_account_details).returns(account: { currency: "GBP", name: "Current" })
+      provider.stubs(:get_account_balances).returns(balances: [ { balanceType: "closingBooked", balanceAmount: { amount: "10.00", currency: "GBP" } } ])
+      provider
+    end
 end
