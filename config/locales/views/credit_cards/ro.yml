@@ -10,6 +10,8 @@ ro:
       apr_placeholder: '15.99'
       available_credit: Credit disponibil
       available_credit_placeholder: '10000'
+      credit_limit: "Limită de credit"
+      credit_limit_placeholder: '10000'
       expiration_date: Data expirării
       minimum_payment: Plată minimă
       minimum_payment_placeholder: '100'

@@ -591,6 +591,18 @@ class Loan < ApplicationRecord
     }
   end
 
+  # What has actually been repaid by `as_of`, split into principal and
+  # interest. This is the cumulative counterpart to `payment_breakdown`.
+  #
+  # Gated on the family preview flag: the balance change and this card must
+  # describe the same loan.
+  def paid_breakdown(as_of: Date.current)
+    return nil if amortization_schedule.nil?
+    return nil unless account.family.preview_features_enabled?
+
+    PaidBreakdown.new(self, as_of: as_of)
+  end
+
   # How much of what was borrowed has been repaid, as a fraction, measured
   # against the account's current balance rather than the schedule: the
   # schedule says what was promised, the balance says what happened.
@@ -640,6 +652,25 @@ class Loan < ApplicationRecord
     return nil if ratio.nil?
 
     LEVERAGE_BANDS.find { |_band, range| range.cover?(ratio) }&.first
+  end
+
+  # Today's balance as a percentage of what the asset cost: the amount borrowed
+  # plus the deposit. That is the purchase price, not today's value: a loan
+  # carries no link to the property it financed, so a revaluation does not move
+  # this. Nil without a down payment for the same reason leverage is: a price
+  # we only know half of is not a price. Nil without a balance too, since an
+  # unknown balance is not a loan paid off.
+  #
+  # Reads the recorded principal rather than original_balance, whose fallback
+  # to the first valuation can be a part-repaid balance. That would understate
+  # the price and show the loan as further from paid off than it is.
+  def loan_to_value_percentage
+    return nil unless down_payment&.positive? && initial_balance&.positive?
+
+    balance = account&.balance
+    return nil if balance.nil?
+
+    [ balance, 0 ].max.fdiv(initial_balance + down_payment) * 100
   end
 
   # Where the loan is heading from today's balance, optionally with an extra

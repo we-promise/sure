@@ -4,7 +4,18 @@ en:
     self_hostable:
       redis_configured: "Redis is now configured properly! You can now setup your Sure application."
   shared:
+    ai_turn_on:
+      button: Turn on AI
+      description: "%{feature} uses AI, which is off for you."
+    ai_suggestion_failure:
+      generation_failed: The analysis could not be completed. Your entries are unchanged.
     preview: Preview
+    holding_value:
+      no_exchange_rate: no exchange rate
+      unavailable: "—"
+      unvalued_positions:
+        one: "%{count} position without an exchange rate"
+        other: "%{count} positions without an exchange rate"
     exchange_rate_notes:
       missing:
         one: "No exchange rate from %{currencies} to %{currency} is stored yet, so some totals may leave out amounts in %{currencies}."
