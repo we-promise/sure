@@ -94,8 +94,8 @@ class Account::ProviderImportAdapter::ReceiptClaim
       hold&.transaction&.from_receipt? || false
     end
 
-    # The receipt locked, or nil when another import claimed it, it was deleted or it no longer
-    # matches since it was found.
+    # The receipt locked, or nil when another import claimed it, it was deleted, it no longer
+    # matches or it became a transfer since it was found.
     def unclaimed(entry, date:, amount:, currency:)
       return unless entry
 
@@ -108,6 +108,7 @@ class Account::ProviderImportAdapter::ReceiptClaim
       return unless entry.external_id.nil? && entry.amount == amount.to_d && entry.currency == currency
       return unless (entry.date - date).abs <= ReceiptScan::MATCH_DATE_WINDOW
       return if entry.excluded? && !entry.split_parent?
+      return if entry.transaction.transfer?
 
       entry
     end
