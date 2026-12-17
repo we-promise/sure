@@ -125,6 +125,8 @@ module Onchain
 
     POLKADOT = "polkadot"
 
+    CARDANO = "cardano"
+
     BUILTIN = [
       Definition.new(
         key: BITCOIN,
@@ -169,6 +171,13 @@ module Onchain
         native: NativeAsset.new(symbol: "DOT", name: "Polkadot", decimals: 10),
         token_kind: nil,
         adapter_class_name: "Onchain::PolkadotAdapter",
+        adapter_options: {}
+      ),
+      Definition.new(
+        key: CARDANO,
+        native: NativeAsset.new(symbol: "ADA", name: "Cardano", decimals: 6),
+        token_kind: nil,
+        adapter_class_name: "Onchain::CardanoAdapter",
         adapter_options: {}
       )
     ].freeze
