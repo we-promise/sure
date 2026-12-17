@@ -802,6 +802,16 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_no_selector "[data-balance-view-target]", visible: :all
   end
 
+  test "no balance switch when scheduled entries cancel out" do
+    account = accounts(:depository)
+    create_transaction(account: account, amount: 200, date: 3.days.from_now.to_date)
+    create_transaction(account: account, amount: -200, date: 5.days.from_now.to_date)
+
+    render_inline(UI::Account::Chart.new(account: account))
+
+    assert_no_selector "[data-controller='balance-view']"
+  end
+
   test "accounts that hold trades keep their own view select instead of the balance switch" do
     create_transaction(account: @account, amount: 200, date: 3.days.from_now.to_date)
 
