@@ -20,6 +20,9 @@ class Balance::Materializer
       # them serialise in one lock order rather than deadlocking on each other's
       # holding rows.
       account.lock!
+      # An independent job may already be queued when the first snapshot fails.
+      next if strategy == :reverse && account.awaiting_plaid_investment_anchor?
+
       @had_derived_position = derived_position?
       @had_calculated_position = calculated_position?
       clear_derived_holdings

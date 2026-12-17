@@ -69,15 +69,25 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     account.update!(raw_transactions_payload: {}, raw_holdings_payload: account.raw_holdings_payload.merge(
       "transactions" => [ investment_trade ]
     ))
+    @plaid_item.unstub(:schedule_account_syncs)
     syncer = PlaidItem::Syncer.new(@plaid_item)
-    syncer.perform_sync(stub_sync)
+    syncer.perform_sync(syncs(:plaid_item))
     ledger = account.reload.current_account
     refute_predicate ledger, :has_current_anchor?
-    assert_empty ledger.holdings
+    assert_empty ledger.syncs
     assert_equal "Trade", ledger.entries.find_by!(external_id: "window-trade").entryable_type
 
+    Account::MarketDataImporter.any_instance.stubs(:import_all)
+    child = ledger.syncs.create!
+    SyncJob.perform_now(child)
+    assert_predicate child.reload, :completed?
+    assert_empty ledger.holdings
+    assert_empty ledger.balances
+    assert_equal 0, ledger.reload.cash_balance
+
     account.update!(current_balance: 50, raw_holdings_payload: account.raw_holdings_payload.except("transactions"))
-    syncer.perform_sync(stub_sync)
+    syncer.perform_sync(syncs(:plaid_item))
+    assert ledger.syncs.where(parent: syncs(:plaid_item)).exists?
     assert_equal 1, ledger.entries.where(external_id: "window-trade").count
     assert_equal 50, ledger.reload.balance
   end

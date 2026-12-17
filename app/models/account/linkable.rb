@@ -76,6 +76,13 @@ module Account::Linkable
     linked_to_any_provider_type?(provider_type)
   end
 
+  # Plaid can deliver trades before its first usable investment snapshot.
+  # The ledger's initial zero is not a total from which to infer cash.
+  def awaiting_plaid_investment_anchor?
+    accountable_type == "Investment" && balance.zero? && linked_to?("PlaidAccount") &&
+      !has_current_anchor? && latest_provider_holdings_snapshot_date.nil?
+  end
+
   # Whether this account's provider applies the category matcher to imported
   # transactions, and therefore honors `enable_category_matcher`. Add a provider
   # here only once its entry processor checks the toggle; listing one that

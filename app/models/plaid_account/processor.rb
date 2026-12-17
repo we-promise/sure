@@ -55,7 +55,7 @@ class PlaidAccount::Processor
       end
 
       account, published = publish_snapshot(snapshot)
-      account&.sync_later
+      account.sync_later if account && !account.awaiting_plaid_investment_anchor?
       Result.new(transactions_ok, published ? snapshot.positions.size : 0, !published)
     end
 

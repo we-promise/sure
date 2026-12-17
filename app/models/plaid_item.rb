@@ -139,6 +139,8 @@ class PlaidItem < ApplicationRecord
   # Once all the data is fetched, we can schedule account syncs to calculate historical balances
   def schedule_account_syncs(parent_sync: nil, window_start_date: nil, window_end_date: nil)
     accounts.each do |account|
+      next if account.awaiting_plaid_investment_anchor?
+
       account.sync_later(
         parent_sync: parent_sync,
         window_start_date: window_start_date,
