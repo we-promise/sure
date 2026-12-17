@@ -30,7 +30,7 @@ class Portfolio::DailyReturns
   Row = Data.define(
     :date, :value_open, :value_close, :external_flow, :composition_flow,
     :income, :fees, :market, :revaluations, :fx_effect,
-    :rate_missing, :suppressed, :unvalued_journal,
+    :rate_missing, :suppressed, :unvalued_journal, :has_valuation, :unobserved_opening,
     :contribution_rate_missing, :contribution_journal_unpriced
   ) do
     # unvalued_journal says WHY a day is suppressed when the reason is a
@@ -43,7 +43,8 @@ class Portfolio::DailyReturns
     # deposits and withdrawals external_flow counts: a reader of net
     # contributions is not short of anything when an internal move, a
     # dividend or a fee could not be valued.
-    def initialize(unvalued_journal: false, contribution_rate_missing: false, contribution_journal_unpriced: false, **fields)
+    def initialize(unvalued_journal: false, has_valuation: true, unobserved_opening: false,
+                   contribution_rate_missing: false, contribution_journal_unpriced: false, **fields)
       super
     end
 
@@ -162,7 +163,9 @@ class Portfolio::DailyReturns
           # could not be valued is suppressed rather than returned. Its flow is
           # missing from the denominator while its value is present in the
           # close, so the day would read as return the portfolio did not earn.
-          suppressed: !denominator.positive? || raw["journal_unpriced"] == true,
+          has_valuation: raw["has_valuation"] == true,
+          unobserved_opening: raw["unobserved_opening"] == true,
+          suppressed: !denominator.positive? || raw["journal_unpriced"] == true || raw["unobserved_opening"] == true,
           unvalued_journal: raw["journal_unpriced"] == true,
           contribution_rate_missing: raw["contribution_rate_missing"] == true,
           contribution_journal_unpriced: raw["contribution_journal_unpriced"] == true
@@ -468,11 +471,12 @@ class Portfolio::DailyReturns
         arrivals_by_date AS (
           SELECT
             fb.date,
+            BOOL_OR(fb.verified_investment_snapshot) AS unobserved_opening,
             COALESCE(SUM(fb.start_balance * fb.flows_factor * ar.rate), 0) AS arrived_value,
             BOOL_OR(fb.start_balance <> 0 AND sa.currency <> :target_currency AND ar.rate IS NULL) AS arrival_rate_missing
           FROM scoped_accounts sa
           JOIN LATERAL (
-            SELECT b.date, b.start_balance, b.flows_factor
+            SELECT b.date, b.start_balance, b.flows_factor, b.verified_investment_snapshot
             FROM balances b
             WHERE b.account_id = sa.id
               AND b.currency = sa.currency
@@ -509,6 +513,9 @@ class Portfolio::DailyReturns
             -- refuses liabilities, so this is an identity here; it is applied
             -- anyway so the expression matches the chart series builder.
             COALESCE(SUM(lb.end_balance * lb.flows_factor * er.rate), 0) AS value_close,
+            BOOL_OR(lb.date IS NOT NULL) AS has_valuation,
+            BOOL_OR(d.date = DATE :start_date AND lb.date = d.date AND lb.verified_investment_snapshot
+                    AND ob.account_id IS NULL) AS unobserved_opening,
             -- The opening level, which is only read for the FIRST day of the
             -- period (#rows carries the previous close afterwards).
             --
@@ -1107,6 +1114,10 @@ class Portfolio::DailyReturns
         SELECT
           b.date,
           b.value_close,
+          b.has_valuation,
+          -- The first verified close supplies no opening, whether the account
+          -- arrives on the first selected day or later in the period.
+          COALESCE(b.unobserved_opening, false) OR COALESCE(arr.unobserved_opening, false) AS unobserved_opening,
           -- On the period's first day an opening reaches the series here, as
           -- that first row's start_balance does; later it arrives.
           b.value_open + CASE WHEN b.date = DATE :start_date THEN COALESCE(o.opened_value, 0) ELSE 0 END AS value_open,

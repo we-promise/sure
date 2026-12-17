@@ -18,7 +18,7 @@
 class Portfolio::Performance
   # Bumped whenever the meaning of a cached figure changes, so warm caches stop
   # serving the old interpretation under the same name.
-  CACHE_VERSION = "v20".freeze
+  CACHE_VERSION = "v21".freeze
 
   # The balance rows are calendar daily, so the series includes weekends and
   # holidays as structural zeros. Annualising that by the trading-day convention
@@ -274,10 +274,14 @@ class Portfolio::Performance
       returns = daily_returns.returns
       # A verified close ends the sample only when no account remains active.
       # Calendar padding after that point is not evidence of flat returns.
-      if verified_closes.any? && account_ids.all? { |id| performance_cutoffs.key?(id) }
-        last_day = performance_cutoffs.values_at(*account_ids).max
-        rows = rows.take_while { |row| row.date <= last_day }
-        returns = returns.take(rows.size)
+      if verified_closes.any?
+        # Use actual membership, including carried balances. An empty account
+        # has no valuation and cannot extend another account's sample.
+        first = rows.index(&:has_valuation)
+        last = rows.rindex(&:has_valuation)
+        returns = first ? returns[first..last] : []
+        rows = first ? rows[first..last] : []
+        returns = returns.reject.with_index { |_point, i| rows[i].unobserved_opening }
       end
       rate_missing = daily_returns.rate_missing?
 
@@ -298,7 +302,7 @@ class Portfolio::Performance
 
       {
         twr: chained,
-        annualized_twr: annualize(chained, rows.size),
+        annualized_twr: annualize(chained, returns.size),
         # Period basis. The annualised form is :annualized_mwr, nil under a year.
         mwr: money_weighted_rate,
         annualized_mwr: annualize(money_weighted_rate, rows.size),

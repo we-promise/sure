@@ -23,6 +23,11 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_nil extended.annualized_twr
 
     other = create_portfolio_account(family: @family)
+    empty = performance(account_ids: [ @account.id, other.id ], end_date: @day_two + 370)
+    assert_equal observed.volatility, empty.volatility
+    assert_equal observed.index_series, empty.index_series
+    assert_nil empty.annualized_twr
+
     lay_balance account: other, date: @day_one, opening: 500, closing: 500
     mixed = performance(account_ids: [ @account.id, other.id ], end_date: @day_two.next_day)
     assert_equal 3, mixed.index_series.size

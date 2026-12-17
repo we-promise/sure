@@ -52,6 +52,20 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
     refute @account.net_contributions_comparable?(value_dates: [ Date.yesterday, Date.current ])
   end
 
+  test "the first verified close cannot measure the return on its own deposit day" do
+    deposit account: @account, date: Date.yesterday, amount: 100
+    @publisher.publish!(date: Date.yesterday, total: 1100, cash: 1100, positions: [])
+    @publisher.publish!(date: Date.current, total: 1100, cash: 1100, positions: [])
+    [ Date.yesterday, Date.current - 2 ].each do |start|
+      result = Portfolio::Performance.new(family: @family, account_ids: [ @account.id ],
+        period: Period.custom(start_date: start, end_date: Date.current))
+      assert_includes result.suppressed_dates, Date.yesterday
+      assert_equal 0, result.twr
+      assert_equal 0, result.max_drawdown
+      refute_includes result.index_series.map(&:first), Date.yesterday
+    end
+  end
+
   test "a period starting on a verified deposit day opens at the previous close" do
     @publisher.publish!(date: Date.current - 2, total: 1000, cash: 1000, positions: [])
     deposit account: @account, date: Date.yesterday, amount: 100
