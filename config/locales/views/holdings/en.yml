@@ -27,8 +27,8 @@ en:
         provider_label: New provider
         listing_label: Listing on %{provider}
         listing_placeholder: Search by name, ticker or ISIN
-        explain_history: The security's price history is replaced with %{provider}'s, and your accounts are recalculated. Prices from before %{provider}'s history starts are kept.
-        explain_listing: If the listing has a different ticker or exchange, your holdings, trades and lots move to it in every account you can edit.
+        explain_history: The security's price history is replaced with %{provider}'s, and your accounts are recalculated. Prices you entered by hand, and those from before %{provider}'s history starts, are kept.
+        explain_listing: If the listing has a different ticker or exchange, your holdings, trades and lots move to it in every account you can edit. A connected account with trades but no holding yet keeps the old listing.
         explain_rollback: If %{provider} returns no prices, nothing changes.
         submit: Switch to %{provider}
       update:
