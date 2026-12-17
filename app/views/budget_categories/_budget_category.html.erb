@@ -138,7 +138,7 @@
         </div>
 
         <div class="ml-auto text-right flex-shrink-0">
-          <% spent = left_out ? Money.new(budget_category.budget.left_out_spending(budget_category), budget_category.currency) : budget_category.actual_spending_money %>
+          <% spent = left_out ? Money.new(budget_category.budget.left_out_spending(budget_category), budget_category.budget.family.currency) : budget_category.actual_spending_money %>
           <p class="text-sm font-medium text-primary whitespace-nowrap privacy-sensitive"><%= format_money(spent) %></p>
         </div>
       </div>

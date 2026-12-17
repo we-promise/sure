@@ -1418,6 +1418,24 @@ class BudgetCategoryLeftOutTest < ActiveSupport::TestCase
     assert_not line(second, @groceries).left_out?
   end
 
+  test "a new month inherits a line's choices past a month that has no such line, and the latest choice wins" do
+    first = initialized_budget(3.months.ago)
+    without_line = initialized_budget(2.months.ago)
+    travel = @family.categories.create!(name: "Travel", color: "#e99537")
+    first.sync_budget_categories
+    line(first, travel).update!(left_out: true, rollover_enabled: true)
+    assert_not BudgetCategory.exists?(budget: without_line, category: travel)
+
+    third = initialized_budget(1.month.ago)
+    assert line(third, travel).left_out?
+    assert line(third, travel).rollover_enabled?
+
+    line(third, travel).update!(left_out: false, rollover_enabled: false)
+    fourth = initialized_budget(Date.current)
+    assert_not line(fourth, travel).left_out?
+    assert_not line(fourth, travel).rollover_enabled?
+  end
+
   test "one member's left-out choice does not reach another member's budget" do
     @family.update!(personal_budgets: true)
     josh_first = initialized_budget(2.months.ago, user: users(:josh))

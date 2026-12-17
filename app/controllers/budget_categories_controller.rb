@@ -51,13 +51,13 @@ class BudgetCategoriesController < ApplicationController
         @budget_category.propagate_rollover_choice_forward! if @budget_category.saved_change_to_rollover_enabled?
       end
       # Chosen on parent lines only; a subcategory line follows its parent. Only
-      # a real change is carried forward or redraws the form, as above.
+      # a real change is carried forward, as above, but every Leave out save
+      # redraws the line: when another tab saved the same choice first, this
+      # page still shows the controls from before it.
       unless left_out_param.nil? || @budget_category.subcategory?
         @budget_category.update!(left_out: left_out_param)
-        if @budget_category.saved_change_to_left_out?
-          @budget_category.propagate_left_out_choice_forward!
-          @left_out_changed = true
-        end
+        @budget_category.propagate_left_out_choice_forward! if @budget_category.saved_change_to_left_out?
+        @redraw_line = true
       end
       @budget_category.update_budgeted_spending!(budgeted_spending_param) unless budgeted_spending_param.nil?
     end

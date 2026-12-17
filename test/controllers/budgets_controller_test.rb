@@ -139,6 +139,20 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", budget_budget_category_path(budget, line), count: 0
   end
 
+  test "show gives a left-out line's spending in the family's currency after the family switched" do
+    budget = budgets(:one)
+    business = budget.family.categories.create!(name: "Business currency test", color: "#6172F3")
+    budget.sync_budget_categories
+    budget.budget_categories.find_by!(category: business).update!(left_out: true)
+    budget.family.update!(currency: "EUR")
+    create_transaction(category: business, amount: 75, currency: "EUR", date: Date.current)
+
+    get budget_url(Budget.date_to_param(Date.current))
+
+    assert_response :success
+    assert_select "[data-budget-filter-target=leftOut] *", text: "€75.00"
+  end
+
   test "show keeps Uncategorized when every category is left out" do
     budget = budgets(:one)
     budget.sync_budget_categories

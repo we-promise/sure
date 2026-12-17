@@ -169,21 +169,22 @@ class Budget < ApplicationRecord
   # Rollover and leaving a line out are standing choices about an envelope,
   # not about one month: a user who switches rollover on for Vacations expects
   # it to keep going, and a month bootstrapped with the flag off would silently
-  # break the chain. New rows therefore inherit both from the last initialized
-  # budget of the same owner -- the same chain the carry itself walks. Turning
-  # one off on a given month still overrides it from there on.
+  # break the chain. New rows therefore inherit both from the category's latest
+  # line in the same owner's earlier initialized budgets. That may not be the
+  # last such budget: one not opened since the category was created has no line
+  # for it yet. Turning one off on a given month still overrides it from there on.
   def inherited_line_flags(category_ids)
     return {} if category_ids.empty?
 
-    source = most_recent_initialized_budget
-    return {} unless source
-
-    source.budget_categories
+    BudgetCategory
+      .joins(:budget)
       .where(category_id: category_ids)
-      .where("rollover_enabled OR left_out")
-      .each_with_object({}) do |bc, flags|
-        flags[bc.category_id] = { rollover_enabled: bc.rollover_enabled, left_out: bc[:left_out] }
-      end
+      .where(budgets: { family_id: family_id, user_id: user_id })
+      .where.not(budgets: { budgeted_spending: nil })
+      .where("budgets.start_date < ?", start_date)
+      .select("DISTINCT ON (budget_categories.category_id) budget_categories.*")
+      .order("budget_categories.category_id, budgets.start_date DESC")
+      .to_h { |bc| [ bc.category_id, { rollover_enabled: bc.rollover_enabled, left_out: bc[:left_out] } ] }
   end
 
   def uncategorized_budget_category
@@ -476,7 +477,8 @@ class Budget < ApplicationRecord
   end
 
   # What a left-out line spent this period, net of refunds like any line, for
-  # showing beside it. Nothing in the budget's own figures counts it.
+  # showing beside it. Nothing in the budget's own figures counts it. In the
+  # family's currency, which an older line's own currency may no longer be.
   def left_out_spending(budget_category)
     find_total = ->(totals) { totals.category_totals.find { |ct| ct.category.id == budget_category.category_id }&.total || 0 }
     expense = find_total.call(unfiltered_income_statement.expense_totals(period: period))
