@@ -247,6 +247,57 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert @item.reload.requires_update?
   end
 
+  test "clears requires_update once accounts and transactions are fetched again" do
+    @item.update!(status: :requires_update)
+    create_linked_account("acc_001")
+    @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("acc_001", "Business Checking") ] })
+
+    assert run_import[:success]
+
+    assert @item.reload.good?
+  end
+
+  test "keeps requires_update when the accounts fetch fails without an auth error" do
+    @item.update!(status: :requires_update)
+    @provider.stubs(:get_accounts).raises(
+      Provider::Mercury::MercuryError.new("Rate limited", :rate_limited)
+    )
+
+    assert_not run_import[:success]
+
+    assert @item.reload.requires_update?
+  end
+
+  test "marks requires_update when a transaction fetch is forbidden" do
+    create_linked_account("acc_001")
+    @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("acc_001", "Business Checking") ] })
+    @provider.stubs(:get_account_transactions).raises(
+      Provider::Mercury::MercuryError.new("Forbidden", :access_forbidden)
+    )
+
+    assert_not run_import[:success]
+
+    assert @item.reload.requires_update?
+  end
+
+  test "keeps requires_update after a forbidden transaction fetch until one succeeds" do
+    create_linked_account("acc_001")
+    @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("acc_001", "Business Checking") ] })
+    @provider.stubs(:get_account_transactions)
+             .raises(Provider::Mercury::MercuryError.new("Forbidden", :access_forbidden))
+             .then.raises(Provider::Mercury::MercuryError.new("Timed out", :request_failed))
+             .then.returns({ transactions: [] })
+
+    assert_not run_import[:success]
+    assert @item.reload.requires_update?
+
+    assert_not run_import[:success]
+    assert @item.reload.requires_update?
+
+    assert run_import[:success]
+    assert @item.reload.good?
+  end
+
   test "discovers credit account from /credit via HTTP without calling get_account" do
     real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
 
