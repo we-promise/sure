@@ -154,14 +154,19 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     old.update!(raw_transactions_payload: [ movement ])
     SimplefinAccount::Transactions::Processor.new(old.reload).process
     booked = source.entries.find_by!(external_id: "simplefin_T1")
-    successor.update!(raw_transactions_payload: [ movement.merge(id: "T2") ])
+    delayed = SimplefinAccount.find(old.id)
+    assert_equal source, delayed.current_account
+    successor.update!(raw_transactions_payload: [ movement.merge(id: "T2"), movement.merge(id: "T3", amount: "-7.25") ])
     post link_existing_account_simplefin_items_path, params: { account_id: source.id, simplefin_account_id: successor.id }
     assert_equal successor.id, link.reload.provider_id
     assert_equal "simplefin_T2", booked.reload.external_id
     assert_empty old.reload.raw_transactions_payload
-    assert_no_difference "source.entries.count" do
+    assert_difference "source.entries.count", 1 do
+      SimplefinAccount::Transactions::Processor.new(delayed).process
       2.times { SimplefinAccount::Transactions::Processor.new(successor.reload).process }
     end
+    assert source.entries.exists?(external_id: "simplefin_T3")
+    refute source.entries.exists?(external_id: "simplefin_T1")
     assert_equal source.id, link.account_id
     assert_equal 100, source.reload.balance
   end

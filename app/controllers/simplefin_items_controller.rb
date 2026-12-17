@@ -435,7 +435,7 @@ class SimplefinItemsController < ApplicationController
           simplefin_account.simplefin_item.reconcile_replacement_activity!(@account, predecessor, simplefin_account)
           @account.update!(simplefin_account_id: simplefin_account.id) if @account.simplefin_account_id.present?
           existing.update!(provider: simplefin_account)
-          SimplefinAccount.where(id: predecessor.id).update_all(raw_transactions_payload: [], raw_holdings_payload: [])
+          SimplefinAccount.where(id: predecessor.id).update_all(raw_transactions_payload: [], raw_holdings_payload: [], updated_at: Time.current)
           next
         end
 

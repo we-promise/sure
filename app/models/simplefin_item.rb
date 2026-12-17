@@ -229,7 +229,7 @@ class SimplefinItem < ApplicationRecord
           # We don't destroy it because has_one :account, dependent: :nullify would nullify the FK we just set
           # IMPORTANT: Use update_all to bypass AR associations - stale_match.update! would
           # trigger autosave on the preloaded account association, reverting the FK we just set!
-          SimplefinAccount.where(id: stale_match.id).update_all(raw_transactions_payload: [], raw_holdings_payload: [])
+          SimplefinAccount.where(id: stale_match.id).update_all(raw_transactions_payload: [], raw_holdings_payload: [], updated_at: Time.current)
           Rails.logger.info "SimplefinItem#repair_stale_linkages - Cleared data from stale SimplefinAccount id=#{stale_match.id} (leaving orphaned)"
         end
       rescue => e

@@ -31,11 +31,27 @@ class SimplefinAccount::Transactions::Processor
     # Each entry is processed inside a transaction, but to avoid locking up the DB when
     # there are hundreds or thousands of transactions, we process them individually.
     transactions.each do |transaction_data|
-      SimplefinEntry::Processor.new(
+      processor = SimplefinEntry::Processor.new(
         transaction_data,
         simplefin_account: simplefin_account,
         import_adapter: adapter
-      ).process
+      )
+      if acct&.verified_investment_snapshot_date?
+        # A manual replacement can rekey entries between any two writes.
+        # Stop replaying this payload if its source has handed off activity.
+        applied = SimplefinAccount.transaction do
+          source = SimplefinAccount.joins(:account_provider)
+            .where(id: simplefin_account.id, updated_at: simplefin_account.updated_at, account_providers: { account_id: acct.id })
+            .lock("FOR UPDATE OF simplefin_accounts").pick(:id)
+          next false unless source
+
+          processor.process
+          true
+        end
+        break unless applied
+      else
+        processor.process
+      end
       processed_count += 1
     rescue => e
       error_count += 1
