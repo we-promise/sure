@@ -86,7 +86,7 @@ es:
         binance: Sincroniza tus saldos spot de Binance con una clave API de solo lectura.
         kraken: Sincroniza saldos y operaciones spot de Kraken con una clave API de solo lectura.
         coinspot: Sincroniza saldos, valores en AUD, transferencias, depósitos, retiradas e historial de órdenes de CoinSpot con una clave API de solo lectura.
-        onchain_wallet: Sigue carteras de autocustodia de Bitcoin, EVM, Solana, Cosmos y Polkadot a partir de sus direcciones públicas.
+        onchain_wallet: Sigue carteras de autocustodia de Bitcoin, EVM, Solana, Cosmos, Polkadot y Ultra a partir de sus direcciones públicas.
         snaptrade: Conecta cuentas de bróker mediante la red de agregación SnapTrade.
         trading212: Sincroniza tu cartera de inversión de Trading 212 con una clave API de solo lectura.
         sharesight: Sincroniza las carteras que sigues en Sharesight mediante su API.

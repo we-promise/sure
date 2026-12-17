@@ -51,7 +51,7 @@ class OnchainWalletItemTest < ActiveSupport::TestCase
     matches = @item.matching_chain_adapters(OnchainTestHelper::FAKE_ADDRESS)
 
     assert_equal [ OnchainTestHelper::FAKE_CHAIN ], matches.map { |definition, _adapter| definition.key }
-    assert_empty @item.matching_chain_adapters("nope")
+    assert_empty @item.matching_chain_adapters("not-an-address")
   end
 
   test "destroy_later flags the item and enqueues destruction" do
