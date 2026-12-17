@@ -194,7 +194,11 @@ module Family::AutoTransferMatchable
         end
       end
 
-      candidates.each do |match|
+      # Among otherwise equally plausible candidates, a confirmed IBAN match is
+      # tried first (see #iban_confirmed_first). The window's pairs and the
+      # pairs around it are ordered alike, so a full match would take them in
+      # the same order.
+      iban_confirmed_first(candidates).each do |match|
         next if used_transaction_ids.include?(match.inflow_transaction_id) ||
                used_transaction_ids.include?(match.outflow_transaction_id)
         # A pair outside the window is not matched here, but a full match
@@ -222,6 +226,59 @@ module Family::AutoTransferMatchable
   end
 
   private
+    # Orders the candidates so that IBAN-confirmed ones are tried first. A
+    # confirmed IBAN (the outflow's counterparty IBAN is the destination
+    # account's own IBAN) is a more precise signal than amount and date
+    # alone, which can be ambiguous with several similar transactions in flight.
+    # It only breaks ties: the date window and every other matching rule stay
+    # the same, and the resulting transfer is created like any other automatic
+    # match. It never lifts an FX-tolerance guess above an exact match
+    # (match_rank). The sort is stable, so inside each group the candidate
+    # query's own order (closest date first) still holds.
+    def iban_confirmed_first(candidates)
+      transaction_ids = candidates.flat_map do |match|
+        [ match.inflow_transaction_id, match.outflow_transaction_id ]
+      end.uniq
+      transactions = Transaction.includes(entry: :account).where(id: transaction_ids).index_by(&:id)
+
+      candidates
+        .each_with_index
+        .sort_by { |match, index| [ match.match_rank, iban_confirmed?(match, transactions) ? 0 : 1, index ] }
+        .map(&:first)
+    end
+
+    # True when the import linked the outflow's counterparty to the inflow's
+    # account (its identifier is that account's own, see
+    # Account::ProviderImportAdapter). No link on either side always resolves
+    # to false -- this is an additive signal, never a requirement.
+    def iban_confirmed?(match, transactions_by_id)
+      inflow = transactions_by_id[match.inflow_transaction_id]
+      outflow = transactions_by_id[match.outflow_transaction_id]
+      return false unless inflow && outflow
+      return false unless outflow.counterparty_own_account_id.present? &&
+        outflow.counterparty_own_account_id == inflow.entry.account_id
+
+      # The inflow side's own counterparty (who the destination account's bank
+      # says paid it) is a second, independent signal. When it is known, it
+      # must agree with the source account -- matching amount and date, but a
+      # DIFFERENT payer on the destination side, means two distinct
+      # transactions that merely coincide. Blank is not a contradiction: not
+      # every provider supplies it on the inflow side.
+      if inflow.counterparty_own_account_id.present?
+        return inflow.counterparty_own_account_id == outflow.entry.account_id
+      end
+
+      # Otherwise the inflow's stored scheme and last four must fit the source
+      # account's identifier. Only the same scheme is compared; an identifier
+      # under another scheme proves nothing.
+      source_account = outflow.entry.account
+      inflow_scheme, inflow_last4 = inflow.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4)
+      return true if inflow_last4.blank? || source_account.account_identifier.blank?
+      return true unless source_account.account_identifier_scheme == inflow_scheme
+
+      source_account.account_identifier_last4 == inflow_last4
+    end
+
     # Several runs skipped together (one per account of a provider sync) queue
     # one retry between them. The guard is explicit because sidekiq-unique-jobs'
     # lock options don't take effect on ActiveJob jobs here.
@@ -358,7 +415,9 @@ module Family::AutoTransferMatchable
     end
 
     # Destroys the pending cross-currency auto-match suggestions holding either leg
-    # of an exact same-currency candidate, so the exact pair can take their place.
+    # of an exact same-currency candidate, so the exact pair can take their place,
+    # and, for an IBAN-confirmed candidate, pending same-currency guesses that
+    # aren't IBAN-confirmed.
     # Selected by displaceable_transfer_sql, the predicate that let the candidate
     # through, so the two cannot disagree about which transfers may go.
     # Destroyed rather than rejected: the user never judged the guess, so no
@@ -397,10 +456,16 @@ module Family::AutoTransferMatchable
         guess_leg_ids = Transfer.where(id: locked_ids).pluck(:inflow_transaction_id, :outflow_transaction_id).flatten
         return false unless exact_pair_under_lock?(match, also_lock: guess_leg_ids)
 
+        # Read under the locks, with the same rule that ordered the candidates,
+        # so only a pair that really is IBAN-confirmed displaces a same-currency
+        # guess.
+        legs = Transaction.includes(entry: :account).where(id: leg_ids).index_by(&:id)
+        candidate_iban_confirmed = iban_confirmed?(match, legs) ? "TRUE" : "FALSE"
+
         # A new statement, so its snapshot sees what committed while the locks
         # were awaited: a confirmed status, a changed kind, an attached fee.
         Transfer.where(id: locked_ids)
-          .where(displaceable_transfer_sql("transfers"))
+          .where(displaceable_transfer_sql("transfers", candidate_iban_confirmed:))
           .order(:id)
           .each(&:destroy!)
 
@@ -436,12 +501,34 @@ module Family::AutoTransferMatchable
         inflow.amount.negative? && inflow.amount == -outflow.amount
     end
 
+    # The candidate query's reading of iban_confirmed?: the outflow's
+    # counterparty is the inflow's account, and the inflow's own counterparty,
+    # when known, is the outflow's account. The last-four fallback of
+    # iban_confirmed? is left to the re-check under the locks.
+    def iban_confirmed_candidate_sql
+      <<~SQL.squish
+        (
+          exact_outflow_txns.counterparty_own_account_id = inflow_candidates.account_id AND
+          (
+            exact_inflow_txns.counterparty_own_account_id IS NULL OR
+            exact_inflow_txns.counterparty_own_account_id = outflow_candidates.account_id
+          )
+        )
+      SQL
+    end
+
     # A genuine auto-match suggestion (both legs still "standard", as
     # AutoMatchesController#cleanup_pending_auto_matches! defines it) that is
     # pending, whose legs are in different currencies and that carries no fee or
     # notes (the user's additions would be destroyed with it), for the transfer at
-    # `transfers_alias`.
-    def displaceable_transfer_sql(transfers_alias)
+    # `transfers_alias`. When the candidate is IBAN-confirmed
+    # (`candidate_iban_confirmed`, an SQL condition), a same-currency guess that
+    # isn't IBAN-confirmed itself may go too: it rests on amount and date only,
+    # and a guess made before the other side synced would otherwise hold the
+    # leg for good. As in #iban_confirmed?, a guess whose inflow names a
+    # different payer is not confirmed; the last-four fallback is not checked
+    # here (the account identifier is encrypted), so such a guess stays.
+    def displaceable_transfer_sql(transfers_alias, candidate_iban_confirmed: "FALSE")
       <<~SQL.squish
         (
           #{transfers_alias}.status = 'pending' AND
@@ -461,7 +548,17 @@ module Family::AutoTransferMatchable
               displaced_inflows.id = #{transfers_alias}.inflow_transaction_id AND
               displaced_inflows.kind = 'standard' AND
               displaced_outflows.kind = 'standard' AND
-              displaced_inflow_entries.currency <> displaced_outflow_entries.currency
+              (
+                displaced_inflow_entries.currency <> displaced_outflow_entries.currency OR
+                (
+                  #{candidate_iban_confirmed} AND
+                  (
+                    displaced_outflows.counterparty_own_account_id IS NULL OR
+                    displaced_outflows.counterparty_own_account_id <> displaced_inflow_entries.account_id OR
+                    displaced_inflows.counterparty_own_account_id <> displaced_outflow_entries.account_id
+                  )
+                )
+              )
           ) AND
           NOT EXISTS (
             SELECT 1 FROM transactions displaced_fees
@@ -652,7 +749,7 @@ module Family::AutoTransferMatchable
             ) AND
             NOT (
               :displace_pending_cross_currency = TRUE AND
-              #{displaceable_transfer_sql("existing_transfers")} AND
+              #{displaceable_transfer_sql("existing_transfers", candidate_iban_confirmed: iban_confirmed_candidate_sql)} AND
               (
                 exact_inflow_txns.category_id IS NULL OR
                 exact_outflow_txns.category_id IS NULL OR
