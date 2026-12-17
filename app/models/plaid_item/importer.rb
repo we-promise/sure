@@ -52,6 +52,7 @@ class PlaidItem::Importer
 
         # /transactions/sync can report changes for a feed missing from
         # /accounts. Replace older versions before processing or retaining it.
+        snapshot.register_transaction_ids(plaid_account, returned)
         delta = snapshot.account_scoped_transactions_data(plaid_account.plaid_id)
         next unless delta && delta.to_h.values.any?(&:any?)
 
@@ -67,18 +68,15 @@ class PlaidItem::Importer
       # exhausted retries or a later account import failure.
       transactions_cursor = snapshot.transactions_cursor
       if transactions_cursor.present? && PlaidTransactionRetry.exists?(plaid_account_id: plaid_item.plaid_accounts.select(:id))
-        changes = snapshot.retry_changes
+        changes = snapshot.transactions_data
         gap = plaid_item.retry_cursor.present? && plaid_item.retry_cursor != plaid_item.next_cursor
         history = snapshot.retry_history if gap
       end
 
       PlaidItem.transaction do
-        reissued_ids = {}
         snapshot.accounts.each do |raw_account|
           plaid_account = plaid_account_for(raw_account, returned_ids: returned_ids)
-          if plaid_account.plaid_id_changed? && plaid_account.persisted?
-            reissued_ids[plaid_account.plaid_id_was] = plaid_account.plaid_id
-          end
+          snapshot.register_transaction_ids(plaid_account, returned_ids)
 
           PlaidAccount::Importer.new(
             plaid_account,
@@ -88,9 +86,9 @@ class PlaidItem::Importer
 
         refresh_omitted_accounts(snapshot)
         if changes
-          PlaidTransactionRetry.supersede!(plaid_item, changes, reissued_ids: reissued_ids)
+          PlaidTransactionRetry.supersede!(plaid_item, changes, reissued_ids: snapshot.reissued_ids)
           if history
-            PlaidTransactionRetry.supersede!(plaid_item, history, reissued_ids: reissued_ids, historical: true)
+            PlaidTransactionRetry.supersede!(plaid_item, history, reissued_ids: snapshot.reissued_ids, historical: true)
             plaid_item.update!(retry_cursor: plaid_item.next_cursor)
           end
         end

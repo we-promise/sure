@@ -92,6 +92,13 @@ class PlaidItem::Syncer
           PlaidTransactionRetry.retain!(account, result.ledger_id)
         end
         cursor = current.empty? ? batch.cursor : plaid_item.next_cursor
+        # Older workers process cached rows even for omitted feeds and ignore
+        # replay receipts. Retire the batch atomically with acknowledgement.
+        if current.empty?
+          outcomes.each do |feed, result|
+            feed.update!(raw_transactions_payload: {}) if result.transactions_applied && feed.raw_transactions_payload.present?
+          end
+        end
         pending = PlaidTransactionRetry.exists?(plaid_account_id: outcomes.keys.map(&:id))
         # A failed gap read leaves the older checkpoint in place. Fresh
         # changes may advance independently, but replay must still wait.

@@ -2,9 +2,12 @@
 # providers a convenience method, get_account_data which scopes the item-level payload
 # to each Plaid Account
 class PlaidItem::AccountsSnapshot
+  attr_reader :reissued_ids
+
   def initialize(plaid_item, plaid_provider:)
     @plaid_item = plaid_item
     @plaid_provider = plaid_provider
+    @reissued_ids = {}
   end
 
   # Plaid reports no balance at all for some payment-only accounts, such as
@@ -41,8 +44,24 @@ class PlaidItem::AccountsSnapshot
     transactions_data.cursor
   end
 
-  def retry_changes
-    transactions_data
+  # A failed batch can be fetched again after the new ID has been saved.
+  # Its unacknowledged rows still identify the old feed until the cursor moves.
+  def register_transaction_ids(feed, returned_ids)
+    ids = [ feed.plaid_id_in_database ]
+    cached = feed.raw_transactions_payload || {}
+    PlaidTransactionRetry::KEYS.each { |key| ids.concat(Array(cached[key]).pluck("account_id")) }
+    ids.compact.uniq.each do |id|
+      reissued_ids[id] = feed.plaid_id unless id == feed.plaid_id || returned_ids.include?(id)
+    end
+  end
+
+  def transactions_data
+    return nil unless can_fetch_transactions?
+
+    @transactions_data ||= plaid_provider.get_transactions(
+      plaid_item.access_token,
+      next_cursor: plaid_item.next_cursor
+    )
   end
 
   # Older workers can advance the regular cursor without checking retries.
@@ -64,10 +83,11 @@ class PlaidItem::AccountsSnapshot
   def account_scoped_transactions_data(account_id)
     return nil unless transactions_data
 
+    matches = ->(row) { reissued_ids.fetch(row.account_id, row.account_id) == account_id }
     TransactionsData.new(
-      added: transactions_data.added.select { |t| t.account_id == account_id },
-      modified: transactions_data.modified.select { |t| t.account_id == account_id },
-      removed: transactions_data.removed.select { |t| t.account_id == account_id }
+      added: transactions_data.added.select(&matches),
+      modified: transactions_data.modified.select(&matches),
+      removed: transactions_data.removed.select(&matches)
     )
   end
 
@@ -108,15 +128,6 @@ class PlaidItem::AccountsSnapshot
 
     def can_fetch_transactions?
       plaid_item.supports_product?("transactions") && accounts.any?
-    end
-
-    def transactions_data
-      return nil unless can_fetch_transactions?
-
-      @transactions_data ||= plaid_provider.get_transactions(
-        plaid_item.access_token,
-        next_cursor: plaid_item.next_cursor
-      )
     end
 
     def can_fetch_investments?

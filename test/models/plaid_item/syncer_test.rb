@@ -132,6 +132,12 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal 2, account.reload.raw_holdings_payload.fetch("holdings").size
     assert_equal "after", @plaid_item.reload.next_cursor
     assert_equal 1, account.reload.current_account.entries.where(external_id: "batch-entry").count
+
+    # A worker predating replay receipts still processes the omitted feed's cache.
+    other = accounts(:investment)
+    account.account_provider.update!(account: other)
+    PlaidAccount::Transactions::Processor.new(account.reload).process
+    assert_not other.entries.exists?(external_id: "batch-entry")
   end
 
   test "an omitted feed cannot retain a cached addition superseded by a removal" do
@@ -144,11 +150,13 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_data).returns(
       OpenStruct.new(added: [], modified: [], removed: [ removal ])
     )
+    PlaidAccount::Transactions::Processor.new(account).process
+    assert account.current_account.entries.exists?(external_id: "batch-entry")
     PlaidEntry::Processor.any_instance.expects(:process).never
     PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     assert_equal "after", @plaid_item.reload.next_cursor
-    assert_empty account.reload.raw_transactions_payload.fetch("added")
-    assert_equal "batch-entry", account.raw_transactions_payload.fetch("removed").sole.fetch("transaction_id")
+    assert_not account.current_account.entries.exists?(external_id: "batch-entry")
+    assert_empty account.reload.raw_transactions_payload
     assert_empty account.transaction_retries
   end
 

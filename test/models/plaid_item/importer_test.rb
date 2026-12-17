@@ -75,15 +75,26 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
     feed.update!(raw_payload: { persistent_account_id: "stable" },
                  raw_transactions_payload: { added: [ { transaction_id: "removed" }, { transaction_id: "kept" } ] })
     PlaidTransactionRetry.retain!(feed, feed.current_account.id)
-    stub_accounts_snapshot(raw_plaid_account(account_id: "replacement", persistent_account_id: "stable"))
-    removal = OpenStruct.new(account_id: feed.plaid_id, transaction_id: "removed")
-    PlaidItem::AccountsSnapshot.any_instance.stubs(:retry_changes).returns(
-      OpenStruct.new(added: [], modified: [], removed: [ removal ])
+    @importer.stubs(:fetch_and_import_item_data)
+    snapshot = PlaidItem::AccountsSnapshot.any_instance
+    snapshot.unstub(:account_scoped_transactions_data)
+    snapshot.stubs(:accounts).returns([ raw_plaid_account(account_id: "replacement", persistent_account_id: "stable") ])
+    snapshot.stubs(:investments_data).returns(nil)
+    snapshot.stubs(:liabilities_data).returns(nil)
+    change = Struct.new(:account_id, :transaction_id)
+    snapshot.stubs(:transactions_data).returns(
+      OpenStruct.new(added: [ change.new("replacement", "new") ], modified: [ change.new(feed.plaid_id, "updated") ],
+                     removed: [ change.new(feed.plaid_id, "removed") ], cursor: "next")
     )
 
     @importer.import
     assert_equal "replacement", feed.reload.plaid_id
     assert_equal [ "kept" ], feed.transaction_retries.sole.payload.fetch("added").pluck("transaction_id")
+    assert_equal "removed", feed.raw_transactions_payload.fetch("removed").sole.fetch("transaction_id")
+    # The ID change is already persisted if processing fails before acknowledgement.
+    @importer.import
+    assert_equal "updated", feed.reload.raw_transactions_payload.fetch("modified").sole.fetch("transaction_id")
+    assert_equal "new", feed.raw_transactions_payload.fetch("added").sole.fetch("transaction_id")
   end
 
   test "imports an account with a new persistent_account_id as a new account" do
