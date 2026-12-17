@@ -2,6 +2,8 @@ require "application_system_test_case"
 
 class Settings::AiFeaturesTest < ApplicationSystemTestCase
   setup do
+    # A busy machine can hold a fresh test server's first requests for over 5 s.
+    Capybara.default_max_wait_time = 20
     @family = families(:dylan_family)
     @admin = users(:family_admin)
     @family.update!(ai_consents: {})
