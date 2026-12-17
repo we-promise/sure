@@ -31,6 +31,11 @@ class TradeRepublicAccount::ActivitiesProcessor
   # when it is present and non-zero; every other type keeps its category
   # direction. The ssp_*_invoice forms are the same events as their SSP_*
   # counterparts.
+  #
+  # Coupling: cash_sign is only wired into the CATEGORY_DEPOSIT and
+  # CATEGORY_DIVIDEND branches in process_event. Every type listed here
+  # must map to one of those two categories; adding a type that maps to
+  # withdrawal or interest would compute the sign and silently ignore it.
   SIGNED_AMOUNT_EVENT_TYPES = %w[
     SSP_TAX_CORRECTION
     ssp_tax_correction_invoice
