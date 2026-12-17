@@ -3,6 +3,19 @@ fr:
   settings:
     ai:
       usage:
+        unknown_cost: N/D
+        breakdown:
+          title: Par fonctionnalité et modèle
+          feature: Fonctionnalité
+          model: Point de terminaison / modèle
+          calls: Appels
+          input: Jetons en entrée
+          output: Jetons en sortie
+          cost: Coût
+          cost_per_call: Par appel
+          unpriced:
+            one: "%{count} appel sans prix"
+            other: "%{count} appels sans prix"
         show:
           col_cost: Coût
           col_date: Date
@@ -27,6 +40,12 @@ fr:
           avg_cost_per_call: "Coût moyen/appel"
           based_on_calls: "Basé sur %{with_cost} appels sur %{total} avec données de coût"
           total_tokens: Total jetons
+          this_month: Ce mois-ci
+          limits_note: Les limites mensuelles comptent à partir du 1er, en UTC.
+          cost_by_key: "%{server} avec les clés de ce serveur, %{own} avec nos clés"
+          our_key: Notre clé
+          col_feature: Fonctionnalité
+          cost_estimates_prices: Les coûts sont estimés à partir des prix des modèles publiés par RubyLLM, ou des prix définis sur un modèle, au moment de chaque appel. Les coûts réels peuvent varier. Les modèles sans prix connu affichent « N/D » et ne sont pas inclus dans les totaux de coût.
         requests:
           summary:
             one: "%{count} requête"
@@ -37,3 +56,4 @@ fr:
             succeeded: Réussie
             failed: Échouée
             cancelled: Annulée
+          http_status: HTTP %{code}

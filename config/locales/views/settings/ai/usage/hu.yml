@@ -3,6 +3,19 @@ hu:
   settings:
     ai:
       usage:
+        unknown_cost: N/A
+        breakdown:
+          title: Funkció és modell szerint
+          feature: Funkció
+          model: Végpont / modell
+          calls: Hívások
+          input: Bemeneti tokenek
+          output: Kimeneti tokenek
+          cost: Költség
+          cost_per_call: Hívásonként
+          unpriced:
+            one: "%{count} hívás ár nélkül"
+            other: "%{count} hívás ár nélkül"
         show:
           start_date: "Kezdő dátum"
           end_date: "Záró dátum"
@@ -22,3 +35,25 @@ hu:
           failed: "Sikertelen"
           no_usage_data: "Nem található használati adat a kiválasztott időszakra"
           cost_estimates_title: "A költségbecslésekről"
+          this_month: Ebben a hónapban
+          limits_note: A havi limitek az 1-jétől számítanak, UTC-ben.
+          cost_by_key: "%{server} a szerver kulcsaival, %{own} a saját kulcsainkkal"
+          our_key: Saját kulcsunk
+          col_feature: Funkció
+          cancelled: Megszakítva
+          recent_usage_scope: Minden hívás az összes kérését mutatja, még a kijelölt dátumokon kívülieket is, ezért az összege eltérhet a fenti összegektől, amelyek csak a tartományba eső kéréseket számolják.
+          requests_in_calls:
+            one: "%{count} kérés, az újrapróbálkozásokkal együtt"
+            other: "%{count} kérés, az újrapróbálkozásokkal együtt"
+          cost_estimates_prices: A költségek becslések a RubyLLM által közzétett modellárak vagy a modellen beállított árak alapján, minden hívás időpontjában. A tényleges költségek eltérhetnek. Az ismert ár nélküli modelleknél „N/A” látható, és nem számítanak bele a költségösszegekbe.
+        requests:
+          summary:
+            one: "%{count} kérés"
+            other: "%{count} kérés"
+          request: Kérés %{number}
+          http_status: HTTP %{code}
+          tokens: "%{prompt}/%{completion} token"
+          status:
+            succeeded: Sikeres
+            failed: Sikertelen
+            cancelled: Megszakítva

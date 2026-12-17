@@ -3,6 +3,19 @@ pt-PT:
   settings:
     ai:
       usage:
+        unknown_cost: N/D
+        breakdown:
+          title: Por funcionalidade e modelo
+          feature: Funcionalidade
+          model: Endpoint / modelo
+          calls: Chamadas
+          input: Tokens de entrada
+          output: Tokens de saída
+          cost: Custo
+          cost_per_call: Por chamada
+          unpriced:
+            one: "%{count} chamada sem preço"
+            other: "%{count} chamadas sem preço"
         show:
           start_date: "Data de início"
           end_date: "Data de fim"
@@ -22,3 +35,25 @@ pt-PT:
           failed: "Falhadas"
           no_usage_data: "Não foram encontrados dados de utilização para o período selecionado"
           cost_estimates_title: "Sobre as Estimativas de Custo"
+          this_month: Este mês
+          limits_note: Os limites mensais contam a partir do dia 1, em UTC.
+          cost_by_key: "%{server} com as chaves deste servidor, %{own} com as nossas chaves"
+          our_key: A nossa chave
+          col_feature: Funcionalidade
+          cancelled: Cancelado
+          recent_usage_scope: Cada chamada mostra todos os seus pedidos, mesmo os fora das datas selecionadas, pelo que o seu total pode diferir dos totais acima, que contam apenas os pedidos dentro do intervalo.
+          requests_in_calls:
+            one: "%{count} pedido, novas tentativas incluídas"
+            other: "%{count} pedidos, novas tentativas incluídas"
+          cost_estimates_prices: Os custos são estimados com base nos preços de modelos publicados pelo RubyLLM, ou nos preços definidos num modelo, no momento de cada chamada. Os custos reais podem variar. Os modelos sem preço conhecido mostram "N/D" e não são incluídos nos totais de custo.
+        requests:
+          summary:
+            one: "%{count} pedido"
+            other: "%{count} pedidos"
+          request: Pedido %{number}
+          http_status: HTTP %{code}
+          tokens: "%{prompt}/%{completion} tokens"
+          status:
+            succeeded: Bem-sucedido
+            failed: Falhou
+            cancelled: Cancelado

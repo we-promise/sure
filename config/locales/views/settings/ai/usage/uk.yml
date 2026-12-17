@@ -3,6 +3,21 @@ uk:
   settings:
     ai:
       usage:
+        unknown_cost: Н/Д
+        breakdown:
+          title: За функцією та моделлю
+          feature: Функція
+          model: Ендпоінт / модель
+          calls: Виклики
+          input: Токени на вході
+          output: Токени на виході
+          cost: Вартість
+          cost_per_call: За виклик
+          unpriced:
+            one: "%{count} виклик без ціни"
+            few: "%{count} виклики без ціни"
+            many: "%{count} викликів без ціни"
+            other: "%{count} виклику без ціни"
         show:
           start_date: "Дата початку"
           end_date: "Дата закінчення"
@@ -22,3 +37,29 @@ uk:
           failed: "Не вдалося"
           no_usage_data: "Даних про використання за вибраний період не знайдено"
           cost_estimates_title: "Про оцінку вартості"
+          this_month: Цього місяця
+          limits_note: Місячні ліміти рахуються з 1-го числа, в UTC.
+          cost_by_key: "%{server} за ключами цього сервера, %{own} за нашими ключами"
+          our_key: Наш ключ
+          col_feature: Функція
+          cancelled: Скасовано
+          recent_usage_scope: Кожен виклик показує всі свої запити, навіть ті, що поза вибраними датами, тому його сума може відрізнятися від підсумків вище, де враховано лише запити в межах діапазону.
+          requests_in_calls:
+            one: "%{count} запит, включно з повторами"
+            few: "%{count} запити, включно з повторами"
+            many: "%{count} запитів, включно з повторами"
+            other: "%{count} запиту, включно з повторами"
+          cost_estimates_prices: Вартість оцінено за цінами моделей, які публікує RubyLLM, або за цінами, заданими для моделі, на момент кожного виклику. Фактична вартість може відрізнятися. Моделі без відомої ціни показують «Н/Д» і не враховуються в підсумках вартості.
+        requests:
+          summary:
+            one: "%{count} запит"
+            few: "%{count} запити"
+            many: "%{count} запитів"
+            other: "%{count} запиту"
+          request: Запит %{number}
+          http_status: HTTP %{code}
+          tokens: "%{prompt}/%{completion} токенів"
+          status:
+            succeeded: Успішно
+            failed: Не вдалося
+            cancelled: Скасовано
