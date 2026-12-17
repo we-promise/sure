@@ -1902,7 +1902,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000003) do
   end
 
   create_table "messages", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "ai_endpoint"
     t.string "ai_model"
+    t.string "ai_switched_from"
     t.string "cache_ttl"
     t.boolean "cache_until_here", default: false, null: false
     t.uuid "chat_id", null: false
