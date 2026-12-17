@@ -1194,6 +1194,46 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     assert_nil entry.metadata["wallets"]
   end
 
+  test "invalid DeFi response keeps existing DeFi positions" do
+    crypto = Crypto.create!
+    account = @family.accounts.create!(accountable: crypto, name: "Ethereum Wallet", balance: 0, currency: "USD")
+    wallet = @coinstats_item.coinstats_accounts.create!(
+      name: "Ethereum", currency: "USD", account_id: "ethereum",
+      raw_payload: { address: "0x123abc", blockchain: "ethereum" }
+    )
+    AccountProvider.create!(account: account, provider: wallet)
+
+    defi_local = @family.accounts.create!(accountable: Crypto.create!, name: "ETH (Lido Staking)", balance: 70_272, currency: "USD")
+    defi_account = @coinstats_item.coinstats_accounts.create!(
+      name: "ETH (Lido Staking)", currency: "USD", account_id: "defi:ethereum:lido:staking:ethereum:deposit",
+      wallet_address: "0x123abc", current_balance: 70_272,
+      raw_payload: { source: "defi", address: "0x123abc", blockchain: "ethereum", amount: 32, balance: 70_272 }
+    )
+    AccountProvider.create!(account: defi_local, provider: defi_account)
+
+    @mock_provider.stubs(:get_wallet_defi).returns(success_response({ message: "temporarily unavailable for test_api_key_123", requestId: "req-test", authorization: "Bearer abcdef123456" }))
+    @mock_provider.stubs(:get_wallet_balances).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_balance).returns([])
+    @mock_provider.stubs(:get_wallet_transactions).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_transactions).returns([])
+
+    result = nil
+    assert_difference -> { DebugLogEntry.where(message: "CoinStats DeFi response has no protocols array; existing positions preserved").count }, 1 do
+      result = CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+    end
+
+    assert_equal 70_272.0, defi_account.reload.current_balance.to_f
+    refute result[:success]
+    entry = DebugLogEntry.find_by!(message: "CoinStats DeFi response has no protocols array; existing positions preserved")
+    assert_equal "coinstats", entry.provider_key
+    assert_equal @family, entry.family
+    assert_equal %w[message requestId authorization], entry.metadata["response_keys"]
+    assert_includes entry.metadata["response_excerpt"], "temporarily unavailable"
+    assert_includes entry.metadata["response_excerpt"], "req-test"
+    refute_includes entry.metadata["response_excerpt"], "test_api_key_123"
+    refute_includes entry.metadata["response_excerpt"], "abcdef123456"
+  end
+
   test "skips wallets whose accounts are all disabled" do
     active_local = @family.accounts.create!(accountable: Crypto.create!, name: "Active", balance: 0, currency: "USD")
     active = @coinstats_item.coinstats_accounts.create!(
