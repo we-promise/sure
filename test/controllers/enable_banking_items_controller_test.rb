@@ -395,17 +395,21 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to accounts_path
   end
 
-  # Two tabs start different login areas on one connection; the one that
-  # completes decides the method a reconnect reuses, not the one started last.
-  test "overlapping logins on one connection each complete with their own auth method" do
+  # Two tabs start different login areas on one connection. Only one area's
+  # consent can back the connection's linked accounts, so the later start
+  # cancels the earlier login, and the one that completes stores its method.
+  test "starting another area on one connection cancels the earlier area's login" do
     stub_bper_authorization_start
     post authorize_enable_banking_item_url(@item), params: { aspsp_name: "BPER Banca", auth_method: "SMART" }
     smart_state = @sent_state
     post authorize_enable_banking_item_url(@item), params: { aspsp_name: "BPER Banca", auth_method: "BPERCARD" }
+    card_state = @sent_state
     EnableBankingItem.any_instance.stubs(:sync_later)
 
-    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "smart", auth_method: "SMART")
+    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "card", auth_method: "BPERCARD").once
     get callback_enable_banking_items_url, params: { code: "smart", state: smart_state }
+    assert_redirected_to settings_providers_path
+    get callback_enable_banking_items_url, params: { code: "card", state: card_state }
     assert_redirected_to accounts_path
   end
 

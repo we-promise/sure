@@ -597,11 +597,14 @@ class EnableBankingItemsController < ApplicationController
     # once the flow got a trusted provider URL. A reused pending connection
     # (supersede) then keeps only that newest flow: two logins finishing on one
     # connection would leave the first one's accounts attached to the second
-    # one's session. Its older states go before the cap applies, so they never
-    # push out another login still open. A start that fails, or returns an
-    # untrusted URL, leaves the map as it was, so the login still open can
-    # complete; only a connection with no state yet gets this one (with the
-    # requested auth_method), so a retry finds it for reuse.
+    # one's session. Likewise a login to another area of the bank (another auth
+    # method) on the same connection cancels that connection's earlier logins:
+    # only one area's consent can back its linked accounts. Logins with the
+    # same method stay open side by side. Dropped states go before the cap
+    # applies, so they never push out another login still open. A start that
+    # fails, or returns an untrusted URL, leaves the map as it was, so the
+    # login still open can complete; only a connection with no state yet gets
+    # this one (with the requested auth_method), so a retry finds it for reuse.
     def with_oauth_state_for(item, supersede:, auth_method: nil)
       state = SecureRandom.urlsafe_base64(32)
       pending = pending_oauth_states
@@ -611,9 +614,14 @@ class EnableBankingItemsController < ApplicationController
       authorization.url
     ensure
       if started || pending.values.none? { |entry| pending_entry(entry).first == item.id }
-        pending = pending.reject { |_, entry| pending_entry(entry).first == item.id } if started && supersede
-        method = started ? authorization.auth_method : auth_method
-        write_pending_oauth_states(pending.merge(state => [ item.id, method.presence ]))
+        method = (started ? authorization.auth_method : auth_method).presence
+        if started
+          pending = pending.reject do |_, entry|
+            pending_item_id, pending_method = pending_entry(entry)
+            pending_item_id == item.id && (supersede || pending_method != method)
+          end
+        end
+        write_pending_oauth_states(pending.merge(state => [ item.id, method ]))
       end
     end
 
