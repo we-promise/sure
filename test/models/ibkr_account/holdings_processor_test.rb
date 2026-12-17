@@ -1,6 +1,8 @@
 require "test_helper"
 
 class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   setup do
     @family = families(:empty)
     @account = @family.accounts.create!(
@@ -192,6 +194,59 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
     assert_equal [ "AAPL" ], Holding::CurrentForInvestmentAccounts.new([ @account.id ]).relation.includes(:security).map { |holding| holding.security.ticker }
     assert_not @account.holdings.where(qty: 0).exists?
+  end
+
+  test "a report arriving after a newer empty one does not bring a position back" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    sync_positions([], on: Date.new(2026, 5, 11))
+    # Nothing is left to close, so no row records this date
+    sync_positions([], on: Date.new(2026, 5, 13))
+    assert_equal Date.new(2026, 5, 11), @account.holdings.maximum(:date)
+
+    sync_positions([ crypto_position.merge("report_date" => "2026-05-12") ], on: Date.new(2026, 5, 12))
+
+    assert_empty @account.current_holdings
+    assert_empty Holding::CurrentForInvestmentAccounts.new([ @account.id ]).relation
+    assert_not @account.holdings.joins(:security).exists?(securities: { ticker: "CRYPTO:BTC" })
+    assert_empty Holding::PortfolioSnapshot.new(@account).to_h.reject { |_, qty| qty.zero? }
+  end
+
+  test "an empty first statement is remembered, so an older one is ignored" do
+    sync_positions([], on: Date.new(2026, 5, 11))
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+
+    assert_empty @account.holdings
+  end
+
+  test "the remembered snapshot date survives the next statement import" do
+    sync_positions([], on: Date.new(2026, 5, 11))
+
+    @ibkr_account.upsert_from_ibkr_statement!(
+      ibkr_account_id: "U1234567", name: "Main", currency: "USD", report_date: Date.new(2026, 5, 12), open_positions: []
+    )
+
+    assert_equal "2026-05-11", @ibkr_account.reload.institution_metadata["holdings_snapshot_date"]
+  end
+
+  test "a statement with no Open Positions section does not advance the snapshot" do
+    sync_positions(nil, on: Date.new(2026, 5, 11))
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+
+    assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
+  end
+
+  test "a statement with a row that names no position does not advance the snapshot" do
+    sync_positions([ stock_position.merge("conid" => "") ], on: Date.new(2026, 5, 11))
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+
+    assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
+  end
+
+  test "the same report date can be imported again" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    sync_positions([ stock_position.merge("position" => "12") ], on: Date.new(2026, 5, 8))
+
+    assert_equal [ 12 ], @account.current_holdings.map(&:qty)
   end
 
   test "carries an incomplete position onto the snapshot that closes another" do
@@ -388,6 +443,110 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
 
     assert_equal [ remapped.id ], @account.holdings.where(date: Date.new(2026, 5, 11)).where.not(qty: 0).pluck(:security_id)
     assert_equal 120, calculated.reload.cost_basis
+  end
+
+  test "a complete report keeps a remap and a manual basis when gap filling already wrote the remapped security" do
+    sync_positions([ stock_position, crypto_position ], on: Date.new(2026, 5, 8))
+    previous = @account.holdings.joins(:security).find_by!(securities: { ticker: "AAPL" })
+    remapped = Security.create!(ticker: "AAPLB", name: "AAPL B")
+    previous.update!(security: remapped, provider_security_id: previous.security_id, security_locked: true)
+    calculated = @account.holdings.create!(security: remapped, date: Date.new(2026, 5, 11), qty: 10, price: 150, amount: 1500, currency: previous.currency)
+    calculated.set_manual_cost_basis!(120)
+
+    sync_positions([ stock_position, crypto_position ].map { |row| row.merge("report_date" => "2026-05-11") }, on: Date.new(2026, 5, 11))
+
+    on_report_date = @account.holdings.where(date: Date.new(2026, 5, 11)).includes(:security).where.not(qty: 0)
+    assert_equal [ "AAPLB", "CRYPTO:BTC" ], on_report_date.map { |holding| holding.security.ticker }.sort
+    remapped_row = on_report_date.find { |holding| holding.security_id == remapped.id }
+    assert remapped_row.security_locked?
+    assert_equal 120, remapped_row.cost_basis
+    assert remapped_row.cost_basis_locked?
+    assert_equal [ 10, 0.5 ], on_report_date.sort_by { |holding| holding.security.ticker }.map(&:qty)
+  end
+
+  # Another link's snapshot is a different provider's statement of the same
+  # account, so the newest one decides what the account holds. The three readers
+  # of "current" must agree on it whichever link imported last, and none may add
+  # the older link's row to the newer one.
+  [ [ "SnapTrade imported last", true ], [ "IBKR imported last", false ] ].each do |label, other_last|
+    test "two links reporting the same position count it once (#{label})" do
+      sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+      security = @account.current_holdings.first.security
+      other_link = AccountProvider.create!(account: @account, provider: snaptrade_accounts(:fidelity_401k))
+      other = @account.holdings.create!(
+        security: security, date: Date.new(2026, 5, 11), qty: 10, price: 150, amount: 1500, currency: "USD",
+        account_provider: other_link
+      )
+      # An empty statement leaves the other provider's same-day row alone
+      sync_positions([], on: Date.new(2026, 5, 11))
+      assert_equal other.id, other.reload.id
+      assert_equal 10, other.qty
+
+      ibkr_imported_at, other_imported_at = other_last ? [ 2.days.ago, 1.day.ago ] : [ 1.day.ago, 2.days.ago ]
+      @account.holdings.where(account_provider_id: @ibkr_account.account_provider.id).update_all(updated_at: ibkr_imported_at)
+      other.update_columns(updated_at: other_imported_at)
+
+      assert_equal [ 10 ], @account.current_holdings.map(&:qty)
+      assert_equal [ 10 ], Holding::CurrentForInvestmentAccounts.new([ @account.id ]).relation.pluck(:qty)
+      assert_equal [ 10 ], InvestmentStatement.new(@family).current_holdings.map(&:qty)
+      assert_equal 10, Holding::PortfolioSnapshot.new(@account).to_h[security.id]
+    end
+  end
+
+  test "a closure drops the provider cost basis, so the sale that ends the position is priced from the trades" do
+    sync_positions([ stock_position.merge("cost_basis_price" => "100") ], on: Date.new(2026, 5, 8))
+    security = @account.current_holdings.first.security
+    create_trade(security, account: @account, qty: 10, date: Date.new(2026, 5, 1), price: 100)
+    create_trade(security, account: @account, qty: 10, date: Date.new(2026, 5, 9), price: 200)
+    sale = create_trade(security, account: @account, qty: -20, date: Date.new(2026, 5, 11), price: 180)
+
+    sync_positions([], on: Date.new(2026, 5, 11))
+
+    closing = @account.holdings.find_by!(security: security, date: Date.new(2026, 5, 11))
+    assert_nil closing.cost_basis
+    assert_nil closing.cost_basis_source
+    assert_equal BigDecimal(600), sale.trade.realized_gain_loss.value.amount
+  end
+
+  test "a closure after a split does not leave the old per-share basis on the closing row" do
+    sync_positions([ stock_position.merge("cost_basis_price" => "100") ], on: Date.new(2026, 5, 8))
+    security = @account.current_holdings.first.security
+    create_trade(security, account: @account, qty: 10, date: Date.new(2026, 5, 1), price: 100)
+    Security::Split.create!(security: security, ex_date: Date.new(2026, 5, 10), numerator: 2, denominator: 1, source: "manual")
+    sale = create_trade(security, account: @account, qty: -20, date: Date.new(2026, 5, 11), price: 70)
+
+    sync_positions([], on: Date.new(2026, 5, 11))
+
+    assert_nil @account.holdings.find_by!(security: security, date: Date.new(2026, 5, 11)).cost_basis
+    assert_equal BigDecimal(400), sale.trade.realized_gain_loss.value.amount
+  end
+
+  test "a closure adopted by a row with a remapped security carries no provider cost basis" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    previous = @account.current_holdings.first
+    remapped = Security.create!(ticker: "AAPLB", name: "AAPL B")
+    previous.update!(security: remapped, provider_security_id: previous.security_id, security_locked: true)
+    @account.holdings.create!(security: remapped, date: Date.new(2026, 5, 11), qty: 10, price: 150, amount: 1500, currency: previous.currency, security_locked: true)
+
+    sync_positions([], on: Date.new(2026, 5, 11))
+
+    closing = @account.holdings.find_by!(security: remapped, date: Date.new(2026, 5, 11))
+    assert_equal 0, closing.qty
+    assert_nil closing.cost_basis
+    assert closing.security_locked?
+    assert_empty @account.current_holdings
+  end
+
+  test "a closure keeps a cost basis the user locked" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    @account.current_holdings.first.set_manual_cost_basis!(120)
+
+    sync_positions([], on: Date.new(2026, 5, 11))
+
+    closing = @account.holdings.find_by!(date: Date.new(2026, 5, 11))
+    assert_equal 120, closing.cost_basis
+    assert closing.cost_basis_locked?
+    assert closing.cost_basis_carried?
   end
 
   test "does not raise for an account without an IBKR id" do

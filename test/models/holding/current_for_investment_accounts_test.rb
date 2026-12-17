@@ -115,6 +115,48 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     assert_equal [ provider_holding.id ], described_query.pluck(:id)
   end
 
+  # Which link holds the account's newest snapshot is decided by the holding
+  # date, not by which link imported last, whatever order they imported in.
+  [ [ "behind link imported last", true ], [ "behind link imported first", false ] ].each do |label, behind_last|
+    test "a link behind another link's snapshot date is superseded (#{label})" do
+      coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      newer = AccountProvider.create!(account: @account, provider: coinstats_item.coinstats_accounts.create!(name: "Newer", currency: "USD"))
+      behind = AccountProvider.create!(account: @account, provider: snaptrade_accounts(:fidelity_401k))
+      security = Security.create!(ticker: "AAPL", name: "Apple")
+
+      current = create_holding_for_security(security, date: 3.days.ago.to_date, qty: 10, account_provider: newer)
+      older = create_holding_for_security(Security.create!(ticker: "MSFT", name: "Microsoft"), date: 5.days.ago.to_date, account_provider: behind)
+      current.update_columns(updated_at: behind_last ? 2.days.ago : 1.day.ago)
+      older.update_columns(updated_at: behind_last ? 1.day.ago : 2.days.ago)
+
+      assert_equal [ current.id ], described_query.pluck(:id)
+    end
+  end
+
+  test "a closing row of the import day ends a position written earlier that day" do
+    coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    account_provider = AccountProvider.create!(account: @account, provider: coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD"))
+    closed = Security.create!(ticker: "AAPL", name: "Apple")
+    held = Security.create!(ticker: "MSFT", name: "Microsoft")
+
+    create_holding_for_security(closed, date: 3.days.ago.to_date, qty: 10, account_provider: account_provider)
+    create_holding_for_security(closed, date: 1.day.ago.to_date, qty: 0, account_provider: account_provider)
+    kept = create_holding_for_security(held, date: 1.day.ago.to_date, qty: 4, account_provider: account_provider)
+
+    assert_equal [ kept.id ], described_query.pluck(:id)
+  end
+
+  test "a closed row in one currency does not hide the live row in another" do
+    coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    account_provider = AccountProvider.create!(account: @account, provider: coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD"))
+    security = Security.create!(ticker: "BTC", name: "Bitcoin")
+
+    create_holding_for_security(security, date: Date.current, qty: 0, currency: "USD", account_provider: account_provider)
+    live = create_holding_for_security(security, date: Date.current, qty: 2, currency: "EUR", account_provider: account_provider)
+
+    assert_equal [ live.id ], described_query.pluck(:id)
+  end
+
   private
     # Defaults to the setup account.
     def described_query(account_ids = [ @account.id ])

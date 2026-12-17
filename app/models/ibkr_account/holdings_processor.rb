@@ -27,12 +27,17 @@ class IbkrAccount::HoldingsProcessor
   # reason says which flow decided that.
   COMMODITY_OFFLINE_REASON = "ibkr_commodity"
 
+  # Where IbkrAccount#institution_metadata keeps the report date of the newest
+  # statement whose positions were applied in full
+  SNAPSHOT_DATE_KEY = "holdings_snapshot_date".freeze
+
   def initialize(ibkr_account)
     @ibkr_account = ibkr_account
   end
 
   def process
     return unless account.present?
+    return capture_kept_positions("IBKR statement is older than the snapshot already applied, so it was ignored") if superseded_statement?
 
     @skipped_positions = Hash.new(0)
     @imported = Set.new
@@ -47,6 +52,7 @@ class IbkrAccount::HoldingsProcessor
         process_group(group, report_date)
       end
       close_vanished_positions(previous)
+      record_snapshot_date
     end
     capture_skipped_positions
     capture_bond_unit_disagreements
@@ -115,17 +121,47 @@ class IbkrAccount::HoldingsProcessor
       @imported_keys << [ position_key(sample).to_s, currency ]
     end
 
-    # The open rows of the latest snapshot, unless it is newer than this statement
+    # An older statement says nothing about what a newer one reported: it must not
+    # bring back a position the newer one closed or left out. The newest snapshot
+    # applied is remembered even when it held no position, which leaves no row to
+    # show it.
+    def superseded_statement?
+      date = @ibkr_account.report_date
+      provider = @ibkr_account.account_provider
+      return false unless date && provider
+
+      applied = parse_date(@ibkr_account.institution_metadata.to_h[SNAPSHOT_DATE_KEY])
+      return true if applied && applied > date
+
+      account.holdings.where(account_provider_id: provider.id).where("holdings.date > ?", date).exists?
+    end
+
+    # Only a statement that lists its positions in full moves the date on. One
+    # without an Open Positions section, or with a row that names no position,
+    # does not tell what is held.
+    def record_snapshot_date
+      date = @ibkr_account.report_date
+      return unless date && complete_statement?
+
+      metadata = @ibkr_account.institution_metadata.to_h
+      applied = parse_date(metadata[SNAPSHOT_DATE_KEY])
+      return if applied && applied >= date
+
+      @ibkr_account.update!(institution_metadata: metadata.merge(SNAPSHOT_DATE_KEY => date.iso8601))
+    end
+
+    def complete_statement?
+      payload = @ibkr_account.raw_holdings_payload
+      payload.is_a?(Array) && payload.none? { |row| unidentified?(row.with_indifferent_access) }
+    end
+
+    # The open rows of the latest snapshot at or before this statement's date
     def previous_positions
       provider = @ibkr_account.account_provider
       return [] unless provider && @ibkr_account.report_date && @ibkr_account.ibkr_account_id.present?
 
-      scope = account.holdings.where(account_provider_id: provider.id)
-      # An older statement says nothing about what a newer one reported
-      return [] if scope.where("holdings.date > ?", @ibkr_account.report_date).exists?
-
-      # Still bounded, in case a newer import lands after that check
-      scope = scope.where(date: ..@ibkr_account.report_date)
+      # Bounded by the statement's date, in case a newer import lands after the check for one
+      scope = account.holdings.where(account_provider_id: provider.id).where(date: ..@ibkr_account.report_date)
       scope.where(date: scope.maximum(:date)).where.not(qty: 0).to_a
     end
 
@@ -190,6 +226,9 @@ class IbkrAccount::HoldingsProcessor
 
       # A position still held is restated for any split since it was observed
       figures = changes.empty? ? split_adjusted_figures(holding, date) : changes
+      # A closed position has no cost left for IBKR's per-share figure to describe, and it would
+      # price a later sale before the closing date. Only the user's own correction outlives it.
+      figures = figures.merge(cost_basis: nil, cost_basis_source: nil) if changes.any? && !holding.cost_basis_locked?
 
       attributes = {
         date: date,
@@ -230,7 +269,7 @@ class IbkrAccount::HoldingsProcessor
     def adopt_corrected_row(row, previous, attributes)
       # A lock the user set, or one carried from theirs, is kept either way
       if row.cost_basis_locked?
-        attributes = attributes.except(:cost_basis)
+        attributes = attributes.except(:cost_basis, :cost_basis_source)
       else
         row.assign_attributes(
           cost_basis: previous.cost_basis,

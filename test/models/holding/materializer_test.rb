@@ -1083,6 +1083,38 @@ class Holding::MaterializerTest < ActiveSupport::TestCase
       "50 means the provider's figure replaced the user's"
   end
 
+  # A closed row records nothing held, so the figure it kept says nothing about
+  # the units still held. Beside a live row
+  # in another currency it must not pick the opening lot's cost or currency,
+  # whichever row was written first.
+  [ [ "closed row first", true ], [ "live row first", false ] ].each do |label, closed_first|
+    test "a closed row does not supply the opening lot of a live position in another currency (#{label})" do
+      security = Security.create!(ticker: "BTCX", name: "Bitcoin Test")
+      (4.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: security, date: date, price: 200) }
+      ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: 3.days.ago.to_date, rate: 1.2)
+      coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Provider", currency: "USD")
+      account_provider = AccountProvider.create!(account: @account, provider: coinstats_account)
+      date = 3.days.ago.to_date
+
+      closed = { qty: 0, price: 0, amount: 0, currency: "USD", cost_basis: 50, cost_basis_source: "provider" }
+      live = { qty: 10, price: 200, amount: 2000, currency: "EUR", cost_basis: 100, cost_basis_source: "provider" }
+      rows = closed_first ? [ closed, live ] : [ live, closed ]
+      rows.each do |attributes|
+        @account.holdings.create!(security: security, date: date, account_provider: account_provider, **attributes)
+      end
+
+      Holding::Materializer.new(@account, strategy: :reverse).materialize_holdings
+
+      opening = HoldingLot.find_by!(account: @account, security: security, source_entry_id: nil)
+      assert_equal "EUR", opening.currency
+      assert_equal 100, opening.unit_cost.to_d
+
+      carried = @account.holdings.find_by!(security: security, date: Date.current, currency: "USD")
+      assert_in_delta 120, carried.cost_basis, 0.01, "the live row's 100 EUR at 1.2, not the closed row's 50"
+    end
+  end
+
   private
 
     def latest_holding
