@@ -58,8 +58,18 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
     end
   end
 
+  test "a successor SimpleFIN source can continue activity on the same verified account" do
+    publish
+    successor = @provider.dup
+    successor.update!(account_id: "replacement")
+    @link.update!(provider: successor)
+    assert_equal @account.id, successor.reload.current_account.id
+    assert_equal 100, @account.reload.balance
+  end
+
   test "the contribution comparison stops at the verified close" do
     publish(date: Date.yesterday)
+    refute @account.net_contributions_comparable?(value_dates: [ Date.yesterday ])
     refute @account.net_contributions_comparable?(value_dates: [ Date.yesterday, Date.current ])
   end
 

@@ -104,7 +104,7 @@ class Portfolio::Income
       fees: fees,
       average_value: average_value,
       fee_ratio: fee_ratio,
-      by_security: daily_returns.income_by_security
+      by_security: rows.empty? ? {} : daily_returns.income_by_security(start_date: rows.first.date, end_date: rows.last.date)
     }
   end
 

@@ -18,7 +18,7 @@
 class Portfolio::Performance
   # Bumped whenever the meaning of a cached figure changes, so warm caches stop
   # serving the old interpretation under the same name.
-  CACHE_VERSION = "v21".freeze
+  CACHE_VERSION = "v22".freeze
 
   # The balance rows are calendar daily, so the series includes weekends and
   # holidays as structural zeros. Annualising that by the trading-day convention
@@ -278,13 +278,27 @@ class Portfolio::Performance
       first ? (first..rows.rindex(&:has_valuation)) : (0...0)
     end
 
+    def explicit_departure_after?(date)
+      return false unless date && date < period.end_date
+
+      active_until_dates.any? do |id, cutoff|
+        account_ids.include?(id.to_s) && cutoff&.to_date == date && performance_cutoffs[id.to_s] == date
+      end
+    end
+
     def compute
       window = sample_range(daily_returns.rows)
       rows = daily_returns.rows[window]
       returns = daily_returns.returns[window].reject.with_index { |_point, i| rows[i].unobserved_opening }
       rate_missing = rows.any?(&:rate_missing)
 
-      drivers = Portfolio::Drivers.new(daily_returns, rows: rows)
+      # A caller-specified exit is real composition, unlike the artificial
+      # departure after a last verified close. It adds no valuation sample.
+      driver_rows = rows
+      if explicit_departure_after?(rows.last&.date)
+        driver_rows = daily_returns.rows[window.begin..(window.end + 1)]
+      end
+      drivers = Portfolio::Drivers.new(daily_returns, rows: driver_rows)
 
       # A missing rate makes every ratio unsafe, so the figures are
       # withheld. The drivers are still reported -- they are money, and the

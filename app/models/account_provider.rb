@@ -53,7 +53,11 @@ class AccountProvider < ApplicationRecord
       # Publication takes this lock too. Unlinking the source does not give
       # another connector permission to overwrite the operator's history.
       if Account.where(id: account_id).lock.pick(:verified_investment_snapshot_date)
-        errors.add(:account, :invalid, message: I18n.t("verified_investment_snapshot.read_only"))
+        # SimpleFIN's stale-ID repair swaps activity sources on the same
+        # connection without changing either the account or valuation owner.
+        unless simplefin_successor?
+          errors.add(:account, :invalid, message: I18n.t("verified_investment_snapshot.read_only"))
+        end
         return
       end
       others = self.class.where(account_id: account_id).where.not(id: id)
@@ -62,6 +66,12 @@ class AccountProvider < ApplicationRecord
       if provider_type == "FinancekitAccountLineage" && provider&.family_id != account.family_id
         errors.add(:account, "must belong to the FinanceKit enrollment family")
       end
+    end
+
+    def simplefin_successor?
+      persisted? && !will_save_change_to_account_id? && !will_save_change_to_provider_type? &&
+        provider_type == "SimplefinAccount" && provider.present? &&
+        SimplefinAccount.exists?(id: provider_id_in_database, simplefin_item_id: provider.simplefin_item_id)
     end
 
     def coinstats_provider?

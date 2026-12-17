@@ -3,6 +3,7 @@ class HoldingsController < ApplicationController
 
   before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices]
   before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices]
+  around_action :with_editable_holding, only: %i[update unlock_cost_basis destroy]
 
   def index
     @account = accessible_accounts.find(params[:account_id])
@@ -243,6 +244,16 @@ class HoldingsController < ApplicationController
       account = @holding.account
       require_account_permission!(account)
       refuse_verified_write(account) unless performed?
+    end
+
+    def with_editable_holding
+      account = @holding.account
+      account.with_lock do
+        next if refuse_verified_write(account)
+
+        @holding.reload
+        yield
+      end
     end
 
     def refuse_verified_write(account)

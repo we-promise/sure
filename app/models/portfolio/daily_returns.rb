@@ -216,11 +216,12 @@ class Portfolio::DailyReturns
   # them: the flow classifier, #entry_fx_joins, and the date, active-until and
   # split-parent predicates. An unconvertible entry drops out of both, and
   # #rate_missing? reports it.
-  def income_by_security
+  def income_by_security(start_date: period.start_date, end_date: period.end_date)
     return {} if account_ids.empty?
 
-    @income_by_security ||= ActiveRecord::Base.connection.select_all(
-      bind_and_splice(income_by_security_query)
+    @income_by_security ||= {}
+    @income_by_security[[ start_date, end_date ]] ||= ActiveRecord::Base.connection.select_all(
+      bind_and_splice(income_by_security_query, start_date: start_date, end_date: end_date)
     ).to_a.reject { |raw| raw["security_id"].nil? }.to_h { |raw| [ raw["security_id"], decimal(raw["income"]) ] }
   end
 
@@ -325,10 +326,10 @@ class Portfolio::DailyReturns
     # where each fragment belongs, and it is split on those markers before any
     # bind is filled, so a fragment is never scanned and a bound value that
     # spells a marker stays a literal.
-    def bind_and_splice(template)
+    def bind_and_splice(template, **overrides)
       refuse_liabilities!
 
-      binds = query_binds
+      binds = query_binds.merge(overrides)
 
       # Split keeps the marker's capture, so odd positions are fragment names.
       template.split(FRAGMENT_MARKER).each_with_index.map do |part, index|

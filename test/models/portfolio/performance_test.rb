@@ -11,6 +11,27 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     @day_two = Date.new(2026, 3, 3)
   end
 
+  test "income attribution uses the same verified window as the total" do
+    lay_balance account: @account, date: @day_two, opening: 1000, closing: 1000
+    @account.update!(verified_investment_snapshot_date: @day_two)
+    income_trade account: @account, date: @day_one, amount: 10
+    income_trade account: @account, date: @day_two, amount: 20
+    income = performance.income
+    assert_equal 20, income[:total]
+    assert_equal 20, income[:by_security].fetch(security_under_test.id)
+    assert_empty performance(end_date: @day_one).income[:by_security]
+  end
+
+  test "an explicit departure before a verified close still leaves the drivers" do
+    lay_balance account: @account, date: @day_one, opening: 1000, closing: 1000
+    lay_balance account: @account, date: @day_two, opening: 1000, closing: 1000
+    @account.update!(verified_investment_snapshot_date: @day_two)
+    result = Portfolio::Performance.new(family: @family, account_ids: [ @account.id ],
+      period: Period.custom(start_date: @day_one, end_date: @day_two), active_until_dates: { @account.id => @day_one })
+    assert_equal 0, result.drivers[:value_close]
+    assert_equal(-1000, result.drivers[:composition])
+  end
+
   test "drivers and fees end at the last verified observation" do
     fee_entry account: @account, date: @day_two, amount: 10
     lay_balance account: @account, date: @day_one, opening: 1000, closing: 1000

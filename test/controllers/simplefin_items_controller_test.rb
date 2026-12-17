@@ -109,6 +109,20 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal account_b.id, ap.account_id
   end
 
+  test "relink cannot move a verified activity source and delete its former account" do
+    source = @family.accounts.create!(name: "Verified", balance: 100, currency: "USD", accountable: Investment.new)
+    target = @family.accounts.create!(name: "Target", balance: 0, currency: "USD", accountable: Investment.new)
+    sfa = @simplefin_item.simplefin_accounts.create!(name: "Brokerage", account_id: "verified",
+      account_type: "investment", currency: "USD", current_balance: 100)
+    link = AccountProvider.create!(account: source, provider: sfa)
+    source.update!(verified_investment_snapshot_date: Date.current)
+    assert_no_changes -> { source.reload.status } do
+      post link_existing_account_simplefin_items_path, params: { account_id: target.id, simplefin_account_id: sfa.id }
+    end
+    assert_equal source.id, link.reload.account_id
+    assert_equal I18n.t("verified_investment_snapshot.read_only"), flash[:alert]
+  end
+
   test "relink hides a previously linked orphaned duplicate account" do
     account_a = Account.create!(
       family: @family,

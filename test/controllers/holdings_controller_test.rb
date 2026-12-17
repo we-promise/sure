@@ -10,6 +10,14 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     @holding = @account.holdings.first
   end
 
+  test "cost edits recheck publication after the initial permission check" do
+    Account.any_instance.stubs(:verified_investment_snapshot_date?).returns(false, true)
+    assert_no_changes -> { @holding.reload.cost_basis } do
+      patch holding_path(@holding), params: { holding: { per_share_cost_basis: "123.45" } }
+    end
+    assert_equal I18n.t("verified_investment_snapshot.read_only"), flash[:alert]
+  end
+
   test "remap rechecks publication under lock before saving the target" do
     Security.stubs(:parse_combobox_id).with do |_id|
       @account.update!(verified_investment_snapshot_date: Date.current)

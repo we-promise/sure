@@ -413,6 +413,15 @@ class SimplefinItemsController < ApplicationController
     Account.transaction do
       simplefin_account.lock!
 
+      # Check both ends before detaching anything. Moving a verified source
+      # would otherwise queue its entire history for orphan cleanup.
+      ap = AccountProvider.find_or_initialize_by(provider: simplefin_account)
+      ids = [ @account.id, ap.account_id, simplefin_account.account&.id ].compact
+      if Account.where(id: ids).order(:id).lock.pluck(:verified_investment_snapshot_date).any?
+        redirect_to account_path(@account), alert: t("verified_investment_snapshot.read_only"), status: :see_other
+        next
+      end
+
       # Detach @account's EXISTING SimpleFIN link (if any) before attaching the
       # new one. This is the fraud-replacement path: user is swapping from
       # sfa_old (dead card) to sfa_new (replacement). Without this, @account
@@ -431,7 +440,6 @@ class SimplefinItemsController < ApplicationController
       end
 
       # Upsert the AccountProvider mapping deterministically
-      ap = AccountProvider.find_or_initialize_by(provider: simplefin_account)
       previous_account = ap.account
       ap.account_id = @account.id
       ap.save!
@@ -458,6 +466,8 @@ class SimplefinItemsController < ApplicationController
         end
       end
     end
+
+    return if performed?
 
     # Queue the orphan for deletion only after the relink commits. destroy_later
     # pushes DestroyJob only once every open transaction commits, so called in
