@@ -14,7 +14,6 @@ pl:
         status_custom: Używane jest Twoje niestandardowe polecenie
         status_default: Używane są domyślne ustawienia wbudowane
       show:
-        disable_ai: Wyłącz asystenta AI
         main_system_prompt:
           label: Systemowe polecenie czatu
           subtitle: Podstawowe instrukcje definiujące, jak asystent AI zachowuje się

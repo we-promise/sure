@@ -30,7 +30,9 @@ class UsersController < ApplicationController
       # Lives in the preferences JSON, written under a row lock so concurrent
       # preference writes aren't lost, rather than through update below.
       @user.update_show_balance_updates(user_params[:show_balance_updates]) if user_params.key?(:show_balance_updates)
-      if @user.update(user_params.except(:redirect_to, :delete_profile_image, :show_balance_updates))
+      changes = user_params.except(:redirect_to, :delete_profile_image, :show_balance_updates)
+      changes = changes.except(:ai_enabled) if @user.ai_blocked?
+      if @user.update(changes)
         @user.profile_image.purge if should_purge_profile_image?
 
         # Add a special notice if AI was just enabled or disabled
@@ -94,8 +96,6 @@ class UsersController < ApplicationController
         redirect_to trial_onboarding_path
       when "appearance"
         redirect_to settings_appearance_path, notice: notice
-      when "ai_prompts"
-        redirect_to settings_ai_prompts_path, notice: notice
       when "chats"
         redirect_to chats_path, notice: notice
       when "back"

@@ -557,6 +557,17 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "tools that read with AI are left out for a member whose AI an admin turned off" do
+    use_ai_routes
+    member = users(:family_member)
+    tool = Assistant::Function::ImportBankStatement
+    offered = Assistant.function_classes(member).include?(tool)
+    member.update!(ai_allowed: false)
+
+    assert offered
+    assert_not_includes Assistant.function_classes(member), tool
+  end
+
   test "tools/list accepts and echoes a valid MCP session id" do
     with_mcp_cache do
       with_mcp_env do

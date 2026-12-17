@@ -54,6 +54,9 @@ module Family::AiSettings
     routes.filter_map { spend.stopping(_1) }.uniq { [ _1.kind, _1.name ] }
   end
 
+  # Whom a family admin can turn AI off for (User#ai_blocked?): everyone but the admins.
+  def ai_switchable_members = users.where(active: true, role: %w[member guest]).order(:created_at)
+
   # Whether a family admin turned on the AI features page's row for `key` (an Ai::Routes consent
   # key). Each entry keeps what the row sent when it was turned on, who did it (nil for the
   # upgrade) and when.

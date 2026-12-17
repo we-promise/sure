@@ -1,0 +1,15 @@
+---
+it:
+  ai:
+    spend_limits:
+      endpoint: "il limite del server per %{name}"
+      operator_family: "il limite dell'amministratore del tuo server per questa famiglia"
+      own: "il limite proprio della tua famiglia"
+    availability:
+      capability_missing:
+        admin: "%{feature} non è disponibile: nessuno dei modelli di IA configurati può farlo. Controlla i modelli in Impostazioni → Endpoint dell'IA."
+      cost_cap_reached:
+        admin: "Limite di spesa dell'IA raggiunto: %{limit} (%{cap}). %{feature} è in pausa fino al %{resets_on}, quando i modelli a pagamento riprendono; i modelli gratuiti continuano a funzionare."
+        member: "Limite di spesa dell'IA raggiunto: %{limit} (%{cap}). %{feature} è in pausa fino al %{resets_on}, quando i modelli a pagamento riprendono; i modelli gratuiti continuano a funzionare."
+      not_configured:
+        admin: "%{feature} non è disponibile: non è configurato alcun modello di IA per questa funzionalità. Aggiungine uno in Impostazioni → Percorsi dell'IA."

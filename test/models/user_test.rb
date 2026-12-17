@@ -1256,6 +1256,15 @@ class UserTest < ActiveSupport::TestCase
     assert_nil @user.default_account_for_transactions
   end
 
+  test "transfer_to_family! leaves the old family's AI block behind" do
+    user = users(:family_member)
+    user.update!(ai_allowed: false)
+
+    user.transfer_to_family!(Family.create!(name: "Transferred Family"))
+
+    assert_not user.reload.ai_blocked?
+  end
+
   test "transfer_to_family! clears a shared default account" do
     user = users(:family_member)
     user.update!(role: "admin", default_account: accounts(:depository))

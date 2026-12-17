@@ -7,7 +7,7 @@ class AiConsentMailer < ApplicationMailer
     @keys = params[:keys].map(&:to_sym)
 
     I18n.with_locale(@user.locale.presence || @user.family.locale.presence || I18n.default_locale) do
-      @settings_url = settings_ai_prompts_url
+      @settings_url = settings_preferences_url(anchor: "ai")
       mail(to: @user.email, subject: t(".subject", product_name: product_name))
     end
   end
