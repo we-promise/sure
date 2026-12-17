@@ -1,6 +1,9 @@
 ---
 nb:
   trades:
+    sale_limit:
+      exceeds_holding: "Du kan ikke selge %{qty} %{ticker}: kontoen har bare %{available} den %{date}."
+      exceeds_later_holding: "Du kan ikke selge %{qty} %{ticker}: på denne datoen kan du selge høyst %{available}, ellers går beholdningen under null den %{date}."
     form:
       account: Overføringskonto (valgfritt)
       account_prompt: Søk etter konto
@@ -21,6 +24,9 @@ nb:
       type_interest: Renter
       dividend_requires_security: Verdipapir er påkrevd for utbytte
       trade_requires_security: Et verdipapir (ticker) er påkrevd for kjøp og salg
+      held_security: "%{name} (%{ticker}), %{qty} i beholdning"
+      held_security_prompt: "Velg en beholdning"
+      held_security_hint: "Ikke på listen? Legg inn kjøpet først."
     header:
       buy: Kjøp
       current_market_price_label: Gjeldende markedspris

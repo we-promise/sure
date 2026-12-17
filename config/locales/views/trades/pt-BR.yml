@@ -1,6 +1,9 @@
 ---
 pt-BR:
   trades:
+    sale_limit:
+      exceeds_holding: "Você não pode vender %{qty} %{ticker}: a conta tem apenas %{available} em %{date}."
+      exceeds_later_holding: "Você não pode vender %{qty} %{ticker}: nesta data é possível vender no máximo %{available}, senão a posição fica abaixo de zero em %{date}."
     api_errors:
       activity_label_must_match_type: investment_activity_label deve ser %{label} quando type é %{type}
       invalid_activity_label: Rótulo de atividade de investimento inválido
@@ -26,6 +29,9 @@ pt-BR:
       type_interest: Juros
       dividend_requires_security: O ativo é obrigatório para dividendos
       trade_requires_security: Um ativo (ticker) é obrigatório para negociações de compra e venda
+      held_security: "%{name} (%{ticker}), %{qty} em carteira"
+      held_security_prompt: "Escolha uma posição"
+      held_security_hint: "Não aparece? Adicione a compra primeiro."
     trade:
       scheduled: Agendada
       scheduled_tooltip: Com data futura — não afetará seu saldo até lá
