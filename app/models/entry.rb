@@ -13,6 +13,8 @@ class Entry < ApplicationRecord
 
   # Key in transactions.extra marking a stale pending the sync excluded on its own.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
+  # Key in transactions.extra marking a receipt a provider's vanished entry released.
+  RELEASED_RECEIPT_KEY = "released_receipt".freeze
 
   # Joins each transaction entry to its own transaction row, for conditions on transactions.*.
   TRANSACTIONS_JOIN = "INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'".freeze
@@ -228,6 +230,10 @@ class Entry < ApplicationRecord
   # Leaves out transaction entries holding a scanned receipt; `purchases` narrows which receipts count.
   scope :without_receipt, ->(purchases = Purchase.all) {
     where.not(entryable_id: purchases.receipt_transaction_ids)
+  }
+  # Leaves out receipts released from a vanished provider entry (#release_receipt_claim!).
+  scope :without_released_receipt, -> {
+    where("NOT EXISTS (SELECT 1 FROM transactions released WHERE released.id = entries.entryable_id AND released.extra -> ? = 'true'::jsonb)", RELEASED_RECEIPT_KEY)
   }
   # Leaves out receipts still being read, whose amount is a placeholder.
   scope :without_unread_receipt, -> { without_receipt(Purchase.being_read) }
@@ -645,14 +651,15 @@ class Entry < ApplicationRecord
 
   # A receipt whose provider entry disappeared stays, without the provider's id or metadata: it is
   # no longer that provider's pending hold, so no later booking of the same amount takes it, and
-  # its receipt, by amount alone. Returns true when it released the entry.
+  # its receipt, by amount alone. Marked released, so the duplicate match for manual entries
+  # leaves it out too. Returns true when it released the entry.
   def release_receipt_claim!(provider)
     provider = provider.to_s
     claimed_id = external_id
     with_split_lock do |txn|
       next false unless txn&.from_receipt? && source == provider && external_id == claimed_id
 
-      txn.update!(extra: (txn.extra || {}).except(provider))
+      txn.update!(extra: (txn.extra || {}).except(provider).merge(RELEASED_RECEIPT_KEY => true))
       update!(external_id: nil, source: nil)
       update!(excluded: false) if auto_excluded_pending? && !txn.pending? # also drops the mark
       true
