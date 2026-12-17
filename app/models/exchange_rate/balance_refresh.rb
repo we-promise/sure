@@ -30,11 +30,11 @@ class ExchangeRate::BalanceRefresh
   # transaction has committed (as ApplicationJob would defer it), within the
   # rescue.
   #
-  # A read (Current.read_only) stores the rate but queues nothing: syncing
+  # A read (Current.read_only_request) stores the rate but queues nothing: syncing
   # accounts is a write. The next family sync (nightly or on login) rebuilds
   # the accounts it reaches and refreshes the rest (.schedule_since_last_sync).
   def self.enqueue(rates, source:, provider: nil)
-    return if Current.read_only
+    return if Current.read_only_request
 
     ActiveRecord.after_all_transactions_commit do
       attempted_job = nil

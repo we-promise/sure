@@ -216,7 +216,7 @@ class ExchangeRateTest < ActiveSupport::TestCase
     ))
     ExchangeRateBalanceRefreshJob.expects(:perform_later).never
 
-    Current.set(read_only: true) do
+    Current.set(read_only_request: true) do
       ExchangeRate.find_or_fetch_rate(from: "USD", to: "EUR", date: Date.current, cache: true)
     end
 

@@ -5,7 +5,7 @@ class Current < ActiveSupport::CurrentAttributes
   # True while serving a read (a GET or HEAD request). A read may cache what
   # it fetched, but leaves follow-up writes, such as the balance rebuild after
   # a new exchange rate, to the next sync.
-  attribute :read_only
+  attribute :read_only_request
   attribute :latest_sync_by_syncable, :latest_completed_sync_by_syncable, :syncing_by_syncable
 
   delegate :family, to: :user, allow_nil: true
