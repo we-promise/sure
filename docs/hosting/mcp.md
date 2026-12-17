@@ -52,10 +52,10 @@ openssl rand -base64 32
 
 ### Choosing the user for static-token auth
 
-The `MCP_USER_EMAIL` must match an existing Sure user's email address. The AI assistant will have access to all financial data for that user's family.
+The `MCP_USER_EMAIL` must match the email address of an existing, active Sure user. The AI assistant will have access to all financial data for that user's family.
 
 > [!CAUTION]
-> The AI assistant receives the full MCP tool set for the specified user. This includes tools that create, update, unlink, schedule deletion of, and permanently delete financial records. Only configure a trusted AI client and user.
+> The AI assistant can call the MCP tools available to the specified user. This includes reading financial data and write-capable tools such as statement import, goal/category/tag changes, transaction updates, and budget updates. Only set this for users you trust with your AI provider.
 
 ## Configuration
 
@@ -133,8 +133,7 @@ sent as a notification doesn't run.
 
 ### Available Tools
 
-The MCP endpoint exposes Sure's built-in assistant tools plus MCP-only financial
-CRUD actions. Clients should treat `tools/list` as the source of truth.
+The MCP endpoint exposes the same tool registry used by Sure's built-in assistant. Clients should treat `tools/list` as the source of truth.
 
 At the time of writing, `tools/list` includes:
 
@@ -143,7 +142,6 @@ At the time of writing, `tools/list` includes:
 | `get_transactions` | Search transactions with filters (exact names or ids), sorting by date or absolute amount, and pagination |
 | `get_recurring_transactions` | Detected and manual recurring transactions (subscriptions, bills, salaries) with expected dates and per-currency totals |
 | `get_accounts` | Accounts with ids and current balances; pass `include_balance_series: true` for a period-bounded history series |
-| `get_account_types` | Account types and the valid subtype values accepted by `create_account` |
 | `get_holdings` | Query investment holdings |
 | `get_balance_sheet` | Net worth, assets and liabilities with a configurable history period and interval |
 | `get_income_statement` | Income and expenses for a period, with optional monthly series, prior-period comparison and account filtering |
@@ -151,17 +149,14 @@ At the time of writing, `tools/list` includes:
 | `get_merchants` | Merchants with the ids `update_transaction` accepts and the exact names `get_transactions` filters on |
 | `get_tags` | Tags with pagination |
 | `get_categories` | Categories with hierarchy and pagination |
-| `create_account` / `update_account` / `delete_account` | Create and update writable manual accounts; account deletion requires ownership |
-| `create_goal` | Create a goal with an explicit whole-account or fixed-amount allocation from eligible Depository or Investment account IDs |
-| `get_goals` / `update_goal` / `delete_goal` | List and manage goals and their complete funding allocation |
-| `create_tag` / `update_tag` | Create tags and update them by stable ID |
-| `delete_tag` | Delete a tag, optionally reassigning its transactions |
+| `create_goal` | Create a savings goal linked to depository accounts |
 | `set_opening_balance` | Set a manual account's opening balance and the date it applies from, reporting whether the current balance changes. Supports `dry_run` |
 | `unmatch_transfer` | Unlink a confirmed or pending transfer (by either transaction's id) so a wrong match can be redone; rejects the pairing for auto-match by default. Supports `dry_run` |
+| `update_transfer` | Switch a confirmed transfer into an investment or crypto account between an investment contribution (counted as spending) and a plain transfer, e.g. when a brokerage or crypto account only converts currency. Supports `dry_run` |
+| `create_tag` / `update_tag` | Manage tags |
 | `create_category` / `update_category` / `delete_category` | Manage categories: create, rename, recolor, move between parents, and delete (optionally moving transactions to a replacement) |
-| `create_transaction` / `delete_transaction` | Create and delete standard income and expense transactions |
-| `get_transfers` / `create_transfer` / `update_transfer` / `delete_transfer` | List and manage transfers between writable accounts. `update_transfer` accepts a stable transfer ID (or either transaction ID), edits amount/date/notes/rate, and can switch confirmed cash-to-Investment/Crypto transfers between spending and plain-transfer treatment with an optional dry-run. |
-| `update_transaction` | Edit a transaction's metadata (name, notes, category, merchant, tags) |
+| `update_transaction` | Edit a transaction's name, date, amount, notes, category, merchant, tags and investment activity label, or mark it one-time |
+| `split_transaction` / `unsplit_transaction` | Split a transaction into parts with their own amounts, categories and tags (optionally excluding some, e.g. a flatmate's share), re-split it, or undo the split |
 | `get_transfer_match_candidates` | A transaction's current transfer (including a pending auto-match) or the transactions it could be matched with, as in the "Match transfer" dialog |
 | `match_transfer` | Match a transaction as a transfer with an existing counterpart, or create the counterpart in a target account (e.g. a manual loan). Supports `dry_run` |
 | `review_transfer` | Confirm or reject a pending auto-matched transfer |
@@ -170,15 +165,13 @@ At the time of writing, `tools/list` includes:
 | `preview_rule` | Match count and a sample of matching transactions for a saved rule or an unsaved definition, without changing anything |
 | `create_rule` / `update_rule` | Save a rule definition. Rules are always saved inactive, and changing an active rule's conditions or actions deactivates it. AI-backed actions are not available |
 | `apply_rule` | Activate a rule and apply it. Requires the `preview_token` from `preview_rule`, `create_rule` or `update_rule` (never `get_rules`; it expires after 30 minutes) and refuses if the rule or its matches have changed; keeps hand-set values unless `override_locked: true` |
-| `import_bank_statement` | Import bank statement data |
+| `import_bank_statement` | Import bank statement data. Idempotent per `pdf_import_id`: a repeated call returns the existing import with `already_imported: true` instead of extracting again, and returns an error if that import belongs to a different account |
 | `search_family_files` | Search documents uploaded through the import flow. Note this is the vector-store document index, not the Statement Vault — statements archived via `upload_account_statement` are not searchable through it |
 
-`get_accounts`, `get_goals`, `get_tags`, `get_transfers`, and the other list tools return the stable IDs required by follow-up actions. `get_accounts` includes each account's current type, subtype, permission, and `goal_funding` status. Goal create/update calls use one complete `funding_accounts` list; every item identifies an account ID and chooses either `whole_account` or `fixed_amount`. Call `get_account_types` before `create_account` to discover valid subtype values. In `get_accounts`, `writable` means the account can be used for account-level and balance-affecting write tools; `transaction_editing.annotations` separately reports whether the user can update transaction notes, categories, merchants, or tags on that account. Creation tools that accept an `external_id` require the caller to reuse the same key when retrying an operation.
-
-The new `delete_account`, `delete_transfer`, `delete_goal`, and `delete_tag` tools
-are MCP-only. The existing `delete_transaction` and `delete_category` tools remain
-available to the built-in assistant. Guests cannot discover or invoke family
-category/tag mutations; the deletion functions also reject direct guest calls.
+When their AI feature is available, both AI-backed tools run in a worker. If no
+worker polls that queue, or too many calls are already waiting, they answer
+`isError` with a "busy, try again" message; `import_bank_statement` says to call
+again with the same `pdf_import_id` when its extraction is still running.
 
 ### Transaction creation and deletion contracts
 
@@ -226,7 +219,7 @@ permissions enforced in the web UI.
 | `list_account_statements` | List vault documents with their SHA-256, period, linked account and review status |
 | `get_account_statement` | One statement's details and its reconciliation checks against the ledger — present only once someone has entered the statement's opening/closing balances in the web UI, since nothing extracts them from the document. Does not return the file: stored documents are served only to a signed-in browser session |
 | `get_statement_coverage` | Month-by-month statement coverage for an account: `covered`, `missing`, `mismatched`, `ambiguous`, `duplicate`, `not_expected`, each with a reconciliation status |
-| `record_valuation` | Record an account's value on a date, with a required source citation |
+| `record_valuation` | Record an account's value on a date, with a required source citation. `replace_notes` replaces an outdated citation, but only if the notes still match what the caller read |
 | `get_valuations` | List recorded valuations newest first, including the citation stored in each entry's notes; the read pair for `record_valuation` |
 | `get_insights` | Read the proactive insights feed (spending anomalies, cash-flow warnings, subscription audits and more) without marking anything read |
 | `get_bills` | List bills, subscriptions and other recurring obligations with each one's current payment state |
@@ -236,6 +229,8 @@ permissions enforced in the web UI.
 | `create_bill` | Create a bill, subscription, installment plan or income schedule |
 | `update_bill` | Update one bill's configuration; amount changes apply from today forward |
 | `record_bill_payment` | Record a partial payment against a bill's open occurrence, or settle it in full |
+| `prepare_trade_import` | Map a broker's trade CSV to a pending trade import with the manual import's own steps, and report the mapping, detected date format, invalid rows and a sample. Nothing is imported: the import stays pending until it is published from the Imports page |
+| `suggest_security_classification` | Propose an asset class, sub-class, sector and region for held securities. Records a proposal for a person to approve and changes no security; securities classified by hand or locked are skipped. The app cannot list or approve proposals yet |
 
 Because tool calls never pass through the Bills pages' controllers, the bills
 tools re-check the family's recurring-transactions feature gate (Settings →
@@ -405,11 +400,13 @@ For a production-ready setup with security scanning:
 1. **Download the example configuration:**
 
    ```bash
-   curl -o compose.ai.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.ai.yml
-   curl -o pipelock.example.yaml https://raw.githubusercontent.com/we-promise/sure/main/pipelock.example.yaml
+   curl -fsSL -o compose.ai.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.ai.yml
+   curl -fsSL -o pipelock.example.yaml https://github.com/we-promise/sure/releases/latest/download/pipelock.example.yaml
    ```
 
-2. **Set your MCP credentials in `.env`:**
+2. **Set a secret key and your MCP credentials in `.env`:**
+
+   The stack will not start without a `SECRET_KEY_BASE`. On a new install, set one as described in [Configure your environment](docker.md#step-3-required-configure-your-environment). An existing install keeps the key it already runs with; see [Upgrading an install that is already running](docker.md#upgrading-an-install-that-is-already-running-keep-your-secret_key_base). Then add your MCP credentials:
 
    ```bash
    MCP_API_TOKEN=your-secret-token
@@ -488,15 +485,16 @@ MCP does not depend on the in-app assistant. To use only your own agent, set the
 
 - The OAuth flow completed successfully and the client is sending the issued bearer token
 - The static token matches `MCP_API_TOKEN`
-- If you are using the static-token flow, `MCP_USER_EMAIL` matches an existing Sure user
+- If you are using the static-token flow, `MCP_USER_EMAIL` matches an existing, active Sure user
 
 ### Static token works, but the user still gets rejected
 
 **Symptom:** Requests return HTTP 401 even though the bearer token matches `MCP_API_TOKEN`
 
-**Fix:** The `MCP_USER_EMAIL` probably does not match an existing user. Check that:
+**Fix:** The `MCP_USER_EMAIL` probably does not match an existing, active user. Check that:
 - The email is correct
 - The user exists in the database
+- The user is active (deactivated users are rejected)
 - There are no typos or extra spaces
 
 ### Pipelock connection refused

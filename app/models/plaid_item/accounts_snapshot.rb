@@ -105,8 +105,16 @@ class PlaidItem::AccountsSnapshot
     end
 
     def investments_data
+      return @investments_data if defined?(@investments_data)
       return nil unless can_fetch_investments?
-      @investments_data ||= plaid_provider.get_item_investments(plaid_item.access_token)
+
+      @investments_data = plaid_provider.get_item_investments(plaid_item.access_token)
+    rescue Plaid::ApiError => e
+      error_code = plaid_error_code(e)
+      raise unless optional_product_unavailable?("investments", error_code)
+
+      log_product_unavailable("investments", error_code)
+      @investments_data = nil
     end
 
     def can_fetch_liabilities?
@@ -128,21 +136,26 @@ class PlaidItem::AccountsSnapshot
       @liabilities_data = plaid_provider.get_item_liabilities(plaid_item.access_token)
     rescue Plaid::ApiError => e
       error_code = plaid_error_code(e)
-      raise unless liabilities_unavailable?(error_code)
+      raise unless optional_product_unavailable?("liabilities", error_code)
 
-      log_liabilities_unavailable(error_code)
+      log_product_unavailable("liabilities", error_code)
       @liabilities_data = nil
     end
 
-    # Credit card links ask for liabilities as an optional product, and Link
-    # records the consent even when Plaid can't add it: the issuer lacks it, or
-    # the user withheld the OAuth permission. Consent alone can't gate the call,
-    # so skip the data instead of failing the whole sync. Once liabilities was
-    # added to the Item (loans, or a card where it worked), errors still raise
-    # rather than clearing the liabilities already stored.
-    def liabilities_unavailable?(error_code)
-      %w[PRODUCTS_NOT_SUPPORTED ACCESS_NOT_GRANTED NO_LIABILITY_ACCOUNTS].include?(error_code) &&
-        plaid_item.billed_products.map(&:to_s).exclude?("liabilities")
+    UNAVAILABLE_PRODUCT_ERRORS = {
+      "investments" => %w[PRODUCTS_NOT_SUPPORTED ACCESS_NOT_GRANTED NO_INVESTMENT_ACCOUNTS],
+      "liabilities" => %w[PRODUCTS_NOT_SUPPORTED ACCESS_NOT_GRANTED NO_LIABILITY_ACCOUNTS]
+    }.freeze
+
+    # Links ask for investments and liabilities as optional or additionally
+    # consented products, and Link records the consent even when Plaid can't
+    # add them: the institution lacks the product, or the user withheld the
+    # OAuth permission. Consent alone can't gate the call, so skip the data
+    # instead of failing the whole sync. Once the product was added to the Item
+    # (billed), errors still raise rather than clearing the data already stored.
+    def optional_product_unavailable?(product, error_code)
+      UNAVAILABLE_PRODUCT_ERRORS.fetch(product).include?(error_code) &&
+        plaid_item.billed_products.map(&:to_s).exclude?(product)
     end
 
     def log_account_without_balance(account)
@@ -162,11 +175,11 @@ class PlaidItem::AccountsSnapshot
       )
     end
 
-    def log_liabilities_unavailable(error_code)
+    def log_product_unavailable(product, error_code)
       DebugLogEntry.capture(
         category: "provider_sync",
         level: "info",
-        message: "Plaid liabilities unavailable for this item",
+        message: "Plaid #{product} unavailable for this item",
         source: self.class.name,
         provider_key: "plaid",
         family: plaid_item.family,

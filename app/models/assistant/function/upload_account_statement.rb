@@ -101,7 +101,7 @@ class Assistant::Function::UploadAccountStatement < Assistant::Function
     prepared = AccountStatement.prepare_upload!(upload_for(content, filename))
     statement = AccountStatement.transaction do
       account = Account::MutationAccess.lock!(accounts: [ account ], user:, level: Account::MutationAccess::WRITE).fetch(account.id.to_s) if account
-      AccountStatement.create_from_prepared_upload!(family: family, account: account, prepared_upload: prepared)
+      AccountStatement.create_from_prepared_upload!(family: family, account: account, prepared_upload: prepared, uploader: user)
     end
 
     {
