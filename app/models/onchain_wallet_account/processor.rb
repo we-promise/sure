@@ -28,7 +28,7 @@ class OnchainWalletAccount::Processor
 
     security = resolve_security
     backfill_prices(security) if security
-    backfill_token_price_history(security) if security
+    backfill_price_history(security) if security
     record_indexer_price(security) if security
     price = price_today(security)
     amount = price ? value_at(price) : 0.to_d
@@ -48,7 +48,7 @@ class OnchainWalletAccount::Processor
 
     security = resolve_security
     if security
-      backfill_token_price_history(security)
+      backfill_price_history(security)
       record_indexer_price(security)
     end
     price = price_today(security)
@@ -166,37 +166,38 @@ class OnchainWalletAccount::Processor
       security.prices.reset
     end
 
-    # Daily history for a token the market data provider does not list, looked
-    # up by contract, from its first movement on. Stored provisional for the same
-    # reason as the indexer's price: a real provider quote replaces it.
-    def backfill_token_price_history(security)
-      price_chain = onchain_wallet_account.chain_definition.price_chain
-      return if onchain_wallet_account.native? || price_chain.blank? || provider_quotes?(security)
+    # Daily history for an asset the market data provider does not list, from
+    # its first movement on: a token looked up by contract, a native coin by the
+    # id its chain names. Stored provisional for the same reason as the indexer's
+    # price: a real provider quote replaces it.
+    def backfill_price_history(security)
+      coin = price_history_coin
+      return if coin.blank? || provider_quotes?(security)
 
       missing = missing_history_dates(security)
       return if missing.empty?
 
-      prices = Provider::DefiLlama.new.daily_usd_prices(
-        chain: price_chain,
-        contract: onchain_wallet_account.contract_address,
-        start_date: missing.min,
-        end_date: missing.max
-      )
+      prices = Provider::DefiLlama.new.daily_usd_prices(coin: coin, start_date: missing.min, end_date: missing.max)
       rows = missing.filter_map do |date|
         price = storable_price(prices[date])
         { security_id: security.id, date: date, price: price, currency: "USD", provisional: true } if price
       end
       return if rows.empty?
 
-      # Only missing days are written, and a real quote that lands meanwhile
-      # (from another family's sync) is kept.
-      Security::Price.insert_all(rows, unique_by: %i[security_id date currency])
+      # Only days without a real quote are written: a carried row (the
+      # indexer's price of the day a transfer was first seen) is replaced, and
+      # a real quote that lands meanwhile (from another family's sync) is kept.
+      Security::Price.upsert_all(rows, unique_by: %i[security_id date currency], on_duplicate: Arel.sql(<<~SQL.squish), record_timestamps: true)
+        price = CASE WHEN security_prices.carried_forward THEN EXCLUDED.price ELSE security_prices.price END,
+        provisional = CASE WHEN security_prices.carried_forward THEN TRUE ELSE security_prices.provisional END,
+        carried_forward = FALSE
+      SQL
       security.prices.reset
     rescue Provider::DefiLlama::Error => e
       DebugLogEntry.capture(
         category: "provider_sync_error",
         level: "warn",
-        message: "Could not backfill on-chain token price history: #{e.class}",
+        message: "Could not backfill on-chain price history: #{e.class}",
         source: self.class.name,
         provider_key: "onchain_wallet",
         family: onchain_wallet_account.onchain_wallet_item.family,
@@ -205,13 +206,23 @@ class OnchainWalletAccount::Processor
       )
     end
 
-    # Today is left out: it belongs to the indexer's live price.
+    def price_history_coin
+      definition = onchain_wallet_account.chain_definition
+      return definition.native_price_id if onchain_wallet_account.native?
+      return nil if definition.price_chain.blank?
+
+      Provider::DefiLlama.token_coin(chain: definition.price_chain, contract: onchain_wallet_account.contract_address)
+    end
+
+    # Today is left out: it belongs to the indexer's live price. A carried row
+    # is no quote: the indexer's price of the day a transfer was first seen
+    # stands in for it until the provider's daily one arrives.
     def missing_history_dates(security)
       first_date = movements.filter_map { |movement| parse_date(movement["date"]) }.min
       return [] if first_date.nil? || first_date >= Date.current
 
       range = first_date...Date.current
-      range.to_a - security.prices.where(date: range).pluck(:date)
+      range.to_a - security.prices.where(date: range, carried_forward: false).pluck(:date)
     end
 
     # A rebasing token (stETH) grows without emitting transfers, so working back
