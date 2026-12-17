@@ -21,10 +21,13 @@ ru:
               same_as_source: не может совпадать со счётом списания
               family_mismatch: должен принадлежать той же семье/группе, что и счёт списания
               wrong_family: должен принадлежать этой семье/группе
+            bank_reference:
+              needs_account_and_expense: 'работает только для расходного счёта, привязанного к счёту: платежи сопоставляются с операциями этого счёта'
     attributes:
       recurring_transaction:
         payment_url: Ссылка для оплаты
         frequency_interval: 'Интервал повторения'
+        bank_reference: Банковский идентификатор
   recurring_transactions:
     allocator:
       missing_rate: 'нет обменного курса из %{from} в %{to}; укажите сумму вручную'

@@ -281,6 +281,7 @@ ru:
           ai_history: 'История ИИ'
           attachment_with: 'С вложением'
           attachment_without: 'Без вложения'
+          budget: 'Бюджет: %{name}'
         category_filter:
           filter_category: Фильтр по категориям
         date_filter:
@@ -416,6 +417,9 @@ ru:
         by_order_of: 'По поручению'
         reference_number: 'Номер операции'
         ppd_id: ID PPD
+      create_rule: Создать правило
+      create_rule_subtitle: Автоматизируйте будущие транзакции, подобные этой.
+      create_rule_title: Создать правило
     split_parent_row:
       split_label: Разделена
     summary:
@@ -476,3 +480,25 @@ ru:
         unreconciled_tooltip: "Ещё не проверено по выписке. Нажмите, чтобы отметить как проведённое."
         cleared_tooltip: "Подтверждено выпиской, но ещё не полностью сверено. Нажмите, чтобы отметить как сверенное."
         reconciled_tooltip: "Период выписки полностью сверён. Нажмите, чтобы сбросить статус на «Не сверено»."
+    bulk_deletions:
+      create:
+        part_transferred:
+          one: '1 разделённая операция не удалена: её часть связана с переводом. Сначала удалите этот перевод.'
+          other: '%{count} разделённых операций не удалено: их части связаны с переводами. Сначала удалите эти переводы.'
+          few: '%{count} разделённые операции не удалены: их части связаны с переводами. Сначала удалите эти переводы.'
+          many: '%{count} разделённых операций не удалено: их части связаны с переводами. Сначала удалите эти переводы.'
+    category_provenance:
+      title: Автоматическая категоризация
+      assigned: Категория «%{category}» назначена %{source} %{time_ago} назад.
+      changed_afterwards: Впоследствии категория была изменена.
+      deleted_category: категория, которой больше нет
+      sources:
+        ai: ИИ
+        bayes: локальный классификатор Байеса
+      labels:
+        ai:
+          current: ИИ
+          history: История ИИ
+        bayes:
+          current: Байес
+          history: История Байеса

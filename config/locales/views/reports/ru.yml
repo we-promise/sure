@@ -45,6 +45,7 @@ ru:
         past_year: "%{year}"
         quarterly: Квартал %{quarter} %{year}
         ytd: С начала года %{year}
+        last_12_months: '%{start} – %{end}'
       period_picker:
         quarter: Квартал %{quarter} %{year}
         ytd: С начала года %{year}
@@ -55,6 +56,7 @@ ru:
         monthly: Ежемесячно
         quarterly: Ежеквартально
         ytd: С начала года
+        last_12_months: Последние 12 месяцев
       previous_decade: Предыдущее десятилетие
       previous_period: Предыдущий период
       previous_year: Предыдущий год
@@ -76,6 +78,9 @@ ru:
         search: "Поиск тегов"
         apply: "Применить"
       section_aria: "Раздел «%{title}». Нажмите Enter или пробел, чтобы захватить для изменения порядка, затем используйте клавиши со стрелками для перемещения."
+      built_at: Обновлено %{time} назад
+      updating: обновление в фоновом режиме
+      refresh: Обновить
     invalid_date_range: Дата окончания не может быть раньше даты начала. Даты были
       поменяны местами.
     investment_flows:
@@ -275,6 +280,27 @@ ru:
       transactions: Операции
       weekday_spending: Расходы в будни
       weekend_spending: Расходы в выходные
+      category_trend:
+        title: Динамика по категориям
+        subtitle: Ежемесячные или годовые итоги для выбранных категорий, за вычетом возвратов.
+        filtered_by_tags: Отфильтровано по тегам
+        select: Выберите категории
+        selected:
+          one: '%{count} категория'
+          other: '%{count} категорий'
+          few: '%{count} категории'
+          many: '%{count} категорий'
+        search: Искать категории
+        apply: Применить
+        clear: Очистить
+        month: Месяц
+        year: Год
+        granularity_aria: Детализация тренда
+        data_table: Показать таблицу данных
+        data_table_caption: Значения тренда по периодам
+        data_table_period: Период
+        no_data: Выберите более длительный период, чтобы увидеть тенденцию.
+        prompt: Выберите категории, чтобы увидеть их тенденции.
     spending_vs_normal:
       title: Расходы по сравнению с обычными
       summary_html: За этот период потрачено %{total}. Обычные расходы за период такой продолжительности — %{normal}, по данным с %{baseline_start} по %{baseline_end}.

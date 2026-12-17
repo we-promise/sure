@@ -4,6 +4,7 @@ ru:
     entries:
       destroy:
         success: Запись успешно удалена.
+        part_transferred: Часть этой разделённой операции связана с переводом. Удалите этот перевод, прежде чем удалять операцию.
   accounts:
     account:
       change_simplefin_account: Изменить счёт SimpleFIN

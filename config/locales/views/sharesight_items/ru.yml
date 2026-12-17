@@ -67,6 +67,7 @@ ru:
       accounts_need_setup_description: "Ваши портфели Sharesight нужно привязать к счетам Sure."
       no_accounts_discovered: "Портфели Sharesight пока не найдены."
       no_accounts_discovered_description: "Выполните синхронизацию после сохранения клиента API, чтобы найти свои портфели."
+      synced_without_summary: Синхронизировано %{time} назад.
     setup_accounts:
       page_title: "Настройка портфелей Sharesight"
       dialog_title: "Настройте свои портфели Sharesight"

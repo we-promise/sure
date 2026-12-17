@@ -10,6 +10,8 @@ ru:
         member: "Функция «%{feature}» недоступна: в этом экземпляре для неё не настроен ИИ."
       user_disabled:
         member: "%{feature} требует включённого ИИ. Его можно включить в ИИ-ассистенте."
+      no_family_consent:
+        member: Чтобы включить %{feature}, нужен администратор домохозяйства. Он может включить её в ИИ-помощнике.
     consent_rows:
       bill_setup: Счета
       categorize: Категории
@@ -31,3 +33,5 @@ ru:
       transaction_dates: Даты операций
       transaction_names: Названия операций
       uploaded_document: Загружаемый вами документ
+      transaction_notes: Примечания к транзакциям
+      transaction_types: Является ли каждая транзакция доходом или расходом

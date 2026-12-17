@@ -47,6 +47,15 @@ ru:
         weight: Доля
         expand_all: Развернуть все
         collapse_all: Свернуть все
+        net_cash: Чистые денежные средства
+        net_cash_hint: Наличные на выбранных вами счетах за вычетом долгов.
+        net_cash_accounts:
+          one: 1 счёт
+          other: '%{count} счетов'
+          few: '%{count} счёта'
+          many: '%{count} счетов'
+        search_accounts: Искать счета
+        apply: Применить
       cashflow_sankey:
         add_transaction: Добавить операцию
         no_data_description: Добавьте операции или измените период
@@ -69,6 +78,7 @@ ru:
         value: Сумма
         weight: Доля
         withdrawals: Выводы
+        top_holdings_label: Крупнейшие позиции
       net_worth_chart:
         data_not_available: Нет данных за выбранный период
         title: 'Капитал'

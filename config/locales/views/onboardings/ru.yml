@@ -35,6 +35,7 @@ ru:
       theme_light: Светлая
       theme_system: Системная
       title: Настройте ваши предпочтения
+      as_of: По состоянию на %{date}
     show:
       country: Страна
       first_name: Имя
@@ -64,6 +65,20 @@ ru:
         tools:
           nothing_yet: Пока ничем
           other: Другое
+          actual_budget: Actual Budget
+          banktivity: Banktivity
+          copilot_money: Copilot Money
+          firefly_iii: Firefly III
+          gnucash: GnuCash
+          lunch_money: Lunch Money
+          maybe: Maybe
+          monarch_money: Monarch Money
+          money_manager_ex: Money Manager Ex
+          moneywiz: MoneyWiz
+          pocketsmith: PocketSmith
+          quicken_classic: Quicken Classic
+          quicken_simplifi: Quicken Simplifi
+          ynab: YNAB
       ai:
         eyebrow: Ваши предпочтения по ИИ
         title: Как вы хотите использовать %{product_name}?

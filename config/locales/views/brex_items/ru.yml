@@ -320,5 +320,6 @@ ru:
         many: У %{count} счетов Brex произошли ошибки импорта операций.
         one: У %{count} счёта Brex произошла ошибка импорта операций.
         other: У %{count} счетов Brex произошли ошибки импорта операций.
+      import_failed_with_error: 'Не удалось импортировать Brex: %{error}'
     update:
       success: Подключение Brex обновлено

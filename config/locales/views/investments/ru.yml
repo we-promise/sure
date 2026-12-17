@@ -191,6 +191,12 @@ ru:
       epf:
         short: "EPF"
         long: "Фонд обеспечения работников"
+      ike:
+        short: IKE
+        long: Индивидуальный пенсионный счет (IKE)
+      ikze:
+        short: IKZE
+        long: Индивидуальный пенсионный счёт с защитой (IKZE)
     value_tooltip:
       cash: Денежные средства
       holdings: Активы

@@ -22,6 +22,7 @@ ru:
           требуют настройки
       syncing: Синхронизация…
       update_api_key: Обновить API-ключ
+      partial_sync_warning: Последняя синхронизация завершена с ошибками — некоторые балансы или позиции DeFi не были обновлены (см. сводку синхронизации).
     create:
       default_name: Подключение CoinStats
       errors:
@@ -86,6 +87,7 @@ ru:
         class="link" data-turbo-frame="_top">Счета</a>, чтобы настроить ваши криптосчета.
       title: Подключение криптовалюты через CoinStats
       update_configuration: Перенастроить
+      api_key_placeholder_update: Введите новый ключ API для обновления
     update:
       errors:
         validation_failed: 'Ошибка проверки: %{message}.'

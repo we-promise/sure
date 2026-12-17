@@ -22,6 +22,7 @@ ru:
       type_interest: Проценты
       type_sell: Продажа
       type_withdrawal: 'Вывод средств'
+      security_required: Требуется ценная бумага (тикер).
     header:
       buy: Покупка
       current_market_price_label: Текущая рыночная цена

@@ -295,3 +295,8 @@ ru:
       delete: "Удалить группу"
       delete_confirm_title: "Удалить группу «%{name}»?"
       delete_confirm_body: "Правила останутся на месте, без группы. Ни одно правило не будет удалено."
+    ai_unavailable:
+      title: 'ИИ не будет работать для: %{features}'
+    action_executors:
+      append_transaction_notes: Добавить строку в примечания к транзакции
+      set_transaction_notes: Установить примечания к транзакции

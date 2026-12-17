@@ -39,6 +39,10 @@ ru:
       operator_subtract: Вычесть
       operator_multiply: Умножить
       operator_divide: Разделить
+      operator_equals: Рассчитать
+      calculator_show: Показать калькулятор
+      calculator_hide: Скрыть калькулятор
+      expression_placeholder: например, %{example}
     preview: Просмотр
     require_admin: Только администраторы могут выполнить это действие
     sync_toast:
@@ -76,3 +80,16 @@ ru:
         other: "Последние курсы обмена на %{currency} устарели: %{rates}. В сегодняшних итогах используются они."
       stale_rate: "%{from} от %{date}"
     require_non_guest: Гости не могут выполнить это действие
+    ai_turn_on:
+      button: Включить ИИ
+      description: '%{feature} использует ИИ, который у вас отключён.'
+    ai_suggestion_failure:
+      generation_failed: Анализ не удалось завершить. Ваши записи не изменились.
+    holding_value:
+      no_exchange_rate: нет обменного курса
+      unavailable: —
+      unvalued_positions:
+        one: '%{count} позиция без обменного курса'
+        other: '%{count} позиций без обменного курса'
+        few: '%{count} позиции без обменного курса'
+        many: '%{count} позиций без обменного курса'

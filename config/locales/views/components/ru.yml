@@ -5,6 +5,8 @@ ru:
       activity_date:
         balance_tooltip: Баланс на конец дня, после всех операций и корректировок
         no_balance_data: Нет данных о балансе на эту дату
+        projected: Прогнозируемый
+        projected_balance_tooltip: 'Оценка: текущий баланс плюс запланированные записи до этой даты.'
       activity_feed:
         toggle_selection_checkboxes: Переключить выбор
       balance_reconciliation:
@@ -75,6 +77,7 @@ ru:
           remaining_principal_balance: Остаток основного долга
           total_account_value: Общая стоимость счёта
           total_gains: Общая доходность
+          loan_remaining_balance: Остаток
         views:
           cash: Денежные средства
           holdings: Активы
@@ -114,6 +117,11 @@ ru:
           incomplete: "Чистые пополнения могут быть неполными: не удалось оценить зачисление или снятие."
           label: Чистые пополнения
           legend: Ряды графика
+        credit_card:
+          balance: Баланс
+          credit_limit: Кредитный лимит
+          legend: Серия диаграмм
+          near_limit: '%{share} или более от лимита'
     period_picker:
       aria_label: "Период: %{period}"
   ds:
@@ -188,6 +196,7 @@ ru:
       view_reconciled: Просмотр сверенных операций
       view_stale_pending: Просмотр затронутых счетов
       view_stale_unmatched: Просмотр операций, требующих проверки
+      rate_limited_recently: Недавно достигнут лимит запросов
     holdings:
       found: 'Найдено: %{count}'
       processed: 'Обработано: %{count}'

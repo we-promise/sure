@@ -39,6 +39,8 @@ ru:
             logo:
               invalid_content_type: должна быть изображением PNG, JPEG, GIF, WebP или ICO
               too_large: должна быть меньше %{max_size} МБ
+            base:
+              cost_tag_other_family: Метка стоимости должна быть одной из ваших собственных меток.
     models:
       account: Счёт
       account/credit: Кредитная карта

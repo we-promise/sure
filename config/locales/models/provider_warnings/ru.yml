@@ -5,3 +5,41 @@ ru:
       Метки активности (Покупка, Продажа, Дивиденд) недоступны, что может повлиять
       на точность бюджета. Рассмотрите возможность создания правил для исключения
       или категоризации инвестиционных операций.
+    enable_banking_history_truncated:
+      one: 'Enable Banking: не удалось получить полную историю операций для %{count} счёта, поэтому старые операции могут отсутствовать.'
+      other: 'Enable Banking: не удалось получить полную историю операций для %{count} счетов, поэтому старые операции могут отсутствовать.'
+      few: 'Enable Banking: не удалось получить полную историю операций для %{count} счетов, поэтому старые операции могут отсутствовать.'
+      many: 'Enable Banking: не удалось получить полную историю операций для %{count} счетов, поэтому старые операции могут отсутствовать.'
+    truelayer_accounts_failed:
+      one: 'TrueLayer: не удалось обновить %{count} счёт.'
+      other: 'TrueLayer: не удалось обновить %{count} счетов.'
+      few: 'TrueLayer: не удалось обновить %{count} счёта.'
+      many: 'TrueLayer: не удалось обновить %{count} счетов.'
+    truelayer_transactions_failed:
+      one: 'TrueLayer: не удалось получить операции %{count} счёта.'
+      other: 'TrueLayer: не удалось получить операции %{count} счетов.'
+      few: 'TrueLayer: не удалось получить операции %{count} счетов.'
+      many: 'TrueLayer: не удалось получить операции %{count} счетов.'
+    truelayer_balances_failed:
+      one: 'TrueLayer: не удалось получить баланс %{count} счёта.'
+      other: 'TrueLayer: не удалось получить баланс %{count} счетов.'
+      few: 'TrueLayer: не удалось получить баланс %{count} счетов.'
+      many: 'TrueLayer: не удалось получить баланс %{count} счетов.'
+    truelayer_processing_failed:
+      one: 'TrueLayer: не удалось обработать %{count} счёт.'
+      other: 'TrueLayer: не удалось обработать %{count} счетов.'
+      few: 'TrueLayer: не удалось обработать %{count} счёта.'
+      many: 'TrueLayer: не удалось обработать %{count} счетов.'
+    truelayer_entries_failed:
+      one: 'TrueLayer: не удалось импортировать %{count} операцию.'
+      other: 'TrueLayer: не удалось импортировать %{count} операций.'
+      few: 'TrueLayer: не удалось импортировать %{count} операции.'
+      many: 'TrueLayer: не удалось импортировать %{count} операций.'
+    truelayer_scheduling_failed:
+      one: 'TrueLayer: не удалось запланировать обновление баланса %{count} счёта.'
+      other: 'TrueLayer: не удалось запланировать обновление баланса %{count} счетов.'
+      few: 'TrueLayer: не удалось запланировать обновление баланса %{count} счетов.'
+      many: 'TrueLayer: не удалось запланировать обновление баланса %{count} счетов.'
+    coinstats_wallet_refresh_failed: Баланс кошелька не удалось обновить из CoinStats. Существующие остатки были сохранены.
+    coinstats_defi_refresh_failed_all: Позиции DeFi не удалось полностью обновить. Некоторые позиции могут быть устаревшими.
+    coinstats_defi_refresh_failed: Не удалось полностью обновить позиции DeFi для %{wallet}. Некоторые позиции могут быть устаревшими.
