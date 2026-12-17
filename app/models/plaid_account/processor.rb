@@ -233,7 +233,8 @@ class PlaidAccount::Processor
     end
 
     def process_transactions(account)
-      transactions_processor.process
+      payload = plaid_account.transactions_for_ledger(account.id)
+      PlaidAccount::Transactions::Processor.new(plaid_account, payload: payload, account: account).process
       replay_transactions(account)
       true
     rescue => e

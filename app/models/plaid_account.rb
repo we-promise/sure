@@ -46,7 +46,32 @@ class PlaidAccount < ApplicationRecord
   end
 
   def upsert_plaid_transactions_snapshot!(transactions_snapshot)
+    # A refetch from the same cursor may include new rows as well as changes
+    # already committed before an interrupted sync. Keep its destinations.
+    replay = raw_transactions_payload&.dig("_replay")
+    if replay && replay["cursor"] == plaid_item.next_cursor
+      transactions_snapshot = transactions_snapshot.as_json.merge("_replay" => replay)
+    end
     update!(raw_transactions_payload: transactions_snapshot)
+  end
+
+  def transactions_for_ledger(ledger_id)
+    payload = raw_transactions_payload || {}
+    ids = %w[added modified].flat_map { |key| Array(payload[key]).pluck("transaction_id") }.compact
+    return payload if ids.empty?
+
+    # Record the destination before the first individual write. A partial
+    # batch must still deliver rows that never reached the former ledger.
+    previous = Array(payload.dig("_replay", "ledger_ids")) - [ ledger_id ]
+    replay = { "cursor" => plaid_item.next_cursor, "ledger_ids" => previous + [ ledger_id ] }
+    update!(raw_transactions_payload: payload.merge("_replay" => replay)) unless payload["_replay"] == replay
+    return payload if previous.empty?
+
+    committed = plaid_item.family.entries.where(account_id: previous, source: PlaidEntry::Processor::SOURCE,
+                                                external_id: ids, entryable_type: "Transaction").pluck(:external_id).to_set
+    payload.merge(%w[added modified].index_with do |key|
+      Array(payload[key]).reject { |row| committed.include?(row["transaction_id"]) }
+    end)
   end
 
   def upsert_plaid_holdings_snapshot!(holdings_snapshot)

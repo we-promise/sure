@@ -71,8 +71,12 @@ class PlaidItem::Importer
       end
 
       PlaidItem.transaction do
+        reissued_ids = {}
         snapshot.accounts.each do |raw_account|
           plaid_account = plaid_account_for(raw_account, returned_ids: returned_ids)
+          if plaid_account.plaid_id_changed? && plaid_account.persisted?
+            reissued_ids[plaid_account.plaid_id_was] = plaid_account.plaid_id
+          end
 
           PlaidAccount::Importer.new(
             plaid_account,
@@ -82,7 +86,7 @@ class PlaidItem::Importer
 
         refresh_omitted_accounts(snapshot)
         if changes
-          PlaidTransactionRetry.supersede!(plaid_item, changes)
+          PlaidTransactionRetry.supersede!(plaid_item, changes, reissued_ids: reissued_ids)
           plaid_item.update!(retry_cursor: plaid_item.next_cursor) if plaid_item.retry_cursor != plaid_item.next_cursor
         end
       end

@@ -244,6 +244,18 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal before, other.reload.balance
     assert_empty other.holdings.where(account_provider: link)
     assert_equal "before", @plaid_item.reload.next_cursor
+
+    PlaidAccount::Investments::TransactionsProcessor.unstub(:new)
+    # Plaid repeats the unacknowledged batch alongside a genuinely new entry.
+    row = account.reload.raw_transactions_payload.fetch("added").sole
+    account.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new(
+      [ row, row.merge("transaction_id" => "new-entry", "amount" => 7) ], [], []
+    ))
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_not other.entries.exists?(external_id: "batch-entry")
+    assert original.entries.exists?(external_id: "batch-entry")
+    assert other.entries.exists?(external_id: "new-entry")
+    assert_equal "after", @plaid_item.reload.next_cursor
   end
 
   test "newer changes supersede a retained transaction on refresh" do

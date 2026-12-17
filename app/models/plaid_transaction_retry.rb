@@ -10,8 +10,10 @@ class PlaidTransactionRetry < ApplicationRecord
 
   # Transaction ordering belongs to the feed even when a different ledger
   # now owns the link. Include changes for feeds omitted from /accounts.
-  def self.supersede!(item, changes)
-    by_feed = (changes.added + changes.modified + changes.removed).group_by(&:account_id)
+  def self.supersede!(item, changes, reissued_ids: {})
+    by_feed = (changes.added + changes.modified + changes.removed).group_by do |change|
+      reissued_ids.fetch(change.account_id, change.account_id)
+    end
     item.plaid_accounts.where(plaid_id: by_feed.keys).each do |feed|
       ids = by_feed.fetch(feed.plaid_id).map(&:transaction_id).to_set
       feed.transaction_retries.lock.each { |pending| pending.discard!(ids) }
@@ -22,8 +24,8 @@ class PlaidTransactionRetry < ApplicationRecord
   # worker can refresh the feed without erasing or redirecting this work.
   def self.retain!(feed, ledger_id)
     feed.with_lock do
+      incoming = feed.transactions_for_ledger(ledger_id)
       pending = feed.transaction_retries.find_or_initialize_by(account_id: ledger_id)
-      incoming = feed.raw_transactions_payload
       pending.update!(payload: merge_changes(pending.payload, incoming))
       feed.update!(raw_transactions_payload: {})
     end

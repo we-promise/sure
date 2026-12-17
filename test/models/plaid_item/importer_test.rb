@@ -70,6 +70,22 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
     assert_equal "acc_mock_1_reissued", existing.reload.plaid_id
   end
 
+  test "a removal under a reissued account's old ID cancels the retained addition" do
+    feed = plaid_accounts(:one)
+    feed.update!(raw_payload: { persistent_account_id: "stable" },
+                 raw_transactions_payload: { added: [ { transaction_id: "removed" }, { transaction_id: "kept" } ] })
+    PlaidTransactionRetry.retain!(feed, feed.current_account.id)
+    stub_accounts_snapshot(raw_plaid_account(account_id: "replacement", persistent_account_id: "stable"))
+    removal = OpenStruct.new(account_id: feed.plaid_id, transaction_id: "removed")
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:retry_changes).returns(
+      OpenStruct.new(added: [], modified: [], removed: [ removal ])
+    )
+
+    @importer.import
+    assert_equal "replacement", feed.reload.plaid_id
+    assert_equal [ "kept" ], feed.transaction_retries.sole.payload.fetch("added").pluck("transaction_id")
+  end
+
   test "imports an account with a new persistent_account_id as a new account" do
     existing = plaid_accounts(:one)
     existing.update!(raw_payload: { "account_id" => existing.plaid_id, "persistent_account_id" => "persistent_acc_1" })
