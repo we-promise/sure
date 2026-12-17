@@ -2,15 +2,17 @@
 # capsules poll, so no model call holds a Puma thread or skips the queue that puts chat first.
 #
 # ApplicationJob marks a job as inside when its queue is an AI queue, and as on the wrong queue
-# otherwise. The mark is fiber storage, like Ai::CallContext, so threads the job starts (Jev's
-# parallel requests) inherit it.
+# otherwise. The mark is fiber storage, like Ai::CallContext and the lane (Ai::Sequencer), so
+# threads the job starts (Jev's parallel requests) inherit it. That cuts both ways: a thread
+# started inside a job stays inside after the job ends, and a pool thread created outside a job
+# is outside when a job uses it. Jev's pool is built per call, so nothing breaks today; whoever
+# adds a shared pool must carry the mark and the lane across by hand.
 #
 # `check!` is for the transports: in development and test it raises when a call is made anywhere
-# else. Nothing calls it yet: some web-thread calls remain.
-# `check_job!` is its half for jobs, on now: every transport call runs it, so a job on any other
-# queue that calls a model raises in development and test. In production neither raises, since a
-# call that slipped through is slower, not wrong; `check_job!` logs it, and the call runs in the
-# prompt lane (ApplicationJob). Evals and the console opt out with `outside { }`.
+# else. `check_job!` is its half for jobs: every transport call runs it, so a job on any other
+# queue that calls a model raises in development and test. Production only logs, on purpose:
+# a call that slipped through is slower, not wrong, and `check_job!` logs it while the call runs
+# in the prompt lane (ApplicationJob). Evals and the console opt out with `outside { }`.
 module Ai::Capsule
   # A bug, not a model failure, so it isn't an Ai::Error that the plumbing rescues.
   class Violation < StandardError; end
