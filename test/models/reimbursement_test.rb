@@ -176,6 +176,25 @@ class ReimbursementTest < ActiveSupport::TestCase
     assert late.reload.excluded?
   end
 
+  test "a reimbursed outflow's split can't be edited or removed directly" do
+    Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    @bill.reload
+
+    assert_raises(ActiveRecord::RecordInvalid) { @bill.unsplit_once! }
+    assert_raises(ActiveRecord::RecordInvalid) do
+      @bill.resplit!([ { name: "All", amount: 900 } ])
+    end
+    assert_equal 2, @bill.child_entries.count
+  end
+
+  test "grouped entries and their parts can't be counted again" do
+    Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    reimbursed_part = @bill.reload.child_entries.in_split_order.last
+
+    assert_not @repayment.reload.update(excluded: false)
+    assert_not reimbursed_part.update(excluded: false)
+  end
+
   test "owning_reimbursement covers the parts of a reimbursed outflow" do
     reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
 

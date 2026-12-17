@@ -79,6 +79,7 @@ class Entry < ApplicationRecord
   validates :external_id, uniqueness: { scope: [ :account_id, :source ] }, if: -> { external_id.present? && source.present? }
 
   validate :cannot_unexclude_split_parent
+  validate :cannot_unexclude_reimbursed
   validate :split_child_date_matches_parent
 
   # new_record? && import_id.blank? keeps this to genuinely new manual
@@ -729,6 +730,7 @@ class Entry < ApplicationRecord
     with_split_lock do
       next false unless split_parent?
 
+      refuse_while_reimbursed!
       unsplit!
       split!(splits)
       true
@@ -741,6 +743,7 @@ class Entry < ApplicationRecord
     with_split_lock do
       next false unless split_parent?
 
+      refuse_while_reimbursed!
       unsplit!
       true
     end
@@ -1153,6 +1156,23 @@ class Entry < ApplicationRecord
 
     def split_part_transaction_ids
       child_entries.where(entryable_type: "Transaction").select(:entryable_id)
+    end
+
+    # A reimbursed outflow's split is undone by ungrouping the reimbursement.
+    def refuse_while_reimbursed!
+      return unless ReimbursementEntry.exists?(entry_id: id)
+
+      errors.add(:base, :split_owned_by_reimbursement)
+      raise ActiveRecord::RecordInvalid.new(self)
+    end
+
+    # A grouped entry, or a part of a grouped outflow, counting again would put the
+    # reimbursed amount back into spending or income.
+    def cannot_unexclude_reimbursed
+      return unless excluded_changed?(from: true, to: false)
+      return unless ReimbursementEntry.exists?(entry_id: [ id, parent_entry_id ].compact)
+
+      errors.add(:excluded, :reimbursed)
     end
 
     # Remembers the earliest date this entry had before any save that changed

@@ -92,9 +92,14 @@ class Reimbursement < ApplicationRecord
       end
     end
 
-    # Undoes apply! and drops the members, leaving the reimbursement row.
+    # Undoes apply! and drops the members, leaving the reimbursement row. The members go
+    # first: Entry refuses to count a grouped entry again while it is still a member.
     def release!
-      reimbursement_entries.includes(entry: :entryable).each do |member|
+      members = reimbursement_entries.includes(entry: :entryable).to_a
+      reimbursement_entries.delete_all
+      reimbursement_entries.reset
+
+      members.each do |member|
         entry = member.entry
 
         if member.outflow?
@@ -105,9 +110,6 @@ class Reimbursement < ApplicationRecord
           entry.entryable.unlock_attr!(:category_id)
         end
       end
-
-      reimbursement_entries.delete_all
-      reimbursement_entries.reset
     end
 
     # The kept part comes first and keeps the outflow's category; the reimbursed part is
