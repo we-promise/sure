@@ -51,6 +51,16 @@ class PlaidItem::AccountsSnapshot
     plaid_provider.get_transactions(plaid_item.access_token, next_cursor: plaid_item.retry_cursor)
   end
 
+  def account_scoped_transactions_data(account_id)
+    return nil unless transactions_data
+
+    TransactionsData.new(
+      added: transactions_data.added.select { |t| t.account_id == account_id },
+      modified: transactions_data.modified.select { |t| t.account_id == account_id },
+      removed: transactions_data.removed.select { |t| t.account_id == account_id }
+    )
+  end
+
   private
     attr_reader :plaid_item, :plaid_provider
 
@@ -58,16 +68,6 @@ class PlaidItem::AccountsSnapshot
     LiabilitiesData = Data.define(:credit, :mortgage, :student)
     InvestmentsData = Data.define(:transactions, :holdings, :securities)
     AccountData = Data.define(:account_data, :transactions_data, :investments_data, :liabilities_data)
-
-    def account_scoped_transactions_data(account_id)
-      return nil unless transactions_data
-
-      TransactionsData.new(
-        added: transactions_data.added.select { |t| t.account_id == account_id },
-        modified: transactions_data.modified.select { |t| t.account_id == account_id },
-        removed: transactions_data.removed.select { |t| t.account_id == account_id }
-      )
-    end
 
     def account_scoped_investments_data(account_id)
       return nil unless investments_data

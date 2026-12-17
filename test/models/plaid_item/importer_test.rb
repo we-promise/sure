@@ -6,6 +6,7 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
     @mock_provider = mock("Provider::Plaid")
     @plaid_item = plaid_items(:one)
     @importer = PlaidItem::Importer.new(@plaid_item, plaid_provider: @mock_provider)
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:account_scoped_transactions_data).returns(nil)
   end
 
   test "imports item metadata" do

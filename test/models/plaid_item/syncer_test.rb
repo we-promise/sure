@@ -29,6 +29,18 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal securities(:aapl), account.reload.current_account.current_holdings.sole.security
     assert_equal 2, sync.sync_stats.fetch("holdings_found")
     assert_equal 1, sync.sync_stats.fetch("holdings_processed")
+    assert_equal "investments", sync.sync_stats.fetch("errors").sole.fetch("category")
+  end
+
+  test "a failed Investments feed is reported independently of the split snapshot and Transactions cursor" do
+    prepare_split_import(plaid_accounts(:one), balance: 50)
+    PlaidAccount::Investments::TransactionsProcessor.any_instance.stubs(:process).raises(ArgumentError, "bad trade")
+    sync = syncs(:plaid_item)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
+
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_equal 1, sync.sync_stats.fetch("holdings_processed")
+    assert_match(/Investments/, sync.sync_stats.fetch("errors").sole.fetch("message"))
   end
 
   test "a first split rejection imports activity without publishing unverified balances or holdings" do
@@ -122,6 +134,24 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal 1, account.reload.current_account.entries.where(external_id: "batch-entry").count
   end
 
+  test "an omitted feed cannot retain a cached addition superseded by a removal" do
+    account = plaid_accounts(:one)
+    prepare_split_import(account, balance: 60)
+    sibling = @plaid_item.plaid_accounts.create!(plaid_id: "sibling", name: "Checking", plaid_type: "depository",
+                                                plaid_subtype: "checking", currency: "USD", current_balance: 10)
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([ OpenStruct.new(account_id: sibling.plaid_id) ])
+    removal = Struct.new(:account_id, :transaction_id).new(account.plaid_id, "batch-entry")
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_data).returns(
+      OpenStruct.new(added: [], modified: [], removed: [ removal ])
+    )
+    PlaidEntry::Processor.any_instance.expects(:process).never
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_empty account.reload.raw_transactions_payload.fetch("added")
+    assert_equal "batch-entry", account.raw_transactions_payload.fetch("removed").sole.fetch("transaction_id")
+    assert_empty account.transaction_retries
+  end
+
   test "an omitted ledger error does not block siblings or lose the retry when fresh data arrives" do
     account = plaid_accounts(:one)
     prepare_split_import(account, balance: 60)
@@ -146,6 +176,37 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     assert_equal 1, account.reload.current_account.entries.where(external_id: "batch-entry").count
     assert_empty account.transaction_retries
+  end
+
+  test "retry replay rechecks a cached provider link after unlink" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 60)
+    original = feed.current_account
+    link = AccountProvider.create!(account: original, provider: feed)
+    PlaidTransactionRetry.retain!(feed, original.id)
+    pending = feed.transaction_retries.sole
+    assert_equal original, feed.reload.current_account
+    AccountProvider.find(link.id).destroy!
+    Account.find(original.id).update!(plaid_account_id: nil)
+    pending.replay!(feed)
+    assert_not original.entries.exists?(external_id: "batch-entry")
+    assert_predicate pending.reload, :persisted?
+  end
+
+  test "retry replay respects a detached and then restored legacy link" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 60)
+    original = feed.current_account
+    PlaidTransactionRetry.retain!(feed, original.id)
+    pending = feed.transaction_retries.sole
+    assert_equal original, feed.reload.current_account
+    Account.find(original.id).update!(plaid_account_id: nil)
+    pending.replay!(feed)
+    assert_not original.entries.exists?(external_id: "batch-entry")
+    Account.find(original.id).update!(plaid_account_id: feed.id)
+    pending.reload.replay!(feed)
+    assert original.entries.exists?(external_id: "batch-entry")
+    assert_predicate pending, :destroyed?
   end
 
   test "a retained transaction waits for its original ledger after a relink" do

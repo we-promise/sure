@@ -62,6 +62,7 @@ class PlaidItem::Syncer
       messages = []
       messages << { category: "holdings", message: "Plaid split holdings snapshot was not published" } if result.snapshot_rejected
       messages << { category: "transactions", message: "Plaid transaction changes are pending retry" } unless result.transactions_applied
+      messages << { category: "investments", message: "Plaid Investments feed was not fully applied" } unless result.investments_applied
       messages
     end
     if results.all?(&:transactions_applied) && PlaidTransactionRetry.exists?(plaid_account_id: outcomes.keys.map(&:id))

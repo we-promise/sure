@@ -3,7 +3,7 @@ class PlaidAccount::Processor
 
   BalanceError = Class.new(StandardError)
   LinkChanged = Class.new(StandardError)
-  Result = Data.define(:transactions_applied, :holdings_processed, :snapshot_rejected, :ledger_id)
+  Result = Data.define(:transactions_applied, :investments_applied, :holdings_processed, :snapshot_rejected, :ledger_id)
 
   attr_reader :plaid_account, :as_of
 
@@ -35,7 +35,7 @@ class PlaidAccount::Processor
       reuse_explained_anchor: transactions_ok && investments_ok
     )
     account.sync_later
-    Result.new(transactions_ok, holdings_processed, false, account.id)
+    Result.new(transactions_ok, investments_ok, holdings_processed, false, account.id)
   end
 
   private
@@ -50,15 +50,16 @@ class PlaidAccount::Processor
       end
 
       transactions_ok = true
+      investments_ok = true
       if account
         transactions_ok = process_transactions(account)
-        process_investments(import_holdings: false)
+        investments_ok, = process_investments(import_holdings: false)
       end
 
       ledger_id = account&.id
       account, published = publish_snapshot(snapshot, ledger: account)
       account.sync_later if account && !account.awaiting_plaid_investment_anchor?
-      Result.new(transactions_ok, published ? snapshot.positions.size : 0, !published, ledger_id)
+      Result.new(transactions_ok, investments_ok, published ? snapshot.positions.size : 0, !published, ledger_id)
     end
 
     def publish_snapshot(snapshot, ledger:)

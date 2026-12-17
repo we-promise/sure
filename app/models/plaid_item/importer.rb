@@ -45,10 +45,18 @@ class PlaidItem::Importer
     # an earlier sync's, so it is cleared as PlaidAccount::Importer clears its
     # own, rather than processed again as if fresh. The payload is encrypted,
     # so its presence is read in Ruby.
-    def clear_liabilities_of_omitted_accounts(snapshot)
+    def refresh_omitted_accounts(snapshot)
       returned = snapshot.accounts.map(&:account_id)
       plaid_item.plaid_accounts.where.not(plaid_id: returned).find_each do |plaid_account|
         plaid_account.upsert_plaid_liabilities_snapshot!({}) if plaid_account.raw_liabilities_payload.present?
+
+        # /transactions/sync can report changes for a feed missing from
+        # /accounts. Replace older versions before processing or retaining it.
+        delta = snapshot.account_scoped_transactions_data(plaid_account.plaid_id)
+        next unless delta && delta.to_h.values.any?(&:any?)
+
+        merged = PlaidTransactionRetry.merge_changes(plaid_account.raw_transactions_payload, delta.as_json)
+        plaid_account.upsert_plaid_transactions_snapshot!(merged)
       end
     end
 
@@ -72,7 +80,7 @@ class PlaidItem::Importer
           ).import
         end
 
-        clear_liabilities_of_omitted_accounts(snapshot)
+        refresh_omitted_accounts(snapshot)
         if changes
           PlaidTransactionRetry.supersede!(plaid_item, changes)
           plaid_item.update!(retry_cursor: plaid_item.next_cursor) if plaid_item.retry_cursor != plaid_item.next_cursor

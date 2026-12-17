@@ -1,6 +1,7 @@
 class PlaidAccount::Transactions::Processor
-  def initialize(plaid_account, payload: plaid_account.raw_transactions_payload)
+  def initialize(plaid_account, payload: plaid_account.raw_transactions_payload, account: nil)
     @plaid_account = plaid_account
+    @account = account
     @payload = payload
   end
 
@@ -16,6 +17,7 @@ class PlaidAccount::Transactions::Processor
       PlaidEntry::Processor.new(
         transaction,
         plaid_account: plaid_account,
+        account: account,
         category_matcher: category_matcher
       ).process
     end
@@ -45,7 +47,7 @@ class PlaidAccount::Transactions::Processor
     end
 
     def account
-      plaid_account.current_account
+      @account ||= plaid_account.current_account
     end
 
     # Entries are imported through Account::ProviderImportAdapter, which keys them

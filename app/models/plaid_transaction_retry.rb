@@ -24,30 +24,42 @@ class PlaidTransactionRetry < ApplicationRecord
     feed.with_lock do
       pending = feed.transaction_retries.find_or_initialize_by(account_id: ledger_id)
       incoming = feed.raw_transactions_payload
-      remaining = pending.excluding(KEYS.flat_map { |key| Array(incoming[key]).pluck("transaction_id") }.to_set)
-      pending.update!(payload: KEYS.index_with { |key| remaining[key] + Array(incoming[key]) })
+      pending.update!(payload: merge_changes(pending.payload, incoming))
       feed.update!(raw_transactions_payload: {})
     end
   end
 
   def replay!(feed)
-    return unless feed.current_account&.id == account_id && feed.id == plaid_account_id
+    return unless feed.id == plaid_account_id
     return if feed.plaid_item.retry_cursor.present? && feed.plaid_item.retry_cursor != feed.plaid_item.next_cursor
 
-    with_lock do
-      PlaidAccount::Transactions::Processor.new(feed, payload: payload).process
+    transaction do
+      # Unlink removes the provider link before clearing the legacy account FK.
+      # The caller's associations can still cache the previous destination.
+      link = AccountProvider.lock.find_by(provider: feed)
+      ledger = feed.plaid_item.family.accounts.lock.find_by(id: account_id)
+      next unless ledger && (link ? link.account_id == ledger.id : ledger.plaid_account_id == feed.id)
+
+      lock!
+      PlaidAccount::Transactions::Processor.new(feed, payload: payload, account: ledger).process
       destroy!
     end
   end
 
   def discard!(ids)
-    changes = excluding(ids)
+    changes = self.class.excluding(payload, ids)
     return destroy! if changes.values.all?(&:empty?)
 
     update!(payload: changes) if changes != payload
   end
 
-  def excluding(ids)
+  def self.merge_changes(previous, incoming)
+    ids = KEYS.flat_map { |key| Array(incoming[key]).pluck("transaction_id") }.to_set
+    remaining = excluding(previous, ids)
+    KEYS.index_with { |key| remaining[key] + Array(incoming[key]) }
+  end
+
+  def self.excluding(payload, ids)
     KEYS.index_with do |key|
       Array(payload&.dig(key)).reject { |row| ids.include?(row["transaction_id"]) }
     end

@@ -59,7 +59,7 @@ class PlaidItem::ImporterRetryDiagnosticsTest < ActiveSupport::TestCase
     expect_page("saved-cursor", pages).raises(mutation_error)
     expect_page("saved-cursor", pages).returns(transaction_page("complete"))
     error = StandardError.new("Synthetic import failure")
-    @importer.expects(:clear_liabilities_of_omitted_accounts).raises(error)
+    @importer.expects(:refresh_omitted_accounts).raises(error)
 
     assert_difference -> { retry_logs.count }, 1 do
       assert_same error, assert_raises(StandardError) { @importer.import }
