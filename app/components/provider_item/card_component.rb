@@ -76,6 +76,15 @@ class ProviderItem::CardComponent < ApplicationComponent
     whole_connection_visible? ? item.sync_error : self.class.partial_sync_error(item, visible_accounts)
   end
 
+  # Whether the sync summary says activities are still being fetched. A viewer
+  # who cannot see every account hears only about the accounts they see.
+  def self.visible_activities_pending?(item, provider_accounts, visible_accounts)
+    unless whole_connection_visible?(item, visible_accounts)
+      provider_accounts = provider_accounts.select { |provider_account| visible_accounts.include?(provider_account.linked_account) }
+    end
+    provider_accounts.any?(&:activities_fetch_pending)
+  end
+
   # The title and description of the prompt to set up accounts: for imported
   # accounts nobody has linked yet, or for a connection with no accounts at all.
   # Nil when there is nothing to set up, and for a viewer who cannot set up.

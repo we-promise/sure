@@ -339,6 +339,36 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
     end
   end
 
+  # The cards whose sync summary shows activities still being fetched. A viewer
+  # of only some accounts is told only about the fetches of accounts they see.
+  ACTIVITIES_PENDING_CARDS = %i[snaptrade].freeze
+
+  ACTIVITIES_PENDING_CARDS.each do |key|
+    test "#{key}: a member shown one of two accounts gets no fetching indicator from the other account" do
+      item, shared, hidden = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      before = activities_pending_details(key, item, user: :family_member, visible: [ shared ])
+      mark_activities_pending(item, hidden)
+
+      assert_equal({ panel: false, fetching: false }, before)
+      assert_equal before, activities_pending_details(key, item, user: :family_member, visible: [ shared ])
+    end
+
+    test "#{key}: a member shown one of two accounts gets the fetching indicator from that account" do
+      item, shared, = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      mark_activities_pending(item, shared)
+
+      assert_equal({ panel: true, fetching: true }, activities_pending_details(key, item, user: :family_member, visible: [ shared ]))
+    end
+
+    test "#{key}: an admin who sees every account gets the fetching indicator from any account" do
+      item, _shared, hidden = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      assert_not activities_pending_details(key, item, user: :family_admin, visible: item.accounts.to_a)[:fetching]
+      mark_activities_pending(item, hidden)
+
+      assert_equal({ panel: true, fetching: true }, activities_pending_details(key, item, user: :family_admin, visible: item.accounts.to_a))
+    end
+  end
+
   # Enable Banking shows its connection's own sync error in the sync summary.
   test "enable_banking: only a viewer of every account gets the connection's own sync error" do
     item, shared, = build_connection(PROVIDERS[:enable_banking], linked: 2, unlinked: 0)
@@ -388,6 +418,17 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
 
     def fail_account_sync(item, account)
       account.syncs.create!(parent: item.syncs.ordered.first, status: "failed", error: ACCOUNT_SYNC_ERROR)
+    end
+
+    def mark_activities_pending(item, account)
+      item.public_send(:"#{item.class.name.delete_suffix("Item").underscore}_accounts")
+        .find { |provider_account| provider_account.linked_account == account }
+        .update!(activities_fetch_pending: true)
+    end
+
+    def activities_pending_details(key, item, user:, visible:)
+      html = render_html(key, item, user: user, visible: visible)
+      { panel: html.include?(I18n.t("provider_sync_summary.title")), fetching: html.include?(I18n.t("provider_sync_summary.trades.fetching")) }
     end
 
     def sync_error_details(key, html, message)
