@@ -320,6 +320,27 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
     assert_equal @old_row.id, dividend.reload.transaction.extra["security_id"]
   end
 
+  test "a snapshot of another contract kept through an unlink keeps the row in place" do
+    held = ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
+    unlinked = ibkr_holding_on(@old_row, Date.new(2026, 5, 6), conid: "999")
+    unlinked.update_columns(account_provider_id: nil)
+
+    migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+
+    assert_equal [ @old_row, @old_row ], [ held.reload.security, unlinked.reload.security ]
+  end
+
+  test "a repeated snapshot is refreshed even when the listing cannot be resolved" do
+    snapshot = ibkr_holding_on(@old_row, Date.new(2026, 5, 8))
+    reported = position("ADSK", "265681", "NASDAQ").merge("security_id" => "US0527691069", "security_id_type" => "ISIN")
+    @ibkr_account.update!(raw_holdings_payload: [ reported ], raw_activities_payload: {})
+    IbkrAccount::HoldingsProcessor.any_instance.stubs(:resolve_position_security).returns(nil)
+
+    IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
+
+    assert_equal [ @old_row, 10 ], [ snapshot.reload.security, snapshot.qty.to_i ]
+  end
+
   test "a failed move is reported so the caller can retry it" do
     ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
     HoldingLot.stubs(:move!).raises(StandardError, "boom")

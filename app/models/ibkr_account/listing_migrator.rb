@@ -21,7 +21,8 @@
 #
 # A row that stays keeps its history while the report imports onto the
 # listing's row, so the position is split between the two until what blocked
-# the move is gone, and the next sync moves it then. Each refusal is logged.
+# the move is gone and a later report names the listing again; the evidence
+# is not kept between syncs. Each refusal is logged.
 class IbkrAccount::ListingMigrator
   include IbkrAccount::DataHelpers
 
@@ -165,8 +166,11 @@ class IbkrAccount::ListingMigrator
       # and at least one of its holdings to say the history is this contract's.
       return nil unless holdings.where.not(account_provider_id: [ provider_id, nil ]).none?
       return nil unless holdings.where(account_provider_id: provider_id).where.not(currency: currency).none?
-      external_ids = ibkr_holdings(source, currency).pluck(:external_id)
-      return nil unless external_ids.any? && external_ids.all? { |id| id.to_s.start_with?(prefix) }
+      return nil unless ibkr_holdings(source, currency).exists?
+      # Every snapshot on the row, also one kept through an unlink, is this
+      # contract's in this currency.
+      external_ids = holdings.where.not(external_id: [ nil, "" ]).pluck(:external_id)
+      return nil unless external_ids.all? { |id| id.start_with?(prefix) && id.end_with?("_#{currency}") }
       # A remap onto the row, or away from it, is the user's: moving the
       # history under it would cut it from the rows it carries over from.
       return nil if holdings.where(security_locked: true).exists?

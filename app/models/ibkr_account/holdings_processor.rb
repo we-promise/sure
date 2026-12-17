@@ -80,17 +80,16 @@ class IbkrAccount::HoldingsProcessor
       aggregate = valid_lots(rows)
       return unless aggregate
 
-      # Resolved after the lots, so a group with nothing importable in it does
-      # not leave a security behind with no holding on it.
-      security = resolve_position_security(sample)
-      return unless security
-
       currency = extract_currency(sample, fallback: @ibkr_account.currency)
       external_id = [ "ibkr", @ibkr_account.ibkr_account_id, position_key(sample), report_date, currency ].join("_")
       # A snapshot written before stays where it is, as a replayed trade does:
       # ListingMigrator has already moved it when the contract's history could
       # move, and one still elsewhere stays with the rest of that history.
-      security = existing_snapshot_security(external_id) || security
+      # Only a new snapshot needs the listing resolved. Resolved after the
+      # lots, so a group with nothing importable in it does not leave a
+      # security behind with no holding on it.
+      security = existing_snapshot_security(external_id) || resolve_position_security(sample)
+      return unless security
 
       import_adapter.import_holding(
         security: security,
