@@ -47,6 +47,23 @@
     <% end %>
   </div>
 <% end %>
+<%= settings_section title: t(".ai_title"), subtitle: t(".ai_subtitle") do %>
+  <div id="ai">
+    <%= styled_form_with model: @user, data: { controller: "auto-submit-form" } do |form| %>
+      <%= form.hidden_field :redirect_to, value: "preferences" %>
+      <div class="flex items-center justify-between gap-4">
+        <div class="space-y-1">
+          <p class="text-sm" id="ai_enabled_label"><%= t(".ai_enabled") %></p>
+          <p class="text-secondary text-sm"><%= @user.ai_blocked? ? t("ai.availability.blocked_by_admin.member") : t(".ai_enabled_hint") %></p>
+        </div>
+        <%# The stored switch, not chat's availability. %>
+        <%= render DS::Toggle.new(id: "user_ai_enabled", name: "user[ai_enabled]",
+              checked: @user.ai_enabled && !@user.ai_blocked?, disabled: @user.ai_blocked?, checked_value: "true", unchecked_value: "false",
+              "aria-labelledby": "ai_enabled_label", data: { auto_submit_form_target: "auto" }) %>
+      </div>
+    <% end %>
+  </div>
+<% end %>
 <% if Current.user.admin? && preview_features_enabled? %>
   <%= settings_section title: t(".transactions_title"), subtitle: t(".transactions_subtitle") do %>
     <div>

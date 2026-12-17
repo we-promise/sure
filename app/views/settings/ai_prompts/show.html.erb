@@ -1,19 +1,5 @@
 <%= content_for :page_title, t(".page_title") %>
 
-<%# The stored switch, not chat's availability. %>
-<% if Current.user.ai_enabled %>
-  <div class="mb-4 flex justify-end">
-    <%= render DS::Button.new(
-      text: t(".disable_ai"),
-      href: user_path(Current.user),
-      method: :patch,
-      params: { user: { ai_enabled: false, redirect_to: "ai_prompts" } },
-      data: { turbo: false },
-      variant: :destructive
-    ) %>
-  </div>
-<% end %>
-
 <% if @dropped_overrides.any? %>
   <div class="mb-4">
     <%= render DS::Alert.new(title: t(".dropped.title"), variant: :warning) do %>

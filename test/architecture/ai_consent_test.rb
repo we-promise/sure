@@ -63,4 +63,24 @@ class AiConsentTest < ActiveSupport::TestCase
 
     assert_empty requests
   end
+
+  test "a member a family admin turned AI off for is refused whatever they start, and nothing else stops" do
+    member = users(:family_member)
+    member.update!(ai_allowed: false)
+    started_by_people, in_the_background = Ai::Routes.features.partition { Ai::Routes.fetch(_1)[:consent] == :user }
+
+    assert_includes started_by_people, :extract_pdf
+    started_by_people.each do |feature|
+      assert_equal :blocked_by_admin, Ai.availability(feature, family: @family, user: member).reason, feature
+      assert Ai.available?(feature, family: @family, user: @user), feature
+    end
+    in_the_background.each { assert Ai.available?(_1, family: @family, user: member), _1 }
+  end
+
+  test "an admin is never blocked" do
+    @user.update!(ai_allowed: false)
+
+    assert_not @user.ai_blocked?
+    assert Ai.available?(:chat, family: @family, user: @user)
+  end
 end

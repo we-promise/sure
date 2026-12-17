@@ -7,6 +7,7 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_features"), nil ])
     @agent_available = agent_available?
     @trace_host = Ai::Instrumentation.trace_host
+    @members = Current.family.ai_switchable_members
   end
 
   def update

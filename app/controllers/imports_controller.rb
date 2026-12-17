@@ -281,6 +281,11 @@ class ImportsController < ApplicationController
       return redirect_to new_import_path, alert: t("accounts.not_authorized") unless AccountStatement.statement_manager?(Current.user)
       return redirect_to new_import_path, alert: t("imports.create.pdf_too_large", max_size: Import::MAX_PDF_SIZE / 1.megabyte) if file.size > Import::MAX_PDF_SIZE
 
+      # The reading is queued without its uploader, so a person kept from AI is refused here. Any
+      # other reason is the job's to report on the import.
+      availability = Ai.availability(:extract_pdf, family: Current.family, user: Current.user)
+      return redirect_to new_import_path, alert: availability.message_for(Current.user) if availability.reason == :blocked_by_admin
+
       pdf_import = PdfImport.create_from_upload!(family: Current.family, file: file, user: Current.user,
                                                  read_as: import_params[:read_as])
       pdf_import.process_with_ai_later

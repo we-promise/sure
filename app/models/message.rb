@@ -17,7 +17,7 @@ class Message < ApplicationRecord
   # kilobytes a message (a provider's raw blocks, encrypted reasoning).
   scope :displayed, -> { select(column_names - REPLAY_ONLY_COLUMNS) }
 
-  before_create -> { self.ai_model ||= chat.model&.model_id }, if: -> { role == "assistant" }
+  before_create :record_who_answered, if: -> { role == "assistant" }
 
   after_create_commit -> { broadcast_append_to chat, target: chat.messages_target }, if: :shown?
   after_update_commit :broadcast_update
@@ -41,6 +41,11 @@ class Message < ApplicationRecord
   end
 
   private
+    def record_who_answered
+      self.ai_model ||= chat.model&.model_id
+      assign_attributes(chat.served_by) if chat.served_by
+    end
+
     # RubyLLM writes each message into an assistant placeholder, so a tool result arrives as an
     # update that takes its "Thinking" bubble off the page.
     def broadcast_update

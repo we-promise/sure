@@ -1,6 +1,7 @@
 # Who has agreed to what. Every feature needs its row on the family's AI features page
 # (Family#ai_consented?), agreed to as it sends now: a release that sends more asks again. A
-# `:user` feature then also needs the person's own AI switch, `users.ai_enabled`.
+# `:user` feature then also needs a family admin not to have turned AI off for the person
+# (User#ai_blocked?), and the person's own AI switch, `users.ai_enabled`.
 #
 # Uploading a PDF for import is itself the request for AI, so reading it needs no switch,
 # and neither does the search copy a job makes (`embed` with no user). A feature asked with no
@@ -16,7 +17,10 @@ module Ai::Consent
       return :consent_outdated unless family.ai_consent_covers?(key, Ai::Routes.sends_for(key, family:))
     end
 
-    :user_disabled if Ai::Routes.fetch(feature)[:consent] == :user && !switch_on?(feature, user)
+    return unless Ai::Routes.fetch(feature)[:consent] == :user
+    return :blocked_by_admin if user&.ai_blocked?
+
+    :user_disabled unless switch_on?(feature, user)
   end
 
   def self.switch_on?(feature, user)

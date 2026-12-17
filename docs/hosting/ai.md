@@ -45,6 +45,7 @@ Each household decides which AI features send its data, on **Settings → AI fea
 
 - **A new household starts with every row off.** At onboarding, an admin who is the household's only member and chooses AI also turns every row on; the step says so and lists what each sends. In a household with other members, each person's answer covers only their own account, and the admin turns rows on in Settings. Nothing at onboarding turns a row off.
 - **Members also need their own AI switch** for chat, bills and document search. PDF import doesn't: uploading the PDF is the request.
+- **An admin can turn AI off for one member or guest**, in the page's Members section. That stops chat, bill suggestions, PDF import and document search for them, and they're told who did it. Background features still cover their transactions. Allowing them again restores their own choice; an admin can't turn AI on for someone, and admins themselves can't be turned off.
 - **Members are emailed** when Categories or Merchants is turned on, because those run in the background on everyone's transactions.
 - **Consent covers what the row sent when it was turned on.** A release whose feature sends more pauses that row until an admin reviews it; one that sends less doesn't.
 - **Documents** decides indexing on its own: turning it on indexes the statements already stored, whoever uploaded them. Turning it off stops indexing and search, and deletes nothing already indexed.
@@ -655,7 +656,10 @@ AI routes**.
 A super admin sets each household's limit on the server's keys on **Settings → Households**,
 which shows each household's spend on the server's keys and never its own keys or spend.
 Deleting an endpoint or model deletes the household keys, models and route entries on it; the
-delete dialog says how many, and **Settings → Debug logs** records it.
+delete dialog says how many, and **Settings → Debug logs** records it. A household route with no
+models left is turned off and shows "Not configured": it never falls back to the server's route,
+which may send data somewhere the household didn't choose. Renaming an endpoint in the AI config
+file counts as deleting it.
 
 **Give the `web` and `worker` containers the same AI variables** when an AI config file or the
 deprecated environment variables configure AI: each process reads its own environment. The pages'
