@@ -369,7 +369,8 @@ class Loan
           period_start: state.period_start,
           period_end: date,
           day_count_convention: day_count_convention,
-          full_period: false
+          full_period: false,
+          compounding: compounding
         )
         excess = state.early_interest.sum(BigDecimal("0"), &:amount) - (state.period_principal * factor).round(precision)
 

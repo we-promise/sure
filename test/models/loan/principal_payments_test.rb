@@ -355,6 +355,21 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("500"), change.principal_paid
   end
 
+  test "an early payment before a reconciliation keeps the days before it at the loan's compounding" do
+    account = create_loan_account(term_months: 12, initial_balance: 12_000, interest_compounding: "semi_annual", entries: [
+      { type: "opening_anchor", date: OPENING_DATE, balance: 12_000 },
+      { type: "transaction", date: Date.new(2026, 1, 10), amount: -500 },
+      { type: "reconciliation", date: Date.new(2026, 1, 16), balance: 11_600 }
+    ])
+
+    change = principal_payments(account).change_for(Date.new(2026, 1, 10))
+
+    # 15 30/360 days on 12,000 at 12% compounded half-yearly:
+    # 12,000 × (1.06^(1/12) − 1) = 58.41, not the per-period 60.00.
+    assert_equal BigDecimal("58.41"), change.interest_paid
+    assert_equal BigDecimal("441.59"), change.principal_paid
+  end
+
   test "a reconciliation after the last due date leaves the interest of a late payment alone" do
     travel_to Date.new(2027, 1, 20)
     account = create_loan_account(term_months: 12, initial_balance: 12_000, entries: [
