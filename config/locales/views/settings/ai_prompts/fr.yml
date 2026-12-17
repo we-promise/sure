@@ -11,7 +11,6 @@ fr:
         status_custom: Votre prompt personnalisé est utilisé
         status_default: Le prompt intégré par défaut est utilisé
       show:
-        disable_ai: Désactiver l'assistant IA
         insight_dig_in:
           label: Message d'approfondissement
           subtitle: Premier message de la discussion lorsque vous approfondissez une analyse avec l'IA

@@ -4,7 +4,6 @@ it:
     ai_prompts:
       show:
         page_title: Prompt AI
-        disable_ai: Disabilita assistente AI
         main_system_prompt:
           title: Prompt di sistema principale
           subtitle: Istruzioni fondamentali che definiscono come l'assistente AI si comporta in tutte le conversazioni

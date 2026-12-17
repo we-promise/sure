@@ -54,6 +54,9 @@ en:
         calibrated_confidence: Says how sure each answer is.
       endpoints:
         family_loss: "Households lose with it: %{keys} of their own keys, %{models} of their own models and %{entries} route entries, across %{families} households."
+        family_routes_off:
+          one: "One route a household set up has no other model, so its feature turns off for that household."
+          other: "%{count} routes households set up have no other model, so those features turn off for them."
         index:
           title: AI endpoints
           subtitle: Where AI can run. Each endpoint is a server with its own key, models and optional monthly spending limit.
@@ -309,6 +312,13 @@ en:
           turn_on_body:
             background: "It runs in the background on everyone's transactions and sends: %{sends}. Every member will be emailed."
             user: "Members who turn their own AI on can use it. It sends: %{sends}."
+        members:
+          title: Members
+          subtitle: Who can use chat, bill suggestions, PDF import and document search. Features that run in the background, such as Categories, still cover everyone's transactions.
+          state:
+            "on": "On"
+            blocked: "Off"
+            not_turned_on: Allowed, but hasn't turned AI on
         chat_mode:
           label: Chat mode
           builtin: Built-in assistant
@@ -322,6 +332,10 @@ en:
             one: "%{feature} turned on."
             other: AI features turned on.
           turned_off: "%{feature} turned off."
+      members:
+        update:
+          allowed: "%{name} can use AI again."
+          blocked: "AI is off for %{name}."
       categorizations:
         show:
           title: Categorization

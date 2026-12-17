@@ -796,6 +796,19 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     assert_equal true, user.reload.ai_enabled
   end
 
+  test "a member whose AI an admin turned off can't enable it" do
+    use_ai_routes
+    user = users(:family_member)
+    user.update!(ai_enabled: false, ai_allowed: false)
+    device = user.mobile_devices.create!(@device_info)
+    token = Doorkeeper::AccessToken.create!(application: @shared_app, resource_owner_id: user.id, mobile_device_id: device.id, scopes: "read_write")
+
+    patch "/api/v1/auth/enable_ai", headers: { "Authorization" => "Bearer #{token.token}", "Content-Type" => "application/json" }
+
+    assert_response :forbidden
+    assert_not user.reload.ai_enabled
+  end
+
   test "should require read_write scope to enable ai" do
     user = users(:family_admin)
     user.update!(ai_enabled: false)
