@@ -146,13 +146,83 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
   test "closes entered by hand are kept and the provider fills the dates around them" do
     @security.update!(price_provider: nil, offline: true, offline_reason: nil)
     @security.prices.delete_all
-    @security.prices.create!(date: 1.day.ago.to_date, price: 150, currency: "USD")
+    @security.prices.create!(date: 1.day.ago.to_date, price: 150, currency: "USD", manual: true)
 
     assert switch_to("AAPL", "XNAS").save
 
     assert_equal 150, @security.prices.find_by!(date: 1.day.ago.to_date).price.to_i, "the hand-entered close stays"
     assert_equal 200, @security.prices.find_by!(date: Date.current).price.to_i, "the provider fills the next day"
     assert_not @security.reload.offline?
+  end
+
+  test "closes entered by hand survive a second switch, and imported ones do not" do
+    @security.update!(price_provider: nil, offline: true, offline_reason: nil)
+    @security.prices.delete_all
+    @security.prices.create!(date: 3.days.ago.to_date, price: 150, currency: "USD", manual: true)
+    assert switch_to("AAPL", "XNAS").save
+
+    yahoo = FakeProvider.new((10.days.ago.to_date..Date.current).index_with { 300 })
+    Security.stubs(:provider_for).with("yahoo_finance").returns(yahoo)
+    @security = Security.find(@security.id)
+    switch = switch_to("AAPL", "XNAS", provider: "yahoo_finance")
+
+    assert switch.save, switch.error.inspect
+    by_date = @security.prices.pluck(:date, :price).to_h.transform_values(&:to_i)
+    assert_equal 150, by_date.delete(3.days.ago.to_date)
+    assert_equal [ 300 ], by_date.values.uniq
+  end
+
+  test "an old hand-entered close does not stand in for the imported prices after it" do
+    @security.prices.create!(date: 60.days.ago.to_date, price: 150, currency: "USD", manual: true)
+    @security.prices.create!(date: 40.days.ago.to_date, price: 700, currency: "USD")
+
+    switch = switch_to("AAPL", "XNAS")
+
+    assert switch.save, switch.error.inspect
+    assert_equal 150, @security.prices.find_by!(date: 60.days.ago.to_date).price.to_i
+    assert_equal 700, @security.prices.find_by!(date: 40.days.ago.to_date).price.to_i
+    assert_equal 200, @security.prices.find_by!(date: 3.days.ago.to_date).price.to_i
+  end
+
+  test "a provider that only quotes zero does not take over a hand-entered listing" do
+    @security.update!(price_provider: nil, offline: true, offline_reason: nil)
+    @security.prices.delete_all
+    (10.days.ago.to_date..1.day.ago.to_date).each { |date| @security.prices.create!(date: date, price: 150, currency: "USD", manual: true) }
+    Security.stubs(:provider_for).with("eodhd").returns(FakeProvider.new((10.days.ago.to_date..Date.current).index_with { 0 }))
+
+    switch = switch_to("AAPL", "XNAS")
+
+    assert_not switch.save
+    assert_equal :no_prices, switch.error
+    assert @security.reload.offline?
+    assert_not @security.prices.exists?(date: Date.current), "the last close is not carried forward as if it were quoted"
+  end
+
+  test "joining a listing leaves its provisional and carried-forward prices alone" do
+    target = shared_target(price_provider: "eodhd")
+    carried = target.prices.create!(date: 1.day.ago.to_date, price: 50, currency: "USD", provisional: true, carried_forward: true)
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+
+    assert switch.save, switch.error.inspect
+    assert_equal [ 50, true ], [ carried.reload.price.to_i, carried.provisional ]
+    assert_equal 200, target.prices.find_by!(date: Date.current).price.to_i
+  end
+
+  test "a connected account with trades but no holdings yet keeps the old listing" do
+    linked = extra_account("Connected account")
+    item = @user.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+    entry = linked.entries.create!(name: "Buy", date: 2.days.ago.to_date, amount: 1000, currency: "USD",
+                                   entryable: Trade.new(security: @security, qty: 5, price: 200, currency: "USD"))
+    AccountProvider.create!(account: linked, provider: item.simplefin_accounts.create!(
+      name: "Broker", account_id: "sf_switch", currency: "USD", account_type: "investment", current_balance: 0
+    ))
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+
+    assert_equal [ @account ], switch.moving_accounts
+    assert switch.save, switch.error.inspect
+    assert_equal @security, entry.entryable.reload.security
   end
 
   test "a listing priced by the default provider counts as another family's feed" do
@@ -172,7 +242,7 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
 
   test "a listing with only hand-entered closes needs the provider's prices" do
     target = Security.create!(ticker: "AAPL.EUFUND", exchange_operating_mic: "EUFUND", name: "Apple fund", offline: true)
-    target.prices.create!(date: 3.days.ago.to_date, price: 50, currency: "USD")
+    target.prices.create!(date: 3.days.ago.to_date, price: 50, currency: "USD", manual: true)
     Security.stubs(:provider_for).with("eodhd").returns(FakeProvider.new({}))
 
     switch = switch_to("AAPL.EUFUND", "EUFUND")
@@ -243,7 +313,7 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
   test "hand-entered closes on every date still let a provider with prices take over" do
     @security.update!(price_provider: nil, offline: true, offline_reason: nil)
     @security.prices.delete_all
-    (10.days.ago.to_date..Date.current).each { |date| @security.prices.create!(date: date, price: 150, currency: "USD") }
+    (10.days.ago.to_date..Date.current).each { |date| @security.prices.create!(date: date, price: 150, currency: "USD", manual: true) }
 
     switch = switch_to("AAPL", "XNAS")
 

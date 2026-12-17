@@ -332,12 +332,29 @@ module Security::Provided
     end
 
     price = response.data
-    Security::Price.find_or_create_by!(
-      security_id: self.id,
-      date: price.date,
-      currency: price.currency
-    ) { |record| record.price = price.price } if cache
-    price
+    return price unless cache
+
+    stored = with_unchanged_price_provider(lock: "FOR SHARE") do
+      Security::Price.find_or_create_by!(
+        security_id: self.id,
+        date: price.date,
+        currency: price.currency
+      ) { |record| record.price = price.price }
+    end
+    # Moved to another provider during the request: this quote is the old
+    # one's, so only what the new provider has stored counts.
+    stored ? price : prices.find_by(date: date)
+  end
+
+  # Yields with the row locked, unless the security was assigned another price
+  # provider since it was loaded; prices fetched from the old one must not be
+  # stored then. Returns nil without yielding in that case. The lock waits for
+  # a provider switch in progress and holds off the next one.
+  def with_unchanged_price_provider(lock: "FOR NO KEY UPDATE")
+    Security::Price.transaction do
+      assigned = Security.where(id: id).lock(lock).pick(:price_provider)
+      yield if assigned.presence == price_provider.presence
+    end
   end
 
   # Throttled so a page with many holdings missing today's price doesn't
@@ -549,7 +566,7 @@ module Security::Provided
     nil
   end
 
-  def import_provider_prices(start_date:, end_date:, clear_cache: false)
+  def import_provider_prices(start_date:, end_date:, clear_cache: false, missing_only: false)
     unless price_data_provider.present?
       Rails.logger.warn("No provider configured for Security.import_provider_prices")
       return 0
@@ -560,7 +577,8 @@ module Security::Provided
       security_provider: price_data_provider,
       start_date: start_date,
       end_date: end_date,
-      clear_cache: clear_cache
+      clear_cache: clear_cache,
+      missing_only: missing_only
     )
     [ importer.import_provider_prices, importer.provider_error ]
   end
