@@ -2052,6 +2052,22 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "simplefin_first", receipt.reload.external_id
   end
 
+  test "a receipt that became a transfer after it was found is not claimed" do
+    receipt = create_receipt_entry(date: Date.current - 2.days, amount: 61.37)
+    stale = Entry.find(receipt.id)
+    receipt.transaction.update!(kind: "funds_movement")
+    Account::ProviderImportAdapter::ReceiptClaim.any_instance.stubs(:find_receipt_transaction).returns(stale)
+
+    entry = @adapter.import_transaction(
+      external_id: "simplefin_after_transfer", amount: 61.37, currency: "USD",
+      date: Date.current, name: "CARD CORNER GROCER", source: "simplefin"
+    )
+
+    assert_not_equal receipt.id, entry.id
+    assert_nil receipt.reload.external_id
+    assert_equal "funds_movement", receipt.transaction.kind
+  end
+
   test "a receipt dated ahead is not claimed as an upcoming payment" do
     receipt = create_receipt_entry(date: Date.current + 2.days, amount: 61.37)
     attach_receipt(receipt, status: "needs_review")
