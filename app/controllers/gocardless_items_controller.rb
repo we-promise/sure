@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
-class GocardlessItemsController < ApplicationController
-  before_action :require_admin!
+class GocardlessItemsController < ProviderItemsController
+  # Keep the kit's admin filter in its inherited position, after authentication
+  # and before its item lookup. The consent-only actions need their own filter.
+  before_action :authorize_consent_flow!, only: %i[new connect callback reauthorize]
 
-  ALLOWED_ACCOUNTABLE_TYPES = %w[Depository CreditCard Investment Loan OtherAsset OtherLiability Crypto Property Vehicle].freeze
-
-  before_action :set_gocardless_item, only: [ :update, :destroy, :sync, :reauthorize, :setup_accounts, :complete_account_setup ]
+  before_action :set_gocardless_item, only: [ :reauthorize ]
 
   REAUTH_SESSION_KEY = :gocardless_pending_reauths
   MAX_PENDING_REAUTHS = 5
@@ -143,246 +143,47 @@ class GocardlessItemsController < ApplicationController
     @error_message = e.message
   end
 
+  # Configuring credentials must not sync before a bank has granted consent.
   def create
-    @gocardless_item = Current.family.gocardless_items.build(gocardless_item_params)
-    @gocardless_item.name ||= "Gocardless Connection"
-
-    if @gocardless_item.save
-      if turbo_frame_request?
-        flash.now[:notice] = t(".success", default: "Successfully configured Gocardless.")
-        @gocardless_items = Current.family.gocardless_items.ordered
-        render turbo_stream: [
-          turbo_stream.replace(
-            "gocardless-providers-panel",
-            partial: "settings/providers/gocardless_panel",
-            locals: { gocardless_items: @gocardless_items }
-          ),
-          *flash_notification_stream_items
-        ]
-      else
-        redirect_to settings_providers_path, notice: t(".success"), status: :see_other
-      end
+    self.item = Current.family.gocardless_items.build(item_params)
+    @item.name = t("gocardless_items.default_connection_name") if @item.name.blank?
+    if @item.save
+      render_provider_panel("gocardless", notice: t(".success"))
     else
-      @error_message = @gocardless_item.errors.full_messages.join(", ")
-
-      if turbo_frame_request?
-        render turbo_stream: turbo_stream.replace(
-          "gocardless-providers-panel",
-          partial: "settings/providers/gocardless_panel",
-          locals: { error_message: @error_message }
-        ), status: :unprocessable_entity
-      else
-        redirect_to settings_providers_path, alert: @error_message, status: :unprocessable_entity
-      end
+      render_provider_panel("gocardless", alert: @item.errors.full_messages.join(", "))
     end
   end
 
   def update
-    if @gocardless_item.update(gocardless_item_params)
-      propagate_credentials(@gocardless_item)
-
-      if turbo_frame_request?
-        flash.now[:notice] = t(".success", default: "Successfully updated Gocardless configuration.")
-        @gocardless_items = Current.family.gocardless_items.ordered
-        render turbo_stream: [
-          turbo_stream.replace(
-            "gocardless-providers-panel",
-            partial: "settings/providers/gocardless_panel",
-            locals: { gocardless_items: @gocardless_items }
-          ),
-          *flash_notification_stream_items
-        ]
-      else
-        redirect_to settings_providers_path, notice: t(".success"), status: :see_other
-      end
+    if @item.update(item_params)
+      propagate_credentials(@item)
+      render_provider_panel("gocardless", notice: t(".success"))
     else
-      @error_message = @gocardless_item.errors.full_messages.join(", ")
-
-      if turbo_frame_request?
-        render turbo_stream: turbo_stream.replace(
-          "gocardless-providers-panel",
-          partial: "settings/providers/gocardless_panel",
-          locals: { error_message: @error_message }
-        ), status: :unprocessable_entity
-      else
-        redirect_to settings_providers_path, alert: @error_message, status: :unprocessable_entity
-      end
+      render_provider_panel("gocardless", alert: @item.errors.full_messages.join(", "))
     end
   end
 
   def destroy
-    revoke_requisition(@gocardless_item.requisition_id)
-    @gocardless_item.destroy_later
-    redirect_to settings_providers_path, notice: t(".success", default: "Scheduled Gocardless connection for deletion.")
+    revoke_requisition(@item.requisition_id)
+    super
   end
 
-  def sync
-    unless @gocardless_item.syncing?
-      @gocardless_item.sync_later
-    end
-
-    respond_to do |format|
-      format.html { redirect_back_or_to accounts_path }
-      format.json { head :ok }
-    end
-  end
-
-  # Collection actions for account linking flow. GoCardless credentials are account-level
-  # but each bank connection is its own item, so these search every connection of the
-  # family that has credentials rather than picking one.
-
-  def preload_accounts
-    items = linkable_items
-    if items.empty?
-      redirect_to settings_providers_path, alert: t(".no_credentials_configured")
-      return
-    end
-
-    items.each { |item| item.sync_later if item.requisition_id.present? && !item.syncing? }
-    redirect_to accounts_path
-  end
-
-  def link_accounts
-    items = linkable_items
-    if items.empty?
-      redirect_to settings_providers_path, alert: t(".no_api_key")
-      return
-    end
-
-    selected_ids = params[:selected_account_ids] || []
-    if selected_ids.empty?
-      redirect_to accounts_path, alert: t(".no_accounts_selected")
-      return
-    end
-
-    accountable_type = params[:accountable_type] || "Depository"
-    created_count = 0
-    owners = {}
-
-    GocardlessAccount.where(gocardless_item_id: items.map(&:id), id: selected_ids).find_each do |gocardless_account|
-      # Skip if already linked or unnamed
-      next if gocardless_account.account_provider.present? || gocardless_account.name.blank?
-
-      link_gocardless_account(gocardless_account, accountable_type)
-      owners[gocardless_account.gocardless_item_id] = gocardless_account.gocardless_item
-      created_count += 1
-    rescue => e
-      Rails.logger.error "GocardlessItemsController#link_accounts - Failed to link account: #{e.message}"
-    end
-
-    if created_count > 0
-      owners.each_value { |item| item.sync_later unless item.syncing? }
-      redirect_to accounts_path, notice: t(".success", count: created_count)
-    else
-      redirect_to accounts_path, alert: t(".link_failed")
-    end
-  end
-
+  # One GoCardless credential pair can contain several bank consents. Let the
+  # user choose a connection before entering the kit's account picker.
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
-    items = linkable_items
-
-    if items.empty?
-      redirect_to settings_providers_path, alert: t(".no_credentials_configured")
-      return
-    end
-
-    @gocardless_accounts = GocardlessAccount.where(gocardless_item_id: items.map(&:id))
-                                            .left_joins(:account_provider)
-                                            .where(account_providers: { id: nil })
-                                            .order(:name)
-  end
-
-  def link_existing_account
-    account = Current.family.accounts.find(params[:account_id])
-    items = linkable_items
-
-    if items.empty?
-      redirect_to settings_providers_path, alert: t(".no_api_key")
-      return
-    end
-
-    gocardless_account = GocardlessAccount.where(gocardless_item_id: items.map(&:id)).find(params[:gocardless_account_id])
-    gocardless_item = gocardless_account.gocardless_item
-
-    if gocardless_account.account_provider.present?
-      redirect_to account_path(account), alert: t(".provider_account_already_linked")
-      return
-    end
-
-    gocardless_account.ensure_account_provider!(account)
-    gocardless_item.sync_later unless gocardless_item.syncing?
-
-    redirect_to account_path(account), notice: t(".success", account_name: account.name)
-  end
-
-  def setup_accounts
-    @unlinked_accounts = @gocardless_item.unlinked_gocardless_accounts.order(:name)
-
-    if @unlinked_accounts.empty?
-      redirect_to accounts_path, notice: t(".all_accounts_linked")
-    end
-  end
-
-  def complete_account_setup
-    account_configs = params[:accounts] || {}
-
-    if account_configs.empty?
-      redirect_to setup_accounts_gocardless_item_path(@gocardless_item), alert: t(".no_accounts")
-      return
-    end
-
-    created_count = 0
-    skipped_count = 0
-    failed_count = 0
-
-    account_configs.each do |gocardless_account_id, config|
-      if config[:account_type] == "skip"
-        skipped_count += 1
-        next
-      end
-
-      gocardless_account = @gocardless_item.gocardless_accounts.find_by(id: gocardless_account_id)
-      next unless gocardless_account
-      next if gocardless_account.account_provider.present?
-
-      accountable_type = infer_accountable_type(config[:account_type], config[:subtype])
-      # Per account, so a failed link rolls back its own Account but not earlier successes.
-      linked = ActiveRecord::Base.transaction do
-        account = create_account_from_gocardless(gocardless_account, accountable_type, config)
-
-        if account&.persisted?
-          gocardless_account.ensure_account_provider!(account)
-          gocardless_account.update!(sync_start_date: config[:sync_start_date]) if config[:sync_start_date].present?
-          true
-        end
-      end
-
-      if linked
-        created_count += 1
-      else
-        failed_count += 1
-      end
-    rescue => e
-      Rails.logger.error "GocardlessItemsController#complete_account_setup - Error: #{e.message}"
-      failed_count += 1
-    end
-
-    if created_count > 0
-      @gocardless_item.sync_later unless @gocardless_item.syncing?
-      redirect_to accounts_path, notice: t(".success", count: created_count),
-                                 alert: (t(".partial_failure", count: failed_count) if failed_count > 0)
-    elsif failed_count == 0 && skipped_count > 0
-      redirect_to accounts_path, notice: t(".all_skipped")
+    @account = Current.family.accounts.writable_by(Current.user).find_by(id: params[:account_id])
+    @connections = Current.family.gocardless_items.active.with_credentials.where.not(requisition_id: nil).ordered
+    if @account && params[:gocardless_item_id].blank? && @connections.many?
+      render :select_connection
     else
-      redirect_to setup_accounts_gocardless_item_path(@gocardless_item), alert: t(".creation_failed", error: "Unknown error")
+      super
     end
   end
 
   private
 
-    def linkable_items
-      Current.family.gocardless_items.active.ordered.select(&:credentials_configured?)
+    def authorize_consent_flow!
+      require_admin!
     end
 
     # Credentials are account-level, so editing them on one connection updates the rest.
@@ -558,7 +359,7 @@ class GocardlessItemsController < ApplicationController
     # requisition_id, agreement_id and requisition_status are connection state written by
     # the consent flow, so they are deliberately NOT permitted here: letting a form set
     # them would allow pointing an item at an arbitrary requisition.
-    def gocardless_item_params
+    def item_params
       permitted = params.require(:gocardless_item).permit(
         :name,
         :sync_start_date,
@@ -569,84 +370,5 @@ class GocardlessItemsController < ApplicationController
       permitted.delete(:secret_id) if permitted[:secret_id].blank?
       permitted.delete(:secret_key) if permitted[:secret_key].blank?
       permitted
-    end
-
-    def link_gocardless_account(gocardless_account, accountable_type)
-      accountable_class = validated_accountable_class(accountable_type)
-
-      ActiveRecord::Base.transaction do
-        account = Current.family.accounts.create!(
-          name: gocardless_account.name,
-          balance: gocardless_account.current_balance || 0,
-          currency: gocardless_account.currency || "USD",
-          accountable: accountable_class.new
-        )
-
-        gocardless_account.ensure_account_provider!(account)
-        account
-      end
-    end
-
-    def create_account_from_gocardless(gocardless_account, accountable_type, config)
-      accountable_class = validated_accountable_class(accountable_type)
-      accountable_attrs = {}
-
-      # Set subtype if the accountable supports it
-      if config[:subtype].present? && accountable_class.respond_to?(:subtypes)
-        accountable_attrs[:subtype] = config[:subtype]
-      elsif accountable_class == CreditCard
-        # ISO 20022 CARD positively identifies a credit card, so the default subtype is
-        # safe to apply. Depository is deliberately left WITHOUT one: its default is
-        # "checking", but CACC only says "cash account", so assuming checking would
-        # relabel a plain current account away from the generic "Cash" category.
-        accountable_attrs[:subtype] = CreditCard::DEFAULT_SUBTYPE
-      end
-
-      Current.family.accounts.create!(
-        name: gocardless_account.name,
-        balance: config[:balance].present? ? config[:balance].to_d : (gocardless_account.current_balance || 0),
-        currency: gocardless_account.currency || "USD",
-        accountable: accountable_class.new(accountable_attrs)
-      )
-    end
-
-    def infer_accountable_type(account_type, subtype = nil)
-      # GoCardless reports PSD2 `cashAccountType`, an ISO 20022 code, not Sure's own
-      # vocabulary. Without this every code falls through to the Depository default and a
-      # credit card becomes a cash account. The mapping lives on GocardlessAccount because
-      # the balance sign depends on it too.
-      iso = GocardlessAccount.accountable_type_for(account_type)
-      return iso if iso
-
-      case account_type&.downcase
-      when "depository"
-        "Depository"
-      when "credit_card"
-        "CreditCard"
-      when "investment"
-        "Investment"
-      when "loan"
-        "Loan"
-      when "other_asset"
-        "OtherAsset"
-      when "other_liability"
-        "OtherLiability"
-      when "crypto"
-        "Crypto"
-      when "property"
-        "Property"
-      when "vehicle"
-        "Vehicle"
-      else
-        "Depository"
-      end
-    end
-
-    def validated_accountable_class(accountable_type)
-      unless ALLOWED_ACCOUNTABLE_TYPES.include?(accountable_type)
-        raise ArgumentError, "Invalid accountable type: #{accountable_type}"
-      end
-
-      accountable_type.constantize
     end
 end

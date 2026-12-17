@@ -81,9 +81,9 @@ class GocardlessItem::ImporterTest < ActiveSupport::TestCase
     provider.expects(:get_account_transactions).raises(Provider::Gocardless::GocardlessError.new("Server error", :fetch_failed))
 
     assert_difference -> { DebugLogEntry.where(provider_key: "gocardless").count }, 1 do
-      assert_raises(Provider::Gocardless::GocardlessError) do
-        GocardlessItem::Importer.new(item, gocardless_provider: provider).import
-      end
+      result = GocardlessItem::Importer.new(item, gocardless_provider: provider).import
+      assert_not result[:success]
+      assert_equal 1, result[:transactions_failed]
     end
   end
 

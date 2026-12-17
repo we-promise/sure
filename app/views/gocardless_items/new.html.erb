@@ -22,7 +22,7 @@
           <%= render DS::Alert.new(message: @error_message, variant: :error) %>
         <% end %>
 
-        <%= form_with url: new_gocardless_item_path, method: :get, data: { turbo_frame: "modal" } do |f| %>
+        <%= form_with url: new_gocardless_item_path, method: :get, data: { turbo_frame: "modal", controller: "auto-submit-form" } do |f| %>
           <%= f.select :country,
                        options_for_select(
                          %w[GB IE FR DE ES IT NL BE PT AT DK FI SE NO PL].map { |code| [ t(".countries.#{code.downcase}"), code ] },
@@ -30,7 +30,7 @@
                        ),
                        {},
                        class: "w-full px-3 py-2 text-sm rounded-md border border-primary bg-container-inset text-primary",
-                       onchange: "this.form.requestSubmit()",
+                       data: { auto_submit_form_target: "auto" },
                        aria: { label: t(".country_label", default: "Country") } %>
         <% end %>
 

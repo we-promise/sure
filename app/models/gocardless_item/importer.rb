@@ -43,9 +43,14 @@ class GocardlessItem::Importer
     # Update raw payload on the item
     gocardless_item.upsert_gocardless_snapshot!(stats)
 
-    # Raised only after every account has been tried and the stats saved, so one failing
-    # account does not starve the others, yet the sync still fails and the cursor holds.
-    raise @transaction_failure if @transaction_failure
+    # Report partial failures after every account has been tried; the syncer
+    # processes successful snapshots before failing, so the cursor does not advance.
+    {
+      success: @transaction_failure.nil? && stats.fetch("accounts_skipped", 0).zero?,
+      transactions_failed: stats.fetch("transactions_failed", 0),
+      accounts_failed: stats.fetch("accounts_skipped", 0),
+      stats: stats.except("errors")
+    }
   rescue Provider::Gocardless::AuthenticationError => e
     gocardless_item.update!(status: :requires_update)
     raise
@@ -213,6 +218,7 @@ class GocardlessItem::Importer
     # Swallowing a failed fetch would let the sync succeed and advance last_synced_at, so
     # anything that outlasts the incremental overlap window is never requested again.
     def record_transaction_failure(gocardless_account, error)
+      stats["transactions_failed"] = stats.fetch("transactions_failed", 0) + 1
       Rails.logger.warn "GocardlessItem::Importer - Failed to fetch transactions: #{error.message}"
       register_error(error, context: "transactions", account_id: gocardless_account.id)
 

@@ -5,6 +5,14 @@ class Provider::GocardlessAdapter < Provider::Base
   # Register this adapter with the factory
   Provider::Factory.register("GocardlessAccount", self)
 
+  declares_connection key: "gocardless", name: "GoCardless", panel: { shape: :single },
+                      metadata: { region: "UK / EU", kinds: %w[Bank], maturity: :alpha, logo_text: "GC", domain: "gocardless.com" },
+                      lists: {
+                        settings_page: %i[active with_credentials ordered],
+                        settings_panel: %i[active ordered],
+                        accounts_index: ->(items) { items.where.not(requisition_id: nil).ordered.includes(:gocardless_accounts, :accounts) }
+                      }
+
   # PSD2 account information covers payment accounts and card accounts. Loans are not
   # exposed by the GoCardless account endpoints, so they are deliberately not claimed.
   def self.supported_account_types

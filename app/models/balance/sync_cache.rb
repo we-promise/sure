@@ -1,8 +1,12 @@
 class Balance::SyncCache
   # start_date skips entries before it; only safe when the caller seeds balances from a persisted prior day.
-  def initialize(account, start_date: nil)
+  #
+  # `report_missing_rates: false` is for read paths. A page render must not
+  # write diagnostics for data the next sync will inspect anyway.
+  def initialize(account, start_date: nil, report_missing_rates: true)
     @account = account
     @start_date = start_date
+    @report_missing_rates = report_missing_rates
     @unconvertible_entry_count = 0
     @unconvertible_holding_count = 0
   end
@@ -23,6 +27,12 @@ class Balance::SyncCache
     @unconvertible_holding_count
   end
 
+  # Every entry the calculation uses: settled, without split parents or
+  # future-dated ones, and converted into the account's currency.
+  def entries
+    converted_entries
+  end
+
   def get_valuation(date)
     entries_by_date[date]&.find { |e| e.valuation? }
   end
@@ -31,8 +41,30 @@ class Balance::SyncCache
     holdings_value_by_date[date] || 0
   end
 
+  # True when that date's holdings value counted a holding at 1:1, so the
+  # balance built from it is wrong by the FX gap: converted here for want of a
+  # rate (see #holdings_value_by_date), or priced so by the holdings calculator
+  # (Holding::PortfolioCache#price_at_parity?), which stores it in the
+  # account's currency and marks the row. A zero-amount row, such as a
+  # sold-out position the calculator still prices, misstates nothing.
+  def holdings_valued_at_parity?(date)
+    holdings_valuation.parity_dates.include?(date)
+  end
+
   def get_entries(date)
     entries_by_date[date]&.select { |e| e.transaction? || e.trade? } || []
+  end
+
+  # Every entry converted to the account currency, in date order.
+  def entries
+    converted_entries
+  end
+
+  # One replay per loan per cache, so a calculator that asks twice does not
+  # walk the ledger twice.
+  def loan_principal_payments(loan)
+    @loan_principal_payments ||= {}
+    @loan_principal_payments[loan.id] ||= Loan::PrincipalPayments.for(loan, entries: entries)
   end
 
   private
@@ -42,9 +74,17 @@ class Balance::SyncCache
       @entries_by_date ||= converted_entries.group_by(&:date)
     end
 
+    HoldingsValuation = Data.define(:totals, :parity_dates)
+
     def holdings_value_by_date
-      @holdings_value_by_date ||= begin
+      holdings_valuation.totals
+    end
+
+    def holdings_valuation
+      @holdings_valuation ||= begin
         missing_rate_pairs = []
+        parity_dates = Set.new
+        priced_at_parity_count = 0
 
         totals = account.holdings.each_with_object(Hash.new(0)) do |h, acc|
           begin
@@ -56,24 +96,36 @@ class Balance::SyncCache
             # as phantom cash. Report it rather than silently accepting the wrong number.
             converted = h.amount
             @unconvertible_holding_count += 1
+            parity_dates << h.date unless h.amount.zero?
             missing_rate_pairs |= [ [ error.from_currency, error.to_currency ] ]
+          end
+          if h.price_at_parity
+            priced_at_parity_count += 1
+            parity_dates << h.date unless h.amount.zero?
           end
           acc[h.date] += converted
         end
 
-        if @unconvertible_holding_count.positive?
+        # A row the holdings calculator priced at 1:1 is already in the account's
+        # currency, so its pair is not known here; it is counted beside the rest.
+        at_parity_count = @unconvertible_holding_count + priced_at_parity_count
+        if at_parity_count.positive?
           report_missing_rates(
-            message: "Valued #{@unconvertible_holding_count} #{"holding".pluralize(@unconvertible_holding_count)} at a 1:1 rate: no exchange rate available",
-            counts: { unconvertible_holding_count: @unconvertible_holding_count },
+            message: "Valued #{at_parity_count} #{"holding".pluralize(at_parity_count)} at a 1:1 rate: no exchange rate available",
+            counts: { unconvertible_holding_count: @unconvertible_holding_count, priced_at_parity_holding_count: priced_at_parity_count },
             missing_rate_pairs: missing_rate_pairs
           )
         end
 
-        totals
+        HoldingsValuation.new(totals: totals, parity_dates: parity_dates)
       end
     end
 
     def converted_entries
+      # Scheduled (future-dated) entries are excluded from balance calculations
+      # entirely -- they must not affect the account's current balance until
+      # their date arrives. A daily sync naturally picks them up once "today"
+      # reaches their date (see Entry#scheduled?).
       @converted_entries ||= begin
         missing_rate_pairs = []
 
@@ -119,11 +171,13 @@ class Balance::SyncCache
     end
 
     def entries_scope
-      scope = account.entries.excluding_pending.excluding_split_parents.includes(:entryable).order(:date)
+      scope = account.entries.excluding_pending.excluding_split_parents.where(date: ..Date.current).includes(:entryable).order(:date)
       @start_date ? scope.where(date: @start_date..) : scope
     end
 
     def report_missing_rates(message:, counts:, missing_rate_pairs:)
+      return unless @report_missing_rates
+
       DebugLogEntry.capture(
         category: "sync",
         level: "warn",
@@ -139,11 +193,11 @@ class Balance::SyncCache
       )
     end
 
-    # Which FX backend was configured when the rate came up missing, so support can filter
-    # these entries by provider. Read from the setting rather than `ExchangeRate.provider`,
-    # which raises on an unrecognized configuration — diagnostics must never fail the sync.
+    # Which FX backend was in use when the rate came up missing, so support can filter
+    # these entries by provider. `ExchangeRate.provider_name` raises on an unrecognized
+    # configuration — diagnostics must never fail the sync.
     def exchange_rate_provider_key
-      ENV["EXCHANGE_RATE_PROVIDER"].presence || Setting.exchange_rate_provider
+      ExchangeRate.provider_name
     rescue StandardError
       nil
     end

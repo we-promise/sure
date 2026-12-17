@@ -1,14 +1,13 @@
 # frozen_string_literal: true
 
-class GocardlessAccount < ApplicationRecord
+class GocardlessAccount < ProviderAccount
   include CurrencyNormalizable
   include GocardlessAccount::DataHelpers
 
   belongs_to :gocardless_item
 
   # Association through account_providers
-  has_one :account_provider, as: :provider, dependent: :destroy
-  has_one :account, through: :account_provider, source: :account
+  alias_attribute :gocardless_account_id, :account_id
   has_one :linked_account, through: :account_provider, source: :account
 
   validates :name, :currency, presence: true
@@ -22,8 +21,16 @@ class GocardlessAccount < ApplicationRecord
   after_destroy :enqueue_connection_cleanup
 
   # Helper to get account using account_providers system
-  def current_account
-    account
+  def self.name_for(data)
+    data.with_indifferent_access[:name]
+  end
+
+  def self.currency_for(data)
+    data.with_indifferent_access[:currency]
+  end
+
+  def self.default_accountable_attributes(type)
+    type == "CreditCard" ? { subtype: CreditCard::DEFAULT_SUBTYPE } : {}
   end
 
   # Idempotently create or update AccountProvider link

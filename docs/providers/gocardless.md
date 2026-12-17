@@ -69,3 +69,22 @@ Additive migrations create `gocardless_items` and `gocardless_accounts`, with UU
 keys, family ownership and foreign keys, and add `gocardless_items.consent_expires_at`. Existing providers and account data are retained.
 Rolling back drops these provider tables. Unlink or export affected accounts before
 removing an integration in use.
+
+## Provider-kit integration
+
+The adapter declares its connection, settings panel, and metadata through
+`declares_connection`. Account selection and setup use `ProviderItemsController`
+and `GocardlessItem::AccountFlow`; sync orchestration and unlinking use the shared
+`ProviderItem` kit. Bank consent, reconnect, IBAN remapping, and the GoCardless API
+client remain provider-specific.
+
+For installations already running this PR, the additional migration renames
+`gocardless_accounts.gocardless_account_id` to `account_id` without recreating
+records. The old Ruby accessor remains an alias; provider links and transaction
+identities are unchanged. Back up before upgrading, as with any database migration.
+
+The account picker reads snapshots already fetched by sync, avoiding extra bank
+quota consumption. With several banks, choose a connection before linking an
+existing account. Setup preserves known cash/card types and rejects incompatible
+types. A partial import processes successful snapshots, then fails the sync so its
+last-successful-sync cursor does not advance.

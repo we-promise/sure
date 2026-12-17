@@ -39,9 +39,9 @@ class GocardlessItemsControllerTest < ActionDispatch::IntegrationTest
 
     assert_difference -> { @family.accounts.count }, 1 do
       post complete_account_setup_gocardless_item_url(@item), params: {
-        accounts: {
-          depository.id => { account_type: "depository" },
-          skipped.id => { account_type: "skip" }
+        account_types: {
+          depository.id => "Depository",
+          skipped.id => "skip"
         }
       }
     end
@@ -51,31 +51,17 @@ class GocardlessItemsControllerTest < ActionDispatch::IntegrationTest
     assert skipped.reload.account_provider.blank?
   end
 
-  test "setup form reports failure, not skipped, when account creation raises" do
+  test "setup form reports failure rather than success when account creation raises" do
     account = @item.gocardless_accounts.create!(name: "Current", currency: "GBP", gocardless_account_id: "acc-1")
-    GocardlessItemsController.any_instance.stubs(:create_account_from_gocardless).raises(StandardError, "boom")
+    Account.stubs(:create_and_sync).raises(StandardError, "boom")
 
     assert_no_difference -> { @family.accounts.count } do
-      post complete_account_setup_gocardless_item_url(@item), params: { accounts: { account.id => { account_type: "depository" } } }
+      post complete_account_setup_gocardless_item_url(@item), params: { account_types: { account.id => "Depository" } }
     end
 
-    assert_redirected_to setup_accounts_gocardless_item_url(@item)
-    assert_equal I18n.t("gocardless_items.complete_account_setup.creation_failed", error: "Unknown error"), flash[:alert]
-  end
-
-  test "setup form reports failed accounts alongside the success notice" do
-    ok = @item.gocardless_accounts.create!(name: "Current", currency: "GBP", gocardless_account_id: "acc-1", current_balance: 10)
-    bad = @item.gocardless_accounts.create!(name: "Savings", currency: "GBP", gocardless_account_id: "acc-2", current_balance: 20)
-    created = @family.accounts.create!(name: "Current", balance: 10, currency: "GBP", accountable: Depository.new)
-    GocardlessItemsController.any_instance.stubs(:create_account_from_gocardless).returns(created).then.raises(StandardError, "boom")
-
-    post complete_account_setup_gocardless_item_url(@item), params: {
-      accounts: { ok.id => { account_type: "depository" }, bad.id => { account_type: "depository" } }
-    }
-
     assert_redirected_to accounts_url
-    assert flash[:alert].present?
-    assert_equal I18n.t("gocardless_items.complete_account_setup.partial_failure", count: 1), flash[:alert]
+    assert_equal I18n.t("gocardless_items.complete_account_setup.creation_failed_count", count: 1), flash[:alert]
+    assert_nil account.reload.account_provider
   end
 
   test "setup form renders one type select per unlinked account" do
@@ -84,7 +70,7 @@ class GocardlessItemsControllerTest < ActionDispatch::IntegrationTest
     get setup_accounts_gocardless_item_url(@item)
 
     assert_response :success
-    assert_select "select[name='accounts[#{account.id}][account_type]']"
+    assert_select "input[name='account_types[#{account.id}]']"
   end
 
   test "cannot access another family's connection" do
@@ -218,6 +204,61 @@ class GocardlessItemsControllerTest < ActionDispatch::IntegrationTest
     Provider::Gocardless.any_instance.expects(:delete_requisition).with(requisition_id: "requisition-1")
     delete gocardless_item_url(@item)
     assert @item.reload.scheduled_for_deletion?
+  end
+
+  test "existing account picker lets users choose among bank connections" do
+    other = @family.gocardless_items.create!(name: "Second bank", secret_id: "id", secret_key: "key", requisition_id: "req-2")
+    row = other.gocardless_accounts.create!(name: "Second current", currency: "GBP", account_id: "upstream-2", account_type: "CACC")
+    account = @family.accounts.create!(name: "Manual", balance: 0, currency: "GBP", accountable: Depository.new)
+
+    get select_existing_account_gocardless_items_url(account_id: account.id), headers: { "Turbo-Frame" => "modal" }
+    assert_response :success
+    assert_select "turbo-frame#modal"
+    assert_select "a[href=?]", select_existing_account_gocardless_items_path(account_id: account.id, gocardless_item_id: other.id)
+
+    get select_existing_account_gocardless_items_url(account_id: account.id, gocardless_item_id: other.id)
+    assert_response :success
+    assert_select "input[name='gocardless_account_id'][value='upstream-2']"
+    assert_select "input[name='gocardless_item_id'][value=?]", other.id
+
+    post link_existing_account_gocardless_items_url, params: { account_id: account.id, gocardless_item_id: other.id, gocardless_account_id: "upstream-2" }
+    assert_redirected_to accounts_url
+    assert_equal account, row.reload.account
+  end
+
+  test "deleting a connection unlinks but retains financial accounts" do
+    account = @family.accounts.create!(name: "Keep me", balance: 42, currency: "GBP", accountable: Depository.new)
+    row = @item.gocardless_accounts.create!(name: "Current", currency: "GBP", account_id: "upstream")
+    row.ensure_account_provider!(account)
+    Provider::Gocardless.any_instance.stubs(:delete_requisition)
+
+    assert_no_difference "Account.count" do
+      delete gocardless_item_url(@item)
+    end
+    assert_nil row.reload.account_provider
+    assert_equal 42, account.reload.balance
+  end
+
+  test "credential forms never render stored secrets" do
+    get connect_form_settings_providers_url(provider_key: "gocardless")
+    assert_response :success
+    assert_select "input[type=password][value='test-key']", count: 0
+    assert_select "input[type=password][value='test-id']", count: 0
+  end
+
+  test "reconnect notice stays inside the replaceable connection card" do
+    @item.update!(institution_id: "TEST_BANK", consent_expires_at: 1.day.from_now)
+    get accounts_url
+    assert_response :success
+    assert_select "##{ActionView::RecordIdentifier.dom_id(@item)} form[action=?]", reauthorize_gocardless_item_path(@item), count: 1
+  end
+
+  test "admin authorization runs before the inherited connection lookup" do
+    sign_in users(:family_member)
+    GocardlessItemsController.any_instance.expects(:set_item).never
+    patch gocardless_item_url(@item), params: { gocardless_item: { name: "Changed" } }, as: :json
+    assert_response :forbidden
+    assert_equal "Test bank", @item.reload.name
   end
 
   private

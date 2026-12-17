@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-class GocardlessItem < ApplicationRecord
-  include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
+class GocardlessItem < ProviderItem
+  include Provided, Encryptable, DestroyableLater, ProviderDisconnectable
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -30,19 +30,17 @@ class GocardlessItem < ApplicationRecord
   # provider, not just this one.
   scope :syncable, -> { active.where.not(requisition_id: nil) }
 
-  def syncer
-    GocardlessItem::Syncer.new(self)
-  end
+  scope :with_credentials, -> { where.not(secret_id: [ nil, *BLANK_TOKEN_SENTINELS ]).where.not(secret_key: [ nil, *BLANK_TOKEN_SENTINELS ]) }
 
   # Import data from provider API
-  def import_latest_gocardless_data(sync: nil)
+  def import_latest_gocardless_data(sync_start_date: nil)
     provider = gocardless_provider
     unless provider
       Rails.logger.error "GocardlessItem #{id} - Cannot import: provider is not configured"
       raise StandardError, I18n.t("gocardless_items.errors.provider_not_configured")
     end
 
-    GocardlessItem::Importer.new(self, gocardless_provider: provider, sync: sync).import
+    GocardlessItem::Importer.new(self, gocardless_provider: provider).import
   rescue => e
     Rails.logger.error "GocardlessItem #{id} - Failed to import data: #{e.message}"
     raise
