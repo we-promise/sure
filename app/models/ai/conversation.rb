@@ -40,7 +40,10 @@ class Ai::Conversation
     @asked_at = Time.current
     plan = Ai.plan(:chat, family: user.family, user:)
     return fail_turn(:unavailable) unless plan
-    return Assistant::External.for_chat(chat).respond if plan.route.agent?
+    if plan.route.agent?
+      chat.served_by = served_by(plan.route)
+      return Assistant::External.for_chat(chat).respond
+    end
 
     # The message has been sent, so the typing hold that kept the model host free ends.
     ChatReservation.release(plan.routes.map(&:endpoint), user:)
@@ -71,11 +74,17 @@ class Ai::Conversation
       results = tool_results
       routes.each_with_index do |route, index|
         @streamed = false
+        chat.served_by = served_by(route, instead_of: plan.route)
         return route.transport.converse(request(route, instructions:, tools:), &streamer)
       rescue *Ai::DownMarks::FAILOVER => error
         Ai::DownMarks.mark(route, error)
         raise if @streamed || tool_results > results || index == routes.size - 1
       end
+    end
+
+    # What each reply records of the route that wrote it, and of the usual one when it stood in.
+    def served_by(route, instead_of: route)
+      { ai_endpoint: route.endpoint.name, ai_switched_from: (instead_of.label unless instead_of == route) }
     end
 
     def tool_results = chat.messages.where(role: "tool").count
