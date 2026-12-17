@@ -41,3 +41,9 @@ zh-TW:
       expense: 支出
       income: 收入
       transfer: 轉帳
+    ai_stopped_banner:
+      title:
+        one: 有一項 AI 功能已停止運作
+        other: "%{count} 項 AI 功能已停止運作"
+      review: 查看 AI 功能
+      dismiss: 關閉

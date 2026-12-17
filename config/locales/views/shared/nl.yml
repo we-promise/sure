@@ -57,6 +57,12 @@ nl:
       expense: "Uitgave"
       income: "Inkomsten"
       transfer: "Overboeking"
+    ai_stopped_banner:
+      title:
+        one: Een AI-functie werkt niet meer
+        other: "%{count} AI-functies werken niet meer"
+      review: AI-functies controleren
+      dismiss: Sluiten
     sidekiq_health_banner:
       title: "Sommige gegevens zijn mogelijk verouderd"
       body: "Achtergrondtaken worden niet verwerkt, waardoor saldi, netto vermogen en accountsynchronisaties verouderd kunnen zijn of ontbreken."
