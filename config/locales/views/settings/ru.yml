@@ -104,9 +104,6 @@ ru:
           time: Время
           view_metadata: Просмотр
         title: Журнал событий отладки
-    hostings:
-      ensure_admin:
-        not_authorized: Доступ запрещён
     llm_usages:
       show:
         avg_cost_per_request: Средняя стоимость/запрос

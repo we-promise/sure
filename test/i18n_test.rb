@@ -450,6 +450,13 @@ class I18nTest < ActiveSupport::TestCase
       end
     end
 
+    def project_locale_tree(locale)
+      Rails.root.glob("config/locales/**/*.yml").sort.each_with_object({}) do |path, tree|
+        data = YAML.load_file(path, aliases: true).fetch(locale, {})
+        tree.deep_merge!(data)
+      end
+    end
+
     # { "months_saved.one" => "...", ... } for UI.account.chart.loan in one locale.
     def loan_chart_leaves(locale)
       view_leaves("components", locale, "UI", "account", "chart", "loan")
