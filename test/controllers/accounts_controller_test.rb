@@ -366,6 +366,28 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Secret Txn 235"
   end
 
+  test "a CoinStats card warns when its last sync left balances or positions unrefreshed" do
+    item = CoinstatsItem.create!(family: families(:dylan_family), name: "CoinStats", api_key: "key")
+    item.syncs.create!(status: "completed", sync_stats: { "total_errors" => 1 })
+
+    get accounts_url
+
+    assert_response :success
+    assert_select "##{dom_id(item)}", text: /#{Regexp.escape(I18n.t("coinstats_items.coinstats_item.partial_sync_warning"))}/
+  end
+
+  test "a CoinStats card shows no warning after a sync without errors" do
+    item = CoinstatsItem.create!(family: families(:dylan_family), name: "CoinStats", api_key: "key")
+    item.syncs.create!(status: "completed", sync_stats: { "total_errors" => 1 }, created_at: 2.hours.ago)
+    item.syncs.create!(status: "completed", sync_stats: { "total_errors" => 0 })
+
+    get accounts_url
+
+    assert_response :success
+    assert_select "##{dom_id(item)}"
+    assert_not_includes response.body, I18n.t("coinstats_items.coinstats_item.partial_sync_warning")
+  end
+
   test "an admin still sees the account names in a card's sync summary" do
     item = plaid_items(:one)
     link_two_accounts_to(item) do |p_item, index|
