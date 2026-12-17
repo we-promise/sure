@@ -10,9 +10,6 @@ class CoinstatsItem::Importer
   ].freeze
   # Seconds to wait before each check on a requested transaction sync, about a minute in all.
   TRANSACTION_SYNC_POLL_DELAYS = [ 2, 4, 8, 16, 30 ].freeze
-  # How much of a position must have been bought for its average price to stand for all of it.
-  # The rest can be interest, which adds coins in small amounts.
-  MIN_BOUGHT_SHARE = BigDecimal("0.99")
 
   attr_reader :coinstats_item, :coinstats_provider
 
@@ -102,6 +99,7 @@ class CoinstatsItem::Importer
               coinstats_account,
               bulk_balance_data: bulk_balance_data,
               wallet_transactions: wallet_transactions,
+              syncing_wallet_keys: syncing_wallet_keys,
               wallet_average_buys: wallet_average_buys
             )
           end
@@ -110,6 +108,17 @@ class CoinstatsItem::Importer
       rescue => e
         accounts_failed += 1
         Rails.logger.error "CoinstatsItem::Importer - Failed to update account #{coinstats_account.id}: #{e.message}"
+        log_debug_event(
+          level: "error",
+          message: "CoinStats account could not be updated",
+          account_provider: coinstats_account.account_provider,
+          metadata: {
+            coinstats_item_id: coinstats_item.id,
+            coinstats_account_id: coinstats_account.id,
+            error_class: e.class.name,
+            error_message: e.message
+          }
+        )
       end
     end
 
@@ -222,7 +231,7 @@ class CoinstatsItem::Importer
       end
 
       # A large wallet can take longer than we wait. Read what is there so far; the next
-      # import picks up the rest.
+      # import reads the wallet again.
       syncing.each do |wallet|
         refreshing_transactions(wallet, failed_wallet_keys) do
           transactions[wallet_key(**wallet)] = fetch_wallet_transactions(wallet)
@@ -237,7 +246,8 @@ class CoinstatsItem::Importer
     # per wallet, so a wallet is read once a day; its accounts keep the last figure in between.
     # @param linked_accounts [Array<CoinstatsAccount>] Accounts to fetch average prices for
     # @param synced_wallet_keys [Array<String>] Keys of the wallets whose transactions are up to date
-    # @return [Hash] By wallet key, a hash of average price (by currency code) by coin ID
+    # @return [Hash] By wallet key, a hash by coin ID of the average price (by currency code)
+    #   and how many of the coins held were bought
     def fetch_average_buys_for_accounts(linked_accounts, synced_wallet_keys)
       due_accounts = linked_accounts.reject(&:average_buy_updated_today?)
 
@@ -277,10 +287,10 @@ class CoinstatsItem::Importer
     def held_coins_average_buy(coin)
       average_buy = coin.dig(:averageBuy, :unrealized)
       profit, percent = %i[profit profitPercent].map { |figure| coin.dig(figure, :unrealized, :USD).to_d }
-      return if average_buy.blank? || percent.zero?
+      return if average_buy.blank? || percent.zero? || average_buy[:USD].to_d.zero?
 
-      bought_cost = profit / percent * 100
-      average_buy if bought_cost >= average_buy[:USD].to_d * coin[:count].to_d * MIN_BOUGHT_SHARE
+      bought = profit / percent * 100 / average_buy[:USD].to_d
+      [ average_buy, bought ] if bought >= coin[:count].to_d * CoinstatsAccount::MIN_BOUGHT_SHARE
     end
 
     # Runs one step of a wallet's transaction refresh. A failure is recorded and returns
@@ -315,11 +325,11 @@ class CoinstatsItem::Importer
     end
 
     def wallet_sync_status(wallet)
-      data = response_data!(coinstats_provider.get_wallet_sync_status(address: wallet[:address], connection_id: wallet[:blockchain]))
-      status = data.with_indifferent_access[:status]
-      raise Provider::Coinstats::Error, "CoinStats wallet sync status: #{status.inspect}" unless status.in?(%w[syncing synced])
+      data = response_data!(coinstats_provider.get_wallet_sync_status(address: wallet[:address], connection_id: wallet[:blockchain])).with_indifferent_access
+      status = data[:status]
+      return status if status.in?(%w[syncing synced])
 
-      status
+      raise Provider::Coinstats::Error, [ "CoinStats wallet sync status: #{status.inspect}", data[:message].presence ].compact.join(". ")
     end
 
     # Only this wallet is asked for, so what comes back is its own, however CoinStats names
@@ -413,9 +423,11 @@ class CoinstatsItem::Importer
     # @param coinstats_account [CoinstatsAccount] Account to update
     # @param bulk_balance_data [Array, nil] Pre-fetched balance data
     # @param wallet_transactions [Hash] Pre-fetched transaction data by wallet key
+    # @param syncing_wallet_keys [Array<String>] Keys of the wallets whose refresh hadn't
+    #   finished when their transactions were read
     # @param wallet_average_buys [Hash] Pre-fetched average buy prices by wallet key
     # @return [Hash] Result with :success and :transactions_count
-    def update_wallet_account(coinstats_account, bulk_balance_data:, wallet_transactions:, wallet_average_buys:)
+    def update_wallet_account(coinstats_account, bulk_balance_data:, wallet_transactions:, syncing_wallet_keys:, wallet_average_buys:)
       # Get the wallet address and blockchain from the raw payload
       raw = coinstats_account.raw_payload || {}
       address = raw["address"] || raw[:address]
@@ -461,10 +473,14 @@ class CoinstatsItem::Importer
 
       key = wallet_key(address: address, blockchain: blockchain)
       average_buys = wallet_average_buys[key]
-      coinstats_account.update_average_buy!(average_buys[coinstats_account.account_id]) if average_buys
+      if average_buys
+        average_buy, bought = average_buys[coinstats_account.account_id]
+        coinstats_account.update_average_buy!(average_buy, bought_quantity: bought)
+      end
 
-      transactions_data = wallet_transactions[key]
-      transactions_count = fetch_and_merge_transactions(coinstats_account, address, blockchain, transactions_data)
+      transactions_count = fetch_and_merge_transactions(
+        coinstats_account, address, blockchain, wallet_transactions[key], complete: syncing_wallet_keys.exclude?(key)
+      )
 
       { success: true, transactions_count: transactions_count }
     end
@@ -522,25 +538,28 @@ class CoinstatsItem::Importer
       { success: true, transactions_count: transactions_count }
     end
 
-    # Extracts and merges new transactions for an account.
-    # Deduplicates by transaction ID to avoid duplicate imports.
+    # Brings an account's stored transactions in line with what was read for its wallet:
+    # the ones that involve its coin are added or replaced, and the ones that turn out not
+    # to be its own are dropped along with their entries.
     # @param coinstats_account [CoinstatsAccount] Account to update
     # @param address [String] Wallet address
     # @param blockchain [String] Blockchain identifier
     # @param wallet_transactions_data [Hash, Array, nil] Pre-fetched transaction data for this wallet
+    # @param complete [Boolean] Whether the wallet's refresh had finished when it was read
     # @return [Integer] Number of relevant transactions found
-    def fetch_and_merge_transactions(coinstats_account, address, blockchain, wallet_transactions_data)
-      # Nothing was read for the wallet. A list with no transactions is an answer all the
-      # same: it still tells which of the stored ones are not the wallet's.
-      return 0 if wallet_transactions_data.blank?
-
-      transactions_data = coinstats_provider.extract_wallet_transactions(wallet_transactions_data, address, blockchain)
-      new_transactions = transactions_data.is_a?(Array) ? transactions_data : (transactions_data[:result] || [])
+    def fetch_and_merge_transactions(coinstats_account, address, blockchain, wallet_transactions_data, complete: true)
+      new_transactions = []
+      if wallet_transactions_data.present?
+        transactions_data = coinstats_provider.extract_wallet_transactions(wallet_transactions_data, address, blockchain)
+        new_transactions = transactions_data.is_a?(Array) ? transactions_data : (transactions_data[:result] || [])
+      end
 
       # Filter transactions to only include those relevant to this coin/token
       coin_id = coinstats_account.account_id
-      relevant_transactions = filter_transactions_by_coin(new_transactions, coin_id) |
-        new_transactions.select { |tx| tx.with_indifferent_access.dig(:fee, :coin, :id).to_s.casecmp?(coin_id.to_s) }
+      relevant_transactions = filter_transactions_by_coin(new_transactions, coin_id)
+      if coin_id.present?
+        relevant_transactions |= new_transactions.select { |tx| tx.with_indifferent_access.dig(:fee, :coin, :id).to_s.casecmp?(coin_id.to_s) }
+      end
 
       others, own = coinstats_account.raw_transactions_payload.to_a.partition { |tx| other_wallets_transaction?(tx, address, blockchain) }
       # A fetched transaction replaces the stored one, as CoinStats may have corrected it since.
@@ -549,47 +568,63 @@ class CoinstatsItem::Importer
       end
       # Corrected, a transaction may no longer involve this coin.
       corrected_away = own.keys & (new_transactions.map { |tx| extract_coinstats_transaction_id(tx) } - fetched.keys)
-      return 0 if fetched.empty? && others.empty? && corrected_away.empty?
+      # Only a finished refresh lists the wallet's latest transactions in full, and a list
+      # with none is an answer too. Until one is read, a stored transaction missing from the
+      # list is not taken for another wallet's.
+      undecided = complete && wallet_transactions_data.present? ? {} : others.except(*fetched.keys)
 
       transactions = own.except(*corrected_away).merge(fetched)
+      unnamed = transactions.values.any? { |tx| other_wallets_name?(tx, address, blockchain) }
+      return 0 if fetched.empty? && corrected_away.empty? && undecided.size == others.size && !unnamed
+
       # Together, so that a transaction stays listed, to be removed next time, if removing
       # its entry fails.
       CoinstatsAccount.transaction do
-        coinstats_account.upsert_coinstats_transactions_snapshot!(named_for_wallet(transactions.values, address, blockchain))
-        remove_imported_entries(coinstats_account, (others.keys | corrected_away) - transactions.keys)
+        coinstats_account.upsert_coinstats_transactions_snapshot!(undecided.values + named_for_wallet(transactions.values, address, blockchain))
+        remove_imported_entries(coinstats_account, (others.keys | corrected_away) - transactions.keys - undecided.keys)
       end
 
       relevant_transactions.count
     end
 
-    # What is stored without a wallet here is this wallet's: the connection has no other, or
-    # it would not have been kept. Named, it stays this wallet's once another is linked.
+    # A wallet's own transactions carry its name, so they stay its own once another wallet
+    # is linked.
     def named_for_wallet(transactions, address, blockchain)
-      transactions.map do |transaction|
-        transaction = transaction.with_indifferent_access
-        transaction[:address].present? ? transaction : transaction.merge(address: address, connectionId: blockchain)
-      end
+      transactions.map { |transaction| transaction.with_indifferent_access.merge(address: address, connectionId: blockchain) }
     end
 
-    # A transaction stored without its wallet could be from any wallet of the connection, so
-    # it only stays if there is just the one.
-    def other_wallets_transaction?(transaction, address, blockchain)
+    def other_wallets_name?(transaction, address, blockchain)
       transaction = transaction.with_indifferent_access
-      return several_wallets? if transaction[:address].blank?
-
       wallet_key(address: transaction[:address], blockchain: transaction[:connectionId]) != wallet_key(address: address, blockchain: blockchain)
     end
 
-    def several_wallets?
-      return @several_wallets if defined?(@several_wallets)
+    # A stored transaction is this wallet's if this is the only linked wallet it can be of.
+    # One stored without a wallet could be from any of them. One that names its wallet may
+    # spell the blockchain another way than the wallet was linked with, so the address
+    # decides unless several wallets share it.
+    def other_wallets_transaction?(transaction, address, blockchain)
+      transaction = transaction.with_indifferent_access
+      candidates = linked_wallets
+      if transaction[:address].present?
+        candidates = candidates.select { |wallet| wallet[:address].to_s.casecmp?(transaction[:address].to_s) }
+        exact = candidates.select { |wallet| wallet[:blockchain].to_s.casecmp?(transaction[:connectionId].to_s) }
+        candidates = exact if exact.any?
+      end
 
-      @several_wallets = unique_wallets(coinstats_item.coinstats_accounts.select(&:wallet_source?)).many?
+      candidates.map { |wallet| wallet_key(**wallet) } != [ wallet_key(address: address, blockchain: blockchain) ]
     end
 
+    def linked_wallets
+      @linked_wallets ||= unique_wallets(coinstats_item.coinstats_accounts.select(&:wallet_source?))
+    end
+
+    # A deposit that paid a goal pledge stays, as the pledge would be left without it.
     def remove_imported_entries(coinstats_account, transaction_ids)
       entries = coinstats_account.current_account.entries.where(source: "coinstats", external_id: transaction_ids.map { |id| "coinstats_#{id}" })
       entries.find_each do |entry|
-        entry.destroy! unless entry.protected_from_sync? || (entry.transaction? && entry.transaction.transfer&.confirmed?)
+        next if CoinstatsEntry::Processor.users_entry?(entry) || entry.entryable.extra.to_h.dig("goal", "pledge_id").present?
+
+        entry.destroy!
       end
     end
 

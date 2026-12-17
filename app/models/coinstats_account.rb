@@ -12,6 +12,10 @@ class CoinstatsAccount < ApplicationRecord
     encrypts :raw_transactions_payload
   end
 
+  # How much of a position must have been bought for its average price to stand for all of it.
+  # The rest can be interest, which adds coins in small amounts.
+  MIN_BOUGHT_SHARE = BigDecimal("0.99")
+
   belongs_to :coinstats_item
 
   # Association through account_providers (standard pattern for all providers)
@@ -28,6 +32,12 @@ class CoinstatsAccount < ApplicationRecord
   # the security of its symbol is held under this ticker instead.
   def own_security_ticker(shared_security)
     "#{shared_security.ticker}:#{account_id}".upcase
+  end
+
+  # Whether the security is one own_security_ticker named for this coin. A coin ID can equal
+  # its symbol, so the shared security's ticker can end the same way.
+  def own_security?(security)
+    security.ticker.count(":") > 1 && security.ticker.upcase.end_with?(":#{account_id}".upcase)
   end
 
   # Updates account with latest balance data from CoinStats API.
@@ -54,19 +64,21 @@ class CoinstatsAccount < ApplicationRecord
 
   # Stores the average price paid for a wallet coin, which wallet balances don't include.
   # @param average_buy [Hash, nil] Price by currency code, or nil when CoinStats doesn't know it
-  def update_average_buy!(average_buy)
+  # @param bought_quantity [BigDecimal, nil] How many of the coins held were bought, which
+  #   are the ones the average is of
+  def update_average_buy!(average_buy, bought_quantity: nil)
     update!(raw_payload: raw_payload.to_h.with_indifferent_access.merge(
       averageBuy: average_buy,
       average_buy_updated_on: Date.current.iso8601,
-      average_buy_quantity: asset_quantity.to_s
+      average_buy_quantity: bought_quantity&.to_s
     ))
   end
 
-  # The average is of the coins held when it was read. Coins that arrive before the next
-  # read may not have been bought, so it no longer stands for a position that has grown.
+  # Coins that arrive before the average is read again may not have been bought, so it
+  # stands for the position only while nearly all of what is held was bought.
   def average_buy_outgrown?
-    covered = raw_payload.to_h.with_indifferent_access[:average_buy_quantity]
-    covered.present? && asset_quantity * CoinstatsItem::Importer::MIN_BOUGHT_SHARE > covered.to_d
+    bought = raw_payload.to_h.with_indifferent_access[:average_buy_quantity]
+    bought.present? && bought.to_d < asset_quantity * MIN_BOUGHT_SHARE
   end
 
   def average_buy_updated_today?

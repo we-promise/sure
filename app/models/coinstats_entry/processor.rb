@@ -17,6 +17,25 @@ class CoinstatsEntry::Processor
 
   EXCHANGE_TRADE_TYPES = %w[buy sell swap trade convert fill].freeze
 
+  # Whether the user has made an imported entry their own, so that a sync must not remove it.
+  # Attaching a receipt, reconciling with a statement and edits made without the
+  # user-modified flag don't mark an entry modified, but such an edit locks what it changed.
+  # Automatic categorization locks the category and merchant too, so of those only a
+  # category the user chose counts.
+  def self.users_entry?(entry)
+    return true if entry.protected_from_sync? || entry.locked_attributes.present? || entry.reconciled_at.present?
+
+    transaction = entry.entryable
+    return false unless transaction.is_a?(Transaction)
+
+    transaction.transfer&.confirmed? || transaction.attachments.attached? || transaction.locked?(:tag_ids) || users_category?(transaction)
+  end
+
+  def self.users_category?(transaction)
+    transaction.locked?(:category_id) && !Transaction.without_user_category_lock.exists?(id: transaction.id)
+  end
+  private_class_method :users_category?
+
   # @param coinstats_transaction [Hash] Raw transaction data from API
   # @param coinstats_account [CoinstatsAccount] Parent account for context
   def initialize(coinstats_transaction, coinstats_account:)
@@ -85,8 +104,8 @@ class CoinstatsEntry::Processor
 
     attr_reader :coinstats_transaction, :coinstats_account
 
-    # Replaces the Transaction that earlier versions imported for the same activity, unless
-    # the user has edited it, confirmed it as one side of a transfer or attached a file to it.
+    # The activity may already be imported as a cash Transaction. The trade replaces it,
+    # unless the user has made it their own (see .users_entry?).
     def import_security_trade(**attributes)
       return legacy_transaction_entry if skip_legacy_transaction_migration?(replacing: true)
 
@@ -481,14 +500,13 @@ class CoinstatsEntry::Processor
     end
 
     # @param replacing [Boolean] Whether the transaction would be destroyed for a trade, which
-    #   can't hold its attachments, rather than updated
+    #   can't hold what the user gave it, rather than updated
     def skip_legacy_transaction_migration?(replacing: false)
       return false unless legacy_transaction_entry.present?
 
-      transaction = legacy_transaction_entry.transaction
       skip_reason = import_adapter.send(:determine_skip_reason, legacy_transaction_entry)
-      skip_reason ||= "user_modified" if transaction.transfer&.confirmed?
-      skip_reason ||= "user_modified" if replacing && transaction.attachments.attached?
+      skip_reason ||= "user_modified" if legacy_transaction_entry.transaction.transfer&.confirmed?
+      skip_reason ||= "user_modified" if replacing && self.class.users_entry?(legacy_transaction_entry)
       return false if skip_reason.blank?
 
       import_adapter.send(:record_skip, legacy_transaction_entry, skip_reason)

@@ -177,6 +177,40 @@ class CoinstatsEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ 0, true ], [ cash.reload.amount, cash.transaction.attachments.attached? ]
   end
 
+  # Edits made without the user-modified flag still lock what they changed.
+  test "keeps a cash transaction the user has tagged or edited through the API" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    items = [ leg("ethereum", "ETH", 1.5, 3000) ]
+
+    tagged = create_cash_entry(ether)
+    tagged.transaction.lock_attr!(:tag_ids)
+    assert_equal tagged, process_wallet_transaction(ether, "Received", items: items)
+
+    tagged.transaction.unlock_attr!(:tag_ids)
+    tagged.update!(notes: "From the old wallet")
+    tagged.lock_saved_attributes!
+    assert_equal tagged, process_wallet_transaction(ether, "Received", items: items)
+
+    tagged.update!(locked_attributes: {}, reconciled_at: Time.current)
+    assert_equal tagged, process_wallet_transaction(ether, "Received", items: items)
+  end
+
+  test "keeps a cash transaction with a category the user chose, not one set automatically" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    items = [ leg("ethereum", "ETH", 1.5, 3000) ]
+    cash = create_cash_entry(ether)
+
+    cash.transaction.update!(category: categories(:income))
+    cash.transaction.lock_attr!(:category_id)
+    assert_equal cash, process_wallet_transaction(ether, "Received", items: items)
+
+    # The AI locks each category it assigns.
+    cash.transaction.update!(category: nil, locked_attributes: {})
+    cash.transaction.enrich_attribute(:category_id, categories(:income).id, source: "ai")
+    cash.transaction.lock_attr!(:category_id)
+    assert process_wallet_transaction(ether, "Received", items: items).trade?
+  end
+
   test "a deposit that paid a goal pledge as a cash transaction can't pay another as a trade" do
     ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
     cash = create_cash_entry(ether)

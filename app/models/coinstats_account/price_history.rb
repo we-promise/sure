@@ -27,21 +27,19 @@ class CoinstatsAccount::PriceHistory
   # @param chart [Array<Array>] [ Unix timestamp, USD, ... ] rows, or none if there is no chart
   def store(chart)
     prices = chart_prices(chart)
+    holding = account.holdings.where(security: security).order(:date).last
 
-    unless same_coin?(prices)
-      holding = account.holdings.where(security: security).order(:date).last
+    if holding&.security_locked?
+      # A security the user picked stays as it is, its prices too.
+      prices = {}
+    elsif !coinstats_account.own_security?(security) && !same_coin?(prices)
       # Nothing to move to a security of its own yet, so the next sync asks again.
       return if holding.nil?
 
-      # A security the user picked stays as it is.
-      if holding.security_locked?
-        prices = {}
-      else
-        use_own_security(holding)
-      end
+      use_own_security(holding)
     end
 
-    insert(prices.select { |date, _price| date >= from && date < Date.current })
+    insert(storable_prices(prices))
     coinstats_account.update!(raw_payload: coinstats_account.raw_payload.merge("price_history_from" => from.iso8601))
   end
 
@@ -67,11 +65,16 @@ class CoinstatsAccount::PriceHistory
 
     # Securities are found by symbol, and different coins can share one. The prices stored
     # under it are this coin's if most of them are close to what it was worth on their day.
-    # If it has no price for any of those days, they can't be told to be its own.
+    # If it has no price for any of those days, or they are in another currency, they can't
+    # be told to be its own.
+    #
+    # With none stored yet, the prices this coin stores make the security its own. A coin
+    # that has none to store would be valued at those of whichever coin stores some later.
     def same_coin?(chart_prices)
-      stored = security.prices.where(currency: CURRENCY).where("price > 0").pluck(:date, :price).to_h
-      return true if stored.empty?
+      stored = security.prices.where("price > 0")
+      return storable_prices(chart_prices).any? unless stored.exists?
 
+      stored = stored.where(currency: CURRENCY).pluck(:date, :price).to_h
       known = known_prices(chart_prices).slice(*stored.keys)
       known.any? && known.count { |date, price| close?(stored[date], price) } * 2 >= known.size
     end
@@ -105,6 +108,11 @@ class CoinstatsAccount::PriceHistory
       @security = own_security
     end
 
+    # The days before the coin was linked, at prices the column can hold.
+    def storable_prices(prices)
+      prices.select { |date, price| date >= from && date < Date.current && storable?(price) }
+    end
+
     # The column would value a coin worth a fraction of a cent at zero or far off. Such a
     # coin keeps the prices of its own transactions.
     def storable?(price)
@@ -119,7 +127,6 @@ class CoinstatsAccount::PriceHistory
     # Stored as provisional, so they neither replace prices already there nor stand in the
     # way of a securities provider that quotes this coin.
     def insert(prices)
-      prices = prices.select { |_date, price| storable?(price) }
       return if prices.empty?
 
       Security::Price.insert_all(

@@ -57,12 +57,13 @@ class CoinstatsAccount::HoldingsProcessor
     end
 
     # An import without a cost leaves the holding's as it is, so a cost CoinStats reported
-    # earlier in the day and no longer does has to be taken off here.
+    # earlier in the day and no longer does has to be taken off here. In one statement, so
+    # that a cost the user sets in the meantime stays.
     def forget_provider_cost_basis(holding)
-      return unless holding&.cost_basis_source == "provider" && !holding.cost_basis_locked?
-      return unless holding.account_provider_id == account_provider&.id
+      return unless holding&.cost_basis_source == "provider" && holding.account_provider_id == account_provider&.id
 
-      holding.update!(cost_basis: nil, cost_basis_source: nil)
+      account.holdings.where(id: holding.id, cost_basis_source: "provider", cost_basis_locked: false)
+        .update_all(cost_basis: nil, cost_basis_source: nil, updated_at: Time.current)
     end
 
     # A coin that can't share the security of its symbol is reported under one of its own

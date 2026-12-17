@@ -18,8 +18,7 @@ class CoinstatsItem::PriceHistoryImporterTest < ActiveSupport::TestCase
   end
 
   test "doesn't ask again for a coin without a chart" do
-    create_moved_coin("some-token", "TKN")
-    create_moved_coin("odd-id", "ODD")
+    [ create_moved_coin("some-token", "TKN"), create_moved_coin("odd-id", "ODD") ].each { |coinstats_account| import_holding(coinstats_account) }
     @provider.expects(:get_coin_chart).with("some-token").once.returns(error_response(404))
     @provider.expects(:get_coin_chart).with("odd-id").once.returns(error_response(400))
 
@@ -72,6 +71,14 @@ class CoinstatsItem::PriceHistoryImporterTest < ActiveSupport::TestCase
         external_id: "coinstats_0xabc", source: "coinstats", activity_label: "Transfer"
       )
       coinstats_account
+    end
+
+    def import_holding(coinstats_account)
+      account = coinstats_account.account
+      Account::ProviderImportAdapter.new(account).import_holding(
+        security: account.trades.sole.security, quantity: 1, price: 100, amount: 100, currency: "USD", date: Date.current,
+        external_id: "coinstats_holding", source: "coinstats", account_provider_id: coinstats_account.account_provider.id
+      )
     end
 
     def stored_prices

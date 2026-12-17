@@ -42,8 +42,59 @@ class CoinstatsAccount::PriceHistoryTest < ActiveSupport::TestCase
   end
 
   test "is not asked for again when the coin has no chart" do
+    import_holding
+
     store []
 
+    assert_empty stored_prices
+    assert_not price_history.needed?
+  end
+
+  # It has no prices to make the shared security its own with, and another coin's would
+  # value it from then on.
+  test "a coin with no prices to store doesn't wait on a shared security for another coin's" do
+    holding = import_holding
+
+    # The 10-day-old price is from before the coin was linked to the wallet.
+    store chart(10 => 0.02, 4 => 0.0000001, 3 => 0.0000002)
+
+    assert_equal "CRYPTO:ETH:ETHEREUM", holding.reload.security.ticker
+    assert_empty stored_prices
+  end
+
+  test "stays on the security of its own when asked again" do
+    holding = import_holding
+    store []
+    own_security = holding.reload.security
+    Account::ProviderImportAdapter.new(@coinstats_account.account).import_trade(
+      security: own_security, quantity: 1, price: 100, amount: 0, currency: "USD", date: 10.days.ago.to_date,
+      external_id: "coinstats_older", source: "coinstats", activity_label: "Transfer"
+    )
+    assert price_history.needed?
+
+    store []
+
+    assert_equal "CRYPTO:ETH:ETHEREUM", holding.reload.security.ticker
+    assert_equal [ own_security ], @coinstats_account.account.trades.map(&:security).uniq
+  end
+
+  test "takes stored prices in another currency for another coin's" do
+    @security.prices.create!(date: 3.days.ago.to_date, price: 95, currency: "EUR")
+    holding = import_holding
+
+    store chart(4 => 100, 3 => 110, 2 => 120, 1 => 130)
+
+    assert_equal "CRYPTO:ETH:ETHEREUM", holding.reload.security.ticker
+    assert_equal [ "EUR" ], @security.prices.distinct.pluck(:currency)
+  end
+
+  test "adds no prices to a security the user picked" do
+    holding = import_holding
+    holding.update!(security_locked: true)
+
+    store chart(4 => 100, 3 => 110, 2 => 120, 1 => 130)
+
+    assert_equal @security, holding.reload.security
     assert_empty stored_prices
     assert_not price_history.needed?
   end

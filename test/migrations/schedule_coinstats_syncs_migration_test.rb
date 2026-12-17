@@ -16,8 +16,12 @@ class ScheduleCoinstatsSyncsMigrationTest < ActiveSupport::TestCase
 
     schedule = SyncSchedule.find_by!(syncable: @items["unscheduled"])
     assert_equal CoinstatsItem::DEFAULT_SYNC_INTERVAL_MINUTES, schedule.interval_minutes
-    assert schedule.next_run_at.future?
-    assert_equal SyncSchedule.new(syncable: @items["unscheduled"], interval_minutes: 360).tap(&:valid?).next_run_at, schedule.next_run_at
+    # The next multiple of six hours from midnight UTC, as SyncSchedule aligns it, after the
+    # time the migration ran at: the test's transaction start, which now() stays at.
+    migrated_at = ActiveRecord::Base.connection.select_value("SELECT extract(epoch FROM now())").to_d
+    assert_equal 0, schedule.next_run_at.to_i % 6.hours
+    assert_operator schedule.next_run_at.to_i, :>, migrated_at
+    assert_operator schedule.next_run_at.to_i, :<=, migrated_at + 6.hours
 
     assert_equal 60, SyncSchedule.find_by!(syncable: @items["scheduled"]).interval_minutes
     assert_not SyncSchedule.exists?(syncable: @items["deleted"])

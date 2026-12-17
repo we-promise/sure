@@ -1,6 +1,5 @@
-# CoinStats connections synced every hour through SyncHourlyJob, whatever their
-# own "Sync frequency" said. That job is gone: they now follow their schedule,
-# so give each connection without one the default new connections get.
+# CoinStats connections sync on their own schedule. Gives each connection without
+# one the default that new connections get.
 class ScheduleCoinstatsSyncs < ActiveRecord::Migration[8.1]
   def up
     # next_run_at is the next multiple of 6 hours from midnight UTC, as SyncSchedule aligns it.

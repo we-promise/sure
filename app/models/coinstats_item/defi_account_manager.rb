@@ -198,7 +198,7 @@ class CoinstatsItem::DefiAccountManager
 
     # CoinStats reports what a position holds, not since when. The two years of history an
     # account starts with would count its coins twice: here, and in the wallet they came from.
-    # An opening date the user picked stays.
+    # An opening date the user picked stays, as does one that earlier entries rely on.
     def start_history_when_linked!(account)
       linked_on = account.created_at.to_date
       return unless account.has_opening_anchor? && account.opening_anchor_date == linked_on - 2.years
