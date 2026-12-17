@@ -559,7 +559,15 @@ class TradeRepublicAccount::ActivitiesProcessor
       return unless counterpart_transaction.is_a?(Transaction)
 
       inflow, outflow = cash_entry.amount.positive? ? [ counterpart_transaction, cash_transaction ] : [ cash_transaction, counterpart_transaction ]
-      return if inflow.transfer.present? || outflow.transfer.present?
+      if inflow.transfer.present? || outflow.transfer.present?
+        # A pair linked before the category assignment existed never went
+        # through it. Categorize that exact pair on the next sync instead
+        # of leaving the outflow uncategorized forever. A transfer linking
+        # other transactions is not this settlement's to categorize.
+        existing = inflow.transfer
+        existing.assign_investment_contribution_category! if existing.present? && existing.inflow_transaction_id == inflow.id && existing.outflow_transaction_id == outflow.id
+        return
+      end
       # A user who unlinked the pair keeps it unlinked.
       return if RejectedTransfer.exists?(inflow_transaction_id: inflow.id, outflow_transaction_id: outflow.id)
 

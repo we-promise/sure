@@ -1161,6 +1161,28 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal counterpart.transaction, cash_entry.transaction.transfer.inflow_transaction
   end
 
+  test "a settlement pair linked before categorization gets its category on the next sync" do
+    cash_account, cash_sure = create_linked_cash_account!
+
+    round_up = round_up_event
+    @tr_account.update!(raw_timeline_payload: [ round_up ])
+    cash_account.update!(raw_timeline_payload: [ round_up ])
+
+    TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    cash_entry = Entry.find_by!(account: cash_sure, external_id: "trade_republic_event_evt_round_up")
+    assert_equal @family.investment_contributions_category, cash_entry.transaction.category
+
+    # Simulate a pair linked by an older sync, before the category
+    # assignment ran on this path.
+    cash_entry.transaction.update!(category: nil)
+
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    assert_equal @family.investment_contributions_category, cash_entry.transaction.reload.category
+  end
+
   test "round up and saveback remain idempotent across repeated processing" do
     cash_account, cash_sure = create_linked_cash_account!
     events = [ saveback_event, round_up_event ]
