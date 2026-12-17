@@ -876,10 +876,13 @@ class SimplefinItem::Importer
     # The rotation for `stored` against `transactions`, and the payload they merge
     # into (see import_account). A method so the save can run it again against
     # the payload as stored.
-    def merged_transaction_payload(stored, transactions, account_id)
+    def merged_transaction_payload(stored, transactions, account_id, previous_currency:, currency:)
+      if previous_currency.present? && previous_currency != currency
+        stored = SimplefinAccount.with_activity_currency(stored, previous_currency)
+      end
       # Stored rows the bridge re-issued under a new id give way to the new row,
       # or the id-keyed merge below keeps both and each becomes an entry.
-      id_rotation = SimplefinAccount::TransactionIdRotation.new(stored, transactions)
+      id_rotation = SimplefinAccount::TransactionIdRotation.new(stored, transactions, currency: currency)
       existing_transactions = id_rotation.retained_rows
 
       Rails.logger.info "SimplefinItem::Importer#import_account - Merging transactions for account_id=#{account_id}: #{existing_transactions.count} existing + #{transactions.count} new"
@@ -1006,6 +1009,7 @@ class SimplefinItem::Importer
       end
 
       stale_snapshot = simplefin_account.account_requested_at && requested_at < simplefin_account.account_requested_at
+      batch_currency = attrs[:currency]
       attrs = {} if stale_snapshot
       holdings = nil if simplefin_account.holdings_requested_at && requested_at < simplefin_account.holdings_requested_at
 
@@ -1015,7 +1019,11 @@ class SimplefinItem::Importer
       id_rotation = nil
       if transactions.is_a?(Array) && transactions.any?
         stored_snapshot = simplefin_account.raw_transactions_payload.to_a
-        id_rotation, merged_transactions = merged_transaction_payload(stored_snapshot, transactions, account_id)
+        if stale_snapshot && batch_currency != simplefin_account.currency
+          transactions = SimplefinAccount.with_activity_currency(transactions, batch_currency)
+        end
+        id_rotation, merged_transactions = merged_transaction_payload(stored_snapshot, transactions, account_id,
+          previous_currency: simplefin_account.currency, currency: attrs[:currency] || simplefin_account.currency)
         attrs[:raw_transactions_payload] = merged_transactions
 
         Rails.logger.info "SimplefinItem::Importer#import_account - Merged result for account_id=#{account_id}: #{merged_transactions.count} total transactions"
@@ -1064,9 +1072,10 @@ class SimplefinItem::Importer
           # the re-keys and the payload on one snapshot, or the stale payload
           # would put an id back beside the entry the other sync re-keyed.
           if id_rotation && simplefin_account.persisted?
-            stored_now = SimplefinAccount.where(id: simplefin_account.id).lock.pick(:raw_transactions_payload).to_a
-            if stored_now != stored_snapshot
-              id_rotation, simplefin_account.raw_transactions_payload = merged_transaction_payload(stored_now, transactions, account_id)
+            previous_currency, stored_now = SimplefinAccount.where(id: simplefin_account.id).lock.pick(:currency, :raw_transactions_payload)
+            if stored_now.to_a != stored_snapshot || previous_currency != simplefin_account.currency_in_database
+              id_rotation, simplefin_account.raw_transactions_payload = merged_transaction_payload(stored_now.to_a, transactions, account_id,
+                previous_currency: previous_currency, currency: simplefin_account.currency)
             end
 
             # That sync's repair_stale_linkages may also have moved the linkage to

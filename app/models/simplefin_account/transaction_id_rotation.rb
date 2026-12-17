@@ -21,7 +21,8 @@
 # Same pairing approach as the Enable Banking importer's rotated-id handling
 # (#4159), without its window replacement.
 class SimplefinAccount::TransactionIdRotation
-  def initialize(stored_rows, incoming_rows)
+  def initialize(stored_rows, incoming_rows, currency: nil)
+    @currency = currency
     @stored_rows = stored_rows.to_a
     @incoming_rows = incoming_rows.to_a
   end
@@ -96,6 +97,7 @@ class SimplefinAccount::TransactionIdRotation
         epoch(t[:posted]),
         epoch(t[:transacted_at]),
         t[:amount].to_d,
+        (t[:currency].presence || @currency).to_s.strip.upcase,
         t[:description].to_s,
         t[:payee].to_s,
         SimplefinEntry::Processor.pending?(t)

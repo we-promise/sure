@@ -276,7 +276,7 @@ class SimplefinItem < ApplicationRecord
     return if stored.empty?
 
     incoming = successor.raw_transactions_payload.to_a
-    rotation = SimplefinAccount::TransactionIdRotation.new(stored, incoming)
+    rotation = SimplefinAccount::TransactionIdRotation.new(stored, incoming, currency: account.currency)
     rotation.rekey_entries!(account)
     successor.update!(raw_transactions_payload: merge_transactions(rotation.retained_rows, incoming))
   end

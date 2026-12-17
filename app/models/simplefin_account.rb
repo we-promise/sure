@@ -22,6 +22,15 @@ class SimplefinAccount < ApplicationRecord
   validates :balance_sign_override, inclusion: { in: %w[credit debt], allow_nil: true }
   validate :has_balance
   validate :respect_verified_currency, if: -> { persisted? && will_save_change_to_currency? }
+  before_update :preserve_activity_currency, if: :will_save_change_to_currency?
+
+  # Rows without an explicit currency inherit the source denomination at
+  # import time, not the denomination of a later replacement connection.
+  def self.with_activity_currency(rows, currency)
+    rows.map do |row|
+      row.with_indifferent_access[:currency].present? ? row : row.merge("currency" => currency)
+    end
+  end
 
   # Helper to get account using new system first, falling back to legacy
   def current_account
@@ -86,6 +95,17 @@ class SimplefinAccount < ApplicationRecord
   end
 
   private
+
+    # Balance-only discovery can change currency without importing activity.
+    # Full imports label old rows before matching transaction IDs instead.
+    def preserve_activity_currency
+      return if will_save_change_to_raw_transactions_payload?
+
+      previous, rows = self.class.where(id: id).lock.pick(:currency, :raw_transactions_payload)
+      return if previous == currency || rows.blank?
+
+      self.raw_transactions_payload = self.class.with_activity_currency(rows, previous)
+    end
 
     # A payload accumulates historical transactions without their own
     # currency. Reject the batch rather than relabeling them after a change.

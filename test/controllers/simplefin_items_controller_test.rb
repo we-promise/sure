@@ -129,6 +129,29 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal source.id, link.reload.account_id
   end
 
+  test "a successor's earlier foreign activity cannot claim a verified domestic entry" do
+    account = @family.accounts.create!(name: "Verified", balance: 100, currency: "USD", accountable: Investment.new)
+    movement = { id: "domestic", posted: 5.days.ago.to_i, amount: "-10.25", description: "Fee" }
+    old = @simplefin_item.simplefin_accounts.create!(name: "Original", account_id: "original",
+      account_type: "investment", currency: "USD", current_balance: 100, raw_transactions_payload: [ movement ])
+    link = AccountProvider.create!(account: account, provider: old)
+    account.update!(verified_investment_snapshot_date: Date.current)
+    SimplefinAccount::Transactions::Processor.new(old.reload).process
+    booked = account.entries.find_by!(external_id: "simplefin_domestic")
+    importer = SimplefinItem::Importer.new(@simplefin_item, simplefin_provider: nil)
+    batch = { id: "successor", name: "Replacement", type: "investment", balance: "100", currency: "EUR" }
+    importer.send(:import_account, batch.merge(transactions: [ movement.merge(id: "foreign") ]))
+    importer.send(:import_account_minimal_and_balance, batch.merge(currency: "USD"))
+    successor = @simplefin_item.simplefin_accounts.find_by!(account_id: "successor")
+    assert_equal "USD", successor.currency
+    post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: successor.id }
+    assert_equal successor.id, link.reload.provider_id
+    SimplefinAccount::Transactions::Processor.new(successor.reload).process
+    assert_equal "simplefin_domestic", booked.reload.external_id
+    assert_equal "USD", booked.currency
+    assert_equal "EUR", account.entries.find_by!(external_id: "simplefin_foreign").currency
+  end
+
   test "stale setup cannot discard a verified account, but a same-connection successor can take over activity" do
     source = @family.accounts.create!(name: "Verified", balance: 100, currency: "USD", accountable: Investment.new)
     target = @family.accounts.create!(name: "Target", balance: 0, currency: "USD", accountable: Investment.new)
@@ -138,6 +161,11 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     end
     link = AccountProvider.create!(account: source, provider: old)
     AccountProvider.create!(account: target, provider: other)
+    movement = { id: "T1", posted: 5.days.ago.to_i, amount: "-10.25", description: "Fee" }
+    old.update!(raw_transactions_payload: [ movement ])
+    delayed = SimplefinAccount.find(old.id)
+    assert_equal source, delayed.current_account
+    refute delayed.current_account.verified_investment_snapshot_date?
     source.update!(verified_investment_snapshot_date: Date.current)
     %w[move delete].each do |action|
       post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
@@ -150,12 +178,8 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
       stale_account_actions: { other.id => { action: "move", target_account_id: source.id } }
     }
     assert_equal target.id, other.reload.current_account.id
-    movement = { id: "T1", posted: 5.days.ago.to_i, amount: "-10.25", description: "Fee" }
-    old.update!(raw_transactions_payload: [ movement ])
     SimplefinAccount::Transactions::Processor.new(old.reload).process
     booked = source.entries.find_by!(external_id: "simplefin_T1")
-    delayed = SimplefinAccount.find(old.id)
-    assert_equal source, delayed.current_account
     successor.update!(raw_transactions_payload: [ movement.merge(id: "T2"), movement.merge(id: "T3", amount: "-7.25") ])
     post link_existing_account_simplefin_items_path, params: { account_id: source.id, simplefin_account_id: successor.id }
     assert_equal successor.id, link.reload.provider_id

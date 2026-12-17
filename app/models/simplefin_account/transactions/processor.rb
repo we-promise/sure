@@ -36,22 +36,20 @@ class SimplefinAccount::Transactions::Processor
         simplefin_account: simplefin_account,
         import_adapter: adapter
       )
-      if acct&.verified_investment_snapshot_date?
-        # A manual replacement can rekey entries between any two writes.
-        # Stop replaying this payload if its source has handed off activity.
-        applied = SimplefinAccount.transaction do
-          source = SimplefinAccount.joins(:account_provider)
-            .where(id: simplefin_account.id, updated_at: simplefin_account.updated_at, account_providers: { account_id: acct.id })
-            .lock("FOR UPDATE OF simplefin_accounts").pick(:id)
-          next false unless source
+      # A processor can outlive both publication and a handoff. Fence each
+      # write against the source, even if the cached account was unverified.
+      applied = SimplefinAccount.transaction do
+        source = SimplefinAccount.where(id: simplefin_account.id, updated_at: simplefin_account.updated_at).lock.pick(:id)
+        next false unless source && acct
 
-          processor.process
-          true
-        end
-        break unless applied
-      else
+        owner = AccountProvider.where(provider: simplefin_account).pick(:account_id)
+        owner ||= Account.where(simplefin_account_id: source).pick(:id)
+        next false unless owner == acct.id
+
         processor.process
+        true
       end
+      break unless applied
       processed_count += 1
     rescue => e
       error_count += 1
