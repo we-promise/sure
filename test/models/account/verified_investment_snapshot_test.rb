@@ -47,6 +47,17 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
     end
   end
 
+  test "publication excludes both additional and replacement connectors" do
+    stale = Account.find(@account.id)
+    publish
+    [ plaid_accounts(:one), ibkr_accounts(:main_account) ].each do |provider|
+      link = AccountProvider.new(account: stale, provider: provider)
+      refute link.save
+      assert_includes link.errors[:account], I18n.t("verified_investment_snapshot.read_only")
+      @link.destroy! unless @link.destroyed?
+    end
+  end
+
   test "the contribution comparison stops at the verified close" do
     publish(date: Date.yesterday)
     refute @account.net_contributions_comparable?(value_dates: [ Date.yesterday, Date.current ])

@@ -24,8 +24,9 @@ class Portfolio::Income
 
   attr_reader :daily_returns
 
-  def initialize(daily_returns)
+  def initialize(daily_returns, rows: nil)
     @daily_returns = daily_returns
+    @rows = rows
   end
 
   # Months with income, oldest first.
@@ -109,7 +110,7 @@ class Portfolio::Income
 
   private
     def rows
-      daily_returns.rows
+      @rows || daily_returns.rows
     end
 
     # nil for a month in which no income row is non-zero, which is a month that

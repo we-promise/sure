@@ -131,10 +131,11 @@ class PlaidItemsController < ApplicationController
     end
 
     # Create the link via AccountProvider
-    AccountProvider.create!(
-      account: @account,
-      provider: plaid_account
-    )
+    link = AccountProvider.create(account: @account, provider: plaid_account)
+    unless link.persisted?
+      redirect_to account_path(@account), alert: link.errors.full_messages.to_sentence
+      return
+    end
 
     redirect_to accounts_path, notice: t(".success")
   end

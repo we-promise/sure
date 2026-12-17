@@ -269,23 +269,22 @@ class Portfolio::Performance
       daily_returns
     end
 
-    def compute
-      rows = daily_returns.rows
-      returns = daily_returns.returns
-      # A verified close ends the sample only when no account remains active.
-      # Calendar padding after that point is not evidence of flat returns.
-      if verified_closes.any?
-        # Use actual membership, including carried balances. An empty account
-        # has no valuation and cannot extend another account's sample.
-        first = rows.index(&:has_valuation)
-        last = rows.rindex(&:has_valuation)
-        returns = first ? returns[first..last] : []
-        rows = first ? rows[first..last] : []
-        returns = returns.reject.with_index { |_point, i| rows[i].unobserved_opening }
-      end
-      rate_missing = daily_returns.rate_missing?
+    # Share the observed window with drivers and income. A carried balance
+    # still contributes, but an empty account cannot extend the sample.
+    def sample_range(rows)
+      return 0...rows.size if verified_closes.empty?
 
-      drivers = Portfolio::Drivers.new(daily_returns)
+      first = rows.index(&:has_valuation)
+      first ? (first..rows.rindex(&:has_valuation)) : (0...0)
+    end
+
+    def compute
+      window = sample_range(daily_returns.rows)
+      rows = daily_returns.rows[window]
+      returns = daily_returns.returns[window].reject.with_index { |_point, i| rows[i].unobserved_opening }
+      rate_missing = rows.any?(&:rate_missing)
+
+      drivers = Portfolio::Drivers.new(daily_returns, rows: rows)
 
       # A missing rate makes every ratio unsafe, so the figures are
       # withheld. The drivers are still reported -- they are money, and the
@@ -367,8 +366,9 @@ class Portfolio::Performance
     end
 
     def income_metrics(series)
-      income = Portfolio::Income.new(series).to_h
-      series.rate_missing? ? income.merge(fee_ratio: nil) : income
+      rows = series.rows[sample_range(series.rows)]
+      income = Portfolio::Income.new(series, rows: rows).to_h
+      rows.any?(&:rate_missing) ? income.merge(fee_ratio: nil) : income
     end
 
     # One day's growth applied to a level, rounded to CHAIN_PRECISION

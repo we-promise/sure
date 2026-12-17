@@ -7,7 +7,7 @@ class AccountProvider < ApplicationRecord
   validates :account_id, uniqueness: { scope: :provider_type }
   validates :provider_id, uniqueness: { scope: :provider_type }
 
-  validate :financekit_has_exclusive_writer, if: -> { new_record? || will_save_change_to_account_id? || will_save_change_to_provider_id? || will_save_change_to_provider_type? }
+  validate :respect_exclusive_writers, if: -> { new_record? || will_save_change_to_account_id? || will_save_change_to_provider_id? || will_save_change_to_provider_type? }
 
   # When unlinking a CoinStats account, also destroy the CoinstatsAccount record
   # so it doesn't remain orphaned and count as "needs setup".
@@ -44,13 +44,18 @@ class AccountProvider < ApplicationRecord
       provider.with_lock { provider.update!(ignored: false) if provider.ignored? }
     end
 
-    def financekit_has_exclusive_writer
+    def respect_exclusive_writers
       # belongs_to :account already reports a missing account; bail out rather
       # than dereference it below.
       return if account.nil?
       # Every provider link takes the same canonical-account lock. This closes
       # the race between FinanceKit mapping and another provider's setup flow.
-      Account.where(id: account_id).lock.pick(:id)
+      # Publication takes this lock too. Unlinking the source does not give
+      # another connector permission to overwrite the operator's history.
+      if Account.where(id: account_id).lock.pick(:verified_investment_snapshot_date)
+        errors.add(:account, :invalid, message: I18n.t("verified_investment_snapshot.read_only"))
+        return
+      end
       others = self.class.where(account_id: account_id).where.not(id: id)
       conflict = provider_type == "FinancekitAccountLineage" ? others.exists? : others.where(provider_type: "FinancekitAccountLineage").exists?
       errors.add(:account, "already has an exclusive FinanceKit publisher") if conflict

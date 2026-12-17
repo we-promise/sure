@@ -89,7 +89,7 @@ class IbkrItemsController < ApplicationController
       return
     end
 
-    if account.accountable_type != "Investment" || account.account_providers.any? || account.plaid_account_id.present? || account.simplefin_account_id.present?
+    if account.accountable_type != "Investment" || account.verified_investment_snapshot_date? || account.account_providers.any? || account.plaid_account_id.present? || account.simplefin_account_id.present?
       redirect_to account_path(account), alert: t(".only_manual_investment")
       return
     end
@@ -137,6 +137,7 @@ class IbkrItemsController < ApplicationController
       .visible
       .where(accountable_type: "Investment")
       .left_joins(:account_providers)
+      .where(verified_investment_snapshot_date: nil)
       .where(account_providers: { id: nil })
       .order(:name)
 

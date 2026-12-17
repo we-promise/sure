@@ -11,6 +11,17 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     @day_two = Date.new(2026, 3, 3)
   end
 
+  test "drivers and fees end at the last verified observation" do
+    fee_entry account: @account, date: @day_two, amount: 10
+    lay_balance account: @account, date: @day_one, opening: 1000, closing: 1000
+    lay_balance account: @account, date: @day_two, opening: 1000, closing: 990, cash_flow: -10
+    @account.update!(verified_investment_snapshot_date: @day_two)
+    extended = performance(end_date: @day_two + 370)
+    assert_equal 990, extended.drivers[:value_close]
+    assert_equal(-10, extended.drivers[:change])
+    assert_in_delta 10 / 995.0, extended.income[:fee_ratio], 0.000001
+  end
+
   test "an extended window does not dilute verified returns with unobserved days" do
     lay_balance account: @account, date: @day_one, opening: 1000, closing: 1100, market_flow: 100
     lay_balance account: @account, date: @day_two, opening: 1100, closing: 1100
