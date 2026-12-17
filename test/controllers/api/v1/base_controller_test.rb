@@ -124,6 +124,27 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
     assert_equal "unauthorized", response_body["error"]
   end
 
+  # A replica still running a release with 1-year tokens can issue one during
+  # a rolling upgrade; it works only for the configured lifetime.
+  test "should reject a long-lived access token after the configured lifetime" do
+    access_token = Doorkeeper::AccessToken.create!(
+      application: @oauth_app,
+      resource_owner_id: @user.id,
+      scopes: "read",
+      expires_in: 1.year
+    )
+
+    travel 119.minutes do
+      get "/api/v1/test", headers: { "Authorization" => "Bearer #{access_token.token}" }
+      assert_response :success
+    end
+
+    travel 2.hours + 1.second do
+      get "/api/v1/test", headers: { "Authorization" => "Bearer #{access_token.token}" }
+      assert_response :unauthorized
+    end
+  end
+
   test "should reject invalid access token" do
     get "/api/v1/test", params: {}, headers: {
       "Authorization" => "Bearer invalid_token"

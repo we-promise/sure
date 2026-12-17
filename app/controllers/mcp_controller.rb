@@ -162,7 +162,7 @@ class McpController < ApplicationController
       # Presenting a refreshed token proves the client received it, so the
       # refresh token it replaced is retired, as doorkeeper_authorize! would.
       access_token&.revoke_previous_refresh_token!
-      return false unless access_token&.accessible?
+      return false unless Oauth::AccessTokenLifetime.usable?(access_token)
       return false unless access_token.scopes.include?(REQUIRED_SCOPE)
       # The mobile app uses /api/v1 only, and Settings > MCP leaves its tokens out.
       return false if MobileDevice.oauth_access_tokens.exists?(access_token.id)

@@ -104,7 +104,13 @@ Doorkeeper.configure do
   # Prefer access_token_expires_in 100.years or similar,
   # which would be functionally equivalent and avoid the risk of unexpected behavior by callers.
   #
-  access_token_expires_in 1.year
+  # Governs tokens minted by /oauth/token for OAuth clients (MCP clients and
+  # other third-party apps); they renew with the refresh_token grant
+  # (use_refresh_token below). The mobile app's tokens come from
+  # MobileDevice#issue_token! with their own 30-day lifetime. The refresh_token
+  # grant copies the old token's lifetime, so API v1 and MCP also cap older,
+  # longer-lived tokens at this value (Oauth::AccessTokenLifetime).
+  access_token_expires_in 2.hours
 
   # Assign custom TTL for access tokens. Will be used instead of access_token_expires_in
   # option if defined. In case the block returns `nil` value Doorkeeper fallbacks to
