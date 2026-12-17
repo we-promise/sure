@@ -106,7 +106,7 @@ class ExchangeRate::Importer
     # before the loop range (i.e. dates not covered by gapfilled_rates).
     backfill_inverse_rates_if_needed
 
-    if earliest_valid_provider_date.present?
+    if provider_history_starts_on?(earliest_valid_provider_date)
       ExchangeRatePair.record_first_provider_rate_on(
         from: from, to: to, date: earliest_valid_provider_date,
         provider_name: current_provider_name
@@ -201,6 +201,18 @@ class ExchangeRate::Importer
         listed = exchange_rate_pair.first_provider_rate_on
         listed.present? && listed > start_date ? listed : start_date
       end
+    end
+
+    # Whether the provider has nothing before `date`, its earliest rate in this
+    # import. Later imports never ask for dates before the one recorded, so a
+    # rate on or before the first date needed does not count: there may be older
+    # ones. Nor does a late rate for a gap after stored ones, which is an outage,
+    # unless the provider's history limit cut the request short.
+    def provider_history_starts_on?(date)
+      return false if date.nil? || date <= effective_start_date
+
+      clamped_to_provider_limit = provider_fetch_start_date > effective_start_date
+      clamped_to_provider_limit || effective_start_date == start_date
     end
 
     def exchange_rate_pair
