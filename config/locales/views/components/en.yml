@@ -64,6 +64,11 @@ en:
           current: Current
           label: Balance shown
           projected: Projected
+        credit_card:
+          balance: Balance
+          credit_limit: Credit limit
+          legend: Chart series
+          near_limit: "%{share} or more of the limit"
         loan:
           actual: Recorded balance
           scheduled: Original schedule

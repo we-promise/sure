@@ -76,29 +76,4 @@ class Account {
       return 0.0;
     }
   }
-
-  String get displayAccountType {
-    switch (accountType) {
-      case 'depository':
-        return 'Bank Account';
-      case 'credit_card':
-        return 'Credit Card';
-      case 'investment':
-        return 'Investment';
-      case 'loan':
-        return 'Loan';
-      case 'property':
-        return 'Property';
-      case 'vehicle':
-        return 'Vehicle';
-      case 'crypto':
-        return 'Crypto';
-      case 'other_asset':
-        return 'Other Asset';
-      case 'other_liability':
-        return 'Other Liability';
-      default:
-        return accountType;
-    }
-  }
 }
