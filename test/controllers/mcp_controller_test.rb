@@ -509,7 +509,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       tools = body["result"]["tools"]
 
       assert_kind_of Array, tools
-      assert_equal Assistant.function_classes(@user).size, tools.size
+      assert_equal Assistant.mcp_function_classes(@user).size, tools.size
 
       tool_names = tools.map { |t| t["name"] }
       assert_includes tool_names, "get_transactions"
@@ -544,7 +544,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
            headers: mcp_headers(@token)
 
       assert_response :ok
-      assert_equal Assistant.function_classes(@user).size,
+      assert_equal Assistant.mcp_function_classes(@user).size,
                    JSON.parse(response.body)["result"]["tools"].size
 
       post "/mcp", params: jsonrpc_request("tools/call", { name: "get_accounts", arguments: {} }).to_json,
@@ -1090,7 +1090,11 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       assert_no_difference "GoalAccount.count" do
         post "/mcp", params: jsonrpc_request("tools/call", {
           name: "create_goal",
-          arguments: { name: "X", target_amount: 100, linked_account_names: [ hidden.name ], earmarks: { hidden.name => 50 } }
+          arguments: {
+            name: "X",
+            target_amount: 100,
+            funding_accounts: [ { account_id: hidden.id, allocation: { mode: "fixed_amount", amount: 50 } } ]
+          }
         }).to_json, headers: mcp_headers(@token)
       end
 
