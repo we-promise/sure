@@ -9,6 +9,9 @@
 # not move, and reports already count split parts in place of their parent.
 # Ungrouping unsplits the outflows and restores the inflows.
 class Reimbursement < ApplicationRecord
+  CANDIDATE_WINDOW = 90.days
+  CANDIDATE_LIMIT = 50
+
   belongs_to :family
   has_many :reimbursement_entries, dependent: :delete_all
   has_many :entries, through: :reimbursement_entries
@@ -26,6 +29,25 @@ class Reimbursement < ApplicationRecord
       end
 
       reimbursement
+    end
+
+    # Transactions in `scope` that could join a group with `entry`: same currency, within
+    # CANDIDATE_WINDOW of its date, and none of what group! refuses.
+    def candidates_for(entry, scope:)
+      # A subquery, as access scopes can be DISTINCT, which refuses this ordering.
+      Entry.where(id: scope.select(:id))
+        .where(entryable_type: "Transaction", currency: entry.currency, excluded: false, parent_entry_id: nil)
+        .where(date: (entry.date - CANDIDATE_WINDOW)..(entry.date + CANDIDATE_WINDOW))
+        .where.not(id: entry.id)
+        .where.not(id: ReimbursementEntry.select(:entry_id))
+        .where.not(entryable_id: Transaction.where(kind: Transaction::TRANSFER_KINDS).select(:id))
+        .where.not(entryable_id: Transfer.select(:inflow_transaction_id))
+        .where.not(entryable_id: Transfer.select(:outflow_transaction_id))
+        .excluding_split_parents
+        .excluding_pending
+        .includes(:account)
+        .reverse_chronological
+        .limit(CANDIDATE_LIMIT)
     end
 
     # The family's Reimbursement category, created on first use.
@@ -150,7 +172,7 @@ class Reimbursement < ApplicationRecord
       txn = entry.entryable
 
       !entry.excluded? && !entry.split_parent? && !entry.split_child? &&
-        !txn.transfer? && !txn.pending? &&
+        !txn.transfer? && txn.transfer.nil? && !txn.pending? &&
         !ReimbursementEntry.where(entry_id: entry.id).where.not(reimbursement_id: id).exists?
     end
 

@@ -1,0 +1,112 @@
+require "test_helper"
+
+class ReimbursementsControllerTest < ActionDispatch::IntegrationTest
+  include EntriesTestHelper
+
+  setup do
+    sign_in @user = users(:family_admin)
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+
+    @bill = create_transaction(amount: 90, name: "Group dinner", account: accounts(:depository), category: categories(:food_and_drink))
+    @repayment = create_transaction(amount: -60, name: "Repayment", account: accounts(:depository))
+  end
+
+  test "redirects users without preview access" do
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
+
+    get new_transaction_reimbursement_url(@bill)
+
+    assert_redirected_to root_path
+  end
+
+  test "new lists groupable transactions" do
+    get new_transaction_reimbursement_url(@bill)
+
+    assert_response :success
+    assert_select "input[name='reimbursement[entry_ids][]'][value=?]", @repayment.id
+  end
+
+  test "new redirects to edit when the transaction is already grouped" do
+    Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
+
+    get new_transaction_reimbursement_url(@repayment)
+
+    assert_redirected_to edit_transaction_reimbursement_url(@repayment)
+  end
+
+  test "create groups the transaction with the selected ones" do
+    assert_difference "Reimbursement.count", 1 do
+      post transaction_reimbursement_url(@bill), params: { reimbursement: { entry_ids: [ @repayment.id ] } }
+    end
+
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("reimbursements.create.success"), flash[:notice]
+    assert @bill.reload.split_parent?
+    assert @repayment.reload.excluded?
+  end
+
+  test "create reports why a group is refused" do
+    assert_no_difference "Reimbursement.count" do
+      post transaction_reimbursement_url(@bill), params: { reimbursement: { entry_ids: [] } }
+    end
+
+    assert_equal I18n.t("activerecord.errors.models.reimbursement.attributes.base.needs_outflow_and_inflow"), flash[:alert]
+  end
+
+  test "create refuses transactions the user can't see" do
+    foreign_account = families(:empty).accounts.create!(name: "Foreign", balance: 0, currency: "USD", accountable: Depository.new)
+    foreign = create_transaction(account: foreign_account, amount: -10)
+
+    assert_no_difference "Reimbursement.count" do
+      post transaction_reimbursement_url(@bill), params: { reimbursement: { entry_ids: [ foreign.id ] } }
+    end
+
+    assert_equal I18n.t("reimbursements.not_found"), flash[:alert]
+  end
+
+  test "edit renders the members and their shares" do
+    Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
+
+    get edit_transaction_reimbursement_url(@bill)
+
+    assert_response :success
+    assert_select "input[name='reimbursement[shares][#{@bill.id}]']"
+  end
+
+  test "update adds a late repayment with explicit shares" do
+    reimbursement = Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
+    late = create_transaction(amount: -20, name: "Late", account: accounts(:depository))
+
+    patch transaction_reimbursement_url(@bill), params: {
+      reimbursement: { entry_ids: [ @bill.id, @repayment.id, late.id ], shares: { @bill.id => "80" } }
+    }
+
+    assert_redirected_to transactions_url
+    assert_equal 80, reimbursement.reload.outflow_members.first.share
+    assert late.reload.excluded?
+  end
+
+  test "destroy ungroups, even without preview access" do
+    Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
+
+    assert_difference "Reimbursement.count", -1 do
+      delete transaction_reimbursement_url(@repayment)
+    end
+
+    assert_redirected_to transactions_url
+    assert_not @bill.reload.split_parent?
+    assert_not @repayment.reload.excluded?
+  end
+
+  test "transaction page offers grouping to preview users and shows the group" do
+    get transaction_url(@bill)
+    assert_select "a[href=?]", new_transaction_reimbursement_path(@bill)
+
+    Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
+
+    get transaction_url(@repayment)
+    assert_select "a[href=?]", edit_transaction_reimbursement_path(@repayment)
+    assert_select "input[name='entry[excluded]']", count: 0
+  end
+end
