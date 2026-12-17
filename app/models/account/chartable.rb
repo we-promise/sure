@@ -184,6 +184,7 @@ module Account::Chartable
     # there is no such point.
     def value_point_before_activity?(value_series, builder:, date:)
       return false unless date && value_series.values.any? { |value| value.date == date }
+      return false if supported_history.verified_close_on?(date)
 
       builder.balance_series.values.none? { |value| value.date == date } ||
         supported_history.resets_point_on?(date)

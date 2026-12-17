@@ -22,6 +22,7 @@ class Account::VerifiedInvestmentSnapshot
     provider.with_lock do
       @account.lock!
       raise ArgumentError, "Cannot publish while deletion is pending" if @account.pending_deletion?
+      raise ArgumentError, "SimpleFIN currency must match the account" unless provider.currency == @account.currency
       unless @account.accountable_type == "Investment" && provider.simplefin_item.family_id == @account.family_id &&
           @account.account_providers.pluck(:provider_type, :provider_id) == [ [ "SimplefinAccount", provider.id ] ]
         raise ArgumentError, "A verified snapshot requires an investment account linked only to SimpleFIN"

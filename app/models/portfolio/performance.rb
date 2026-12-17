@@ -18,7 +18,7 @@
 class Portfolio::Performance
   # Bumped whenever the meaning of a cached figure changes, so warm caches stop
   # serving the old interpretation under the same name.
-  CACHE_VERSION = "v24".freeze
+  CACHE_VERSION = "v25".freeze
 
   # The balance rows are calendar daily, so the series includes weekends and
   # holidays as structural zeros. Annualising that by the trading-day convention
@@ -398,7 +398,8 @@ class Portfolio::Performance
     def income_metrics(series)
       rows = series.rows[sample_range(series.rows)]
       income = Portfolio::Income.new(series, rows: rows).to_h
-      rows.any?(&:rate_missing) || disjoint_sample?(rows) ? income.merge(fee_ratio: nil) : income
+      withheld = rows.any?(&:rate_missing) || disjoint_sample?(rows) || verified_valuation_gap?
+      withheld ? income.merge(fee_ratio: nil) : income
     end
 
     # One day's growth applied to a level, rounded to CHAIN_PRECISION

@@ -224,7 +224,7 @@ class SimplefinItemsController < ApplicationController
       # Only show accounts from this SimpleFin connection (excluding stale ones)
       stale_account_ids = @stale_simplefin_accounts.map { |sfa| sfa.current_account&.id }.compact
       @target_accounts = @simplefin_item.accounts
-        .reject { |acct| stale_account_ids.include?(acct.id) }
+        .reject { |acct| acct.verified_investment_snapshot_date? || stale_account_ids.include?(acct.id) }
         .sort_by(&:name)
     end
   end
@@ -670,8 +670,9 @@ class SimplefinItemsController < ApplicationController
 
       ActiveRecord::Base.transaction do
         simplefin_account.lock!
-        source_account.lock!
-        return false if source_account.verified_investment_snapshot_date? || simplefin_account.current_account != source_account
+        accounts = Account.where(id: [ source_account.id, target_account.id ]).order(:id).lock.to_a
+        return false unless accounts.size == 2 && accounts.none?(&:verified_investment_snapshot_date?)
+        return false unless simplefin_account.current_account == source_account
 
         # Handle transfers that would become invalid after moving entries.
         # Transfers linking source entries to target entries would end up with both

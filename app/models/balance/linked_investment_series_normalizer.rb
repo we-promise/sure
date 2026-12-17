@@ -170,13 +170,12 @@ class Balance::LinkedInvestmentSeriesNormalizer
     active_points = series.values.select { |value| value.date >= first_supported_history_date }
     return series if active_points.blank?
 
-    opening_money = Money.new(opening_amount(first_supported_history_date), active_points.first.value.currency)
-
     if first_supported_history_date >= series.start_date && active_points.first.date > first_supported_history_date
       # Periodic sampling missed the exact opening date (e.g. coarse 1-month or
       # 1-week intervals): prepend an anchor point on the exact opening date with
       # the initial balance (e.g. $0), only when the inception date falls within
       # the requested series date range.
+      opening_money = Money.new(opening_amount(first_supported_history_date), active_points.first.value.currency)
       active_points = [ opening_point(date: first_supported_history_date, date_formatted: nil, value: opening_money), *active_points ]
     elsif active_points.first.date == first_supported_history_date &&
           resets_point_on?(first_supported_history_date)
@@ -187,6 +186,7 @@ class Balance::LinkedInvestmentSeriesNormalizer
       # When the inception date comes from provider holdings rather than
       # activity, the first point is genuine supported history and is kept.
       first_point = active_points.first
+      opening_money = Money.new(opening_amount(first_supported_history_date), first_point.value.currency)
       active_points = [
         opening_point(date: first_point.date, date_formatted: first_point.date_formatted, value: opening_money),
         *active_points.drop(1)
@@ -215,7 +215,11 @@ class Balance::LinkedInvestmentSeriesNormalizer
   # starts and is the first provider activity date. The replacement can
   # equal the day's close, so its value cannot tell it apart.
   def resets_point_on?(date)
-    date.present? && date == supported_history_start_date && date == first_provider_activity_date && date != first_verified_close&.date
+    date.present? && date == supported_history_start_date && date == first_provider_activity_date && !verified_close_on?(date)
+  end
+
+  def verified_close_on?(date)
+    date.present? && date == first_verified_close&.date
   end
 
   private
@@ -235,6 +239,10 @@ class Balance::LinkedInvestmentSeriesNormalizer
         when :balance then return first_verified_close.end_balance
         when :cash_balance then return first_verified_close.end_cash_balance
         when :holdings_balance then return first_verified_close.end_non_cash_balance
+        when :gains
+          day = Period.custom(start_date: first_supported_history_date, end_date: first_supported_history_date)
+          return Balance::ChartSeriesBuilder.new(account_ids: [ account.id ], currency: account.currency, period: day,
+            interval: "1 day").gains_series.values.sole.value.amount
         end
       end
 

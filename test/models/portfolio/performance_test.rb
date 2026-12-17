@@ -121,7 +121,10 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     @account.balances.update_all(verified_investment_snapshot: true)
     @account.update!(verified_investment_snapshot_date: last)
     deposit account: @account, date: @day_two, amount: 100
+    fee_entry account: @account, date: @day_two, amount: 10
     result = performance(end_date: last)
+    assert_equal 10, result.income[:fees]
+    assert_nil result.income[:fee_ratio]
     assert_nil result.twr
     assert_nil result.max_drawdown
     assert_nil result.volatility

@@ -67,6 +67,29 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
     assert_equal 100, @account.reload.balance
   end
 
+  test "coarse charts use a verified close for gains but not as a contribution opening" do
+    start = Date.current - 10
+    lay_balance account: @account, date: start, opening: 80, closing: 80
+    publish(date: start + 2)
+    period = Period.custom(start_date: start, end_date: Date.current)
+    gains = @account.balance_series(period: period, interval: "1 week", view: :gains)
+    contributions = @account.balance_series(period: period, interval: "1 week", view: :net_contributions)
+    assert_equal [ start + 2, start + 7, Date.current ], gains.values.map(&:date)
+    assert_equal [ 30, 30, 30 ], gains.values.map { |point| point.value.amount }
+    assert_equal [ 80, 80, 80 ], contributions.values.map { |point| point.value.amount }
+  end
+
+  test "a changed source currency cannot relabel activity in a verified account" do
+    publish
+    importer = SimplefinItem::Importer.new(@item, simplefin_provider: nil)
+    payload = { id: @provider.account_id, name: "Brokerage", currency: "EUR", balance: "900",
+      transactions: [ { id: "foreign", posted: Date.yesterday.to_time.to_i, amount: "-10", description: "Fee" } ] }
+    importer.send(:import_account, payload)
+    assert_equal "USD", @provider.reload.currency
+    assert_empty @provider.raw_transactions_payload.to_a
+    assert_equal "USD", @account.reload.currency
+  end
+
   test "activity on or after the first verified close cannot erase chart history" do
     @publisher.publish!(date: Date.yesterday, total: 1000, cash: 1000, positions: [])
     period = Period.custom(start_date: Date.yesterday, end_date: Date.current)

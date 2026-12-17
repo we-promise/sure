@@ -146,6 +146,10 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
       assert_equal source.id, link.reload.account_id
       assert_equal 100, source.reload.balance
     end
+    post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+      stale_account_actions: { other.id => { action: "move", target_account_id: source.id } }
+    }
+    assert_equal target.id, other.reload.current_account.id
     post link_existing_account_simplefin_items_path, params: { account_id: source.id, simplefin_account_id: successor.id }
     assert_equal successor.id, link.reload.provider_id
     assert_equal source.id, link.account_id

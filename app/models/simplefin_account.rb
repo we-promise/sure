@@ -21,6 +21,7 @@ class SimplefinAccount < ApplicationRecord
   validates :account_id, uniqueness: { scope: :simplefin_item_id, allow_nil: true }
   validates :balance_sign_override, inclusion: { in: %w[credit debt], allow_nil: true }
   validate :has_balance
+  validate :respect_verified_currency, if: -> { persisted? && will_save_change_to_currency? }
 
   # Helper to get account using new system first, falling back to legacy
   def current_account
@@ -85,6 +86,17 @@ class SimplefinAccount < ApplicationRecord
   end
 
   private
+
+    # A payload accumulates historical transactions without their own
+    # currency. Reject the batch rather than relabeling them after a change.
+    def respect_verified_currency
+      self.class.where(id: id).lock.pick(:id)
+      linked_id = AccountProvider.where(provider_type: "SimplefinAccount", provider_id: id).pick(:account_id)
+      return unless linked_id
+
+      fixed_currency, verified = Account.where(id: linked_id).lock.pick(:currency, :verified_investment_snapshot_date)
+      errors.add(:currency, "must match the verified investment account") if verified && fixed_currency != currency
+    end
 
     def parse_balance(balance_value)
       return nil if balance_value.nil?

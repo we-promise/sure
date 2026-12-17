@@ -177,6 +177,7 @@ class SimplefinItem < ApplicationRecord
       next unless stale_match
 
       account = stale_match.current_account
+      expected_link = stale_match.account_provider&.slice(:id, :updated_at)
       Rails.logger.info "SimplefinItem#repair_stale_linkages - Found matching accounts:"
       Rails.logger.info "  - OLD: SimplefinAccount id=#{stale_match.id} account_id=#{stale_match.account_id} txn_count=#{stale_match.raw_transactions_payload.to_a.count}"
       Rails.logger.info "  - NEW: SimplefinAccount id=#{new_sfa.id} account_id=#{new_sfa.account_id} txn_count=#{new_sfa.raw_transactions_payload.to_a.count}"
@@ -200,6 +201,9 @@ class SimplefinItem < ApplicationRecord
           stale_match = stored.fetch(stale_match.id)
           new_sfa = stored.fetch(new_sfa.id)
           next unless stale_match.current_account == account && new_sfa.current_account.nil?
+          # Even a round trip back to the same source invalidates a repair
+          # selected before that manual decision.
+          next unless stale_match.account_provider&.slice(:id, :updated_at) == expected_link
           next if account.verified_investment_snapshot_date? && new_sfa.currency != account.currency
 
           old_transactions = stale_match.raw_transactions_payload.to_a
