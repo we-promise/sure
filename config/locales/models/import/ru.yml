@@ -17,3 +17,9 @@ ru:
               invalid_csv_format: не является допустимым форматом CSV
           duplicate_headers: 'Заголовки CSV нормализуются до дублирующихся столбцов:
             %{columns}'
+        import/row:
+          attributes:
+            entity_type:
+              unsupported_trade_activity: 'должен быть одним из значений: покупка, продажа, дивиденды, проценты или комиссия'
+            amount:
+              required_for_trade_activity: требуется для строк «Дивиденды», «Проценты» и «Комиссия».
