@@ -25,7 +25,7 @@ class PlaidAccount::Processor
     end
 
     account, balance_info = process_account!
-    transactions_ok = process_transactions
+    transactions_ok = process_transactions(account)
     investments_ok, holdings_processed = process_investments
     process_liabilities
 
@@ -35,7 +35,7 @@ class PlaidAccount::Processor
       reuse_explained_anchor: transactions_ok && investments_ok
     )
     account.sync_later
-    Result.new(transactions_ok, holdings_processed, false, nil)
+    Result.new(transactions_ok, holdings_processed, false, account.id)
   end
 
   private
@@ -51,7 +51,7 @@ class PlaidAccount::Processor
 
       transactions_ok = true
       if account
-        transactions_ok = process_transactions
+        transactions_ok = process_transactions(account)
         process_investments(import_holdings: false)
       end
 
@@ -231,12 +231,27 @@ class PlaidAccount::Processor
       @investment_transactions_processor ||= PlaidAccount::Investments::TransactionsProcessor.new(plaid_account, security_resolver: security_resolver)
     end
 
-    def process_transactions
+    def process_transactions(account)
       transactions_processor.process
+      replay_transactions(account)
       true
     rescue => e
       report_exception(e)
       false
+    end
+
+    def replay_transactions(account)
+      pending = plaid_account.transaction_retries.find_by(account: account)
+      pending&.replay!(plaid_account)
+    rescue => e
+      # The current delta succeeded. An older failure has its own durable copy.
+      report_exception(e)
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+        message: "Retained Plaid transactions could not be applied", family: family,
+        account: account, account_provider: plaid_account.account_provider,
+        metadata: { error_class: e.class.name }
+      )
     end
 
     def process_investments(import_holdings: true)

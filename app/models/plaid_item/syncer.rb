@@ -55,13 +55,17 @@ class PlaidItem::Syncer
       collect_transaction_stats(sync, account_ids: account_ids, source: "plaid")
     end
 
-    collect_holdings_stats(sync, holdings_count: count_holdings(plaid_item.plaid_accounts))
+    fetched = plaid_item.plaid_accounts.select { |account| batch.nil? || batch.returned_ids.include?(account.plaid_id) }
+    collect_holdings_stats(sync, holdings_count: count_holdings(fetched))
     collect_holdings_stats(sync, holdings_count: results.sum(&:holdings_processed), label: "processed")
     errors = results.flat_map do |result|
       messages = []
       messages << { category: "holdings", message: "Plaid split holdings snapshot was not published" } if result.snapshot_rejected
       messages << { category: "transactions", message: "Plaid transaction changes are pending retry" } unless result.transactions_applied
       messages
+    end
+    if results.all?(&:transactions_applied) && PlaidTransactionRetry.exists?(plaid_account_id: outcomes.keys.map(&:id))
+      errors << { category: "transactions", message: "Plaid transaction changes are pending retry" }
     end
     collect_health_stats(sync, errors: errors)
   rescue => e
@@ -79,14 +83,14 @@ class PlaidItem::Syncer
       # Omitted accounts still retry cached work, but it isn't part of the
       # new cursor. Retain failed work before advancing the other accounts.
       failed = outcomes.reject { |_, result| result.transactions_applied }
-      return if failed.any? { |account, _| batch.returned_ids.include?(account.plaid_id) }
+      current, omitted = failed.partition { |account, _| batch.returned_ids.include?(account.plaid_id) }
 
       PlaidItem.transaction do
         verify_ledgers!(outcomes)
-        outcomes.each do |account, result|
-          result.transactions_applied ? account.clear_transaction_retry! : account.retain_transaction_retry!
+        omitted.each do |account, result|
+          PlaidTransactionRetry.retain!(account, result.ledger_id)
         end
-        plaid_item.update!(next_cursor: batch.cursor)
+        plaid_item.update!(next_cursor: batch.cursor) if current.empty?
       end
     end
 

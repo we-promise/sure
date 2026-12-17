@@ -1,6 +1,7 @@
 class PlaidAccount::Transactions::Processor
-  def initialize(plaid_account)
+  def initialize(plaid_account, payload: plaid_account.raw_transactions_payload)
     @plaid_account = plaid_account
+    @payload = payload
   end
 
   # Removals cannot affect an account that has never had a ledger.
@@ -62,8 +63,8 @@ class PlaidAccount::Transactions::Processor
 
     # Since we find_or_create_by transactions, we don't need a distinction between added/modified
     def modified_transactions
-      modified = plaid_account.raw_transactions_payload&.dig("modified") || []
-      added = plaid_account.raw_transactions_payload&.dig("added") || []
+      modified = @payload&.dig("modified") || []
+      added = @payload&.dig("added") || []
 
       transactions = modified + added
 
@@ -82,6 +83,6 @@ class PlaidAccount::Transactions::Processor
     end
 
     def removed_transactions
-      plaid_account.raw_transactions_payload&.dig("removed") || []
+      @payload&.dig("removed") || []
     end
 end

@@ -74,6 +74,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     syncer.perform_sync(syncs(:plaid_item))
     ledger = account.reload.current_account
     refute_predicate ledger, :has_current_anchor?
+    refute_predicate ledger, :has_opening_anchor?
     assert_empty ledger.syncs
     assert_equal "Trade", ledger.entries.find_by!(external_id: "window-trade").entryable_type
 
@@ -112,8 +113,11 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     sibling = @plaid_item.plaid_accounts.create!(plaid_id: "sibling", name: "Checking", plaid_type: "depository",
                                                 plaid_subtype: "checking", currency: "USD", current_balance: 10)
     PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([ OpenStruct.new(account_id: sibling.plaid_id) ])
-    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    sync = syncs(:plaid_item)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
 
+    assert_equal 0, sync.sync_stats.fetch("holdings_found")
+    assert_equal 2, account.reload.raw_holdings_payload.fetch("holdings").size
     assert_equal "after", @plaid_item.reload.next_cursor
     assert_equal 1, account.reload.current_account.entries.where(external_id: "batch-entry").count
   end
@@ -128,12 +132,37 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     assert_equal "after", @plaid_item.reload.next_cursor
 
-    PlaidEntry::Processor.any_instance.unstub(:process)
+    assert_empty account.reload.raw_transactions_payload
+    assert_equal account.current_account.id, account.transaction_retries.sole.account_id
     PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([ OpenStruct.new(account_id: account.plaid_id) ])
-    account.reload.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new([], [], []))
+    # Simulate a worker that simply replaces the raw cache on refresh.
+    account.update!(raw_transactions_payload: { added: [], modified: [], removed: [] })
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_cursor).returns("next")
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "next", @plaid_item.reload.next_cursor
+    assert_equal 1, account.transaction_retries.count
+
+    PlaidEntry::Processor.any_instance.unstub(:process)
     PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     assert_equal 1, account.reload.current_account.entries.where(external_id: "batch-entry").count
-    assert_not account.raw_transactions_payload.key?("retry_on_refresh")
+    assert_empty account.transaction_retries
+  end
+
+  test "a retained transaction waits for its original ledger after a relink" do
+    account = plaid_accounts(:one)
+    prepare_split_import(account, balance: 60)
+    original = account.current_account
+    PlaidTransactionRetry.retain!(account, original.id)
+    other = accounts(:investment)
+    link = AccountProvider.create!(account: other, provider: account)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_not other.entries.exists?(external_id: "batch-entry")
+    assert_equal original.id, account.reload.transaction_retries.sole.account_id
+
+    link.update!(account: original)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert original.entries.exists?(external_id: "batch-entry")
+    assert_empty account.reload.transaction_retries
   end
 
   test "a relink after ledger import cannot publish to another account or advance the cursor" do
@@ -159,12 +188,13 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
   test "newer changes supersede a retained transaction on refresh" do
     account = plaid_accounts(:one)
     prepare_split_import(account, balance: 60)
-    account.retain_transaction_retry!
+    PlaidTransactionRetry.retain!(account, account.current_account.id)
     removal = { "transaction_id" => "batch-entry" }
     account.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new([], [], [ removal ]))
 
-    assert_empty account.reload.raw_transactions_payload.fetch("added")
-    assert_equal [ removal ], account.raw_transactions_payload.fetch("removed")
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_empty account.reload.transaction_retries
+    assert_not account.current_account.entries.exists?(external_id: "batch-entry")
   end
 
   test "a rejected linked snapshot reports an error but acknowledges applied transactions" do

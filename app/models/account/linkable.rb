@@ -80,7 +80,7 @@ module Account::Linkable
   # The ledger's initial zero is not a total from which to infer cash.
   def awaiting_plaid_investment_anchor?
     accountable_type == "Investment" && balance.zero? && linked_to?("PlaidAccount") &&
-      !has_current_anchor? && latest_provider_holdings_snapshot_date.nil?
+      !has_current_anchor? && !has_opening_anchor? && !balances.exists? && !holdings.exists?
   end
 
   # Whether this account's provider applies the category matcher to imported

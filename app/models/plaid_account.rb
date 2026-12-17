@@ -13,6 +13,7 @@ class PlaidAccount < ApplicationRecord
   end
 
   belongs_to :plaid_item
+  has_many :transaction_retries, class_name: "PlaidTransactionRetry"
 
   # Legacy association via foreign key (will be removed after migration)
   has_one :account, dependent: :nullify, foreign_key: :plaid_account_id
@@ -45,32 +46,7 @@ class PlaidAccount < ApplicationRecord
   end
 
   def upsert_plaid_transactions_snapshot!(transactions_snapshot)
-    if raw_transactions_payload&.dig("retry_on_refresh")
-      # The Item cursor has advanced past this omitted account's cached
-      # changes. Keep them until applied, letting newer changes win by ID.
-      incoming = transactions_snapshot.as_json
-      keys = %w[added modified removed]
-      ids = keys.flat_map { |key| Array(incoming[key]).pluck("transaction_id") }.to_set
-      keys.each do |key|
-        retained = Array(raw_transactions_payload[key]).reject { |row| ids.include?(row["transaction_id"]) }
-        incoming[key] = retained + Array(incoming[key])
-      end
-      transactions_snapshot = incoming.merge("retry_on_refresh" => true)
-    end
-
     update!(raw_transactions_payload: transactions_snapshot)
-  end
-
-  def retain_transaction_retry!
-    return if raw_transactions_payload.blank? || raw_transactions_payload["retry_on_refresh"]
-
-    update!(raw_transactions_payload: raw_transactions_payload.merge("retry_on_refresh" => true))
-  end
-
-  def clear_transaction_retry!
-    return unless raw_transactions_payload&.dig("retry_on_refresh")
-
-    update!(raw_transactions_payload: raw_transactions_payload.except("retry_on_refresh"))
   end
 
   def upsert_plaid_holdings_snapshot!(holdings_snapshot)
