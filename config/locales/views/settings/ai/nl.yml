@@ -406,6 +406,144 @@ nl:
         update:
           saved: Documenten opgeslagen.
           invalid_threshold: Gebruik een scoredrempel van 0 tot 1.
+      health:
+        create:
+          queued: AI-controles in de wachtrij gezet. De resultaten verschijnen hier zodra de workers ze hebben afgerond.
+        show:
+          title: AI-status
+          subtitle: Of elke AI-functie op deze instantie kan draaien, en de staat van de servers en workers erachter.
+          run_checks: Controles uitvoeren
+          worker_down: De AI-workers lijken uitgevallen of achtergelopen, dus controles draaien misschien niet en functies die AI nodig hebben kunnen wachten.
+          cost_note: De controles sturen kleine verzonnen verzoeken naar elk model dat in gebruik is, waarvoor een betaalde provider kosten rekent. Je gegevens worden niet verstuurd.
+        features:
+          all_working: Elke AI-functie kan op deze instantie draaien.
+          title:
+            one: Eén AI-functie kan niet draaien
+            other: "%{count} AI-functies kunnen niet draaien"
+        models:
+          title: Modellen
+          subtitle: Elk model dat een functie gebruikt, zoals de laatste controles en aanroepen het zagen.
+          empty: Nog geen AI-functie heeft een model.
+        model:
+          not_checked: Nooit gecontroleerd
+          used_by: "Gebruikt door: %{features}"
+          latency: "geslaagd in %{milliseconds} ms"
+          declared_only: "Aangegeven, niet gecontroleerd: %{capabilities}"
+          context_too_large: "Dit model is ingesteld op een contextvenster van %{declared} tokens, maar de server draait het met %{served}. Lange verzoeken kunnen mislukken: verlaag het contextvenster van het model of verhoog dat van de server."
+          marked_down: "Voor nu overgeslagen: de server %{problem}."
+        checks:
+          models: In de modellenlijst van de server
+          chat: Beantwoordt een chat
+        states:
+          up: Actief
+          down: Uitgevallen
+          unchecked: Niet gecontroleerd
+        checked: "%{time} geleden gecontroleerd"
+        checked_stale: "%{checked} (mogelijk verouderd)"
+        failures:
+          extension_not_available: PostgreSQL heeft geen vectorextensie
+          images_refused: De server accepteert geen afbeeldingen voor dit model
+          invalid_response: Het antwoord kon niet worden gebruikt
+          missing_binary: De renderer pdftoppm (poppler-utils) is niet geïnstalleerd op de worker
+          model_not_available: De server noemt dit model niet
+          no_credit: Het saldo van de sleutel is op
+          no_tool_call: Het model antwoordde zonder de tool aan te roepen
+          other_model: "Een ander model antwoordde, dus dit model is niet gecontroleerd. Dat is normaal voor een automatisch model van een gateway; anders heeft de server dit model niet."
+          render_failed: pdftoppm (poppler-utils) kon de testpagina niet renderen. Controleer de geheugenlimiet en de logs van de worker.
+          request_failed: De server weigerde het verzoek
+          timeout: "Geen antwoord binnen de time-out van het eindpunt"
+          tools_refused: De server weigert tools voor dit model
+          unauthorized: De server wees de sleutel af
+          unreachable: De server kon niet worden bereikt
+        document_store:
+          title: Documentopslag
+          subtitle: Waar opgeslagen documenten voor zoeken worden geïndexeerd.
+          store: Opslag
+          none: Geen
+          extension: Vectorextensie
+          available: Beschikbaar
+          not_available: Niet beschikbaar
+          tables: Geïndexeerde delen
+          no_tables: Nog geen
+          check: Laatste controle
+          qdrant: Nog niet ondersteund
+        rates:
+          title: Laatste 7 dagen
+          subtitle: Hoe de aanroepen van elk model verliepen op de eigen sleutels van deze instantie.
+          empty: Geen AI-aanroepen in de laatste 7 dagen.
+          model: Model
+          feature: Functie
+          calls: Aanroepen
+          unusable: Onbruikbaar
+          escalated: Geëscaleerd
+          failed_over: Uitgeweken
+          help: "Onbruikbaar: het antwoord kon niet worden gebruikt. Geëscaleerd: het nam de aanroep over na een onbruikbaar antwoord van een ander model. Uitgeweken: het nam de aanroep over omdat een ander model uitgevallen was."
+        agreement:
+          title: Vergelijking met een tweede model
+          subtitle: Hoe vaak het vergelijkingsmodel de afgelopen 30 dagen overeenkwam met het model in gebruik, per betrouwbaarheid. De aantallen omvatten elk huishouden dat vergelijkingen heeft aangezet.
+          feature: Functie
+          primary: In gebruik
+          shadow: Vergeleken
+          confidence: Betrouwbaarheid
+          no_confidence: Niet opgegeven
+          band: "%{floor} tot %{ceiling}"
+          band_top: "%{floor} of meer"
+          count: Items
+          agreed: Akkoord
+        workers:
+          title: Lanes en workers
+          subtitle: De workerprocessen die AI-werk uitvoeren en wat op hen wacht.
+          share_local_host: Meer dan één AI-worker draait terwijl 'lokale chat eerst' aan staat. Elk telt de verzoeken naar een lokale host apart, dus samen kunnen ze er meer naartoe sturen dan hij aankan. Draai één AI-worker, of zet de optie uit in AI-routes.
+          disagree_title: AI-workers hebben verschillende AI-configuraties
+          disagree: "Ze zijn gestart met verschillende AI-configuratiebestanden of variabelen, dus welke instellingen gelden hangt af van welke als laatste is gestart. Geef ze allemaal dezelfde configuratie en start ze opnieuw."
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: geen digest
+          no_workers: Er draait geen AI-worker.
+          workers: AI-workers
+          worker: Worker
+          threads: AI-threads
+          tracing: Tracing
+          lanes: Lanes
+          lane: Lane
+          queues:
+            ai_interactive: Chat en ander interactief werk
+            ai_prompt: PDF-import en documenten
+            ai_background: Achtergrondwerk
+          waiting: Wachtend
+          oldest: Oudste wachtend
+          seconds:
+            one: 1 seconde
+            other: "%{count} seconden"
+          hosts: Lokale modelhosts
+          host: Host
+          size: Verzoeken tegelijk
+          not_in_use: Niet in gebruik
+          running: Draait
+          interruptions: Onderbrekingen
+        configuration:
+          title: Configuratie en tracing
+          source: Ingesteld door
+          digest: Digest
+          tracing: Tracing
+          tracing_host: Verzonden naar
+          prompts_leave: Prompts en antwoorden verlaten deze server
+          prompts_yes: Ja, naar de tracing-host
+          prompts_no: Niet voor tracing
+          both_set: Zowel de sleutels van Langfuse als OTLP_ENDPOINT zijn ingesteld, dus alleen Langfuse wordt gebruikt, met prompts en antwoorden. Verwijder de Langfuse-sleutels om traces zonder die gegevens naar OTLP_ENDPOINT te sturen.
+          tracing_help: Dit is de tracing van het webproces. Die van elke worker staat hierboven.
+        sources:
+          ui: Deze instellingenpagina's
+          config_file: Het AI-configuratiebestand (AI_CONFIG)
+          legacy_env: De oude AI-omgevingsvariabelen
+        tracing_modes:
+          content: "Aan, met prompts en antwoorden"
+          metadata: "Aan, zonder prompts of antwoorden"
+          "off": Uit
+        diagnostics:
+          title: Diagnostiek
+          subtitle: Plak dit in een bugrapport. Het bevat geen sleutels, webadressen, huishoudnamen, prompts of transacties, en de namen van je eigen servers zijn vervangen.
+          copy: Diagnostiek kopiëren
+          copied: Gekopieerd
       features:
         show:
           title: AI-functies
@@ -428,6 +566,7 @@ nl:
             'off': Uit
             outdated: Controle nodig
             unavailable: Niet beschikbaar
+            down: Uitgevallen
           sends: 'Stuurt:'
           may_use: 'Kan gebruiken:'
           no_endpoints: Er is hiervoor nog geen AI-model ingesteld.

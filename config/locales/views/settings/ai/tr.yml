@@ -406,6 +406,144 @@ tr:
         update:
           saved: Belgeler kaydedildi.
           invalid_threshold: 0 ile 1 arasında bir puan eşiği kullanın.
+      health:
+        create:
+          queued: Yapay zeka kontrolleri kuyruğa alındı. Sonuçlar, işçiler bunları bitirdiğinde burada görünecek.
+        show:
+          title: Yapay zeka durumu
+          subtitle: Her yapay zeka özelliğinin bu örnekte çalışıp çalışamadığı ve arkasındaki sunucu ile işçilerin durumu.
+          run_checks: Kontrolleri çalıştır
+          worker_down: Yapay zeka işçileri durmuş ya da geride kalmış görünüyor; bu yüzden kontroller çalışmayabilir ve yapay zeka gerektiren özellikler bekleyebilir.
+          cost_note: Kontroller, kullanılan her modele küçük, uydurma istekler gönderir; ücretli bir sağlayıcı bunun için ücret alır. Verileriniz gönderilmez.
+        features:
+          all_working: Bu örnekte her yapay zeka özelliği çalışabilir.
+          title:
+            one: Bir yapay zeka özelliği çalışamıyor
+            other: "%{count} yapay zeka özelliği çalışamıyor"
+        models:
+          title: Modeller
+          subtitle: Bir özelliğin kullandığı her model, son kontrollerin ve çağrıların gördüğü haliyle.
+          empty: Henüz hiçbir yapay zeka özelliğinin modeli yok.
+        model:
+          not_checked: Hiç kontrol edilmedi
+          used_by: "Kullananlar: %{features}"
+          latency: "%{milliseconds} ms'de geçti"
+          declared_only: "Bildirildi, kontrol edilmedi: %{capabilities}"
+          context_too_large: "Bu model %{declared} belirteçlik bir bağlam penceresine ayarlı, ancak sunucusu onu %{served} ile çalıştırıyor. Uzun istekler başarısız olabilir: modelin bağlam penceresini küçültün ya da sunucudakini yükseltin."
+          marked_down: "Şimdilik atlandı: sunucu %{problem}."
+        checks:
+          models: Sunucunun model listesinde
+          chat: Bir sohbete yanıt veriyor
+        states:
+          up: Çalışıyor
+          down: Çalışmıyor
+          unchecked: Kontrol edilmedi
+        checked: "%{time} önce kontrol edildi"
+        checked_stale: "%{checked} (güncel olmayabilir)"
+        failures:
+          extension_not_available: PostgreSQL'de vektör uzantısı yok
+          images_refused: Sunucu bu model için görselleri kabul etmiyor
+          invalid_response: Yanıt kullanılamadı
+          missing_binary: pdftoppm işleyicisi (poppler-utils) işçide kurulu değil
+          model_not_available: Sunucu bu modeli listelemiyor
+          no_credit: Anahtarın bakiyesi bitti
+          no_tool_call: Model aracı çağırmadan yanıt verdi
+          other_model: "Başka bir model yanıt verdi, bu yüzden bu model kontrol edilmedi. Bir ağ geçidinin otomatik modeli için bu normaldir; aksi halde sunucuda bu model yoktur."
+          render_failed: pdftoppm (poppler-utils) test sayfasını işleyemedi. İşçinin bellek sınırını ve günlüklerini kontrol edin.
+          request_failed: Sunucu isteği reddetti
+          timeout: "Uç noktanın zaman aşımı içinde yanıt yok"
+          tools_refused: Sunucu bu model için araçları reddediyor
+          unauthorized: Sunucu anahtarı reddetti
+          unreachable: Sunucuya ulaşılamadı
+        document_store:
+          title: Belge deposu
+          subtitle: Kaydedilen belgelerin arama için dizine eklendiği yer.
+          store: Depo
+          none: Yok
+          extension: Vektör uzantısı
+          available: Kullanılabilir
+          not_available: Kullanılamıyor
+          tables: Dizine eklenmiş parçalar
+          no_tables: Henüz yok
+          check: Son kontrol
+          qdrant: Henüz desteklenmiyor
+        rates:
+          title: Son 7 gün
+          subtitle: Her modelin çağrıları bu örneğin kendi anahtarlarında nasıl gitti.
+          empty: Son 7 günde yapay zeka çağrısı yok.
+          model: Model
+          feature: Özellik
+          calls: Çağrılar
+          unusable: Kullanılamaz
+          escalated: Yükseltildi
+          failed_over: Devredildi
+          help: "Kullanılamaz: yanıtı kullanılamadı. Yükseltildi: başka bir modelin kullanılamaz yanıtından sonra çağrıyı devraldı. Devredildi: başka bir model çalışmadığı için çağrıyı devraldı."
+        agreement:
+          title: İkinci bir modelle karşılaştırma
+          subtitle: Karşılaştırma modelinin son 30 günde kullanılan modelle ne sıklıkla aynı fikirde olduğu, güven düzeyine göre. Sayılar, karşılaştırmaları açan tüm haneleri kapsar.
+          feature: Özellik
+          primary: Kullanımda
+          shadow: Karşılaştırılan
+          confidence: Güven
+          no_confidence: Belirtilmedi
+          band: "%{floor} - %{ceiling}"
+          band_top: "%{floor} ve üzeri"
+          count: Öğe
+          agreed: Uyuştu
+        workers:
+          title: Şeritler ve işçiler
+          subtitle: Yapay zeka işini yürüten işçi süreçleri ve onları bekleyenler.
+          share_local_host: "\"Yerel sohbet önce\" açıkken birden fazla yapay zeka işçisi çalışıyor. Her biri yerel bir ana bilgisayara giden istekleri ayrı sayar, bu yüzden birlikte yanıtlayabileceğinden fazlasını gönderebilirler. Tek bir yapay zeka işçisi çalıştırın ya da seçeneği Yapay zeka rotalarında kapatın."
+          disagree_title: Yapay zeka işçilerinin farklı yapay zeka yapılandırmaları var
+          disagree: "Farklı yapay zeka yapılandırma dosyaları veya değişkenleriyle başlatıldılar, bu yüzden kullanılan ayarlar en son hangisinin başladığına bağlı. Hepsine aynı yapılandırmayı verin ve yeniden başlatın."
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: özet yok
+          no_workers: Çalışan yapay zeka işçisi yok.
+          workers: Yapay zeka işçileri
+          worker: İşçi
+          threads: Yapay zeka iş parçacıkları
+          tracing: İzleme
+          lanes: Şeritler
+          lane: Şerit
+          queues:
+            ai_interactive: Sohbet ve diğer etkileşimli işler
+            ai_prompt: PDF içe aktarma ve belgeler
+            ai_background: Arka plan işi
+          waiting: Bekleyen
+          oldest: En eski bekleyen
+          seconds:
+            one: 1 saniye
+            other: "%{count} saniye"
+          hosts: Yerel model ana bilgisayarları
+          host: Ana bilgisayar
+          size: Aynı anda istek
+          not_in_use: Kullanımda değil
+          running: Çalışıyor
+          interruptions: Kesintiler
+        configuration:
+          title: Yapılandırma ve izleme
+          source: Ayarlayan
+          digest: Özet
+          tracing: İzleme
+          tracing_host: Şuraya gönderiliyor
+          prompts_leave: İstemler ve yanıtlar bu sunucudan ayrılıyor
+          prompts_yes: Evet, izleme ana bilgisayarına
+          prompts_no: İzleme için değil
+          both_set: Langfuse anahtarları ve OTLP_ENDPOINT birlikte ayarlı, bu yüzden yalnızca Langfuse kullanılıyor; istemler ve yanıtlarla birlikte. İzleri bunlar olmadan OTLP_ENDPOINT'e göndermek için Langfuse anahtarlarını kaldırın.
+          tracing_help: Bu, web sürecinin izlemesidir. Her işçinin kendi izlemesi yukarıda listelenmiştir.
+        sources:
+          ui: Bu ayar sayfaları
+          config_file: Yapay zeka yapılandırma dosyası (AI_CONFIG)
+          legacy_env: Eski yapay zeka ortam değişkenleri
+        tracing_modes:
+          content: "Açık, istemler ve yanıtlarla"
+          metadata: "Açık, istemler ve yanıtlar olmadan"
+          "off": Kapalı
+        diagnostics:
+          title: Tanılama
+          subtitle: Bunu bir hata raporuna yapıştırın. Anahtar, web adresi, hane adı, istem veya işlem içermez; kendi sunucu adlarınız değiştirilir.
+          copy: Tanılamayı kopyala
+          copied: Kopyalandı
       features:
         show:
           title: Yapay zeka özellikleri
@@ -428,6 +566,7 @@ tr:
             'off': Kapalı
             outdated: Gözden geçirme gerekli
             unavailable: Kullanılamıyor
+            down: Çalışmıyor
           sends: 'Gönderilenler:'
           may_use: 'Kullanabilecekleri:'
           no_endpoints: Bunun için henüz bir yapay zeka modeli ayarlanmadı.
