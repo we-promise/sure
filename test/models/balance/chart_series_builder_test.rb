@@ -190,6 +190,27 @@ class Balance::ChartSeriesBuilderTest < ActiveSupport::TestCase
     assert_equal "EUR", error.to_currency
   end
 
+  test "missing currencies names every currency the series leaves out" do
+    won, yen, dollars = accounts(:depository), accounts(:credit_card), accounts(:investment)
+    { won => "KRW", yen => "JPY", dollars => "USD" }.each do |account, currency|
+      account.balances.destroy_all
+      account.update!(currency: currency)
+      create_balance(account: account, date: 1.day.ago.to_date, balance: 100)
+    end
+    build = -> {
+      Balance::ChartSeriesBuilder.new(
+        account_ids: [ won.id, yen.id, dollars.id ], currency: "USD",
+        period: Period.custom(start_date: 1.day.ago.to_date, end_date: Date.current), interval: "1 day"
+      )
+    }
+
+    assert_equal %w[JPY KRW], build.call.missing_currencies
+    assert_equal [ 100, 100 ], build.call.balance_series.map { |value| value.value.amount }
+
+    ExchangeRate.create!(date: Date.current, from_currency: "JPY", to_currency: "USD", rate: 0.01)
+    assert_equal %w[KRW], build.call.missing_currencies
+  end
+
   test "strict currency conversion keeps history when a foreign balance is zero without a usable rate" do
     foreign = accounts(:depository)
     native = accounts(:credit_card)
