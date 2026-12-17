@@ -1,5 +1,7 @@
 class CreatePlaidTransactionRetries < ActiveRecord::Migration[8.1]
   def change
+    add_column :plaid_items, :retry_cursor, :string
+
     create_table :plaid_transaction_retries, id: :uuid do |t|
       t.references :plaid_account, type: :uuid, null: false, index: false, foreign_key: { on_delete: :cascade }
       t.references :account, type: :uuid, null: false, foreign_key: { on_delete: :cascade }

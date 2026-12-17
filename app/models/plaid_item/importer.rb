@@ -58,6 +58,9 @@ class PlaidItem::Importer
       # Fetch before opening the import transaction so retry diagnostics survive
       # exhausted retries or a later account import failure.
       transactions_cursor = snapshot.transactions_cursor
+      if transactions_cursor.present? && PlaidTransactionRetry.exists?(plaid_account_id: plaid_item.plaid_accounts.select(:id))
+        changes = snapshot.retry_changes
+      end
 
       PlaidItem.transaction do
         snapshot.accounts.each do |raw_account|
@@ -70,6 +73,10 @@ class PlaidItem::Importer
         end
 
         clear_liabilities_of_omitted_accounts(snapshot)
+        if changes
+          PlaidTransactionRetry.supersede!(plaid_item, changes)
+          plaid_item.update!(retry_cursor: plaid_item.next_cursor) if plaid_item.retry_cursor != plaid_item.next_cursor
+        end
       end
 
       # Storing a raw batch does not apply it to the ledger. The syncer

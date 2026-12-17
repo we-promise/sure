@@ -2036,6 +2036,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_120000) do
     t.string "plaid_region", default: "us", null: false
     t.jsonb "raw_institution_payload", default: {}
     t.jsonb "raw_payload", default: {}
+    t.string "retry_cursor"
     t.boolean "scheduled_for_deletion", default: false
     t.string "status", default: "good", null: false
     t.datetime "updated_at", null: false

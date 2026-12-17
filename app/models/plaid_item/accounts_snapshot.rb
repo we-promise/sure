@@ -41,6 +41,16 @@ class PlaidItem::AccountsSnapshot
     transactions_data.cursor
   end
 
+  # A worker predating durable retries may have advanced the regular cursor.
+  # Read that gap for invalidation only, never to import old activity again
+  # against what may now be a different ledger.
+  def retry_changes
+    return unless transactions_data
+    return transactions_data if plaid_item.retry_cursor.blank? || plaid_item.retry_cursor == plaid_item.next_cursor
+
+    plaid_provider.get_transactions(plaid_item.access_token, next_cursor: plaid_item.retry_cursor)
+  end
+
   private
     attr_reader :plaid_item, :plaid_provider
 

@@ -190,11 +190,57 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     prepare_split_import(account, balance: 60)
     PlaidTransactionRetry.retain!(account, account.current_account.id)
     removal = { "transaction_id" => "batch-entry" }
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_data).returns(
+      OpenStruct.new(added: [], modified: [], removed: [ OpenStruct.new(account_id: account.plaid_id, transaction_id: "batch-entry") ])
+    )
     account.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new([], [], [ removal ]))
 
     PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     assert_empty account.reload.transaction_retries
     assert_not account.current_account.entries.exists?(external_id: "batch-entry")
+  end
+
+  test "a removal received on a replacement ledger also supersedes the original ledger's retry" do
+    account = plaid_accounts(:one)
+    prepare_split_import(account, balance: 60)
+    original = account.current_account
+    PlaidTransactionRetry.retain!(account, original.id)
+    link = AccountProvider.create!(account: accounts(:investment), provider: account)
+    removal = OpenStruct.new(account_id: account.plaid_id, transaction_id: "batch-entry")
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_data).returns(
+      OpenStruct.new(added: [], modified: [], removed: [ removal ])
+    )
+    account.update!(raw_transactions_payload: { removed: [ removal.to_h ] })
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_empty account.reload.transaction_retries
+
+    link.update!(account: original)
+    account.update!(raw_transactions_payload: {})
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_not original.entries.exists?(external_id: "batch-entry")
+  end
+
+  test "an older worker's acknowledged removal invalidates a retry even after an empty refresh" do
+    account = plaid_accounts(:one)
+    prepare_split_import(account, balance: 60)
+    PlaidTransactionRetry.retain!(account, account.current_account.id)
+    @plaid_item.update!(retry_cursor: "before", next_cursor: "older-worker")
+    PlaidItem::AccountsSnapshot.any_instance.unstub(:transactions_cursor)
+    PlaidItem::AccountsSnapshot.any_instance.unstub(:transactions_data)
+    @plaid_item.stubs(:supports_product?).with("transactions").returns(true)
+    provider = @plaid_item.plaid_provider
+    provider.expects(:get_transactions).with(@plaid_item.access_token, next_cursor: "older-worker").returns(
+      OpenStruct.new(added: [], modified: [], removed: [], cursor: "latest")
+    )
+    removal = OpenStruct.new(account_id: account.plaid_id, transaction_id: "batch-entry")
+    provider.expects(:get_transactions).with(@plaid_item.access_token, next_cursor: "before").returns(
+      OpenStruct.new(added: [], modified: [], removed: [ removal ], cursor: "latest")
+    )
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_empty account.reload.transaction_retries
+    assert_not account.current_account.entries.exists?(external_id: "batch-entry")
+    assert_equal "latest", @plaid_item.reload.next_cursor
+    assert_nil @plaid_item.retry_cursor
   end
 
   test "a rejected linked snapshot reports an error but acknowledges applied transactions" do
@@ -332,6 +378,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
       PlaidItem::Importer.any_instance.stubs(:fetch_and_import_item_data)
       PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([ OpenStruct.new(account_id: account.plaid_id) ])
       PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_cursor).returns("after")
+      PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_data).returns(OpenStruct.new(added: [], modified: [], removed: []))
       PlaidItem::AccountsSnapshot.any_instance.stubs(:get_account_data)
       PlaidAccount::Importer.any_instance.stubs(:import)
       account.update!(

@@ -90,7 +90,9 @@ class PlaidItem::Syncer
         omitted.each do |account, result|
           PlaidTransactionRetry.retain!(account, result.ledger_id)
         end
-        plaid_item.update!(next_cursor: batch.cursor) if current.empty?
+        cursor = current.empty? ? batch.cursor : plaid_item.next_cursor
+        pending = PlaidTransactionRetry.exists?(plaid_account_id: outcomes.keys.map(&:id))
+        plaid_item.update!(next_cursor: cursor, retry_cursor: pending ? cursor : nil)
       end
     end
 
