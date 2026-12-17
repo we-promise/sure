@@ -18,8 +18,8 @@ every AI call on one path:
   feature, ERB prompt files, one job, one error taxonomy, instrumentation as subscribers.
 - **Chat first:** no model call on a web thread; one gate per local host, sized from its server,
   where chat interrupts background work.
-- **Consent per feature:** a family AI features page with each feature's data manifest, allowed
-  endpoints, the family's own keys, models and routes, spending limits, and a member switch.
+- **Consent per feature:** a family AI features page with each feature's data manifest, the
+  family's own keys, models and routes, spending limits, and a member switch.
 
 Delivery is a RubyLLM spike (done, [`rubyllm-spike-report.md`](rubyllm-spike-report.md)) and then
 eight PRs, the first in five parts, each replacing code outright (section 19). Related documents and terms are in
@@ -136,7 +136,7 @@ below traces back to one of these needs.
 | Need | Served by |
 |---|---|
 | F1, U2, M5 | Two-level consent with a data manifest per feature, and a member switch only an admin can turn off (section 6; the family level in PR 7) |
-| F2 | The family's allowed endpoints; each endpoint is marked local or cloud (sections 4, 6; PR 9) |
+| F2 | The family's own routes; each endpoint is marked local or cloud (sections 4, 6; 7c) |
 | F3, U4 | Domain provenance (`source: "ai"`) and enrichment locks, unchanged |
 | F4, U3 | `Ai::Availability` reasons, `Ai::AffordanceComponent` and the "AI unavailable" notice (sections 5.4, 16) |
 | F5 | The family's chat mode, and chat's switch on the AI features page (section 6) |
@@ -613,8 +613,8 @@ shadow_rates:
   also records the digest it loaded in its Sidekiq process info (a label set at startup), and if two AI workers have
   different digests, the health page says "AI workers have different AI config" (section 13).
   Both of those are 8a's.
-- Endpoints are upserted by `name`, so their ids survive a reload, and so do families' choices of
-  allowed endpoints and their own keys. An endpoint removed from the file is deleted, with every
+- Endpoints are upserted by `name`, so their ids survive a reload, and so do families' own
+  keys and routes. An endpoint removed from the file is deleted, with every
   family key and family model on it.
 - `bin/rails ai:export_config` never writes a key in clear. Each key becomes a placeholder named
   after its endpoint (`api_key: ${AI_KEY_ANTHROPIC}`), and a comment at the top lists the
@@ -918,13 +918,11 @@ class Ai::Router
     end
 
     capable = listed.select { |route| route.agent? || route.model_capable?(Ai::Routes.needs_for(feature)) }
-    allowed = capable.select { |route| @family.ai_endpoint_allowed?(route.endpoint) }
-    spend   = Ai::Spend.for(family: @family, endpoints: allowed.map(&:endpoint))
-    priced  = allowed.reject { |route| route.paid? && spend.limit_reached_for(route) }   # free ($0) entries always stay
-    capped  = priced.size < allowed.size
+    spend   = Ai::Spend.for(family: @family, endpoints: capable.map(&:endpoint))
+    priced  = capable.reject { |route| route.paid? && spend.limit_reached_for(route) }   # free ($0) entries always stay
+    capped  = priced.size < capable.size
 
-    return Ai::Availability.unavailable(:capability_missing)   if capable.empty?
-    return Ai::Availability.unavailable(:endpoint_not_allowed) if allowed.empty?
+    return Ai::Availability.unavailable(:capability_missing) if capable.empty?
     return Ai::Availability.unavailable(:cost_cap_reached, detail: spend.reached_limit) if priced.empty? && capped
 
     Ai::Plan.new(feature:, lane: spec[:lane], routes: priced)
@@ -948,7 +946,7 @@ end
   `Assistant::Provided#get_model_provider` are deleted with their 87 test stubs: the non-chat
   ones in PR 2, the chat ones in PR 6.
 - The code above is the final shape. The family consent checks arrive in PR 7, and the
-  `priced` line in 7b (the endpoint limit) and 7c (the family limits), and the `allowed` line in PR 9 (section 6).
+  `priced` line in 7b (the endpoint limit) and 7c (the family limits).
 - The router doesn't look at liveness. Down endpoints and busy hosts are the sequencer's concern
   at run time (section 11), so availability doesn't flicker when a worker restarts.
 
@@ -1008,16 +1006,17 @@ end
   - Every lane still writes marks, and a marked route is still skipped while another is up.
 
   Built in #5769 as an option on the call; 4a (#5756) takes it from the lane.
-- **What the user sees.** Chat shows the serving model below the message input
-  (`claude-sonnet-4-6 · Anthropic`) and says so after a failover
-  (`claude-sonnet-4-6 · Anthropic (gpu unreachable)`) or an escalation
-  (`gpt-oss-20b · gpu (escalated: qwen3-3b output invalid)`). The assistant message stores the
-  route that served it. One-shot dialogs show the same line in their footer. Background failovers
+- **What the user sees** (planned 2026-12-17: chat in 6a, the dialogs in 8a). Each chat answer shows
+  the model and endpoint that wrote it (`claude-sonnet-4-6 · Anthropic`), and the one it switched
+  from, if any (`claude-sonnet-4-6 · Anthropic (switched from qwen3-8b · gpu)`). It sits under the
+  answer, not below the message input, because the model can change within a chat. The assistant
+  message stores the route that served it. The two bill suggestion dialogs show the same line, after a
+  failover or an unusable answer. Background failovers
   and escalations write a `DebugLogEntry`.
 - **The "AI unavailable" notice.** When a feature the family has consented to resolves to
   unavailable, or every route in its plan is down, the family admin sees it as that row's status
   on the AI features page and in a dismissible banner that links to the row: "Categorization is
-  unavailable: no allowed endpoint is reachable." Nothing is stored: the status is worked out on
+  unavailable: none of its models can be reached." Nothing is stored: the status is worked out on
   each page load from `Ai.availability` and the down marks. Dismissing the banner hides it for
   that user until they next sign in (a session value); the row still shows it.
   The banner is only for a feature that stopped working: every route down, a spending limit
@@ -1163,8 +1162,8 @@ keys), lives in `Family::AiSettings`, a concern in `app/models/family/ai_setting
 threshold and prompt overrides; PR 6 adds chat mode. PR 7 creates the AI features page with chat
 mode and per-feature consent (`families.ai_consents`, the consent migration, member emails,
 `:no_family_consent`, `:consent_outdated`), which fixes drift bug 4. Its own keys, models, routes
-and spending come earlier, in 7c, on their own pages that the AI features page then links to. PR 9
-adds the family's allowed endpoints and the member switch as new sections of that page. Until each
+and spending come earlier, in 7c, on their own pages that the AI features page then links to. The
+member switch is a section of that page, in 7d. Until each
 lands, the router has no line for it: before PR 7 background features run without family
 consent, as today. One rule is carried over rather than stubbed: today `mcp_only` turns chat
 off (through `User#ai_available?`), so PR 6, which deletes that check, keeps the rule as one line
@@ -1220,13 +1219,12 @@ end
 |---|---|---|
 | Each row on or off (a consent key: six rows), on the AI features page with its data manifest and where the data may go (PR 7) | `families.ai_consents` (jsonb) | See the migration below |
 | Chat mode: built-in or external | `families.assistant_type`, kept, with a check constraint on `builtin`, `external` (7d; a `chat_mode` rename dropped as churn, call by @josh-sanders, 2026-12-16) | `mcp_only` → `builtin` with chat switched off |
-| Endpoints this family allows (PR 9) | `families.ai_blocked_endpoint_ids` | None blocked. A new endpoint is allowed at once. |
 | The family's own key per cloud endpoint (7c) | `ai_endpoint_credentials` (section 4.2) | None: the endpoint's own key is used |
 | The family's own models (7c) | `ai_family_models`: on the family's credential; name, capabilities, prices (null: no price) | None |
 | The family's routes (7c) | `ai_family_routes` (feature, off) and `ai_family_route_entries` (an operator model or a family model, in order) | None: every feature uses the super admin's route |
 | The family's own spending limit (7c) | `families.ai_own_cost_cap` | None |
 | The operator's limit for the family (7c, set by a super admin) | `families.ai_operator_cost_cap` | None |
-| Members allowed to use AI (PR 9) | `users.ai_allowed` (boolean, set only by a family admin) | `true` for every member, guests included |
+| Members allowed to use AI (7d) | `users.ai_allowed` (boolean, set only by a family admin) | `true` for every member, guests included |
 | Categorization confidence threshold | `families.categorization_confidence_threshold` | 0.7, today's schema default. The code comment that says 0 is fixed. |
 | Prompt overrides, one per feature | `families.ai_prompt_overrides` | Migrated (section 8.3) |
 
@@ -1274,12 +1272,16 @@ end
 - **Where the data may go.** The AI features page shows each feature's manifest in plain language and
   the endpoints its route may use, marked local or cloud: "Categorization sends: transaction
   names and amounts, your category names. It may use: gpu (local), Anthropic (cloud)."
-- **Allowed endpoints.** The endpoints section of the AI features page lists every instance endpoint,
-  marked local or cloud, even when there's only one. With more than one, each has a checkbox,
-  ticked by default. A tooltip says "Your super admin adds endpoints on the AI
-  endpoints page or in the AI config file." Unticking every cloud endpoint is how a family keeps
-  its data local.
-- **Own keys, models, routes and spending.** These ship first (7c), and the endpoints section
+- **Routes are the only control over where a family's data goes** (call by @josh-sanders, 2026-12-17).
+  A family with its own route for a feature is unaffected by the super admin's changes to the
+  instance route. A family on the instance route follows it, from local to cloud included: that is
+  what using it means. To keep its data local, a family customises its routes with local models only.
+  Documents and comparisons always follow the instance's route: a family can only turn those off.
+  - This replaces a checkbox per endpoint (`families.ai_blocked_endpoint_ids`). It was designed
+    before family routes existed (7c), and would have been a second control over the same thing.
+  - When a super admin deletes the last model in a family's own route, the route is set to Off ("Not
+    configured"). It never falls back to the instance route (7c, planned 2026-12-17).
+- **Own keys, models, routes and spending.** These ship first (7c), and the AI features page
   links to them:
   - **The keys page** (`/settings/ai/keys`) opens with a Spending card: spend on the server's
     keys against the operator's limit, and spend on the family's keys against its own limit,
@@ -1725,8 +1727,8 @@ end
   shadow), the AI features page has a switch, "Let the instance compare a second model on this
   data", off by default, whose manifest names where the second model runs. It's its own consent
   key (`shadow_categorize`), so without it the router answers `:no_family_consent` and no shadow
-  job is enqueued. The family's allowed endpoints (PR 9) still limit where the second model can
-  be.
+  job is enqueued. The second model is always the instance's: a
+  family can only turn the comparison off.
 - **Before PR 7, the rate stays where it is** (call by @josh-sanders during development of PR #4440). PR 2d replaces only the mechanism (its
   own job, any feature, `Ai::Comparison`); the job reads today's
   `family.effective_categorization_shadow_rate`, which is enough while `categorize` is the only
@@ -2508,7 +2510,6 @@ namespace :settings do
   namespace :ai do
     # family-scoped: family admins
     resource  :features,        only: %i[show update]       # the AI features page: chat mode, each feature on/off with its manifest;
-                                                            # from PR 9 also the endpoints the family allows,
                                                             # and a switch per member
     resource  :keys,            only: %i[show update]       # spending, the family's own key per cloud endpoint, and its models (7c)
     resources :family_routes,   only: %i[index update], param: :feature   # the family's customised routes, Off, reset (7c)
@@ -2620,13 +2621,13 @@ end
 ## 16. Working without AI
 
 - The router always returns an `Availability` with a reason: `:not_configured`,
-  `:capability_missing`, `:endpoint_not_allowed`, `:no_family_consent`, `:consent_outdated`
+  `:capability_missing`, `:no_family_consent`, `:consent_outdated`
   (the feature now sends more than the family agreed to), `:user_disabled`, `:blocked_by_admin`
   (a family admin turned AI off for this member) or `:cost_cap_reached` (a
   spending limit is reached: the endpoint's, the operator's for the family, or the family's own;
   its `detail` names which and the reset day). `:no_family_consent` and `:consent_outdated`
-  first appear with PR 7; `:cost_cap_reached` with 7b; `:endpoint_not_allowed`
-  and `:blocked_by_admin` with PR 9. Consent is per feature, so one feature can be unavailable while another works.
+  first appear with PR 7; `:cost_cap_reached` with 7b;
+  `:blocked_by_admin` with the member switch (7d). Consent is per feature, so one feature can be unavailable while another works.
 - One view component, `Ai::AffordanceComponent.new(feature:)`, renders the AI button when the
   feature is available. Otherwise it renders nothing, or a quiet hint shown only to someone who
   can act on it: "Turn on AI in your preferences" for the user, or "Turn on <feature> on the
@@ -2635,7 +2636,7 @@ end
   for categorization). The AI layer doesn't know these fallbacks exist. Another is
   `search_family_files`' metadata search over the vault (#3422) when `search_documents` isn't
   available (section 14).
-- **System test `NoAiSmokeTest`**: with no AI endpoints, visit dashboard, transactions, bills,
+- **System test `NoAiSmokeTest`** (8a, planned 2026-12-17): with no AI endpoints, visit dashboard, transactions, bills,
   merchants, rules, insights, imports and settings, and assert there are no AI affordances, no
   errors and no `DebugLogEntry` rows of level `error`. The MCP server still answers.
 
@@ -2648,11 +2649,22 @@ Agents fix failing checks reliably, so each rule here is a test or a cop rather 
 | Cop | Flags | Allowed in |
 |---|---|---|
 | `Sure/NoAiEnv` | `ENV` reads of AI-looking names (section 4.7) | `app/models/ai/config_file.rb`, and `app/models/ai/legacy_env_config.rb` until the deprecated variables are removed |
-| `Sure/AiClientConstruction` | `OpenAI::Client.new`, `Anthropic::Client.new`, `Faraday.new` with AI hosts | `app/models/ai/transport/**` |
+| `Sure/AiClientConstruction` (6a, planned 2026-12-17) | `OpenAI::Client.new`, `Anthropic::Client.new`, `RubyLLM.context`. Not `Faraday.new`: a cop can't tell an AI host from another provider's | `app/models/ai/transport/**` |
 | `Sure/AiOutsideCapsule` | `Ai::Capsule.outside`; setting the capsule's mark any other way (`Ai::Capsule.within`, `enter`, `leave`, `mark`, or writing `Fiber[:ai_capsule]`) | `outside`: `app/models/eval/**`, `lib/tasks/evals.rake`. `within`: `app/jobs/application_job.rb`. All: `app/models/ai/capsule.rb` |
 | `Sure/NoPromptHeredoc` | heredocs over 10 lines inside `app/models/ai/**` and `app/controllers/**` | — |
 
 **Architecture tests** (`test/architecture/`):
+
+Some of these checks were built in other files, so look there before adding one:
+
+| Named here | Where it is |
+|---|---|
+| `ai_presets_test` | `test/models/ai/preset_test.rb`, `test/models/ai/config_file_test.rb` |
+| `ai_batch_fairness_test` | `test/jobs/ai/generation_job_test.rb` |
+| `ai_conversation_bounds_test` | `test/models/ai/conversation_test.rb` |
+| `ai_chat_mode_test` | `test/models/ai/router_test.rb` |
+| `ai_diagnostics_test` | `test/models/ai/diagnostics_test.rb` |
+| `ai_family_key_test` | `test/models/family/ai_routes_test.rb`, `test/models/ai/family_spend_test.rb`, `test/models/ai/down_marks_test.rb` |
 
 - `ai_routing_matrix_test.rb`: every generation, judgement and conversation declares a feature
   that exists in `Ai::Routes::MATRIX`; every row has a lane, a consent level and a non-empty
@@ -2668,7 +2680,7 @@ Agents fix failing checks reliably, so each rule here is a test or a cop rather 
   `ai:export_config` round-trips to the same digest.
 - `ai_agreement_test.rb` (PR #4440's E2): across nine configurations plus mixed per-feature
   routes, every entry point gives the same availability answer.
-- `ai_local_engines_test.rb`: nothing under `app/models/ai/` references the local engines, and
+- `ai_local_engines_test.rb` (6a, planned 2026-12-17): nothing under `app/models/ai/` references the local engines, and
   those engines don't reference `Ai::`.
 - `ai_shadow_test.rb`: every class that declares `shadow` also declares `compare:` and has a
   `shadow_<feature>` row; no `Ai::Conversation` declares `shadow`; only `ComparisonSubscriber`
@@ -2742,8 +2754,8 @@ Agents fix failing checks reliably, so each rule here is a test or a cop rather 
 - `ai_conversation_bounds_test.rb`: a model that keeps calling tools gets a final round without
   tools after `ai_max_tool_rounds`; a turn that passes `ai_response_timeout` stops and says so.
 - `ai_consent_test.rb`: a feature whose `sends:` grows resolves to `:consent_outdated` for a
-  family that agreed to the shorter list; one whose list shrinks stays consented; and, from
-  PR 9, a member a family admin turned off gets `:blocked_by_admin` for every user-started feature, can't turn
+  family that agreed to the shorter list; one whose list shrinks stays consented; and, with
+  the member switch (7d), a member a family admin turned off gets `:blocked_by_admin` for every user-started feature, can't turn
   their own switch back on, and their transactions still reach family-consented background
   features.
 - `ai_diagnostics_test.rb`: the copied diagnostics contain no key, header value, agent setting,
@@ -3226,7 +3238,7 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      super admin. The operator limits what each family spends on the operator's keys. This
      replaces #4776's family provider settings (its onboarding step landed as #5808; its document
      stores are 7e's; its agent instructions and telemetry stay in #5837).
-     *Still on old code:* nothing; families can't yet block endpoints or members (PR 9).
+     *Still on old code:* nothing; a member can't yet be switched off (7d).
      *Done when:*
      - a family's key is used for that family's calls only, and a family model never runs on the
        operator's key;
@@ -3348,13 +3360,25 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      feature used and cost.
      *Done when:* usage is grouped by call, with its attempts inside; costs are attributed to a
      feature and a family; old bookmarks redirect.
-9. **Allowed endpoints and the member switch.** `families.ai_blocked_endpoint_ids` and
-   `users.ai_allowed`; the AI features page gains its endpoints section, with the allow
-   checkbox and a link to the family keys page (7c), and its members section. The router gains
-   its `allowed` line (section 5.3), with `:endpoint_not_allowed`, and `Ai::Consent` gains
-   `:blocked_by_admin`. Extends the consent test with the member cases. Needs 7d.
-   *Done when:* blocking an endpoint affects only that family; a member an admin has switched
-   off can't switch AI back on.
+9. **Pin `ruby_llm`.** The Gemfile names one exact version, and the AI guide names who reviews an
+   upgrade (@josh-sanders). Needs 8b.
+   *Done when:* a `bundle update` can't change the version, and the guide says who reviews a change.
+
+   This was "Allowed endpoints and the member switch", from before 7a–7e existed. Its other parts
+   went where they belong (calls by @josh-sanders, 2026-12-17): the member switch to 7d, and the
+   endpoint checkboxes dropped, because family routes (7c) already decide where data goes (section 6).
+
+**Still open** (2026-12-17, from comparing this document with 8b's code):
+
+| Not built yet | Section | Where it goes |
+|---|---|---|
+| The model line under each chat answer, `Sure/AiClientConstruction`, `ai_local_engines_test` | 5.4, 17 | 6a (#6201) |
+| A family route emptied by a super admin is set to Off | 6 | 7c (#6443) |
+| The member switch | 6 | 7d (#6517) |
+| The model line in the bill suggestion dialogs, `NoAiSmokeTest` | 5.4, 16 | 8a (#6532) |
+| Approval before a destructive chat action (6c) | 8.4 | Its own PR, once #5708 lands |
+| Generated tables for presets and for jobs and queues. The routing table is built and checked | 19 | Not decided |
+| One upgrade page per release. Upgrade notes are in `docs/hosting/ai.md` today | 19 | Not decided |
 
 **RubyLLM spike criteria.** RubyLLM is adopted under `Ai::Transport::*` only if every item holds
 or has a small fix. Whatever the result, Sure still owns the router, consent, the JSON-mode policy

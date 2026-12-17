@@ -39,6 +39,10 @@ feature starts sending their transactions. An upgrade changes nothing that runs 
       member and chooses AI, and then only to turn every row on. Answering again never withdraws
       anything.
 - [x] Screenshots of the page in the PR.
+- [ ] **Member switch** (added 2026-12-17, from PR 9). A family admin can turn AI off for one member or
+      guest (`users.ai_allowed`). That person sees who turned it off and can't turn it back on.
+      Features running on the household's consent carry on. Allowing them again restores their
+      own choice: an admin can't turn AI on for someone.
 
 ## Design
 
@@ -339,8 +343,10 @@ The plan was reviewed for simplicity ("keep it simple stupid"); calls 5–7 came
 
 ## Known limits and follow-ups
 
-- **Members can't be switched off by an admin, and endpoints can't be blocked:** PR 9 adds both
-  as sections of this page.
+- **No endpoint checkboxes** (call by @josh-sanders, 2026-12-17): the household's routes (7c) decide
+  where its data goes.
+- **Enhance merchants** stays available to a member who is switched off, because it runs on the
+  household's Merchants row.
 - **Shadow comparisons:** the switch is 7e's. 7d's migration keeps today's shadow runs on, with
   no UI to change them until 7e.
 - **`embed` per store:** moving `embed` between a vector store and an embedding model doesn't ask

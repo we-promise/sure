@@ -46,6 +46,9 @@ provider settings.
 - [ ] **`embed`.** It is untouched (user call below).
 - [ ] **Endpoint deletion.** An endpoint or model deleted by a reload or on 7b's pages deletes the
       family keys, models and route entries on it, and says how many.
+- [ ] **A route emptied by a super admin** (added 2026-12-17) is set to Off and shows "Not configured".
+      It never falls back to the instance route, which may be cloud. A family that empties its
+      own route, by removing its key or model, still returns to the instance route.
 
 ## Design
 
@@ -432,7 +435,8 @@ calls).
     holds the name.
 - **Customising every feature one by one:** a family that wants only its own models customises
   each route. A "use for every feature" action can follow if families ask.
-- **Blocking endpoints and members:** families can't yet do either (PR 9).
+- **No endpoint checkboxes** (call by @josh-sanders, 2026-12-17): a family's routes decide where its
+  data goes, so blocking endpoints was dropped. Switching off a member is 7d's.
 - **#4776:** 7c replaces its family provider settings: credentials, family routing, no fallback
   to the instance's keys, and a key check (queued here, not in the request).
   - Its onboarding step landed as #5808, and its document stores are 7e's. Its agent
