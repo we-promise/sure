@@ -257,6 +257,35 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert @item.reload.good?
   end
 
+  test "an older import keeps a newer authentication failure" do
+    @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
+    create_linked_account("acc_001")
+    accounts = { accounts: [ account_payload("acc_001", "Business Checking") ] }
+    @provider.stubs(:get_accounts).returns(accounts)
+
+    rejecting_provider = mock
+    rejecting_provider.stubs(:get_accounts).raises(
+      Provider::Mercury::MercuryError.new("Unauthorized", :unauthorized)
+    )
+    newer_import = MercuryItem::Importer.new(MercuryItem.find(@item.id), mercury_provider: rejecting_provider)
+    run_newer_import = -> { assert_raises(Provider::Mercury::MercuryError) { newer_import.import } }
+
+    # The newer import is rejected while the older one is fetching transactions.
+    older_provider = Object.new
+    older_provider.define_singleton_method(:get_accounts) { accounts }
+    older_provider.define_singleton_method(:get_account_transactions) do |*, **|
+      run_newer_import.call
+      { transactions: [] }
+    end
+
+    assert MercuryItem::Importer.new(@item, mercury_provider: older_provider).import[:success]
+    assert @item.reload.requires_update?
+
+    assert run_import[:success]
+    assert @item.reload.good?
+    assert_nil @item.requires_update_at
+  end
+
   test "keeps requires_update when the accounts fetch fails without an auth error" do
     @item.update!(status: :requires_update)
     @provider.stubs(:get_accounts).raises(
