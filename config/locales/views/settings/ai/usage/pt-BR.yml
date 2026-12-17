@@ -3,6 +3,19 @@ pt-BR:
   settings:
     ai:
       usage:
+        unknown_cost: N/D
+        breakdown:
+          title: Por recurso e modelo
+          feature: Recurso
+          model: Endpoint / modelo
+          calls: Chamadas
+          input: Tokens de entrada
+          output: Tokens de saída
+          cost: Custo
+          cost_per_call: Por chamada
+          unpriced:
+            one: "%{count} chamada sem preço"
+            other: "%{count} chamadas sem preço"
         show:
           start_date: Data inicial
           end_date: Data final
@@ -27,6 +40,12 @@ pt-BR:
           cancelled: Cancelada
           no_usage_data: Nenhum dado de uso encontrado para o período selecionado
           cost_estimates_title: Sobre as estimativas de custo
+          this_month: Este mês
+          limits_note: Os limites mensais contam a partir do dia 1, em UTC.
+          cost_by_key: "%{server} nas chaves deste servidor, %{own} nas nossas chaves"
+          our_key: Nossa chave
+          col_feature: Recurso
+          cost_estimates_prices: Os custos são estimados com base nos preços de modelos publicados pelo RubyLLM, ou nos preços definidos em um modelo, no momento de cada chamada. Os custos reais podem variar. Modelos sem preço conhecido mostram "N/D" e não são incluídos nos totais de custo.
         requests:
           summary:
             one: "%{count} requisição"
@@ -37,3 +56,4 @@ pt-BR:
             succeeded: Concluída
             failed: Falhou
             cancelled: Cancelada
+          http_status: HTTP %{code}

@@ -3,6 +3,21 @@ ru:
   settings:
     ai:
       usage:
+        unknown_cost: Н/Д
+        breakdown:
+          title: По функции и модели
+          feature: Функция
+          model: Эндпоинт / модель
+          calls: Вызовы
+          input: Токены на входе
+          output: Токены на выходе
+          cost: Стоимость
+          cost_per_call: За вызов
+          unpriced:
+            one: "%{count} вызов без цены"
+            few: "%{count} вызова без цены"
+            many: "%{count} вызовов без цены"
+            other: "%{count} вызова без цены"
         show:
           col_cost: Стоимость
           col_date: Дата
@@ -22,3 +37,29 @@ ru:
           avg_cost_per_call: "Средняя стоимость/вызов"
           based_on_calls: "Основано на %{with_cost} из %{total} вызовов с данными о стоимости"
           total_tokens: Всего токенов
+          this_month: В этом месяце
+          limits_note: Месячные лимиты считаются с 1-го числа, в UTC.
+          cost_by_key: "%{server} по ключам этого сервера, %{own} по нашим ключам"
+          our_key: Наш ключ
+          col_feature: Функция
+          cancelled: Отменено
+          recent_usage_scope: Каждый вызов показывает все свои запросы, даже те, что вне выбранных дат, поэтому его сумма может отличаться от итогов выше, где учитываются только запросы в выбранном диапазоне.
+          requests_in_calls:
+            one: "%{count} запрос, включая повторы"
+            few: "%{count} запроса, включая повторы"
+            many: "%{count} запросов, включая повторы"
+            other: "%{count} запроса, включая повторы"
+          cost_estimates_prices: Стоимость рассчитана по ценам моделей, которые публикует RubyLLM, или по ценам, заданным для модели, на момент каждого вызова. Фактическая стоимость может отличаться. Модели без известной цены показывают «Н/Д» и не включаются в итоговую стоимость.
+        requests:
+          summary:
+            one: "%{count} запрос"
+            few: "%{count} запроса"
+            many: "%{count} запросов"
+            other: "%{count} запроса"
+          request: Запрос %{number}
+          http_status: HTTP %{code}
+          tokens: "%{prompt}/%{completion} токенов"
+          status:
+            succeeded: Успешно
+            failed: Неудачно
+            cancelled: Отменено

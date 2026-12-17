@@ -3,6 +3,19 @@ nl:
   settings:
     ai:
       usage:
+        unknown_cost: n.v.t.
+        breakdown:
+          title: Per functie en model
+          feature: Functie
+          model: Endpoint / model
+          calls: Aanroepen
+          input: Tokens in
+          output: Tokens uit
+          cost: Kosten
+          cost_per_call: Per aanroep
+          unpriced:
+            one: "%{count} aanroep zonder prijs"
+            other: "%{count} aanroepen zonder prijs"
         show:
           start_date: "Startdatum"
           end_date: "Einddatum"
@@ -22,3 +35,25 @@ nl:
           failed: "Mislukt"
           no_usage_data: "Geen gebruiksgegevens gevonden voor de geselecteerde periode"
           cost_estimates_title: "Over kostenschattingen"
+          this_month: Deze maand
+          limits_note: Maandelijkse limieten tellen vanaf de 1e, in UTC.
+          cost_by_key: "%{server} met de sleutels van deze server, %{own} met onze sleutels"
+          our_key: Onze sleutel
+          col_feature: Functie
+          cancelled: Geannuleerd
+          recent_usage_scope: Elke aanroep toont al zijn verzoeken, ook die buiten de geselecteerde datums, dus het totaal kan afwijken van de totalen hierboven, die alleen verzoeken binnen de periode tellen.
+          requests_in_calls:
+            one: "%{count} verzoek, nieuwe pogingen inbegrepen"
+            other: "%{count} verzoeken, nieuwe pogingen inbegrepen"
+          cost_estimates_prices: Kosten zijn schattingen op basis van de modelprijzen die RubyLLM publiceert, of de prijzen die op een model zijn ingesteld, op het moment van elke aanroep. Werkelijke kosten kunnen afwijken. Modellen zonder bekende prijs tonen "n.v.t." en worden niet meegenomen in de kostentotalen.
+        requests:
+          summary:
+            one: "%{count} verzoek"
+            other: "%{count} verzoeken"
+          request: Verzoek %{number}
+          http_status: HTTP %{code}
+          tokens: "%{prompt}/%{completion} tokens"
+          status:
+            succeeded: Geslaagd
+            failed: Mislukt
+            cancelled: Geannuleerd

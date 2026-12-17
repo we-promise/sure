@@ -3,6 +3,19 @@ zh-CN:
   settings:
     ai:
       usage:
+        unknown_cost: 不适用
+        breakdown:
+          title: 按功能和模型
+          feature: 功能
+          model: 端点 / 模型
+          calls: 调用次数
+          input: 输入令牌数
+          output: 输出令牌数
+          cost: 费用
+          cost_per_call: 每次调用
+          unpriced:
+            one: "%{count} 次调用未定价"
+            other: "%{count} 次调用未定价"
         show:
           start_date: 开始日期
           end_date: 结束日期
@@ -27,6 +40,12 @@ zh-CN:
           cancelled: 已取消
           no_usage_data: 所选时间段内未找到用量数据
           cost_estimates_title: 关于费用预估
+          this_month: 本月
+          limits_note: 月度限额从每月 1 日起按 UTC 计算。
+          cost_by_key: "%{server} 使用此服务器的密钥，%{own} 使用我们的密钥"
+          our_key: 我们的密钥
+          col_feature: 功能
+          cost_estimates_prices: 费用是根据每次调用时 RubyLLM 发布的模型价格或模型上设置的价格估算的。实际费用可能有所不同。没有已知价格的模型显示“不适用”，且不计入费用总额。
         requests:
           summary:
             one: "%{count} 次请求"
@@ -37,3 +56,4 @@ zh-CN:
             succeeded: 成功
             failed: 失败
             cancelled: 已取消
+          http_status: HTTP %{code}

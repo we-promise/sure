@@ -3,6 +3,19 @@ tr:
   settings:
     ai:
       usage:
+        unknown_cost: Yok
+        breakdown:
+          title: Özelliğe ve modele göre
+          feature: Özellik
+          model: Uç nokta / model
+          calls: Çağrılar
+          input: Giriş jetonları
+          output: Çıkış jetonları
+          cost: Maliyet
+          cost_per_call: Çağrı başına
+          unpriced:
+            one: Fiyatı olmayan %{count} çağrı
+            other: Fiyatı olmayan %{count} çağrı
         show:
           col_cost: Maliyet
           col_date: Tarih
@@ -22,3 +35,25 @@ tr:
           avg_cost_per_call: "Ort. Maliyet/Çağrı"
           based_on_calls: "Toplam %{total} çağrının maliyet verisi bulunan %{with_cost} tanesine dayanmaktadır"
           total_tokens: Toplam Token
+          this_month: Bu ay
+          limits_note: Aylık limitler ayın 1'inden itibaren UTC olarak sayılır.
+          cost_by_key: "%{server} bu sunucunun anahtarlarıyla, %{own} kendi anahtarlarımızla"
+          our_key: Kendi anahtarımız
+          col_feature: Özellik
+          cancelled: İptal edildi
+          recent_usage_scope: Her çağrı, seçilen tarihlerin dışındakiler de dahil tüm isteklerini gösterir; bu yüzden toplamı, yalnızca aralıktaki istekleri sayan yukarıdaki toplamlardan farklı olabilir.
+          requests_in_calls:
+            one: "%{count} istek, yeniden denemeler dahil"
+            other: "%{count} istek, yeniden denemeler dahil"
+          cost_estimates_prices: Maliyetler, her çağrı sırasında RubyLLM'nin yayımladığı model fiyatlarına veya modelde ayarlanan fiyatlara göre tahmin edilir. Gerçek maliyetler farklı olabilir. Bilinen fiyatı olmayan modeller "Yok" gösterir ve maliyet toplamlarına dahil edilmez.
+        requests:
+          summary:
+            one: "%{count} istek"
+            other: "%{count} istek"
+          request: İstek %{number}
+          http_status: HTTP %{code}
+          tokens: "%{prompt}/%{completion} jeton"
+          status:
+            succeeded: Başarılı
+            failed: Başarısız
+            cancelled: İptal edildi

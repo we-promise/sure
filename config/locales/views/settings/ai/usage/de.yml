@@ -3,6 +3,19 @@ de:
   settings:
     ai:
       usage:
+        unknown_cost: k. A.
+        breakdown:
+          title: Nach Funktion und Modell
+          feature: Funktion
+          model: Endpunkt / Modell
+          calls: Aufrufe
+          input: Tokens ein
+          output: Tokens aus
+          cost: Kosten
+          cost_per_call: Pro Aufruf
+          unpriced:
+            one: "%{count} Aufruf ohne Preis"
+            other: "%{count} Aufrufe ohne Preis"
         show:
           col_cost: Kosten
           col_date: Datum
@@ -27,6 +40,12 @@ de:
             other: "%{count} Anfragen, Wiederholungen eingeschlossen"
           recent_usage_scope: "Jeder Aufruf zeigt alle seine Anfragen, auch solche außerhalb des gewählten Zeitraums. Seine Summe kann deshalb von den Summen oben abweichen, die nur Anfragen im Zeitraum zählen."
           cancelled: "Abgebrochen"
+          this_month: Diesen Monat
+          limits_note: Monatslimits zählen ab dem 1. in UTC.
+          cost_by_key: "%{server} mit den Schlüsseln dieses Servers, %{own} mit unseren Schlüsseln"
+          our_key: Unser Schlüssel
+          col_feature: Funktion
+          cost_estimates_prices: Die Kosten sind Schätzungen auf Basis der von RubyLLM veröffentlichten Modellpreise oder der am Modell hinterlegten Preise zum Zeitpunkt jedes Aufrufs. Die tatsächlichen Kosten können abweichen. Modelle ohne bekannten Preis zeigen "k. A." und fließen nicht in die Kostensummen ein.
         requests:
           summary:
             one: "%{count} Anfrage"
@@ -37,3 +56,4 @@ de:
             succeeded: "Erfolgreich"
             failed: "Fehlgeschlagen"
             cancelled: "Abgebrochen"
+          http_status: HTTP %{code}

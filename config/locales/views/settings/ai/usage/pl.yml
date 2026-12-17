@@ -3,6 +3,21 @@ pl:
   settings:
     ai:
       usage:
+        unknown_cost: nd.
+        breakdown:
+          title: Według funkcji i modelu
+          feature: Funkcja
+          model: Punkt końcowy / model
+          calls: Wywołania
+          input: Tokeny wejściowe
+          output: Tokeny wyjściowe
+          cost: Koszt
+          cost_per_call: Na wywołanie
+          unpriced:
+            one: "%{count} wywołanie bez ceny"
+            few: "%{count} wywołania bez ceny"
+            many: "%{count} wywołań bez ceny"
+            other: "%{count} wywołania bez ceny"
         show:
           col_cost: Koszt
           col_date: Data
@@ -22,3 +37,29 @@ pl:
           avg_cost_per_call: "Śr. koszt/wywołanie"
           based_on_calls: "Na podstawie %{with_cost} z %{total} wywołań z danymi o koszcie"
           total_tokens: Łączna liczba tokenów
+          this_month: Ten miesiąc
+          limits_note: Limity miesięczne liczą się od 1. dnia miesiąca, w UTC.
+          cost_by_key: "%{server} na kluczach tego serwera, %{own} na naszych kluczach"
+          our_key: Nasz klucz
+          col_feature: Funkcja
+          cancelled: Anulowane
+          recent_usage_scope: Każde wywołanie pokazuje wszystkie swoje żądania, także te spoza wybranego zakresu dat, więc jego suma może różnić się od sum powyżej, które liczą tylko żądania w tym zakresie.
+          requests_in_calls:
+            one: "%{count} żądanie, w tym ponowienia"
+            few: "%{count} żądania, w tym ponowienia"
+            many: "%{count} żądań, w tym ponowienia"
+            other: "%{count} żądania, w tym ponowienia"
+          cost_estimates_prices: Koszty są szacowane na podstawie cen modeli publikowanych przez RubyLLM albo cen ustawionych dla modelu w momencie każdego wywołania. Rzeczywiste koszty mogą się różnić. Modele bez znanej ceny pokazują „nd.” i nie są wliczane do sum kosztów.
+        requests:
+          summary:
+            one: "%{count} żądanie"
+            few: "%{count} żądania"
+            many: "%{count} żądań"
+            other: "%{count} żądania"
+          request: Żądanie %{number}
+          http_status: HTTP %{code}
+          tokens: "%{prompt}/%{completion} tokenów"
+          status:
+            succeeded: Udało się
+            failed: Nieudane
+            cancelled: Anulowane
