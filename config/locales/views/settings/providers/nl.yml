@@ -85,7 +85,7 @@ nl:
         binance: "Synchroniseer uw Binance-spotsaldi met een alleen-lezen API-sleutel."
         kraken: "Synchroniseer Kraken-saldi en uitgevoerde spottrades met een alleen-lezen API-sleutel."
         coinspot: "Synchroniseer CoinSpot-saldi, AUD-waarden, overboekingen, stortingen, opnames en ordergeschiedenis met een alleen-lezen API-sleutel."
-        onchain_wallet: "Volg Bitcoin-, EVM-, Solana-, Cosmos- en Polkadot-wallets in eigen beheer via hun openbare adressen."
+        onchain_wallet: "Volg Bitcoin-, EVM-, Solana-, Cosmos-, Polkadot- en Cardano-wallets in eigen beheer via hun openbare adressen."
         snaptrade: "Koppel brokeraccounts via het SnapTrade-aggregatienetwerk."
         trading212: "Synchroniseer uw Trading 212-beleggingsportfolio met een alleen-lezen API-sleutel."
         trade_republic: "Synchroniseer uw Trade Republic-beleggingsaccount via een beveiligde alleen-lezen webaanmelding."
