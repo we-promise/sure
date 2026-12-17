@@ -18,7 +18,7 @@ class SimplefinVerifiedRelinkTest < ApplicationSystemTestCase
     within "turbo-frame#modal dialog:modal" do
       find("input[value='#{candidate.id}']").click
       click_button I18n.t("simplefin_items.select_existing_account.link_account")
-      assert_selector "[role='alert']", text: I18n.t("verified_investment_snapshot.relink_refused"), visible: true
+      assert_selector "#simplefin-relink-error [role='alert']", text: I18n.t("verified_investment_snapshot.relink_refused"), visible: true
     end
     assert_equal source.id, link.reload.provider_id
   end

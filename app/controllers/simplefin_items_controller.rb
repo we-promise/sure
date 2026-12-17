@@ -441,7 +441,8 @@ class SimplefinItemsController < ApplicationController
 
         message = t("verified_investment_snapshot.relink_refused")
         if turbo_frame_request?
-          render turbo_stream: turbo_stream.update("simplefin-relink-error", message)
+          alert = DS::Alert.new(message: message, variant: :error, live: :alert)
+          render turbo_stream: turbo_stream.update("simplefin-relink-error", alert)
         else
           redirect_to account_path(@account), alert: message, status: :see_other
         end
