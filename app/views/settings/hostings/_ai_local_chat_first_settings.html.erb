@@ -1,0 +1,20 @@
+<% env_value = ENV["AI_LOCAL_CHAT_FIRST"] %>
+<div class="flex items-center justify-between">
+  <div class="space-y-1">
+    <h2 class="font-medium"><%= t(".title") %></h2>
+    <p class="text-secondary text-sm"><%= t(".description") %></p>
+    <% if env_value.present? %>
+      <p class="text-secondary text-sm"><%= t(".env_configured_message") %></p>
+    <% end %>
+  </div>
+
+  <%= styled_form_with model: Setting.new,
+                       url: settings_hosting_path,
+                       method: :patch,
+                       data: { controller: "auto-submit-form", auto_submit_form_trigger_event_value: "change" } do |form| %>
+    <%= form.toggle :ai_local_chat_first,
+                    checked: env_value.present? ? env_value == "true" : Setting.ai_local_chat_first,
+                    disabled: env_value.present?,
+                    data: { auto_submit_form_target: "auto" } %>
+  <% end %>
+</div>

@@ -1,5 +1,18 @@
 uk:
   lunchflow_items:
+    syncer:
+      balances_failed: "Кількість рахунків, баланс яких не вдалося оновити: %{count}"
+      accounts_failed:
+        one: 'Імпорт Lunchflow: не вдалося оновити %{count} рахунок'
+        few: 'Імпорт Lunchflow: не вдалося оновити %{count} рахунки'
+        many: 'Імпорт Lunchflow: не вдалося оновити %{count} рахунків'
+        other: 'Імпорт Lunchflow: не вдалося оновити %{count} рахунку'
+      import_failed_with_error: 'Імпорт Lunchflow: %{error}'
+      transactions_failed:
+        one: 'Імпорт Lunchflow: не вдалося отримати транзакції для %{count} рахунку'
+        few: 'Імпорт Lunchflow: не вдалося отримати транзакції для %{count} рахунків'
+        many: 'Імпорт Lunchflow: не вдалося отримати транзакції для %{count} рахунків'
+        other: 'Імпорт Lunchflow: не вдалося отримати транзакції для %{count} рахунку'
     api_error:
       title: Помилка з'єднання Lunch Flow
       unable_to_connect: Неможливо підключитися до Lunch Flow
@@ -90,9 +103,10 @@ uk:
       description: Виберіть рахунки, які ви хочете пов'язати зі своїм обліковим записом %{product_name}.
       link_accounts: Пов'язати вибрані рахунки
       no_accounts_found: Рахунків не знайдено. Перевірте конфігурацію вашого ключа API.
-      no_api_key: Ключ API Lunch Flow не налаштовано. Будь ласка, налаштуйте його в налаштуваннях.
+      no_api_token: Ключ API Lunch Flow не налаштовано. Будь ласка, налаштуйте його в налаштуваннях.
       no_name_placeholder: "(Без назви)"
       title: Виберіть рахунки Lunch Flow
+      unexpected_error: Сталася неочікувана помилка. Спробуйте пізніше.
     select_existing_account:
       account_already_linked: Цей рахунок вже пов'язано з постачальником
       all_accounts_already_linked: Усі рахунки Lunch Flow вже пов'язано
@@ -102,17 +116,17 @@ uk:
       description: Виберіть рахунок Lunch Flow для пов'язування з цим рахунком. Транзакції будуть синхронізуватися та дедуплікуватися автоматично.
       link_account: Пов'язати рахунок
       no_account_specified: Рахунок не вказано
-      no_accounts_found: Рахунків Lunch Flow не знайдено. Перевірте конфігурацію вашого ключа API.
-      no_api_key: Ключ API Lunch Flow не налаштовано. Будь ласка, налаштуйте його в налаштуваннях.
+      no_api_token: Ключ API Lunch Flow не налаштовано. Будь ласка, налаштуйте його в налаштуваннях.
       no_name_placeholder: "(Без назви)"
       title: "Пов'язати %{account_name} з Lunch Flow"
+      unexpected_error: Сталася неочікувана помилка. Спробуйте пізніше.
     link_existing_account:
       account_already_linked: Цей рахунок вже пов'язано з постачальником
       api_error: "Помилка API: %{message}"
       invalid_account_name: Неможливо пов'язати рахунок з порожньою назвою
-      lunchflow_account_already_linked: Цей рахунок Lunch Flow вже пов'язано з іншим рахунком
-      lunchflow_account_not_found: Рахунок Lunch Flow не знайдено
       missing_parameters: Відсутні обов'язкові параметри
+      provider_account_already_linked: Цей рахунок Lunch Flow вже пов'язано з іншим рахунком
+      provider_account_not_found: Рахунок Lunch Flow не знайдено
       success: "Успішно пов'язано %{account_name} з Lunch Flow"
     setup_accounts:
       account_type_label: "Тип рахунку:"
@@ -120,7 +134,7 @@ uk:
       api_error: "Помилка API: %{message}"
       fetch_failed: "Не вдалося завантажити рахунки"
       no_accounts_to_setup: "Немає рахунків для налаштування"
-      no_api_key: "Ключ API Lunch Flow не налаштовано. Перевірте налаштування з'єднання."
+      no_api_token: "Ключ API Lunch Flow не налаштовано. Перевірте налаштування з'єднання."
       account_types:
         skip: Пропустити цей рахунок
         depository: Поточний або ощадний рахунок

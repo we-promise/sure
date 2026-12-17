@@ -76,6 +76,7 @@ nb:
       connection_name_placeholder: Bedriftskonto
       default_connection_name: Mercury-tilkobling
       disconnect_confirm: Koble fra %{name}?
+      disconnect_label: Koble fra %{name}
       instructions:
         copy_token_html: Kopier <strong>hele tokenet</strong> (inkludert prefikset <code>secret-token:</code>) og legg det til som en navngitt tilkobling nedenfor
         create_token: Opprett et nytt API-token med tilgangen «Read Only» (kun lesing)

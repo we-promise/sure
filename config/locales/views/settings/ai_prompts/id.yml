@@ -3,10 +3,7 @@ id:
   settings:
     ai_prompts:
       prompt_field:
-        provider_label: "Penyedia"
-        prompt_label: "Prompt"
         provider_openai: "OpenAI"
-        provider_anthropic: "Anthropic"
         reset: "Atur ulang ke default"
         reset_confirm_title: "Atur ulang ke prompt default?"
         reset_confirm_body: "Ini akan membuang prompt kustom Anda dan memulihkan instruksi default bawaan."
@@ -30,13 +27,20 @@ id:
         transaction_categorizer:
           title: "Pengategori Transaksi"
           subtitle: "AI mengkategorikan transaksi Anda secara otomatis berdasarkan kategori yang Anda tentukan"
+          label: "Prompt kategorisasi"
         merchant_detector:
           title: "Pendeteksi Merchant"
           subtitle: "AI mengidentifikasi dan melengkapi data transaksi dengan informasi merchant"
+          label: "Prompt deteksi merchant"
         insight_dig_in:
           title: "Telusuri Wawasan"
           subtitle: "Pesan obrolan pertama saat Anda menelusuri wawasan bersama AI"
           label: "Pesan penelusuran"
+        dropped:
+          body: "Kategorisasi dan deteksi merchant kini hanya menyimpan satu penyesuaian masing-masing, apa pun penyedia yang menjalankannya. Anda memiliki dua penyesuaian berbeda, sehingga penyesuaian untuk penyedia yang digunakan instalasi ini dipertahankan. Yang lainnya ditampilkan di bawah hingga Anda menyimpan halaman ini."
+          categorize_transactions: "Penyesuaian kategorisasi Anda yang lain"
+          detect_merchants: "Penyesuaian deteksi merchant Anda yang lain"
+          title: "Satu penyesuaian prompt dikesampingkan"
       update:
         success: "Prompt AI diperbarui"
         multiple_errors: "Beberapa prompt terlalu panjang (maksimum %{count} karakter)"

@@ -71,6 +71,7 @@ class TradeRepublicAccount::ActivitiesProcessor
 
     reconcile_split_portfolio_transactions!
     reconcile_moved_crypto_trades!
+    reconcile_moved_pea_entries!
     reconcile_stale_broker_funded_cash_transactions!
     reconcile_non_importable_entries!
     reconcile_settlement_counterparts!
@@ -174,6 +175,9 @@ class TradeRepublicAccount::ActivitiesProcessor
         return false if @trade_republic_account.portfolio? && crypto_split?
         return false if @trade_republic_account.crypto? && protected_portfolio_trade?(event)
       end
+      # A primary copy the user edited stays the booking; importing the PEA
+      # copy too would count the event twice.
+      return false if @trade_republic_account.pea? && !pea_transfer_event?(event) && protected_primary_copy?(event)
 
       return @trade_republic_account.holds_securities? if broker_funded_trade_event?(event)
       return true if round_up_event?(event_type)
@@ -201,6 +205,11 @@ class TradeRepublicAccount::ActivitiesProcessor
       detail = event[:detail] || {}
       event_type = event[:eventType].to_s
 
+      # The PEA receives the cash its transfer takes from the primary account,
+      # which books the same event as a withdrawal.
+      if @trade_republic_account.pea? && pea_transfer_event?(event)
+        return import_labeled_cash_movement(event, detail, external_id, date, "contribution", sign: -1)
+      end
       return process_broker_funded_trade(event, detail, external_id, date) if broker_funded_trade_event?(event)
       return process_round_up(event, detail, external_id, date) if round_up_event?(event_type)
       return process_securities_transfer(event, detail, external_id, date) if securities_transfer_event?(event)
@@ -832,6 +841,12 @@ class TradeRepublicAccount::ActivitiesProcessor
       end
     end
 
+    def trade_for_cash_leg?(entry)
+      return false unless @trade_republic_account.cash? && entry.entryable_type == "Transaction"
+
+      securities_account_with_trade(entry.external_id).present?
+    end
+
     def securities_account_with_trade(external_id, **conditions)
       linked_securities_accounts.find do |securities_account|
         securities_account.entries
@@ -923,6 +938,82 @@ class TradeRepublicAccount::ActivitiesProcessor
       )
     end
 
+    def pea_transfer_event?(event)
+      PEA_TRANSFER_EVENT_TYPES.include?(event[:eventType].to_s)
+    end
+
+    # PEA trades, dividends and fees imported on the primary accounts before
+    # the PEA account was linked now live on the PEA. Remove the primary
+    # copies (and the settlement counterparts of trades) once the PEA holds
+    # its own entry, except entries the user edited. The funding transfers
+    # stay: the primary cash account books them too.
+    def reconcile_moved_pea_entries!
+      return unless @trade_republic_account.pea?
+
+      event_ids = timeline_events.filter_map do |event|
+        next unless event.is_a?(Hash)
+
+        event = event.with_indifferent_access
+        next if pea_transfer_event?(event) || event[:id].blank?
+
+        "trade_republic_event_#{event[:id]}"
+      end
+      moved_ids = event_ids.empty? ? [] : account.entries.where(source: "trade_republic", external_id: event_ids).pluck(:external_id)
+      return if moved_ids.empty?
+
+      external_ids = moved_ids + moved_ids.map { |external_id| settlement_counterpart_external_id(external_id) }
+      %w[portfolio cash crypto].each do |kind|
+        primary_account = @trade_republic_account.sibling(kind)&.usable_account
+        next unless primary_account
+
+        removed_count = 0
+        primary_account.entries
+          .where(source: "trade_republic", external_id: external_ids)
+          .includes(:entryable)
+          .find_each do |entry|
+            next if entry.protected_from_sync? || entry.split_parent? || entry.split_child?
+
+            entry.destroy!
+            removed_count += 1
+          end
+        next unless removed_count.positive?
+
+        DebugLogEntry.capture(
+          category: "sync",
+          level: "info",
+          message: "Moved #{removed_count} Trade Republic PEA entr#{removed_count == 1 ? "y" : "ies"} from the #{kind} account to the PEA",
+          source: "trade_republic",
+          family: @trade_republic_account.trade_republic_item.family,
+          provider_key: "trade_republic",
+          account: primary_account,
+          metadata: { trade_republic_account_id: @trade_republic_account.id, removed_count: removed_count }
+        )
+      end
+    end
+
+    def protected_primary_copy?(event)
+      external_id = "trade_republic_event_#{event[:id]}"
+      protected_primary_external_ids.include?(external_id) ||
+        protected_primary_external_ids.include?(settlement_counterpart_external_id(external_id))
+    end
+
+    # External ids of user-edited Trade Republic entries on the primary
+    # accounts, loaded once per pass.
+    def protected_primary_external_ids
+      @protected_primary_external_ids ||= %w[portfolio cash crypto].each_with_object(Set.new) do |kind, ids|
+        primary_account = @trade_republic_account.sibling(kind)&.current_account
+        next unless primary_account
+
+        ids.merge(
+          primary_account.entries
+            .where(source: "trade_republic")
+            .where("entries.excluded OR entries.user_modified OR entries.import_locked")
+            .where.not(external_id: nil)
+            .pluck(:external_id)
+        )
+      end
+    end
+
     def protected_portfolio_trade?(event)
       portfolio_account = @trade_republic_account.sibling("portfolio")&.current_account
       return false unless portfolio_account
@@ -939,7 +1030,9 @@ class TradeRepublicAccount::ActivitiesProcessor
     # on import but never delete existing entries. Stamp duty items are the
     # exception: they carry no merchant text, so their subtitle only states
     # the item's state. A cancelled or voided stamp duty charge removes what
-    # earlier syncs booked for it, the charge or a refund.
+    # earlier syncs booked for it, the charge or a refund. An event of a type
+    # that can't be imported removes what a stored copy with an importable
+    # category may have booked before.
     def reconcile_non_importable_entries!
       explicit_ids = []
       heuristic_ids = []
@@ -947,13 +1040,14 @@ class TradeRepublicAccount::ActivitiesProcessor
         next unless event.is_a?(Hash)
 
         cancellation = Provider::TradeRepublicTimelineEvent.stamp_duty_cancellation?(event)
-        next unless cancellation || lifecycle_blocks_import?(event)
+        unsupported = Provider::TradeRepublicTimelineEvent.unsupported_reason(event).present?
+        next unless cancellation || unsupported || lifecycle_blocks_import?(event)
 
         event_id = event["id"].presence || event[:id].presence
         next if event_id.blank?
 
         stamp_duty = (event["eventType"] || event[:eventType]).to_s == Provider::TradeRepublicTimelineEvent::STAMP_DUTY_EVENT_TYPE
-        explicit = stamp_duty || explicit_lifecycle_block?(event)
+        explicit = stamp_duty || unsupported || explicit_lifecycle_block?(event)
         (explicit ? explicit_ids : heuristic_ids) << "trade_republic_event_#{event_id}"
       end
       return if explicit_ids.empty? && heuristic_ids.empty?
@@ -997,6 +1091,29 @@ class TradeRepublicAccount::ActivitiesProcessor
               trade_republic_account_id: @trade_republic_account.id,
               external_id: entry.external_id,
               protection_reason: entry.protection_reason || (entry.split_parent? || entry.split_child? ? :split : nil)
+            }
+          )
+          next
+        end
+
+        # While a linked trade with the same event id is still there (protected
+        # by the user, or left by a failed portfolio pass), its cash leg and the
+        # settlement counterpart stay as the offset. A successful portfolio pass
+        # runs first and removes an unprotected trade.
+        if trade_for_cash_leg?(entry)
+          skipped_count += 1
+          DebugLogEntry.capture(
+            category: "sync",
+            level: "info",
+            message: "Kept cash leg #{entry.external_id} of a remaining trade for non-importable event",
+            source: "trade_republic",
+            family: @trade_republic_account.trade_republic_item.family,
+            provider_key: "trade_republic",
+            account: account,
+            metadata: {
+              trade_republic_account_id: @trade_republic_account.id,
+              external_id: entry.external_id,
+              protection_reason: :remaining_trade
             }
           )
           next
@@ -1072,20 +1189,42 @@ class TradeRepublicAccount::ActivitiesProcessor
     end
 
     def record_unknown_event(event)
+      reason = Provider::TradeRepublicTimelineEvent.unsupported_reason(event)
+      return if reason && unsupported_event_logged?(event)
+
+      detail = event[:detail].is_a?(Hash) ? event[:detail].with_indifferent_access : {}
       DebugLogEntry.capture(
         category: "sync",
-        level: "info",
-        message: "TradeRepublicAccount::ActivitiesProcessor - Skipping unsupported timeline event (no guessed mapping)",
+        level: reason ? "warn" : "info",
+        message: "TradeRepublicAccount::ActivitiesProcessor - Skipping unsupported timeline event" +
+          (reason ? " #{event[:eventType]}: #{reason}" : " (no guessed mapping)"),
         source: "trade_republic",
         family: @trade_republic_account.trade_republic_item.family,
+        account: account,
+        account_provider: @trade_republic_account.account_provider,
         provider_key: "trade_republic",
         metadata: {
           event_id: event[:id],
           event_type: event[:eventType],
           category: event[:category],
-          status: event[:status]
-        }
+          status: event[:status],
+          reason: reason,
+          date: parse_date(event[:timestamp])&.iso8601,
+          isin: detail[:isin].presence,
+          name: (detail[:name].presence || event[:title].presence if reason)
+        }.compact
       )
+    end
+
+    # A known unsupported event stays in the timeline, so every sync sees it
+    # again; it is logged once. An older generic entry (written before the
+    # event had a reason) has no reason, so it does not count.
+    def unsupported_event_logged?(event)
+      DebugLogEntry
+        .where(source: "trade_republic", family_id: @trade_republic_account.trade_republic_item.family_id)
+        .where("metadata ->> 'event_id' = ? AND metadata ->> 'event_type' = ? " \
+          "AND metadata ->> 'reason' IS NOT NULL", event[:id].to_s, event[:eventType].to_s)
+        .exists?
     end
 
     def build_trade_name(provider_name, security, signed_quantity)

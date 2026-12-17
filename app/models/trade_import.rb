@@ -1,4 +1,16 @@
 class TradeImport < Import
+  # Labels read from the activity column. Dividend, Interest and Fee rows move
+  # cash only, as Trade::CreateForm records income: no quantity or price, and
+  # the amount column with the sign set by the label. Buy and Sell set the
+  # trade's direction. A row without a label keeps the quantity's sign.
+  AMOUNT_LABELS = Trade::CreateForm::CASH_TRADE_LABELS
+  DIRECTION_LABELS = Trade::CreateForm::SECURITY_TRADE_LABELS.slice("buy", "sell").freeze
+  ACCEPTED_LABELS = (AMOUNT_LABELS.keys + DIRECTION_LABELS.keys).freeze
+
+  def self.amount_label_for(value)
+    AMOUNT_LABELS[value.to_s.strip.downcase]
+  end
+
   def import!
     transaction do
       mappings.each(&:create_mappable!)
@@ -16,16 +28,18 @@ class TradeImport < Import
           exchange_operating_mic: row.exchange_operating_mic
         )
 
+        values = trade_values_for(row)
+
         Trade.new(
           security: security,
-          qty: row.qty,
+          qty: values[:qty],
           currency: row.currency.presence || mapped_account.currency,
-          price: row.price,
-          investment_activity_label: investment_activity_label_for(row.qty),
+          price: values[:price],
+          investment_activity_label: values[:label],
           entry: Entry.new(
             account: mapped_account,
             date: row.date_iso,
-            amount: row.signed_amount,
+            amount: values[:amount],
             name: row.name,
             currency: row.currency.presence || mapped_account.currency,
             import: self,
@@ -49,7 +63,7 @@ class TradeImport < Import
   end
 
   def column_keys
-    base = %i[date ticker exchange_operating_mic currency qty price name]
+    base = %i[date ticker exchange_operating_mic currency qty price amount entity_type name]
     base.unshift(:account) if account.nil?
     base
   end
@@ -66,10 +80,11 @@ class TradeImport < Import
 
   def csv_template
     template = <<~CSV
-      date*,ticker*,exchange_operating_mic,currency,qty*,price*,account,name
-      2024-05-15,AAPL,XNAS,USD,10,150.00,Trading Account,Apple Inc. Purchase
-      2024-05-16,GOOGL,XNAS,USD,-5,2500.00,Investment Account,Alphabet Inc. Sale
-      2024-05-17,TSLA,XNAS,USD,2,700.50,Retirement Account,Tesla Inc. Purchase
+      date*,ticker*,exchange_operating_mic,currency,qty*,price*,account,name,amount,type
+      2024-05-15,AAPL,XNAS,USD,10,150.00,Trading Account,Apple Inc. Purchase,,Buy
+      2024-05-16,GOOGL,XNAS,USD,-5,2500.00,Investment Account,Alphabet Inc. Sale,,Sell
+      2024-05-17,TSLA,XNAS,USD,2,700.50,Retirement Account,Tesla Inc. Purchase,,Buy
+      2024-05-20,AAPL,XNAS,USD,0,0,Trading Account,Apple Inc. Dividend,12.34,Dividend
     CSV
 
     csv = CSV.parse(template, headers: true)
@@ -78,6 +93,26 @@ class TradeImport < Import
   end
 
   private
+    # Amount and activity come only from their mapped columns: a running
+    # balance or a security "type" column would otherwise be read as a value.
+    def csv_fallback_headers(field, *headers)
+      field.in?(%i[amount entity_type]) ? [] : super
+    end
+
+    def trade_values_for(row)
+      activity = row.entity_type.to_s.strip.downcase
+
+      if (label = AMOUNT_LABELS[activity])
+        # Income is an inflow and a fee an outflow, whatever sign the file used.
+        { qty: 0, price: 0, label: label, amount: row.amount.to_d.abs * (label == "Fee" ? 1 : -1) }
+      elsif (label = DIRECTION_LABELS[activity])
+        qty = row.qty.to_d.abs * (label == "Sell" ? -1 : 1)
+        { qty: qty, price: row.price, label: label, amount: row.price.to_d * qty }
+      else
+        { qty: row.qty, price: row.price, label: investment_activity_label_for(row.qty), amount: row.signed_amount }
+      end
+    end
+
     def investment_activity_label_for(qty)
       # Set activity label based on quantity signage
       # Buy trades have positive qty, Sell trades have negative qty
