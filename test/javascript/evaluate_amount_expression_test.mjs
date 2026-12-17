@@ -1055,6 +1055,19 @@ describe("bounds on the submitted text", () => {
     assert.equal(check("12.345", {}, 3), null)
   })
 
+  it("counts the decimals of comma text as it is read, and reads no exponent", () => {
+    const read = (raw, options, precision) =>
+      amountBoundViolation(evaluateAmountExpression(raw, options), { maxDecimals: 2, precision, raw, read: options })
+    // A comma decimal: "12,345" is 12.345 where the comma is the decimal point.
+    assert.equal(read("12,345", { precision: 3, delimiter: "." }, 3), "decimals")
+    assert.equal(read("12,35", { precision: 3, delimiter: "." }, 3), null)
+    // Where the comma groups thousands, "1,234" is 1234: no decimals at all.
+    assert.equal(read("1,234", { precision: 2, delimiter: "," }, 2), null)
+    // An exponent is not read as an amount, so it never reaches the check:
+    // the field flags "1e-3" as not an amount instead.
+    assert.equal(evaluateAmountExpression("1e-3", { precision: 3, delimiter: "," }), null)
+  })
+
   it("catches an unrounded amount just past the maximum or minimum", () => {
     assert.equal(check("99999999999999.001", { max: MAX }, null), "max")
     assert.equal(check("99999999999999.0000001", { max: MAX }, null), "max")

@@ -62,11 +62,12 @@ class MoneyFieldsTest < ApplicationSystemTestCase
   test "a card's stored amounts keep their decimals in a currency without them" do
     account = @user.family.accounts.create!(
       name: "JPY card", balance: 1000, currency: "JPY",
-      accountable: CreditCard.new(available_credit: 1234.56, credit_limit: 1234.56, minimum_payment_floor: 12.34, annual_fee: 0.5)
+      accountable: CreditCard.new(available_credit: 1234.56, credit_limit: 1234.56, minimum_payment: 56.78, minimum_payment_floor: 12.34, annual_fee: 0.5)
     )
     visit edit_credit_card_path(account)
     # Shown as stored, not rounded to JPY's whole yen.
-    { "available_credit" => "1234.56", "credit_limit" => "1234.56", "minimum_payment_floor" => "12.34", "annual_fee" => "0.5" }.each do |field, shown|
+    { "available_credit" => "1234.56", "credit_limit" => "1234.56", "minimum_payment" => "56.78",
+      "minimum_payment_floor" => "12.34", "annual_fee" => "0.5" }.each do |field, shown|
       assert_equal shown, find_field("account[accountable_attributes][#{field}]").value, field
     end
     find("form [type='submit']").click
@@ -76,17 +77,38 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     card = account.reload.credit_card
     assert_equal BigDecimal("1234.56"), card.credit_limit
     assert_equal BigDecimal("1234.56"), card.available_credit
+    assert_equal BigDecimal("56.78"), card.minimum_payment
     assert_equal BigDecimal("12.34"), card.minimum_payment_floor
     assert_not card.locked?(:credit_limit), "an unchanged limit is not locked"
   end
 
-  test "a card's amount with more decimals than it stores is refused, not cut" do
+  test "a card in a currency with three decimals saves unchanged" do
+    account = @user.family.accounts.create!(
+      name: "KWD card", balance: 1000, currency: "KWD",
+      accountable: CreditCard.new(available_credit: 12.35, credit_limit: 500, minimum_payment: 1.5, minimum_payment_floor: 2, annual_fee: 0.25)
+    )
+    visit edit_credit_card_path(account)
+    # Written with KWD's three decimals; the trailing zeros carry nothing, so
+    # nothing is refused.
+    assert_equal "12.350", find_field("account[accountable_attributes][available_credit]").value
+    %w[available_credit credit_limit minimum_payment minimum_payment_floor annual_fee].each do |field|
+      assert_selector "input[name='account[accountable_attributes][#{field}]']:valid"
+    end
+    find("form [type='submit']").click
+    assert_no_selector "input[name='account[accountable_attributes][credit_limit]']"
+
+    card = account.reload.credit_card
+    assert_equal BigDecimal("12.35"), card.available_credit
+    assert_equal BigDecimal("0.25"), card.annual_fee
+  end
+
+  test "a card's amount with more decimals than it stores is refused, not rounded" do
     account = @user.family.accounts.create!(
       name: "KWD card", balance: 1000, currency: "KWD", accountable: CreditCard.new(credit_limit: 500)
     )
     visit edit_credit_card_path(account)
     # KWD has three decimals; the card's columns store two.
-    %w[available_credit credit_limit minimum_payment_floor].each do |field|
+    %w[available_credit credit_limit minimum_payment minimum_payment_floor annual_fee].each do |field|
       input = find_field("account[accountable_attributes][#{field}]")
       input.fill_in with: "12.345"
       input.send_keys :tab

@@ -713,7 +713,7 @@ export function amountBoundViolation(amount, { min, max, maxDecimals, precision 
   if (Number.isFinite(min) && compareDecimals(submitted, decimalOf(boundText(min))) < 0) return "min"
   if (Number.isFinite(max) && compareDecimals(submitted, decimalOf(boundText(max))) > 0) return "max"
   // More decimals than the column stores (12.345 in a decimal(10, 2) column)
-  // would be cut by the database without a word, so they are refused.
+  // would be rounded by the database without a word, so they are refused.
   if (Number.isInteger(maxDecimals) && significantDecimals(text) > maxDecimals) return "decimals"
   return null
 }
