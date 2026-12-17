@@ -2,7 +2,7 @@ class SettingRowComponentPreview < ViewComponent::Preview
   # The block runs with the preview as `self`, so the control is rendered
   # through the row: a bare `render` here would return preview metadata.
 
-  # @display container_classes max-w-[400px]
+  # @display container_classes max-w-100
   # @param checked toggle
   def with_switch(checked: true)
     render DS::SettingRow.new(
@@ -13,7 +13,7 @@ class SettingRowComponentPreview < ViewComponent::Preview
     end
   end
 
-  # @display container_classes max-w-[400px]
+  # @display container_classes max-w-100
   def with_link
     render DS::SettingRow.new(
       label: "Managed by an import",
@@ -23,7 +23,7 @@ class SettingRowComponentPreview < ViewComponent::Preview
     end
   end
 
-  # @display container_classes max-w-[400px]
+  # @display container_classes max-w-100
   def without_hint
     render DS::SettingRow.new(label: "Include in finances") do |row|
       row.render DS::Toggle.new(id: "setting_row_preview_plain", name: "setting_row_preview_plain", "aria-labelledby": row.label_id)
