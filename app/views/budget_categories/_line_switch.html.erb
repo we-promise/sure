@@ -2,14 +2,14 @@
 
 <%# A form of its own: a save sends this switch alone, never the line's other
     values as this page last saw them, which another tab may have changed. %>
-<%= form_with model: [budget_category.budget, budget_category], url: budget_budget_category_path(budget_category.budget, budget_category, **budget_owner_query), data: { controller: "auto-submit-form" } do %>
+<%= form_with model: [budget_category.budget, budget_category], url: budget_budget_category_path(budget_category.budget, budget_category, **budget_owner_query) do %>
   <div class="flex items-center gap-1.5" title="<%= title %>">
     <%= label_tag dom_id(budget_category, attribute), label, class: "text-xs text-secondary cursor-pointer whitespace-nowrap" %>
     <%= render DS::Toggle.new(
           id: dom_id(budget_category, attribute),
           name: "budget_category[#{attribute}]",
           checked: checked,
-          data: { auto_submit_form_target: "auto" }
+          data: { budget_saves_target: "control" }
         ) %>
   </div>
 <% end %>

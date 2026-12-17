@@ -222,10 +222,14 @@ class Budget < ApplicationRecord
   end
 
   # The categories of left-out lines, with their subcategories: a parent's
-  # totals include its subcategories, so they leave the budget together.
+  # totals include its subcategories, so they leave the budget together. A
+  # category without a line here yet counts as the line it would inherit, so a
+  # month read before its owner reopens it already has the totals it will have.
   def left_out_category_ids
     @left_out_category_ids ||= begin
-      parent_ids = budget_categories.select { |bc| !bc.subcategory? && bc.left_out? }.map(&:category_id)
+      without_line = family.categories.where(parent_id: nil).where.not(id: budget_categories.map(&:category_id)).pluck(:id)
+      parent_ids = budget_categories.select { |bc| !bc.subcategory? && bc.left_out? }.map(&:category_id) +
+        inherited_line_flags(without_line).select { |_, flags| flags[:left_out] }.keys
       parent_ids.empty? ? [] : parent_ids + family.categories.where(parent_id: parent_ids).pluck(:id)
     end
   end
@@ -484,6 +488,15 @@ class Budget < ApplicationRecord
     expense = find_total.call(unfiltered_income_statement.expense_totals(period: period))
     refund = find_total.call(unfiltered_income_statement.income_totals(period: period))
     [ expense - refund, 0 ].max
+  end
+
+  # Currencies of the transactions behind left_out_spending, with or without a rate.
+  def left_out_spending_currencies(budget_category)
+    category_ids = [ budget_category.category_id, *family.categories.where(parent_id: budget_category.category_id).pluck(:id) ]
+    unfiltered_income_statement.reportable_transactions(period: period)
+      .where(category_id: category_ids)
+      .joins(:entry).where.not(entries: { amount: 0 })
+      .distinct.pluck("entries.currency")
   end
 
   # The part of budget_category_actual_spending that paid bills. Gross of

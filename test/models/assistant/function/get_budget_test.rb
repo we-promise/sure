@@ -278,6 +278,23 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
     assert_equal spent_before - 60, amount(month[:totals][:actual_spending])
   end
 
+  test "warns on a left-out line, not on the month, when its spending has no exchange rate" do
+    business = @family.categories.create!(name: "Side business", color: "#123456")
+    software = @family.categories.create!(name: "Side business software", parent: business)
+    current = initialized_budget(Date.current.beginning_of_month)
+    current.budget_categories.find_by!(category: business).update!(left_out: true)
+    Entry.create!(account: accounts(:depository), entryable: Transaction.new(category: software),
+                  date: Date.current, name: "Software", amount: 60_000, currency: "KRW")
+
+    month = @function.call({})[:months].first
+    line = month[:categories].find { |category| category[:name] == "Side business" }
+
+    assert_equal "$0.00", line[:actual]
+    assert_equal [ "KRW" ], line.dig(:missing_exchange_rates, :currencies)
+    assert_equal [ "KRW" ], line[:subcategories].first.dig(:missing_exchange_rates, :currencies)
+    assert_not month.key?(:missing_exchange_rates)
+  end
+
   private
     # Only months with a total budget take part in rollover.
     def initialized_budget(start_date)

@@ -52,7 +52,7 @@
         </div>
 
         <% unless left_out %>
-          <%= form_with model: [budget_category.budget, budget_category], url: budget_budget_category_path(budget_category.budget, budget_category, **budget_owner_query), data: { controller: "auto-submit-form preserve-focus" } do |f| %>
+          <%= form_with model: [budget_category.budget, budget_category], url: budget_budget_category_path(budget_category.budget, budget_category, **budget_owner_query) do |f| %>
             <div class="form-field w-[120px]">
               <div class="flex items-center privacy-sensitive privacy-sensitive-interactive">
                 <span class="text-secondary text-sm mr-2"><%= currency.symbol %></span>
@@ -62,7 +62,7 @@
                                   step: currency.step,
                                   id: dom_id(budget_category, :budgeted_spending),
                                   min: 0,
-                                  data: { auto_submit_form_target: "auto" },
+                                  data: { budget_saves_target: "control" },
                                   title: budget_category.subcategory? ? t("budget_categories.budget_category_form.shared_title") : nil %>
               </div>
             </div>

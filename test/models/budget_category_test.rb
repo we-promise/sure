@@ -1436,6 +1436,25 @@ class BudgetCategoryLeftOutTest < ActiveSupport::TestCase
     assert_not line(fourth, travel).rollover_enabled?
   end
 
+  test "a month without a line for a left-out category has the same total before and after its lines are added" do
+    first = initialized_budget(1.month.ago)
+    later = initialized_budget(Date.current)
+    travel = @family.categories.create!(name: "Travel", color: "#e99537")
+    flights = @family.categories.create!(name: "Flights", color: "#e99537", parent: travel)
+    first.sync_budget_categories
+    line(first, travel).tap { |bc| bc.update!(left_out: true) }.propagate_left_out_choice_forward!
+    spend(100, @groceries)
+    spend(250, travel)
+    spend(50, flights)
+    assert_not BudgetCategory.exists?(budget: later, category: travel)
+
+    assert_equal 100, Budget.find(later.id).actual_spending
+
+    later.sync_budget_categories
+    assert line(later, travel).left_out?
+    assert_equal 100, Budget.find(later.id).actual_spending
+  end
+
   test "one member's left-out choice does not reach another member's budget" do
     @family.update!(personal_budgets: true)
     josh_first = initialized_budget(2.months.ago, user: users(:josh))
