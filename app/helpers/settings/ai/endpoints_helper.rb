@@ -14,6 +14,8 @@ module Settings::Ai::EndpointsHelper
   def delete_body_with_family_loss(body, lost)
     return body if lost.none?
 
-    "#{body} #{t("settings.ai.endpoints.family_loss", families: lost.families, keys: lost.keys, models: lost.models, entries: lost.entries)}"
+    loss = t("settings.ai.endpoints.family_loss", families: lost.families, keys: lost.keys, models: lost.models, entries: lost.entries)
+    routes_off = t("settings.ai.endpoints.family_routes_off", count: lost.routes_off) if lost.routes_off.positive?
+    [ body, loss, routes_off ].compact.join(" ")
   end
 end

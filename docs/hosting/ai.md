@@ -635,7 +635,10 @@ preview features on, Jev's confidence threshold and shadow rate on **Settings �
 A super admin sets each household's limit on the server's keys on **Settings → Households**,
 which shows each household's spend on the server's keys and never its own keys or spend.
 Deleting an endpoint or model deletes the household keys, models and route entries on it; the
-delete dialog says how many, and **Settings → Debug logs** records it.
+delete dialog says how many, and **Settings → Debug logs** records it. A household route with no
+models left is turned off and shows "Not configured": it never falls back to the server's route,
+which may send data somewhere the household didn't choose. Renaming an endpoint in the AI config
+file counts as deleting it.
 
 **Give the `web` and `worker` containers the same AI variables** when an AI config file or the
 deprecated environment variables configure AI: each process reads its own environment. The pages'

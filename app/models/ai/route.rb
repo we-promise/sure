@@ -65,6 +65,9 @@ Ai::Route = Data.define(:feature, :model, :prompt, :json_mode, :reasoning_effort
     user&.email.present? && allowed.include?(user.email.downcase)
   end
 
+  # For people: "qwen3-8b · gpu".
+  def label = "#{model.name} · #{endpoint.name}"
+
   def inspect = "#<Ai::Route #{feature} #{endpoint.name}/#{model.name}>"
   alias_method :to_s, :inspect
 end

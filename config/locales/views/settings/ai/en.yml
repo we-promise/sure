@@ -54,6 +54,9 @@ en:
         calibrated_confidence: Says how sure each answer is.
       endpoints:
         family_loss: "Households lose with it: %{keys} of their own keys, %{models} of their own models and %{entries} route entries, across %{families} households."
+        family_routes_off:
+          one: "One route a household set up has no other model, so its feature turns off for that household."
+          other: "%{count} routes households set up have no other model, so those features turn off for them."
         index:
           title: AI endpoints
           subtitle: Where AI can run. Each endpoint is a server with its own key, models and optional monthly spending limit.
