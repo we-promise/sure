@@ -29,6 +29,7 @@ id:
           start_balance: Saldo awal
           start_principal: Pokok awal
           start_value: Nilai awal
+          transfers: Transfer
         tooltips:
           adjustments: Rekonsiliasi manual atau penyesuaian lainnya
           adjustments_asset: Penyesuaian nilai manual atau penilaian aset
@@ -59,6 +60,7 @@ id:
           start_balance_investment: Total nilai portofolio pada awal hari ini
           start_principal: Saldo pokok pada awal hari ini
           start_value: Nilai aset pada awal hari ini
+          transfers: Kripto yang diterima atau dikirim pada hari tersebut, dengan harga hari itu
       chart:
         loan:
           actual: Saldo tercatat

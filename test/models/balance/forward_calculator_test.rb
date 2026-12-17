@@ -663,6 +663,79 @@ class Balance::ForwardCalculatorTest < ActiveSupport::TestCase
     )
   end
 
+  test "a cash-neutral wallet transfer counts as a holdings flow, not a market change" do
+    account = create_account_with_ledger(
+      account: { type: Crypto, currency: "USD" },
+      entries: [
+        { type: "opening_anchor", date: 2.days.ago.to_date, balance: 1000 },
+        # Coins received at a self-custody wallet: holdings move, cash does not.
+        { type: "trade", date: 1.day.ago.to_date, ticker: "CRYPTO:BTC", qty: 0.01, price: 50_000, amount: 0 },
+        { type: "trade", date: Date.current, ticker: "CRYPTO:BTC", qty: -0.005, price: 60_000, amount: 0 }
+      ],
+      holdings: [
+        { date: 2.days.ago.to_date, ticker: "CRYPTO:BTC", qty: 0.02, price: 50_000, amount: 1000 },
+        # 0.03 BTC at a price that rose to 52,000: 500 received, 60 from the market.
+        { date: 1.day.ago.to_date, ticker: "CRYPTO:BTC", qty: 0.03, price: 52_000, amount: 1560 },
+        # 0.025 BTC at 60,000: 300 sent, 240 from the market.
+        { date: Date.current, ticker: "CRYPTO:BTC", qty: 0.025, price: 60_000, amount: 1500 }
+      ]
+    )
+
+    calculated = Balance::ForwardCalculator.new(account).calculate
+
+    received = calculated.find { |b| b.date == 1.day.ago.to_date }
+    assert_equal 500, received.non_cash_inflows
+    assert_equal 0, received.non_cash_outflows
+    assert_equal 60, received.net_market_flows
+    assert_equal 0, received.cash_inflows + received.cash_outflows
+
+    sent = calculated.find { |b| b.date == Date.current }
+    assert_equal 0, sent.non_cash_inflows
+    assert_equal 300, sent.non_cash_outflows
+    assert_equal 240, sent.net_market_flows
+  end
+
+  test "a cash-neutral transfer priced in another currency is converted at that day's rate" do
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "EUR" },
+      entries: [
+        { type: "opening_anchor", date: 2.days.ago.to_date, balance: 0 },
+        # 10 shares moved in from another broker, priced at $200, no cash.
+        { type: "trade", date: 1.day.ago.to_date, ticker: "AAPL", qty: 10, price: 200, currency: "USD", amount: 0 }
+      ],
+      holdings: [
+        { date: 1.day.ago.to_date, ticker: "AAPL", qty: 10, price: 180, amount: 1800, currency: "EUR" }
+      ],
+      exchange_rates: [
+        { date: 1.day.ago.to_date, from: "USD", to: "EUR", rate: 0.9 }
+      ]
+    )
+
+    received = Balance::ForwardCalculator.new(account).calculate.find { |b| b.date == 1.day.ago.to_date }
+
+    assert_equal 1800, received.non_cash_inflows
+    assert_equal 0, received.net_market_flows
+  end
+
+  test "a cash-neutral transfer with no exchange rate stays in the market change" do
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "EUR" },
+      entries: [
+        { type: "opening_anchor", date: 2.days.ago.to_date, balance: 0 },
+        { type: "trade", date: 1.day.ago.to_date, ticker: "AAPL", qty: 10, price: 200, currency: "USD", amount: 0 }
+      ],
+      holdings: [
+        { date: 1.day.ago.to_date, ticker: "AAPL", qty: 10, price: 180, amount: 1800, currency: "EUR" }
+      ]
+    )
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+
+    received = Balance::ForwardCalculator.new(account).calculate.find { |b| b.date == 1.day.ago.to_date }
+
+    assert_equal 0, received.non_cash_inflows
+    assert_equal 1800, received.net_market_flows
+  end
+
   test "investment account interest trade is classified as cash-only, not non-cash outflow" do
     account = create_account_with_ledger(
       account: { type: Investment, currency: "USD" },

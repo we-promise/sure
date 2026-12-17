@@ -76,3 +76,4 @@ nb:
     trade:
       scheduled: "Planlagt"
       scheduled_tooltip: "Datert frem i tid – påvirker ikke saldoen før da"
+      units_value: "≈ %{value}"

@@ -29,6 +29,7 @@ fr:
     trade:
       scheduled: Planifiée
       scheduled_tooltip: Datée dans le futur — n'affectera votre solde qu'à cette date
+      units_value: "≈ %{value}"
     header:
       buy: Acheter
       contribution: Contribution

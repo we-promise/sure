@@ -29,6 +29,7 @@ pt-PT:
           start_balance: Saldo inicial
           start_principal: Capital inicial
           start_value: Valor inicial
+          transfers: Transferências
         tooltips:
           adjustments: Reconciliações manuais ou outros ajustes
           adjustments_asset: Ajustes manuais de valor ou avaliações
@@ -59,6 +60,7 @@ pt-PT:
           start_balance_investment: O valor total da carteira no início deste dia
           start_principal: O saldo de capital no início deste dia
           start_value: O valor do ativo no início deste dia
+          transfers: Criptomoedas recebidas ou enviadas durante o dia, ao preço desse dia
       chart:
         no_data_available: "Sem dados disponíveis"
         title:

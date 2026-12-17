@@ -146,6 +146,12 @@ class Balance::BaseCalculator
       income_inflow_sum = income_trades.select { |e| e.amount < 0 }.sum(&:amount)
       income_outflow_sum = income_trades.select { |e| e.amount >= 0 }.sum(&:amount)
 
+      # A cash-neutral transfer (coins arriving at or leaving a self-custody
+      # wallet) moves holdings without moving cash, so its amount is 0. Valued
+      # here at its own price, or the coins it moved would be counted as that
+      # day's market change.
+      units_in_value, units_out_value = cash_neutral_transfer_values(regular_trades)
+
       if account.balance_type == :non_cash && account.accountable_type == "Loan"
         if (change = loan_principal_change(date))
           non_cash_inflows = change.principal_paid
@@ -159,8 +165,8 @@ class Balance::BaseCalculator
         cash_outflows = txn_outflow_sum + trade_cash_outflow_sum + income_outflow_sum
 
         # Trades are inverse (a "buy" is outflow of cash, but "inflow" of non-cash, aka "holdings")
-        non_cash_outflows = trade_cash_inflow_sum.abs
-        non_cash_inflows = trade_cash_outflow_sum
+        non_cash_outflows = trade_cash_inflow_sum.abs + units_out_value
+        non_cash_inflows = trade_cash_outflow_sum + units_in_value
       end
 
       {
@@ -169,6 +175,11 @@ class Balance::BaseCalculator
         non_cash_inflows: non_cash_inflows,
         non_cash_outflows: non_cash_outflows
       }
+    end
+
+    def cash_neutral_transfer_values(trades)
+      @cash_neutral_transfers ||= Balance::CashNeutralTransfers.new(account)
+      @cash_neutral_transfers.values(trades)
     end
 
     def derive_cash_balance(cash_balance, date)

@@ -117,6 +117,30 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_equal "-$3.00 | €7.00", totals_by_currency(collection: [ @account1, @account2, @account3 ], money_method: :balance_money, negate: true)
   end
 
+  test "#format_units signs the full quantity and names the asset" do
+    assert_equal "+0.00102413 BTC", format_units(BigDecimal("0.00102413"), "BTC")
+    assert_equal "-0.5 BTC", format_units(BigDecimal("-0.5"), "BTC")
+    assert_equal "+10", format_units(10, "")
+  end
+
+  test "#format_units rounds long quantities so a row keeps its width, and keeps them whole on demand" do
+    eth = BigDecimal("-0.058860579485956665")
+
+    assert_equal "-0.05886058 ETH", format_units(eth, "ETH")
+    assert_equal "-0.058860579485956665 ETH", format_units(eth, "ETH", exact: true)
+    assert_equal "+12.3457 SOL", format_units(BigDecimal("12.345678"), "SOL")
+    assert_equal "+1250.5 USDC", format_units(BigDecimal("1250.5"), "USDC")
+  end
+
+  test "#format_units shows dust as a bound, never as zero, and keeps it whole on demand" do
+    dust = BigDecimal("0.000000000123456789")
+
+    assert_equal "+<0.00000001 ETH", format_units(dust, "ETH")
+    assert_equal "-<0.00000001 ETH", format_units(-dust, "ETH")
+    assert_equal "+0.000000000123456789 ETH", format_units(dust, "ETH", exact: true)
+    assert_equal "+0.00000001 ETH", format_units(BigDecimal("0.00000001"), "ETH")
+  end
+
   test "#currency_picker_options_for_family returns enabled family currencies" do
     family = families(:dylan_family)
     family.update!(currency: "SGD", enabled_currencies: [ "USD" ])

@@ -30,6 +30,7 @@ tr:
           start_balance: Başlangıç bakiyesi
           start_principal: Başlangıç anaparası
           start_value: Başlangıç değeri
+          transfers: Transferler
         tooltips:
           adjustments: Manuel uzlaştırmalar veya diğer düzeltmeler
           adjustments_asset: Manuel değer düzeltmeleri veya değerlemeler
@@ -63,6 +64,7 @@ tr:
           start_balance_investment: Bu günün başındaki toplam portföy değeri
           start_principal: Bu günün başındaki anapara bakiyesi
           start_value: Bu günün başındaki varlık değeri
+          transfers: Gün içinde alınan veya gönderilen kripto, o günün fiyatıyla
       chart:
         no_data_available: Veri bulunmuyor
         title:

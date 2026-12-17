@@ -97,6 +97,7 @@ de:
           start_balance: Anfangssaldo
           start_principal: Restschuld am Anfang
           start_value: Anfangswert
+          transfers: Überweisungen
         tooltips:
           adjustments: Manuelle Abgleiche oder andere Anpassungen
           adjustments_asset: Manuelle Wertanpassungen oder Gutachten
@@ -127,6 +128,7 @@ de:
           start_balance_investment: Der gesamte Depotwert zu Beginn dieses Tages
           start_principal: Die Restschuld zu Beginn dieses Tages
           start_value: Der Vermögenswert zu Beginn dieses Tages
+          transfers: An diesem Tag empfangene oder gesendete Kryptowerte zum Tageskurs
       chart:
         loan:
           actual: "Erfasster Saldo"

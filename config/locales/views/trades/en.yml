@@ -29,6 +29,7 @@ en:
     trade:
       scheduled: Scheduled
       scheduled_tooltip: Dated in the future — won't affect your balance until then
+      units_value: "≈ %{value}"
     header:
       buy: Buy
       sell: Sell

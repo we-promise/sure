@@ -29,6 +29,7 @@ nb:
           start_balance: Startsaldo
           start_principal: Restgjeld ved start
           start_value: Startverdi
+          transfers: Overføringer
         tooltips:
           adjustments: Manuelle avstemminger eller andre justeringer
           adjustments_asset: Manuelle verdijusteringer eller takseringer
@@ -59,6 +60,7 @@ nb:
           start_balance_investment: Total porteføljeverdi ved starten av dagen
           start_principal: Restgjeld ved starten av dagen
           start_value: Verdi av eiendelen ved starten av dagen
+          transfers: Krypto mottatt eller sendt i løpet av dagen, til dagens pris
       chart:
         no_data_available: Ingen data tilgjengelig
         title:
