@@ -49,6 +49,10 @@ class PlaidAccount::Investments::TransactionsProcessor
     @security_resolver = security_resolver
   end
 
+  def needs_ledger?
+    transactions.any? { |transaction| transaction["investment_transaction_id"].present? }
+  end
+
   def process
     transactions.each do |transaction|
       if cash_transaction?(transaction)

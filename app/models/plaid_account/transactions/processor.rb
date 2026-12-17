@@ -3,6 +3,11 @@ class PlaidAccount::Transactions::Processor
     @plaid_account = plaid_account
   end
 
+  # Removals cannot affect an account that has never had a ledger.
+  def needs_ledger?
+    modified_transactions.any? { |transaction| transaction["transaction_id"].present? }
+  end
+
   def process
     # Each entry is processed inside a transaction, but to avoid locking up the DB when
     # there are hundreds or thousands of transactions, we process them individually.
@@ -57,8 +62,8 @@ class PlaidAccount::Transactions::Processor
 
     # Since we find_or_create_by transactions, we don't need a distinction between added/modified
     def modified_transactions
-      modified = plaid_account.raw_transactions_payload["modified"] || []
-      added = plaid_account.raw_transactions_payload["added"] || []
+      modified = plaid_account.raw_transactions_payload&.dig("modified") || []
+      added = plaid_account.raw_transactions_payload&.dig("added") || []
 
       transactions = modified + added
 
@@ -77,6 +82,6 @@ class PlaidAccount::Transactions::Processor
     end
 
     def removed_transactions
-      plaid_account.raw_transactions_payload["removed"] || []
+      plaid_account.raw_transactions_payload&.dig("removed") || []
     end
 end

@@ -39,24 +39,29 @@ class PlaidAccount::Processor
 
   private
     def process_split_holdings(snapshot)
-      account, published = publish_snapshot(snapshot)
-      unless account
-        # Don't hold back the whole Item's cursor for an empty account batch.
-        pending = (plaid_account.raw_transactions_payload || {}).values_at("added", "modified", "removed").any?(&:present?)
-        return Result.new(!pending, 0, true)
+      # Investments activity comes from a rolling window, not the Transactions
+      # cursor. Apply both feeds before any snapshot failure can strand them.
+      account = plaid_account.current_account
+      if !account && (transactions_processor.needs_ledger? || investment_transactions_processor.needs_ledger?)
+        # A ledger needs a starting balance, but only a verified snapshot may
+        # supply the provider's figures or create a balance anchor.
+        account, = process_account!(balance: 0, cash_balance: 0)
       end
 
-      # Keep independent transaction imports outside the account lock, even
-      # when an existing account's holdings could not be reconciled.
-      transactions_ok = process_transactions
-      process_investments(import_holdings: false)
-      account.sync_later
+      transactions_ok = true
+      if account
+        transactions_ok = process_transactions
+        process_investments(import_holdings: false)
+      end
+
+      account, published = publish_snapshot(snapshot)
+      account&.sync_later
       Result.new(transactions_ok, published ? snapshot.positions.size : 0, !published)
     end
 
     def publish_snapshot(snapshot)
-      # Resolve securities before locking the account. The ledger has not yet
-      # been imported, so always date the anchor to this verified snapshot.
+      # Resolve securities before locking the account. Always date the anchor
+      # to the verified positions, even if the ledger explains the change.
       cash = snapshot.cash_balance
       PlaidAccount.transaction(requires_new: true) do
         account, balance_info = process_account!(cash_balance: cash)
@@ -83,10 +88,9 @@ class PlaidAccount::Processor
       @security_resolver ||= PlaidAccount::Investments::SecurityResolver.new(plaid_account)
     end
 
-    def process_account!(cash_balance: balance_calculator.cash_balance)
+    def process_account!(balance: balance_calculator.balance, cash_balance: balance_calculator.cash_balance)
       # Read from Plaid's data alone, before the account row is locked: an
       # investment's cash balance can wait on security lookups.
-      balance = balance_calculator.balance
       balance_date = self.balance_date
 
       PlaidAccount.transaction do
@@ -139,8 +143,6 @@ class PlaidAccount::Processor
 
         new_account = account.new_record?
         if new_account
-          # A new account is saved with what Plaid reports; the anchor below
-          # is made in the same figures, under the lock.
           account.assign_attributes(
             currency: plaid_account.currency,
             balance: balance,
@@ -201,8 +203,16 @@ class PlaidAccount::Processor
       raise
     end
 
+    def transactions_processor
+      @transactions_processor ||= PlaidAccount::Transactions::Processor.new(plaid_account)
+    end
+
+    def investment_transactions_processor
+      @investment_transactions_processor ||= PlaidAccount::Investments::TransactionsProcessor.new(plaid_account, security_resolver: security_resolver)
+    end
+
     def process_transactions
-      PlaidAccount::Transactions::Processor.new(plaid_account).process
+      transactions_processor.process
       true
     rescue => e
       report_exception(e)
@@ -213,7 +223,7 @@ class PlaidAccount::Processor
       # Ordinary positions commit individually, so a later failure does not
       # undo the rows already written.
       written = Set.new
-      PlaidAccount::Investments::TransactionsProcessor.new(plaid_account, security_resolver: security_resolver).process
+      investment_transactions_processor.process
       holdings_processor.process { |id| written << id } if import_holdings
       [ true, written.size ]
     rescue => e

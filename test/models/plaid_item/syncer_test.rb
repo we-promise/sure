@@ -31,7 +31,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal 1, sync.sync_stats.fetch("holdings_processed")
   end
 
-  test "an unlinked split account retries its transaction batch and counts only published positions" do
+  test "a first split rejection imports activity without publishing unverified balances or holdings" do
     account = plaid_accounts(:one)
     account.account.update!(plaid_account_id: nil)
     account.reload
@@ -40,19 +40,72 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     syncer = PlaidItem::Syncer.new(@plaid_item)
     syncer.perform_sync(sync)
 
-    assert_equal "before", @plaid_item.reload.next_cursor
-    assert_nil account.reload.current_account
+    assert_equal "after", @plaid_item.reload.next_cursor
+    ledger = account.reload.current_account
+    assert_equal 1, ledger.entries.where(external_id: "batch-entry").count
+    assert_empty ledger.holdings
+    refute_predicate ledger, :has_current_anchor?
+    assert_equal 0, ledger.balance
+    assert_equal 0, ledger.cash_balance
     assert_equal 2, sync.sync_stats.fetch("holdings_found")
     assert_equal 0, sync.sync_stats.fetch("holdings_processed")
-    assert_equal 2, sync.sync_stats.fetch("total_errors")
+    assert_equal 1, sync.sync_stats.fetch("total_errors")
 
     account.update!(current_balance: 50)
     syncer.perform_sync(sync)
 
     assert_equal "after", @plaid_item.reload.next_cursor
+    assert_equal ledger.id, account.reload.current_account.id
+    assert_equal 50, ledger.reload.balance
     assert_equal 1, account.reload.current_account.entries.where(external_id: "batch-entry").count
     assert_equal 1, sync.sync_stats.fetch("holdings_processed")
     assert_equal 0, sync.sync_stats.fetch("total_errors")
+  end
+
+  test "an investment trade survives rejection even if it falls outside the next fetch window" do
+    account = plaid_accounts(:one)
+    account.account.update!(plaid_account_id: nil)
+    prepare_split_import(account.reload, balance: 60)
+    account.update!(raw_transactions_payload: {}, raw_holdings_payload: account.raw_holdings_payload.merge(
+      "transactions" => [ investment_trade ]
+    ))
+    syncer = PlaidItem::Syncer.new(@plaid_item)
+    syncer.perform_sync(stub_sync)
+    ledger = account.reload.current_account
+    refute_predicate ledger, :has_current_anchor?
+    assert_empty ledger.holdings
+    assert_equal "Trade", ledger.entries.find_by!(external_id: "window-trade").entryable_type
+
+    account.update!(current_balance: 50, raw_holdings_payload: account.raw_holdings_payload.except("transactions"))
+    syncer.perform_sync(stub_sync)
+    assert_equal 1, ledger.entries.where(external_id: "window-trade").count
+    assert_equal 50, ledger.reload.balance
+  end
+
+  test "excluded pending changes do not create an account or block the cursor on rejection" do
+    account = plaid_accounts(:one)
+    account.account.update!(plaid_account_id: nil)
+    prepare_split_import(account.reload, balance: 60)
+    account.update!(raw_transactions_payload: { modified: [ { transaction_id: "pending", pending: true } ] })
+    Setting.stubs(:syncs_include_pending).returns(false)
+    ClimateControl.modify(PLAID_INCLUDE_PENDING: nil) do
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    end
+    assert_nil account.reload.current_account
+    assert_equal "after", @plaid_item.reload.next_cursor
+  end
+
+  test "an omitted account applies cached changes without its rejected snapshot vetoing the cursor" do
+    account = plaid_accounts(:one)
+    account.account.update!(plaid_account_id: nil)
+    prepare_split_import(account.reload, balance: 60)
+    sibling = @plaid_item.plaid_accounts.create!(plaid_id: "sibling", name: "Checking", plaid_type: "depository",
+                                                plaid_subtype: "checking", currency: "USD", current_balance: 10)
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([ OpenStruct.new(account_id: sibling.plaid_id) ])
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_equal 1, account.reload.current_account.entries.where(external_id: "batch-entry").count
   end
 
   test "a rejected linked snapshot reports an error but acknowledges applied transactions" do
@@ -68,13 +121,16 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
   end
 
   test "a failed split balance write leaves the whole Item cursor replayable" do
-    prepare_split_import(plaid_accounts(:one), balance: 50)
+    account = plaid_accounts(:one)
+    prepare_split_import(account, balance: 50)
+    account.update!(raw_holdings_payload: account.raw_holdings_payload.merge("transactions" => [ investment_trade ]))
     failure = Account::CurrentBalanceManager::Result.new(success?: false, error: "failed")
     Account::CurrentBalanceManager.any_instance.stubs(:set_current_balance).returns(failure)
     assert_raises(PlaidAccount::Processor::BalanceError) do
       PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     end
     assert_equal "before", @plaid_item.reload.next_cursor
+    assert_equal "Trade", account.reload.current_account.entries.find_by!(external_id: "window-trade").entryable_type
   end
 
   # A Plaid rate change is dated to the sync. The syncer reads the clock once
@@ -175,6 +231,11 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
   end
 
   private
+    def investment_trade
+      { investment_transaction_id: "window-trade", security_id: "fund", type: "buy", name: "Fund purchase",
+        quantity: 1, price: 10, amount: 10, iso_currency_code: "USD", date: 1.year.ago.to_date.iso8601 }
+    end
+
     def prepare_split_import(account, balance:)
       @plaid_item.update!(next_cursor: "before")
       @plaid_item.stubs(:schedule_account_syncs)
