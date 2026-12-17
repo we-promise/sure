@@ -46,8 +46,30 @@ class Provider::DefiLlamaTest < ActiveSupport::TestCase
     assert_raises(Provider::DefiLlama::ApiError) { fetch(Date.new(2026, 7, 15), Date.new(2026, 7, 15)) }
   end
 
+  test "reads a coin's current USD price" do
+    stub_current("coingecko:ultra", { price: 0.000644591024754052, symbol: "UOS", confidence: 0.99 })
+
+    assert_equal "0.000644591024754052".to_d, Provider::DefiLlama.new.current_usd_price("coingecko:ultra")
+  end
+
+  test "has no current price for a coin it does not know or does not trust" do
+    stub_current("coingecko:ultra", nil)
+    assert_nil Provider::DefiLlama.new.current_usd_price("coingecko:ultra")
+
+    stub_current("coingecko:ultra", { price: 1, confidence: 0.2 })
+    assert_nil Provider::DefiLlama.new.current_usd_price("coingecko:ultra")
+  end
+
   private
+    def stub_current(coin, series)
+      stub_request(:get, %r{\Ahttps://coins\.llama\.fi/prices/current/coingecko(:|%3A)ultra}).to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { coins: series ? { coin => series } : {} }.to_json
+      )
+    end
+
     def fetch(start_date, end_date)
-      Provider::DefiLlama.new.daily_usd_prices(chain: "ethereum", contract: "0xABC", start_date: start_date, end_date: end_date)
+      Provider::DefiLlama.new.daily_usd_prices(coin: Provider::DefiLlama.token_coin(chain: "ethereum", contract: "0xABC"), start_date: start_date, end_date: end_date)
     end
 end

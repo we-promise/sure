@@ -641,8 +641,7 @@ class OnchainWalletAccount::ProcessorTest < ActiveSupport::TestCase
   test "prices an unlisted token's history by contract and turns its deposit into a trade" do
     token = token_account(quantity: 10, movements: [ [ "deposit", 3.days.ago.to_date, 10 ] ])
     Provider::DefiLlama.any_instance.expects(:daily_usd_prices).with(
-      chain: "testchain",
-      contract: "0xabc",
+      coin: "testchain:0xabc",
       start_date: Date.current - 3,
       end_date: Date.current - 1
     ).returns((1..3).to_h { |days| [ Date.current - days, BigDecimal("100") ] })
@@ -669,8 +668,47 @@ class OnchainWalletAccount::ProcessorTest < ActiveSupport::TestCase
 
     with_price_chain { OnchainWalletAccount::Processor.new(token).process }
 
-    assert DebugLogEntry.exists?(message: "Could not backfill on-chain token price history: Provider::DefiLlama::ApiError")
+    assert DebugLogEntry.exists?(message: "Could not backfill on-chain price history: Provider::DefiLlama::ApiError")
     assert_equal 10, token.reload.quantity
+  end
+
+  test "prices a native coin's history by the id its chain names" do
+    store_movements(fake_movement(external_id: "tx1", amount: 2, timestamp: 3.days.ago.to_date))
+    Onchain::Chains::Definition.any_instance.stubs(:native_price_id).returns("coingecko:fake")
+    Provider::DefiLlama.any_instance.expects(:daily_usd_prices).with(
+      coin: "coingecko:fake",
+      start_date: Date.current - 3,
+      end_date: Date.current - 1
+    ).returns((1..3).to_h { |days| [ Date.current - days, BigDecimal("100") ] })
+
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+
+    assert_equal 3, security.prices.where(date: (Date.current - 3)..(Date.current - 1), provisional: true).count
+    assert_equal "Trade", onchain_entry("tx1").entryable_type
+  end
+
+  test "a daily quote replaces the carried price of the day a transfer was first seen" do
+    date = 3.days.ago.to_date
+    Security::Price.create!(security: security, date: date, price: 50, currency: "USD", provisional: true, carried_forward: true)
+    store_movements(fake_movement(external_id: "tx1", amount: 2, timestamp: date))
+    Onchain::Chains::Definition.any_instance.stubs(:native_price_id).returns("coingecko:fake")
+    Provider::DefiLlama.any_instance.expects(:daily_usd_prices).with(
+      coin: "coingecko:fake", start_date: date, end_date: Date.current - 1
+    ).returns((1..3).to_h { |days| [ Date.current - days, BigDecimal("100") ] })
+
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+
+    price = security.prices.find_by!(date: date)
+    assert_equal 100, price.price
+    assert_not price.carried_forward?
+    assert_equal "Trade", onchain_entry("tx1").entryable_type
+  end
+
+  test "does not look up history for a native coin its chain names no id for" do
+    store_movements(fake_movement(external_id: "tx1", amount: 2, timestamp: 3.days.ago.to_date))
+    Provider::DefiLlama.any_instance.expects(:daily_usd_prices).never
+
+    OnchainWalletAccount::Processor.new(@onchain_account).process
   end
 
   test "books rebasing growth today so earlier days hold only what was transferred" do

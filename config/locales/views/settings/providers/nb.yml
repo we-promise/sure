@@ -85,7 +85,7 @@ nb:
         binance: "Synkroniser spot-saldoene dine hos Binance med en API-nøkkel med kun lesetilgang."
         kraken: "Synkroniser Kraken-saldoer og utførte spothandler med en API-nøkkel med kun lesetilgang."
         coinspot: "Synkroniser CoinSpot-saldoer, AUD-verdier, overføringer, innskudd, uttak og ordrehistorikk med en API-nøkkel med kun lesetilgang."
-        onchain_wallet: "Følg Bitcoin-, EVM-, Solana-, Cosmos- og Polkadot-lommebøker du selv forvalter, via de offentlige adressene."
+        onchain_wallet: "Følg Bitcoin-, EVM-, Solana-, Cosmos-, Polkadot- og Ultra-lommebøker du selv forvalter, via de offentlige adressene."
         snaptrade: "Koble til meglerkontoer via SnapTrades aggregeringsnettverk."
         trading212: "Synkroniser Trading 212-investeringsporteføljen din med en API-nøkkel med kun lesetilgang."
         sharesight: "Synkroniser porteføljene du følger i Sharesight, via API-et deres."

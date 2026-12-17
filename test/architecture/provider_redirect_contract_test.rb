@@ -10,6 +10,7 @@ class ProviderRedirectContractTest < ActiveSupport::TestCase
   NO_LOGIN = "sends no login"
   LOGIN_IN_URL = "sends its login in the URL, which HTTParty does not copy to the redirect's"
   ALLOWED = {
+    "app/models/provider/antelope.rb" => NO_LOGIN,
     "app/models/provider/blockscout.rb" => NO_LOGIN,
     "app/models/provider/cosmos_rest.rb" => NO_LOGIN,
     "app/models/provider/defi_llama.rb" => NO_LOGIN,
