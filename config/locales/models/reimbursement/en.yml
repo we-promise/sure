@@ -1,0 +1,21 @@
+---
+en:
+  activerecord:
+    errors:
+      models:
+        reimbursement:
+          attributes:
+            base:
+              different_family: All transactions must belong to your household
+              invalid_shares: Reimbursed amounts must each be between zero and
+                the expense, and add up to the reimbursements received
+              mixed_currencies: All transactions must be in the same currency
+              needs_outflow_and_inflow: Pick at least one expense and one reimbursement
+              not_groupable: Transactions that are excluded, pending, split, part
+                of a transfer or already in a reimbursement can't be grouped
+              not_transactions: Only transactions can be grouped
+              reimbursed_more_than_spent: Reimbursements can't add up to more than
+                the expenses they pay back
+  models:
+    reimbursement:
+      category_name: Reimbursement

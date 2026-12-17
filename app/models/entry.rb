@@ -38,6 +38,8 @@ class Entry < ApplicationRecord
   validates :reconciled_at, presence: true, if: -> { reconciled_by_statement_id.present? }
 
   has_many :child_entries, class_name: "Entry", foreign_key: :parent_entry_id, dependent: :destroy
+  has_one :reimbursement_entry, dependent: nil
+  has_one :reimbursement, through: :reimbursement_entry
   # Read side only, so a transaction can say which bills it paid. The foreign key
   # already nullifies on delete, so this adds no lifecycle behaviour.
   has_many :recurring_allocations, dependent: nil, inverse_of: :entry
@@ -759,6 +761,13 @@ class Entry < ApplicationRecord
 
   def split_child?
     parent_entry_id.present?
+  end
+
+  # The reimbursement this entry belongs to, or that split it when it is a part
+  # of a reimbursed outflow. Such a split is owned by the reimbursement: editing
+  # or removing it directly would leave the group inconsistent.
+  def owning_reimbursement
+    reimbursement || parent_entry&.reimbursement
   end
 
   # The other side of a split: a child's parent, or a parent's children. Both
