@@ -285,7 +285,252 @@ class Security::MergerTest < ActiveSupport::TestCase
     assert_predicate kept.reload, :rejected?
   end
 
+  test "copies a locked manual classification onto an unlocked target" do
+    lock_classification(@placeholder, asset_class: "equity", asset_sub_class: "etf", sector: "Technology", industry: "Software", region: "europe")
+    before = classification_of(@listed)
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal({ "asset_class" => nil, "asset_sub_class" => nil, "sector" => nil, "industry" => nil, "region" => nil, "classification_source" => nil, "classification_locked" => false }, before)
+    assert_equal({ "asset_class" => "equity", "asset_sub_class" => "etf", "sector" => "Technology", "industry" => "Software", "region" => "europe", "classification_source" => "manual", "classification_locked" => true },
+      classification_of(@listed))
+  end
+
+  test "copies an approved AI classification, unlocked, onto an unclassified target" do
+    @placeholder.update!(asset_class: "fixed_income", asset_sub_class: "bond", sector: "Government", classification_source: "ai")
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal({ "asset_class" => "fixed_income", "asset_sub_class" => "bond", "sector" => "Government", "industry" => nil, "region" => nil, "classification_source" => "ai", "classification_locked" => false },
+      classification_of(@listed))
+  end
+
+  test "a copied classification keeps the target's fields the source left blank" do
+    @listed.update!(asset_class: "equity", asset_sub_class: "stock", sector: "Financials", industry: "Banks", region: "north_america", classification_source: "ai")
+    lock_classification(@placeholder, asset_class: "fixed_income", asset_sub_class: "bond")
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal({ "asset_class" => "fixed_income", "asset_sub_class" => "bond", "sector" => "Financials", "industry" => "Banks", "region" => "north_america", "classification_source" => "manual", "classification_locked" => true },
+      classification_of(@listed))
+  end
+
+  # The rule ClassificationProposal#proposed_attributes applies on approval:
+  # a blank sub-class keeps the target's only under the same asset class.
+  test "a fund classification clears the region the target's listing implies, and keeps any other" do
+    @listed.update!(country_code: "IE")
+    listing_region = @listed.reload.region
+    assert_not_nil listing_region
+    lock_classification(@placeholder, asset_class: "equity", asset_sub_class: "etf")
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ "etf", nil ], @listed.reload.attributes.values_at("asset_sub_class", "region")
+
+    other_target = Security.create!(ticker: "MRGF", exchange_operating_mic: "XNAS", country_code: "IE")
+    other_target.update_columns(region: "asia_pacific")
+    other_source = Security.create!(ticker: "MRGF", offline: true, offline_reason: "resolution_pending")
+    lock_classification(other_source, asset_class: "equity", asset_sub_class: "etf")
+
+    Security::Merger.new(from: other_source, into: other_target).merge!
+
+    assert_equal "asia_pacific", other_target.reload.region
+  end
+
+  test "a blank source sub-class keeps the target's under the same asset class only" do
+    @listed.update!(asset_class: "equity", asset_sub_class: "etf", classification_source: "provider")
+    lock_classification(@placeholder, asset_class: "equity")
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ "equity", "etf", "manual" ], @listed.reload.attributes.values_at("asset_class", "asset_sub_class", "classification_source")
+
+    @listed.update_columns(asset_class: "fixed_income", asset_sub_class: "bond", classification_source: "provider", classification_locked: false)
+    other = Security.create!(ticker: "MRGO", offline: true, offline_reason: "resolution_pending")
+    lock_classification(other, asset_class: "equity")
+
+    Security::Merger.new(from: other, into: @listed).merge!
+
+    assert_equal [ "equity", nil ], @listed.reload.attributes.values_at("asset_class", "asset_sub_class")
+  end
+
+  test "a manual source outranks an AI target, and nothing else outranks the target" do
+    [
+      [ "manual", "ai", true ],
+      [ "ai", "ai", false ],
+      [ "manual", "manual", false ],
+      [ "ai", "manual", false ]
+    ].each do |source, target, copies|
+      @listed.update!(asset_class: "fixed_income", asset_sub_class: "bond", sector: "Government", classification_source: target, classification_locked: false)
+      placeholder = Security.create!(ticker: "MRG#{source.upcase}#{target.upcase}", offline: true, offline_reason: "resolution_pending")
+      placeholder.update!(asset_class: "equity", asset_sub_class: "stock", sector: "Technology", classification_source: source)
+      before = classification_of(@listed)
+
+      Security::Merger.new(from: placeholder, into: @listed).merge!
+
+      expected = copies ? before.merge("asset_class" => "equity", "asset_sub_class" => "stock", "sector" => "Technology", "classification_source" => source) : before
+      assert_equal expected, classification_of(@listed), "#{source} source onto #{target} target"
+    end
+  end
+
+  test "classifies a target that fails validation for an unrelated reason" do
+    @listed.update_column(:price_provider, "retired_provider")
+    assert_not @listed.reload.valid?
+    lock_classification(@placeholder, asset_class: "equity", asset_sub_class: "etf")
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_not Security.exists?(@placeholder.id)
+    assert_equal [ "equity", "etf", "manual" ], @listed.reload.attributes.values_at("asset_class", "asset_sub_class", "classification_source")
+  end
+
+  test "a sector-only source leaves the target's classification untouched" do
+    @listed.update!(asset_class: "equity", asset_sub_class: "stock", classification_source: "provider")
+    lock_classification(@placeholder, sector: "Energy", industry: "Oil & Gas")
+    before = classification_of(@listed)
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal before, classification_of(@listed)
+  end
+
+  test "a locked target keeps its own classification" do
+    @listed.update!(asset_class: "fixed_income", asset_sub_class: "bond", sector: "Government", classification_source: "provider", classification_locked: true)
+    lock_classification(@placeholder, asset_class: "equity", asset_sub_class: "stock", sector: "Technology", region: "europe")
+    before = classification_of(@listed)
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal before, classification_of(@listed)
+  end
+
+  test "reads the target's lock under the merge lock, not from a stale target" do
+    [
+      { classification_source: "provider", classification_locked: true },
+      { classification_source: "manual", classification_locked: false }
+    ].each_with_index do |concurrent_write, i|
+      placeholder = Security.create!(ticker: "MRGS#{i}", offline: true, offline_reason: "resolution_pending")
+      lock_classification(placeholder, asset_class: "equity", asset_sub_class: "stock", sector: "Technology")
+      @listed.update_columns(sector: nil, classification_source: nil, classification_locked: false)
+      stale_target = Security.find(@listed.id)
+      @listed.update!(sector: "Government", **concurrent_write)
+      before = classification_of(@listed)
+
+      Security::Merger.new(from: placeholder, into: stale_target).merge!
+
+      assert_equal before, classification_of(@listed), concurrent_write.inspect
+    end
+  end
+
+  test "an unlocked source leaves the target's classification alone" do
+    @placeholder.update!(asset_class: "equity", asset_sub_class: "stock", sector: "Technology", classification_source: "provider")
+    before = classification_of(@listed)
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal before, classification_of(@listed)
+  end
+
+  test "moves the source's constituents onto a target that has none" do
+    @placeholder.constituents.create!(ticker: "AAA", weight: 60)
+    @placeholder.constituents.create!(ticker: "BBB", weight: 40)
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ "AAA", "BBB" ], @listed.constituents.order(:ticker).pluck(:ticker)
+  end
+
+  test "moved constituents carry the source's fetch stamp" do
+    fetched_at = 3.days.ago.change(usec: 0)
+    @placeholder.constituents.create!(ticker: "AAA", weight: 100)
+    @placeholder.update_columns(constituents_fetched_at: fetched_at, constituents_fetched_from: "eodhd")
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ fetched_at, "eodhd" ], @listed.reload.attributes.values_at("constituents_fetched_at", "constituents_fetched_from")
+  end
+
+  # An empty answer is not carried over: the target would otherwise read as
+  # answered and refuse a later source's rows in the same group.
+  test "a source the provider answered with no constituents leaves the target unanswered" do
+    @placeholder.update_columns(constituents_fetched_at: 2.days.ago, constituents_fetched_from: "eodhd")
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ nil, nil ], @listed.reload.attributes.values_at("constituents_fetched_at", "constituents_fetched_from")
+    assert_empty @listed.constituents
+  end
+
+  test "a group takes a later source's constituents after an earlier empty answer" do
+    empty = Security.create!(ticker: "MRGE", offline: true, offline_reason: "resolution_pending")
+    empty.update_columns(constituents_fetched_at: 2.days.ago, constituents_fetched_from: "eodhd")
+    held = Security.create!(ticker: "MRGF", offline: true, offline_reason: "resolution_pending")
+    held.constituents.create!(ticker: "AAA", weight: 100)
+
+    Security::Merger.merge_group!([ empty, held ], into: @listed, account_ids: Set.new)
+
+    assert_equal [ "AAA" ], @listed.constituents.pluck(:ticker)
+  end
+
+  # Security#store_constituents keeps a set written since an import read the
+  # fund only when the replacement time moved; adopted rows are such a set.
+  test "adopted constituents advance the target's replacement time" do
+    @placeholder.constituents.create!(ticker: "AAA", weight: 100)
+    @placeholder.update_columns(constituents_fetched_at: 3.days.ago, constituents_fetched_from: "eodhd")
+    assert_nil @listed.constituents_replaced_at
+
+    travel_to Time.zone.local(2026, 12, 12, 9, 0, 0) do
+      Security::Merger.new(from: @placeholder, into: @listed).merge!
+    end
+
+    assert_equal Time.zone.local(2026, 12, 12, 9, 0, 0), @listed.reload.constituents_replaced_at
+  end
+
+
+  test "a target whose provider reported no constituents keeps none" do
+    fetched_at = 1.day.ago.change(usec: 0)
+    @listed.update_column(:constituents_fetched_at, fetched_at)
+    @placeholder.constituents.create!(ticker: "AAA", weight: 100)
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_empty @listed.constituents
+    assert_equal fetched_at, @listed.reload.constituents_fetched_at
+  end
+
+  test "a target with constituents keeps its own list" do
+    @placeholder.constituents.create!(ticker: "AAA", weight: 60)
+    @listed.constituents.create!(ticker: "ZZZ", weight: 100)
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ "ZZZ" ], @listed.constituents.pluck(:ticker)
+    assert_not Security::Constituent.where(security_id: @placeholder.id).exists?
+  end
+
+  test "a group keeps the first asserted classification and the first constituents" do
+    first = Security.create!(ticker: "MRGA", offline: true, offline_reason: "resolution_pending")
+    second = Security.create!(ticker: "MRGB", offline: true, offline_reason: "resolution_pending")
+    first.update!(asset_class: "equity", asset_sub_class: "stock", sector: "Technology", classification_source: "ai")
+    second.update!(asset_class: "fixed_income", asset_sub_class: "bond", sector: "Government", classification_source: "ai")
+    first.constituents.create!(ticker: "AAA", weight: 100)
+    second.constituents.create!(ticker: "BBB", weight: 100)
+
+    Security::Merger.merge_group!([ first, second ], into: @listed, account_ids: Set.new)
+
+    assert_equal [ "equity", "Technology", "ai" ], @listed.reload.attributes.values_at("asset_class", "sector", "classification_source")
+    assert_equal [ "AAA" ], @listed.constituents.pluck(:ticker)
+  end
+
   private
+    def lock_classification(security, **attributes)
+      security.update!(**attributes, classification_source: "manual", classification_locked: true)
+    end
+
+    def classification_of(security)
+      security.reload.attributes.slice("asset_class", "asset_sub_class", "sector", "industry", "region", "classification_source", "classification_locked")
+    end
+
     def create_holding(security, date:, qty:, **attributes)
       @account.holdings.create!(security: security, date: date, qty: qty, price: 10, amount: qty * 10, currency: "USD", **attributes)
     end
