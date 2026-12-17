@@ -10,7 +10,7 @@ agreement), §10 (usage metadata, tracing modes), §11 (gates and workers) and �
 [`rubyllm-spike-report.md`](rubyllm-spike-report.md).
 **Status** (2026-12-17): built as draft #6532, `feat/ai-health` (worktree `~/src/sure-ai-8a`, test
 database `sure_test_ai_8a`), on #6529 (7e's translations) at the top of the stack. English only; the
-other locales follow in their own PR. 8b doesn't depend on it. Two things the plan didn't have:
+other locales follow in their own PR: translations draft #6566 (`i18n/ai-health-locales-fix`, based on `feat/ai-health`). 8b doesn't depend on it. Two things the plan didn't have:
 - A gateway's automatic model, which another model answers, counts as up and isn't marked down
   (`Ai::Error::OtherModel`).
 - `Ai::FeatureStatus` ignores the admin's own AI switch, which says nothing about the household.
