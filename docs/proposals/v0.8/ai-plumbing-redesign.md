@@ -3363,6 +3363,13 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
 9. **Pin `ruby_llm`.** The Gemfile names one exact version, and the AI guide names who reviews an
    upgrade (@josh-sanders). Needs 8b.
    *Done when:* a `bundle update` can't change the version, and the guide says who reviews a change.
+10. **The docs.** Every AI setup in Sure's own docs starts from the settings pages or the AI config file; the
+    old variables are one reference table and an upgrade page. The compose examples mount a fully commented AI config
+    file, with `AI_CONFIG` left off, so the pages stay editable and an operator sees the whole file. Adds the upgrade
+    page and the generated presets table. docs.sure.am, the wiki and the Render templates are separate repos, so each
+    gets an issue (calls by @josh-sanders, 2026-12-17). Needs 9. Plan: [`pr-10-docs.md`](pr-10-docs.md).
+    *Done when:* no doc in the repo teaches an AI variable as the way to set up AI, and CI fails when the presets
+    table or the commented config file falls behind the code.
 
    This was "Allowed endpoints and the member switch", from before 7a–7e existed. Its other parts
    went where they belong (calls by @josh-sanders, 2026-12-17): the member switch to 7d, and the
@@ -3373,8 +3380,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
 | Not built yet | Section | Where it goes |
 |---|---|---|
 | Approval before a destructive chat action (6c) | 8.4 | Its own PR, once #5708 lands |
-| Generated tables for presets and for jobs and queues. The routing table is built and checked | 19 | Not decided |
-| One upgrade page per release. Upgrade notes are in `docs/hosting/ai.md` today | 19 | Not decided |
+| The generated presets table, checked in CI. The routing table is built and checked; the jobs and queues table is dropped, as three rows already in the guide (call by @josh-sanders, 2026-12-17) | 19 | PR 10 |
+| One upgrade page per release. Upgrade notes are in `docs/hosting/ai.md` today | 19 | PR 10 |
 
 **RubyLLM spike criteria.** RubyLLM is adopted under `Ai::Transport::*` only if every item holds
 or has a small fix. Whatever the result, Sure still owns the router, consent, the JSON-mode policy
