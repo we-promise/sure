@@ -40,6 +40,22 @@ class Account::ProviderImportAdapter
     raise ArgumentError, "external_id is required" if external_id.blank?
     raise ArgumentError, "source is required" if source.blank?
 
+    # counterparty_account describes a third party's own bank account
+    # (scheme, identifier and optional bank code). Popped out of `extra`
+    # before any of the jsonb merging below, so it never lands in a column:
+    # only the scheme and the last four characters are stored, plus a link
+    # when it is another account of this family. A nil value from a caller
+    # that always sends the key (EnableBankingEntry::Processor) means "no
+    # counterparty data in this payload" and never clears what an earlier
+    # sync captured; a caller that omits the key (every other provider)
+    # leaves the columns untouched.
+    counterparty = nil
+    if extra.is_a?(Hash)
+      extra = extra.with_indifferent_access
+      counterparty = counterparty_attributes(extra[:counterparty_account], currency: currency) if extra.key?(:counterparty_account)
+      extra = extra.except(:counterparty_account)
+    end
+
     Account.transaction do
       # Find or initialize by both external_id AND source
       # This allows multiple providers to sync same account with separate entries
@@ -86,10 +102,29 @@ class Account::ProviderImportAdapter
           # same branch: an entry that is both user_modified and import_locked reaches
           # here (determine_skip_reason reports user_modified first) but is excluded
           # from that refresh, so this is the only thing that clears its pending flag.
-          if skip_reason == "user_modified" && !incoming_pending && entry.entryable.is_a?(Transaction)
-            if entry.transaction.pending?
-              entry.transaction.update!(extra: clear_pending_flags_from_extra(entry.transaction.extra))
+          if skip_reason == "user_modified" && entry.entryable.is_a?(Transaction)
+            updated_extra = entry.transaction.extra
+
+            if !incoming_pending && entry.transaction.pending?
+              updated_extra = clear_pending_flags_from_extra(updated_extra)
             end
+
+            if updated_extra != entry.transaction.extra
+              entry.transaction.extra = updated_extra
+            end
+
+            # The counterparty columns have no form field, so filling them does
+            # not revert a user edit the way overwriting name/category/notes
+            # would. Only blank columns are filled, unlike the unprotected path
+            # below: a protected entry's stored value is never replaced.
+            # The link is only added to the same identifier, never to another.
+            if counterparty.present? && !entry.import_locked? && same_counterparty_or_blank?(entry.transaction, counterparty)
+              counterparty.each do |attribute, value|
+                entry.transaction[attribute] = value if entry.transaction[attribute].blank?
+              end
+            end
+
+            entry.transaction.save! if entry.transaction.changed?
           end
           # Refresh the provider's own namespaces on a protected entry. Without this
           # a user-modified entry keeps whatever payload it was created with, and a
@@ -251,6 +286,26 @@ class Account::ProviderImportAdapter
       # Persist extra provider metadata on the transaction (non-enriched; always merged)
       apply_provider_extra(entry, extra, replace_extra_namespaces)
 
+      # Unlike the protected path above, a payload with an identifier
+      # replaces all three columns, so a corrected one wins. A non-IBAN
+      # identifier never replaces a stored IBAN: some ASPSPs drop the IBAN
+      # once a pending transaction is booked and send only another account
+      # id, and replacing it would lose what an earlier sync captured.
+      # A claimed scheduled or pending entry the user protected follows the
+      # protected path's rule instead: only blank columns are filled, and an
+      # excluded or import-locked one is left alone.
+      if counterparty.present? && entry.entryable.is_a?(Transaction)
+        transaction = entry.transaction
+        if entry.persisted? && entry.protected_from_sync?
+          if !entry.import_locked? && !entry.excluded? && same_counterparty_or_blank?(transaction, counterparty)
+            counterparty.each { |attribute, value| transaction[attribute] = value if transaction[attribute].blank? }
+          end
+        elsif counterparty[:counterparty_identifier_scheme] == "IBAN" || transaction.counterparty_identifier_scheme != "IBAN"
+          transaction.assign_attributes(counterparty)
+        end
+        transaction.save! if transaction.changed?
+      end
+
       # Auto-detect investment activity labels for investment accounts
       detected_label = investment_activity_label
       if account.investment? && detected_label.nil? && entry.entryable.is_a?(Transaction)
@@ -385,7 +440,7 @@ class Account::ProviderImportAdapter
   # @param source [String] Provider name (e.g., "plaid", "simplefin")
   # @param website_url [String, nil] Optional merchant website
   # @param logo_url [String, nil] Optional merchant logo URL
-  # @return [ProviderMerchant, nil] The merchant object or nil if data is insufficient
+  # @return [Merchant, nil] The merchant object or nil if data is insufficient
   def find_or_create_merchant(provider_merchant_id:, name:, source:, website_url: nil, logo_url: nil)
     return nil unless provider_merchant_id.present? && name.present?
 
@@ -1187,6 +1242,42 @@ class Account::ProviderImportAdapter
   end
 
   private
+    COUNTERPARTY_LAST_CHARACTERS = 4
+
+    # Nil when the payload has no counterparty account.
+    def counterparty_attributes(identification, currency:)
+      return if identification.blank?
+
+      identification = identification.to_h.symbolize_keys
+      identifier = BankAccountIdentifiable.normalize(identification[:identifier])
+      scheme = BankAccountIdentifiable.normalize_scheme(identification[:scheme])
+      return if identifier.nil? || !scheme&.match?(BankAccountIdentifiable::SCHEME_FORMAT)
+      return if BankAccountIdentifiable::REFUSED_SCHEMES.include?(scheme)
+
+      identification = identification.merge(
+        scheme: scheme, identifier: identifier,
+        clearing_member_id: BankAccountIdentifiable.normalize(identification[:clearing_member_id])
+      )
+      {
+        counterparty_identifier_scheme: scheme,
+        counterparty_identifier_last4: identifier.last(COUNTERPARTY_LAST_CHARACTERS),
+        counterparty_own_account_id: Account.own_account_id_matching(own_accounts_with_identifier, identification, currency: currency)
+      }
+    end
+
+    def same_counterparty_or_blank?(transaction, counterparty)
+      transaction.counterparty_identifier_last4.blank? ||
+        transaction.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4) ==
+          counterparty.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4)
+    end
+
+    # Account#account_identifier is encrypted without determinism, so it
+    # cannot be looked up by value; the family's few identified accounts are
+    # loaded once per adapter instead.
+    def own_accounts_with_identifier
+      @own_accounts_with_identifier ||= Account.with_account_identifier(account.family, excluding: account)
+    end
+
     # Folds `holding` into `existing`, a row of another security on the same
     # date and currency, with the arithmetic of Holding#remap_security!'s
     # collision merge: quantities and amounts add, cost basis is the weighted

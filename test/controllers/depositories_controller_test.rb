@@ -135,6 +135,22 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
       linked_account.slice(*BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES).values
   end
 
+  # The form saves the account, then saves its attribute locks and touches it
+  # in the same transaction; the rematch must still see the first save.
+  test "saving an identifier through the account form queues the rematch" do
+    assert_enqueued_with(job: RematchCounterpartyAccountsJob, args: [ @account.family ]) do
+      patch depository_url(@account), params: {
+        account: { name: @account.name, account_identifier_scheme: "IBAN", account_identifier: "DE89370400440532013000" } # pipelock:ignore IBAN
+      }
+    end
+  end
+
+  test "renaming an account through the form queues no rematch" do
+    assert_no_enqueued_jobs(only: RematchCounterpartyAccountsJob) do
+      patch depository_url(@account), params: { account: { name: "Renamed" } }
+    end
+  end
+
   test "a new identifier replaces the whole stored identification" do
     linked_account = accounts(:connected)
     linked_account.update!(account_identifier: "12345678", account_identifier_scheme: "BBAN",
