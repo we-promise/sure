@@ -11,6 +11,9 @@
    # money_field_controller, which checks the evaluated amount against them.
    amount_min = options[:min] || -99999999999999
    amount_max = options[:max] || 99999999999999
+   # max_decimals: the decimals the column behind the field stores, when fewer
+   # than an amount can have (a KWD 12.345 in a decimal(10, 2) column). More
+   # are refused instead of rounded when saved.
    label_options = { class: class_names("form-field__label", options[:label_class]) }
    label_options[:for] = options[:id] if options[:id]
    amount_placeholder = options[:placeholder] || "100"
@@ -54,10 +57,7 @@
      data-money-field-reenter-amount-hint-value="<%= t(".hint_reenter_amount") %>"
      data-money-field-min-message-value="<%= t(".below_min", min: amount_min) %>"
      data-money-field-max-message-value="<%= t(".above_max", max: amount_max) %>"
-     <%# The decimals the column behind the field stores, when fewer than an
-         amount can have (a KWD 12.345 in a decimal(10, 2) column), so more
-         are refused instead of cut when saved. %>
-     <% if options[:max_decimals] %> data-money-field-max-decimals-value="<%= options[:max_decimals] %>" data-money-field-max-decimals-message-value="<%= t(".above_max_decimals", count: options[:max_decimals]) %>"<% end %>>
+     <% if options[:max_decimals].present? %> data-money-field-max-decimals-value="<%= options[:max_decimals] %>" data-money-field-max-decimals-message-value="<%= t(".above_max_decimals", count: options[:max_decimals]) %>"<% end %>>
   <% if options[:label_tooltip] %>
     <div class="form-field__header">
       <%= form.label amount_method, label_options do %>
