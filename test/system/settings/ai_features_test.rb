@@ -43,4 +43,20 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
     assert_not @family.reload.ai_consented?(:chat)
     assert @family.ai_consented?(:categorize)
   end
+
+  test "a family admin turns AI off for a member, who is told so in chat" do
+    @family.consent_ai!(:chat, by: @admin)
+    member = users(:family_member)
+    visit settings_ai_features_path
+
+    within("#members") { find("label[for='#{ActionView::RecordIdentifier.dom_id(member, :ai_allowed)}']").click }
+    assert_text I18n.t("settings.ai.members.update.blocked", name: member.display_name)
+    capture "features-members"
+
+    sign_out
+    sign_in member
+    visit chats_path
+    assert_text I18n.t("ai.availability.blocked_by_admin.member")
+    assert_no_button I18n.t("chats.ai_consent.enable_button")
+  end
 end

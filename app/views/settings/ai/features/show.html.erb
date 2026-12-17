@@ -15,3 +15,7 @@
 <% Ai::Routes::CONSENT_ROWS.each do |key| %>
   <%= render "settings/ai/features/row", key: %>
 <% end %>
+
+<% if @members.any? %>
+  <%= render "settings/ai/features/members", members: @members %>
+<% end %>

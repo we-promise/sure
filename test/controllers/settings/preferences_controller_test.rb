@@ -238,4 +238,17 @@ class Settings::PreferencesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form input[name='user[locale]'], form select[name='user[locale]']"
     assert_select "form:has([name='user[locale]']) [name='user[ai_enabled]']", count: 0
   end
+
+  test "a member whose AI an admin turned off sees who did it and can't turn it on" do
+    member = users(:family_member)
+    member.update!(ai_allowed: false, ai_enabled: false)
+    sign_in member
+
+    get settings_preferences_path
+    assert_select "#ai input[type=checkbox][disabled]:not([checked])"
+    assert_select "#ai", text: /#{I18n.t("ai.availability.blocked_by_admin.member")}/
+
+    patch user_path(member), params: { user: { ai_enabled: "true", redirect_to: "preferences" } }
+    assert_not member.reload.ai_enabled
+  end
 end

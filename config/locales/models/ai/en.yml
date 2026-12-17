@@ -6,6 +6,8 @@ en:
       operator_family: "your server admin's limit for this household"
       own: "your household's own limit"
     availability:
+      blocked_by_admin:
+        member: Your family admin has turned AI off for you.
       capability_missing:
         admin: "%{feature} is unavailable: none of the configured AI models can do it. Check the models in Settings → AI endpoints."
         member: "%{feature} is unavailable: none of the configured AI models can do it."

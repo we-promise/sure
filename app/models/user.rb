@@ -274,6 +274,10 @@ class User < ApplicationRecord
     ai_enabled && ai_available?
   end
 
+  # Whether a family admin turned AI off for this person. It stops what they start themselves and
+  # leaves their own switch as it was. Never an admin, who could turn it back on.
+  def ai_blocked? = !ai_allowed && !admin?
+
   def self.default_ui_layout
     layout = Rails.application.config.x.ui&.default_layout || "dashboard"
     layout.in?(%w[intro dashboard]) ? layout : "dashboard"
@@ -448,7 +452,8 @@ class User < ApplicationRecord
 
       account_shares.delete_all
 
-      update!(family: new_family, role: role, default_account: moving_default_account ? default_account : nil)
+      # Whether someone may use AI is each family's own choice, so a new family starts with yes.
+      update!(family: new_family, role: role, ai_allowed: true, default_account: moving_default_account ? default_account : nil)
 
       accounts_to_move.each do |account|
         account.update!(family: new_family)
