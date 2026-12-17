@@ -2168,7 +2168,13 @@ random on each fetch, as PDF reading and categorization took turns in `ai_low_pr
 (`Setting.ai_prompt_before_background`, off by default; `Ai::LaneFetch` reorders the queues on
 each fetch) for an install with few families, few concurrent users and a local model on home
 hardware. Rule 1 below orders callers waiting at a local host's gate; this setting orders the
-jobs a free AI thread takes next. The old AI job classes are gone since 2c, with no shims.
+jobs a free AI thread takes next. The old AI job classes stay for one release as shims that hand their work to the new jobs
+(#5769), and go in the release after.
+
+A job's lane comes from its queue (`ApplicationJob#run_in_ai_capsule` reads
+`Ai::Routes.lane_for_queue`), not from its feature's plan. Each job picks its queue with
+`Ai::Routes.queue_for(feature)`, and a test fails when a job that does so isn't checked against
+the lane its feature declares in `Ai::Routes` (decided in the #5077 close-out, 2026-12-18).
 
 - **Chat has its own threads.** In the spike, one `ai` capsule of four threads took four merchant
   jobs (three at the server, one waiting for the host), and the chat job sat in Sidekiq's queue
@@ -2821,7 +2827,7 @@ Any release can carry breaking changes. Each ships with a migration and an upgra
 | Jev through RubyLLM (PR 2) | A Jev endpoint on OpenRouter stops working until PR 5 brings RubyLLM 2.2; an endpoint at any path other than TypeSafe's `/v1/systemone` isn't supported | Section 7 | OpenRouter users wait for PR 5 or switch to a TypeSafe-style endpoint; anyone who needs another path opens an issue |
 | Prompt overrides, one per feature | Overrides stored under provider keys | Section 8.3 | Shown only where an override was dropped |
 | Three lane queues and the `ai_chat` capsule | `ai_high_priority`, `ai_low_priority`, custom `sidekiq.yml`, `SidekiqHealth::AI_QUEUES` | The `ai` capsule drains the old queues for one release | Update a custom `sidekiq.yml`; with several workers on one local host, set `RAILS_AI_MAX_THREADS=0` on all but one |
-| `Ai::GenerationJob` and `Ai::ShadowJob` replace the AI job classes | Jobs queued in Redis under the old classes go to Sidekiq's dead set | None (no shims; call by @josh-sanders during development of PR #4440) | Let the AI queues drain before upgrading |
+| `Ai::GenerationJob` and `Ai::ShadowJob` replace the AI job classes | Jobs queued under the old classes keep running: the classes stay for one release and hand their work to `Ai::GenerationJob` (#5769) | None | None; the classes go in the release after |
 | `CategorizationComparison` → `Ai::Comparison` | A persisted table | Rows copied | — |
 | The Jev choice becomes instance-wide (2d, until PR 7) | `families.categorization_provider` | A single-family instance's choice is copied to `Setting.categorization_provider`; several families: none | Multi-family instances: choosing Jev now applies to every family |
 | A self-hosted Jev on http (2d) | Http was allowed only on loopback | An http Jev endpoint is `jev_local`, on any local host, with one request at a time unless `JEV_CONCURRENCY` is set, and no `calibrated_confidence` | Its answers are no longer withheld by the threshold |
@@ -2876,7 +2882,7 @@ that it isn't a ban, is a call by @josh-sanders during development of PR #4440.
 - **One stack.** Parts that could be built in parallel are still stacked in order: they share the
   settings navigation, routes and the settings locale file.
 
-**The first place to stop** is the top of stack #5504: 2c to 2f, 3a, the generation windowing
+**The first place to stop** was Milestone 1 (#6123, merged 2026-12-05): the top of stack #5504, landed on `main` through `refactor/ai-plumbing`: 2c to 2f, 3a, the generation windowing
 (#5521) and the review follow-ups (#5550, #5608), landing together on `main` through
 `refactor/ai-plumbing`, planned for the first alpha of December. From there only bug fixes are
 stacked on #5504; each later PR, or part, is a feature on its own stack, a release and a place
@@ -2917,9 +2923,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
    decisions register. PR 2c records live cassettes for Anthropic's and OpenAI's successful
    paths before relying on them: the spike's keys had no credits.
 2. **Generations: every AI call except chat**, in five parts, merged in order (2a to 2e). Each is
-   its own PR into `main`, stacked in order (2a #4773, 2b #4774, 2c #4775, 2d #4765, 2e #4771). All five land in the same release. Today's AI job classes are
-   deleted with no shims: the upgrade note says to let the AI queues drain first (call by @josh-sanders during development of
-   PR #4440). Each part replaces something whole, so `main`
+   its own PR into `main`, stacked in order (2a #4773, 2b #4774, 2c #4775, 2d #4765, 2e #4771). All five land in the same release. Today's AI job classes stay
+   for one release as shims that hand their work to the new jobs (#5769), so the queues need no draining. Each part replaces something whole, so `main`
    works between them, and each brings a transport call only with its first caller. The target
    release was v0.7.7 (call by @josh-sanders during development of PR #4440); with 3a and the
    follow-ups, they now land in the first alpha of December (see "The first place to stop"
@@ -3037,7 +3042,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      tools' model calls through `Ai::ToolJob` and its result handoff; the one change an MCP client
      sees is that `import_bank_statement` becomes idempotent (section 14).
    - **3d. Capsule-only.** Enforcement, now that no AI call is left on a web thread, with the
-     capsule-only and completion-hook tests.
+     capsule-only and completion-hook tests. The tests raise; production keeps logging, because a
+     call that slipped through is slower, not wrong (decided in the #5077 close-out, 2026-12-18).
 
    PR 4 starts from 3a and merges between 3a and 3b, so the interactive work 3b and 3c move into
    jobs lands on the `ai_chat` thread instead of waiting behind background work. 3b and 3c are
