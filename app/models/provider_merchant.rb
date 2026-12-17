@@ -84,17 +84,24 @@ class ProviderMerchant < Merchant
         attributes[:name].presence || name,
         color: attributes[:color].presence || FamilyMerchant::COLORS.sample,
         # A submitted blank website clears it; only an omitted one is inherited.
-        website_url: attributes.key?(:website_url) ? attributes[:website_url].presence : website_url
+        website_url: attributes.key?(:website_url) ? attributes[:website_url].presence : website_url,
+        # Never inherit this record's own account identification: a
+        # ProviderMerchant is shared by every family, so one on it may stem
+        # from another family.
+        **attributes.slice(*BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES).symbolize_keys
       )
 
       # find_or_create_with_name doesn't touch a merchant it reused, so
       # explicitly submitted attributes still need applying here; omitted
-      # ones leave the reused merchant untouched. A submitted website
+      # ones leave the reused merchant untouched. A submitted website or account identification
       # (present or blank-to-clear) is honored; color can't be cleared
       # (FamilyMerchant requires it), so only a non-blank submission applies.
       if !created
         reuse_updates = {}
         reuse_updates[:website_url] = attributes[:website_url].presence if attributes.key?(:website_url)
+        BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES.each do |attribute|
+          reuse_updates[attribute] = attributes[attribute].presence if attributes.key?(attribute)
+        end
         reuse_updates[:color] = attributes[:color] if attributes[:color].present?
         family_merchant.update!(reuse_updates) if reuse_updates.any?
       end
@@ -145,7 +152,6 @@ class ProviderMerchant < Merchant
   end
 
   private
-
     def should_generate_logo?
       website_url.present? && logo_url.blank?
     end

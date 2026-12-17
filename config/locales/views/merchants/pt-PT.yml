@@ -13,6 +13,7 @@ pt-PT:
       name_placeholder: Nome do comerciante
       website_placeholder: "Site (ex.: starbucks.com)"
       website_hint: Introduza o site do comerciante para apresentar automaticamente o seu logótipo
+      iban_hint: "As transações sincronizadas através do Enable Banking a partir deste número de conta são atribuídas a este comerciante. Se vários comerciantes partilharem o número, decide o nome"
     index:
       empty: Ainda não há comerciantes
       new: Novo comerciante

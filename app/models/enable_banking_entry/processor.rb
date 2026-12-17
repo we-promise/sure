@@ -606,16 +606,17 @@ class EnableBankingEntry::Processor
 
       # Use the counterparty when it is human readable; otherwise fall back to remittance
       # for CARD-* transactions where the remittance often contains the actual merchant
+      # Without a name only a family merchant with this account number can
+      # match; no shared merchant is created.
       merchant_name = merchant_name_candidate
-      return nil if merchant_name.blank?
-
-      merchant_id = Digest::MD5.hexdigest(merchant_name.downcase)
+      merchant_id = Digest::MD5.hexdigest(merchant_name.downcase) if merchant_name.present?
 
       @merchant ||= begin
         import_adapter.find_or_create_merchant(
-          provider_merchant_id: "enable_banking_merchant_#{merchant_id}",
+          provider_merchant_id: ("enable_banking_merchant_#{merchant_id}" if merchant_id),
           name: merchant_name,
-          source: "enable_banking"
+          source: "enable_banking",
+          identification: counterparty_account_info[:account]
         )
       rescue ActiveRecord::RecordInvalid => e
         Rails.logger.error "EnableBankingEntry::Processor - Failed to create merchant '#{merchant_name}': #{e.message}"
