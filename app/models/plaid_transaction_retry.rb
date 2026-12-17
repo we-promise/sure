@@ -10,13 +10,14 @@ class PlaidTransactionRetry < ApplicationRecord
 
   # Transaction ordering belongs to the feed even when a different ledger
   # now owns the link. Include changes for feeds omitted from /accounts.
-  def self.supersede!(item, changes, reissued_ids: {}, historical: false)
+  def self.supersede!(item, changes, reissued_ids: {})
+    removals = changes.removed.to_set
     by_feed = (changes.added + changes.modified + changes.removed).group_by do |change|
       reissued_ids.fetch(change.account_id, change.account_id)
     end
     item.plaid_accounts.where(plaid_id: by_feed.keys).each do |feed|
       versions = by_feed.fetch(feed.plaid_id).index_by(&:transaction_id)
-      feed.transaction_retries.lock.each { |pending| pending.discard!(versions, historical: historical) }
+      feed.transaction_retries.lock.each { |pending| pending.discard!(versions, removals) }
     end
   end
 
@@ -31,7 +32,7 @@ class PlaidTransactionRetry < ApplicationRecord
     end
   end
 
-  def replay!(feed)
+  def replay!(feed, applied: {})
     return unless feed.id == plaid_account_id
     return if feed.plaid_item.retry_cursor.present? && feed.plaid_item.retry_cursor != feed.plaid_item.next_cursor
 
@@ -43,20 +44,23 @@ class PlaidTransactionRetry < ApplicationRecord
       next unless ledger && (link ? link.account_id == ledger.id : ledger.plaid_account_id == feed.id)
 
       lock!
-      PlaidAccount::Transactions::Processor.new(feed, payload: payload, account: ledger).process
+      remaining = self.class.excluding(payload, self.class.transaction_ids(applied))
+      PlaidAccount::Transactions::Processor.new(feed, payload: remaining, account: ledger).process
       destroy!
     end
   end
 
-  def discard!(versions, historical:)
+  def discard!(versions, removals)
     ids = versions.keys.to_set
-    # The gap can include the very change retained during a history outage.
-    # Fresh deltas already superseded retries by ID, even during that outage.
-    if historical
-      payload.values.flatten.each do |row|
+    # Both a cursor refetch and a historical read can repeat the retained
+    # version. Only a different version releases the original ledger's claim.
+    payload.each do |key, rows|
+      rows.each do |row|
         id = row["transaction_id"]
         version = versions[id]
-        ids.delete(id) if version && version.as_json.except("account_id") == row.except("account_id", "_applied_to")
+        next unless version && removals.include?(version) == (key == "removed")
+
+        ids.delete(id) if version.as_json.except("account_id") == row.except("account_id", "_applied_to")
       end
     end
     changes = self.class.excluding(payload, ids)
@@ -65,9 +69,12 @@ class PlaidTransactionRetry < ApplicationRecord
     update!(payload: changes) if changes != payload
   end
 
+  def self.transaction_ids(payload)
+    KEYS.flat_map { |key| Array(payload[key]).pluck("transaction_id") }.to_set
+  end
+
   def self.merge_changes(previous, incoming)
-    ids = KEYS.flat_map { |key| Array(incoming[key]).pluck("transaction_id") }.to_set
-    remaining = excluding(previous, ids)
+    remaining = excluding(previous, transaction_ids(incoming))
     KEYS.index_with { |key| remaining[key] + Array(incoming[key]) }
   end
 

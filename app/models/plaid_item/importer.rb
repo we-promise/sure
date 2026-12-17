@@ -88,7 +88,7 @@ class PlaidItem::Importer
         if changes
           PlaidTransactionRetry.supersede!(plaid_item, changes, reissued_ids: snapshot.reissued_ids)
           if history
-            PlaidTransactionRetry.supersede!(plaid_item, history, reissued_ids: snapshot.reissued_ids, historical: true)
+            PlaidTransactionRetry.supersede!(plaid_item, history, reissued_ids: snapshot.reissued_ids)
             plaid_item.update!(retry_cursor: plaid_item.next_cursor)
           end
         end

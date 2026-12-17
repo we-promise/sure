@@ -186,6 +186,48 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_empty account.transaction_retries
   end
 
+  test "a sibling failure and relink cannot redirect an omitted feed's partially applied batch" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    original = feed.current_account
+    link = AccountProvider.create!(account: original, provider: feed)
+    feed.update!(raw_transactions_payload: {})
+    sibling = @plaid_item.plaid_accounts.create!(plaid_id: "sibling", name: "Checking", plaid_type: "depository",
+      plaid_subtype: "checking", currency: "USD", current_balance: 10,
+      raw_transactions_payload: { removed: [ { transaction_id: "other" } ] })
+    snapshot = PlaidItem::AccountsSnapshot.any_instance
+    snapshot.stubs(:accounts).returns([ OpenStruct.new(account_id: sibling.plaid_id) ])
+    change = Struct.new(:account_id, :transaction_id, :amount, :iso_currency_code, :date, :merchant_name)
+    addition = change.new(feed.plaid_id, "committed", 5, "USD", Date.current.iso8601, "Example")
+    updated = change.new(feed.plaid_id, "updated", 10, "USD", Date.current.iso8601, "Example")
+    removal = Struct.new(:account_id, :transaction_id).new(feed.plaid_id, "pending-removal")
+    delta = OpenStruct.new(added: [ addition, updated ], modified: [], removed: [ removal ])
+    snapshot.stubs(:transactions_data).returns(delta)
+    PlaidAccount::Transactions::Processor.any_instance.stubs(:remove_plaid_transaction).raises(ArgumentError, "failed")
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "before", @plaid_item.reload.next_cursor
+    assert original.entries.exists?(external_id: "committed")
+    assert_equal original.id, feed.transaction_retries.sole.account_id
+
+    PlaidAccount::Transactions::Processor.any_instance.unstub(:remove_plaid_transaction)
+    other = accounts(:investment)
+    link.update!(account: other)
+    updated.amount = 20
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_not other.entries.exists?(external_id: "committed")
+    assert_equal 20, other.entries.find_by!(external_id: "updated").amount.abs
+    retry_payload = feed.reload.transaction_retries.sole.payload
+    assert_equal [ "pending-removal" ], retry_payload.fetch("removed").pluck("transaction_id")
+    assert_equal [ "committed" ], retry_payload.fetch("added").pluck("transaction_id")
+
+    link.update!(account: original)
+    snapshot.stubs(:transactions_data).returns(OpenStruct.new(added: [], modified: [], removed: []))
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_empty feed.reload.transaction_retries
+    assert_equal 1, original.entries.where(external_id: "committed").count
+  end
+
   test "retry replay rechecks a cached provider link after unlink" do
     feed = plaid_accounts(:one)
     prepare_split_import(feed, balance: 60)

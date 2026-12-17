@@ -71,6 +71,11 @@ class PlaidAccount < ApplicationRecord
 
   def transactions_for_ledger(ledger_id)
     payload = raw_transactions_payload || {}
+    # An omitted feed can fail alongside a returned sibling. Its retry owns
+    # the repeated rows even though the Item still fetches the same cursor.
+    transaction_retries.where.not(account_id: ledger_id).each do |pending|
+      payload = PlaidTransactionRetry.excluding(payload, PlaidTransactionRetry.transaction_ids(pending.payload))
+    end
     payload.merge(%w[added modified].index_with do |key|
       Array(payload[key]).reject { |row| row["_applied_to"] && row["_applied_to"] != ledger_id }
     end)
