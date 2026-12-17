@@ -23,6 +23,7 @@ class Account::Syncer
   # sync matches across the account's whole history.
   def perform_post_sync(sync = nil)
     account.family.auto_match_transfers!(account: account, on_or_after: sync&.window_start_date)
+    account.family.auto_create_missing_transfer_counterparts!(account: account)
     restate_if_cost_basis_method_changed
   end
 
