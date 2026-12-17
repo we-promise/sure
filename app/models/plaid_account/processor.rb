@@ -233,8 +233,12 @@ class PlaidAccount::Processor
     end
 
     def process_transactions(account)
+      snapshot = plaid_account.raw_transactions_payload
       payload = plaid_account.transactions_for_ledger(account.id)
-      PlaidAccount::Transactions::Processor.new(plaid_account, payload: payload, account: account).process
+      PlaidAccount::Transactions::Processor.new(plaid_account, payload: payload, account: account).process do |written|
+        written.each { |row| row["_applied_to"] = account.id }
+        plaid_account.update!(raw_transactions_payload: snapshot.merge("_cursor" => plaid_account.plaid_item.next_cursor))
+      end
       replay_transactions(account)
       true
     rescue => e

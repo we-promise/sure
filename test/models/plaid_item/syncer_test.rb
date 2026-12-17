@@ -258,6 +258,61 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal "after", @plaid_item.reload.next_cursor
   end
 
+  test "a relink delivers a changed version even when the previous ledger committed the same ID" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    original = feed.current_account
+    link = AccountProvider.create!(account: original, provider: feed)
+    row = feed.raw_transactions_payload.fetch("added").sole
+    PlaidAccount::Processor.new(feed).process
+    assert_equal 5, original.entries.find_by!(external_id: "batch-entry").amount.abs
+
+    other = accounts(:investment)
+    link.update!(account: other)
+    feed.reload.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new(
+      [], [ row.merge("amount" => 20) ], []
+    ))
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal 20, other.entries.find_by!(external_id: "batch-entry").amount.abs
+    assert_equal "after", @plaid_item.reload.next_cursor
+  end
+
+  test "a failed modification is not marked applied by an older entry with the same ID" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    original = feed.current_account
+    link = AccountProvider.create!(account: original, provider: feed)
+    row = feed.raw_transactions_payload.fetch("added").sole
+    PlaidAccount::Transactions::Processor.new(feed).process
+    delta = PlaidItem::AccountsSnapshot::TransactionsData.new([], [ row.merge("amount" => 30) ], [])
+    feed.upsert_plaid_transactions_snapshot!(delta)
+    PlaidEntry::Processor.any_instance.stubs(:process).raises(ArgumentError, "failed modification")
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "before", @plaid_item.reload.next_cursor
+
+    PlaidEntry::Processor.any_instance.unstub(:process)
+    other = accounts(:investment)
+    link.update!(account: other)
+    feed.reload.upsert_plaid_transactions_snapshot!(delta)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal 30, other.entries.find_by!(external_id: "batch-entry").amount.abs
+    assert_equal "after", @plaid_item.reload.next_cursor
+  end
+
+  test "an interrupted multi-chunk batch records only committed rows for a replacement ledger" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    row = feed.raw_transactions_payload.fetch("added").sole
+    rows = 201.times.map { |i| row.merge("transaction_id" => "row-#{i}") }
+    feed.update!(raw_transactions_payload: { added: rows })
+    PlaidEntry::Processor.any_instance.stubs(:process).returns(*Array.new(200, true)).then.raises(ArgumentError, "failed")
+
+    refute PlaidAccount::Processor.new(feed).process.transactions_applied
+    feed.reload.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new(rows, [], []))
+    remaining = feed.reload.transactions_for_ledger(accounts(:investment).id)
+    assert_equal [ "row-200" ], remaining.fetch("added").pluck("transaction_id")
+  end
+
   test "newer changes supersede a retained transaction on refresh" do
     account = plaid_accounts(:one)
     prepare_split_import(account, balance: 60)
@@ -314,6 +369,31 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_not account.current_account.entries.exists?(external_id: "batch-entry")
     assert_equal "latest", @plaid_item.reload.next_cursor
     assert_nil @plaid_item.retry_cursor
+  end
+
+  test "a failed historical read defers replay but permits fresh changes and later recovery" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    row = feed.raw_transactions_payload.fetch("added").sole
+    PlaidTransactionRetry.retain!(feed, feed.current_account.id)
+    feed.update!(raw_transactions_payload: { added: [ row.merge("transaction_id" => "fresh") ] })
+    @plaid_item.update!(retry_cursor: "before", next_cursor: "older-worker")
+    provider = @plaid_item.plaid_provider
+    error = Plaid::ApiError.new(code: 503, response_body: { error_code: "INTERNAL_SERVER_ERROR" }.to_json)
+    provider.expects(:get_transactions).with(@plaid_item.access_token, next_cursor: "before").raises(error)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_equal "before", @plaid_item.retry_cursor
+    assert feed.current_account.entries.exists?(external_id: "fresh")
+    assert_not feed.current_account.entries.exists?(external_id: "batch-entry")
+    assert_equal 1, feed.transaction_retries.count
+
+    provider.expects(:get_transactions).with(@plaid_item.access_token, next_cursor: "before").returns(
+      OpenStruct.new(added: [], modified: [], removed: [], cursor: "after")
+    )
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert feed.current_account.entries.exists?(external_id: "batch-entry")
+    assert_nil @plaid_item.reload.retry_cursor
   end
 
   test "a rejected linked snapshot reports an error but acknowledges applied transactions" do

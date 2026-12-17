@@ -49,6 +49,16 @@ class PlaidItem::AccountsSnapshot
     return transactions_data if plaid_item.retry_cursor.blank? || plaid_item.retry_cursor == plaid_item.next_cursor
 
     plaid_provider.get_transactions(plaid_item.access_token, next_cursor: plaid_item.retry_cursor)
+  rescue Plaid::ApiError => error
+    code = plaid_error_code(error)
+    raise if code == "ITEM_LOGIN_REQUIRED"
+
+    DebugLogEntry.capture(
+      category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+      message: "Plaid retry history unavailable; deferred retained transactions", family: plaid_item.family,
+      metadata: { plaid_item_id: plaid_item.id, error_code: code }
+    )
+    nil
   end
 
   def account_scoped_transactions_data(account_id)

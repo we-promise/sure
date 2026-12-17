@@ -93,7 +93,11 @@ class PlaidItem::Syncer
         end
         cursor = current.empty? ? batch.cursor : plaid_item.next_cursor
         pending = PlaidTransactionRetry.exists?(plaid_account_id: outcomes.keys.map(&:id))
-        plaid_item.update!(next_cursor: cursor, retry_cursor: pending ? cursor : nil)
+        # A failed gap read leaves the older checkpoint in place. Fresh
+        # changes may advance independently, but replay must still wait.
+        checkpoint = plaid_item.retry_cursor
+        checkpoint = cursor if checkpoint.blank? || checkpoint == plaid_item.next_cursor
+        plaid_item.update!(next_cursor: cursor, retry_cursor: pending ? checkpoint : nil)
       end
     end
 

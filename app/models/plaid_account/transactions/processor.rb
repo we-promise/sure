@@ -11,15 +11,20 @@ class PlaidAccount::Transactions::Processor
   end
 
   def process
-    # Each entry is processed inside a transaction, but to avoid locking up the DB when
-    # there are hundreds or thousands of transactions, we process them individually.
-    modified_transactions.each do |transaction|
-      PlaidEntry::Processor.new(
-        transaction,
-        plaid_account: plaid_account,
-        account: account,
-        category_matcher: category_matcher
-      ).process
+    # Commit replay receipts with the writes they describe. Bound the lock
+    # lifetime without rewriting the encrypted response for every entry.
+    modified_transactions.each_slice(100) do |rows|
+      PlaidAccount.transaction(requires_new: true) do
+        rows.each do |transaction|
+          PlaidEntry::Processor.new(
+            transaction,
+            plaid_account: plaid_account,
+            account: account,
+            category_matcher: category_matcher
+          ).process
+        end
+        yield rows if block_given?
+      end
     end
 
     PlaidAccount.transaction do
