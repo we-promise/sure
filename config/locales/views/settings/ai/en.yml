@@ -54,6 +54,9 @@ en:
         calibrated_confidence: Says how sure each answer is.
       endpoints:
         family_loss: "Households lose with it: %{keys} of their own keys, %{models} of their own models and %{entries} route entries, across %{families} households."
+        family_routes_off:
+          one: "One route a household set up has no other model, so its feature turns off for that household."
+          other: "%{count} routes households set up have no other model, so those features turn off for them."
         index:
           title: AI endpoints
           subtitle: Where AI can run. Each endpoint is a server with its own key, models and optional monthly spending limit.
@@ -502,6 +505,13 @@ en:
           disagreement_confidence: "(confidence %{confidence})"
           no_disagreements: The two models agreed on every compared transaction.
           no_category: no category
+        members:
+          title: Members
+          subtitle: Who can use chat, bill suggestions, PDF import and document search. Features that run in the background, such as Categories, still cover everyone's transactions.
+          state:
+            "on": "On"
+            blocked: "Off"
+            not_turned_on: Allowed, but hasn't turned AI on
         chat_mode:
           label: Chat mode
           builtin: Built-in assistant
@@ -521,6 +531,10 @@ en:
           unavailable: Turn Documents on, with an embedding model, to re-index.
         delete_older_documents:
           queued: Deleting older document copies.
+      members:
+        update:
+          allowed: "%{name} can use AI again."
+          blocked: "AI is off for %{name}."
       categorizations:
         show:
           title: Categorization

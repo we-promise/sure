@@ -29,6 +29,13 @@ module Settings::Ai::FeaturesHelper
     { sampled:, agreement:, disagreements:, names: Ai::Comparison.category_names(disagreements, family) }
   end
 
+  # A member's own switch counts only while an admin allows them AI.
+  def ai_member_state(member)
+    return :blocked unless member.ai_allowed
+
+    member.ai_enabled ? :on : :not_turned_on
+  end
+
   # Who turned the row on and when, or that the upgrade did.
   def ai_feature_agreed(key)
     entry = Current.family.ai_consents[key.to_s]

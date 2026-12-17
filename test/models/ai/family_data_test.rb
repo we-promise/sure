@@ -14,16 +14,17 @@ class Ai::FamilyDataTest < ActiveSupport::TestCase
     @route.entries.create!(position: 1, ai_model: ai_models(:gpt_mini))
   end
 
-  test "dropping an endpoint deletes the keys, models and entries on it, deletes routes left empty, and records it" do
+  test "dropping an endpoint deletes the keys, models and entries on it, turns off routes left empty, and records it" do
     endpoints = AiEndpoint.where(id: ai_endpoints(:openai))
 
     assert_difference -> { DebugLogEntry.count }, 1 do
       lost = Ai::FamilyData.removing(endpoints:, source: "test") { endpoints.destroy_all }
-      assert_equal({ families: 1, keys: 1, models: 1, entries: 2 }, lost.to_h)
+      assert_equal({ families: 1, keys: 1, models: 1, entries: 2, routes_off: 1 }, lost.to_h)
     end
 
     assert_not AiEndpointCredential.exists?(@credential.id)
-    assert_not AiFamilyRoute.exists?(@route.id), "the route went back to the instance route"
+    assert @route.reload.off?
+    assert_empty @family.ai_routes_for(:categorize), "the feature must not move to the instance route"
     assert_equal 2, DebugLogEntry.last.metadata["entries"]
   end
 
@@ -32,8 +33,9 @@ class Ai::FamilyDataTest < ActiveSupport::TestCase
 
     lost = Ai::FamilyData.removing(models:, source: "test") { models.destroy_all }
 
-    assert_equal({ families: 1, keys: 0, models: 0, entries: 1 }, lost.to_h)
+    assert_equal({ families: 1, keys: 0, models: 0, entries: 1, routes_off: 0 }, lost.to_h)
     assert_equal [ "gpt-5-nano" ], @route.reload.entries.map { _1.model.name }
+    assert_not @route.off?
   end
 
   test "a reload that renames an endpoint counts what households lose" do
@@ -45,6 +47,7 @@ class Ai::FamilyDataTest < ActiveSupport::TestCase
       Ai::ConfigLoader.send(:write_tables, canonical)
     end
     assert_equal "Ai::ConfigLoader", DebugLogEntry.last.source
+    assert @route.reload.off?
   end
 
   test "nothing household-owned on it records nothing" do

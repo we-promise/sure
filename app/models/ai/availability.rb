@@ -1,9 +1,9 @@
 # Why a feature can or can't run for a family and user. The router returns one with a reason
 # when nothing may run, and Ai.availability returns an available one otherwise.
 #
-# Reasons: :not_configured, :capability_missing, :user_disabled, :no_family_consent,
-# :consent_outdated and :cost_cap_reached, whose detail is the Ai::Spend::Limit reached. The pages
-# add :down, which the router never gives (Ai::FeatureStatus).
+# Reasons: :not_configured, :capability_missing, :user_disabled, :blocked_by_admin,
+# :no_family_consent, :consent_outdated and :cost_cap_reached, whose detail is the Ai::Spend::Limit
+# reached. The pages add :down, which the router never gives (Ai::FeatureStatus).
 Ai::Availability = Data.define(:feature, :reason, :detail) do
   def self.available(feature) = new(feature: feature.to_sym, reason: nil, detail: nil)
 

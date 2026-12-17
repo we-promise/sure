@@ -213,4 +213,42 @@ class Settings::PreferencesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "input[name='user[family_attributes][manual_reconciliation]']", count: 0
   end
+
+  test "a member can turn their own AI off and on, even when chat has no model to run on" do
+    member = users(:family_member)
+    member.update!(ai_enabled: true)
+    User.any_instance.stubs(:ai_available?).returns(false)
+    sign_in member
+
+    get settings_preferences_path
+    assert_response :success
+    assert_select "#ai input[type=checkbox][name='user[ai_enabled]'][checked]"
+
+    patch user_path(member), params: { user: { ai_enabled: "false", redirect_to: "preferences" } }
+    assert_redirected_to settings_preferences_path
+    assert_not member.reload.ai_enabled
+
+    patch user_path(member), params: { user: { ai_enabled: "true", redirect_to: "preferences" } }
+    assert member.reload.ai_enabled
+  end
+
+  test "the other preference forms leave the AI switch alone" do
+    get settings_preferences_path
+
+    assert_select "form input[name='user[locale]'], form select[name='user[locale]']"
+    assert_select "form:has([name='user[locale]']) [name='user[ai_enabled]']", count: 0
+  end
+
+  test "a member whose AI an admin turned off sees who did it and can't turn it on" do
+    member = users(:family_member)
+    member.update!(ai_allowed: false, ai_enabled: false)
+    sign_in member
+
+    get settings_preferences_path
+    assert_select "#ai input[type=checkbox][disabled]:not([checked])"
+    assert_select "#ai", text: /#{I18n.t("ai.availability.blocked_by_admin.member")}/
+
+    patch user_path(member), params: { user: { ai_enabled: "true", redirect_to: "preferences" } }
+    assert_not member.reload.ai_enabled
+  end
 end

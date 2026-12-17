@@ -164,6 +164,21 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form textarea", count: 0
   end
 
+  test "a person whose AI an admin turned off is told so, with no way to turn it on" do
+    member = users(:family_member)
+    member.update!(ai_allowed: false)
+    sign_in member
+
+    [ "member", "guest" ].each do |role|
+      member.update!(role:)
+      get chats_url
+
+      assert_includes response.body, I18n.t("ai.availability.blocked_by_admin.member")
+      assert_select "input[name='user[ai_enabled]']", count: 0
+      assert_select "form textarea", count: 0
+    end
+  end
+
   test "the consent screen tells a family admin, and only an admin, that it also covers the family's background AI" do
     @user.update!(ai_enabled: false)
     get new_chat_url
