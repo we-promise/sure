@@ -12,6 +12,9 @@ de:
       cost_cap_reached:
         admin: "KI-Ausgabenlimit erreicht: %{limit} (%{cap}). %{feature} ist bis zum %{resets_on} pausiert, dann laufen kostenpflichtige Modelle wieder; kostenlose Modelle laufen weiter."
         member: "KI-Ausgabenlimit erreicht: %{limit} (%{cap}). %{feature} ist bis zum %{resets_on} pausiert, dann laufen kostenpflichtige Modelle wieder; kostenlose Modelle laufen weiter."
+      down:
+        admin: "%{feature} ist nicht verfügbar: %{endpoint} %{problem}. Siehe Einstellungen → KI-Status."
+        member: "%{feature} ist nicht verfügbar: %{endpoint} %{problem}."
       no_family_consent:
         member: "Für %{feature} muss ein Admin deines Haushalts KI einschalten. Das geht über den KI-Assistenten."
       not_configured:
@@ -19,6 +22,14 @@ de:
         member: "%{feature} ist nicht verfügbar: KI ist dafür auf dieser Instanz nicht eingerichtet."
       user_disabled:
         member: "Für %{feature} muss KI eingeschaltet sein. Das geht über den KI-Assistenten."
+    down:
+      model_missing: hat das Modell nicht
+      no_credit: hat kein Guthaben mehr
+      rate_limited: nimmt gerade keine weiteren Anfragen an
+      timeout: hat nicht rechtzeitig geantwortet
+      unauthorized: hat den Schlüssel abgelehnt
+      unreachable: ist nicht erreichbar
+      upstream: funktioniert nicht richtig
     consent_rows:
       bill_setup: "Rechnungen"
       categorize: "Kategorien"
