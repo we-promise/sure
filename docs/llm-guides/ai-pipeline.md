@@ -133,6 +133,9 @@ flowchart LR
   and give a new setting a column, a preset field or a config file key. The files on its
   allowlist in `.rubocop.yml` still read ENV; the list only shrinks. `ai_env_names_test` freezes
   the AI variable names read anywhere, views and allowlisted files included: it fails on a new one.
+- **No AI clients of your own.** `Sure/AiClientConstruction` flags `OpenAI::Client.new`,
+  `Anthropic::Client.new` and `RubyLLM.context` (or `.chat`, `.embed`, `.ocr`) outside
+  `app/models/ai/transport/`. Call the route's transport.
 
 **Adding a configuration field.** One instance setting is one field, never a variable:
 
