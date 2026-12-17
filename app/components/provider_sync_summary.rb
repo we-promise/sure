@@ -32,7 +32,8 @@ class ProviderSyncSummary < ViewComponent::Base
   # @param show_account_counts [Boolean] Whether the viewer may see the connection's
   #   account counts. False hides the Accounts section and the sync's figures
   #   (transactions, holdings, trades and health), which are totals over every
-  #   account; only a rate limit still shows.
+  #   account; a rate limit, the connection's own errors and the
+  #   activities-pending indicator still show.
   # @param connection_errors [Array<String>] The connection's own sync errors,
   #   shown in place of the stats' errors. Every viewer learns of them, but
   #   their messages can name or count accounts, so a viewer without
