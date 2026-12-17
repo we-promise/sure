@@ -109,6 +109,27 @@ class UpAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal manual.id, booking.id
   end
 
+  test "a hold a scan attached its receipt to after the prune loaded it is released, not deleted" do
+    hold = create_pending_entry("up_hold", true)
+    written = false
+    callback = lambda do |*, payload|
+      next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id"/)
+
+      written = true
+      attach_receipt(Transaction.find(hold.entryable_id))
+    end
+
+    result = ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      UpAccount::Transactions::Processor.new(@up_account).send(:prune_stale_pending_entries, [])
+    end
+
+    assert written
+    assert_equal 0, result
+    hold.reload
+    assert_nil hold.external_id
+    assert hold.transaction.from_receipt?
+  end
+
   test "prunes malformed pending rows but keeps false and current rows" do
     malformed = create_pending_entry("up_malformed", "maybe")
     false_flag = create_pending_entry("up_false", "off")

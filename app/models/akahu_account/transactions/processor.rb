@@ -81,12 +81,19 @@ class AkahuAccount::Transactions::Processor
         .where(Transaction.pending_sql("transactions", providers: [ "akahu" ]))
       stale_pending_entries = stale_pending_entries.where.not(external_id: current_pending_external_ids) if current_pending_external_ids.any?
 
-      # A receipt matched to a hold outlives it, as an entry of its own.
-      stale_pending_entries.with_receipt.find_each { |entry| entry.release_receipt_claim!("akahu") }
-
-      stale_pending_entries = stale_pending_entries.without_receipt
-      count = stale_pending_entries.count
-      stale_pending_entries.find_each(&:destroy!) if count.positive?
-      count
+      # A receipt matched to a hold outlives it, as an entry of its own. Decided under the hold's
+      # locks, since a scan can attach its receipt after the batch was loaded.
+      pruned = 0
+      stale_pending_entries.includes(:entryable).find_each do |entry|
+        entry.with_stale_hold_lock("akahu") do
+          if entry.claimed_receipt?
+            entry.release_receipt_claim!("akahu")
+          else
+            entry.destroy!
+            pruned += 1
+          end
+        end
+      end
+      pruned
     end
 end

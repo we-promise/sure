@@ -649,6 +649,11 @@ class Entry < ApplicationRecord
     excluded? || user_modified? || import_locked?
   end
 
+  # Whether a provider's pending hold claimed this receipt (Account::ProviderImportAdapter).
+  def claimed_receipt?
+    transaction? && entryable.from_receipt? && external_id.present?
+  end
+
   # A receipt whose provider entry disappeared stays, without the provider's id or metadata: it is
   # no longer that provider's pending hold, so no later booking of the same amount takes it, and
   # its receipt, by amount alone. Marked released, so the duplicate match for manual entries
@@ -664,6 +669,21 @@ class Entry < ApplicationRecord
       update!(excluded: false) if auto_excluded_pending? && !txn.pending? # also drops the mark
       true
     end
+  end
+
+  # Yields the transaction of a pending hold the provider no longer reports, locked and read
+  # again, while it is still that provider's hold under the id it was loaded with: a scan may have
+  # attached its receipt since. Returns the block's value, or nil when the hold changed or is gone.
+  def with_stale_hold_lock(provider)
+    provider = provider.to_s
+    loaded_id = external_id
+    with_split_lock do |txn|
+      next unless txn && source == provider && external_id == loaded_id && Transaction.pending_extra?(txn.extra.slice(provider))
+
+      yield txn
+    end
+  rescue ActiveRecord::RecordNotFound
+    nil
   end
 
   # Bulk-marks the entries of the given transactions as user-modified so a

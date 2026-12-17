@@ -124,20 +124,22 @@ class MonobankAccount::Transactions::Processor
         .where(Transaction.pending_sql("transactions", providers: [ "monobank" ]))
       stale_pending_entries = stale_pending_entries.where.not(external_id: current_pending_external_ids) if current_pending_external_ids.any?
 
-      # A receipt matched to a hold outlives it, as an entry of its own.
-      stale_pending_entries.with_receipt.find_each { |entry| entry.release_receipt_claim!("monobank") }
-      stale_pending_entries = stale_pending_entries.without_receipt
-
       pruned = 0
       protected_count = 0
 
       stale_pending_entries.includes(:entryable).find_each do |entry|
-        if entry.protected_from_sync?
-          clear_pending_flag(entry)
-          protected_count += 1
-        else
-          entry.destroy!
-          pruned += 1
+        # A receipt matched to a hold outlives it, as an entry of its own. Decided under the hold's
+        # locks, since a scan can attach its receipt after the batch was loaded.
+        entry.with_stale_hold_lock("monobank") do
+          if entry.claimed_receipt?
+            entry.release_receipt_claim!("monobank")
+          elsif entry.protected_from_sync?
+            clear_pending_flag(entry)
+            protected_count += 1
+          else
+            entry.destroy!
+            pruned += 1
+          end
         end
       end
 
