@@ -17,7 +17,11 @@ class CoinbaseAccount::HoldingsProcessor
       return
     end
 
-    if quantity.zero?
+    # An emptied wallet still on the last snapshot gets a zero row for today, so
+    # the reverse calculators stop starting from its old quantity (one from
+    # earlier today is updated, since the external id has the date in it). One
+    # already empty there is skipped, or every sync would add another zero row.
+    if quantity.zero? && !still_held?
       Rails.logger.info("CoinbaseAccount::HoldingsProcessor - Skipping: quantity is zero")
       return
     end
@@ -30,7 +34,7 @@ class CoinbaseAccount::HoldingsProcessor
     end
 
     # Get price from market data or calculate from native_balance if available
-    current_price = fetch_current_price || 0
+    current_price = quantity.zero? ? 0 : (fetch_current_price || 0)
     amount = calculate_amount(current_price)
 
     Rails.logger.info(
@@ -76,6 +80,17 @@ class CoinbaseAccount::HoldingsProcessor
 
     def account
       coinbase_account.current_account
+    end
+
+    # Whether this wallet had units on the account's last provider snapshot.
+    def still_held?
+      snapshot_date = account.latest_provider_holdings_snapshot_date
+      return false unless snapshot_date
+
+      account.holdings
+        .where(date: snapshot_date, account_provider_id: coinbase_account.account_provider&.id)
+        .where.not(qty: 0)
+        .exists?
     end
 
     def quantity

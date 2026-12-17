@@ -1,0 +1,83 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+class CoinbaseAccount::HoldingsProcessorTest < ActiveSupport::TestCase
+  setup do
+    @family = families(:dylan_family)
+    @item = CoinbaseItem.create!(family: @family, name: "Coinbase", api_key: "k", api_secret: "s")
+    @coinbase_account = @item.coinbase_accounts.create!(
+      name: "ETH Wallet",
+      account_id: "cb_eth_123",
+      currency: "ETH",
+      current_balance: 0,
+      raw_payload: { "native_balance" => { "amount" => "0", "currency" => "USD" } }
+    )
+    @account = Account.create!(
+      family: @family,
+      name: "Coinbase ETH",
+      balance: 0,
+      currency: "USD",
+      accountable: Crypto.create!(subtype: "exchange")
+    )
+    @account_provider = AccountProvider.create!(account: @account, provider: @coinbase_account)
+    @security = Security.create!(ticker: "CRYPTO:ETH", name: "ETH", exchange_operating_mic: "XCBS", offline: true)
+    @coinbase_account.reload
+    CoinbaseAccount::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(@security)
+  end
+
+  test "an emptied wallet moves the provider snapshot to today at zero" do
+    provider_holding(date: Date.current - 1.day, qty: 15)
+
+    CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process
+
+    assert_equal Date.current, @account.latest_provider_holdings_snapshot_date
+    today = @account.holdings.find_by!(date: Date.current, account_provider_id: @account_provider.id)
+    assert_equal 0, today.qty
+    assert_equal 0, today.amount
+    assert_equal 0, today.price
+  end
+
+  test "an earlier row from today is zeroed when the wallet empties" do
+    provider_holding(date: Date.current, qty: 15)
+
+    assert_no_difference -> { @account.holdings.count } do
+      CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process
+    end
+
+    assert_equal 0, @account.holdings.find_by!(date: Date.current).qty
+  end
+
+  test "a wallet already empty on the last snapshot adds no zero row" do
+    provider_holding(date: Date.current - 2.days, qty: 15)
+    provider_holding(date: Date.current - 1.day, qty: 0)
+
+    assert_no_difference -> { @account.holdings.count } do
+      CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process
+    end
+
+    assert_equal Date.current - 1.day, @account.latest_provider_holdings_snapshot_date
+  end
+
+  test "a wallet that never held anything adds no holding" do
+    assert_no_difference -> { @account.holdings.count } do
+      CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process
+    end
+  end
+
+  private
+
+    def provider_holding(date:, qty:)
+      price = qty.zero? ? 0 : 1_200
+      @account.holdings.create!(
+        security: @security,
+        date: date,
+        qty: qty,
+        price: price,
+        amount: qty * price,
+        currency: "USD",
+        account_provider: @account_provider,
+        external_id: "coinbase_#{@coinbase_account.account_id}_#{date}"
+      )
+    end
+end
