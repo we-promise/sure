@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sure_mobile/models/auth_tokens.dart';
 import 'package:sure_mobile/models/user.dart';
@@ -88,5 +90,31 @@ void main() {
     expect(await Future.wait([first, second]), ['new', 'new']);
     expect(service.refreshCalls, 1);
     expect(service.logoutCalls, 0);
+  });
+
+  testWidgets('logout drops cached images so the next session cannot see them',
+      (tester) async {
+    await tester.runAsync(() async {
+      final provider = AuthProvider(
+          authService: _FakeAuthService(_Tokens('old')),
+          deviceService: _FakeDeviceService());
+      while (provider.isInitializing) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      final cache = PaintingBinding.instance.imageCache;
+      final image = await createTestImage();
+      const key = 'https://sure.test/api/v1/receipts/1/attachments/1';
+      cache.putIfAbsent(
+          key,
+          () => OneFrameImageStreamCompleter(
+              SynchronousFuture(ImageInfo(image: image))));
+      expect(cache.containsKey(key), isTrue);
+
+      await provider.logout();
+
+      expect(cache.containsKey(key), isFalse);
+      expect(cache.liveImageCount, 0);
+    });
   });
 }
