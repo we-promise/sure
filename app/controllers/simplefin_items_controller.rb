@@ -411,7 +411,11 @@ class SimplefinItemsController < ApplicationController
     # Relink behavior: detach any legacy link and point provider link at the chosen account
     orphaned_account = nil
     Account.transaction do
-      simplefin_account.lock!
+      # Use the same lock order as automatic repair. If another handoff wins
+      # before we lock the account, refuse rather than use an unlocked source.
+      prior_id = @account.account_providers.find_by(provider_type: "SimplefinAccount")&.provider_id
+      sources = SimplefinAccount.where(id: [ prior_id, simplefin_account.id ]).order(:id).lock.index_by(&:id)
+      simplefin_account = sources.fetch(simplefin_account.id)
 
       # Check both ends before detaching anything. Moving a verified source
       # would otherwise queue its entire history for orphan cleanup.
@@ -425,10 +429,13 @@ class SimplefinItemsController < ApplicationController
         existing = @account.account_providers.find_by(provider_type: "SimplefinAccount")
         if @account.verified_investment_snapshot_date? && !@account.pending_deletion? &&
             ap.new_record? && simplefin_account.account.nil? && existing &&
-            existing.provider.simplefin_item_id == simplefin_account.simplefin_item_id &&
+            sources[existing.provider_id]&.simplefin_item_id == simplefin_account.simplefin_item_id &&
             simplefin_account.currency == @account.currency
+          predecessor = sources.fetch(existing.provider_id)
+          simplefin_account.simplefin_item.reconcile_replacement_activity!(@account, predecessor, simplefin_account)
           @account.update!(simplefin_account_id: simplefin_account.id) if @account.simplefin_account_id.present?
           existing.update!(provider: simplefin_account)
+          SimplefinAccount.where(id: predecessor.id).update_all(raw_transactions_payload: [], raw_holdings_payload: [])
           next
         end
 

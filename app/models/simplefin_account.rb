@@ -95,7 +95,9 @@ class SimplefinAccount < ApplicationRecord
       return unless linked_id
 
       fixed_currency, verified = Account.where(id: linked_id).lock.pick(:currency, :verified_investment_snapshot_date)
-      errors.add(:currency, "must match the verified investment account") if verified && fixed_currency != currency
+      if verified && fixed_currency != currency
+        errors.add(:currency, :verified_currency_mismatch, message: "must match the verified investment account")
+      end
     end
 
     def parse_balance(balance_value)

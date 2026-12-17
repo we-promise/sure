@@ -76,18 +76,42 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
     contributions = @account.balance_series(period: period, interval: "1 week", view: :net_contributions)
     assert_equal [ start + 2, start + 7, Date.current ], gains.values.map(&:date)
     assert_equal [ 30, 30, 30 ], gains.values.map { |point| point.value.amount }
+    assert_equal %w[flat flat flat], gains.values.map { |point| point.trend.direction }
+    daily = @account.balance_series(period: period, interval: "1 day", view: :gains)
+    assert_equal "flat", daily.values.first.trend.direction
+    publish(date: Date.current, position: @position.merge(cost_basis: 20))
+    monthly = @account.reload.balance_series(period: period, interval: "1 month", view: :gains)
+    assert_equal [ 30, 50 ], monthly.values.map { |point| point.value.amount }
+    assert_equal 20, monthly.values.last.trend.value.amount
     assert_equal [ 80, 80, 80 ], contributions.values.map { |point| point.value.amount }
   end
 
   test "a changed source currency cannot relabel activity in a verified account" do
     publish
-    importer = SimplefinItem::Importer.new(@item, simplefin_provider: nil)
+    travel_to 15.days.ago do
+      SimplefinItem::Syncer.new(@item).send(:mark_completed, Sync.create!(syncable: @item))
+    end
+    cursor = @item.reload.last_synced_at
+    assert_not_nil cursor
+    sync = Sync.create!(syncable: @item)
+    importer = SimplefinItem::Importer.new(@item, simplefin_provider: nil, sync: sync)
     payload = { id: @provider.account_id, name: "Brokerage", currency: "EUR", balance: "900",
       transactions: [ { id: "foreign", posted: Date.yesterday.to_time.to_i, amount: "-10", description: "Fee" } ] }
     importer.send(:import_account, payload)
     assert_equal "USD", @provider.reload.currency
     assert_empty @provider.raw_transactions_payload.to_a
     assert_equal "USD", @account.reload.currency
+    SimplefinItem::Syncer.new(@item).send(:mark_completed, sync.reload)
+    assert_predicate sync.reload, :failed?
+    assert_equal cursor, @item.reload.last_synced_at
+
+    retry_sync = Sync.create!(syncable: @item)
+    retry_importer = SimplefinItem::Importer.new(@item, simplefin_provider: nil, sync: retry_sync)
+    assert_operator retry_importer.send(:determine_sync_start_date), :<=, cursor
+    retry_importer.send(:import_account, payload.merge(currency: "USD"))
+    assert_equal "foreign", @provider.reload.raw_transactions_payload.sole["id"]
+    SimplefinItem::Syncer.new(@item).send(:mark_completed, retry_sync.reload)
+    assert_operator @item.reload.last_synced_at, :>, cursor
   end
 
   test "activity on or after the first verified close cannot erase chart history" do

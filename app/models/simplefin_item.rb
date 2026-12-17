@@ -206,17 +206,7 @@ class SimplefinItem < ApplicationRecord
           next unless stale_match.account_provider&.slice(:id, :updated_at) == expected_link
           next if account.verified_investment_snapshot_date? && new_sfa.currency != account.currency
 
-          old_transactions = stale_match.raw_transactions_payload.to_a
-          new_transactions = new_sfa.raw_transactions_payload.to_a
-          if old_transactions.any?
-            Rails.logger.info "SimplefinItem#repair_stale_linkages - Merging #{old_transactions.count} transactions from old SimplefinAccount"
-            # A reconnect re-issues transaction ids too. Rows that came back under a
-            # new id give way to the new row, and their entries move to the new id.
-            id_rotation = SimplefinAccount::TransactionIdRotation.new(old_transactions, new_transactions)
-            id_rotation.rekey_entries!(account)
-            merged = merge_transactions(id_rotation.retained_rows, new_transactions)
-            new_sfa.update!(raw_transactions_payload: merged)
-          end
+          reconcile_replacement_activity!(account, stale_match, new_sfa)
 
           # Check if linked via legacy FK (use to_s for UUID comparison safety)
           if account.simplefin_account_id.to_s == stale_match.id.to_s
@@ -277,6 +267,18 @@ class SimplefinItem < ApplicationRecord
     end
 
     by_id.values
+  end
+
+  # Manual and automatic reconnects must move the ledger IDs and payload
+  # together. Caller locks both sources and the account until handoff commits.
+  def reconcile_replacement_activity!(account, predecessor, successor)
+    stored = predecessor.raw_transactions_payload.to_a
+    return if stored.empty?
+
+    incoming = successor.raw_transactions_payload.to_a
+    rotation = SimplefinAccount::TransactionIdRotation.new(stored, incoming)
+    rotation.rekey_entries!(account)
+    successor.update!(raw_transactions_payload: merge_transactions(rotation.retained_rows, incoming))
   end
 
   def schedule_account_syncs(parent_sync: nil, window_start_date: nil, window_end_date: nil)

@@ -70,7 +70,7 @@ class AccountProvider < ApplicationRecord
 
     def simplefin_successor?
       persisted? && !will_save_change_to_account_id? && !will_save_change_to_provider_type? &&
-        provider_type == "SimplefinAccount" && provider.present? &&
+        provider_type == "SimplefinAccount" && provider.present? && provider.currency == account.currency &&
         SimplefinAccount.exists?(id: provider_id_in_database, simplefin_item_id: provider.simplefin_item_id)
     end
 

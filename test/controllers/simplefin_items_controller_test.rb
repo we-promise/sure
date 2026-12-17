@@ -150,8 +150,18 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
       stale_account_actions: { other.id => { action: "move", target_account_id: source.id } }
     }
     assert_equal target.id, other.reload.current_account.id
+    movement = { id: "T1", posted: 5.days.ago.to_i, amount: "-10.25", description: "Fee" }
+    old.update!(raw_transactions_payload: [ movement ])
+    SimplefinAccount::Transactions::Processor.new(old.reload).process
+    booked = source.entries.find_by!(external_id: "simplefin_T1")
+    successor.update!(raw_transactions_payload: [ movement.merge(id: "T2") ])
     post link_existing_account_simplefin_items_path, params: { account_id: source.id, simplefin_account_id: successor.id }
     assert_equal successor.id, link.reload.provider_id
+    assert_equal "simplefin_T2", booked.reload.external_id
+    assert_empty old.reload.raw_transactions_payload
+    assert_no_difference "source.entries.count" do
+      2.times { SimplefinAccount::Transactions::Processor.new(successor.reload).process }
+    end
     assert_equal source.id, link.account_id
     assert_equal 100, source.reload.balance
   end

@@ -176,6 +176,12 @@ class Balance::LinkedInvestmentSeriesNormalizer
       # the initial balance (e.g. $0), only when the inception date falls within
       # the requested series date range.
       opening_money = Money.new(opening_amount(first_supported_history_date), active_points.first.value.currency)
+      if verified_close_on?(first_supported_history_date) && active_points.first.trend
+        retained = active_points.first.dup
+        retained.trend = Trend.new(current: retained.value, previous: opening_money,
+          favorable_direction: retained.trend.favorable_direction)
+        active_points[0] = retained
+      end
       active_points = [ opening_point(date: first_supported_history_date, date_formatted: nil, value: opening_money), *active_points ]
     elsif active_points.first.date == first_supported_history_date &&
           resets_point_on?(first_supported_history_date)
@@ -194,6 +200,10 @@ class Balance::LinkedInvestmentSeriesNormalizer
     end
 
     return series if unchanged?(active_points)
+
+    if verified_close_on?(active_points.first.date)
+      active_points = self.class.flatten_first_trend(active_points)
+    end
 
     Series.new(
       start_date: active_points.first.date,

@@ -1121,6 +1121,9 @@ class SimplefinItem::Importer
         end
       rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid => e
         # Treat duplicates/validation failures as partial success: count and surface friendly error, then continue
+        if e.is_a?(ActiveRecord::RecordInvalid) && e.record&.errors&.of_kind?(:currency, :verified_currency_mismatch)
+          stats["verified_currency_retry"] = true
+        end
         stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
         msg = e.message.to_s
         if msg.downcase.include?("already been taken") || msg.downcase.include?("unique")
