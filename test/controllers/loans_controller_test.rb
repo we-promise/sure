@@ -203,7 +203,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_select "h4", text: "Insurance", count: 0, message: "and no premium recorded"
 
     @account.loan.update!(
-      down_payment: 100_000, interest_rate: 5, term_months: 120, rate_type: "fixed",
+      initial_balance: 500_000, down_payment: 100_000, interest_rate: 5, term_months: 120, rate_type: "fixed",
       start_date: 2.years.ago.to_date, insurance_rate: 0.36, insurance_rate_type: "level_term"
     )
 
@@ -214,7 +214,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_match(/5\.0x/, response.body, "500,000 borrowed against 100,000 put in")
     assert_match(/Moderate/, response.body, "and the band that ratio sits in")
     # Loan-to-value shares the Leverage card: it needs the same down payment.
-    loan_to_value = @account.balance / (@account.loan.original_balance.amount + 100_000) * 100
+    loan_to_value = @account.balance / (500_000 + 100_000) * 100
     expected = ActiveSupport::NumberHelper.number_to_percentage(loan_to_value, precision: 1)
     assert_select "div:has(> h4:contains('Leverage')) span", text: /#{Regexp.escape(expected)} loan-to-value/, count: 1,
       message: "the balance over 500,000 borrowed plus 100,000 put in"

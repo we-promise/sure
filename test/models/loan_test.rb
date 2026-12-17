@@ -64,6 +64,7 @@ class LoanTest < ActiveSupport::TestCase
 
   test "loan-to-value is unknown, not zero, without a balance" do
     loan = build_loan_account(balance: 80_000, down_payment: 20_000).loan
+    loan.initial_balance = 80_000
     loan.account.balance = nil
 
     assert_nil loan.loan_to_value_percentage
@@ -71,14 +72,28 @@ class LoanTest < ActiveSupport::TestCase
 
   test "loan-to-value needs a down payment and an amount borrowed" do
     loan = build_loan_account(balance: 80_000, down_payment: nil).loan
+    loan.initial_balance = 80_000
     assert_nil loan.loan_to_value_percentage
 
     loan.down_payment = 0
     assert_nil loan.loan_to_value_percentage, "zero is not a deposit either"
 
     loan.down_payment = 20_000
-    loan.stubs(:original_balance).returns(Money.new(-500_000, "USD"))
+    loan.initial_balance = -500_000
     assert_nil loan.loan_to_value_percentage
+  end
+
+  # An import without a principal opens the account at whatever was still owed
+  # that day, which is no basis for a purchase price.
+  test "loan-to-value does not take the first valuation for the amount borrowed" do
+    account = build_loan_account(balance: 60_000, down_payment: 20_000)
+    account.entries.create!(
+      name: "Opening balance", date: 1.month.ago.to_date, amount: 60_000, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    assert account.loan.initial_leverage_ratio.present?
+    assert_nil account.loan.loan_to_value_percentage
   end
 
   test "rejects a negative down payment or insurance rate" do
