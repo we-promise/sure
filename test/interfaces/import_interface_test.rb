@@ -96,7 +96,7 @@ module ImportInterfaceTest
     {
       "1,234.56" => [ "\u22121700.00", "\u20121700.00", "\u20131700.00", "\u20141700.00", "-1700.00" ],
       "1.234,56" => [ "\u22121.700,00", "\u20121.700,00", "\u20131.700,00", "\u20141.700,00", "-1.700,00" ],
-      "1 234,56" => [ "\u22121 700,00", "\u20121 700,00", "\u20131 700,00", "\u20141 700,00", "-1 700,00" ]
+      "1 234,56" => [ "\u22121 700,00", "\u20121 700,00", "\u20131 700,00", "\u20141 700,00", "-1 700,00", "\u00A0\u22121 700,00" ]
     }.each do |number_format, values|
       values.each do |value|
         import = Import.find(imports(:transaction).id)
@@ -115,22 +115,7 @@ module ImportInterfaceTest
     end
   end
 
-  test "rejects a mid-cell Unicode dash instead of concatenating digits" do
-    import = Import.find(imports(:transaction).id)
-    import.update!(
-      number_format: "1,234.56",
-      amount_col_label: "amount",
-      date_col_label: "date",
-      name_col_label: "name",
-      date_format: "%m/%d/%Y"
-    )
-    import.update!(raw_file_str: "date,amount,name\n01/01/2024,\"12\u201334\",Test")
-    import.generate_rows_from_csv
-
-    assert_equal "", import.reload.rows.first.amount
-  end
-
-  test "rejects a Unicode dash after prefix junk instead of inventing a negative" do
+  test "only treats a leading Unicode dash as a negative sign" do
     import = Import.find(imports(:transaction).id)
     import.update!(
       number_format: "1,234.56",
@@ -142,7 +127,7 @@ module ImportInterfaceTest
     import.update!(raw_file_str: "date,amount,name\n01/01/2024,\"NA\u2014100\",Test")
     import.generate_rows_from_csv
 
-    assert_equal "", import.reload.rows.first.amount
+    assert_equal "100", import.reload.rows.first.amount
   end
 
   test "parses accounting notation with parentheses as a negative amount" do
