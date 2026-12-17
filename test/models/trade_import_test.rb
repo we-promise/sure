@@ -289,6 +289,34 @@ class TradeImportTest < ActiveSupport::TestCase
     assert_equal tsla, trade.security
   end
 
+  test "publishing brings an offline listing the provider confirmed back online" do
+    tsla = Security.create!(ticker: "TSLA", exchange_operating_mic: "XNAS", name: "Tesla", offline: true, offline_reason: "health_check_failed")
+    @import.update!(
+      account: accounts(:depository),
+      raw_file_str: "date,ticker,qty,price,currency,name\n01/01/2024,TESLA INC,2,700.00,USD,Tesla Buy\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+    Security.stubs(:providers).returns([ :provider ])
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "TSLA", exchange_operating_mic: "XNAS", price_provider: "twelve_data")
+    ])
+
+    assert @import.mappings.securities.find_by!(key: "TESLA INC").select!("TSLA|XNAS|twelve_data")
+    assert tsla.reload.offline?
+
+    @import.reload.publish
+
+    assert_equal tsla, Trade.joins(:entry).find_by!(entries: { import_id: @import.id }).security
+    assert_not tsla.reload.offline?
+  end
+
   test "editing a row doesn't restore an auto-match the user failed to replace" do
     @import.update!(
       account: accounts(:depository),

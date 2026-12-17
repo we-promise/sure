@@ -19,6 +19,7 @@ en:
         import/security_mapping:
           ambiguous_exchange: "%{ticker} is listed on more than one exchange. Choose the exchange to use."
           not_found: "%{ticker} wasn't found on that exchange, so it wasn't mapped. Choose another result."
+          exchange_unconfirmed: "%{ticker} was found, but its provider doesn't say which exchange it trades on. Choose the exchange to use."
           provider_unavailable: "Couldn't reach the securities provider to confirm %{ticker}. Try selecting it again."
         import/row:
           attributes:

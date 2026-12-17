@@ -100,10 +100,14 @@ class Import::SecurityMapping < Import::Mapping
   end
 
   # What the combobox shows for a user's selection, in place of the raw
-  # "TICKER|MIC|provider" id stored in value.
+  # "TICKER|MIC|provider" id stored in value: the security, or while the
+  # selection is unresolved, the ticker entered.
   def selected_security_option
-    mappable&.to_combobox_option
+    return mappable.to_combobox_option if mappable
+
+    EnteredSelection.new(entered_ticker) if entered_ticker.present?
   end
+  EnteredSelection = Data.define(:to_combobox_display)
 
   def requires_selection?
     true
@@ -160,23 +164,29 @@ class Import::SecurityMapping < Import::Mapping
   end
 
   # Apply a user's combobox (or ticker) selection, replacing any existing
-  # security. exchange_operating_mic is the exchange picked for a typed
-  # ticker listed on several. Returns false, with the reason in errors, when
+  # security. exchange_operating_mic is the exchange the user confirmed for a
+  # selection that names none. Returns false, with the reason in errors, when
   # the selection can't be resolved to one listing; the mapping then stays
   # unresolved, which blocks publishing.
   def select!(combobox_value, exchange_operating_mic: nil)
-    parsed = Security.parse_combobox_id(combobox_value)
-    if exchange_operating_mic.present? && parsed[:exchange_operating_mic].blank?
-      combobox_value = [ parsed[:ticker], exchange_operating_mic ].join("|")
-    end
-
     errors.clear
     transaction do
       update_columns(value: combobox_value, mappable_id: nil, mappable_type: nil)
-      create_mappable!
+      security = selected_security(confirmed_mic: exchange_operating_mic)
+      update!(mappable: security) if security
     end
 
     errors.empty?
+  end
+
+  # A selection may be an offline listing its provider has just confirmed.
+  # Bringing it back online changes a security every family shares, so it
+  # waits until the import is published.
+  def bring_selection_online!
+    security = mappable
+    return unless value.present? && security&.offline? && security.price_data_provider.present?
+
+    security.update!(offline: false, offline_reason: nil, failed_fetch_count: 0, failed_fetch_at: nil)
   end
 
   # The ticker the user entered, while it has not resolved to a security.
@@ -184,16 +194,21 @@ class Import::SecurityMapping < Import::Mapping
     Security.parse_combobox_id(value)[:ticker] if mappable.blank?
   end
 
-  # Exchanges to choose from when an entered ticker is listed on several
-  # and neither the CSV row nor the entry names one.
+  # An entered selection that has not resolved and names no exchange of its
+  # own: the user is asked which exchange it trades on.
+  def awaiting_exchange?
+    entered_ticker.present? && Security.parse_combobox_id(value)[:exchange_operating_mic].blank?
+  end
+
+  # The CSV row's exchange and those of local listings of the ticker first,
+  # then every known exchange, once per name.
   def exchange_choices
-    return [] if entered_ticker.blank? || exchange_operating_mic.present?
-    return [] if Security.parse_combobox_id(value)[:exchange_operating_mic].present?
+    return [] unless awaiting_exchange?
 
-    listings = local_listings(entered_ticker.strip.upcase)
-    return [] unless listings.many?
+    likely = [ exchange_operating_mic, *local_listings(entered_ticker.strip.upcase).map(&:exchange_operating_mic) ]
+    known = Security::EXCHANGES.keys.uniq { |mic| Security.exchange_name_for(mic) }
 
-    listings.filter_map(&:exchange_operating_mic).uniq.map do |mic|
+    (likely.filter_map { |mic| Security.canonical_exchange_operating_mic(mic) } + known).uniq.map do |mic|
       [ "#{Security.exchange_name_for(mic)} (#{mic})", mic ]
     end
   end
@@ -206,70 +221,88 @@ class Import::SecurityMapping < Import::Mapping
   end
 
   private
-    # The security for value, resolved to exactly the listing it names. A
-    # shared security that already exists is used as is: choosing it never
-    # changes its price provider or other data every family relies on. A new
-    # one is created only once the chosen provider confirms that exact
-    # listing, and with no provider configured, only for an unambiguous
-    # ticker. Otherwise nothing is returned and errors say why.
-    def selected_security
+    # The security for value, resolved to exactly the listing it names. An
+    # online local listing of that exact ticker and exchange is used as is;
+    # anything else is first confirmed by the selection's provider. A
+    # security every family shares is never changed here: an offline one the
+    # provider confirms is brought online only on publishing, and a new one is
+    # created with its provider set. Otherwise nothing is returned and errors
+    # say why.
+    def selected_security(confirmed_mic: nil)
       parsed = Security.parse_combobox_id(value)
       symbol = parsed[:ticker].to_s.strip.upcase
       return if symbol.blank?
 
-      # A ticker entered without an exchange keeps the CSV row's exchange, so
-      # it can't resolve to another listing of the same symbol.
-      mic = Security.canonical_exchange_operating_mic(parsed[:exchange_operating_mic].presence || exchange_operating_mic.presence)
+      # The provider's exchange for the selection, else the one the user
+      # confirmed, else the CSV row's, so a ticker can't resolve to another
+      # listing of the same symbol.
+      confirmed_mic = Security.canonical_exchange_operating_mic(confirmed_mic.presence)
+      mic = Security.canonical_exchange_operating_mic(parsed[:exchange_operating_mic].presence) ||
+        confirmed_mic ||
+        Security.canonical_exchange_operating_mic(exchange_operating_mic.presence)
 
-      if mic.present?
+      if mic
         local = Security.find_by_ticker_and_exchange(ticker: symbol, exchange_operating_mic: mic)
-        return local if local
-      else
-        listings = local_listings(symbol)
-        return listings.first if listings.one?
-        return unresolved(:ambiguous_exchange, symbol) if listings.many?
+        return local if local && !local.offline?
       end
 
       if Security.providers.any?
-        verified_provider_listing(symbol, mic, parsed[:price_provider])
+        verified_listing(symbol, mic, price_provider: parsed[:price_provider], confirmed_mic: confirmed_mic)
       else
-        # Nothing to verify against: the same unpriced security publishing
-        # would create for this row.
-        Security::Resolver.new(symbol, exchange_operating_mic: mic).resolve
+        unverified_listing(symbol, mic)
       end
+    end
+
+    # With no provider configured there is nothing to confirm against: an
+    # existing listing, or the same unpriced security publishing would create.
+    def unverified_listing(symbol, mic)
+      if mic
+        return Security.find_by_ticker_and_exchange(ticker: symbol, exchange_operating_mic: mic) ||
+          Security::Resolver.new(symbol, exchange_operating_mic: mic).resolve
+      end
+
+      listings = local_listings(symbol)
+      return listings.first if listings.one?
+      return unresolved(:ambiguous_exchange, symbol) if listings.many?
+
+      Security::Resolver.new(symbol, exchange_operating_mic: nil).resolve
     end
 
     def local_listings(symbol)
       Security.where("UPPER(ticker) = ?", symbol).order(:exchange_operating_mic, :id).to_a
     end
 
-    # Searches the providers for symbol and accepts only a result with that
-    # exact ticker, on the chosen exchange and from the chosen provider when
-    # those are known.
-    def verified_provider_listing(symbol, mic, price_provider)
+    # Accepts only a provider result with that exact ticker, from the
+    # selection's provider when it names one, on the exchange when it is
+    # known. A result with no exchange (Alpha Vantage gives none for US
+    # listings) stands for one only once the user has confirmed it.
+    def verified_listing(symbol, mic, price_provider:, confirmed_mic:)
       search_failed = false
       results = Security.search_provider(
         symbol,
         exchange_operating_mic: mic,
         technical_failure: ->(_provider) { search_failed = true }
-      )
+      ).select do |result|
+        result.ticker.to_s.upcase == symbol && (price_provider.blank? || result.price_provider == price_provider)
+      end
+      listed, unlisted = results.partition { |result| result.exchange_operating_mic.present? }
+      listed_mics = listed.map { |result| Security.canonical_exchange_operating_mic(result.exchange_operating_mic) }.uniq
 
-      matches = results.select do |result|
-        result.ticker.to_s.upcase == symbol &&
-          (mic.blank? || Security.canonical_exchange_operating_mic(result.exchange_operating_mic) == mic) &&
-          (price_provider.blank? || result.price_provider == price_provider)
+      match = if mic
+        listed.find { |result| Security.canonical_exchange_operating_mic(result.exchange_operating_mic) == mic } ||
+          (unlisted.first if confirmed_mic == mic)
+      elsif listed_mics.one? && unlisted.empty?
+        listed.first
       end
 
-      listing_mics = matches.map { |result| Security.canonical_exchange_operating_mic(result.exchange_operating_mic) }.uniq
-      return unresolved(:ambiguous_exchange, symbol) if listing_mics.many?
+      unless match
+        return unresolved(:ambiguous_exchange, symbol) if mic.nil? && listed_mics.many?
+        return unresolved(:exchange_unconfirmed, symbol) if unlisted.any?
+        return unresolved(search_failed ? :provider_unavailable : :not_found, symbol)
+      end
 
-      match = matches.first
-      return unresolved(search_failed ? :provider_unavailable : :not_found, symbol) unless match
-
-      security = Security.find_or_initialize_by_ticker_and_exchange(
-        ticker: match.ticker,
-        exchange_operating_mic: match.exchange_operating_mic
-      )
+      listing_mic = Security.canonical_exchange_operating_mic(match.exchange_operating_mic) || mic
+      security = Security.find_or_initialize_by_ticker_and_exchange(ticker: symbol, exchange_operating_mic: listing_mic)
       return security if security.persisted?
 
       security.name = match.name

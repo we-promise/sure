@@ -14,6 +14,7 @@ class TradeImport < Import
   def import!
     transaction do
       mappings.each(&:create_mappable!)
+      mappings.securities.each(&:bring_selection_online!)
 
       # Preloaded once: a per-row find_by + lazy mappable load would be two
       # queries per trade row inside this transaction (imports can carry

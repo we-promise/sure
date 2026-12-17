@@ -347,11 +347,91 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
     assert_nil mapping.reload.mappable
     assert_equal "abc", mapping.entered_ticker
     assert_equal [ "ABC is listed on more than one exchange. Choose the exchange to use." ], mapping.errors.full_messages
-    assert_equal [ "XLON", "XNAS" ], mapping.exchange_choices.map(&:last)
+    assert_equal [ "XLON", "XNAS" ], mapping.exchange_choices.first(2).map(&:last)
 
     assert mapping.select!("abc", exchange_operating_mic: "XLON")
     assert_equal london, mapping.reload.mappable
+    assert_not mapping.awaiting_exchange?
     assert_empty mapping.exchange_choices
+  end
+
+  test "a provider result without an exchange is not matched to a local listing elsewhere" do
+    london = Security.create!(ticker: "ABC", exchange_operating_mic: "XLON", name: "ABC plc")
+    Security.stubs(:providers).returns([ :provider ])
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "ABC", name: "ABC Inc", country_code: "US", price_provider: "alpha_vantage")
+    ])
+    mapping = build_mapping(key: "ABC HOLDINGS")
+
+    assert_no_difference "Security.count" do
+      assert_not mapping.select!("ABC||alpha_vantage")
+    end
+    assert_nil mapping.reload.mappable
+    assert_equal [ "ABC was found, but its provider doesn't say which exchange it trades on. Choose the exchange to use." ],
+      mapping.errors.full_messages
+    assert mapping.awaiting_exchange?
+    assert_equal "XLON", mapping.exchange_choices.first.last
+    assert_includes mapping.exchange_choices.map(&:last), "XNAS"
+
+    assert mapping.select!("ABC||alpha_vantage", exchange_operating_mic: "XNAS")
+    security = mapping.reload.mappable
+    assert_equal [ "ABC", "XNAS", "alpha_vantage" ], [ security.ticker, security.exchange_operating_mic, security.price_provider ]
+    assert_not_equal london, security
+  end
+
+  test "the CSV exchange can be confirmed for a provider result without one" do
+    Security.stubs(:providers).returns([ :provider ])
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "TSLA", name: "Tesla", country_code: "US", price_provider: "alpha_vantage")
+    ])
+    mapping = build_mapping(key: "TSLA|XNAS")
+
+    assert_not mapping.select!("TSLA||alpha_vantage")
+    assert_equal "XNAS", mapping.exchange_choices.first.last
+
+    assert mapping.select!("TSLA||alpha_vantage", exchange_operating_mic: "XNAS")
+    assert_equal [ "TSLA", "XNAS" ], [ mapping.reload.mappable.ticker, mapping.mappable.exchange_operating_mic ]
+  end
+
+  test "a confirmed exchange the provider lists the ticker elsewhere for is rejected" do
+    Security.stubs(:providers).returns([ :provider ])
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "TSLA", exchange_operating_mic: "XNAS", price_provider: "twelve_data")
+    ])
+    mapping = build_mapping(key: "TESLA INC")
+
+    assert_no_difference "Security.count" do
+      assert_not mapping.select!("TSLA", exchange_operating_mic: "XLON")
+    end
+    assert_nil mapping.reload.mappable
+    assert_equal [ "TSLA wasn't found on that exchange, so it wasn't mapped. Choose another result." ], mapping.errors.full_messages
+  end
+
+  test "an offline listing is accepted once its provider confirms it, and brought online on publishing" do
+    msft = securities(:msft)
+    msft.update!(offline: true, offline_reason: "health_check_failed")
+    Security.stubs(:providers).returns([ :provider ])
+    # The provider doesn't list it at first, then does.
+    Security.stubs(:search_provider).returns([])
+      .then.returns([ Security.new(ticker: "MSFT", exchange_operating_mic: "XNAS", price_provider: "twelve_data") ])
+    mapping = build_mapping(key: "MICROSOFT CORP")
+
+    assert_not mapping.select!("MSFT|XNAS|twelve_data")
+    assert_nil mapping.reload.mappable
+
+    assert mapping.select!("MSFT|XNAS|twelve_data")
+    assert_equal msft, mapping.reload.mappable
+    assert msft.reload.offline?, "a draft selection must not change the shared security"
+
+    mapping.bring_selection_online!
+    assert_not msft.reload.offline?
+    assert_nil msft.offline_reason
+  end
+
+  test "an unresolved selection shows the ticker entered" do
+    mapping = build_mapping(key: "TESLA INC", value: "TSLA||alpha_vantage")
+
+    assert_equal "TSLA", mapping.selected_security_option.to_combobox_display
   end
 
   test "a failed selection is not replaced by an auto-match on resync" do

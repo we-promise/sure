@@ -13,38 +13,37 @@
   <% end %>
 
   <% if mapping.is_a?(Import::SecurityMapping) %>
-    <% if Security.providers.any? %>
-      <div class="form-field combobox">
-        <% if mapping.auto_matched? %>
-          <p class="text-sm text-secondary mb-1"><%= t(".current_security", security: mapping.display_name) %></p>
-        <% end %>
-        <%= form.combobox :value,
-                          securities_path(country_code: Current.family.country),
-                          association_name: :selected_security_option,
-                          name_when_new: "import_mapping[value]",
-                          placeholder: t(".security_placeholder"),
-                          id: dom_id(mapping, :value),
-                          mobile_at: "767px",
-                          disabled: mapping.import.complete?,
-                          data: { "auto-submit-form-target": "auto", "autosubmit-trigger-event": "hw-combobox:selection", "autosubmit-debounce-timeout": 0 } %>
-      </div>
-    <% else %>
-      <% exchange_choices = mapping.exchange_choices %>
-      <div class="space-y-1">
+    <div class="space-y-1">
+      <% if Security.providers.any? %>
+        <div class="form-field combobox">
+          <% if mapping.auto_matched? %>
+            <p class="text-sm text-secondary mb-1"><%= t(".current_security", security: mapping.display_name) %></p>
+          <% end %>
+          <%= form.combobox :value,
+                            securities_path(country_code: Current.family.country),
+                            association_name: :selected_security_option,
+                            name_when_new: "import_mapping[value]",
+                            placeholder: t(".security_placeholder"),
+                            id: dom_id(mapping, :value),
+                            mobile_at: "767px",
+                            disabled: mapping.import.complete?,
+                            data: { "auto-submit-form-target": "auto", "autosubmit-trigger-event": "hw-combobox:selection", "autosubmit-debounce-timeout": 0 } %>
+        </div>
+      <% else %>
         <%= form.text_field :value,
                             value: mapping.mappable&.ticker || mapping.entered_ticker,
                             placeholder: t(".security_placeholder"),
                             disabled: mapping.import.complete?,
                             "data-auto-submit-form-target": "auto", "data-autosubmit-trigger-event": "change", "data-autosubmit-debounce-timeout": 0, id: dom_id(mapping, :value) %>
-        <% if exchange_choices.any? %>
-          <%= form.select :exchange_operating_mic,
-                          exchange_choices,
-                          { include_blank: t(".exchange_placeholder"), selected: nil },
-                          disabled: mapping.import.complete?,
-                          "data-auto-submit-form-target": "auto", id: dom_id(mapping, :exchange_operating_mic) %>
-        <% end %>
-      </div>
-    <% end %>
+      <% end %>
+      <% if mapping.awaiting_exchange? %>
+        <%= form.select :exchange_operating_mic,
+                        mapping.exchange_choices,
+                        { include_blank: t(".exchange_placeholder"), selected: nil },
+                        disabled: mapping.import.complete?,
+                        "data-auto-submit-form-target": "auto", id: dom_id(mapping, :exchange_operating_mic) %>
+      <% end %>
+    </div>
   <% elsif mapping.mappable_class.present? %>
     <%= form.select :mappable_id,
                       mapping.selectable_values,

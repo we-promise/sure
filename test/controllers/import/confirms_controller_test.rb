@@ -152,6 +152,34 @@ class Import::ConfirmsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "asks for the exchange of a search result that names none, showing the ticker entered" do
+    import = imports(:trade)
+    import.update!(
+      account: accounts(:depository),
+      raw_file_str: "date,ticker,exchange,qty,price\n01/01/2024,TSLA,XNAS,10,400.00\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      exchange_operating_mic_col_label: "exchange",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+    import.generate_rows_from_csv
+    import.sync_mappings
+    import.mappings.securities.find_by!(key: "TSLA|XNAS").update_column(:value, "TSLA||alpha_vantage")
+    TradeImport.any_instance.stubs(:cleaned?).returns(true)
+    Security.stubs(:providers).returns([ :synth ])
+
+    get import_confirm_path(import, step: import.mapping_steps.index(Import::SecurityMapping) + 1)
+
+    assert_response :success
+    assert_select "[data-hw-combobox-prefilled-display-value='TSLA']"
+    assert_select "select[name='import_mapping[exchange_operating_mic]'] option[value]:not([value=''])" do |options|
+      assert_equal "XNAS", options.first["value"]
+    end
+  end
+
   test "redirects if not cleaned" do
     import = imports(:transaction)
 
