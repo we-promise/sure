@@ -6,6 +6,7 @@ it:
     accounts: Conti
     ai_categorization: Categorizzazione
     ai_documents: Documenti
+    ai_health: Stato dell'IA
     ai_endpoints: "Endpoint dell'IA"
     ai_families: Famiglie
     ai_family_routes: I nostri percorsi
