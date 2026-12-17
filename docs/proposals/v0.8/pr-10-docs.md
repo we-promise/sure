@@ -28,12 +28,12 @@ The redesign (§19, "Docs that ship with the work") asks for:
 - tables generated from the code and checked in CI
 - release notes
 
-The upgrade page and the generated presets table were "Not decided"; your answers below decide them.
+The upgrade page and the generated presets table were "Not decided"; the calls below decide them.
 
 **Calls by @josh-sanders (2026-12-17):**
 
 - The compose examples mount a fully commented AI config file, with `AI_CONFIG` left off.
-- The docs site and Render templates each get an issue for now. They're separate repos, and you can only read them.
+- The docs site and Render templates each get an issue for now. They're separate repos, where the author has read access only.
 - This PR adds the upgrade page and the presets table. There's no jobs table: it would be three rows, and they're
   already in the guide.
 - The old variables "go in a later release", with no release named.
