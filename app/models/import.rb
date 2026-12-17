@@ -860,12 +860,9 @@ class Import < ApplicationRecord
 
       # Bank CSVs often use Unicode dash characters for negatives (e.g. U+2212).
       # The allowlist below only keeps ASCII "-", so map the same variants mobile
-      # AmountParser._normalizeMinus already accepts.
-      sanitized = sanitized
-        .gsub("\u2212", "-") # MINUS SIGN
-        .gsub("\u2012", "-") # FIGURE DASH
-        .gsub("\u2013", "-") # EN DASH
-        .gsub("\u2014", "-") # EM DASH
+      # AmountParser._normalizeMinus already accepts, but only as a leading sign so a
+      # mid-cell en/em dash (placeholder punctuation in qty/price) stays junk.
+      sanitized = sanitized.sub(/\A[\u2212\u2012\u2013\u2014]/, "-")
 
       # Accounting notation, "(1,234.56)" or "($1,234.56)", means a negative amount
       negative = false

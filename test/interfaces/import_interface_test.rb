@@ -115,6 +115,21 @@ module ImportInterfaceTest
     end
   end
 
+  test "does not treat a mid-cell Unicode dash as a minus sign" do
+    import = Import.find(imports(:transaction).id)
+    import.update!(
+      number_format: "1,234.56",
+      amount_col_label: "amount",
+      date_col_label: "date",
+      name_col_label: "name",
+      date_format: "%m/%d/%Y"
+    )
+    import.update!(raw_file_str: "date,amount,name\n01/01/2024,\"12\u201334\",Test")
+    import.generate_rows_from_csv
+
+    assert_equal "", import.reload.rows.first.amount
+  end
+
   test "parses accounting notation with parentheses as a negative amount" do
     {
       "1,234.56" => [ "(1,234.56)", "($1,234.56)", "$(1,234.56)", " (1,234.56) " ],
