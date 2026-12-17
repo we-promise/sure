@@ -1,0 +1,186 @@
+require "test_helper"
+
+class ReimbursementTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
+  setup do
+    @family = families(:dylan_family)
+    @account = accounts(:depository)
+    @date = 400.days.ago.to_date
+    @bill = create_transaction(account: @account, date: @date, amount: 900, name: "Group dinner", category: categories(:food_and_drink))
+    @repayment = create_transaction(account: @account, date: @date, amount: -600, name: "Repayment", category: categories(:income))
+  end
+
+  test "group! splits the outflow into a kept and an excluded reimbursed part" do
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+
+    kept, reimbursed = @bill.reload.child_entries.in_split_order.to_a
+    category = Reimbursement.category_for(@family)
+
+    assert @bill.excluded?
+    assert_equal 300, kept.amount
+    assert_equal categories(:food_and_drink), kept.transaction.category
+    assert_not kept.excluded?
+    assert_equal 600, reimbursed.amount
+    assert_equal category, reimbursed.transaction.category
+    assert reimbursed.excluded?
+    assert_equal [ 600 ], reimbursement.outflow_members.map(&:share)
+  end
+
+  test "group! excludes the inflow and moves it to the locked Reimbursement category" do
+    Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+
+    @repayment.reload
+    assert @repayment.excluded?
+    assert_equal Reimbursement.category_for(@family), @repayment.transaction.category
+    assert @repayment.transaction.locked?(:category_id)
+    assert_equal categories(:income), @repayment.reimbursement_entry.previous_category
+  end
+
+  test "grouping leaves the account balance flows unchanged" do
+    counted = -> { @account.entries.excluding_split_parents.where(date: @date).sum(:amount) }
+    before = counted.call
+
+    Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+
+    assert_equal before, counted.call
+  end
+
+  test "grouping nets headline expense and drops the reimbursement from income" do
+    totals = -> { IncomeStatement.new(@family).totals(date_range: @date..@date) }
+    before = totals.call
+
+    Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+
+    after = totals.call
+    assert_equal before.expense_money.amount - 600, after.expense_money.amount
+    assert_equal before.income_money.amount - 600, after.income_money.amount
+  end
+
+  test "a fully reimbursed outflow keeps only the excluded part" do
+    repayment = create_transaction(account: @account, date: @date, amount: -300, name: "Second repayment")
+
+    Reimbursement.group!(family: @family, entries: [ @bill, @repayment, repayment ])
+
+    children = @bill.reload.child_entries.to_a
+    assert_equal 1, children.size
+    assert_equal 900, children.first.amount
+    assert children.first.excluded?
+  end
+
+  test "proportional shares follow outflow amounts and sum to the inflow total" do
+    second_bill = create_transaction(account: @account, date: @date, amount: 200, name: "Drinks")
+    repayment = create_transaction(account: @account, date: @date, amount: -100, name: "Third")
+
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, second_bill, repayment ])
+
+    shares = reimbursement.outflow_members.to_h { |member| [ member.entry_id, member.share ] }
+    assert_equal BigDecimal("81.82"), shares[@bill.id]
+    assert_equal BigDecimal("18.18"), shares[second_bill.id]
+  end
+
+  test "explicit shares override the proportional allocation" do
+    second_bill = create_transaction(account: @account, date: @date, amount: 200, name: "Drinks")
+
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, second_bill, @repayment ],
+                                         shares: { @bill.id => 400, second_bill.id => 200 })
+
+    shares = reimbursement.outflow_members.to_h { |member| [ member.entry_id, member.share ] }
+    assert_equal 400, shares[@bill.id]
+    assert_equal 200, shares[second_bill.id]
+  end
+
+  test "explicit shares must add up to the inflow total" do
+    assert_raises(ActiveRecord::RecordInvalid) do
+      Reimbursement.group!(family: @family, entries: [ @bill, @repayment ], shares: { @bill.id => 500 })
+    end
+
+    assert_not @bill.reload.split_parent?
+  end
+
+  test "refuses a group without both an outflow and an inflow" do
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      Reimbursement.group!(family: @family, entries: [ @bill ])
+    end
+
+    assert_includes error.record.errors.details[:base].map { |detail| detail[:error] }, :needs_outflow_and_inflow
+  end
+
+  test "refuses reimbursements larger than the expense" do
+    @repayment.update!(amount: -1000)
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    end
+  end
+
+  test "refuses mixed currencies" do
+    @repayment.update!(currency: "EUR")
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    end
+  end
+
+  test "refuses entries that are already split, excluded or grouped" do
+    @bill.split!([ { name: "A", amount: 450 }, { name: "B", amount: 450 } ])
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    end
+
+    other_bill = create_transaction(account: @account, date: @date, amount: 700)
+    Reimbursement.group!(family: @family, entries: [ other_bill, @repayment ])
+    another_bill = create_transaction(account: @account, date: @date, amount: 700)
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      Reimbursement.group!(family: @family, entries: [ another_bill, @repayment ])
+    end
+  end
+
+  test "refuses entries from another family" do
+    foreign_account = families(:empty).accounts.create!(name: "Foreign", balance: 0, currency: "USD", accountable: Depository.new)
+    foreign = create_transaction(account: foreign_account, date: @date, amount: -100)
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      Reimbursement.group!(family: @family, entries: [ @bill, foreign ])
+    end
+  end
+
+  test "ungroup! restores every member and removes the reimbursement" do
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+
+    assert_difference -> { Reimbursement.count } => -1, -> { ReimbursementEntry.count } => -2 do
+      reimbursement.ungroup!
+    end
+
+    @bill.reload
+    @repayment.reload
+    assert_not @bill.split_parent?
+    assert_not @bill.excluded?
+    assert_not @repayment.excluded?
+    assert_equal categories(:income), @repayment.transaction.category
+    assert_not @repayment.transaction.locked?(:category_id)
+  end
+
+  test "regroup! adds a later reimbursement to the group" do
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    late = create_transaction(account: @account, date: @date, amount: -150, name: "Late repayment")
+
+    reimbursement.regroup!(entries: [ @bill, @repayment, late ])
+
+    assert_equal 750, reimbursement.reload.reimbursed_total
+    kept, reimbursed = @bill.reload.child_entries.in_split_order.to_a
+    assert_equal 150, kept.amount
+    assert_equal 750, reimbursed.amount
+    assert late.reload.excluded?
+  end
+
+  test "owning_reimbursement covers the parts of a reimbursed outflow" do
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+
+    assert_equal reimbursement, @bill.reload.owning_reimbursement
+    assert_equal reimbursement, @bill.child_entries.first.owning_reimbursement
+    assert_equal reimbursement, @repayment.reload.owning_reimbursement
+  end
+end
