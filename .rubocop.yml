@@ -6,6 +6,7 @@ require:
   - ./lib/rubocop/cop/sure/no_ai_env
   - ./lib/rubocop/cop/sure/no_prompt_heredoc
   - ./lib/rubocop/cop/sure/ai_outside_capsule
+  - ./lib/rubocop/cop/sure/ai_client_construction
 
 Sure/SortedList:
   Enabled: true
@@ -66,3 +67,13 @@ Sure/NoPromptHeredoc:
   Include:
     - "app/models/ai/**/*.rb"
     - "app/controllers/**/*.rb"
+
+# AI clients are built in one place, so every call gets the same proxy, timeouts and tracing.
+Sure/AiClientConstruction:
+  Enabled: true
+  Include:
+    - "app/**/*.rb"
+    - "lib/**/*.rb"
+    - "lib/**/*.rake"
+  Exclude:
+    - "app/models/ai/transport/**/*.rb"
