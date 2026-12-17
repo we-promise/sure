@@ -7,6 +7,7 @@
       <div class="space-y-4">
         <%= styled_form_with url: edit_holding_price_provider_path(@holding), method: :get,
               data: { controller: "auto-submit-form", auto_submit_form_trigger_event_value: "change", turbo_frame: "price_provider_listing" } do |f| %>
+          <%= hidden_field_tag :source_security_id, @source_security_id, id: nil %>
           <%= f.select :provider,
                 options_for_select(@providers.map { |key| [ price_provider_name(key), key ] }, @provider),
                 { label: t(".provider_label") },
@@ -20,6 +21,7 @@
           <% end %>
           <%= styled_form_with url: holding_price_provider_path(@holding), method: :patch, class: "space-y-4" do |f| %>
             <%= hidden_field_tag :provider, @provider %>
+            <%= hidden_field_tag :source_security_id, @source_security_id %>
             <div class="form-field combobox">
               <%= f.combobox :security_id,
                     securities_path(provider: @provider, country_code: Current.family.country),

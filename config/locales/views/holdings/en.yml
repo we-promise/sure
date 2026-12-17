@@ -27,7 +27,7 @@ en:
         provider_label: New provider
         listing_label: Listing on %{provider}
         listing_placeholder: Search by name, ticker or ISIN
-        explain_history: The security's price history is replaced with %{provider}'s, and your accounts are recalculated.
+        explain_history: The security's price history is replaced with %{provider}'s, and your accounts are recalculated. Prices from before %{provider}'s history starts are kept.
         explain_listing: If the listing has a different ticker or exchange, your holdings, trades and lots move to it in every account you can edit.
         explain_rollback: If %{provider} returns no prices, nothing changes.
         submit: Switch to %{provider}
@@ -36,6 +36,7 @@ en:
         listing_required: Pick a listing from %{provider}'s search results.
         errors:
           cash: Cash positions don't have a price provider.
+          holding_changed: This holding was moved to another listing in the meantime. Nothing was changed. Close this dialog and open the holding again to check it.
           provider_unavailable: "%{provider} is not enabled or has no API key."
           unchanged: "%{name} already gets its prices from %{provider}."
           shared: Accounts you can't edit also hold this listing, so its price provider can't be changed here.

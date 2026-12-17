@@ -36,6 +36,29 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
     assert_equal [ 150, 155, 160 ], db_prices.map(&:price)
   end
 
+  test "discards prices fetched before the security moved to another provider" do
+    Security::Price.delete_all
+    @security.update!(price_provider: "yahoo_finance")
+
+    @provider.expects(:fetch_security_prices).with do |**|
+      Security.where(id: @security.id).update_all(price_provider: "eodhd")
+      true
+    end.returns(provider_success_response([
+      OpenStruct.new(security: @security, date: Date.current, price: 160, currency: "USD")
+    ]))
+
+    imported = Security::Price::Importer.new(
+      security: @security,
+      security_provider: @provider,
+      start_date: 2.days.ago.to_date,
+      end_date: Date.current
+    ).import_provider_prices
+
+    assert_equal 0, imported
+    assert_not Security::Price.where(security: @security).exists?
+    assert_nil @security.reload.first_provider_price_on
+  end
+
   test "syncs diff when some prices already exist" do
     Security::Price.delete_all
 
