@@ -42,7 +42,7 @@ class CreditCard < ApplicationRecord
   # which holds values strictly between -10**8 and 10**8.
   CREDIT_LIMIT_CEILING = 10**8
   # The decimals those amounts are stored with: an amount field takes no
-  # more (a KWD 12.345 would be cut to 12.35), and shows a stored amount
+  # more (a KWD 12.345 would be rounded to 12.35), and shows a stored amount
   # with all of them (a JPY 1234.56 is not shown as 1235).
   AMOUNT_DECIMALS = 2
 
