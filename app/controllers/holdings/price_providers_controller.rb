@@ -5,11 +5,19 @@ class Holdings::PriceProvidersController < ApplicationController
   before_action :require_holding_write_permission!
   before_action :refuse_cash!
   before_action :set_providers
+  before_action :set_source_security_id
 
   def edit
   end
 
   def update
+    # The dialog may have been open while someone else moved the holding to
+    # another listing, which is then not the one the user chose to switch.
+    if @source_security_id != @holding.security_id
+      @error = t(".errors.holding_changed")
+      return render :edit, status: :unprocessable_entity
+    end
+
     parsed = Security.parse_combobox_id(params[:security_id])
 
     if parsed[:ticker].blank? || parsed[:price_provider] != @provider
@@ -22,7 +30,8 @@ class Holdings::PriceProvidersController < ApplicationController
       ticker: parsed[:ticker],
       exchange_operating_mic: parsed[:exchange_operating_mic],
       provider: @provider,
-      user: Current.user
+      user: Current.user,
+      holding: @holding
     )
 
     if switch.save
@@ -54,6 +63,12 @@ class Holdings::PriceProvidersController < ApplicationController
       @current_provider = @holding.security.pricing_provider_key
       @providers = Security.switchable_price_providers - [ @current_provider ]
       @provider = params[:provider].presence_in(@providers) || @providers.first
+    end
+
+    # The security the dialog was opened for. Both of its forms send it back,
+    # so it stays the one the user saw even if the holding has moved since.
+    def set_source_security_id
+      @source_security_id = params.fetch(:source_security_id) { @holding.security_id if action_name == "edit" }
     end
 
     def provider_name(key)

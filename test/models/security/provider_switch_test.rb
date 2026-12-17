@@ -51,6 +51,52 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
     assert_equal [ [ "AAPL", "XNAS" ] ], @eodhd.requests.uniq
   end
 
+  test "prices from before the new provider's history are kept" do
+    @security.prices.create!(date: 60.days.ago.to_date, price: 700, currency: "USD")
+    @security.prices.create!(date: 2.days.ago.to_date, price: 999, currency: "GBP")
+
+    switch = switch_to("AAPL", "XNAS")
+    assert switch.save, switch.error.inspect
+
+    earlier, replaced = @security.prices.order(:date).partition { |price| price.date < 10.days.ago.to_date }
+    assert_equal [ [ 60.days.ago.to_date, 700 ] ], earlier.map { |price| [ price.date, price.price.to_i ] }
+    assert_equal [ [ 200, "USD" ] ], replaced.map { |price| [ price.price.to_i, price.currency ] }.uniq,
+      "no old price is left where the new provider has its own"
+  end
+
+  test "joining a listing already on the provider keeps its prices and fills only the gaps" do
+    target = shared_target(price_provider: "eodhd")
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+
+    assert switch.save, switch.error.inspect
+    assert_equal 50, target.prices.find_by!(date: 3.days.ago.to_date).price.to_i, "a close other accounts were valued at stays"
+    assert_equal 200, target.prices.find_by!(date: 1.day.ago.to_date).price.to_i
+    assert_equal target, @account.holdings.find_by!(security: target).security
+  end
+
+  test "joining a listing that follows the default provider does not pin it" do
+    Security.stubs(:providers).returns([ @eodhd ])
+    Security.stubs(:provider_key_for).with(@eodhd).returns("eodhd")
+    target = shared_target(price_provider: nil)
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+
+    assert switch.save, switch.error.inspect
+    assert_nil target.reload.price_provider
+    assert_equal 50, target.prices.find_by!(date: 3.days.ago.to_date).price.to_i
+  end
+
+  test "a holding moved to another listing after the first check is not switched" do
+    holding = @account.holdings.find_by!(security: @security)
+    switch = Security::ProviderSwitch.new(@security, ticker: "AAPL", exchange_operating_mic: "XNAS", provider: "eodhd", user: @user, holding: holding)
+    before_locking(switch) { raw_update(holding, security_id: securities(:msft).id) }
+
+    assert_not switch.save
+    assert_equal :holding_changed, switch.error
+    assert_equal "yahoo_finance", @security.reload.price_provider
+  end
+
   test "a listing other families hold keeps its provider" do
     other = families(:empty).accounts.create!(name: "Other Brokerage", balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
     other.holdings.create!(security: @security, date: Date.current, qty: 1, price: 999, amount: 999, currency: "USD")
@@ -331,6 +377,15 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
       Account.connection.raw_connection.exec_params(
         "UPDATE #{record.class.table_name} SET #{column} = $1 WHERE id = $2", [ value, record.id ]
       )
+    end
+
+    # A listing another family holds, with one stored close.
+    def shared_target(price_provider:)
+      target = Security.create!(ticker: "AAPL.EUFUND", exchange_operating_mic: "EUFUND", name: "Apple fund", price_provider: price_provider)
+      target.prices.create!(date: 3.days.ago.to_date, price: 50, currency: "USD")
+      other = families(:empty).accounts.create!(name: "Other Brokerage", balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
+      other.holdings.create!(security: target, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+      target
     end
 
     def extra_account(name)

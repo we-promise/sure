@@ -138,6 +138,7 @@ class Security::Price::Importer
     end
 
     result = upsert_rows(gapfilled_prices)
+    return result if @superseded
 
     # Persist the advanced start date so subsequent syncs can clamp
     # expected_count and short-circuit via all_prices_exist? instead of
@@ -417,7 +418,24 @@ class Security::Price::Importer
       existing_provisional || false
     end
 
+    # Nothing is written once the security has moved to another provider since
+    # these prices were fetched, or the old feed would overwrite the new one.
+    # The lock waits for a switch in progress and holds off the next one.
     def upsert_rows(rows)
+      Security::Price.transaction do
+        assigned = Security.where(id: security.id).lock("FOR NO KEY UPDATE").pick(:price_provider)
+
+        if assigned.presence == security.price_provider.presence
+          upsert_batches(rows)
+        else
+          Rails.logger.info("#{security.ticker} moved to another price provider during the fetch, discarding its prices")
+          @superseded = true
+          0
+        end
+      end
+    end
+
+    def upsert_batches(rows)
       batch_size         = 200
       total_upsert_count = 0
       now = Time.current
