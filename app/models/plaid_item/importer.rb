@@ -68,6 +68,8 @@ class PlaidItem::Importer
       transactions_cursor = snapshot.transactions_cursor
       if transactions_cursor.present? && PlaidTransactionRetry.exists?(plaid_account_id: plaid_item.plaid_accounts.select(:id))
         changes = snapshot.retry_changes
+        gap = plaid_item.retry_cursor.present? && plaid_item.retry_cursor != plaid_item.next_cursor
+        history = snapshot.retry_history if gap
       end
 
       PlaidItem.transaction do
@@ -87,7 +89,10 @@ class PlaidItem::Importer
         refresh_omitted_accounts(snapshot)
         if changes
           PlaidTransactionRetry.supersede!(plaid_item, changes, reissued_ids: reissued_ids)
-          plaid_item.update!(retry_cursor: plaid_item.next_cursor) if plaid_item.retry_cursor != plaid_item.next_cursor
+          if history
+            PlaidTransactionRetry.supersede!(plaid_item, history, reissued_ids: reissued_ids, historical: true)
+            plaid_item.update!(retry_cursor: plaid_item.next_cursor)
+          end
         end
       end
 

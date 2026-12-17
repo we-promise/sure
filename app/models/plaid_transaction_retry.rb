@@ -10,13 +10,13 @@ class PlaidTransactionRetry < ApplicationRecord
 
   # Transaction ordering belongs to the feed even when a different ledger
   # now owns the link. Include changes for feeds omitted from /accounts.
-  def self.supersede!(item, changes, reissued_ids: {})
+  def self.supersede!(item, changes, reissued_ids: {}, historical: false)
     by_feed = (changes.added + changes.modified + changes.removed).group_by do |change|
       reissued_ids.fetch(change.account_id, change.account_id)
     end
     item.plaid_accounts.where(plaid_id: by_feed.keys).each do |feed|
-      ids = by_feed.fetch(feed.plaid_id).map(&:transaction_id).to_set
-      feed.transaction_retries.lock.each { |pending| pending.discard!(ids) }
+      versions = by_feed.fetch(feed.plaid_id).index_by(&:transaction_id)
+      feed.transaction_retries.lock.each { |pending| pending.discard!(versions, historical: historical) }
     end
   end
 
@@ -48,7 +48,17 @@ class PlaidTransactionRetry < ApplicationRecord
     end
   end
 
-  def discard!(ids)
+  def discard!(versions, historical:)
+    ids = versions.keys.to_set
+    # The gap can include the very change retained during a history outage.
+    # Fresh deltas already superseded retries by ID, even during that outage.
+    if historical
+      payload.values.flatten.each do |row|
+        id = row["transaction_id"]
+        version = versions[id]
+        ids.delete(id) if version && version.as_json.except("account_id") == row.except("account_id", "_applied_to")
+      end
+    end
     changes = self.class.excluding(payload, ids)
     return destroy! if changes.values.all?(&:empty?)
 

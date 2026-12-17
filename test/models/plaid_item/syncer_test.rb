@@ -396,6 +396,39 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_nil @plaid_item.reload.retry_cursor
   end
 
+  test "history recovery preserves a fresh omitted retry but invalidates a removed one" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    PlaidTransactionRetry.retain!(feed, feed.current_account.id)
+    @plaid_item.update!(retry_cursor: "before", next_cursor: "older-worker")
+    sibling = @plaid_item.plaid_accounts.create!(plaid_id: "sibling", name: "Checking", plaid_type: "depository",
+                                                plaid_subtype: "checking", currency: "USD", current_balance: 10)
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([ OpenStruct.new(account_id: sibling.plaid_id) ])
+    fresh = Struct.new(:account_id, :transaction_id, :amount, :iso_currency_code, :date, :merchant_name)
+                  .new(feed.plaid_id, "fresh", 12, "USD", Date.current.iso8601, "Example")
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_data).returns(
+      OpenStruct.new(added: [ fresh ], modified: [], removed: [])
+    )
+    provider = @plaid_item.plaid_provider
+    error = Plaid::ApiError.new(code: 503, response_body: { error_code: "INTERNAL_SERVER_ERROR" }.to_json)
+    provider.expects(:get_transactions).with(@plaid_item.access_token, next_cursor: "before").raises(error)
+    PlaidEntry::Processor.any_instance.stubs(:process).raises(ArgumentError, "write failed")
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_equal %w[batch-entry fresh], feed.transaction_retries.sole.payload.fetch("added").pluck("transaction_id")
+
+    PlaidEntry::Processor.any_instance.unstub(:process)
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_data).returns(OpenStruct.new(added: [], modified: [], removed: []))
+    removal = OpenStruct.new(account_id: feed.plaid_id, transaction_id: "batch-entry")
+    provider.expects(:get_transactions).with(@plaid_item.access_token, next_cursor: "before").returns(
+      OpenStruct.new(added: [ fresh ], modified: [], removed: [ removal ], cursor: "after")
+    )
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal 1, feed.current_account.entries.where(external_id: "fresh").count
+    assert_not feed.current_account.entries.exists?(external_id: "batch-entry")
+    assert_empty feed.reload.transaction_retries
+  end
+
   test "a rejected linked snapshot reports an error but acknowledges applied transactions" do
     account = plaid_accounts(:one)
     prepare_split_import(account, balance: 60)
