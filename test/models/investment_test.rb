@@ -213,6 +213,8 @@ class InvestmentTest < ActiveSupport::TestCase
     assert_equal "fr", Investment::SUBTYPES.dig("pea", :region)
     assert_equal "de", Investment::SUBTYPES.dig("riester", :region)
     assert_equal "ch", Investment::SUBTYPES.dig("pillar_3a", :region)
+    assert_equal "pl", Investment::SUBTYPES.dig("ike", :region)
+    assert_equal "pl", Investment::SUBTYPES.dig("ikze", :region)
   end
 
   test "Swedish subtypes have the expected tax treatment" do
