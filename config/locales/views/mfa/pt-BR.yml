@@ -1,6 +1,8 @@
 ---
 pt-BR:
   mfa:
+    back: Voltar
+    rate_limited: Muitas tentativas de inserir a senha. Aguarde um pouco antes de alterar a autenticação de dois fatores novamente.
     demo_family_restricted: A ativação do MFA está desativada para a família de demonstração compartilhada, para que o acesso à demonstração continue disponível para todos.
     local_password_required: A autenticação de dois fatores precisa de uma senha local. A sua é gerenciada pelo seu provedor de identidade.
     backup_codes:

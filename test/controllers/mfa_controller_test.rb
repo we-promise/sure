@@ -564,6 +564,30 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     assert SecurityAuditLog.exists?(user: @user, event_type: "mfa_password_failed")
   end
 
+  test "a failed confirmation during impersonation retains the actor and request when the limit resets" do
+    @user.setup_mfa!
+    @user.enable_mfa!
+    sign_out
+    actor = users(:sure_support_staff)
+    sign_in actor
+    post join_impersonation_sessions_path, params: { impersonation_session_id: impersonation_sessions(:in_progress).id }
+    assert_response :redirect
+
+    delete disable_mfa_path, params: { password: "wrong-password" },
+      headers: { "User-Agent" => "MFA test" }, env: { "REMOTE_ADDR" => "203.0.113.5" }
+    assert_redirected_to settings_security_path
+    delete disable_mfa_path, params: { password: user_password_test }
+    assert_redirected_to settings_security_path
+
+    history = SecurityAuditLog.for_user(@user)
+    failure = history.by_event("mfa_password_failed").sole
+    assert_equal({ "actor_user_id" => actor.id }, failure.metadata)
+    assert_equal "203.0.113.5", failure.ip_address
+    assert_equal "MFA test", failure.user_agent
+    reset = history.by_event("mfa_password_failures_cleared").sole
+    assert_equal({ "actor_user_id" => actor.id, "window_id" => failure.id }, reset.metadata)
+  end
+
   test "repeated MFA password failures pause both changes until the user limit expires" do
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     freeze_time
@@ -577,12 +601,15 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
       end
     end
 
+    Rails.cache.clear
     travel 2.minutes
     assert_no_difference "SecurityAuditLog.count" do
       delete disable_mfa_path, params: { password: user_password_test }
-      assert_response :too_many_requests
-      post mfa_path, params: { password: user_password_test, code: ROTP::TOTP.new(secret).now }
-      assert_response :too_many_requests
+      assert_mfa_rate_limit_page settings_security_path
+
+      post mfa_path, params: { password: user_password_test, code: ROTP::TOTP.new(secret).now },
+        headers: { "Accept-Language" => "es" }
+      assert_mfa_rate_limit_page new_mfa_path, locale: :es
     end
     assert_equal secret, @user.reload.otp_secret
     assert_not @user.otp_required?
@@ -593,8 +620,18 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     assert @user.reload.otp_required?
   end
 
+  test "rate limited MFA changes preserve the JSON error and retry header" do
+    User::MFA_PASSWORD_ATTEMPTS.times { post mfa_path, params: { password: "wrong-password" } }
+
+    post mfa_path, params: { password: user_password_test }, headers: { "Accept" => "application/json" }
+    assert_mfa_rate_limit_json
+
+    delete disable_mfa_path, params: { password: user_password_test }, as: :json, headers: { "Accept" => "" }
+    assert_mfa_rate_limit_json
+  end
+
   test "confirming the MFA password clears prior failures" do
-    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    freeze_time
     @user.setup_mfa!
 
     9.times { post mfa_path, params: { password: "wrong-password" } }
@@ -606,17 +643,35 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     assert_not @user.reload.otp_required?
   end
 
-  test "an unavailable counter prevents changing MFA" do
+  test "an unavailable audit store pauses MFA before checking the password" do
     @user.setup_mfa!
     @user.enable_mfa!
-    cache = ActiveSupport::Cache::MemoryStore.new
-    cache.stubs(:increment).returns(nil)
-    Rails.stubs(:cache).returns(cache)
+    SecurityAuditLog.stubs(:log_mfa_password_failed!).raises(ActiveRecord::StatementInvalid)
+    User.any_instance.expects(:authenticate).never
 
     delete disable_mfa_path, params: { password: user_password_test }
 
     assert_response :too_many_requests
     assert @user.reload.otp_required?
+  end
+
+  test "a failed reset leaves the last attempt available after recovery" do
+    @user.setup_mfa!
+    @user.enable_mfa!
+    9.times { delete disable_mfa_path, params: { password: "wrong-password" } }
+    SecurityAuditLog.any_instance.stubs(:update!).raises(ActiveRecord::StatementInvalid)
+
+    assert_no_difference "SecurityAuditLog.count" do
+      delete disable_mfa_path, params: { password: user_password_test }
+      assert_response :too_many_requests
+    end
+    assert @user.reload.otp_required?
+
+    SecurityAuditLog.any_instance.unstub(:update!)
+    delete disable_mfa_path, params: { password: user_password_test }
+    assert_redirected_to settings_security_path
+    assert_not @user.reload.otp_required?
+    assert_equal 9, SecurityAuditLog.for_user(@user).by_event("mfa_password_failed").count
   end
 
   # A user with no local password can never satisfy that prompt, so the MFA
@@ -637,6 +692,23 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def assert_mfa_rate_limit_page(fallback, locale: :en)
+      assert_response :too_many_requests
+      assert_equal "text/html", response.media_type
+      assert_equal User::MFA_PASSWORD_WINDOW.to_i.to_s, response.headers["Retry-After"]
+      assert_select "[role=alert]" do
+        assert_select "p", text: I18n.t!("mfa.rate_limited", locale: locale, fallback: false)
+        assert_select "a[href=?]", fallback, text: I18n.t!("mfa.back", locale: locale, fallback: false)
+      end
+    end
+
+    def assert_mfa_rate_limit_json
+      assert_response :too_many_requests
+      assert_equal "application/json", response.media_type
+      assert_equal({ "error" => I18n.t("mfa.rate_limited") }, response.parsed_body)
+      assert_equal User::MFA_PASSWORD_WINDOW.to_i.to_s, response.headers["Retry-After"]
+    end
+
     # The SSO-only fixture has no password, so the normal sign_in helper, which
     # posts to /sessions, cannot be used. Sign in the way that user actually
     # would, through the identity provider.

@@ -1,6 +1,8 @@
 ---
 pl:
   mfa:
+    back: Wstecz
+    rate_limited: Zbyt wiele prób wpisania hasła. Poczekaj chwilę przed kolejną zmianą ustawień uwierzytelniania dwuskładnikowego.
     backup_codes:
       backup_codes_description: Każdy kod można użyć tylko raz. Przechowuj je bezpiecznie.
       backup_codes_title: Twoje kody zapasowe

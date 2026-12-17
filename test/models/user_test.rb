@@ -5,6 +5,7 @@ class UserTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
   uses_transaction :test_first_user_role_lock_makes_concurrent_family_creators_deterministic,
+    :test_concurrent_MFA_password_confirmations_share_one_limit,
     :"test_verify_otp?_claim_otp_time_step!_lets_only_one_of_two_racing_connections_claim_a_step"
 
   def setup
@@ -346,6 +347,47 @@ class UserTest < ActiveSupport::TestCase
   end
 
   # MFA Tests
+  test "concurrent MFA password confirmations share one limit" do
+    user = users(:family_member)
+    failures = SecurityAuditLog.for_user(user).by_event("mfa_password_failed")
+    assert_empty failures
+    latch = Concurrent::CountDownLatch.new(User::MFA_PASSWORD_ATTEMPTS)
+    workers = User::MFA_PASSWORD_ATTEMPTS.times.map do
+      instance = User.find(user.id)
+      Thread.new do
+        # Wait before checking out a connection so the barrier also works
+        # with a pool smaller than the number of submissions.
+        latch.count_down
+        raise "MFA workers did not start" unless latch.wait(10)
+        User.connection_pool.with_connection do
+          instance.confirm_mfa_password("wrong", request: ActionDispatch::TestRequest.create, actor: instance)
+        end
+      end
+    end
+
+    assert_equal User::MFA_PASSWORD_ATTEMPTS, workers.map(&:value).count(:invalid)
+    assert_equal User::MFA_PASSWORD_ATTEMPTS, failures.reload.size
+    travel 2.minutes
+    user.expects(:authenticate).never
+    assert_equal :rate_limited, user.confirm_mfa_password(user_password_test, request: ActionDispatch::TestRequest.create, actor: user)
+  ensure
+    workers&.each(&:join)
+    failures.delete_all if workers
+  end
+
+  test "a fresh MFA password window starts when the first failure expires" do
+    freeze_time
+    request = ActionDispatch::TestRequest.create
+    assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user)
+    travel 10.minutes
+    9.times { assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user) }
+    assert_equal :rate_limited, @user.confirm_mfa_password(user_password_test, request: request, actor: @user)
+
+    travel 5.minutes
+    9.times { assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user) }
+    assert_equal :accepted, @user.confirm_mfa_password(user_password_test, request: request, actor: @user)
+  end
+
   test "setup_mfa! generates required fields" do
     user = users(:family_member)
     user.setup_mfa!

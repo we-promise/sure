@@ -1,6 +1,8 @@
 ---
 ca:
   mfa:
+    back: Enrere
+    rate_limited: Hi ha hagut massa intents d’introduir la contrasenya. Espera una mica abans de tornar a modificar l’autenticació de dos factors.
     backup_codes:
       backup_codes_description: Cada codi només es pot utilitzar una vegada. Guarda
         aquests codis de manera segura.

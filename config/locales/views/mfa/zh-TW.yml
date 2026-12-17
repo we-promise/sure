@@ -1,6 +1,8 @@
 ---
 zh-TW:
   mfa:
+    back: 返回
+    rate_limited: 輸入密碼的嘗試次數過多。請稍後再變更雙重驗證設定。
     backup_codes:
       backup_codes_description: 每個代碼只能使用一次。請妥善保存並確保這些代碼的安全。
       backup_codes_title: 您的備援代碼

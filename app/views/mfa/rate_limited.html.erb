@@ -1,0 +1,6 @@
+<% content_for :page_title, t("settings.securities.show.mfa_title") %>
+
+<%= render DS::Alert.new(variant: :warning, live: :alert) do %>
+  <p><%= t("mfa.rate_limited") %></p>
+  <%= render DS::Link.new(text: t("mfa.back"), href: fallback, icon: "arrow-left") %>
+<% end %>

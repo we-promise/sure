@@ -598,18 +598,26 @@ class User < ApplicationRecord
   end
 
   # MFA
-  def confirm_mfa_password(password)
-    # Reserve the attempt before hashing so concurrent submissions count
-    # against the same limit. A correct password clears the failure count.
-    key = "mfa-password:#{id}"
-    attempts = Rails.cache.increment(key, 1, expires_in: MFA_PASSWORD_WINDOW)
-    # An unavailable counter must not open up unlimited confirmations.
-    return :rate_limited if attempts.nil? && !Rails.cache.is_a?(ActiveSupport::Cache::NullStore)
-    return :rate_limited if attempts.to_i > MFA_PASSWORD_ATTEMPTS
-    return :invalid unless authenticate(password)
+  def confirm_mfa_password(password, request:, actor:)
+    with_lock(requires_new: true) do
+      window_id, failures = SecurityAuditLog.mfa_password_window(user: self, since: MFA_PASSWORD_WINDOW.ago)
+      next :rate_limited if failures >= MFA_PASSWORD_ATTEMPTS
 
-    Rails.cache.delete(key)
-    :accepted
+      # Reserve the audit entry before checking the password. Only a failed
+      # check commits it as a failure, and no committed history is removed.
+      attempt = SecurityAuditLog.log_mfa_password_failed!(user: self, request: request, actor: actor, window_id: window_id)
+      next :invalid unless authenticate(password)
+
+      if window_id
+        attempt.update!(event_type: "mfa_password_failures_cleared")
+      else
+        attempt.destroy!
+      end
+      :accepted
+    end
+  rescue ActiveRecord::ActiveRecordError => e
+    Rails.logger.error("[Mfa] Could not record password confirmation for user #{id}: #{e.class}")
+    :rate_limited
   end
 
   def setup_mfa!

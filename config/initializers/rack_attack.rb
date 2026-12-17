@@ -150,7 +150,10 @@ class Rack::Attack
             .pick(:user_id, :active_impersonator_session_id)
         end
         if impersonation_id
-          user_id = ImpersonationSession.in_progress.where(id: impersonation_id).pick(:impersonated_id) || user_id
+          # Authentication ends impersonation when the target is deactivated.
+          user_id = ImpersonationSession.in_progress.joins(:impersonated)
+            .where(id: impersonation_id, users: { active: true })
+            .pick(:impersonated_id) || user_id
         end
         "user:#{user_id}" if user_id
       end
@@ -256,6 +259,10 @@ class Rack::Attack
 
   # Configure response for throttled requests
   self.throttled_responder = lambda do |request|
+    if mfa_management_request.call(request) && MfaController.html_submission?(ActionDispatch::Request.new(request.env))
+      next MfaController.action(:rate_limited).call(request.env)
+    end
+
     [
       429, # status
       {

@@ -128,7 +128,20 @@ class RackAttackTest < ActionDispatch::IntegrationTest
 
       post disable_mfa_path, params: { _method: "delete", password: user_password_test }
       assert_response :too_many_requests
+      assert_equal "text/html", response.media_type
+      assert_select "[role=alert] p", text: I18n.t("mfa.rate_limited")
+      assert_select "[role=alert] a[href=?]", settings_security_path
       assert_equal "60", response.headers["Retry-After"]
+
+      post mfa_path, params: { password: user_password_test }, as: :json, headers: { "Accept" => "" }
+      assert_response :too_many_requests
+      assert_equal "application/json", response.media_type
+      assert_equal({ "error" => "Rate limit exceeded. Try again later." }, response.parsed_body)
+      assert_equal "60", response.headers["Retry-After"]
+
+      delete disable_mfa_path(format: :json), params: { password: user_password_test }
+      assert_response :too_many_requests
+      assert_equal "application/json", response.media_type
     end
   end
 
@@ -144,8 +157,11 @@ class RackAttackTest < ActionDispatch::IntegrationTest
         assert_redirected_to settings_security_path
       end
 
-      other.post mfa_path, params: { password: "wrong" }
+      other.post mfa_path, params: { password: "wrong" }, headers: { "Accept-Language" => "es" }
       assert_equal 429, other.response.status
+      assert_equal "text/html", other.response.media_type
+      other.assert_select "[role=alert] p", text: I18n.t!("mfa.rate_limited", locale: :es, fallback: false)
+      other.assert_select "[role=alert] a[href=?]", new_mfa_path
     end
   end
 
@@ -261,6 +277,19 @@ class RackAttackTest < ActionDispatch::IntegrationTest
     request = throttle_request("/password", method: "PATCH", session_cookie: support_session.id)
     assert_equal "user:#{users(:sure_support_staff).id}", user_block.call(request),
       "once the impersonation ends the session owner is the user again"
+  end
+
+  test "password and MFA throttles use the session owner when the impersonated user becomes inactive" do
+    impersonation = impersonation_sessions(:in_progress)
+    owner = impersonation.impersonator
+    support_session = owner.sessions.create!(active_impersonator_session: impersonation)
+    impersonation.impersonated.update_column(:active, false)
+
+    password_request = throttle_request("/password", method: "PATCH", session_cookie: support_session.id)
+    mfa_request = throttle_request("/mfa", method: "POST", session_cookie: support_session.id)
+
+    assert_equal "user:#{owner.id}", Rack::Attack.throttles.fetch("password_change/user").block.call(password_request)
+    assert_equal "user:#{owner.id}", Rack::Attack.throttles.fetch("mfa/manage/user").block.call(mfa_request)
   end
 
   test "password change throttle blocks a signed-in session that rotates ips" do
