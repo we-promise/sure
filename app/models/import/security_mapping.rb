@@ -140,9 +140,10 @@ class Import::SecurityMapping < Import::Mapping
   # Securities are user-chosen (or auto-matched), not re-derivable from the CSV
   # text. On a resync (e.g. a row edit), keep an existing selection so editing
   # an unrelated field doesn't wipe the user's mapping; adopt a fresh auto-match
-  # only when nothing is selected yet.
+  # only when the user has entered nothing, so a selection that failed to
+  # resolve isn't replaced by the match it was meant to override.
   def mappable_for_sync(derived_mappable)
-    mappable || derived_mappable
+    mappable || (derived_mappable if value.blank?)
   end
 
   def create_mappable!

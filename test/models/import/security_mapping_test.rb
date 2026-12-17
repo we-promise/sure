@@ -354,6 +354,13 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
     assert_empty mapping.exchange_choices
   end
 
+  test "a failed selection is not replaced by an auto-match on resync" do
+    mapping = build_mapping(key: "MSFT", value: "MSFX|XNAS|twelve_data")
+
+    assert_nil mapping.mappable_for_sync(securities(:msft))
+    assert_equal securities(:msft), build_mapping(key: "AAPL").mappable_for_sync(securities(:msft))
+  end
+
   test "a typed ticker with a single local listing resolves to it" do
     Security.stubs(:providers).returns([])
     mapping = build_mapping(key: "MICROSOFT CORP")

@@ -289,6 +289,32 @@ class TradeImportTest < ActiveSupport::TestCase
     assert_equal tsla, trade.security
   end
 
+  test "editing a row doesn't restore an auto-match the user failed to replace" do
+    @import.update!(
+      account: accounts(:depository),
+      raw_file_str: "date,ticker,qty,price,currency,name\n01/01/2024,AAPL,2,180.00,USD,Apple Buy\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+    mapping = @import.mappings.securities.find_by!(key: "AAPL")
+    assert_equal securities(:aapl), mapping.mappable
+    Security.stubs(:providers).returns([ :provider ])
+    Security.stubs(:search_provider).returns([])
+
+    assert_not mapping.select!("AAPX|XNAS|twelve_data")
+    @import.rows.first.update!(name: "Apple Buy, edited")
+    @import.reload.sync_mappings
+
+    assert_nil mapping.reload.mappable
+    assert_not @import.reload.publishable?
+  end
+
   test "a dividend row imports as an income trade with its amount" do
     import_income_csv(<<~CSV)
       date,ticker,qty,price,amount,activity,name
