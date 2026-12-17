@@ -32,9 +32,9 @@ when a feature the household uses stops working, and the feature's row says why.
 - [x] The Tracing panel shows the mode and destination.
 - [x] The banner appears only for a feature that stopped working.
 - [x] Screenshots are in the PR.
-- [ ] **The model line** (added 2026-12-17). Both bill suggestion dialogs show the model and endpoint
+- [x] **The model line** (added 2026-12-17). Both bill suggestion dialogs show the model and endpoint
       that answered, and the one it switched from. Reuses 6a's line.
-- [ ] **`NoAiSmokeTest`** (added 2026-12-17). Every main page works with no AI set up.
+- [x] **`NoAiSmokeTest`** (added 2026-12-17). Every main page works with no AI set up.
 
 ## Design
 

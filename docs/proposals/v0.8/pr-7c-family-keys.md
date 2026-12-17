@@ -46,7 +46,7 @@ provider settings.
 - [ ] **`embed`.** It is untouched (user call below).
 - [ ] **Endpoint deletion.** An endpoint or model deleted by a reload or on 7b's pages deletes the
       family keys, models and route entries on it, and says how many.
-- [ ] **A route emptied by a super admin** (added 2026-12-17) is set to Off and shows "Not configured".
+- [x] **A route emptied by a super admin** (added 2026-12-17) is set to Off and shows "Not configured".
       It never falls back to the instance route, which may be cloud. A family that empties its
       own route, by removing its key or model, still returns to the instance route.
 

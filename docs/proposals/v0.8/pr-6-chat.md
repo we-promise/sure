@@ -394,7 +394,7 @@ Each PR follows the stack's rules:
   - the prompt ERB under its byte-equality test;
   - Retry as `POST chats/:id/response`, repairing a failed turn;
   - the eval `ChatRunner` on `converse`.
-  - added 2026-12-17, not built yet:
+  - added 2026-12-17, built in #6201:
     - the model and endpoint that wrote each answer, and the one it switched from, stored on the
       message and shown under it (§5.4);
     - the `Sure/AiClientConstruction` cop and `ai_local_engines_test` (§17).

@@ -1006,7 +1006,7 @@ end
   - Every lane still writes marks, and a marked route is still skipped while another is up.
 
   Built in #5769 as an option on the call; 4a (#5756) takes it from the lane.
-- **What the user sees** (planned 2026-12-17: chat in 6a, the dialogs in 8a). Each chat answer shows
+- **What the user sees** (chat in 6a, the dialogs in 8a). Each chat answer shows
   the model and endpoint that wrote it (`claude-sonnet-4-6 · Anthropic`), and the one it switched
   from, if any (`claude-sonnet-4-6 · Anthropic (switched from qwen3-8b · gpu)`). It sits under the
   answer, not below the message input, because the model can change within a chat. The assistant
@@ -1280,7 +1280,7 @@ end
   - This replaces a checkbox per endpoint (`families.ai_blocked_endpoint_ids`). It was designed
     before family routes existed (7c), and would have been a second control over the same thing.
   - When a super admin deletes the last model in a family's own route, the route is set to Off ("Not
-    configured"). It never falls back to the instance route (7c, planned 2026-12-17).
+    configured"). It never falls back to the instance route (7c).
 - **Own keys, models, routes and spending.** These ship first (7c), and the AI features page
   links to them:
   - **The keys page** (`/settings/ai/keys`) opens with a Spending card: spend on the server's
@@ -2636,7 +2636,7 @@ end
   for categorization). The AI layer doesn't know these fallbacks exist. Another is
   `search_family_files`' metadata search over the vault (#3422) when `search_documents` isn't
   available (section 14).
-- **System test `NoAiSmokeTest`** (8a, planned 2026-12-17): with no AI endpoints, visit dashboard, transactions, bills,
+- **System test `NoAiSmokeTest`** (8a): with no AI endpoints, visit dashboard, transactions, bills,
   merchants, rules, insights, imports and settings, and assert there are no AI affordances, no
   errors and no `DebugLogEntry` rows of level `error`. The MCP server still answers.
 
@@ -2649,7 +2649,7 @@ Agents fix failing checks reliably, so each rule here is a test or a cop rather 
 | Cop | Flags | Allowed in |
 |---|---|---|
 | `Sure/NoAiEnv` | `ENV` reads of AI-looking names (section 4.7) | `app/models/ai/config_file.rb`, and `app/models/ai/legacy_env_config.rb` until the deprecated variables are removed |
-| `Sure/AiClientConstruction` (6a, planned 2026-12-17) | `OpenAI::Client.new`, `Anthropic::Client.new`, `RubyLLM.context`. Not `Faraday.new`: a cop can't tell an AI host from another provider's | `app/models/ai/transport/**` |
+| `Sure/AiClientConstruction` (6a) | `OpenAI::Client.new`, `Anthropic::Client.new`, `RubyLLM.context`. Not `Faraday.new`: a cop can't tell an AI host from another provider's | `app/models/ai/transport/**` |
 | `Sure/AiOutsideCapsule` | `Ai::Capsule.outside`; setting the capsule's mark any other way (`Ai::Capsule.within`, `enter`, `leave`, `mark`, or writing `Fiber[:ai_capsule]`) | `outside`: `app/models/eval/**`, `lib/tasks/evals.rake`. `within`: `app/jobs/application_job.rb`. All: `app/models/ai/capsule.rb` |
 | `Sure/NoPromptHeredoc` | heredocs over 10 lines inside `app/models/ai/**` and `app/controllers/**` | — |
 
@@ -2680,7 +2680,7 @@ Some of these checks were built in other files, so look there before adding one:
   `ai:export_config` round-trips to the same digest.
 - `ai_agreement_test.rb` (PR #4440's E2): across nine configurations plus mixed per-feature
   routes, every entry point gives the same availability answer.
-- `ai_local_engines_test.rb` (6a, planned 2026-12-17): nothing under `app/models/ai/` references the local engines, and
+- `ai_local_engines_test.rb` (6a): nothing under `app/models/ai/` references the local engines, and
   those engines don't reference `Ai::`.
 - `ai_shadow_test.rb`: every class that declares `shadow` also declares `compare:` and has a
   `shadow_<feature>` row; no `Ai::Conversation` declares `shadow`; only `ComparisonSubscriber`
@@ -3372,10 +3372,6 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
 
 | Not built yet | Section | Where it goes |
 |---|---|---|
-| The model line under each chat answer, `Sure/AiClientConstruction`, `ai_local_engines_test` | 5.4, 17 | 6a (#6201) |
-| A family route emptied by a super admin is set to Off | 6 | 7c (#6443) |
-| The member switch | 6 | 7d (#6517) |
-| The model line in the bill suggestion dialogs, `NoAiSmokeTest` | 5.4, 16 | 8a (#6532) |
 | Approval before a destructive chat action (6c) | 8.4 | Its own PR, once #5708 lands |
 | Generated tables for presets and for jobs and queues. The routing table is built and checked | 19 | Not decided |
 | One upgrade page per release. Upgrade notes are in `docs/hosting/ai.md` today | 19 | Not decided |
