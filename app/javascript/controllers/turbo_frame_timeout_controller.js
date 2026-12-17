@@ -19,7 +19,7 @@ import { Controller } from "@hotwired/stimulus"
 // network error or a dropped connection) will never answer at all, so it shows
 // the badge at once instead of waiting out the countdown.
 export default class extends Controller {
-  static values = { timeout: { type: Number, default: 10000 } }
+  static values = { timeout: { type: Number, default: 10000 }, message: String }
 
   connect() {
     // Turbo keeps a frame busy for the length of its request. An eager frame
@@ -78,8 +78,9 @@ export default class extends Controller {
             <path d="m12 17 .01 0"/>
           </svg>
         </div>
-        <p class="font-mono text-right text-xs text-warning">Timeout</p>
+        <p class="font-mono text-right text-xs text-warning"></p>
       </div>
     `
+    this.element.querySelector("p.text-warning").textContent = this.messageValue
   }
 }

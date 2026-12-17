@@ -167,7 +167,7 @@ ru:
         many: "%{count} дублирующихся ожидающих операций сверено"
         one: "%{count} дублирующаяся ожидающая операция сверена"
         other: "%{count} дублирующиеся ожидающие операции сверены"
-      rate_limited: Ограничение скорости %{time_ago}
+      rate_limited: Достигнут лимит запросов %{time_ago} назад.
       recently: недавно
       stale_pending:
         few: "%{count} устаревшие ожидающие операции (исключены из бюджета)"
@@ -196,7 +196,7 @@ ru:
       view_reconciled: Просмотр сверенных операций
       view_stale_pending: Просмотр затронутых счетов
       view_stale_unmatched: Просмотр операций, требующих проверки
-      rate_limited_recently: Недавно достигнут лимит запросов
+      rate_limited_recently: Недавно достигнут лимит запросов.
     holdings:
       found: 'Найдено: %{count}'
       processed: 'Обработано: %{count}'
