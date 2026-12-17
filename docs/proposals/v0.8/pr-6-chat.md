@@ -84,7 +84,7 @@ These facts were checked on the #5896 tip `fa1e34290` with RubyLLM 2.2.3, the la
 - **#5784 (4c)**, **#5896 (capsule-only)**, **#6086 (`DocumentFile`)** and **#6087 (the shared document reading)** sit below PR 6 in the stack.
 - **#5711 (dgilperez):** Retry after a failed reply that ran tools. Port the cases that still apply to the new driver (about a dozen of its 29 tests), not its code. Tell the author once.
 - **#5948 (mrkaye97):** the chat Stop button. A follow-up was promised in a review comment there (2026-12-01). If it merges into `main` first, 6b replaces its stop with `chat.cancel` and keeps its tests; otherwise 6b supersedes it, with one comment.
-- **#5708 (dgilperez, stacked on #5734):** `annotate :read_only/:additive/:destructive`. 6c needs it, which is why 6c is last.
+- **#5708 (dgilperez, stacked on #5734):** `annotate :read_only/:additive/:destructive`. 6c needs it, so 6c left the stack: it's #6574, a PR on `main` once the stack and #5708 have landed (call by @josh-sanders, 2026-12-17).
 - **#3783:** per-user notes go into the prompt locals.
 - **#3442:** a seeded assistant message with no model call.
 - **#4239/#5163:** Dig in with AI.
@@ -368,7 +368,7 @@ Screenshots go into the report. Throwaway code.
 
 ## Delivery: PR 6 continues stack #5504
 
-The PRs stack linearly above #6087 (`feat/ai-document-reading`) in GitHub stack #5504: **#6087 → 6a → 6b → 6d → 6e → 6c**. 6c is last because it needs #5708 in the trunk. 6f (the prompt move) can go in anywhere after 6a; 6g (chat retention) after 6e.
+The PRs stack linearly above #6087 (`feat/ai-document-reading`) in GitHub stack #5504: **#6087 → 6a → 6b → 6d → 6e**. 6c is not in the stack: it needs #5708, so it follows on `main` as #6574. 6f (the prompt move) can go in anywhere after 6a; 6g (chat retention) after 6e.
 
 Each PR follows the stack's rules:
 - branch `feat/ai-chat-*`, with a worktree at `~/src/sure-ai-chat-*`;
@@ -431,13 +431,13 @@ Each PR follows the stack's rules:
 - Retires the chat parts of `User#ai_available?`.
 - Empties both allowlists.
 
-**6c. Ask before a destructive change** (`feat/ai-chat-approvals`; about 1,400 added; once #5708 is in the trunk).
+**6c. Ask before a destructive change** (#6574, its own PR on `main` once the stack and #5708 have landed; about 1,400 added). Meanwhile 6a runs a round's tools one at a time, and 6c brings back parallel reads by giving every tool that writes RubyLLM's `exclusive` flag.
 - `requires_approval` from `annotate :destructive` and `APPROVAL_DEFAULT`.
 - An Approve/Deny card from DS components over `pending_questions`, with "Always allow in this chat" (`remember: true`).
 - `Chats::AnswersController#create`: `answer`/`decline`, then the job is enqueued.
 - Stop denies pending approvals.
 - The API shows a pending approval read-only (Minitest and rswag documentation).
-- **Parallel tools follow the same annotations.** 6a runs every call in a round in a thread of its own (`concurrency: :threads`), writes included, so two writes the model asks for in one round run at once and in no set order. A round runs its calls in threads only when every call is `:read_only`; otherwise one at a time, in the model's order (workbench comparison, R11). To check: whether the setting can change per round (an `after_message` on the assistant message that carries the calls), or else one at a time whenever a write tool is offered.
+- **Parallel reads come back.** 6a now runs a round's calls one at a time, in the model's order (2026-12-17). 6c turns `concurrency: :threads` back on and gives every tool that isn't `:read_only` RubyLLM's `exclusive` flag, so reads run together and a write waits for the calls before it and holds back the ones after it (workbench comparison, R11).
 - Tests: a double click, a deny, a cancel while waiting, and a round with two writes that run in order.
 
 **6e. Stop shows at once; OpenClaw gets only new messages** (`feat/ai-chat-stop-cut`; stacked on 6d). Not in the first plan: live tests of 6d on sure-dev found two problems.

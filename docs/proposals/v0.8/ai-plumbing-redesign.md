@@ -1928,8 +1928,9 @@ What happens to today's chat classes in PR 6:
 - **A message sent mid-turn joins the running turn** (`steer: true`), shown as a queued bubble
   that can be withdrawn.
 - **Approvals.** Destructive tools (`annotate :destructive`, #5708) declare `requires_approval`;
-  the chat waits on `pending_questions`, and an Approve/Deny card answers them (6c). Stop denies
-  pending approvals.
+  the chat waits on `pending_questions`, and an Approve/Deny card answers them (6c, #6574). Stop
+  denies pending approvals. Until then a round's tools run one at a time, so two writes never run at
+  once; 6c brings back parallel reads, with RubyLLM's `exclusive` flag on every tool that writes.
 - **History.** Each Sure endpoint is its own RubyLLM provider slug, so the gem's `NativeContent`
   rule (producer = slug and model) strips one endpoint's reasoning and signatures before another
   sees them; section 5.5's drop rule needs no Sure filter. Gemini's placeholder signature is
@@ -3105,7 +3106,7 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
    driver and claims, history and bytes, live transports, a UI prototype), five migrations,
    and four feature PRs continuing stack #5504 above #6087: 6a chat runs on RubyLLM, 6b Stop,
    Retry and messages sent mid-turn, 6d the external assistant and chat's entry points, 6c ask
-   before a destructive change (after #5708). PR 6 deletes only the chat paths of
+   before a destructive change (after #5708; moved out of the stack to #6574, a PR on `main`). PR 6 deletes only the chat paths of
    `Provider::Openai` and `Provider::Anthropic`; their config-reading remainder goes with PR 7
    (calls by @josh-sanders, 2026-12-03).
 7. **Configuration in the database**, in five parts, each its own PR into `main` and each a
@@ -3379,7 +3380,7 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
 
 | Not built yet | Section | Where it goes |
 |---|---|---|
-| Approval before a destructive chat action (6c) | 8.4 | Its own PR, once #5708 lands |
+| Approval before a destructive chat action (6c), and parallel reads | 8.4 | #6574 under #6277: its own PR on `main` after the stack and #5708 land. Meanwhile 6a runs a round's tools one at a time (call by @josh-sanders, 2026-12-17) |
 | The generated presets table, checked in CI. The routing table is built and checked; the jobs and queues table is dropped, as three rows already in the guide (call by @josh-sanders, 2026-12-17) | 19 | PR 10 |
 | One upgrade page per release. Upgrade notes are in `docs/hosting/ai.md` today | 19 | PR 10 |
 

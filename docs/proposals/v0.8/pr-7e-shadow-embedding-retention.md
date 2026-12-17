@@ -12,7 +12,7 @@ the rate and route, each family opts in" in [`rubyllm-spike-report.md`](rubyllm-
 `~/src/sure-ai-7e`, test database `sure_test_ai_7e`), on #6517 (7d) at the top of stack #6292.
 English only in #6518; translations PR #6529 (`i18n/ai-shadow-embedding-locales`, stacked on #6521
 above #6518) covers the 13 AI settings locales, the 7 existing `models/ai` locales and 18 account
-statement locales. 6c stays above it as a local branch until #5708 lands in `main`.
+statement locales. 6c follows the stack on `main` as #6574.
 
 ## Outcome
 
