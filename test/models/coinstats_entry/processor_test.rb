@@ -226,6 +226,25 @@ class CoinstatsEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal %w[matched open], [ paid, waiting ].map { |pledge| pledge.reload.status }
   end
 
+  test "a deposit that paid a goal pledge can't pay another after CoinStats lists it as failed and restores it" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    received = { date: Time.current.iso8601, items: [ leg("ethereum", "ETH", 1.5, 3000) ] }
+    trade = process_wallet_transaction(ether, "Received", **received).trade
+    paid = open_transfer_pledge(ether.account, amount: 3000)
+    paid.resolve_with_trade!(trade)
+    waiting = open_transfer_pledge(ether.account, amount: 3000)
+
+    2.times do
+      listing = process_wallet_transaction(ether, "Received", **received, status: "failed")
+      assert_equal paid.id, listing.transaction.reload.extra.dig("goal", "pledge_id")
+    end
+
+    restored = process_wallet_transaction(ether, "Received", **received)
+
+    assert_equal paid.id, restored.trade.reload.extra.dig("goal", "pledge_id")
+    assert_equal %w[matched open], [ paid, waiting ].map { |pledge| pledge.reload.status }
+  end
+
   test "only lists a wallet movement that turns out to have failed or to be spam" do
     ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
     items = [ leg("ethereum", "ETH", 1.5, 3000) ]

@@ -71,10 +71,14 @@ class CoinstatsEntry::Processor
       return legacy_transaction_entry if wallet_account? && skip_legacy_transaction_migration?
 
       Account.transaction do
-        # CoinStats can find out later that a movement failed or was spam.
-        imported_entry.destroy! if wallet_account? && imported_entry&.trade?
+        # CoinStats can find out later that a movement failed or was spam. The goal pledge it
+        # paid stays claimed by its listing, which hands the claim back if CoinStats restores it.
+        if wallet_account? && imported_entry&.trade?
+          pledge_id = imported_entry.trade.extra.to_h.dig("goal", "pledge_id")
+          imported_entry.destroy!
+        end
 
-        import_adapter.import_transaction(
+        entry = import_adapter.import_transaction(
           external_id: external_id,
           amount: amount,
           currency: currency,
@@ -86,6 +90,8 @@ class CoinstatsEntry::Processor
           extra: extra_metadata,
           investment_activity_label: transaction_activity_label
         )
+        keep_pledge_claim(entry.transaction, pledge_id) if pledge_id.present?
+        entry
       end
     end
   rescue ArgumentError => e
@@ -118,10 +124,11 @@ class CoinstatsEntry::Processor
       end
     end
 
-    # A deposit that has paid a goal pledge would pay another one as a new trade.
-    def keep_pledge_claim(trade, pledge_id)
-      goal = (trade.extra["goal"] || {}).merge("pledge_id" => pledge_id)
-      trade.update!(extra: trade.extra.merge("goal" => goal))
+    # A deposit that has paid a goal pledge would pay another one as a new entry.
+    # @param entryable [Trade, Transaction]
+    def keep_pledge_claim(entryable, pledge_id)
+      extra = entryable.extra.to_h
+      entryable.update!(extra: extra.merge("goal" => (extra["goal"] || {}).merge("pledge_id" => pledge_id)))
     end
 
     # Coins moving in or out of a wallet change what it holds, not its cash, which it has

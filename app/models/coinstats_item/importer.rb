@@ -618,7 +618,7 @@ class CoinstatsItem::Importer
       @linked_wallets ||= unique_wallets(coinstats_item.coinstats_accounts.select(&:wallet_source?))
     end
 
-    # A deposit that paid a goal pledge stays, as the pledge would be left without it.
+    # An entry holding a goal pledge claim stays, as the pledge would be left without it.
     def remove_imported_entries(coinstats_account, transaction_ids)
       entries = coinstats_account.current_account.entries.where(source: "coinstats", external_id: transaction_ids.map { |id| "coinstats_#{id}" })
       entries.find_each do |entry|
