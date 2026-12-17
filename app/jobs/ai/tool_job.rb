@@ -31,15 +31,24 @@ class Ai::ToolJob < ApplicationJob
         raise(ArgumentError, "no such AI tool: #{function_name.inspect}")
     end
 
-    # Only an import needs a retry to join a job already running: a search has no lasting
-    # side effect, and its retry can wait for a fresh result. The claim names the caller and
-    # every argument that changes the answer, so another caller's result can never be joined.
+    # A retry joins a job already queued or running instead of starting a second one: an import
+    # because it would extract twice, a search because a second one only lengthens the queue
+    # behind a long chat reply. The claim names the caller and every argument that changes the
+    # answer, so another caller's result can never be joined. A query is digested because it
+    # reaches Redis keys and logs.
     def inflight_key(function_name, user, arguments)
-      return unless function_name == "import_bank_statement"
-
       args = arguments.with_indifferent_access
-      parts = [ user.family_id, user.id, args[:pdf_import_id], args[:account_id], args[:read_as].presence || "auto" ]
-      "ai/tool_inflight/import_bank_statement:#{parts.map { _1.to_s.presence || "-" }.join(":")}"
+      parts =
+        case function_name
+        when "import_bank_statement"
+          [ args[:pdf_import_id], args[:account_id], args[:read_as].presence || "auto" ]
+        when "search_family_files"
+          [ Digest::SHA256.hexdigest(args[:query].to_s), args[:max_results] ]
+        else
+          return
+        end
+
+      "ai/tool_inflight/#{function_name}:#{([ user.family_id, user.id ] + parts).map { _1.to_s.presence || "-" }.join(":")}"
     end
 
     # Stable across retries so the call's usage rows and traces belong together.

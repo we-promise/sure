@@ -156,6 +156,32 @@ class McpAiToolsTest < ActiveSupport::TestCase
     Ai::SharedState.delete(first_key) if first_key
   end
 
+  test "a retried search joins the search already queued and reads its answer" do
+    fn_class = Assistant::Function::SearchFamilyFiles
+    arguments = { "query" => "2024 tax return" }
+    inflight = Ai::ToolJob.inflight_key(fn_class.name, @user, arguments)
+    Ai::SharedState.write(inflight, "running-job", expires_in: 1.minute)
+    Ai::SharedState.write("ai/tool_results/running-job", { result: { success: true, results: [ "queued answer" ] } }, expires_in: 1.minute)
+    fn_class.any_instance.expects(:call).never
+
+    answer = Ai::ToolJob.run(fn_class, @user, arguments, timeout: 1)
+
+    assert_equal [ "queued answer" ], answer["results"]
+  ensure
+    Ai::SharedState.delete(inflight) if inflight
+  end
+
+  test "a search with another query, limit or user has its own claim" do
+    name = Assistant::Function::SearchFamilyFiles.name
+    base = Ai::ToolJob.inflight_key(name, @user, { "query" => "tax" })
+
+    assert_equal base, Ai::ToolJob.inflight_key(name, @user, { query: "tax" })
+    assert_not_equal base, Ai::ToolJob.inflight_key(name, @user, { "query" => "insurance" })
+    assert_not_equal base, Ai::ToolJob.inflight_key(name, @user, { "query" => "tax", "max_results" => 5 })
+    assert_not_equal base, Ai::ToolJob.inflight_key(name, users(:family_member), { "query" => "tax" })
+    assert_not_includes base, "tax", "the query is digested, not written into the key"
+  end
+
   test "a different account_id cannot join a running import" do
     fn_class = Assistant::Function::ImportBankStatement
     arguments = { "pdf_import_id" => @pdf_import.id, "account_id" => @account.id }
