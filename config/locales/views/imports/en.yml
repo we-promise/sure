@@ -237,6 +237,8 @@ en:
         rows_label: Rows
         unassigned_account: Need to create a new account for unassigned rows?
         next: Next
+        save_failed: A change couldn't be saved, so you're still on this step. Try saving it again.
+        retry: Try again
       show:
         invalid_data: "You have invalid data, please edit until all errors are resolved"
         account_mapping_description: Assign all of your imported file's accounts to

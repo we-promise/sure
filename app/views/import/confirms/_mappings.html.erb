@@ -60,6 +60,13 @@
       </div>
     </div>
 
+    <div hidden data-await-autosave-target="error" class="space-y-2">
+      <%= render DS::Alert.new(message: t(".save_failed"), variant: :error, live: :assertive) %>
+      <div class="flex justify-center">
+        <%= render DS::Button.new(text: t(".retry"), variant: :secondary, type: "button", data: { action: "await-autosave#retry" }) %>
+      </div>
+    </div>
+
     <div class="flex justify-center w-full">
       <%= render DS::Link.new(
         text: t(".next"),

@@ -3,12 +3,16 @@ import { Controller } from "@hotwired/stimulus";
 // Holds a link click inside this element until the auto-submitting forms in
 // it have saved, so following a link straight after a change can't overtake
 // the save. A form is unsaved while auto-submit-form has a submission
-// scheduled (data-auto-submit-pending) or Turbo has one in flight.
+// scheduled (data-auto-submit-pending) or Turbo has one in flight. A save
+// that fails or doesn't finish in time keeps the user here, with the error
+// target shown and retry() to submit the unsaved forms again.
 export default class extends Controller {
+  static targets = ["error"];
   static values = { timeout: { type: Number, default: 10000 } };
 
   connect() {
-    this.inFlight = 0;
+    this.inFlight = new Set();
+    this.failed = new Set();
     this.element.addEventListener("click", this.#hold);
     this.element.addEventListener("turbo:submit-start", this.#started);
     this.element.addEventListener("turbo:submit-end", this.#finished);
@@ -22,12 +26,25 @@ export default class extends Controller {
     this.heldUrl = null;
   }
 
-  #started = () => {
-    this.inFlight += 1;
+  retry() {
+    const forms = [...this.failed, ...this.inFlight];
+    this.failed.clear();
+    this.#showError(false);
+    for (const form of forms) form.requestSubmit();
+  }
+
+  #started = (event) => {
+    this.inFlight.add(event.target);
+    this.failed.delete(event.target);
   };
 
-  #finished = () => {
-    this.inFlight = Math.max(0, this.inFlight - 1);
+  #finished = (event) => {
+    this.inFlight.delete(event.target);
+    if (!event.detail.success) this.failed.add(event.target);
+    // A slow save that finally succeeds clears the error it caused.
+    if (!this.heldUrl && this.failed.size === 0 && this.inFlight.size === 0) {
+      this.#showError(false);
+    }
     this.#continue();
   };
 
@@ -39,9 +56,9 @@ export default class extends Controller {
 
     event.preventDefault();
     this.heldUrl = link.href;
-    // Navigate anyway if a save never reports back, rather than strand the user.
+    this.#showError(false);
     clearTimeout(this.giveUp);
-    this.giveUp = setTimeout(() => this.#visit(), this.timeoutValue);
+    this.giveUp = setTimeout(() => this.#stall(), this.timeoutValue);
     // Check after this click has been handled everywhere: closing an open
     // combobox on the same click schedules its save only after this runs.
     setTimeout(() => this.#continue(), 0);
@@ -58,10 +75,22 @@ export default class extends Controller {
   }
 
   #continue() {
-    if (!this.heldUrl || this.inFlight > 0) return;
+    if (!this.heldUrl || this.inFlight.size > 0) return;
     if (this.element.querySelector("[data-auto-submit-pending]")) return;
+    if (this.failed.size > 0) return this.#stall();
 
     this.#visit();
+  }
+
+  // A save failed or is taking too long: stay on this page.
+  #stall() {
+    clearTimeout(this.giveUp);
+    this.heldUrl = null;
+    this.#showError(true);
+  }
+
+  #showError(shown) {
+    if (this.hasErrorTarget) this.errorTarget.hidden = !shown;
   }
 
   #visit() {
