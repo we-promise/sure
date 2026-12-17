@@ -66,10 +66,12 @@ class GocardlessItem::ImporterTest < ActiveSupport::TestCase
     booked = txn(id: "booked").merge("pending" => false, "bookingDate" => Date.current.iso8601)
     old_hold = txn(id: "old-hold").merge("pending" => true, "bookingDate" => 200.days.ago.to_date.iso8601)
 
-    merged = @importer.send(:merge_transactions, [ held, booked, old_hold ].map(&:with_indifferent_access), [],
-                            covered_from: 30.days.ago.to_date)
+    still_held = txn(id: "still-held").merge("pending" => true, "bookingDate" => Date.current.iso8601)
 
-    assert_equal %w[booked old-hold], merged.map { |t| t["transactionId"] }.sort
+    merged = @importer.send(:merge_transactions, [ held, booked, old_hold, still_held ].map(&:with_indifferent_access), [ still_held ])
+
+    # The old hold posted or was cancelled long ago; keeping it duplicated its posted copy.
+    assert_equal %w[booked still-held], merged.map { |t| t["transactionId"] }.sort
   end
 
   test "a failed transaction fetch fails the import and is captured" do

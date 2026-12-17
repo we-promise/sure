@@ -200,13 +200,13 @@ class GocardlessItem::Importer
 
         stats["api_requests"] = stats.fetch("api_requests", 0) + 1
 
-        # Reconcile even an empty response: a covered pending hold that is no longer
-        # returned has been cancelled and must leave the snapshot.
+        # Reconcile even an empty response: a pending hold that is no longer returned
+        # has been cancelled or posted and must leave the snapshot.
         # An empty first fetch is still stored, so the account is not fetched again
         # every sync while it sits unlinked.
         first_fetch = gocardless_account.raw_transactions_payload.nil?
         existing = gocardless_account.raw_transactions_payload || []
-        merged = merge_transactions(existing, transactions_data, covered_from: start_date)
+        merged = merge_transactions(existing, transactions_data)
         gocardless_account.upsert_gocardless_transactions_snapshot!(merged) if first_fetch || merged != existing
         stats["transactions_found"] = stats.fetch("transactions_found", 0) + transactions_data.size if transactions_data.any?
       rescue Provider::Gocardless::GocardlessError => e
@@ -270,26 +270,17 @@ class GocardlessItem::Importer
       [ (gocardless_item.last_synced_at - 7.days).to_date, floor ].max
     end
 
-    # Merge by identity, preferring newer data. A pending hold inside the fetched window
-    # that the bank no longer returns was cancelled (a posted one comes back as booked),
-    # so it is dropped; pending rows older than the window are left alone.
-    def merge_transactions(existing, new_transactions, covered_from: nil)
+    # Merge by identity, preferring newer data. A pending hold the bank no longer returns
+    # was either cancelled or posted (a posted one comes back as booked, often under a new
+    # id), so it is dropped whatever its date. Keeping holds older than the fetch window
+    # left them beside their posted copies for good.
+    # ponytail: a hold still pending after the window start may vanish until it books, if
+    # the bank filters pending rows by date_from too; that beats a permanent duplicate.
+    def merge_transactions(existing, new_transactions)
       by_id = {}
-      existing.each { |t| by_id[transaction_key(t)] = t }
-      new_keys = new_transactions.map { |t| transaction_key(t) }
-      if covered_from
-        by_id.delete_if { |key, t| !new_keys.include?(key) && cancelled_pending?(t, covered_from) }
-      end
+      existing.each { |t| by_id[transaction_key(t)] = t unless t.with_indifferent_access[:pending] }
       new_transactions.each { |t| by_id[transaction_key(t)] = t }
       by_id.values
-    end
-
-    def cancelled_pending?(transaction, covered_from)
-      data = transaction.with_indifferent_access
-      return false unless data[:pending]
-
-      date = parse_date(data[:bookingDate] || data[:valueDate] || data[:bookingDateTime] || data[:valueDateTime])
-      date.present? && date >= covered_from
     end
 
     # Identity of a transaction for snapshot de-duplication, shared with the
