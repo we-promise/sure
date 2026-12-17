@@ -282,6 +282,144 @@ de:
         update:
           saved: Dokumente gespeichert.
           invalid_threshold: Nutze eine Schwelle von 0 bis 1.
+      health:
+        create:
+          queued: KI-Prüfungen in die Warteschlange gestellt. Die Ergebnisse erscheinen hier, sobald die Worker sie abgeschlossen haben.
+        show:
+          title: KI-Status
+          subtitle: Ob jede KI-Funktion auf dieser Instanz laufen kann und wie es um die dahinterliegenden Server und Worker steht.
+          run_checks: Prüfungen ausführen
+          worker_down: Die KI-Worker scheinen ausgefallen oder im Rückstand zu sein. Prüfungen laufen dann möglicherweise nicht, und Funktionen, die KI brauchen, warten.
+          cost_note: Die Prüfungen senden kleine, erfundene Anfragen an jedes genutzte Modell. Ein kostenpflichtiger Anbieter berechnet das. Deine Daten werden nicht gesendet.
+        features:
+          all_working: Jede KI-Funktion kann auf dieser Instanz laufen.
+          title:
+            one: Eine KI-Funktion kann nicht laufen
+            other: "%{count} KI-Funktionen können nicht laufen"
+        models:
+          title: Modelle
+          subtitle: Jedes Modell, das eine Funktion nutzt, so wie die letzten Prüfungen und Aufrufe es gesehen haben.
+          empty: Noch keine KI-Funktion hat ein Modell.
+        model:
+          not_checked: Nie geprüft
+          used_by: "Genutzt von: %{features}"
+          latency: "bestanden in %{milliseconds} ms"
+          declared_only: "Angegeben, nicht geprüft: %{capabilities}"
+          context_too_large: "Für dieses Modell ist ein Kontextfenster von %{declared} Token eingestellt, aber sein Server führt es mit %{served} aus. Lange Anfragen können fehlschlagen: Verringere das Kontextfenster des Modells oder erhöhe es auf dem Server."
+          marked_down: "Vorläufig übersprungen: Der Server %{problem}."
+        checks:
+          models: In der Modellliste des Servers
+          chat: Beantwortet einen Chat
+        states:
+          up: Verfügbar
+          down: Ausgefallen
+          unchecked: Nicht geprüft
+        checked: "Vor %{time} geprüft"
+        checked_stale: "%{checked} (möglicherweise veraltet)"
+        failures:
+          extension_not_available: PostgreSQL hat keine Vektorerweiterung
+          images_refused: Der Server nimmt für dieses Modell keine Bilder an
+          invalid_response: Die Antwort konnte nicht verwendet werden
+          missing_binary: Der Renderer pdftoppm (poppler-utils) ist auf dem Worker nicht installiert
+          model_not_available: Der Server listet dieses Modell nicht auf
+          no_credit: Das Guthaben des Schlüssels ist aufgebraucht
+          no_tool_call: Das Modell hat geantwortet, ohne das Werkzeug aufzurufen
+          other_model: "Ein anderes Modell hat geantwortet, daher wurde dieses nicht geprüft. Das ist bei einem automatischen Modell eines Gateways normal; sonst hat der Server dieses Modell nicht."
+          render_failed: pdftoppm (poppler-utils) konnte die Testseite nicht rendern. Prüfe das Speicherlimit und die Protokolle des Workers.
+          request_failed: Der Server hat die Anfrage abgelehnt
+          timeout: "Keine Antwort innerhalb des Zeitlimits des Endpunkts"
+          tools_refused: Der Server lehnt Werkzeuge für dieses Modell ab
+          unauthorized: Der Server hat den Schlüssel abgelehnt
+          unreachable: Der Server war nicht erreichbar
+        document_store:
+          title: Dokumentenspeicher
+          subtitle: Wo gespeicherte Dokumente für die Suche indexiert werden.
+          store: Speicher
+          none: Keiner
+          extension: Vektorerweiterung
+          available: Verfügbar
+          not_available: Nicht verfügbar
+          tables: Indexierte Abschnitte
+          no_tables: Noch keine
+          check: Letzte Prüfung
+          qdrant: Noch nicht unterstützt
+        rates:
+          title: Letzte 7 Tage
+          subtitle: Wie die Aufrufe der einzelnen Modelle mit den eigenen Schlüsseln dieser Instanz liefen.
+          empty: Keine KI-Aufrufe in den letzten 7 Tagen.
+          model: Modell
+          feature: Funktion
+          calls: Aufrufe
+          unusable: Unbrauchbar
+          escalated: Eskaliert
+          failed_over: Ausgewichen
+          help: "Unbrauchbar: Die Antwort konnte nicht verwendet werden. Eskaliert: Es hat den Aufruf übernommen, nachdem die Antwort eines anderen Modells unbrauchbar war. Ausgewichen: Es hat den Aufruf übernommen, weil ein anderes Modell ausgefallen war."
+        agreement:
+          title: Vergleich mit einem zweiten Modell
+          subtitle: Wie oft das Vergleichsmodell in den letzten 30 Tagen nach Konfidenz mit dem genutzten Modell übereinstimmte. Die Zahlen umfassen alle Haushalte, die Vergleiche eingeschaltet haben.
+          feature: Funktion
+          primary: In Benutzung
+          shadow: Verglichen
+          confidence: Konfidenz
+          no_confidence: Nicht angegeben
+          band: "%{floor} bis %{ceiling}"
+          band_top: "%{floor} oder mehr"
+          count: Einträge
+          agreed: Übereinstimmung
+        workers:
+          title: Lanes und Worker
+          subtitle: Die Worker-Prozesse, die KI-Arbeit ausführen, und was auf sie wartet.
+          share_local_host: Mehr als ein KI-Worker läuft, während „lokaler Chat zuerst“ eingeschaltet ist. Jeder zählt die Anfragen an einen lokalen Host für sich, zusammen können sie also mehr senden, als er beantworten kann. Führe nur einen KI-Worker aus oder schalte die Option in den KI-Routen aus.
+          disagree_title: KI-Worker haben unterschiedliche KI-Konfigurationen
+          disagree: "Sie wurden mit unterschiedlichen KI-Konfigurationsdateien oder Variablen gestartet, daher hängen die gültigen Einstellungen davon ab, welcher zuletzt gestartet wurde. Gib allen dieselbe Konfiguration und starte sie neu."
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: kein Digest
+          no_workers: Es läuft kein KI-Worker.
+          workers: KI-Worker
+          worker: Worker
+          threads: KI-Threads
+          tracing: Tracing
+          lanes: Lanes
+          lane: Lane
+          queues:
+            ai_interactive: Chat und andere interaktive Arbeit
+            ai_prompt: PDF-Import und Dokumente
+            ai_background: Hintergrundarbeit
+          waiting: Wartend
+          oldest: Älteste wartend
+          seconds:
+            one: 1 Sekunde
+            other: "%{count} Sekunden"
+          hosts: Lokale Modell-Hosts
+          host: Host
+          size: Gleichzeitige Anfragen
+          not_in_use: Nicht in Benutzung
+          running: Läuft
+          interruptions: Unterbrechungen
+        configuration:
+          title: Konfiguration und Tracing
+          source: Festgelegt durch
+          digest: Digest
+          tracing: Tracing
+          tracing_host: Gesendet an
+          prompts_leave: Prompts und Antworten verlassen diesen Server
+          prompts_yes: Ja, an den Tracing-Host
+          prompts_no: Nicht für Tracing
+          both_set: Langfuse-Schlüssel und OTLP_ENDPOINT sind beide gesetzt, daher wird nur Langfuse verwendet, mit Prompts und Antworten. Entferne die Langfuse-Schlüssel, um Traces ohne sie an OTLP_ENDPOINT zu senden.
+          tracing_help: Das ist das Tracing des Web-Prozesses. Das jeweilige der Worker ist oben aufgeführt.
+        sources:
+          ui: Diese Einstellungsseiten
+          config_file: Die KI-Konfigurationsdatei (AI_CONFIG)
+          legacy_env: Die alten KI-Umgebungsvariablen
+        tracing_modes:
+          content: "An, mit Prompts und Antworten"
+          metadata: "An, ohne Prompts oder Antworten"
+          "off": Aus
+        diagnostics:
+          title: Diagnose
+          subtitle: Füge das in einen Fehlerbericht ein. Es enthält keine Schlüssel, Webadressen, Haushaltsnamen, Prompts oder Transaktionen, und die Namen deiner eigenen Server sind ersetzt.
+          copy: Diagnose kopieren
+          copied: Kopiert
       features:
         show:
           title: KI-Funktionen
@@ -304,6 +442,7 @@ de:
             'off': Aus
             outdated: Prüfung nötig
             unavailable: Nicht verfügbar
+            down: Ausgefallen
           sends: 'Sendet:'
           may_use: 'Kann nutzen:'
           no_endpoints: Dafür ist noch kein KI-Modell eingerichtet.

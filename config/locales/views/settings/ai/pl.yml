@@ -406,6 +406,148 @@ pl:
         update:
           saved: Dokumenty zapisane.
           invalid_threshold: Użyj progu wyniku od 0 do 1.
+      health:
+        create:
+          queued: Sprawdzenia AI dodane do kolejki. Wyniki pojawią się tutaj, gdy workery je zakończą.
+        show:
+          title: Stan AI
+          subtitle: Czy każda funkcja AI może działać w tej instancji oraz jaki jest stan stojących za nią serwerów i workerów.
+          run_checks: Uruchom sprawdzenia
+          worker_down: Workery AI wyglądają na wyłączone lub opóźnione, więc sprawdzenia mogą się nie uruchomić, a funkcje wymagające AI mogą czekać.
+          cost_note: Sprawdzenia wysyłają do każdego używanego modelu małe, wymyślone żądania, za które płatny dostawca pobiera opłatę. Twoje dane nie są wysyłane.
+        features:
+          all_working: Każda funkcja AI może działać w tej instancji.
+          title:
+            one: Jedna funkcja AI nie może działać
+            few: "%{count} funkcje AI nie mogą działać"
+            many: "%{count} funkcji AI nie może działać"
+            other: "%{count} funkcji AI nie może działać"
+        models:
+          title: Modele
+          subtitle: Każdy model używany przez funkcję, tak jak widziały go ostatnie sprawdzenia i wywołania.
+          empty: Żadna funkcja AI nie ma jeszcze modelu.
+        model:
+          not_checked: Nigdy nie sprawdzono
+          used_by: "Używany przez: %{features}"
+          latency: "przeszło w %{milliseconds} ms"
+          declared_only: "Zadeklarowane, nie sprawdzone: %{capabilities}"
+          context_too_large: "Ten model ma ustawione okno kontekstu na %{declared} tokenów, ale jego serwer uruchamia go z %{served}. Długie żądania mogą się nie powieść: zmniejsz okno kontekstu modelu albo zwiększ je na serwerze."
+          marked_down: "Na razie pomijany: serwer %{problem}."
+        checks:
+          models: Na liście modeli serwera
+          chat: Odpowiada na czat
+        states:
+          up: Działa
+          down: Nie działa
+          unchecked: Nie sprawdzono
+        checked: "Sprawdzono %{time} temu"
+        checked_stale: "%{checked} (może być nieaktualne)"
+        failures:
+          extension_not_available: PostgreSQL nie ma rozszerzenia wektorowego
+          images_refused: Serwer nie przyjmuje obrazów dla tego modelu
+          invalid_response: Odpowiedzi nie dało się użyć
+          missing_binary: Renderer pdftoppm (poppler-utils) nie jest zainstalowany na workerze
+          model_not_available: Serwer nie wymienia tego modelu
+          no_credit: Środki na kluczu się wyczerpały
+          no_tool_call: Model odpowiedział bez wywołania narzędzia
+          other_model: "Odpowiedział inny model, więc tego nie sprawdzono. To normalne dla automatycznego modelu bramki; w przeciwnym razie serwer nie ma tego modelu."
+          render_failed: pdftoppm (poppler-utils) nie mógł wyrenderować strony testowej. Sprawdź limit pamięci workera i logi.
+          request_failed: Serwer odrzucił żądanie
+          timeout: "Brak odpowiedzi w limicie czasu endpointu"
+          tools_refused: Serwer odmawia narzędzi dla tego modelu
+          unauthorized: Serwer odrzucił klucz
+          unreachable: Nie udało się połączyć z serwerem
+        document_store:
+          title: Magazyn dokumentów
+          subtitle: Gdzie zapisane dokumenty są indeksowane do wyszukiwania.
+          store: Magazyn
+          none: Brak
+          extension: Rozszerzenie wektorowe
+          available: Dostępne
+          not_available: Niedostępne
+          tables: Zindeksowane fragmenty
+          no_tables: Jeszcze brak
+          check: Ostatnie sprawdzenie
+          qdrant: Jeszcze nieobsługiwane
+        rates:
+          title: Ostatnie 7 dni
+          subtitle: Jak przebiegały wywołania każdego modelu na własnych kluczach tej instancji.
+          empty: Brak wywołań AI w ciągu ostatnich 7 dni.
+          model: Model
+          feature: Funkcja
+          calls: Wywołania
+          unusable: Nieużyteczne
+          escalated: Eskalowane
+          failed_over: Przełączone
+          help: "Nieużyteczne: odpowiedzi nie dało się użyć. Eskalowane: przejął wywołanie po nieużytecznej odpowiedzi innego modelu. Przełączone: przejął wywołanie, bo inny model nie działał."
+        agreement:
+          title: Porównanie z drugim modelem
+          subtitle: Jak często model porównawczy zgadzał się z używanym modelem w ciągu ostatnich 30 dni, według pewności. Liczby obejmują wszystkie gospodarstwa domowe, które włączyły porównania.
+          feature: Funkcja
+          primary: W użyciu
+          shadow: Porównywany
+          confidence: Pewność
+          no_confidence: Nie podano
+          band: "%{floor} do %{ceiling}"
+          band_top: "%{floor} lub więcej"
+          count: Elementy
+          agreed: Zgodne
+        workers:
+          title: Kolejki i workery
+          subtitle: Procesy workerów wykonujące pracę AI i to, co na nie czeka.
+          share_local_host: Działa więcej niż jeden worker AI, a opcja „najpierw lokalny czat” jest włączona. Każdy z osobna liczy żądania do lokalnego hosta, więc razem mogą wysłać ich więcej, niż host jest w stanie obsłużyć. Uruchom jednego workera AI albo wyłącz tę opcję w trasach AI.
+          disagree_title: Workery AI mają różne konfiguracje AI
+          disagree: "Zostały uruchomione z różnymi plikami konfiguracji AI lub zmiennymi, więc używane ustawienia zależą od tego, który uruchomił się ostatni. Nadaj im wszystkim tę samą konfigurację i uruchom je ponownie."
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: brak skrótu
+          no_workers: Żaden worker AI nie działa.
+          workers: Workery AI
+          worker: Worker
+          threads: Wątki AI
+          tracing: Śledzenie
+          lanes: Kolejki
+          lane: Kolejka
+          queues:
+            ai_interactive: Czat i inna praca interaktywna
+            ai_prompt: Import PDF i dokumenty
+            ai_background: Praca w tle
+          waiting: Oczekujące
+          oldest: Najstarsze oczekujące
+          seconds:
+            one: 1 sekunda
+            few: "%{count} sekundy"
+            many: "%{count} sekund"
+            other: "%{count} sekundy"
+          hosts: Lokalne hosty modeli
+          host: Host
+          size: Żądania naraz
+          not_in_use: Nie używany
+          running: Działa
+          interruptions: Przerwania
+        configuration:
+          title: Konfiguracja i śledzenie
+          source: Ustawione przez
+          digest: Skrót
+          tracing: Śledzenie
+          tracing_host: Wysyłane do
+          prompts_leave: Prompty i odpowiedzi opuszczają ten serwer
+          prompts_yes: Tak, do hosta śledzenia
+          prompts_no: Nie do śledzenia
+          both_set: Klucze Langfuse i OTLP_ENDPOINT są ustawione jednocześnie, więc używany jest tylko Langfuse, z promptami i odpowiedziami. Usuń klucze Langfuse, aby wysyłać ślady bez nich do OTLP_ENDPOINT.
+          tracing_help: To jest śledzenie procesu web. Śledzenie każdego workera jest wymienione powyżej.
+        sources:
+          ui: Te strony ustawień
+          config_file: Plik konfiguracji AI (AI_CONFIG)
+          legacy_env: Stare zmienne środowiskowe AI
+        tracing_modes:
+          content: "Włączone, z promptami i odpowiedziami"
+          metadata: "Włączone, bez promptów i odpowiedzi"
+          "off": Wyłączone
+        diagnostics:
+          title: Diagnostyka
+          subtitle: Wklej to do zgłoszenia błędu. Nie zawiera kluczy, adresów internetowych, nazw gospodarstw domowych, promptów ani transakcji, a nazwy Twoich własnych serwerów są zastąpione.
+          copy: Kopiuj diagnostykę
+          copied: Skopiowano
       features:
         show:
           title: Funkcje AI
@@ -428,6 +570,7 @@ pl:
             'off': Wyłączone
             outdated: Wymaga sprawdzenia
             unavailable: Niedostępne
+            down: Nie działa
           sends: 'Wysyła:'
           may_use: 'Może używać:'
           no_endpoints: Nie skonfigurowano jeszcze modelu AI dla tej funkcji.
