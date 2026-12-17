@@ -1,6 +1,8 @@
 ---
 zh-CN:
   mfa:
+    back: 返回
+    rate_limited: 输入密码的尝试次数过多。请稍后再更改双重认证设置。
     demo_family_restricted: 共享演示家庭已禁用双重认证注册，以确保所有人都能正常访问演示环境。
     local_password_required: 双重认证需要本地密码。您的密码由您的身份提供商管理。
     backup_codes:

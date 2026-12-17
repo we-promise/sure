@@ -167,26 +167,39 @@ class MfaController < ApplicationController
     redirect_to settings_security_path, alert: t(".failure")
   end
 
+  # Rails defaults to HTML when a JSON client omits Accept. Rack::Attack also
+  # runs before routing has set the format from a .json suffix.
+  def self.html_submission?(request)
+    request.media_type != "application/json" && !request.path.end_with?(".json") && request.format.html?
+  end
+
+  # Rack::Attack stops rapid form submissions before routing to create or disable.
+  def rate_limited
+    response.headers["Retry-After"] = request.env.fetch("rack.attack.match_data").fetch(:period).to_s
+    render_rate_limit_page(request.delete? ? settings_security_path : new_mfa_path)
+  end
+
   private
 
     def confirm_password(fallback:)
-      case Current.user.confirm_mfa_password(params[:password])
+      case Current.user.confirm_mfa_password(params[:password], request: request, actor: Current.true_user)
       when :accepted
         return true
       when :rate_limited
         response.headers["Retry-After"] = User::MFA_PASSWORD_WINDOW.to_i.to_s
-        render json: { error: t("mfa.rate_limited") }, status: :too_many_requests
+        if self.class.html_submission?(request)
+          render_rate_limit_page(fallback)
+        else
+          render json: { error: t("mfa.rate_limited") }, status: :too_many_requests
+        end
       else
-        log_password_failure
         redirect_to fallback, alert: t(".invalid_password")
       end
       false
     end
 
-    def log_password_failure
-      SecurityAuditLog.log_mfa_password_failed!(user: Current.user, request: request, actor: Current.true_user)
-    rescue ActiveRecord::ActiveRecordError => e
-      Rails.logger.error("[Mfa] Failed to audit password failure for user #{Current.user.id}: #{e.class}")
+    def render_rate_limit_page(fallback)
+      render :rate_limited, locals: { fallback: fallback }, status: :too_many_requests
     end
 
     # A user who signs in through an identity provider has no local password to

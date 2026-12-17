@@ -1,6 +1,8 @@
 ---
 pt-PT:
   mfa:
+    back: Voltar
+    rate_limited: Demasiadas tentativas de introdução da palavra-passe. Aguarde um pouco antes de voltar a alterar a autenticação de dois fatores.
     backup_codes:
       backup_codes_description: Cada código só pode ser utilizado uma vez. Mantenha estes códigos
         seguros e protegidos.

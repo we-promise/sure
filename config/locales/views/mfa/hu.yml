@@ -1,6 +1,8 @@
 ---
 hu:
   mfa:
+    back: Vissza
+    rate_limited: Túl sok jelszópróbálkozás. Várj egy kicsit, mielőtt újra módosítanád a kétlépéses hitelesítést.
     backup_codes:
       backup_codes_description: Minden kód csak egyszer használható. Tartsd ezeket a kódokat biztonságos helyen.
       backup_codes_title: A tartalékkódjaid

@@ -1,6 +1,8 @@
 ---
 tr:
   mfa:
+    back: Geri
+    rate_limited: Çok fazla parola denemesi yapıldı. İki faktörlü kimlik doğrulamayı tekrar değiştirmeden önce lütfen biraz bekleyin.
     backup_codes:
       backup_codes_description: Her kod yalnızca bir kez kullanılabilir. Bu kodları
         güvenli ve emniyetli bir yerde saklayın.
