@@ -110,7 +110,7 @@
 
         <%# Sync summary (collapsible) - using shared ProviderSyncSummary component %>
         <% stats = indexa_capital_item.syncs.ordered.first&.sync_stats || {} %>
-        <% activities_pending = indexa_capital_item.indexa_capital_accounts.any?(&:activities_fetch_pending) %>
+        <% activities_pending = ProviderItem::CardComponent.visible_activities_pending?(indexa_capital_item, indexa_capital_item.indexa_capital_accounts, visible_accounts) %>
         <%= render ProviderSyncSummary.new(
           stats: stats,
           provider_item: indexa_capital_item, show_account_details: whole_connection_visible,

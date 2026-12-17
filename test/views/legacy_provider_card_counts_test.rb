@@ -341,7 +341,7 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
 
   # The cards whose sync summary shows activities still being fetched. A viewer
   # of only some accounts is told only about the fetches of accounts they see.
-  ACTIVITIES_PENDING_CARDS = %i[snaptrade].freeze
+  ACTIVITIES_PENDING_CARDS = %i[snaptrade indexa_capital].freeze
 
   ACTIVITIES_PENDING_CARDS.each do |key|
     test "#{key}: a member shown one of two accounts gets no fetching indicator from the other account" do
