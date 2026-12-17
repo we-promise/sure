@@ -103,11 +103,17 @@ class Ai::Conversation
       results = tool_results
       routes.each_with_index do |route, index|
         @streamed = false
+        chat.served_by = served_by(route, instead_of: plan.route)
         return route.transport.converse(request(route, instructions:, tools:), &streamer)
       rescue *Ai::DownMarks::FAILOVER => error
         Ai::DownMarks.mark(route, error)
         raise if @streamed || tool_results > results || index == routes.size - 1
       end
+    end
+
+    # What each reply records of the route that wrote it, and of the usual one when it stood in.
+    def served_by(route, instead_of:)
+      { ai_endpoint: route.endpoint.name, ai_switched_from: (instead_of.label unless instead_of == route) }
     end
 
     def tool_results = chat.messages.where(role: "tool").count
