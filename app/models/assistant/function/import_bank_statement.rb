@@ -193,6 +193,10 @@ class Assistant::Function::ImportBankStatement < Assistant::Function
       }
     end
 
+    unless AccountStatement.statement_manager?(user)
+      return { success: false, error: "forbidden", message: "You cannot manage bank statements" }
+    end
+
     # The web lets only those who can manage a statement act on its import, and
     # the import made here carries the statement, so the same rule applies.
     statement = pdf_import.account_statement

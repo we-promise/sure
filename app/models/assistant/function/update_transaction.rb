@@ -200,6 +200,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       end
 
       entry.update!(entry_attrs)
+      financial_changed = entry.saved_change_to_date? || entry.saved_change_to_amount?
       label_changed = entry.entryable.saved_change_to_investment_activity_label?
       # Before the tag saves below, which replace the transaction's
       # saved_changes and would leave the kind and category unlocked.
@@ -214,7 +215,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       # Provider imports reclassify the kind (a transfer flag becomes
       # funds_movement) and refill a blank activity label whatever their locks,
       # unless the entry is user-modified, as the web form marks it.
-      entry.mark_user_modified! if kind_changed || label_changed
+      entry.mark_user_modified! if financial_changed || kind_changed || label_changed
 
       entry.sync_account_later
     end
@@ -432,6 +433,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         amount: entry.amount.abs,
         currency: entry.currency,
         classification: entry.classification,
+        nature: entry.classification,
         notes: entry.notes,
         kind: transaction.kind,
         investment_activity_label: transaction.investment_activity_label,

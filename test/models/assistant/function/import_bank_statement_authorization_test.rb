@@ -32,12 +32,10 @@ class Assistant::Function::ImportBankStatementAuthorizationTest < ActiveSupport:
   end
 
   test "rechecks account permission after extraction before creating the import" do
-    Ai.stubs(:availability).returns(Ai::Availability.available(:extract_pdf))
-    provider = mock
-    provider.expects(:extract_bank_statement).returns(
-      stub(success?: true, data: { transactions: [ { date: Date.current.iso8601, amount: 10, name: "Test" } ], period: nil, account_holder: nil })
+    use_ai_routes
+    Ai::PdfReading.any_instance.expects(:extract).returns(
+      stub(value: { transactions: [ { date: Date.current.iso8601, amount: 10, description: "Test" } ] })
     )
-    Provider::Registry.stubs(:preferred_llm_provider).returns(provider)
     Account::MutationAccess.expects(:lock!).raises(Account::MutationAccess::Denied)
 
     assert_no_difference "Import.count" do
