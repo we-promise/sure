@@ -18,14 +18,14 @@ class PlaidAccount::Processor
   #
   # Processing the account is the first step and if it fails, we halt the entire processor
   # Each subsequent step can fail independently, but we continue processing the rest of the steps
-  def process
+  def process(defer_transactions: false)
     if plaid_account.plaid_type == "investment"
       snapshot = PlaidAccount::Investments::HoldingsSnapshot.new(plaid_account, security_resolver: security_resolver)
-      return process_split_holdings(snapshot) if snapshot.split_positions?
+      return process_split_holdings(snapshot, defer_transactions: defer_transactions) if snapshot.split_positions?
     end
 
     account, balance_info = process_account!
-    transactions_ok = process_transactions(account)
+    transactions_ok = !defer_transactions && process_transactions(account)
     investments_ok, holdings_processed = process_investments
     process_liabilities
 
@@ -39,20 +39,20 @@ class PlaidAccount::Processor
   end
 
   private
-    def process_split_holdings(snapshot)
+    def process_split_holdings(snapshot, defer_transactions:)
       # Investments activity comes from a rolling window, not the Transactions
       # cursor. Apply both feeds before any snapshot failure can strand them.
       account = plaid_account.current_account
-      if !account && (transactions_processor.needs_ledger? || investment_transactions_processor.needs_ledger?)
+      if !account && ((!defer_transactions && transactions_processor.needs_ledger?) || investment_transactions_processor.needs_ledger?)
         # A ledger needs a starting balance, but only a verified snapshot may
         # supply the provider's figures or create a balance anchor.
         account, = process_account!(balance: 0, cash_balance: 0)
       end
 
-      transactions_ok = true
+      transactions_ok = !defer_transactions
       investments_ok = true
       if account
-        transactions_ok = process_transactions(account)
+        transactions_ok = process_transactions(account) unless defer_transactions
         investments_ok, = process_investments(import_holdings: false)
       end
 

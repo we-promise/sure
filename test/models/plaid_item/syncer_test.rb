@@ -228,6 +228,49 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal 1, original.entries.where(external_id: "committed").count
   end
 
+  test "an unreadable omitted retry cannot block sibling writes or release rows to a successor" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    original = feed.current_account
+    row = feed.raw_transactions_payload.fetch("added").sole
+    PlaidTransactionRetry.retain!(feed, original.id)
+    other = accounts(:investment)
+    AccountProvider.create!(account: other, provider: feed)
+    sibling = @plaid_item.plaid_accounts.create!(plaid_id: "sibling", name: "Checking", plaid_type: "depository",
+      plaid_subtype: "checking", currency: "USD", current_balance: 10,
+      raw_transactions_payload: { added: [ row.merge("transaction_id" => "healthy") ] })
+    snapshot = PlaidItem::AccountsSnapshot.any_instance
+    snapshot.stubs(:accounts).returns([ OpenStruct.new(account_id: sibling.plaid_id) ])
+    healthy = OpenStruct.new(account_id: sibling.plaid_id, transaction_id: "healthy")
+    snapshot.stubs(:transactions_data).returns(OpenStruct.new(added: [ healthy ], modified: [], removed: []))
+    PlaidTransactionRetry.any_instance.stubs(:payload).raises(ActiveRecord::Encryption::Errors::Decryption)
+    sync = syncs(:plaid_item)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
+    assert sibling.reload.current_account.entries.exists?(external_id: "healthy")
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_equal "transactions", sync.sync_stats.fetch("errors").sole.fetch("category")
+
+    snapshot.stubs(:transactions_cursor).returns("later")
+    unknown = OpenStruct.new(account_id: "possible-previous-id", transaction_id: "batch-entry")
+    snapshot.stubs(:transactions_data).returns(OpenStruct.new(added: [], modified: [], removed: [ unknown ]))
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "after", @plaid_item.reload.next_cursor
+
+    addition = Struct.new(:account_id, :transaction_id, :amount, :iso_currency_code, :date, :merchant_name)
+                     .new(feed.plaid_id, "batch-entry", 5, "USD", Date.current.iso8601, "Example")
+    snapshot.stubs(:transactions_data).returns(OpenStruct.new(added: [ addition ], modified: [], removed: []))
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_not other.entries.exists?(external_id: "batch-entry")
+    assert_equal original.id, feed.reload.transaction_retries.sole.account_id
+
+    PlaidTransactionRetry.any_instance.unstub(:payload)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "later", @plaid_item.reload.next_cursor
+    assert_not other.entries.exists?(external_id: "batch-entry")
+    assert_equal original.id, feed.reload.transaction_retries.sole.account_id
+  end
+
   test "retry replay rechecks a cached provider link after unlink" do
     feed = plaid_accounts(:one)
     prepare_split_import(feed, balance: 60)

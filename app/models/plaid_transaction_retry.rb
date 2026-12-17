@@ -10,12 +10,14 @@ class PlaidTransactionRetry < ApplicationRecord
 
   # Transaction ordering belongs to the feed even when a different ledger
   # now owns the link. Include changes for feeds omitted from /accounts.
-  def self.supersede!(item, changes, reissued_ids: {})
+  def self.supersede!(item, changes, snapshot)
     removals = changes.removed.to_set
     by_feed = (changes.added + changes.modified + changes.removed).group_by do |change|
-      reissued_ids.fetch(change.account_id, change.account_id)
+      snapshot.reissued_ids.fetch(change.account_id, change.account_id)
     end
     item.plaid_accounts.where(plaid_id: by_feed.keys).each do |feed|
+      next if snapshot.unreadable_ids.include?(feed.plaid_id)
+
       versions = by_feed.fetch(feed.plaid_id).index_by(&:transaction_id)
       feed.transaction_retries.lock.each { |pending| pending.discard!(versions, removals) }
     end

@@ -22,7 +22,7 @@ class PlaidItem::Syncer
     # is what creates Account and AccountProvider records for new PlaidAccounts.
     sync.update!(status_text: "Processing accounts...") if sync.respond_to?(:status_text)
     mark_import_started(sync)
-    outcomes = plaid_item.process_accounts(as_of: as_of)
+    outcomes = plaid_item.process_accounts(as_of: as_of, unreadable_ids: batch&.unreadable_ids)
     acknowledge_transactions(batch, outcomes) if batch&.cursor.present?
     results = outcomes.values
 
@@ -83,7 +83,7 @@ class PlaidItem::Syncer
     def acknowledge_transactions(batch, outcomes)
       # Omitted accounts still retry cached work, but it isn't part of the
       # new cursor. Retain failed work before advancing the other accounts.
-      failed = outcomes.reject { |_, result| result.transactions_applied }
+      failed = outcomes.reject { |feed, result| result.transactions_applied || batch.unreadable_ids.include?(feed.plaid_id) }
       current, omitted = failed.partition { |account, _| batch.returned_ids.include?(account.plaid_id) }
 
       PlaidItem.transaction do
@@ -91,10 +91,11 @@ class PlaidItem::Syncer
         omitted.each do |account, result|
           PlaidTransactionRetry.retain!(account, result.ledger_id)
         end
-        cursor = current.empty? ? batch.cursor : plaid_item.next_cursor
+        advance = current.empty? && batch.routable
+        cursor = advance ? batch.cursor : plaid_item.next_cursor
         # Older workers process cached rows even for omitted feeds and ignore
         # replay receipts. Retire the batch atomically with acknowledgement.
-        if current.empty?
+        if advance
           outcomes.each do |feed, result|
             feed.update!(raw_transactions_payload: {}) if result.transactions_applied && feed.raw_transactions_payload.present?
           end

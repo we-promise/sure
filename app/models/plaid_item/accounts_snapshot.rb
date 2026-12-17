@@ -2,12 +2,13 @@
 # providers a convenience method, get_account_data which scopes the item-level payload
 # to each Plaid Account
 class PlaidItem::AccountsSnapshot
-  attr_reader :reissued_ids
+  attr_reader :reissued_ids, :unreadable_ids
 
   def initialize(plaid_item, plaid_provider:)
     @plaid_item = plaid_item
     @plaid_provider = plaid_provider
     @reissued_ids = {}
+    @unreadable_ids = Set.new
   end
 
   # Plaid reports no balance at all for some payment-only accounts, such as
@@ -52,13 +53,34 @@ class PlaidItem::AccountsSnapshot
   # The original ID then survives only in the retained rows.
   def register_transaction_ids(feed, returned_ids)
     ids = [ feed.plaid_id_in_database ]
-    payloads = retries_by_feed.fetch(feed.id, []).map(&:payload)
+    payloads = retries_by_feed.fetch(feed.id, []).filter_map do |retry_record|
+      retry_record.payload
+    rescue ActiveRecord::Encryption::Errors::Decryption
+      unreadable_ids << feed.plaid_id
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+        message: "Deferred Plaid transactions because a retained payload could not be decrypted",
+        family: plaid_item.family, account: feed.current_account, account_provider: feed.account_provider,
+        metadata: { plaid_item_id: plaid_item.id, plaid_account_id: feed.id, retry_id: retry_record.id }
+      )
+      nil
+    end
     payloads << feed.raw_transactions_payload if feed.raw_transactions_payload
     payloads.each do |payload|
       PlaidTransactionRetry::KEYS.each { |key| ids.concat(Array(payload[key]).pluck("account_id")) }
     end
     ids.compact.uniq.each do |id|
       reissued_ids[id] = feed.plaid_id unless id == feed.plaid_id || returned_ids.include?(id)
+    end
+  end
+
+  # An unknown ID may be an alias stored only in an unreadable retry.
+  def routable?(changes)
+    return true if unreadable_ids.empty?
+
+    healthy = plaid_item.plaid_accounts.pluck(:plaid_id).to_set - unreadable_ids
+    (changes.added + changes.modified + changes.removed).all? do |row|
+      healthy.include?(reissued_ids.fetch(row.account_id, row.account_id))
     end
   end
 
@@ -88,6 +110,7 @@ class PlaidItem::AccountsSnapshot
   end
 
   def account_scoped_transactions_data(account_id)
+    return if unreadable_ids.include?(account_id)
     return nil unless transactions_data
 
     matches = ->(row) { reissued_ids.fetch(row.account_id, row.account_id) == account_id }

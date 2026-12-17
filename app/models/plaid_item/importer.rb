@@ -1,5 +1,5 @@
 class PlaidItem::Importer
-  Batch = Data.define(:cursor, :returned_ids)
+  Batch = Data.define(:cursor, :returned_ids, :unreadable_ids, :routable)
 
   def initialize(plaid_item, plaid_provider:)
     @plaid_item = plaid_item
@@ -86,9 +86,9 @@ class PlaidItem::Importer
 
         refresh_omitted_accounts(snapshot)
         if changes
-          PlaidTransactionRetry.supersede!(plaid_item, changes, reissued_ids: snapshot.reissued_ids)
-          if history
-            PlaidTransactionRetry.supersede!(plaid_item, history, reissued_ids: snapshot.reissued_ids)
+          PlaidTransactionRetry.supersede!(plaid_item, changes, snapshot)
+          if history && snapshot.routable?(history)
+            PlaidTransactionRetry.supersede!(plaid_item, history, snapshot)
             plaid_item.update!(retry_cursor: plaid_item.next_cursor)
           end
         end
@@ -96,7 +96,7 @@ class PlaidItem::Importer
 
       # Storing a raw batch does not apply it to the ledger. The syncer
       # acknowledges this cursor after processing all accounts.
-      Batch.new(transactions_cursor, returned_ids.to_set)
+      Batch.new(transactions_cursor, returned_ids.to_set, snapshot.unreadable_ids, !changes || snapshot.routable?(changes))
     end
 
     def plaid_account_for(raw_account, returned_ids:)
