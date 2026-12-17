@@ -14,7 +14,6 @@ class ApplicationController < ActionController::Base
     Current.user
   end
 
-  before_action :set_read_only_request
   before_action :detect_os
   before_action :set_default_chat
   before_action :set_active_storage_url_options
@@ -22,10 +21,6 @@ class ApplicationController < ActionController::Base
   helper_method :demo_config, :demo_host_match?, :show_demo_warning?, :current_sidekiq_health
 
   private
-    def set_read_only_request
-      Current.read_only_request = request.get? || request.head?
-    end
-
     def require_admin!
       return if Current.user&.admin?
 
