@@ -61,6 +61,7 @@ nb:
       requires_update: "API-klienten må sjekkes"
       error: "Feil"
       synced: "Synkronisert for %{time} siden. %{summary}."
+      synced_without_summary: "Synkronisert for %{time} siden."
       never_synced: "Aldri synkronisert."
       setup_accounts: "Sett opp porteføljer"
       delete: "Slett"
