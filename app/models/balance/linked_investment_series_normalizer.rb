@@ -120,9 +120,10 @@ class Balance::LinkedInvestmentSeriesNormalizer
           .minimum(:date)
 
         stable_holding_dates = stable_provider_holding_start_dates(account_ids)
+        verified_dates = Balance.where(account_id: account_ids, verified_investment_snapshot: true).group(:account_id).minimum(:date)
 
         account_ids.each_with_object({}) do |account_id, starts|
-          start = [ activity_dates[account_id], stable_holding_dates[account_id] ].compact.min
+          start = [ activity_dates[account_id], stable_holding_dates[account_id], verified_dates[account_id] ].compact.min
           starts[account_id] = start if start
         end
       end
@@ -206,7 +207,7 @@ class Balance::LinkedInvestmentSeriesNormalizer
   def supported_history_start_date
     return @supported_history_start_date if defined?(@supported_history_start_date)
 
-    @supported_history_start_date = [ first_provider_activity_date, stable_provider_holding_start_date ].compact.min
+    @supported_history_start_date = [ first_provider_activity_date, stable_provider_holding_start_date, first_verified_close&.date ].compact.min
   end
 
   # True when a point the balance query sampled on `date` is replaced by the
@@ -214,15 +215,29 @@ class Balance::LinkedInvestmentSeriesNormalizer
   # starts and is the first provider activity date. The replacement can
   # equal the day's close, so its value cannot tell it apart.
   def resets_point_on?(date)
-    date.present? && date == supported_history_start_date && date == first_provider_activity_date
+    date.present? && date == supported_history_start_date && date == first_provider_activity_date && date != first_verified_close&.date
   end
 
   private
+
+    def first_verified_close
+      return unless account.verified_investment_snapshot_date?
+
+      @first_verified_close ||= account.balances.where(currency: account.currency, verified_investment_snapshot: true).order(:date).first
+    end
 
     # The balance just before the first provider activity: 0 for views that
     # measure change (gains, holdings), the opening anchor balance for balance
     # views when the anchor marks the inception date, 0 otherwise.
     def opening_amount(first_supported_history_date)
+      if first_verified_close&.date == first_supported_history_date
+        case view.to_sym
+        when :balance then return first_verified_close.end_balance
+        when :cash_balance then return first_verified_close.end_cash_balance
+        when :holdings_balance then return first_verified_close.end_non_cash_balance
+        end
+      end
+
       case view.to_sym
       when :gains, :holdings_balance
         0

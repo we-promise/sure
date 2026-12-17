@@ -11,6 +11,21 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     @day_two = Date.new(2026, 3, 3)
   end
 
+  test "disjoint verified histories do not create a year of zero returns" do
+    other = create_portfolio_account(family: @family)
+    [ [ @account, @day_one, 1100 ], [ other, @day_one + 371, 900 ] ].each do |account, day, value|
+      lay_balance account: account, date: day, opening: 1000, closing: 1000
+      lay_balance account: account, date: day.next_day, opening: 1000, closing: value, market_flow: value - 1000
+      account.balances.update_all(verified_investment_snapshot: true)
+      account.update!(verified_investment_snapshot_date: day.next_day)
+    end
+    result = performance(account_ids: [ @account.id, other.id ], end_date: @day_one + 372)
+    assert_nil result.annualized_twr
+    assert_nil result.volatility
+    assert_empty result.index_series
+    assert_equal 900, result.drivers[:value_close]
+  end
+
   test "income attribution uses the same verified window as the total" do
     lay_balance account: @account, date: @day_two, opening: 1000, closing: 1000
     @account.update!(verified_investment_snapshot_date: @day_two)

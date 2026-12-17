@@ -191,9 +191,19 @@ class SimplefinItem < ApplicationRecord
           # are read as stored, under a row lock: an overlapping sync may have
           # saved either since they were loaded, and pairing the loaded copies
           # would re-key entries against ids the stored payload no longer holds.
-          stored = SimplefinAccount.where(id: [ stale_match.id, new_sfa.id ]).lock.order(:id).pluck(:id, :raw_transactions_payload).to_h
-          old_transactions = stored.fetch(stale_match.id, stale_match.raw_transactions_payload).to_a
-          new_transactions = stored.fetch(new_sfa.id, new_sfa.raw_transactions_payload).to_a
+          stored = simplefin_accounts.where(id: [ stale_match.id, new_sfa.id ]).lock.order(:id).index_by(&:id)
+          next unless stored.size == 2
+
+          # The admin can replace a source in place between discovery and
+          # repair. Recheck both sides before changing any transaction IDs.
+          account.lock!
+          stale_match = stored.fetch(stale_match.id)
+          new_sfa = stored.fetch(new_sfa.id)
+          next unless stale_match.current_account == account && new_sfa.current_account.nil?
+          next if account.verified_investment_snapshot_date? && new_sfa.currency != account.currency
+
+          old_transactions = stale_match.raw_transactions_payload.to_a
+          new_transactions = new_sfa.raw_transactions_payload.to_a
           if old_transactions.any?
             Rails.logger.info "SimplefinItem#repair_stale_linkages - Merging #{old_transactions.count} transactions from old SimplefinAccount"
             # A reconnect re-issues transaction ids too. Rows that came back under a
@@ -217,7 +227,7 @@ class SimplefinItem < ApplicationRecord
           end
 
           # If the new one doesn't have an AccountProvider yet, create one
-          new_sfa.ensure_account_provider!
+          new_sfa.reload.ensure_account_provider!
 
           Rails.logger.info "SimplefinItem#repair_stale_linkages - Successfully transferred linkage for Account '#{account.name}' to SimplefinAccount id=#{new_sfa.id}"
 

@@ -67,6 +67,18 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
     assert_equal 100, @account.reload.balance
   end
 
+  test "activity on or after the first verified close cannot erase chart history" do
+    @publisher.publish!(date: Date.yesterday, total: 1000, cash: 1000, positions: [])
+    period = Period.custom(start_date: Date.yesterday, end_date: Date.current)
+    [ Date.current, Date.yesterday ].each do |day|
+      deposit(account: @account, date: day, amount: 100).update!(source: "simplefin")
+      values = @account.reload.balance_series(period: period).values
+      assert_equal [ Date.yesterday, Date.current ], values.map(&:date)
+      assert_equal [ 1000, 1000 ], values.map { |point| point.value.amount }
+      assert_equal Date.yesterday, Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_for([ @account.id ], :common)
+    end
+  end
+
   test "the contribution comparison stops at the verified close" do
     publish(date: Date.yesterday)
     refute @account.net_contributions_comparable?(value_dates: [ Date.yesterday ])
