@@ -18,7 +18,12 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       preferences: (@user.preferences || {}).merge("preview_features_enabled" => true),
       show_ai_sidebar: false
     )
-    travel_to(TODAY) { sign_in @user }
+    # Sign in on the real clock. A session dated TODAY is idle past
+    # Session::INACTIVITY_TIMEOUT by the real clock, so any request the browser
+    # makes between travel_to blocks would end it and land on the login page.
+    # TODAY is in the past, so a session from the real clock never looks idle
+    # inside travel_to(TODAY).
+    sign_in @user
   end
 
   test "a target on a gridline keeps its full label inside the chart" do
@@ -89,7 +94,7 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
 
   test "a window of daily ticks keeps the label of every month it covers" do
     travel_to Date.new(2027, 1, 25) do
-      # The setup session is three months old by now.
+      # By this date the setup session can be idle past the timeout.
       sign_in @user
       visit_goal(target: 10_000, target_date: Date.new(2027, 2, 1))
       resize_chart(428)
@@ -145,11 +150,49 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
   # draws a halo'd shortfall label beside the halo'd target label.
   test "in the dark theme every halo and ring matches the card" do
     @user.update!(theme: "dark")
+    # A request on the real clock, between the setup sign-in and travel_to:
+    # the setup session must still be live for it.
+    visit root_path
+    assert_no_current_path new_session_path
     travel_to TODAY do
       visit_goal(target: 10_000, saved: 3_000, pace: 200)
       assert_selector "html[data-theme='dark']"
 
       assert_backdrop_paint
+    end
+  end
+
+  # $3,000 saved at $200 a month falls short, so both the target and the
+  # shortfall label are drawn.
+  test "the target and shortfall labels are translated" do
+    @user.update!(locale: "de")
+    travel_to TODAY do
+      visit_goal(target: 10_000, saved: 3_000, pace: 200)
+
+      texts = chart_texts.map { |t| t["text"] }
+      assert texts.any? { |t| t.start_with?("Ziel · ") }, "no German target label: #{texts.inspect}"
+      assert texts.any? { |t| t.end_with?(" fehlen") }, "no German shortfall label: #{texts.inspect}"
+      assert_not texts.any? { |t| t.start_with?("Target") || t.end_with?(" short") }, "English label left: #{texts.inspect}"
+    end
+  end
+
+  # The colours are live CSS variables, so the browser repaints them from the
+  # dark palette without a redraw; nothing in the controller watches the theme.
+  test "the text, line and gridline colours follow the theme without a redraw" do
+    travel_to TODAY do
+      visit_goal(target: 10_000, saved: 3_000, pace: 200)
+      page.execute_script("window.__lightChartSvg = document.querySelector(\"[data-controller='goal-projection-chart'] svg\")")
+      light = theme_paint
+
+      page.execute_script("document.documentElement.setAttribute('data-theme', 'dark')")
+      wait_until { theme_paint["target_label"] != light["target_label"] }
+      dark = theme_paint
+
+      assert page.evaluate_script("window.__lightChartSvg === document.querySelector(\"[data-controller='goal-projection-chart'] svg\")"),
+        "the chart redrew; the colours must repaint on their own"
+      %w[target_label shortfall_label saved_line gridline].each do |key|
+        assert_not_equal light[key], dark[key], "#{key} keeps its light colour in the dark theme"
+      end
     end
   end
 
@@ -277,6 +320,29 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       labels.each_cons(2) do |a, b|
         assert_operator a["right"] + 4, :<=, b["left"], "#{a["text"]} runs into #{b["text"]}: #{labels.inspect}"
       end
+    end
+
+    # Computed colours of the parts painted in the theme's text and border
+    # colours: the labels' fill, the saved line's stroke and a gridline's.
+    def theme_paint
+      page.evaluate_script(<<~JS)
+        (() => {
+          const svg = document.querySelector("[data-controller='goal-projection-chart'] svg");
+          const texts = Array.from(svg.querySelectorAll("text"));
+          const target = texts.find((t) => t.textContent.startsWith("Target"));
+          const shortfall = texts.find((t) => t.textContent.endsWith(" short"));
+          const saved = Array.from(svg.querySelectorAll("path"))
+            .find((p) => p.getAttribute("fill") === "none" && p.getAttribute("stroke-width") === "2" && !p.getAttribute("stroke-dasharray"));
+          const grid = Array.from(svg.querySelectorAll("line"))
+            .find((l) => l.getAttribute("y1") === l.getAttribute("y2") && !l.getAttribute("stroke-dasharray"));
+          return {
+            target_label: getComputedStyle(target).fill,
+            shortfall_label: getComputedStyle(shortfall).fill,
+            saved_line: getComputedStyle(saved).stroke,
+            gridline: getComputedStyle(grid).stroke
+          };
+        })()
+      JS
     end
 
     def svg_width

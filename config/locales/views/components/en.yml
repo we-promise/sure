@@ -60,6 +60,11 @@ en:
           start_principal: The principal balance at the beginning of this day
           start_value: The asset value at the beginning of this day
       chart:
+        credit_card:
+          balance: Balance
+          credit_limit: Credit limit
+          legend: Chart series
+          near_limit: "%{share} or more of the limit"
         loan:
           actual: Recorded balance
           scheduled: Original schedule
@@ -86,6 +91,11 @@ en:
           projection_basis: Compares today's recorded balance with the schedule's balance on the same day. A payment posted before its scheduled date reads as ahead until that date; one posted after reads as behind.
           legend: Chart series
           since_start: since the loan started
+        net_contributions:
+          difference: Difference
+          incomplete: "Net contributions may be incomplete: a deposit or withdrawal could not be valued."
+          label: Net contributions
+          legend: Chart series
         no_data_available: "No data available"
         title:
           balance: Balance

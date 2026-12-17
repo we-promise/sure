@@ -132,38 +132,55 @@ class AccountStatement::MetadataDetector
     end
 
     def detect_from_pdf(output)
-      summary = AccountStatement::TextMetadataParser.parse(pdf_text, currency: statement.currency)
+      text = pdf_text
+      summary = AccountStatement::TextMetadataParser.parse(text)
+      # The last page supplies balances only: its fine print can hold a date
+      # range that is not the statement period.
+      if closing_balance_beyond?(text, summary) && (last_page = last_page_text)
+        readings = AccountStatement::TextMetadataParser.parse("#{text}\n#{last_page}")&.balance_readings
+        if readings.present?
+          summary = (summary || AccountStatement::TextMetadataParser::Result.new(period_start_on: nil, period_end_on: nil, iban_last4: nil, balance_readings: {}))
+            .with(balance_readings: readings)
+        end
+      end
       return false unless summary
 
       statement.period_start_on ||= summary.period_start_on
       statement.period_end_on ||= summary.period_end_on
       statement.account_last4_hint ||= summary.iban_last4
 
-      # Only keep balances when they are in the statement's currency; a
-      # mismatch would make reconciliation compare different currencies.
-      balances_kept = summary.currency.present? && (statement.currency.blank? || statement.currency == summary.currency)
-      if balances_kept
-        statement.currency ||= summary.currency
-        statement.opening_balance ||= summary.opening_balance
-        statement.closing_balance ||= summary.closing_balance
-      end
-
+      # The balances themselves are worked out from these readings by
+      # AccountStatement when it is saved, and again whenever its account or
+      # currency changes, because their sign, source and currency depend on
+      # both.
       output["pdf_detection"] = "text"
-      output["pdf"] = {
-        "balances_source" => (summary.balances_source if balances_kept),
-        "balances_detected" => statement.opening_balance.present? && statement.closing_balance.present?
-      }
+      output["pdf"] = { "balances_source" => nil, "balances_detected" => false }
+      output["pdf"]["balance_readings"] = summary.balance_readings if summary.balance_readings.present?
       true
+    end
+
+    # A longer statement can print its closing balance only at the end: the
+    # first pages then have an opening balance label but give no balances.
+    def closing_balance_beyond?(text, summary)
+      summary&.balance_readings.blank? && text.match?(AccountStatement::TextMetadataParser::OPENING_PATTERN)
     end
 
     # Text of the first pages only: periods and balance summaries sit at the
     # top of a statement. Any reader failure leaves filename detection as the
     # fallback instead of failing the upload.
     def pdf_text
-      Pdf::TextExtractor.pages(content, max_pages: MAX_PDF_METADATA_PAGES).join("\n")
+      DocumentFile::TextLayer.pages(content, max_pages: MAX_PDF_METADATA_PAGES).join("\n")
     rescue StandardError => e
       Rails.logger.info("AccountStatement::MetadataDetector - PDF text unavailable: #{e.class}")
       ""
+    end
+
+    # A failure here keeps the first pages' text.
+    def last_page_text
+      DocumentFile::TextLayer.last_page(content, after: MAX_PDF_METADATA_PAGES)
+    rescue StandardError => e
+      Rails.logger.info("AccountStatement::MetadataDetector - PDF last page unavailable: #{e.class}")
+      nil
     end
 
     def detect_from_csv(output)

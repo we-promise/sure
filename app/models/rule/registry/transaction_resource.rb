@@ -20,6 +20,8 @@ class Rule::Registry::TransactionResource < Rule::Registry
     Rule::ActionExecutor::SetTransactionTags,
     Rule::ActionExecutor::SetTransactionMerchant,
     Rule::ActionExecutor::SetTransactionName,
+    Rule::ActionExecutor::SetTransactionNotes,
+    Rule::ActionExecutor::AppendTransactionNotes,
     Rule::ActionExecutor::SetInvestmentActivityLabel,
     Rule::ActionExecutor::ExcludeTransaction,
     Rule::ActionExecutor::SetAsTransferOrPayment,
@@ -33,6 +35,11 @@ class Rule::Registry::TransactionResource < Rule::Registry
 
   def self.condition_filter_keys
     CONDITION_FILTER_CLASSES.map(&:key)
+  end
+
+  # The Ai feature each AI action type needs.
+  def self.ai_features_by_action_type
+    ACTION_EXECUTOR_CLASSES.filter_map { |klass| [ klass.key, klass.ai_feature ] if klass.ai_feature }.to_h
   end
 
   def self.action_executor_keys

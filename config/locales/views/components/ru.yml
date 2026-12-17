@@ -5,8 +5,6 @@ ru:
       activity_date:
         balance_tooltip: Баланс на конец дня, после всех операций и корректировок
         no_balance_data: Нет данных о балансе на эту дату
-        projected: Прогнозируемый
-        projected_balance_tooltip: 'Оценка: текущий баланс плюс запланированные операции до этой даты'
       activity_feed:
         toggle_selection_checkboxes: Переключить выбор
       balance_reconciliation:
@@ -14,7 +12,7 @@ ru:
           adjustments: Корректировки
           buys: Покупки
           change_in_brokerage_cash: Изменение денежных средств на брокерском счёте
-          change_in_holdings_market: 'Изменение стоимости активов из-за рыночных колебаний'
+          change_in_holdings_market: Изменение активов (рыночная цена)
           change_in_holdings_trades: Изменение активов (покупки/продажи)
           charges: Списания
           end_balance: Конечный баланс
@@ -77,7 +75,6 @@ ru:
           remaining_principal_balance: Остаток основного долга
           total_account_value: Общая стоимость счёта
           total_gains: Общая доходность
-          loan_remaining_balance: 'Остаток задолженности'
         views:
           cash: Денежные средства
           holdings: Активы
@@ -112,6 +109,11 @@ ru:
           aria_composition: 'Подсказка к каждому запланированному платежу делит его на основной долг %{principal} и проценты %{interest}.'
           interest_share: 'Доля процентов'
           principal_share: 'Доля основного долга'
+        net_contributions:
+          difference: Разница
+          incomplete: "Чистые пополнения могут быть неполными: не удалось оценить зачисление или снятие."
+          label: Чистые пополнения
+          legend: Ряды графика
     period_picker:
       aria_label: "Период: %{period}"
   ds:
@@ -157,8 +159,7 @@ ru:
         many: "%{count} дублирующихся ожидающих операций сверено"
         one: "%{count} дублирующаяся ожидающая операция сверена"
         other: "%{count} дублирующиеся ожидающие операции сверены"
-      rate_limited: Достигнут лимит запросов %{time_ago} назад.
-      rate_limited_recently: Недавно достигнут лимит запросов.
+      rate_limited: Ограничение скорости %{time_ago}
       recently: недавно
       stale_pending:
         few: "%{count} устаревшие ожидающие операции (исключены из бюджета)"

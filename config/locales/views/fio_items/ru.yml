@@ -131,6 +131,7 @@ ru:
       syncing: Синхронизация
       requires_update: Нужен новый токен
       error: Ошибка
+      status: Синхронизировано %{timestamp} назад
       status_with_summary: Синхронизировано %{timestamp} назад · %{summary}
       status_never: Ещё не синхронизировалось
       delete: Удалить

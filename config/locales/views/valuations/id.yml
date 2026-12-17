@@ -59,6 +59,8 @@ id:
       value: nilai
     new:
       title: Saldo baru
+      amount: "Jumlah"
+      submit: "Tambah pembaruan saldo"
     show:
       amount: Jumlah
       amount_label: Nilai rekening pada tanggal
