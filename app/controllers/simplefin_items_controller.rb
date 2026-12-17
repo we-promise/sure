@@ -432,11 +432,11 @@ class SimplefinItemsController < ApplicationController
           next
         end
 
-        flash[:alert] = t("verified_investment_snapshot.read_only")
+        message = t("verified_investment_snapshot.relink_refused")
         if turbo_frame_request?
-          render turbo_stream: Array(flash_notification_stream_items)
+          render turbo_stream: turbo_stream.update("simplefin-relink-error", message)
         else
-          redirect_to account_path(@account), alert: flash[:alert], status: :see_other
+          redirect_to account_path(@account), alert: message, status: :see_other
         end
         next
       end

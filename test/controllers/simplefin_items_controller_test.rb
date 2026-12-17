@@ -120,12 +120,12 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
       post link_existing_account_simplefin_items_path, params: { account_id: target.id, simplefin_account_id: sfa.id }
     end
     assert_equal source.id, link.reload.account_id
-    assert_equal I18n.t("verified_investment_snapshot.read_only"), flash[:alert]
+    assert_equal I18n.t("verified_investment_snapshot.relink_refused"), flash[:alert]
 
     post link_existing_account_simplefin_items_path, params: { account_id: target.id, simplefin_account_id: sfa.id },
       headers: { "Turbo-Frame" => "modal" }
-    assert_turbo_stream action: "append", target: "notification-tray"
-    assert_includes response.body, I18n.t("verified_investment_snapshot.read_only")
+    assert_turbo_stream action: "update", target: "simplefin-relink-error"
+    assert_includes response.body, I18n.t("verified_investment_snapshot.relink_refused")
     assert_equal source.id, link.reload.account_id
   end
 

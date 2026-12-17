@@ -15,6 +15,7 @@
       <% else %>
         <%= form_with url: link_existing_account_simplefin_items_path, method: :post, class: "space-y-4" do %>
           <%= hidden_field_tag :account_id, @account.id %>
+          <div id="simplefin-relink-error" role="alert" class="text-sm text-destructive empty:hidden"></div>
           <div class="space-y-2 max-h-64 overflow-auto">
             <% @available_simplefin_accounts.each do |sfa| %>
               <label class="flex items-center gap-3 p-2 rounded border border-secondary hover:border-primary cursor-pointer">

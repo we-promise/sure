@@ -1,4 +1,5 @@
 en:
   verified_investment_snapshot:
+    relink_refused: "This link can’t be changed. For a verified account, choose an unlinked replacement from the same SimpleFIN connection and currency."
     as_of: "Verified brokerage snapshot as of %{date}. Holdings and cash update only when a new snapshot is published."
     read_only: "Publish a new brokerage snapshot to change these holdings."
