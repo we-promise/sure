@@ -40,6 +40,17 @@ export default class extends Controller {
     );
   }
 
+  // Runs on turbo:morph. A morph refresh resets each card's attributes to the
+  // server-rendered version, which has no spans, and keeps this controller
+  // connected. Card sizes usually don't change, so the ResizeObserver doesn't
+  // fire either. The morph may also have added or replaced cards, so observe
+  // the current set.
+  refresh() {
+    this._resizeObserver.disconnect();
+    this._cards().forEach((card) => this._resizeObserver.observe(card));
+    this._scheduleLayout();
+  }
+
   _scheduleLayout() {
     if (this._frame) cancelAnimationFrame(this._frame);
     this._frame = requestAnimationFrame(() => this._layout());

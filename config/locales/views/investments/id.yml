@@ -200,3 +200,5 @@ id:
       holdings: Kepemilikan
       total: Saldo portofolio
       total_value_tooltip: Saldo total portofolio adalah jumlah kas pialang (tersedia untuk perdagangan) dan nilai pasar saat ini dari kepemilikan Anda.
+      projected: "Proyeksi saldo"
+      scheduled: "Terjadwal"

@@ -473,6 +473,11 @@
 
           <!-- Mark as Recurring Form -->
           <%= render "transactions/mark_recurring", entry: @entry %>
+
+          <% if offer_create_rule? %>
+            <!-- Create Rule -->
+            <%= render "transactions/create_rule", entry: @entry %>
+          <% end %>
         <% end %>
         <%# Delete Transaction Form - hidden for split children %>
         <% unless @entry.split_child? %>
@@ -486,7 +491,7 @@
               variant: "outline-destructive",
               href: entry_path(@entry),
               method: :delete,
-              confirm: CustomConfirm.for_resource_deletion("transaction"),
+              confirm: CustomConfirm.for_noun_deletion("transaction"),
               frame: "_top"
             ) %>
           </div>

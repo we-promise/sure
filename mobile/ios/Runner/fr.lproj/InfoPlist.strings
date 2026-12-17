@@ -1,0 +1,2 @@
+/* Shown by iOS when the app asks to use Face ID. */
+"NSFaceIDUsageDescription" = "Utilisez Face ID pour déverrouiller l’application";
