@@ -8,7 +8,8 @@ class Account < ApplicationRecord
 
   after_destroy_commit :move_account_statements_to_inbox
 
-  normalizes :custom_group, with: ->(value) { value.squish.presence }
+  # PostgreSQL text can't hold a NUL byte, so one would fail the save.
+  normalizes :custom_group, with: ->(value) { value.delete("\u0000").squish.presence }
 
   # Property checks its cost tag once it belongs to a saved account; a new
   # one cannot reach the family yet, so the new account checks it.
