@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/user.dart';
 import '../models/auth_tokens.dart';
@@ -563,6 +564,11 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _mfaRequired = false;
     ApiConfig.clearApiKeyAuth();
+    // Cached images are keyed by URL alone, so a receipt photo the server
+    // authorized for this session would otherwise show for the next one.
+    final imageCache = PaintingBinding.instance.imageCache;
+    imageCache.clear();
+    imageCache.clearLiveImages();
     _safeTelemetry(() async {
       TelemetryService.instance.addBreadcrumb('auth', 'logout');
       await TelemetryService.instance.clearUser();
