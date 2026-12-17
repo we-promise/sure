@@ -163,8 +163,10 @@ class IbkrAccount::HoldingsProcessor
       units * cost_basis_price * scale
     end
 
+    # By external id alone, as the import adapter matches it: a snapshot
+    # kept through a disconnect has lost its provider but not its id.
     def existing_snapshot_security(external_id)
-      account.holdings.find_by(account_provider_id: @ibkr_account.account_provider&.id, external_id: external_id)&.security
+      account.holdings.find_by(external_id: external_id)&.security
     end
 
     def resolve_position_security(row)

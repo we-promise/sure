@@ -295,6 +295,31 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
     assert_equal [ @old_row, 10 ], [ snapshot.reload.security, snapshot.qty.to_i ]
   end
 
+  test "a snapshot kept through a disconnect stays when the reconnected report repeats it" do
+    snapshot = ibkr_holding_on(@old_row, Date.new(2026, 5, 8))
+    snapshot.update_columns(account_provider_id: nil)
+    reported = position("ADSK", "265681", "NASDAQ").merge("security_id" => "US0527691069", "security_id_type" => "ISIN")
+    @ibkr_account.update!(raw_holdings_payload: [ reported ], raw_activities_payload: {})
+    Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+
+    IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
+
+    assert_equal [ @old_row, 10 ], [ snapshot.reload.security, snapshot.qty.to_i ]
+  end
+
+  test "a dividend the report repeats keeps the security it was imported on" do
+    dividend = @account.entries.create!(
+      date: Date.new(2026, 5, 8), amount: -2.5, currency: "USD", name: "Dividend", source: "ibkr", external_id: "ibkr_cash_4002",
+      entryable: Transaction.new(extra: { "security_id" => @old_row.id, "ibkr" => { "conid" => "265681" } })
+    )
+    @ibkr_account.update!(raw_holdings_payload: [ position("ADSK", "265681", "NASDAQ") ],
+                          raw_activities_payload: { "cash_transactions" => [ dividend_row("265681") ] })
+
+    IbkrAccount::ActivitiesProcessor.new(@ibkr_account).process
+
+    assert_equal @old_row.id, dividend.reload.transaction.extra["security_id"]
+  end
+
   test "a failed move is reported so the caller can retry it" do
     ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
     HoldingLot.stubs(:move!).raises(StandardError, "boom")

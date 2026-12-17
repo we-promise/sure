@@ -274,6 +274,19 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     assert_includes trades_seen, [ "901" ]
   end
 
+  test "a history window's listings are judged on its own positions, not today's" do
+    positions_seen = []
+    IbkrAccount::ListingMigrator.stubs(:new).with do |ibkr_account|
+      positions_seen << Array(ibkr_account.raw_holdings_payload).map { |row| row.with_indifferent_access[:symbol] }
+      true
+    end.returns(stub(migrate: []))
+
+    import(history_provider)
+
+    assert_not_empty positions_seen
+    assert positions_seen.all?(&:empty?), "the windows hold no positions, unlike today's statement"
+  end
+
   private
 
     def new_account(name: "IBKR Investment")

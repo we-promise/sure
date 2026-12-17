@@ -138,7 +138,7 @@ class IbkrAccount::ActivitiesProcessor
       label, signed_amount = classify_cash_transaction(row, amount)
       return false unless label
       currency = extract_currency(row, fallback: @ibkr_account.currency)
-      security = resolve_security_for_cash_transaction(row)
+      security = imported_cash_security(row) || resolve_security_for_cash_transaction(row)
 
       import_adapter.import_transaction(
         external_id: "ibkr_cash_#{row[:transaction_id]}",
@@ -402,6 +402,17 @@ class IbkrAccount::ActivitiesProcessor
       end
 
       resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange))
+    end
+
+    # Income imported before stays on its security when a later report
+    # repeats it, as a replayed trade does: ListingMigrator has already moved
+    # it when the contract's history could move.
+    def imported_cash_security(row)
+      security_id = account.entries
+        .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
+        .where(source: "ibkr", entryable_type: "Transaction", external_id: "ibkr_cash_#{row[:transaction_id]}")
+        .pick(Arel.sql("transactions.extra ->> 'security_id'"))
+      security_id && Security.find_by(id: security_id)
     end
 
     def imported_contract_security(conid)

@@ -166,17 +166,24 @@ class IbkrItem::Importer
     end
 
     # The window's trades and cash, through the same processor as the
-    # regular statement; the stored payload stays the current statement's.
+    # regular statement; the stored payloads stay the current statement's.
     def import_history_rows(ibkr_account, data)
       ibkr_account.raw_activities_payload = data.slice(:trades, :cash_transactions)
-      # A contract only this window names still moves to its listing before
-      # its trades import there. A failed move keeps the window to retry, as
-      # a failed row does: once the cursor passes it, no later sync sees the
-      # listing evidence again.
-      failed_moves = IbkrAccount::ListingMigrator.new(ibkr_account).migrate.map { |pair| "listing move of #{pair}" }
+      failed_moves = migrate_window_listings(ibkr_account, data)
       failed_moves + IbkrAccount::ActivitiesProcessor.new(ibkr_account).process[:failed_rows]
     ensure
       ibkr_account.restore_attributes([ :raw_activities_payload ])
+    end
+
+    # A contract only this window names still moves to its listing before
+    # its trades import there, judged on the window's own positions rather
+    # than today's. A failed move keeps the window to retry, as a failed row
+    # does: once the cursor passes it, no later sync sees that evidence again.
+    def migrate_window_listings(ibkr_account, data)
+      ibkr_account.raw_holdings_payload = Array(data[:open_positions])
+      IbkrAccount::ListingMigrator.new(ibkr_account).migrate.map { |pair| "listing move of #{pair}" }
+    ensure
+      ibkr_account.restore_attributes([ :raw_holdings_payload ])
     end
 
     def save_history_state(ibkr_account, state)
