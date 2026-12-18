@@ -2,14 +2,16 @@
 # the models it serves (each filled from model_defaults), the routes the UI starts an admin with,
 # where a person gets a key (key_url) and whether it works without one (key_optional), other words
 # that find it in the picker (search_terms),
-# and what the provider needs beyond an endpoint's fields: its JSON-schema dialect and the PDF
-# size it takes inline. Adding a provider is adding a file, with no Ruby.
+# and what the provider needs beyond an endpoint's fields: its JSON-schema dialect, the PDF size it
+# takes inline and how to ask its server for a model's context window (Ai::ServerInfo). Adding a
+# provider is adding a file, with no Ruby.
 #
 # The config file names a preset and overrides any field (Ai::ConfigFile#merge_preset).
-class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :default_routes, :schema_dialect, :pdf_limits, :key_url, :key_optional, :search_terms)
+class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :default_routes, :schema_dialect, :pdf_limits, :key_url, :key_optional, :search_terms, :context_probe)
   DIR = Rails.root.join("config/ai/presets")
   SCHEMA_DIALECTS = %w[cohere].freeze
-  KEYS = %w[name models model_defaults default_routes schema_dialect pdf_limits key_url key_optional search_terms].freeze
+  CONTEXT_PROBES = %w[llama_cpp_props ollama_show].freeze
+  KEYS = %w[name models model_defaults default_routes schema_dialect pdf_limits key_url key_optional search_terms context_probe].freeze
 
   class << self
     def all = @all ||= DIR.glob("*.yml").sort.to_h { |path| [ path.basename(".yml").to_s.to_sym, load_file(path) ] }.freeze
@@ -30,11 +32,13 @@ class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :
 
       dialect = data["schema_dialect"]
       raise ArgumentError, "#{path.basename}: unknown schema_dialect #{dialect}" if dialect && !SCHEMA_DIALECTS.include?(dialect)
+      probe = data["context_probe"]
+      raise ArgumentError, "#{path.basename}: unknown context_probe #{probe}" if probe && !CONTEXT_PROBES.include?(probe)
 
       new(key: path.basename(".yml").to_s.to_sym, name: data.fetch("name"), fields: data.except(*KEYS).freeze,
           models: Array(data["models"]).freeze, model_defaults: data["model_defaults"].to_h.freeze,
           default_routes: data["default_routes"].to_h.freeze, schema_dialect: dialect&.to_sym,
-          pdf_limits: data["pdf_limits"]&.symbolize_keys&.freeze,
+          pdf_limits: data["pdf_limits"]&.symbolize_keys&.freeze, context_probe: probe&.to_sym,
           key_url: data["key_url"], key_optional: data["key_optional"] == true, search_terms: Array(data["search_terms"]).freeze)
     end
 

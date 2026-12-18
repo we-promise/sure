@@ -6,103 +6,106 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
   include Turbo::Broadcastable::TestHelper
   include ActiveJob::TestHelper
 
-  AI_ENVIRONMENT = %w[
-    OPENAI_ACCESS_TOKEN OPENAI_URI_BASE OPENAI_MODEL ANTHROPIC_ACCESS_TOKEN ANTHROPIC_API_KEY VECTOR_STORE_PROVIDER
-  ].index_with(nil).freeze
+  setup { @gpu = Ai::Config.current.model("gpu", "qwen3-8b") }
 
-  setup do
-    Setting.stubs(:llm_provider).returns("openai")
-    Setting.stubs(:openai_access_token).returns(nil)
-    Setting.stubs(:openai_uri_base).returns(nil)
-    Setting.stubs(:openai_model).returns(nil)
-    Setting.stubs(:anthropic_access_token).returns(nil)
+  test "without arguments it queues one job per model in use, and one for the document store" do
+    assert_enqueued_jobs(5, only: Ai::ProbeJob) { Ai::ProbeJob.perform_now }
+
+    arguments = enqueued_jobs.map { _1["arguments"] }
+    assert_includes arguments, [ "embed", "nomic-embed-text" ]
+    assert_includes arguments, [ "jev", "jev-latest" ], "a comparison model is in use too"
+    assert_not_includes arguments, [ "gpu", "qwen3-8b" ], "no feature uses it"
+    assert_equal 1, arguments.count { _1.last.is_a?(Hash) }
   end
 
-  test "stores fresh results the page reads without probing, and records this worker" do
-    stub_probe_answers(passing)
+  test "it stores the checks with the worker that ran them, and open pages reload" do
+    Ai::Health::Probe.any_instance.stubs(:call).returns({ chat: passing })
 
-    with_openai_token { Ai::ProbeJob.perform_now }
+    broadcasts = capture_turbo_stream_broadcasts(Ai::ProbeJob::STREAM) { check_gpu }
 
-    page = with_openai_token { AiHealth.new }
-    assert page.llm_probe.passing?
-    assert_equal :supported, page.function_calling_status
-    snapshot = WorkerAiHealth.recent.sole
-    assert_equal WorkerAiHealth.current_process_identity, snapshot.process_identity
-    assert snapshot.passing?
-    assert_not_includes snapshot.to_h.values.join, "sk-secret"
+    report = Ai::Health::Report.for_model(@gpu)
+    assert report.up?
+    assert_equal Ai::Health::Worker.identity, report.worker
+    # A refresh carries no URL, so each page reloads its own, with its locale and CSRF token.
+    assert_equal [ "refresh", 0 ], broadcasts.sole.then { [ _1["action"], _1.children.size ] }
   end
 
-  test "a failing probe is a result: the job finishes and the page shows it" do
-    stub_probe_answers(AiHealth::Probe::Result.new(status: :failing, checked_at: Time.current, failure_code: :no_credit, http_status: 402))
+  test "a model checked under a minute ago isn't checked again" do
+    Ai::Health::Probe.any_instance.expects(:call).twice.returns({ chat: passing })
 
-    assert_nothing_raised { with_openai_token { Ai::ProbeJob.perform_now } }
+    freeze_time
+    2.times { check_gpu }
+    travel 61.seconds
+    check_gpu
+  end
 
-    page = with_openai_token { AiHealth.new }
-    assert_equal :failing, page.llm_status
-    assert_equal :no_credit, page.llm_probe.failure_code
-    assert_includes WorkerAiHealth.recent.sole.failure_codes, :no_credit
+  test "checks are kept for a day, and look old after five minutes" do
+    Ai::Health::Probe.any_instance.stubs(:call).returns({ chat: passing })
+    check_gpu
+
+    assert_not Ai::Health::Report.for_model(@gpu).stale?
+    travel 6.minutes
+    assert Ai::Health::Report.for_model(@gpu).stale?
+    travel 24.hours
+    assert_nil Ai::Health::Report.for_model(@gpu)
+  end
+
+  test "a model that can't be reached is marked down for production's calls too" do
+    stub_request(:any, /gpu\.local/).to_raise(Errno::ECONNREFUSED)
+
+    check_gpu
+
+    assert Ai::DownMarks.down?(Ai::Route.new(feature: :categorize, model: @gpu))
+    assert_equal :unreachable, Ai::Health::Report.for_model(@gpu).reachability.failure_code
+  end
+
+  test "a model its server doesn't list isn't marked down" do
+    gpu = @gpu.with(endpoint: @gpu.endpoint.with(probe_check: :models), capabilities: [])
+    Ai::Config.any_instance.stubs(:model).returns(gpu)
+    stub_request(:get, "http://gpu.local:8080/v1/models").to_return(status: 200, headers: { "Content-Type" => "application/json" }, body: { data: [ { id: "other" } ] }.to_json)
+
+    check_gpu
+
+    assert_equal :model_not_available, Ai::Health::Report.for_model(gpu).reachability.failure_code
+    assert_not Ai::DownMarks.down?(Ai::Route.new(feature: :categorize, model: gpu))
+  end
+
+  test "a gateway's automatic model, which another model answers, is up and isn't marked down" do
+    gpu = @gpu.with(name: "openrouter/auto", endpoint: @gpu.endpoint.with(probe_check: :chat), capabilities: %i[streaming])
+    Ai::Config.any_instance.stubs(:model).returns(gpu)
+    stub_request(:post, "http://gpu.local:8080/v1/chat/completions").to_return(status: 200, headers: { "Content-Type" => "application/json" },
+      body: { id: "c", model: "vendor/picked", choices: [ { index: 0, finish_reason: "stop", message: { role: "assistant", content: "OK" } } ] }.to_json)
+
+    check_gpu
+
+    report = Ai::Health::Report.for_model(gpu)
+    assert_equal :other_model, report.reachability.failure_code
+    assert report.up?
+    assert_not Ai::DownMarks.down?(Ai::Route.new(feature: :categorize, model: gpu))
   end
 
   test "a busy local model host isn't a failing check: the job runs again in a few seconds" do
     Ai::Transport::Compatible.any_instance.stubs(:probe).raises(Ai::Error::Busy, "full")
 
     freeze_time do
-      assert_enqueued_jobs(1, only: Ai::ProbeJob) { with_openai_token { Ai::ProbeJob.perform_now } }
+      assert_enqueued_jobs(1, only: Ai::ProbeJob) { check_gpu }
       assert_includes 5..15, Time.iso8601(enqueued_jobs.sole["scheduled_at"]) - Time.current
     end
-    assert_empty WorkerAiHealth.recent, "nothing stored until the checks run"
+    assert_nil Ai::Health::Report.for_model(@gpu), "nothing stored until the checks run"
   end
 
-  test "a stored result doesn't stop the job probing again" do
-    stub_probe_answers(AiHealth::Probe::Result.new(status: :failing, checked_at: 1.minute.ago, failure_code: :timeout, http_status: nil))
-    with_openai_token { Ai::ProbeJob.perform_now }
-
-    stub_probe_answers(passing)
-    with_openai_token { Ai::ProbeJob.perform_now }
-
-    assert with_openai_token { AiHealth.new }.llm_probe.passing?
+  test "a model removed since the job was queued is skipped" do
+    assert_nothing_raised { Ai::ProbeJob.perform_now("gone", "model") }
   end
 
-  test "results written early in a run are still there when the last probe finishes" do
-    AiHealth::Probe.any_instance.stubs(:perform).with { travel AiHealth::Probe.cache_ttl / 2; true }.returns(passing)
+  test "the document store's check is stored for the store in use only" do
+    VectorStore::Pgvector.stubs(:available?).returns(false)
 
-    with_openai_token { Ai::ProbeJob.perform_now }
+    Ai::ProbeJob.perform_now(store: true)
 
-    assert with_openai_token { AiHealth.new }.llm_probe.passing?
-  end
-
-  test "an error from a probe's request reaches the job once, not swallowed and retried" do
-    attempts = 0
-    AiHealth::Probe.any_instance.stubs(:perform).with { attempts += 1 }.raises(Ai::Error::Base, "busy")
-
-    assert_raises(Ai::Error::Base) { with_openai_token { Ai::ProbeJob.perform_now } }
-    assert_equal 1, attempts
-  end
-
-  test "the worker snapshot is kept for the retention window, then dropped" do
-    stub_probe_answers(passing)
-    with_openai_token { Ai::ProbeJob.perform_now }
-
-    travel WorkerAiHealth::STALE_AFTER + 1.second
-    assert_equal :stale, WorkerAiHealth.recent.sole.status
-    travel WorkerAiHealth::RETENTION
-    assert_empty WorkerAiHealth.recent
-  end
-
-  test "the page shows no worker results, rather than failing, when Redis is down" do
-    Ai::SharedState.store.stubs(:read).raises(RedisClient::CannotConnectError)
-
-    assert_empty WorkerAiHealth.recent
-    assert with_openai_token { AiHealth.new }.llm_probe.not_checked?
-  end
-
-  test "when Redis refuses the writes, the job still finishes and the tabs still reload" do
-    stub_probe_answers(passing)
-    Ai::SharedState.store.stubs(:write).raises(RedisClient::CannotConnectError)
-
-    broadcasts = capture_turbo_stream_broadcasts(Ai::ProbeJob::STREAM) { with_openai_token { Ai::ProbeJob.perform_now } }
-
-    assert_equal "refresh", broadcasts.sole["action"]
+    assert_equal :extension_not_available, Ai::Health::DocumentStore.last_check[:result].failure_code
+    use_ai_routes(vector_store_backend: :openai)
+    assert_nil Ai::Health::DocumentStore.last_check
   end
 
   test "a job on an AI queue runs inside the capsule; a job on any other queue doesn't" do
@@ -165,26 +168,8 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
     Ai::SharedState.delete(key)
   end
 
-  # A refresh carries no URL, so each tab reloads its own, with its locale and CSRF token.
-  test "has open AI tabs reload their status" do
-    stub_probe_answers(passing)
-
-    broadcasts = capture_turbo_stream_broadcasts(Ai::ProbeJob::STREAM) { with_openai_token { Ai::ProbeJob.perform_now } }
-
-    stream = broadcasts.sole
-    assert_equal "refresh", stream["action"]
-    assert_empty stream.children
-  end
-
   private
-    def passing = AiHealth::Probe::Result.new(status: :passing, checked_at: Time.current, failure_code: nil, http_status: nil)
+    def check_gpu = Ai::ProbeJob.perform_now("gpu", "qwen3-8b")
 
-    # Each probe's request answers `result`; storing it, and reading it back, are real.
-    def stub_probe_answers(result)
-      AiHealth::Probe.any_instance.stubs(:perform).returns(result)
-    end
-
-    def with_openai_token(&block)
-      with_legacy_ai_env(AI_ENVIRONMENT.merge("OPENAI_ACCESS_TOKEN" => "sk-secret"), &block)
-    end
+    def passing = Ai::Health::Result.new(status: :passing, latency_ms: 12)
 end

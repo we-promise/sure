@@ -115,7 +115,7 @@ class Ai::Transport::Jev < Ai::Transport::Base
     def listed_models(timeout:) = Ai::Preset.find(endpoint.preset)&.models.to_a.map { _1["name"] }
 
     def run_probe(_model, _check, timeout:)
-      raise Ai::Error::Refused, "Jev has no health probe yet"
+      raise Ai::Error::Refused, "Jev answers judgements only: check it with one (Ai::Health::Probe)"
     end
 
     def ruby_llm_provider = endpoint.preset == :jev_openrouter ? :openrouter : :typesafe

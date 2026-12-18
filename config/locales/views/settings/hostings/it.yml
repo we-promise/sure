@@ -62,9 +62,6 @@ it:
           binance_public: Binance
           moex_public: MOEX
           tinkoff_invest: T-Invest (T-Bank)
-      ai_check_timeout_settings:
-        title: "Timeout dei controlli IA (secondi)"
-        description: "Quanto tempo può impiegare ogni controllo IA live in Impostazioni → System health. Il valore predefinito è 5; aumentalo per un modello eseguito su CPU. Le chiamate IA reali usano il timeout proprio del loro endpoint."
       brand_fetch_settings:
         description: Inserisci il Client ID fornito da Brandfetch
         env_configured_message: Hai configurato con successo il tuo Client ID di Brandfetch tramite la variabile d'ambiente BRAND_FETCH_CLIENT_ID.
@@ -151,7 +148,6 @@ it:
         success: Impostazioni aggiornate
         invalid_onboarding_state: Stato di onboarding non valido
         invalid_sync_time: Formato orario di sincronizzazione non valido. Usa il formato HH:MM (es. 02:30).
-        invalid_ai_health_probe_timeout: "Il timeout dei controlli IA deve essere un numero intero di secondi, almeno 1."
         scheduler_sync_failed: Impostazioni salvate, ma aggiornamento pianificazione sincronizzazione fallito. Riprova o controlla i log del server.
         invalid_chat_retention_days: I giorni prima di eliminare le chat inutilizzate devono essere un numero intero da 0 a %{maximum}.
       clear_cache:

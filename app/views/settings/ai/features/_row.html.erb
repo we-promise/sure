@@ -4,7 +4,7 @@
 <section id="<%= feature %>" class="space-y-3 py-4 first:pt-0 last:pb-0" aria-labelledby="<%= feature %>_heading">
   <%= render "settings/ai/features/about", feature: %>
 
-  <% if ai_feature_status(feature) != :off %>
+  <% if ai_feature_statuses.fetch(feature).state != :off %>
     <%= render "settings/ai/features/chat_settings" if feature == :chat %>
     <%= render household_choices_shown? ? "settings/ai/family_routes/models" : "settings/ai/routes/models", feature: %>
     <%= render "settings/ai/features/categorize_settings" if feature == :categorize %>

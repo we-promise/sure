@@ -168,8 +168,8 @@ AI worker names any it finds at startup:
 | `ASSISTANT_TYPE` | Each family's Chat switches, in **Settings → AI features** (`mcp_only` became Chat off) |
 | `CATEGORIZATION_CONFIDENCE_THRESHOLD` | Each family's value in **Settings → AI features**, under Categories (a preview feature) |
 | `CATEGORIZATION_SHADOW_RATE` | The share of runs compared, on **Settings → Server AI**, under Categories (`settings: ai_shadow_rates:` in the AI config file) |
-| `AI_HEALTH_PROBE_TIMEOUT` | The AI check timeout in **Settings → Self-Hosting → General** |
-| `AI_HEALTH_PROBE_CACHE_TTL` | None: results are kept for 60 seconds |
+| `AI_HEALTH_PROBE_TIMEOUT` | None: a check uses its endpoint's own timeout |
+| `AI_HEALTH_PROBE_CACHE_TTL` | None: results are kept for 24 hours, with their age |
 | `LLM_MAX_HISTORY_TOKENS`, `LLM_SYSTEM_PROMPT_RESERVE` | The model's `context_window` and `max_output_tokens` |
 
 ## Quickstart: OpenAI Token
@@ -1112,8 +1112,8 @@ All LLM operations will now be logged to Langfuse, including:
 ### Tracing modes: content or metadata
 
 AI calls made through Sure's AI transports are traced in one of two modes, never both. Health
-probes aren't traced in either: they carry no family data and run each time an admin opens the
-health page. The mode follows the variables you already set:
+checks aren't traced in either: they carry no family data. **Settings → AI health** shows the web
+process's mode and the host that gets the traces, and each worker's mode. The mode follows the variables you already set:
 
 | You set | Mode | What leaves the server |
 |---|---|---|
@@ -1323,12 +1323,10 @@ function calls, so every chat request carries a `tools` payload. A model
 without function-calling support rejects it — OpenRouter answers `404` for
 models such as `tngtech/deepseek-r1t2-chimera:free`.
 
-**Confirm it:** Open **System health → AI status**
-(`/admin/system_health?tab=ai`). **Function calling (tools)** reports *Not
-supported by the effective provider/model* when the endpoint served the plain
-chat check but rejected the same request carrying tools, and *Tools accepted,
-but the model called none* when the model answered with text instead of
-calling the tool.
+**Confirm it:** Open **Settings → AI health** and click **Run checks**. Under the
+model, **Tools** says *The server refuses tools for this model* when the server
+answered a plain chat but rejected the same request carrying tools, and *The
+model answered without calling the tool* when it answered with text instead.
 
 **Fix:** Set `OPENAI_MODEL` to a model your provider documents as supporting
 tools/function calling — see [For Chat Assistant](#for-chat-assistant) above —
@@ -1598,7 +1596,7 @@ Sure reads an uploaded PDF in one of four ways, then checks what the model retur
   Claude, and a custom OpenAI-compatible server unless `OPENAI_SUPPORTS_PDF_PROCESSING=false`,
   which turns PDF import off, text PDFs included.
 - **A custom server whose model takes no images needs no setting.** PDFs with a text layer import as
-  text. A scan is refused and fails with the reason. System health shows the PDF vision check as not
+  text. A scan is refused and fails with the reason. AI health shows the Vision check as not
   supported when it recognizes the refusal (llama.cpp's and Ollama's "image input is not supported"),
   and as failing when the server words it differently. Set `OPENAI_SUPPORTS_PDF_PROCESSING=false`
   only to turn PDF import off.
@@ -1623,7 +1621,7 @@ Sure reads an uploaded PDF in one of four ways, then checks what the model retur
   heuristic tuned on two statements.
 - **Pages are rendered by `pdftoppm`** (poppler-utils, in the Docker image) in a child process
   with an empty environment, a 30-second timeout, CPU and memory limits, and a page range; a page
-  over 25 million pixels is refused. A missing `pdftoppm` shows as such on the AI status page.
+  over 25 million pixels is refused. A missing `pdftoppm` shows as such on **Settings → AI health**.
 - **OpenAI-compatible servers never get the PDF file itself**: llama.cpp and Gemini's compatible
   API refuse it, and OpenRouter charges to parse it.
 
@@ -1731,7 +1729,7 @@ in the file's `embed` route. A separate `EMBEDDING_URI_BASE` that needs a key ne
 `https://gateway.example`, gets `/v1` as it does for chat.
 
 Sure enables the `vector` extension when it first provisions the chunks table,
-provided the database user has permission. If the AI status page reports that
+provided the database user has permission. If **Settings → AI health** says that
 the extension is available but not enabled and automatic provisioning cannot
 enable it, connect as the PostgreSQL superuser and run:
 
@@ -1798,87 +1796,70 @@ volumes:
 
 #### Verifying the Configuration
 
-Super admins can open **System health → AI status** at
-`/admin/system_health?tab=ai`. The tab shows the results of bounded,
-non-destructive live checks against the effective configuration:
+Super admins can open **Settings → AI health** (`/settings/ai/health`). Opening it calls no model:
+it shows what the workers last found. It has:
 
-- OpenAI-compatible and Anthropic providers must return the configured model
-  from their models API.
-- The configured model must complete one trivial function call, sent the way
-  the assistant sends its own tools. A model that serves plain chat but rejects
-  or ignores the `tools` parameter cannot answer questions about your data.
-- The hosted OpenAI vector-store adapter must answer a list request without
-  creating or changing a store.
-- The pgvector adapter must have its extension enabled, its chunks table
-  present, and successfully execute a query.
-- A pgvector embedding endpoint must create one short test embedding, and the
-  returned vector must match `EMBEDDING_DIMENSIONS`. The test vector is not
-  stored.
+- **What can't run**: each AI feature that can't run on this instance, and why.
+- **Models**: every model a feature uses, whether it's up, what its last checks found, and whether
+  Sure is skipping it for now because calls to it failed.
+- **Document store**: the store in use, and pgvector's extension and tables.
+- **Last 7 days**: per model and feature, the share of answers that couldn't be used, and of calls it
+  took over from another model. Calls on a household's own key aren't counted.
+- **Comparison with a second model**: how often the two agreed, by confidence.
+- **Lanes and workers**: what waits in each AI queue, each AI worker, and each local model host's
+  place count with **local chat first** on.
+- **Configuration and tracing**: what sets the AI configuration, and where traces go.
+- **Diagnostics**: text to paste into a bug report. It holds no keys, web addresses, household names,
+  prompts or transactions, and your own server names are replaced (`local-1`).
 
-The checks run in a Sidekiq worker, where AI work runs, never in the web
-request: opening the tab makes no AI request. **Run checks again** queues them
-(`Ai::ProbeJob`, on the `ai_background` queue), and the tab reloads
-with the results when the worker finishes. A click while a run is queued
-queues another; running the checks twice is harmless. So the checks need a
-worker running the AI capsule (`RAILS_AI_MAX_THREADS` of at least 1); with
-none, the tab says the worker appears to be down. The automatic reload needs
-Action Cable on Redis; in development, reload the tab to see the results.
+**Run checks** queues one job per model on the `ai_background` queue, so the checks need a worker
+running the AI capsules. Each check uses the model's own endpoint, key, headers and **timeout**, as
+real calls do: raise the endpoint's timeout if a slow model times out. First comes whether the model
+is up, as the endpoint's check is set (**List models** or **Send a tiny chat**); then each capability
+it declares:
 
-When `OPENAI_URI_BASE` points outside OpenAI's hosted API, the page labels the
-selected provider **OpenAI-compatible** and identifies a known effective
-provider from the endpoint (for example Ollama, OpenRouter, Together, Kilo, or
-Cloudflare Workers AI/AI Gateway). Unrecognized services are shown as **Custom
-endpoint**.
+| Capability | What is sent |
+| --- | --- |
+| Tools | A request to call one made-up tool |
+| Structured output, Vision, Documents, OCR | A made-up one-page statement, as text, an image or a PDF |
+| Embedding | One short text |
+| Judge | One made-up transaction |
 
-Each result shows how long ago it was checked, and is kept for 60 seconds by
-default from the end of the run; after that the tab shows it as not checked until the checks run again.
-Set the AI check timeout in **Settings → Self-Hosting → General** to change the default
-five-second request timeout.
-Five seconds is too short for a model running on CPU, such as llama.cpp without
-a GPU: the function-calling check can take 20 seconds there and shows as a
-timeout, so set the AI check timeout to 60 or more. The PDF checks give the
-model the same output limit an import does (`LLM_MAX_RESPONSE_TOKENS`, or
-`ANTHROPIC_MAX_TOKENS`), so a reasoning model has room to answer. Failed checks
-are written as system-wide entries in **Settings → Debug logs** and to
-`Rails.logger`; endpoints are redacted and credentials are never included.
+Your data is never sent, but a paid provider charges for these requests. An external assistant is only
+asked for its list of models, never sent a chat. Streaming, reasoning and confidence are shown as
+declared only. A model checked less than a minute ago isn't checked again. Results are kept for 24
+hours in Sidekiq's Redis, and marked as possibly out of date after five minutes. The page reloads as
+results arrive when Action Cable uses Redis; in development, reload it yourself.
 
-The results are kept in Sidekiq's Redis, which the web and worker processes
-share on every install, so the tab shows them however `Rails.cache` is set up.
+A model that can't be reached is also skipped by real calls for a minute, so its features move to the
+next model on their route. Failed checks are written to **Settings → Debug logs** and to the log, with
+addresses redacted and without credentials.
 
-#### Which Worker Ran the Checks
+With the `llama_cpp` and `ollama` presets, a check also reads the context window the server runs the
+model with, and warns when the model is set to a larger one. Ollama reports a loaded model's own
+window, else the most the model can take.
 
-A worker can differ from `web` in network access, DNS, proxy rules, or even
-which credentials it loaded, especially in Kubernetes deployments using
-workload-specific overrides or a Secret updated without a pod restart. Each
-run of the checks records the worker process that ran them, and the tab lists
-it: its process identity, when it checked, whether its effective
-configuration matches what `web` resolved, and the probe outcomes. A
-configuration that differs from `web` also means the tab's results, which are
-looked up by `web`'s configuration, show as not checked.
+#### When a Feature Stops Working
 
-A few things this does and doesn't prove:
+Each row of **Settings → AI features** says when its feature can't run, and why. Family admins also
+see a banner on every page when a feature that worked has stopped: every model it could use is down, a
+spending limit is reached, or it now sends more than the household agreed to. Dismissing the banner
+hides those problems until the next sign-in.
 
-- **One run checks one worker.** Sidekiq doesn't broadcast a job to every
-  process, so a passing result confirms the process named on it is healthy —
-  not your whole fleet. With multiple worker replicas, run the checks again
-  to sample another; only the 5 most recently checked-in distinct processes
-  are kept (`WorkerAiHealth::MAX_RESULTS`) — a 6th eviction can push out an
-  older entry before its own `WorkerAiHealth::RETENTION` (15 minutes) is up —
-  and a result older than `WorkerAiHealth::STALE_AFTER` displays as **Stale**
-  rather than pass/fail.
-- **Which settings need a restart depends on how they're set.** Provider,
-  model, and API-key settings changed on **Settings → Server AI** are
-  stored in the database and take effect automatically for the next request
-  or queued job on both `web` and `worker` — no restart needed. Embedding
-  configuration, and anything only set through an environment variable, is
-  fixed when each container starts; changing it requires restarting or
-  recreating **both** `web` and `worker`. The AI status tab labels this
-  distinction next to the worker results.
+#### Workers with Different Settings
+
+Each AI worker publishes which AI configuration it loaded when it started. The page warns, and names
+the workers, when they loaded different ones: give them all the same `AI_CONFIG` file, or the same
+variables, and restart them. It also warns when more than one AI worker runs with **local chat first**
+on and a local model host, because each worker counts that host's requests on its own.
+
+Changes made on the **Settings → AI** pages reach every process without a restart. The config file and
+environment variables are read when a container starts, so restart **both** `web` and `worker`.
 
 #### Troubleshooting Pgvector and Embeddings
 
-The AI status page reports separate failures for the PostgreSQL storage check
-and the embedding endpoint check.
+**Settings → AI health** shows the PostgreSQL check under **Document store**, and the embedding
+model with the other models.
 
 If PostgreSQL reports that the `vector` extension is not enabled, make sure the
 database image includes pgvector, then enable the extension as a database owner
@@ -1897,7 +1878,7 @@ RAILS_ENV=production bundle exec rails db:migrate:status
 VECTOR_STORE_PROVIDER=pgvector RAILS_ENV=production bundle exec rails db:migrate:redo VERSION=<migration_version>
 ```
 
-If the embedding check reports a dimensions mismatch, align
+If embedding calls fail because the vectors have another size than the model is set to, align
 `EMBEDDING_MODEL` and `EMBEDDING_DIMENSIONS` with the embedding provider's
 documented vector size. For example, `gemini-embedding-2-preview` returns 3072
 dimensions by default, so a matching configuration is:
@@ -1913,10 +1894,8 @@ re-indexes or deletes them on **Settings → Documents**. A chunks table that no
 household uses any more can be dropped once its documents are re-indexed or deleted.
 
 Restart Sure after changing environment values so the new settings are present
-in both web and worker processes. If the embedding live check times out, raise
-the AI check timeout in **Settings → Self-Hosting → General** (to 180, say). If normal
-embedding calls also time out, raise the embedding endpoint's own timeout; the
-AI check timeout bounds only the live checks.
+in both web and worker processes. If the embedding check times out, raise the embedding
+endpoint's timeout, which its check and real calls share.
 
 You can also check the adapter from the Rails console:
 

@@ -70,6 +70,15 @@
       <% end %>
     <% end %>
 
+    <%# Turbo frames render without a layout, so this runs once per page. %>
+    <% if sidebar_aware && (stopped = stopped_ai_features).any? %>
+      <% content_for :system_alerts do %>
+        <div class="mx-auto mb-4 w-full max-w-2xl" data-testid="ai-stopped-banner">
+          <%= render "shared/ai_stopped_banner", stopped: %>
+        </div>
+      <% end %>
+    <% end %>
+
     <%= yield %>
 
     <%# `left-1/2 -translate-x-1/2` centers on the viewport by default, correct

@@ -4,7 +4,7 @@
 # per-process store in development and test, and a per-process file store in production without
 # REDIS_URL (a Sentinel install, for one).
 module Ai::SharedState
-  # The store's interface is ActiveSupport::Cache's `write`, `read` and `delete`, so a test can
+  # The store's interface is ActiveSupport::Cache's `write`, `read`, `read_multi` and `delete`, so a test can
   # use a MemoryStore instead of the Redis that parallel test processes share.
   ClaimUnavailable = Class.new(StandardError)
 
@@ -23,6 +23,8 @@ module Ai::SharedState
     end
 
     def read(key) = Sidekiq.redis { _1.call("GET", key) }
+
+    def read_multi(*keys) = keys.zip(Sidekiq.redis { _1.call("MGET", *keys) }).to_h.compact
 
     def delete(key) = Sidekiq.redis { _1.call("DEL", key) }
 
@@ -66,6 +68,13 @@ module Ai::SharedState
     def read(key)
       json = store.read(key)
       JSON.parse(json) if json
+    end
+
+    # { key => value } for the keys that hold one, in one read.
+    def read_many(keys)
+      return {} if keys.empty?
+
+      store.read_multi(*keys).transform_values { JSON.parse(_1) }
     end
 
     def delete(key) = store.delete(key)

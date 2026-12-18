@@ -429,6 +429,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
         actions: [ Rule::Action.new(action_type: "set_transaction_category", value: categories(:food_and_drink).id),
                    Rule::Action.new(action_type: "exclude_transaction") ])
     end
+    get rules_url # the process's first page loads the AI configuration, once
     2.times { create_listed_rule.call }
 
     # Each capture follows a write, which clears the query cache tests keep

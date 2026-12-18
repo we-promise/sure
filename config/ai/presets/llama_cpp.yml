@@ -3,6 +3,7 @@ name: llama.cpp
 protocol: compatible
 location: local
 timeout_seconds: 300
+context_probe: llama_cpp_props
 model_defaults:
   capabilities: [streaming, structured_output]
   batch_size: 10

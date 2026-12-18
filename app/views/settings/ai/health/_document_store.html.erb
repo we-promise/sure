@@ -1,0 +1,29 @@
+<%# locals: (backend:, last_check:) %>
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <dl class="space-y-2">
+    <%= render DS::DetailRow.new(label: t(".store"), value: backend ? t("settings.ai.documents.show.stores.#{backend}", default: backend.to_s) : t(".none")) %>
+    <% if backend == :pgvector %>
+      <% tables = VectorStore::Pgvector.summary %>
+      <%= render DS::DetailRow.new(label: t(".extension"), value: VectorStore::Pgvector.available? ? t(".available") : t(".not_available")) %>
+      <%= render DS::DetailRow.new(label: t(".tables"),
+                                   value: tables.any? ? tables.map { t("settings.ai.documents.show.pgvector_summary", dimensions: _1[:dimensions], count: _1[:chunks]) }.join("; ") : t(".no_tables")) %>
+    <% end %>
+    <%= render DS::DetailRow.new(label: t(".check"), align: :center) do |row| %>
+      <% row.with_value do %>
+        <% if backend == :qdrant %>
+          <%= t(".qdrant") %>
+        <% elsif last_check %>
+          <span class="inline-flex items-center gap-2 flex-wrap justify-end">
+            <span class="text-xs text-secondary"><%= ai_checked_at(last_check[:checked_at]) %></span>
+            <%= ai_health_state_pill(last_check[:result].passing? ? :up : :down) %>
+          </span>
+        <% else %>
+          <%= t("settings.ai.health.states.unchecked") %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </dl>
+  <% if last_check && last_check[:result].failing? %>
+    <%= render DS::Alert.new(variant: :error, message: ai_failure_text(last_check[:result])) %>
+  <% end %>
+<% end %>

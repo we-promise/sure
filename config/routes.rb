@@ -459,6 +459,8 @@ Rails.application.routes.draw do
         patch :thinking, on: :member
       end
       resource :options, only: :update
+      resource :health, only: %i[show create], controller: "health"
+      resource :banner, only: :destroy
       resources :families, only: :update
     end
     resource :payment, only: :show
@@ -1103,9 +1105,7 @@ Rails.application.routes.draw do
     # that happen to round-trip cleanly). The controller file is singular,
     # so name it explicitly.
     resource :system_health, only: :show, controller: "system_health" do
-      get :ai_status
       get :hosted_usage
-      post :run_ai_checks
       post :send_test_push
     end
   end

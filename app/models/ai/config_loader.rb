@@ -10,27 +10,28 @@ module Ai::ConfigLoader
 
   module_function
 
-  # Returns true when it wrote the tables, false when they already held this configuration.
+  # Returns the configuration's digest, whether or not the tables already held it, so a worker can
+  # say which one it loaded (Ai::Health::Worker).
   # With a block instead of a structure, the block builds it under the lock: a reload reading
   # saved settings then can't write them back over a later save's reload.
   def load!(structure = nil, source:)
     # A savepoint inside a caller's transaction (the data migration), so a structure the tables
     # refuse leaves nothing behind even when the caller carries on.
-    written = with_lock do
+    digest = with_lock do
       canonical = Ai::Config::Structure.from_config(Ai::Config::Structure.to_config(block_given? ? yield : structure, source:))
       digest = Digest::SHA256.hexdigest(JSON.generate(canonical))
-      next false if Setting.stored(:ai_config_digest) == digest && Setting.stored(:ai_config_source) == source.to_s
+      next digest if Setting.stored(:ai_config_digest) == digest && Setting.stored(:ai_config_source) == source.to_s
 
       write_tables(canonical)
       Setting.ai_own_model_features = nil   # the lists just written say which features follow chat
       Setting.ai_config_source = source.to_s
       Setting.ai_config_digest = digest
       canonical["settings"].each { |field, value| Setting.public_send("#{field}=", value) }
-      true
+      digest
     end
     # Even when nothing changed: a stamp Redis refused last time is published now.
     Ai::Config.expire
-    written
+    digest
   rescue ActiveRecord::RecordInvalid => e
     raise Ai::Config::Structure::Invalid, "#{e.record.class.model_name.human} #{e.record.try(:name) || e.record.try(:feature)}: #{e.record.errors.full_messages.to_sentence}"
   end

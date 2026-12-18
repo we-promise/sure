@@ -139,6 +139,7 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
   end
 
   test "a job retried after a timeout keeps its job id, so it still owns its step" do
+    Ai::DownMarks.stubs(:mark)
     stub_ai(:detect_merchants, raises: Ai::Error::Timeout)
     Ai::GenerationRun.enqueue(:detect_merchants, family: @family, ids: ID.values_at("a"))
     ActiveJob::Base.execute(enqueued_jobs.shift.stringify_keys)
@@ -378,6 +379,7 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
   end
 
   test "a busy host between timeouts keeps the timeout count: the fifth timeout still gives up" do
+    Ai::DownMarks.stubs(:mark)
     errors = [ Ai::Error::Timeout, Ai::Error::Timeout, Ai::Error::Timeout, Ai::Error::Timeout, Ai::Error::Busy, Ai::Error::Timeout ]
     stub_ai(:detect_merchants) { raise errors.shift, "again" }
 
@@ -442,6 +444,7 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
   end
 
   test "a timeout that outlasts every retry tells the requester once" do
+    Ai::DownMarks.stubs(:mark)
     stub_ai(:detect_merchants, raises: Ai::Error::Timeout.new("slow"))
 
     Ai::GenerationJob.perform_later(:detect_merchants, ai_run_args(:detect_merchants, ids: ID.values_at(*%w[a]), family: @family))
@@ -451,7 +454,6 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
   end
 
   test "a job that finds every route marked down waits the mark out, without spending one of its five tries" do
-    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     requests = stub_ai(:detect_merchants, raises: Ai::Error::Timeout.new("slow"))
 
     Ai::GenerationJob.perform_later(:detect_merchants, ai_run_args(:detect_merchants, ids: ID.values_at(*%w[a]), family: @family))
