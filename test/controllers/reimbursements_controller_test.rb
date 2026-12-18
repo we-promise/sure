@@ -248,4 +248,18 @@ class ReimbursementsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "input[name='reimbursement[shares][#{taxi.id}]'][value='0.00']"
   end
+
+  test "saving the edit form unchanged keeps four-decimal shares" do
+    taxi = create_transaction(amount: 30, name: "Taxi", account: accounts(:depository))
+    reimbursement = Reimbursement.group!(family: @user.family, entries: [ @bill, taxi, @repayment ], shares: { @bill.id => "40.0040", taxi.id => "19.9960" })
+
+    get edit_transaction_reimbursement_url(@bill)
+    shares = [ @bill, taxi ].to_h do |entry|
+      [ entry.id, css_select("input[name='reimbursement[shares][#{entry.id}]']").first["value"] ]
+    end
+
+    patch transaction_reimbursement_url(@bill), params: { reimbursement: { entry_ids: [ @bill.id, taxi.id, @repayment.id ], shares: shares } }
+
+    assert_equal [ BigDecimal("19.996"), BigDecimal("40.004") ], reimbursement.reload.outflow_members.map(&:share).sort
+  end
 end
