@@ -47,6 +47,27 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert children.all? { |child| child.transaction.investment_activity_label.nil? }
   end
 
+  test "split! gives each part the parent's custom exchange rate" do
+    entry = create_transaction(amount: 90, currency: "EUR", account: accounts(:depository), name: "Dinner in Paris")
+    entry.transaction.update!(extra: { "exchange_rate" => 2 })
+
+    children = entry.split!([
+      { name: "Mine", amount: 30 },
+      { name: "Theirs", amount: 60 }
+    ])
+
+    assert_equal [ 2, 2 ], children.map { |child| child.transaction.exchange_rate }
+  end
+
+  test "split! leaves the parts without a rate when the parent has none" do
+    children = @entry.split!([
+      { name: "Groceries", amount: 70 },
+      { name: "Household", amount: 30 }
+    ])
+
+    assert children.all? { |child| child.transaction.exchange_rate.nil? }
+  end
+
   test "split! locks only the fields a split sets when asked to" do
     merchant = @entry.account.family.merchants.create!(name: "Lock merchant", type: "FamilyMerchant")
     splits = [
