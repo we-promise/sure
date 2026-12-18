@@ -82,6 +82,13 @@ module Ai::Routes
     needs.is_a?(Hash) ? needs.values.any? { model.capable?(_1) } : model.capable?(needs)
   end
 
+  # Whether `routes` are enough to run `feature`: at least one, and, for a feature that requires a
+  # part (PDF import's generation), an entry that does it.
+  def runnable?(feature, routes)
+    part = fetch(feature)[:requires]
+    routes.any? && (part.nil? || routes.any? { _1.model_capable?(needs_for(feature)[part]) })
+  end
+
   # A shadow has its own consent; `consent_as:` puts a feature under another's row.
   def consent_key(feature) = fetch(feature)[:consent_as] || feature.to_sym
 

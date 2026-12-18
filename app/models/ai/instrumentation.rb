@@ -12,6 +12,9 @@
 # The mode follows from the variables an operator already sets, so no AI variable is added:
 # Langfuse keys mean content, OTLP_ENDPOINT alone means metadata.
 module Ai::Instrumentation
+  # A generation that can't use an answer its transport returned says so, with the call's id.
+  REJECTED_ANSWER = "reject.ai_answer".freeze
+
   module_function
 
   def mode(env: ENV)
@@ -33,6 +36,16 @@ module Ai::Instrumentation
     url
   end
 
+  # Where this process's traces go, for the AI health page: the mode, the host that gets them, and
+  # whether both tracing settings are present, when only Langfuse's is used.
+  def tracing(env: ENV)
+    mode = mode(env:)
+    host = trace_host(env:) || (URI.parse(env["OTLP_ENDPOINT"]).host if mode == :metadata)
+    { mode:, host:, both_set: mode == :content && env["OTLP_ENDPOINT"].present? }
+  rescue URI::InvalidURIError
+    { mode:, host: nil, both_set: false }
+  end
+
   # The subscribers for this mode, returned so the caller can unsubscribe them when code
   # reloads (config/initializers/ai_instrumentation.rb).
   def subscribe!(env: ENV)
@@ -41,6 +54,7 @@ module Ai::Instrumentation
       ActiveSupport::Notifications.subscribe("usage.ruby_llm", usage),
       ActiveSupport::Notifications.subscribe("request.ruby_llm", usage),
       ActiveSupport::Notifications.subscribe(/\.ai\z/, usage),
+      ActiveSupport::Notifications.subscribe(REJECTED_ANSWER, usage),
       ActiveSupport::Notifications.subscribe(/\.ai\z/, DebugLogSubscriber.new),
       ActiveSupport::Notifications.subscribe(Ai::Shadow::EVENT, ComparisonSubscriber.new)
     ]
@@ -52,10 +66,10 @@ module Ai::Instrumentation
     subscriptions
   end
 
-  # The `.ai` events neither logged as a failure nor traced: health probes, which AiHealth::Probe
+  # The `.ai` events neither logged as a failure nor traced: health checks, which Ai::Health::Check
   # logs itself and which carry no family data, and a background call that found its model host
   # busy, whose job comes back every few seconds until it's free.
-  def unreported?(event) = event.name == "probe.ai" || event.payload[:error] == Ai::Error::Busy.name
+  def unreported?(event) = event.payload[:feature] == "probe" || event.payload[:error] == Ai::Error::Busy.name
 
   # Once per process: metadata mode sets the global OpenTelemetry tracer provider.
   def start_tracing!(env: ENV)

@@ -2,8 +2,8 @@
 <%# The top of a feature's row: its switch, who gets its data and what's wrong. A change to its models, or to
     chat's, redraws this with them. %>
 <% name = feature_name(feature) %>
-<% status = ai_feature_status(feature) %>
-<% on = status != :off %>
+<% status = ai_feature_statuses.fetch(feature) %>
+<% on = status.state != :off %>
 <% can_run = ai_feature_can_run?(feature) %>
 <% toggle_id = "ai_#{feature}" %>
 <div id="about_<%= feature %>" class="space-y-3">
@@ -42,7 +42,7 @@
     <% end %>
   </div>
 
-  <% if status == :outdated %>
+  <% if status.state == :outdated %>
     <%= render "settings/ai/problem", text: t("settings.ai.features.row.paused", additions: Current.family.ai_consent_additions(feature).map { t("ai.sends.#{_1}") }.to_sentence) %>
     <%= render DS::Button.new(text: t("settings.ai.features.row.allow"), href: settings_ai_features_path, method: :patch, params: { key: feature, on: 1 }, size: :sm,
                               aria: { label: t("settings.ai.features.row.allow_for", feature: name) }) %>

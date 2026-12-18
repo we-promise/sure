@@ -243,7 +243,7 @@ class Ai::Gate
 
     def state
       starting, running = @holders.partition(&:starting?)
-      { holders: running, waiters: starting + @waiters, interruptions: @interruptions, put_off: @put_off }
+      { size:, holders: running, waiters: starting + @waiters, interruptions: @interruptions, put_off: @put_off }
     end
 
     def room_for?(holder)

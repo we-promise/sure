@@ -76,8 +76,14 @@ Sidekiq.configure_server do |config|
 
   # A worker that runs the AI capsules owns the AI configuration it was given: the AI config file
   # or the deprecated AI ENV, loaded into the ai_* tables every process reads. A file that doesn't
-  # load stops the worker.
-  config.on(:startup) { Ai::ConfigFile.boot! if config.capsules.keys.intersect?(%w[ai ai_chat]) }
+  # load stops the worker. The worker's labels then say what it loaded, for the AI health page.
+  config.on(:startup) do
+    ai_capsules = config.capsules.slice("ai", "ai_chat").values
+    if ai_capsules.any?
+      labels = Ai::Health::Worker.labels(loaded: Ai::ConfigFile.boot!, threads: ai_capsules.sum(&:concurrency))
+      labels.each { config[:labels] << _1 }
+    end
+  end
 
   # Initialize auto-sync scheduler when Sidekiq server starts
   config.on(:startup) do

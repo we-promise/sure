@@ -26,6 +26,7 @@
       <% end %>
     <% end %>
   <% end %>
+  <%= render "shared/ai_served_by", record: suggestion if suggestion.complete? %>
   <%= render "recurring_transactions/covered_warning", series: covering_series,
         recurring_transaction:, source_entry: %>
 <% end %>

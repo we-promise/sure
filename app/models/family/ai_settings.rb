@@ -37,7 +37,7 @@ module Family::AiSettings
     return family_keyed(config.routes_for(feature)) if feature == "embed"
     return config.routes_for(feature) unless AiFamilyRoute.customisable_features.include?(feature)
 
-    own = ai_family_routes.with_models.where(feature: [ feature, "chat" ]).index_by(&:feature)
+    own = ai_family_routes.with_models.index_by(&:feature)   # all of them, so a page that asks for each feature reads them once
     routes = if own[feature] ? own[feature].follows_chat? : config.follows_chat?(feature)
       chat = own["chat"] ? family_route_entries(own["chat"], config) : config.routes_for(:chat)
       Ai::ChatFollowers.chat_list(feature.to_sym, { chat: })

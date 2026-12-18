@@ -198,7 +198,7 @@ class Ai::Generation
       raise Ai::Error::Cancelled, "cancelled" if cancelled&.call
 
       route, value = on_routes(routes, nil).first.first
-      result(value:, route:)
+      result(value:, route:, switched_from: (routes.first.label unless route == routes.first))
     end
 
     def call_batched(routes, batches:, cancelled:, answered_before:)
@@ -275,8 +275,11 @@ class Ai::Generation
       # Equal positions keep the order they were answered in, so normal in-order runs don't move.
       ordered = -> { answers.each_with_index.sort_by { |(answer, i)| [ answer.first, i ] }.map { |(answer, _)| answer.drop(1) } }
 
+      left = nil   # the route moved on from, recorded on the next one's calls
+
       failed = lambda do |route, error|
         last_error = error
+        left = { (Ai::DownMarks::FAILOVER.any? { error.is_a?(_1) } ? :failed_over_from : :escalated_from) => route }
         if error.is_a?(Ai::Error::InvalidOutput)
           unusable ||= error
           unusable_on ||= route
@@ -299,6 +302,7 @@ class Ai::Generation
         state = @down_marks.state(route)
         unless state == :up || try_marked
           transient = true
+          left = { failed_over_from: route }
           down = "#{route.endpoint.name}/#{route.model.name} is marked down"
           if state == :passing
             passing ||= Ai::Error::MarkedDown.new(down)
@@ -310,7 +314,7 @@ class Ai::Generation
         tried = true
 
         begin
-          done, pending = split_pending_runs(route, pending, pending_positions, pending_offset)
+          done, pending = Ai::CallContext.moved_from(left) { split_pending_runs(route, pending, pending_positions, pending_offset) }
           answers.concat(remap.call(done, pending_offset).map { |at, value| [ at, route, value ] })
           refresh_positions.call
           pending_offset = position_of(pending.first, slice) if pending.any?
@@ -506,7 +510,13 @@ class Ai::Generation
         json_mode: route.effective_json_mode, failed_ratio: (generation.method(:failed_ratio) if batch_key && blank_item_check),
         attachments: generation.attachments
       )
-      generation.coerce(route.transport.generate(request).json)
+      response = route.transport.generate(request)
+      begin
+        generation.coerce(response.json)
+      rescue Ai::Error::InvalidOutput
+        ActiveSupport::Notifications.instrument(Ai::Instrumentation::REJECTED_ANSWER, call_id: response.call_id)
+        raise
+      end
     end
 
     def judge(route, generation)
@@ -565,7 +575,7 @@ class Ai::Generation
     # The user's locale when a user started the work, otherwise the family's.
     def prompt_locale = user&.locale.presence || family&.locale.presence
 
-    def result(value:, route:, remaining: [], answered_by: {})
-      Ai::Result.new(value:, route:, remaining:, answered_by:, skipped: @skipped.dup)
+    def result(value:, route:, remaining: [], answered_by: {}, switched_from: nil)
+      Ai::Result.new(value:, route:, remaining:, answered_by:, switched_from:, skipped: @skipped.dup)
     end
 end

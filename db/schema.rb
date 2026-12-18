@@ -2450,6 +2450,9 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_03_100000) do
     t.string "error"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "ai_model"
+    t.string "ai_endpoint"
+    t.string "ai_switched_from"
     t.index ["entry_id"], name: "index_recurring_transaction_suggestions_on_entry_id"
     t.index ["family_id", "created_at"], name: "idx_on_family_id_created_at_6dd3058987"
     t.index ["family_id", "user_id", "entry_id", "income"], name: "idx_recurring_suggestions_pending_fill", unique: true, where: "(((status)::text = 'pending'::text) AND ((mode)::text = 'fill'::text))"

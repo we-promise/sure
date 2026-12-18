@@ -1,0 +1,18 @@
+<%# locals: (config:, tracing:) %>
+<%= settings_section title: t(".title") do %>
+  <dl class="space-y-2">
+    <%= render DS::DetailRow.new(label: t(".source"), value: t("settings.ai.health.sources.#{config.source}")) %>
+    <% if (digest = Setting.stored(:ai_config_digest)) %>
+      <%= render DS::DetailRow.new(label: t(".digest"), value: digest.first(12)) %>
+    <% end %>
+    <%= render DS::DetailRow.new(label: t(".tracing"), value: t("settings.ai.health.tracing_modes.#{tracing[:mode]}")) %>
+    <% if tracing[:host] %>
+      <%= render DS::DetailRow.new(label: t(".tracing_host"), value: tracing[:host]) %>
+    <% end %>
+    <%= render DS::DetailRow.new(label: t(".prompts_leave"), value: tracing[:mode] == :content ? t(".prompts_yes") : t(".prompts_no")) %>
+  </dl>
+  <% if tracing[:both_set] %>
+    <%= render DS::Alert.new(variant: :warning, message: t(".both_set")) %>
+  <% end %>
+  <p class="text-xs text-secondary"><%= t(".tracing_help") %></p>
+<% end %>

@@ -1,11 +1,10 @@
 require "test_helper"
 
-class AiHealth::ProbeToolArgumentsTest < ActiveSupport::TestCase
+class Ai::Health::ProbeToolArgumentsTest < ActiveSupport::TestCase
   ai_capsule!
   PROTOCOLS = %i[chat_completions responses anthropic].freeze
 
   setup do
-    @probe = AiHealth::Probe.new(run: true)
     Rails.logger.stubs(:error)
     DebugLogEntry.stubs(:capture)
   end
@@ -50,12 +49,14 @@ class AiHealth::ProbeToolArgumentsTest < ActiveSupport::TestCase
   end
 
   private
+    # The chat check is answered here, so the tool call is the only request.
     def probe_tools(protocol)
-      @probe.function_calling(
-        provider: protocol == :anthropic ? :anthropic : :openai,
-        endpoint: protocol == :anthropic ? "https://api.anthropic.com" : "https://llm.example.test/v1",
-        access_token: "test-token", model: "test-model", use_responses_endpoint: protocol == :responses
-      )
+      endpoint = ai_endpoint(protocol: protocol == :anthropic ? :anthropic : :compatible,
+                             base_url: protocol == :anthropic ? "https://api.anthropic.com" : "https://llm.example.test/v1",
+                             responses_api: protocol == :responses)
+      probe = Ai::Health::Probe.new(ai_model(endpoint:, capabilities: %i[tools]))
+      probe.stubs(:reach).returns(Ai::Health::Result.new(status: :passing))
+      probe.call.fetch(:tools)
     end
 
     def stub_tool_response(protocol, calls, serialized: false)

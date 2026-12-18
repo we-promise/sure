@@ -15,6 +15,9 @@ en:
         admin: "AI spending limit reached: %{limit} (%{cap}). %{feature} is paused until %{resets_on}, when paid models resume; free models keep running."
         member: "AI spending limit reached: %{limit} (%{cap}). %{feature} is paused until %{resets_on}, when paid models resume; free models keep running."
         without_detail: "AI spending limit reached. %{feature} is paused until it resets; free models keep running."
+      down:
+        admin: "%{feature} is unavailable: %{endpoint} %{problem}. See Settings → AI health."
+        member: "%{feature} is unavailable: %{endpoint} %{problem}."
       consent_outdated:
         admin: "%{feature} is paused: it now sends more than your household agreed to. Review it in Settings → AI features."
         member: "%{feature} is paused until a family admin reviews what it now sends."
@@ -26,6 +29,14 @@ en:
         member: "%{feature} is unavailable: AI isn't set up for it on this instance."
       user_disabled:
         member: "%{feature} needs AI turned on. You can turn it on from the AI assistant."
+    down:
+      model_missing: doesn't have the model
+      no_credit: has no credit left
+      rate_limited: is taking no more requests for now
+      timeout: didn't answer in time
+      unauthorized: rejected its key
+      unreachable: can't be reached
+      upstream: is failing
     consent_rows:
       bill_setup: Bills
       categorize: Categories

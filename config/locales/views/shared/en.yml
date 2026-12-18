@@ -80,6 +80,12 @@ en:
       expense: Expense
       income: Income
       transfer: Transfer
+    ai_stopped_banner:
+      title:
+        one: An AI feature stopped working
+        other: "%{count} AI features stopped working"
+      review: Review AI features
+      dismiss: Dismiss
     sidekiq_health_banner:
       title: Some data may be out of date
       body: "Background jobs aren't being processed, so balances, net worth, and account syncs may be stale or missing."

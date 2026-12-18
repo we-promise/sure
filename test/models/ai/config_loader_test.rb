@@ -25,10 +25,13 @@ class Ai::ConfigLoaderTest < ActiveSupport::TestCase
   end
 
   test "a structure it already holds writes nothing" do
-    Ai::ConfigLoader.load!(structure, source: :config_file)
+    digest = Ai::ConfigLoader.load!(structure, source: :config_file)
 
-    assert_not Ai::ConfigLoader.load!(structure, source: :config_file)
-    assert Ai::ConfigLoader.load!(structure, source: :legacy_env), "a new source is a new load"
+    Setting.expects(:ai_config_digest=).never
+    assert_equal digest, Ai::ConfigLoader.load!(structure, source: :config_file)
+    Setting.unstub(:ai_config_digest=)
+    assert_equal digest, Ai::ConfigLoader.load!(structure, source: :legacy_env)
+    assert_equal "legacy_env", Setting.ai_config_source, "a new source is a new load"
   end
 
   test "a reload keeps the ids of what it still lists and deletes the rest" do

@@ -1,0 +1,10 @@
+<%# locals: (stopped:) %>
+<%= render DS::Alert.new(title: t(".title", count: stopped.size), variant: :warning, live: :polite) do %>
+  <% stopped.each do |status| %>
+    <p><%= status.message_for(Current.user) %></p>
+  <% end %>
+  <div class="flex items-center gap-2 pt-1">
+    <%= render DS::Link.new(text: t(".review"), href: settings_ai_features_path(anchor: stopped.first.key), variant: :outline, size: :sm) %>
+    <%= render DS::Button.new(text: t(".dismiss"), href: settings_ai_banner_path, method: :delete, variant: :ghost, size: :sm) %>
+  </div>
+<% end %>

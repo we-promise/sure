@@ -38,7 +38,7 @@ class Admin::SystemHealthHostedUsageTest < ApplicationSystemTestCase
 
     page.current_window.resize_to(375, 844)
     tabs = all("button[role='tab']")
-    assert_equal 4, tabs.size
+    assert_equal 3, tabs.size
     tabs.each do |tab|
       assert tab.evaluate_script("this.scrollWidth <= this.clientWidth"), "Tab must fit"
       assert tab.evaluate_script("this.getBoundingClientRect().height < 48"), "Tab label must stay on one line"

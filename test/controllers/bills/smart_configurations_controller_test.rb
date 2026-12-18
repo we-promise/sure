@@ -49,6 +49,17 @@ class Bills::SmartConfigurationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, @family.recurring_transaction_suggestions.count
   end
 
+  test "the dialog names the model that answered, with or without a change to offer" do
+    [ raw(amount: 45.0), raw(confidence: 0.9) ].each do |answer|
+      stub_provider(answer)
+      suggestion = start_suggestion
+
+      get bill_smart_configuration_url(@series, suggestion), headers: { "Turbo-Frame" => "modal" }
+
+      assert_select "p", text: "#{suggestion.ai_model} · #{suggestion.ai_endpoint}", count: 1
+    end
+  end
+
   test "the stored answer is rendered as value-carrying checkboxes" do
     stub_provider(raw(amount: 45.0, frequency: "monthly", day_of_month: 9,
                       rationale: "Recent charges are 45"))
