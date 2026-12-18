@@ -59,16 +59,11 @@
           <div class="flex items-start gap-3">
             <%= icon "calendar", size: "sm", class: "text-primary mt-0.5 flex-shrink-0" %>
             <div class="flex-1">
-              <label for="sync_start_date" class="block text-sm font-medium text-primary mb-2">
-                <%= t(".sync_start_date_label") %>
-              </label>
-              <p id="sync_start_date_description" class="text-xs text-secondary mb-3">
-                <%= t(".sync_start_date_description") %>
-              </p>
-              <%= date_field_tag :sync_start_date, @simplefin_item.sync_start_date,
-                  id: :sync_start_date,
-                  aria: { describedby: "sync_start_date_description" },
-                  class: "appearance-none bg-container border border-primary rounded-md px-3 py-2 text-sm text-primary focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" %>
+              <%= form.date_field :sync_start_date,
+                  label: t(".sync_start_date_label"),
+                  value: @simplefin_item.sync_start_date,
+                  max: Date.current,
+                  help_text: t(".sync_start_date_description") %>
             </div>
           </div>
         </div>
