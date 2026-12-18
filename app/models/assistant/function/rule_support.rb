@@ -491,4 +491,16 @@ module Assistant::Function::RuleSupport
         rule: serialize_rule(rule)
       )
     end
+
+    # A rule saved while the probe was busy can still be rejected by Postgres
+    # when the assistant previews it. The outcome says what happened to the rule
+    # before that read failed, so the caller does not lose a completed save.
+    def regex_invalid_error(rule, outcome)
+      error(
+        "regex_invalid",
+        "#{outcome} The saved pattern is not valid in PostgreSQL, so there is no preview and it can't be applied. " \
+        "Simplify the pattern, then preview it again.",
+        rule: serialize_rule(rule)
+      )
+    end
 end
