@@ -10,6 +10,8 @@ zh-CN:
     settings_nav:
       accounts_label: 账户
       advanced_section_title: 高级
+      ai_documents_label: 文档
+      ai_features_label: AI 功能
       ai_prompts_label: AI 提示词
       auto_matches_label: 自动匹配
       api_key_label: API 密钥
@@ -45,6 +47,8 @@ zh-CN:
       background_jobs_label: 后台任务
       mcp_label: MCP
       system_health_label: 系统健康状况
+      ai_section_title: AI 设置
+      ai_server_label: 服务器 AI
     settings_nav_link_large:
       next: 下一步
       previous: 返回

@@ -126,6 +126,7 @@ pt-BR:
       avatar_default_label: Abrir menu
     tooltip:
       trigger_label: Mais informações
+      about: Sobre %{subject}
     link:
       opens_in_new_tab: (abre em uma nova aba)
     icon_picker:

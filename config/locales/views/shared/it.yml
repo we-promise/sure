@@ -44,3 +44,5 @@ it:
       expense: Spesa
       income: Entrata
       transfer: Bonifico
+    ai_served_by:
+      switched: "%{answered} (cambiato da %{from})"

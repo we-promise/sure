@@ -5,6 +5,8 @@ pl:
     settings_nav:
       accounts_label: Konta
       advanced_section_title: Zaawansowane
+      ai_documents_label: Dokumenty
+      ai_features_label: Funkcje AI
       ai_prompts_label: Prompty AI
       auto_matches_label: Automatyczne dopasowywanie
       api_key_label: Klucz API
@@ -39,6 +41,8 @@ pl:
       transactions_section_title: Transakcje
       users_label: Użytkownicy
       whats_new_label: Co nowego
+      ai_section_title: Ustawienia AI
+      ai_server_label: AI serwera
     settings_nav_link_large:
       next: Dalej
       previous: Wstecz

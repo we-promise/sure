@@ -3,6 +3,7 @@ pl:
   messages:
     assistant:
       reasoning: "Rozumowanie asystenta"
+      used_tools: 'Użyto: %{tools}'
     chat_form:
       coming_soon: Wkrótce
       disclaimer: Odpowiedzi AI mają charakter wyłącznie informacyjny. To nie są porady
@@ -10,3 +11,4 @@ pl:
       placeholder: Zapytaj o cokolwiek...
     create:
       chat_not_found: Ten czat nie jest już dostępny.
+      blank: Najpierw napisz wiadomość.

@@ -4,6 +4,8 @@ pl:
     account_sharings: Udostępnianie konta
     account_statements: Magazyn wyciągów
     accounts: Konta
+    ai_documents: Dokumenty
+    ai_features: Funkcje AI
     ai_prompts: Prompty AI
     api_key: Klucz API
     api_keys: Klucze API
@@ -91,3 +93,4 @@ pl:
     users: Użytkownicy
     valuations: Wyceny
     vehicles: Pojazdy
+    ai_server: AI serwera

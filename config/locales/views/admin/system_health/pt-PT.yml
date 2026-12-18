@@ -137,12 +137,17 @@ pt-PT:
           seconds: "%{seconds}s"
           no_queues: "Não existem filas registadas. O worker pode não estar a ser executado."
         ai:
+          worker:
+            settings_origin:
+              database_backed: As definições de endpoint, modelo e chave alteradas nas páginas Definições → IA são guardadas na base de dados. O rails-settings-cached invalida a cache partilhada ao guardar, pelo que tanto a aplicação web como o worker resolvem o novo valor no próximo pedido ou tarefa enfileirada -- não é necessário reiniciar.
           worker_unhealthy_warning: "As verificações de IA podem não ser executadas neste momento — o worker em segundo plano parece estar em baixo ou sobrecarregado. Verifique se o seu worker Sidekiq está a funcionar."
           run_checks: Executar verificações novamente
           alerts:
             custom_openai:
               title: A verificação do armazenamento de vetores alojado falhou neste endpoint personalizado
               message: O endpoint configurado não passou na verificação de funcionamento /v1/vector_stores. A maioria dos endpoints locais e compatíveis com OpenAI não implementa essa API. O chat e o processamento de PDF podem continuar a funcionar; para a configuração local habitual, utilize pgvector com um endpoint de embeddings separado. A falha foi registada em Definições → Registos de depuração e no Rails.logger.
+            embedding_probe_timeout:
+              message: O endpoint de embedding não respondeu antes do tempo limite da verificação de IA. Aumenta esse tempo limite em Definições → Autoalojamento → Geral se o fornecedor for lento. Se as chamadas normais de embedding também excederem o tempo limite, aumenta o tempo limite do próprio endpoint de embedding.
             llm_probe_failed:
               title: A verificação em direto do serviço de AI falhou
               message: A Sure não conseguiu verificar tanto o endpoint como o modelo configurados. A falha foi registada em Definições → Registos de depuração e no Rails.logger.

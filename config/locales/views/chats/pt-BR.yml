@@ -27,6 +27,10 @@ pt-BR:
       delete_chat: "Excluir chat"
     status:
       retry: "Tentar novamente"
+      stop: Parar
+      stopping: Parando ...
+      queued: Aguardando para enviar
+      withdraw: Retirar
     destroy:
       notice: "Chat excluído com sucesso"
     index:

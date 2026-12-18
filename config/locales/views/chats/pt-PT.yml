@@ -23,6 +23,10 @@ pt-PT:
       delete_chat: "Eliminar chat"
     status:
       retry: "Repetir"
+      stop: Parar
+      stopping: A parar ...
+      queued: À espera de envio
+      withdraw: Retirar
     destroy:
       notice: "O chat foi eliminado com sucesso"
     index:

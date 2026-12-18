@@ -1,0 +1,347 @@
+---
+zh-TW:
+  settings:
+    ai:
+      not_authorized: 只有管理此伺服器的人可以變更其 AI 供應商。
+      read_only:
+        ui: 這些 AI 設定目前無法變更。
+        config_file: AI 由 AI 設定檔 (AI_CONFIG) 設置，因此此處無法變更這些設定。
+        legacy_env: AI是由舊的AI環境變數設定的，因此這些設定不能在此處變更。
+      read_only_banner:
+        config_file_title: 由AI配置檔設定
+        config_file: 這些設定來自 AI 設定檔 (AI_CONFIG)，並且在此處是唯讀的。更改檔案並重新啟動 AI Worker。
+        legacy_env_title: 由舊的 AI 環境變數設定（已棄用）
+        legacy_env: 這些設定來自已淘汰的環境變數，在此為唯讀。執行 `bin/rails ai:export_config > ai.yml` 並將檔案掛載為 AI_CONFIG，或移除這些變數以在此管理 AI。
+      'yes': 是
+      'no': 否
+      ask_manager: 請詢問執行此伺服器的人。
+      matches: "%{count} 個相符"
+      places:
+        local: "%{name}，位於本伺服器自己的網路上"
+        cloud: "%{name}，外部服務"
+      abilities:
+        chat: 對話
+        categorize: 分類
+        detect_merchants: 商家
+        bill_setup: 帳單
+        extract_pdf: PDF
+        embed: 文件
+      thinking:
+        label: 思維
+        for: "%{feature}中 %{model} 的思考"
+        info: 思考會更慢，也更花錢。
+        default: 模型預設
+        low: 低
+        medium: 中
+        high: 高
+      model_list:
+        add: 新增型號
+        add_to: 為%{feature}新增模型
+        actions: "%{feature}中 %{model} 的操作"
+        move_up: 上移
+        move_down: 下移
+        paused: 已因其供應商的支出上限而暫停
+        more_from: 來自%{name}的更多模型…
+        another_provider: 其他供應商…
+      spend:
+        of_cap: "%{spent} / %{cap}（本月）"
+        no_cap: "%{spent} 這個月"
+      protocols:
+        compatible: 相容 OpenAI
+        anthropic: 人擇
+        jev: 傑夫
+      json_modes:
+        auto: 自動的
+        strict: 嚴格 JSON 結構描述
+        json_object: JSON 對象
+        none: 沒有任何
+      probe_checks:
+        models: 列出型號
+        chat: 發送一個小聊天
+      capabilities:
+        tools: 工具
+        vision: 想像
+        documents: 文件
+        ocr: OCR
+        thinking: 思維
+        streaming: 串流媒體
+        structured_output: 結構化輸出
+        embedding: 嵌入
+        judge: 法官
+        calibrated_confidence: 校準置信度
+      capability_help:
+        tools: 呼叫助手的工具。
+        vision: 讀取影像，例如 PDF 頁面。
+        documents: 讀取完整傳送的 PDF。
+        ocr: 將頁面圖像轉錄為文字。
+        thinking: 需要推理努力。
+        streaming: 串流其回應。
+        structured_output: 答案為給定的 JSON 形狀。
+        embedding: 將文字轉換為向量以進行文件搜尋。
+        judge: 從給定的答案中挑選而不是寫一個。
+        calibrated_confidence: 說明每個答案的確定程度。
+      server:
+        show:
+          title: 伺服器 AI
+          subtitle: 本伺服器使用的 AI 供應商，以及各功能使用的模型。此處的變更會影響每個家庭。
+          total: "%{spent} 這個月"
+          nothing_yet: 尚未設定任何項目
+          providers: 供應商
+          no_providers: 新增供應商以開始使用 AI。
+          no_models: 還沒有型號。
+          add_provider: 新增供應商
+          manage: 管理
+          details: 詳細資料
+          manage_named: 管理%{name}
+          models: 各功能使用的模型
+          models_subtitle: 會使用第一個模型。它故障或忙碌時，由後面的模型接手。
+          chat_options: 對話回覆
+          response_timeout: 時間限制（秒）
+          response_timeout_info: 在 Sure 停止之前，一則回覆最多可以花多久。
+          max_tool_rounds: 查詢輪數
+          max_tool_rounds_info: 回覆前最多可以查詢幾次。
+          chat_first: 優先回答對話
+          chat_first_info: 在您自己的模型伺服器上，對話會優先於背景工作執行，按下「停止」會立即結束回覆。
+          save: 節省
+          save_chat_options: 儲存對話選項
+        agents:
+          title: 可回答對話的代理
+          subtitle: 每個家庭在「AI 功能」下的「對話」中為自己開啟此項。
+          subtitle_many: 每個家庭在「AI 功能」下的「對話」中為自己開啟此項。第一個回答；若它無法使用，由下一個接手。
+          features_link: 人工智慧特點
+          actions: "%{name}的操作"
+          no_model: 尚未選擇模型
+      endpoints:
+        presets:
+          title: 新增供應商
+          search: 搜尋供應商或模型
+          none_match: 沒有相符的供應商。
+          agent: 代理 · 僅回答對話
+          own_server: 在您自己的伺服器上
+          choose_model: 由您選擇模型
+          categories_only: 僅分類
+          set_up: 設定
+          set_up_another: 再設定一個
+          set_up_named: 設定%{name}
+          existing: 為您現有的供應商新增模型
+          add_model: 新增模型
+          add_model_to: 為%{name}新增模型
+          not_listed: 沒有列出？
+          not_listed_help: 任何運作方式與 OpenAI 服務相同的供應商或代理都可以。
+          set_up_provider: 設定供應商
+          set_up_agent: 設定代理
+        new:
+          title: 新增%{name}
+          custom: 新增另一個供應商
+          custom_agent: 新增另一個代理
+          outside: 您的資料會傳送至%{name}。
+          own_server: 您的資料會傳送至您自己的伺服器。
+          custom_help: 您的資料會傳送至您輸入的位址。
+          agent_help: 對話會傳送至您輸入的位址。代理以自己的模型回覆，無法處理分類、商家、帳單或 PDF 匯入。
+          protocol: 運作方式
+          get_key: 取得金鑰
+          later: 其名稱、逾時及其他設定之後仍可變更。
+          add: 新增供應商
+          add_agent: 新增代理
+          unknown_preset: 該提供者不可用。
+        create:
+          created: "%{name}補充道。"
+          choose_model: 已新增%{name}。請選擇其模型。
+        update:
+          updated: 供應商已儲存。
+        destroy:
+          deleted: 已刪除%{name}。
+        use_for_chat:
+          done: 對話現在使用%{name}。
+        show:
+          used_by: 使用於 %{features}
+          unused: 尚未被任何功能使用
+          use_for_chat_title: 對話尚無模型
+          use_for_chat_body: 要將%{model}用於對話嗎？分類、商家、帳單和 PDF 匯入在能完成工作時，也會使用對話的模型。
+          use_for_chat: 用於對話
+          agent_access: "%{name}需要與 Sure 建立自己的連線，才能查詢資料。沒有連線時，它只能看到對話中輸入的內容。"
+          agent_access_link: 連線它
+          agent_chats: 每個家庭自行決定是否由代理回答其對話。
+          agent_chats_link: 人工智慧特點
+          models: 型號
+          no_models: 還沒有型號。
+          no_abilities: 沒有任何功能可以使用此項。請編輯以說明它能做什麼。
+          edit_model: 編輯
+          edit_model_named: 編輯%{name}
+          delete_model_named: 移除%{name}
+          delete_model_body: 所有列出它的功能都會停止使用它。
+          add_model: 新增型號
+          choose_agent_model: 選擇其模型
+          change_agent_model: 變更
+          delete: 刪除供應商
+          delete_agent: 刪除代理
+          delete_affects: 刪除會影響%{features}。
+          delete_title: 刪除%{name}？
+          delete_body: 其金鑰和模型會被刪除，所有功能都會停止使用它們。此操作無法復原。
+        form:
+          connection: 連線
+          chats: 對話
+          requests: 請求
+          protocol: 提供者
+          base_url: 位址
+          base_url_placeholder: https://api.example.com/v1
+          base_url_blank_info: 留空則使用供應商自己的位址。
+          base_url_info: 位於您自己網路上的伺服器可以使用 http。
+          base_url_jev_info: "對於 Jev，Sure 會自動在位址後加上 /v1/systemone。如果您輸入了它，儲存時會將其移除。"
+          api_key: 鑰匙
+          api_key_optional: 金鑰（如需要）
+          api_key_help: 已儲存金鑰。輸入新金鑰即可取代。
+          api_key_not_saved: 您輸入的金鑰未儲存，請重新輸入。
+          remove_api_key: 刪除已儲存的密鑰
+          own_network: 在您自己的網路上
+          own_network_info: Sure 會同時傳送較少的請求，並告訴使用者其資料保留在本伺服器自己的網路上。
+          docker_help: 若伺服器執行於 Docker 主機上，請使用 http://host.docker.internal:PORT/v1。若位於代理之後，請將 host.docker.internal 加入 NO_PROXY。
+          monthly_cost_cap: 每月上限（US$），留空表示無上限
+          monthly_cost_cap_info: 計算本日曆月（UTC）內所有人對此金鑰的使用量。達到上限時，付費模型會停止，免費模型繼續運作。
+          name: 姓名
+          name_info: 可使用字母、數字、點、破折號或底線。費用會以此名稱記錄，因此重新命名會重新開始本月總計。
+          timeout_seconds: 超時（秒）
+          timeout_seconds_info: Sure 等待一次回答的時間。慢速伺服器需要更久。
+          json_mode: JSON 模式
+          json_mode_info: Sure 要求可讀取答案的方式。「自動」適用於幾乎所有伺服器。
+          max_retries: 重試次數
+          max_retries_info: Sure 重複失敗請求的次數。
+          probe_check: 檢查
+          probe_check_info: 檢查要求的內容。小型對話也能發現餘額已用完，但會產生少量費用。
+          streaming: 邊撰寫邊顯示回覆
+          streaming_info: 若伺服器不支援串流，請關閉。之後每則回覆會一次完整送達。
+          responses_api: Responses API
+          responses_api_info: 聊天使用 OpenAI 的 Responses API，而非聊天完成功能。
+          vector_store: 保存文件
+          vector_store_info: 本伺服器自行儲存文件，類似 OpenAI 的向量儲存。它會在「文件」中顯示為一個儲存庫。
+          exact_base_url: 依原樣使用位址
+          exact_base_url_info: 不要在位址後加上 /v1。
+          extra_headers: 額外標題 (JSON)
+          extra_headers_info: "請以 JSON 格式輸入，例如 {\"X-Organization-Id\": \"123\"}。每則請求都會傳送。其值之後不會再顯示。"
+          chat_headers_info: 告訴代理某則訊息屬於哪個對話，讓每個對話各自保有記憶。{session_id}會變成對話的 ID。其值之後不會再顯示。
+          extra_headers_set: 已設定%{names}。輸入新值即可取代。
+          extra_headers_not_saved: 您輸入的標頭未儲存，請重新輸入。
+          remove_extra_headers: 刪除已儲存的標題
+          agent_id: 哪個代理
+          agent_id_info: OpenClaw 可以執行多個代理。此處選擇負責回答的那一個。
+          allowed_emails: 誰可以使用
+          allowed_emails_info: 電子郵件地址，以逗號分隔。留空則允許已開啟此項的家庭中的所有人使用。
+          save: 節省
+      models:
+        picker:
+          title: 為%{name}新增模型
+          search: 搜尋或輸入名稱
+          set_up: 設定
+          not_listed: 沒有列出？請輸入完整名稱，然後選擇「設定」。
+          loading: 正在載入%{name}的模型…
+          none_match: 沒有相符的模型。選擇「設定」即可使用您輸入的名稱。
+        available:
+          unreachable: 無法連線至%{name}，請輸入名稱。
+          unauthorized: "%{name}拒絕了此金鑰。請檢查，或輸入名稱。"
+          unknown: Sure 不知道這個模型能做什麼
+          added: 已新增
+          add: 添加
+          add_named: 新增%{name}
+          choose: 選擇
+          set_up: 設定
+          set_up_named: 設定%{name}
+        new:
+          title: 新增型號
+        create:
+          created: "%{name}補充道。"
+        update:
+          updated: "%{name} 已儲存。"
+        form:
+          name: 姓名
+          name_help: 伺服器所知的模型名稱。
+          from_server: 已根據%{name}對此模型的說明填入。若有錯誤請變更。
+          embedding_untold: 它沒有說明模型是否用於嵌入。若是，請只勾選「嵌入」。
+          guessed: "%{name}沒有說明此模型能做什麼。儲存前請檢查已勾選的項目。"
+          capabilities: 它能做什麼
+          capabilities_help: 有關模型的事實。一項功能只能使用具有其所需功能的模型。
+          context_window: 上下文視窗（令牌）
+          unknown: 未知
+          max_output_tokens: 答案限制（令牌）
+          none: 沒有任何
+          batch_size: 每次調用的項目
+          embedding_dimensions: 嵌入尺寸
+          ocr_prompt: OCR 提示
+          prices: 價格（每百萬代幣美元）
+          prices_help: 留空則使用公開價格（若 Sure 知道）。
+          price_input: 輸入
+          price_output: 輸出
+          price_cache_read: 快取讀取
+          price_cache_write: 快取寫入
+          registry_price: 公開價格
+          no_price: 無價格：此模型的支出不計算在內，並且在達到限制時停止。
+          save: 節省
+          create: 新增型號
+      routes:
+        feature:
+          same_as_chat: 與對話相同
+          no_model: 尚無模型，因此無法執行。
+      options:
+        update:
+          saved: 對話選項已儲存。
+          invalid: 查詢輪數至少為 1，時間限制至少為 %{minimum} 秒。
+      documents:
+        show:
+          title: 文件
+          search: 在文件中搜尋
+          what: 讓對話和已連線的代理能在您的檔案中找到內容。
+          sends_pieces: 將文件片段傳送至%{place}。文字仍保存在本伺服器的資料庫中。
+          sends_files: 將完整檔案傳送至%{place}，該處會保存它們，直到在 Sure 中刪除為止。
+          not_set_up: 尚未設定文件搜尋。
+          not_working: 文件搜尋無法正常運作。
+          by_name: 對話仍可依名稱找到檔案。
+          for_server: 本伺服器
+          store: 店鋪
+          store_info: 文件在此建立搜尋索引。
+          no_store: 沒有任何
+          stores:
+            pgvector: 本伺服器的資料庫
+            endpoint: "%{provider}（%{name}）"
+          qdrant: Sure 尚無法使用 Qdrant，因此沒有任何內容建立索引。請選擇其他儲存庫。
+          no_pgvector: 此資料庫沒有 pgvector 擴充功能，因此尚無法儲存文件。
+          pieces:
+            one: 1 段文字
+            other: "%{count} 段文字"
+          embedding_model: 嵌入模型
+          embedding_model_info: 將文字轉換為數字以便搜尋。會整份保存檔案的供應商，改在「儲存庫」下選擇。
+          choose_model: 選擇模型
+          no_embedding_model: 還沒有嵌入模型？
+          whole_files: 完整檔案會傳送至此供應商，並由其保存，直到在 Sure 中刪除為止。嵌入由其自行處理。
+          add_provider: 新增模型或供應商
+          unsaved: 此選擇尚未使用。儲存後即會使用。
+          provider: 供應商：%{name}
+          also_used_by: 同時由%{features}使用。此處的變更也會套用到那裡。
+          more_settings: 其模型、逾時及其他設定
+          save_provider: 儲存供應商
+          changing: 變更儲存庫或模型後，在文件重新建立索引之前，搜尋會停止。
+          save: 節省
+        update:
+          model_gone: 該選擇已被移除，請重新選擇。
+          model_missing: 請選擇一個嵌入模型。
+          saved: 文檔已儲存。
+      features:
+        about:
+          chat: 回答有關您財務的問題。
+          categorize: 為您將新交易分類。
+          detect_merchants: 判斷每筆付款的收款對象。
+          bill_setup: 建議如何設定定期帳單。
+          extract_pdf: 從對帳單讀取交易。
+        show:
+          title: 人工智慧特點
+          confidence_threshold: 置信閾值
+          confidence_threshold_info: 不應用比這更不確定的答案。 0 應用每個答案。
+        update:
+          invalid: 使用 0 到 1 之間的數字。
+        shadow_results:
+          shadow_results_heading: 陰影對比
+          shadow_results_empty: 尚未記錄比較。將影子比較率設為高於 0 並運行分類以收集一些。
+          shadow_results_summary: 在 %{count} 筆抽樣交易中，一致率為 %{agreement}%%。
+          shadow_disagreements_heading: 最近的分歧
+          shadow_disagreement_row: "%{applied_provider} 選擇 %{applied_category}；%{shadow_provider} 選擇 %{shadow_category}。"
+          shadow_disagreement_confidence: "（信心%{confidence}）"
+          shadow_no_disagreements: 這兩個模型對每筆抽樣交易都達成了一致。
+          shadow_no_category: 沒有類別

@@ -29,6 +29,10 @@ fr:
       notice: Le chat a été supprimé avec succès
     status:
       retry: Réessayer
+      stop: Arrêter
+      stopping: Arrêt en cours...
+      queued: En attente d'envoi
+      withdraw: Retirer
     index:
       chats: Discussions
       new_chat: Nouvelle discussion

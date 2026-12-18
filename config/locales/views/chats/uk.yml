@@ -23,6 +23,10 @@ uk:
       delete_chat: "Видалити чат"
     status:
       retry: "Повторити"
+      stop: Зупинити
+      stopping: Зупинка…
+      queued: Очікує на надсилання
+      withdraw: Відкликати
     destroy:
       notice: "Чат успішно видалено"
     index:

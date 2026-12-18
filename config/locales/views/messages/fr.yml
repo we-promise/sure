@@ -3,6 +3,7 @@ fr:
   messages:
     assistant:
       reasoning: "Raisonnement de l'assistant"
+      used_tools: 'Outils utilisés : %{tools}'
     chat_form:
       coming_soon: Bientôt disponible
       disclaimer: Les réponses de l’IA sont uniquement informatives. Pas de conseils
@@ -10,3 +11,4 @@ fr:
       placeholder: Demandez n'importe quoi...
     create:
       chat_not_found: Cette discussion n'est plus disponible.
+      blank: Écrivez d'abord un message.

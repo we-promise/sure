@@ -33,6 +33,7 @@ pl:
                 w Ustawienia → Logi debugowania oraz w Rails.logger.
               title: Test działania embeddingów nie powiódł się
             embedding_probe_timeout:
+              message: Punkt końcowy embeddingu nie odpowiedział przed upływem limitu czasu sprawdzania AI. Zwiększ ten limit w Ustawienia → Samohostowanie → Ogólne, jeśli dostawca działa wolno. Jeśli także zwykłe wywołania embeddingu przekraczają limit czasu, zwiększ limit czasu samego punktu końcowego embeddingu.
               title: Test działania embeddingów przekroczył limit czasu
             function_calling_not_used:
               message: Endpoint zaakceptował parametr tools, ale model odpowiedział
@@ -225,11 +226,7 @@ pl:
               configuration: Konfiguracja
               process: Proces workera
             settings_origin:
-              database_backed: Ustawienia dostawcy, modelu i klucza API zmienione
-                w Ustawienia → Self-Hosting są zapisywane w bazie danych. rails-settings-cached
-                unieważnia współdzielony cache przy zapisie, więc zarówno web, jak
-                i worker odczytują nową wartość przy kolejnym żądaniu lub zadaniu
-                z kolejki — restart nie jest potrzebny.
+              database_backed: Ustawienia punktu końcowego, modelu i klucza zmienione na stronach Ustawienia → AI są zapisywane w bazie danych. rails-settings-cached unieważnia współdzieloną pamięć podręczną przy zapisie, więc zarówno web, jak i worker pobierają nową wartość przy kolejnym żądaniu lub zadaniu w kolejce — bez restartu.
               env_backed: Konfiguracja embeddingów oraz każda wartość ustawiona wyłącznie
                 przez zmienną środowiskową jest utrwalana przy starcie każdego kontenera.
                 Rails nie może zmienić środowiska innego kontenera, więc zmiana tych

@@ -1,0 +1,30 @@
+---
+tr:
+  activerecord:
+    attributes:
+      ai_route:
+        position: Konum
+        ai_model: Modeli
+      ai_endpoint:
+        base_url: URL
+        monthly_cost_cap: Aylık harcama limiti
+        extra_headers: Ekstra başlıklar
+    errors:
+      models:
+        ai_endpoint:
+          attributes:
+            base_url:
+              https_required: bulut uç noktası için https kullanılmalıdır; kendi ağınızdaki bir sunucu yerel olarak işaretlenebilir
+            extra_headers:
+              invalid_json: '{"X-Title": "Sure"} gibi bir JSON nesnesi olmalıdır'
+        ai_route:
+          attributes:
+            ai_model:
+              incapable: 'bu özelliği yapamıyor: %{needs} ihtiyacı var'
+              agent_chat_only: yalnızca sohbete yanıt veren bir temsilcidir
+            prompt:
+              missing_prompt: app/prompts'deki hiçbir klasörü adlandırmaz
+            position:
+              one_embedding_model: 'alınır: belgeler bir gömme modeli kullanır'
+            reasoning_effort:
+              needs_thinking: düşünme yeteneğine sahip bir modele ihtiyaç var
