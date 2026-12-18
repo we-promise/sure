@@ -246,6 +246,7 @@ pl:
         Sure.
       setup_needed: Konta wymagają konfiguracji
       status: Ostatnia synchronizacja %{timestamp} temu — %{summary}
+      status_without_summary: Ostatnia synchronizacja %{timestamp} temu
       status_never: Nigdy nie synchronizowano
       syncing: Synchronizacja...
     start_oauth_device_flow:

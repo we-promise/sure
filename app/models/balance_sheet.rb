@@ -38,6 +38,32 @@ class BalanceSheet
     assets.total - liabilities.total
   end
 
+  # If the user hasn't selected anything, we just default to checking accounts and cash
+  NET_CASH_DEFAULT_DEPOSITORY_SUBTYPES = %w[checking cash].freeze
+
+  NET_CASH_ACCOUNTABLE_TYPES = %w[Depository CreditCard].freeze
+
+  def net_cash_account_choices
+    accounts = ClassificationGroup.counted_accounts(sorted(account_totals.asset_accounts) + sorted(account_totals.liability_accounts))
+    accounts.select { |row| NET_CASH_ACCOUNTABLE_TYPES.include?(row.accountable_type) }
+  end
+
+  def net_cash_accounts(account_ids: nil)
+    return net_cash_account_choices.select { |row| account_ids.include?(row.id) } if account_ids
+
+    net_cash_account_choices.select do |row|
+      row.accountable_type == "CreditCard" ||
+        NET_CASH_DEFAULT_DEPOSITORY_SUBTYPES.include?(row.subtype.presence || Depository::DEFAULT_SUBTYPE)
+    end
+  end
+
+  def net_cash(accounts)
+    total = accounts.sum do |row|
+      row.classification == "asset" ? row.converted_balance : -row.converted_balance
+    end
+    Money.new(total, currency)
+  end
+
   def net_worth_series(period: Period.last_30_days)
     net_worth_series_builder.net_worth_series(period: period)
   end
@@ -64,20 +90,7 @@ class BalanceSheet
     end
 
     def sorted(accounts)
-      account_order = user&.account_order
-      order_key = account_order&.key || "name_asc"
-
-      case order_key
-      when "name_asc"
-        accounts.sort_by(&:name)
-      when "name_desc"
-        accounts.sort_by(&:name).reverse
-      when "balance_asc"
-        accounts.sort_by(&:balance)
-      when "balance_desc"
-        accounts.sort_by(&:balance).reverse
-      else
-        accounts
-      end
+      order = user&.account_order || AccountOrder.default
+      order.sort(accounts, manual_order: user&.manual_account_order || {})
     end
 end

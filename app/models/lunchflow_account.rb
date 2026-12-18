@@ -1,25 +1,34 @@
-class LunchflowAccount < ApplicationRecord
+class LunchflowAccount < ProviderAccount
   include CurrencyNormalizable, Encryptable
 
   # Encrypt raw payloads if ActiveRecord encryption is configured
   if encryption_ready?
     encrypts :raw_payload
     encrypts :raw_transactions_payload
+    # Added after the other payloads: rows synced earlier stay readable until
+    # they are encrypted; new writes are always encrypted.
+    encrypts :raw_holdings_payload, support_unencrypted_data: true
   end
 
   belongs_to :lunchflow_item
 
-  # New association through account_providers
-  has_one :account_provider, as: :provider, dependent: :destroy
-  has_one :account, through: :account_provider, source: :account
   has_one :linked_account, through: :account_provider, source: :account
 
   validates :name, :currency, presence: true
   validates :account_id, uniqueness: { scope: :lunchflow_item_id, allow_nil: true }
 
-  # Helper to get account using account_providers system
-  def current_account
-    account
+  # The name an account is linked under: the payload's own name.
+  def self.name_for(account_data)
+    account_data.with_indifferent_access[:name]
+  end
+
+  # Only a fallback: linking uses the currency the snapshot upsert settled on.
+  def self.currency_for(account_data)
+    account_data.with_indifferent_access[:currency].presence || "USD"
+  end
+
+  def self.default_accountable_attributes(_accountable_type)
+    {}
   end
 
   def upsert_lunchflow_snapshot!(account_snapshot)

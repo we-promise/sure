@@ -15,8 +15,8 @@ RSpec.describe 'API V1 Tags', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-user@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 
@@ -103,6 +103,22 @@ RSpec.describe 'API V1 Tags', type: :request do
             }
           }
         end
+
+        run_test!
+      end
+
+      response '403', 'guest users cannot modify tags' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:user) do
+          family.users.create!(
+            email: 'api-guest@example.com',
+            password: 'Password123!',
+            password_confirmation: 'Password123!',
+            role: 'guest'
+          )
+        end
+        let(:body) { { tag: { name: 'Guest tag' } } }
 
         run_test!
       end

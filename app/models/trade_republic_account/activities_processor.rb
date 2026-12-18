@@ -2,9 +2,21 @@ class TradeRepublicAccount::ActivitiesProcessor
   include TradeRepublicAccount::DataHelpers
 
   SAVEBACK_EVENT_TYPE = "SAVEBACK_AGGREGATE"
+  STOCK_PERK_EVENT_TYPE = "ACQUISITION_TRADE_PERK"
+  # Shares Trade Republic pays for: a trade only, without a cash leg.
+  BROKER_FUNDED_TRADE_EVENT_TYPES = [ SAVEBACK_EVENT_TYPE, STOCK_PERK_EVENT_TYPE ].freeze
+  # Shares moved into or out of Trade Republic from/to another broker
+  # (Depotübertrag): a quantity change with no cash impact.
+  SECURITIES_TRANSFER_EVENT_TYPES = %w[SSP_SECURITIES_TRANSFER_INCOMING SSP_SECURITIES_TRANSFER_OUTGOING].freeze
+  PRIVATE_MARKETS_TRADE_EVENT_TYPE = "PRIVATE_MARKET_FUND_TRADE_EXECUTED"
+  # The bonus units Trade Republic adds to a Private Markets order ("1 %
+  # Bonus"). The statement credits their value and buys them with it in one
+  # step; the timeline shows only the buy.
+  PRIVATE_MARKETS_BONUS_PATTERN = /\bbonus\b/i
   ROUND_UP_EVENT_TYPE = "SPARE_CHANGE_AGGREGATE"
   SAVINGS_PLAN_INVOICE_EVENT_TYPE = "SAVINGS_PLAN_INVOICE_CREATED"
   SAVINGS_PLAN_EXECUTION_EVENT_TYPES = %w[TRADING_SAVINGSPLAN_EXECUTED SAVINGS_PLAN_EXECUTED].freeze
+  SETTLEMENT_AMOUNT_TOLERANCE = BigDecimal("0.01")
   ACTIVITY_LABELS_BY_KEY = {
     "contribution" => "Contribution",
     "withdrawal" => "Withdrawal",
@@ -15,6 +27,8 @@ class TradeRepublicAccount::ActivitiesProcessor
   }.freeze
   CASH_UNLABELED_KEYS = %w[contribution withdrawal].freeze
   SETTLEMENT_COUNTERPART_PREFIX = "trade_republic_settlement_"
+  # Keeps the diagnostics entry small for accounts with a long backlog.
+  MAX_LOGGED_INCOMPLETE_EXECUTIONS = 50
 
   def initialize(trade_republic_account, exchange_securities: {})
     @trade_republic_account = trade_republic_account
@@ -22,10 +36,11 @@ class TradeRepublicAccount::ActivitiesProcessor
   end
 
   def process
-    return { trades: 0, transactions: 0 } unless account.present?
+    return { trades: 0, transactions: 0, failed: 0 } unless account.present?
 
     trade_count = 0
     transaction_count = 0
+    @failed_count = 0
 
     # Also before the events: a trade that moved to the Crypto account has to
     # lose its portfolio counterpart before its settlement can link to a new
@@ -56,11 +71,13 @@ class TradeRepublicAccount::ActivitiesProcessor
 
     reconcile_split_portfolio_transactions!
     reconcile_moved_crypto_trades!
-    reconcile_stale_saveback_cash_transactions!
+    reconcile_moved_pea_entries!
+    reconcile_stale_broker_funded_cash_transactions!
     reconcile_non_importable_entries!
     reconcile_settlement_counterparts!
+    capture_incomplete_executions
 
-    { trades: trade_count, transactions: transaction_count }
+    { trades: trade_count, transactions: transaction_count, failed: @failed_count }
   end
 
   private
@@ -144,11 +161,13 @@ class TradeRepublicAccount::ActivitiesProcessor
         .to_set
     end
 
-    # Saveback and Round Up stay classified as POC_CREATED at the client
-    # boundary so other cash withdrawals are unchanged. Routing happens here
-    # by eventType: Saveback is a trade only; Round Up is a trade plus cash
-    # outflow when both accounts are linked. Crypto trades go to the Crypto
-    # account once it is linked, except a portfolio copy the user edited.
+    # Saveback, stock bonuses and Round Up stay classified as POC_CREATED at
+    # the client boundary so other cash withdrawals are unchanged. Routing
+    # happens here by eventType: Saveback, stock bonuses and Private Markets
+    # bonus units are a trade only; Round Up is a trade plus cash outflow when
+    # both accounts are linked.
+    # Crypto trades go to the Crypto account once it is linked, except a
+    # portfolio copy the user edited.
     def processable_event?(event)
       event_type = event[:eventType].to_s
 
@@ -156,8 +175,11 @@ class TradeRepublicAccount::ActivitiesProcessor
         return false if @trade_republic_account.portfolio? && crypto_split?
         return false if @trade_republic_account.crypto? && protected_portfolio_trade?(event)
       end
+      # A primary copy the user edited stays the booking; importing the PEA
+      # copy too would count the event twice.
+      return false if @trade_republic_account.pea? && !pea_transfer_event?(event) && protected_primary_copy?(event)
 
-      return @trade_republic_account.holds_securities? if saveback_event?(event_type)
+      return @trade_republic_account.holds_securities? if broker_funded_trade_event?(event)
       return true if round_up_event?(event_type)
 
       category = event[:category].to_s
@@ -183,8 +205,19 @@ class TradeRepublicAccount::ActivitiesProcessor
       detail = event[:detail] || {}
       event_type = event[:eventType].to_s
 
-      return process_saveback(event, detail, external_id, date) if saveback_event?(event_type)
+      # The PEA receives the cash its transfer takes from the primary account,
+      # which books the same event as a withdrawal.
+      if @trade_republic_account.pea? && pea_transfer_event?(event)
+        return import_labeled_cash_movement(event, detail, external_id, date, "contribution", sign: -1)
+      end
+      return process_broker_funded_trade(event, detail, external_id, date) if broker_funded_trade_event?(event)
       return process_round_up(event, detail, external_id, date) if round_up_event?(event_type)
+      return process_securities_transfer(event, detail, external_id, date) if securities_transfer_event?(event)
+      # Trade Republic turns a stamp duty charge's timeline item into its
+      # cancellation: the item keeps the charge's amount and lists both stamp
+      # duty documents. The statement books the charge and the refund, which
+      # cancel out, so the item books nothing.
+      return nil if Provider::TradeRepublicTimelineEvent.stamp_duty_cancellation?(event)
 
       case event_category(event)
       when CATEGORY_ORDER_EXECUTION
@@ -202,6 +235,7 @@ class TradeRepublicAccount::ActivitiesProcessor
         import_labeled_cash_movement(event, detail, external_id, date, "dividend", sign: -1)
       end
     rescue => e
+      @failed_count += 1
       DebugLogEntry.capture(
         category: "sync",
         level: "error",
@@ -214,10 +248,28 @@ class TradeRepublicAccount::ActivitiesProcessor
       nil
     end
 
-    def process_saveback(event, detail, external_id, date)
+    # Trade Republic pays for Saveback, stock bonuses and Private Markets bonus
+    # units, so the cash balance does not change and the trade must not move
+    # the portfolio's cash either.
+    def process_broker_funded_trade(event, detail, external_id, date)
       return nil unless @trade_republic_account.holds_securities?
 
-      import_order_execution(event, detail, external_id, date) ? :trade : nil
+      import_order_execution(event, detail, external_id, date, moves_cash: false) ? :trade : nil
+    end
+
+    def securities_transfer_event?(event)
+      SECURITIES_TRANSFER_EVENT_TYPES.include?(event[:eventType].to_s)
+    end
+
+    # A transfer moves shares between brokers the user owns, so it is a
+    # quantity change only: no cash leg on either account, and the trade is
+    # labelled a transfer rather than a buy or sell so it is not treated as
+    # a realized gain. The quantity sign comes from the detail, which the
+    # client signs negative for outgoing transfers.
+    def process_securities_transfer(event, detail, external_id, date)
+      return nil unless @trade_republic_account.holds_securities?
+
+      import_order_execution(event, detail, external_id, date, moves_cash: false, activity_label: Trade::TRANSFER_LABEL) ? :trade : nil
     end
 
     def process_round_up(event, detail, external_id, date)
@@ -266,23 +318,29 @@ class TradeRepublicAccount::ActivitiesProcessor
       [ detail[:isin].to_s, date, parse_decimal(detail[:quantity])&.abs ]
     end
 
-    def saveback_event?(event_type)
-      event_type == SAVEBACK_EVENT_TYPE
+    def broker_funded_trade_event?(event)
+      event_type = event[:eventType].to_s
+      return true if BROKER_FUNDED_TRADE_EVENT_TYPES.include?(event_type)
+
+      event_type == PRIVATE_MARKETS_TRADE_EVENT_TYPE && event[:subtitle].to_s.match?(PRIVATE_MARKETS_BONUS_PATTERN)
     end
 
     def round_up_event?(event_type)
       event_type == ROUND_UP_EVENT_TYPE
     end
 
-    def import_order_execution(event, detail, external_id, date)
+    def import_order_execution(event, detail, external_id, date, moves_cash: true, activity_label: nil)
       isin = detail[:isin].to_s
       quantity = parse_decimal(detail[:quantity])
 
-      return false if isin.blank? || quantity.nil? || quantity.zero?
+      if isin.blank? || quantity.nil? || quantity.zero?
+        record_incomplete_execution(event, date, missing: [ ("isin" if isin.blank?), ("quantity" if quantity.nil? || quantity.zero?) ].compact)
+        return false
+      end
 
       security = resolve_security(
         isin,
-        detail[:name] || event[:title],
+        detail[:instrument_name] || detail[:name] || event[:title],
         symbol: detail[:symbol],
         exchange_slug: detail[:exchange_slug]
       )
@@ -326,13 +384,17 @@ class TradeRepublicAccount::ActivitiesProcessor
         security:       security,
         quantity:       signed_quantity,
         price:          price,
-        amount:         signed_amount,
+        # Without a cash leg the value lives in qty and price, which is all
+        # the cost basis needs.
+        amount:         moves_cash ? signed_amount : 0,
         fee:            fee,
         currency:       detail[:currency].presence || currency,
         date:           date,
-        name:           build_trade_name(detail[:name], security, signed_quantity),
+        # A bond's timeline title is only its maturity ("März 2040"); the
+        # security carries the instrument name the holding shows.
+        name:           build_trade_name(Provider::TradeRepublicClient.bond?(detail) ? nil : detail[:name], security, signed_quantity),
         source:         "trade_republic",
-        activity_label: is_buy ? "Buy" : "Sell"
+        activity_label: activity_label || (is_buy ? "Buy" : "Sell")
       )
 
       trade_metadata = {
@@ -355,23 +417,28 @@ class TradeRepublicAccount::ActivitiesProcessor
       true
     end
 
-    # The timeline list amount is what Trade Republic booked against the cash
-    # balance, fees and taxes included. Unlike cash movements (see
+    # The cash leg of an order. The detail total ("Total" / "Summe") is what
+    # Trade Republic books against the cash balance, fees and taxes included.
+    # The timeline list amount usually matches it, but not for some sales with
+    # withheld tax (#4057), so the detail total wins once the detail is
+    # fetched; before that, `amount` is the list amount anyway.
+    # The list amount still gives the direction: unlike cash movements (see
     # import_cash_movement), order executions carry a consistent sign across
-    # topics: negative for buys, positive for sales. Payloads that only carry
-    # a magnitude fall back to the traded quantity; without either signal the
-    # direction is unknown and nothing is booked.
+    # topics, negative for buys and positive for sales. Payloads that only
+    # carry a magnitude fall back to the traded quantity; without either
+    # signal the direction is unknown and nothing is booked.
     # Buys count as investment contributions in budgets; sale proceeds are a
     # funds movement rather than income. Neither gets a category.
     def import_order_settlement(event, detail, external_id, date)
       signed_amount = parse_decimal(detail[:signed_amount])
-      amount = signed_amount || parse_decimal(detail[:amount])
+      amount = parse_decimal(detail[:amount])&.nonzero? || signed_amount
       return false unless amount && !amount.zero?
 
       quantity = parse_decimal(detail[:quantity])
       return false if signed_amount.nil? && (quantity.nil? || quantity.zero?)
 
       outflow = signed_amount ? signed_amount.negative? : quantity.positive?
+      capture_settlement_amount_mismatch(event, external_id, signed_amount, outflow ? amount.abs : -amount.abs)
 
       import_cash_movement(
         event,
@@ -383,6 +450,28 @@ class TradeRepublicAccount::ActivitiesProcessor
         sign: outflow ? 1 : -1,
         kind: outflow ? "investment_contribution" : "funds_movement",
         settles_trade: true
+      )
+    end
+
+    # Records an order whose list amount and detail total differ, when the
+    # booked amount changes (a new entry or a correction), not on every sync.
+    def capture_settlement_amount_mismatch(event, external_id, list_amount, booked_amount)
+      return if list_amount.nil? || (list_amount.abs - booked_amount.abs).abs <= SETTLEMENT_AMOUNT_TOLERANCE
+      return if account.entries.where(external_id: external_id, source: "trade_republic").pick(:amount) == booked_amount
+
+      DebugLogEntry.capture(
+        category: "sync",
+        level: "info",
+        message: "Trade Republic order booked at its detail total instead of the timeline amount",
+        source: "trade_republic",
+        family: @trade_republic_account.trade_republic_item.family,
+        provider_key: "trade_republic",
+        account: account,
+        metadata: {
+          event_id: event[:id],
+          timeline_amount: list_amount.abs.to_s("F"),
+          detail_amount: booked_amount.abs.to_s("F")
+        }
       )
     end
 
@@ -411,7 +500,9 @@ class TradeRepublicAccount::ActivitiesProcessor
         currency: detail[:currency].presence || currency,
         date: date,
         name: event[:title].presence || label,
-        notes: event[:subtitle].presence,
+        # The payment reference. The subtitle only names a status ("Sent"),
+        # so it stays in `extra` and is not used as the note.
+        notes: detail[:note].presence,
         source: "trade_republic",
         category_id: category_for(event, label)&.id,
         kind: kind || (transfer_event?(event) && !@trade_republic_account.cash? ? "funds_movement" : nil),
@@ -429,10 +520,21 @@ class TradeRepublicAccount::ActivitiesProcessor
           }.compact
         }
       )
+      clear_status_note!(entry, event) if detail[:note].blank?
       reset_legacy_cash_kind!(entry, event, legacy_kind) if legacy_kind && kind.nil?
       link_settlement_counterpart!(entry) if settles_trade
 
       true
+    end
+
+    # Earlier syncs stored the status subtitle ("Sent") as the note. Without a
+    # payment reference that text is removed again, unless the user edited it.
+    def clear_status_note!(entry, event)
+      subtitle = event[:subtitle].presence
+      return unless subtitle && entry&.notes == subtitle
+      return if entry.protected_from_sync?
+
+      entry.enrich_attribute(:notes, nil, source: "trade_republic")
     end
 
     # The portfolio account holds no cash: Trade Republic settles every trade
@@ -593,13 +695,13 @@ class TradeRepublicAccount::ActivitiesProcessor
 
     def cash_label_key(event, default:)
       case event[:eventType].to_s
-      when "CARD_TRANSACTION", "card_successful_transaction", "CARD_CASH_BACK"
+      when "CARD_TRANSACTION", "card_successful_transaction", "CARD_CASH_BACK", "CARD_AFT"
         "card_payment"
       when "CARD_ATM_WITHDRAWAL"
         "cash_withdrawal"
       when "CARD_ORDER_FEE"
         "card_fee"
-      when "card_refund", "CARD_REFUND"
+      when "card_refund", "CARD_REFUND", "CARD_OCT"
         "card_refund"
       when "TAX_REFUND", "SSP_TAX_CORRECTION", "ssp_tax_correction_invoice"
         "tax_refund"
@@ -639,25 +741,28 @@ class TradeRepublicAccount::ActivitiesProcessor
       )
     end
 
-    # Saveback used to import as a cash withdrawal. Once split accounts are
-    # linked, remove those leftover cash entries only after the portfolio
-    # replacement trade exists, and unless the user edited or split them.
-    def reconcile_stale_saveback_cash_transactions!
+    # Saveback used to import as a cash withdrawal, and Private Markets bonus
+    # units as a settled buy. Once split accounts are linked, remove those
+    # leftover cash entries only after the portfolio replacement trade exists,
+    # and unless the user edited or split them. Their settlement counterparts
+    # go with them in reconcile_settlement_counterparts!.
+    def reconcile_stale_broker_funded_cash_transactions!
       return unless @trade_republic_account.cash?
       return if linked_securities_accounts.empty?
 
-      saveback_event_ids = Array(@trade_republic_account.raw_timeline_payload).filter_map do |event|
+      event_types = timeline_events.each_with_object({}) do |event, types|
         next unless event.is_a?(Hash)
-        next unless event["eventType"].to_s == SAVEBACK_EVENT_TYPE
 
-        event["id"].presence
+        event = event.with_indifferent_access
+        next if event[:id].blank? || !broker_funded_trade_event?(event)
+
+        types["trade_republic_event_#{event[:id]}"] = event[:eventType].to_s
       end
-      return if saveback_event_ids.empty?
+      return if event_types.empty?
 
-      external_ids = saveback_event_ids.map { |event_id| "trade_republic_event_#{event_id}" }
       candidates = account.entries
         .where(source: "trade_republic", entryable_type: "Transaction")
-        .where(external_id: external_ids)
+        .where(external_id: event_types.keys)
         .includes(:entryable)
 
       removed_count = 0
@@ -665,14 +770,14 @@ class TradeRepublicAccount::ActivitiesProcessor
 
       candidates.find_each do |entry|
         event_type = entry.entryable.try(:extra)&.dig("trade_republic", "event_type")
-        next if event_type.present? && event_type != SAVEBACK_EVENT_TYPE
+        next if event_type.present? && event_type != event_types[entry.external_id]
 
         if entry.protected_from_sync? || entry.split_parent? || entry.split_child?
           skipped_count += 1
           DebugLogEntry.capture(
             category: "sync",
             level: "info",
-            message: "Skipped removing protected Saveback cash transaction #{entry.external_id}",
+            message: "Skipped removing protected cash leg #{entry.external_id} of a trade Trade Republic paid for",
             source: "trade_republic",
             family: @trade_republic_account.trade_republic_item.family,
             provider_key: "trade_republic",
@@ -686,14 +791,15 @@ class TradeRepublicAccount::ActivitiesProcessor
           next
         end
 
-        # Keep the legacy cash row until the portfolio trade is present so an
-        # incomplete Saveback detail cannot open a ledger gap.
-        unless securities_account_with_trade(entry.external_id)
+        # Keep the legacy cash row until the portfolio trade is present and no
+        # longer books cash, so an incomplete detail or a failed portfolio pass
+        # cannot open a ledger gap.
+        unless securities_account_with_trade(entry.external_id, amount: 0)
           skipped_count += 1
           DebugLogEntry.capture(
             category: "sync",
             level: "info",
-            message: "Skipped removing Saveback cash transaction #{entry.external_id} until portfolio trade exists",
+            message: "Skipped removing cash leg #{entry.external_id} of a trade Trade Republic paid for until the portfolio trade books no cash",
             source: "trade_republic",
             family: @trade_republic_account.trade_republic_item.family,
             provider_key: "trade_republic",
@@ -715,7 +821,7 @@ class TradeRepublicAccount::ActivitiesProcessor
       DebugLogEntry.capture(
         category: "sync",
         level: "info",
-        message: "Reconciled stale Saveback cash transactions (removed=#{removed_count}, skipped=#{skipped_count})",
+        message: "Reconciled stale cash legs of trades Trade Republic paid for (removed=#{removed_count}, skipped=#{skipped_count})",
         source: "trade_republic",
         family: @trade_republic_account.trade_republic_item.family,
         provider_key: "trade_republic",
@@ -735,10 +841,16 @@ class TradeRepublicAccount::ActivitiesProcessor
       end
     end
 
-    def securities_account_with_trade(external_id)
+    def trade_for_cash_leg?(entry)
+      return false unless @trade_republic_account.cash? && entry.entryable_type == "Transaction"
+
+      securities_account_with_trade(entry.external_id).present?
+    end
+
+    def securities_account_with_trade(external_id, **conditions)
       linked_securities_accounts.find do |securities_account|
         securities_account.entries
-          .where(source: "trade_republic", entryable_type: "Trade", external_id: external_id)
+          .where(source: "trade_republic", entryable_type: "Trade", external_id: external_id, **conditions)
           .exists?
       end
     end
@@ -826,6 +938,82 @@ class TradeRepublicAccount::ActivitiesProcessor
       )
     end
 
+    def pea_transfer_event?(event)
+      PEA_TRANSFER_EVENT_TYPES.include?(event[:eventType].to_s)
+    end
+
+    # PEA trades, dividends and fees imported on the primary accounts before
+    # the PEA account was linked now live on the PEA. Remove the primary
+    # copies (and the settlement counterparts of trades) once the PEA holds
+    # its own entry, except entries the user edited. The funding transfers
+    # stay: the primary cash account books them too.
+    def reconcile_moved_pea_entries!
+      return unless @trade_republic_account.pea?
+
+      event_ids = timeline_events.filter_map do |event|
+        next unless event.is_a?(Hash)
+
+        event = event.with_indifferent_access
+        next if pea_transfer_event?(event) || event[:id].blank?
+
+        "trade_republic_event_#{event[:id]}"
+      end
+      moved_ids = event_ids.empty? ? [] : account.entries.where(source: "trade_republic", external_id: event_ids).pluck(:external_id)
+      return if moved_ids.empty?
+
+      external_ids = moved_ids + moved_ids.map { |external_id| settlement_counterpart_external_id(external_id) }
+      %w[portfolio cash crypto].each do |kind|
+        primary_account = @trade_republic_account.sibling(kind)&.usable_account
+        next unless primary_account
+
+        removed_count = 0
+        primary_account.entries
+          .where(source: "trade_republic", external_id: external_ids)
+          .includes(:entryable)
+          .find_each do |entry|
+            next if entry.protected_from_sync? || entry.split_parent? || entry.split_child?
+
+            entry.destroy!
+            removed_count += 1
+          end
+        next unless removed_count.positive?
+
+        DebugLogEntry.capture(
+          category: "sync",
+          level: "info",
+          message: "Moved #{removed_count} Trade Republic PEA entr#{removed_count == 1 ? "y" : "ies"} from the #{kind} account to the PEA",
+          source: "trade_republic",
+          family: @trade_republic_account.trade_republic_item.family,
+          provider_key: "trade_republic",
+          account: primary_account,
+          metadata: { trade_republic_account_id: @trade_republic_account.id, removed_count: removed_count }
+        )
+      end
+    end
+
+    def protected_primary_copy?(event)
+      external_id = "trade_republic_event_#{event[:id]}"
+      protected_primary_external_ids.include?(external_id) ||
+        protected_primary_external_ids.include?(settlement_counterpart_external_id(external_id))
+    end
+
+    # External ids of user-edited Trade Republic entries on the primary
+    # accounts, loaded once per pass.
+    def protected_primary_external_ids
+      @protected_primary_external_ids ||= %w[portfolio cash crypto].each_with_object(Set.new) do |kind, ids|
+        primary_account = @trade_republic_account.sibling(kind)&.current_account
+        next unless primary_account
+
+        ids.merge(
+          primary_account.entries
+            .where(source: "trade_republic")
+            .where("entries.excluded OR entries.user_modified OR entries.import_locked")
+            .where.not(external_id: nil)
+            .pluck(:external_id)
+        )
+      end
+    end
+
     def protected_portfolio_trade?(event)
       portfolio_account = @trade_republic_account.sibling("portfolio")&.current_account
       return false unless portfolio_account
@@ -839,18 +1027,28 @@ class TradeRepublicAccount::ActivitiesProcessor
     # Remove previously imported entries whose upstream events are now deleted,
     # hidden or in a terminal non-importable status, unless the user protected
     # them. Events blocked only by the free-text subtitle heuristic are skipped
-    # on import but never delete existing entries.
+    # on import but never delete existing entries. Stamp duty items are the
+    # exception: they carry no merchant text, so their subtitle only states
+    # the item's state. A cancelled or voided stamp duty charge removes what
+    # earlier syncs booked for it, the charge or a refund. An event of a type
+    # that can't be imported removes what a stored copy with an importable
+    # category may have booked before.
     def reconcile_non_importable_entries!
       explicit_ids = []
       heuristic_ids = []
       timeline_events.each do |event|
         next unless event.is_a?(Hash)
-        next unless lifecycle_blocks_import?(event)
+
+        cancellation = Provider::TradeRepublicTimelineEvent.stamp_duty_cancellation?(event)
+        unsupported = Provider::TradeRepublicTimelineEvent.unsupported_reason(event).present?
+        next unless cancellation || unsupported || lifecycle_blocks_import?(event)
 
         event_id = event["id"].presence || event[:id].presence
         next if event_id.blank?
 
-        (explicit_lifecycle_block?(event) ? explicit_ids : heuristic_ids) << "trade_republic_event_#{event_id}"
+        stamp_duty = (event["eventType"] || event[:eventType]).to_s == Provider::TradeRepublicTimelineEvent::STAMP_DUTY_EVENT_TYPE
+        explicit = stamp_duty || unsupported || explicit_lifecycle_block?(event)
+        (explicit ? explicit_ids : heuristic_ids) << "trade_republic_event_#{event_id}"
       end
       return if explicit_ids.empty? && heuristic_ids.empty?
 
@@ -898,6 +1096,29 @@ class TradeRepublicAccount::ActivitiesProcessor
           next
         end
 
+        # While a linked trade with the same event id is still there (protected
+        # by the user, or left by a failed portfolio pass), its cash leg and the
+        # settlement counterpart stay as the offset. A successful portfolio pass
+        # runs first and removes an unprotected trade.
+        if trade_for_cash_leg?(entry)
+          skipped_count += 1
+          DebugLogEntry.capture(
+            category: "sync",
+            level: "info",
+            message: "Kept cash leg #{entry.external_id} of a remaining trade for non-importable event",
+            source: "trade_republic",
+            family: @trade_republic_account.trade_republic_item.family,
+            provider_key: "trade_republic",
+            account: account,
+            metadata: {
+              trade_republic_account_id: @trade_republic_account.id,
+              external_id: entry.external_id,
+              protection_reason: :remaining_trade
+            }
+          )
+          next
+        end
+
         entry.destroy!
         removed_count += 1
       end
@@ -933,21 +1154,77 @@ class TradeRepublicAccount::ActivitiesProcessor
         .exists?
     end
 
-    def record_unknown_event(event)
+    def record_incomplete_execution(event, date, missing:)
+      (@incomplete_executions ||= []) << {
+        event_id: event[:id],
+        event_type: event[:eventType],
+        date: date.iso8601,
+        missing: missing
+      }
+    end
+
+    # Order executions whose detail has no ISIN or quantity yet can't become
+    # trades; later syncs fetch their detail again. One entry per run lists
+    # them, so the gap shows in diagnostics instead of being silent.
+    def capture_incomplete_executions
+      executions = @incomplete_executions.to_a
+      @incomplete_executions = nil
+      return if executions.empty?
+
       DebugLogEntry.capture(
         category: "sync",
-        level: "info",
-        message: "TradeRepublicAccount::ActivitiesProcessor - Skipping unsupported timeline event (no guessed mapping)",
+        level: "warn",
+        message: "#{executions.size} Trade Republic #{"order execution".pluralize(executions.size)} not imported yet: " \
+          "the detail has no ISIN or quantity",
         source: "trade_republic",
         family: @trade_republic_account.trade_republic_item.family,
+        provider_key: "trade_republic",
+        account: account,
+        metadata: {
+          trade_republic_account_id: @trade_republic_account.id,
+          incomplete_count: executions.size,
+          executions: executions.first(MAX_LOGGED_INCOMPLETE_EXECUTIONS)
+        }
+      )
+    end
+
+    def record_unknown_event(event)
+      reason = Provider::TradeRepublicTimelineEvent.unsupported_reason(event)
+      return if reason && unsupported_event_logged?(event)
+
+      detail = event[:detail].is_a?(Hash) ? event[:detail].with_indifferent_access : {}
+      DebugLogEntry.capture(
+        category: "sync",
+        level: reason ? "warn" : "info",
+        message: "TradeRepublicAccount::ActivitiesProcessor - Skipping unsupported timeline event" +
+          (reason ? " #{event[:eventType]}: #{reason}" : " (no guessed mapping)"),
+        source: "trade_republic",
+        family: @trade_republic_account.trade_republic_item.family,
+        account: account,
+        account_provider: @trade_republic_account.account_provider,
         provider_key: "trade_republic",
         metadata: {
           event_id: event[:id],
           event_type: event[:eventType],
           category: event[:category],
-          status: event[:status]
-        }
+          status: event[:status],
+          reason: reason,
+          date: parse_date(event[:timestamp])&.iso8601,
+          isin: detail[:isin].presence,
+          name: (detail[:name].presence || event[:title].presence if reason)
+        }.compact
       )
+    end
+
+    # A known unsupported event stays in the timeline, so every sync sees it
+    # again; it is logged once. An older generic entry (written before the
+    # event had a reason) has no reason, so it does not count.
+    def unsupported_event_logged?(event)
+      DebugLogEntry
+        .where(source: "trade_republic", family_id: @trade_republic_account.trade_republic_item.family_id)
+        .where("metadata ->> 'event_id' = ? AND metadata ->> 'event_type' = ? " \
+          "AND metadata ->> 'reason' IS NOT NULL", event[:id].to_s, event[:eventType].to_s)
+        .exists?
     end
 
     def build_trade_name(provider_name, security, signed_quantity)

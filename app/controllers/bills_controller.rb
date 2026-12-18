@@ -65,6 +65,7 @@ class BillsController < ApplicationController
     # Snooze-aware, like the rail (bills_row_date): rows list in rail order,
     # and a bill snoozed past the month's end belongs after it.
     @this_month, later = upcoming.partition { |occurrence| occurrence.effective_due_on <= month_end }
+    @open_upcoming = upcoming
     @overdue = @overdue.sort_by(&:effective_due_on)
     @dormant = @dormant.sort_by(&:effective_due_on)
 
@@ -75,7 +76,9 @@ class BillsController < ApplicationController
                   .map { |group| group.min_by(&:effective_due_on) }
                   .sort_by(&:effective_due_on)
 
-    @paid_this_month = closed.select { |occurrence| occurrence.paid? && occurrence.due_on >= today.beginning_of_month }
+    # Paid rows go by the snoozed date too, and stay inside the month: a bill
+    # paid ahead of time lists in the month it is due, not in this one as well.
+    @paid_this_month = closed.select { |occurrence| occurrence.paid? && occurrence.effective_due_on.between?(today.beginning_of_month, month_end) }
 
     compute_kpis(today, month_end)
 
@@ -86,9 +89,9 @@ class BillsController < ApplicationController
     # work, so the strip lives on this page as well as in Settings.
     # Loaded once: the view asks any?/none? and the partial counts and
     # iterates, which would otherwise be separate queries.
-    @suggested_series = accessible_suggested_series.includes(:merchant).order(next_expected_date: :asc).load
+    @suggested_series = accessible_suggested_series.includes(merchant: { logo_attachment: :blob }).order(next_expected_date: :asc).load
     @has_transaction_history = Current.family.entries.where(entryable_type: "Transaction").exists?
-    @suggested_allocations = suggested_allocations(occurrences)
+    @suggested_allocations = suggested_allocations(open_occurrences + @paid_this_month)
     # A row waiting on a match decision offers Review rather than Find.
     # Already loaded for the queue above, so indexing is free.
     @suggestions_by_occurrence = @suggested_allocations.index_by(&:recurring_occurrence_id)
@@ -141,7 +144,7 @@ class BillsController < ApplicationController
   def show
     @series = Current.family.recurring_transactions
                      .accessible_by(Current.user)
-                     .includes(:merchant)
+                     .includes(merchant: { logo_attachment: :blob })
                      .find(params[:id])
 
     # Outside a frame (a new tab, a pasted link, a notification) there is
@@ -182,6 +185,17 @@ class BillsController < ApplicationController
     # A pending suggestion is the one thing that changes what the drawer
     # should offer, so it is worth the one query.
     @drawer_suggestion = @current_occurrence&.allocations&.suggested&.first
+
+    # The summary's verb only reaches the cycle the drawer is scoped to. When
+    # that is the next open cycle, a past payment still needs a route in, so
+    # name the most recent settled cycle for the secondary action. Allocations
+    # are required: a paid row with none has nothing to unlink or review.
+    @latest_paid_occurrence = @series.recurring_occurrences
+                                     .paid
+                                     .where(id: RecurringAllocation.confirmed.select(:recurring_occurrence_id))
+                                     .order(due_on: :desc)
+                                     .first
+
     render :drawer, layout: false
   end
 
@@ -286,7 +300,7 @@ class BillsController < ApplicationController
     def load_all_series
       scope = Current.family.recurring_transactions
                      .accessible_by(Current.user)
-                     .includes(:merchant)
+                     .includes(merchant: { logo_attachment: :blob })
 
       if (search = params.dig(:q, :search)).present?
         pattern = "%#{ActiveRecord::Base.sanitize_sql_like(search)}%"
@@ -303,6 +317,12 @@ class BillsController < ApplicationController
 
       if status.presence_in(LIFECYCLE_FILTERS)
         scope = scope.where(status: LIFECYCLE_STATUSES.fetch(status))
+      else
+        # A removed detected bill stays as an ended tombstone so detection
+        # does not recreate it. It is not a current bill, so keep it out of
+        # the default list and out of the payment-state filters. The Dismissed
+        # filter above is the way to find it.
+        scope = scope.where.not(status: :ended)
       end
 
       if (bill_type = params.dig(:q, :bill_type)).presence_in(RecurringTransaction.bill_types.keys)
@@ -318,6 +338,18 @@ class BillsController < ApplicationController
       end
 
       @all_series = filter_by_payment_state(@all_series, status) if status.presence_in(PAYMENT_FILTERS)
+
+      # A family whose only bills are dismissed tombstones gets an empty list.
+      # Say why, so the empty state can point at the Dismissed filter instead
+      # of telling the user to clear a filter they never set.
+      @dismissed_series_hidden = @all_series.empty? &&
+                                 status.blank? &&
+                                 params.dig(:q, :search).blank? &&
+                                 params.dig(:q, :bill_type).blank? &&
+                                 Current.family.recurring_transactions
+                                                .accessible_by(Current.user)
+                                                .ended
+                                                .exists?
 
       load_subscription_rollup if bill_type == "subscription"
     end
@@ -358,7 +390,9 @@ class BillsController < ApplicationController
       @recent_price_changes = RecurringPriceChange
                                 .joins(:recurring_transaction)
                                 .merge(RecurringTransaction.accessible_by(Current.user))
-                                .where(recurring_transactions: { family_id: Current.family.id })
+                                .where(recurring_transactions: { family_id: Current.family.id,
+                                                                 bill_type: "subscription" })
+                                .where.not(recurring_transactions: { status: "ended" })
                                 .where("effective_on >= ?", 1.year.ago.to_date)
                                 .includes(:recurring_transaction)
                                 .order(effective_on: :desc)
@@ -408,12 +442,13 @@ class BillsController < ApplicationController
       occurrences = Current.family.recurring_occurrences
                            .where(recurring_transaction_id: payable_series_ids)
                            .due_between(@grid_start, @grid_end)
-                           .includes(recurring_transaction: :merchant)
+                           .includes(recurring_transaction: { merchant: { logo_attachment: :blob } })
                            .to_a
       preload_allocation_sums(occurrences)
 
       @by_day = occurrences.group_by(&:due_on)
       month_occurrences = occurrences.select { |occurrence| occurrence.due_on.between?(@month, @month.end_of_month) }
+      @month_bill_count = month_occurrences.size
       @month_expected, @month_unconvertible = total_of(month_occurrences) { |occurrence| occurrence.resolved_expected_amount_money }
       @month_paid, _ = total_of(month_occurrences) { |occurrence| occurrence.confirmed_allocated_money }
     end
@@ -440,15 +475,9 @@ class BillsController < ApplicationController
     # payments alike). Inactive series ride along so their leftover open
     # occurrences can render as Dormant instead of haunting Past Due.
     def payable_series_ids
-      debt_accounts = Account.where(accountable_type: %w[CreditCard Loan]).select(:id)
-
       Current.family.recurring_transactions
              .where(status: %w[active inactive])
-             .where("amount > 0")
-             .merge(
-               RecurringTransaction.where(destination_account_id: nil)
-                                   .or(RecurringTransaction.where(destination_account_id: debt_accounts))
-             )
+             .obligations(%w[CreditCard Loan])
              .accessible_by(Current.user)
              .select(:id)
     end
@@ -456,12 +485,13 @@ class BillsController < ApplicationController
     def payable_occurrences
       # Price changes ride along because bills_attention_reason asks every
       # row whether its amount changed recently, and recurrence rules because
-      # every row's subline names its schedule.
+      # every row's subline names its schedule. Closed rows count from their
+      # snoozed date, the one index lists them by.
       Current.family.recurring_occurrences
              .where(recurring_transaction_id: payable_series_ids)
-             .where("due_on >= ? OR status = 'scheduled'", Date.current.beginning_of_month)
+             .where("#{RecurringOccurrence::EFFECTIVE_DUE_ON_SQL} >= ? OR status = 'scheduled'", Date.current.beginning_of_month)
              .where("due_on <= ?", Date.current + 90)
-             .includes(recurring_transaction: [ :merchant, :recurring_price_changes, :recurrence_rules ])
+             .includes(recurring_transaction: [ { merchant: { logo_attachment: :blob } }, :recurring_price_changes, :recurrence_rules ])
              .to_a
     end
 
@@ -502,7 +532,18 @@ class BillsController < ApplicationController
 
       @remaining_this_month, @unconvertible_count = total_of(owed_now) { |occurrence| occurrence.remaining_amount_money }
       @paid_this_month_total, _ = total_of(@paid_this_month) { |occurrence| occurrence.confirmed_allocated_money }
-      @due_next_seven, _ = total_of(owed_now.select { |occurrence| occurrence.effective_due_on <= today + 7 }) { |occurrence| occurrence.remaining_amount_money }
+      # The next seven days run across month boundaries, so they are not
+      # limited to this month's owed list. Overdue bills are excluded: they
+      # already have their own figure.
+      @next_seven_until = today + 6
+      window = @open_upcoming.select { |occurrence| occurrence.effective_due_on.between?(today, @next_seven_until) }
+      @due_next_seven, _ = total_of(window) { |occurrence| occurrence.remaining_amount_money }
+      # Bills beyond this month were not in the owed count above, so their
+      # conversion failures are added to it. The window reads every open bill,
+      # not the one-per-series @later list, so a second occurrence of the same
+      # bill inside the window is counted.
+      _, beyond_month_unconvertible = total_of(window - @this_month) { |occurrence| occurrence.remaining_amount_money }
+      @unconvertible_count += beyond_month_unconvertible
       @past_due_total, _ = total_of(@overdue) { |occurrence| occurrence.remaining_amount_money }
       @owed_count = owed_now.size
       @needs_action_count = owed_now.count { |occurrence| !occurrence.recurring_transaction.autopay? }
@@ -580,10 +621,13 @@ class BillsController < ApplicationController
       series.where(manual: false, status: :active, id: payable_series_ids).count
     end
 
+    # Income suggestions are reviewed in Settings -> Recurring, so detect's
+    # count leaves them out too.
     def accessible_suggested_series
       Current.family.recurring_transactions
              .accessible_by(Current.user)
              .suggested
+             .not_typed_income
     end
 
     # Family-wide, not user-scoped: occurrence materialization is the same
@@ -596,20 +640,18 @@ class BillsController < ApplicationController
     end
 
     # Only occurrences the overview lists: open rows and this month's paid ones.
-    # Ending a bill leaves its scheduled occurrences behind and the matcher
-    # still scores them, and skipping closes an occurrence but keeps its
-    # suggestion, so neither may ask about a row the page doesn't show.
-    def suggested_allocations(occurrences)
-      listed_ids = occurrences.select { |occurrence| occurrence.scheduled? || occurrence.paid? }.map(&:id)
-
+    # Ending a bill leaves its scheduled occurrences and any earlier suggestion on
+    # them, and skipping closes an occurrence but keeps its suggestion, so neither
+    # may ask about a row the page doesn't show.
+    def suggested_allocations(listed)
       RecurringAllocation
         .suggested
         .joins(recurring_occurrence: :recurring_transaction)
-        .where(recurring_occurrence_id: listed_ids)
+        .where(recurring_occurrence_id: listed.map(&:id))
         # Income never reviews here: the matcher no longer suggests it, and
         # this filter also retires any suggestion written before that rule.
-        .merge(RecurringTransaction.where.not(bill_type: "income"))
-        .includes(:entry, recurring_occurrence: { recurring_transaction: :merchant })
+        .merge(RecurringTransaction.not_typed_income)
+        .includes(:entry, recurring_occurrence: { recurring_transaction: { merchant: { logo_attachment: :blob } } })
         # The confidence the matcher scored these with was sitting unused on
         # the row while the queue ordered itself by when the job happened to
         # run. Most-certain question first.

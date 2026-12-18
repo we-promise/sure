@@ -13,7 +13,15 @@
       <%= t(".apply_notice_html", count: @rule.affected_resource_count, resource: @rule.resource_type.pluralize) %>
     </p>
 
-    <% if @rule.actions.any? { |a| a.action_type == "auto_categorize" } %>
+    <% if @active_rules_above_count.positive? %>
+      <p class="text-secondary text-sm mb-4">
+        <%= t(".rules_above_notice", count: @active_rules_above_count) %>
+      </p>
+    <% end %>
+
+    <%= render "rules/ai_unavailable", availabilities: @unavailable_ai %>
+
+    <% if @quote_ai_cost %>
       <% affected_count = @rule.affected_resource_count %>
       <div class="mb-4">
         <%= render DS::Alert.new(title: t(".ai_cost_title"), variant: :info) do %>

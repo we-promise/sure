@@ -8,7 +8,9 @@
       <div class="md:p-4">
         <%= render "chats/chat_nav", chat: @chat %>
 
-        <%= render "chats/worker_health_warning" %>
+        <% if Current.user.ai_enabled? %>
+          <%= render "shared/ai_worker_health_warning", message: t("chats.worker_unhealthy_warning") %>
+        <% end %>
 
         <% if show_demo_warning? %>
           <%= render "shared/demo_warning",
@@ -35,7 +37,7 @@
 
       <%# DESKTOP - Chat form %>
       <div class="px-4 pt-4 lg:pt-0 lg:mt-auto sticky lg:static left-0 bottom-0 w-full bg-surface">
-        <%= render "messages/chat_form", chat: @chat %>
+        <%= render "chats/chat_composer", chat: @chat %>
       </div>
     </div>
   <% end %>

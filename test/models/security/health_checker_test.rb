@@ -66,11 +66,12 @@ class Security::HealthCheckerTest < ActiveSupport::TestCase
   test "offline security with no health check that fails stays offline" do
     hc = Security::HealthChecker.new(@new_offline_security)
 
-    @provider.expects(:fetch_security_price)
+    @provider.expects(:fetch_security_prices)
       .with(
         symbol: @new_offline_security.ticker,
         exchange_operating_mic: @new_offline_security.exchange_operating_mic,
-        date: Date.current
+        start_date: Date.current - Security::HealthChecker::LOOKBACK_DAYS,
+        end_date: Date.current
       )
       .returns(
         provider_error_response(StandardError.new("No prices found"))
@@ -83,7 +84,7 @@ class Security::HealthCheckerTest < ActiveSupport::TestCase
     assert @new_offline_security.offline?
   end
 
-  test "after enough consecutive health check failures, security goes offline and prices are deleted" do
+  test "after enough consecutive health check failures, security with existing price history goes offline but keeps its prices" do
     # Create one test price
     Security::Price.create!(
       security: @due_for_check_security,
@@ -94,11 +95,12 @@ class Security::HealthCheckerTest < ActiveSupport::TestCase
 
     hc = Security::HealthChecker.new(@due_for_check_security)
 
-    @provider.expects(:fetch_security_price)
+    @provider.expects(:fetch_security_prices)
       .with(
         symbol: @due_for_check_security.ticker,
         exchange_operating_mic: @due_for_check_security.exchange_operating_mic,
-        date: Date.current
+        start_date: Date.current - Security::HealthChecker::LOOKBACK_DAYS,
+        end_date: Date.current
       )
       .returns(provider_error_response(StandardError.new("No prices found")))
       .times(Security::HealthChecker::MAX_CONSECUTIVE_FAILURES + 1)
@@ -110,20 +112,103 @@ class Security::HealthCheckerTest < ActiveSupport::TestCase
     refute @due_for_check_security.offline?
     assert_equal 1, @due_for_check_security.prices.count
 
-    # We've now exceeded the max consecutive failures, so the security should be marked offline
-    hc.run_check
+    # We've now exceeded the max consecutive failures, so the security should be marked offline —
+    # but since it had a real, previously-fetched price, five failed *new* fetches don't make that
+    # existing history untrustworthy, so it must be preserved.
+    assert_difference "DebugLogEntry.count", 1 do
+      hc.run_check
+    end
+    assert @due_for_check_security.offline?
+    assert_equal "health_check_failed", @due_for_check_security.offline_reason
+    assert_equal 1, @due_for_check_security.prices.count, "Existing price history must be preserved"
+
+    entry = DebugLogEntry.order(:created_at).last
+    assert_equal "security_health_check", entry.category
+    assert_equal "error", entry.level
+    assert_equal true, entry.metadata["had_price_history"]
+  end
+
+  test "after enough consecutive health check failures, security with no prior price history goes offline with no prices to preserve" do
+    hc = Security::HealthChecker.new(@due_for_check_security)
+
+    @provider.expects(:fetch_security_prices)
+      .with(
+        symbol: @due_for_check_security.ticker,
+        exchange_operating_mic: @due_for_check_security.exchange_operating_mic,
+        start_date: Date.current - Security::HealthChecker::LOOKBACK_DAYS,
+        end_date: Date.current
+      )
+      .returns(provider_error_response(StandardError.new("No prices found")))
+      .times(Security::HealthChecker::MAX_CONSECUTIVE_FAILURES + 1)
+
+    Security::HealthChecker::MAX_CONSECUTIVE_FAILURES.times { hc.run_check }
+
+    assert_difference "DebugLogEntry.count", 1 do
+      hc.run_check
+    end
     assert @due_for_check_security.offline?
     assert_equal 0, @due_for_check_security.prices.count
+
+    entry = DebugLogEntry.order(:created_at).last
+    assert_equal "security_health_check", entry.category
+    assert_equal "error", entry.level
+    assert_equal false, entry.metadata["had_price_history"]
+  end
+
+  test "an intermediate (non-terminal) health check failure logs a warn-level debug entry" do
+    hc = Security::HealthChecker.new(@due_for_check_security)
+
+    @provider.expects(:fetch_security_prices)
+      .with(
+        symbol: @due_for_check_security.ticker,
+        exchange_operating_mic: @due_for_check_security.exchange_operating_mic,
+        start_date: Date.current - Security::HealthChecker::LOOKBACK_DAYS,
+        end_date: Date.current
+      )
+      .returns(provider_error_response(StandardError.new("No prices found")))
+      .once
+
+    assert_difference "DebugLogEntry.count", 1 do
+      hc.run_check
+    end
+
+    refute @due_for_check_security.offline?
+    entry = DebugLogEntry.order(:created_at).last
+    assert_equal "security_health_check", entry.category
+    assert_equal "warn", entry.level
+    assert_equal 1, entry.metadata["failed_fetch_count"]
+  end
+
+  test "run_check does not count a missing/unavailable provider as a fetch failure" do
+    # e.g. the security's assigned provider was disabled in settings —
+    # offline_reason: "provider_disabled" is more specific than the generic
+    # health-check failure path and must not be overwritten by it.
+    @due_for_check_security.update!(offline: true, offline_reason: "provider_disabled", price_provider: "twelve_data")
+    @due_for_check_security.stubs(:price_data_provider).returns(nil)
+
+    hc = Security::HealthChecker.new(@due_for_check_security)
+
+    @provider.expects(:fetch_security_prices).never
+
+    assert_no_difference "DebugLogEntry.count" do
+      hc.run_check
+    end
+
+    assert @due_for_check_security.offline?
+    assert_equal "provider_disabled", @due_for_check_security.offline_reason
+    assert_equal 0, @due_for_check_security.failed_fetch_count
+    assert_not_nil @due_for_check_security.reload.last_health_check_at, "Skipped checks still update last_health_check_at so they aren't re-queued daily"
   end
 
   test "failure incrementor increases for each health check failure" do
     hc = Security::HealthChecker.new(@due_for_check_security)
 
-    @provider.expects(:fetch_security_price)
+    @provider.expects(:fetch_security_prices)
       .with(
         symbol: @due_for_check_security.ticker,
         exchange_operating_mic: @due_for_check_security.exchange_operating_mic,
-        date: Date.current
+        start_date: Date.current - Security::HealthChecker::LOOKBACK_DAYS,
+        end_date: Date.current
       )
       .returns(provider_error_response(StandardError.new("No prices found")))
       .twice
@@ -138,13 +223,14 @@ class Security::HealthCheckerTest < ActiveSupport::TestCase
   test "failure incrementor resets to 0 when health check succeeds" do
     hc = Security::HealthChecker.new(@offline_never_checked_with_prices)
 
-    @provider.expects(:fetch_security_price)
+    @provider.expects(:fetch_security_prices)
       .with(
         symbol: @offline_never_checked_with_prices.ticker,
         exchange_operating_mic: @offline_never_checked_with_prices.exchange_operating_mic,
-        date: Date.current
+        start_date: Date.current - Security::HealthChecker::LOOKBACK_DAYS,
+        end_date: Date.current
       )
-      .returns(provider_success_response(OpenStruct.new(price: 100, date: Date.current, currency: "USD")))
+      .returns(provider_success_response([ OpenStruct.new(price: 100, date: Date.current, currency: "USD") ]))
       .once
 
     assert @offline_never_checked_with_prices.offline?
@@ -154,5 +240,50 @@ class Security::HealthCheckerTest < ActiveSupport::TestCase
     refute @offline_never_checked_with_prices.offline?
     assert_equal 0, @offline_never_checked_with_prices.failed_fetch_count
     assert_nil @offline_never_checked_with_prices.failed_fetch_at
+  end
+
+  test "health check succeeds on an earlier close in the window when today's close is missing" do
+    hc = Security::HealthChecker.new(@new_offline_security)
+
+    @provider.expects(:fetch_security_prices)
+      .with(
+        symbol: @new_offline_security.ticker,
+        exchange_operating_mic: @new_offline_security.exchange_operating_mic,
+        start_date: Date.current - Security::HealthChecker::LOOKBACK_DAYS,
+        end_date: Date.current
+      )
+      .returns(provider_success_response([ OpenStruct.new(price: "100.25", date: Date.current - 3, currency: "USD") ]))
+      .once
+
+    hc.run_check
+
+    refute @new_offline_security.offline?
+    assert_equal 0, @new_offline_security.failed_fetch_count
+  end
+
+  test "a successful response without a usable price counts as a failure" do
+    hc = Security::HealthChecker.new(@due_for_check_security)
+
+    @provider.expects(:fetch_security_prices)
+      .with(
+        symbol: @due_for_check_security.ticker,
+        exchange_operating_mic: @due_for_check_security.exchange_operating_mic,
+        start_date: Date.current - Security::HealthChecker::LOOKBACK_DAYS,
+        end_date: Date.current
+      )
+      .returns(
+        provider_success_response([]),
+        provider_success_response([
+          OpenStruct.new(price: nil, date: Date.current, currency: "USD"),
+          OpenStruct.new(price: 0, date: Date.current - 1, currency: "USD")
+        ])
+      )
+      .twice
+
+    hc.run_check
+    assert_equal 1, @due_for_check_security.failed_fetch_count
+
+    hc.run_check
+    assert_equal 2, @due_for_check_security.failed_fetch_count
   end
 end

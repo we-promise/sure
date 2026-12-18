@@ -624,8 +624,8 @@ pyg:
   minor_unit: Céntimo
   minor_unit_conversion: 1
   smallest_denomination: 5000
-  separator: "."
-  delimiter: ","
+  separator: ","
+  delimiter: "."
   default_format: "%u%n"
   default_precision: 0
 qar:
@@ -889,6 +889,20 @@ doge:
   symbol: "Ð"
   minor_unit: Koinu
   minor_unit_conversion: 100000000
+  smallest_denomination: 1
+  separator: "."
+  delimiter: ","
+  default_format: "%u%n"
+  default_precision: 8
+eth:
+  name: Ethereum
+  priority: 100
+  iso_code: ETH
+  iso_numeric: ""
+  html_code: "&#926;"
+  symbol: "Ξ"
+  minor_unit: Wei
+  minor_unit_conversion: 1000000000000000000
   smallest_denomination: 1
   separator: "."
   delimiter: ","

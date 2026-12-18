@@ -1,10 +1,13 @@
 class EnableBankingAccount < ApplicationRecord
-  include CurrencyNormalizable, Encryptable
+  include CurrencyNormalizable, Encryptable, IgnorableProviderAccount
 
   # Encrypt raw payloads if ActiveRecord encryption is configured
   if encryption_ready?
     encrypts :raw_payload
     encrypts :raw_transactions_payload
+    # Not deterministic: the IBAN is never looked up by value, so equal IBANs
+    # need not share a ciphertext.
+    encrypts :iban
   end
 
   belongs_to :enable_banking_item
@@ -89,7 +92,7 @@ class EnableBankingAccount < ApplicationRecord
     CASH_ACCOUNT_TYPE_MAP[account_type&.upcase]&.dig(:subtype)
   end
 
-  def upsert_enable_banking_snapshot!(account_snapshot, uid: nil)
+  def upsert_enable_banking_snapshot!(account_snapshot)
     snapshot = account_snapshot.with_indifferent_access
 
     raw_account_id = snapshot[:account_id]
@@ -112,15 +115,15 @@ class EnableBankingAccount < ApplicationRecord
       # this is parity/safety rather than an observed failure.
       currency: parse_currency(snapshot[:currency]) || parse_currency(currency) || "EUR",
       name: build_account_name(snapshot),
-      account_id: snapshot[:uid],
-      uid: uid.presence || snapshot[:identification_hash] || snapshot[:uid],
+      account_id: snapshot[:uid].presence || account_id,
+      uid: self.uid.presence || snapshot[:identification_hash],
       iban: account_id_data[:iban] || snapshot[:iban],
       account_type: snapshot[:cash_account_type] || snapshot[:account_type],
       account_status: "active",
       provider: "enable_banking",
       product: snapshot[:product],
       credit_limit: parse_decimal_safe(credit_limit_amount),
-      identification_hashes: snapshot[:identification_hashes] || [],
+      identification_hashes: snapshot[:identification_hashes].presence || identification_hashes || [],
       institution_metadata: {
         name: enable_banking_item&.aspsp_name,
         aspsp_name: enable_banking_item&.aspsp_name,
@@ -131,6 +134,13 @@ class EnableBankingAccount < ApplicationRecord
     )
   end
 
+  # Keeps the session-scoped identifiers current without storing anything else,
+  # so an ignored account can still sync once the user links it.
+  def refresh_session_identifiers!(account_snapshot)
+    snapshot = account_snapshot.with_indifferent_access
+    update!(account_id: snapshot[:uid].presence || account_id, identification_hashes: snapshot[:identification_hashes] || identification_hashes)
+  end
+
   def upsert_enable_banking_transactions_snapshot!(transactions_snapshot)
     assign_attributes(
       raw_transactions_payload: transactions_snapshot
@@ -139,7 +149,13 @@ class EnableBankingAccount < ApplicationRecord
     save!
   end
 
+  writes_unless_ignored :upsert_enable_banking_snapshot!, :upsert_enable_banking_transactions_snapshot!
+
   private
+
+    def ignored_snapshot_reset
+      { current_balance: nil, raw_payload: nil, raw_transactions_payload: nil }
+    end
 
     def build_account_name(snapshot)
       # Try to build a meaningful name from the account data

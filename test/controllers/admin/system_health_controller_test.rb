@@ -45,7 +45,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_match(/Sidekiq status/, response.body)
     assert_match(/Healthy/, response.body)
-    assert_select "button[role='tab']", text: "AI status"
+    assert_select "button[role='tab']", text: "AI"
     # Nothing in the queue table takes focus, so on a narrow screen the scroll
     # area has to be a named tab stop of its own for a keyboard to scroll it.
     assert_select "[role='region'][aria-label='Queues']"
@@ -73,7 +73,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
 
   test "German background job translations are present without fallback" do
     keys = %w[
-      title tabs.background_jobs tabs.ai alert.title
+      title tabs.background_jobs tabs.ai tabs.configuration alert.title
       status_section_title status_section_description counters_section_title
       counters_section_description queues_section_title queues_section_description
       labels.status labels.processes labels.last_heartbeat labels.max_queue_latency
@@ -103,8 +103,8 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "h1", text: "Systemstatus"
-    assert_select "button[role='tab'][aria-selected='true']", text: "Hintergrundaufgaben"
-    assert_select "button[role='tab']", text: "KI-Status"
+    assert_select "button[role='tab'][aria-selected='true']", text: "Jobs"
+    assert_select "button[role='tab']", text: "KI"
     assert_select "h2", text: "Sidekiq-Status"
     assert_select "h2", text: "Aufgabenstatistik"
     assert_select "h2", text: "Warteschlangen"
@@ -208,29 +208,30 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     AiHealth::Probe.any_instance.expects(:openai_vector_store).never
 
     with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
-      { "background_jobs" => "Background jobs", "ai" => "AI status" }.each do |tab, label|
+      { "background_jobs" => "Jobs", "ai" => "AI", "configuration" => "Config" }.each do |tab, label|
         get admin_system_health_url(tab: tab)
 
         assert_response :success
         assert_select "button[role='tab'][aria-selected='true']", text: label
         assert_select "turbo-frame#ai_status[loading='lazy'][src='#{ai_status_admin_system_health_path}']",
-          text: "Running live checks…"
+          text: "Loading the latest check results…"
       end
     end
   end
 
-  test "the lazy frame keeps the page's refresh and locale override" do
+  test "the lazy frame keeps the page's locale override, and the AI tab listens for the checks' results" do
     sign_in users(:sure_support_staff)
 
-    get admin_system_health_url(tab: "ai", refresh_ai_health: "1", locale: "de")
+    get admin_system_health_url(tab: "ai", locale: "de")
 
-    assert_select "turbo-frame#ai_status[src='#{ai_status_admin_system_health_path(refresh_ai_health: "1", locale: "de")}']"
+    assert_select "turbo-frame#ai_status[src='#{ai_status_admin_system_health_path(locale: "de")}']"
+    assert_select "turbo-cable-stream-source[signed-stream-name=?]", Turbo::StreamsChannel.signed_stream_name(Ai::ProbeJob::STREAM)
   end
 
-  test "the lazy frame drops a refresh or locale it can't use" do
+  test "the lazy frame drops a locale it can't use" do
     sign_in users(:sure_support_staff)
 
-    [ { refresh_ai_health: "0", locale: "xx" }, { refresh_ai_health: { "x" => "1" }, locale: { "x" => "de" } } ].each do |query|
+    [ { locale: "xx" }, { locale: { "x" => "de" } } ].each do |query|
       get admin_system_health_url(tab: "ai", **query)
 
       assert_response :success
@@ -240,16 +241,43 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
 
   # The redirect's morph reloads the frame from its old src, so an override
   # dropped on the way would leave the page and the frame in two languages.
-  test "a locale override survives the worker check round trip" do
+  test "a locale override survives the checks' round trip" do
     sign_in users(:sure_support_staff)
 
     with_ai_environment do
       get ai_status_admin_system_health_url(locale: "de")
     end
-    assert_select "form[action=?]", verify_worker_ai_admin_system_health_path(locale: "de")
+    assert_select "form[action=?]", run_ai_checks_admin_system_health_path(locale: "de")
 
-    post verify_worker_ai_admin_system_health_url(locale: "de")
+    post run_ai_checks_admin_system_health_url(locale: "de")
     assert_redirected_to admin_system_health_path(tab: "ai", locale: "de")
+  end
+
+  test "opening the AI tab makes no AI request: it shows what the worker stored" do
+    sign_in users(:sure_support_staff)
+    %i[llm function_calling pdf_text_extraction pdf_vision_processing openai_vector_store].each { AiHealth::Probe.any_instance.unstub(_1) }
+
+    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
+      get ai_status_admin_system_health_url
+    end
+
+    assert_response :success
+    assert_select "[data-testid='function-calling-status']", text: /Not checked/
+    assert_match(/Run the checks to verify service liveness/, response.body)
+    assert_not_requested :any, /.*/
+  end
+
+  test "each stored result shows its age, and the tab says how long results are kept" do
+    sign_in users(:sure_support_staff)
+    AiHealth::Probe.any_instance.stubs(:function_calling).returns(probe_result(:passing).with(checked_at: 3.minutes.ago))
+
+    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai", "AI_HEALTH_PROBE_CACHE_TTL" => "300") do
+      get ai_status_admin_system_health_url
+    end
+
+    assert_select "[data-testid='function-calling-status']", text: /checked 3 minutes ago/
+    assert_select "[data-testid='probe-cache-ttl']", text: "300s"
+    assert_match(/A worker last ran the checks/, response.body)
   end
 
   test "AI status warns when a custom OpenAI endpoint is paired with the hosted vector store" do
@@ -266,7 +294,10 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
         password: "uri-secret",
         query: "api_key=query-secret"
       ),
-      "OPENAI_MODEL" => "qwen3:8b"
+      "OPENAI_MODEL" => "qwen3:8b",
+      # A custom endpoint gets no vector store until VECTOR_STORE_PROVIDER
+      # names one; opting into OpenAI's keeps the pairing warning exercised.
+      "VECTOR_STORE_PROVIDER" => "openai"
     ) do
       AiHealth::Probe.any_instance.stubs(:openai_vector_store).returns(
         probe_result(:failing, failure_code: :request_failed, http_status: 404)
@@ -361,6 +392,22 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     assert_match(/Vision\/native failure reason/, response.body)
     assert_match(/unexpected response/, response.body)
     assert_no_match(/sk-secret-openai/, response.body)
+  end
+
+  test "AI status reports a model that takes no images as not supported, with no alert" do
+    sign_in users(:sure_support_staff)
+    AiHealth::Probe.any_instance.stubs(:pdf_vision_processing).returns(
+      probe_result(:failing, failure_code: :images_refused)
+    )
+
+    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
+      get ai_status_admin_system_health_url
+    end
+
+    assert_response :success
+    assert_match(/Disabled or not supported by the effective provider\/model/, response.body)
+    assert_match(/take images\. PDFs with a text layer still import/, response.body)
+    assert_no_match(/The synthetic PDF vision\/native check failed/, response.body)
   end
 
   test "AI status surfaces LLM and probe request timeouts as distinct values" do
@@ -588,25 +635,23 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :success
-    assert_match(/Worker verification/, response.body)
+    assert_match(/Worker that ran the checks/, response.body)
     assert_match(/No worker has checked in yet/, response.body)
   end
 
   test "AI status renders a worker result and flags it matching the web configuration" do
     sign_in users(:sure_support_staff)
 
-    with_memory_cache do
-      with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
-        WorkerAiHealth.record!(worker_snapshot(
-          process_identity: "worker-1:123",
-          effective_provider: :openai,
-          llm_model: "gpt-4.1",
-          llm_endpoint: "https://api.openai.com/v1",
-          vector_store_adapter: :openai
-        ))
+    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
+      WorkerAiHealth.record!(worker_snapshot(
+        process_identity: "worker-1:123",
+        effective_provider: :openai,
+        llm_model: "gpt-4.1",
+        llm_endpoint: "https://api.openai.com/v1",
+        vector_store_adapter: :openai
+      ))
 
-        get ai_status_admin_system_health_url
-      end
+      get ai_status_admin_system_health_url
     end
 
     assert_response :success
@@ -618,17 +663,15 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
   test "AI status flags a worker result whose configuration differs from the web process" do
     sign_in users(:sure_support_staff)
 
-    with_memory_cache do
-      with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
-        WorkerAiHealth.record!(worker_snapshot(
-          process_identity: "worker-1:123",
-          effective_provider: :openai,
-          llm_model: "a-different-model-than-web-resolves",
-          llm_endpoint: "https://api.openai.com/v1"
-        ))
+    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
+      WorkerAiHealth.record!(worker_snapshot(
+        process_identity: "worker-1:123",
+        effective_provider: :openai,
+        llm_model: "a-different-model-than-web-resolves",
+        llm_endpoint: "https://api.openai.com/v1"
+      ))
 
-        get ai_status_admin_system_health_url
-      end
+      get ai_status_admin_system_health_url
     end
 
     assert_response :success
@@ -638,16 +681,14 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
   test "AI status shows a failing worker result with its failure reason" do
     sign_in users(:sure_support_staff)
 
-    with_memory_cache do
-      with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
-        WorkerAiHealth.record!(worker_snapshot(
-          process_identity: "worker-1:123",
-          llm_status: :failing,
-          failure_codes: [ :model_not_available ]
-        ))
+    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
+      WorkerAiHealth.record!(worker_snapshot(
+        process_identity: "worker-1:123",
+        llm_status: :failing,
+        failure_codes: [ :model_not_available ]
+      ))
 
-        get ai_status_admin_system_health_url
-      end
+      get ai_status_admin_system_health_url
     end
 
     assert_response :success
@@ -663,7 +704,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
       dimensions_mismatch: "Die Dimensionen des Embedding-Vektors stimmen nicht mit den konfigurierten Dimensionen überein",
       extension_not_enabled: "Die PostgreSQL-Erweiterung vector ist nicht aktiviert",
       table_not_found: "Die Tabelle vector_store_chunks wurde nicht gefunden",
-      render_missing_binary: "Der Renderer pdftoppm (poppler-utils) ist in diesem Container nicht verfügbar",
+      missing_binary: "Der Renderer pdftoppm (poppler-utils) ist in diesem Container nicht verfügbar",
       timeout: "Der Dienst hat nicht innerhalb des Zeitlimits für die Prüfung geantwortet",
       request_failed: "Die Anfrage an den Dienst ist fehlgeschlagen",
       unsupported_provider: "Der Anbieter unterstützt diese Prüfung nicht"
@@ -681,11 +722,9 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     end
 
     sign_in users(:sure_support_staff)
-    with_memory_cache do
-      with_ai_environment do
-        WorkerAiHealth.record!(worker_snapshot(llm_status: :failing, failure_codes: reasons.keys))
-        get ai_status_admin_system_health_url(locale: :de)
-      end
+    with_ai_environment do
+      WorkerAiHealth.record!(worker_snapshot(llm_status: :failing, failure_codes: reasons.keys))
+      get ai_status_admin_system_health_url(locale: :de)
     end
 
     assert_response :success
@@ -696,54 +735,46 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
   test "AI status shows a stale worker result as stale rather than passing" do
     sign_in users(:sure_support_staff)
 
-    with_memory_cache do
-      with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
-        WorkerAiHealth.record!(worker_snapshot(
-          process_identity: "worker-1:123",
-          checked_at: (WorkerAiHealth::STALE_AFTER + 1.minute).ago
-        ))
+    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
+      WorkerAiHealth.record!(worker_snapshot(
+        process_identity: "worker-1:123",
+        checked_at: (WorkerAiHealth::STALE_AFTER + 1.minute).ago
+      ))
 
-        get ai_status_admin_system_health_url
-      end
+      get ai_status_admin_system_health_url
     end
 
     assert_response :success
     assert_match(/Stale/, response.body)
   end
 
-  test "verify_worker_ai queues an asynchronous worker check and redirects to the AI tab" do
+  test "running the checks queues them in a worker and returns at once" do
     sign_in users(:sure_support_staff)
+    AiHealth.expects(:new).never
 
-    assert_enqueued_with(job: WorkerAiHealthCheckJob) do
-      post verify_worker_ai_admin_system_health_url
+    assert_enqueued_with(job: Ai::ProbeJob, queue: Ai::Routes::QUEUES.fetch(:background)) do
+      post run_ai_checks_admin_system_health_url
     end
 
     assert_redirected_to admin_system_health_path(tab: "ai")
     follow_redirect!
-    assert_match(/Worker check queued/, response.body)
+    assert_match(/AI checks queued/, response.body)
   end
 
-  test "non super admin cannot queue a worker check" do
-    sign_in users(:family_admin)
+  test "only super admins can queue the checks" do
+    assert_no_enqueued_jobs only: Ai::ProbeJob do
+      post run_ai_checks_admin_system_health_url
+      assert_redirected_to new_session_path
 
-    assert_no_enqueued_jobs only: WorkerAiHealthCheckJob do
-      post verify_worker_ai_admin_system_health_url
+      sign_in users(:family_admin)
+      post run_ai_checks_admin_system_health_url
+      assert_redirected_to root_path
     end
-
-    assert_redirected_to root_path
-  end
-
-  test "unauthenticated user cannot queue a worker check" do
-    assert_no_enqueued_jobs only: WorkerAiHealthCheckJob do
-      post verify_worker_ai_admin_system_health_url
-    end
-
-    assert_redirected_to new_session_path
   end
 
   test "German worker verification copy is present without fallback" do
     keys = %w[
-      title description verify_button coverage_notice empty.title empty.description
+      ran_by_title ran_by_description run_coverage_notice empty.title empty.run_description
       labels.process labels.checked_at labels.configuration
       configuration_statuses.match configuration_statuses.mismatch
       statuses.passing statuses.failing statuses.stale
@@ -752,7 +783,10 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     keys.each do |key|
       assert_kind_of String, I18n.t("admin.system_health.show.ai.worker.#{key}", locale: :de, fallback: false, raise: true)
     end
-    assert_kind_of String, I18n.t("admin.system_health.verify_worker_ai.queued", locale: :de, fallback: false, raise: true)
+    assert_kind_of String, I18n.t("admin.system_health.run_ai_checks.queued", locale: :de, fallback: false, raise: true)
+    %w[run_checks last_checked_in_worker run_checks_help loading_results checked_ago worker_unhealthy_warning labels.probe_cache_ttl].each do |key|
+      assert_kind_of String, I18n.t("admin.system_health.show.ai.#{key}", locale: :de, fallback: false, raise: true)
+    end
   end
 
   test "German super admin sees worker verification guidance and queued notice" do
@@ -760,25 +794,23 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:sure_support_staff)
     stub_healthy_sidekiq
 
-    with_memory_cache do
-      with_ai_environment do
-        get ai_status_admin_system_health_url
-        assert_response :success
-        assert_select "h2", text: "Worker-Verifikation"
-        assert_select "button", text: "Worker-Konfiguration prüfen"
-        assert_match(/Bisher hat kein Worker ein Prüfergebnis gemeldet/, response.body)
-        assert_match(/Jede Prüfung erfasst genau einen Worker-Prozess/, response.body)
-        assert_match(/Welche Einstellungen erfordern einen Neustart\?/, response.body)
-        assert_match(/kein Neustart erforderlich/, response.body)
-        assert_match(/sowohl der Web- als auch der Worker-Dienst/, response.body)
+    with_ai_environment do
+      get ai_status_admin_system_health_url
+      assert_response :success
+      assert_select "h2", text: "Worker, der die Prüfungen ausgeführt hat"
+      assert_select "button", text: "Prüfungen erneut ausführen"
+      assert_match(/Bisher hat kein Worker ein Prüfergebnis gemeldet/, response.body)
+      assert_match(/Jeder Lauf erfasst genau einen Worker-Prozess/, response.body)
+      assert_match(/Welche Einstellungen erfordern einen Neustart\?/, response.body)
+      assert_match(/kein Neustart erforderlich/, response.body)
+      assert_match(/sowohl der Web- als auch der Worker-Dienst/, response.body)
 
-        assert_enqueued_with(job: WorkerAiHealthCheckJob) do
-          post verify_worker_ai_admin_system_health_url
-        end
-        assert_redirected_to admin_system_health_path(tab: "ai")
-        follow_redirect!
-        assert_match(/Die Worker-Prüfung wurde in die Warteschlange gestellt/, response.body)
+      assert_enqueued_with(job: Ai::ProbeJob) do
+        post run_ai_checks_admin_system_health_url
       end
+      assert_redirected_to admin_system_health_path(tab: "ai")
+      follow_redirect!
+      assert_match(/KI-Prüfungen in die Warteschlange gestellt/, response.body)
     end
   end
 
@@ -786,50 +818,210 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     users(:sure_support_staff).update!(locale: "de")
     sign_in users(:sure_support_staff)
 
-    with_memory_cache do
-      with_ai_environment("OPENAI_ACCESS_TOKEN" => "synthetic-token") do
-        [
-          [ {}, "Erfolgreich", "Entspricht dem Web-Prozess" ],
-          [ { llm_status: :failing, llm_model: "different-model" }, "Fehlgeschlagen", "Weicht vom Web-Prozess ab" ],
-          [ { checked_at: (WorkerAiHealth::STALE_AFTER + 1.minute).ago }, "Veraltet", "Entspricht dem Web-Prozess" ]
-        ].each do |overrides, status, configuration|
-          WorkerAiHealth.record!(worker_snapshot(**{ vector_store_adapter: :openai, vector_store_status: :passing }.merge(overrides)))
-          get ai_status_admin_system_health_url
-          assert_response :success
-          assert_select "[data-testid='worker-ai-health-result']" do
-            assert_select "[data-testid='worker-process-identity']", text: "worker:1"
-            assert_select "p", text: /Geprüft vor/
-            assert_select "span", text: status
-            assert_select "span", text: configuration
-          end
-          assert_no_match(/synthetic-token/, response.body)
+    with_ai_environment("OPENAI_ACCESS_TOKEN" => "synthetic-token") do
+      [
+        [ {}, "Erfolgreich", "Entspricht dem Web-Prozess" ],
+        [ { llm_status: :failing, llm_model: "different-model" }, "Fehlgeschlagen", "Weicht vom Web-Prozess ab" ],
+        [ { checked_at: (WorkerAiHealth::STALE_AFTER + 1.minute).ago }, "Veraltet", "Entspricht dem Web-Prozess" ]
+      ].each do |overrides, status, configuration|
+        WorkerAiHealth.record!(worker_snapshot(**{ vector_store_adapter: :openai, vector_store_status: :passing }.merge(overrides)))
+        get ai_status_admin_system_health_url
+        assert_response :success
+        assert_select "[data-testid='worker-ai-health-result']" do
+          assert_select "[data-testid='worker-process-identity']", text: "worker:1"
+          assert_select "p", text: /Geprüft vor/
+          assert_select "span", text: status
+          assert_select "span", text: configuration
         end
+        assert_no_match(/synthetic-token/, response.body)
       end
     end
   end
 
-  test "German family admin cannot queue worker verification" do
-    users(:family_admin).update!(locale: "de")
-    sign_in users(:family_admin)
-    assert_no_enqueued_jobs only: WorkerAiHealthCheckJob do
-      post verify_worker_ai_admin_system_health_url
+  test "configuration tab reports missing email and provider configuration without secrets or probes" do
+    sign_in users(:sure_support_staff)
+    stub_healthy_sidekiq
+    ApplicationMailer.stubs(:perform_deliveries).returns(true)
+    ApplicationMailer.stubs(:delivery_method).returns(:smtp)
+    ApplicationMailer.stubs(:smtp_settings).returns({ address: nil, port: nil, password: "smtp-secret" })
+    ApplicationMailer.stubs(:default).returns({ from: "Sure <sender@sure.local>" })
+    ApplicationMailer.stubs(:default_url_options).returns({})
+    Setting.stubs(:enabled_securities_providers).returns([ "twelve_data", "yahoo_finance" ])
+    Setting.stubs(:twelve_data_api_key).returns(nil)
+    Setting.stubs(:exchange_rate_provider).returns("twelve_data")
+    Provider::TwelveData.any_instance.expects(:usage).never
+    Provider::YahooFinance.any_instance.expects(:health_status).never
+    AiHealth.expects(:new).never
+
+    ClimateControl.modify("TWELVE_DATA_API_KEY" => nil, "EXCHANGE_RATE_PROVIDER" => nil) do
+      get admin_system_health_url(tab: "configuration")
     end
+
+    assert_response :success
+    assert_select "button[role='tab'][aria-selected='true']", text: "Config"
+    assert_select "[data-testid='configuration-smtp']" do
+      assert_select "h2", text: "Email (SMTP)"
+      assert_select "li", text: "SMTP_ADDRESS"
+      assert_match(/SMTP cannot be configured in the admin UI/, response.body)
+    end
+    assert_select "[data-testid='configuration-securities']" do
+      assert_select "span", text: "Incomplete configuration"
+      assert_select "dt", text: "Twelve Data"
+      assert_select "dd", text: "API key missing"
+      assert_select "dt", text: "Yahoo Finance"
+    end
+    assert_select "[data-testid='configuration-exchange_rates']" do
+      assert_select "span", text: "Not configured"
+    end
+    assert_select "[data-testid='configuration-storage']"
+    assert_select "[data-testid='configuration-smtp'] code", text: "SMTP_USERNAME"
+    assert_no_match(/smtp-secret/, response.body)
+  end
+
+  test "configuration tab does not expose configured mailer or storage values" do
+    sign_in users(:sure_support_staff)
+    stub_healthy_sidekiq
+    ApplicationMailer.stubs(:perform_deliveries).returns(true)
+    ApplicationMailer.stubs(:delivery_method).returns(:smtp)
+    ApplicationMailer.stubs(:smtp_settings).returns({
+      address: "smtp.private.test", port: 587, user_name: "private-user", password: "private-password"
+    })
+    ApplicationMailer.stubs(:default).returns({ from: "Sure <private-sender@private.test>" })
+    ApplicationMailer.stubs(:default_url_options).returns({ host: "private-domain.test" })
+    Rails.application.config.active_storage.stubs(:service).returns(:generic_s3)
+    Rails.application.config.active_storage.stubs(:service_configurations).returns({
+      generic_s3: {
+        service: "S3", region: "private-region", bucket: "private-bucket", endpoint: "https://private-endpoint.test",
+        access_key_id: "private-access-key", secret_access_key: "private-secret"
+      }
+    })
+
+    get admin_system_health_url(tab: "configuration")
+
+    assert_response :success
+    assert_select "[data-testid='configuration-smtp'] span", text: "Configured"
+    assert_select "[data-testid='configuration-storage'] span", text: "Configured"
+    assert_no_match(/private-|smtp.private.test/, response.body)
+  end
+
+  test "German configuration tab has localized copy without fallback" do
+    sign_in users(:sure_support_staff)
+    stub_healthy_sidekiq
+    get admin_system_health_url(tab: "configuration", locale: :de)
+
+    assert_response :success
+    assert_select "button[role='tab'][aria-selected='true']", text: "Konfig."
+    assert_select "[data-testid='configuration-smtp'] h2", text: "E-Mail (SMTP)"
+    assert_select "[data-testid='configuration-securities'] h2", text: "Marktpreise"
+    assert_select "[data-testid='configuration-exchange_rates'] h2", text: "Wechselkurse"
+    assert_select "[data-testid='configuration-storage'] h2", text: "Datei-Uploads und Speicher"
+  end
+
+  test "optional services are at the bottom with neutral absent statuses and collapsed guidance" do
+    sign_in users(:sure_support_staff)
+    stub_healthy_sidekiq
+    get admin_system_health_url(tab: "configuration")
+
+    assert_response :success
+    assert_select "[data-testid='configuration-health'] > :last-child[data-testid='optional-services']" do
+      assert_select "h2", text: "Optional services"
+      assert_select "details:not([open])", count: 6
+      %w[Langfuse Sentry Skylight Stripe PostHog Logtail].each do |name|
+        assert_select "summary span", text: name
+      end
+      assert_select "input, form, button", count: 0
+    end
+  end
+
+  test "optional service rendering exposes no configured values and creates no clients" do
+    sign_in users(:sure_support_staff)
+    stub_healthy_sidekiq
+    Sentry.stubs(:configuration).returns(OpenStruct.new(dsn: "optional-sentry-secret", enabled_in_current_env?: true))
+    LangfuseTracing.expects(:new).never
+    Stripe::StripeClient.expects(:new).never
+    PostHog::Client.expects(:new).never
+    Sentry.expects(:capture_exception).never
+    Logtail::Logger.expects(:create_default_logger).never
+    posthog = Rails.configuration.x.posthog.clone
+    posthog.api_key = "optional-posthog-secret"
+    posthog.host = "https://optional-private-host.test"
+    Rails.configuration.x.stubs(:posthog).returns(posthog)
+
+    ClimateControl.modify(
+      "LANGFUSE_PUBLIC_KEY" => "optional-public-secret", "LANGFUSE_SECRET_KEY" => "optional-langfuse-secret",
+      "SKYLIGHT_AUTHENTICATION" => "optional-skylight-secret", "STRIPE_SECRET_KEY" => "optional-stripe-secret",
+      "STRIPE_WEBHOOK_SECRET" => "optional-webhook-secret", "STRIPE_MONTHLY_PRICE_ID" => "optional-monthly-secret",
+      "STRIPE_ANNUAL_PRICE_ID" => "optional-annual-secret", "LOGTAIL_API_KEY" => "optional-logtail-secret",
+      "LOGTAIL_INGESTING_HOST" => "optional-logtail-host"
+    ) do
+      get admin_system_health_url(tab: "configuration")
+    end
+
+    assert_response :success
+    assert_select "[data-testid='optional-services']" do |section|
+      assert_no_match(/optional-.*?(secret|host)/, section.first.to_html)
+      assert_select "[data-testid='optional-service-langfuse'] summary", text: /Configured/
+      assert_select "[data-testid='optional-service-stripe'] summary", text: /Configured/
+    end
+  end
+
+  test "German optional service copy renders with setup guidance" do
+    sign_in users(:sure_support_staff)
+    stub_healthy_sidekiq
+    get admin_system_health_url(tab: "configuration", locale: :de)
+
+    assert_response :success
+    assert_select "[data-testid='optional-services'] h2", text: "Optionale Dienste"
+    assert_select "[data-testid='optional-service-stripe'] p", text: /STRIPE_WEBHOOK_SECRET/
+  end
+
+  test "configuration translations exist in German without English fallback" do
+    paths = lambda do |tree, prefix|
+      tree.flat_map do |key, value|
+        path = "#{prefix}.#{key}"
+        value.is_a?(Hash) ? paths.call(value, path) : [ path ]
+      end
+    end
+    %w[configuration optional_services].each do |section|
+      prefix = "admin.system_health.#{section}"
+      paths.call(I18n.t(prefix, locale: :en), prefix).each do |key|
+        assert_kind_of String, I18n.t(key, locale: :de, fallback: false, default: nil), key
+      end
+    end
+  end
+
+  test "provider settings links belong only to the two provider cards in self hosted mode" do
+    sign_in users(:sure_support_staff)
+    stub_healthy_sidekiq
+    Rails.application.config.stubs(:app_mode).returns("self_hosted".inquiry)
+    ClimateControl.modify("EXCHANGE_RATE_PROVIDER" => "private-invalid-provider") do
+      get admin_system_health_url(tab: "configuration")
+    end
+    %w[securities exchange_rates].each do |key|
+      assert_select "[data-testid='configuration-#{key}'] a[href=?]", settings_hosting_path, count: 1
+    end
+    assert_select "[data-testid='configuration-health'] a[href=?]", settings_hosting_path, count: 2
+    assert_select "[data-testid='configuration-exchange_rates']" do
+      assert_select "span", text: "Not configured"
+      assert_select "li", text: /Automatic rate lookups fail/
+    end
+    assert_no_match(/private-invalid-provider/, response.body)
+    Rails.application.config.stubs(:app_mode).returns("managed".inquiry)
+    get admin_system_health_url(tab: "configuration")
+    assert_select "[data-testid='configuration-health'] a[href=?]", settings_hosting_path, count: 0
+  end
+
+  test "configuration tab preserves super admin authorization" do
+    ConfigurationHealth.expects(:new).never
+    get admin_system_health_url(tab: "configuration")
+    assert_redirected_to new_session_path
+
+    sign_in users(:family_admin)
+    get admin_system_health_url(tab: "configuration")
     assert_redirected_to root_path
   end
 
   private
-    # Stubs Rails.cache with an in-process MemoryStore for the duration of
-    # the block. Test env normally runs a NullStore (see config/environments/test.rb),
-    # under which WorkerAiHealth.record!/.recent (both cache: Rails.cache by
-    # default) would silently no-op -- fine for controller tests that don't
-    # care about worker results, but these need the round trip to actually work.
-    def with_memory_cache
-      Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
-      yield
-    ensure
-      Rails.unstub(:cache)
-    end
-
     def worker_snapshot(overrides = {})
       WorkerAiHealth::Snapshot.new(
         **{

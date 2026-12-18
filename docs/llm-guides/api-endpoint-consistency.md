@@ -16,6 +16,8 @@ When adding or modifying API v1 endpoints, follow this checklist after every API
 - **Location**: `spec/requests/api/v1/{resource}_spec.rb`
 - **Rule**: These specs exist only for OpenAPI generation. Do not add `expect(...)` or `assert_*` (or any behavioral assertions). Use `run_test!` without custom assertion blocks so the spec only documents request/response and regenerates `docs/api/openapi.yaml`.
 - **Regenerate**: After edits, run `RAILS_ENV=test bundle exec rake rswag:specs:swaggerize`.
+- **Execute**: Also run `RAILS_ENV=test bundle exec rspec`, as CI does. Swagger generation uses dry-run examples by default and does not prove their request setup or response validation works.
+- **Binary responses**: Describe the media type and binary schema through `metadata[:response][:content]` (see `family_exports_spec.rb`). The top-level `schema` helper feeds rswag's JSON body validator and cannot validate raw image/archive bytes. Keep byte/content-type behavior in Minitest. Error examples need matching credentials/state; documentation-only cases may use the existing explicit `run_test! skip: ...` pattern when Minitest covers their behavior.
 
 ## 3. Same API key auth in all rswag specs
 

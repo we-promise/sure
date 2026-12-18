@@ -83,9 +83,10 @@ class PlaidItem < ApplicationRecord
     PlaidFollowUpSyncJob.set(wait: PlaidFollowUpSyncJob::RETRY_DELAY).perform_later(self, active_sync_id: active_sync.id)
   end
 
-  def request_transactions_refresh_later
+  def request_transactions_refresh_later(automatic: false)
     return unless supports_product?("transactions")
     return unless shared_transactions_refresh_cache?
+    return unless Setting.plaid_transactions_refresh_enabled?(automatic: automatic)
 
     refresh_requested = Rails.cache.write(
       transactions_refresh_cache_key,
@@ -97,17 +98,25 @@ class PlaidItem < ApplicationRecord
     return unless refresh_requested
 
     enqueued_job = begin
-      PlaidTransactionsRefreshJob.perform_later(self)
+      if automatic
+        PlaidTransactionsRefreshJob.perform_later(self, automatic: true)
+      else
+        PlaidTransactionsRefreshJob.perform_later(self)
+      end
     rescue
-      Rails.cache.delete(transactions_refresh_cache_key)
+      release_transactions_refresh_cooldown
       raise
     end
 
-    Rails.cache.delete(transactions_refresh_cache_key) unless enqueued_job
+    release_transactions_refresh_cooldown unless enqueued_job
   end
 
-  def sync_later_with_provider_refresh
-    request_transactions_refresh_later
+  def release_transactions_refresh_cooldown
+    Rails.cache.delete(transactions_refresh_cache_key)
+  end
+
+  def sync_later_with_provider_refresh(automatic: false)
+    request_transactions_refresh_later(automatic: automatic)
     sync_later_with_follow_up
   end
 
@@ -118,9 +127,12 @@ class PlaidItem < ApplicationRecord
   # Reads the fetched data and updates internal domain objects
   # Generally, this should only be called within a "sync", but can be called
   # manually to "re-sync" the already fetched data
-  def process_accounts
+  #
+  # `as_of` is captured once and passed down, so every account in one sync
+  # dates a rate change the same way, as RedbarkItem#process_accounts does.
+  def process_accounts(as_of: Date.current)
     plaid_accounts.each do |plaid_account|
-      PlaidAccount::Processor.new(plaid_account).process
+      PlaidAccount::Processor.new(plaid_account, as_of: as_of).process
     end
   end
 
@@ -160,6 +172,12 @@ class PlaidItem < ApplicationRecord
 
   def supports_product?(product)
     supported_products.include?(product)
+  end
+
+  # available_products only says the institution offers a product. Calling one
+  # the user did not consent to in Link fails with ADDITIONAL_CONSENT_REQUIRED.
+  def consented_to_product?(product)
+    consented_products.include?(product)
   end
 
   private
@@ -213,8 +231,15 @@ class PlaidItem < ApplicationRecord
     # the transactions fetch entirely and those accounts imported balances and
     # liabilities but no transactions at all.
     def supported_products
+      (available_products + consented_products).map(&:to_s).uniq
+    end
+
+    # Link's initial `products` are billed when the item is created; products
+    # granted through `additional_consented_products` stay in consented_products
+    # until their first call bills them.
+    def consented_products
       consented = raw_payload.is_a?(Hash) ? Array(raw_payload["consented_products"]) : []
 
-      (available_products + billed_products + consented).map(&:to_s).uniq
+      (billed_products + consented).map(&:to_s).uniq
     end
 end

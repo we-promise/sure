@@ -15,6 +15,9 @@ de:
       amount_label: Betrag
       category_label: Kategorie
       uncategorized: "(nicht kategorisiert)"
+      merchant_label: Händler
+      no_merchant: "(Händler der Hauptbuchung)"
+      tags_label: Tags
       original_name: "Name:"
       original_date: "Datum:"
       original_amount: "Betrag"
@@ -38,6 +41,7 @@ de:
       description: Bearbeite die aufgeteilten Einträge dieser Transaktion.
       submit: Aufteilung aktualisieren
       not_split: Diese Transaktion ist nicht aufgeteilt.
+      part_transferred: "Ein Teil dieser Aufteilung ist als Überweisung verknüpft. Entferne diese Überweisung, bevor du die Aufteilung bearbeitest oder aufhebst."
     update:
       success: Aufteilung erfolgreich aktualisiert
     child:
