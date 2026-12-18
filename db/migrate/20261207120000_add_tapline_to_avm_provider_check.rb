@@ -11,6 +11,10 @@ class AddTaplineToAvmProviderCheck < ActiveRecord::Migration[8.1]
     if select_value("SELECT 1 FROM properties WHERE avm_provider = 'tapline' LIMIT 1")
       raise ActiveRecord::MigrationError, "properties still have avm_provider = 'tapline'; set them to NULL before rolling back"
     end
+    # Older code reads the earliest valuation as the purchase value, so imported history must go before rollback.
+    if select_value("SELECT 1 FROM entries WHERE source = 'avm_history' LIMIT 1")
+      raise ActiveRecord::MigrationError, "entries still have source = 'avm_history'; delete them before rolling back"
+    end
 
     remove_check_constraint :properties, name: "properties_avm_provider_check"
     add_check_constraint :properties,

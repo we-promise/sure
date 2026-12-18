@@ -168,6 +168,10 @@ class PropertiesController < ApplicationController
         # refresh job then spends quota on. Everything is rebuilt from the
         # token payload, so nothing user-editable is trusted.
         payload = verify_avm_preview_token!
+        # The configured check above covers the submitted provider, so the preview must name the same one.
+        unless payload["provider_key"] == provider_key
+          raise Property::AvmImport::Error.new(t("providers.property_valuation.preview_expired"))
+        end
 
         importer = Property::AvmImport.new(
           family: Current.family,

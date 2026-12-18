@@ -733,6 +733,25 @@ class PropertiesControllerTest < ActionDispatch::IntegrationTest
     assert_match "preview has expired", response.body
   end
 
+  test "rejects an AVM preview token for a provider other than the submitted one" do
+    tapline = mock
+    tapline.expects(:fetch_property_valuation).never
+    Provider::Registry.stubs(:tapline).returns(tapline)
+    Provider::Registry.stubs(:rentcast).returns(nil)
+
+    assert_no_difference "Account.count" do
+      post properties_path, params: {
+        avm_provider: "tapline",
+        avm_step: "confirm",
+        avm_preview_token: signed_preview_token,
+        account: { accountable_type: "Property" }
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_match "preview has expired", response.body
+  end
+
   test "rejects incomplete AVM submissions before calling the provider" do
     provider = mock
     provider.expects(:fetch_property_valuation).never
