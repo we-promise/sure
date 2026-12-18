@@ -671,9 +671,9 @@ flowchart LR
 
 ## Upgrading RubyLLM
 
-The Gemfile allows patch releases only (`~> 2.2.3`). Chat leans on the persisted chat's exact
-behaviour (claims, interrupted tool calls, queued messages, cancel), so a minor release is a
-change to review like Sure's own, Dependabot's included. Before merging a bump:
+The Gemfile names one exact version. Chat leans on the persisted chat's exact behaviour (claims,
+interrupted tool calls, queued messages, cancel), so every release, patches and Dependabot's PRs
+included, is a change to review like Sure's own. @josh-sanders reviews them. Before merging a bump:
 
 - **Run `test/models/ai/ruby_llm_internals_test.rb` first:** it fails when a private seam Sure
   uses (`Ai::RubyLlmInternals`) moved.
