@@ -1,9 +1,9 @@
 class Bills::AiReviewsController < ApplicationController
-  include BillsHelper
   include RecurringFeatureGuardable
+  include AiFeatureGuard
 
-  guard_feature unless: -> { bills_ai_chat_available? }
   before_action :ensure_recurring_enabled
+  requires_ai :chat
 
   # Server-owned on purpose: the button must not become a vector for
   # client-supplied prompts, and the text appears in the chat as the user's

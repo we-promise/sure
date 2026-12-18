@@ -42,7 +42,7 @@ class ChatReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-stream[targets='.chat-reservation'] template", text: ""
   end
 
-  test "forbidden without AI consent" do
+  test "nothing is held without AI consent" do
     users(:family_admin).update!(ai_enabled: false)
     ChatReservation.any_instance.expects(:hold!).never
 

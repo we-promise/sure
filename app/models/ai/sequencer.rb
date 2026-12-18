@@ -63,9 +63,10 @@ module Ai::Sequencer
   # without it a local server queues requests itself, as it would for any other client. Servers
   # on one host's ports (a chat model and an embedding model, say) share its GPU, so they share
   # one gate, as many places as the smallest of them has slots. Each server is asked for its
-  # slots when first seen and again after RESIZE_AFTER.
+  # slots when first seen and again after RESIZE_AFTER. An external assistant has none: its turn
+  # holds no place (Ai::Conversation), and the models it calls aren't Sure's requests.
   def gate_for(endpoint)
-    return unless endpoint.local? && Setting.ai_local_chat_first
+    return unless endpoint.local? && !endpoint.agent? && Setting.ai_local_chat_first
 
     sized = GATES[host_key(endpoint)]
     server = sized&.servers&.[](server_key(endpoint))
@@ -116,34 +117,8 @@ module Ai::Sequencer
     nil
   end
 
-  # The local endpoint a user's chat route uses, whose gate chat takes and whose host the typing
-  # hold keeps free. Nil for a cloud model, an external assistant (it calls its own models), no
-  # chat, or without Setting.ai_local_chat_first, when chat takes no gate.
-  def chat_endpoint(user)
-    return unless Setting.ai_local_chat_first
-
-    endpoint = chat_route(user)&.endpoint
-    endpoint if endpoint&.local? && !endpoint.agent?
-  end
-
-  def external_chat?(user) = chat_route(user)&.agent? || false
-
-  def chat_route(user) = user && Ai.plan(:chat, family: user.family, user:)&.route
-
+  # The endpoints with a gate when Setting.ai_local_chat_first is on.
   def local_endpoints = Ai::Config.current.endpoints.select { _1.local? && !_1.agent? }
-
-  # Runs an external assistant's turn with no new background request starting on this worker's local
-  # hosts, one of which may serve the assistant's own models: its calls don't pass a gate. The
-  # message has been sent, so it ends the typing hold. The turn holds no place, so a tool it calls
-  # in Sure never waits for it.
-  def external_chat(user)
-    gates = local_endpoints.filter_map { gate_for(_1) }.uniq
-    gates.each(&:hold_off_background)
-    ChatReservation.release(local_endpoints, user:)
-    yield
-  ensure
-    gates&.each(&:let_background_in)
-  end
 
   # Refreshes the published state of each gate in use before it expires (Ai::Gate::State::TTL).
   def publish_gates = GATES.each_value { |sized| sized.gate.publish if sized.gate.in_use? }

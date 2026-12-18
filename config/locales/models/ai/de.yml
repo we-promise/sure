@@ -2,6 +2,9 @@
 de:
   ai:
     availability:
+      assistant_off:
+        admin: "%{feature} ist ausgeschaltet: Der Assistent dieses Haushalts steht auf „Keiner in der App“. Ändern kannst du das unter Einstellungen → Self-Hosting."
+        member: "%{feature} ist ausgeschaltet: Dieser Haushalt nutzt stattdessen einen eigenen Agenten über MCP."
       capability_missing:
         admin: "%{feature} ist nicht verfügbar: Keines der eingerichteten KI-Modelle kann das. Prüfe die Modelle unter Einstellungen → Self-Hosting."
         member: "%{feature} ist nicht verfügbar: Keines der eingerichteten KI-Modelle kann das."

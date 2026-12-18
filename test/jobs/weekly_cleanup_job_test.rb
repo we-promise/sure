@@ -6,6 +6,7 @@ class WeeklyCleanupJobTest < ActiveJob::TestCase
     @admin = users(:family_admin)
     @member = users(:family_member)
     @admin.update!(preferences: @admin.preferences.merge("preview_features_enabled" => true))
+    use_ai_routes
   end
 
   test "creates one proactive chat per admin, not for members" do
