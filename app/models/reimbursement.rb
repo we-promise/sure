@@ -35,10 +35,12 @@ class Reimbursement < ApplicationRecord
     end
 
     # Transactions in `scope` that could join a group with `entry`: same currency, within
-    # CANDIDATE_WINDOW of its date, and none of what group! refuses.
-    def candidates_for(entry, scope:)
+    # CANDIDATE_WINDOW of its date, and none of what group! refuses. The closest dates come
+    # first, as a repayment usually follows its expense; `search` narrows by name to reach
+    # the rest when there are more than CANDIDATE_LIMIT.
+    def candidates_for(entry, scope:, search: nil)
       # A subquery, as access scopes can be DISTINCT, which refuses this ordering.
-      Entry.where(id: scope.select(:id))
+      candidates = Entry.where(id: scope.select(:id))
         .where(entryable_type: "Transaction", currency: entry.currency, excluded: false, parent_entry_id: nil)
         .where(date: (entry.date - CANDIDATE_WINDOW)..(entry.date + CANDIDATE_WINDOW))
         .where.not(id: entry.id)
@@ -49,8 +51,11 @@ class Reimbursement < ApplicationRecord
         .excluding_split_parents
         .excluding_pending
         .includes(:account)
-        .reverse_chronological
+        .order(Arel.sql(sanitize_sql_array([ "ABS(entries.date - ?::date)", entry.date ])), date: :desc, id: :desc)
         .limit(CANDIDATE_LIMIT)
+
+      candidates = candidates.where("entries.name ILIKE ?", "%#{sanitize_sql_like(search)}%") if search.present?
+      candidates
     end
 
     # The family's Reimbursement category, created on first use.

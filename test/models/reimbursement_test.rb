@@ -365,4 +365,16 @@ class ReimbursementTest < ActiveSupport::TestCase
 
     assert_equal categories(:subcategory), @repayment.reload.transaction.category
   end
+
+  test "candidates_for lists the closest dates first and searches by name" do
+    week_later = create_transaction(account: @account, date: @date + 7.days, amount: -10, name: "Week later")
+    same_day = create_transaction(account: @account, date: @date, amount: -10, name: "Same day")
+    day_before = create_transaction(account: @account, date: @date - 1.day, amount: -10, name: "Day before")
+
+    candidates = Reimbursement.candidates_for(@bill, scope: @family.entries).to_a
+    assert_operator candidates.index(same_day), :<, candidates.index(day_before)
+    assert_operator candidates.index(day_before), :<, candidates.index(week_later)
+
+    assert_equal [ week_later ], Reimbursement.candidates_for(@bill, scope: @family.entries, search: "week").to_a
+  end
 end
