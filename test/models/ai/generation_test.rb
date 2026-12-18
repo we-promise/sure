@@ -522,7 +522,6 @@ class Ai::GenerationTest < ActiveSupport::TestCase
   end
 
   test "a failed interactive call still marks the route down, so a background job after it sends nothing" do
-    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     requests = stub_ai(:detect_merchants, raises: Ai::Error::Timeout.new("slow"))
 
     assert_kind_of Ai::Error::Timeout, generation(1).call(batches: 1).error, "a request was sent, so it isn't MarkedDown"

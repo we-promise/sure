@@ -18,7 +18,7 @@ class Admin::SystemHealthHostedUsageControllerTest < ActionDispatch::Integration
       host! domain
       sign_in @user
       ClimateControl.modify("APP_DOMAIN" => domain) do
-        %w[background_jobs ai configuration hosted_usage].each do |tab|
+        %w[background_jobs configuration hosted_usage].each do |tab|
           get admin_system_health_path(tab: tab)
 
           assert_response :success

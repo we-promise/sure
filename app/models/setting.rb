@@ -46,11 +46,6 @@ class Setting < RailsSettings::Base
   # default. Ai::Config#response_timeout reads the saved value; the deprecated ENV path loads
   # AI_RESPONSE_TIMEOUT into it (Ai::LegacyEnvConfig.chat_turn_seconds).
   field :ai_response_timeout, type: :integer, default: integer_from_env("AI_RESPONSE_TIMEOUT")
-  # Per-request bound for the admin "Run checks" AI probes on System Health.
-  # The PDF probes do a full extraction round trip, which cloud models often
-  # can't finish inside the 5s default. Read via `AiHealth::Probe.timeout`,
-  # which applies ENV > Setting > default precedence.
-  field :ai_health_probe_timeout, type: :integer
   # On, for one household on a local model with one worker process: the AI queues are taken in
   # lane order (Ai::LaneFetch), and each local model host has a gate where waiting requests go
   # first and interrupt background work (Ai::Sequencer.gate_for). Off, the default: prompt and
