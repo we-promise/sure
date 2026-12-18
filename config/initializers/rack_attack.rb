@@ -138,9 +138,9 @@ class Rack::Attack
   # Password and MFA changes check the signed-in user's password. Resolve
   # the same account as Current.user, including during impersonation, once
   # per matching request so all of that user's sessions share a limit.
-  signed_in_user = ->(request) do
-    request.env.fetch("sure.signed_in_user_key") do
-      request.env["sure.signed_in_user_key"] = begin
+  signed_in_user_id = ->(request) do
+    request.env.fetch("sure.signed_in_user_id") do
+      request.env["sure.signed_in_user_id"] = begin
         session_id = ActionDispatch::Request.new(request.env).cookie_jar.signed[:session_token]
         # Ignore expired sessions and inactive owners without refreshing
         # the session's activity timestamp before authentication.
@@ -155,9 +155,14 @@ class Rack::Attack
             .where(id: impersonation_id, users: { active: true })
             .pick(:impersonated_id) || user_id
         end
-        "user:#{user_id}" if user_id
+        user_id
       end
     end
+  end
+
+  signed_in_user_key = ->(request) do
+    user_id = signed_in_user_id.call(request)
+    "user:#{user_id}" if user_id
   end
 
   # Rack::MethodOverride has already applied the forms' PATCH and DELETE.
@@ -174,19 +179,19 @@ class Rack::Attack
   # Requests without a valid session never reach the password check (they're
   # redirected to sign in), so they don't spend the shared per-IP budget.
   throttle("password_change/ip", limit: 10, period: 1.minute) do |request|
-    request.ip if password_change_request.call(request) && signed_in_user.call(request)
+    request.ip if password_change_request.call(request) && signed_in_user_id.call(request)
   end
 
   throttle("password_change/user", limit: 10, period: 1.minute) do |request|
-    signed_in_user.call(request) if password_change_request.call(request)
+    signed_in_user_key.call(request) if password_change_request.call(request)
   end
 
   throttle("mfa/manage/ip", limit: 10, period: 1.minute) do |request|
-    request.ip if mfa_management_request.call(request) && signed_in_user.call(request)
+    request.ip if mfa_management_request.call(request) && signed_in_user_id.call(request)
   end
 
   throttle("mfa/manage/user", limit: 10, period: 1.minute) do |request|
-    signed_in_user.call(request) if mfa_management_request.call(request)
+    signed_in_user_key.call(request) if mfa_management_request.call(request)
   end
 
   # FinanceKit publisher endpoints belong to this section: both the upload and
@@ -264,7 +269,11 @@ class Rack::Attack
       # Rack::Attack starts a new counter on each period boundary.
       match = request.env.fetch("rack.attack.match_data")
       period = match.fetch(:period)
-      retry_after = period - (match.fetch(:epoch_time) % period)
+      rack_wait = period - (match.fetch(:epoch_time) % period)
+      # The same submissions may also have exhausted the account's rolling limit.
+      account_wait = User.mfa_password_window(signed_in_user_id.call(request)).retry_after
+      retry_after = [ rack_wait, account_wait ].compact.max
+
       if MfaController.html_submission?(ActionDispatch::Request.new(request.env))
         request.env["sure.mfa_retry_after"] = retry_after
         next MfaController.action(:rate_limited).call(request.env)

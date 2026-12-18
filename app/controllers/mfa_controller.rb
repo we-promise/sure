@@ -24,23 +24,25 @@ class MfaController < ApplicationController
     # trail.
     return redirect_to root_path if Current.user.otp_required?
 
-    # A failed password check must preserve the setup in progress.
+    pending_secret = Current.user.otp_secret
     return unless confirm_password(fallback: new_mfa_path)
 
-    case Current.user.verify_otp(params[:code])
+    result, @backup_codes = Current.user.complete_mfa_enrollment(
+      params[:code], pending_secret: pending_secret, request: request, actor: Current.true_user
+    )
+    case result
     when :accepted
-      ActiveRecord::Base.transaction do
-        @backup_codes = Current.user.enable_mfa!
-        SecurityAuditLog.log_mfa_enabled!(user: Current.user, request: request, actor: Current.true_user)
-      end
       render :backup_codes
+    when :already_enabled
+      redirect_to root_path
+    when :setup_changed
+      redirect_to new_mfa_path, alert: t(".setup_failed")
     when :replayed
       # Correct code, but its time step was already claimed by a concurrent
       # submit. Keep the pending secret so the user can enter the next code
       # instead of restarting setup.
       redirect_to new_mfa_path, alert: t(".code_already_used")
     else
-      Current.user.disable_mfa!
       redirect_to new_mfa_path, alert: t(".invalid_code")
     end
   rescue ActiveRecord::RecordInvalid, ActiveRecord::ActiveRecordError
@@ -186,7 +188,7 @@ class MfaController < ApplicationController
       case result
       when :accepted
         return true
-      when User::MfaPasswordLimit
+      when User::MfaPasswordWindow
         render_rate_limit(fallback, result.retry_after)
       else
         redirect_to fallback, alert: t(".invalid_password")

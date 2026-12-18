@@ -97,6 +97,41 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     assert @user.webauthn_credentials.exists?, "WebAuthn credentials must survive"
   end
 
+  test "an enrollment loaded before a replacement was enabled leaves the new factor intact" do
+    @user.setup_mfa!
+    pending = User.find(@user.id)
+    @user.setup_mfa!
+    @user.enable_mfa!
+    secret = @user.otp_secret
+    codes = @user.otp_backup_codes
+    credential = @user.webauthn_credentials.create!(nickname: "Touch ID", credential_id: "replacement", public_key: "public-key")
+
+    Current.stubs(:user).returns(pending)
+    assert_no_difference "SecurityAuditLog.count" do
+      post mfa_path, params: { code: "invalid", password: user_password_test }
+    end
+
+    assert_redirected_to root_path
+    assert @user.reload.otp_required?
+    assert_equal secret, @user.otp_secret
+    assert_equal codes, @user.otp_backup_codes
+    assert @user.webauthn_credentials.exists?(credential.id)
+  end
+
+  test "an old enrollment cannot clear a replacement setup that is still pending" do
+    @user.setup_mfa!
+    pending = User.find(@user.id)
+    @user.setup_mfa!
+    replacement = @user.otp_secret
+
+    Current.stubs(:user).returns(pending)
+    post mfa_path, params: { code: "invalid", password: user_password_test }
+
+    assert_redirected_to new_mfa_path
+    assert_equal replacement, @user.reload.otp_secret
+    assert_not @user.otp_required?
+  end
+
   # Same replay, but caught before the first submit finished enabling MFA
   # (the otp_required? guard cannot help yet): keep the pending secret so
   # the user can enter the next code instead of restarting setup.
