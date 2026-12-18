@@ -1907,6 +1907,14 @@ class UserTest < ActiveSupport::TestCase
     assert_equal expected, @user.reload.manual_account_order["investment"] & expected
   end
 
+  test "update_manual_subgroup_account_order rejects a longer list than it can store" do
+    @user.update_manual_account_order("depository", [ accounts(:connected).id, accounts(:depository).id ])
+    too_many = [ accounts(:depository).id, accounts(:connected).id ] + Array.new(User::MANUAL_ACCOUNT_ORDER_LIMIT - 1) { SecureRandom.uuid }
+
+    assert_not @user.update_manual_subgroup_account_order("depository", too_many)
+    assert_equal [ accounts(:connected).id, accounts(:depository).id ], @user.reload.manual_account_order["depository"]
+  end
+
   test "update_manual_subgroup_account_order drops foreign accounts and rejects bad input" do
     foreign = families(:empty).accounts.create!(name: "Foreign", currency: "USD", balance: 0, accountable: Depository.new, owner: users(:empty))
 
