@@ -227,10 +227,14 @@ class Security::ProviderSwitch
         missing_only: already_on_provider
       )
 
-      priced = already_on_provider ? security.prices.exists? : priced_by_new_provider?(security, start_date)
-      fail_with(:no_prices) unless priced
+      if already_on_provider
+        fail_with(:no_prices) unless security.prices.exists?
+      else
+        first_quote_on = first_quote_on(security, start_date)
+        fail_with(:no_prices) unless first_quote_on || priced_without_quotes?(security)
 
-      restore_earlier_prices(security, replaced_prices)
+        restore_earlier_prices(security, replaced_prices, first_quote_on)
+      end
     end
 
     # Removes the prices the user did not enter by hand, and returns them.
@@ -243,43 +247,48 @@ class Security::ProviderSwitch
       rows
     end
 
-    # Whether the new provider quoted the security at all. Every price not
-    # entered by hand was written by its import, but a carried-forward one may
-    # only repeat a hand-entered close, and hand-entered closes may cover
-    # every date, so the provider is then asked directly.
-    def priced_by_new_provider?(security, start_date)
-      imported = security.prices.where(manual: false)
-      return true if imported.where(carried_forward: false).exists?
-      return imported.exists? unless security.prices.where(manual: true).exists?
+    # The first date the new provider quoted. Every price not entered by hand
+    # was written by its import, so the stored ones show it, unless a
+    # hand-entered close kept its date over the quote. With hand-entered
+    # closes stored, the provider is asked directly.
+    def first_quote_on(security, start_date)
+      stored = security.prices.where(manual: false, carried_forward: false).minimum(:date)
+      return stored unless security.prices.where(manual: true).exists?
 
-      provider_quotes?(security, start_date - Security::Price::Importer::PROVISIONAL_LOOKBACK_DAYS.days)
+      lookback_start = start_date - Security::Price::Importer::PROVISIONAL_LOOKBACK_DAYS.days
+      provider_first_quote_on(security, lookback_start) || stored
+    end
+
+    # A provider whose quotes all come before the requested dates leaves only
+    # carried-forward prices. With hand-entered closes stored, those may only
+    # repeat a close, so they do not show that the provider quoted anything.
+    def priced_without_quotes?(security)
+      !security.prices.where(manual: true).exists? && security.prices.exists?
     end
 
     # Puts back the prices from before the new provider's first quote, in
     # place of any hand-entered close carried over those dates. A provider may
     # serve only recent months, and a sync on it could never recover the rest.
-    def restore_earlier_prices(security, rows)
-      imported = security.prices.where(manual: false)
-      first_quote_on = imported.where(carried_forward: false).minimum(:date)
+    def restore_earlier_prices(security, rows, first_quote_on)
       earlier = first_quote_on ? rows.select { |row| row["date"] < first_quote_on } : []
       return if earlier.empty?
 
-      imported.where(date: earlier.map { |row| row["date"] }).delete_all
+      security.prices.where(manual: false, date: earlier.map { |row| row["date"] }).delete_all
       Security::Price.insert_all!(earlier)
     end
 
-    # Asks the provider directly, without storing anything, whether it quotes
-    # the security at all.
-    def provider_quotes?(security, start_date)
+    # Asks the provider directly, without storing anything, for the first
+    # date it quotes the security on.
+    def provider_first_quote_on(security, start_date)
       response = security.price_data_provider&.fetch_security_prices(
         symbol: security.ticker,
         exchange_operating_mic: security.exchange_operating_mic,
         start_date: start_date,
         end_date: Date.current
       )
-      return false unless response&.success?
+      return unless response&.success?
 
-      Array(response.data).any? { |price| price.price.to_f.positive? }
+      Array(response.data).select { |price| price.price.to_f.positive? }.map(&:date).min
     end
 
     # Moves an account's positions as a holding remap does. An account with
