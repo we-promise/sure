@@ -815,6 +815,8 @@ class Entry < ApplicationRecord
           kind: entryable.try(:kind),
           investment_activity_label: entryable.try(:investment_activity_label)
         )
+        # A part is the same money as its parent, so it converts at the parent's custom rate.
+        child_transaction.extra = { "exchange_rate" => entryable.exchange_rate } if entryable.try(:exchange_rate).present?
         if lock_attributes
           locked_at = Time.current
           child_transaction.locked_attributes = split_attrs.slice(:category_id, :merchant_id).compact_blank.keys.index_with { locked_at }
