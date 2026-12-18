@@ -46,8 +46,10 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
     # for missing rates.
     @income_statement = nil
 
-    start_date = Date.parse(params["start_date"].to_s)
-    end_date = Date.parse(params["end_date"].to_s)
+    return invalid_date_error unless params["start_date"].is_a?(String) && params["end_date"].is_a?(String)
+
+    start_date = Date.parse(params["start_date"])
+    end_date = Date.parse(params["end_date"])
     if start_date > end_date
       return { error: "invalid_date", message: "start_date must be on or before end_date." }
     end
@@ -88,7 +90,7 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
 
     result.merge(missing_rates_for(period, account_ids))
   rescue Date::Error
-    { error: "invalid_date", message: "Dates must be valid and in YYYY-MM-DD format." }
+    invalid_date_error
   end
 
   def params_schema
@@ -124,6 +126,10 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
   end
 
   private
+    def invalid_date_error
+      { error: "invalid_date", message: "Dates must be valid and in YYYY-MM-DD format." }
+    end
+
     # Scoped to the requesting user, like get_balance_sheet's. In the assistant
     # and MCP paths there is no session, so Current.user is nil and an unscoped
     # IncomeStatement silently reports family-wide totals.

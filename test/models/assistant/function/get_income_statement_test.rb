@@ -196,6 +196,19 @@ class Assistant::Function::GetIncomeStatementTest < ActiveSupport::TestCase
     end
   end
 
+  %w[start_date end_date].each do |key|
+    test "rejects non-string #{key} values before parsing" do
+      # Keep the 101st day of the year inside the range so an inferred date cannot fail the order check.
+      today = Date.today
+      dates = { "start_date" => today.beginning_of_year.iso8601, "end_date" => today.end_of_year.iso8601 }
+
+      [ 101, 101.5, true, false, nil, [], {} ].each do |value|
+        result = @fn.call(dates.merge(key => value))
+        assert_equal "invalid_date", result[:error], "#{key} was #{value.inspect}"
+      end
+    end
+  end
+
   test "the same date at both ends remains a valid one-day report" do
     result = @fn.call("start_date" => "2026-03-01", "end_date" => "2026-03-01")
 
