@@ -1,0 +1,44 @@
+<%# locals: (health:) %>
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <% if health.workers_share_local_host? %>
+    <%= render DS::Alert.new(variant: :warning, message: t(".share_local_host")) %>
+  <% end %>
+  <% if health.workers_disagree? %>
+    <%= render DS::Alert.new(variant: :warning, title: t(".disagree_title")) do %>
+      <p><%= t(".disagree") %></p>
+      <ul class="list-disc pl-5">
+        <% health.workers.each do |worker| %>
+          <li><%= t(".worker_config", worker: worker.name, source: t("settings.ai.health.sources.#{worker.source}"), digest: worker.digest&.first(12) || t(".no_digest")) %></li>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+
+  <% if health.workers.any? %>
+    <%= render DS::Table.new(rows: health.workers, inset: true, label: t(".workers")) do |table| %>
+      <% table.with_column(t(".worker")) { |worker| worker.name } %>
+      <% table.with_column(t(".threads"), numeric: true) { |worker| worker.threads.to_s } %>
+      <% table.with_column(t(".tracing")) { |worker| t("settings.ai.health.tracing_modes.#{worker.tracing}") } %>
+    <% end %>
+  <% else %>
+    <p class="text-sm text-secondary"><%= t(".no_workers") %></p>
+  <% end %>
+
+  <% if health.queues.any? %>
+    <%= render DS::Table.new(rows: health.queues, inset: true, label: t(".lanes")) do |table| %>
+      <% table.with_column(t(".lane")) { |(name)| t(".queues.#{name}") } %>
+      <% table.with_column(t(".waiting"), numeric: true) { |(_name, size)| number_with_delimiter(size) } %>
+      <% table.with_column(t(".oldest"), numeric: true) { |(_name, _size, latency)| t(".seconds", count: latency.round) } %>
+    <% end %>
+  <% end %>
+
+  <% if health.hosts.any? %>
+    <%= render DS::Table.new(rows: health.hosts, inset: true, label: t(".hosts")) do |table| %>
+      <% table.with_column(t(".host")) { |host| host.name } %>
+      <% table.with_column(t(".size"), numeric: true) { |host| host.state&.size&.to_s || t(".not_in_use") } %>
+      <% table.with_column(t(".running"), numeric: true) { |host| (host.state&.holders&.size || 0).to_s } %>
+      <% table.with_column(t(".waiting"), numeric: true) { |host| (host.state&.waiters&.size || 0).to_s } %>
+      <% table.with_column(t(".interruptions"), numeric: true) { |host| (host.state&.interruptions || 0).to_s } %>
+    <% end %>
+  <% end %>
+<% end %>

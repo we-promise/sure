@@ -1,0 +1,16 @@
+<%# locals: (rows:) %>
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <% if rows.empty? %>
+    <p class="text-sm text-secondary"><%= t(".empty") %></p>
+  <% else %>
+    <%= render DS::Table.new(rows:, inset: true, label: t(".title")) do |table| %>
+      <% table.with_column(t(".model")) { |row| "#{row.endpoint} / #{row.model}" } %>
+      <% table.with_column(t(".feature")) { |row| ai_operation_name(row.feature) } %>
+      <% table.with_column(t(".calls"), numeric: true) { |row| number_with_delimiter(row.calls) } %>
+      <% table.with_column(t(".unusable"), numeric: true) { |row| number_to_percentage(row.percent(:unusable), precision: 0) } %>
+      <% table.with_column(t(".escalated"), numeric: true) { |row| number_to_percentage(row.percent(:escalated), precision: 0) } %>
+      <% table.with_column(t(".failed_over"), numeric: true) { |row| number_to_percentage(row.percent(:failed_over), precision: 0) } %>
+    <% end %>
+    <p class="text-xs text-secondary"><%= t(".help") %></p>
+  <% end %>
+<% end %>

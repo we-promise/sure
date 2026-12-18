@@ -8,14 +8,19 @@ class Ai::KeyProbeJob < ApplicationJob
 
   def perform(credential_id)
     credential = AiEndpointCredential.find_by(id: credential_id) or return
-    endpoint = credential.endpoint_config
-    model = credential.ai_family_models.order(:name).first&.name || credential.ai_endpoint.ai_models.order(:name).first&.name
-
-    result = AiHealth::Probe.new(run: true).llm(provider: endpoint.name, endpoint: endpoint.base_url, access_token: endpoint.api_key,
-                                                model:, configured: endpoint)
-    credential.update!(check_result: result.passing? ? "working" : result.failure_code.to_s, checked_at: result.checked_at || Time.current)
+    result = check(credential)
+    credential.update!(check_result: result.answered? ? "working" : result.failure_code.to_s, checked_at: Time.current)
 
     Turbo::StreamsChannel.broadcast_replace_to([ credential.family, :ai_keys ], target: ActionView::RecordIdentifier.dom_id(credential, :status),
                                                partial: "settings/ai/keys/status", locals: { credential: })
   end
+
+  private
+    def check(credential)
+      record = credential.ai_family_models.order(:name).first || credential.ai_endpoint.ai_models.order(:name).first
+      return Ai::Health::Result.new(status: :failing, failure_code: :model_not_available) unless record
+
+      model = Ai::Config::Model.new(endpoint: credential.endpoint_config, name: record.name, capabilities: record.capabilities)
+      Ai::Health::Probe.new(model).reach
+    end
 end

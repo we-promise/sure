@@ -1,13 +1,7 @@
 module Settings::Ai::FeaturesHelper
-  # :on, :off, :outdated (it now sends more than the family agreed to), or the Ai::Availability
-  # saying why a row that's on can't run. A family admin's own AI switch doesn't count here.
-  def ai_feature_status(key)
-    family = Current.family
-    return :off unless family.ai_consented?(key)
-    return :outdated unless family.ai_consent_covers?(key, Ai::Routes.sends_for(key, family:))
-
-    availability = Ai.availability(key, family:, user: Current.user)
-    availability.offered? ? :on : availability
+  # Each row's Ai::FeatureStatus, read together.
+  def ai_feature_statuses
+    @ai_feature_statuses ||= Ai::FeatureStatus.for_family(Current.family, user: Current.user)
   end
 
   # The endpoints the row's features may use for this family, each once.

@@ -112,7 +112,7 @@ class Ai::Transport::Jev < Ai::Transport::Base
     end
 
     def run_probe(_model, _check, timeout:)
-      raise Ai::Error::Refused, "Jev has no health probe yet"
+      raise Ai::Error::Refused, "Jev answers judgements only: check it with one (Ai::Health::Probe)"
     end
 
     def ruby_llm_provider = endpoint.preset == :jev_openrouter ? :openrouter : :typesafe

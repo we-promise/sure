@@ -1,5 +1,6 @@
 require "test_helper"
 require Rails.root.join("db/migrate/20261205005000_consolidate_ai_plumbing")
+require Rails.root.join("db/migrate/20261217000004_add_serving_route_to_recurring_transaction_suggestions")
 
 class ConsolidateAiPlumbingMigrationTest < ActiveSupport::TestCase
   teardown do
@@ -10,8 +11,9 @@ class ConsolidateAiPlumbingMigrationTest < ActiveSupport::TestCase
   test "the entire upgrade rolls back and restores the same schema" do
     before = schema_dump
     migration = ConsolidateAiPlumbing.new
+    later = AddServingRouteToRecurringTransactionSuggestions.new   # alters a table this one creates, so it's undone first
 
-    ActiveRecord::Migration.suppress_messages { migration.migrate(:down) }
+    ActiveRecord::Migration.suppress_messages { [ later, migration ].each { _1.migrate(:down) } }
     connection = ActiveRecord::Base.connection
     assert connection.table_exists?(:categorization_comparisons)
     assert_not connection.table_exists?(:ai_comparisons)
@@ -21,7 +23,7 @@ class ConsolidateAiPlumbingMigrationTest < ActiveSupport::TestCase
     assert connection.column_exists?(:family_documents, :account_statement_id)
     assert_not connection.column_exists?(:imports, :claim)
 
-    ActiveRecord::Migration.suppress_messages { migration.migrate(:up) }
+    ActiveRecord::Migration.suppress_messages { [ migration, later ].each { _1.migrate(:up) } }
     assert_equal before, schema_dump
   end
 

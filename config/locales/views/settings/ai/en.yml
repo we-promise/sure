@@ -286,6 +286,144 @@ en:
         update:
           saved: Documents saved.
           invalid_threshold: Use a score threshold from 0 to 1.
+      health:
+        create:
+          queued: AI checks queued. Results appear here as the workers finish them.
+        show:
+          title: AI health
+          subtitle: Whether each AI feature can run on this instance, and the state of the servers and workers behind it.
+          run_checks: Run checks
+          worker_down: The AI workers appear to be down or behind, so checks may not run and features that need AI may wait.
+          cost_note: The checks send small made-up requests to every model in use, which a paid provider charges for. Your data isn't sent.
+        features:
+          all_working: Every AI feature can run on this instance.
+          title:
+            one: One AI feature can't run
+            other: "%{count} AI features can't run"
+        models:
+          title: Models
+          subtitle: Each model a feature uses, as the last checks and calls found it.
+          empty: No AI feature has a model yet.
+        model:
+          not_checked: Never checked
+          used_by: "Used by: %{features}"
+          latency: "passed in %{milliseconds} ms"
+          declared_only: "Declared, not checked: %{capabilities}"
+          context_too_large: "This model is set to a context window of %{declared} tokens, but its server runs it with %{served}. Long requests may fail: lower the model's context window, or raise the server's."
+          marked_down: "Skipped for now: the server %{problem}."
+        checks:
+          models: In the server's list of models
+          chat: Answers a chat
+        states:
+          up: Up
+          down: Down
+          unchecked: Not checked
+        checked: "Checked %{time} ago"
+        checked_stale: "%{checked} (may be out of date)"
+        failures:
+          extension_not_available: PostgreSQL has no vector extension
+          images_refused: The server doesn't take images for this model
+          invalid_response: The answer couldn't be used
+          missing_binary: The pdftoppm renderer (poppler-utils) isn't installed on the worker
+          model_not_available: The server doesn't list this model
+          no_credit: The key's balance is spent
+          no_tool_call: The model answered without calling the tool
+          other_model: "Another model answered, so this one wasn't checked. That's normal for a gateway's automatic model; otherwise the server doesn't have this one."
+          render_failed: pdftoppm (poppler-utils) couldn't render the test page. Check the worker's memory limit and logs.
+          request_failed: The server refused the request
+          timeout: "No answer within the endpoint's timeout"
+          tools_refused: The server refuses tools for this model
+          unauthorized: The server rejected the key
+          unreachable: The server couldn't be reached
+        document_store:
+          title: Document store
+          subtitle: Where stored documents are indexed for search.
+          store: Store
+          none: None
+          extension: Vector extension
+          available: Available
+          not_available: Not available
+          tables: Indexed chunks
+          no_tables: None yet
+          check: Last check
+          qdrant: Not supported yet
+        rates:
+          title: Last 7 days
+          subtitle: How each model's calls went on this instance's own keys.
+          empty: No AI calls in the last 7 days.
+          model: Model
+          feature: Feature
+          calls: Calls
+          unusable: Unusable
+          escalated: Escalated
+          failed_over: Failed over
+          help: "Unusable: its answer couldn't be used. Escalated: it took the call over after another model's unusable answer. Failed over: it took the call over because another model was down."
+        agreement:
+          title: Comparison with a second model
+          subtitle: How often the comparison model agreed with the model in use over the last 30 days, by confidence. Counts cover every household that turned comparisons on.
+          feature: Feature
+          primary: In use
+          shadow: Compared
+          confidence: Confidence
+          no_confidence: Not given
+          band: "%{floor} to %{ceiling}"
+          band_top: "%{floor} or more"
+          count: Items
+          agreed: Agreed
+        workers:
+          title: Lanes and workers
+          subtitle: The worker processes that run AI work, and what waits for them.
+          share_local_host: More than one AI worker runs while local chat first is on. Each counts a local host's requests on its own, so together they can send it more than it can answer. Run one AI worker, or turn the option off in AI routes.
+          disagree_title: AI workers have different AI configurations
+          disagree: "They were started with different AI config files or variables, so the settings in use depend on which one started last. Give them all the same configuration and restart them."
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: no digest
+          no_workers: No AI worker is running.
+          workers: AI workers
+          worker: Worker
+          threads: AI threads
+          tracing: Tracing
+          lanes: Lanes
+          lane: Lane
+          queues:
+            ai_interactive: Chat and other interactive work
+            ai_prompt: PDF import and documents
+            ai_background: Background work
+          waiting: Waiting
+          oldest: Oldest waiting
+          seconds:
+            one: 1 second
+            other: "%{count} seconds"
+          hosts: Local model hosts
+          host: Host
+          size: Requests at once
+          not_in_use: Not in use
+          running: Running
+          interruptions: Interrupted
+        configuration:
+          title: Configuration and tracing
+          source: Set by
+          digest: Digest
+          tracing: Tracing
+          tracing_host: Sent to
+          prompts_leave: Prompts and answers leave this server
+          prompts_yes: Yes, to the tracing host
+          prompts_no: Not for tracing
+          both_set: Langfuse's keys and OTLP_ENDPOINT are both set, so only Langfuse is used, with prompts and answers. Remove the Langfuse keys to send traces without them to OTLP_ENDPOINT.
+          tracing_help: This is the web process's tracing. Each worker's own is listed above.
+        sources:
+          ui: These settings pages
+          config_file: The AI config file (AI_CONFIG)
+          legacy_env: The old AI environment variables
+        tracing_modes:
+          content: "On, with prompts and answers"
+          metadata: "On, without prompts or answers"
+          "off": "Off"
+        diagnostics:
+          title: Diagnostics
+          subtitle: Paste this into a bug report. It holds no keys, web addresses, household names, prompts or transactions, and your own server names are replaced.
+          copy: Copy diagnostics
+          copied: Copied
       features:
         show:
           title: AI features
@@ -308,6 +446,7 @@ en:
             "off": "Off"
             outdated: Needs review
             unavailable: Unavailable
+            down: Down
           sends: "Sends:"
           may_use: "May use:"
           no_endpoints: No AI model is set up for it yet.

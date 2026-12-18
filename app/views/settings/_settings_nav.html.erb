@@ -42,7 +42,8 @@ nav_sections = [
         { label: t(".ai_endpoints_label"), path: settings_ai_endpoints_path, icon: "server", searchable: true },
         { label: t(".ai_routes_label"), path: settings_ai_routes_path, icon: "route", searchable: true },
         { label: t(".ai_families_label"), path: settings_ai_families_path, icon: "users", searchable: true, if: Current.user.super_admin? },
-        { label: t(".ai_documents_label"), path: settings_ai_documents_path, icon: "file-search", searchable: true }
+        { label: t(".ai_documents_label"), path: settings_ai_documents_path, icon: "file-search", searchable: true },
+        { label: t(".ai_health_label"), path: settings_ai_health_path, icon: "activity", searchable: true }
       ]
     } : nil
   ),
