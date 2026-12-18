@@ -157,20 +157,25 @@ class PlaidAccount::Processor
     def process_transactions(account)
       snapshot = plaid_account.raw_transactions_payload
       payload = plaid_account.transactions_for_ledger(account.id)
+      applied_ids = Set.new
       PlaidAccount::Transactions::Processor.new(plaid_account, payload: payload, account: account).process do |written|
-        written.each { |row| row["_applied_to"] = account.id }
+        written.each do |row|
+          applied_ids << row["transaction_id"]
+          row.delete("_pending_for")
+          row["_applied_to"] = account.id
+        end
         plaid_account.update!(raw_transactions_payload: snapshot.merge("_cursor" => plaid_account.plaid_item.next_cursor))
       end
-      replay_transactions(account, payload)
+      replay_transactions(account, applied_ids)
       true
     rescue => e
       report_exception(e)
       false
     end
 
-    def replay_transactions(account, applied)
+    def replay_transactions(account, applied_ids)
       pending = plaid_account.transaction_retries.find_by(account: account)
-      pending&.replay!(plaid_account, applied: applied)
+      pending&.replay!(plaid_account, applied_ids: applied_ids)
     rescue => e
       # The current delta succeeded. An older failure has its own durable copy.
       report_exception(e)

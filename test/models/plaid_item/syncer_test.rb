@@ -291,6 +291,63 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     end
   end
 
+  test "a repeated pending change is not delivered by a policy-filtered delta" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    original = feed.current_account
+    link = AccountProvider.create!(provider: feed, account: original)
+    row = feed.raw_transactions_payload.fetch("added").sole.merge("pending" => true)
+    feed.update!(raw_transactions_payload: { added: [ row ] })
+    PlaidTransactionRetry.retain!(feed, original.id)
+    feed.update!(raw_transactions_payload: { modified: [ row ] })
+
+    ClimateControl.modify(PLAID_INCLUDE_PENDING: nil) do
+      Setting.stubs(:syncs_include_pending).returns(false)
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+      assert_equal "after", @plaid_item.reload.next_cursor
+      assert_equal 1, feed.transaction_retries.where(account: original).count
+      assert_empty feed.reload.raw_transactions_payload
+      link.update!(account: accounts(:investment))
+      Setting.stubs(:syncs_include_pending).returns(true)
+      @plaid_item.process_accounts
+      refute accounts(:investment).entries.exists?(external_id: "batch-entry")
+      link.update!(account: original)
+      @plaid_item.process_accounts
+      assert original.entries.exists?(external_id: "batch-entry")
+      assert_empty feed.reload.transaction_retries
+    end
+  end
+
+  test "an acknowledged pending change from an omitted feed cannot be replayed on a successor" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    original = feed.current_account
+    link = AccountProvider.create!(provider: feed, account: original)
+    feed.update!(raw_transactions_payload: {})
+    row = Struct.new(:account_id, :transaction_id, :pending, :amount, :iso_currency_code, :date, :merchant_name)
+                .new(feed.plaid_id, "pending", true, 12, "USD", Date.current.iso8601, "Example")
+    snapshot = PlaidItem::AccountsSnapshot.any_instance
+    snapshot.stubs(:accounts).returns([])
+    snapshot.stubs(:transactions_data).returns(OpenStruct.new(added: [ row ], modified: [], removed: []))
+
+    ClimateControl.modify(PLAID_INCLUDE_PENDING: nil) do
+      Setting.stubs(:syncs_include_pending).returns(false)
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+      assert_equal "after", @plaid_item.reload.next_cursor
+      assert_empty feed.transaction_retries
+      link.update!(account: accounts(:investment))
+      Setting.stubs(:syncs_include_pending).returns(true)
+      @plaid_item.process_accounts
+      refute accounts(:investment).entries.exists?(external_id: "pending")
+      feed.reload.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new([], [ row ], []))
+      @plaid_item.process_accounts
+      refute accounts(:investment).entries.exists?(external_id: "pending")
+      link.update!(account: original)
+      @plaid_item.process_accounts
+      assert original.entries.exists?(external_id: "pending")
+    end
+  end
+
   test "replay keeps only filtered pending changes on the original ledger until enabled" do
     feed = plaid_accounts(:one)
     prepare_transaction_import(feed, balance: 50)

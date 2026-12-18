@@ -70,22 +70,27 @@ class PlaidAccount < ApplicationRecord
     # Carry a receipt only for the exact version that committed. Plaid can
     # modify a transaction or reissue its account ID between cursor reads.
     previous = raw_transactions_payload || {}
-    if previous.key?("_cursor") && previous["_cursor"] == plaid_item.next_cursor
+    same_cursor = previous.key?("_cursor") && previous["_cursor"] == plaid_item.next_cursor
+    if previous.present?
       receipts = {}
       PlaidTransactionRetry::KEYS.each do |key|
         Array(previous[key]).each do |row|
-          receipts[[ key == "removed", row.except("account_id", "_applied_to") ]] = row["_applied_to"] if row["_applied_to"]
+          next unless row["_pending_for"] || (same_cursor && row["_applied_to"])
+
+          version = row.except("account_id", "_applied_to", "_pending_for")
+          receipts[[ key == "removed", version ]] = row.slice("_pending_for", "_applied_to")
         end
       end
       transactions_snapshot = transactions_snapshot.as_json
       PlaidTransactionRetry::KEYS.each do |key|
         Array(transactions_snapshot[key]).each do |row|
           row.delete("_applied_to")
-          ledger = receipts[[ key == "removed", row.except("account_id") ]]
-          row["_applied_to"] = ledger if ledger
+          row.delete("_pending_for")
+          receipt = receipts[[ key == "removed", row.except("account_id") ]]
+          row.merge!(receipt) if receipt
         end
       end
-      transactions_snapshot["_cursor"] = plaid_item.next_cursor
+      transactions_snapshot["_cursor"] = plaid_item.next_cursor if same_cursor
     end
     update!(raw_transactions_payload: transactions_snapshot)
   end
@@ -102,8 +107,9 @@ class PlaidAccount < ApplicationRecord
     end
     payload.merge(PlaidTransactionRetry::KEYS.index_with do |key|
       Array(payload[key]).reject do |row|
+        owner = row["_applied_to"] || row["_pending_for"]
         (key != "removed" && removed.include?(row["transaction_id"])) ||
-          (row["_applied_to"] && row["_applied_to"] != ledger_id)
+          (owner && owner != ledger_id)
       end
     end)
   end
@@ -115,7 +121,13 @@ class PlaidAccount < ApplicationRecord
 
     payload = transactions_for_ledger(ledger_id)
     pending = payload.slice("added", "modified").transform_values do |rows|
-      rows.select { |row| row["pending"] == true && !row["_applied_to"] }
+      rows.filter_map do |row|
+        # Acknowledgement fixes the replay destination without claiming a write.
+        row.merge("_pending_for" => ledger_id) if row["pending"] == true && !row["_applied_to"]
+      end
+    end
+    if pending.values.any?(&:any?) && (retry_record = transaction_retries.find_by(account_id: ledger_id))
+      pending = PlaidTransactionRetry.excluding(pending, PlaidTransactionRetry.transaction_ids(retry_record.payload))
     end
     update!(raw_transactions_payload: pending.compact_blank)
   end

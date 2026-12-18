@@ -41,7 +41,7 @@ class PlaidTransactionRetry < ApplicationRecord
     end
   end
 
-  def replay!(feed, applied: {})
+  def replay!(feed, applied_ids: Set.new)
     return unless feed.id == plaid_account_id
     return if feed.plaid_item.retry_history_required?
 
@@ -53,7 +53,7 @@ class PlaidTransactionRetry < ApplicationRecord
       next unless ledger && (link ? link.account_id == ledger.id : ledger.plaid_account_id == feed.id)
 
       lock!
-      remaining = self.class.excluding(payload, self.class.transaction_ids(applied))
+      remaining = self.class.excluding(payload, applied_ids)
       delivered = Set.new
       PlaidAccount::Transactions::Processor.new(feed, payload: remaining, account: ledger).process do |rows|
         delivered.merge(rows.pluck("transaction_id"))
@@ -79,7 +79,7 @@ class PlaidTransactionRetry < ApplicationRecord
         version = versions[id]
         next unless version && removals.include?(version) == (key == "removed")
 
-        ids.delete(id) if version.as_json.except("account_id") == row.except("account_id", "_applied_to")
+        ids.delete(id) if version.as_json.except("account_id") == row.except("account_id", "_applied_to", "_pending_for")
       end
     end
     changes = self.class.excluding(payload, ids)
