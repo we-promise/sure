@@ -44,6 +44,18 @@ class Ai::Spend
     # Each family's spend on the operator's keys this month, by family id.
     def by_family(now: Time.current) = this_month(now).where(family_key: false).group(:family_id).sum(:estimated_cost).transform_values(&:to_f)
 
+    # The names of the endpoints whose limit is reached, which stops every family's paid calls on
+    # the operator's key there.
+    def endpoints_at_limit(config: Ai::Config.current, now: Time.current)
+      capped = config.endpoints.select(&:monthly_cost_cap)
+      spend = by_endpoint(capped.map(&:name), now:)
+      capped.select { spend.fetch(_1.name, 0.0) >= _1.monthly_cost_cap }.map(&:name)
+    end
+
+    # What each family's spend on the operator's keys went on this month, by family id: the rows
+    # add up to its by_family total.
+    def breakdown_by_family(now: Time.current) = LlmUsage::Breakdown.rows_by_family(this_month(now).where(family_key: false))
+
     private
       def this_month(now) = LlmUsage.where(created_at: month_start(now)..)
   end

@@ -1,0 +1,71 @@
+<%= content_for :page_title, t(".page_title") %>
+
+<% @limits_reached.each do |limit| %>
+  <%= render DS::Alert.new(message: ai_limit_message(limit), variant: :warning) %>
+<% end %>
+
+<%= settings_section title: t(".page_title"), subtitle: t(".subtitle") do %>
+  <div class="space-y-6">
+    <div class="space-y-2">
+      <%= styled_form_with url: settings_ai_usage_path, method: :get, class: "flex gap-4 items-end flex-wrap" do |form| %>
+        <%= form.date_field :start_date, label: t(".start_date"), value: @start_date, container_class: "w-full md:w-auto" %>
+        <%= form.date_field :end_date, label: t(".end_date"), value: @end_date, container_class: "w-full md:w-auto" %>
+        <%= render DS::Button.new(variant: :primary, type: "submit", text: t(".filter")) %>
+        <%= render DS::Link.new(variant: :ghost, text: t(".this_month"),
+                                href: settings_ai_usage_path(start_date: @month_start, end_date: [ @month_start, Date.current ].max)) %>
+      <% end %>
+      <p class="text-xs text-secondary"><%= t(".limits_note") %></p>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <%= render DS::Stat.new(label: t(".total_calls"), value: number_with_delimiter(@statistics[:total_calls]),
+                              hint: (t(".requests_in_calls", count: @statistics[:total_requests]) if @statistics[:total_requests] > @statistics[:total_calls])) %>
+      <%= render DS::Stat.new(label: t(".total_tokens"), value: number_with_delimiter(@statistics[:total_tokens]),
+                              hint: "#{number_with_delimiter(@statistics[:total_prompt_tokens])} #{t(".prompt")} / #{number_with_delimiter(@statistics[:total_completion_tokens])} #{t(".completion")}") %>
+      <%= render DS::Stat.new(label: t(".total_cost"), value: ai_cost(@statistics[:total_cost]),
+                              hint: (t(".cost_by_key", server: ai_cost(@cost_by_key.fetch(false, 0)), own: ai_cost(@cost_by_key[true])) if @cost_by_key.key?(true))) %>
+      <%= render DS::Stat.new(label: t(".avg_cost_per_call"), value: ai_cost(@statistics[:avg_cost]),
+                              hint: (t(".based_on_calls", with_cost: number_with_delimiter(@statistics[:calls_with_cost]), total: number_with_delimiter(@statistics[:total_calls])) if @statistics[:calls_with_cost] < @statistics[:total_calls])) %>
+    </div>
+  </div>
+<% end %>
+
+<% if @calls.empty? %>
+  <%= settings_section title: t(".recent_usage") do %>
+    <p class="text-sm text-secondary"><%= t(".no_usage_data") %></p>
+  <% end %>
+<% else %>
+  <%= settings_section title: t("settings.ai.usage.breakdown.title") do %>
+    <div id="usage-breakdown"><%= render "settings/ai/usage_breakdown", rows: @breakdown %></div>
+  <% end %>
+
+  <%= settings_section title: t(".recent_usage"), subtitle: t(".recent_usage_scope") do %>
+    <%= render DS::Table.new(rows: @calls, inset: true, label: t(".recent_usage"), id: "usage-calls") do |table| %>
+      <% table.with_column(t(".col_date"), class: "whitespace-nowrap") { |call| l(call.created_at, format: :long) } %>
+      <% table.with_column(t(".col_feature")) do |call| %>
+        <span class="flex items-center gap-2 flex-wrap">
+          <%= ai_operation_name(call.operation) %>
+          <% if call.failed? %>
+            <%= render DS::Pill.new(label: t(".failed"), tone: :error, marker: false) %>
+          <% elsif call.cancelled? %>
+            <%= render DS::Pill.new(label: t(".cancelled"), tone: :neutral, marker: false) %>
+          <% end %>
+          <% if call.family_key? %>
+            <%= render DS::Pill.new(label: t(".our_key"), tone: :info, marker: false) %>
+          <% end %>
+        </span>
+        <% if call.multiple_requests? || call.failed? %>
+          <%= render "settings/ai/usage/requests", call: %>
+        <% end %>
+      <% end %>
+      <% table.with_column(t(".col_model"), class: "min-w-40") { |call| "#{call.endpoint} / #{call.model}" } %>
+      <% table.with_column(t(".col_tokens"), numeric: true) do |call| %>
+        <%= number_with_delimiter(call.total_tokens) %>
+        <span class="text-xs text-secondary">(<%= number_with_delimiter(call.prompt_tokens) %>/<%= number_with_delimiter(call.completion_tokens) %>)</span>
+      <% end %>
+      <% table.with_column(t(".col_cost"), numeric: true) { |call| ai_cost(call.estimated_cost) } %>
+    <% end %>
+  <% end %>
+<% end %>
+
+<%= render DS::Alert.new(title: t(".cost_estimates_title"), message: t(".cost_estimates_prices"), variant: :info) %>

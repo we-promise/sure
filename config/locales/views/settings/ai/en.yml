@@ -667,7 +667,9 @@ en:
           limit: Monthly limit (USD)
           no_limit: No limit
           save: Save
-          privacy: A household's own keys, models and spend on them are not shown here.
+          usage: What it was spent on
+          endpoint_at_limit: "%{endpoint} has reached its own monthly limit, so paid calls there have stopped for every household."
+          privacy: This covers the server's keys only. A household's own keys, models and spend on them are not shown here, and neither are its chats, prompts or data.
         update:
           saved: "Limit saved for %{family}."
           invalid: The limit must be an amount of zero or more, or blank for no limit.

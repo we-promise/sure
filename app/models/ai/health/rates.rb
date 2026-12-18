@@ -22,16 +22,8 @@ module Ai::Health::Rates
              "COUNT(DISTINCT call_id) FILTER (WHERE metadata ? 'failed_over_from')",
              "COUNT(DISTINCT call_id) FILTER (WHERE metadata ? 'escalated_from')"
            ].map { Arel.sql(_1) })
-           .group_by { |endpoint, model, operation, *| [ endpoint, model, feature(operation) ] }
+           .group_by { |endpoint, model, operation, *| [ endpoint, model, Ai::Routes.usage_feature(operation) ] }
+           # The rows of a feature's operations add up: a call belongs to one operation.
            .map { |key, rows| Row.new(*key, *rows.map { _1.drop(3) }.transpose.map(&:sum)) }
-  end
-
-  # A call belongs to one operation, so the rows of a feature's operations (indexing documents and
-  # searching them) add up. An older operation that has no row keeps its name.
-  def feature(operation)
-    key = operation.to_sym
-    return operation unless Ai::Routes::MATRIX.key?(key)
-
-    Ai::Routes::SHADOW_FEATURES.include?(key) ? key : Ai::Routes.row_key(key)
   end
 end
