@@ -608,6 +608,19 @@ class ExchangeRate::ImporterTest < ActiveSupport::TestCase
     assert_equal 10.days.ago.to_date, ExchangeRatePair.find_by!(from_currency: "USD", to_currency: "EUR").first_provider_rate_on
   end
 
+  test "older rates than the recorded start of the provider's history clear it" do
+    ExchangeRate.delete_all
+    ExchangeRatePair.delete_all
+    ExchangeRatePair.create!(from_currency: "USD", to_currency: "EUR", first_provider_rate_on: 3.days.ago.to_date, provider_name: ExchangeRate.provider_name)
+    @provider.stubs(:fetch_exchange_rates).returns(provider_success_response(daily_rates(15.days.ago.to_date..Date.current)))
+
+    ExchangeRate::Importer.new(
+      exchange_rate_provider: @provider, from: "USD", to: "EUR", start_date: 10.days.ago.to_date, end_date: Date.current, clear_cache: true
+    ).import_provider_rates
+
+    assert_nil ExchangeRatePair.find_by!(from_currency: "USD", to_currency: "EUR").first_provider_rate_on
+  end
+
   test "pre-coverage fallback picks earliest valid provider row, skipping zero leaders" do
     ExchangeRate.delete_all
     ExchangeRatePair.delete_all

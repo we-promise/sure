@@ -111,6 +111,11 @@ class ExchangeRate::Importer
         from: from, to: to, date: earliest_valid_provider_date,
         provider_name: current_provider_name
       )
+    else
+      ExchangeRatePair.forget_first_provider_rate_after(
+        from: from, to: to, date: earliest_valid_provider_date,
+        provider_name: current_provider_name
+      )
     end
   ensure
     # Rows already written stay written, so on every way out.
