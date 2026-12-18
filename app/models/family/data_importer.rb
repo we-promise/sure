@@ -1191,10 +1191,7 @@ class Family::DataImporter
           @created_entry_ids << entry.id if created
           import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
         else
-          transaction.taggings.destroy_all unless created
-          new_tag_ids.each do |tag_id|
-            transaction.taggings.create!(tag_id: tag_id)
-          end
+          transaction.tag_ids = new_tag_ids
 
           @created_entry_ids << entry.id if created
         end
@@ -1206,7 +1203,7 @@ class Family::DataImporter
     def mapped_tag_ids(old_tag_ids, record_type:)
       Array(old_tag_ids).map do |old_tag_id|
         mapped_id(:tags, old_tag_id, record_type: record_type)
-      end.compact.uniq
+      end.compact
     end
 
     def importable_split_rows(data)
@@ -1293,10 +1290,7 @@ class Family::DataImporter
         transaction.save! if import_exchange_rate(transaction, row[:rate_data], "Transaction")
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
 
-        tag_ids = row[:tag_ids_provided] ? row[:tag_ids] : fallback_tag_ids
-        tag_ids.each do |tag_id|
-          transaction.taggings.create!(tag_id: tag_id)
-        end
+        transaction.tag_ids = row[:tag_ids_provided] ? row[:tag_ids] : fallback_tag_ids
 
         map_source!(:transactions, row[:old_id], transaction) if row[:old_id].present?
         @created_entry_ids << child_entry.id
