@@ -5,6 +5,7 @@ class Account < ApplicationRecord
 
   before_destroy :capture_account_statement_ids_to_move
   before_destroy :cleanup_transfers
+  before_destroy :release_reimbursements
 
   after_destroy_commit :move_account_statements_to_inbox
 
@@ -1169,5 +1170,12 @@ class Account < ApplicationRecord
                          .includes(inflow_transaction: { entry: { account: :family } }, outflow_transaction: { entry: { account: :family } })
 
       transfers.find_each(&:destroy!)
+    end
+
+    # Ungroups every reimbursement with an entry here first: deleting the entries would drop
+    # their memberships and leave the group's members in other accounts still netted.
+    def release_reimbursements
+      Reimbursement.where(id: ReimbursementEntry.joins(:entry).where(entries: { account_id: id }).select(:reimbursement_id))
+        .find_each(&:ungroup!)
     end
 end
