@@ -1,8 +1,6 @@
 class PlaidAccount::Transactions::Processor
-  def initialize(plaid_account, payload: plaid_account.raw_transactions_payload, account: nil)
+  def initialize(plaid_account)
     @plaid_account = plaid_account
-    @account = account
-    @payload = payload
   end
 
   # Removals cannot affect an account that has never had a ledger.
@@ -11,25 +9,20 @@ class PlaidAccount::Transactions::Processor
   end
 
   def process
-    # Commit replay receipts with the writes they describe. Bound the lock
-    # lifetime without rewriting the encrypted response for every entry.
-    modified_transactions.each_slice(100) do |rows|
-      PlaidAccount.transaction(requires_new: true) do
-        rows.each do |transaction|
-          PlaidEntry::Processor.new(
-            transaction,
-            plaid_account: plaid_account,
-            account: account,
-            category_matcher: category_matcher
-          ).process
-        end
-        yield rows if block_given?
-      end
+    # Each entry is processed inside a transaction, but to avoid locking up the DB when
+    # there are hundreds or thousands of transactions, we process them individually.
+    modified_transactions.each do |transaction|
+      PlaidEntry::Processor.new(
+        transaction,
+        plaid_account: plaid_account,
+        category_matcher: category_matcher
+      ).process
     end
 
-    PlaidAccount.transaction(requires_new: true) do
-      removed_transactions.each { |transaction| remove_plaid_transaction(transaction) }
-      yield removed_transactions if block_given? && removed_transactions.any?
+    PlaidAccount.transaction do
+      removed_transactions.each do |transaction|
+        remove_plaid_transaction(transaction)
+      end
     end
   end
 
@@ -51,7 +44,7 @@ class PlaidAccount::Transactions::Processor
     end
 
     def account
-      @account ||= plaid_account.current_account
+      plaid_account.current_account
     end
 
     # Entries are imported through Account::ProviderImportAdapter, which keys them
@@ -69,8 +62,8 @@ class PlaidAccount::Transactions::Processor
 
     # Since we find_or_create_by transactions, we don't need a distinction between added/modified
     def modified_transactions
-      modified = @payload&.dig("modified") || []
-      added = @payload&.dig("added") || []
+      modified = plaid_account.raw_transactions_payload&.dig("modified") || []
+      added = plaid_account.raw_transactions_payload&.dig("added") || []
 
       transactions = modified + added
 
@@ -89,6 +82,6 @@ class PlaidAccount::Transactions::Processor
     end
 
     def removed_transactions
-      @payload&.dig("removed") || []
+      plaid_account.raw_transactions_payload&.dig("removed") || []
     end
 end

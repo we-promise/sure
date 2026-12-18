@@ -7,9 +7,9 @@ class PlaidEntry::Processor
   SOURCE = "plaid"
 
   # plaid_transaction is the raw hash fetched from Plaid API and converted to JSONB
-  def initialize(plaid_transaction, plaid_account:, category_matcher:, account: plaid_account.current_account)
+  def initialize(plaid_transaction, plaid_account:, category_matcher:)
     @plaid_transaction = plaid_transaction
-    @account = account
+    @plaid_account = plaid_account
     @category_matcher = category_matcher
   end
 
@@ -39,11 +39,16 @@ class PlaidEntry::Processor
   end
 
   private
-    attr_reader :plaid_transaction, :account, :category_matcher
+    attr_reader :plaid_transaction, :plaid_account, :category_matcher
 
     # @return [Account::ProviderImportAdapter] the upsert path shared by every provider
     def import_adapter
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
+    end
+
+    # @return [Account] the account this Plaid account currently maps to
+    def account
+      plaid_account.current_account
     end
 
     # @return [String] Plaid's transaction id, unique per account and source

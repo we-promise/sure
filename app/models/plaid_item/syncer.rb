@@ -15,16 +15,14 @@ class PlaidItem::Syncer
 
     # Phase 1: Import data from Plaid API
     sync.update!(status_text: "Importing accounts from Plaid...") if sync.respond_to?(:status_text)
-    batch = plaid_item.import_latest_plaid_data
+    returned_ids = plaid_item.import_latest_plaid_data
 
     # Phase 2: Process the raw Plaid data and create/update internal domain objects
     # This must happen before the linked/unlinked check because process_accounts
     # is what creates Account and AccountProvider records for new PlaidAccounts.
     sync.update!(status_text: "Processing accounts...") if sync.respond_to?(:status_text)
     mark_import_started(sync)
-    outcomes = plaid_item.process_accounts(as_of: as_of, unreadable_ids: batch&.unreadable_ids)
-    acknowledge_transactions(batch, outcomes) if batch&.cursor.present?
-    results = outcomes.values
+    results = plaid_item.process_accounts(as_of: as_of)
 
     # Phase 3: Collect setup statistics (now that accounts have been processed)
     sync.update!(status_text: "Checking account configuration...") if sync.respond_to?(:status_text)
@@ -55,18 +53,15 @@ class PlaidItem::Syncer
       collect_transaction_stats(sync, account_ids: account_ids, source: "plaid")
     end
 
-    fetched = plaid_item.plaid_accounts.select { |account| batch.nil? || batch.returned_ids.include?(account.plaid_id) }
+    fetched = plaid_item.plaid_accounts.select { |account| returned_ids.nil? || returned_ids.include?(account.plaid_id) }
     collect_holdings_stats(sync, holdings_count: count_holdings(fetched))
     collect_holdings_stats(sync, holdings_count: results.sum(&:holdings_processed), label: "processed")
     errors = results.flat_map do |result|
       messages = []
       messages << { category: "holdings", message: "Plaid split holdings snapshot was not published" } if result.snapshot_rejected
-      messages << { category: "transactions", message: "Plaid transaction changes are pending retry" } unless result.transactions_applied
+      messages << { category: "transactions", message: "Plaid Transactions feed was not fully applied" } unless result.transactions_applied
       messages << { category: "investments", message: "Plaid Investments feed was not fully applied" } unless result.investments_applied
       messages
-    end
-    if results.all?(&:transactions_applied) && PlaidTransactionRetry.exists?(plaid_account_id: outcomes.keys.map(&:id))
-      errors << { category: "transactions", message: "Plaid transaction changes are pending retry" }
     end
     collect_health_stats(sync, errors: errors)
   rescue => e
@@ -79,47 +74,6 @@ class PlaidItem::Syncer
   end
 
   private
-
-    def acknowledge_transactions(batch, outcomes)
-      # Omitted accounts still retry cached work, but it isn't part of the
-      # new cursor. Retain failed work before advancing the other accounts.
-      failed = outcomes.reject { |feed, result| result.transactions_applied || batch.unreadable_ids.include?(feed.plaid_id) }
-      current, omitted = failed.partition { |account, _| batch.returned_ids.include?(account.plaid_id) }
-
-      PlaidItem.transaction do
-        verify_ledgers!(outcomes)
-        advance = current.empty? && batch.routable
-        omitted.each do |account, result|
-          PlaidTransactionRetry.retain!(account, result.ledger_id, clear_cache: advance)
-        end
-        cursor = advance ? batch.cursor : plaid_item.next_cursor
-        # Older workers process cached rows even for omitted feeds and ignore
-        # replay receipts. Retire the batch atomically with acknowledgement.
-        if advance
-          outcomes.each do |feed, result|
-            feed.update!(raw_transactions_payload: {}) if result.transactions_applied && feed.raw_transactions_payload.present?
-          end
-        end
-        pending = PlaidTransactionRetry.exists?(plaid_account_id: outcomes.keys.map(&:id))
-        # A failed gap read leaves the older checkpoint in place. Fresh
-        # changes may advance independently, but replay must still wait.
-        checkpoint = plaid_item.retry_cursor
-        checkpoint = cursor if checkpoint.blank? || checkpoint == plaid_item.next_cursor
-        plaid_item.update!(next_cursor: cursor, retry_cursor: pending ? checkpoint : nil)
-      end
-    end
-
-    # An earlier account can be relinked while later accounts are processed.
-    # Recheck the destinations under lock before acknowledging the Item.
-    def verify_ledgers!(outcomes)
-      outcomes.each do |account, result|
-        next unless result.ledger_id
-
-        link = AccountProvider.lock.find_by(provider: account)
-        destination = link ? link.account_id : Account.lock.find_by(plaid_account_id: account.id)&.id
-        raise PlaidAccount::Processor::LinkChanged, "Plaid ledger changed during import" unless destination == result.ledger_id
-      end
-    end
 
     def count_holdings(plaid_accounts)
       plaid_accounts.sum do |pa|

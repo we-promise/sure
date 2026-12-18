@@ -13,7 +13,6 @@ class PlaidAccount < ApplicationRecord
   end
 
   belongs_to :plaid_item
-  has_many :transaction_retries, class_name: "PlaidTransactionRetry"
 
   # Legacy association via foreign key (will be removed after migration)
   has_one :account, dependent: :nullify, foreign_key: :plaid_account_id
@@ -46,39 +45,11 @@ class PlaidAccount < ApplicationRecord
   end
 
   def upsert_plaid_transactions_snapshot!(transactions_snapshot)
-    # Carry a receipt only for the exact version that committed. Plaid can
-    # modify a transaction or reissue its account ID between cursor reads.
-    previous = raw_transactions_payload || {}
-    if previous.key?("_cursor") && previous["_cursor"] == plaid_item.next_cursor
-      receipts = {}
-      PlaidTransactionRetry::KEYS.each do |key|
-        Array(previous[key]).each do |row|
-          receipts[[ key == "removed", row.except("account_id", "_applied_to") ]] = row["_applied_to"] if row["_applied_to"]
-        end
-      end
-      transactions_snapshot = transactions_snapshot.as_json
-      PlaidTransactionRetry::KEYS.each do |key|
-        Array(transactions_snapshot[key]).each do |row|
-          row.delete("_applied_to")
-          ledger = receipts[[ key == "removed", row.except("account_id") ]]
-          row["_applied_to"] = ledger if ledger
-        end
-      end
-      transactions_snapshot["_cursor"] = plaid_item.next_cursor
-    end
-    update!(raw_transactions_payload: transactions_snapshot)
-  end
+    assign_attributes(
+      raw_transactions_payload: transactions_snapshot
+    )
 
-  def transactions_for_ledger(ledger_id)
-    payload = raw_transactions_payload || {}
-    # An omitted feed can fail alongside a returned sibling. Its retry owns
-    # the repeated rows even though the Item still fetches the same cursor.
-    transaction_retries.where.not(account_id: ledger_id).each do |pending|
-      payload = PlaidTransactionRetry.excluding(payload, PlaidTransactionRetry.transaction_ids(pending.payload))
-    end
-    payload.merge(PlaidTransactionRetry::KEYS.index_with do |key|
-      Array(payload[key]).reject { |row| row["_applied_to"] && row["_applied_to"] != ledger_id }
-    end)
+    save!
   end
 
   def upsert_plaid_holdings_snapshot!(holdings_snapshot)

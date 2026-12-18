@@ -6,7 +6,6 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
     @mock_provider = mock("Provider::Plaid")
     @plaid_item = plaid_items(:one)
     @importer = PlaidItem::Importer.new(@plaid_item, plaid_provider: @mock_provider)
-    PlaidItem::AccountsSnapshot.any_instance.stubs(:account_scoped_transactions_data).returns(nil)
   end
 
   test "imports item metadata" do
@@ -44,12 +43,11 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
 
     PlaidAccount::Importer.any_instance.expects(:import).once
 
-    @plaid_item.update_column(:next_cursor, "before")
+    @plaid_item.expects(:update!).with(next_cursor: "test_cursor_1")
     @plaid_item.expects(:upsert_plaid_snapshot!).with(item_data)
     @plaid_item.expects(:upsert_plaid_institution_snapshot!).with(institution_data)
 
-    assert_equal "test_cursor_1", @importer.import.cursor
-    assert_equal "before", @plaid_item.reload.next_cursor
+    @importer.import
   end
 
   # At institutions with tokenized account numbers, such as Chase, re-consenting
@@ -68,47 +66,6 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
     end
 
     assert_equal "acc_mock_1_reissued", existing.reload.plaid_id
-  end
-
-  test "a removal under a reissued account's old ID cancels the retained addition" do
-    feed = plaid_accounts(:one)
-    feed.update!(raw_payload: { persistent_account_id: "stable" },
-                 raw_transactions_payload: { added: [ { transaction_id: "removed" }, { transaction_id: "kept" } ] })
-    PlaidTransactionRetry.retain!(feed, feed.current_account.id)
-    @importer.stubs(:fetch_and_import_item_data)
-    snapshot = PlaidItem::AccountsSnapshot.any_instance
-    snapshot.unstub(:account_scoped_transactions_data)
-    snapshot.stubs(:accounts).returns([ raw_plaid_account(account_id: "replacement", persistent_account_id: "stable") ])
-    snapshot.stubs(:investments_data).returns(nil)
-    snapshot.stubs(:liabilities_data).returns(nil)
-    change = Struct.new(:account_id, :transaction_id)
-    old_id = feed.plaid_id
-    snapshot.stubs(:transactions_data).returns(
-      OpenStruct.new(added: [ change.new("replacement", "new") ], modified: [ change.new(feed.plaid_id, "updated") ],
-                     removed: [ change.new(feed.plaid_id, "removed") ], cursor: "next")
-    )
-
-    @importer.import
-    assert_equal "replacement", feed.reload.plaid_id
-    assert_equal [ "kept" ], feed.transaction_retries.sole.payload.fetch("added").pluck("transaction_id")
-    assert_equal "removed", feed.raw_transactions_payload.fetch("removed").sole.fetch("transaction_id")
-    # The ID change is already persisted if processing fails before acknowledgement.
-    @importer.import
-    assert_equal "updated", feed.reload.raw_transactions_payload.fetch("modified").sole.fetch("transaction_id")
-    assert_equal "new", feed.raw_transactions_payload.fetch("added").sole.fetch("transaction_id")
-
-    # An omitted feed's failed batch moves out of the cache while a sibling
-    # failure leaves the same cursor open. Only the retry now knows the old ID.
-    snapshot.stubs(:accounts).returns([ raw_plaid_account(account_id: "sibling", persistent_account_id: "other") ])
-    @importer.import
-    PlaidTransactionRetry.retain!(feed.reload, feed.current_account.id)
-    assert_empty feed.raw_transactions_payload
-    snapshot.stubs(:transactions_data).returns(
-      OpenStruct.new(added: [], modified: [], removed: [ change.new(old_id, "updated") ], cursor: "next")
-    )
-    @importer.import
-    assert_empty feed.reload.transaction_retries.sole.payload.fetch("modified")
-    assert_equal "updated", feed.raw_transactions_payload.fetch("removed").sole.fetch("transaction_id")
   end
 
   test "imports an account with a new persistent_account_id as a new account" do

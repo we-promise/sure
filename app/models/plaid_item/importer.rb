@@ -1,6 +1,4 @@
 class PlaidItem::Importer
-  Batch = Data.define(:cursor, :returned_ids, :unreadable_ids, :routable)
-
   def initialize(plaid_item, plaid_provider:)
     @plaid_item = plaid_item
     @plaid_provider = plaid_provider
@@ -8,12 +6,12 @@ class PlaidItem::Importer
 
   def import
     fetch_and_import_item_data
-    batch = fetch_and_import_accounts_data
+    returned_ids = fetch_and_import_accounts_data
     plaid_item.good! if plaid_item.requires_update?
-    batch
+    returned_ids
   rescue Plaid::ApiError => e
     handle_plaid_error(e)
-    nil
+    Set.new
   end
 
   private
@@ -45,19 +43,10 @@ class PlaidItem::Importer
     # an earlier sync's, so it is cleared as PlaidAccount::Importer clears its
     # own, rather than processed again as if fresh. The payload is encrypted,
     # so its presence is read in Ruby.
-    def refresh_omitted_accounts(snapshot)
+    def clear_liabilities_of_omitted_accounts(snapshot)
       returned = snapshot.accounts.map(&:account_id)
       plaid_item.plaid_accounts.where.not(plaid_id: returned).find_each do |plaid_account|
         plaid_account.upsert_plaid_liabilities_snapshot!({}) if plaid_account.raw_liabilities_payload.present?
-
-        # /transactions/sync can report changes for a feed missing from
-        # /accounts. Replace older versions before processing or retaining it.
-        snapshot.register_transaction_ids(plaid_account, returned)
-        delta = snapshot.account_scoped_transactions_data(plaid_account.plaid_id)
-        next unless delta && delta.to_h.values.any?(&:any?)
-
-        merged = PlaidTransactionRetry.merge_changes(plaid_account.raw_transactions_payload, delta.as_json)
-        plaid_account.upsert_plaid_transactions_snapshot!(merged)
       end
     end
 
@@ -67,16 +56,10 @@ class PlaidItem::Importer
       # Fetch before opening the import transaction so retry diagnostics survive
       # exhausted retries or a later account import failure.
       transactions_cursor = snapshot.transactions_cursor
-      if transactions_cursor.present? && snapshot.retries_by_feed.any?
-        changes = snapshot.transactions_data
-        gap = plaid_item.retry_cursor.present? && plaid_item.retry_cursor != plaid_item.next_cursor
-        history = snapshot.retry_history if gap
-      end
 
       PlaidItem.transaction do
         snapshot.accounts.each do |raw_account|
           plaid_account = plaid_account_for(raw_account, returned_ids: returned_ids)
-          snapshot.register_transaction_ids(plaid_account, returned_ids)
 
           PlaidAccount::Importer.new(
             plaid_account,
@@ -84,19 +67,12 @@ class PlaidItem::Importer
           ).import
         end
 
-        refresh_omitted_accounts(snapshot)
-        if changes
-          PlaidTransactionRetry.supersede!(plaid_item, changes, snapshot)
-          if history && snapshot.routable?(history)
-            PlaidTransactionRetry.supersede!(plaid_item, history, snapshot)
-            plaid_item.update!(retry_cursor: plaid_item.next_cursor)
-          end
-        end
-      end
+        clear_liabilities_of_omitted_accounts(snapshot)
 
-      # Storing a raw batch does not apply it to the ledger. The syncer
-      # acknowledges this cursor after processing all accounts.
-      Batch.new(transactions_cursor, returned_ids.to_set, snapshot.unreadable_ids, snapshot.routable?)
+        # Once we know all data has been imported, save the cursor to avoid re-fetching the same data next time
+        plaid_item.update!(next_cursor: transactions_cursor)
+      end
+      returned_ids.to_set
     end
 
     def plaid_account_for(raw_account, returned_ids:)

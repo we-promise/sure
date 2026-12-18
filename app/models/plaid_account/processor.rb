@@ -3,7 +3,7 @@ class PlaidAccount::Processor
 
   BalanceError = Class.new(StandardError)
   LinkChanged = Class.new(StandardError)
-  Result = Data.define(:transactions_applied, :investments_applied, :holdings_processed, :snapshot_rejected, :ledger_id)
+  Result = Data.define(:transactions_applied, :investments_applied, :holdings_processed, :snapshot_rejected)
 
   attr_reader :plaid_account, :as_of
 
@@ -18,14 +18,14 @@ class PlaidAccount::Processor
   #
   # Processing the account is the first step and if it fails, we halt the entire processor
   # Each subsequent step can fail independently, but we continue processing the rest of the steps
-  def process(defer_transactions: false)
+  def process
     if plaid_account.plaid_type == "investment"
       snapshot = PlaidAccount::Investments::HoldingsSnapshot.new(plaid_account, security_resolver: security_resolver)
-      return process_split_holdings(snapshot, defer_transactions: defer_transactions) if snapshot.split_positions?
+      return process_split_holdings(snapshot) if snapshot.split_positions?
     end
 
     account, balance_info = process_account!
-    transactions_ok = !defer_transactions && process_transactions(account)
+    transactions_ok = process_transactions
     investments_ok, holdings_processed = process_investments
     process_liabilities
 
@@ -35,31 +35,30 @@ class PlaidAccount::Processor
       reuse_explained_anchor: transactions_ok && investments_ok
     )
     account.sync_later
-    Result.new(transactions_ok, investments_ok, holdings_processed, false, account.id)
+    Result.new(transactions_ok, investments_ok, holdings_processed, false)
   end
 
   private
-    def process_split_holdings(snapshot, defer_transactions:)
+    def process_split_holdings(snapshot)
       # Investments activity comes from a rolling window, not the Transactions
       # cursor. Apply both feeds before any snapshot failure can strand them.
       account = plaid_account.current_account
-      if !account && ((!defer_transactions && transactions_processor.needs_ledger?) || investment_transactions_processor.needs_ledger?)
+      if !account && (transactions_processor.needs_ledger? || investment_transactions_processor.needs_ledger?)
         # A ledger needs a starting balance, but only a verified snapshot may
         # supply the provider's figures or create a balance anchor.
         account, = process_account!(balance: 0, cash_balance: 0)
       end
 
-      transactions_ok = !defer_transactions
+      transactions_ok = true
       investments_ok = true
       if account
-        transactions_ok = process_transactions(account) unless defer_transactions
+        transactions_ok = process_transactions
         investments_ok, = process_investments(import_holdings: false)
       end
 
-      ledger_id = account&.id
       account, published = publish_snapshot(snapshot, ledger: account)
       account.sync_later if account && !account.awaiting_plaid_investment_anchor?
-      Result.new(transactions_ok, investments_ok, published ? snapshot.positions.size : 0, !published, ledger_id)
+      Result.new(transactions_ok, investments_ok, published ? snapshot.positions.size : 0, !published)
     end
 
     def publish_snapshot(snapshot, ledger:)
@@ -112,8 +111,7 @@ class PlaidAccount::Processor
         # sync runs is seen with its field locks before the enrichment below.
         account&.lock!
         if ledger
-          # A relink between the ledger and snapshot must leave the cursor
-          # replayable. Never publish part of the batch to a different account.
+          # Never publish to a different account after a relink.
           unless account == ledger && (account_provider || account.plaid_account_id == plaid_account.id)
             raise LinkChanged, "Plaid ledger changed during import"
           end
@@ -232,32 +230,12 @@ class PlaidAccount::Processor
       @investment_transactions_processor ||= PlaidAccount::Investments::TransactionsProcessor.new(plaid_account, security_resolver: security_resolver)
     end
 
-    def process_transactions(account)
-      snapshot = plaid_account.raw_transactions_payload
-      payload = plaid_account.transactions_for_ledger(account.id)
-      PlaidAccount::Transactions::Processor.new(plaid_account, payload: payload, account: account).process do |written|
-        written.each { |row| row["_applied_to"] = account.id }
-        plaid_account.update!(raw_transactions_payload: snapshot.merge("_cursor" => plaid_account.plaid_item.next_cursor))
-      end
-      replay_transactions(account, payload)
+    def process_transactions
+      transactions_processor.process
       true
     rescue => e
       report_exception(e)
       false
-    end
-
-    def replay_transactions(account, applied)
-      pending = plaid_account.transaction_retries.find_by(account: account)
-      pending&.replay!(plaid_account, applied: applied)
-    rescue => e
-      # The current delta succeeded. An older failure has its own durable copy.
-      report_exception(e)
-      DebugLogEntry.capture(
-        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
-        message: "Retained Plaid transactions could not be applied", family: family,
-        account: account, account_provider: plaid_account.account_provider,
-        metadata: { error_class: e.class.name }
-      )
     end
 
     def process_investments(import_holdings: true)

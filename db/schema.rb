@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2036,23 +2036,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_120000) do
     t.string "plaid_region", default: "us", null: false
     t.jsonb "raw_institution_payload", default: {}
     t.jsonb "raw_payload", default: {}
-    t.string "retry_cursor"
     t.boolean "scheduled_for_deletion", default: false
     t.string "status", default: "good", null: false
     t.datetime "updated_at", null: false
     t.index ["family_id"], name: "index_plaid_items_on_family_id"
     t.index ["owner_id"], name: "index_plaid_items_on_owner_id"
     t.index ["plaid_id"], name: "index_plaid_items_on_plaid_id", unique: true
-  end
-
-  create_table "plaid_transaction_retries", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.uuid "account_id", null: false
-    t.datetime "created_at", null: false
-    t.jsonb "payload", null: false
-    t.uuid "plaid_account_id", null: false
-    t.datetime "updated_at", null: false
-    t.index ["account_id"], name: "index_plaid_transaction_retries_on_account_id"
-    t.index ["plaid_account_id", "account_id"], name: "index_plaid_transaction_retries_on_feed_and_ledger", unique: true
   end
 
   create_table "properties", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3499,8 +3488,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_120000) do
   add_foreign_key "plaid_accounts", "plaid_items"
   add_foreign_key "plaid_items", "families"
   add_foreign_key "plaid_items", "users", column: "owner_id", on_delete: :nullify
-  add_foreign_key "plaid_transaction_retries", "accounts", on_delete: :cascade
-  add_foreign_key "plaid_transaction_retries", "plaid_accounts", on_delete: :cascade
   add_foreign_key "properties", "tags", column: "cost_tag_id", on_delete: :nullify
   add_foreign_key "push_deliveries", "insights"
   add_foreign_key "push_subscriptions", "users"
