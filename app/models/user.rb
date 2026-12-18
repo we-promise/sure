@@ -225,10 +225,8 @@ class User < ApplicationRecord
     return true if super_admin?
     return false unless admin? && Rails.application.config.app_mode.self_hosted?
     return false if family.subscription&.synthetic?
-    return true if Family.count == 1
 
-    demo_family_ids = Subscription.where(stripe_id: Subscription::DEMO_STRIPE_ID).select(:family_id)
-    Family.where.not(id: demo_family_ids).limit(2).pluck(:id) == [ family_id ]
+    family.only_household?
   end
 
   def accessible_accounts

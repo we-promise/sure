@@ -1,0 +1,26 @@
+---
+uk:
+  settings:
+    ai:
+      usage:
+        show:
+          page_title: "Використання та вартість LLM"
+          subtitle: "Відстежуйте використання ШІ та орієнтовну вартість"
+          start_date: "Дата початку"
+          end_date: "Дата закінчення"
+          filter: "Фільтрувати"
+          total_calls: "Усього викликів"
+          avg_cost_per_call: "Середня вартість/виклик"
+          based_on_calls: "На основі %{with_cost} з %{total} викликів з даними про вартість"
+          total_tokens: "Усього токенів"
+          prompt: "промпт"
+          completion: "завершення"
+          total_cost: "Загальна вартість"
+          recent_usage: "Нещодавнє використання"
+          col_date: "Дата"
+          col_model: "Модель"
+          col_tokens: "Токени"
+          col_cost: "Вартість"
+          failed: "Не вдалося"
+          no_usage_data: "Даних про використання за вибраний період не знайдено"
+          cost_estimates_title: "Про оцінку вартості"

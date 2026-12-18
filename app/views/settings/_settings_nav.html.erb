@@ -31,7 +31,8 @@ nav_sections = [
         { label: t(".ai_features_label"), path: settings_ai_features_path, icon: "sparkles", searchable: true },
         { label: t(".ai_categorization_label"), path: settings_ai_categorization_path, icon: "shapes", searchable: true, if: preview_features_enabled? },
         { label: t(".ai_family_routes_label"), path: settings_ai_family_routes_path, icon: "route", searchable: true },
-        { label: t(".ai_keys_label"), path: settings_ai_keys_path, icon: "key-round", searchable: true }
+        { label: t(".ai_keys_label"), path: settings_ai_keys_path, icon: "key-round", searchable: true },
+        { label: t(".llm_usage_label"), path: settings_ai_usage_path, icon: "chart-no-axes-column", searchable: true }
       ]
     } : nil
   ),
@@ -41,7 +42,7 @@ nav_sections = [
       items: [
         { label: t(".ai_endpoints_label"), path: settings_ai_endpoints_path, icon: "server", searchable: true },
         { label: t(".ai_routes_label"), path: settings_ai_routes_path, icon: "route", searchable: true },
-        { label: t(".ai_families_label"), path: settings_ai_families_path, icon: "users", searchable: true, if: Current.user.super_admin? },
+        { label: t(".ai_families_label"), path: settings_ai_families_path, icon: "users", searchable: true, if: ai_households_listed? },
         { label: t(".ai_documents_label"), path: settings_ai_documents_path, icon: "file-search", searchable: true },
         { label: t(".ai_health_label"), path: settings_ai_health_path, icon: "activity", searchable: true }
       ]
@@ -51,9 +52,7 @@ nav_sections = [
     Current.user&.admin? ? {
       header: t(".advanced_section_title"),
       items: [
-        { label: t(".ai_prompts_label"), path: settings_ai_prompts_path, icon: "bot", searchable: true },
         { label: t(".classifier_label"), path: settings_classifier_path, icon: "sliders-horizontal", searchable: true },
-        { label: t(".llm_usage_label"), path: settings_llm_usage_path, icon: "activity" },
         { label: t(".api_keys_label"), path: settings_api_keys_path, icon: "key", searchable: true },
         { label: t(".mcp_label"), path: settings_mcp_path, icon: "plug", searchable: true },
         { label: t(".debug_label", default: "Debug"), path: settings_debug_path, icon: "bug", if: Current.user&.super_admin? },
