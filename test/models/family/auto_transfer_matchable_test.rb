@@ -23,6 +23,51 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     end
   end
 
+  [ :outflow, :inflow ].each do |side|
+    test "never auto-matches an account excluded from auto-match on the #{side} side" do
+      excluded = side == :outflow ? @depository : @credit_card
+      excluded.update!(exclude_from_auto_match: true)
+      create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+      create_transaction(date: Date.current, account: @credit_card, amount: -500)
+
+      assert_no_difference -> { Transfer.count } do
+        @family.auto_match_transfers!
+      end
+    end
+  end
+
+  test "still auto-matches other accounts when one is excluded from auto-match" do
+    @other_asset.update!(exclude_from_auto_match: true)
+    create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    create_transaction(date: Date.current, account: @credit_card, amount: -500)
+
+    assert_difference -> { Transfer.count } => 1 do
+      @family.auto_match_transfers!
+    end
+  end
+
+  test "never auto-matches a cross-currency pair with an account excluded from auto-match" do
+    load_exchange_prices
+    link_account!(@depository)
+    link_account!(@credit_card)
+    @credit_card.update!(exclude_from_auto_match: true)
+    create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    create_transaction(date: Date.current, account: @credit_card, amount: -700, currency: "CAD")
+
+    assert_no_difference -> { Transfer.count } do
+      @family.auto_match_transfers!
+    end
+  end
+
+  test "manual matching still offers and accepts an account excluded from auto-match" do
+    @credit_card.update!(exclude_from_auto_match: true)
+    outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+
+    assert_includes outflow.transaction.transfer_match_candidates.map(&:inflow_transaction_id), inflow.entryable_id
+    assert_nothing_raised { Transfer::Matcher.new(outflow.transaction).match_with!(inflow.transaction, dry_run: true) }
+  end
+
   # Candidates for a page of transactions are searched within the page's date
   # span widened by the match window, so a counterpart at the far edge of the
   # window, outside the page's own dates, must still be found -- on either side.

@@ -43,6 +43,12 @@
       <% menu.with_item(variant: "button", text: t(".exclude_from_reports"), href: toggle_exclude_from_reports_account_path(account), method: :patch, icon: "eye-off", data: { turbo_frame: :_top }) %>
     <% end %>
 
+    <% if account.exclude_from_auto_match? %>
+      <% menu.with_item(variant: "button", text: t(".include_in_auto_match"), href: toggle_exclude_from_auto_match_account_path(account), method: :patch, icon: "link-2", data: { turbo_frame: :_top }) %>
+    <% else %>
+      <% menu.with_item(variant: "button", text: t(".exclude_from_auto_match"), href: toggle_exclude_from_auto_match_account_path(account), method: :patch, icon: "link-2-off", data: { turbo_frame: :_top }) %>
+    <% end %>
+
     <% if account.supports_trades? %>
       <% menu.with_item(
         variant: "link",
