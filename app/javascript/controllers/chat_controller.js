@@ -23,7 +23,12 @@ export default class extends Controller {
     this.#startUndeliveredWatchdog();
   }
 
+  messagesTargetConnected() {
+    this.scheduleScrollToBottom();
+  }
+
   disconnect() {
+    cancelAnimationFrame(this.scrollFrame);
     if (this.messagesObserver) {
       this.messagesObserver.disconnect();
     }
@@ -90,6 +95,13 @@ export default class extends Controller {
     this.messagesObserver.observe(this.element, {
       childList: true,
       subtree: true,
+    });
+  }
+
+  scheduleScrollToBottom() {
+    cancelAnimationFrame(this.scrollFrame);
+    this.scrollFrame = requestAnimationFrame(() => {
+      if (this.hasMessagesTarget) this.#scrollToBottom();
     });
   }
 
