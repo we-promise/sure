@@ -1,0 +1,41 @@
+<%= content_for :page_title, t(".title") %>
+<% editable = Ai::ConfigEdit.editable? %>
+<% config = Ai::Config.current %>
+<%= render "settings/ai/read_only_banner", source: config.source %>
+
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <div class="flex items-center justify-between gap-2 text-sm">
+    <p class="text-secondary"><%= t(".order_help") %></p>
+    <%= render DS::Link.new(text: t(".endpoints_link"), href: settings_ai_endpoints_path, variant: :default) %>
+  </div>
+<% end %>
+
+<% Ai::Routes::PAGE_FEATURES.each do |feature| %>
+  <%= render "settings/ai/routes/feature", feature:, entries: @routes.fetch(feature.to_s, []), models: @models,
+                                           status: config.route_status(feature), paused: @paused, editable: %>
+<% end %>
+
+<%= settings_section title: t(".options") do %>
+  <div id="options">
+    <%= styled_form_with url: settings_ai_options_path, scope: :options, method: :patch, class: "space-y-4" do |form| %>
+      <fieldset class="space-y-4" <%= "disabled" unless editable %>>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <%= form.number_field :ai_max_tool_rounds, label: t(".max_tool_rounds"), value: config.max_tool_rounds, min: 1,
+                                                     help_text: t(".max_tool_rounds_help") %>
+          <%= form.number_field :ai_response_timeout, label: t(".response_timeout"), value: config.response_timeout,
+                                                      min: Ai::Config::MIN_TURN_SECONDS, help_text: t(".response_timeout_help") %>
+        </div>
+        <div class="flex items-start justify-between gap-4">
+          <div class="space-y-0.5">
+            <p class="text-sm font-medium text-primary"><%= t(".local_chat_first") %></p>
+            <p class="text-xs text-secondary"><%= t(".local_chat_first_help") %></p>
+          </div>
+          <%= form.toggle :ai_local_chat_first, checked: config.local_chat_first %>
+        </div>
+      </fieldset>
+      <% if editable %>
+        <div class="flex justify-end"><%= form.submit t(".save_options") %></div>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

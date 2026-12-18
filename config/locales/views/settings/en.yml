@@ -4,6 +4,13 @@ en:
     encryption_migration_guide: Encryption setup and migration guide
     settings_nav:
       accounts_label: Accounts
+      ai_household_section_title: Household AI
+      ai_instance_section_title: Instance AI
+      ai_features_label: AI features
+      ai_categorization_label: Categorization
+      ai_endpoints_label: Endpoints
+      ai_routes_label: Routes
+      ai_documents_label: Documents
       advanced_section_title: Advanced
       ai_prompts_label: AI Prompts
       auto_matches_label: Auto Matches

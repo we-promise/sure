@@ -1,0 +1,45 @@
+require "test_helper"
+
+class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    users(:family_admin).update!(role: :super_admin)
+    sign_in users(:family_admin)
+  end
+
+  test "the page shows the embedding model, the store, and Qdrant's connection read-only" do
+    with_env_overrides("QDRANT_URL" => "https://user:secret@qdrant.example.test:6333", "QDRANT_API_KEY" => "qdrant-secret") do
+      get settings_ai_documents_url
+    end
+
+    assert_response :success
+    assert_select "select[name=ai_model_id] option[selected]", text: "embed / nomic-embed-text"
+    assert_not_includes response.body, "qdrant-secret"
+    assert_not_includes response.body, "secret@"
+  end
+
+  test "documents use one embedding model and the chosen store" do
+    model = AiModel.create!(ai_endpoint: ai_endpoints(:gpu), name: "bge-m3", capabilities: %w[embedding])
+
+    patch settings_ai_documents_url, params: { ai_model_id: model.id, vector_store_backend: "qdrant" }
+
+    assert_redirected_to settings_ai_documents_url
+    assert_equal [ model ], AiRoute.where(feature: "embed").map(&:ai_model)
+    assert_equal :qdrant, Ai::Config.from_tables.vector_store_backend
+  end
+
+  test "a model on a vector store endpoint keeps its own vectors" do
+    ai_endpoints(:openai).update!(vector_store: true)
+    model = AiModel.create!(ai_endpoint: ai_endpoints(:openai), name: "text-embedding-3-small", capabilities: %w[embedding])
+
+    patch settings_ai_documents_url, params: { ai_model_id: model.id, vector_store_backend: "pgvector" }
+
+    assert_equal :openai, Ai::Config.from_tables.vector_store_backend
+  end
+
+  test "no model turns document search off" do
+    patch settings_ai_documents_url, params: { ai_model_id: "" }
+
+    assert_empty AiRoute.where(feature: "embed")
+    assert_equal :not_configured, Ai.availability(:search_documents, family: families(:dylan_family), user: users(:family_admin)).reason
+  end
+end

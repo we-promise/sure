@@ -7,7 +7,10 @@ class AiConfigTest < ActiveSupport::TestCase
   include AiLegacySetups
 
   LLM_FEATURES = Ai::LegacyEnvConfig::LLM_FEATURES
-  ENDPOINTS_BY_PROVIDER = { Provider::Openai => %w[openai openai_compatible], Provider::Anthropic => %w[anthropic] }.freeze
+  # What the provider registry built before PR 7b removed it: the preferred LLM provider that has a
+  # key (LLM_PROVIDER, else OpenAI first) and its model. The deprecated ENV path must keep giving it.
+  TodaysLlm = Data.define(:endpoints, :model)
+  BrokenProvider = Class.new(StandardError)
 
   setup do
     @family = families(:dylan_family)
@@ -21,7 +24,7 @@ class AiConfigTest < ActiveSupport::TestCase
   SETUPS.each_key do |id|
     test "#{id}: every non-chat feature's first route is today's provider and model" do
       in_ai_setup(id, family: @family) do
-        today = Assistant.builtin_provider
+        today = todays_llm
         LLM_FEATURES.each do |feature|
           expected = feature == :extract_pdf && PDF_IMPORT_OFF.include?(id) ? nil : today
           assert_same_route(expected, Ai.plan(feature, family: @family, user: @user), "#{id} #{feature}")
@@ -39,7 +42,7 @@ class AiConfigTest < ActiveSupport::TestCase
 
   test "C7's LLM_PROVIDER=anthropic picks Anthropic, so its routes are compared against Anthropic's" do
     in_ai_setup("C7", family: @family) do
-      assert_kind_of Provider::Anthropic, Assistant.builtin_provider
+      assert_equal %w[anthropic], todays_llm.endpoints
       assert_equal "anthropic", Ai.plan(:extract_pdf, family: @family, user: @user).route.endpoint.name
     end
   end
@@ -56,7 +59,7 @@ class AiConfigTest < ActiveSupport::TestCase
     in_ai_setup("M1", family: @family) do
       [ @family, families(:empty) ].each do |family|
         assert_equal "jev", Ai.plan(:categorize, family:).route.endpoint.name
-        assert_same_route(Assistant.builtin_provider, Ai.plan(:shadow_categorize, family:), "M1 shadow_categorize")
+        assert_same_route(todays_llm, Ai.plan(:shadow_categorize, family:), "M1 shadow_categorize")
       end
     end
 
@@ -72,7 +75,7 @@ class AiConfigTest < ActiveSupport::TestCase
     broken = OPENAI.merge(ANTHROPIC).merge("LLM_PROVIDER" => "anthropic", "ANTHROPIC_BASE_URL" => "https://gateway.example.test")
 
     with_env_overrides(CONTROLLED.index_with { nil }.merge(broken)) do
-      assert_raises(Provider::Error) { Assistant.builtin_provider }   # stops at the broken preferred provider
+      assert_raises(BrokenProvider) { todays_llm }   # stops at the broken preferred provider
       load_legacy_ai_config!
       (LLM_FEATURES + %i[categorize]).each { |feature| assert_nil Ai.plan(feature, family: @family, user: @user), feature }
     end
@@ -122,13 +125,44 @@ class AiConfigTest < ActiveSupport::TestCase
         return
       end
 
-      assert plan, "#{message}: today #{provider.class.name} runs, the router has no route"
+      assert plan, "#{message}: today #{provider.inspect} runs, the router has no route"
       if provider == :jev
         assert_equal [ "jev", Ai::LegacyEnvConfig::Jev.effective_model ], [ plan.route.endpoint.name, plan.model.name ], message
         return
       end
 
-      assert_includes ENDPOINTS_BY_PROVIDER.fetch(provider.class), plan.route.endpoint.name, message
-      assert_equal provider.default_model, plan.model.name, message
+      assert_includes provider.endpoints, plan.route.endpoint.name, message
+      assert_equal provider.model, plan.model.name, message
+    end
+
+    def todays_llm
+      order = Setting.llm_provider == "anthropic" ? %i[anthropic openai] : %i[openai anthropic]
+      order.each do |name|
+        llm = name == :openai ? todays_openai : todays_anthropic
+        return llm if llm
+      end
+      nil
+    end
+
+    # A custom server with no model built nothing, and the next provider was tried.
+    def todays_openai
+      return unless (ENV["OPENAI_ACCESS_TOKEN"].presence || Setting.openai_access_token).present?
+
+      uri_base = ENV["OPENAI_URI_BASE"].presence || Setting.openai_uri_base
+      model = ENV["OPENAI_MODEL"].presence || Setting.openai_model
+      return if Ai::LegacyEnvConfig::Openai.custom_endpoint?(uri_base) && model.blank?
+
+      TodaysLlm.new(endpoints: %w[openai openai_compatible], model: model.presence || Ai::LegacyEnvConfig::Openai::DEFAULT_MODEL)
+    end
+
+    # A custom URL with no model raised, which stopped the search.
+    def todays_anthropic
+      return unless (ENV["ANTHROPIC_ACCESS_TOKEN"].presence || ENV["ANTHROPIC_API_KEY"].presence || Setting.anthropic_access_token).present?
+
+      base_url = ENV["ANTHROPIC_BASE_URL"].presence || Setting.anthropic_base_url
+      model = ENV["ANTHROPIC_MODEL"].presence || Setting.anthropic_model
+      raise BrokenProvider, "a custom Anthropic URL needs a model" if base_url.present? && model.blank?
+
+      TodaysLlm.new(endpoints: %w[anthropic], model: model.presence || Ai::LegacyEnvConfig::Anthropic::DEFAULT_MODEL)
     end
 end

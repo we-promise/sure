@@ -1,0 +1,31 @@
+<%= content_for :page_title, t(".title") %>
+<% editable = Ai::ConfigEdit.editable? %>
+<% config = Ai::Config.current %>
+<%= render "settings/ai/read_only_banner", source: config.source %>
+
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <%= styled_form_with url: settings_ai_documents_path, method: :patch, class: "space-y-4" do |form| %>
+    <fieldset class="space-y-4" <%= "disabled" unless editable %>>
+      <%= form.select :ai_model_id, @embedding_models.map { [ "#{_1.ai_endpoint.name} / #{_1.name}", _1.id ] },
+                      { label: t(".embedding_model"), include_blank: t(".none"), selected: @current&.id } %>
+      <p class="text-xs text-secondary"><%= t(".one_model_help") %></p>
+      <%= form.select :vector_store_backend, Settings::Ai::DocumentsController::STORES.map { [ t(".stores.#{_1}"), _1 ] },
+                      { label: t(".store"), selected: config.vector_store_backend&.to_s.presence_in(Settings::Ai::DocumentsController::STORES) } %>
+      <p class="text-xs text-secondary"><%= t(".vector_store_endpoint_help") %></p>
+    </fieldset>
+    <% if editable %>
+      <div class="flex justify-end"><%= form.submit t(".save") %></div>
+    <% end %>
+  <% end %>
+<% end %>
+
+<%= settings_section title: t(".store_status") do %>
+  <div class="space-y-2 text-sm">
+    <%= render DS::DetailRow.new(label: t(".in_use"), value: config.vector_store_backend ? t(".stores.#{config.vector_store_backend}") : t(".none")) %>
+    <%= render DS::DetailRow.new(label: t(".pgvector"),
+                                 value: @pgvector ? t(".pgvector_summary", dimensions: @pgvector[:dimensions] || "?", count: @pgvector[:chunks]) : t(".pgvector_missing")) %>
+    <%= render DS::DetailRow.new(label: t(".qdrant_url"), value: @qdrant_url) %>
+    <%= render DS::DetailRow.new(label: t(".qdrant_key"), value: @qdrant_key_set ? t(".set") : t(".not_set")) %>
+    <p class="text-xs text-secondary pt-2"><%= t(".qdrant_env_help") %></p>
+  </div>
+<% end %>

@@ -39,9 +39,19 @@ module Ai::Routes
   # after the lanes ship.
   LEGACY_QUEUES = { "ai_high_priority" => :interactive, "ai_low_priority" => :prompt }.freeze
 
+  # The features the routes pages list, in the order every AI page uses: Chat, Categories,
+  # Merchants, Bills, PDF import. Documents (`embed`) has its own page.
+  PAGE_FEATURES = %i[chat categorize detect_merchants bill_setup extract_pdf].freeze
+
   module_function
 
   def features = MATRIX.keys
+
+  # The features a page saves with `feature`'s list: those that share its consent row and have a
+  # list of their own (enhance_merchants with detect_merchants).
+  def saved_with(feature)
+    features.select { |other| other != feature.to_sym && consent_key(other) == feature.to_sym && fetch(other)[:needs] }
+  end
 
   def fetch(feature) = MATRIX.fetch(feature.to_sym)
 

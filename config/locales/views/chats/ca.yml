@@ -9,10 +9,6 @@ ca:
       family_note: "Com a administrador de la família, també activa la categorització amb IA i la detecció de comerços per a la teva família, que envien els noms, les notes, els imports i els comerços de les transaccions, si cadascuna és un ingrés o una despesa, i els noms de les teves categories."
       enable_button: Activa els xats d'IA
       title: Activa els xats d'IA
-      unavailable_description_html: Per utilitzar l'assistent d'IA, has d'establir
-        la variable d'entorn <code class="bg-surface-inset px-1 py-0.5 rounded font-mono
-        text-xs">OPENAI_ACCESS_TOKEN</code> o configurar-la a la configuració de self hosting
-        de la teva instància.
     ai_greeting:
       commands_hint_html: Pots utilitzar <span class="bg-container border border-secondary
         px-1.5 py-0.5 rounded font-mono text-xs">/</span> per accedir a les ordres

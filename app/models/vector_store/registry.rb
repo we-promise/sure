@@ -34,6 +34,12 @@ class VectorStore::Registry
       adapter_name == :pgvector
     end
 
+    # Qdrant's connection, a service's own setting kept in ENV like Langfuse's: the URL, and
+    # whether a key is set (never the key).
+    def qdrant_url = ENV.fetch("QDRANT_URL", "http://localhost:6333")
+
+    def qdrant_key_set? = ENV["QDRANT_API_KEY"].present?
+
     private
 
       def build_adapter(name)
@@ -67,10 +73,7 @@ class VectorStore::Registry
       end
 
       def build_qdrant
-        url  = ENV.fetch("QDRANT_URL", "http://localhost:6333")
-        api_key = ENV["QDRANT_API_KEY"].presence
-
-        VectorStore::Qdrant.new(url: url, api_key: api_key)
+        VectorStore::Qdrant.new(url: qdrant_url, api_key: ENV["QDRANT_API_KEY"].presence)
       end
   end
 end

@@ -1,0 +1,16 @@
+<%= content_for :page_title, t(".title") %>
+<% type = Current.family.effective_assistant_type %>
+<%= settings_section title: t(".assistant"), subtitle: t(".assistant_subtitle") do %>
+  <%= styled_form_with model: Current.family, url: settings_ai_features_path, method: :patch, class: "space-y-4",
+                       data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do |form| %>
+    <% options = [ [ t(".type_builtin"), "builtin" ], ([ t(".type_external"), "external" ] if @agent_available || type == "external"), [ t(".type_mcp_only"), "mcp_only" ] ].compact %>
+    <%= form.select :assistant_type, options, { label: t(".type_label"), selected: type }, { data: { "auto-submit-form-target": "auto" } } %>
+  <% end %>
+  <% if type == "mcp_only" %>
+    <p class="text-sm text-secondary pt-2"><%= t(".mcp_only_help") %></p>
+  <% elsif type == "external" %>
+    <p class="text-sm text-secondary pt-2"><%= @agent_available ? t(".external_help") : t(".external_unavailable") %></p>
+  <% elsif !@agent_available && Current.user.manages_instance_settings? %>
+    <p class="text-xs text-secondary pt-2"><%= t(".external_setup_html", link: link_to(t(".routes_link"), settings_ai_routes_path(anchor: "chat"), class: "underline")) %></p>
+  <% end %>
+<% end %>

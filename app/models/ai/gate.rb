@@ -32,11 +32,10 @@ class Ai::Gate
   # the transport maps it to Ai::Error::Preempted.
   class Interrupted < RubyLLM::CancelledError; end
 
-  # One request holding a place, or waiting for one. The interrupt shuts the request's own
-  # socket, never RubyLLM's Faraday connection, which every thread shares. `shutdown` wakes a
-  # read blocked in another thread, and the sending thread closes the socket as it unwinds.
+  # One request holding a place, or waiting for one. The interrupt shuts the request's
+  # connection (Ai::Transport::Cutoff).
   class Holder
-    attr_reader :lane, :feature, :job, :arrival, :since
+    attr_reader :lane, :feature, :job, :arrival, :since, :cutoff
 
     # job: what the request is for: the correlation id of its job (Ai::CallContext.job), or a chat reply.
     # starting: published as waiting until it has started (Ai::Gate#hold's on_place).
@@ -48,10 +47,9 @@ class Ai::Gate
       @job = job
       @arrival = arrival
       @interruptible = interruptible
-      @lock = Mutex.new
+      @cutoff = Ai::Transport::Cutoff.new
       @preempted = false
       @starting = starting
-      @cut = false
     end
 
     def interactive? = lane == :interactive
@@ -62,46 +60,16 @@ class Ai::Gate
     def interruptible? = !interactive? && @interruptible
 
     # Whether the interrupt shut the request's open connection: only then is its error the interrupt's.
-    def cut? = @cut
+    def cut? = cutoff.cut?
 
     def admitted!
       @since = Ai::CallContext.now
     end
 
-    # Called once the request's connection is open. A request interrupted before that is shut at once.
-    def connected(socket)
-      @lock.synchronize do
-        @socket = socket
-        shut(socket) if @preempted
-      end
-    end
-
     def interrupt
-      @lock.synchronize do
-        @preempted = true
-        shut(@socket) if @socket
-      end
+      @preempted = true
+      cutoff.cut
     end
-
-    private
-      def shut(socket)
-        socket.to_io.shutdown(Socket::SHUT_RDWR)
-        @cut = true
-      rescue IOError, SystemCallError
-        # Already closed: the request has finished or failed on its own.
-      end
-  end
-
-  # Net::HTTP reports the connection it opens to the request's holder. Net::HTTP has no public
-  # reader for its socket, so this reads `@socket`; test/models/ai/gate_interrupt_test.rb pins it.
-  module Watched
-    attr_accessor :ai_gate_holder
-
-    private
-      def connect
-        super
-        ai_gate_holder.connected(@socket.io)
-      end
   end
 
   class << self
@@ -126,13 +94,6 @@ class Ai::Gate
     end
 
     def interruptible? = !Fiber[:ai_gate_uninterruptible]
-
-    # For ProxyNetHttp: a connection opened for a request that holds a place reports its socket.
-    def watch(http)
-      holder = self.holder
-      http.extend(Watched).ai_gate_holder = holder if holder
-      http
-    end
   end
 
   attr_reader :size

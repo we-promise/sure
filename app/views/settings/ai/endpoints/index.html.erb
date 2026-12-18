@@ -1,0 +1,44 @@
+<%= content_for :page_title, t(".title") %>
+<% editable = Ai::ConfigEdit.editable? %>
+<%= render "settings/ai/read_only_banner", source: Ai::Config.current.source %>
+
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <div class="space-y-4">
+    <% if @endpoints.empty? %>
+      <p class="text-sm text-secondary"><%= t(".empty") %></p>
+    <% else %>
+      <%= render DS::List.new do %>
+        <% @endpoints.each do |endpoint| %>
+          <li class="flex items-center justify-between gap-4 px-4 py-3">
+            <div class="min-w-0 space-y-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <%= link_to endpoint.name, settings_ai_endpoint_path(endpoint), class: "font-medium text-primary hover:underline" %>
+                <%= render DS::Pill.new(label: t("settings.ai.locations.#{endpoint.location}"), tone: endpoint.local? ? :success : :info, marker: false) %>
+                <% if endpoint.preset_config %>
+                  <span class="text-xs text-secondary"><%= endpoint.preset_config.name %></span>
+                <% end %>
+                <% if endpoint.agent? %>
+                  <%= render DS::Pill.new(label: t(".agent"), tone: :neutral, marker: false) %>
+                <% end %>
+              </div>
+              <p class="text-xs text-secondary truncate">
+                <%= [ endpoint.url_host || t(".provider_url"),
+                      t(".models", count: endpoint.ai_models.size),
+                      endpoint.api_key.present? ? t(".key_set") : t(".no_key") ].join(" · ") %>
+              </p>
+            </div>
+            <div class="text-sm text-right shrink-0">
+              <%= render "settings/ai/spend", spent: @spend[endpoint.name].to_f, cap: endpoint.monthly_cost_cap&.to_f %>
+            </div>
+          </li>
+        <% end %>
+      <% end %>
+    <% end %>
+    <div class="flex items-center justify-between gap-2">
+      <%= render DS::Link.new(text: t(".routes_link"), href: settings_ai_routes_path, variant: :default) %>
+      <% if editable %>
+        <%= render DS::Link.new(text: t(".add"), href: new_settings_ai_endpoint_path, icon: "plus", variant: :primary) %>
+      <% end %>
+    </div>
+  </div>
+<% end %>

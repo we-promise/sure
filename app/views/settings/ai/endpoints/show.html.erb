@@ -1,0 +1,76 @@
+<%= content_for :page_title, @endpoint.name %>
+<% editable = Ai::ConfigEdit.editable? %>
+<%= render "settings/ai/read_only_banner", source: Ai::Config.current.source %>
+
+<%= settings_section title: @endpoint.name_was || @endpoint.name, subtitle: t(".subtitle") do %>
+  <div class="space-y-2 text-sm">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-secondary"><%= t(".spend_this_month") %></span>
+      <%= render "settings/ai/spend", spent: @spent, cap: @endpoint.monthly_cost_cap_was&.to_f %>
+    </div>
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-secondary"><%= t(".used_by") %></span>
+      <span class="text-primary">
+        <%= @routed_features.any? ? @routed_features.map { t("ai.consent_rows.#{Ai::Routes.row_key(_1)}") }.uniq.to_sentence : t(".unused") %>
+      </span>
+    </div>
+  </div>
+<% end %>
+
+<%= settings_section title: t(".settings") do %>
+  <%= render "settings/ai/endpoints/form", endpoint: @endpoint, editable: %>
+<% end %>
+
+<%= settings_section title: t(".models_title"), subtitle: t(".models_subtitle") do %>
+  <div class="space-y-4">
+    <% models = @endpoint.ai_models.sort_by(&:name) %>
+    <% if models.empty? %>
+      <p class="text-sm text-secondary"><%= t(".no_models") %></p>
+    <% else %>
+      <%= render DS::List.new do %>
+        <% models.each do |model| %>
+          <li class="flex items-center justify-between gap-4 px-4 py-3">
+            <div class="min-w-0 space-y-1">
+              <p class="font-medium text-primary truncate"><%= model.name %></p>
+              <p class="text-xs text-secondary"><%= model.capabilities.map { t("settings.ai.capabilities.#{_1}") }.join(" · ").presence || t(".no_capabilities") %></p>
+              <% unless model.priced? %>
+                <p class="text-xs text-warning"><%= t("settings.ai.models.form.no_price") %></p>
+              <% end %>
+            </div>
+            <% if editable %>
+              <div class="flex items-center gap-1 shrink-0">
+                <%= render DS::Link.new(text: t(".edit_model"), href: edit_settings_ai_endpoint_model_path(@endpoint, model), variant: :ghost, size: :sm) %>
+                <%= render DS::Button.new(text: t(".delete_model"), href: settings_ai_endpoint_model_path(@endpoint, model), method: :delete,
+                                          variant: :ghost, size: :sm,
+                                          confirm: CustomConfirm.new(title: t(".delete_model_title", name: model.name),
+                                                                     body: t(".delete_model_body", count: model.ai_routes.size),
+                                                                     btn_text: t(".delete_model"), destructive: true)) %>
+              </div>
+            <% end %>
+          </li>
+        <% end %>
+      <% end %>
+    <% end %>
+    <% if editable %>
+      <div class="flex items-center justify-end gap-2">
+        <% if @endpoint.agent? %>
+          <%= render DS::Link.new(text: t(".load_agent_models"), href: agent_models_settings_ai_endpoint_path(@endpoint), variant: :outline, frame: "agent_models") %>
+        <% end %>
+        <%= render DS::Link.new(text: t(".add_model"), href: new_settings_ai_endpoint_model_path(@endpoint), icon: "plus", variant: :primary) %>
+      </div>
+      <%= turbo_frame_tag "agent_models" %>
+    <% end %>
+  </div>
+<% end %>
+
+<% if editable %>
+  <%= settings_section title: t(".danger_zone") do %>
+    <div class="flex items-center justify-between gap-4">
+      <p class="text-sm text-secondary"><%= t(".delete_description") %></p>
+      <%= render DS::Button.new(text: t(".delete"), href: settings_ai_endpoint_path(@endpoint), method: :delete, variant: :outline_destructive,
+                                confirm: CustomConfirm.new(title: t(".delete_title", name: @endpoint.name),
+                                                           body: t(".delete_body", models: @endpoint.ai_models.size, features: @routed_features.size),
+                                                           btn_text: t(".delete"), destructive: true)) %>
+    </div>
+  <% end %>
+<% end %>

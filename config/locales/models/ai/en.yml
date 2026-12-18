@@ -3,15 +3,18 @@ en:
   ai:
     availability:
       assistant_off:
-        admin: "%{feature} is off: this household's assistant is set to None in app. Change it in Settings → Self-Hosting."
+        admin: "%{feature} is off: this household's assistant is set to None in app. Change it in Settings → AI features."
         member: "%{feature} is off: this household uses its own agent through MCP instead."
       capability_missing:
-        admin: "%{feature} is unavailable: none of the configured AI models can do it. Check the models in Settings → Self-Hosting."
+        admin: "%{feature} is unavailable: none of the configured AI models can do it. Check the models in Settings → AI endpoints."
         member: "%{feature} is unavailable: none of the configured AI models can do it."
+      cost_cap_reached:
+        admin: "%{feature} is paused: %{limit} reached its %{cap} limit for this month. Free models keep running. It resets on %{resets_on}."
+        member: "%{feature} is paused: this month's AI spending limit is reached. It resets on %{resets_on}."
       no_family_consent:
         member: "%{feature} needs a family admin to turn AI on. They can turn it on from the AI assistant."
       not_configured:
-        admin: "%{feature} is unavailable: no AI model is set up for it. Add one in Settings → Self-Hosting."
+        admin: "%{feature} is unavailable: no AI model is set up for it. Add one in Settings → AI routes."
         member: "%{feature} is unavailable: AI isn't set up for it on this instance."
       user_disabled:
         member: "%{feature} needs AI turned on. You can turn it on from the AI assistant."
