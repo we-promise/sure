@@ -3327,12 +3327,50 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert Transfer.exists?(read_only_outflow.id)
   end
 
-  test "toggle_exclude_from_auto_match waits for the family's auto-match lock" do
-    Family.any_instance.expects(:lock_auto_match_transfers!).with(wait: true).returns(true)
+  test "toggle_exclude_from_auto_match waits a bounded time for the family's auto-match lock" do
+    lock_timeout = nil
+    Family.any_instance.expects(:lock_auto_match_transfers!).with { |options|
+      lock_timeout = Transfer.connection.select_value("SHOW lock_timeout")
+      options == { wait: true }
+    }.returns(true)
 
     patch toggle_exclude_from_auto_match_account_url(@account)
 
     assert @account.reload.exclude_from_auto_match?
+    assert_equal Transfer.edit_lock_timeout, lock_timeout
+  end
+
+  test "toggle_exclude_from_auto_match leaves the account alone when Auto Match is busy" do
+    suggestion = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+    Family.any_instance.stubs(:lock_auto_match_transfers!).raises(ActiveRecord::LockWaitTimeout)
+
+    assert_no_enqueued_jobs(only: AutoMatchTransfersJob) do
+      patch toggle_exclude_from_auto_match_account_url(@account)
+    end
+
+    assert_redirected_to accounts_path
+    assert_equal I18n.t("accounts.toggle_exclude_from_auto_match.busy"), flash[:alert]
+    assert_not @account.reload.exclude_from_auto_match?
+    assert Transfer.exists?(suggestion.id)
+  end
+
+  test "toggle_exclude_from_auto_match keeps a suggestion confirmed or annotated after it was selected" do
+    plain = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+    confirmed = pending_transfer(from: @account, to: accounts(:credit_card), amount: 520)
+    noted = pending_transfer(from: @account, to: accounts(:credit_card), amount: 530)
+    with_fee = pending_transfer(from: @account, to: accounts(:credit_card), amount: 540)
+    # Selected while all four were untouched; then, before each is destroyed:
+    Family.any_instance.stubs(:pending_auto_match_suggestion_ids).returns([ plain.id, confirmed.id, noted.id, with_fee.id ])
+    confirmed.update_columns(status: "confirmed")
+    noted.update_columns(notes: "Rent share")
+    create_transaction(account: @account, amount: 5).entryable.update_columns(transfer_id: with_fee.id)
+
+    patch toggle_exclude_from_auto_match_account_url(@account)
+
+    assert_not Transfer.exists?(plain.id)
+    assert Transfer.exists?(confirmed.id)
+    assert Transfer.exists?(noted.id)
+    assert Transfer.exists?(with_fee.id)
   end
 
   test "toggle_exclude_from_auto_match turned off again queues a match run" do

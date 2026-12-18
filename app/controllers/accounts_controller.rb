@@ -279,7 +279,11 @@ class AccountsController < ApplicationController
   def toggle_exclude_from_auto_match
     excluding = !@account.exclude_from_auto_match?
 
-    @account.family.update_auto_match_exclusion!(@account, excluded: excluding, user: Current.user)
+    begin
+      @account.family.update_auto_match_exclusion!(@account, excluded: excluding, user: Current.user)
+    rescue ActiveRecord::LockWaitTimeout
+      return redirect_to accounts_path, alert: t(".busy")
+    end
     AutoMatchTransfersJob.perform_later(@account.family) unless excluding
 
     redirect_to accounts_path

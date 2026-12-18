@@ -208,6 +208,8 @@ en:
         include_in_reports: Include in reports
         exclude_from_auto_match: Exclude from auto-match
         include_in_auto_match: Include in auto-match
+    toggle_exclude_from_auto_match:
+      busy: Auto Match is running for your accounts. Try again in a moment.
     update:
       success: "%{type} account updated"
       logo_not_applied: The account was saved, but the chosen icon could not be downloaded. Try again or upload your own.
