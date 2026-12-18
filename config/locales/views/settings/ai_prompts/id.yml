@@ -12,7 +12,6 @@ id:
         format_risk: 'Prompt %{provider} Anda menghapus contoh {"%{key}": ...}. Setiap permintaan tetap meminta format tersebut, sehingga penguraian biasanya tetap berjalan, namun penyesuaian yang meminta format keluaran berbeda akan merusaknya.'
       show:
         page_title: "Prompt AI"
-        disable_ai: "Nonaktifkan Asisten AI"
         save: "Simpan prompt"
         save_confirm:
           title: "Simpan prompt AI kustom?"

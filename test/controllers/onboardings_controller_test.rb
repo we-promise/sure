@@ -97,16 +97,41 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=radio][name='user[onboarding_ai_mode]'][value=none][checked]"
   end
 
-  test "admins are told their AI choice is also the household's consent" do
+  test "admins are pointed to AI features for the household's features, whatever they answer" do
     get tools_onboarding_url
-    assert_select "[data-ai-panel=builtin]", text: /#{Regexp.escape(I18n.t("onboardings.tools.ai.panels.admin_on"))}/
+    %w[none builtin external].each do |mode|
+      assert_select "[data-ai-panel=#{mode}] a[href='#{settings_ai_features_path}']"
+    end
   end
 
-  test "members don't see the household consent note" do
+  test "a household's only member is told choosing AI turns its features on, with what each sends" do
+    use_ai_routes
+    solo = Family.create!(name: "Solo").users.create!(email: "solo@example.com", password: user_password_test, first_name: "Solo", last_name: "Admin", role: "admin")
+    sign_in solo
+
+    get tools_onboarding_url
+    assert_select "[data-ai-household] li", count: Ai::Routes::CONSENT_ROWS.size
+    assert_select "[data-ai-household] input", count: 0
+    assert_select "[data-ai-panel=builtin] a[href='#{settings_ai_features_path}']", count: 0
+
+    patch tools_onboarding_url, params: { user: { onboarding_ai_mode: "builtin", rendered_ai_mode: "none" } }
+    assert solo.family.reload.ai_consented?(:chat)
+  end
+
+  test "an admin of a household with other members is pointed to AI features instead" do
+    use_ai_routes
+    @family.update!(ai_consents: {})
+
+    get tools_onboarding_url
+    assert_select "[data-ai-household]", count: 0
+    assert_select "[data-ai-panel=builtin] a[href='#{settings_ai_features_path}']"
+  end
+
+  test "members don't see the household's AI features link" do
     sign_in users(:family_member)
     get tools_onboarding_url
     assert_select "[data-ai-panel=builtin]"
-    assert_select "[data-ai-panel=builtin]", text: /#{Regexp.escape(I18n.t("onboardings.tools.ai.panels.admin_on"))}/, count: 0
+    assert_select "[data-ai-panel] a[href='#{settings_ai_features_path}']", count: 0
   end
 
   test "resubmitting after turning AI off in settings keeps it off" do
@@ -162,8 +187,7 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
 
     get tools_onboarding_url
     assert_select "input[type=radio][value=external][checked]"
-    assert_select "[data-ai-panel=external]", text: /#{Regexp.escape(I18n.t("onboardings.tools.ai.panels.admin_on"))}/
-    assert_select "[data-ai-panel=external]", text: /#{Regexp.escape(I18n.t("onboardings.tools.ai.panels.admin_off"))}/, count: 0
+    assert_select "[data-ai-panel=external] a[href='#{settings_ai_features_path}']"
 
     patch tools_onboarding_url, params: { user: { onboarding_ai_mode: "external", rendered_ai_mode: "external" } }
     assert @user.reload.ai_enabled
@@ -215,8 +239,9 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "an mcp_only household on a self-hosted instance is told the assistant won't run, even with a provider set" do
-    @family.update!(assistant_type: "mcp_only")
+  test "a member of a household with its Chat row off is told the assistant won't run, even with a provider set" do
+    sign_in users(:family_member)
+    @family.withdraw_ai_consent!(:chat)
 
     with_self_hosting do
       with_ai_configuration(settings: { openai_access_token: "sk-test" }) do
@@ -225,21 +250,13 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "an mcp_only household on a managed instance is told the assistant won't run" do
+  test "an admin of a household with its Chat row off is pointed to AI features instead" do
     Rails.configuration.stubs(:app_mode).returns("managed".inquiry)
-    @family.update!(assistant_type: "mcp_only")
+    @family.withdraw_ai_consent!(:chat)
 
     with_ai_configuration(settings: { openai_access_token: "sk-test" }) do
-      assert_builtin_warnings not_configured: false, unavailable: true
-    end
-  end
-
-  test "a household with the in-app assistant off sees it as unavailable" do
-    @family.update!(assistant_type: "mcp_only")
-    with_self_hosting do
-      with_ai_configuration(settings: { openai_access_token: "sk-test" }) do
-        assert_builtin_warnings not_configured: false, unavailable: true
-      end
+      assert_builtin_warnings not_configured: false, unavailable: false
+      assert_select "[data-ai-panel=builtin] a[href='#{settings_ai_features_path}']"
     end
   end
 

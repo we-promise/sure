@@ -2,8 +2,6 @@
 fr:
   ai:
     availability:
-      assistant_off:
-        admin: "%{feature} est désactivé : l'assistant de ce foyer est réglé sur Aucun dans l'application. Modifie ce réglage dans Paramètres → Fonctionnalités IA."
       capability_missing:
         admin: "%{feature} est indisponible : aucun des modèles d'IA configurés ne peut l'assurer. Vérifie les modèles dans Paramètres → Endpoints IA."
         member: "%{feature} est indisponible : aucun des modèles d'IA configurés n'en est capable."

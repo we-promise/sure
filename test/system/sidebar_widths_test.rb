@@ -9,7 +9,7 @@ class SidebarWidthsTest < ApplicationSystemTestCase
   end
 
   test "without the assistant the left sidebar keeps the room of the right one the layout leaves out" do
-    users(:family_admin).family.update!(assistant_type: "mcp_only")
+    users(:family_admin).family.withdraw_ai_consent!(:chat)
     page.driver.browser.manage.window.resize_to(1280, 900)
     visit root_path
     page.execute_script(%(localStorage.setItem("sure.sidebarWidth.left", "480"); localStorage.setItem("sure.sidebarWidth.right", "560")))

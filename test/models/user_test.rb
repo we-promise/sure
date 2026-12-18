@@ -82,19 +82,59 @@ class UserTest < ActiveSupport::TestCase
     assert user.reload.ai_enabled
   end
 
-  test "external onboarding enables admin consent without changing the household backend" do
+  test "external onboarding turns the admin's own AI on without changing the household backend or its features" do
     user = users(:family_admin)
-    user.family.users.where(role: %w[admin super_admin]).update_all(ai_enabled: false)
-    user.reload
+    user.update!(ai_enabled: false)
     original_type = user.family.assistant_type
-    assert_not user.family.ai_consented?
+    user.family.update!(ai_consents: {})
 
     user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "external", rendered_ai_mode: "none")
 
     assert user.reload.ai_enabled
     assert_equal "external", user.onboarding_ai_mode
-    assert user.family.ai_consented?
-    assert_equal original_type, user.family.reload.assistant_type
+    assert_equal({}, user.family.reload.ai_consents)
+    assert_equal original_type, user.family.assistant_type
+  end
+
+  test "a household's only member choosing AI at onboarding turns its AI features on" do
+    use_ai_routes
+    family = Family.create!(name: "Solo")
+    user = family.users.create!(email: "solo@example.com", password: "password123!A", first_name: "Solo", last_name: "Admin", role: "admin")
+    assert user.turns_on_household_ai?
+
+    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none")
+
+    assert_equal Ai::Routes::CONSENT_ROWS.map(&:to_s).sort, family.reload.ai_consents.keys.sort
+    assert_equal user.id, family.ai_consents.dig("chat", "by")
+    assert Ai.available?(:chat, family:, user: user.reload)
+    assert_not user.turns_on_household_ai?, "only while every row is off"
+  end
+
+  test "choosing AI at onboarding leaves the household alone when it has other members, the answer is No AI, or there's no AI model" do
+    use_ai_routes
+    family = families(:dylan_family)
+    family.update!(ai_consents: {})
+
+    assert_not users(:family_admin).turns_on_household_ai?, "another member lives here"
+    users(:family_admin).save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none")
+    assert_equal({}, family.reload.ai_consents)
+
+    solo = Family.create!(name: "Solo").users.create!(email: "solo2@example.com", password: "password123!A", first_name: "S", last_name: "A", role: "admin")
+    solo.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "none", rendered_ai_mode: "builtin")
+    assert_equal({}, solo.family.reload.ai_consents)
+
+    Ai::Config.override = Ai::Config.new
+    assert_not solo.turns_on_household_ai?
+  end
+
+  test "an admin's No AI answer, given again, withdraws none of the household's AI features" do
+    user = users(:family_admin)
+    consents = user.family.ai_consents
+
+    2.times { user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "none", rendered_ai_mode: "builtin") }
+
+    assert_not user.reload.ai_enabled
+    assert_equal consents, user.family.reload.ai_consents
   end
 
   test "untouched external onboarding preserves a later opt out and explicit selection enables AI" do
@@ -721,9 +761,9 @@ class UserTest < ActiveSupport::TestCase
     @user.family.update!(assistant_type: "builtin")
   end
 
-  test "ai_available? is false when the assistant type is mcp_only, even with a provider configured" do
+  test "ai_available? is false when the family's Chat row is off, even with a provider configured" do
     previous = Setting.openai_access_token
-    @user.family.update!(assistant_type: "mcp_only")
+    @user.family.withdraw_ai_consent!(:chat)
     with_env_overrides OPENAI_ACCESS_TOKEN: nil do
       Setting.openai_access_token = "token"
       load_legacy_ai_config!
@@ -739,12 +779,11 @@ class UserTest < ActiveSupport::TestCase
     Setting.openai_access_token = previous
   end
 
-  test "a family with the in-app assistant off has no AI, even with an external agent configured" do
+  test "a family with its Chat row off has no AI, even with an external agent configured" do
     Rails.application.config.app_mode.stubs(:self_hosted?).returns(true)
-    @user.family.update!(assistant_type: "mcp_only")
+    @user.family.withdraw_ai_consent!(:chat)
     with_env_overrides EXTERNAL_ASSISTANT_URL: "http://localhost:18789/v1/chat", EXTERNAL_ASSISTANT_TOKEN: "test-token", EXTERNAL_ASSISTANT_MODEL: "openclaw/main" do
       assert_not @user.ai_available?
-      assert_not @user.family.assistant_enabled?
     end
   end
 
@@ -1215,6 +1254,15 @@ class UserTest < ActiveSupport::TestCase
 
   test "default_account_for_transactions returns nil when no default set" do
     assert_nil @user.default_account_for_transactions
+  end
+
+  test "transfer_to_family! leaves the old family's AI block behind" do
+    user = users(:family_member)
+    user.update!(ai_allowed: false)
+
+    user.transfer_to_family!(Family.create!(name: "Transferred Family"))
+
+    assert_not user.reload.ai_blocked?
   end
 
   test "transfer_to_family! clears a shared default account" do

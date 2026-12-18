@@ -1,0 +1,12 @@
+---
+en:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: AI features now run on your household's transactions in %{product_name}
+      greeting: Hi %{name},
+      intro: "%{admin} turned on AI features in %{product} that run in the background on your household's transactions, yours included. They run without anyone asking, so we're letting you know."
+      an_admin: A family admin
+      sends: "It sends the AI model:"
+      own_switch: The AI features you start yourself, such as chat, still follow your own AI setting.
+      settings_button: Your AI settings
+      footer_note: A family admin can turn these features off in Settings → AI features.

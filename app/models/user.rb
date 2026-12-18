@@ -277,6 +277,10 @@ class User < ApplicationRecord
     ai_enabled && ai_available?
   end
 
+  # Whether a family admin turned AI off for this person. It stops what they start themselves and
+  # leaves their own switch as it was. Never an admin, who could turn it back on.
+  def ai_blocked? = !ai_allowed && !admin?
+
   def self.default_ui_layout
     layout = Rails.application.config.x.ui&.default_layout || "dashboard"
     layout.in?(%w[intro dashboard]) ? layout : "dashboard"
@@ -451,7 +455,8 @@ class User < ApplicationRecord
 
       account_shares.delete_all
 
-      update!(family: new_family, role: role, default_account: moving_default_account ? default_account : nil)
+      # Whether someone may use AI is each family's own choice, so a new family starts with yes.
+      update!(family: new_family, role: role, ai_allowed: true, default_account: moving_default_account ? default_account : nil)
 
       accounts_to_move.each do |account|
         account.update!(family: new_family)
@@ -727,7 +732,8 @@ class User < ApplicationRecord
   # "Nothing yet" excludes every other tool and unknown values are dropped.
   # Built-in and external AI enable this user's AI features; only no AI turns them off.
   # The household's assistant settings still select the conversation backend.
-  # For an admin that switch is also the household's AI consent (Family#ai_consented?).
+  # It changes the household's AI features only for an admin who is its only member, and then only
+  # to turn them on (turns_on_household_ai?).
   # Guests always have AI on, so they aren't asked.
   # rendered_ai_mode is the choice the page showed: when the user left it as it was,
   # the AI switch stays as it is now, even if it changed after the page rendered.
@@ -747,6 +753,15 @@ class User < ApplicationRecord
       attributes[:ai_enabled] = mode != "none" unless guest? || mode == rendered_ai_mode.to_s
       update!(attributes)
     end
+    family.turn_on_ai_features!(Ai::Routes::CONSENT_ROWS, by: self) if mode != "none" && turns_on_household_ai?
+  end
+
+  # Whether choosing AI at onboarding also turns on the household's AI features: for an admin who
+  # is its only member, so the answer decides for no one else, while every row is still off and
+  # the instance has an AI model to send to. Anyone else decides on the AI features page.
+  def turns_on_household_ai?
+    admin? && family.users.where.not(id: id).none? && Ai::Config.current.models.any? &&
+      Ai::Routes::CONSENT_ROWS.none? { family.ai_consented?(_1) }
   end
 
   # Whether the activity feed of a linked account always lists the balance

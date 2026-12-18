@@ -2,8 +2,6 @@
 es:
   ai:
     availability:
-      assistant_off:
-        admin: "%{feature} está desactivada: el asistente de este hogar está configurado como Ninguno en la app. Cámbialo en Ajustes → Funciones de IA."
       capability_missing:
         admin: "%{feature} no está disponible: ninguno de los modelos de IA configurados puede hacerlo. Revisa los modelos en Ajustes → Endpoints de IA."
         member: "%{feature} no está disponible: ninguno de los modelos de IA configurados puede hacerlo."

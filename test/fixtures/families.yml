@@ -1,9 +1,14 @@
+<%# Every family here agreed to every AI feature, as the upgrade gives a family whose admin had AI on. %>
+<% consents = (Ai::Routes.consent_keys + [ :shadow_categorize ]).to_h { |key| [ key, { sends: Ai::Routes.sends_for(key), at: "2026-12-16T00:00:00Z", by: nil } ] }.to_json %>
 empty:
   name: Family
+  ai_consents: <%= consents %>
 
 dylan_family:
   name: The Dylan Family
+  ai_consents: <%= consents %>
 
 inactive_trial:
   name: Inactive Trial Family
   created_at: <%= 90.days.ago %>
+  ai_consents: <%= consents %>

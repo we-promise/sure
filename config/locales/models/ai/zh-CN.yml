@@ -2,8 +2,6 @@
 zh-CN:
   ai:
     availability:
-      assistant_off:
-        admin: "%{feature} 已关闭：此家庭的应用内助手设置为“无”。可在设置 → AI 功能中更改。"
       capability_missing:
         admin: "%{feature} 不可用：没有已配置的 AI 模型能完成此操作。请在设置 → AI 端点中检查模型。"
         member: "%{feature} 不可用：已配置的 AI 模型均不支持此功能。"

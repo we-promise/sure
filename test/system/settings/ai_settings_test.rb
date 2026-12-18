@@ -74,13 +74,13 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
     Setting.ai_config_source = "ui"
   end
 
-  test "documents use one embedding model, and a household admin chooses its assistant" do
+  test "documents use one embedding model, and a household admin sees its AI features" do
     visit settings_ai_documents_path
     assert_text I18n.t("settings.ai.documents.show.one_model_help")
     capture "documents"
 
     visit settings_ai_features_path
-    assert_text I18n.t("settings.ai.features.show.assistant_subtitle")
+    assert_text I18n.t("settings.ai.features.show.subtitle")
     capture "features"
   end
 end
