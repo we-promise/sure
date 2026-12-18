@@ -2,25 +2,11 @@
   <% dialog.with_header(title: t(".title"), subtitle: t(".description")) %>
   <% dialog.with_body do %>
     <%= styled_form_with url: transaction_reimbursement_path(@entry), scope: :reimbursement, class: "space-y-4", data: { turbo_frame: :_top } do |f| %>
-      <section class="space-y-2">
-        <h3 class="text-sm font-medium text-secondary"><%= t("reimbursements.form.this_transaction") %></h3>
-        <div class="rounded-lg border border-primary">
-          <%= render "reimbursements/candidate", entry: @entry, checked: true, locked: true %>
-        </div>
-      </section>
+      <%= render DS::Section.new(title: t("reimbursements.form.this_transaction"), count: 1) do %>
+        <%= render "reimbursements/candidate", entry: @entry, checked: true, locked: true %>
+      <% end %>
 
-      <section class="space-y-2">
-        <h3 class="text-sm font-medium text-secondary"><%= t("reimbursements.form.candidates") %></h3>
-        <% if @candidates.any? %>
-          <div class="rounded-lg border border-primary divide-y divide-subdued max-h-96 overflow-y-auto">
-            <% @candidates.each do |candidate| %>
-              <%= render "reimbursements/candidate", entry: candidate, checked: false %>
-            <% end %>
-          </div>
-        <% else %>
-          <p class="text-sm text-secondary"><%= t("reimbursements.form.no_candidates") %></p>
-        <% end %>
-      </section>
+      <%= render "reimbursements/candidates", candidates: @candidates %>
 
       <%= f.submit t(".submit") %>
     <% end %>

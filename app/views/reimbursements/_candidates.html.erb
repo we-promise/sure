@@ -1,0 +1,12 @@
+<%# locals: (candidates:, share: false) %>
+<%= render DS::Section.new(title: t("reimbursements.form.candidates"), count: candidates.size, divided: false) do %>
+  <% if candidates.any? %>
+    <div class="max-h-96 overflow-y-auto divide-y divide-subdued">
+      <% candidates.each do |candidate| %>
+        <%= render "reimbursements/candidate", entry: candidate, checked: false, share: share && candidate.amount.positive? %>
+      <% end %>
+    </div>
+  <% else %>
+    <p class="px-3 py-2.5 text-sm text-secondary"><%= t("reimbursements.form.no_candidates") %></p>
+  <% end %>
+<% end %>
