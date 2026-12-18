@@ -82,15 +82,14 @@ class CoinbaseAccount::HoldingsProcessor
       coinbase_account.current_account
     end
 
-    # Whether this wallet had units on the account's last provider snapshot.
+    # Whether this wallet had units on its own provider's last snapshot. The date
+    # is scoped to this provider so another provider's newer holdings don't hide it.
     def still_held?
-      snapshot_date = account.latest_provider_holdings_snapshot_date
+      provider_holdings = account.holdings.where(account_provider_id: coinbase_account.account_provider&.id)
+      snapshot_date = provider_holdings.maximum(:date)
       return false unless snapshot_date
 
-      account.holdings
-        .where(date: snapshot_date, account_provider_id: coinbase_account.account_provider&.id)
-        .where.not(qty: 0)
-        .exists?
+      provider_holdings.where(date: snapshot_date).where.not(qty: 0).exists?
     end
 
     def quantity

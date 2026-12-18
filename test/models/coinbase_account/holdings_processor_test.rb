@@ -59,6 +59,17 @@ class CoinbaseAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal Date.current - 1.day, @account.latest_provider_holdings_snapshot_date
   end
 
+  test "an emptied wallet still gets a zero row when another provider has a newer holding" do
+    other_provider = AccountProvider.create!(account: @account, provider: mercury_accounts(:checking_account))
+    provider_holding(date: Date.current - 2.days, qty: 15)
+    provider_holding(date: Date.current - 1.day, qty: 3, account_provider: other_provider, external_id: "other_newer")
+
+    CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process
+
+    today = @account.holdings.find_by!(date: Date.current, account_provider_id: @account_provider.id)
+    assert_equal 0, today.qty
+  end
+
   test "a wallet that never held anything adds no holding" do
     assert_no_difference -> { @account.holdings.count } do
       CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process
@@ -67,7 +78,7 @@ class CoinbaseAccount::HoldingsProcessorTest < ActiveSupport::TestCase
 
   private
 
-    def provider_holding(date:, qty:)
+    def provider_holding(date:, qty:, account_provider: @account_provider, external_id: "coinbase_#{@coinbase_account.account_id}_#{date}")
       price = qty.zero? ? 0 : 1_200
       @account.holdings.create!(
         security: @security,
@@ -76,8 +87,8 @@ class CoinbaseAccount::HoldingsProcessorTest < ActiveSupport::TestCase
         price: price,
         amount: qty * price,
         currency: "USD",
-        account_provider: @account_provider,
-        external_id: "coinbase_#{@coinbase_account.account_id}_#{date}"
+        account_provider: account_provider,
+        external_id: external_id
       )
     end
 end
