@@ -1,0 +1,312 @@
+---
+uk:
+  settings:
+    ai:
+      not_authorized: Лише той, хто керує налаштуваннями цього екземпляра, може змінити місце роботи ШІ.
+      read_only:
+        ui: Ці налаштування AI зараз неможливо змінити.
+        config_file: ШІ встановлюється файлом конфігурації ШІ (AI_CONFIG), тому ці параметри не можна змінити тут.
+        legacy_env: AI встановлюється старими змінними середовища AI, тому ці параметри не можна змінити тут.
+      read_only_banner:
+        config_file_title: Встановлюється конфігураційним файлом ШІ
+        config_file: Ці налаштування надходять із конфігураційного файлу AI (AI_CONFIG) і доступні лише для читання. Змініть файл і перезапустіть AI Workers.
+        legacy_env_title: Встановлюється старими змінними середовища AI (застаріло)
+        legacy_env: Ці параметри походять із застарілих змінних середовища та доступні лише для читання. Запустіть `bin/rails ai:export_config > ai.yml` та змонтуйте файл як AI_CONFIG або видаліть змінні для керування ШІ на цих сторінках.
+      spend:
+        of_cap: "%{spent} %{cap} цього місяця"
+        no_cap: "%{spent} цього місяця"
+      locations:
+        local: Місцевий
+        cloud: Хмара
+      protocols:
+        compatible: OpenAI-сумісний
+        anthropic: Антропний
+        jev: Єв
+      json_modes:
+        auto: Автоматичний
+        strict: Сувора JSON схема
+        none: Жодного
+        json_object: JSON об’єкт
+      probe_checks:
+        models: Список моделей
+        chat: Надішліть маленький чат
+      capabilities:
+        tools: Інструменти
+        vision: Бачення
+        documents: Документи
+        thinking: Мислення
+        ocr: OCR
+        streaming: Потокове передавання
+        embedding: Вбудовування
+        structured_output: Структурований вихід
+        judge: Суддя
+        calibrated_confidence: Вивірена впевненість
+      capability_help:
+        tools: Викликає інструменти помічника.
+        vision: Читає зображення, наприклад PDF сторінки.
+        ocr: Транскрибує зображення сторінок у текст.
+        thinking: Вимагає міркування.
+        streaming: Транслює свої відповіді.
+        structured_output: Відповіді у заданій формі JSON.
+        embedding: Перетворює текст на вектор для пошуку документів.
+        judge: Вибирає з запропонованих відповідей замість того, щоб писати одну.
+        calibrated_confidence: Каже, наскільки впевнена кожна відповідь.
+        documents: Читає PDF, надіслані цілком.
+      endpoints:
+        index:
+          title: Кінцеві точки ШІ
+          subtitle: Де може працювати ШІ. Кожна кінцева точка — це сервер із власним ключем, моделями та додатковим місячним лімітом витрат.
+          empty: Кінцевих точок ще немає. Додайте один, щоб почати використовувати ШІ.
+          agent: Агент
+          provider_url: Власний URL
+          models:
+            one: 1 модель
+            other: "%{count} моделі"
+          key_set: Набір ключів
+          no_key: Немає ключа
+          routes_link: Виберіть, що використовує кожна функція
+          add: Додайте кінцеву точку
+        presets:
+          title: Додайте кінцеву точку
+          subtitle: Почніть з провайдера. Його моделі та стартові маршрути заповнюються для вас.
+          models:
+            one: 1 модель
+            other: "%{count} моделі"
+          custom: Власний
+          custom_description: Будь-який сервер, сумісний з OpenAI, Anthropic або Jev
+        new:
+          title: Додайте кінцеву точку
+          custom: Спеціальна кінцева точка
+          subtitle: Перевірте деталі, вставте ключ і збережіть.
+          unknown_preset: Цей провайдер недоступний.
+        create:
+          title: Додайте кінцеву точку
+          created: Кінцеву точку додано.
+          created_with_routes: Кінцеву точку додано. %{features} тепер використовуйте його моделі.
+        update:
+          updated: Кінцеву точку збережено.
+        destroy:
+          deleted: "%{name} видалено разом із моделями та записами маршрутів."
+        show:
+          subtitle: Його витрати в цьому місяці та функції, які його використовують.
+          spend_this_month: Витратьте на його ключ
+          used_by: Використовується
+          unused: Ще немає функції
+          settings: Налаштування
+          models_title: Моделі
+          models_subtitle: Те, що може робити кожна модель, визначає функції, які вона може використовувати.
+          no_models: Моделей ще немає.
+          edit_model: Редагувати
+          delete_model: Видалити
+          no_capabilities: Можливості не позначено
+          delete_model_title: Видалити %{name}?
+          delete_model_body:
+            one: Це в 1 записі маршруту, який також видалено.
+            other: Це в %{count} записах маршруту, які також видаляються.
+          load_agent_models: Завантажити моделі
+          danger_zone: Видалити
+          add_model: Додати модель
+          delete_description: Видаляє кінцеву точку, її моделі та кожен запис маршруту, який їх використовує.
+          delete_title: Видалити %{name}?
+          delete: Видалити кінцеву точку
+          delete_body: Це видаляє %{models} моделі та їхні записи в %{features} функціях. Це не можна скасувати.
+        form:
+          name: Ім'я
+          protocol: Провайдер
+          base_url: URL
+          name_help: Літери, цифри, крапки, тире або підкреслення. Записи про використання називають кінцеву точку, тому зміна її назви призведе до відновлення щомісячних витрат.
+          base_url_help: Blank використовує власний URL провайдера. Сервер у вашій власній мережі може використовувати http.
+          base_url_placeholder: https://api.example.com/v1
+          api_key: ключ
+          remove_api_key: Видаліть збережений ключ
+          location: Розташування
+          api_key_help: Ніколи більше не показували. Залиште все як є, щоб зберегти збережений ключ.
+          timeout_seconds: Час очікування (секунди)
+          json_mode: JSON режим
+          monthly_cost_cap_placeholder: Без обмежень
+          monthly_cost_cap: Місячний ліміт витрат (дол. США)
+          monthly_cost_cap_help: Підраховує дзвінки кожної родини за цією клавішею цього календарного місяця (UTC). На ліміті зупиняються тільки платні моделі; модель за ціною 0 доларів продовжує працювати, а модель без ціни зупиняється.
+          local_help_title: Сервер на цій машині
+          advanced: Просунутий
+          local_help: Для Ollama, LM Studio або llama.cpp, які працюють на хості Docker, використовуйте http://host.docker.internal:PORT/v1 і виберіть «Локальний». За проксі додайте host.docker.internal до NO_PROXY.
+          responses_api: Відповіді API
+          responses_api_help: Чат використовує відповіді OpenAI API замість завершення чату.
+          vector_store: Векторний магазин
+          streaming: Потокове передавання
+          streaming_help: Вимкнено для сервера, який не може транслювати; потім кожна відповідь надходить цілком.
+          vector_store_help: Сервер сам зберігає документи (векторні сховища OpenAI).
+          exact_base_url: Використовуйте URL, як написано
+          exact_base_url_help: Не додавайте /v1 до URL.
+          max_retries: Повторні спроби
+          parallel_requests: Паралельні запити
+          extra_headers: Додаткові заголовки (JSON)
+          probe_check: Перевірка стану здоров'я
+          extra_headers_set:
+            one: 1 набір заголовків; введіть нові, щоб замінити його
+            other: "%{count} набір заголовків; введіть нові замість них"
+          extra_headers_help: Надсилається з кожним запитом. Значення більше ніколи не відображаються.
+          remove_extra_headers: Видаліть збережені заголовки
+          agent_help: Агент відповідає на чат домогосподарств, які обирають зовнішнього помічника.
+          agent: Зовнішній агент
+          agent_id: ID агента
+          allowed_emails: Дозволені електронні листи
+          save: зберегти
+          create: Додайте кінцеву точку
+          allowed_emails_help: Виділяються комами. Порожнє дозволяє всім використовувати агента.
+        agent_models:
+          error: 'Не вдалося завантажити моделі агента: %{error}'
+          add: додати
+          empty: Агент не вказує моделей.
+      models:
+        new:
+          title: Додайте модель
+        create:
+          created: "%{name} додано."
+        update:
+          updated: "%{name} збережено."
+        form:
+          name: Ім'я
+          name_help: Ім'я моделі, яке відомо серверу.
+          capabilities: Що він може зробити
+          capabilities_help: Факти про модель. Функція може використовувати лише ті моделі, які їй потрібні.
+          context_window: Контекстне вікно (токени)
+          unknown: Невідомий
+          none: Жодного
+          max_output_tokens: Ліміт відповідей (токени)
+          batch_size: Товари за дзвінок
+          embedding_dimensions: Вставні розміри
+          ocr_prompt: OCR підказка
+          prices: Ціни (дол. США за мільйон токенів)
+          price_input: Введення
+          prices_help: Бланк використовує реєстрову ціну RubyLLM для цієї моделі, коли її вказує.
+          price_output: Вихід
+          price_cache_write: Кеш запис
+          price_cache_read: Читання кешу
+          no_price: 'Без ціни: витрати цієї моделі не враховуються та припиняються, коли досягається ліміт.'
+          registry_price: Ціна реєстру
+          save: зберегти
+          create: Додати модель
+        destroy:
+          deleted: "%{name} видалено разом із записами маршруту."
+      routes:
+        needs_part:
+          judgement: судді з %{needs}
+          generation: пише з %{needs}
+          ocr: транскрибує з %{needs}
+        index:
+          subtitle: Що використовує кожна функція. Перша модель є звичайним вибором; решта пробуються по порядку, коли він не вдається або зайнятий.
+          title: ШІ маршрути
+          endpoints_link: Керуйте кінцевими точками та моделями
+          order_help: Кожна сторінка штучного інтелекту містить список функцій у такому порядку.
+          options: Опції
+          max_tool_rounds_help: Скільки циклів викликів інструментів може зайняти одна відповідь.
+          max_tool_rounds: Раунди інструментів за хід чату
+          response_timeout: Час очікування чату (у секундах)
+          response_timeout_help: Найдовша відповідь може зайняти.
+          local_chat_first: Спочатку локальний чат
+          local_chat_first_help: На сервері локальної моделі чат випереджає фонову роботу, а зупинка відповіді одразу перериває запит до моделі.
+          save_options: Параметри збереження
+        feature:
+          status:
+            no_model: Немає моделі
+            no_capable_model: Жодна модель не може цього зробити
+            no_capable_model_pdf: Жодна модель не може читати PDF
+          needs: 'Потреби: %{needs}'
+          empty: Немає моделей. Ця функція вимкнена, доки її не буде додано.
+          paused: Призупинено через ліміт витрат
+          move_up: Рух %{model} вгору
+          move_down: Перемістіть %{model} вниз
+          remove: Видалити %{model}
+          advanced: Просунутий
+          json_mode: JSON режим
+          endpoint_default: Кінцева точка
+          prompt: Папка підказок
+          feature_default: Власна функція
+          reasoning_effort: Зусилля міркування
+          none: Жодного
+          context_window: Контекстне вікно
+          save_entry: зберегти
+          add_label: Додайте модель
+          add: додати
+          no_candidates: Жодна інша модель не може цього зробити.
+          copy_chat: Копіювати маршрут чату
+          copy_chat_title: Замінити моделі %{feature} на моделі чату?
+          copy_chat_body: Моделі чату, які можуть виконувати цю функцію, замінюють цей список у порядку чату. Власні налаштування входу в чат і його агенти не копіюються.
+        update:
+          saved: "%{feature} збережено."
+        copy_chat:
+          copied:
+            zero: Chat не має моделі, яка може робити %{feature}, тому його список тепер порожній.
+            one: "%{feature} тепер використовує модель чату."
+            other: "%{feature} тепер використовує моделі %{count} чату."
+          skipped: 'Пропущено, оскільки вони не можуть цього зробити: %{models}.'
+      options:
+        update:
+          saved: Опції збережено.
+          invalid: Раунд інструменту має бути принаймні 1, а час очікування – принаймні %{minimum} секунд.
+      documents:
+        show:
+          title: Документи
+          subtitle: Де шукати текст ваших документів. Зміна моделі означає повторну індексацію.
+          embedding_model: Модель вбудовування
+          none: Жодного
+          one_model_help: Тільки одна модель. Вектори з двох моделей не можна шукати разом, тому немає резервного варіанту; якщо немає, пошук документів вимкнено.
+          store: Магазин
+          stores:
+            pgvector: pgvector (ця база даних)
+            qdrant: Qdrant
+            openai: Сховище векторів кінцевої точки
+          vector_store_endpoint_help: Натомість модель на кінцевій точці векторного сховища зберігає документи на цьому сервері.
+          save: зберегти
+          store_status: Магазин
+          in_use: У користуванні
+          pgvector: pgvector
+          pgvector_summary:
+            other: "%{dimensions} розміри, %{count} шматки"
+            one: "%{dimensions} розміри, 1 шт"
+          qdrant_url: Qdrant URL
+          pgvector_missing: Ще не налаштовано
+          set: встановити
+          not_set: Не встановлено
+          qdrant_key: Ключ Qdrant
+          qdrant_env_help: URL та ключ Qdrant встановлені за допомогою QDRANT_URL та QDRANT_API_KEY на сервері.
+        update:
+          saved: Документи збережені.
+      features:
+        show:
+          title: особливості ШІ
+          assistant: помічник
+          type_label: помічник
+          assistant_subtitle: Хто відповідає на чати цієї родини.
+          type_builtin: У додатку
+          type_external: Зовнішній агент
+          mcp_only_help: Помічник у програмі вимкнено. Агенти, які ви підключаєте через MCP, все ще працюють.
+          type_mcp_only: Немає в додатку (лише MCP)
+          external_help: Чати надходять до списків маршрутів чату агента екземпляра.
+          external_unavailable: Агент не налаштований, тому в чатах не можна відповідати. Виберіть іншого помічника.
+          external_setup_html: Щоб запропонувати зовнішнього агента, додайте кінцеву точку агента та помістіть її в %{link}.
+          routes_link: маршрут чату
+        update:
+          saved: Асистент збережено.
+          invalid: Цей помічник недоступний.
+      categorizations:
+        show:
+          title: Категоризація
+          preview: Попередній перегляд
+          subtitle: Як категоризація штучного інтелекту розглядає транзакції цього домогосподарства.
+          confidence_threshold: Поріг довіри
+          confidence_threshold_help: Менш впевнені відповіді не застосовуються. 0 стосується кожної відповіді.
+          shadow_rate_help: Ця частка запусків категоризації також надходить до моделі порівняння примірника, яка бачить однакові транзакції. 0 вимикає його.
+          shadow_rate: Коефіцієнт тіньового порівняння
+        update:
+          saved: Категорію збережено.
+          invalid: Використовуйте число від 0 до 1.
+        shadow_results:
+          shadow_results_heading: Порівняння тіней
+          shadow_results_empty: Порівнянь ще не записано. Встановіть коефіцієнт порівняння тіней вище 0 і запустіть категоризацію, щоб зібрати трохи.
+          shadow_disagreements_heading: Останні розбіжності
+          shadow_results_summary: "%{agreement}%% згода між %{count} вибіркою транзакцій."
+          shadow_disagreement_row: "%{applied_provider} вибрав %{applied_category}; %{shadow_provider} вибрав %{shadow_category}."
+          shadow_disagreement_confidence: "(впевненість %{confidence})"
+          shadow_no_disagreements: Дві моделі узгодили кожну вибіркову транзакцію.
+          shadow_no_category: немає категорії

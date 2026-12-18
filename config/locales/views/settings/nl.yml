@@ -5,7 +5,14 @@ nl:
     settings_nav:
       accounts_label: "Accounts"
       advanced_section_title: "Geavanceerd"
+      ai_categorization_label: Categorisatie
+      ai_documents_label: Documenten
+      ai_endpoints_label: Eindpunten
+      ai_features_label: AI-functies
+      ai_household_section_title: AI van het huishouden
+      ai_instance_section_title: AI van de instantie
       ai_prompts_label: "AI-prompts"
+      ai_routes_label: Routes
       auto_matches_label: "Automatische matching"
       classifier_label: "Classificatie"
       background_jobs_label: "Achtergrondtaken"

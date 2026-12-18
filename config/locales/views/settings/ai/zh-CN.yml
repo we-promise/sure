@@ -1,0 +1,312 @@
+---
+zh-CN:
+  settings:
+    ai:
+      not_authorized: 只有管理此实例设置的人才能更改 AI 的运行位置。
+      read_only:
+        ui: 目前无法更改这些 AI 设置。
+        config_file: AI 由 AI 配置文件（AI_CONFIG）设定，因此无法在此处更改这些设置。
+        legacy_env: AI 由旧的 AI 环境变量设定，因此无法在此处更改这些设置。
+      read_only_banner:
+        config_file_title: 由 AI 配置文件设定
+        config_file: 这些设置来自 AI 配置文件（AI_CONFIG），在此处为只读。修改该文件并重启 AI 工作进程。
+        legacy_env_title: 由旧的 AI 环境变量设定（已弃用）
+        legacy_env: 这些设置来自已弃用的环境变量，在此处为只读。运行 `bin/rails ai:export_config > ai.yml` 并将该文件挂载为 AI_CONFIG，或移除这些变量，以便在这些页面上管理 AI。
+      spend:
+        of_cap: 本月 %{spent} / %{cap}
+        no_cap: "%{spent}（本月）"
+      locations:
+        local: 本地
+        cloud: 云端
+      protocols:
+        compatible: 兼容 OpenAI
+        anthropic: 人择
+        jev: 杰夫
+      json_modes:
+        auto: 自动
+        strict: 严格 JSON schema
+        json_object: JSON 对象
+        none: 无
+      probe_checks:
+        models: 列出模型
+        chat: 发送一条简短聊天
+      capabilities:
+        tools: 工具
+        vision: 视觉
+        documents: 文档
+        ocr: OCR
+        thinking: 思考
+        streaming: 流式输出
+        structured_output: 结构化输出
+        embedding: 嵌入
+        judge: 评判
+        calibrated_confidence: 校准后的置信度
+      capability_help:
+        tools: 调用助手的工具。
+        vision: 读取图片，例如 PDF 页面。
+        documents: 读取完整发送的 PDF。
+        ocr: 将页面图片转录为文本。
+        thinking: 需要指定推理强度。
+        streaming: 以流式输出回复。
+        structured_output: 按给定的 JSON 结构回复。
+        embedding: 将文本转换为向量，用于文档搜索。
+        judge: 从给定的答案中选择，而不是自行撰写。
+        calibrated_confidence: 说明每个答案的确定程度。
+      endpoints:
+        index:
+          title: AI 端点
+          subtitle: AI 可以运行的位置。每个端点是一台服务器，拥有自己的密钥、模型和可选的每月支出上限。
+          empty: 尚无端点。添加一个即可开始使用 AI。
+          agent: 智能体
+          provider_url: 提供商自己的 URL
+          models:
+            one: 1 个模型
+            other: "%{count} 个模型"
+          key_set: 已设置密钥
+          no_key: 无密钥
+          routes_link: 选择每个功能使用的模型
+          add: 添加端点
+        presets:
+          title: 添加端点
+          subtitle: 从某个提供商开始。系统会自动填入其模型和初始路由。
+          models:
+            one: 1 个模型
+            other: "%{count} 个模型"
+          custom: 自定义
+          custom_description: 任何兼容 OpenAI、Anthropic 或 Jev 的服务器
+        new:
+          title: 添加端点
+          custom: 自定义端点
+          subtitle: 核对信息，粘贴密钥并保存。
+          unknown_preset: 该提供商不可用。
+        create:
+          title: 添加端点
+          created: 端点已添加。
+          created_with_routes: 端点已添加。%{features} 现在使用它的模型。
+        update:
+          updated: 端点已保存。
+        destroy:
+          deleted: "%{name} 已删除，其模型和路由条目也已删除。"
+        show:
+          subtitle: 它本月的支出以及使用它的功能。
+          spend_this_month: 其密钥上的支出
+          used_by: 使用方
+          unused: 暂无功能使用
+          settings: 设置
+          models_title: 模型
+          models_subtitle: 每个模型能做什么决定了它可支持哪些功能。
+          no_models: 暂无模型。
+          no_capabilities: 未勾选任何能力
+          edit_model: 编辑
+          delete_model: 删除
+          delete_model_title: 删除 %{name}？
+          delete_model_body:
+            one: 它在 1 条路由条目中，该条目也会被删除。
+            other: 它在 %{count} 条路由条目中，这些条目也会被删除。
+          load_agent_models: 加载模型
+          add_model: 添加模型
+          danger_zone: 删除
+          delete_description: 删除该端点、其模型以及所有使用它们的路由条目。
+          delete: 删除端点
+          delete_title: 删除 %{name}？
+          delete_body: 这将删除 %{models} 个模型及其在 %{features} 个功能中的条目。此操作无法撤销。
+        form:
+          name: 名称
+          name_help: 字母、数字、点、连字符或下划线。用量记录以该名称标记端点，因此重命名会重新开始计算其每月支出。
+          protocol: 提供商
+          base_url: URL
+          base_url_placeholder: https://api.example.com/v1
+          base_url_help: 留空则使用提供商自己的 URL。你自己网络中的服务器可以使用 http。
+          api_key: 密钥
+          api_key_help: 不会再次显示。保持原样即可保留已保存的密钥。
+          remove_api_key: 移除已保存的密钥
+          location: 位置
+          timeout_seconds: 超时（秒）
+          json_mode: JSON 模式
+          monthly_cost_cap: 每月支出上限（US$）
+          monthly_cost_cap_placeholder: 无上限
+          monthly_cost_cap_help: 按自然月（UTC）统计所有家庭在此密钥上的调用。达到上限时只有付费模型停止；价格为 $0 的模型继续运行，未标价的模型则停止。
+          local_help_title: 本机上的服务器
+          local_help: 对于运行在 Docker 主机上的 Ollama、LM Studio 或 llama.cpp，请使用 http://host.docker.internal:PORT/v1 并选择“本地”。若使用代理，请将 host.docker.internal 加入 NO_PROXY。
+          advanced: 高级
+          responses_api: Responses API
+          responses_api_help: 聊天使用 OpenAI 的 Responses API，而不是 chat completions。
+          vector_store: 向量存储
+          vector_store_help: 服务器自行存储文档（使用 OpenAI 的向量存储）。
+          streaming: 流式输出
+          streaming_help: 对于不支持流式输出的服务器请关闭；此时每条回复会完整返回。
+          exact_base_url: 按原样使用 URL
+          exact_base_url_help: 不要在 URL 后添加 /v1。
+          max_retries: 重试次数
+          parallel_requests: 并行请求数
+          probe_check: 健康检查
+          extra_headers: 额外的请求头（JSON）
+          extra_headers_set:
+            one: 已设置 1 个请求头；输入新的请求头以替换它
+            other: 已设置 %{count} 个请求头；输入新的请求头以替换它们
+          extra_headers_help: 随每个请求一起发送。值不会再次显示。
+          remove_extra_headers: 移除已保存的请求头
+          agent: 外部智能体
+          agent_help: 对于选择外部助手的家庭，由智能体回答聊天。
+          agent_id: 智能体 ID
+          allowed_emails: 允许的邮箱
+          allowed_emails_help: 用逗号分隔。留空则所有人都可以使用该智能体。
+          save: 保存
+          create: 添加端点
+        agent_models:
+          error: 无法加载该智能体的模型：%{error}
+          empty: 该智能体未列出任何模型。
+          add: 添加
+      models:
+        new:
+          title: 添加模型
+        create:
+          created: "%{name} 已添加。"
+        update:
+          updated: "%{name} 已保存。"
+        destroy:
+          deleted: "%{name} 已删除，其路由条目也已删除。"
+        form:
+          name: 名称
+          name_help: 服务器识别的该模型名称。
+          capabilities: 支持的能力
+          capabilities_help: 关于该模型的事实信息。功能只能使用具备所需能力的模型。
+          context_window: 上下文窗口（token）
+          unknown: 未知
+          max_output_tokens: 回复长度上限（token）
+          none: 无
+          batch_size: 每次调用的条目数
+          embedding_dimensions: 嵌入维度
+          ocr_prompt: OCR 提示词
+          prices: 价格（US$/百万 token）
+          prices_help: 留空时，若 RubyLLM 的注册表中有该模型的价格，则使用注册价格。
+          price_input: 输入
+          price_output: 输出
+          price_cache_read: 缓存读取
+          price_cache_write: 缓存写入
+          registry_price: 注册价格
+          no_price: 无价格：该模型的支出不计入统计，并且达到上限时会停止。
+          save: 保存
+          create: 添加模型
+      routes:
+        needs_part:
+          generation: 使用 %{needs} 生成
+          judgement: 使用 %{needs} 评判
+          ocr: 使用 %{needs} 转录
+        index:
+          title: AI 路由
+          subtitle: 每个功能使用哪些模型。第一个模型是默认选择；当它失败或繁忙时，会按顺序尝试其余模型。
+          order_help: 所有 AI 页面都按此顺序列出功能。
+          endpoints_link: 管理端点和模型
+          options: 选项
+          max_tool_rounds: 每轮聊天的工具调用轮数
+          max_tool_rounds_help: 一次回复最多可以进行多少轮工具调用。
+          response_timeout: 聊天轮次超时（秒）
+          response_timeout_help: 一次回复最长可用时间。
+          local_chat_first: 本地聊天优先
+          local_chat_first_help: 在本地模型服务器上，聊天优先于后台任务，停止回复会立即结束对模型的请求。
+          save_options: 保存选项
+        feature:
+          status:
+            no_model: 无模型
+            no_capable_model: 没有模型能完成此操作
+            no_capable_model_pdf: 没有模型能读取 PDF
+          needs: 需要：%{needs}
+          empty: 暂无模型。在添加模型前，此功能处于关闭状态。
+          paused: 因支出上限而暂停
+          move_up: 上移 %{model}
+          move_down: 下移 %{model}
+          remove: 移除 %{model}
+          advanced: 高级
+          json_mode: JSON 模式
+          endpoint_default: 端点的设置
+          prompt: 提示词文件夹
+          feature_default: 功能自身的设置
+          reasoning_effort: 推理强度
+          none: 无
+          context_window: 上下文窗口
+          save_entry: 保存
+          add_label: 添加模型
+          add: 添加
+          no_candidates: 没有其他模型能完成此操作。
+          copy_chat: 复制聊天路由
+          copy_chat_title: 用聊天路由的模型替换 %{feature} 的模型？
+          copy_chat_body: 将聊天路由中能完成此功能的模型按聊天中的顺序替换此列表。不会复制聊天路由自身的条目设置和智能体。
+        update:
+          saved: "%{feature} 已保存。"
+        copy_chat:
+          copied:
+            zero: 聊天路由中没有能完成 %{feature} 的模型，因此其列表现为空。
+            one: "%{feature} 现在使用聊天路由的模型。"
+            other: "%{feature} 现在使用聊天路由的 %{count} 个模型。"
+          skipped: 已跳过，因为它们无法完成此操作：%{models}。
+      options:
+        update:
+          saved: 选项已保存。
+          invalid: 工具调用轮数至少为 1，超时至少为 %{minimum} 秒。
+      documents:
+        show:
+          title: 文档
+          subtitle: 你的文档文本用于搜索的目标位置。更改模型意味着需要重新建立索引。
+          embedding_model: 嵌入模型
+          none: 无
+          one_model_help: 只能使用一个模型。两个模型生成的向量无法一起搜索，因此没有备用模型；若不设置，文档搜索将关闭。
+          store: 存储
+          stores:
+            pgvector: pgvector（此数据库）
+            qdrant: 奎德兰特
+            openai: 端点的向量存储
+          vector_store_endpoint_help: 向量存储端点上的模型会将文档保存在该服务器上。
+          save: 保存
+          store_status: 存储
+          in_use: 使用中
+          pgvector: PG向量
+          pgvector_summary:
+            one: "%{dimensions} 个维度，1 个分块"
+            other: "%{dimensions} 个维度，%{count} 个分块"
+          pgvector_missing: 尚未配置
+          qdrant_url: Qdrant URL
+          qdrant_key: Qdrant 密钥
+          set: 设置
+          not_set: 未设置
+          qdrant_env_help: Qdrant 的 URL 和密钥通过服务器上的 QDRANT_URL 和 QDRANT_API_KEY 设置。
+        update:
+          saved: 文档设置已保存。
+      features:
+        show:
+          title: AI 功能
+          assistant: 助手
+          assistant_subtitle: 由谁回答这个家庭的聊天。
+          type_label: 助手
+          type_builtin: 应用内
+          type_external: 外部智能体
+          type_mcp_only: 应用内无（仅 MCP）
+          mcp_only_help: 应用内助手已关闭。你通过 MCP 连接的智能体仍然可用。
+          external_help: 聊天会发送给实例聊天路由中列出的智能体。
+          external_unavailable: 尚未配置智能体，无法回答聊天。请选择其他助手。
+          external_setup_html: 要使用外部智能体，请添加智能体端点并将其加入 %{link}。
+          routes_link: 聊天路由
+        update:
+          saved: 助手已保存。
+          invalid: 该助手不可用。
+      categorizations:
+        show:
+          title: 分类
+          subtitle: AI 分类如何处理这个家庭的交易。
+          preview: 预览
+          confidence_threshold: 置信度阈值
+          confidence_threshold_help: 置信度低于此值的答案不会被采用。设为 0 则采用所有答案。
+          shadow_rate: 影子对比率
+          shadow_rate_help: 这一比例的分类任务也会交给实例的对比模型处理，它看到的是相同的交易。设为 0 则关闭。
+        update:
+          saved: 分类设置已保存。
+          invalid: 请输入 0 到 1 之间的数字。
+        shadow_results:
+          shadow_results_heading: 影子对比
+          shadow_results_empty: 尚无对比记录。将影子对比率设为大于 0 并运行分类即可收集记录。
+          shadow_results_summary: 在 %{count} 笔抽样交易中的一致率为 %{agreement}%%。
+          shadow_disagreements_heading: 最近的不一致记录
+          shadow_disagreement_row: "%{applied_provider} 选择了 %{applied_category}；%{shadow_provider} 选择了 %{shadow_category}。"
+          shadow_disagreement_confidence: "（置信度 %{confidence}）"
+          shadow_no_disagreements: 两个模型在所有抽样交易上达成一致。
+          shadow_no_category: 无分类

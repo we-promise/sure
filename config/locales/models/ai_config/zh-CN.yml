@@ -1,0 +1,30 @@
+---
+zh-CN:
+  activerecord:
+    attributes:
+      ai_route:
+        ai_model: 模型
+        position: 位置
+      ai_endpoint:
+        base_url: URL
+        extra_headers: 额外的请求头
+        monthly_cost_cap: 每月支出上限
+    errors:
+      models:
+        ai_endpoint:
+          attributes:
+            base_url:
+              https_required: 云端端点必须使用 https；你自己网络中的服务器可以标记为本地
+            extra_headers:
+              invalid_json: '必须是 JSON 对象，例如 {"X-Title": "Sure"}'
+        ai_route:
+          attributes:
+            ai_model:
+              incapable: 无法完成此功能：需要 %{needs}
+              agent_chat_only: 是智能体，仅回答聊天
+            position:
+              one_embedding_model: 已被占用：文档使用一个嵌入模型
+            prompt:
+              missing_prompt: 未指定 app/prompts 中的文件夹
+            reasoning_effort:
+              needs_thinking: 需要一个具备思考能力的模型

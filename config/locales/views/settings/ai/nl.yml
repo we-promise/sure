@@ -1,0 +1,312 @@
+---
+nl:
+  settings:
+    ai:
+      not_authorized: Alleen wie de instellingen van deze instantie beheert, kan wijzigen waar AI draait.
+      read_only:
+        ui: Deze AI-instellingen kunnen nu niet worden gewijzigd.
+        config_file: AI wordt ingesteld via het AI-configuratiebestand (AI_CONFIG), dus deze instellingen kunnen hier niet worden gewijzigd.
+        legacy_env: AI wordt ingesteld via de oude AI-omgevingsvariabelen, dus deze instellingen kunnen hier niet worden gewijzigd.
+      read_only_banner:
+        config_file_title: Ingesteld via het AI-configuratiebestand
+        config_file: Deze instellingen komen uit het AI-configuratiebestand (AI_CONFIG) en zijn hier alleen-lezen. Wijzig het bestand en start de AI-workers opnieuw.
+        legacy_env_title: Ingesteld via de oude AI-omgevingsvariabelen (verouderd)
+        legacy_env: Deze instellingen komen uit verouderde omgevingsvariabelen en zijn hier alleen-lezen. Voer `bin/rails ai:export_config > ai.yml` uit en mount het bestand als AI_CONFIG, of verwijder de variabelen om AI op deze pagina's te beheren.
+      spend:
+        of_cap: "%{spent} van %{cap} deze maand"
+        no_cap: "%{spent} deze maand"
+      locations:
+        local: Lokaal
+        cloud: Wolk
+      protocols:
+        compatible: OpenAI-compatibel
+        anthropic: Antropisch
+        jev: Jev
+      json_modes:
+        auto: Automatisch
+        strict: Strikt JSON-schema
+        json_object: JSON-object
+        none: Geen
+      probe_checks:
+        models: Modellen weergeven
+        chat: Een klein chatbericht versturen
+      capabilities:
+        tools: Hulpmiddelen
+        vision: Zicht
+        documents: Documenten
+        ocr: OCR
+        thinking: Denken
+        streaming: Streamen
+        structured_output: Gestructureerde uitvoer
+        embedding: Inbedding
+        judge: Beoordelaar
+        calibrated_confidence: Gekalibreerd vertrouwen
+      capability_help:
+        tools: Gebruikt de hulpmiddelen van de assistent.
+        vision: Leest afbeeldingen, zoals PDF-pagina's.
+        documents: Leest PDF's die in hun geheel worden verstuurd.
+        ocr: Zet pagina-afbeeldingen om in tekst.
+        thinking: Past een redeneerinspanning toe.
+        streaming: Streamt de antwoorden.
+        structured_output: Antwoordt in een gegeven JSON-vorm.
+        embedding: Zet tekst om in vectoren voor het zoeken in documenten.
+        judge: Kiest uit gegeven antwoorden in plaats van er zelf een te schrijven.
+        calibrated_confidence: Geeft aan hoe zeker elk antwoord is.
+      endpoints:
+        index:
+          title: AI-endpunten
+          subtitle: Waar AI kan draaien. Elk endpoint is een server met een eigen sleutel, modellen en een optionele maandelijkse uitgavenlimiet.
+          empty: Nog geen endpoints. Voeg er een toe om AI te gebruiken.
+          agent: Tussenpersoon
+          provider_url: Eigen URL van de provider
+          models:
+            one: 1 model
+            other: "%{count} modellen"
+          key_set: Sleutel ingesteld
+          no_key: Geen sleutel
+          routes_link: Kies wat elke functie gebruikt
+          add: Endpoint toevoegen
+        presets:
+          title: Een endpoint toevoegen
+          subtitle: Begin met een provider. De modellen en startroutes worden voor je ingevuld.
+          models:
+            one: 1 model
+            other: "%{count} modellen"
+          custom: Aangepast
+          custom_description: Elke OpenAI-compatibele, Anthropic- of Jev-server
+        new:
+          title: Een endpoint toevoegen
+          custom: Aangepast endpoint
+          subtitle: Controleer de gegevens, plak de sleutel en sla op.
+          unknown_preset: Die provider is niet beschikbaar.
+        create:
+          title: Een endpoint toevoegen
+          created: Endpoint toegevoegd.
+          created_with_routes: Endpoint toegevoegd. %{features} gebruiken nu de modellen ervan.
+        update:
+          updated: Endpoint opgeslagen.
+        destroy:
+          deleted: "%{name} verwijderd, met de modellen en hun route-items."
+        show:
+          subtitle: De uitgaven ervan deze maand en de functies die het gebruiken.
+          spend_this_month: Uitgaven op de sleutel ervan
+          used_by: Gebruikt door
+          unused: Nog geen functie
+          settings: Instellingen
+          models_title: Modellen
+          models_subtitle: Wat elk model kan bepaalt welke functies het kan bedienen.
+          no_models: Nog geen modellen.
+          no_capabilities: Geen mogelijkheden aangevinkt
+          edit_model: Bewerken
+          delete_model: Verwijderen
+          delete_model_title: "%{name} verwijderen?"
+          delete_model_body:
+            one: Het staat in 1 route-item, dat ook wordt verwijderd.
+            other: Het staat in %{count} route-items, die ook worden verwijderd.
+          load_agent_models: Modellen laden
+          add_model: Model toevoegen
+          danger_zone: Verwijderen
+          delete_description: Verwijdert het endpoint, de modellen en elk route-item dat ze gebruikt.
+          delete: Endpoint verwijderen
+          delete_title: "%{name} verwijderen?"
+          delete_body: Hiermee worden %{models} modellen en hun items in %{features} functies verwijderd. Dit kan niet ongedaan worden gemaakt.
+        form:
+          name: Naam
+          name_help: Letters, cijfers, punten, streepjes of onderstrepingstekens. Gebruiksgegevens noemen het endpoint bij naam, dus als je het hernoemt, beginnen de maandelijkse uitgaven opnieuw.
+          protocol: Aanbieder
+          base_url: URL
+          base_url_placeholder: https://api.example.com/v1
+          base_url_help: Leeg gebruikt de eigen URL van de provider. Een server in je eigen netwerk mag http gebruiken.
+          api_key: Sleutel
+          api_key_help: Wordt nooit meer getoond. Laat het zoals het is om de opgeslagen sleutel te behouden.
+          remove_api_key: De opgeslagen sleutel verwijderen
+          location: Locatie
+          timeout_seconds: Time-out (seconden)
+          json_mode: JSON-modus
+          monthly_cost_cap: Maandelijkse uitgavenlimiet (US$)
+          monthly_cost_cap_placeholder: Geen limiet
+          monthly_cost_cap_help: Telt alle aanroepen van elk huishouden op deze sleutel in deze kalendermaand (UTC). Bij de limiet stoppen alleen betaalde modellen; een model met een prijs van $0 blijft draaien, en een model zonder prijs stopt.
+          local_help_title: Een server op deze machine
+          local_help: Gebruik voor Ollama, LM Studio of llama.cpp op de Docker-host http://host.docker.internal:PORT/v1 en kies Lokaal. Voeg achter de proxy host.docker.internal toe aan NO_PROXY.
+          advanced: Geavanceerd
+          responses_api: Reacties API
+          responses_api_help: Chat gebruikt de Responses API van OpenAI in plaats van chatcompletions.
+          vector_store: Vectoropslag
+          vector_store_help: De server bewaart documenten zelf (de vectoropslag van OpenAI).
+          streaming: Streamen
+          streaming_help: Uit voor een server die niet kan streamen; elk antwoord komt dan als geheel binnen.
+          exact_base_url: Gebruik de URL zoals geschreven
+          exact_base_url_help: Voeg /v1 niet toe aan de URL.
+          max_retries: Nieuwe pogingen
+          parallel_requests: Parallelle verzoeken
+          probe_check: Gezondheidscontrole
+          extra_headers: Extra koppen (JSON)
+          extra_headers_set:
+            one: 1 header ingesteld; voer nieuwe in om die te vervangen
+            other: "%{count} headers ingesteld; voer nieuwe in om die te vervangen"
+          extra_headers_help: Wordt met elk verzoek meegestuurd. Waarden worden nooit meer getoond.
+          remove_extra_headers: De opgeslagen headers verwijderen
+          agent: Externe agent
+          agent_help: Een agent beantwoordt de chat voor huishoudens die de externe assistent kiezen.
+          agent_id: Agent-ID
+          allowed_emails: Toegestane e-mailadressen
+          allowed_emails_help: Gescheiden door komma's. Leeg laten laat iedereen de agent gebruiken.
+          save: Opslaan
+          create: Endpoint toevoegen
+        agent_models:
+          error: 'De modellen van de agent konden niet worden geladen: %{error}'
+          empty: De agent geeft geen modellen weer.
+          add: Toevoegen
+      models:
+        new:
+          title: Een model toevoegen
+        create:
+          created: "%{name} toegevoegd."
+        update:
+          updated: "%{name} opgeslagen."
+        destroy:
+          deleted: "%{name} verwijderd, met de route-items."
+        form:
+          name: Naam
+          name_help: De naam van het model zoals de server die kent.
+          capabilities: Wat het kan doen
+          capabilities_help: Eigenschappen van het model. Een functie kan alleen modellen gebruiken die hebben wat ze nodig heeft.
+          context_window: Contextvenster (tokens)
+          unknown: Onbekend
+          max_output_tokens: Antwoordlimiet (tokens)
+          none: Geen
+          batch_size: Items per aanroep
+          embedding_dimensions: Embedding-dimensies
+          ocr_prompt: OCR-prompt
+          prices: Prijzen (US$ per miljoen tokens)
+          prices_help: Leeg gebruikt de registryprijs van RubyLLM voor dit model, als die er is.
+          price_input: Invoer
+          price_output: Uitvoer
+          price_cache_read: Cache lezen
+          price_cache_write: Cache schrijven
+          registry_price: Registryprijs
+          no_price: 'Geen prijs: de uitgaven van dit model worden niet geteld, en het stopt als een limiet is bereikt.'
+          save: Opslaan
+          create: Model toevoegen
+      routes:
+        needs_part:
+          generation: schrijft met %{needs}
+          judgement: beoordeelt met %{needs}
+          ocr: transcribeert met %{needs}
+        index:
+          title: AI-routes
+          subtitle: Wat elke functie gebruikt. Het eerste model is de normale keuze; de rest wordt op volgorde geprobeerd als het faalt of bezet is.
+          order_help: Op elke AI-pagina worden de functies in deze volgorde weergegeven.
+          endpoints_link: Endpoints en modellen beheren
+          options: Opties
+          max_tool_rounds: Hulpmiddelrondes per chatbeurt
+          max_tool_rounds_help: Hoeveel rondes met hulpmiddelaanroepen één antwoord mag duren.
+          response_timeout: Time-out per chatbeurt (seconden)
+          response_timeout_help: De langste duur die één antwoord mag duren.
+          local_chat_first: Lokale chat eerst
+          local_chat_first_help: Op een lokale modelserver gaat chat vóór achtergrondwerk, en een antwoord stoppen beëindigt het verzoek aan het model meteen.
+          save_options: Opties opslaan
+        feature:
+          status:
+            no_model: Geen model
+            no_capable_model: Geen model kan dit
+            no_capable_model_pdf: Geen model kan PDF's lezen
+          needs: 'Nodig: %{needs}'
+          empty: Geen modellen. Deze functie staat uit totdat er een wordt toegevoegd.
+          paused: Gepauzeerd door een uitgavenlimiet
+          move_up: "%{model} omhoog verplaatsen"
+          move_down: "%{model} omlaag verplaatsen"
+          remove: "%{model} verwijderen"
+          advanced: Geavanceerd
+          json_mode: JSON-modus
+          endpoint_default: Die van het endpoint
+          prompt: Promptmap
+          feature_default: Die van de functie zelf
+          reasoning_effort: Redeneerinspanning
+          none: Geen
+          context_window: Contextvenster
+          save_entry: Opslaan
+          add_label: Een model toevoegen
+          add: Toevoegen
+          no_candidates: Geen ander model kan dit.
+          copy_chat: Chatroute kopiëren
+          copy_chat_title: De modellen van %{feature} vervangen door die van chat?
+          copy_chat_body: De modellen van chat die deze functie kunnen uitvoeren vervangen deze lijst, in de volgorde van chat. De eigen iteminstellingen van chat en de agents worden niet gekopieerd.
+        update:
+          saved: "%{feature} opgeslagen."
+        copy_chat:
+          copied:
+            zero: Chat heeft geen model dat %{feature} kan uitvoeren, dus de lijst is nu leeg.
+            one: "%{feature} gebruikt nu het model van chat."
+            other: "%{feature} gebruikt nu de %{count} modellen van chat."
+          skipped: 'Overgeslagen, omdat ze het niet kunnen: %{models}.'
+      options:
+        update:
+          saved: Opties opgeslagen.
+          invalid: Het aantal hulpmiddelrondes moet minstens 1 zijn en de time-out minstens %{minimum} seconden.
+      documents:
+        show:
+          title: Documenten
+          subtitle: Waar de tekst van je documenten naartoe gaat voor zoeken. Als je het model wijzigt, moet je opnieuw indexeren.
+          embedding_model: Embedding-model
+          none: Geen
+          one_model_help: Slechts één model. Vectoren van twee modellen kunnen niet samen worden doorzocht, dus er is geen terugval; zonder model staat zoeken in documenten uit.
+          store: Opslag
+          stores:
+            pgvector: pgvector (deze database)
+            qdrant: Qdrant
+            openai: De vectoropslag van het endpoint
+          vector_store_endpoint_help: Een model op een endpoint met vectoropslag bewaart de documenten op die server.
+          save: Opslaan
+          store_status: Opslag
+          in_use: In gebruik
+          pgvector: vector
+          pgvector_summary:
+            one: "%{dimensions} dimensies, 1 chunk"
+            other: "%{dimensions} dimensies, %{count} chunks"
+          pgvector_missing: Nog niet ingesteld
+          qdrant_url: Qdrant-URL
+          qdrant_key: Qdrant-sleutel
+          set: Instellen
+          not_set: Niet ingesteld
+          qdrant_env_help: De URL en sleutel van Qdrant worden op de server ingesteld met QDRANT_URL en QDRANT_API_KEY.
+        update:
+          saved: Documenten opgeslagen.
+      features:
+        show:
+          title: AI-functies
+          assistant: Assistent
+          assistant_subtitle: Wie de chats van dit huishouden beantwoordt.
+          type_label: Assistent
+          type_builtin: In de app
+          type_external: Externe agent
+          type_mcp_only: Geen in de app (alleen MCP)
+          mcp_only_help: De assistent in de app staat uit. Agents die je via MCP verbindt, werken nog steeds.
+          external_help: Chats gaan naar de agent die in de chatroute van de instantie staat.
+          external_unavailable: Er is geen agent ingesteld, dus chats kunnen niet worden beantwoord. Kies een andere assistent.
+          external_setup_html: Om een externe agent aan te bieden, voeg een agentendpoint toe en zet het in de %{link}.
+          routes_link: chatroute
+        update:
+          saved: Assistent opgeslagen.
+          invalid: Die assistent is niet beschikbaar.
+      categorizations:
+        show:
+          title: Categorisatie
+          subtitle: Hoe AI-categorisatie de transacties van dit huishouden behandelt.
+          preview: Voorbeeld
+          confidence_threshold: Vertrouwensdrempel
+          confidence_threshold_help: Antwoorden die minder zeker zijn dan dit worden niet toegepast. 0 past elk antwoord toe.
+          shadow_rate: Schaduwvergelijkingsgraad
+          shadow_rate_help: Dit aandeel van de categorisatieruns gaat ook naar het vergelijkingsmodel van de instantie, dat dezelfde transacties ziet. 0 zet het uit.
+        update:
+          saved: Categorisatie opgeslagen.
+          invalid: Gebruik een getal van 0 tot 1.
+        shadow_results:
+          shadow_results_heading: Schaduwvergelijking
+          shadow_results_empty: Nog geen vergelijkingen geregistreerd. Stel een schaduwvergelijkingsgraad hoger dan 0 in en voer categorisatie uit om er te verzamelen.
+          shadow_results_summary: "%{agreement}%% overeenkomst in %{count} bemonsterde transacties."
+          shadow_disagreements_heading: Meest recente afwijkingen
+          shadow_disagreement_row: "%{applied_provider} koos %{applied_category}; %{shadow_provider} koos %{shadow_category}."
+          shadow_disagreement_confidence: "(vertrouwen %{confidence})"
+          shadow_no_disagreements: De twee modellen waren het eens over elke bemonsterde transactie.
+          shadow_no_category: geen categorie

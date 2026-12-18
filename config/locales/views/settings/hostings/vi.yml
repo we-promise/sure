@@ -18,7 +18,6 @@ vi:
           invite_only: Chỉ theo lời mời
       show:
         general: Cài đặt chung
-        ai_assistant: Trợ lý AI
         financial_data_providers: Nhà cung cấp dữ liệu tài chính
         sync_settings: Cài đặt đồng bộ
         invites: Mã mời
@@ -55,31 +54,6 @@ vi:
           mfapi: MFAPI.in
           binance_public: Binance
           moex_public: MOEX
-      assistant_settings:
-        title: Trợ lý AI
-        description: Chọn cách trợ lý trò chuyện phản hồi. Tích hợp sẵn sử dụng nhà cung cấp LLM đã cấu hình trực tiếp. Bên ngoài ủy thác cho tác nhân AI từ xa có thể gọi lại các công cụ tài chính của Sure qua MCP.
-        type_label: Loại trợ lý
-        type_builtin: Tích hợp sẵn (LLM trực tiếp)
-        type_external: Bên ngoài (tác nhân từ xa)
-        external_status: Endpoint trợ lý bên ngoài
-        external_configured: Đã cấu hình
-        external_not_configured: Chưa được cấu hình. Nhập URL và token bên dưới, hoặc đặt biến môi trường EXTERNAL_ASSISTANT_URL và EXTERNAL_ASSISTANT_TOKEN.
-        env_configured_external: Đã cấu hình thành công qua biến môi trường.
-        url_label: URL endpoint
-        url_placeholder: "https://your-agent-host/v1/chat"
-        url_help: URL đầy đủ đến endpoint API của tác nhân. Nhà cung cấp tác nhân sẽ cung cấp cho bạn thông tin này.
-        token_label: Mã thông báo API
-        token_placeholder: Nhập mã thông báo từ nhà cung cấp tác nhân
-        token_help: Mã thông báo xác thực do tác nhân bên ngoài cung cấp. Được gửi dưới dạng Bearer token với mỗi yêu cầu.
-        agent_id_label: ID tác nhân (Tùy chọn)
-        agent_id_placeholder: "main (mặc định)"
-        agent_id_help: Định tuyến đến tác nhân cụ thể khi nhà cung cấp lưu trữ nhiều tác nhân. Để trống cho tác nhân mặc định.
-        disconnect_title: Kết nối bên ngoài
-        disconnect_description: Xóa kết nối trợ lý bên ngoài và chuyển về trợ lý tích hợp sẵn.
-        disconnect_button: Ngắt kết nối
-        confirm_disconnect:
-          title: Ngắt kết nối trợ lý bên ngoài?
-          body: Thao tác này sẽ xóa URL, token và ID tác nhân đã lưu, và chuyển về trợ lý tích hợp sẵn. Bạn có thể kết nối lại sau bằng cách nhập thông tin xác thực mới.
       brand_fetch_settings:
         description: Nhập Client ID do Brandfetch cung cấp
         env_configured_message: Bạn đã cấu hình thành công Client ID Brandfetch qua biến môi trường BRAND_FETCH_CLIENT_ID.
@@ -92,33 +66,6 @@ vi:
         title: Cài đặt Brandfetch
         high_res_label: Bật logo độ phân giải cao
         high_res_description: Khi bật, logo sẽ được lấy ở độ phân giải 120x120 thay vì 40x40. Điều này cung cấp hình ảnh sắc nét hơn trên màn hình độ phân giải cao.
-      llm_provider_selector:
-        max_items_per_call_label: Số mục tối đa mỗi lô (Tùy chọn)
-        max_items_per_call_help: "Giới hạn trên cho lô phân loại tự động / phát hiện nhà cung cấp. Mặc định: 25. Với nhà cung cấp tương thích OpenAI, lô lớn hơn được tự động cắt để phù hợp với cửa sổ ngữ cảnh."
-      openai_settings:
-        description: Nhập token truy cập và tùy chọn cấu hình nhà cung cấp tương thích OpenAI tùy chỉnh
-        env_configured_message: Đã cấu hình thành công qua biến môi trường.
-        access_token_label: Token truy cập
-        access_token_placeholder: Nhập token truy cập của bạn vào đây
-        uri_base_label: URL cơ sở API (Tùy chọn)
-        uri_base_placeholder: "https://api.openai.com/v1 (mặc định)"
-        uri_base_local_help: "Với mô hình chạy trên máy của bạn, hãy nhập endpoint tương thích OpenAI của nó, ví dụ Ollama tại http://localhost:11434/v1, hoặc http://ollama:11434/v1 khi Sure và Ollama chạy dưới dạng dịch vụ Docker Compose."
-        model_label: Mô hình (Tùy chọn)
-        model_placeholder: "gpt-4.1 (mặc định)"
-        model_required_help: "Bắt buộc khi bạn đặt URL cơ sở của API: nhập tên mô hình máy chủ của bạn dùng, chẳng hạn llama3.1 cho Ollama."
-        json_mode_label: Chế độ JSON
-        json_mode_auto: Tự động (khuyến nghị)
-        json_mode_strict: Nghiêm ngặt (tốt nhất cho mô hình suy nghĩ)
-        json_mode_none: Không (tốt nhất cho mô hình tiêu chuẩn)
-        json_mode_json_object: Đối tượng JSON
-        json_mode_help: "Chế độ nghiêm ngặt hoạt động tốt nhất với mô hình suy nghĩ (qwen-thinking, deepseek-reasoner). Chế độ không hoạt động tốt nhất với mô hình tiêu chuẩn (llama, mistral, gpt-oss)."
-        budget_heading: Ngân sách token
-        budget_description: Áp dụng cho mọi lần gọi LLM — lịch sử trò chuyện, phân loại tự động, phát hiện nhà cung cấp và xử lý PDF. Mặc định được đặt thận trọng cho các mô hình cục bộ ngữ cảnh nhỏ. Tăng lên cho các mô hình đám mây với cửa sổ ngữ cảnh lớn hơn.
-        context_window_label: Cửa sổ ngữ cảnh (Tùy chọn)
-        context_window_help: "Tổng số token mô hình sẽ chấp nhận. Mặc định: 2048 — tăng lên 8192+ cho OpenAI đám mây hoặc mô hình cục bộ ngữ cảnh lớn."
-        max_response_tokens_label: Số token phản hồi tối đa (Tùy chọn)
-        max_response_tokens_help: "Token dành cho phản hồi của mô hình. Mặc định: 512. Giảm để dành chỗ cho lịch sử dài hơn."
-        title: OpenAI
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance cung cấp quyền truy cập miễn phí vào giá cổ phiếu, tỷ giá hối đoái và dữ liệu tài chính mà không cần khóa API.
@@ -179,10 +126,7 @@ vi:
         success: Cài đặt đã được cập nhật
         invalid_onboarding_state: Trạng thái giới thiệu không hợp lệ
         invalid_sync_time: "Định dạng thời gian đồng bộ không hợp lệ. Vui lòng sử dụng định dạng HH:MM (ví dụ: 02:30)."
-        invalid_llm_budget: "%{field} phải là số nguyên ≥ %{minimum}."
         scheduler_sync_failed: Đã lưu cài đặt, nhưng cập nhật lịch đồng bộ thất bại. Vui lòng thử lại hoặc kiểm tra nhật ký máy chủ.
-      disconnect_external_assistant:
-        external_assistant_disconnected: Trợ lý bên ngoài đã bị ngắt kết nối
       clear_cache:
         cache_cleared: Bộ nhớ đệm dữ liệu đã được xóa. Quá trình này có thể mất vài giây để hoàn tất.
       not_authorized: Bạn không có quyền thực hiện hành động này

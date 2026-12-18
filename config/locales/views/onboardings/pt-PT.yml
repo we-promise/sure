@@ -75,7 +75,7 @@ pt-PT:
           builtin:
             title: O seu assistente é ativado.
             body: Isto ativa o assistente da aplicação na sua conta. O fornecedor de IA que utiliza, e se está disponível, continua a depender das definições de IA desta instância.
-            not_configured: Ainda não há nenhum fornecedor de IA configurado nesta instância. Um administrador pode adicionar um em Definições → Self-Hosting.
+            not_configured: Ainda não há nenhum fornecedor de IA configurado nesta instância. Um administrador pode adicionar um em Definições → Endpoints de IA.
             unavailable: As definições de IA atuais do seu agregado familiar não executam o assistente da aplicação, pelo que este não responderá até que um administrador as altere.
           external:
             title: Ligue o seu agente quando quiser.

@@ -1,0 +1,312 @@
+---
+zh-TW:
+  settings:
+    ai:
+      not_authorized: 只有管​​理該實例設定的人才能更改 AI 的運作位置。
+      read_only:
+        ui: 這些 AI 設定目前無法變更。
+        legacy_env: AI是由舊的AI環境變數設定的，因此這些設定不能在此處變更。
+        config_file: AI 由 AI 設定檔 (AI_CONFIG) 設置，因此此處無法變更這些設定。
+      read_only_banner:
+        config_file_title: 由AI配置檔設定
+        legacy_env_title: 由舊的 AI 環境變數設定（已棄用）
+        config_file: 這些設定來自 AI 設定檔 (AI_CONFIG)，並且在此處是唯讀的。更改檔案並重新啟動 AI Worker。
+        legacy_env: 這些設定來自已淘汰的環境變數，在此為唯讀。執行 `bin/rails ai:export_config > ai.yml` 並將檔案掛載為 AI_CONFIG，或移除這些變數以在此管理 AI。
+      spend:
+        no_cap: "%{spent} 這個月"
+        of_cap: "%{spent} / %{cap}（本月）"
+      locations:
+        local: 當地的
+        cloud: 雲
+      protocols:
+        compatible: 相容 OpenAI
+        anthropic: 人擇
+        jev: 傑夫
+      json_modes:
+        auto: 自動的
+        json_object: JSON 對象
+        none: 沒有任何
+        strict: 嚴格 JSON 結構描述
+      probe_checks:
+        models: 列出型號
+        chat: 發送一個小聊天
+      capabilities:
+        tools: 工具
+        vision: 想像
+        documents: 文件
+        ocr: OCR
+        thinking: 思維
+        streaming: 串流媒體
+        structured_output: 結構化輸出
+        embedding: 嵌入
+        judge: 法官
+        calibrated_confidence: 校準置信度
+      capability_help:
+        tools: 呼叫助手的工具。
+        vision: 讀取影像，例如 PDF 頁面。
+        ocr: 將頁面圖像轉錄為文字。
+        thinking: 需要推理努力。
+        streaming: 串流其回應。
+        structured_output: 答案為給定的 JSON 形狀。
+        embedding: 將文字轉換為向量以進行文件搜尋。
+        judge: 從給定的答案中挑選而不是寫一個。
+        calibrated_confidence: 說明每個答案的確定程度。
+        documents: 讀取完整傳送的 PDF。
+      endpoints:
+        index:
+          title: 人工智慧端點
+          subtitle: 人工智慧可以運作的地方。每個端點都是一個伺服器，有自己的金鑰、模型和可選的每月支出限額。
+          agent: 代理人
+          empty: 還沒有終點。新增一項即可開始使用 AI。
+          models:
+            one: 1 型號
+            other: "%{count} 型號"
+          provider_url: 供應商自己的 URL
+          no_key: 沒有鑰匙
+          key_set: 按鍵設定
+          add: 新增端點
+          routes_link: 選擇每個功能的用途
+        presets:
+          title: 新增端點
+          models:
+            one: 1 型號
+            other: "%{count} 型號"
+          subtitle: 從提供者開始。它的型號和起始路線已為您填寫。
+          custom: 風俗
+          custom_description: 任何 OpenAI 相容、Anthropic 或 Jev 伺服器
+        new:
+          title: 新增端點
+          custom: 自訂端點
+          unknown_preset: 該提供者不可用。
+          subtitle: 檢查詳細信息，貼上密鑰並保存。
+        create:
+          title: 新增端點
+          created: 端點已新增。
+          created_with_routes: 端點已新增。 %{features} 現在使用其模型。
+        destroy:
+          deleted: "%{name} 已刪除，及其模型及其路線條目。"
+        update:
+          updated: 端點已儲存。
+        show:
+          spend_this_month: 花在它的鑰匙上
+          subtitle: 它本月的花費以及使用它的功能。
+          used_by: 使用者
+          settings: 設定
+          models_title: 型號
+          unused: 還沒有功能
+          no_models: 還沒有型號。
+          no_capabilities: 沒有勾選任何功能
+          edit_model: 編輯
+          delete_model: 刪除
+          models_subtitle: 每個模型能做什麼決定了它所能提供的功能。
+          delete_model_title: 刪除%{name}？
+          delete_model_body:
+            one: 它位於 1 個路由條目中，該條目也被刪除。
+            other: 它位於 %{count} 路由條目中，這些條目也被刪除。
+          load_agent_models: 載入模型
+          add_model: 新增型號
+          danger_zone: 刪除
+          delete: 刪除端點
+          delete_description: 刪除端點、其模型以及使用它們的每個路由條目。
+          delete_title: 刪除%{name}？
+          delete_body: 這會刪除 %{models} 個模型及其在 %{features} 個功能中的項目。此操作無法復原。
+        form:
+          name: 姓名
+          name_help: 字母、數字、點、破折號或底線。使用記錄對端點進行命名，因此重命名它會重新啟動其每月支出。
+          protocol: 提供者
+          base_url: URL
+          base_url_placeholder: https://api.example.com/v1
+          api_key: 鑰匙
+          api_key_help: 再也沒有出現過。保持原样以保留保存的密钥。
+          remove_api_key: 刪除已儲存的密鑰
+          location: 地點
+          base_url_help: 留空則使用供應商自己的 URL。自己網路內的伺服器可以使用 http。
+          timeout_seconds: 超時（秒）
+          monthly_cost_cap: 每月支出限額（美元）
+          monthly_cost_cap_placeholder: 無限制
+          json_mode: JSON 模式
+          monthly_cost_cap_help: 統計本月每個家庭透過此鍵撥打的電話 (UTC)。達到極限後，只有付費車型才會停止；價格為 0 美元的車型繼續運行，沒有價格的車型停止。
+          local_help_title: 這台機器上有一個伺服器
+          advanced: 先進的
+          local_help: 若 Ollama、LM Studio 或 llama.cpp 執行在 Docker 主機上，請使用 http://host.docker.internal:PORT/v1 並選擇「本機」。若位於代理伺服器之後，請將 host.docker.internal 加入 NO_PROXY。
+          responses_api: Responses API
+          vector_store: 向量商店
+          vector_store_help: 伺服器本身儲存文件（OpenAI 的向量儲存）。
+          streaming: 串流媒體
+          streaming_help: 對於無法串流的伺服器關閉；每個回覆都會完整到達。
+          exact_base_url: 以書寫方式使用 URL
+          exact_base_url_help: 不要將 /v1 加到 URL。
+          max_retries: 重試
+          parallel_requests: 並行請求
+          probe_check: 健康檢查
+          extra_headers: 額外標題 (JSON)
+          extra_headers_set:
+            one: 1 個標題集；輸入新的來替換它
+            other: "%{count} 標題設定；輸入新的來取代它們"
+          extra_headers_help: 隨每個請求一起發送。值永遠不會再顯示。
+          remove_extra_headers: 刪除已儲存的標題
+          agent: 外部代理
+          agent_help: 客服人員會為選擇外部助理的家庭應答聊天。
+          agent_id: 代理 ID
+          allowed_emails: 允許的電子郵件
+          allowed_emails_help: 用逗號分隔。 Blank讓每個人都使用代理。
+          save: 節省
+          create: 新增端點
+          responses_api_help: 聊天使用 OpenAI 的 Responses API，而非聊天完成功能。
+        agent_models:
+          error: 無法載入代理模型：%{error}
+          empty: 代理商沒有列出型號。
+          add: 添加
+      models:
+        new:
+          title: 新增型號
+        create:
+          created: "%{name}補充道。"
+        update:
+          updated: "%{name} 已儲存。"
+        destroy:
+          deleted: "%{name} 已刪除，及其路由項目。"
+        form:
+          name: 姓名
+          name_help: 伺服器所知的模型名稱。
+          capabilities: 它能做什麼
+          capabilities_help: 有關模型的事實。一項功能只能使用具有其所需功能的模型。
+          context_window: 上下文視窗（令牌）
+          unknown: 未知
+          max_output_tokens: 答案限制（令牌）
+          none: 沒有任何
+          batch_size: 每次調用的項目
+          embedding_dimensions: 嵌入尺寸
+          ocr_prompt: OCR 提示
+          prices: 價格（每百萬代幣美元）
+          price_input: 輸入
+          price_output: 輸出
+          prices_help: Blank 在列出該型號時使用了 RubyLLM 的註冊價格。
+          price_cache_read: 快取讀取
+          price_cache_write: 快取寫入
+          registry_price: 註冊價格
+          save: 節省
+          create: 新增型號
+          no_price: 無價格：此模型的支出不計算在內，並且在達到限制時停止。
+      routes:
+        needs_part:
+          generation: 寫為 %{needs}
+          judgement: 法官用 %{needs}
+          ocr: 轉錄為 %{needs}
+        index:
+          title: 人工智慧路線
+          subtitle: 每個功能的用途。第一種型號為正常選擇；其餘的在失敗或繁忙時按順序嘗試。
+          order_help: 每個 AI 頁面都按此順序列出功能。
+          endpoints_link: 管理端點和模型
+          options: 選項
+          max_tool_rounds_help: 一個回應可能需要多少輪工具呼叫。
+          max_tool_rounds: 每個聊天回合的工具輪次
+          response_timeout_help: 一次回覆可能需要最長的時間。
+          response_timeout: 聊天回合超時（秒）
+          local_chat_first_help: 在本地模型伺服器上，聊天先於背景工作，停止回覆會立即結束對模型的請求。
+          local_chat_first: 先本地聊天
+          save_options: 儲存選項
+        feature:
+          status:
+            no_model: 無型號
+            no_capable_model: 沒有模型可以做到這一點
+            no_capable_model_pdf: 沒有模型可以讀取 PDF
+          needs: 需求：%{needs}
+          empty: 沒有型號。在新增該功能之前，此功能將處於關閉狀態。
+          paused: 因支出限製而暫停
+          move_up: 向上移動%{model}
+          move_down: 向下移動%{model}
+          remove: 刪除%{model}
+          advanced: 先進的
+          json_mode: JSON 模式
+          endpoint_default: 端點的
+          prompt: 提示資料夾
+          feature_default: 該功能自己的
+          reasoning_effort: 推理努力
+          none: 沒有任何
+          context_window: 上下文視窗
+          save_entry: 節省
+          add_label: 新增型號
+          add: 添加
+          no_candidates: 沒有其他模型可以做到這一點。
+          copy_chat: 複製聊天路線
+          copy_chat_title: 將 %{feature} 的模型替換為聊天模型？
+          copy_chat_body: 可以執行此功能的聊天模型將按聊天順序替換此清單。不會複製 Chat 自己的條目設定及其代理。
+        update:
+          saved: "%{feature} 已儲存。"
+        copy_chat:
+          copied:
+            zero: Chat 沒有可以執行 %{feature} 操作的模型，因此其清單現在為空。
+            one: "%{feature} 現在使用聊天模型。"
+            other: "%{feature} 現在使用聊天的 %{count} 個模型。"
+          skipped: 跳過，因為他們做不到：%{models}。
+      options:
+        update:
+          saved: 選項已儲存。
+          invalid: 工具輪次必須至少為 1，且逾時時間至少為 %{minimum} 秒。
+      documents:
+        show:
+          title: 文件
+          subtitle: 您的文檔文字將在何處進行搜尋。改變模型意味著重新建立索引。
+          embedding_model: 嵌入模型
+          none: 沒有任何
+          one_model_help: 僅一種型號。來自兩個模型的向量無法一起搜索，因此沒有後備方案；如果沒有，文件搜索將關閉。
+          store: 店鋪
+          stores:
+            pgvector: pgvector（此資料庫）
+            qdrant: 奎德蘭特
+            openai: 端點的向量存儲
+          vector_store_endpoint_help: 向量儲存端點上的模型將文件保留在該伺服器上。
+          save: 節省
+          store_status: 店鋪
+          in_use: 使用中
+          pgvector: PG向量
+          pgvector_summary:
+            one: "%{dimensions} 尺寸，1 塊"
+            other: "%{dimensions} 個維度，%{count} 個區塊"
+          pgvector_missing: 尚未設定
+          qdrant_key: 授權密鑰
+          set: 放
+          not_set: 未設定
+          qdrant_env_help: Qdrant 的 URL 和金鑰透過伺服器上的 QDRANT_URL 和 QDRANT_API_KEY 設定。
+          qdrant_url: Qdrant URL
+        update:
+          saved: 文檔已儲存。
+      features:
+        show:
+          title: 人工智慧特點
+          assistant: 助理
+          type_label: 助理
+          assistant_subtitle: 誰回答這個家庭的聊天。
+          type_builtin: 在應用程式中
+          type_external: 外部代理
+          type_mcp_only: 應用程式中沒有（僅限 MCP）
+          mcp_only_help: 應用內助手已關閉。您透過 MCP 連線的代理仍然有效。
+          external_help: 聊天將轉到實例聊天路由清單中的代理程式。
+          external_unavailable: 未设置代理，因此无法回复聊天。選擇另一位助手。
+          external_setup_html: 若要提供外部代理，請新增代理端點並將其放入 %{link}.
+          routes_link: 聊天路線
+        update:
+          saved: 助理得救了。
+          invalid: 那個助理沒空。
+      categorizations:
+        show:
+          title: 分類
+          preview: 預覽
+          confidence_threshold: 置信閾值
+          subtitle: AI 分類如何處理該家庭的交易。
+          shadow_rate: 陰影比較率
+          confidence_threshold_help: 不應用比這更不確定的答案。 0 應用每個答案。
+          shadow_rate_help: 這種分類運行的份額也會進入實例的比較模型，該模型會看到相同的交易。 0 將其關閉。
+        update:
+          saved: 分類已儲存。
+          invalid: 使用 0 到 1 之間的數字。
+        shadow_results:
+          shadow_results_heading: 陰影對比
+          shadow_results_empty: 尚未記錄比較。將影子比較率設為高於 0 並運行分類以收集一些。
+          shadow_disagreements_heading: 最近的分歧
+          shadow_results_summary: 在 %{count} 筆抽樣交易中，一致率為 %{agreement}%%。
+          shadow_disagreement_confidence: "（信心%{confidence}）"
+          shadow_disagreement_row: "%{applied_provider} 選擇 %{applied_category}；%{shadow_provider} 選擇 %{shadow_category}。"
+          shadow_no_category: 沒有類別
+          shadow_no_disagreements: 這兩個模型對每筆抽樣交易都達成了一致。

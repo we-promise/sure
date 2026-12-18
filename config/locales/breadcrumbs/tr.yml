@@ -4,7 +4,12 @@ tr:
     account_sharings: Hesap paylaşımı
     account_statements: Ekstre kasası
     accounts: Hesaplar
+    ai_categorization: Kategorizasyon
+    ai_documents: Belgeler
+    ai_endpoints: Yapay zeka uç noktaları
+    ai_features: Yapay zeka özellikleri
     ai_prompts: AI İstemleri
+    ai_routes: AI rotaları
     api_key: API Anahtarı
     api_keys: API Anahtarları
     appearance: Görünüm

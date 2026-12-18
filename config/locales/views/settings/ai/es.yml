@@ -1,0 +1,312 @@
+---
+es:
+  settings:
+    ai:
+      not_authorized: Solo quien gestiona los ajustes de esta instancia puede cambiar dónde se ejecuta la IA.
+      read_only:
+        ui: Estos ajustes de IA no se pueden cambiar ahora mismo.
+        config_file: La IA se configura mediante el archivo de configuración de IA (AI_CONFIG), así que estos ajustes no se pueden cambiar aquí.
+        legacy_env: La IA se configura mediante las antiguas variables de entorno de IA, así que estos ajustes no se pueden cambiar aquí.
+      read_only_banner:
+        config_file_title: Configurado mediante el archivo de configuración de IA
+        config_file: Estos ajustes provienen del archivo de configuración de IA (AI_CONFIG) y aquí son de solo lectura. Modifica el archivo y reinicia los trabajadores de IA.
+        legacy_env_title: Configurado mediante las antiguas variables de entorno de IA (obsoleto)
+        legacy_env: Estos ajustes provienen de variables de entorno obsoletas y aquí son de solo lectura. Ejecuta `bin/rails ai:export_config > ai.yml` y monta el archivo como AI_CONFIG, o elimina las variables para gestionar la IA en estas páginas.
+      spend:
+        of_cap: "%{spent} de %{cap} este mes"
+        no_cap: "%{spent} este mes"
+      locations:
+        local: Local
+        cloud: Nube
+      protocols:
+        compatible: Compatible con OpenAI
+        anthropic: antrópico
+        jev: Jev
+      json_modes:
+        auto: Automático
+        strict: Esquema JSON estricto
+        json_object: Objeto JSON
+        none: Ninguno
+      probe_checks:
+        models: Listar modelos
+        chat: Enviar un chat breve
+      capabilities:
+        tools: Herramientas
+        vision: Visión
+        documents: Documentos
+        ocr: OCR
+        thinking: Razonamiento
+        streaming: Transmisión en directo
+        structured_output: Salida estructurada
+        embedding: incrustar
+        judge: Evaluar
+        calibrated_confidence: Confianza calibrada
+      capability_help:
+        tools: Utiliza las herramientas del asistente.
+        vision: Lee imágenes, como páginas de PDF.
+        documents: Lee PDF enviados completos.
+        ocr: Transcribe imágenes de páginas a texto.
+        thinking: Admite un esfuerzo de razonamiento.
+        streaming: Transmite sus respuestas en directo.
+        structured_output: Responde con una estructura JSON predefinida.
+        embedding: Convierte el texto en vectores para la búsqueda de documentos.
+        judge: Elige entre respuestas dadas en lugar de escribir una.
+        calibrated_confidence: Indica la confianza de cada respuesta.
+      endpoints:
+        index:
+          title: Endpoints de IA
+          subtitle: Dónde puede ejecutarse la IA. Cada endpoint es un servidor con su propia clave, sus modelos y un límite de gasto mensual opcional.
+          empty: Aún no hay endpoints. Añade uno para empezar a usar la IA.
+          agent: Agente
+          provider_url: URL propia del proveedor
+          models:
+            one: 1 modelo
+            other: "%{count} modelos"
+          key_set: Clave configurada
+          no_key: Sin clave
+          routes_link: Elige qué usa cada función
+          add: Añadir endpoint
+        presets:
+          title: Añadir un endpoint
+          subtitle: Empieza con un proveedor. Sus modelos y las rutas iniciales se rellenan por ti.
+          models:
+            one: 1 modelo
+            other: "%{count} modelos"
+          custom: Personalizado
+          custom_description: Cualquier servidor compatible con OpenAI, Anthropic o Jev
+        new:
+          title: Añadir un endpoint
+          custom: Endpoint personalizado
+          subtitle: Revisa los datos, pega la clave y guarda.
+          unknown_preset: Ese proveedor no está disponible.
+        create:
+          title: Añadir un endpoint
+          created: Endpoint añadido.
+          created_with_routes: Endpoint añadido. %{features} ahora usan sus modelos.
+        update:
+          updated: Endpoint guardado.
+        destroy:
+          deleted: "%{name} eliminado, junto con sus modelos y sus entradas de ruta."
+        show:
+          subtitle: Su gasto de este mes y las funciones que lo usan.
+          spend_this_month: Gasto con su clave
+          used_by: Usado por
+          unused: Ninguna función aún
+          settings: Ajustes
+          models_title: Modelos
+          models_subtitle: Lo que puede hacer cada modelo determina las funciones que puede cubrir.
+          no_models: Aún no hay modelos.
+          no_capabilities: Ninguna capacidad marcada
+          edit_model: Editar
+          delete_model: Eliminar
+          delete_model_title: "¿Eliminar %{name}?"
+          delete_model_body:
+            one: Está en 1 entrada de ruta, que también se elimina.
+            other: Está en %{count} entradas de ruta, que también se eliminan.
+          load_agent_models: Cargar modelos
+          add_model: Añadir modelo
+          danger_zone: Eliminar
+          delete_description: Elimina el endpoint, sus modelos y todas las entradas de ruta que los usan.
+          delete: Eliminar endpoint
+          delete_title: "¿Eliminar %{name}?"
+          delete_body: Esto elimina %{models} modelos y sus entradas en %{features} funciones. No se puede deshacer.
+        form:
+          name: Nombre
+          name_help: Letras, dígitos, puntos, guiones o guiones bajos. Los registros de uso identifican el endpoint por su nombre, así que cambiarlo reinicia su gasto mensual.
+          protocol: Proveedor
+          base_url: URL
+          base_url_placeholder: https://api.example.com/v1
+          base_url_help: Si se deja vacío, se usa la URL propia del proveedor. Un servidor en tu red puede usar http.
+          api_key: Clave
+          api_key_help: No se muestra nunca más. Déjalo como está para conservar la clave guardada.
+          remove_api_key: Quitar la clave guardada
+          location: Ubicación
+          timeout_seconds: Tiempo límite (segundos)
+          json_mode: Modo JSON
+          monthly_cost_cap: Límite de gasto mensual (US$)
+          monthly_cost_cap_placeholder: Sin límite
+          monthly_cost_cap_help: Cuenta las llamadas de todos los hogares con esta clave durante el mes natural actual (UTC). Al llegar al límite solo se detienen los modelos de pago; un modelo con precio $0 sigue funcionando, y uno sin precio se detiene.
+          local_help_title: Un servidor en esta máquina
+          local_help: Para Ollama, LM Studio o llama.cpp que se ejecutan en el host de Docker, usa http://host.docker.internal:PORT/v1 y elige Local. Detrás del proxy, añade host.docker.internal a NO_PROXY.
+          advanced: Avanzado
+          responses_api: Respuestas API
+          responses_api_help: El chat usa la Responses API de OpenAI en lugar de chat completions.
+          vector_store: Almacén de vectores
+          vector_store_help: El servidor almacena los documentos por sí mismo (almacenes de vectores de OpenAI).
+          streaming: Transmisión en directo
+          streaming_help: Desactívalo para un servidor que no puede transmitir; cada respuesta llega entonces completa.
+          exact_base_url: Usar la URL tal como se escribió
+          exact_base_url_help: No añadir /v1 a la URL.
+          max_retries: Reintentos
+          parallel_requests: Solicitudes paralelas
+          probe_check: Comprobación de estado
+          extra_headers: Cabeceras adicionales (JSON)
+          extra_headers_set:
+            one: 1 cabecera configurada; introduce nuevas para reemplazarla
+            other: "%{count} cabeceras configuradas; introduce nuevas para reemplazarlas"
+          extra_headers_help: Se envían con cada solicitud. Los valores no se muestran nunca más.
+          remove_extra_headers: Quitar las cabeceras guardadas
+          agent: Agente externo
+          agent_help: Un agente responde al chat de los hogares que eligen el asistente externo.
+          agent_id: ID del agente
+          allowed_emails: Correos electrónicos permitidos
+          allowed_emails_help: Separados por comas. Si se deja vacío, todo el mundo puede usar el agente.
+          save: Guardar
+          create: Añadir endpoint
+        agent_models:
+          error: 'No se pudieron cargar los modelos del agente: %{error}'
+          empty: El agente no lista ningún modelo.
+          add: Añadir
+      models:
+        new:
+          title: Añadir un modelo
+        create:
+          created: "%{name} añadido."
+        update:
+          updated: "%{name} guardado."
+        destroy:
+          deleted: "%{name} eliminado, junto con sus entradas de ruta."
+        form:
+          name: Nombre
+          name_help: El nombre del modelo tal como lo conoce el servidor.
+          capabilities: Qué puede hacer
+          capabilities_help: Datos sobre el modelo. Una función solo puede usar modelos que tengan lo que necesita.
+          context_window: Ventana de contexto (tokens)
+          unknown: Desconocido
+          max_output_tokens: Límite de respuesta (tokens)
+          none: Ninguno
+          batch_size: Elementos por llamada
+          embedding_dimensions: Dimensiones del embedding
+          ocr_prompt: Prompt de OCR
+          prices: Precios (US$ por millón de tokens)
+          prices_help: Si se deja vacío, se usa el precio del registro de RubyLLM para este modelo, cuando lo tenga.
+          price_input: Entrada
+          price_output: Salida
+          price_cache_read: Lectura de caché
+          price_cache_write: Escritura en caché
+          registry_price: Precio del registro
+          no_price: 'Sin precio: el gasto de este modelo no se cuenta y se detiene cuando se alcanza un límite.'
+          save: Guardar
+          create: Añadir modelo
+      routes:
+        needs_part:
+          generation: escribe con %{needs}
+          judgement: evalúa con %{needs}
+          ocr: transcribe con %{needs}
+        index:
+          title: Rutas de IA
+          subtitle: Qué usa cada función. El primer modelo es la opción normal; los demás se prueban en orden cuando falla o está ocupado.
+          order_help: Todas las páginas de IA listan las funciones en este orden.
+          endpoints_link: Gestionar endpoints y modelos
+          options: Opciones
+          max_tool_rounds: Rondas de herramientas por turno de chat
+          max_tool_rounds_help: Cuántas rondas de llamadas a herramientas puede usar una respuesta.
+          response_timeout: Tiempo límite del turno de chat (segundos)
+          response_timeout_help: El tiempo máximo que puede tardar una respuesta.
+          local_chat_first: Chat local primero
+          local_chat_first_help: En un servidor de modelos local, el chat va antes que el trabajo en segundo plano, y al detener una respuesta se termina al instante la petición al modelo.
+          save_options: Guardar opciones
+        feature:
+          status:
+            no_model: Sin modelo
+            no_capable_model: Ningún modelo puede hacer esto
+            no_capable_model_pdf: Ningún modelo puede leer PDF
+          needs: 'Necesita: %{needs}'
+          empty: Sin modelos. Esta función está desactivada hasta que se añada uno.
+          paused: Pausada por un límite de gasto
+          move_up: Subir %{model}
+          move_down: Bajar %{model}
+          remove: Quitar %{model}
+          advanced: Avanzado
+          json_mode: Modo JSON
+          endpoint_default: La del endpoint
+          prompt: Carpeta de prompts
+          feature_default: La propia de la función
+          reasoning_effort: Esfuerzo de razonamiento
+          none: Ninguno
+          context_window: Ventana de contexto
+          save_entry: Guardar
+          add_label: Añadir un modelo
+          add: Añadir
+          no_candidates: Ningún otro modelo puede hacer esto.
+          copy_chat: Copiar la ruta de chat
+          copy_chat_title: "¿Reemplazar los modelos de %{feature} por los del chat?"
+          copy_chat_body: Los modelos del chat que pueden realizar esta función reemplazan esta lista, en el orden del chat. No se copian los ajustes de entrada ni los agentes del chat.
+        update:
+          saved: "%{feature} guardado."
+        copy_chat:
+          copied:
+            zero: El chat no tiene ningún modelo que pueda realizar %{feature}, así que su lista está vacía.
+            one: "%{feature} ahora usa el modelo del chat."
+            other: "%{feature} ahora usa los %{count} modelos del chat."
+          skipped: 'Omitidos, porque no pueden hacerlo: %{models}.'
+      options:
+        update:
+          saved: Opciones guardadas.
+          invalid: Las rondas de herramientas deben ser al menos 1 y el tiempo límite al menos %{minimum} segundos.
+      documents:
+        show:
+          title: Documentos
+          subtitle: Dónde va el texto de tus documentos para la búsqueda. Cambiar el modelo implica indexar de nuevo.
+          embedding_model: Modelo de embedding
+          none: Ninguno
+          one_model_help: Solo un modelo. Los vectores de dos modelos no se pueden buscar juntos, así que no hay alternativa; sin modelo, la búsqueda de documentos está desactivada.
+          store: Almacén
+          stores:
+            pgvector: pgvector (esta base de datos)
+            qdrant: Qdrant
+            openai: El almacén de vectores del endpoint
+          vector_store_endpoint_help: Un modelo en un endpoint con almacén de vectores mantiene los documentos en ese servidor.
+          save: Guardar
+          store_status: Almacén
+          in_use: En uso
+          pgvector: pgvector
+          pgvector_summary:
+            one: "%{dimensions} dimensiones, 1 fragmento"
+            other: "%{dimensions} dimensiones, %{count} fragmentos"
+          pgvector_missing: Aún no configurado
+          qdrant_url: URL de Qdrant
+          qdrant_key: Clave de Qdrant
+          set: Configurado
+          not_set: Sin configurar
+          qdrant_env_help: La URL y la clave de Qdrant se configuran con QDRANT_URL y QDRANT_API_KEY en el servidor.
+        update:
+          saved: Documentos guardados.
+      features:
+        show:
+          title: Funciones de IA
+          assistant: Asistente
+          assistant_subtitle: Quién responde a los chats de este hogar.
+          type_label: Asistente
+          type_builtin: En la app
+          type_external: Agente externo
+          type_mcp_only: Ninguno en la app (solo MCP)
+          mcp_only_help: El asistente integrado en la app está desactivado. Los agentes que conectes mediante MCP siguen funcionando.
+          external_help: Los chats van al agente que indica la ruta de chat de la instancia.
+          external_unavailable: No hay ningún agente configurado, así que no se pueden responder los chats. Elige otro asistente.
+          external_setup_html: Para ofrecer un agente externo, añade un endpoint de agente y ponlo en %{link}.
+          routes_link: ruta de chat
+        update:
+          saved: Asistente guardado.
+          invalid: Ese asistente no está disponible.
+      categorizations:
+        show:
+          title: Categorización
+          subtitle: Cómo la categorización de IA trata las transacciones de este hogar.
+          preview: Vista previa
+          confidence_threshold: Umbral de confianza
+          confidence_threshold_help: No se aplican las respuestas menos seguras que este umbral. 0 aplica todas las respuestas.
+          shadow_rate: Tasa de comparación en sombra
+          shadow_rate_help: Esta parte de las categorizaciones también va al modelo de comparación de la instancia, que ve las mismas transacciones. 0 la desactiva.
+        update:
+          saved: Categorización guardada.
+          invalid: Usa un número entre 0 y 1.
+        shadow_results:
+          shadow_results_heading: Comparación en sombra
+          shadow_results_empty: Aún no se han registrado comparaciones. Establece una tasa de comparación en sombra mayor que 0 y ejecuta la categorización para recopilar algunas.
+          shadow_results_summary: "%{agreement}%% de coincidencia en %{count} transacciones muestreadas."
+          shadow_disagreements_heading: Últimas discrepancias
+          shadow_disagreement_row: "%{applied_provider} eligió %{applied_category}; %{shadow_provider} eligió %{shadow_category}."
+          shadow_disagreement_confidence: "(confianza %{confidence})"
+          shadow_no_disagreements: Los dos modelos coincidieron en todas las transacciones muestreadas.
+          shadow_no_category: sin categoría
