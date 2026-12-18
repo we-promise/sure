@@ -35,6 +35,13 @@ class AiE2eHelperTest < ActiveSupport::TestCase
     end
   end
 
+  test "with_live_ai routes AI through the Kilo gateway and, with jev: true, categorizes through Jev" do
+    with_env_overrides("KILO_BASE_URL" => "https://gateway.example.test/v1") do
+      with_live_ai { assert_equal "https://gateway.example.test/v1", Ai::Config.current.routes_for(:chat).first.endpoint.base_url }
+      with_live_ai(jev: true) { assert_equal :jev, Ai::Config.current.routes_for(:categorize).first.endpoint.protocol }
+    end
+  end
+
   test "the Kilo gateway URL can be overridden for both live suites" do
     with_env_overrides("KILO_BASE_URL" => "https://gateway.example.test/v1") do
       assert_equal "https://gateway.example.test/v1", send(:kilo_env)[:OPENAI_URI_BASE]

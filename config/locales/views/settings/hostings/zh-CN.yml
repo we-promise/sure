@@ -70,7 +70,7 @@ zh-CN:
         ai_response_timeout_label: 响应超时秒数（可选）
         ai_response_timeout_help: 默认值：90。仅适用于聊天全轮次看门狗超时，因此应设置为以下总和：(1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × 请求超时时间，再加上工具执行和队列等待时间。AI_RESPONSE_TIMEOUT 会覆盖此字段。
         ai_health_probe_timeout_label: 健康检查超时秒数（可选）
-        ai_health_probe_timeout_help: 默认值：5。仅适用于“设置 → 系统健康状况”下的实时 AI 检查，绝不影响真实的 AI 调用。如果使用云端模型时 PDF 检查报告超时，请提高此值。AI_HEALTH_PROBE_TIMEOUT 会覆盖此字段。
+        ai_health_probe_timeout_help: 默认值：5。仅适用于“设置 → 系统健康状况”下的实时 AI 检查，绝不影响真实的 AI 调用。如果使用云端模型时 PDF 检查报告超时，请提高此值。
       provider_selection:
         exchange_rate_title: 汇率提供商
         exchange_rate_description: 选择用于获取货币汇率的单一提供商。
@@ -180,7 +180,6 @@ zh-CN:
         external_status: 外部助手端点
         external_configured: 已配置
         external_not_configured: 外部助手尚未配置。
-        env_notice: 已通过环境变量配置 %{type}。
         env_configured_external: 外部助手已通过环境变量配置。
         url_label: 端点 URL
         url_placeholder: 输入外部助手端点 URL
@@ -255,10 +254,8 @@ zh-CN:
         data_retention_proxied: "交易描述、金额和您的分类名称将发送到 %{host}。是否转发以及转发到何处，取决于该运营方——在真实数据上启用此功能之前，请查看该运营方的数据保留政策。"
         confidence_threshold_label: 最低置信度（0–1）
         confidence_threshold_help: 低于此置信度时将不应用分类，交易保持未分类状态，以便后续运行再次尝试。不会丢弃任何内容。设置为 0 则应用所有结果。
-        confidence_threshold_env_notice: 已由 CATEGORIZATION_CONFIDENCE_THRESHOLD 环境变量锁定。
         shadow_rate_label: 影子对比采样率（0–1）
         shadow_rate_help: 在运行您选择的提供商的同时，同步运行您未选择的提供商，记录它们存在分歧的地方，而不更改任何分类。这会使采样的每次分类运行的 API 费用增加一倍。设置为 0 可关闭此功能。
-        shadow_rate_env_notice: 已由 CATEGORIZATION_SHADOW_RATE 环境变量锁定。
         unsupported_env_endpoint: 此 Jev 端点不受支持，将被忽略（必须以 /v1/systemone 或 /alpha/decisions 结尾）。修复前，分类将继续使用 AI 提供商。
       categorization_shadow_results:
         shadow_results_heading: 影子对比

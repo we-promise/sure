@@ -8,6 +8,7 @@ class Ai::Transport::Compatible < Ai::Transport::Base
   # per request, because Cohere's Parse call takes one image, and so both bill and record per
   # page. Mistral's hasn't been run live.
   OCR_PRESETS = { mistral: "https://api.mistral.ai/v1", cohere: "https://api.cohere.com" }.freeze
+  EMBED_PROVIDERS = Concurrent::Map.new
   # Tokens llama-server leaks when started with --special, which OCR models' table tags need:
   # <｜end▁of▁sentence｜> and its kin.
   SPECIAL_TOKENS = /<｜[^｜<>]{1,40}｜>|<\|(?:im_end|endoftext|end)\|>/
@@ -44,10 +45,9 @@ class Ai::Transport::Compatible < Ai::Transport::Base
     # it). RubyLLM sorts the rows by their index when the server sends one; OpenAI-compatible
     # servers answer in order.
     def run_embed(request)
-      refuse_static_headers!
       embedding = attempt do
         mapping_errors do
-          ruby_llm_context(timeout: within_budget(endpoint.timeout_seconds)).embed(request.texts, model: request.model.name, provider: ruby_llm_provider,
+          ruby_llm_context(timeout: within_budget(endpoint.timeout_seconds)).embed(request.texts, model: request.model.name, provider: embed_provider,
                                                                                   assume_model_exists: true)
         end
       end
@@ -132,25 +132,41 @@ class Ai::Transport::Compatible < Ai::Transport::Base
     def refuse_static_headers!
       return if Ai::Transport::Http.headers(endpoint).empty?
 
-      raise Ai::Error::Refused, "embedding and OCR requests can't carry the endpoint's static headers yet"
+      raise Ai::Error::Refused, "OCR requests can't carry the endpoint's static headers yet"
     end
 
-    # One vector, with the model's dimensions. RubyLLM's embed takes no headers
-    # (crmne/ruby_llm#1556), so an endpoint that needs them is refused rather than probed
-    # without them.
-    def probe_embedding(model, timeout:)
-      refuse_static_headers!
+    # The provider embeddings go through. RubyLLM's embed takes no per-request headers
+    # (crmne/ruby_llm#1556); its public way is a provider's #headers, merged into every request. So
+    # an endpoint with static headers (a gateway that authenticates or routes by one) embeds through
+    # a provider class of its own (Endpoint#embed_provider), registered on first use.
+    def embed_provider
+      slug = endpoint.embed_provider or return ruby_llm_provider
+      static = Ai::Transport::Http.headers(endpoint)
+      provider = EMBED_PROVIDERS.compute_if_absent([ slug, ruby_llm_provider, static ]) do
+        base = RubyLLM::Provider.providers.fetch(ruby_llm_provider)
+        # The base's protocols again, its default first: a provider class doesn't inherit them.
+        Class.new(base) do
+          base.protocols.each { |name, protocol_class| protocol name, protocol_class }
+          define_method(:headers) { super().merge(static) }
+        end
+      end
+      CHAT_PROVIDER_LOCK.synchronize do
+        RubyLLM::Provider.register(slug, provider) unless RubyLLM::Provider.providers[slug] == provider
+      end
+      slug
+    end
 
+    # One vector, with the model's dimensions, sent with the endpoint's static headers as real
+    # embedding requests are.
+    def probe_embedding(model, timeout:)
       embedding = mapping_errors do
-        ruby_llm_context(timeout:).embed(Ai::Transport::Base::PROBE_EMBEDDING_INPUT, model: model.name, provider: ruby_llm_provider,
+        ruby_llm_context(timeout:).embed(Ai::Transport::Base::PROBE_EMBEDDING_INPUT, model: model.name, provider: embed_provider,
                                                                        assume_model_exists: true)
       end
       checked_vectors!(model, embedding.vectors, expected: 1).first.size
     end
 
-    # OpenRouter keeps its own RubyLLM provider: only it round-trips reasoning_details
-    # (Gemini's thought signatures). Every other compatible server is :openai.
-    def ruby_llm_provider = endpoint.preset == :openrouter ? :openrouter : :openai
+    def ruby_llm_provider = endpoint.ruby_llm_provider
 
     # Always explicit: RubyLLM's :openai provider defaults to the Responses API, a bare 404 on
     # other compatible servers.
@@ -180,7 +196,8 @@ class Ai::Transport::Compatible < Ai::Transport::Base
         config.mistral_api_base = ruby_llm_api_base
       when :cohere
         config.cohere_api_key = endpoint.api_key
-        config.cohere_api_base = ruby_llm_api_base
+        # OCR (/v2/parse) is on Cohere's native API; the preset's URL is its compatible one, for chat.
+        config.cohere_api_base = ruby_llm_api_base.sub(%r{/compatibility/v\d+/?\z}, "")
       end
       config.openai_use_system_role = true   # both providers read it; otherwise system prompts go as "developer"
       config.public_send(:"#{chat_provider}_protocol=", ruby_llm_protocol)

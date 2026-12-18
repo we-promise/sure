@@ -8,12 +8,6 @@ class Family::AutoCategorizerTest < ActiveSupport::TestCase
     @family = families(:dylan_family)
     @account = @family.accounts.create!(name: "Rule test", balance: 100, currency: "USD", accountable: Depository.new)
     use_ai_routes
-    # The host's CATEGORIZATION_CONFIDENCE_THRESHOLD would override each test's family threshold.
-    @confidence_threshold = ENV.delete("CATEGORIZATION_CONFIDENCE_THRESHOLD")
-  end
-
-  teardown do
-    ENV["CATEGORIZATION_CONFIDENCE_THRESHOLD"] = @confidence_threshold if @confidence_threshold
   end
 
   test "auto-categorizes transactions" do
@@ -329,8 +323,8 @@ class Family::AutoCategorizerTest < ActiveSupport::TestCase
     # different route; this test is about the default TypeSafe endpoint going down. Setting's
     # default is read from that same ENV at boot, so clear it too.
     Setting.stubs(:jev_endpoint).returns(nil)
-    with_env_overrides("OPENAI_ACCESS_TOKEN" => "sk-test", "CATEGORIZATION_PROVIDER" => "jev", "JEV_API_KEY" => "test_api_key",
-                       "JEV_ENDPOINT" => nil) do
+    with_ai_env("OPENAI_ACCESS_TOKEN" => "sk-test", "CATEGORIZATION_PROVIDER" => "jev", "JEV_API_KEY" => "test_api_key",
+                "JEV_ENDPOINT" => nil) do
       categorize([ txn.id ])
     end
 
@@ -535,5 +529,5 @@ class Family::AutoCategorizerTest < ActiveSupport::TestCase
     end
 
     # The host's AI variables cleared, so its CATEGORIZATION_PROVIDER or keys can't change the result.
-    def with_ai_env(env, &) = with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge(env), &)
+    def with_ai_env(env, &) = with_legacy_ai_env(AiLegacySetups::CONTROLLED.index_with { nil }.merge(env), &)
 end

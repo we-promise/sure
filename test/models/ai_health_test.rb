@@ -92,7 +92,7 @@ class AiHealthTest < ActiveSupport::TestCase
                      .with(has_entry(use_responses_endpoint: use_responses_endpoint))
                      .returns(result(:passing))
 
-      ClimateControl.modify(
+      with_legacy_ai_env(
         AI_ENVIRONMENT.merge(
           "OPENAI_ACCESS_TOKEN" => "test-token",
           "OPENAI_MODEL" => "test-model"
@@ -183,7 +183,7 @@ class AiHealthTest < ActiveSupport::TestCase
       AiHealth::Probe.any_instance.stubs(:pdf_text_extraction).returns(result(:passing))
       AiHealth::Probe.any_instance.stubs(:pdf_vision_processing).returns(pdf_vision)
 
-      ClimateControl.modify(
+      with_legacy_ai_env(
         AI_ENVIRONMENT.merge(
           "OPENAI_ACCESS_TOKEN" => "test-token",
           "OPENAI_URI_BASE" => "https://openrouter.ai/api/v1",
@@ -203,7 +203,7 @@ class AiHealthTest < ActiveSupport::TestCase
       ActiveRecord::Base.connection.stubs(:extension_enabled?).with("vector").returns(true)
       VectorStore::Pgvector.stubs(:available?).returns(true)
 
-      ClimateControl.modify(
+      with_legacy_ai_env(
         AI_ENVIRONMENT.merge(
           "OPENAI_ACCESS_TOKEN" => "test-token",
           "OPENAI_MODEL" => "test-model",
@@ -234,7 +234,7 @@ class AiHealthTest < ActiveSupport::TestCase
     end
 
     def with_openai_endpoint(endpoint)
-      ClimateControl.modify(
+      with_legacy_ai_env(
         AI_ENVIRONMENT.merge(
           "OPENAI_ACCESS_TOKEN" => "test-token",
           "OPENAI_URI_BASE" => endpoint,

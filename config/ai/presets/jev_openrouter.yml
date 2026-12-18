@@ -1,0 +1,9 @@
+# Jev through OpenRouter's decisions gateway; the base is the decisions URL's prefix plus /v1.
+name: Jev (OpenRouter)
+protocol: jev
+base_url: https://openrouter.ai/api/v1
+location: cloud
+timeout_seconds: 30
+max_retries: 3
+model_defaults:
+  capabilities: [judge]
