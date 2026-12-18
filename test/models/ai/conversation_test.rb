@@ -142,6 +142,19 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_empty @chat.messages.where(role: "assistant")
   end
 
+  test "a failure and the deadline are written in the person's language" do
+    @chat.user.update!(locale: "de")
+    stub_replies RubyLLM::RateLimitError.new("Too many requests")
+    ChatResponseJob.perform_now(@chat)
+    assert_equal I18n.t("chat.errors.rate_limited", locale: :de), @chat.reload.reply_error
+
+    @chat.update_columns(reply_error: nil)
+    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(0.2)
+    stub_replies ([ "a reply that takes far too long to finish" ] * 5).join(" "), interval: 0.3
+    ChatResponseJob.perform_now(@chat)
+    assert_equal I18n.t("chat.errors.timed_out", locale: :de), @chat.reload.reply_error
+  end
+
   test "a route that fails before answering passes the turn to the next one" do
     use_ai_routes(chat: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     stub_replies RubyLLM::ServiceUnavailableError.new("down"), "Hello from the cloud."
@@ -397,8 +410,8 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   end
 
   test "a message sent after Stop, while the stopped turn is still ending, is answered in that turn" do
-    long_reply = "one two three four five six seven eight nine #{Array.new(30, "more").join(" ")} the end"
     streaming = stream_started
+    long_reply = "one two three four five six seven eight nine #{Array.new(30, "more").join(" ")} the end"
     stub_replies long_reply, "You have no debts.", interval: 0.1
     stopper = Thread.new do
       Rails.application.executor.wrap do
@@ -629,7 +642,81 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal [ [ "user", "What's my net worth?" ] ], body["messages"].map { [ _1["role"], _1["content"] ] }
   end
 
-  test "a chat that moves to an external assistant sends it none of Sure's earlier tool calls, but their text" do
+  test "an external assistant that has answered is sent only what came after its answer, since its session holds the rest" do
+    @chat.user.family.update!(assistant_type: "external")
+    use_ai_routes(chat: %w[agent/openclaw/main])
+    sent = []
+    stub_request(:post, "https://agent.example.test/v1/chat/completions").to_return do |request|
+      sent << JSON.parse(request.body)
+      body = [ { choices: [ { index: 0, delta: { content: "One." } } ] }, { choices: [ { index: 0, delta: {}, finish_reason: "stop" } ] } ]
+      { status: 200, headers: { "Content-Type" => "text/event-stream" }, body: body.map { "data: #{_1.to_json}\n\n" }.join + "data: [DONE]\n\n" }
+    end
+    Ai::Conversation.new(@chat).respond
+    @chat.messages.create!(role: "user", content: "Never mind that.")
+    @chat.messages.create!(role: "assistant", content: "")
+    @chat.messages.create!(role: "user", content: "How many accounts do I have?")
+
+    Ai::Conversation.new(Chat.find(@chat.id)).respond
+
+    assert_equal [ "Never mind that.", "How many accounts do I have?" ], sent.last["messages"].map { _1["content"] }.compact_blank
+  end
+
+  test "a turn that ends as the person asks again and stops keeps that Stop's notice" do
+    conversation = Ai::Conversation.new(@chat)
+    conversation.define_singleton_method(:answer) do |*, **|
+      answer = chat.messages.create!(role: "assistant", content: "Your net worth is $10.")
+      Chat.find(chat.id).ask_assistant_later("And my debts?")
+      Chat.find(chat.id).stop!
+      Ai::Transport::Base::ConverseResponse.new(message: answer.to_llm, finish_reason: "stop", usage: Ai::Tokens.new, tools: [])
+    end
+
+    conversation.respond
+
+    assert_equal I18n.t("chat.errors.stopped"), @chat.reload.reply_error
+  end
+
+  test "a message that joins an external assistant's turn is sent without what its session already holds" do
+    @chat.user.family.update!(assistant_type: "external")
+    use_ai_routes(chat: %w[agent/openclaw/main])
+    sent = []
+    stub_request(:post, "https://agent.example.test/v1/chat/completions").to_return do |request|
+      sent << JSON.parse(request.body)["messages"].map { [ _1["role"], _1["content"] ] }
+      Chat.find(@chat.id).ask_assistant_later("And my debts?") if sent.one?
+      body = [ { choices: [ { index: 0, delta: { content: "Answer #{sent.size}." } } ] }, { choices: [ { index: 0, delta: {}, finish_reason: "stop" } ] } ]
+      { status: 200, headers: { "Content-Type" => "text/event-stream" }, body: body.map { "data: #{_1.to_json}\n\n" }.join + "data: [DONE]\n\n" }
+    end
+
+    Ai::Conversation.new(@chat).respond
+
+    assert_equal [ [ [ "user", "What's my net worth?" ] ], [ [ "user", "And my debts?" ] ] ], sent
+    assert_equal [ "What's my net worth?", "Answer 1.", "And my debts?", "Answer 2." ], @chat.messages.reload.map(&:content)
+  end
+
+  test "an external assistant resuming a turn that stopped after a tool round with text answers the person's message afresh" do
+    @chat.user.family.update!(assistant_type: "external")
+    use_ai_routes(chat: %w[agent/openclaw/main])
+    sent = []
+    stub_request(:post, "https://agent.example.test/v1/chat/completions").to_return do |request|
+      sent << JSON.parse(request.body)
+      body = [ { choices: [ { index: 0, delta: { content: "One." } } ] }, { choices: [ { index: 0, delta: {}, finish_reason: "stop" } ] } ]
+      { status: 200, headers: { "Content-Type" => "text/event-stream" }, body: body.map { "data: #{_1.to_json}\n\n" }.join + "data: [DONE]\n\n" }
+    end
+    Ai::Conversation.new(@chat).respond
+    answered_by = @chat.messages.where(role: "assistant").sole.ruby_llm_usages.sole
+    @chat.messages.create!(role: "user", content: "Check my accounts.")
+    round = @chat.messages.create!(role: "assistant", content: "Let me look.")
+    answered_by.dup.update!(message: round)
+    result = @chat.messages.create!(role: "tool", content: "[]")
+    RubyLLM::ActiveRecord::ToolCall.create!(message: round, result:, tool_call_id: "call_1", name: "get_accounts", arguments: {})
+
+    Ai::Conversation.new(Chat.find(@chat.id)).respond
+
+    assert_equal [ [ "user", "Check my accounts." ] ], sent.last["messages"].map { [ _1["role"], _1["content"] ] }.reject { _1.first == "system" }
+    assert_equal "One.", @chat.messages.reload.last.content
+    assert_not Chat.find(@chat.id).unanswered?
+  end
+
+  test "a chat that moves to an external assistant gets the chat so far, without Sure's tool calls but with their text" do
     stub_replies tool_call(:get_accounts), "You have no accounts yet."
     Ai::Conversation.new(@chat).respond
     @chat.messages.where(role: "assistant").first.update!(content: "Let me look.")
@@ -690,8 +777,8 @@ class Ai::ConversationTest < ActiveSupport::TestCase
       end.returns("{}")
     end
 
-    # A queue that gets an entry at each streamed text the assistant's reply broadcasts, so a test
-    # can act once the reply has started, however long a loaded run takes to get there.
+    # Filled once the reply's first text is broadcast: a Stop before that would cut off a reply
+    # with no text, which isn't kept.
     def stream_started
       Message.any_instance.stubs(:broadcast_replace_to)
       Queue.new.tap do |queue|
