@@ -331,6 +331,7 @@ fr:
           local_chat_first: Chat local en premier
           local_chat_first_help: Sur un serveur de modèles local, le chat passe avant les tâches en arrière-plan, et arrêter une réponse met fin immédiatement à la requête au modèle.
           save_options: Enregistrer les options
+          shadow_title: "%{feature} : comparaison"
         feature:
           status:
             no_model: Aucun modèle
@@ -357,6 +358,10 @@ fr:
           copy_chat: Copier la route de chat
           copy_chat_title: Remplacer les modèles de %{feature} par ceux du chat ?
           copy_chat_body: Les modèles du chat qui peuvent assurer cette fonctionnalité remplacent cette liste, dans l'ordre du chat. Les paramètres des entrées et les agents du chat ne sont pas copiés.
+          shadow_subtitle: Un second modèle qui voit les mêmes données, comparé et jamais appliqué. Chaque foyer choisit si ses données participent.
+          shadow_rate: Part des exécutions comparées
+          shadow_rate_help: Chaque exécution est un lot de transactions. 0 ne fait aucune comparaison ; chaque comparaison est payée comme l'exécution elle-même.
+          save_rate: Enregistrer
         update:
           saved: "%{feature} enregistré."
         copy_chat:
@@ -369,13 +374,14 @@ fr:
         update:
           saved: Options enregistrées.
           invalid: Les cycles d'outils doivent être au moins 1, et le délai d'attente au moins %{minimum} secondes.
+          invalid_rate: Utilise une part de 0 à 1.
       documents:
         show:
           title: Documents
           subtitle: Où va le texte de tes documents pour la recherche. Changer de modèle implique de réindexer.
           embedding_model: Modèle d'embedding
           none: Aucun
-          one_model_help: Un seul modèle. Les vecteurs de deux modèles ne peuvent pas être recherchés ensemble, il n'y a donc pas de solution de repli ; sans modèle, la recherche de documents est désactivée.
+          one_model_help: Un seul modèle. Les vecteurs de deux modèles ne peuvent pas être recherchés ensemble, il n'y a donc pas de solution de repli ; sans modèle, la recherche de documents est désactivée. Les documents de chaque foyer indexés avec le modèle précédent restent en place et ne sont pas recherchés jusqu'à ce que leur administrateur les réindexe ou les supprime.
           store: Magasin
           stores:
             pgvector: pgvector (cette base de données)
@@ -389,14 +395,17 @@ fr:
           pgvector_summary:
             one: "%{dimensions} dimensions, 1 morceau"
             other: "%{dimensions} dimensions, %{count} morceaux"
-          pgvector_missing: Pas encore configuré
+          pgvector_missing: Pas encore de tables de morceaux
           qdrant_url: URL Qdrant
           qdrant_key: Clé Qdrant
           set: Définie
           not_set: Non définie
           qdrant_env_help: L'URL et la clé de Qdrant sont définies avec QDRANT_URL et QDRANT_API_KEY sur le serveur.
+          search_threshold: Seuil de score de recherche
+          search_threshold_help: Un résultat dont le score est inférieur à ce seuil n'est pas une correspondance. Les modèles n'attribuent pas les mêmes scores ; 0,3 convient au magasin d'OpenAI, alors que de nombreux modèles d'embedding en demandent plus.
         update:
           saved: Documents enregistrés.
+          invalid_threshold: Utilise un seuil de score de 0 à 1.
       features:
         show:
           title: Fonctionnalités IA
@@ -446,6 +455,57 @@ fr:
             one: "%{feature} activé."
             other: Fonctionnalités IA activées.
           turned_off: "%{feature} désactivé."
+          files_saved: Fichiers conservés après l'indexation enregistrés.
+        retention:
+          title: Fichiers conservés après l'indexation
+          ai_keep_document_files: Conserver les documents téléversés
+          ai_keep_document_files_help: Désactivé, le fichier d'un document téléversé est supprimé une fois indexé, donc il ne peut pas être réindexé avec un autre modèle d'embedding ; téléverse-le à nouveau. Les fichiers déjà supprimés ne reviennent pas.
+          ai_keep_statement_files: Conserver les fichiers de relevés
+          ai_keep_statement_files_help: Désactivé, le fichier d'un relevé est supprimé une fois son import terminé et définitif. Tu ne peux plus le télécharger, le relire d'une autre manière ou le réindexer avec un autre modèle d'embedding. Ses transactions, ses détails et sa copie de recherche restent. Désactiver cette option ne supprime pas les fichiers déjà conservés.
+        documents:
+          title: Anciennes copies de documents
+          older:
+            one: 1 document a été indexé avec %{where} et n'est pas recherché.
+            other: "%{count} documents ont été indexés avec %{where} et ne sont pas recherchés."
+          older_model: "%{model} sur %{endpoint}"
+          older_model_own_key: "%{model} sur %{endpoint}, avec la clé de ton foyer"
+          older_store: un ancien magasin %{backend}
+          leftovers:
+            one: 1 fichier n'a pas pu être supprimé d'un ancien magasin. « Supprimer les anciennes copies » réessaiera.
+            other: "%{count} fichiers n'ont pas pu être supprimés d'un ancien magasin. « Supprimer les anciennes copies » réessaiera."
+          not_kept:
+            one: 1 d'entre eux ne peut pas être réindexé parce que son fichier n'a pas été conservé. Téléverse-le à nouveau pour le rechercher.
+            other: "%{count} d'entre eux ne peuvent pas être réindexés parce que leurs fichiers n'ont pas été conservés. Téléverse-les à nouveau pour les rechercher."
+          unindexed:
+            one: 1 relevé conservé n'est pas encore indexé.
+            other: "%{count} relevés conservés ne sont pas encore indexés."
+          reindex: Réindexer ici
+          reindex_title: Réindexer les documents ?
+          reindex_body: Chaque document conservé est envoyé à nouveau à %{where}, et son ancienne copie est supprimée dès que la nouvelle est créée. Les documents dont le fichier n'a pas été conservé restent tels quels.
+          delete: Supprimer les anciennes copies
+          delete_title: Supprimer les anciennes copies ?
+          delete_body: Les anciennes copies sont supprimées des magasins qui les contiennent. Ces documents ne seront pas recherchés avant d'être téléversés à nouveau. Les relevés et leurs fichiers restent dans le coffre.
+        shadow:
+          title: Comparer avec un second modèle
+          body: Permet à ce serveur d'envoyer aussi une part de ces exécutions à un second modèle, pour comparer ses réponses. Elles ne sont jamais appliquées à tes transactions.
+          runs_on: 'Le second modèle s''exécute sur :'
+          rate: Le serveur compare %{percent} des exécutions.
+          no_rate: Le serveur n'effectue pas de comparaisons pour le moment.
+          turn_on_title: Laisser le serveur comparer avec un second modèle ?
+          turn_on_body: Une part des exécutions de catégorisation est aussi envoyée au second modèle, qui voit les mêmes transactions. Tous les membres recevront un e-mail.
+          results_heading: Comparaisons
+          results_empty: Aucune comparaison enregistrée pour l'instant.
+          results_summary: "%{agreement}%% de concordance sur %{count} transactions comparées."
+          disagreements_heading: Désaccords les plus récents
+          disagreement_row: "%{applied_provider} a choisi %{applied_category} ; %{shadow_provider} a choisi %{shadow_category}."
+          disagreement_confidence: "(confiance %{confidence})"
+          no_disagreements: Les deux modèles étaient d'accord sur chaque transaction comparée.
+          no_category: aucune catégorie
+        reindex_documents:
+          queued: Réindexation des documents. Les anciennes copies sont supprimées au fur et à mesure de la création des nouvelles.
+          unavailable: Active Documents avec un modèle d'embedding pour réindexer.
+        delete_older_documents:
+          queued: Suppression des anciennes copies de documents.
       categorizations:
         show:
           title: Catégorisation
@@ -455,6 +515,7 @@ fr:
           confidence_threshold_help: Les réponses moins sûres que ce seuil ne sont pas appliquées. 0 applique toutes les réponses.
           shadow_rate: Taux de comparaison en ombre
           shadow_rate_help: Cette part des exécutions de catégorisation est aussi envoyée au modèle de comparaison de l'instance, qui voit les mêmes transactions. 0 la désactive.
+          no_calibrated: Aucun modèle de la route Catégories ne signale une confiance calibrée, donc toutes les réponses sont appliquées.
         update:
           saved: Catégorisation enregistrée.
           invalid: Utilise un nombre entre 0 et 1.

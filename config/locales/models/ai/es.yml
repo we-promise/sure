@@ -26,10 +26,12 @@ es:
       detect_merchants: Comercios
       embed: Documentos
       extract_pdf: Importación de PDF
+      shadow_categorize: "Categorías: comparación con un segundo modelo"
     sends:
       bill_configuration: La configuración actual del recibo
       category_names: Los nombres de tus categorías
       chat_messages: Tus mensajes del chat
+      document_chunks: Fragmentos de texto de tus documentos guardados, para un modelo de embedding
       looked_up_financial_data: Los datos financieros que consulta el asistente para responder
       merchant_names: Nombres de comercios
       search_query: El texto que buscas
@@ -40,6 +42,7 @@ es:
       transaction_notes: Notas de las transacciones
       transaction_types: Si cada transacción es un ingreso o un gasto
       uploaded_document: El documento que subes
+      whole_documents: Tus documentos guardados como archivos completos, para un almacén de vectores
     spend_limits:
       endpoint: el límite del servidor para %{name}
       operator_family: el límite del administrador de tu servidor para este hogar

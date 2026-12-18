@@ -331,6 +331,7 @@ pt-PT:
           local_chat_first: Chat local primeiro
           local_chat_first_help: Num servidor de modelos local, o chat tem prioridade sobre o trabalho em segundo plano, e parar uma resposta termina de imediato o pedido ao modelo.
           save_options: Guardar opções
+          shadow_title: "%{feature}: comparação"
         feature:
           status:
             no_model: Sem modelo
@@ -357,6 +358,10 @@ pt-PT:
           copy_chat: Copiar rota de chat
           copy_chat_title: Substituir os modelos de %{feature} pelos do chat?
           copy_chat_body: Os modelos do chat que podem fazer esta funcionalidade substituem esta lista, pela ordem do chat. As definições das entradas e os agentes do chat não são copiados.
+          shadow_subtitle: Um segundo modelo que vê os mesmos dados, comparado e nunca aplicado. Cada família escolhe se os seus dados participam.
+          shadow_rate: Parte das execuções comparadas
+          shadow_rate_help: Cada execução é um lote de transações. 0 não faz comparações; cada comparação é paga como a própria execução.
+          save_rate: Guardar
         update:
           saved: "%{feature} guardado."
         copy_chat:
@@ -369,13 +374,14 @@ pt-PT:
         update:
           saved: Opções guardadas.
           invalid: As rondas de ferramentas devem ser pelo menos 1, e o tempo limite pelo menos %{minimum} segundos.
+          invalid_rate: Usa uma parte de 0 a 1.
       documents:
         show:
           title: Documentos
           subtitle: Para onde vai o texto dos teus documentos para a pesquisa. Mudar o modelo implica indexar novamente.
           embedding_model: Modelo de embedding
           none: Nenhum
-          one_model_help: Apenas um modelo. Não é possível pesquisar em conjunto vetores de dois modelos, por isso não há alternativa; sem modelo, a pesquisa de documentos está desativada.
+          one_model_help: Apenas um modelo. Não é possível pesquisar em conjunto vetores de dois modelos, por isso não há alternativa; sem modelo, a pesquisa de documentos está desativada. Os documentos de cada família indexados com o modelo anterior permanecem, mas não são pesquisados até que o seu administrador os reindexe ou elimine.
           store: Armazenamento
           stores:
             pgvector: pgvector (esta base de dados)
@@ -389,14 +395,17 @@ pt-PT:
           pgvector_summary:
             one: "%{dimensions} dimensões, 1 segmento"
             other: "%{dimensions} dimensões, %{count} segmentos"
-          pgvector_missing: Ainda não configurado
+          pgvector_missing: Ainda não há tabelas de fragmentos
           qdrant_url: URL do Qdrant
           qdrant_key: Chave do Qdrant
           set: Definido
           not_set: Não definido
           qdrant_env_help: A URL e a chave do Qdrant são definidas com QDRANT_URL e QDRANT_API_KEY no servidor.
+          search_threshold: Limiar da pontuação de pesquisa
+          search_threshold_help: Um resultado com pontuação abaixo deste limiar não é uma correspondência. Os modelos pontuam de forma diferente; 0,3 funciona com o armazenamento da OpenAI, enquanto muitos modelos de embedding exigem mais.
         update:
           saved: Documentos guardados.
+          invalid_threshold: Usa um limiar de pontuação de 0 a 1.
       features:
         show:
           title: Funcionalidades de IA
@@ -446,6 +455,57 @@ pt-PT:
             one: "%{feature} ativado."
             other: Funcionalidades de IA ativadas.
           turned_off: "%{feature} desativado."
+          files_saved: Ficheiros mantidos após a indexação guardados.
+        retention:
+          title: Ficheiros mantidos após a indexação
+          ai_keep_document_files: Manter documentos carregados
+          ai_keep_document_files_help: Desativado, o ficheiro de um documento carregado é eliminado após a indexação, pelo que não pode ser reindexado com outro modelo de embedding; carrega-o novamente. Ficheiros já eliminados não voltam.
+          ai_keep_statement_files: Manter ficheiros de extratos
+          ai_keep_statement_files_help: Desativado, o ficheiro de um extrato é eliminado após a indexação e a conclusão da importação. Já não podes descarregá-lo, lê-lo de outra forma ou reindexá-lo com outro modelo de embedding. As suas transações, detalhes e cópia de pesquisa permanecem. Ficheiros já armazenados não são eliminados ao desativar esta opção.
+        documents:
+          title: Cópias antigas de documentos
+          older:
+            one: 1 documento foi indexado com %{where} e não é pesquisado.
+            other: "%{count} documentos foram indexados com %{where} e não são pesquisados."
+          older_model: "%{model} em %{endpoint}"
+          older_model_own_key: "%{model} em %{endpoint}, com a chave da tua família"
+          older_store: um armazenamento %{backend} anterior
+          leftovers:
+            one: Não foi possível eliminar 1 ficheiro de um armazenamento anterior. «Eliminar cópias antigas» tentará novamente.
+            other: Não foi possível eliminar %{count} ficheiros de um armazenamento anterior. «Eliminar cópias antigas» tentará novamente.
+          not_kept:
+            one: 1 deles não pode ser reindexado porque o seu ficheiro não foi mantido. Carrega-o novamente para o pesquisar.
+            other: "%{count} deles não podem ser reindexados porque os seus ficheiros não foram mantidos. Carrega-os novamente para os pesquisar."
+          unindexed:
+            one: 1 extrato armazenado ainda não foi indexado.
+            other: "%{count} extratos armazenados ainda não foram indexados."
+          reindex: Reindexar aqui
+          reindex_title: Reindexar documentos?
+          reindex_body: Cada documento mantido é enviado novamente para %{where}, e a sua cópia antiga é eliminada assim que a nova é criada. Documentos cujo ficheiro não foi mantido permanecem como estão.
+          delete: Eliminar cópias antigas
+          delete_title: Eliminar as cópias antigas?
+          delete_body: As cópias antigas são eliminadas dos armazenamentos que as contêm. Esses documentos não serão pesquisados até que os voltes a carregar. Os extratos e os seus ficheiros permanecem no cofre.
+        shadow:
+          title: Comparar com um segundo modelo
+          body: Permite que este servidor envie também uma parte destas execuções para um segundo modelo, para comparar as respostas. Elas nunca são aplicadas às tuas transações.
+          runs_on: 'O segundo modelo executa em:'
+          rate: O servidor compara %{percent} das execuções.
+          no_rate: O servidor não está a fazer comparações neste momento.
+          turn_on_title: Permitir que o servidor compare com um segundo modelo?
+          turn_on_body: Uma parte das execuções de categorização também vai para o segundo modelo, que vê as mesmas transações. Todos os membros receberão um e-mail.
+          results_heading: Comparações
+          results_empty: Ainda não há comparações registadas.
+          results_summary: "%{agreement}%% de concordância em %{count} transações comparadas."
+          disagreements_heading: Divergências mais recentes
+          disagreement_row: "%{applied_provider} escolheu %{applied_category}; %{shadow_provider} escolheu %{shadow_category}."
+          disagreement_confidence: "(confiança %{confidence})"
+          no_disagreements: Os dois modelos concordaram em todas as transações comparadas.
+          no_category: sem categoria
+        reindex_documents:
+          queued: A reindexar documentos. As cópias antigas são eliminadas à medida que as novas são criadas.
+          unavailable: Ativa Documentos com um modelo de embedding para reindexar.
+        delete_older_documents:
+          queued: A eliminar cópias antigas de documentos.
       categorizations:
         show:
           title: Categorização
@@ -455,6 +515,7 @@ pt-PT:
           confidence_threshold_help: As respostas com menos confiança do que isto não são aplicadas. 0 aplica todas as respostas.
           shadow_rate: Taxa de comparação sombra
           shadow_rate_help: Esta parte das execuções de categorização vai também para o modelo de comparação da instância, que vê as mesmas transações. 0 desativa-a.
+          no_calibrated: Nenhum modelo na rota Categorias comunica confiança calibrada, pelo que todas as respostas são aplicadas.
         update:
           saved: Categorização guardada.
           invalid: Usa um número entre 0 e 1.

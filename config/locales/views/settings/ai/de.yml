@@ -207,6 +207,7 @@ de:
           local_chat_first: Lokaler Chat zuerst
           local_chat_first_help: Auf einem lokalen Modellserver geht der Chat vor Hintergrundarbeit, und „Anhalten“ beendet die Anfrage an das Modell sofort.
           save_options: Optionen speichern
+          shadow_title: "%{feature}: Vergleich"
         feature:
           status:
             no_model: Kein Modell
@@ -233,6 +234,10 @@ de:
           copy_chat: Chat-Route kopieren
           copy_chat_title: Die Modelle von %{feature} durch die des Chats ersetzen?
           copy_chat_body: Die Modelle des Chats, die diese Funktion können, ersetzen diese Liste in der Reihenfolge des Chats. Die Eintragseinstellungen und Agenten des Chats werden nicht kopiert.
+          shadow_subtitle: Ein zweites Modell, das dieselben Daten sieht, verglichen und nie übernommen. Jeder Haushalt entscheidet, ob seine Daten teilnehmen.
+          shadow_rate: Anteil der verglichenen Läufe
+          shadow_rate_help: Ein Lauf ist ein Stapel Transaktionen. 0 bedeutet keine Vergleiche; jeder Vergleich wird wie der Lauf selbst bezahlt.
+          save_rate: Speichern
         update:
           saved: "%{feature} gespeichert."
         copy_chat:
@@ -245,13 +250,14 @@ de:
         update:
           saved: Optionen gespeichert.
           invalid: Werkzeugrunden müssen mindestens 1 sein und das Zeitlimit mindestens %{minimum} Sekunden.
+          invalid_rate: Nutze einen Anteil von 0 bis 1.
       documents:
         show:
           title: Dokumente
           subtitle: Wohin der Text deiner Dokumente für die Suche geht. Ein anderes Modell bedeutet neues Indexieren.
           embedding_model: Einbettungsmodell
           none: Keins
-          one_model_help: Nur ein Modell. Vektoren zweier Modelle lassen sich nicht gemeinsam durchsuchen, daher gibt es keinen Ersatz; ohne Modell ist die Dokumentsuche aus.
+          one_model_help: Nur ein Modell. Vektoren zweier Modelle lassen sich nicht gemeinsam durchsuchen, daher gibt es keinen Ersatz; ohne Modell ist die Dokumentsuche aus. Dokumente eines Haushalts, die mit dem früheren Modell indexiert wurden, bleiben bestehen, werden nicht durchsucht, bis ihr Admin sie neu indexiert oder löscht.
           store: Speicher
           stores:
             pgvector: pgvector (diese Datenbank)
@@ -265,14 +271,17 @@ de:
           pgvector_summary:
             one: "%{dimensions} Dimensionen, 1 Abschnitt"
             other: "%{dimensions} Dimensionen, %{count} Abschnitte"
-          pgvector_missing: Noch nicht eingerichtet
+          pgvector_missing: Noch keine Chunk-Tabellen
           qdrant_url: Qdrant-URL
           qdrant_key: Qdrant-Schlüssel
           set: Gesetzt
           not_set: Nicht gesetzt
           qdrant_env_help: URL und Schlüssel von Qdrant werden auf dem Server mit QDRANT_URL und QDRANT_API_KEY gesetzt.
+          search_threshold: Schwelle für die Suchbewertung
+          search_threshold_help: Ein Suchergebnis unter dieser Bewertung gilt nicht als Treffer. Modelle bewerten unterschiedlich; 0,3 passt zu OpenAIs Speicher, viele Einbettungsmodelle brauchen mehr.
         update:
           saved: Dokumente gespeichert.
+          invalid_threshold: Nutze eine Schwelle von 0 bis 1.
       features:
         show:
           title: KI-Funktionen
@@ -322,6 +331,57 @@ de:
             one: "%{feature} eingeschaltet."
             other: KI-Funktionen eingeschaltet.
           turned_off: "%{feature} ausgeschaltet."
+          files_saved: Dateien nach der Indexierung gespeichert.
+        retention:
+          title: Dateien nach der Indexierung
+          ai_keep_document_files: Hochgeladene Dokumente behalten
+          ai_keep_document_files_help: Wenn aus, wird die Datei eines hochgeladenen Dokuments nach der Indexierung entfernt, sodass es nicht mit einem anderen Einbettungsmodell neu indexiert werden kann; lade es stattdessen erneut hoch. Bereits entfernte Dateien kommen nicht zurück.
+          ai_keep_statement_files: Kontoauszugsdateien behalten
+          ai_keep_statement_files_help: Wenn aus, wird die Datei eines Kontoauszugs nach der Indexierung und dem Abschluss des Imports entfernt. Du kannst sie nicht mehr herunterladen, auf andere Weise erneut lesen oder mit einem anderen Einbettungsmodell neu indexieren. Seine Transaktionen, Details und Suchkopie bleiben. Bereits gespeicherte Dateien werden durch das Ausschalten nicht entfernt.
+        documents:
+          title: Ältere Dokumentkopien
+          older:
+            one: 1 Dokument wurde mit %{where} indexiert und wird nicht durchsucht.
+            other: "%{count} Dokumente wurden mit %{where} indexiert und werden nicht durchsucht."
+          older_model: dem Modell %{model} auf %{endpoint}
+          older_model_own_key: dem Modell %{model} auf %{endpoint}, mit dem Schlüssel deines Haushalts
+          older_store: einem früheren %{backend}-Speicher
+          leftovers:
+            one: 1 Datei konnte nicht aus einem früheren Speicher gelöscht werden. „Ältere Kopien löschen“ versucht es erneut.
+            other: "%{count} Dateien konnten nicht aus einem früheren Speicher gelöscht werden. „Ältere Kopien löschen“ versucht es erneut."
+          not_kept:
+            one: 1 davon kann nicht neu indexiert werden, weil seine Datei nicht behalten wurde. Lade es erneut hoch, um es zu durchsuchen.
+            other: "%{count} davon können nicht neu indexiert werden, weil ihre Dateien nicht behalten wurden. Lade sie erneut hoch, um sie zu durchsuchen."
+          unindexed:
+            one: 1 gespeicherter Kontoauszug ist noch nicht indexiert.
+            other: "%{count} gespeicherte Kontoauszüge sind noch nicht indexiert."
+          reindex: Hier neu indexieren
+          reindex_title: Dokumente neu indexieren?
+          reindex_body: Jedes behaltene Dokument wird erneut zu %{where} gesendet, und seine ältere Kopie wird gelöscht, sobald die neue erstellt ist. Dokumente, deren Datei nicht behalten wurde, bleiben unverändert.
+          delete: Ältere Kopien löschen
+          delete_title: Ältere Kopien löschen?
+          delete_body: Die älteren Kopien werden aus den Speichern gelöscht, die sie halten. Diese Dokumente werden erst wieder durchsucht, wenn sie erneut hochgeladen werden. Kontoauszüge und ihre Dateien bleiben im Tresor.
+        shadow:
+          title: Mit einem zweiten Modell vergleichen
+          body: Lässt diesen Server einen Teil dieser Läufe auch an ein zweites Modell senden, um seine Antworten zu vergleichen. Sie werden nie auf deine Transaktionen übernommen.
+          runs_on: 'Zweites Modell läuft auf:'
+          rate: Der Server vergleicht %{percent} der Läufe.
+          no_rate: Der Server führt gerade keine Vergleiche durch.
+          turn_on_title: Den Server ein zweites Modell vergleichen lassen?
+          turn_on_body: Ein Teil der Kategorisierungsläufe geht auch an das zweite Modell, das dieselben Transaktionen sieht. Jedes Mitglied wird per E-Mail informiert.
+          results_heading: Vergleiche
+          results_empty: Noch keine Vergleiche erfasst.
+          results_summary: "%{agreement}%% Übereinstimmung bei %{count} verglichenen Transaktionen."
+          disagreements_heading: Letzte Abweichungen
+          disagreement_row: "%{applied_provider} wählte %{applied_category}; %{shadow_provider} wählte %{shadow_category}."
+          disagreement_confidence: "(Sicherheit %{confidence})"
+          no_disagreements: Die beiden Modelle stimmten bei jeder verglichenen Transaktion überein.
+          no_category: keine Kategorie
+        reindex_documents:
+          queued: Dokumente werden neu indexiert. Ältere Kopien werden gelöscht, sobald die neuen erstellt sind.
+          unavailable: Schalte Dokumente mit einem Einbettungsmodell ein, um neu zu indexieren.
+        delete_older_documents:
+          queued: Ältere Dokumentkopien werden gelöscht.
       categorizations:
         show:
           title: Kategorisierung
@@ -331,6 +391,7 @@ de:
           confidence_threshold_help: Antworten, die unsicherer sind, werden nicht übernommen. 0 übernimmt jede Antwort.
           shadow_rate: Anteil für den Schattenvergleich
           shadow_rate_help: Dieser Anteil der Kategorisierungsläufe geht zusätzlich an das Vergleichsmodell der Instanz, das dieselben Transaktionen sieht. 0 schaltet ihn aus.
+          no_calibrated: Kein Modell in der Kategorien-Route meldet kalibrierte Sicherheit, daher wird jede Antwort übernommen.
         update:
           saved: Kategorisierung gespeichert.
           invalid: Nutze eine Zahl von 0 bis 1.

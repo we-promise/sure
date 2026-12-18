@@ -331,6 +331,7 @@ es:
           local_chat_first: Chat local primero
           local_chat_first_help: En un servidor de modelos local, el chat va antes que el trabajo en segundo plano, y al detener una respuesta se termina al instante la petición al modelo.
           save_options: Guardar opciones
+          shadow_title: "%{feature}: comparación"
         feature:
           status:
             no_model: Sin modelo
@@ -357,6 +358,10 @@ es:
           copy_chat: Copiar la ruta de chat
           copy_chat_title: "¿Reemplazar los modelos de %{feature} por los del chat?"
           copy_chat_body: Los modelos del chat que pueden realizar esta función reemplazan esta lista, en el orden del chat. No se copian los ajustes de entrada ni los agentes del chat.
+          shadow_subtitle: Un segundo modelo que ve los mismos datos, comparado y nunca aplicado. Cada hogar decide si sus datos participan.
+          shadow_rate: Parte de las ejecuciones comparadas
+          shadow_rate_help: Cada ejecución es un lote de transacciones. 0 no hace comparaciones; cada comparación se paga como la ejecución misma.
+          save_rate: Guardar
         update:
           saved: "%{feature} guardado."
         copy_chat:
@@ -369,13 +374,14 @@ es:
         update:
           saved: Opciones guardadas.
           invalid: Las rondas de herramientas deben ser al menos 1 y el tiempo límite al menos %{minimum} segundos.
+          invalid_rate: Usa una parte de 0 a 1.
       documents:
         show:
           title: Documentos
           subtitle: Dónde va el texto de tus documentos para la búsqueda. Cambiar el modelo implica indexar de nuevo.
           embedding_model: Modelo de embedding
           none: Ninguno
-          one_model_help: Solo un modelo. Los vectores de dos modelos no se pueden buscar juntos, así que no hay alternativa; sin modelo, la búsqueda de documentos está desactivada.
+          one_model_help: Solo un modelo. Los vectores de dos modelos no se pueden buscar juntos, así que no hay alternativa; sin modelo, la búsqueda de documentos está desactivada. Los documentos de cada hogar indexados con el modelo anterior se conservan y no se buscan hasta que su administrador los vuelva a indexar o los elimine.
           store: Almacén
           stores:
             pgvector: pgvector (esta base de datos)
@@ -389,14 +395,17 @@ es:
           pgvector_summary:
             one: "%{dimensions} dimensiones, 1 fragmento"
             other: "%{dimensions} dimensiones, %{count} fragmentos"
-          pgvector_missing: Aún no configurado
+          pgvector_missing: Aún no hay tablas de fragmentos
           qdrant_url: URL de Qdrant
           qdrant_key: Clave de Qdrant
           set: Configurado
           not_set: Sin configurar
           qdrant_env_help: La URL y la clave de Qdrant se configuran con QDRANT_URL y QDRANT_API_KEY en el servidor.
+          search_threshold: Umbral de puntuación de búsqueda
+          search_threshold_help: Un resultado con una puntuación inferior a este umbral no es una coincidencia. Los modelos puntúan de forma distinta; 0,3 conviene al almacén de OpenAI, mientras que muchos modelos de embedding necesitan más.
         update:
           saved: Documentos guardados.
+          invalid_threshold: Usa un umbral de puntuación de 0 a 1.
       features:
         show:
           title: Funciones de IA
@@ -446,6 +455,57 @@ es:
             one: "%{feature} activado."
             other: Funciones de IA activadas.
           turned_off: "%{feature} desactivado."
+          files_saved: Archivos conservados tras la indexación guardados.
+        retention:
+          title: Archivos conservados tras la indexación
+          ai_keep_document_files: Conservar los documentos subidos
+          ai_keep_document_files_help: Si está desactivado, el archivo de un documento subido se elimina una vez indexado, así que no se puede volver a indexar con otro modelo de embedding; súbelo de nuevo. Los archivos ya eliminados no vuelven.
+          ai_keep_statement_files: Conservar los archivos de extractos
+          ai_keep_statement_files_help: Si está desactivado, el archivo de un extracto se elimina una vez indexada su importación y esta es definitiva. Ya no puedes descargarlo, volver a leerlo de otra forma ni indexarlo de nuevo con otro modelo de embedding. Sus transacciones, detalles y copia de búsqueda se conservan. Desactivar esto no elimina los archivos ya guardados.
+        documents:
+          title: Copias antiguas de documentos
+          older:
+            one: 1 documento se indexó con %{where} y no se busca.
+            other: "%{count} documentos se indexaron con %{where} y no se buscan."
+          older_model: "%{model} en %{endpoint}"
+          older_model_own_key: "%{model} en %{endpoint}, con la clave de tu hogar"
+          older_store: un almacén %{backend} anterior
+          leftovers:
+            one: No se pudo eliminar 1 archivo de un almacén anterior. «Eliminar copias antiguas» lo intentará de nuevo.
+            other: No se pudieron eliminar %{count} archivos de un almacén anterior. «Eliminar copias antiguas» lo intentará de nuevo.
+          not_kept:
+            one: 1 de ellos no se puede volver a indexar porque no se conservó su archivo. Súbelo de nuevo para buscarlo.
+            other: "%{count} de ellos no se pueden volver a indexar porque no se conservaron sus archivos. Súbelos de nuevo para buscarlos."
+          unindexed:
+            one: 1 extracto guardado aún no está indexado.
+            other: "%{count} extractos guardados aún no están indexados."
+          reindex: Volver a indexar aquí
+          reindex_title: "¿Volver a indexar los documentos?"
+          reindex_body: Cada documento conservado se envía de nuevo a %{where}, y su copia antigua se elimina cuando se crea la nueva. Los documentos cuyo archivo no se conservó siguen como están.
+          delete: Eliminar copias antiguas
+          delete_title: "¿Eliminar las copias antiguas?"
+          delete_body: Las copias antiguas se eliminan de los almacenes que las contienen. Esos documentos no se buscarán hasta que los vuelvas a subir. Los extractos y sus archivos siguen en la bóveda.
+        shadow:
+          title: Comparar con un segundo modelo
+          body: Permite que este servidor envíe también una parte de estas ejecuciones a un segundo modelo para comparar sus respuestas. Nunca se aplican a tus transacciones.
+          runs_on: 'El segundo modelo se ejecuta en:'
+          rate: El servidor compara el %{percent} de las ejecuciones.
+          no_rate: El servidor no está haciendo comparaciones en este momento.
+          turn_on_title: "¿Permitir que el servidor compare con un segundo modelo?"
+          turn_on_body: Una parte de las ejecuciones de categorización también va al segundo modelo, que ve las mismas transacciones. Se enviará un correo a todos los miembros.
+          results_heading: Comparaciones
+          results_empty: Aún no hay comparaciones registradas.
+          results_summary: "%{agreement}%% de coincidencia en %{count} transacciones comparadas."
+          disagreements_heading: Últimas discrepancias
+          disagreement_row: "%{applied_provider} eligió %{applied_category}; %{shadow_provider} eligió %{shadow_category}."
+          disagreement_confidence: "(confianza %{confidence})"
+          no_disagreements: Los dos modelos coincidieron en todas las transacciones comparadas.
+          no_category: sin categoría
+        reindex_documents:
+          queued: Reindexando documentos. Las copias antiguas se eliminan a medida que se crean las nuevas.
+          unavailable: Activa Documentos con un modelo de embedding para volver a indexar.
+        delete_older_documents:
+          queued: Eliminando copias antiguas de documentos.
       categorizations:
         show:
           title: Categorización
@@ -455,6 +515,7 @@ es:
           confidence_threshold_help: No se aplican las respuestas menos seguras que este umbral. 0 aplica todas las respuestas.
           shadow_rate: Tasa de comparación en sombra
           shadow_rate_help: Esta parte de las categorizaciones también va al modelo de comparación de la instancia, que ve las mismas transacciones. 0 la desactiva.
+          no_calibrated: Ningún modelo de la ruta Categorías informa de una confianza calibrada, así que se aplican todas las respuestas.
         update:
           saved: Categorización guardada.
           invalid: Usa un número entre 0 y 1.
