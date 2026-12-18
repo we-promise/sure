@@ -197,7 +197,12 @@ class Security < ApplicationRecord
   end
 
   def exchange_country
-    EXCHANGES.dig(self.class.canonical_exchange_operating_mic(exchange_operating_mic), "country")
+    self.class.exchange_country_for(exchange_operating_mic)
+  end
+
+  # The country an exchange MIC maps to, for a raw mic with no row loaded yet.
+  def self.exchange_country_for(mic)
+    EXCHANGES.dig(canonical_exchange_operating_mic(mic), "country")
   end
 
   # Derived rather than stored: developed/emerging is a property of the country,

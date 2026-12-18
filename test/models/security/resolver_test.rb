@@ -58,6 +58,42 @@ class Security::ResolverTest < ActiveSupport::TestCase
     end
   end
 
+  test "a candidate with neither the ticker nor the exchange is not a close match for a listing" do
+    listed = Security.create!(ticker: "ACME", exchange_operating_mic: "IEXG", country_code: "US")
+    unrelated = Security.new(ticker: "ACMEBUSD", exchange_operating_mic: "BNCX", country_code: nil)
+
+    Security.expects(:search_provider)
+            .with("ACME", exchange_operating_mic: "XNAS", technical_failure: anything)
+            .returns([ unrelated ])
+
+    assert_no_difference "Security.count" do
+      assert_equal listed, Security::Resolver.new("ACME", exchange_operating_mic: "XNAS").resolve
+    end
+  end
+
+  test "the provider's listing of the ticker still wins over an existing row on another exchange" do
+    Security.create!(ticker: "ACME", exchange_operating_mic: "IEXG", country_code: "US")
+    listing = Security.new(ticker: "ACME", exchange_operating_mic: "XNAS", country_code: "US")
+
+    Security.expects(:search_provider)
+            .with("ACME", exchange_operating_mic: "XNAS", technical_failure: anything)
+            .returns([ listing ])
+
+    resolved = Security::Resolver.new("ACME", exchange_operating_mic: "XNAS").resolve
+
+    assert_equal "XNAS", resolved.exchange_operating_mic
+  end
+
+  test "a row for the ticker in another country is not reused for a listing" do
+    canadian = Security.create!(ticker: "SHOPX", exchange_operating_mic: "XTSE", country_code: "CA")
+    Security.expects(:search_provider).returns([])
+
+    resolved = Security::Resolver.new("SHOPX", exchange_operating_mic: "XNAS").resolve
+
+    assert_not_equal canadian, resolved
+    assert resolved.offline?
+  end
+
   test "resolves offline security" do
     Security.expects(:search_provider).returns([])
 

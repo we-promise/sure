@@ -479,6 +479,67 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal snapshot_date - 1, earlier.date
   end
 
+  test "a position an earlier sync that day put on another security is retired" do
+    snapshot_date = Date.current - 1
+    a, b = securities(:aapl), securities(:msft)
+    other = Security.create!(ticker: "AAPLUSD", name: "Unrelated pair", exchange_operating_mic: "BNCX")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: other, date: snapshot_date, qty: 10, price: 50, amount: 500,
+      currency: "USD", account_provider_id: account_provider.id
+    )
+    unowned = account.holdings.create!(
+      security: other, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "EUR"
+    )
+
+    process_holdings(
+      "a" => [ a, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ],
+      "b" => [ b, { "quantity" => 5, "institution_price_as_of" => snapshot_date.to_s } ]
+    )
+
+    assert_not Holding.exists?(earlier.id)
+    assert Holding.exists?(unowned.id)
+    assert_equal [ a.id, b.id ].sort, account.holdings.where(account_provider_id: account_provider.id).pluck(:security_id).sort
+  end
+
+  test "a sync that could not write every position keeps the day's other rows" do
+    snapshot_date = Date.current - 1
+    a = securities(:aapl)
+    other = Security.create!(ticker: "AAPLUSD", name: "Unrelated pair", exchange_operating_mic: "BNCX")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: other, date: snapshot_date, qty: 10, price: 50, amount: 500,
+      currency: "USD", account_provider_id: account_provider.id
+    )
+
+    process_holdings(
+      "a" => [ a, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ],
+      "unresolved" => [ nil, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ]
+    )
+
+    assert Holding.exists?(earlier.id)
+  end
+
+  test "brokerage cash does not stop the day's other rows from being retired" do
+    snapshot_date = Date.current - 1
+    a = securities(:aapl)
+    other = Security.create!(ticker: "AAPLUSD", name: "Unrelated pair", exchange_operating_mic: "BNCX")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: other, date: snapshot_date, qty: 10, price: 50, amount: 500,
+      currency: "USD", account_provider_id: account_provider.id
+    )
+    @security_resolver.stubs(:resolve).with(plaid_security_id: "cash")
+                      .returns(OpenStruct.new(security: nil, cash_equivalent?: true, brokerage_cash?: true))
+
+    process_holdings(
+      "a" => [ a, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ],
+      "cash" => [ :brokerage_cash, { "quantity" => 7, "institution_price" => 1 } ]
+    )
+
+    assert_not Holding.exists?(earlier.id)
+  end
+
   test "a payload priced on one day is written on that day" do
     price_date = Date.current - 4
     link_account_provider!
@@ -702,9 +763,11 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     # entries: { plaid_security_id => [security, holding attributes] }
     def process_holdings(entries)
       holdings = entries.map do |plaid_security_id, (security, attributes)|
-        @security_resolver.stubs(:resolve)
-                          .with(plaid_security_id: plaid_security_id)
-                          .returns(OpenStruct.new(security: security))
+        unless security == :brokerage_cash
+          @security_resolver.stubs(:resolve)
+                            .with(plaid_security_id: plaid_security_id)
+                            .returns(OpenStruct.new(security: security))
+        end
 
         { "security_id" => plaid_security_id, "institution_price" => 50, "iso_currency_code" => "USD" }.merge(attributes)
       end
