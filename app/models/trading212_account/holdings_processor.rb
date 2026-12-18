@@ -51,7 +51,10 @@ class Trading212Account::HoldingsProcessor
       amount = quantity * price
       date   = Date.current
 
-      external_id = "trading212_position_#{@trading212_account.trading212_account_id}_#{t212_ticker}_#{date}"
+      external_id = Trading212Account::Position.external_id(@trading212_account.trading212_account_id, t212_ticker, date)
+      provider_id = @trading212_account.account_provider&.id
+      history = Trading212Account::Position.history(account.holdings,
+        external_id: external_id, account_provider_id: provider_id, currency: position_ccy)
 
       import_adapter.import_holding(
         security:           security,
@@ -63,7 +66,8 @@ class Trading212Account::HoldingsProcessor
         cost_basis:         cost_basis,
         external_id:        external_id,
         source:             "trading212",
-        account_provider_id: @trading212_account.account_provider&.id,
+        account_provider_id: provider_id,
+        position_history:   history,
         delete_future_holdings: false
       )
     rescue => e
