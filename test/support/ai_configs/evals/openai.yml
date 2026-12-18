@@ -1,0 +1,21 @@
+# The recorded eval gate's native OpenAI entry (ai-evals.yml): GPT-4.1 on OpenAI's own API, with
+# the standard prompts production uses there. AI_KEY_OPENAI can be any value for a replay.
+endpoints:
+- name: openai
+  protocol: compatible
+  preset: openai
+  api_key: "${AI_KEY_OPENAI}"
+  models:
+  - name: gpt-4.1
+    capabilities: [ structured_output, tools, streaming, vision, documents ]
+    context_window:
+routes:
+  categorize:
+  - model: openai/gpt-4.1
+    prompt: categorize_transactions
+  detect_merchants:
+  - model: openai/gpt-4.1
+    prompt: detect_merchants
+  enhance_merchants:
+  - model: openai/gpt-4.1
+    prompt: enhance_merchants

@@ -35,10 +35,10 @@ class Eval::ProviderFactory
     attr_reader :provider, :model, :config
 
     # The run's OpenAI-compatible endpoint: its own token and URL, else the install's (Ai::Config,
-    # from the deprecated ENV or Settings). Categorization and merchant detection run through the
-    # generations.
+    # from the AI config file, the settings pages or the deprecated ENV). Categorization and
+    # merchant detection run through the generations.
     def build_openai
-      installed = Ai::Config.current.endpoints.find { _1.protocol == :compatible && _1.name.start_with?("openai") }
+      installed = installed_endpoint
       # The configured URL even when the install has no token to build its endpoint with: a run
       # that brings its own token must still reach the gateway, not OpenAI.
       configured_url = Ai::LegacyEnvConfig.openai_uri_base
@@ -72,6 +72,16 @@ class Eval::ProviderFactory
       # The installed model's limits only when the eval runs that model on that server.
       budget = Ai::Config.current.models.find { _1.endpoint == installed && _1.name == model } if own_server
       Eval::GenerationClient.new(endpoint:, model:, budget:)
+    end
+
+    # The install's OpenAI-compatible endpoint that lists the run's model, else its only one, else
+    # the one the deprecated ENV names `openai…`.
+    def installed_endpoint
+      config = Ai::Config.current
+      compatible = config.endpoints.select { _1.protocol == :compatible }
+      config.models.find { _1.name == model && compatible.include?(_1.endpoint) }&.endpoint ||
+        (compatible.sole if compatible.one?) ||
+        compatible.find { _1.name.start_with?("openai") }
     end
 
     # As the transport reaches them: `…/v1`, `…/v1/` and `…:443/v1` are one server; `/TeamA` and `/teama` aren't.

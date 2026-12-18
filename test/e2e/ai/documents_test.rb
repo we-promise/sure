@@ -20,7 +20,7 @@ class AiE2eDocumentsTest < ActiveSupport::TestCase
   end
 
   test "Cohere embeds uploaded documents into pgvector, and the chat's search tool finds the right one" do
-    result = with_live_ai(**cohere_embeddings) do
+    result = with_live_ai(:cohere) do
       @family.upload_document_later(uploaded_file(filename: "lease.txt", content_type: "text/plain", content: LEASE))
       @family.upload_document_later(uploaded_file(filename: "recipe.txt", content_type: "text/plain", content: RECIPE))
       perform_enqueued_jobs
