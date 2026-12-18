@@ -596,6 +596,37 @@ rails:
 
 These are injected into web, worker, migrate job/initContainer, CronJobs, and the SimpleFin backfill job in addition to the simple maps.
 
+## AI configuration
+
+Sure's AI is set up in the app, on **Settings → Instance AI** (endpoints, routes and documents),
+with no chart values; see [docs/hosting/ai.md](../../docs/hosting/ai.md). To keep it in Git
+instead, mount an AI config file on the worker, which runs the AI capsules, and point `AI_CONFIG`
+at it. Start from [`config/ai.example.yml`](../../config/ai.example.yml): every line is a comment,
+and its `##` lines say what uncommenting each part does. Once `AI_CONFIG` is set, the file owns the
+whole instance AI configuration and deletes endpoints and models it doesn't list.
+
+```yaml
+worker:
+  extraVolumes:
+    - name: ai-config
+      configMap:
+        name: sure-ai-config          # holds ai.yml
+  extraVolumeMounts:
+    - name: ai-config
+      mountPath: /rails/config/ai.yml
+      subPath: ai.yml
+      readOnly: true
+  extraEnv:
+    AI_CONFIG: /rails/config/ai.yml
+  extraEnvFrom:
+    - secretRef:
+        name: sure-ai-keys            # the file's ${VAR} keys, e.g. AI_KEY_OPENAI
+```
+
+Changes to the ConfigMap take effect when the worker pods restart. The `OPENAI_ACCESS_TOKEN`
+secret value and `rails.externalAssistant` set the deprecated AI environment variables: they still
+work, with the AI settings pages read-only, and are removed in a later release.
+
 ## Writable filesystem and /tmp
 
 Rails and Sidekiq may require writes to `/tmp` during boot. The chart now defaults to:

@@ -119,7 +119,7 @@ on login once per date when the family enables it and has active accounts.
 [AutoSyncScheduler](../../app/services/auto_sync_scheduler.rb) and the
 [Sidekiq schedule](../../config/schedule.yml) handle scheduled work. Sidekiq also
 runs [SyncJob](../../app/jobs/sync_job.rb), [ImportJob](../../app/jobs/import_job.rb)
-and [AssistantResponseJob](../../app/jobs/assistant_response_job.rb).
+and [ChatResponseJob](../../app/jobs/chat_response_job.rb).
 
 ## Provider interfaces and APIs
 
@@ -132,6 +132,8 @@ Interfaces live in `app/models/provider/*_concept.rb`, including
 One-off integrations can expose concrete methods without inventing a shared
 concept. Domain models should normally select providers through their `Provided`
 concerns rather than calling the registry throughout business logic.
+AI is not a registry provider: a feature asks `Ai.available?` (the router) and calls its
+route's transport, configured in the `ai_*` tables; see the [AI pipeline guide](ai-pipeline.md).
 
 Concept providers inherit from [Provider](../../app/models/provider.rb) and use
 `with_provider_response` to return `Provider::Response` (`success?`, `data`,

@@ -80,10 +80,11 @@ x-rails-env: &rails_env
   # Optional privacy policy and terms URLs for the footer links; see docs/hosting/docker.md
   LEGAL_PRIVACY_URL: ${LEGAL_PRIVACY_URL:-}
   LEGAL_TERMS_URL: ${LEGAL_TERMS_URL:-}
-  # AI configuration (deprecated form). These variables still work: the worker loads them
-  # into the database at boot, and every process reads it from there. The newer form is
-  # one AI config file on the worker: see AI_CONFIG under `worker:` below, and
-  # `bin/rails ai:export_config` to turn what you have into one (docs/hosting/ai.md).
+  # AI is set up on the settings pages (Settings → Instance AI → Endpoints), or by an AI
+  # config file on the worker (AI_CONFIG under `worker:` below); see docs/hosting/ai.md.
+  # The AI variables below are deprecated. Leave them unset on a new install. On an install
+  # that uses them they still work: the worker loads them into the database at boot, and
+  # removing them later keeps what they set up, on the settings pages.
   # NOTE: enabling OpenAI will incur costs when you use AI-related features in the app (chat, rules).  Make sure you have set appropriate spend limits on your account before adding this.
   OPENAI_ACCESS_TOKEN: ${OPENAI_ACCESS_TOKEN}
   OPENAI_MODEL: ${OPENAI_MODEL:-}
@@ -132,10 +133,11 @@ services:
     command: bundle exec sidekiq
     volumes:
       - app-storage:/rails/storage
-      # The AI config file, instead of the deprecated AI variables above: write it with
-      # `bin/rails ai:export_config > ai.yml` (or start from config/ai.example.yml), keep its
-      # keys as ${VAR} placeholders set here, and uncomment this line and AI_CONFIG below.
-      # - ./ai.yml:/rails/config/ai.yml:ro
+      # The AI config file. Download ai.example.yml beside this file (every line is a comment)
+      # and read its "##" lines first, or write your own with `bin/rails ai:export_config`.
+      # Then uncomment this line and AI_CONFIG below: the file then owns the whole instance AI
+      # configuration, and deletes endpoints and models it doesn't list.
+      # - ./ai.example.yml:/rails/config/ai.yml:ro
     restart: unless-stopped
     depends_on:
       db:
