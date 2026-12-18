@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../providers/privacy_provider.dart';
 import '../theme/sure_colors.dart';
 import '../theme/sure_tokens.dart';
+import '../utils/account_type_label.dart';
 import '../utils/money_masker.dart';
 import 'money_text.dart';
 import 'sure_card.dart';
@@ -99,7 +101,8 @@ class AccountCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  account.displayAccountType,
+                  localizedAccountType(
+                      AppLocalizations.of(context), account.accountType),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),

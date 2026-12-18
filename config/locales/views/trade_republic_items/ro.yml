@@ -18,6 +18,7 @@ ro:
       session_expires_in: "Autentificarea expiră în %{time} (%{at})."
       error: "Eroare"
       synced: "Sincronizat acum %{time}. %{summary}."
+      synced_without_summary: "Sincronizat acum %{time}."
       setup_accounts: "Configurează conturile"
       delete: "Șterge"
       accounts_need_setup: "Contul necesită configurare"

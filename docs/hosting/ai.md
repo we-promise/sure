@@ -272,7 +272,7 @@ CATEGORIZATION_PROVIDER=jev                            # or choose it on the Sel
 ```
 
 - **One choice for the instance.** Since v0.7.7 the Jev choice applies to every family on the instance (it was per family before). On upgrade, an instance with one family keeps that family's choice; on an instance with several, every family goes back to the LLM provider until an admin chooses Jev again. Per-feature model lists come with the AI settings pages in a later release.
-- **Endpoints.** TypeSafe-style endpoints ending in `/v1/systemone` work, including a self-hosted server; Jev through OpenRouter (`https://openrouter.ai/api/alpha/decisions`) works with your OpenRouter key as `JEV_API_KEY` and `JEV_MODEL=~typesafe/jev-latest` (or a version, such as `typesafe/jev-1.14`). OpenRouter's free decisions model is `parallel/decisions-fast:free`, used in the live tests for that route. Anything else isn't supported: Sure leaves an unsupported endpoint out, logs a warning and categorizes with the LLM provider, and the settings form refuses one.
+- **Endpoints.** TypeSafe-style endpoints ending in `/v1/systemone` work, including a self-hosted server; Jev through OpenRouter (`https://openrouter.ai/api/alpha/decisions`) works with your OpenRouter key as `JEV_API_KEY` and `JEV_MODEL=~typesafe/jev-latest` (or a version, such as `typesafe/jev-1.14`). OpenRouter's free decisions model is `parallel/decisions-fast:free`, used in the live tests for that route. Other hosted servers that speak the same `/v1/systemone` protocol work the same way, with their own key as `JEV_API_KEY`; for example Decision Models: `JEV_ENDPOINT=https://api.decisionmodels.io/v1/systemone` and `JEV_MODEL=s1-pro` (model list: https://decisionmodels.io/models). Anything else isn't supported: Sure leaves an unsupported endpoint out, logs a warning and categorizes with the LLM provider, and the settings form refuses one.
 - **Self-hosted servers.** An `http://` endpoint is treated as a server on your own network, on any host (not only localhost). Sure sends it one request at a time; set `JEV_CONCURRENCY` to send more.
 - **Confidence threshold.** Only answers from TypeSafe's Jev are held back by the threshold, since only its confidence has been checked: on its own API (`api.typesafe.ai`), or a model whose name contains `typesafe` elsewhere. Other decision models' answers, and a self-hosted server's, always apply.
 - **No failover.** When Jev is chosen and fails, the batch is never sent to the LLM provider instead. A timeout, rate limit or outage is retried later; a rejected key or spent credit ends the run, so start it again once the key or credit is fixed.
@@ -399,6 +399,24 @@ AI_DEBUG_MODE=true
 - Responses from custom providers are **not streamed** — the chat shows "Thinking…" until the entire reply is generated, and a turn that chains tool calls stays there through every round, since tool-call responses have no text to display. If the chat errors while your model is clearly still working, raise `AI_RESPONSE_TIMEOUT` or lower `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`; `OPENAI_REQUEST_TIMEOUT` alone will not help. `AI_RESPONSE_TIMEOUT` has to cover the whole turn, so size it as `(1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × OPENAI_REQUEST_TIMEOUT` plus tool execution — a sum, not simply a larger number than the per-call limit
 - AI jobs run one at a time by default (`RAILS_AI_MAX_THREADS=1`), which suits a local model with one slot; see [Where AI jobs run](#where-ai-jobs-run-sidekiq-lanes) before raising it
 
+### Improving local model accuracy
+
+**Once the request fits in context, compare model quality before increasing the context window again.** A larger context window gives a model room for more information; it does not by itself establish that the model can use tools reliably or report financial data accurately.
+
+In a [community report on December 9, 2026](https://discord.com/channels/1397639792258449498/1580054793710469183/1580281125174255728), Jay (`jaysbeekay`) described useful results asking financial questions and finding duplicates with a self-hosted model identified as `Qwen3.6:27b` and a small context window. In his experience, choosing a more capable model helped more than increasing context beyond roughly 4,096 tokens.
+
+> [!NOTE]
+> This is one person's experience, not a controlled benchmark or a recommendation that 4,096 tokens is sufficient for every Sure conversation. The model identifier is preserved as reported, not a verified download tag. Jay did not specify the exact allocated context, quantization, hardware, serving runtime, or Sure version. The report does not establish PDF, categorization, or hosted-provider compatibility.
+
+When comparing local models:
+
+1. **Check capacity first.** While the model is running, use `ollama ps` on the Ollama host to inspect `CONTEXT` and `PROCESSOR`. Allow room for instructions, tool definitions, conversation history, returned records, and the reply. Long conversations or large transaction results may still need more context. See [Ollama's context-length guide](https://docs.ollama.com/context-length); increasing context also increases memory requirements.
+2. **Compare the same small task in fresh chats.** Start with one account and a short date range. Check returned names, balances, currencies, and transaction rows against Sure's pages. A plausible answer or a successful simple tool check is not enough to establish end-to-end accuracy.
+3. **Try a more capable tool-calling model within your hardware budget.** Keep the prompt, data scope, and context allocation comparable so you can distinguish a model improvement from a configuration change. Judge accuracy and latency together; a larger model is not automatically the best fit.
+4. **Record reproducible results.** Note the exact model tag, quantization, runtime and Sure versions, allocated context, prompt, and what was correct or incorrect. Use synthetic or redacted examples when sharing results, not personal financial records.
+
+See [Testing and Evaluation](#testing-and-evaluation) for more structured comparisons. Categorization scores are not a substitute for testing financial chat and tool use on your own workload.
+
 ### Docker Compose Example
 
 ```yaml
@@ -436,6 +454,8 @@ volumes:
 ```
 
 ## Model Recommendations
+
+For self-hosted chat, see [Improving local model accuracy](#improving-local-model-accuracy) for model-versus-context tradeoffs and a repeatable comparison checklist.
 
 > [!CAUTION]
 > **REMINDER:** Only `gpt-4.1` was ever supported prior to `v0.6.5-alpha*` builds!
@@ -1662,6 +1682,7 @@ Read and analysis:
 
 Write:
 - `update_transaction`, `update_budget`, `create_goal`
+- `split_transaction` / `unsplit_transaction` - Split a transaction into parts, re-split it, or undo the split
 - `unmatch_transfer` - Unlink a wrongly matched transfer
 - `update_transfer` - Count a transfer into an investment account as spending or as a plain transfer
 - `create_tag` / `update_tag`, `create_category` / `update_category` / `delete_category`

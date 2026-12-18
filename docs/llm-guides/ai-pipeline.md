@@ -121,9 +121,9 @@ flowchart LR
 | `extract_pdf` | prompt | generation: structured_output; ocr: ocr | PDF import (user) | The document you upload |
 | `embed` | prompt | embedding | Documents (user) | Your uploaded documents, as whole files to a vector store or as text chunks to an embedding model |
 | `search_documents` | interactive | embedding | Documents (user) | Your search text |
-| `categorize` | background | generation: structured_output; judgement: judge | Categories (family) | Transaction names; Transaction amounts; Categories your bank suggests; Your category names |
-| `shadow_categorize` | background | generation: structured_output; judgement: judge | Categories (shadow runs) (family) | Transaction names; Transaction amounts; Categories your bank suggests; Your category names |
-| `detect_merchants` | background | structured_output | Merchants (family) | Transaction names; Merchant names |
+| `categorize` | background | generation: structured_output; judgement: judge | Categories (family) | Transaction names; Transaction notes; Transaction amounts; Whether each transaction is income or an expense; Merchant names; Your category names |
+| `shadow_categorize` | background | generation: structured_output; judgement: judge | Categories (shadow runs) (family) | Transaction names; Transaction notes; Transaction amounts; Whether each transaction is income or an expense; Merchant names; Your category names |
+| `detect_merchants` | background | structured_output | Merchants (family) | Transaction names; Transaction notes; Transaction amounts; Whether each transaction is income or an expense; Merchant names |
 | `enhance_merchants` | background | structured_output | Merchants (family) | Merchant names |
 <!-- /ai:routes_doc -->
 
@@ -384,6 +384,8 @@ route that answered that item on each side. Nothing is applied.
   abstention included); an item only one side answered never agrees.
 - Only `ComparisonSubscriber` writes `Ai::Comparison`, and a shadow answer is never written to
   the item (`test/architecture/ai_shadow_test.rb`).
+- `DataCleanerJob` deletes comparisons after 90 days, so the shadow panel's agreement rate covers
+  recent results only.
 - A shadow job never retries: a failed diagnostic is skipped.
 
 **Tests**
