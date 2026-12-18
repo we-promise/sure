@@ -1,6 +1,11 @@
 ---
 es:
   activerecord:
+    attributes:
+      account/accountable:
+        after_intro_apr: Tipo posterior al promocional
+        apr: TAE
+        intro_apr_expires_on: Fecha de finalización del tipo promocional
     errors:
       models:
         credit_card:
