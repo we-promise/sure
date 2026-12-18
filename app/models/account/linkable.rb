@@ -79,8 +79,9 @@ module Account::Linkable
   # Plaid can deliver trades before its first usable investment snapshot.
   # The ledger's initial zero is not a total from which to infer cash.
   def awaiting_plaid_investment_anchor?
-    accountable_type == "Investment" && balance.zero? && linked_to?("PlaidAccount") &&
-      !has_current_anchor? && !has_opening_anchor? && !balances.exists? && !holdings.exists?
+    accountable_type == "Investment" && balance.zero? &&
+      !has_current_anchor? && !has_opening_anchor? && !balances.exists? && !holdings.exists? &&
+      (linked_to?("PlaidAccount") || (unlinked? && entries.exists?(source: "plaid")))
   end
 
   # Whether this account's provider applies the category matcher to imported

@@ -147,32 +147,96 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
   test "a relink before the first split write delivers activity to the live ledger" do
     feed = plaid_accounts(:one)
     prepare_split_import(feed, balance: 50)
-    original = feed.current_account
-    Account.find(original.id).update!(plaid_account_id: nil)
     replacement = accounts(:investment)
-    AccountProvider.create!(provider: PlaidAccount.find(feed.id), account: replacement)
+    link = AccountProvider.create!(provider: feed, account: feed.account)
+    PlaidAccount.cache do
+      original = feed.reload.current_account
+      # A different session's relink does not invalidate this worker's SQL cache.
+      AccountProvider.uncached(dirties: false) { link.update!(account: replacement) }
+      result = PlaidAccount::Processor.new(feed).process
 
-    result = PlaidAccount::Processor.new(feed).process
-
-    assert replacement.entries.exists?(external_id: "batch-entry")
-    refute original.entries.exists?(external_id: "batch-entry")
-    assert result.transactions_applied
+      assert replacement.entries.exists?(external_id: "batch-entry")
+      refute original.entries.exists?(external_id: "batch-entry")
+      assert result.transactions_applied
+    end
   end
 
   test "a link created after a cached miss receives the verified split positions" do
     feed = plaid_accounts(:one)
     feed.account.update!(plaid_account_id: nil)
     prepare_split_import(feed.reload, balance: 50)
-    feed.update!(raw_transactions_payload: {})
+    feed.update!(raw_transactions_payload: { removed: [ { transaction_id: "retracted" } ] })
     assert_nil feed.current_account
     assert_nil feed.account_provider
     ledger = accounts(:investment)
+    Account::ProviderImportAdapter.new(ledger).import_transaction(
+      external_id: "retracted", amount: 5, currency: "USD", date: Date.current, name: "Retracted", source: "plaid"
+    )
     link = AccountProvider.create!(provider: PlaidAccount.find(feed.id), account: ledger)
 
     result = PlaidAccount::Processor.new(feed).process
 
     assert_equal 1, result.holdings_processed
     assert_equal 5, ledger.holdings.where(account_provider: link).sole.qty
+    refute ledger.entries.exists?(external_id: "retracted")
+    assert result.transactions_applied
+  end
+
+  test "a relink at the first transaction commit cannot strand the rest of the delta" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    original = feed.current_account
+    replacement = accounts(:investment)
+    link = AccountProvider.create!(provider: feed, account: original)
+    row = feed.raw_transactions_payload.fetch("added").sole
+    feed.update!(raw_transactions_payload: { added: [ row, row.merge("transaction_id" => "second", "amount" => 7) ] })
+    scheduled = false
+    on_write = lambda do |event|
+      next if scheduled || event.payload[:name] != "Entry Create"
+
+      scheduled = true
+      Entry.current_transaction.after_commit { link.update!(account: replacement) }
+    end
+    ActiveSupport::Notifications.subscribed(on_write, "sql.active_record") do
+      PlaidAccount::Processor.new(feed).process
+    end
+    assert_equal replacement, link.reload.account
+    assert_equal 2, original.entries.where(external_id: %w[batch-entry second]).count
+    refute replacement.entries.exists?(external_id: "second")
+  end
+
+  test "a detached first-snapshot ledger cannot infer cash from Plaid trades" do
+    feed = plaid_accounts(:one)
+    feed.account.update!(plaid_account_id: nil)
+    prepare_split_import(feed.reload, balance: 60)
+    feed.update!(raw_transactions_payload: {}, raw_holdings_payload: feed.raw_holdings_payload.merge(
+      "transactions" => [ investment_trade ]
+    ))
+    PlaidAccount::Processor.new(feed).process
+    ledger = feed.reload.current_account
+    feed.account_provider.destroy!
+
+    Balance::Materializer.new(ledger).materialize_balances
+    assert_empty ledger.balances
+    assert_empty ledger.holdings
+    assert_equal 0, ledger.reload.cash_balance
+  end
+
+  test "an overflowing aggregate rejects only that snapshot and preserves activity" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 110_000_000)
+    payload = feed.raw_holdings_payload
+    payload["holdings"].each_with_index do |row, i|
+      row.merge!("quantity" => (5 + i) * 10**15, "institution_price" => "0.00000001")
+    end
+    feed.update!(raw_holdings_payload: payload)
+    ledger = feed.current_account
+    before = ledger.balance
+    result = PlaidAccount::Processor.new(feed).process
+
+    assert result.snapshot_rejected
+    assert_equal before, ledger.reload.balance
+    assert ledger.entries.exists?(external_id: "batch-entry")
   end
 
   test "a relink after ledger import rejects publication but lets siblings process" do
@@ -199,6 +263,9 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal 1, original.entries.where(external_id: "batch-entry").count
     assert_equal before, other.reload.balance
     assert_empty other.holdings.where(account_provider: link)
+    incident = DebugLogEntry.where(account_provider: link, provider_key: "plaid", source: "PlaidAccount::Processor").sole
+    assert_equal original, incident.account
+    assert_equal account.id, incident.metadata.fetch("plaid_account_id")
   end
 
   test "a rejected linked snapshot reports an error but acknowledges applied transactions" do

@@ -41,7 +41,7 @@ class PlaidAccount < ApplicationRecord
         reset_account_provider
         reset_linked_account
         reset_account
-        ledger.account = current_account
+        ledger.account = self.class.uncached { current_account }
       end
       unless destination && destination == ledger.account&.id
         raise Processor::LinkChanged, "Plaid ledger changed during import"

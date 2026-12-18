@@ -8,11 +8,14 @@ class PlaidAccount::Transactions::Processor
     modified_transactions.any? { |transaction| transaction["transaction_id"].present? }
   end
 
-  def process(ledger: nil)
-    # Each entry is processed inside a transaction, but to avoid locking up the DB when
-    # there are hundreds or thousands of transactions, we process them individually.
+  def removals?
+    removed_transactions.any?
+  end
+
+  def process
     modified_transactions.each do |transaction|
-      plaid_account.with_activity_ledger(ledger) do
+      # Isolate each entry even when a split feed holds the link lock.
+      PlaidAccount.transaction(requires_new: true) do
         PlaidEntry::Processor.new(
           transaction,
           plaid_account: plaid_account,
@@ -23,11 +26,9 @@ class PlaidAccount::Transactions::Processor
 
     return if removed_transactions.empty?
 
-    PlaidAccount.transaction do
-      plaid_account.with_activity_ledger(ledger) do
-        removed_transactions.each do |transaction|
-          remove_plaid_transaction(transaction)
-        end
+    PlaidAccount.transaction(requires_new: true) do
+      removed_transactions.each do |transaction|
+        remove_plaid_transaction(transaction)
       end
     end
   end
