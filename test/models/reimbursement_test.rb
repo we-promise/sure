@@ -230,6 +230,49 @@ class ReimbursementTest < ActiveSupport::TestCase
     assert_equal reimbursement, @repayment.reload.owning_reimbursement
   end
 
+  test "proportional rounding keeps every share within its outflow and sums to the total" do
+    small = 4.times.map { |i| create_transaction(account: @account, date: @date, amount: 0.01, name: "Small #{i}") }
+    repayment = create_transaction(account: @account, date: @date, amount: -0.02, name: "Small repayment")
+
+    reimbursement = Reimbursement.group!(family: @family, entries: small + [ repayment ])
+    shares = reimbursement.outflow_members.map { |member| member.share || 0 }
+
+    assert_equal 0.02, shares.sum
+    assert shares.all? { |share| share.between?(0, 0.01) }
+    assert_equal 2, small.count { |entry| entry.reload.split_parent? }
+    assert_equal 0.02, small.sum { |entry| entry.child_entries.where(excluded: true).sum(:amount) }
+  end
+
+  test "proportional shares stay within the amount columns' scale for 8-decimal currencies" do
+    bills = 2.times.map { |i| create_transaction(account: @account, date: @date, amount: 0.0001, currency: "BTC", name: "Fee #{i}") }
+    repayment = create_transaction(account: @account, date: @date, amount: -0.0001, currency: "BTC", name: "Fee repayment")
+
+    Reimbursement.group!(family: @family, entries: bills + [ repayment ])
+
+    bills.each do |bill|
+      assert_equal bill.amount, bill.reload.child_entries.sum(:amount) if bill.split_parent?
+    end
+    assert_equal 0.0001, bills.sum { |bill| bill.child_entries.where(excluded: true).sum(:amount) }
+  end
+
+  test "refuses explicit shares the amount columns can't store" do
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      Reimbursement.group!(family: @family, entries: [ @bill, @repayment ], shares: { @bill.id => "600.00001" })
+    end
+
+    assert_includes error.record.errors.details[:base], { error: :invalid_shares }
+  end
+
+  test "ungroup! keeps a category lock the repayment had before grouping" do
+    @repayment.transaction.lock_attr!(:category_id)
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+
+    reimbursement.ungroup!
+
+    assert @repayment.reload.transaction.locked?(:category_id)
+    assert_equal categories(:income), @repayment.transaction.category
+  end
+
   test "an outflow grouped with a zero share can't be split some other way" do
     other_bill = create_transaction(account: @account, date: @date, amount: 50, name: "Taxi")
     Reimbursement.group!(family: @family, entries: [ @bill, other_bill, @repayment ], shares: { @bill.id => "600", other_bill.id => "0" })
@@ -247,5 +290,25 @@ class ReimbursementTest < ActiveSupport::TestCase
       assert_raises(Entry::ReimbursedError) { entry.destroy_unless_split_part_transferred! }
     end
     assert Entry.exists?(@repayment.id)
+  end
+
+  test "regroup! and ungroup! check authorize against the members under the lock" do
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    checked = nil
+
+    assert_raises(Reimbursement::NotAuthorized) do
+      reimbursement.ungroup!(authorize: ->(entries) { checked = entries.map(&:id); false })
+    end
+
+    assert_equal [ @bill.id, @repayment.id ].sort, checked.sort
+    assert Reimbursement.exists?(reimbursement.id)
+    assert @repayment.reload.excluded?
+  end
+
+  test "members_in leaves out entries outside the scope" do
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+
+    assert_equal [ @bill, @repayment ], reimbursement.members_in(Entry.all).map(&:entry)
+    assert_equal [ @repayment ], reimbursement.members_in(Entry.where(id: @repayment.id)).map(&:entry)
   end
 end

@@ -12,6 +12,9 @@ class Reimbursement < ApplicationRecord
   CANDIDATE_WINDOW = 90.days
   CANDIDATE_LIMIT = 50
 
+  # Raised by regroup! and ungroup! when the caller may not change every member.
+  class NotAuthorized < StandardError; end
+
   belongs_to :family
   has_many :reimbursement_entries, dependent: :delete_all
   has_many :entries, through: :reimbursement_entries
@@ -60,17 +63,21 @@ class Reimbursement < ApplicationRecord
   end
 
   # Replaces the members with `entries`, under the same locks as group!.
-  def regroup!(entries:, shares: {})
+  #
+  # @param authorize [Proc] called with the current members and `entries` once they are
+  #   locked; returning false raises NotAuthorized. Checking under the lock
+  #   means a concurrent regroup can't slip in a member the caller never checked.
+  def regroup!(entries:, shares: {}, authorize: ->(_) { true })
     self.class.transaction do
-      lock_entries!(self.entries.to_a + entries)
+      lock_members!(entries, authorize)
       release!
       apply!(entries, shares)
     end
   end
 
-  def ungroup!
+  def ungroup!(authorize: ->(_) { true })
     self.class.transaction do
-      lock_entries!(entries.to_a)
+      lock_members!([], authorize)
       release!
       destroy!
     end
@@ -88,9 +95,15 @@ class Reimbursement < ApplicationRecord
     inflow_members.sum { |member| member.entry.amount.abs }
   end
 
+  # The members whose entries are in `scope` (what the viewer may see), inflows last.
+  def members_in(scope)
+    reimbursement_entries.where(entry_id: scope.select(:id)).includes(entry: :account)
+      .sort_by { |member| [ member.inflow? ? 1 : 0, member.entry.date ] }
+  end
+
   private
     def apply!(entries, shares)
-      entries = lock_entries!(entries)
+      entries = lock_entries!(entries.map(&:id))
       outflows, inflows = entries.partition { |entry| entry.amount.positive? }
 
       validate_members!(entries, outflows, inflows)
@@ -106,7 +119,12 @@ class Reimbursement < ApplicationRecord
       end
 
       inflows.each do |inflow|
-        reimbursement_entries.create!(entry: inflow, role: "inflow", previous_category_id: inflow.entryable.category_id)
+        reimbursement_entries.create!(
+          entry: inflow,
+          role: "inflow",
+          previous_category_id: inflow.entryable.category_id,
+          previous_category_locked: inflow.entryable.locked?(:category_id)
+        )
         inflow.update!(excluded: true)
         inflow.mark_user_modified!
         inflow.entryable.update!(category: category)
@@ -125,11 +143,13 @@ class Reimbursement < ApplicationRecord
         entry = member.entry
 
         if member.outflow?
-          entry.unsplit! if entry.split_parent?
+          # Only a positive share split the outflow. A grouped outflow can't be split any
+          # other way, so the check is for an outflow whose split was already removed.
+          entry.unsplit! if member.share && entry.split_parent?
         else
           entry.update!(excluded: false)
           entry.entryable.update!(category_id: member.previous_category_id)
-          entry.entryable.unlock_attr!(:category_id)
+          entry.entryable.unlock_attr!(:category_id) unless member.previous_category_locked?
         end
       end
     end
@@ -148,10 +168,19 @@ class Reimbursement < ApplicationRecord
       outflow.split!(splits, lock_attributes: true)
     end
 
+    # Locks this group, so membership changes take turns, then its current members and
+    # `entries`, and checks `authorize` against them.
+    def lock_members!(entries, authorize)
+      lock!
+      locked = lock_entries!(reimbursement_entries.pluck(:entry_id) + entries.map(&:id))
+
+      raise NotAuthorized unless authorize.call(locked)
+    end
+
     # Takes the same transaction-then-entry row locks as bulk updates and transfer matching,
     # and returns the entries reloaded under them.
-    def lock_entries!(entries)
-      ids = entries.map(&:id).uniq
+    def lock_entries!(ids)
+      ids = ids.uniq
       Entry.lock_for_bulk_update!(ids)
       Entry.where(id: ids).includes(:account, entryable: :tags).to_a
     end
@@ -176,29 +205,53 @@ class Reimbursement < ApplicationRecord
         !ReimbursementEntry.where(entry_id: entry.id).where.not(reimbursement_id: id).exists?
     end
 
-    # @return [Hash{String => BigDecimal}] reimbursed amount per outflow id, summing to total
+    # @return [Hash{String => BigDecimal}] reimbursed amount per outflow id, each between zero
+    #   and the outflow's amount and summing to total
     def allocate(outflows, total, shares)
       shares = shares.to_h.transform_keys(&:to_s).compact_blank
+      shares = shares.any? ? explicit_shares(outflows, shares) : proportional_shares(outflows, total)
 
-      if shares.any?
-        shares = outflows.to_h { |outflow| [ outflow.id, shares.fetch(outflow.id, 0).to_d ] }
+      fail_with!(:invalid_shares) unless shares.values.sum == total
+      fail_with!(:invalid_shares) if outflows.any? { |outflow| !shares[outflow.id].between?(0, outflow.amount) }
 
-        fail_with!(:invalid_shares) unless shares.values.sum == total
-        fail_with!(:invalid_shares) if outflows.any? { |outflow| !shares[outflow.id].between?(0, outflow.amount) }
+      shares
+    end
 
-        return shares
-      end
+    # Shares the amount columns can't store would be rounded on save, and the split
+    # parts would no longer add up to their outflow.
+    def explicit_shares(outflows, shares)
+      shares = outflows.to_h { |outflow| [ outflow.id, shares.fetch(outflow.id, 0).to_d ] }
+      fail_with!(:invalid_shares) if shares.values.any? { |share| share.round(Entry::SplitParts::AMOUNT_SCALE) != share }
+      shares
+    end
 
-      precision = Money::Currency.new(outflows.first.currency).default_precision
+    # Each outflow gets its proportion of the total rounded down to the currency's minor
+    # unit (at most the amount columns' scale), and what that leaves goes a unit at a time
+    # to the largest rounding losses. Rounding down keeps every share within its outflow,
+    # and the shares sum to the total exactly.
+    def proportional_shares(outflows, total)
+      scale = [ Money::Currency.new(outflows.first.currency).default_precision, Entry::SplitParts::AMOUNT_SCALE ].min
+      unit = BigDecimal(10)**-scale
       spent = outflows.sum(&:amount)
-      allocated = 0
 
-      # The last outflow takes the rounding remainder, so the shares sum to the inflow total.
-      outflows.each_with_index.to_h do |outflow, index|
-        share = index == outflows.size - 1 ? total - allocated : (total * outflow.amount / spent).round(precision)
-        allocated += share
-        [ outflow.id, share ]
+      exact = outflows.to_h { |outflow| [ outflow.id, total * outflow.amount / spent ] }
+      shares = exact.transform_values { |share| share.floor(scale) }
+      left = total - shares.values.sum
+
+      # A total with more decimals than the minor unit leaves a remainder smaller than a
+      # unit, which the second pass places wherever there is room.
+      by_loss = outflows.sort_by { |outflow| [ -(exact[outflow.id] - shares[outflow.id]), outflow.id ] }
+      [ unit, nil ].each do |step|
+        by_loss.each do |outflow|
+          add = [ left, outflow.amount - shares[outflow.id], step ].compact.min
+          next unless add.positive?
+
+          shares[outflow.id] += add
+          left -= add
+        end
       end
+
+      shares
     end
 
     def fail_with!(reason)

@@ -110,6 +110,50 @@ class ReimbursementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='entry[excluded]']", count: 0
   end
 
+  test "the drawer blurs the reimbursed share in privacy mode" do
+    Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
+
+    get transaction_url(@bill)
+
+    assert_select "span.privacy-sensitive", text: /60/
+  end
+
+  test "members on accounts the user can't see stay hidden and can't be changed" do
+    private_account = @user.family.accounts.create!(name: "Private", balance: 0, currency: "USD", accountable: Depository.new, owner: @user)
+    private_repayment = create_transaction(amount: -20, name: "Private repayment", account: private_account)
+    Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment, private_repayment ])
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+
+    get transaction_url(@bill)
+    assert_response :success
+    assert_no_match "Private repayment", response.body
+    assert_select "p", text: I18n.t("reimbursements.summary.hidden", count: 1)
+    assert_select "a[href=?]", edit_transaction_reimbursement_path(@bill), count: 0
+
+    get edit_transaction_reimbursement_url(@bill)
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("reimbursements.hidden_members"), flash[:alert]
+
+    assert_no_difference "Reimbursement.count" do
+      delete transaction_reimbursement_url(@bill)
+    end
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert private_repayment.reload.excluded?
+  end
+
+  test "update and destroy report a reimbursed part linked as a transfer" do
+    Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
+    Reimbursement.any_instance.stubs(:ungroup!).raises(Entry::SplitPartTransferredError)
+
+    delete transaction_reimbursement_url(@bill)
+
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("reimbursements.part_transferred"), flash[:alert]
+  end
+
   test "a grouped transaction can't be deleted, alone or in bulk" do
     Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
 

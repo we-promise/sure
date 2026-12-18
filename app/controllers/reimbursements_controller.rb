@@ -26,31 +26,50 @@ class ReimbursementsController < ApplicationController
   end
 
   def edit
-    @members = @reimbursement.reimbursement_entries.includes(entry: :account).sort_by { |member| [ member.inflow? ? 1 : 0, member.entry.date ] }
+    @members = @reimbursement.members_in(Current.accessible_entries)
+
+    # Saving replaces every member, so the form has to show them all.
+    if @members.size < @reimbursement.reimbursement_entries.count
+      redirect_to transactions_path, alert: t("reimbursements.hidden_members")
+      return
+    end
+
     @candidates = Reimbursement.candidates_for(@entry, scope: Current.accessible_entries)
   end
 
   def update
-    member_entries = @reimbursement.entries.to_a
-    entries = writable_entries(selected_entry_ids, also_check: member_entries)
+    entries = writable_entries(selected_entry_ids)
     return unless entries
 
-    @reimbursement.regroup!(entries: entries, shares: share_params)
+    member_entries = []
+    @reimbursement.regroup!(entries: entries, shares: share_params, authorize: ->(locked) {
+      member_entries = locked
+      writable?(locked)
+    })
     sync_accounts_later(entries + member_entries)
 
     redirect_to transactions_path, notice: t(".success")
   rescue ActiveRecord::RecordInvalid => e
     redirect_to transactions_path, alert: e.record.errors.full_messages.to_sentence
+  rescue Reimbursement::NotAuthorized
+    redirect_to transactions_path, alert: t("accounts.not_authorized")
+  rescue Entry::SplitPartTransferredError
+    redirect_to transactions_path, alert: t("reimbursements.part_transferred")
   end
 
   def destroy
-    member_entries = @reimbursement.entries.to_a
-    return unless writable_entries([], also_check: member_entries)
-
-    @reimbursement.ungroup!
+    member_entries = []
+    @reimbursement.ungroup!(authorize: ->(locked) {
+      member_entries = locked
+      writable?(locked)
+    })
     sync_accounts_later(member_entries)
 
     redirect_to transactions_path, notice: t(".success")
+  rescue Reimbursement::NotAuthorized
+    redirect_to transactions_path, alert: t("accounts.not_authorized")
+  rescue Entry::SplitPartTransferredError
+    redirect_to transactions_path, alert: t("reimbursements.part_transferred")
   end
 
   private
@@ -74,10 +93,9 @@ class ReimbursementsController < ApplicationController
       shares.to_h.compact_blank.transform_values(&:to_d)
     end
 
-    # Loads the entries the user may see and checks they may write to every account involved,
-    # including `also_check` (members being dropped from or ungrouped with the reimbursement).
+    # Loads the entries the user may see and checks they may write to every account involved.
     # Returns nil after redirecting when they may not.
-    def writable_entries(ids, also_check: [])
+    def writable_entries(ids)
       ids = ids.uniq
       entries = Current.accessible_entries.where(id: ids).includes(:account).to_a
 
@@ -86,10 +104,19 @@ class ReimbursementsController < ApplicationController
         return
       end
 
-      accounts = (entries + also_check).map(&:account).uniq
+      accounts = entries.map(&:account).uniq
       return nil unless accounts.all? { |account| require_account_permission!(account, redirect_path: transactions_path) }
 
       entries
+    end
+
+    # Whether the user may see `entries` and write to each of their accounts. Used for the
+    # members, which regroup! and ungroup! only know once they hold the group's lock.
+    def writable?(entries)
+      ids = entries.map(&:id)
+
+      Current.accessible_entries.where(id: ids).count == ids.size &&
+        entries.map(&:account).uniq.all? { |account| AccountPolicy.new(Current.user, account).permits?(:write) }
     end
 
     def sync_accounts_later(entries)
