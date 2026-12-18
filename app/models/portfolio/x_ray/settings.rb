@@ -27,18 +27,19 @@ class Portfolio::XRay::Settings
 
     changes = changes.deep_stringify_keys
 
-    updated = rules.each_with_object({}) do |rule, settings|
-      stored = stored_for(rule).slice("enabled").merge(numeric_thresholds(rule, stored_for(rule)))
-      change = changes[rule.key]
-      if change.is_a?(Hash)
-        stored["enabled"] = ActiveModel::Type::Boolean.new.cast(change["enabled"]) != false if change.key?("enabled")
-        stored.merge!(numeric_thresholds(rule, change))
+    user.update_portfolio_x_ray_preferences do |current|
+      rules.each_with_object({}) do |rule, settings|
+        previous = rule_settings(current, rule)
+        stored = previous.slice("enabled").merge(numeric_thresholds(rule, previous))
+        change = changes[rule.key]
+        if change.is_a?(Hash)
+          stored["enabled"] = ActiveModel::Type::Boolean.new.cast(change["enabled"]) != false if change.key?("enabled")
+          stored.merge!(numeric_thresholds(rule, change))
+        end
+        stored.transform_values! { |value| value.is_a?(BigDecimal) ? value.to_f : value }
+        settings[rule.key] = stored if stored.any?
       end
-      stored.transform_values! { |value| value.is_a?(BigDecimal) ? value.to_f : value }
-      settings[rule.key] = stored if stored.any?
     end
-
-    user.update_portfolio_x_ray_preferences(updated)
   end
 
   private
@@ -47,7 +48,11 @@ class Portfolio::XRay::Settings
     end
 
     def stored_for(rule)
-      stored = user.portfolio_x_ray_preferences[rule.key]
+      rule_settings(user.portfolio_x_ray_preferences, rule)
+    end
+
+    def rule_settings(all, rule)
+      stored = all[rule.key]
       stored.is_a?(Hash) ? stored : {}
     end
 

@@ -996,8 +996,13 @@ class User < ApplicationRecord
     stored.is_a?(Hash) ? stored : {}
   end
 
-  def update_portfolio_x_ray_preferences(settings)
-    with_locked_preferences { |prefs| prefs["portfolio_x_ray"] = settings }
+  # Yields the stored settings, re-read under the row lock, and saves what
+  # the block returns, so a save from a stale user keeps another's change.
+  def update_portfolio_x_ray_preferences
+    with_locked_preferences do |prefs|
+      stored = prefs["portfolio_x_ray"]
+      prefs["portfolio_x_ray"] = yield(stored.is_a?(Hash) ? stored : {})
+    end
   end
 
   # Reports preferences management

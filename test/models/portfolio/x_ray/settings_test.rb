@@ -39,6 +39,9 @@ class Portfolio::XRay::SettingsTest < ActiveSupport::TestCase
 
     @user.update_columns(preferences: { "portfolio_x_ray" => [ 1 ] })
     assert @settings.enabled?(@rule)
+
+    @settings.update!("account_concentration" => { "max_share" => 55 })
+    assert_equal({ "account_concentration" => { "max_share" => 55.0 } }, @user.reload.preferences["portfolio_x_ray"])
   end
 
   test "an update keeps the other rules' stored settings" do
@@ -47,6 +50,18 @@ class Portfolio::XRay::SettingsTest < ActiveSupport::TestCase
 
     stored = @user.reload.preferences["portfolio_x_ray"]
     assert_equal false, stored.dig("liquidity", "enabled")
+    assert_equal 60.0, stored.dig("account_concentration", "max_share")
+  end
+
+  test "two saves from users loaded before either keep both rules' settings" do
+    first = User.find(@user.id)
+    second = User.find(@user.id)
+
+    Portfolio::XRay::Settings.new(first).update!("liquidity" => { "min_share" => 10 })
+    Portfolio::XRay::Settings.new(second).update!("account_concentration" => { "max_share" => 60 })
+
+    stored = @user.reload.preferences["portfolio_x_ray"]
+    assert_equal 10.0, stored.dig("liquidity", "min_share")
     assert_equal 60.0, stored.dig("account_concentration", "max_share")
   end
 
