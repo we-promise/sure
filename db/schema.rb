@@ -59,6 +59,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000003) do
     t.string "institution_name_hint", limit: 200
     t.decimal "match_confidence", precision: 5, scale: 4
     t.decimal "opening_balance", precision: 19, scale: 4
+    t.datetime "original_file_purged_at"
     t.decimal "parser_confidence", precision: 5, scale: 4
     t.date "period_end_on"
     t.date "period_start_on"
@@ -299,6 +300,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000003) do
     t.string "name", null: false
     t.string "ocr_prompt"
     t.decimal "output_cost_per_mtok", precision: 12, scale: 6
+    t.decimal "search_threshold", precision: 4, scale: 3, default: "0.3", null: false
     t.datetime "updated_at", null: false
     t.index ["ai_endpoint_id", "name"], name: "index_ai_models_on_ai_endpoint_id_and_name", unique: true
     t.index ["ai_endpoint_id"], name: "index_ai_models_on_ai_endpoint_id"
@@ -977,6 +979,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000003) do
 
   create_table "families", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.jsonb "ai_consents", default: {}, null: false
+    t.boolean "ai_keep_document_files", default: false, null: false
+    t.boolean "ai_keep_statement_files", default: true, null: false
     t.decimal "ai_operator_cost_cap", precision: 10, scale: 2
     t.decimal "ai_own_cost_cap", precision: 10, scale: 2
     t.jsonb "ai_prompt_overrides", default: {}, null: false
@@ -988,7 +992,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000003) do
     t.string "bills_feed_token"
     t.boolean "categories_locked", default: false, null: false
     t.decimal "categorization_confidence_threshold", precision: 3, scale: 2, default: "0.7", null: false
-    t.decimal "categorization_shadow_rate", precision: 3, scale: 2, default: "0.0", null: false
     t.string "country", default: "US"
     t.datetime "created_at", null: false
     t.string "currency", default: "USD"
@@ -1014,10 +1017,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000003) do
     t.datetime "updated_at", null: false
     t.string "vector_store_endpoint"
     t.string "vector_store_id"
+    t.string "vector_store_identity"
     t.index ["bills_feed_token"], name: "index_families_on_bills_feed_token", unique: true
     t.check_constraint "assistant_type::text = ANY (ARRAY['builtin'::character varying::text, 'external'::character varying::text])", name: "chk_families_assistant_type"
     t.check_constraint "categorization_confidence_threshold >= 0::numeric AND categorization_confidence_threshold <= 1::numeric", name: "chk_families_categorization_confidence_threshold"
-    t.check_constraint "categorization_shadow_rate >= 0::numeric AND categorization_shadow_rate <= 1::numeric", name: "chk_families_categorization_shadow_rate"
     t.check_constraint "default_account_sharing::text = ANY (ARRAY['shared'::character varying::text, 'private'::character varying::text])", name: "chk_families_default_account_sharing"
     t.check_constraint "month_start_day >= 1 AND month_start_day <= 28", name: "month_start_day_range"
   end

@@ -14,7 +14,7 @@ class VectorStore::IndexStatusJob < ApplicationJob
     return unless document.status == "processing"
 
     family = document.family
-    return mark_error_if_processing(document, "vector store no longer configured") if family.vector_store_id.blank?
+    return mark_error_if_processing(document, "vector store no longer configured") if family.document_store_id(document).blank?
 
     # Another store can't speak for this one's file (pgvector would call any id ready).
     accepted_by = document.metadata.to_h["vector_store"]
@@ -24,7 +24,7 @@ class VectorStore::IndexStatusJob < ApplicationJob
       return mark_error_if_processing(document, message)
     end
 
-    response = adapter.file_status(store_id: family.vector_store_id, file_id: document.provider_file_id)
+    response = adapter.file_status(store_id: family.document_store_id(document), file_id: document.provider_file_id)
     status = response.success? ? response.data[:status] : "processing"
 
     case status

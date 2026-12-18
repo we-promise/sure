@@ -5,11 +5,15 @@
 # - ocr_prompt: for an `ocr` model read through chat, its prompt folder (app/prompts/ocr_<name>),
 #   because OCR models differ in the prompt and chat template they expect;
 # - prices: USD per million tokens (input, output, cache_read, cache_write) in place of RubyLLM's
-#   registry prices; a price left out keeps the registry's.
+#   registry prices; a price left out keeps the registry's;
+# - search_threshold: for an embedding model (or a vector store), the score a document search
+#   result needs to count as a match. Models score differently: unrelated text scored 0.14-0.17 on
+#   OpenAI's store, 0.47 on gemini-embedding-001 and 0.77 on granite.
 class Ai::Config::Model < Data.define(:endpoint, :name, :capabilities, :context_window, :max_output_tokens,
-                                      :batch_size, :embedding_dimensions, :ocr_prompt, :prices)
+                                      :batch_size, :embedding_dimensions, :ocr_prompt, :prices, :search_threshold)
   CAPABILITIES = %w[tools vision documents ocr thinking streaming structured_output embedding judge calibrated_confidence].freeze
   DEFAULT_BATCH_SIZE = 25   # LLM_MAX_ITEMS_PER_CALL's default
+  DEFAULT_SEARCH_THRESHOLD = 0.3   # calibrated on OpenAI's store
   # OCR prompt folders (app/prompts/ocr_<name>): `markdown` asks a general vision model for a
   # Markdown transcription; `unlimited_ocr_2` is the model card's "<PAGE>" per page, then
   # "Multi page parsing.", for GGUF templates that don't write it themselves.
@@ -17,7 +21,8 @@ class Ai::Config::Model < Data.define(:endpoint, :name, :capabilities, :context_
   PRICE_KINDS = %i[input output cache_read cache_write].freeze
 
   def initialize(endpoint:, name:, capabilities: [], context_window: nil, max_output_tokens: nil,
-                 batch_size: DEFAULT_BATCH_SIZE, embedding_dimensions: nil, ocr_prompt: nil, prices: {})
+                 batch_size: DEFAULT_BATCH_SIZE, embedding_dimensions: nil, ocr_prompt: nil, prices: {},
+                 search_threshold: DEFAULT_SEARCH_THRESHOLD)
     capabilities = Array(capabilities).map(&:to_s).uniq.freeze
     unknown = capabilities - CAPABILITIES
     raise ArgumentError, "unknown capabilities: #{unknown.join(", ")}" if unknown.any?
@@ -28,6 +33,8 @@ class Ai::Config::Model < Data.define(:endpoint, :name, :capabilities, :context_
     raise ArgumentError, "unknown prices: #{unknown.join(", ")}" if unknown.any?
     bad = prices.reject { |_, rate| rate.finite? && rate >= 0 }
     raise ArgumentError, "prices must be zero or more: #{bad.map { "#{_1}: #{_2}" }.join(", ")}" if bad.any?
+    search_threshold = Float(search_threshold || DEFAULT_SEARCH_THRESHOLD)
+    raise ArgumentError, "search_threshold must be from 0 to 1" unless search_threshold.between?(0, 1)
 
     super
   end

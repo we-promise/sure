@@ -1,5 +1,5 @@
-# How far the household trusts a calibrated answer, and how often a second model sees its data for
-# comparison. Behind the preview gate, as the categorization settings have been.
+# How far the household trusts a calibrated answer. Behind the preview gate, as the categorization
+# settings have been. Shadow comparisons are a switch on the AI features page.
 class Settings::Ai::CategorizationsController < Settings::Ai::BaseController
   before_action :require_preview
 
@@ -9,7 +9,7 @@ class Settings::Ai::CategorizationsController < Settings::Ai::BaseController
   end
 
   def update
-    permitted = params.require(:family).permit(:categorization_confidence_threshold, :categorization_shadow_rate)
+    permitted = params.require(:family).permit(:categorization_confidence_threshold)
     updates = permitted.to_h.compact_blank.transform_values { unit_interval(_1) }
     return redirect_to(settings_ai_categorization_path, alert: t(".invalid")) if updates.value?(:invalid)
 

@@ -17,7 +17,7 @@ module Ai::Routes
     extract_pdf:       { lane: :prompt,      needs: { generation: %i[structured_output], ocr: %i[ocr] }, requires: :generation, consent: :user,
                          sends: %i[uploaded_document] },
     embed:             { lane: :prompt,      needs: %i[embedding],              consent: :user,
-                         sends: %i[depends_on_vector_store] },
+                         sends: %i[document_chunks] },   # whole_documents on a vector store (sends_for)
     search_documents:  { lane: :interactive, route_of: :embed, consent_as: :embed, consent: :user,
                          sends: %i[search_query] },
     categorize:        { lane: :background,  needs: { generation: %i[structured_output], judgement: %i[judge] }, consent: :family,
@@ -45,6 +45,10 @@ module Ai::Routes
 
   # The AI features page's rows, in the same order, Documents last.
   CONSENT_ROWS = (PAGE_FEATURES + %i[embed]).freeze
+
+  # The operator's comparison routes, each run beside its primary and never applied (Ai::Shadow).
+  # Each has its own consent, a switch under its primary's row.
+  SHADOW_FEATURES = MATRIX.select { |_, spec| spec[:shadow_of] }.keys.freeze
 
   module_function
 
@@ -91,12 +95,20 @@ module Ai::Routes
   # A row whose features run without anyone asking, on everyone's transactions.
   def background?(key) = fetch(key)[:consent] == :family
 
-  # Everything sent under one consent key, so a row's manifest covers its whole group.
-  def sends_for(key)
-    MATRIX.select { |feature, _| consent_key(feature) == key.to_sym }
-          .flat_map { |feature, spec| spec[:sends] || fetch(spec[:shadow_of])[:sends] }
-          .uniq
+  # Everything sent under one consent key, so a row's manifest covers its whole group. A family's
+  # documents go as text chunks to an embedding model, or whole to a vector store when its `embed`
+  # route is one, so moving between the two asks the family again. Without a family, the table's
+  # own list.
+  def sends_for(key, family: nil)
+    sends = MATRIX.select { |feature, _| consent_key(feature) == key.to_sym }
+                  .flat_map { |feature, spec| spec[:sends] || fetch(spec[:shadow_of])[:sends] }
+                  .uniq
+    return sends unless sends.include?(:document_chunks) && embed_on_vector_store?(family)
+
+    sends.map { _1 == :document_chunks ? :whole_documents : _1 }
   end
+
+  def embed_on_vector_store?(family) = family&.ai_routes_for(:embed)&.first&.endpoint&.vector_store? || false
 
   # The routing and manifest table in docs/llm-guides/ai-pipeline.md (bin/rails ai:routes_doc).
   def doc_table

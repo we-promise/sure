@@ -10,7 +10,7 @@
   </div>
 <% end %>
 
-<% Ai::Routes::PAGE_FEATURES.each do |feature| %>
+<% (Ai::Routes::PAGE_FEATURES + Ai::Routes::SHADOW_FEATURES).each do |feature| %>
   <%= render "settings/ai/routes/feature", feature:, entries: @routes.fetch(feature.to_s, []), models: @models,
                                            status: config.route_status(feature), paused: @paused, editable: %>
 <% end %>

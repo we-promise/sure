@@ -13,6 +13,19 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: I18n.t("account_statements.index.title")
   end
 
+  test "a statement whose file wasn't kept says so where the download was" do
+    statement = AccountStatement.create_from_upload!(family: @account.family, account: @account,
+                                                     file: uploaded_file(filename: "dropped.csv", content_type: "text/csv"))
+    statement.original_file.purge
+    statement.update!(original_file_purged_at: Time.current)
+
+    get account_statement_url(statement)
+    assert_select "span", text: I18n.t("account_statements.table.file_not_kept")
+
+    get account_statements_url
+    assert_select "##{ActionView::RecordIdentifier.dom_id(statement)} span", text: I18n.t("account_statements.table.file_not_kept")
+  end
+
   test "statement vault only lists linked statements for accessible accounts" do
     accessible_statement = AccountStatement.create_from_upload!(
       family: @account.family,

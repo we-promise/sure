@@ -1,5 +1,6 @@
 # Where document data goes: the one embedding model (the `embed` route takes one, since vectors
-# from two models live in different spaces) and the store that keeps the vectors.
+# from two models live in different spaces), the score its search results need, and the store
+# that keeps the vectors.
 class Settings::Ai::DocumentsController < Settings::Ai::BaseController
   instance_wide read_only: %i[show]
 
@@ -24,7 +25,11 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
     return redirect_to(settings_ai_documents_path, alert: t(".model_gone")) if model.nil? && params[:ai_model_id].present?
 
     store = params[:vector_store_backend].to_s
+    threshold = share_param(params[:search_threshold])
+    return redirect_to(settings_ai_documents_path, alert: t(".invalid_threshold")) if threshold == :invalid
+
     Ai::ConfigEdit.call do
+      model&.update!(search_threshold: threshold) if threshold
       AiRoute.where(feature: "embed").delete_all
       AiRoute.new(feature: "embed", position: 0, ai_model: model).save!(context: :page) if model
       Setting.vector_store_backend =

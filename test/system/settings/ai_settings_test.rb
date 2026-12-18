@@ -77,6 +77,7 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
   test "documents use one embedding model, and a household admin sees its AI features" do
     visit settings_ai_documents_path
     assert_text I18n.t("settings.ai.documents.show.one_model_help")
+    assert_field I18n.t("settings.ai.documents.show.search_threshold"), with: "0.3"
     capture "documents"
 
     visit settings_ai_features_path

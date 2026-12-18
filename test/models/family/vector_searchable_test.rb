@@ -266,7 +266,7 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     openai = mock("openai_adapter")
     openai.expects(:remove_file).with(store_id: "vs-openai", file_id: "file-lost").returns(ok)
     openai.expects(:delete_store).with(store_id: "vs-openai").returns(ok)
-    VectorStore::Openai.expects(:for_store).with("https://api.openai.com/v1").returns(openai)
+    VectorStore::Openai.expects(:for_store).with("https://api.openai.com/v1", family: nil).returns(openai)
 
     family.destroy!
   end
@@ -282,38 +282,152 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     assert_equal "https://vs.example.test/v1", @family.reload.vector_store_endpoint
   end
 
-  test "an existing OpenAI store stays on the server that created it when the embed route moves" do
-    @family.update!(vector_store_endpoint: "https://a.example.test/v1")
-    VectorStore::Registry.stubs(:adapter).returns(VectorStore::Openai.new(endpoint: ai_endpoint(name: "b", base_url: "https://b.example.test/v1", api_key: "k")))
-    original = mock("server_a")
-    original.expects(:search).returns(VectorStore::Response.new(success?: true, data: [], error: nil))
-    VectorStore::Openai.expects(:for_store).with("https://a.example.test/v1").returns(original)
+  test "a changed embedding model or key starts a new store, and the older copies stay unsearched" do
+    @family.family_documents.delete_all
+    Ai::Embeddings.stubs(:identity).returns("pgvector:embed/nomic-embed-text")
+    @family.update!(vector_store_id: "vs-old", vector_store_identity: "pgvector:embed/nomic-embed-text")
+    older = @family.family_documents.create!(filename: "tax.pdf", provider_file_id: "file-1", status: "ready",
+                                             metadata: { "vector_store" => "pgvector", "store_id" => "vs-old", "indexed_with" => "pgvector:embed/nomic-embed-text" })
+    assert @family.current_vector_store?
+    assert_empty @family.older_documents
 
-    @family.search_documents("rent")
+    Ai::Embeddings.stubs(:identity).returns("pgvector:embed/granite+0123456789ab")
+    VectorStore::Registry.stubs(:adapter).returns(mock("store").tap { _1.expects(:search).never })
+
+    assert_not @family.current_vector_store?
+    assert_empty @family.search_documents("rent")
+    assert_equal [ older ], @family.older_documents.to_a
+
+    adapter = mock("new_store")
+    adapter.expects(:create_store).returns(VectorStore::Response.new(success?: true, data: { id: "vs-new" }, error: nil))
+    @family.stubs(:vector_store_adapter).returns(adapter)
+    assert_equal "vs-new", @family.ensure_vector_store!
+    assert_equal "pgvector:embed/granite+0123456789ab", @family.reload.vector_store_identity
+    assert_equal "vs-old", @family.document_store_id(older), "the older copy keeps its own store"
   end
 
-  test "an OpenAI store stays on OpenAI for search and upload after the backend switches to pgvector" do
+  test "a store from before stores recorded their model is labelled with the one in use, on the same backend" do
+    use_ai_routes(vector_store_backend: :pgvector)
+    VectorStore::Pgvector.stubs(:available?).returns(true)
+    Ai::Embeddings.stubs(:identity).returns("pgvector:embed/nomic-embed-text")
+    document = @family.family_documents.create!(filename: "tax.pdf", provider_file_id: "file-1", status: "ready",
+                                                metadata: { "vector_store" => "pgvector" })
+
+    assert @family.current_vector_store?
+    assert_equal "pgvector:embed/nomic-embed-text", document.reload.metadata["indexed_with"]
+    assert_equal "vs_test", document.metadata["store_id"]
+  end
+
+  test "an unlabelled store on another backend is an older one" do
+    @family.family_documents.delete_all
+    Ai::Embeddings.stubs(:identity).returns("pgvector:embed/nomic-embed-text")
     @family.update!(vector_store_endpoint: "https://a.example.test/v1")
-    VectorStore::Registry.stubs(:adapter).returns(mock("pgvector").tap { _1.expects(:search).never; _1.expects(:upload_file).never })
-    original = mock("server_a")
-    original.expects(:search).returns(VectorStore::Response.new(success?: true, data: [], error: nil))
-    original.expects(:upload_file).with(has_entry(store_id: "vs_test"))
+    document = @family.family_documents.create!(filename: "tax.pdf", provider_file_id: "file-1", status: "ready",
+                                                metadata: { "vector_store" => "openai" })
+
+    assert_not @family.current_vector_store?
+    assert_equal [ document ], @family.older_documents.to_a
+    assert_equal "https://a.example.test/v1", document.reload.metadata["endpoint_url"]
+  end
+
+  test "an unlabelled OpenAI store on another server than the one in use now is an older one" do
+    @family.family_documents.delete_all
+    use_ai_routes(vector_store_backend: :openai)
+    Ai::Embeddings.stubs(:identity).returns("openai:b/text-embedding-3-small")
+    @family.update!(vector_store_endpoint: "https://a.example.test/v1")
+    @family.stubs(:vector_store_adapter).returns(VectorStore::Openai.new(endpoint: ai_endpoint(name: "b", base_url: "https://b.example.test/v1", api_key: "k")))
+
+    assert_not @family.current_vector_store?
+    assert_equal "older:openai", @family.reload.vector_store_identity
+  end
+
+  test "an unlabelled OpenAI store on the server in use now stays current" do
+    use_ai_routes(vector_store_backend: :openai)
+    Ai::Embeddings.stubs(:identity).returns("openai:a/text-embedding-3-small")
+    @family.update!(vector_store_endpoint: "https://a.example.test/v1")
+    @family.stubs(:vector_store_adapter).returns(VectorStore::Openai.new(endpoint: ai_endpoint(name: "a", base_url: "https://a.example.test/v1", api_key: "k")))
+
+    assert @family.current_vector_store?
+  end
+
+  test "a store on the family's own key is reached only with that key" do
+    url = Ai::Transport::Http.openai_base(Ai::Config.current.endpoint("openai"))
+    assert_nil VectorStore::Openai.for_store(url, family: @family), "no family key, no store"
+
+    @family.ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:openai), api_key: "family-key")
+    VectorStore::Openai.expects(:new).with { |endpoint:| endpoint.api_key == "family-key" }.returns(:family_store)
+    assert_equal :family_store, VectorStore::Openai.for_store(url, family: @family)
+  end
+
+  test "re-indexing makes and records the new copy before deleting the older one" do
+    older = older_copy
+    current = mock("current_store")
+    current.expects(:upload_file).with(has_entries(store_id: "vs_test", file_content: "rent", filename: "lease.pdf"))
+           .returns(VectorStore::Response.new(success?: true, data: { file_id: "file-new", status: "ready" }, error: nil))
+    @family.stubs(:vector_store_adapter).returns(current)
+    previous = mock("older_store")
+    previous.expects(:remove_file).with(store_id: "vs-old", file_id: "file-old").returns(ok)
+    previous.expects(:delete_store).with(store_id: "vs-old").returns(ok)
+    @family.stubs(:document_adapter).returns(previous)
+
+    assert_equal :reindexed, @family.reindex_document(older)
+
+    older.reload
+    assert_equal "file-new", older.provider_file_id
+    assert_equal [ "vs_test", "pgvector:embed/nomic-embed-text" ], older.metadata.values_at("store_id", "indexed_with")
+    assert_empty @family.older_documents
+  end
+
+  test "an older file its store won't delete is kept on a row of its own, for Delete older copies to retry" do
+    older = older_copy
+    current = mock("current_store")
+    current.expects(:upload_file).returns(VectorStore::Response.new(success?: true, data: { file_id: "file-new", status: "ready" }, error: nil))
+    @family.stubs(:vector_store_adapter).returns(current)
+    previous = mock("older_store")
+    previous.expects(:remove_file).with(store_id: "vs-old", file_id: "file-old")
             .returns(VectorStore::Response.new(success?: false, data: nil, error: VectorStore::Error.new("down")))
-    VectorStore::Openai.stubs(:for_store).with("https://a.example.test/v1").returns(original)
+    previous.expects(:delete_store).never
+    @family.stubs(:document_adapter).returns(previous)
 
-    @family.search_documents("rent")
-    assert_nil @family.upload_document(file_content: "x", filename: "a.pdf")
+    assert_equal :reindexed, @family.reindex_document(older)
+
+    leftover = @family.older_documents.sole
+    assert_equal [ "file-old", "error", "vs-old" ], [ leftover.provider_file_id, leftover.status, leftover.metadata["store_id"] ]
+    assert_equal older.id, leftover.metadata["older_copy_of"]
+    assert_equal "file-new", older.reload.provider_file_id
   end
 
-  test "a store from before its server was recorded is pinned to the one that reaches it" do
-    configured = VectorStore::Openai.new(endpoint: ai_endpoint(name: "openai", base_url: "https://vs.example.test/v1", api_key: "k"))
-    configured.stubs(:search).returns(VectorStore::Response.new(success?: true, data: [], error: nil))
-    VectorStore::Registry.stubs(:adapter).returns(configured)
-    VectorStore::Openai.stubs(:for_store).with(nil).returns(configured)
+  test "a failed re-index leaves the older copy as it was" do
+    older = older_copy
+    current = mock("current_store")
+    current.expects(:upload_file).returns(VectorStore::Response.new(success?: false, data: nil, error: VectorStore::Error.new("down")))
+    @family.stubs(:vector_store_adapter).returns(current)
+    @family.stubs(:document_adapter).returns(mock("older_store").tap { _1.expects(:remove_file).never })
 
-    @family.search_documents("rent")
+    assert_equal :failed, @family.reindex_document(older)
+    assert_equal [ older ], @family.older_documents.to_a
+  end
 
-    assert_equal "https://vs.example.test/v1", @family.reload.vector_store_endpoint
+  test "a document whose file wasn't kept can't be re-indexed" do
+    older = older_copy
+    older.file.purge
+
+    assert_equal :not_kept, @family.reindex_document(older)
+    assert_nil @family.kept_file(older)
+  end
+
+  test "deleting an older copy removes it from its store, and a copy on a server that's gone just goes" do
+    first = older_copy
+    second = older_copy(file_id: "file-gone")
+    previous = mock("older_store")
+    previous.expects(:remove_file).with(store_id: "vs-old", file_id: "file-old").returns(ok)
+    @family.stubs(:document_adapter).with(first).returns(previous)
+    @family.stubs(:document_adapter).with(second).returns(nil)
+
+    assert @family.delete_older_document(first)
+    assert @family.delete_older_document(second)
+    assert_empty @family.older_documents
+    assert DebugLogEntry.where(message: "Couldn't delete an older document copy").exists?
   end
 
   test "a document is removed through the backend that accepted it, not the configured one" do
@@ -328,4 +442,18 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     assert_not @family.remove_document(document)
     assert document.reload.persisted?, "the row keeps the file id until the original server deletes it"
   end
+
+  private
+    def ok = VectorStore::Response.new(success?: true, data: nil, error: nil)
+
+    # A copy made with an earlier model, its file kept, while the store in use is pgvector's nomic one.
+    def older_copy(file_id: "file-old")
+      @family.family_documents.where(provider_file_id: [ nil, "file-abc123", "file-def456" ]).delete_all
+      Ai::Embeddings.stubs(:identity).returns("pgvector:embed/nomic-embed-text")
+      @family.update!(vector_store_identity: "pgvector:embed/nomic-embed-text")
+      document = @family.family_documents.create!(filename: "lease.pdf", provider_file_id: file_id, status: "ready",
+                                                   metadata: { "vector_store" => "pgvector", "store_id" => "vs-old", "indexed_with" => "pgvector:embed/granite" })
+      document.file.attach(io: StringIO.new("rent"), filename: "lease.pdf")
+      document
+    end
 end

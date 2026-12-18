@@ -13,6 +13,7 @@ class AiModel < ApplicationRecord
   validates :context_window, :max_output_tokens, :embedding_dimensions,
             numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validates :ocr_prompt, inclusion: { in: Ai::Config::Model::OCR_PROMPTS }, allow_nil: true
+  validates :search_threshold, numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
   validates(*PRICES.values, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true)
   validate :capabilities_known
 
@@ -47,7 +48,7 @@ class AiModel < ApplicationRecord
 
   def to_config(endpoint)
     Ai::Config::Model.new(endpoint:, name:, capabilities:, context_window:, max_output_tokens:, batch_size:,
-                          embedding_dimensions:, ocr_prompt:, prices:)
+                          embedding_dimensions:, ocr_prompt:, prices:, search_threshold: search_threshold.to_f)
   end
 
   private
