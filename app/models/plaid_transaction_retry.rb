@@ -46,7 +46,7 @@ class PlaidTransactionRetry < ApplicationRecord
     return if feed.plaid_item.retry_history_required?
 
     transaction do
-      feed.plaid_item.verify_transaction_cursor!
+      feed.plaid_item.verify_transaction_batch!
       # Unlink removes the provider link before clearing the legacy account FK.
       # The caller's associations can still cache the previous destination.
       link = AccountProvider.lock.find_by(provider: feed)

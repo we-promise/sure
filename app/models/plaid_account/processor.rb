@@ -157,7 +157,8 @@ class PlaidAccount::Processor
     def process_transactions(account)
       snapshot = plaid_account.raw_transactions_payload
       payload = plaid_account.transactions_for_ledger(account.id)
-      PlaidAccount::Transactions::Processor.new(plaid_account, payload: payload, account: account).process do |written|
+      processor = PlaidAccount::Transactions::Processor.new(plaid_account, payload: payload, account: account)
+      processor.process do |written|
         written.each do |row|
           row.delete("_pending_for")
           row["_applied_to"] = account.id
@@ -170,12 +171,15 @@ class PlaidAccount::Processor
       replay_transactions(account)
       true
     rescue => e
-      if e.is_a?(ActiveRecord::RecordNotDestroyed) && e.record.is_a?(Entry)
+      unless e.is_a?(LinkChanged)
+        removal = e.is_a?(ActiveRecord::RecordNotDestroyed) && e.record.is_a?(Entry)
+        transaction_id = removal ? (e.record.plaid_id.presence || e.record.external_id) : processor&.failed_transaction_id
         DebugLogEntry.capture(
           category: "provider_sync", level: "error", source: self.class.name, provider_key: "plaid",
-          message: "Plaid transaction removal refused", family: family, account: account, account_provider: plaid_account.account_provider,
+          message: removal ? "Plaid transaction removal refused" : "Plaid transaction import failed",
+          family: family, account: account, account_provider: plaid_account.account_provider,
           metadata: { plaid_item_id: plaid_account.plaid_item_id, plaid_account_id: plaid_account.id,
-                      transaction_id: e.record.plaid_id.presence || e.record.external_id }
+                      transaction_id: transaction_id, error_class: e.class.name }
         )
       end
       report_exception(e)

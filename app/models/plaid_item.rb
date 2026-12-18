@@ -131,10 +131,12 @@ class PlaidItem < ApplicationRecord
   end
 
   # Hung-job recovery can terminate the session holding the execution lock.
-  # Fence each committing transaction against a successor's cursor advance.
-  def verify_transaction_cursor!(expected = next_cursor)
-    current = self.class.lock.select(:id, :next_cursor).find(id)
-    raise ActiveRecord::StaleObjectError.new(self, "apply Plaid transactions to") unless current.next_cursor == expected
+  # A successor may replace the cache without advancing the cursor.
+  def verify_transaction_batch!(cursor = next_cursor, batch_id = transaction_batch_id)
+    current = self.class.lock.select(:id, :next_cursor, :transaction_batch_id).find(id)
+    return if current.next_cursor == cursor && current.transaction_batch_id == batch_id
+
+    raise ActiveRecord::StaleObjectError.new(self, "apply Plaid transactions to")
   end
 
   # Reads the fetched data and updates internal domain objects
@@ -148,7 +150,7 @@ class PlaidItem < ApplicationRecord
     # The scheduled worker already owns this re-entrant lock.
     Sync.new(syncable: self).with_syncable_execution_lock do
       reload
-      if batch&.cursor.present? && next_cursor != batch.start_cursor
+      if batch && (next_cursor != batch.start_cursor || transaction_batch_id != batch.id)
         raise ActiveRecord::StaleObjectError.new(self, "process Plaid transactions for")
       end
       plaid_accounts.to_h do |plaid_account|

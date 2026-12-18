@@ -1,5 +1,5 @@
 class PlaidItem::Importer
-  Batch = Data.define(:cursor, :returned_ids, :unreadable_ids, :routable, :start_cursor)
+  Batch = Data.define(:cursor, :returned_ids, :unreadable_ids, :routable, :start_cursor, :id)
 
   def initialize(plaid_item, plaid_provider:)
     @plaid_item = plaid_item
@@ -63,6 +63,8 @@ class PlaidItem::Importer
 
     def fetch_and_import_accounts_data
       start_cursor = plaid_item.next_cursor
+      previous_batch_id = plaid_item.transaction_batch_id
+      batch_id = SecureRandom.uuid
       snapshot = PlaidItem::AccountsSnapshot.new(plaid_item, plaid_provider: plaid_provider)
       returned_ids = snapshot.accounts.map(&:account_id)
       # Fetch before opening the import transaction so retry diagnostics survive
@@ -74,7 +76,8 @@ class PlaidItem::Importer
       end
 
       PlaidItem.transaction do
-        plaid_item.verify_transaction_cursor!(start_cursor) if transactions_cursor.present?
+        plaid_item.verify_transaction_batch!(start_cursor, previous_batch_id)
+        plaid_item.update!(transaction_batch_id: batch_id)
         snapshot.accounts.each do |raw_account|
           plaid_account = plaid_account_for(raw_account, returned_ids: returned_ids)
           snapshot.register_transaction_ids(plaid_account, returned_ids)
@@ -97,7 +100,7 @@ class PlaidItem::Importer
 
       # Storing a raw batch does not apply it to the ledger. The syncer
       # acknowledges this cursor after processing all accounts.
-      Batch.new(transactions_cursor, returned_ids.to_set, snapshot.unreadable_ids, snapshot.routable?, start_cursor)
+      Batch.new(transactions_cursor, returned_ids.to_set, snapshot.unreadable_ids, snapshot.routable?, start_cursor, batch_id)
     ensure
       # A later account can roll back the import after a decryption failure.
       snapshot&.report_unreadable_payloads

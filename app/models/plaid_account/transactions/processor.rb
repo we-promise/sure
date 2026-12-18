@@ -1,4 +1,6 @@
 class PlaidAccount::Transactions::Processor
+  attr_reader :failed_transaction_id
+
   def initialize(plaid_account, payload: plaid_account.raw_transactions_payload, account: nil)
     @plaid_account = plaid_account
     @account = account
@@ -17,6 +19,9 @@ class PlaidAccount::Transactions::Processor
             account: account,
             category_matcher: category_matcher
           ).process
+        rescue => error
+          @failed_transaction_id = transaction["transaction_id"]
+          raise error
         end
         yield rows if block_given?
       end
@@ -36,7 +41,7 @@ class PlaidAccount::Transactions::Processor
     def with_verified_ledger
       mismatch = nil
       PlaidAccount.transaction(requires_new: true) do
-        plaid_account.plaid_item.verify_transaction_cursor!
+        plaid_account.plaid_item.verify_transaction_batch!
         mismatch = plaid_account.ledger_mismatch(account&.id)
         yield unless mismatch
       end

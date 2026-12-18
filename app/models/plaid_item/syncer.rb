@@ -80,7 +80,7 @@ class PlaidItem::Syncer
 
       refused = nil
       PlaidItem.transaction do
-        plaid_item.verify_transaction_cursor!(batch.start_cursor)
+        plaid_item.verify_transaction_batch!(batch.start_cursor, batch.id)
         refused = changed_ledger(outcomes)
         next if refused
 

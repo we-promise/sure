@@ -235,6 +235,31 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_empty account.reload.transaction_retries
   end
 
+  test "a resumed writer cannot replace a newer batch staged at the same cursor" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    @plaid_item.import_latest_plaid_data
+    stale = @plaid_item.plaid_accounts.reload.find(feed.id)
+    stage_successor(feed)
+
+    refute PlaidAccount::Processor.new(stale).process.transactions_applied
+    refute feed.current_account.entries.exists?(external_id: "batch-entry")
+    assert_equal 20, feed.reload.raw_transactions_payload.fetch("added").sole.fetch("amount")
+  end
+
+  test "an older acknowledgement cannot retire a newer receipt at the same cursor" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    successor = Object.new
+    stage = -> { stage_successor(feed) }
+    successor.define_singleton_method(:process) { stage.call }
+    PlaidAccount::Investments::TransactionsProcessor.stubs(:new).returns(successor)
+
+    assert_raises(ActiveRecord::StaleObjectError) { PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync) }
+    assert_equal "before", @plaid_item.reload.next_cursor
+    assert_equal feed.current_account.id, feed.reload.raw_transactions_payload.fetch("added").sole.fetch("_applied_to")
+  end
+
   test "a superseded worker cannot rewind the cursor or retire a successor cache" do
     feed = plaid_accounts(:one)
     prepare_transaction_import(feed, balance: 50)
@@ -552,6 +577,11 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     refute PlaidAccount::Processor.new(feed).process.transactions_applied
     written = feed.current_account.entries.where(external_id: rows.pluck("transaction_id"))
     assert_equal rows.first(100).pluck("transaction_id").sort, written.pluck(:external_id).sort
+    incident = DebugLogEntry.where(family: @plaid_item.family, account: feed.current_account, account_provider: feed.account_provider,
+                                   provider_key: "plaid", source: "PlaidAccount::Processor", category: "provider_sync").sole
+    assert_equal "row-101", incident.metadata.fetch("transaction_id")
+    assert_equal feed.id, incident.metadata.fetch("plaid_account_id")
+    assert_predicate incident.metadata.fetch("error_class"), :present?
     feed.reload.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new(rows, [], []))
     remaining = feed.reload.transactions_for_ledger(accounts(:investment).id)
     assert_equal %w[row-100 row-101], remaining.fetch("added").pluck("transaction_id")
@@ -849,6 +879,17 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
   end
 
   private
+    def stage_successor(feed)
+      successor = PlaidItem.find(@plaid_item.id)
+      successor.stubs(:plaid_provider).returns(mock("successor provider"))
+      row = feed.raw_transactions_payload.fetch("added").sole.merge("amount" => 20, "_applied_to" => feed.current_account.id)
+      PlaidAccount::Importer.any_instance.unstub(:import)
+      importer = Object.new
+      importer.define_singleton_method(:import) { PlaidAccount.find(feed.id).update!(raw_transactions_payload: { added: [ row ] }) }
+      PlaidAccount::Importer.stubs(:new).returns(importer)
+      successor.import_latest_plaid_data
+    end
+
     def prepare_transaction_import(account, balance:)
       @plaid_item.update!(next_cursor: "before")
       @plaid_item.stubs(:schedule_account_syncs)
