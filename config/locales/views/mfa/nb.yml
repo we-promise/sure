@@ -2,7 +2,7 @@
 nb:
   mfa:
     back: Tilbake
-    rate_limited: For mange passordforsøk. Vent litt før du endrer tofaktorautentiseringen igjen.
+    rate_limited: Innstillingene for tofaktorautentisering er midlertidig utilgjengelige. Prøv igjen om %{wait}.
     backup_codes:
       backup_codes_description: Hver kode kan bare brukes én gang. Oppbevar disse kodene trygt og sikkert.
       backup_codes_title: Dine sikkerhetskoder

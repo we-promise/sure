@@ -116,7 +116,7 @@ class RackAttackTest < ActionDispatch::IntegrationTest
     sign_in user
     other = open_session
     other.post sessions_path, params: { email: user.email, password: user_password_test }
-    freeze_time
+    travel_to Time.current.change(sec: 20)
 
     with_rack_attack_enabled do
       5.times do
@@ -129,15 +129,15 @@ class RackAttackTest < ActionDispatch::IntegrationTest
       post disable_mfa_path, params: { _method: "delete", password: user_password_test }
       assert_response :too_many_requests
       assert_equal "text/html", response.media_type
-      assert_select "[role=alert] p", text: I18n.t("mfa.rate_limited")
+      assert_select "[role=alert] p", text: I18n.t("mfa.rate_limited", wait: "40 seconds")
       assert_select "[role=alert] a[href=?]", settings_security_path
-      assert_equal "60", response.headers["Retry-After"]
+      assert_equal "40", response.headers["Retry-After"]
 
       post mfa_path, params: { password: user_password_test }, as: :json, headers: { "Accept" => "" }
       assert_response :too_many_requests
       assert_equal "application/json", response.media_type
       assert_equal({ "error" => "Rate limit exceeded. Try again later." }, response.parsed_body)
-      assert_equal "60", response.headers["Retry-After"]
+      assert_equal "40", response.headers["Retry-After"]
 
       delete disable_mfa_path(format: :json), params: { password: user_password_test }
       assert_response :too_many_requests
@@ -149,7 +149,7 @@ class RackAttackTest < ActionDispatch::IntegrationTest
     sign_in users(:family_admin)
     other = open_session
     other.post sessions_path, params: { email: users(:family_member).email, password: user_password_test }
-    freeze_time
+    travel_to Time.current.change(sec: 45)
 
     with_rack_attack_enabled do
       10.times do
@@ -157,11 +157,16 @@ class RackAttackTest < ActionDispatch::IntegrationTest
         assert_redirected_to settings_security_path
       end
 
-      other.post mfa_path, params: { password: "wrong" }, headers: { "Accept-Language" => "es" }
+      other.post "#{mfa_path}/", params: { password: "wrong" }, headers: { "Accept-Language" => "es" }
       assert_equal 429, other.response.status
       assert_equal "text/html", other.response.media_type
-      other.assert_select "[role=alert] p", text: I18n.t!("mfa.rate_limited", locale: :es, fallback: false)
+      assert_equal "15", other.response.headers["Retry-After"]
+      other.assert_select "[role=alert] p", text: I18n.t!("mfa.rate_limited", wait: "15 segundos", locale: :es, fallback: false)
       other.assert_select "[role=alert] a[href=?]", new_mfa_path
+
+      other.delete "#{disable_mfa_path}/", params: { password: "wrong" }
+      assert_equal 429, other.response.status
+      assert_equal "15", other.response.headers["Retry-After"]
     end
   end
 

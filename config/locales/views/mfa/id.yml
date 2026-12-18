@@ -2,7 +2,7 @@
 id:
   mfa:
     back: Kembali
-    rate_limited: Terlalu banyak percobaan memasukkan kata sandi. Tunggu sebentar sebelum mengubah autentikasi dua faktor lagi.
+    rate_limited: Pengaturan autentikasi dua faktor untuk sementara tidak tersedia. Coba lagi dalam %{wait}.
     local_password_required: Autentikasi dua faktor memerlukan kata sandi lokal. Kata sandi Anda dikelola melalui penyedia identitas Anda.
     backup_codes:
       backup_codes_description: Setiap kode hanya dapat digunakan satu kali. Simpan kode-kode ini dengan aman.

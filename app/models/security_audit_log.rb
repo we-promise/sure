@@ -109,20 +109,18 @@ class SecurityAuditLog < ApplicationRecord
       )
     end
 
-    # The first failure's ID identifies a fixed window. Later attempts and
-    # the reset refer to it, even when multiple events share a timestamp.
-    # Once the first failure ages out, its remaining events no longer count.
+    # Group by the first failure's ID so resets work even at identical
+    # timestamps. Later failures still count after the first one ages out.
     def mfa_password_window(user:, since:)
       events = for_user(user).by_event(%w[mfa_password_failed mfa_password_failures_cleared])
-        .where("created_at > ?", since).select(:id, :event_type, :metadata)
+        .where("created_at > ?", since).select(:id, :event_type, :metadata, :created_at)
 
       events.group_by { |event| event.metadata.fetch("window_id", event.id) }.each do |id, window|
-        next unless window.any? { |event| event.id == id }
         next if window.any? { |event| event.event_type == "mfa_password_failures_cleared" }
 
-        return [ id, window.size ]
+        return [ id, window.size, window.map(&:created_at).min ]
       end
-      [ nil, 0 ]
+      [ nil, 0, nil ]
     end
 
     def log_mfa_password_failed!(user:, request:, actor: nil, window_id: nil)

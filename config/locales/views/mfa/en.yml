@@ -5,7 +5,7 @@ en:
     demo_family_restricted: MFA enrollment is disabled for the shared demo family to keep demo access available to everyone.
     local_password_required: Two-factor authentication needs a local password.
       Yours is managed through your identity provider.
-    rate_limited: Too many password attempts. Please wait before changing two-factor authentication again.
+    rate_limited: Two-factor authentication settings are temporarily unavailable. Try again in %{wait}.
     backup_codes:
       backup_codes_description: Each code can only be used once. Keep these codes
         safe and secure.

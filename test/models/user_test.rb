@@ -369,23 +369,29 @@ class UserTest < ActiveSupport::TestCase
     assert_equal User::MFA_PASSWORD_ATTEMPTS, failures.reload.size
     travel 2.minutes
     user.expects(:authenticate).never
-    assert_equal :rate_limited, user.confirm_mfa_password(user_password_test, request: ActionDispatch::TestRequest.create, actor: user)
+    assert_instance_of User::MfaPasswordLimit, user.confirm_mfa_password(user_password_test, request: ActionDispatch::TestRequest.create, actor: user)
   ensure
     workers&.each(&:join)
     failures.delete_all if workers
   end
 
-  test "a fresh MFA password window starts when the first failure expires" do
+  test "MFA failures expire individually and a correct password clears the remaining failures" do
     freeze_time
     request = ActionDispatch::TestRequest.create
     assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user)
     travel 10.minutes
     9.times { assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user) }
-    assert_equal :rate_limited, @user.confirm_mfa_password(user_password_test, request: request, actor: @user)
+    limit = @user.confirm_mfa_password(user_password_test, request: request, actor: @user)
+    assert_equal 300, limit.retry_after
 
     travel 5.minutes
-    9.times { assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user) }
+    assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user)
+    limit = @user.confirm_mfa_password(user_password_test, request: request, actor: @user)
+    assert_equal 600, limit.retry_after
+
+    travel 10.minutes
     assert_equal :accepted, @user.confirm_mfa_password(user_password_test, request: request, actor: @user)
+    10.times { assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user) }
   end
 
   test "setup_mfa! generates required fields" do

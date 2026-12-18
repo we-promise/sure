@@ -2,7 +2,7 @@
 vi:
   mfa:
     back: Quay lại
-    rate_limited: Bạn đã nhập mật khẩu quá nhiều lần. Vui lòng đợi một lúc trước khi thay đổi chế độ xác thực hai yếu tố lần nữa.
+    rate_limited: Tạm thời không thể truy cập phần cài đặt xác thực hai yếu tố. Vui lòng thử lại sau %{wait}.
     backup_codes:
       backup_codes_description: Mỗi mã chỉ có thể được sử dụng một lần. Hãy giữ các mã này an toàn và bảo mật.
       backup_codes_title: Mã dự phòng của bạn

@@ -2,7 +2,7 @@
 ro:
   mfa:
     back: Înapoi
-    rate_limited: Prea multe încercări de introducere a parolei. Așteptați puțin înainte de a modifica din nou autentificarea cu doi factori.
+    rate_limited: Setările pentru autentificarea cu doi factori sunt temporar indisponibile. Încercați din nou peste %{wait}.
     backup_codes:
       backup_codes_description: Fiecare cod poate fi utilizat o singură dată. Păstrați aceste coduri în siguranță.
       backup_codes_title: Codurile dumneavoastră de rezervă

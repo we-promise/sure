@@ -2,7 +2,7 @@
 nl:
   mfa:
     back: Terug
-    rate_limited: U hebt te vaak geprobeerd uw wachtwoord in te voeren. Wacht even voordat u de tweestapsverificatie opnieuw wijzigt.
+    rate_limited: De instellingen voor tweestapsverificatie zijn tijdelijk niet beschikbaar. Probeer het over %{wait} opnieuw.
     local_password_required: "Tweestapsverificatie vereist een lokaal wachtwoord. Uw wachtwoord wordt beheerd via uw identiteitsprovider."
     backup_codes:
       backup_codes_description: "Elke code kan slechts één keer worden gebruikt. Bewaar deze codes veilig."

@@ -2,7 +2,7 @@
 de:
   mfa:
     back: Zurück
-    rate_limited: Zu viele Passwortversuche. Bitte warte einen Moment, bevor du die Zwei-Faktor-Authentifizierung erneut änderst.
+    rate_limited: Die Einstellungen für die Zwei-Faktor-Authentifizierung sind vorübergehend nicht verfügbar. Warte %{wait} und versuche es dann erneut.
     backup_codes:
       backup_codes_description: Jeder Code kann nur einmal verwendet werden Bewahre diese Codes sicher auf
       backup_codes_title: Deine Backup-Codes

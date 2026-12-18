@@ -2,7 +2,9 @@
 hu:
   mfa:
     back: Vissza
-    rate_limited: Túl sok jelszópróbálkozás. Várj egy kicsit, mielőtt újra módosítanád a kétlépéses hitelesítést.
+    rate_limited: A kétlépéses hitelesítés beállításai átmenetileg nem érhetők el. Próbáld újra %{wait} múlva.
+    wait_minutes: "%{count} perc"
+    wait_seconds: "%{count} másodperc"
     backup_codes:
       backup_codes_description: Minden kód csak egyszer használható. Tartsd ezeket a kódokat biztonságos helyen.
       backup_codes_title: A tartalékkódjaid

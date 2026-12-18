@@ -605,11 +605,11 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     travel 2.minutes
     assert_no_difference "SecurityAuditLog.count" do
       delete disable_mfa_path, params: { password: user_password_test }
-      assert_mfa_rate_limit_page settings_security_path
+      assert_mfa_rate_limit_page settings_security_path, retry_after: 780, wait: "13 minutes"
 
       post mfa_path, params: { password: user_password_test, code: ROTP::TOTP.new(secret).now },
         headers: { "Accept-Language" => "es" }
-      assert_mfa_rate_limit_page new_mfa_path, locale: :es
+      assert_mfa_rate_limit_page new_mfa_path, retry_after: 780, wait: "13 minutos", locale: :es
     end
     assert_equal secret, @user.reload.otp_secret
     assert_not @user.otp_required?
@@ -621,13 +621,16 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "rate limited MFA changes preserve the JSON error and retry header" do
+    freeze_time
     User::MFA_PASSWORD_ATTEMPTS.times { post mfa_path, params: { password: "wrong-password" } }
 
+    travel 13.minutes + 59.seconds
     post mfa_path, params: { password: user_password_test }, headers: { "Accept" => "application/json" }
-    assert_mfa_rate_limit_json
+    assert_mfa_rate_limit_json retry_after: 61, wait: "1 minute 1 second"
 
+    travel 60.seconds
     delete disable_mfa_path, params: { password: user_password_test }, as: :json, headers: { "Accept" => "" }
-    assert_mfa_rate_limit_json
+    assert_mfa_rate_limit_json retry_after: 1, wait: "1 second"
   end
 
   test "confirming the MFA password clears prior failures" do
@@ -651,7 +654,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
 
     delete disable_mfa_path, params: { password: user_password_test }
 
-    assert_response :too_many_requests
+    assert_mfa_rate_limit_page settings_security_path, retry_after: 60, wait: "1 minute"
     assert @user.reload.otp_required?
   end
 
@@ -692,21 +695,21 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def assert_mfa_rate_limit_page(fallback, locale: :en)
+    def assert_mfa_rate_limit_page(fallback, retry_after:, wait:, locale: :en)
       assert_response :too_many_requests
       assert_equal "text/html", response.media_type
-      assert_equal User::MFA_PASSWORD_WINDOW.to_i.to_s, response.headers["Retry-After"]
+      assert_equal retry_after.to_s, response.headers["Retry-After"]
       assert_select "[role=alert]" do
-        assert_select "p", text: I18n.t!("mfa.rate_limited", locale: locale, fallback: false)
+        assert_select "p", text: I18n.t!("mfa.rate_limited", wait: wait, locale: locale, fallback: false)
         assert_select "a[href=?]", fallback, text: I18n.t!("mfa.back", locale: locale, fallback: false)
       end
     end
 
-    def assert_mfa_rate_limit_json
+    def assert_mfa_rate_limit_json(retry_after:, wait:)
       assert_response :too_many_requests
       assert_equal "application/json", response.media_type
-      assert_equal({ "error" => I18n.t("mfa.rate_limited") }, response.parsed_body)
-      assert_equal User::MFA_PASSWORD_WINDOW.to_i.to_s, response.headers["Retry-After"]
+      assert_equal({ "error" => I18n.t("mfa.rate_limited", wait: wait) }, response.parsed_body)
+      assert_equal retry_after.to_s, response.headers["Retry-After"]
     end
 
     # The SSO-only fixture has no password, so the normal sign_in helper, which
