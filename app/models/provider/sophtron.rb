@@ -376,7 +376,7 @@ class Provider::Sophtron < Provider
 
         parse_json ? JSON.parse(body, symbolize_names: true) : parse_optional_json(body)
       when 400
-        raise Error.new("Bad request to Sophtron API: #{body}", :bad_request, details: body)
+        raise Error.new("Bad request to Sophtron API", :bad_request, details: body)
       when 401
         raise Error.new("Invalid Sophtron User ID or Access Key", :unauthorized, details: body)
       when 403
@@ -387,7 +387,7 @@ class Provider::Sophtron < Provider
         raise Error.new("Sophtron rate limit exceeded. Please try again later.", :rate_limited, details: body)
       else
         raise Error.new(
-          "Sophtron API request failed: #{response.code} #{response.message} - #{body}",
+          "Sophtron API request failed: #{response.code} #{response.message}",
           :fetch_failed,
           details: body
         )
@@ -400,6 +400,17 @@ class Provider::Sophtron < Provider
       JSON.parse(body, symbolize_names: true)
     rescue JSON::ParserError
       body
+    end
+
+    def normalize_base_url(value)
+      url = value.presence || DEFAULT_BASE_URL
+      url = url.to_s.chomp("/")
+      url = url.delete_suffix("/v2") if url.end_with?("/v2")
+
+      parsed = URI.parse(url)
+      parsed.path.to_s.end_with?("/api") ? url : "#{url}/api"
+    rescue URI::InvalidURIError => e
+      raise Error.new("Invalid Sophtron base URL: #{e.message}", :configuration_error)
     end
 
     def normalize_account(account, user_institution_id:)
