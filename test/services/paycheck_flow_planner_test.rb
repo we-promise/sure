@@ -343,4 +343,50 @@ class PaycheckFlowPlannerTest < ActiveSupport::TestCase
     assert_equal "EUR", entry.metadata["source_currency"]
     assert_equal "USD", entry.metadata["target_currency"]
   end
+
+  # Planning-failure observability (seam wiring): the pure detector reads the
+  # report the solver already produces. These stay AR-free like the rest of
+  # this file; the AR-backed seam logging lives in
+  # paycheck_flow_planner_debug_log_test.rb.
+  test "planning_failure_descriptors flags a short plan from the solver's shortfalls" do
+    a = income(id: "A", owner_id: P1, amounts: [ 10_000 ]) # 100.00
+    plan = planner(
+      month: Date.new(2026, 11, 1),
+      incomes: [ a ],
+      allocations: [
+        edge(income_id: "A", account_id: "accReq", mode: "required"),
+        edge(income_id: "A", account_id: "accSpec", mode: "specific", value_cents: 5_000),
+        edge(income_id: "A", account_id: "accLeft", mode: "leftover")
+      ],
+      obligations: { "accReq" => BigDecimal(12_000) }, # 120.00 > 100.00
+      partners: [ P1 ]
+    )
+
+    assert_equal 1, plan[:shortfalls].size # sanity: the solver really flagged it
+    descriptors = PaycheckFlowPlanner.planning_failure_descriptors(plan)
+    assert_equal 1, descriptors.size
+    assert_equal "shortfall", descriptors.first[:kind]
+    assert_equal "A", descriptors.first[:income_series_id]
+    assert_equal "70.00", descriptors.first[:gap_month]
+  end
+
+  test "planning_failure_descriptors is empty for a healthy plan" do
+    a = income(id: "A", owner_id: P1, amounts: [ 100_000 ]) # 1000.00
+    plan = planner(
+      month: Date.new(2026, 11, 1),
+      incomes: [ a ],
+      allocations: [ edge(income_id: "A", account_id: "accReq", mode: "required") ],
+      obligations: { "accReq" => BigDecimal(40_000) }, # 400.00 < 1000.00
+      partners: [ P1 ]
+    )
+
+    assert_equal [], plan[:shortfalls]
+    assert_equal [], PaycheckFlowPlanner.planning_failure_descriptors(plan)
+  end
+
+  test "planning_failure_descriptors flags missing income data" do
+    report = { total_paychecks: 0 }
+    assert_equal [ { kind: "no_income" } ],
+                 PaycheckFlowPlanner.planning_failure_descriptors(report)
+  end
 end

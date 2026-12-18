@@ -29,7 +29,9 @@ class PaycheckFlowPlanner
   # currency. A series' owner is the owner of the account its income lands
   # in (the income table has no owner column of its own).
   def self.for_family(family:, month:)
-    new(**inputs_for(family: family, month: month)).plan
+    report = new(**inputs_for(family: family, month: month)).plan
+    capture_planning_failures(family: family, month: month, report: report, surface: "plan")
+    report
   end
 
   # The `new` kwargs for one month, fetched from AR. Split out of for_family
@@ -138,7 +140,65 @@ class PaycheckFlowPlanner
   # :plan_roles, :incomes — replaces the saved set WHOLESALE. The controller
   # composes the shadow set; the planner never reads the database.
   def self.plan_graph(family:, month:, draft: nil)
-    new(**graph_inputs_for(family: family, month: month), draft: draft).plan_graph
+    report = new(**graph_inputs_for(family: family, month: month), draft: draft).plan_graph
+    capture_planning_failures(family: family, month: month, report: report, surface: "graph")
+    report
+  end
+
+  # Planning-failure observability (support-relevant per AGENTS.md). The solver
+  # core (plan / plan_graph) stays pure Ruby — no AR, no DB — so the existing
+  # solver tests keep running without a database; the AR seam logs instead. A
+  # plan is a failure when required and fixed allocations outrun an income (the
+  # report's :shortfalls / :over_plans), or when the family has no income
+  # occurrences to plan for this month (:total_paychecks == 0).
+  # DebugLogEntry.capture is rescue-wrapped, so a logging failure never breaks
+  # planning, and the returned report is untouched.
+  def self.planning_failure_descriptors(report)
+    descriptors = []
+    Array(report[:shortfalls]).each do |shortfall|
+      descriptors << {
+        kind: "shortfall",
+        income_series_id: shortfall[:income_series_id],
+        gap_month: shortfall[:gap_month]
+      }
+    end
+    Array(report[:over_plans]).each do |over_plan|
+      descriptors << {
+        kind: "over_plan",
+        income_id: over_plan[:income_id],
+        shortfall_month: over_plan[:shortfall_month]
+      }
+    end
+    descriptors << { kind: "no_income" } if report[:total_paychecks].to_i.zero?
+    descriptors
+  end
+
+  def self.capture_planning_failures(family:, month:, report:, surface:)
+    descriptors = planning_failure_descriptors(report)
+    return if descriptors.empty?
+
+    month_label = month.strftime("%Y-%m")
+    infeasible = descriptors.reject { |descriptor| descriptor[:kind] == "no_income" }
+    if infeasible.any?
+      DebugLogEntry.capture(
+        category: "paycheck_planner",
+        level: "warn",
+        message: "Paycheck plan for #{month_label} is short: required and fixed allocations exceed income (#{surface})",
+        source: "PaycheckFlowPlanner",
+        family: family,
+        metadata: { month: month_label, surface: surface, failures: infeasible }
+      )
+    end
+    if descriptors.any? { |descriptor| descriptor[:kind] == "no_income" }
+      DebugLogEntry.capture(
+        category: "paycheck_planner",
+        level: "info",
+        message: "No declared income occurrences to plan for #{month_label} (#{surface})",
+        source: "PaycheckFlowPlanner",
+        family: family,
+        metadata: { month: month_label, surface: surface }
+      )
+    end
   end
 
   # The `new` kwargs for plan_graph: everything inputs_for fetches (the edge

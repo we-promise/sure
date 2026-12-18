@@ -738,4 +738,28 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     assert_nil b1[:category_name]
     assert_nil b1[:category_color]
   end
+
+  # Planning-failure observability (seam wiring): the pure detector reads the
+  # graph report's :over_plans. Pure-Ruby like the rest of this file; the
+  # AR-backed seam logging lives in paycheck_flow_planner_debug_log_test.rb.
+  test "planning_failure_descriptors flags a graph over-plan" do
+    g = graph(
+      month: Date.new(2026, 11, 1),
+      incomes: [ income(id: "A", amounts: [ 100_000 ]) ],
+      allocations: [ edge(income_id: "A", account_id: "chk", mode: "leftover") ],
+      plan_allocations: [
+        alloc(id: "b1", account_id: "chk", name: "Bills", kind: "bill",
+              mode: "required", value_cents: BigDecimal(80_000)),
+        alloc(id: "f1", account_id: "chk", name: "Fun", kind: "fun_money",
+              mode: "specific", value_cents: BigDecimal(30_000))
+      ]
+    )
+
+    assert_equal 1, g[:over_plans].size # sanity: the solver really flagged it
+    descriptors = PaycheckFlowPlanner.planning_failure_descriptors(g)
+    assert_equal 1, descriptors.size
+    assert_equal "over_plan", descriptors.first[:kind]
+    assert_equal "A", descriptors.first[:income_id]
+    assert_equal "100.00", descriptors.first[:shortfall_month]
+  end
 end
