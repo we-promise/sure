@@ -109,4 +109,26 @@ class ReimbursementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", edit_transaction_reimbursement_path(@repayment)
     assert_select "input[name='entry[excluded]']", count: 0
   end
+
+  test "a grouped transaction can't be deleted, alone or in bulk" do
+    Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
+
+    assert_no_difference "Entry.count" do
+      delete transaction_url(@repayment)
+    end
+    assert_equal I18n.t("account.entries.destroy.reimbursed"), flash[:alert]
+
+    assert_no_difference "Entry.count" do
+      post transactions_bulk_deletion_url, params: { bulk_delete: { entry_ids: [ @bill.id, @repayment.id ] } }
+    end
+    assert_equal I18n.t("transactions.bulk_deletions.create.reimbursed", count: 2), flash[:alert]
+  end
+
+  test "a grouped repayment's amount can't be edited" do
+    Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
+
+    patch transaction_url(@repayment), params: { entry: { amount: 20, nature: "inflow", entryable_type: "Transaction" } }
+
+    assert_equal(-60, @repayment.reload.amount)
+  end
 end

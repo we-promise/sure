@@ -34,7 +34,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         The date and amount of a split transaction, or of either side of a
         transfer, can't be changed here. Remove the split with
         unsplit_transaction, or the transfer with unmatch_transfer, change the
-        transactions, then split or match them again.
+        transactions, then split or match them again. Neither can those of a
+        transaction grouped in a reimbursement; the user ungroups it first.
 
         Set `one_time: true` for a real but unusual expense or income (a trip,
         a hospital bill, a big purchase) that would skew the user's budgets and
@@ -244,6 +245,13 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         return error(
           "split_parent",
           "The date and amount of a split transaction come from its parts. Remove the split with unsplit_transaction, change the transaction, then split it again."
+        )
+      end
+
+      if transaction.entry.reimbursement_member?
+        return error(
+          "reimbursed",
+          "This transaction is grouped in a reimbursement, which sets how much of its expenses was paid back. Ask the user to ungroup the reimbursement, change the transaction, then group it again."
         )
       end
 

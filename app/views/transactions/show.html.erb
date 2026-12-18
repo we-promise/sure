@@ -51,7 +51,7 @@
     <%= render "entries/protection_indicator", entry: @entry, unlock_path: unlock_transaction_path(@entry.transaction) %>
     <% dialog.with_section(title: t(".overview"), open: true) do %>
       <div class="space-y-2">
-        <% split_locked = @entry.split_child? || @entry.split_parent? %>
+        <% split_locked = @entry.split_child? || @entry.split_parent? || @entry.reimbursement_member? %>
         <% edit_locked = !can_edit_entry? %>
         <% annotate_locked = !can_annotate_entry? %>
         <%# Name, category, merchant and tags each get their own form: rules

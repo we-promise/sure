@@ -150,6 +150,11 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       return
     end
 
+    # A grouped repayment's amount sets how much of its expenses is reimbursed.
+    if @entry.reimbursement_member? && (split_financial_fields_changed? || params.dig(:transaction, :currency).present?)
+      return render_validation_error("The amount, date, type and currency of a transaction grouped in a reimbursement cannot be changed. Ungroup the reimbursement first.")
+    end
+
     return render_validation_error(INVALID_NATURE_MESSAGE) if invalid_nature?
     # The web UI hides amount and nature on a transfer: one leg alone cannot
     # change them without breaking Transfer#transfer_has_opposite_amounts.
@@ -222,6 +227,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
   rescue Entry::SplitPartTransferredError
     render json: { error: "validation_failed", message: "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction." }, status: :unprocessable_entity
+  rescue Entry::ReimbursedError
+    render json: { error: "validation_failed", message: "This transaction is grouped in a reimbursement. Ungroup it before you delete the transaction." }, status: :unprocessable_entity
   rescue => e
     Rails.logger.error "TransactionsController#destroy error: #{e.message}"
     Rails.logger.error e.backtrace.join("\n")
