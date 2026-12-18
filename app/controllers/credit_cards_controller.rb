@@ -52,18 +52,23 @@ class CreditCardsController < ApplicationController
 
       message = t("shared.money_field.above_max_decimals", count: CreditCard::AMOUNT_DECIMALS)
       @error_message = fields.map { |field| "#{CreditCard.human_attribute_name(field)}: #{message}" }.join(" ")
+      # The form comes back with what was typed, not saved: the card's amounts
+      # as entered (see the form), the name, the currency and the rest.
       if action_name == "create"
-        @account = Current.family.accounts.build(currency: Current.family.currency, accountable: accountable_type.new)
+        @account = rebuilt_account_from_submission
         set_link_options
         render :new, status: :unprocessable_entity
       else
+        @account.assign_attributes(account_params.except(:return_to, :balance, :opening_balance_date, :cost_basis_method))
         render :edit, status: :unprocessable_entity
       end
     end
 
+    # Compared as a decimal, so an exponent ("1e-25") is not taken for a
+    # whole number.
     def too_many_decimals?(value)
       amount = BigDecimal(value.to_s.strip, exception: false)
-      amount.present? && amount.finite? && helpers.amount_decimals(amount) > CreditCard::AMOUNT_DECIMALS
+      amount.present? && amount.finite? && amount.round(CreditCard::AMOUNT_DECIMALS) != amount
     end
 
     def update_enable_banking_settings
