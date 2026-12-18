@@ -428,6 +428,7 @@ Rails.application.routes.draw do
       delete :clear_cache, on: :collection
       delete :reset_market_data, on: :collection
       delete :disconnect_external_assistant, on: :collection
+      post :generate_web_push_keys, on: :collection
     end
     resource :payment, only: :show
     resource :security, only: :show
@@ -502,6 +503,13 @@ Rails.application.routes.draw do
 
   # Hub page fronting budgets + goals under a single "Plan" nav entry.
   resource :plan, only: :show
+
+  # The signed-in user's retirement plan. Singular: a user edits only their
+  # own plan, so no id ever reaches the route.
+  resource :retirement_plan, only: %i[show edit update] do
+    get :monte_carlo
+    resources :streams, only: %i[new create edit update destroy], controller: "retirement_plans/streams"
+  end
 
   # Family-wide investment hub, built on the Reports section framework.
   resource :portfolio, only: :show do
@@ -850,7 +858,7 @@ Rails.application.routes.draw do
       patch "auth/enable_ai", to: "auth#enable_ai"
 
       # Production API endpoints
-      resources :accounts, only: [ :index, :show ]
+      resources :accounts, only: [ :index, :show, :update ]
       resources :account_statements, only: [ :index, :show, :create ]
       resources :balances, only: [ :index, :show ]
       resources :budgets, only: [ :index, :show ]

@@ -580,18 +580,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_130000) do
   end
 
   create_table "credit_cards", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.decimal "after_intro_apr", precision: 10, scale: 2
     t.decimal "annual_fee", precision: 10, scale: 2
     t.decimal "apr", precision: 10, scale: 2
     t.decimal "available_credit", precision: 10, scale: 2
     t.datetime "created_at", null: false
+    t.decimal "credit_limit", precision: 10, scale: 2
+    t.string "day_count_convention", default: "actual_365", null: false
     t.integer "due_day"
+    t.integer "due_days_after_close"
     t.date "expiration_date"
+    t.date "intro_apr_expires_on"
     t.jsonb "locked_attributes", default: {}
     t.decimal "minimum_payment", precision: 10, scale: 2
+    t.decimal "minimum_payment_floor", precision: 10, scale: 2
+    t.decimal "minimum_payment_percent", precision: 5, scale: 2
     t.integer "statement_close_day"
     t.string "subtype"
     t.datetime "updated_at", null: false
+    t.check_constraint "day_count_convention::text = ANY (ARRAY['actual_365'::character varying::text, 'actual_360'::character varying::text])", name: "chk_credit_cards_day_count_convention"
     t.check_constraint "due_day >= 1 AND due_day <= 31", name: "chk_credit_cards_due_day"
+    t.check_constraint "due_days_after_close >= 1 AND due_days_after_close <= 60", name: "chk_credit_cards_due_days_after_close"
+    t.check_constraint "minimum_payment_percent >= 0::numeric AND minimum_payment_percent <= 100::numeric", name: "chk_credit_cards_minimum_payment_percent"
     t.check_constraint "statement_close_day >= 1 AND statement_close_day <= 31", name: "chk_credit_cards_statement_close_day"
   end
 
@@ -2318,6 +2328,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_130000) do
     t.datetime "account_details_fetched_at"
     t.string "account_status"
     t.string "account_type"
+    t.decimal "available_balance", precision: 19, scale: 4
     t.string "connection_id"
     t.datetime "created_at", null: false
     t.string "currency", null: false
@@ -2366,18 +2377,63 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_130000) do
     t.index ["outflow_transaction_id"], name: "index_rejected_transfers_on_outflow_transaction_id"
   end
 
-  create_table "retirement_plans", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "retirement_plan_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id", null: false
     t.datetime "created_at", null: false
+    t.uuid "retirement_plan_id", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_retirement_plan_accounts_on_account_id"
+    t.index ["retirement_plan_id", "account_id"], name: "idx_retirement_plan_accounts_unique", unique: true
+    t.index ["retirement_plan_id"], name: "index_retirement_plan_accounts_on_retirement_plan_id"
+  end
+
+  create_table "retirement_plan_streams", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id"
+    t.decimal "annual_amount", precision: 19, scale: 4, null: false
+    t.datetime "created_at", null: false
+    t.string "currency", null: false
+    t.integer "end_year"
+    t.boolean "indexed", default: true, null: false
+    t.string "kind", null: false
+    t.string "name", null: false
+    t.uuid "retirement_plan_id", null: false
+    t.string "source", default: "manual", null: false
+    t.integer "start_year"
+    t.datetime "updated_at", null: false
+    t.date "valued_on", null: false
+    t.index ["account_id"], name: "index_retirement_plan_streams_on_account_id"
+    t.index ["retirement_plan_id"], name: "index_retirement_plan_streams_on_retirement_plan_id"
+    t.check_constraint "annual_amount > 0::numeric", name: "chk_retirement_plan_streams_amount"
+    t.check_constraint "end_year IS NULL OR start_year IS NULL OR end_year >= start_year", name: "chk_retirement_plan_streams_years"
+    t.check_constraint "kind::text = ANY (ARRAY['expense'::character varying::text, 'income'::character varying::text, 'one_off'::character varying::text])", name: "chk_retirement_plan_streams_kind"
+    t.check_constraint "source::text = ANY (ARRAY['seeded_living_costs'::character varying::text, 'seeded_loan'::character varying::text, 'manual'::character varying::text])", name: "chk_retirement_plan_streams_source"
+  end
+
+  create_table "retirement_plans", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.integer "birth_year"
+    t.datetime "created_at", null: false
+    t.integer "end_age", default: 90, null: false
     t.decimal "expected_annual_return", precision: 6, scale: 4, default: "0.05", null: false
+    t.decimal "inflation_rate", precision: 6, scale: 4, default: "0.03", null: false
+    t.string "mode", default: "traditional", null: false
     t.date "retirement_date"
+    t.decimal "return_volatility", precision: 5, scale: 4, default: "0.12", null: false
     t.decimal "safe_withdrawal_rate", precision: 5, scale: 4, default: "0.04", null: false
     t.decimal "savings_rate", precision: 5, scale: 4
+    t.date "streams_seeded_on"
+    t.decimal "success_target", precision: 5, scale: 4, default: "0.9", null: false
     t.datetime "updated_at", null: false
     t.uuid "user_id", null: false
     t.index ["user_id"], name: "index_retirement_plans_on_user_id", unique: true
+    t.check_constraint "birth_year IS NULL OR birth_year >= 1900 AND birth_year <= 2100", name: "chk_retirement_plans_birth_year"
+    t.check_constraint "end_age >= 50 AND end_age <= 120", name: "chk_retirement_plans_end_age"
     t.check_constraint "expected_annual_return > '-1'::integer::numeric AND expected_annual_return <= 1::numeric", name: "chk_retirement_plans_expected_annual_return"
+    t.check_constraint "inflation_rate > '-1'::integer::numeric AND inflation_rate <= 1::numeric", name: "chk_retirement_plans_inflation_rate"
+    t.check_constraint "mode::text = ANY (ARRAY['traditional'::character varying::text, 'fire'::character varying::text])", name: "chk_retirement_plans_mode"
+    t.check_constraint "return_volatility >= 0::numeric AND return_volatility <= 1::numeric", name: "chk_retirement_plans_return_volatility"
     t.check_constraint "safe_withdrawal_rate > 0::numeric AND safe_withdrawal_rate <= 1::numeric", name: "chk_retirement_plans_safe_withdrawal_rate"
     t.check_constraint "savings_rate IS NULL OR savings_rate >= 0::numeric AND savings_rate <= 1::numeric", name: "chk_retirement_plans_savings_rate"
+    t.check_constraint "success_target > 0::numeric AND success_target <= 1::numeric", name: "chk_retirement_plans_success_target"
   end
 
   create_table "rule_actions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3099,8 +3155,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_130000) do
     t.string "kind", default: "portfolio", null: false
     t.datetime "last_positions_sync"
     t.string "name"
+    t.string "provider_cash_account_id"
     t.jsonb "raw_positions_payload", default: [], null: false
     t.jsonb "raw_timeline_payload", default: [], null: false
+    t.datetime "timeline_backfill_started_at"
+    t.datetime "timeline_backfilled_at"
     t.string "trade_republic_account_id"
     t.uuid "trade_republic_item_id", null: false
     t.datetime "updated_at", null: false
@@ -3617,6 +3676,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_130000) do
   add_foreign_key "redbark_items", "families"
   add_foreign_key "rejected_transfers", "transactions", column: "inflow_transaction_id", on_delete: :cascade
   add_foreign_key "rejected_transfers", "transactions", column: "outflow_transaction_id", on_delete: :cascade
+  add_foreign_key "retirement_plan_accounts", "accounts", on_delete: :cascade
+  add_foreign_key "retirement_plan_accounts", "retirement_plans", on_delete: :cascade
+  add_foreign_key "retirement_plan_streams", "accounts", on_delete: :nullify
+  add_foreign_key "retirement_plan_streams", "retirement_plans", on_delete: :cascade
   add_foreign_key "retirement_plans", "users", on_delete: :cascade
   add_foreign_key "rule_actions", "rules"
   add_foreign_key "rule_conditions", "rule_conditions", column: "parent_id"

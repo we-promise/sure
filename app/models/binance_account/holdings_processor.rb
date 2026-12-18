@@ -5,6 +5,8 @@
 class BinanceAccount::HoldingsProcessor
   include BinanceAccount::UsdConverter
 
+  MISSING_QUOTE_MESSAGE = "Binance holding has no current market price"
+
   def initialize(binance_account)
     @binance_account = binance_account
   end
@@ -55,8 +57,8 @@ class BinanceAccount::HoldingsProcessor
     # rows — so a coin sold hours ago was still in the portfolio.
     #
     # Keyed on what the PAYLOAD contains, not on what was successfully
-    # imported: an asset whose price could not be fetched is skipped above, and
-    # deleting it would turn a price outage into a disappeared holding.
+    # imported: an asset whose security could not be resolved is skipped above,
+    # and deleting it would turn that failure into a disappeared holding.
     def cleanup_stale_holdings!(assets)
       provider_id = binance_account.account_provider&.id
       return if provider_id.nil?
@@ -95,8 +97,11 @@ class BinanceAccount::HoldingsProcessor
       security = resolve_security(ticker, symbol)
       return unless security
 
-      price_usd = fetch_price(symbol)
-      return if price_usd.nil?
+      quote = quote_for(symbol, security)
+      price_usd = quote&.dig("price_usd").to_d
+      # An unavailable quote does not mean the reported units disappeared.
+      # Keep the quantity so reverse reconstruction cannot invent a short.
+      report_missing_quote(symbol, total, source, quote) unless quote&.dig("live")
 
       amount_usd = total * price_usd
 
@@ -126,26 +131,44 @@ class BinanceAccount::HoldingsProcessor
       Rails.logger.error "BinanceAccount::HoldingsProcessor - failed asset #{asset}: #{e.message}"
     end
 
+    # Reported once a day per symbol: an asset nobody quotes any more would
+    # otherwise log on every sync.
+    def report_missing_quote(symbol, total, source, quote)
+      account_provider = binance_account.account_provider
+      already_reported = DebugLogEntry.where(provider_key: "binance", message: MISSING_QUOTE_MESSAGE, account_provider: account_provider)
+        .where(created_at: Time.current.beginning_of_day..)
+        .where("metadata ->> 'symbol' = ?", symbol.to_s)
+        .exists?
+      return if already_reported
+
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", message: MISSING_QUOTE_MESSAGE,
+        source: self.class.name, provider_key: "binance",
+        family: account.family, account_provider: account_provider,
+        metadata: { symbol: symbol, quantity: total.to_s("F"), wallet: source, quote_date: quote&.dig("date") }
+      )
+    end
+
     def import_adapter
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
     end
 
-    def resolve_security(ticker, symbol)
-      BinanceAccount::SecurityResolver.resolve(ticker, symbol, binance_account: binance_account)
+    # The importer stores the quotes it valued the account total with; using
+    # them keeps holdings consistent with that total. A symbol missing from
+    # them had no quote at all. Payloads written before quotes were stored are
+    # priced here instead.
+    def quote_for(symbol, security)
+      quotes = binance_account.raw_payload&.dig("quotes")
+      return quotes[symbol] if quotes.is_a?(Hash)
+
+      pricer.quote(symbol, security: security)
     end
 
-    def fetch_price(symbol)
-      return 1.0 if BinanceAccount::STABLECOINS.include?(symbol)
+    def pricer
+      @pricer ||= BinanceAccount::AssetPricer.new(binance_account.binance_item&.binance_provider)
+    end
 
-      provider = binance_account.binance_item&.binance_provider
-      return nil unless provider
-
-      %w[USDT BUSD FDUSD].each do |quote|
-        price_str = provider.get_spot_price("#{symbol}#{quote}")
-        return price_str.to_d if price_str.present?
-      end
-
-      Rails.logger.warn "BinanceAccount::HoldingsProcessor - no price found for #{symbol} across all quote pairs; skipping holding"
-      nil
+    def resolve_security(ticker, symbol)
+      BinanceAccount::SecurityResolver.resolve(ticker, symbol, binance_account: binance_account)
     end
 end

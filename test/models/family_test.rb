@@ -745,14 +745,25 @@ class FamilyTest < ActiveSupport::TestCase
 
   test "requests transaction refreshes for syncable Plaid items" do
     family = families(:dylan_family)
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
 
     assert_enqueued_with job: PlaidTransactionsRefreshAllJob, args: [ family, { source: "TestSync" } ] do
       family.request_plaid_transactions_refreshes_later(source: "TestSync")
     end
   end
 
+  test "skips Plaid transaction refreshes when refresh mode is never" do
+    family = families(:dylan_family)
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(false)
+
+    assert_no_enqueued_jobs only: PlaidTransactionsRefreshAllJob do
+      assert_nil family.request_plaid_transactions_refreshes_later(source: "TestSync")
+    end
+  end
+
   test "records a sanitized diagnostic and returns when Plaid refresh orchestration cannot be enqueued" do
     family = families(:dylan_family)
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
 
     PlaidTransactionsRefreshAllJob.stubs(:perform_later).raises(RedisClient::Error, "Redis unavailable")
 

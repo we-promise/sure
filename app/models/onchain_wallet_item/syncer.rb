@@ -54,8 +54,9 @@ class OnchainWalletItem::Syncer
   def perform_post_sync
     linked_accounts.each do |onchain_account|
       processor = OnchainWalletAccount::Processor.new(onchain_account)
-      post_sync_step(onchain_account, "movement repair") { processor.repair_display_only_movements }
+      # Revaluation first: it can add the prices the repair is waiting for.
       post_sync_step(onchain_account, "revaluation") { processor.revalue }
+      post_sync_step(onchain_account, "movement repair") { processor.repair_display_only_movements }
     end
   end
 

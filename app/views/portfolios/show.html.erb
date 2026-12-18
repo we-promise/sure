@@ -23,7 +23,12 @@
     <%= turbo_frame_tag "portfolio_sections", target: "_top", class: "block space-y-6" do %>
       <div class="flex items-start justify-between gap-4">
         <%= header %>
-        <%= render UI::PeriodPicker.new(selected: @period, url: portfolio_path, frame: "portfolio_sections", extra_params: { sort: @sort, dir: @dir }.compact) %>
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <% if @filter_accounts.size > 1 || @account %>
+            <%= render "portfolios/account_filter", accounts: @filter_accounts, selected: @account, frame: "portfolio_sections" %>
+          <% end %>
+          <%= render UI::PeriodPicker.new(selected: @period, url: portfolio_path, frame: "portfolio_sections", extra_params: { sort: @sort, dir: @dir, account_id: @account&.id }.compact) %>
+        </div>
       </div>
 
       <%= render "shared/reorderable_sections",
