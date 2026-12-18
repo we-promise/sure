@@ -41,11 +41,12 @@ class PlaidTransactionRetry < ApplicationRecord
     end
   end
 
-  def replay!(feed, applied_ids: Set.new)
+  def replay!(feed)
     return unless feed.id == plaid_account_id
     return if feed.plaid_item.retry_history_required?
 
     transaction do
+      feed.plaid_item.verify_transaction_cursor!
       # Unlink removes the provider link before clearing the legacy account FK.
       # The caller's associations can still cache the previous destination.
       link = AccountProvider.lock.find_by(provider: feed)
@@ -53,19 +54,13 @@ class PlaidTransactionRetry < ApplicationRecord
       next unless ledger && (link ? link.account_id == ledger.id : ledger.plaid_account_id == feed.id)
 
       lock!
-      remaining = self.class.excluding(payload, applied_ids)
       delivered = Set.new
-      PlaidAccount::Transactions::Processor.new(feed, payload: remaining, account: ledger).process do |rows|
+      PlaidAccount::Transactions::Processor.new(feed, payload: payload, account: ledger).process do |rows|
         delivered.merge(rows.pluck("transaction_id"))
       end
       # Policy-filtered rows were never yielded. Keep their original ledger
       # binding until they are enabled or superseded.
-      skipped = self.class.excluding(remaining, delivered)
-      if skipped.values.all?(&:empty?)
-        destroy!
-      elsif skipped != payload
-        update!(payload: skipped)
-      end
+      exclude_ids!(delivered)
     end
   end
 
@@ -82,6 +77,10 @@ class PlaidTransactionRetry < ApplicationRecord
         ids.delete(id) if version.as_json.except("account_id") == row.except("account_id", "_applied_to", "_pending_for")
       end
     end
+    exclude_ids!(ids)
+  end
+
+  def exclude_ids!(ids)
     changes = self.class.excluding(payload, ids)
     return destroy! if changes.values.all?(&:empty?)
 

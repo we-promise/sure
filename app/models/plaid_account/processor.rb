@@ -157,25 +157,34 @@ class PlaidAccount::Processor
     def process_transactions(account)
       snapshot = plaid_account.raw_transactions_payload
       payload = plaid_account.transactions_for_ledger(account.id)
-      applied_ids = Set.new
       PlaidAccount::Transactions::Processor.new(plaid_account, payload: payload, account: account).process do |written|
         written.each do |row|
-          applied_ids << row["transaction_id"]
           row.delete("_pending_for")
           row["_applied_to"] = account.id
         end
         plaid_account.update!(raw_transactions_payload: snapshot.merge("_cursor" => plaid_account.plaid_item.next_cursor))
+        # Commit exclusions with the writes, before unrelated replay can fail.
+        pending = plaid_account.transaction_retries.lock.find_by(account: account)
+        pending&.exclude_ids!(written.pluck("transaction_id").to_set)
       end
-      replay_transactions(account, applied_ids)
+      replay_transactions(account)
       true
     rescue => e
+      if e.is_a?(ActiveRecord::RecordNotDestroyed) && e.record.is_a?(Entry)
+        DebugLogEntry.capture(
+          category: "provider_sync", level: "error", source: self.class.name, provider_key: "plaid",
+          message: "Plaid transaction removal refused", family: family, account: account, account_provider: plaid_account.account_provider,
+          metadata: { plaid_item_id: plaid_account.plaid_item_id, plaid_account_id: plaid_account.id,
+                      transaction_id: e.record.plaid_id.presence || e.record.external_id }
+        )
+      end
       report_exception(e)
       false
     end
 
-    def replay_transactions(account, applied_ids)
+    def replay_transactions(account)
       pending = plaid_account.transaction_retries.find_by(account: account)
-      pending&.replay!(plaid_account, applied_ids: applied_ids)
+      pending&.replay!(plaid_account)
     rescue => e
       # The current delta succeeded. An older failure has its own durable copy.
       report_exception(e)

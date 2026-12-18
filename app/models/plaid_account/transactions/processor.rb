@@ -36,6 +36,7 @@ class PlaidAccount::Transactions::Processor
     def with_verified_ledger
       mismatch = nil
       PlaidAccount.transaction(requires_new: true) do
+        plaid_account.plaid_item.verify_transaction_cursor!
         mismatch = plaid_account.ledger_mismatch(account&.id)
         yield unless mismatch
       end

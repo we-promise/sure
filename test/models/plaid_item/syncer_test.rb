@@ -235,6 +235,22 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_empty account.reload.transaction_retries
   end
 
+  test "a superseded worker cannot rewind the cursor or retire a successor cache" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    successor = Object.new
+    item_id = @plaid_item.id
+    successor.define_singleton_method(:process) do
+      PlaidItem.find(item_id).update!(next_cursor: "newer")
+      PlaidAccount.find(feed.id).update!(raw_transactions_payload: { removed: [ { transaction_id: "later" } ] })
+    end
+    PlaidAccount::Investments::TransactionsProcessor.stubs(:new).returns(successor)
+
+    assert_raises(ActiveRecord::StaleObjectError) { PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync) }
+    assert_equal "newer", @plaid_item.reload.next_cursor
+    assert_equal "later", feed.reload.raw_transactions_payload.fetch("removed").sole.fetch("transaction_id")
+  end
+
   test "a relink after ledger import cannot advance the cursor or redirect a replay" do
     account = plaid_accounts(:one)
     prepare_transaction_import(account, balance: 50)
@@ -541,6 +557,26 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal %w[row-100 row-101], remaining.fetch("added").pluck("transaction_id")
   end
 
+  test "a failed replay cannot restore a committed current row after local deletion" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    ledger = feed.current_account
+    row = feed.raw_transactions_payload.fetch("added").sole
+    feed.update!(raw_transactions_payload: { added: [ row ], removed: [ { transaction_id: "retry-only" } ] })
+    PlaidTransactionRetry.retain!(feed, ledger.id)
+    feed.update!(raw_transactions_payload: { added: [ row ] })
+    PlaidAccount::Transactions::Processor.any_instance.stubs(:remove_plaid_transaction).raises(ArgumentError, "failed")
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_equal "retry-only", feed.transaction_retries.sole.payload.fetch("removed").sole.fetch("transaction_id")
+    ledger.entries.find_by!(external_id: "batch-entry").destroy!
+
+    PlaidAccount::Transactions::Processor.any_instance.unstub(:remove_plaid_transaction)
+    @plaid_item.process_accounts
+    refute ledger.entries.exists?(external_id: "batch-entry")
+    assert_empty feed.reload.transaction_retries
+  end
+
   test "a refused split child removal cannot retire the batch or acknowledge its cursor" do
     feed = plaid_accounts(:one)
     prepare_transaction_import(feed, balance: 50)
@@ -557,6 +593,10 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert ledger.entries.exists?(child.id)
     assert_equal "before", @plaid_item.reload.next_cursor
     assert_equal [ { "transaction_id" => "part" } ], feed.reload.raw_transactions_payload.fetch("removed")
+    incident = DebugLogEntry.where(family: @plaid_item.family, account: ledger, account_provider: feed.account_provider,
+                                   provider_key: "plaid", source: "PlaidAccount::Processor", category: "provider_sync").sole
+    assert_equal feed.id, incident.metadata.fetch("plaid_account_id")
+    assert_equal "part", incident.metadata.fetch("transaction_id")
   end
 
   test "newer changes supersede a retained transaction on refresh" do

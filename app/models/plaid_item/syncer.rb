@@ -22,7 +22,7 @@ class PlaidItem::Syncer
     # is what creates Account and AccountProvider records for new PlaidAccounts.
     sync.update!(status_text: "Processing accounts...") if sync.respond_to?(:status_text)
     mark_import_started(sync)
-    outcomes = plaid_item.process_accounts(as_of: as_of, unreadable_ids: batch&.unreadable_ids)
+    outcomes = plaid_item.process_accounts(as_of: as_of, batch: batch)
     acknowledge_transactions(batch, outcomes) if batch&.cursor.present?
     results = outcomes.values
 
@@ -80,6 +80,7 @@ class PlaidItem::Syncer
 
       refused = nil
       PlaidItem.transaction do
+        plaid_item.verify_transaction_cursor!(batch.start_cursor)
         refused = changed_ledger(outcomes)
         next if refused
 
