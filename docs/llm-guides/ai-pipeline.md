@@ -407,7 +407,10 @@ flowchart LR
   `test/vcr_cassettes/ai/<preset>/`; record them
   with `RECORD_CASSETTES=1` and the keys in ENV, or run them live with `AI_LIVE=1`.
 - CI: `ai-evals.yml` runs the eval datasets against recorded answers on any AI change; the
-  `ai-live` label runs the live tests and evals with repository secrets.
+  `ai-live` label runs the live tests and evals with repository secrets. Its OpenAI key is a
+  Vercel AI Gateway key, so the evals run `openai/gpt-4.1-mini` through
+  `https://ai-gateway.vercel.sh/v1` with OpenAI's prompts, and the transport tests through the
+  `vercel/` route.
 - End to end: `test/e2e/ai/` drives categorize (Kilo, Jev and a Jev shadow run), merchant
   detection, bill setup, PDF import, documents and a browser chat round-trip through their jobs
   and pages, on free live models configured through the AI ENV (`AiE2eHelper#with_live_ai`:
@@ -416,6 +419,38 @@ flowchart LR
   accuracy. They skip unless `AI_E2E=1`, and the documents leg without the Cohere key;
   `ai-e2e.yml` runs them, and the free legs of `test/models/ai/live/` (Cohere's OCR included), on
   every `v*` tag.
+
+**Evals**
+
+- A run measures the prompt production runs: the installed route's for the feature, or the
+  variant for the run's endpoint when no route is installed. `EVAL_PROMPT=<folder>` measures
+  another folder in `app/prompts`, such as a candidate prompt or the default one on a gateway.
+  Only a live run measures a prompt: a recorded one (`EVAL_RECORDED=1`) matches answers by method
+  and URL, so it replays them whatever the prompt. Chat evals build their own instructions and
+  refuse `EVAL_PROMPT`.
+- A run where more than half the samples failed with an outage error (`Eval::Outage`: the
+  `Ai::DownMarks::FAILOVER` classes, or the feature unavailable) is saved as failed, with its
+  metrics, and `evals:run` and `evals:ci_regression` print "INFRASTRUCTURE FAILURE!" and exit 1.
+  Wrong, unusable or missing answers stay in the accuracy. A sample with no answer says how much
+  of its batch the model answered; one the generation never sent, because the endpoint failed
+  part-way through the batch, counts as an outage.
+- `evals:ci_regression` fails a drop of more than 5 points from `EVAL_BASELINE`, or, without it,
+  from the model's last completed run in the database.
+- A live run through an OpenAI-compatible gateway, here Kilo. The eval tasks use the AI config
+  installed in the database (`ai:installed_config`); only a database with none loads it from
+  these variables. So run it on a fresh eval database, or one whose installed OpenAI-compatible
+  endpoint is already the gateway:
+
+  ```sh
+  bin/rails 'evals:import_dataset[db/eval_data/merchant_enhancement_golden_v1.yml]'
+  OPENAI_ACCESS_TOKEN=... OPENAI_URI_BASE=https://api.kilo.ai/api/gateway \
+  OPENAI_EXTRA_HEADERS='{"X-KiloCode-OrganizationId":"..."}' LLM_JSON_MODE=none \
+  OPENAI_REQUEST_TIMEOUT=600 EVAL_DATASET=merchant_enhancement_golden_v1 \
+  EVAL_MODEL=<model> EVAL_BASELINE=<trunk's accuracy> bin/rails evals:ci_regression
+  ```
+
+  Free models can take minutes per batch. With the default request timeout, every request in a
+  92-sample run timed out, so raise `OPENAI_REQUEST_TIMEOUT`.
 
 ## Judgements and shadow runs
 
