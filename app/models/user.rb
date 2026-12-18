@@ -634,12 +634,16 @@ class User < ApplicationRecord
     MfaPasswordWindow.new(nil, 1.minute.to_i)
   end
 
-  def complete_mfa_enrollment(code, pending_secret:, request:, actor:)
-    # The password check reloads the account. Another request may have
-    # replaced or finished this setup before either lock was acquired.
+  # Identify the setup shown on a form without sending the secret back
+  # with the password. This is a concurrency check, not authentication.
+  def otp_fingerprint
+    Digest::SHA256.hexdigest(otp_secret) if otp_secret.present?
+  end
+
+  def complete_mfa_enrollment(code, fingerprint:, request:, actor:)
     with_lock do
       next :already_enabled if otp_required?
-      next :setup_changed if otp_secret.blank? || otp_secret != pending_secret
+      next :setup_changed if otp_secret.blank? || otp_fingerprint != fingerprint
 
       result = verify_otp(code)
       case result
@@ -674,6 +678,15 @@ class User < ApplicationRecord
     )
 
     backup_codes
+  end
+
+  def disable_mfa_if_current(fingerprint)
+    with_lock do
+      next false unless otp_required? && otp_secret.present? && otp_fingerprint == fingerprint
+
+      disable_mfa!
+      true
+    end
   end
 
   def disable_mfa!
