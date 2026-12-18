@@ -77,6 +77,33 @@ class Settings::Ai::RoutesControllerTest < ActionDispatch::IntegrationTest
     Setting.ai_local_chat_first = false
   end
 
+  test "the comparison route has its own section, where the super admin sets how often it runs" do
+    get settings_ai_routes_url
+    assert_select "#shadow_categorize input[name='options[ai_shadow_rates][categorize]']"
+    assert_select "h2", text: I18n.t("settings.ai.routes.index.shadow_title", feature: "Categories")
+
+    patch settings_ai_options_url, params: { options: { ai_shadow_rates: { categorize: "0.2" } } }
+    assert_redirected_to settings_ai_routes_url(anchor: "shadow_categorize")
+    assert_equal 0.2, Ai::Config.from_tables.shadow_rate(:categorize)
+
+    patch settings_ai_options_url, params: { options: { ai_shadow_rates: { categorize: "2" } } }
+    assert_equal I18n.t("settings.ai.options.update.invalid_rate"), flash[:alert]
+    assert_equal 0.2, Ai::Config.from_tables.shadow_rate(:categorize)
+
+    patch settings_ai_options_url, params: { options: { ai_shadow_rates: { categorize: "0" } } }
+    assert_equal({}, Ai::Config.from_tables.shadow_rates)
+  ensure
+    Setting.ai_shadow_rates = {}
+  end
+
+  test "the comparison route saves like any other, and can't copy chat's" do
+    post_list(:shadow_categorize, ai_models(:qwen))
+    assert_equal [ ai_models(:qwen).id ], AiRoute.where(feature: "shadow_categorize").pluck(:ai_model_id)
+
+    post copy_chat_settings_ai_route_url(:shadow_categorize)
+    assert_response :not_found
+  end
+
   test "under the AI config file a route save is refused" do
     Setting.ai_config_source = "config_file"
 

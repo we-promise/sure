@@ -70,6 +70,9 @@ class Setting < RailsSettings::Base
   field :ai_legacy_env_variables, type: :array, default: []
   field :vector_store_backend, type: :string
   field :ai_max_tool_rounds, type: :integer, default: 8
+  # The share of each feature's runs (one batch each) that also run on its shadow route, compared
+  # and never applied (Ai::Shadow): feature key => 0..1, e.g. { "categorize" => 0.1 }.
+  field :ai_shadow_rates, type: :hash, default: {}
   # The RubyLLM version whose model registry is in ruby_llm_models (Ai::ModelRegistry).
   field :ruby_llm_registry_version, type: :string
   field :external_assistant_url, type: :string

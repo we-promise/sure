@@ -120,7 +120,7 @@
           <%= render DS::Disclosure.new(title: t(".ai.household.what_it_sends")) do %>
             <ul class="text-sm text-secondary space-y-1">
               <% Ai::Routes::CONSENT_ROWS.each do |key| %>
-                <li><span class="text-primary"><%= t("ai.consent_rows.#{key}") %>:</span> <%= Ai::Routes.sends_for(key).map { t("ai.sends.#{_1}") }.to_sentence %></li>
+                <li><span class="text-primary"><%= t("ai.consent_rows.#{key}") %>:</span> <%= Ai::Routes.sends_for(key, family: @user.family).map { t("ai.sends.#{_1}") }.to_sentence %></li>
               <% end %>
             </ul>
           <% end %>

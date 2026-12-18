@@ -34,12 +34,12 @@ module AiTestHelper
   def self.test_config = @test_config ||= Ai::Config.from_tables
 
   # routes: feature => ["endpoint/model", ...], resolved against `models`.
-  def self.build_ai_config(models, routes, vector_store_backend: nil)
+  def self.build_ai_config(models, routes, vector_store_backend: nil, shadow_rates: {})
     lookup = models.index_by { "#{_1.endpoint.name}/#{_1.name}" }
     built = routes.to_h do |feature, names|
       [ feature, names.map { |name| Ai::Route.new(feature:, model: lookup.fetch(name)) } ]
     end
-    Ai::Config.new(endpoints: models.map(&:endpoint).uniq, models:, routes: built, vector_store_backend:)
+    Ai::Config.new(endpoints: models.map(&:endpoint).uniq, models:, routes: built, vector_store_backend:, shadow_rates:)
   end
 
   module ClassMethods
@@ -117,7 +117,7 @@ module AiTestHelper
       # (3 when it has none), each text's own so a search can tell them apart.
       def run_embed(request)
         vectors = @responder.call(request) || request.texts.map { AiTestHelper.vector_for(_1, request.model.embedding_dimensions || 3) }
-        EmbedResponse.new(vectors: checked_vectors!(request.model, vectors, expected: request.texts.size),
+        EmbedResponse.new(vectors: checked_vectors!(vectors, expected: request.texts.size),
                           usage: Ai::Tokens.new(input_tokens: 4 * request.texts.size, output_tokens: 0))
       end
   end
@@ -182,6 +182,14 @@ module AiTestHelper
     use_ai_test_config(changed_models(base, model, attributes), route_names(base), vector_store_backend: base.vector_store_backend)
   end
 
+  # Sets the instance's shadow rate for `feature` for the rest of the test, keeping the routes and
+  # models: use_ai_shadow_rate(1.0) samples every categorize run.
+  def use_ai_shadow_rate(rate, feature: :categorize)
+    base = ai_test_config
+    use_ai_test_config(base.models, route_names(base), vector_store_backend: base.vector_store_backend,
+                                                       shadow_rates: base.shadow_rates.merge(feature.to_s => rate))
+  end
+
   # Loads the test's deprecated AI ENV and settings into the ai_* tables, as an AI worker does at
   # boot (or after the hostings page saves), for tests of how those still resolve.
   def load_legacy_ai_config!
@@ -204,8 +212,8 @@ module AiTestHelper
 
   def ai_test_config = @ai_test_config || AiTestHelper.test_config
 
-  def use_ai_test_config(models, routes, vector_store_backend:)
-    @ai_test_config = Ai::Config.override = AiTestHelper.build_ai_config(models, routes, vector_store_backend:)
+  def use_ai_test_config(models, routes, vector_store_backend:, shadow_rates: ai_test_config.shadow_rates)
+    @ai_test_config = Ai::Config.override = AiTestHelper.build_ai_config(models, routes, vector_store_backend:, shadow_rates:)
   end
 
   def route_names(config) = config.routes.transform_values { |list| list.map { "#{_1.endpoint.name}/#{_1.model.name}" } }

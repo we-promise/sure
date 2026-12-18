@@ -1,10 +1,14 @@
 # The instance settings beside the routes: tool rounds and the response timeout bound a chat turn,
-# and local chat first puts chat ahead of background work on local model hosts.
+# local chat first puts chat ahead of background work on local model hosts, and each shadow rate
+# is how often a feature's runs also go to its comparison route (saved from that route's section).
 class Settings::Ai::OptionsController < Settings::Ai::BaseController
   instance_wide read_only: []
 
   def update
-    permitted = params.require(:options).permit(:ai_max_tool_rounds, :ai_response_timeout, :ai_local_chat_first)
+    permitted = params.require(:options).permit(:ai_max_tool_rounds, :ai_response_timeout, :ai_local_chat_first,
+                                                ai_shadow_rates: Ai::Routes::SHADOW_FEATURES.map { Ai::Routes.fetch(_1)[:shadow_of] })
+    return update_shadow_rates(permitted[:ai_shadow_rates]) if permitted.key?(:ai_shadow_rates)
+
     rounds = positive(permitted[:ai_max_tool_rounds], minimum: 1)
     timeout = positive(permitted[:ai_response_timeout], minimum: Ai::Config::MIN_TURN_SECONDS)
     return redirect_to(settings_ai_routes_path(anchor: "options"), alert: t(".invalid", minimum: Ai::Config::MIN_TURN_SECONDS)) if rounds == :invalid || timeout == :invalid
@@ -18,6 +22,15 @@ class Settings::Ai::OptionsController < Settings::Ai::BaseController
   end
 
   private
+    def update_shadow_rates(submitted)
+      rates = submitted.to_h.transform_values { share_param(_1) || 0.0 }
+      anchor = "shadow_#{rates.keys.first}"
+      return redirect_to(settings_ai_routes_path(anchor:), alert: t(".invalid_rate")) if rates.value?(:invalid)
+
+      Ai::ConfigEdit.call { Setting.ai_shadow_rates = ai_config.shadow_rates.merge(rates).reject { |_, rate| rate.zero? } }
+      redirect_to settings_ai_routes_path(anchor:), notice: t(".saved")
+    end
+
     # nil for blank (the default), the integer, or :invalid.
     def positive(raw, minimum:)
       return if raw.blank?

@@ -218,7 +218,7 @@ flowchart LR
 | `chat` | interactive | tools, streaming | Chat (user) | Your chat messages; The financial data the assistant looks up to answer; The text of statements stored in your vault |
 | `bill_setup` | interactive | structured_output | Bills (user) | Transaction dates; Transaction amounts; Transaction names; Your category names; The bill's current settings |
 | `extract_pdf` | prompt | generation: structured_output; ocr: ocr | PDF import (user) | The document you upload |
-| `embed` | prompt | embedding | Documents (user) | Your uploaded documents, as whole files to a vector store or as text chunks to an embedding model |
+| `embed` | prompt | embedding | Documents (user) | Text chunks of your stored documents, to an embedding model |
 | `search_documents` | interactive | embedding | Documents (user) | Your search text |
 | `categorize` | background | generation: structured_output; judgement: judge | Categories (family) | Transaction names; Transaction notes; Transaction amounts; Whether each transaction is income or an expense; Merchant names; Your category names |
 | `shadow_categorize` | background | generation: structured_output; judgement: judge | Categories (shadow runs) (family) | Transaction names; Transaction notes; Transaction amounts; Whether each transaction is income or an expense; Merchant names; Your category names |
@@ -494,7 +494,9 @@ shadow subject: "Transaction",
        compare: ->(value) { value[:categorizations].to_h { [ _1[:transaction_id].to_s, [ category_id_for(_1[:category_name]), _1[:confidence] ] ] } }
 ```
 
-is sampled after each successful call at the family's rate; `Ai::GenerationJob` samples once
+is sampled after each successful call, for a family that turned the shadow switch on under the
+primary's row (its `shadow_<feature>` consent key), at the instance's rate for the feature
+(`Setting.ai_shadow_rates`, set beside the shadow route, a share of runs); `Ai::GenerationJob` samples once
 the answer is applied, so a retried batch isn't shadowed twice. On a hit, `Ai::Shadow` enqueues
 `Ai::ShadowJob` with a fingerprint of the items the call was sent (each item's id and a digest of
 it, and a digest of the rest of the input) and the primary's compared answer, never the items:
@@ -590,10 +592,21 @@ flowchart LR
   stops at the first way that passes the other checks, since no other way could do better.
 - **Embeddings come from the route's first embedding model, with no failover**: another model's
   vectors don't compare with the stored ones.
-- **`MIN_SCORE` (0.3) is a default, not a constant to tune in code.** It's calibrated on OpenAI's
-  vector store; pgvector's scores depend on the embedding model, and 0.3 rarely filters there.
-  An embedding model whose dimensions don't match the chunks table is `InvalidOutput`, and Sure
-  sends no `dimensions`.
+- **The search threshold is the embedding model's** (`ai_models.search_threshold`, default 0.3,
+  read through `VectorStore.search_threshold`), for both stores: scores depend on the model.
+- **pgvector keeps a chunks table per vector size** (`vector_store_chunks_<dims>`), created when
+  first needed, so a model of another size starts its own table. Sure sends no `dimensions`.
+- **A family's store belongs to one embedding identity** (`Ai::Embeddings.identity`: backend,
+  embed endpoint and model, and on a vector store endpoint the family's own key when it holds one
+  there, since that store lives in the key's account; an embedding model's vectors compare
+  whatever key made them). Each copy records
+  it in `family_documents.metadata` (`indexed_with`, `store_id`, `endpoint_url`, `family_key`).
+  Search reads only the current identity's store; older copies are listed on the AI features page
+  until a family admin re-indexes or deletes them (`OlderDocumentsJob`). Reach a copy through
+  `Family#document_adapter`, never the configured adapter.
+- **Documents' manifest depends on the store**: `document_chunks` to an embedding model,
+  `whole_documents` to a vector store (`Ai::Routes.sends_for(:embed, family:)`), so a move between
+  them asks the family again.
 - **A feature that reads an upload shares PDF import's reading.** Its matrix row says
   `route_of: :extract_pdf`, so it reads with the same models, OCR entries included, under its own
   lane and consent row. Its generation includes `Ai::PdfReading::Pages`, declares its own feature

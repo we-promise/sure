@@ -261,7 +261,7 @@ class AiHealth
 
     def load_pgvector_status
       connection = ActiveRecord::Base.connection
-      @pgvector_table_available = connection.table_exists?(VectorStore::Pgvector::TABLE_NAME)
+      @pgvector_table_available = connection.table_exists?(VectorStore::Pgvector.table_name)
       @pgvector_extension_enabled = connection.extension_enabled?("vector")
       @pgvector_extension_available = @pgvector_extension_enabled || connection.select_value(
         "SELECT 1 FROM pg_available_extensions WHERE name = 'vector' LIMIT 1"

@@ -28,6 +28,12 @@ module Settings::Ai::RoutesHelper
 
   # What a feature needs, as the page says it ("tools and streaming"; a categorize entry generates
   # or judges).
+  # A feature's name on the routes page; a shadow route is named after its primary's row.
+  def route_title(feature)
+    name = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}")
+    Ai::Routes.fetch(feature)[:shadow_of] ? t("settings.ai.routes.index.shadow_title", feature: name) : name
+  end
+
   def route_needs(feature)
     needs = Ai::Routes.needs_for(feature)
     name = ->(list) { list.map { t("settings.ai.capabilities.#{_1}").downcase }.to_sentence }

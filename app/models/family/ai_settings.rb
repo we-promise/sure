@@ -13,8 +13,6 @@ module Family::AiSettings
     validates :assistant_type, inclusion: { in: ASSISTANT_TYPES }
     validates :categorization_confidence_threshold,
               numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
-    validates :categorization_shadow_rate,
-              numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
   end
 
   def effective_assistant_type
@@ -28,13 +26,6 @@ module Family::AiSettings
     categorization_confidence_threshold.to_f
   end
 
-  # Fraction of categorization runs that also ask the provider not in use, for
-  # comparison only. Zero disables it. Doubles spend on the runs it samples, so
-  # it is sampled rather than all-or-nothing.
-  def effective_categorization_shadow_rate
-    categorization_shadow_rate.to_f
-  end
-
   # An external agent answers this family's chats: the chat mode the AI features page sets.
   def chat_mode_external?
     effective_assistant_type == "external"
@@ -42,17 +33,17 @@ module Family::AiSettings
 
   # The models `feature` runs on for this family, in order: its own route when it customised one
   # (nothing when it's Off), else the instance route. An operator model runs on the family's key
-  # when the family holds one on that endpoint; a family model always does. Embedding and the
-  # shadow routes keep the instance route and its keys.
+  # when the family holds one on that endpoint; a family model always does. Embedding keeps the
+  # instance's one model, on the family's key when it holds one; the shadow routes are the
+  # operator's experiment, on the operator's keys.
   def ai_routes_for(feature, config: Ai::Config.current)
     feature = feature.to_s
+    return family_keyed(config.routes_for(feature)) if feature == "embed"
     return config.routes_for(feature) unless AiFamilyRoute.customisable_features.include?(feature)
 
     family_route = ai_family_routes.includes(entries: [ { ai_model: :ai_endpoint }, { ai_family_model: { ai_endpoint_credential: :ai_endpoint } } ])
                                    .find_by(feature:)
-    routes = family_route ? family_route_entries(family_route, config) : config.routes_for(feature)
-    keys = ai_endpoint_credentials.joins(:ai_endpoint).pluck("ai_endpoints.name", :api_key).to_h
-    routes.map { |route| on_family_key(route, keys[route.endpoint.name]) }
+    family_keyed(family_route ? family_route_entries(family_route, config) : config.routes_for(feature))
   end
 
   # The spending limits stopping any paid model in this family's routes (Ai::Spend::Limit), one per
@@ -80,14 +71,14 @@ module Family::AiSettings
 
   # What a row sends now that it didn't when the family agreed.
   def ai_consent_additions(key)
-    Ai::Routes.sends_for(key).map(&:to_s) - Array(ai_consents.dig(key.to_s, "sends"))
+    Ai::Routes.sends_for(key, family: self).map(&:to_s) - Array(ai_consents.dig(key.to_s, "sends"))
   end
 
   # Agrees to each key as it sends now. Locked, so two admins saving at once both count.
   def consent_ai!(keys, by:)
     with_lock do
       entries = Array(keys).to_h do |key|
-        [ key.to_s, { "sends" => Ai::Routes.sends_for(key).map(&:to_s), "at" => Time.current.iso8601, "by" => by&.id } ]
+        [ key.to_s, { "sends" => Ai::Routes.sends_for(key, family: self).map(&:to_s), "at" => Time.current.iso8601, "by" => by&.id } ]
       end
       update!(ai_consents: ai_consents.merge(entries))
     end
@@ -112,6 +103,11 @@ module Family::AiSettings
   end
 
   private
+    def family_keyed(routes)
+      keys = ai_endpoint_credentials.joins(:ai_endpoint).pluck("ai_endpoints.name", :api_key).to_h
+      routes.map { |route| on_family_key(route, keys[route.endpoint.name]) }
+    end
+
     def on_family_key(route, key)
       return route if key.blank? || route.agent?
 

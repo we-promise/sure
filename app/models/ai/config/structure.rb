@@ -14,6 +14,7 @@
 #     ai_max_tool_rounds: 8
 #     ai_response_timeout: 90
 #     ai_local_chat_first: false
+#     ai_shadow_rates: { categorize: 0.1 }
 #
 # A route names its model as "<endpoint>/<model>"; endpoint names have no slash, model names may.
 module Ai::Config::Structure
@@ -22,7 +23,7 @@ module Ai::Config::Structure
   ENDPOINT_FIELDS = (Ai::Config::Endpoint.members - %i[name]).freeze
   MODEL_FIELDS = (Ai::Config::Model.members - %i[endpoint name]).freeze
   ROUTE_FIELDS = %i[prompt json_mode reasoning_effort context_window].freeze
-  SETTINGS = %i[vector_store_backend ai_max_tool_rounds ai_response_timeout ai_local_chat_first].freeze
+  SETTINGS = %i[vector_store_backend ai_max_tool_rounds ai_response_timeout ai_local_chat_first ai_shadow_rates].freeze
   ENDPOINT_NAME = /\A[a-z0-9][a-z0-9_.-]*\z/i
   VECTOR_STORE_BACKENDS = %w[openai pgvector qdrant].freeze
 
@@ -40,7 +41,8 @@ module Ai::Config::Structure
         "vector_store_backend" => config.vector_store_backend&.to_s,
         "ai_max_tool_rounds" => config.max_tool_rounds,
         "ai_response_timeout" => config.response_timeout,
-        "ai_local_chat_first" => config.local_chat_first
+        "ai_local_chat_first" => config.local_chat_first,
+        "ai_shadow_rates" => config.shadow_rates.presence
       }
     }
   end
@@ -80,7 +82,8 @@ module Ai::Config::Structure
 
     Ai::Config.new(endpoints:, models:, routes:, vector_store_backend: backend, source:,
                    max_tool_rounds: settings["ai_max_tool_rounds"], response_timeout: settings["ai_response_timeout"],
-                   local_chat_first: local_chat_first(settings["ai_local_chat_first"]))
+                   local_chat_first: local_chat_first(settings["ai_local_chat_first"]),
+                   shadow_rates: shadow_rates(settings["ai_shadow_rates"]))
   rescue ArgumentError, TypeError => e
     raise Invalid, e.message
   end
@@ -165,6 +168,19 @@ module Ai::Config::Structure
     raise Invalid, "settings: ai_local_chat_first must be true or false" unless [ true, false ].include?(value)
 
     value
+  end
+
+  # Each key a feature with a shadow route, each rate a share from 0 to 1.
+  def shadow_rates(value)
+    return {} if value.nil?
+    raise Invalid, "settings: ai_shadow_rates must map features to rates" unless value.is_a?(Hash)
+
+    value.to_h do |feature, rate|
+      raise Invalid, "settings: ai_shadow_rates: #{feature} has no shadow route" unless Ai::Shadow.shadow?(Ai::Shadow.feature_for(feature))
+      raise Invalid, "settings: ai_shadow_rates: #{feature} must be a number from 0 to 1" unless rate.is_a?(Numeric) && rate.between?(0, 1)
+
+      [ feature.to_s, rate.to_f ]
+    end
   end
 
   def unknown!(keys, where)

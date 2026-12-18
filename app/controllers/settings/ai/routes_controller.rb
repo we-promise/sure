@@ -35,7 +35,8 @@ class Settings::Ai::RoutesController < Settings::Ai::BaseController
   private
     def set_feature
       @feature = params[:feature].to_s
-      head :not_found unless Ai::Routes::PAGE_FEATURES.map(&:to_s).include?(@feature)
+      listed = action_name == "copy_chat" ? Ai::Routes::PAGE_FEATURES : Ai::Routes::PAGE_FEATURES + Ai::Routes::SHADOW_FEATURES
+      head :not_found unless listed.map(&:to_s).include?(@feature)
     end
 
     # The list for this feature and the features saved with it (Ai::Routes.saved_with), whose
@@ -66,5 +67,5 @@ class Settings::Ai::RoutesController < Settings::Ai::BaseController
       routes.select { spend.stopping(_1) }.map { "#{_1.endpoint.name}/#{_1.model.name}" }.to_set
     end
 
-    def feature_name = t("ai.consent_rows.#{Ai::Routes.row_key(@feature)}")
+    def feature_name = helpers.route_title(@feature)
 end

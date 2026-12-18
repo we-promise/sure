@@ -188,7 +188,7 @@ class Ai::Transport::Base
   def embed? = self.class.instance_method(:run_embed).owner != Ai::Transport::Base
 
   # Embeds an EmbedRequest's texts and returns an EmbedResponse, or raises an Ai::Error: one
-  # vector per text, each of the model's dimensions when it has them.
+  # vector per text, of whatever size the model returns.
   def embed(request)
     Ai::Capsule.check!
     raise Ai::Error::Refused, "#{self.class.name} doesn't embed" unless embed?
@@ -223,9 +223,10 @@ class Ai::Transport::Base
     def run_converse(request) = raise(NotImplementedError, "#{self.class.name} doesn't chat")
 
     # A flat vector for a single text, wrapped; one vector per input text; every component a
-    # finite number; the dimensions the model promised. Count them here too: RubyLLM's check
-    # misses a single-text request, and an extra vector would be stored against the wrong text.
-    def checked_vectors!(model, vectors, expected:)
+    # finite number. Count them here too: RubyLLM's check misses a single-text request, and an
+    # extra vector would be stored against the wrong text. The size isn't checked against the
+    # model's declared dimensions: the vector store picks its table from the size returned.
+    def checked_vectors!(vectors, expected:)
       vectors = Array(vectors)
       vectors = [ vectors ] if vectors.first.is_a?(Numeric)
       unless vectors.size == expected
@@ -234,10 +235,6 @@ class Ai::Transport::Base
       unless vectors.all? { |vector| vector.is_a?(Array) && vector.all? { _1.is_a?(Numeric) && _1.finite? } }
         raise Ai::Error::InvalidOutput, "the embedding has components that aren't finite numbers"
       end
-
-      dimensions = model.embedding_dimensions
-      wrong = vectors.find { dimensions && _1.size != dimensions }
-      raise Ai::Error::InvalidOutput, "expected #{dimensions} dimensions, got #{wrong.size}" if wrong
 
       vectors
     end

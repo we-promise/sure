@@ -423,7 +423,10 @@ Rails.application.routes.draw do
     end
     namespace :ai do
       # Family admins
-      resource :features, only: %i[show update]
+      resource :features, only: %i[show update] do
+        post :reindex_documents
+        post :delete_older_documents
+      end
       resources :members, only: :update
       resource :categorization, only: %i[show update]
       resources :family_routes, only: %i[index update destroy], param: :feature do

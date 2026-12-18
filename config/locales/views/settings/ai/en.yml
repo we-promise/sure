@@ -198,6 +198,7 @@ en:
           judgement: "judges with %{needs}"
           ocr: "transcribes with %{needs}"
         index:
+          shadow_title: "%{feature}: comparison"
           title: AI routes
           subtitle: What each feature uses. The first model is the normal choice; the rest are tried in order when it fails or is busy.
           order_help: Every AI page lists the features in this order.
@@ -216,6 +217,10 @@ en:
             no_capable_model: No model can do this
             no_capable_model_pdf: No model can read PDFs
           needs: "Needs: %{needs}"
+          shadow_subtitle: A second model that sees the same data, compared and never applied. Each household chooses whether its data takes part.
+          shadow_rate: Share of runs compared
+          shadow_rate_help: Each run is one batch of transactions. 0 runs no comparisons; each comparison is paid like the run itself.
+          save_rate: Save
           chat_note: Every reply, in a new or an existing conversation, uses the first model here that is available. A message records the model that answered it.
           empty: No models. This feature is off until one is added.
           paused: Paused by a spending limit
@@ -249,13 +254,16 @@ en:
         update:
           saved: Options saved.
           invalid: "Tool rounds must be at least 1, and the timeout at least %{minimum} seconds."
+          invalid_rate: Use a share from 0 to 1.
       documents:
         show:
           title: Documents
           subtitle: Where your documents' text goes for search. Changing the model means indexing again.
           embedding_model: Embedding model
           none: None
-          one_model_help: One model only. Vectors from two models can't be searched together, so there's no fallback; with none, document search is off.
+          one_model_help: One model only. Vectors from two models can't be searched together, so there's no fallback; with none, document search is off. Each household's documents indexed with the model before stay, unsearched, until its admin re-indexes or deletes them.
+          search_threshold: Search score threshold
+          search_threshold_help: A search result scoring below this isn't a match. Models score differently; 0.3 suits OpenAI's store, while many embedding models need more.
           store: Store
           stores:
             pgvector: pgvector (this database)
@@ -269,7 +277,7 @@ en:
           pgvector_summary:
             one: "%{dimensions} dimensions, 1 chunk"
             other: "%{dimensions} dimensions, %{count} chunks"
-          pgvector_missing: Not set up yet
+          pgvector_missing: No chunks tables yet
           qdrant_url: Qdrant URL
           qdrant_key: Qdrant key
           set: Set
@@ -277,6 +285,7 @@ en:
           qdrant_env_help: Qdrant's URL and key are set with QDRANT_URL and QDRANT_API_KEY on the server.
         update:
           saved: Documents saved.
+          invalid_threshold: Use a score threshold from 0 to 1.
       features:
         show:
           title: AI features
@@ -313,6 +322,51 @@ en:
           turn_on_body:
             background: "It runs in the background on everyone's transactions and sends: %{sends}. Every member will be emailed."
             user: "Members who turn their own AI on can use it. It sends: %{sends}."
+        retention:
+          title: Files kept after indexing
+          ai_keep_document_files: Keep uploaded documents
+          ai_keep_document_files_help: Off, an uploaded document's file is dropped once it's indexed, so it can't be re-indexed with another embedding model; upload it again instead. Files already dropped don't come back.
+          ai_keep_statement_files: Keep statement files
+          ai_keep_statement_files_help: Off, a statement's file is dropped once it's indexed and its import is final. You can no longer download it, read it again another way, or re-index it with another embedding model. Its transactions, details and search copy stay. Files already stored aren't dropped by turning this off.
+        documents:
+          title: Older document copies
+          older:
+            one: 1 document was indexed with %{where} and isn't searched.
+            other: "%{count} documents were indexed with %{where} and aren't searched."
+          older_model: "%{model} on %{endpoint}"
+          older_model_own_key: "%{model} on %{endpoint}, with your household's key"
+          older_store: an earlier %{backend} store
+          leftovers:
+            one: 1 file couldn't be deleted from an earlier store. Delete older copies tries again.
+            other: "%{count} files couldn't be deleted from an earlier store. Delete older copies tries again."
+          not_kept:
+            one: 1 of them can't be re-indexed because its file wasn't kept. Upload it again to search it.
+            other: "%{count} of them can't be re-indexed because their files weren't kept. Upload them again to search them."
+          unindexed:
+            one: 1 stored statement isn't indexed yet.
+            other: "%{count} stored statements aren't indexed yet."
+          reindex: Re-index here
+          reindex_title: Re-index documents?
+          reindex_body: Each kept document is sent again, to %{where}, and its older copy is deleted once the new one is made. Documents whose file wasn't kept stay as they are.
+          delete: Delete older copies
+          delete_title: Delete older copies?
+          delete_body: The older copies are deleted from the stores that hold them. Those documents won't be searched until they're uploaded again. Statements and their files stay in the vault.
+        shadow:
+          title: Compare with a second model
+          body: Lets this server also send a share of these runs to a second model, to compare its answers. They're never applied to your transactions.
+          runs_on: "Second model runs on:"
+          rate: "The server compares %{percent} of runs."
+          no_rate: The server isn't running comparisons at the moment.
+          turn_on_title: Let the server compare a second model?
+          turn_on_body: A share of categorization runs also goes to the second model, which sees the same transactions. Every member will be emailed.
+          results_heading: Comparisons
+          results_empty: No comparisons recorded yet.
+          results_summary: "%{agreement}%% agreement across %{count} compared transactions."
+          disagreements_heading: Most recent disagreements
+          disagreement_row: "%{applied_provider} chose %{applied_category}; %{shadow_provider} chose %{shadow_category}."
+          disagreement_confidence: "(confidence %{confidence})"
+          no_disagreements: The two models agreed on every compared transaction.
+          no_category: no category
         members:
           title: Members
           subtitle: Who can use chat, bill suggestions, PDF import and document search. Features that run in the background, such as Categories, still cover everyone's transactions.
@@ -328,11 +382,17 @@ en:
           external_unavailable: No agent is set up, so chats can't be answered. Choose the built-in assistant.
         update:
           saved: Chat mode saved.
+          files_saved: Files kept after indexing saved.
           invalid: That isn't available.
           turned_on:
             one: "%{feature} turned on."
             other: AI features turned on.
           turned_off: "%{feature} turned off."
+        reindex_documents:
+          queued: Re-indexing documents. Older copies are deleted as their new copies are made.
+          unavailable: Turn Documents on, with an embedding model, to re-index.
+        delete_older_documents:
+          queued: Deleting older document copies.
       members:
         update:
           allowed: "%{name} can use AI again."
@@ -344,20 +404,10 @@ en:
           preview: Preview
           confidence_threshold: Confidence threshold
           confidence_threshold_help: Answers less sure than this aren't applied. 0 applies every answer.
-          shadow_rate: Shadow comparison rate
-          shadow_rate_help: This share of categorization runs also goes to the instance's comparison model, which sees the same transactions. 0 turns it off.
+          no_calibrated: No model in the Categories route reports calibrated confidence, so every answer is applied.
         update:
           saved: Categorization saved.
           invalid: Use a number from 0 to 1.
-        shadow_results:
-          shadow_results_heading: Shadow comparison
-          shadow_results_empty: No comparisons recorded yet. Set a shadow comparison rate above 0 and run categorization to collect some.
-          shadow_results_summary: "%{agreement}%% agreement across %{count} sampled transactions."
-          shadow_disagreements_heading: Most recent disagreements
-          shadow_disagreement_row: "%{applied_provider} chose %{applied_category}; %{shadow_provider} chose %{shadow_category}."
-          shadow_disagreement_confidence: "(confidence %{confidence})"
-          shadow_no_disagreements: The two models agreed on every sampled transaction.
-          shadow_no_category: no category
       keys:
         index:
           title: Keys and spending

@@ -37,10 +37,10 @@ class AiTransportEmbedTest < ActiveSupport::TestCase
     assert_match(/Expected 2 embeddings, got 1/, error.message)
   end
 
-  test "a vector of the wrong size is InvalidOutput" do
+  test "a vector of another size than the model declares is returned as it came" do
     stub_embeddings(rows([ 0.1, 0.2 ]))
 
-    assert_raises(Ai::Error::InvalidOutput) { embed([ "only" ]) }
+    assert_equal [ [ 0.1, 0.2 ] ], embed([ "only" ]).vectors
   end
 
   test "a single-text probe with extra vectors is InvalidOutput" do

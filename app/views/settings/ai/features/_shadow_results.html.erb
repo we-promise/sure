@@ -1,0 +1,39 @@
+<%# The household's own comparisons: how often the second model agreed, and where it didn't. The
+    operator sees only totals, never these transactions. %>
+<%
+  shadow = categorization_shadow_summary(Current.family)
+  sampled = shadow[:sampled]
+  agreement = shadow[:agreement]
+  recent_disagreements = shadow[:disagreements]
+  names = shadow[:names]
+%>
+
+<%= render DS::Note.new(title: t("settings.ai.features.shadow.results_heading")) do %>
+  <% if sampled.zero? %>
+    <%# Not "0% agreement": no data and total disagreement look identical in a
+        bare percentage, and they mean opposite things. %>
+    <p><%= t("settings.ai.features.shadow.results_empty") %></p>
+  <% else %>
+    <p><%= t("settings.ai.features.shadow.results_summary", agreement: agreement, count: sampled) %></p>
+
+    <% if recent_disagreements.any? %>
+      <p class="font-medium text-primary pt-1"><%= t("settings.ai.features.shadow.disagreements_heading") %></p>
+      <ul class="space-y-1">
+        <% recent_disagreements.each do |comparison| %>
+          <li>
+            <%= t("settings.ai.features.shadow.disagreement_row",
+                  applied_provider: comparison.primary_label,
+                  applied_category: comparison.category_name(:primary, names) || t("settings.ai.features.shadow.no_category"),
+                  shadow_provider: comparison.shadow_label,
+                  shadow_category: comparison.category_name(:shadow, names) || t("settings.ai.features.shadow.no_category")) %>
+            <% if comparison.shadow_confidence.present? %>
+              <%= t("settings.ai.features.shadow.disagreement_confidence", confidence: number_with_precision(comparison.shadow_confidence, precision: 2)) %>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    <% else %>
+      <p><%= t("settings.ai.features.shadow.no_disagreements") %></p>
+    <% end %>
+  <% end %>
+<% end %>

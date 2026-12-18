@@ -165,9 +165,9 @@ class AiHealth
     def pgvector(connection: ActiveRecord::Base.connection)
       run(component: "vector_store", provider_key: :pgvector) do
         raise Failure, :extension_not_enabled unless connection.extension_enabled?("vector")
-        raise Failure, :table_not_found unless connection.table_exists?(VectorStore::Pgvector::TABLE_NAME)
+        raise Failure, :table_not_found unless connection.table_exists?(VectorStore::Pgvector.table_name)
 
-        table = connection.quote_table_name(VectorStore::Pgvector::TABLE_NAME)
+        table = connection.quote_table_name(VectorStore::Pgvector.table_name)
         connection.select_value("SELECT 1 FROM #{table} LIMIT 1")
       end
     end
