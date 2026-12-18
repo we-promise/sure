@@ -15,6 +15,31 @@ class EnableBankingItem::ImporterEarlyFetchTest < ActiveSupport::TestCase
     @item.stubs(:upsert_enable_banking_snapshot!)
   end
 
+  test "unresolved consent does not report a successful authorization" do
+    provider = mock()
+    provider.stubs(:create_session).returns(session_id: "new", accounts: [
+      { identification_hash: "same", uid: "a" }, { identification_hash: "same", uid: "b" }
+    ])
+    @item.stubs(:enable_banking_provider).returns(provider)
+
+    assert_raises(EnableBankingItem::UnresolvedConsent) { @item.complete_authorization(code: "code") }
+    assert @item.reload.requires_update?
+    assert_nil @item.full_history_fetch_requested_at
+  end
+
+  test "unresolved rows retain the history request and never use a stale linked address" do
+    link!
+    request_full_history!
+    importer = build_importer
+    importer.stubs(:fetch_session_data).returns(accounts: [
+      { identification_hash: "same", uid: "a" }, { identification_hash: "same", uid: "b" }
+    ])
+    importer.import
+
+    assert_empty @requests
+    assert_not_nil @item.reload.full_history_fetch_requested_at
+  end
+
   test "complete_authorization requests a full-history fetch" do
     provider = mock()
     provider.stubs(:create_session).returns(session_id: "new_sess", accounts: [])

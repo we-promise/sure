@@ -195,6 +195,9 @@ class EnableBankingItemsController < ApplicationController
       enable_banking_item.sync_later
 
       redirect_to accounts_path, notice: t(".success", default: "Successfully connected to your bank. Your accounts are being synced.")
+    rescue EnableBankingItem::UnresolvedConsent
+      redirect_to settings_providers_path, alert: t(".unresolved_consent",
+        default: "The bank did not identify every account separately. Reconnect with one account at a time to import its history.")
     rescue Provider::EnableBanking::EnableBankingError => e
       Rails.logger.error "Enable Banking session creation error: #{e.message}"
       redirect_to settings_providers_path, alert: t(".session_failed", default: "Failed to complete authorization: %{message}", message: e.message)

@@ -138,6 +138,11 @@ class EnableBankingItem::Importer
     end
 
     matches = sync_uids_from_accounts_data(session_data[:accounts])
+    # An empty session list is also returned by providers without account details.
+    @bound_ids = if Array(session_data[:accounts]).any? { |row| row.is_a?(Hash) }
+      matches.filter_map { |data, account, _| account&.id if data["uid"].present? }
+    end
+    @unresolved_consent = @bound_ids && @bound_ids.size != session_data[:accounts].size
 
     # Before the linked accounts, so the early fetch runs as soon after the
     # authorization as possible. The syncer purges stale early rows first.
@@ -151,7 +156,7 @@ class EnableBankingItem::Importer
     if session_data[:accounts].present?
       linked_ids = enable_banking_item.enable_banking_accounts.joins(:account_provider).pluck(:id)
       matches.each do |account_data, account, uid|
-        next unless account && linked_ids.include?(account.id)
+        next unless account && account_data["uid"].present? && linked_ids.include?(account.id)
 
         begin
           import_account(account_data, account)
@@ -174,6 +179,7 @@ class EnableBankingItem::Importer
 
     linked_accounts_query = enable_banking_item.enable_banking_accounts.joins(:account_provider).joins(:account).merge(Account.visible)
 
+    linked_accounts_query = linked_accounts_query.where(id: @bound_ids) if @bound_ids
     linked_accounts_query.each do |enable_banking_account|
       begin
         result = fetch_and_store_transactions(enable_banking_account)
@@ -1579,6 +1585,7 @@ class EnableBankingItem::Importer
       capture_full_history_request
       return unless full_history_fetch?
 
+      @full_history_incomplete = true if @unresolved_consent
       fetch_unlinked_accounts_after_authorization
       finish_full_history_request
     end
@@ -1632,7 +1639,9 @@ class EnableBankingItem::Importer
     # the request is fresh, never fail the sync, and are captured as debug log
     # entries. Accounts the user ignored are not fetched.
     def fetch_unlinked_accounts_after_authorization
-      enable_banking_item.enable_banking_accounts.needs_setup.where(raw_transactions_payload: nil).each do |enable_banking_account|
+      candidates = enable_banking_item.enable_banking_accounts.needs_setup.where(raw_transactions_payload: nil)
+      candidates = candidates.where(id: @bound_ids) if @bound_ids
+      candidates.each do |enable_banking_account|
         # Makes the rows purgeable while the account stays unlinked (see
         # purge_stale_unlinked_transactions). Set before the fetch, so stored
         # rows are never left without it.

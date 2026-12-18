@@ -1,6 +1,8 @@
 class EnableBankingItem < ApplicationRecord
   include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
 
+  class UnresolvedConsent < StandardError; end
+
   COUNTRIES = [
     [ "Austria (AT)", "AT" ],
     [ "Belgium (BE)", "BE" ],
@@ -232,6 +234,9 @@ class EnableBankingItem < ApplicationRecord
     end
 
     result
+  rescue UnresolvedConsent
+    update!(status: :requires_update)
+    raise
   end
 
   # Reconcile the locally-stored session expiry with what the API reports.
@@ -479,7 +484,10 @@ class EnableBankingItem < ApplicationRecord
     def import_accounts_from_session(accounts_data)
       return if accounts_data.blank?
 
-      AccountMatcher.new(enable_banking_accounts.all, accounts_data).each do |account_data, _, uid|
+      matches = AccountMatcher.new(enable_banking_accounts.all, accounts_data).each.to_a
+      raise UnresolvedConsent if matches.size != accounts_data.size
+
+      matches.each do |account_data, _, uid|
         enable_banking_account = enable_banking_accounts.find_or_initialize_by(uid: uid)
         # An ignored account keeps only its session identifiers current.
         unless enable_banking_account.upsert_enable_banking_snapshot!(account_data)
