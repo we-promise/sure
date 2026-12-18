@@ -3,7 +3,12 @@ uk:
     account_sharings: Спільний доступ до рахунків
     account_statements: Сховище виписок
     accounts: Рахунки
+    ai_categorization: Категоризація
+    ai_documents: Документи
+    ai_endpoints: Кінцеві точки ШІ
+    ai_features: особливості ШІ
     ai_prompts: Промпти ШІ
+    ai_routes: ШІ маршрути
     api_key: API-ключ
     api_keys: API-ключі
     appearance: Зовнішній вигляд

@@ -5,7 +5,14 @@ ru:
     settings_nav:
       accounts_label: Счета
       advanced_section_title: Расширенные
+      ai_categorization_label: Категоризация
+      ai_documents_label: Документы
+      ai_endpoints_label: Конечные точки
+      ai_features_label: Функции ИИ
+      ai_household_section_title: ИИ домохозяйства
+      ai_instance_section_title: ИИ инстанции
       ai_prompts_label: Запросы ИИ
+      ai_routes_label: Маршруты
       auto_matches_label: Автоматическое сопоставление
       api_key_label: API-ключи
       api_keys_label: API-ключи

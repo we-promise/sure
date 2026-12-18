@@ -77,7 +77,7 @@ tr:
           builtin:
             title: Asistanınız açılır.
             body: Bu, hesabınız için uygulama içi asistanı açar. Hangi yapay zeka sağlayıcısını kullanacağı ve kullanılabilir olup olmadığı yine bu sunucunun yapay zeka ayarlarına bağlıdır.
-            not_configured: Bu sunucuda henüz bir yapay zeka sağlayıcısı ayarlanmamış. Bir yönetici Ayarlar → Kendi Sunucunda Barındırma bölümünden ekleyebilir.
+            not_configured: Bu örnekte henüz hiçbir AI sağlayıcısı kurulmadı. Bir yönetici, Ayarlar → AI uç noktaları bölümünden bir tane ekleyebilir.
             unavailable: Hanenizin mevcut yapay zeka ayarları uygulama içi asistanı çalıştırmıyor; bir yönetici bu ayarları değiştirene kadar asistan yanıt vermez.
           external:
             title: Hazır olduğunuzda ajanınızı bağlayın.

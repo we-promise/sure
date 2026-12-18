@@ -291,6 +291,7 @@ nl:
               title: "De embeddingdimensies komen niet overeen"
               message: "Het embedding-endpoint gaf een vector terug waarvan de lengte niet overeenkomt met EMBEDDING_DIMENSIONS. Stel EMBEDDING_MODEL en EMBEDDING_DIMENSIONS in op de gedocumenteerde vectorgrootte van het model, herstart Sure zodat de omgeving behouden blijft, en wijzig of maak vervolgens de pgvector-embeddingkolom/-tabel opnieuw aan en maak opnieuw embeddings van documenten als bestaande gegevens een andere grootte gebruikten."
             embedding_probe_timeout:
+              message: Het embedding-endpoint antwoordde niet vóór de time-out van de AI-controle. Verhoog die time-out onder Instellingen → Zelfhosting → Algemeen als de provider traag is. Als ook gewone embedding-aanroepen een time-out krijgen, verhoog dan de eigen time-out van het embedding-endpoint.
               title: "Er is een time-out opgetreden bij de live controle van embeddings"
             embedding_probe_failed:
               title: "De live controle van embeddings is mislukt"
@@ -416,7 +417,7 @@ nl:
               stale: "Verouderd"
             settings_origin:
               title: "Welke instellingen vereisen een herstart?"
-              database_backed: "Instellingen voor provider, model en API-sleutel die in Instellingen → Zelfhosting worden gewijzigd, worden in de database opgeslagen. rails-settings-cached maakt de gedeelde cache bij het schrijven ongeldig, zodat zowel web als worker de nieuwe waarde gebruiken voor het volgende verzoek of de volgende job in de wachtrij -- een herstart is niet nodig."
+              database_backed: "Endpoint-, model- en sleutelinstellingen die op de pagina's Instellingen → AI worden gewijzigd, worden in de database opgeslagen. rails-settings-cached maakt de gedeelde cache ongeldig bij schrijven, zodat zowel web als worker de nieuwe waarde gebruikt bij het volgende verzoek of de volgende taak in de wachtrij -- geen herstart nodig."
               env_backed: "De embeddingconfiguratie, en elke waarde die alleen via een omgevingsvariabele is ingesteld, ligt vast wanneer elke container start. Rails kan de omgeving van een andere container niet wijzigen, dus voor het wijzigen hiervan moeten zowel de web- als de workerdienst opnieuw worden gestart of aangemaakt -- en deploymenttooling die maar één van beide herstart (gedeeltelijke uitrol, een bijgewerkt Secret zonder herstart van de pod) neemt de wijziging niet over."
           local_setup:
             title: "Aanbevolen lokale opzet"

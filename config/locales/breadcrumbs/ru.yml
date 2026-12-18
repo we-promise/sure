@@ -4,7 +4,12 @@ ru:
     account_sharings: Совместное использование счёта
     account_statements: Хранилище выписок
     accounts: Счета
+    ai_categorization: Категоризация
+    ai_documents: Документы
+    ai_endpoints: Конечные точки ИИ
+    ai_features: Функции ИИ
     ai_prompts: Запросы ИИ
+    ai_routes: Маршруты ИИ
     api_key: API-ключ
     api_keys: API-ключи
     appearance: Внешний вид

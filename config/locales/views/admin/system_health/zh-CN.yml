@@ -298,6 +298,7 @@ zh-CN:
               title: 嵌入向量维度不匹配
               message: 嵌入端点返回的向量长度与 EMBEDDING_DIMENSIONS 不匹配。请将 EMBEDDING_MODEL 和 EMBEDDING_DIMENSIONS 设为模型文档规定的向量维度，重启 Sure 使环境变量生效；若现有数据使用了不同维度，请修改或重建 pgvector 嵌入列/表并重新嵌入文档。
             embedding_probe_timeout:
+              message: 嵌入端点在 AI 检查超时前未响应。如果提供商响应较慢，请在设置 → 自托管 → 常规中提高该超时时间。如果正常的嵌入调用也超时，请提高嵌入端点自身的超时时间。
               title: 嵌入实时检查超时
             embedding_probe_failed:
               title: 嵌入实时检查失败
@@ -432,7 +433,7 @@ zh-CN:
               stale: 已过期
             settings_origin:
               title: 哪些设置需要重启？
-              database_backed: "在“设置 → 自托管”中更改的提供商、模型和 API 密钥设置存储在数据库中。rails-settings-cached 会在写入时使共享缓存失效，因此 Web 和 Worker 会在下一次请求或入队任务时自动解析新值，无需重启。"
+              database_backed: 在设置 → AI 页面上更改的端点、模型和密钥设置会存入数据库。rails-settings-cached 在写入时会使共享缓存失效，因此 Web 和 Worker 进程在下一次请求或排队任务时都会使用新值 -- 无需重启。
               env_backed: "嵌入配置以及仅通过环境变量设置的任何值，在每个容器启动时即固定。Rails 无法更改另一个容器的环境变量，因此更改这些配置需要重启或重建 Web 和 Worker 两个服务；任何仅重启其中一个服务的部署工具（例如部分滚动更新、仅更新 Secret 而未重启 Pod）都不会应用更改。"
           local_setup:
             title: 推荐本地配置
