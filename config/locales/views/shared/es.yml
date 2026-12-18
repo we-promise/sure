@@ -65,6 +65,12 @@ es:
       expense: Gasto
       income: Ingreso
       transfer: Transferencia
+    ai_stopped_banner:
+      title:
+        one: Una función de IA dejó de funcionar
+        other: "%{count} funciones de IA dejaron de funcionar"
+      review: Revisar funciones de IA
+      dismiss: Cerrar
     sidekiq_health_banner:
       title: Algunos datos pueden estar desactualizados
       body: No se están procesando las tareas en segundo plano, así que los saldos, el patrimonio neto y las sincronizaciones de cuentas pueden estar desactualizados o faltar.

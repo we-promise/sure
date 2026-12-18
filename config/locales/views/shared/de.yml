@@ -58,6 +58,12 @@ de:
       expense: Ausgabe
       income: Einnahme
       transfer: Überweisung
+    ai_stopped_banner:
+      title:
+        one: Eine KI-Funktion funktioniert nicht mehr
+        other: "%{count} KI-Funktionen funktionieren nicht mehr"
+      review: KI-Funktionen prüfen
+      dismiss: Schließen
     sidekiq_health_banner:
       title: Einige Daten sind möglicherweise nicht aktuell
       body: "Hintergrundaufgaben werden nicht verarbeitet. Daher sind Kontostände, Nettovermögen und Kontosynchronisierungen möglicherweise nicht aktuell oder fehlen."

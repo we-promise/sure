@@ -136,3 +136,9 @@ pt-PT:
           never: Nunca
           seconds: "%{seconds}s"
           no_queues: "Não existem filas registadas. O worker pode não estar a ser executado."
+        loading_ai: A carregar o estado da IA
+      ai:
+        settings:
+          one: 1 definição de IA precisa de atenção.
+          other: "%{count} definições de IA precisam de atenção."
+        server_ai: IA do servidor

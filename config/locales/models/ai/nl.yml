@@ -13,11 +13,22 @@ nl:
         admin: 'AI-uitgavenlimiet bereikt: %{limit} (%{cap}). %{feature} is gepauzeerd tot %{resets_on}, wanneer betaalde modellen weer werken; gratis modellen blijven werken.'
         member: 'AI-uitgavenlimiet bereikt: %{limit} (%{cap}). %{feature} is gepauzeerd tot %{resets_on}, wanneer betaalde modellen weer werken; gratis modellen blijven werken.'
         without_detail: AI-uitgavenlimiet bereikt. %{feature} is gepauzeerd tot de limiet wordt gereset; gratis modellen blijven werken.
+      down:
+        admin: "%{feature} is niet beschikbaar: %{endpoint} %{problem}. Zie Instellingen → Server-AI."
+        member: "%{feature} is niet beschikbaar: %{endpoint} %{problem}."
       consent_outdated:
         admin: "%{feature} is gepauzeerd: het stuurt nu meer dan je huishouden heeft toegestaan. Bekijk het onder Instellingen → AI-functies."
         member: "%{feature} is gepauzeerd tot een gezinsbeheerder bekijkt wat het nu stuurt."
       no_family_consent:
         admin: "%{feature} is uit voor je huishouden. Zet het aan onder Instellingen → AI-functies."
+    down:
+      model_missing: heeft het model niet
+      no_credit: heeft geen tegoed meer
+      rate_limited: neemt voorlopig geen verzoeken meer aan
+      timeout: heeft niet op tijd geantwoord
+      unauthorized: heeft de sleutel geweigerd
+      unreachable: kan niet worden bereikt
+      upstream: werkt niet goed
     consent_rows:
       shadow_categorize: 'Categorieën: vergelijking met een tweede model'
     sends:

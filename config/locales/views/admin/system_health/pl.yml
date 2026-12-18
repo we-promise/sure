@@ -36,3 +36,11 @@ pl:
           seconds: "%{seconds}s"
           time_ago: "%{time_ago} temu"
           unhealthy: Zdegradowany
+        loading_ai: Wczytywanie stanu AI
+      ai:
+        settings:
+          one: 1 ustawienie AI wymaga uwagi.
+          other: "%{count} ustawień AI wymaga uwagi."
+          few: "%{count} ustawienia AI wymagają uwagi."
+          many: "%{count} ustawień AI wymaga uwagi."
+        server_ai: AI serwera

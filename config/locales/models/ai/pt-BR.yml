@@ -17,11 +17,22 @@ pt-BR:
         admin: "%{feature} não está disponível: nenhum modelo de IA está configurado para isso. Adicione um em Configurações → IA do servidor."
       user_disabled:
         member: "%{feature} precisa que a IA esteja ativada. Você pode ativá-la no assistente de IA."
+      down:
+        member: "%{feature} não está disponível: %{endpoint} %{problem}."
+        admin: "%{feature} não está disponível: %{endpoint} %{problem}. Veja em Configurações → IA do servidor."
       consent_outdated:
         admin: "%{feature} está em pausa: agora envia mais do que sua família concordou. Revise em Configurações → Funcionalidades de IA."
         member: "%{feature} está em pausa até que um administrador da família revise o que agora é enviado."
       blocked_by_admin:
         member: Seu administrador da família desativou a IA para você.
+    down:
+      model_missing: não tem o modelo
+      no_credit: está sem saldo
+      rate_limited: não está aceitando mais solicitações por enquanto
+      timeout: não respondeu a tempo
+      unauthorized: rejeitou a chave
+      unreachable: não pode ser acessado
+      upstream: está com falhas
     consent_rows:
       bill_setup: Contas a pagar
       categorize: Categorias

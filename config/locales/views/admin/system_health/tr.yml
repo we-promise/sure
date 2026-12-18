@@ -76,3 +76,9 @@ tr:
           never: Hiçbir zaman
           seconds: '%{seconds} sn'
           no_queues: Kayıtlı kuyruk yok. Çalışan çalışmıyor olabilir.
+        loading_ai: Yapay zeka sağlığı yükleniyor
+      ai:
+        settings:
+          one: 1 yapay zeka ayarı dikkat gerektiriyor.
+          other: "%{count} yapay zeka ayarı dikkat gerektiriyor."
+        server_ai: Sunucu yapay zekası

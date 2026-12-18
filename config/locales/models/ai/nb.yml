@@ -5,11 +5,22 @@ nb:
       capability_missing:
         admin: "%{feature} er ikke tilgjengelig: ingen av de konfigurerte AI-modellene støtter det. Sjekk modellene under Innstillinger → Selvhosting."
         member: "%{feature} er ikke tilgjengelig: ingen av de konfigurerte AI-modellene støtter det."
+      down:
+        admin: "%{feature} er utilgjengelig: %{endpoint} %{problem}. Se Innstillinger → AI-helse."
+        member: "%{feature} er utilgjengelig: %{endpoint} %{problem}."
       not_configured:
         admin: "%{feature} er ikke tilgjengelig: ingen AI-modell er satt opp for dette. Legg til en under Innstillinger → Selvhosting."
         member: "%{feature} er ikke tilgjengelig: AI er ikke satt opp for dette på denne instansen."
       user_disabled:
         member: "%{feature} krever at AI er slått på. Du kan slå det på fra AI-assistenten."
+    down:
+      model_missing: har ikke modellen
+      no_credit: har ikke mer kreditt
+      rate_limited: tar ikke flere forespørsler akkurat nå
+      timeout: svarte ikke i tide
+      unauthorized: avviste nøkkelen
+      unreachable: kan ikke nås
+      upstream: feiler
     consent_rows:
       bill_setup: "Regninger"
       categorize: "Kategorier"
