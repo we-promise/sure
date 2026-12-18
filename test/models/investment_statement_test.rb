@@ -2761,13 +2761,27 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal [ "ZAR" ], @statement.unconvertible_currencies
   end
 
-  test "unconvertible_currencies leaves out an empty account with no rate, and names a non-empty one" do
+  # An unrated account counts only when the allocation would have taken value
+  # from it: a positive balance, or positive holdings, as positive_account_cash.
+  test "unconvertible_currencies names an unrated account only when it adds value" do
     create_investment_account(balance: 0, currency: "ZAR")
-    assert_empty @statement.unconvertible_currencies, "an empty account leaves nothing out"
-
     create_investment_account(balance: -50, currency: "GBP")
-    assert_equal [ "GBP" ], InvestmentStatement.new(@family, user: nil).unconvertible_currencies,
-                 "a negative balance is not an empty account"
+    assert_empty @statement.unconvertible_currencies, "an empty or negative account with no holdings leaves nothing out"
+
+    create_investment_account(balance: 50, currency: "CHF")
+    assert_equal [ "CHF" ], InvestmentStatement.new(@family, user: nil).unconvertible_currencies
+  end
+
+  # A provider position in a rated currency, in an account whose own currency
+  # has no rate: the position counts, but the account's balance cannot convert.
+  test "unconvertible_currencies names an unrated account that holds a positive position" do
+    account = create_investment_account(balance: 0, currency: "ZAR")
+    provider = synced_provider_for(account)
+    Holding.create!(account: account, security: create_classified_security(asset_class: "equity"),
+                    date: Date.current, qty: 1, price: 500, amount: 500, currency: "USD",
+                    account_provider_id: provider.id)
+
+    assert_equal [ "ZAR" ], @statement.unconvertible_currencies
   end
 
   # A provider can report a position in a currency other than its account's.
