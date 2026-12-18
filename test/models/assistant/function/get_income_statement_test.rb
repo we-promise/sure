@@ -182,6 +182,27 @@ class Assistant::Function::GetIncomeStatementTest < ActiveSupport::TestCase
     assert_includes result[:unknown_ids], excluded.id
   end
 
+  test "reversed dates return a correctable error" do
+    result = @fn.call("start_date" => "2026-03-25", "end_date" => "2026-03-01")
+
+    assert_equal "invalid_date", result[:error]
+    assert_includes result[:message], "start_date"
+    assert_includes result[:message], "end_date"
+  end
+
+  test "missing dates return an invalid_date error" do
+    %w[start_date end_date].each do |key|
+      assert_equal "invalid_date", @fn.call(@params.except(key))[:error]
+    end
+  end
+
+  test "the same date at both ends remains a valid one-day report" do
+    result = @fn.call("start_date" => "2026-03-01", "end_date" => "2026-03-01")
+
+    assert_equal Date.new(2026, 3, 1), result.dig(:period, :start_date)
+    assert_equal Date.new(2026, 3, 1), result.dig(:period, :end_date)
+  end
+
   test "invalid dates return an invalid_date error" do
     result = @fn.call("start_date" => "bogus", "end_date" => "2024-01-01")
 

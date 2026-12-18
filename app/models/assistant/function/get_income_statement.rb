@@ -46,7 +46,13 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
     # for missing rates.
     @income_statement = nil
 
-    period = Period.custom(start_date: Date.parse(params["start_date"]), end_date: Date.parse(params["end_date"]))
+    start_date = Date.parse(params["start_date"].to_s)
+    end_date = Date.parse(params["end_date"].to_s)
+    if start_date > end_date
+      return { error: "invalid_date", message: "start_date must be on or before end_date." }
+    end
+
+    period = Period.custom(start_date: start_date, end_date: end_date)
 
     account_ids = params["account_ids"].presence
     if account_ids
