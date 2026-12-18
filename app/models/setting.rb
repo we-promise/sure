@@ -41,11 +41,9 @@ class Setting < RailsSettings::Base
   field :llm_max_response_tokens, type: :integer, default: integer_from_env("LLM_MAX_RESPONSE_TOKENS")
   field :llm_max_items_per_call, type: :integer, default: integer_from_env("LLM_MAX_ITEMS_PER_CALL")
 
-  # How long the chat UI waits for an assistant response before treating it as
-  # undelivered. Self-hosted users running local models on slow hardware need
-  # this well above the 90s default — a local model that takes minutes to
-  # generate would otherwise always trip the watchdog. Read via
-  # `Chat.response_timeout`, which applies ENV > Setting > default precedence.
+  # How long one chat turn may take before it stops and says so. Self-hosted
+  # users running local models on slow hardware need this well above the 90s
+  # default. Read via `Ai::LegacyEnvConfig.chat_turn_seconds` (ENV, then this, then the default).
   field :ai_response_timeout, type: :integer, default: integer_from_env("AI_RESPONSE_TIMEOUT")
   # Per-request bound for the admin "Run checks" AI probes on System Health.
   # The PDF probes do a full extraction round trip, which cloud models often

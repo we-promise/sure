@@ -21,7 +21,7 @@ uk:
       start_new_chat: "Почати новий чат"
       edit_chat_title: "Редагувати назву чату"
       delete_chat: "Видалити чат"
-    error:
+    status:
       retry: "Повторити"
     destroy:
       notice: "Чат успішно видалено"
@@ -39,10 +39,3 @@ uk:
       family_note: "Як адміністратор родини, ви також вмикаєте ШІ-категоризацію та визначення продавців для своєї родини, які надсилають назви, нотатки, суми та продавців транзакцій, чи є кожна доходом або витратою, а також назви ваших категорій."
     new:
       default_title: Новий чат %{timestamp}
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: "Міркування асистента"
-    tool_calls:
-      tool_calls: "Виклики інструментів"
-      function: "Функція:"
-      arguments: "Аргументи:"

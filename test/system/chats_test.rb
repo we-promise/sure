@@ -1,6 +1,11 @@
 require "application_system_test_case"
+require "ruby_llm/test_helper"
+require "turbo/broadcastable/test_helper"
 
 class ChatsTest < ApplicationSystemTestCase
+  include RubyLLM::TestHelper
+  include Turbo::Broadcastable::TestHelper
+
   setup do
     @user = users(:family_admin)
     login_as(@user)
@@ -136,7 +141,7 @@ class ChatsTest < ApplicationSystemTestCase
 
       visit root_url
 
-      Chat.any_instance.expects(:ask_assistant_later).once
+      ChatResponseJob.expects(:perform_later).once
 
       within "#chat-form" do
         fill_in "chat[content]", with: "Can you help with my finances?"
@@ -144,8 +149,10 @@ class ChatsTest < ApplicationSystemTestCase
       end
 
       assert_text "Can you help with my finances?"
+      back = find("#chat-nav-back")
+      assert_equal [ "Can you help with my finances?" ], @user.chats.reload.sole.messages.where(role: "user").pluck(:content)
 
-      find("#chat-nav-back").click
+      back.click
 
       assert_selector "h1", text: "Chats"
 
@@ -155,31 +162,40 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
-  %w[gpt-6-sol gpt-6.1-sol].each do |model|
-    test "create chat with an opted-in #{model} model" do
-      with_env_overrides(
-        OPENAI_ACCESS_TOKEN: "test-token",
-        OPENAI_MODEL: model,
-        OPENAI_URI_BASE: nil,
-        ASSISTANT_TYPE: "builtin"
-      ) do
-        Setting.stubs(:openai_uri_base).returns(nil)
-        @user.update!(ai_enabled: true)
-        @user.chats.destroy_all
+  # The chat sits in the permanent sidebar, which a page refresh never reaches, so each message
+  # and the chat's status replace themselves there. The test's cable doesn't reach the browser:
+  # the turn's broadcasts are captured and played into the page.
+  test "a reply streams into the sidebar chat, and a failure offers Retry" do
+    use_ai_routes(chat: %w[gpu/qwen3-8b])
+    chat = @user.chats.create!(title: "Net worth")
+    @user.update!(ai_enabled: true, last_viewed_chat: chat)
+    chat.ask_assistant_later("What's my net worth?")
+    visit root_url
+    within("#chat-container") { assert_text "Thinking" }
 
-        visit root_url
-        Chat.any_instance.expects(:ask_assistant_later).once
+    stub_replies RubyLLM::ServerError.new("boom")
+    play_broadcasts(chat) { ChatResponseJob.perform_now(chat) }
+    within "#chat-container" do
+      assert_text I18n.t("chat.errors.temporarily_unavailable")
+      assert_no_text "Thinking"
+    end
 
-        within "#chat-form" do
-          fill_in "chat[content]", with: "Help me understand my spending"
-          find("button[type='submit']").click
-        end
+    stub_replies "Your net worth is $124,200."
+    within("#chat-container") { click_on I18n.t("chats.status.retry") }
+    within("#chat-container") { assert_text "Thinking" }
+    play_broadcasts(chat) { ChatResponseJob.perform_now(chat.reload) }
 
-        assert_text "Help me understand my spending"
-        chat = @user.chats.reload.first
-        assert_equal model, chat.messages.where(type: "UserMessage").first.ai_model
-        assert_instance_of Assistant::Builtin, Assistant.for_chat(chat)
-      end
+    within "#chat-container" do
+      assert_text "Your net worth is $124,200."
+      assert_no_text "Thinking"
+      assert_no_text I18n.t("chat.errors.temporarily_unavailable")
     end
   end
+
+  private
+    def play_broadcasts(chat, &block)
+      capture_turbo_stream_broadcasts(chat, &block).each do |stream|
+        page.execute_script("Turbo.renderStreamMessage(arguments[0])", stream.to_html)
+      end
+    end
 end

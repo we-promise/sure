@@ -59,6 +59,19 @@ class AssistantConfigurableTest < ActiveSupport::TestCase
     assert_includes instructions, "Uncategorized"
   end
 
+  test "session context keeps its order when an account or category is updated between turns" do
+    chat = chats(:one)
+    Setting.stubs(:llm_context_window).returns(128_000)
+    before = Assistant.config_for(chat)[:instructions]
+
+    # An update writes the row's new version at the end of the table, where an unordered read
+    # would list it last.
+    chat.user.accessible_accounts.visible.order(:created_at, :id).first.touch
+    chat.user.family.categories.order(:created_at, :id).first.touch
+
+    assert_equal before, Assistant.config_for(chat)[:instructions]
+  end
+
   test "session context collapses to counts for large account rosters" do
     chat = chats(:one)
     user = chat.user

@@ -147,6 +147,14 @@ class Ai::Transport::Compatible < Ai::Transport::Base
     # other compatible servers.
     def ruby_llm_protocol = endpoint.responses_api ? :responses : :chat_completions
 
+    def chat_protocols
+      if ruby_llm_provider == :openrouter
+        { chat_completions: RubyLLM::Providers::OpenRouter::ChatCompletions, responses: RubyLLM::Protocols::OpenRouter::Responses }
+      else
+        { responses: RubyLLM::Providers::OpenAI::Responses, chat_completions: RubyLLM::Protocols::ChatCompletions }
+      end
+    end
+
     # An OpenRouter endpoint without a URL is OpenRouter's, as for ruby-openai's client.
     def ruby_llm_api_base
       return endpoint.base_url.chomp("/") if endpoint.exact_base_url && endpoint.base_url
@@ -166,6 +174,7 @@ class Ai::Transport::Compatible < Ai::Transport::Base
         config.cohere_api_base = ruby_llm_api_base
       end
       config.openai_use_system_role = true   # both providers read it; otherwise system prompts go as "developer"
+      config.public_send(:"#{chat_provider}_protocol=", ruby_llm_protocol)
       if ruby_llm_provider == :openrouter
         config.openrouter_api_key = endpoint.api_key
         config.openrouter_api_base = ruby_llm_api_base if endpoint.base_url.present?

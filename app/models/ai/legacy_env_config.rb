@@ -78,6 +78,38 @@ class Ai::LegacyEnvConfig
     [ ENV["LLM_JSON_MODE"].presence, Setting.openai_json_mode.presence ].find { JSON_MODES.include?(_1) } || "auto"
   end
 
+  # A chat turn's bounds: at most this many rounds of tool calls (ASSISTANT_MAX_TOOL_CALL_ITERATIONS,
+  # default 8), and at most this many seconds (AI_RESPONSE_TIMEOUT, then the setting, default 90,
+  # never under 30).
+  CHAT_TOOL_ROUNDS = 8
+  CHAT_TURN_SECONDS = 90
+  CHAT_MIN_TURN_SECONDS = 30
+
+  def self.chat_tool_rounds = ENV["ASSISTANT_MAX_TOOL_CALL_ITERATIONS"].to_i.then { _1.positive? ? _1 : CHAT_TOOL_ROUNDS }
+
+  # How much of a chat's history a turn sends, in estimated tokens, when set; otherwise what the
+  # model's context window leaves after the prompt and the answer.
+  def self.chat_history_tokens = ENV["LLM_MAX_HISTORY_TOKENS"].to_i.then { _1 if _1.positive? }
+
+  def self.chat_turn_seconds
+    configured = [ ENV["AI_RESPONSE_TIMEOUT"], Setting.ai_response_timeout ].map(&:to_i).find(&:positive?) || CHAT_TURN_SECONDS
+    [ configured, CHAT_MIN_TURN_SECONDS ].max
+  end
+
+  # The OPENAI_EXTRA_HEADERS whose values hold {session_id}, filled with a chat's id, for the
+  # OpenAI endpoint's chat requests; the endpoint carries the others.
+  def self.chat_session_headers(endpoint, session_id)
+    return {} unless endpoint.name.in?(%w[openai openai_compatible])
+
+    Provider::Openai.extra_headers.select { |_, value| value.include?("{session_id}") }
+                    .transform_values { |value| value.gsub("{session_id}") { session_id } }
+  end
+
+  # The OpenAI endpoint's answer cap: LLM_MAX_RESPONSE_TOKENS, then the saved setting; nil sends none.
+  def self.max_response_tokens
+    [ ENV["LLM_MAX_RESPONSE_TOKENS"], Setting.llm_max_response_tokens ].map(&:to_i).find(&:positive?)
+  end
+
   # Items sent per LLM call: LLM_MAX_ITEMS_PER_CALL, then the saved setting, then the default.
   def self.batch_size
     [ ENV["LLM_MAX_ITEMS_PER_CALL"], Setting.llm_max_items_per_call ].map(&:to_i).find(&:positive?) || Ai::Config::Model::DEFAULT_BATCH_SIZE
@@ -134,14 +166,14 @@ class Ai::LegacyEnvConfig
         name: custom ? "openai_compatible" : "openai", protocol: :compatible, preset: (:openai unless custom),
         base_url: uri_base, api_key: token, extra_headers: self.class.static_openai_headers, location: Ai::Config::Endpoint.location_for(uri_base),
         timeout_seconds: Provider::Openai.request_timeout, responses_api: provider&.supports_responses_endpoint? || false,
-        vector_store:, json_mode: self.class.openai_json_mode
+        vector_store:, json_mode: self.class.openai_json_mode, streaming: env("OPENAI_SUPPORTS_STREAMING")&.downcase != "false"
       )
       name = Provider::Openai.effective_model
       flag = ENV["OPENAI_SUPPORTS_PDF_PROCESSING"]   # raw: set but empty was an opt-out, and stays one
       vision = (flag.nil? || flag.downcase.in?(%w[true 1 yes])) &&
                (custom || Provider::Openai::VISION_CAPABLE_MODEL_PREFIXES.any? { name.start_with?(_1) })
       model = provider && llm_model(endpoint, provider, name, context_window: custom ? context_window : explicit_context_window,
-                                    max_output_tokens: positive(env("LLM_MAX_RESPONSE_TOKENS"), Setting.llm_max_response_tokens),
+                                    max_output_tokens: self.class.max_response_tokens,
                                     vision:, documents: vision && !custom)
       [ endpoint, model ]
     end

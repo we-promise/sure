@@ -199,8 +199,8 @@ How it differs from the OpenAI-compatible provider:
 
 - **The token budget only when you set it.** `LLM_CONTEXT_WINDOW` (default `2048`) does less here:
   - **Every provider:** below `4096`, the chat's system prompt lists accounts and categories only as counts, and the model fetches them with tools.
-  - **OpenAI-compatible:** it is also the budget, with `LLM_MAX_RESPONSE_TOKENS`, for sizing auto-categorization, merchant and bill batches, and for trimming chat history on Chat Completions endpoints (`LLM_MAX_HISTORY_TOKENS`). The native OpenAI Responses API keeps history on OpenAI's side, so nothing is trimmed there.
-  - **Native Anthropic:** background batches are sized to the window only when `LLM_CONTEXT_WINDOW` is set by env or in the settings; the 2048 default doesn't apply, so batches keep their `LLM_MAX_ITEMS_PER_CALL` items. Chat history is sent whole. Set `LLM_CONTEXT_WINDOW` by env (e.g. `200000`) so the prompt lists accounts and categories; its UI field is in the OpenAI panel.
+  - **OpenAI-compatible:** it is also the budget, with `LLM_MAX_RESPONSE_TOKENS`, for sizing auto-categorization, merchant and bill batches, and for chat: once a chat outgrows the window, its oldest turns are left out of the request. On OpenAI's own API that happens only when `LLM_CONTEXT_WINDOW` is set.
+  - **Native Anthropic:** background batches are sized to the window only when `LLM_CONTEXT_WINDOW` is set by env or in the settings; the 2048 default doesn't apply, so batches keep their `LLM_MAX_ITEMS_PER_CALL` items, and chat history is sent whole unless the window is set, when its oldest turns are left out as on OpenAI-compatible servers. Set `LLM_CONTEXT_WINDOW` by env (e.g. `200000`) so the prompt lists accounts and categories; its UI field is in the OpenAI panel.
 - **The reply limit is always sent.** A reply that needs more than `ANTHROPIC_MAX_TOKENS` is cut off, and on Claude 5 models the model's thinking counts toward it. For background batches Sure splits the batch and asks again; elsewhere raise the limit if long answers come back incomplete.
 - **Structured output.** Background features ask for JSON through Anthropic's native structured output, with the same schema OpenAI's strict mode gets; `LLM_JSON_MODE` doesn't apply.
 - **Its own timeout.** `ANTHROPIC_REQUEST_TIMEOUT` replaces `OPENAI_REQUEST_TIMEOUT`. `AI_RESPONSE_TIMEOUT` still covers the whole chat turn. `OPENAI_EXTRA_HEADERS` and `OPENAI_SUPPORTS_*` don't apply.
@@ -377,8 +377,8 @@ OPENAI_REQUEST_TIMEOUT=180
 ASSISTANT_MAX_TOOL_CALL_ITERATIONS=2
 
 # Whole-turn budget before the chat gives up and shows a "no response" error.
-# Responses from custom providers are not streamed and tool-call rounds display
-# nothing, so this covers every call the turn makes, not just the first token.
+# Tool-call rounds display nothing, so this covers every call the turn makes,
+# not just the first token.
 # Size it as a sum:
 #   (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) * OPENAI_REQUEST_TIMEOUT
 #     + tool execution
@@ -396,7 +396,7 @@ AI_DEBUG_MODE=true
 - Auto-categorization uses a conservative default `LLM_CONTEXT_WINDOW=2048`, so large category lists or schemas can exhaust the prompt budget before any transactions are sent
 - Ollama caps each model's context at **4096 tokens by default** and truncates longer requests silently. Sure sends the assistant's tool definitions with every request, so a small context can cut off tool results mid-turn and the assistant then answers that it has no financial data even though `get_accounts` runs fine. Set the context to at least `LLM_CONTEXT_WINDOW` plus headroom for tool definitions, tool results, and the reply. Sure talks to Ollama's OpenAI-compatible endpoint, which cannot set `num_ctx` per request — bake the limit into the model with a Modelfile (`PARAMETER num_ctx 16384`, then `ollama create` a model from it and point `OPENAI_MODEL` at that model) or set the server-wide default by starting `ollama serve` with `OLLAMA_CONTEXT_LENGTH=16384` — and raise the two together if long chats or large batches come back truncated
 - If requests start timing out after raising `LLM_CONTEXT_WINDOW`, increase `OPENAI_REQUEST_TIMEOUT` too; these are separate limits. You can also set this in **Settings → Self-Hosting → OpenAI → Request Timeout** when the environment variable is not configured.
-- Responses from custom providers are **not streamed** — the chat shows "Thinking…" until the entire reply is generated, and a turn that chains tool calls stays there through every round, since tool-call responses have no text to display. If the chat errors while your model is clearly still working, raise `AI_RESPONSE_TIMEOUT` or lower `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`; `OPENAI_REQUEST_TIMEOUT` alone will not help. `AI_RESPONSE_TIMEOUT` has to cover the whole turn, so size it as `(1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × OPENAI_REQUEST_TIMEOUT` plus tool execution — a sum, not simply a larger number than the per-call limit
+- Replies stream as they're written, but a turn that chains tool calls shows "Thinking…" through every round, since tool-call responses have no text to display. A server that can't stream needs `OPENAI_SUPPORTS_STREAMING=false`: the reply then appears only once it's whole, and a turn that runs out of tool rounds fails instead of answering without tools. With Docker Compose, the worker reads it from the `x-rails-env` block; a compose file from an older release needs `OPENAI_SUPPORTS_STREAMING: ${OPENAI_SUPPORTS_STREAMING:-true}` added there. If the chat errors while your model is clearly still working, raise `AI_RESPONSE_TIMEOUT` or lower `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`; `OPENAI_REQUEST_TIMEOUT` alone will not help. `AI_RESPONSE_TIMEOUT` has to cover the whole turn, so size it as `(1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × OPENAI_REQUEST_TIMEOUT` plus tool execution — a sum, not simply a larger number than the per-call limit
 - AI jobs run one at a time by default (`RAILS_AI_MAX_THREADS=1`), which suits a local model with one slot; see [Where AI jobs run](#where-ai-jobs-run-sidekiq-lanes) before raising it
 
 ### Improving local model accuracy
@@ -758,129 +758,16 @@ Or configure the assistant via the Settings UI after startup (MCP env vars are s
 
 ## Assistant Architecture
 
-Sure's AI assistant system uses a modular architecture that allows different assistant implementations to be plugged in based on configuration. This section explains the architecture for contributors who want to understand or extend the system.
+This section is for contributors who want to understand or extend chat.
 
-### Overview
+### How a chat is answered
 
-The assistant system evolved from a monolithic class to a module-based architecture with a registry pattern. This allows Sure to support multiple assistant types (builtin, external) and makes it easy to add new implementations.
+A chat is RubyLLM's persisted chat: `Chat` is `acts_as_chat` and `Message` is `acts_as_message`, with one message per role (`user`, `assistant`, `tool`). RubyLLM keeps the run's claim on the chat, runs the tools and resumes an unfinished round.
 
-**Key benefits:**
-- **Extensible:** Add new assistant types without modifying existing code
-- **Configurable:** Choose assistant type per family or globally
-- **Isolated:** Each implementation has its own logic and dependencies
-- **Testable:** Implementations are independent and can be tested separately
-
-### Component Hierarchy
-
-#### `Assistant` Module
-
-The main entry point for all assistant operations. Located in `app/models/assistant.rb`.
-
-**Key methods:**
-
-| Method | Description |
-|--------|-------------|
-| `.for_chat(chat)` | Returns the appropriate assistant instance for a chat |
-| `.config_for(chat)` | Returns configuration for builtin assistants |
-| `.available_types` | Lists all registered assistant types |
-| `.function_classes` | Returns all available function/tool classes |
-
-**Example usage:**
-
-```ruby
-# Get an assistant for a chat
-assistant = Assistant.for_chat(chat)
-
-# Respond to a message
-assistant.respond_to(message)
-```
-
-#### `Assistant::Base`
-
-Abstract base class that all assistant implementations inherit from. Located in `app/models/assistant/base.rb`.
-
-**Contract:**
-- Must implement `respond_to(message)` instance method
-- Includes `Assistant::Broadcastable` for real-time updates
-- Receives the `chat` object in the initializer
-
-**Example implementation:**
-
-```ruby
-class Assistant::MyCustom < Assistant::Base
-  def respond_to(message)
-    # Your custom logic here
-    assistant_message = AssistantMessage.new(chat: chat, content: "Response")
-    assistant_message.save!
-  end
-end
-```
-
-#### `Assistant::Builtin`
-
-The default implementation that uses the configured OpenAI-compatible LLM provider. Located in `app/models/assistant/builtin.rb`.
-
-**Features:**
-- Uses `Assistant::Provided` for LLM provider selection
-- Uses `Assistant::Configurable` for system prompts and function configuration
-- Supports function calling via `Assistant::FunctionToolCaller`
-- Streams responses in real-time
-
-**Key methods:**
-
-| Method | Description |
-|--------|-------------|
-| `.for_chat(chat)` | Creates a new builtin assistant with config |
-| `#respond_to(message)` | Processes a message using the LLM |
-
-#### `Assistant::External`
-
-Implementation for delegating chat to a remote AI agent. Located in `app/models/assistant/external.rb`.
-
-**Features:**
-- Sends conversation to external agent via OpenAI-compatible API
-- Agent calls back to Sure's `/mcp` endpoint for financial data
-- Supports access control via email allowlist
-- Streams responses from the agent
-
-**Configuration:**
-
-```ruby
-config = Assistant::External.config
-# => #<struct url="...", token="...", agent_id="...", session_key="...">
-```
-
-### Registry Pattern
-
-The `Assistant` module uses a registry to map type names to implementation classes:
-
-```ruby
-REGISTRY = {
-  "builtin" => Assistant::Builtin,
-  "external" => Assistant::External
-}.freeze
-```
-
-**Type selection logic:**
-
-1. Check `ENV["ASSISTANT_TYPE"]` (global override)
-2. Check `chat.user.family.assistant_type` (per-family setting)
-3. Default to `"builtin"`
-
-**Example:**
-
-```ruby
-# Global override
-ENV["ASSISTANT_TYPE"] = "external"
-Assistant.for_chat(chat) # => Assistant::External instance
-
-# Per-family setting
-family.update(assistant_type: "external")
-Assistant.for_chat(chat) # => Assistant::External instance
-
-# Default
-Assistant.for_chat(chat) # => Assistant::Builtin instance
-```
+- `Chat#ask_assistant_later(content)` saves the person's message, or queues it while a reply runs, and enqueues `ChatResponseJob`.
+- `ChatResponseJob` runs `Ai::Conversation.new(chat).respond`. It picks the route (`Ai.plan(:chat, ...)`), and answers through the route's transport (`converse`), with failover only before the first chunk.
+- A failure becomes the chat's `reply_error`, shown with Retry (`Chat#retry!`). `ChatResumeJob` answers chats whose worker died and messages whose job never ran.
+- When the route is an external assistant, `Assistant::External` answers instead (see [External AI Assistant](#external-ai-assistant)).
 
 ### Function Registry
 
@@ -895,22 +782,13 @@ These functions are:
 - Exposed via the MCP endpoint for external agents
 - Defined in `app/models/assistant/function/`
 
-### Responder loop
+### Tool rounds
 
-`Assistant::Responder` drives the tool loop. Facts that matter when adding a
-function:
+Facts that matter when adding a function:
 
-- The iteration cap counts **rounds** (model round-trips), not individual
-  calls; parallel calls in one round count once. Default 8, override with
-  `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`.
-- On the final permitted round the follow-up request offers **no tools**, so
-  the model must answer in text with whatever it gathered (a grace turn
-  instead of a dead chat). `ToolCallLimitError` remains as a backstop.
-- Tool failures do not raise out of the loop. `FunctionToolCaller` returns
-  `{error:, hint:}` results, and the system prompt tells the model to follow
-  the hint and retry exactly once. Functions should return
-  `{ error: "...", message: "..." }`-shaped soft failures for expected
-  problems (unknown ids, invalid dates) rather than raising.
+- The cap counts **rounds** (model round-trips), not individual calls; parallel calls in one round count once. Default 8, override with `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`.
+- After the last round the model is asked once more **without tools**, so it answers in text with whatever it gathered.
+- Tool failures don't raise out of the turn. `Assistant::FunctionToolCaller` returns `{error:, hint:}` results, and the system prompt tells the model to follow the hint and retry exactly once. Functions should return `{ error: "...", message: "..." }`-shaped soft failures for expected problems (unknown ids, invalid dates) rather than raising.
 
 ### System prompt structure
 
@@ -924,61 +802,6 @@ configured context window is below 4096 tokens.
 A family admin can replace the static half from **Settings → AI Prompts**
 without a redeploy; see [Custom System Prompts](#custom-system-prompts).
 
-### Adding a New Assistant Type
-
-To add a custom assistant implementation:
-
-#### 1. Create the implementation class
-
-```ruby
-# app/models/assistant/my_custom.rb
-class Assistant::MyCustom < Assistant::Base
-  class << self
-    def for_chat(chat)
-      new(chat)
-    end
-  end
-
-  def respond_to(message)
-    # Your implementation here
-    # Must create and save an AssistantMessage
-    assistant_message = AssistantMessage.new(
-      chat: chat,
-      content: "My custom response"
-    )
-    assistant_message.save!
-  end
-end
-```
-
-#### 2. Register the implementation
-
-```ruby
-# app/models/assistant.rb
-REGISTRY = {
-  "builtin" => Assistant::Builtin,
-  "external" => Assistant::External,
-  "my_custom" => Assistant::MyCustom
-}.freeze
-```
-
-#### 3. Add validation
-
-```ruby
-# app/models/family.rb
-ASSISTANT_TYPES = %w[builtin external my_custom].freeze
-```
-
-#### 4. Use the new type
-
-```bash
-# Global override
-ASSISTANT_TYPE=my_custom
-
-# Or set per-family in the database
-family.update(assistant_type: "my_custom")
-```
-
 ### Integration Points
 
 #### Pipelock Integration
@@ -988,24 +811,6 @@ For external assistants, Pipelock can scan traffic:
 - **Inbound:** Agent -> Sure /mcp (via MCP reverse proxy on port 8889)
 
 See the [External AI Assistant](#external-ai-assistant) and [Pipelock](pipelock.md) documentation for configuration.
-
-#### OpenClaw/WebSocket Support
-
-The `Assistant::External` implementation currently uses HTTP streaming. Future implementations could use WebSocket connections via OpenClaw or other gateways.
-
-**Example future implementation:**
-
-```ruby
-class Assistant::WebSocket < Assistant::Base
-  def respond_to(message)
-    # Connect via WebSocket
-    # Stream bidirectional communication
-    # Handle tool calls via MCP
-  end
-end
-```
-
-Register it in the `REGISTRY` and add to `Family::ASSISTANT_TYPES` to activate.
 
 ## AI Cache Management
 
@@ -1495,9 +1300,9 @@ Then restart both `web` and `worker` so the new env var is loaded. If you are us
 
 - `OPENAI_REQUEST_TIMEOUT` (default `60`) — applies to **each HTTP call** to the model, on its own.
 - `ASSISTANT_MAX_TOOL_CALL_ITERATIONS` (default `8`) — how many chained tool-call rounds one turn may make. A turn costs up to `1 + this` model calls. On the final permitted round the model is offered no tools, so it answers in text instead of erroring.
-- `AI_RESPONSE_TIMEOUT` (default `90`) — covers the **whole turn**. Its clock starts when the reply's job starts. A message whose job hasn't started within it is given up on too, unless it's still in the queue of a running worker (see [Where AI jobs run](#where-ai-jobs-run-sidekiq-lanes)). A worker answers `RAILS_AI_MAX_THREADS` chats at once (one by default), so a chat can wait in the queue for another one's turn.
+- `AI_RESPONSE_TIMEOUT` (default `90`) — covers the **whole turn**. Its clock starts when the reply's job starts. A message whose job never started isn't timed by it: `ChatResumeJob` queues its reply again after a minute, and after ten minutes the chat offers Retry instead (see [Where AI jobs run](#where-ai-jobs-run-sidekiq-lanes)). A worker answers `RAILS_AI_MAX_THREADS` chats at once (one by default), so a chat can wait in the queue for another one's turn.
 
-Responses from custom OpenAI-compatible providers are **not streamed**, so nothing appears in the chat until the entire reply is generated. Worse, the assistant only shows text once a response actually contains some — a tool-call-only response produces nothing to display — so a turn that chains several tool calls sits on "Thinking…" through all of them. At the defaults the worst case is nine sequential model calls plus eight tool-round executions.
+The assistant only shows text once a response actually contains some — a tool-call-only response produces nothing to display — so a turn that chains several tool calls sits on "Thinking…" through all of them (and with `OPENAI_SUPPORTS_STREAMING=false`, nothing appears until each reply is whole). At the defaults the worst case is nine sequential model calls plus eight tool-round executions.
 
 **Fix:** size `AI_RESPONSE_TIMEOUT` as a **sum**, not simply as a number larger than the per-call limit:
 

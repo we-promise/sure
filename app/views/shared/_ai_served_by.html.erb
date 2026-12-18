@@ -1,0 +1,10 @@
+<%# locals: (record:) %>
+<%# The model and endpoint that answered, and the usual one when another stood in for it. `record`
+    has `ai_model`, `ai_endpoint` and `ai_switched_from`; older ones lack some or all of them. %>
+
+<% answered = [ record.ai_model, record.ai_endpoint ].compact_blank.join(" · ") %>
+<% if answered.present? %>
+  <p class="text-xs text-secondary break-words">
+    <%= record.ai_switched_from.present? ? t("shared.ai_served_by.switched", answered:, from: record.ai_switched_from) : answered %>
+  </p>
+<% end %>
