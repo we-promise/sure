@@ -2750,6 +2750,32 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     end
   end
 
+  # ---------------------------------------------- unconvertible currencies
+
+  test "unconvertible_currencies names an account currency with no rate" do
+    create_investment_account(balance: 1000, currency: "USD")
+    create_investment_account(balance: 1000, currency: "EUR")
+    create_investment_account(balance: 1000, currency: "ZAR")
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 1.1)
+
+    assert_equal [ "ZAR" ], @statement.unconvertible_currencies
+  end
+
+  # A provider can report a position in a currency other than its account's.
+  test "unconvertible_currencies names a held position's currency with no rate" do
+    account = create_investment_account(balance: 1000, currency: "USD")
+    provider = synced_provider_for(account)
+    holding = Holding.create!(account: account, security: create_classified_security(asset_class: "equity"),
+                              date: Date.current, qty: 1, price: 500, amount: 500, currency: "ZAR",
+                              account_provider_id: provider.id)
+
+    assert_equal [ "ZAR" ], @statement.unconvertible_currencies
+
+    holding.update_columns(amount: 0)
+    assert_empty InvestmentStatement.new(@family, user: nil).unconvertible_currencies,
+                 "a position worth nothing leaves nothing out"
+  end
+
   # ---------------------------------------------- allocation by classification
 
   test "allocation groups by asset class, and cash counts as liquidity" do
