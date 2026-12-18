@@ -272,6 +272,48 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal "after", @plaid_item.reload.next_cursor
   end
 
+  test "a removal committed on the old ledger still retracts pending rows after relinking" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    link = AccountProvider.create!(provider: feed, account: feed.current_account)
+    row = feed.raw_transactions_payload.fetch("added").sole.merge("pending" => true)
+    feed.update!(raw_transactions_payload: { added: [ row ], removed: [ { transaction_id: "batch-entry" } ] })
+    ClimateControl.modify(PLAID_INCLUDE_PENDING: nil) do
+      Setting.stubs(:syncs_include_pending).returns(false)
+      assert PlaidAccount::Processor.new(feed).process.transactions_applied
+      other = accounts(:investment)
+      link.update!(account: other)
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+      Setting.stubs(:syncs_include_pending).returns(true)
+      @plaid_item.process_accounts
+      refute other.entries.exists?(external_id: "batch-entry")
+      assert_empty feed.reload.raw_transactions_payload
+    end
+  end
+
+  test "replay keeps only filtered pending changes on the original ledger until enabled" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    ledger = feed.current_account
+    posted = feed.raw_transactions_payload.fetch("added").sole
+    pending = posted.merge("pending" => true, "transaction_id" => "pending")
+    feed.update!(raw_transactions_payload: { added: [ posted ], modified: [ pending ] })
+    PlaidTransactionRetry.retain!(feed, ledger.id)
+
+    ClimateControl.modify(PLAID_INCLUDE_PENDING: nil) do
+      Setting.stubs(:syncs_include_pending).returns(false)
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+      assert_equal "after", @plaid_item.reload.next_cursor
+      ledger.entries.find_by!(external_id: "batch-entry").destroy!
+      refute ledger.entries.exists?(external_id: "pending")
+      Setting.stubs(:syncs_include_pending).returns(true)
+      @plaid_item.process_accounts
+      assert ledger.entries.exists?(external_id: "pending")
+      refute ledger.entries.exists?(external_id: "batch-entry")
+      assert_empty feed.reload.transaction_retries
+    end
+  end
+
   test "manual replay can include filtered pending rows without replaying acknowledged entries or removals" do
     feed = plaid_accounts(:one)
     prepare_transaction_import(feed, balance: 50)
@@ -493,6 +535,31 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     account.update!(raw_transactions_payload: {})
     PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     assert_not original.entries.exists?(external_id: "batch-entry")
+  end
+
+  test "a retry retained before the first cursor checks for removals after an older worker advances" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    @plaid_item.update!(next_cursor: nil)
+    sibling = @plaid_item.plaid_accounts.create!(plaid_id: "sibling", name: "Checking", plaid_type: "depository",
+      plaid_subtype: "checking", currency: "USD", current_balance: 10, raw_transactions_payload: feed.raw_transactions_payload)
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([ OpenStruct.new(account_id: sibling.plaid_id) ])
+    PlaidEntry::Processor.any_instance.stubs(:process).raises(ArgumentError, "failed")
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_nil @plaid_item.reload.next_cursor
+    assert_equal 1, feed.transaction_retries.count
+
+    PlaidEntry::Processor.any_instance.unstub(:process)
+    @plaid_item.update!(next_cursor: "older-worker")
+    sibling.update!(raw_transactions_payload: {})
+    removal = OpenStruct.new(account_id: feed.plaid_id, transaction_id: "batch-entry")
+    @plaid_item.plaid_provider.expects(:get_transactions).with(@plaid_item.access_token, next_cursor: nil).returns(
+      OpenStruct.new(added: [], modified: [], removed: [ removal ], cursor: "after")
+    )
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    refute feed.current_account.entries.exists?(external_id: "batch-entry")
+    assert_empty feed.reload.transaction_retries
+    assert_nil @plaid_item.reload.retry_cursor
   end
 
   test "an older worker's acknowledged removal invalidates a retry even after an empty refresh" do

@@ -92,13 +92,19 @@ class PlaidAccount < ApplicationRecord
 
   def transactions_for_ledger(ledger_id)
     payload = raw_transactions_payload || {}
+    # Retractions apply to the whole feed, even when another ledger already
+    # processed the removal and must remain its only destination.
+    removed = Array(payload["removed"]).pluck("transaction_id").to_set
     # An omitted feed can fail alongside a returned sibling. Its retry owns
     # the repeated rows even though the Item still fetches the same cursor.
     transaction_retries.where.not(account_id: ledger_id).each do |pending|
       payload = PlaidTransactionRetry.excluding(payload, PlaidTransactionRetry.transaction_ids(pending.payload))
     end
     payload.merge(PlaidTransactionRetry::KEYS.index_with do |key|
-      Array(payload[key]).reject { |row| row["_applied_to"] && row["_applied_to"] != ledger_id }
+      Array(payload[key]).reject do |row|
+        (key != "removed" && removed.include?(row["transaction_id"])) ||
+          (row["_applied_to"] && row["_applied_to"] != ledger_id)
+      end
     end)
   end
 
@@ -108,9 +114,8 @@ class PlaidAccount < ApplicationRecord
     return if raw_transactions_payload.blank?
 
     payload = transactions_for_ledger(ledger_id)
-    removed = payload.fetch("removed").pluck("transaction_id").to_set
     pending = payload.slice("added", "modified").transform_values do |rows|
-      rows.select { |row| row["pending"] == true && !row["_applied_to"] && !removed.include?(row["transaction_id"]) }
+      rows.select { |row| row["pending"] == true && !row["_applied_to"] }
     end
     update!(raw_transactions_payload: pending.compact_blank)
   end

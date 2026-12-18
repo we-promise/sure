@@ -30,15 +30,20 @@ class PlaidTransactionRetry < ApplicationRecord
       incoming = feed.transactions_for_ledger(ledger_id)
       pending = feed.transaction_retries.find_or_initialize_by(account_id: ledger_id)
       pending.update!(payload: merge_changes(pending.payload, incoming))
-      # Until acknowledgement the cache may still be the only receipt for
-      # rows written before a relink and excluded from this ledger's retry.
-      feed.update!(raw_transactions_payload: {}) if clear_cache
+      # Keep receipts until acknowledgement, but never leave a second
+      # replayable copy that can bypass the retry's history check.
+      cache = {}
+      unless clear_cache
+        cache = (feed.raw_transactions_payload || {}).slice("_cursor", *KEYS)
+        KEYS.each { |key| cache[key] = Array(cache[key]).select { |row| row["_applied_to"] } }
+      end
+      feed.update!(raw_transactions_payload: cache)
     end
   end
 
   def replay!(feed, applied: {})
     return unless feed.id == plaid_account_id
-    return if feed.plaid_item.retry_cursor.present? && feed.plaid_item.retry_cursor != feed.plaid_item.next_cursor
+    return if feed.plaid_item.retry_history_required?
 
     transaction do
       # Unlink removes the provider link before clearing the legacy account FK.
@@ -49,8 +54,18 @@ class PlaidTransactionRetry < ApplicationRecord
 
       lock!
       remaining = self.class.excluding(payload, self.class.transaction_ids(applied))
-      PlaidAccount::Transactions::Processor.new(feed, payload: remaining, account: ledger).process
-      destroy!
+      delivered = Set.new
+      PlaidAccount::Transactions::Processor.new(feed, payload: remaining, account: ledger).process do |rows|
+        delivered.merge(rows.pluck("transaction_id"))
+      end
+      # Policy-filtered rows were never yielded. Keep their original ledger
+      # binding until they are enabled or superseded.
+      skipped = self.class.excluding(remaining, delivered)
+      if skipped.values.all?(&:empty?)
+        destroy!
+      elsif skipped != payload
+        update!(payload: skipped)
+      end
     end
   end
 

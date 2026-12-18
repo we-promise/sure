@@ -69,8 +69,7 @@ class PlaidItem::Importer
       transactions_cursor = snapshot.transactions_cursor
       if transactions_cursor.present? && snapshot.retries_by_feed.any?
         changes = snapshot.transactions_data
-        gap = plaid_item.retry_cursor.present? && plaid_item.retry_cursor != plaid_item.next_cursor
-        history = snapshot.retry_history if gap
+        history = snapshot.retry_history if plaid_item.retry_history_required?
       end
 
       PlaidItem.transaction do
@@ -89,7 +88,7 @@ class PlaidItem::Importer
           PlaidTransactionRetry.supersede!(plaid_item, changes, snapshot)
           if history && snapshot.routable?(history)
             PlaidTransactionRetry.supersede!(plaid_item, history, snapshot)
-            plaid_item.update!(retry_cursor: plaid_item.next_cursor)
+            plaid_item.update!(retry_cursor: plaid_item.next_cursor.to_s)
           end
         end
       end

@@ -124,6 +124,12 @@ class PlaidItem < ApplicationRecord
     PlaidItem::Importer.new(self, plaid_provider: plaid_provider).import
   end
 
+  # NULL means no checkpoint; an empty string records the initial sync
+  # before Plaid has issued a cursor.
+  def retry_history_required?
+    !retry_cursor.nil? && retry_cursor != next_cursor.to_s
+  end
+
   # Reads the fetched data and updates internal domain objects
   # Generally, this should only be called within a "sync", but can be called
   # manually to "re-sync" the already fetched data

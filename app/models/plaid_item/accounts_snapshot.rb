@@ -90,7 +90,7 @@ class PlaidItem::AccountsSnapshot
   # Older workers can advance the regular cursor without checking retries.
   # Read that gap only for invalidation, never to import old activity again.
   def retry_history
-    plaid_provider.get_transactions(plaid_item.access_token, next_cursor: plaid_item.retry_cursor)
+    plaid_provider.get_transactions(plaid_item.access_token, next_cursor: plaid_item.retry_cursor.presence)
   rescue Plaid::ApiError => error
     code = plaid_error_code(error)
     raise if code == "ITEM_LOGIN_REQUIRED"
