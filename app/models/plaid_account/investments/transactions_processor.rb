@@ -54,12 +54,14 @@ class PlaidAccount::Investments::TransactionsProcessor
   end
 
   def process(ledger: nil)
+    # Resolve securities before pinning the destination for the whole batch.
+    # A relink between individual commits must not strand later trades.
     complete = true
-    transactions.each do |transaction|
+    rows = transactions.lazy.filter_map do |transaction|
       next if transaction["investment_transaction_id"].blank?
 
       if cash_transaction?(transaction)
-        plaid_account.with_activity_ledger(ledger) { find_or_create_cash_entry(transaction) }
+        [ transaction, nil ]
       else
         security = security_resolver.resolve(plaid_security_id: transaction["security_id"]).security
         unless security
@@ -70,7 +72,19 @@ class PlaidAccount::Investments::TransactionsProcessor
           next
         end
 
-        plaid_account.with_activity_ledger(ledger) { find_or_create_trade_entry(transaction, security) }
+        [ transaction, security ]
+      end
+    end
+    rows = rows.to_a if ledger
+    return complete if ledger && rows.empty?
+
+    plaid_account.with_activity_ledger(ledger) do
+      rows.each do |transaction, security|
+        if security
+          find_or_create_trade_entry(transaction, security)
+        else
+          find_or_create_cash_entry(transaction)
+        end
       end
     end
     complete

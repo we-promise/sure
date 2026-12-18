@@ -36,6 +36,48 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
   end
 
+  test "a later feed failure still schedules the ledger whose import committed" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    @plaid_item.plaid_accounts.create!(plaid_id: "later", name: "Checking", plaid_type: "depository",
+      plaid_subtype: "checking", currency: "USD", current_balance: 10)
+    processor = PlaidAccount::Processor.new(feed)
+    failure = mock("later processor")
+    failure.expects(:process).raises(PlaidAccount::Processor::BalanceError, "later failure")
+    PlaidAccount::Processor.stubs(:new).returns(processor, failure)
+    ledger = feed.current_account
+    assert_difference -> { ledger.syncs.count }, 1 do
+      assert_raises(PlaidAccount::Processor::BalanceError) { PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync) }
+    end
+    assert ledger.entries.exists?(external_id: "batch-entry")
+  end
+
+  test "trades newer than retained positions wait for a covering snapshot before reverse calculation" do
+    feed = plaid_accounts(:one)
+    feed.account.update!(plaid_account_id: nil)
+    prepare_split_import(feed.reload, balance: 50)
+    travel_to 1.day.ago do
+      PlaidAccount::Processor.new(feed).process(schedule_sync: false)
+    end
+    ledger = feed.reload.current_account
+    assert_equal 5, ledger.holdings.sole.qty
+    trade = investment_trade.merge(date: Date.current.iso8601, quantity: 2, amount: 20)
+    feed.update!(current_balance: 60, raw_holdings_payload: feed.raw_holdings_payload.merge("transactions" => [ trade ]))
+    @plaid_item.unstub(:schedule_account_syncs)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(syncs(:plaid_item))
+    assert ledger.entries.exists?(external_id: "window-trade")
+    assert_empty ledger.syncs
+    Balance::Materializer.new(ledger).materialize_balances
+    assert_equal 5, ledger.holdings.sole.qty
+
+    payload = feed.reload.raw_holdings_payload
+    payload["holdings"].first["quantity"] = 4
+    feed.update!(current_balance: 70, raw_holdings_payload: payload)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(syncs(:plaid_item))
+    assert ledger.syncs.where(parent: syncs(:plaid_item)).exists?
+    assert_equal 7, ledger.holdings.find_by!(date: Date.current).qty
+  end
+
   test "ordinary holdings committed before a later validation failure still count as processed" do
     account = plaid_accounts(:one)
     @plaid_item.stubs(:import_latest_plaid_data)
@@ -205,8 +247,16 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     )
     link = AccountProvider.create!(provider: PlaidAccount.find(feed.id), account: ledger)
 
-    result = PlaidAccount::Processor.new(feed).process
+    on_holding = lambda do |event|
+      if event.payload[:sql].match?(/(?:INSERT INTO|UPDATE) "holdings"/)
+        Holding.current_transaction.after_commit { link.update!(account: accounts(:depository)) }
+      end
+    end
+    result = ActiveSupport::Notifications.subscribed(on_holding, "sql.active_record") do
+      PlaidAccount::Processor.new(feed).process
+    end
 
+    assert_equal accounts(:depository), link.reload.account
     assert_equal 1, result.holdings_processed
     assert_equal 5, ledger.holdings.where(account_provider: link).sole.qty
     refute ledger.entries.exists?(external_id: "retracted")
@@ -236,6 +286,30 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     refute replacement.entries.exists?(external_id: "second")
   end
 
+  test "a relink at the first Investments commit cannot strand later trades" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    feed.update!(raw_transactions_payload: {}, raw_holdings_payload: feed.raw_holdings_payload.merge(
+      "transactions" => [ investment_trade, investment_trade.merge(investment_transaction_id: "second", quantity: 2, amount: 20) ]
+    ))
+    original = feed.current_account
+    link = AccountProvider.create!(provider: feed, account: original)
+    replacement = accounts(:investment)
+    scheduled = false
+    on_write = lambda do |event|
+      next if scheduled || event.payload[:name] != "Entry Create"
+
+      scheduled = true
+      Entry.current_transaction.after_commit { link.update!(account: replacement) }
+    end
+    ActiveSupport::Notifications.subscribed(on_write, "sql.active_record") do
+      PlaidAccount::Processor.new(feed).process
+    end
+    assert_equal replacement, link.reload.account
+    assert_equal 2, original.entries.where(external_id: %w[window-trade second]).count
+    refute replacement.entries.exists?(external_id: "second")
+  end
+
   test "a detached first-snapshot ledger waits for an explicit balance even when it is zero" do
     feed = plaid_accounts(:one)
     feed.account.update!(plaid_account_id: nil)
@@ -257,6 +331,10 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_enqueued_with(job: EntryScheduledSyncJob, at: due) do
       assert_predicate ledger.create_reconciliation(balance: 100, date: future), :success?
     end
+    EntryScheduledSyncJob.expects(:schedule_for).raises(ActiveJob::EnqueueError, "unavailable")
+    assert_predicate ledger.create_reconciliation(balance: 200, date: future.next_day), :success?
+    assert ledger.entries.valuations.exists?(date: future.next_day, amount: 200)
+    assert DebugLogEntry.exists?(account: ledger, source: "Account::ReconciliationManager", level: "warn")
     Balance::Materializer.new(ledger).materialize_balances
     refute ledger.balances.exists?
     refute ledger.holdings.exists?

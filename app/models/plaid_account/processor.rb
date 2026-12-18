@@ -4,7 +4,7 @@ class PlaidAccount::Processor
   BalanceError = Class.new(StandardError)
   LinkChanged = Class.new(StandardError)
   ActivityLedger = Struct.new(:account)
-  Result = Data.define(:transactions_applied, :investments_applied, :holdings_processed, :snapshot_rejected)
+  Result = Data.define(:transactions_applied, :investments_applied, :holdings_processed, :snapshot_rejected, :ledger)
 
   attr_reader :plaid_account, :as_of
 
@@ -36,7 +36,7 @@ class PlaidAccount::Processor
       reuse_explained_anchor: transactions_ok && investments_ok
     )
     account.sync_later if schedule_sync
-    Result.new(transactions_ok, investments_ok, holdings_processed, false)
+    Result.new(transactions_ok, investments_ok, holdings_processed, false, account)
   end
 
   private
@@ -59,15 +59,18 @@ class PlaidAccount::Processor
         transactions_ok = investments_ok = true
       end
 
-      account, published = publish_snapshot(snapshot, ledger: account)
       # A link can appear during security resolution. Removals alone would
       # not have justified creating an unanchored ledger before publication.
-      if !activity && account && transactions_processor.removals?
+      late_removals = !activity && transactions_processor.removals?
+      account, published = publish_snapshot(snapshot, ledger: account) do
+        transactions_ok = process_transactions if late_removals
+      end
+      if late_removals && account && !published
         transactions_ok = false
         transactions_ok = apply_split_transactions(ActivityLedger.new(account))
       end
-      account.sync_later if schedule_sync && account && !account.awaiting_plaid_investment_anchor?
-      Result.new(transactions_ok, investments_ok, published ? snapshot.positions.size : 0, !published)
+      account.sync_later if schedule_sync && account && !account.defer_plaid_materialization?
+      Result.new(transactions_ok, investments_ok, published ? snapshot.positions.size : 0, !published, account)
     rescue LinkChanged => error
       # The Item cursor is already saved. Other accounts still need their deltas.
       # The Item no longer schedules the ledger that received earlier writes.
@@ -80,9 +83,9 @@ class PlaidAccount::Processor
           message: error.message, family: family, account: original, account_provider: link,
           metadata: { plaid_account_id: plaid_account.id, original_account_id: original_id }
         )
-        original.sync_later if activity&.account && original && !original.awaiting_plaid_investment_anchor?
+        original.sync_later if activity&.account && original && !original.defer_plaid_materialization?
       end
-      Result.new(transactions_ok || false, investments_ok || false, 0, true)
+      Result.new(transactions_ok || false, investments_ok || false, 0, true, nil)
     end
 
     def apply_split_transactions(activity)
@@ -101,6 +104,7 @@ class PlaidAccount::Processor
         PlaidAccount.transaction(requires_new: true) do
           account, balance_info = process_account!(cash_balance: cash, ledger: ledger, publishing: true)
           anchor_account!(account, balance_info, reuse_explained_anchor: false, split_snapshot: snapshot)
+          yield
           [ account, true ]
         end
       end

@@ -24,7 +24,7 @@ class Balance::Materializer
       @strategy ||= account.linked? ? :reverse : :forward
       Rails.logger.info("Processing balances (#{strategy})")
       # An independent job may already be queued when the first snapshot fails.
-      next if account.awaiting_plaid_investment_anchor?
+      next if account.defer_plaid_materialization?
 
       @had_derived_position = derived_position?
       @had_calculated_position = calculated_position?

@@ -20,7 +20,7 @@ class Account::ReconciliationManager
       # A provisional ledger cannot materialize from a scheduled balance
       # until it takes effect, even if the immediate sync runs successfully.
       if prepared_valuation.date > account.family.local_date && account.awaiting_plaid_investment_anchor?
-        EntryScheduledSyncJob.schedule_for(prepared_valuation)
+        ActiveRecord.after_all_transactions_commit { schedule_reconciliation(prepared_valuation) }
       end
     end
 
@@ -40,6 +40,18 @@ class Account::ReconciliationManager
   end
 
   private
+    def schedule_reconciliation(entry)
+      return unless EntryScheduledSyncJob.schedule_for(entry) == false
+
+      raise ActiveJob::EnqueueError, "Scheduled reconciliation sync was refused"
+    rescue => error
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+        message: "Reconciliation saved but its scheduled balance sync failed", family: account.family, account: account,
+        metadata: { entry_id: entry.id, error_class: error.class.name }
+      )
+    end
+
     # Returns before -> after OR error message
     ReconciliationResult = Struct.new(
       :success?,

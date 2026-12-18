@@ -132,15 +132,27 @@ class PlaidItem < ApplicationRecord
   # dates a rate change the same way, as RedbarkItem#process_accounts does.
   def process_accounts(as_of: Date.current, schedule_syncs: true)
     @accounts = nil
-    plaid_accounts.reload.map do |plaid_account|
-      PlaidAccount::Processor.new(plaid_account, as_of: as_of).process(schedule_sync: schedule_syncs)
+    results = []
+    plaid_accounts.reload.each do |plaid_account|
+      results << PlaidAccount::Processor.new(plaid_account, as_of: as_of).process(schedule_sync: schedule_syncs)
     end
+    results
+  rescue => error
+    # A failed Item never reaches its normal child scheduling phase.
+    unless schedule_syncs
+      results.filter_map(&:ledger).uniq.each do |ledger|
+        ledger.sync_later unless ledger.defer_plaid_materialization?
+      rescue => scheduling_error
+        Sentry.capture_exception(scheduling_error)
+      end
+    end
+    raise error
   end
 
   # Once all the data is fetched, we can schedule account syncs to calculate historical balances
   def schedule_account_syncs(parent_sync: nil, window_start_date: nil, window_end_date: nil)
     accounts.each do |account|
-      next if account.awaiting_plaid_investment_anchor?
+      next if account.defer_plaid_materialization?
 
       account.sync_later(
         parent_sync: parent_sync,

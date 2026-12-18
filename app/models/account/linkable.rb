@@ -84,6 +84,19 @@ module Account::Linkable
       (linked_to?("PlaidAccount") || (unlinked? && entries.exists?(source: "plaid")))
   end
 
+  # Reverse calculation assumes the provider quantities already include
+  # every trade. A rejected snapshot can leave newer trades on the ledger.
+  def defer_plaid_materialization?
+    return false unless accountable_type == "Investment"
+    return true if awaiting_plaid_investment_anchor?
+
+    link = account_providers.find_by(provider_type: "PlaidAccount")
+    return false unless link
+
+    observed = holdings.where(account_provider: link).maximum(:date)
+    observed && entries.where(entryable_type: "Trade", source: "plaid", date: (observed.next_day)..Date.current).exists?
+  end
+
   # Whether this account's provider applies the category matcher to imported
   # transactions, and therefore honors `enable_category_matcher`. Add a provider
   # here only once its entry processor checks the toggle; listing one that
