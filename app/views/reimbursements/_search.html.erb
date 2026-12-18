@@ -1,0 +1,9 @@
+<%# locals: (url:) %>
+<%# Outside the grouping form, which can't nest it; searching reloads the dialog. %>
+<%= styled_form_with url: url, method: :get, class: "mb-4", data: { turbo_frame: :modal } do |f| %>
+  <%= f.search_field :q,
+        value: params[:q],
+        label: t("reimbursements.form.search_label"),
+        placeholder: t("reimbursements.form.search_placeholder"),
+        autocomplete: "off" %>
+<% end %>

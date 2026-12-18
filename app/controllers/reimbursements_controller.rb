@@ -10,7 +10,7 @@ class ReimbursementsController < ApplicationController
       return
     end
 
-    @candidates = Reimbursement.candidates_for(@entry, scope: Current.accessible_entries)
+    @candidates = candidates
   end
 
   def create
@@ -34,7 +34,7 @@ class ReimbursementsController < ApplicationController
       return
     end
 
-    @candidates = Reimbursement.candidates_for(@entry, scope: Current.accessible_entries)
+    @candidates = candidates
   end
 
   def update
@@ -81,6 +81,10 @@ class ReimbursementsController < ApplicationController
       @reimbursement = @entry.owning_reimbursement
 
       redirect_to transactions_path, alert: t("reimbursements.not_grouped") unless @reimbursement
+    end
+
+    def candidates
+      Reimbursement.candidates_for(@entry, scope: Current.accessible_entries, search: params[:q])
     end
 
     def selected_entry_ids

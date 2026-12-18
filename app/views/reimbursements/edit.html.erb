@@ -1,6 +1,8 @@
 <%= render DS::Dialog.new(variant: "modal") do |dialog| %>
   <% dialog.with_header(title: t(".title"), subtitle: t(".description")) %>
   <% dialog.with_body do %>
+    <%= render "reimbursements/search", url: edit_transaction_reimbursement_path(@entry) %>
+
     <%= styled_form_with url: transaction_reimbursement_path(@entry), method: :patch, scope: :reimbursement, class: "space-y-4", data: { turbo_frame: :_top } do |f| %>
       <p class="text-xs text-secondary"><%= t(".shares_hint") %></p>
 

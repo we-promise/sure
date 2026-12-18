@@ -203,6 +203,15 @@ class ReimbursementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='reimbursement[shares][#{@bill.id}]']:not([value])"
   end
 
+  test "new searches candidates by name" do
+    create_transaction(amount: -5, name: "Coffee", account: accounts(:depository))
+
+    get new_transaction_reimbursement_url(@bill, q: "repay")
+
+    assert_select "input[name='reimbursement[entry_ids][]'][value=?]", @repayment.id
+    assert_select "input[name='reimbursement[entry_ids][]']", count: 2
+  end
+
   test "a grouped repayment's date can't be edited" do
     Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
 

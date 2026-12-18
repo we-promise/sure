@@ -32,6 +32,8 @@ en:
       no_candidates: No other transactions in the same currency within 90 days can
         be grouped.
       share_label: Reimbursed amount
+      search_label: Search transactions
+      search_placeholder: Search by name
     show:
       button_title: Reimbursement
       button_description: Net this transaction against the repayments or expenses
