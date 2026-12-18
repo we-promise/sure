@@ -30,7 +30,9 @@ class Settings::Ai::ModelsController < Settings::Ai::BaseController
   end
 
   def destroy
-    Ai::ConfigEdit.call { @model.destroy! }
+    Ai::ConfigEdit.call do
+      Ai::FamilyData.removing(models: AiModel.where(id: @model), source: "Settings::Ai::ModelsController") { @model.destroy! }
+    end
     redirect_to settings_ai_endpoint_path(@endpoint), notice: t(".deleted", name: @model.name)
   end
 

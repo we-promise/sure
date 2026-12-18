@@ -4,7 +4,6 @@
 class Settings::Ai::EndpointsController < Settings::Ai::BaseController
   instance_wide read_only: %i[index show agent_models]
 
-  MASKED_KEY = "********".freeze
 
   before_action :set_endpoint, only: %i[show update destroy agent_models]
 
@@ -56,7 +55,9 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
   end
 
   def destroy
-    Ai::ConfigEdit.call { @endpoint.destroy! }
+    Ai::ConfigEdit.call do
+      Ai::FamilyData.removing(endpoints: AiEndpoint.where(id: @endpoint), source: "Settings::Ai::EndpointsController") { @endpoint.destroy! }
+    end
     redirect_to settings_ai_endpoints_path, notice: t(".deleted", name: @endpoint.name)
   end
 

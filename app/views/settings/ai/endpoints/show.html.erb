@@ -43,7 +43,8 @@
                 <%= render DS::Button.new(text: t(".delete_model"), href: settings_ai_endpoint_model_path(@endpoint, model), method: :delete,
                                           variant: :ghost, size: :sm,
                                           confirm: CustomConfirm.new(title: t(".delete_model_title", name: model.name),
-                                                                     body: t(".delete_model_body", count: model.ai_routes.size),
+                                                                     body: delete_body_with_family_loss(t(".delete_model_body", count: model.ai_routes.size),
+                                                                                                        Ai::FamilyData.counts(models: AiModel.where(id: model))),
                                                                      btn_text: t(".delete_model"), destructive: true)) %>
               </div>
             <% end %>
@@ -69,7 +70,8 @@
       <p class="text-sm text-secondary"><%= t(".delete_description") %></p>
       <%= render DS::Button.new(text: t(".delete"), href: settings_ai_endpoint_path(@endpoint), method: :delete, variant: :outline_destructive,
                                 confirm: CustomConfirm.new(title: t(".delete_title", name: @endpoint.name),
-                                                           body: t(".delete_body", models: @endpoint.ai_models.size, features: @routed_features.size),
+                                                           body: delete_body_with_family_loss(t(".delete_body", models: @endpoint.ai_models.size, features: @routed_features.size),
+                                                                                              Ai::FamilyData.counts(endpoints: AiEndpoint.where(id: @endpoint))),
                                                            btn_text: t(".delete"), destructive: true)) %>
     </div>
   <% end %>

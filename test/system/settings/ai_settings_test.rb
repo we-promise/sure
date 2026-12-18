@@ -83,13 +83,4 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
     assert_text I18n.t("settings.ai.features.show.assistant_subtitle")
     capture "features"
   end
-
-  private
-    # SCREENSHOTS_DIR=tmp/screenshots/ai-7b keeps each page for the PR.
-    def capture(name)
-      return unless (dir = ENV["SCREENSHOTS_DIR"].presence)
-
-      FileUtils.mkdir_p(dir)
-      page.save_screenshot(File.join(dir, "#{name}.png"))
-    end
 end

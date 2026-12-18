@@ -197,6 +197,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
     t.index ["subject_type", "subject_id"], name: "index_ai_comparisons_on_subject_type_and_subject_id"
   end
 
+  create_table "ai_endpoint_credentials", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "ai_endpoint_id", null: false
+    t.text "api_key"
+    t.string "check_result"
+    t.datetime "checked_at"
+    t.datetime "created_at", null: false
+    t.uuid "family_id", null: false
+    t.datetime "updated_at", null: false
+    t.index ["ai_endpoint_id"], name: "index_ai_endpoint_credentials_on_ai_endpoint_id"
+    t.index ["family_id", "ai_endpoint_id"], name: "index_ai_endpoint_credentials_on_family_id_and_ai_endpoint_id", unique: true
+  end
+
   create_table "ai_endpoints", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.boolean "agent", default: false, null: false
     t.jsonb "agent_settings"
@@ -220,6 +232,39 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
     t.datetime "updated_at", null: false
     t.boolean "vector_store", default: false, null: false
     t.index ["name"], name: "index_ai_endpoints_on_name", unique: true
+  end
+
+  create_table "ai_family_models", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "ai_endpoint_credential_id", null: false
+    t.string "capabilities", default: [], null: false, array: true
+    t.datetime "created_at", null: false
+    t.decimal "input_cost_per_mtok", precision: 12, scale: 6
+    t.string "name", null: false
+    t.decimal "output_cost_per_mtok", precision: 12, scale: 6
+    t.datetime "updated_at", null: false
+    t.index ["ai_endpoint_credential_id", "name"], name: "index_ai_family_models_on_credential_and_name", unique: true
+  end
+
+  create_table "ai_family_route_entries", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "ai_family_model_id"
+    t.uuid "ai_family_route_id", null: false
+    t.uuid "ai_model_id"
+    t.datetime "created_at", null: false
+    t.integer "position", null: false
+    t.datetime "updated_at", null: false
+    t.index ["ai_family_model_id"], name: "index_ai_family_route_entries_on_ai_family_model_id"
+    t.index ["ai_family_route_id", "position"], name: "index_ai_family_route_entries_on_route_and_position", unique: true
+    t.index ["ai_model_id"], name: "index_ai_family_route_entries_on_ai_model_id"
+    t.check_constraint "num_nonnulls(ai_model_id, ai_family_model_id) = 1", name: "chk_ai_family_route_entries_one_model"
+  end
+
+  create_table "ai_family_routes", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.uuid "family_id", null: false
+    t.string "feature", null: false
+    t.boolean "off", default: false, null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "feature"], name: "index_ai_family_routes_on_family_id_and_feature", unique: true
   end
 
   create_table "ai_generation_run_items", primary_key: ["run_id", "position"], force: :cascade do |t|
@@ -931,6 +976,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
   end
 
   create_table "families", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.decimal "ai_operator_cost_cap", precision: 10, scale: 2
+    t.decimal "ai_own_cost_cap", precision: 10, scale: 2
     t.jsonb "ai_prompt_overrides", default: {}, null: false
     t.string "assistant_type", default: "builtin", null: false
     t.boolean "auto_generate_transaction_names", default: false, null: false
@@ -1706,6 +1753,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
     t.datetime "created_at", null: false
     t.decimal "estimated_cost", precision: 10, scale: 6
     t.uuid "family_id", null: false
+    t.boolean "family_key", default: false, null: false
     t.string "finish_reason"
     t.jsonb "metadata", default: {}
     t.string "model", null: false
@@ -1717,7 +1765,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
     t.datetime "updated_at", null: false
     t.index ["call_id"], name: "index_llm_usages_on_call_id"
     t.index ["family_id", "created_at"], name: "index_llm_usages_on_family_id_and_created_at"
+    t.index ["family_id", "family_key", "created_at"], name: "index_llm_usages_on_family_id_and_family_key_and_created_at"
     t.index ["family_id", "operation"], name: "index_llm_usages_on_family_id_and_operation"
+    t.index ["provider", "created_at"], name: "index_llm_usages_on_operator_key_spend", where: "(NOT family_key)"
     t.check_constraint "cache_creation_tokens IS NULL OR cache_creation_tokens >= 0", name: "chk_llm_usages_cache_creation_tokens_non_negative"
     t.check_constraint "cache_read_tokens IS NULL OR cache_read_tokens >= 0", name: "chk_llm_usages_cache_read_tokens_non_negative"
     t.check_constraint "status::text = ANY (ARRAY['succeeded'::character varying::text, 'failed'::character varying::text, 'cancelled'::character varying::text])", name: "chk_llm_usages_status"
@@ -3543,6 +3593,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "ai_comparisons", "families"
+  add_foreign_key "ai_endpoint_credentials", "ai_endpoints", on_delete: :cascade
+  add_foreign_key "ai_endpoint_credentials", "families", on_delete: :cascade
+  add_foreign_key "ai_family_models", "ai_endpoint_credentials", on_delete: :cascade
+  add_foreign_key "ai_family_route_entries", "ai_family_models", on_delete: :cascade
+  add_foreign_key "ai_family_route_entries", "ai_family_routes", on_delete: :cascade
+  add_foreign_key "ai_family_route_entries", "ai_models", on_delete: :cascade
+  add_foreign_key "ai_family_routes", "families", on_delete: :cascade
   add_foreign_key "ai_generation_run_items", "ai_generation_runs", column: "run_id", on_delete: :cascade
   add_foreign_key "ai_generation_runs", "families", on_delete: :cascade
   add_foreign_key "ai_models", "ai_endpoints", on_delete: :cascade

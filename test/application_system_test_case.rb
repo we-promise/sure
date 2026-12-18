@@ -90,6 +90,14 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   end
 
   private
+    # SCREENSHOTS_DIR=tmp/screenshots/<name> keeps each page a test captures, for a PR.
+    def capture(name)
+      return unless (dir = ENV["SCREENSHOTS_DIR"].presence)
+
+      FileUtils.mkdir_p(dir)
+      page.save_screenshot(File.join(dir, "#{name}.png"))
+    end
+
 
     # Capybara retries its own matchers; a value read through evaluate_script
     # or from the database gets no such patience, so give it the same budget.

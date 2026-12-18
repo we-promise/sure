@@ -1,0 +1,33 @@
+<%# locals: (endpoint:, credential:, needs_own_key:) %>
+<li id="<%= dom_id(endpoint, :key) %>" class="px-4 py-3 space-y-3">
+  <div class="flex items-center justify-between gap-4">
+    <div class="min-w-0">
+      <p class="font-medium text-primary truncate"><%= endpoint.name %></p>
+      <p class="text-xs text-secondary"><%= endpoint.api_key.present? ? t(".server_key") : t(".no_server_key") %></p>
+    </div>
+    <% if credential %>
+      <%= render "settings/ai/keys/status", credential: %>
+    <% end %>
+  </div>
+  <% if needs_own_key && credential.nil? %>
+    <%= render DS::Alert.new(message: t(".needs_own_key"), variant: :warning) %>
+  <% end %>
+  <% if endpoint.takes_family_key_from?(Current.user) %>
+    <div class="flex items-end justify-between gap-2 flex-wrap">
+      <%= styled_form_with scope: :key, url: settings_ai_key_path(endpoint), method: :patch, class: "flex items-end gap-2 grow max-w-md" do |form| %>
+        <%= form.password_field :api_key, label: t(".our_key"), value: (Settings::Ai::BaseController::MASKED_KEY if credential),
+                                          autocomplete: "off", required: true, container_class: "grow", id: "key_api_key_#{endpoint.id}" %>
+        <%= form.submit credential ? t(".replace") : t(".add") %>
+      <% end %>
+      <% if credential %>
+        <% models = credential.ai_family_models %>
+        <%= render DS::Button.new(text: t(".remove"), href: settings_ai_key_path(endpoint), method: :delete, variant: :outline_destructive, size: :sm,
+                                  confirm: CustomConfirm.new(title: t(".remove_title", endpoint: endpoint.name),
+                                                             body: t(".remove_body", models: models.size, entries: models.sum { _1.ai_family_route_entries.size }),
+                                                             btn_text: t(".remove"), destructive: true)) %>
+      <% end %>
+    </div>
+  <% else %>
+    <p class="text-xs text-secondary"><%= t(".set_on_endpoint") %></p>
+  <% end %>
+</li>
