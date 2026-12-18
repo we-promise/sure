@@ -388,6 +388,12 @@ Sure ships with a separate compose file for AI-related features: `compose.exampl
 
 - **Pipelock** (always on): AI agent security proxy for outbound tunnel controls and inbound MCP scanning
 - **Ollama + Open WebUI** (optional `--profile local-ai`): local LLM inference
+- **OpenClaw** (optional `--profile external-assistant`): an agent gateway for the external assistant
+- **The AI config file**, `ai.example.yml`, mounted on the worker: every line is a comment, and `AI_CONFIG` is commented out beside it, so AI is set up on the settings pages until you choose the file
+
+The AI compose sets no AI variables. Upgrading from a release whose AI compose set them? Follow the
+[upgrade notes](../releases/upgrades/next.md#docker-compose-with-composeexampleaiyml) before
+replacing your compose file, or the setup that lived only in its variables is lost.
 
 ### Using the AI compose file
 
@@ -396,6 +402,7 @@ Sure ships with a separate compose file for AI-related features: `compose.exampl
 curl --fail --location --silent --show-error --output compose.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.yml
 curl --fail --location --silent --show-error --output compose.ai.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.ai.yml
 curl --fail --location --silent --show-error --output pipelock.example.yaml https://github.com/we-promise/sure/releases/latest/download/pipelock.example.yaml
+curl --fail --location --silent --show-error --output ai.example.yml https://github.com/we-promise/sure/releases/latest/download/ai.example.yml
 
 # Set SECRET_KEY_BASE in .env first, as in Step 3 above. Existing install: keep the key
 # it runs with (see "Upgrading an install that is already running" below)
@@ -407,6 +414,19 @@ docker compose -f compose.ai.yml up -d
 docker compose -f compose.ai.yml --profile local-ai up -d
 ```
 
+### Setting up AI
+
+Open **Settings → Instance AI → Endpoints** and add an endpoint from a preset: a cloud provider
+with its key, or, with `--profile local-ai`, the **Ollama** preset with the URL
+`http://ollama:11434/v1` (pull a model first: `docker compose exec ollama ollama pull llama3.1:8b`).
+Then each household turns features on under **Settings → AI features**. The
+[AI guide's quickstart](ai.md#quickstart) has the steps, and [Local models](ai.md#local-models)
+the Ollama details.
+
+To keep the configuration in a file instead, read the `##` lines of `ai.example.yml`, uncomment the
+parts you want and `AI_CONFIG` on the worker, and restart it. The file then owns the whole instance
+AI configuration ([The AI config file](ai.md#the-ai-config-file)).
+
 ### Setting up the external AI assistant
 
 The external assistant delegates chat to a remote AI agent instead of calling LLMs directly. The agent calls back to Sure's `/mcp` endpoint for financial data (accounts, transactions, balance sheet).
@@ -417,21 +437,19 @@ The external assistant delegates chat to a remote AI agent instead of calling LL
    MCP_USER_EMAIL=your@email.com   # must match an existing Sure user
    ```
 
-2. Add the agent: go to Settings > Server AI > Add provider, choose it or **Set up an agent**, and enter its address (`https://your-agent/v1`) and key.
+2. Add the agent as an endpoint: go to **Settings → Instance AI → Endpoints → Add an endpoint**, pick **Custom**, turn on **External agent** under **Advanced**, and enter the agent's URL (`https://your-agent/v1`) and token.
 
-3. Choose its model from the list it offers. An agent answers chat only; the other features keep their own models.
+3. Put the agent's model in the Chat route: go to **Settings → Instance AI → Routes** and add it under Chat. Its other features keep their own models; an agent answers chat only.
 
-4. Turn it on for each family: go to Settings > AI features and, under Chat, turn on "Let <agent> answer chats". The switch appears once the server has an agent.
+4. Activate it for each household: go to **Settings → AI features** and select **External**. The choice is offered once the chat route lists an agent.
 
-With the deprecated environment variables instead of the pages, step 2 is `EXTERNAL_ASSISTANT_URL` and `EXTERNAL_ASSISTANT_TOKEN` in `.env`, and step 3 happens on its own.
-
-To use the bundled OpenClaw service instead of a separately hosted agent, start the `external-assistant` profile. This profile starts OpenClaw without the local Ollama or Open WebUI services:
+To use the bundled OpenClaw service instead of a separately hosted agent, set `OPENCLAW_GATEWAY_TOKEN` in `.env` and start the `external-assistant` profile, which starts OpenClaw without the local Ollama or Open WebUI services. In step 2, its URL is `http://openclaw:18789/v1` and its token is `OPENCLAW_GATEWAY_TOKEN`'s value; or uncomment the OpenClaw section of `ai.example.yml`.
 
 ```bash
 docker compose -f compose.ai.yml --profile external-assistant up -d
 ```
 
-See [docs/hosting/ai.md](ai.md) for full configuration details including agent ID, session keys, and email allowlisting.
+See the [AI guide](ai.md#external-ai-assistant) for the agent ID, sessions and allowed emails.
 
 ### Pipelock security proxy
 
@@ -536,6 +554,9 @@ docker compose run --rm backup create # Back up the current version (optional, r
 docker compose pull web worker # Pull the newest image for your tag
 docker compose up -d # Restart on the new version; database migrations run automatically
 ```
+
+Before an upgrade, read the [upgrade notes](../releases/upgrades/README.md) for every release
+between yours and the new one.
 
 ### Upgrading an install that is already running: keep your `SECRET_KEY_BASE`
 

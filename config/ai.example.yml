@@ -1,59 +1,159 @@
-# An AI config file: Sure's whole AI configuration, for a home lab or a multi-tenant instance.
-# Mount it on each worker that runs the AI capsules and point AI_CONFIG at it:
-#
-#   AI_CONFIG=/config/ai.yml
-#
-# The worker loads it into the database at boot, and every process reads it from there. While it's
-# set, the AI settings in the UI can't be changed. `bin/rails ai:export_config > ai.yml` writes the
-# configuration an install has now in this format.
-#
-# Keys come from the environment as ${VAR}, so they can stay in your secret store.
+## Sure's AI config file: the whole instance-wide AI configuration in one file, for a home lab or a
+## multi-tenant instance. Every line is a comment, so as shipped this file does nothing.
+##
+## Two kinds of line:
+##   "## " lines (like this one) explain. Leave them as they are.
+##   "# "  lines are configuration. Uncomment one by deleting its first two characters, "# ",
+##         and keep the spaces after them: YAML reads the indentation.
+## Removing "# " from every configuration line gives a complete, valid file
+## (test/architecture/ai_config_example_test.rb checks that, and that every field is here).
+##
+## NOTHING HERE IS READ until AI_CONFIG points at this file on each worker that runs the AI
+## capsules (the Sidekiq `worker` service, not `web`):
+##
+##   AI_CONFIG=/rails/config/ai.yml
+##
+## Until then, AI is set up on the settings pages (Settings → Instance AI → Endpoints, Routes,
+## Documents) and this file is only a reference.
+##
+## WHAT SETTING AI_CONFIG DOES, at the next start of those workers:
+## - The file owns every instance-wide AI value. The Instance AI settings pages become read-only
+##   and say "Set by the AI config file". Household settings (AI features, Our routes, Keys and
+##   spending) are never in this file and stay on their pages.
+## - Endpoints are matched by `name`. An endpoint or model that the database has and this file
+##   doesn't is DELETED, with the household keys, household models and household route entries on
+##   it; Settings → Debug logs records how many. To keep what the settings pages set up, start
+##   from `bin/rails ai:export_config > ai.yml` instead of this file.
+## - `routes:` is the whole routing: a feature this file doesn't route has no AI.
+## - A file that doesn't load stops the worker, naming the line: a YAML error, an unknown key, a
+##   route naming a model no endpoint lists, or a ${VAR} that isn't set (or is empty). The
+##   configuration already in the database stays as it was.
+## - Changes take effect when the AI workers restart. A restart with an unchanged file writes
+##   nothing.
+## - Unsetting AI_CONFIG again hands the configuration in the database back to the settings pages,
+##   unchanged.
+##
+## Secrets: write ${NAME} and set NAME in the worker's environment (a Docker or Kubernetes
+## secret). Keys never belong in this file. A ${NAME} inside a comment is ignored.
+##
+## The variables OPENAI_*, ANTHROPIC_*, LLM_*, JEV_*, EMBEDDING_*, EXTERNAL_ASSISTANT_* and the rest
+## are deprecated; while AI_CONFIG is set they are ignored, and the worker log names them.
+## See docs/hosting/ai.md, "The AI config file".
 
-endpoints:
-  # A preset (config/ai/presets) fills in the provider's fields and models; set any field to
-  # replace the preset's. Listing models: replaces the preset's, each taking its model_defaults.
-  - name: gpu
-    preset: llama_cpp
-    base_url: http://llm:8080/v1
-    models:
-      - name: qwen3-8b
-        capabilities: [tools, streaming, structured_output]
-        context_window: 32768
+## ---------------------------------------------------------------------------------------------
+## endpoints: each place AI requests go. Uncommenting `endpoints:` needs at least one endpoint
+## under it. A `preset` (config/ai/presets/*.yml) fills in the provider's URL, protocol, location,
+## usual models and other fields; any field set here replaces the preset's. Listing `models:`
+## replaces the preset's list, and each model takes what it leaves out from the preset's model of
+## the same name, else the preset's model_defaults.
+# endpoints:
 
-  - name: embed                            # same host as gpu, so they share one gate
-    preset: llama_cpp
-    base_url: http://llm:8081/v1
-    models:
-      - name: nomic-embed-text
-        capabilities: [embedding]
-        embedding_dimensions: 768
+  ## A cloud provider from its preset. Uncommenting this endpoint needs AI_KEY_OPENAI set on the
+  ## AI workers. Calls to it cost money; monthly_cost_cap stops its paid models for the rest of
+  ## the UTC month once its estimated spend reaches the cap.
+#   - name: openai
+#     preset: openai
+#     api_key: ${AI_KEY_OPENAI}
+#     monthly_cost_cap: 50                 # US dollars a month across every household on this key; no line, no limit
+#     max_retries: 2                       # retries after a 429, 5xx or timeout (default 0)
+#     probe_check: chat                    # AI health: models (default) lists the server's models; chat sends a tiny request, which also catches a spent balance
+#     extra_headers:                       # sent with every request; a value of {session_id} becomes the chat's id
+#       X-Gateway-Project: sure
+#     models:                              # with no models: line, the preset's own; listing them replaces that list
+#       - name: gpt-4.1                    # one the preset lists: its capabilities and context window come from the preset
+#       - name: gpt-4.1-mini
+#       - name: gpt-5-mini                 # one it doesn't: say what it can do
+#         capabilities: [tools, thinking, streaming, structured_output]
+#         prices: { input: 0.25, output: 2, cache_read: 0.025, cache_write: 0.25 }   # USD per million tokens, replacing RubyLLM's; a rate left out keeps RubyLLM's
 
-  - name: anthropic
-    preset: anthropic
-    api_key: ${ANTHROPIC_API_KEY}
-    # A model's prices replace RubyLLM's published ones (USD per million tokens). A model the
-    # preset lists keeps the preset's other fields:
-    # models:
-    #   - name: claude-haiku-5-5
-    #     prices: { input: 0.8, output: 4 }
+  ## A model server on your own network: Ollama, as compose.example.ai.yml runs it with
+  ## `--profile local-ai`. Named openai_compatible as the old OPENAI_URI_BASE setup named it, so an
+  ## install moving from those variables keeps its household routes; a new install can use any
+  ## name. Uncommenting it needs no secret: Ollama takes no key.
+#   - name: openai_compatible
+#     preset: ollama
+#     base_url: http://ollama:11434/v1     # the compose service; the preset's default is http://host.docker.internal:11434/v1
+#     location: local                      # local: on your own network; cloud: a provider's. The AI features page shows which
+#     timeout_seconds: 300                 # one request's limit; slow local models need more than the default 60
+#     json_mode: auto                      # auto (default) | strict | json_object | none: how structured output is asked for
+#     streaming: true                      # false for a server that can't stream: chat shows each reply only once it's whole
+#     models:
+#       - name: llama3.1:8b                # pull it first: docker compose exec ollama ollama pull llama3.1:8b
+#         capabilities: [tools, streaming, structured_output]   # any of: tools vision documents ocr thinking streaming structured_output embedding judge calibrated_confidence
+#         context_window: 16384            # tokens one request may use; at most the server's own (Ollama: OLLAMA_CONTEXT_LENGTH)
+#         max_output_tokens: 2048          # the reply limit sent with each request; no line sends none
+#         batch_size: 10                   # at most this many transactions or merchants in one call (default 25)
+#       - name: qwen2.5vl:7b
+#         capabilities: [vision, ocr, structured_output]
+#         ocr_prompt: markdown             # for an ocr model read through chat: markdown | unlimited_ocr_2
 
-routes:
-  # Each feature's models in order: the first is used, the rest take over when it fails.
-  chat:              [anthropic/claude-sonnet-5-5]
-  bill_setup:        [anthropic/claude-sonnet-5-5]
-  extract_pdf:       [anthropic/claude-sonnet-5-5]
-  categorize:        [gpu/qwen3-8b, anthropic/claude-haiku-5-5]
-  detect_merchants:  [gpu/qwen3-8b]
-  enhance_merchants: [gpu/qwen3-8b]
-  embed:             [embed/nomic-embed-text]
-  # An entry can override its JSON mode, prompt folder, reasoning effort or context window, for
-  # that entry only:
-  # categorize:        [{ model: gpu/qwen3-8b, prompt: categorize_transactions_simple }, anthropic/claude-haiku-5-5]
+  ## The embedding model document search uses, on the same Ollama, as its own endpoint so the URL
+  ## is used exactly as written.
+#   - name: embed
+#     preset: ollama
+#     base_url: http://ollama:11434/v1
+#     exact_base_url: true                 # use base_url as written, without adding /v1
+#     models:
+#       - name: mxbai-embed-large          # pull it first: docker compose exec ollama ollama pull mxbai-embed-large
+#         capabilities: [embedding]
+#         embedding_dimensions: 1024       # must match the model; another size starts a new chunks table
+#         search_threshold: 0.5            # a search result needs this score to count (default 0.3, calibrated on OpenAI's store)
 
-settings:
-  vector_store_backend: pgvector           # or qdrant; documents go to OpenAI's store when the embed route's endpoint is one
-  ai_max_tool_rounds: 8                    # rounds of tool calls in one chat turn
-  ai_response_timeout: 90                  # seconds one chat turn may take
-  ai_local_chat_first: false               # true: one household on a local model, one worker; chat goes first there
-  # ai_shadow_rates:                       # share of each feature's runs (batches) that also run on its shadow route
-  #   categorize: 0.1                      # households still choose whether their data takes part
+  ## An external assistant: chat goes to an agent gateway, here the OpenClaw that
+  ## compose.example.ai.yml runs with `--profile external-assistant`. It answers only chat, and
+  ## only for households that choose "External" on Settings → AI features. Uncommenting it needs
+  ## OPENCLAW_GATEWAY_TOKEN set on the AI workers, matching the gateway's.
+#   - name: external_assistant
+#     protocol: compatible                 # compatible (OpenAI's API) | anthropic | jev; a preset sets it for you
+#     base_url: http://openclaw:18789/v1
+#     api_key: ${OPENCLAW_GATEWAY_TOKEN}
+#     location: local
+#     timeout_seconds: 900                 # an agent's first answer in a new session can take minutes
+#     agent: true                          # an agent endpoint: it runs its own tools and calls Sure back through /mcp
+#     agent_settings:
+#       agent_id: main                     # sent as x-openclaw-agent-id
+#       allowed_emails: []                 # people who may use it; empty means everyone in a household that chose it
+#     models:
+#       - name: openclaw/main
+
+  ## Jev, a decision model that only categorizes. Uncommenting it needs AI_KEY_JEV set.
+#   - name: jev
+#     preset: jev
+#     api_key: ${AI_KEY_JEV}
+#     parallel_requests: 8                 # requests one batch keeps in flight (Jev answers one transaction per request)
+
+  ## Two fields the openai preset already sets, shown for an endpoint you describe without it:
+#   - name: openai_vector_store
+#     protocol: compatible
+#     api_key: ${AI_KEY_OPENAI}
+#     responses_api: true                  # use OpenAI's Responses API instead of chat completions
+#     vector_store: true                   # the endpoint offers OpenAI's vector stores, for the embed route
+#     models: []
+
+## ---------------------------------------------------------------------------------------------
+## routes: each feature's models, in the order they're tried. The first is used; the next takes
+## over when one fails before answering. An entry is "endpoint/model", or a mapping that overrides
+## that entry's prompt folder, JSON mode, reasoning effort or context window.
+## Uncommenting a feature's line replaces that feature's whole route; a feature with no line here
+## has no AI while this file is the source. The features and what each needs and sends are in the
+## routing table in docs/llm-guides/ai-pipeline.md.
+# routes:
+#   chat:              [openai_compatible/llama3.1:8b, openai/gpt-4.1, external_assistant/openclaw/main]   # an agent here serves households whose chat mode is External
+#   bill_setup:        [openai/gpt-4.1]
+#   extract_pdf:       [openai/gpt-4.1, openai_compatible/qwen2.5vl:7b]
+#   categorize:        [jev/jev-latest, { model: openai_compatible/llama3.1:8b, prompt: categorize_transactions_simple, json_mode: json_object, context_window: 8192 }]
+#   shadow_categorize: [{ model: openai/gpt-5-mini, reasoning_effort: low }]   # comparison runs: answers recorded, never applied; reasoning_effort needs a thinking model
+#   detect_merchants:  [openai_compatible/llama3.1:8b]
+#   enhance_merchants: [openai_compatible/llama3.1:8b]
+#   embed:             [embed/mxbai-embed-large]
+
+## ---------------------------------------------------------------------------------------------
+## settings: instance-wide values, on Settings → Instance AI → Routes (Options) and Documents when
+## the pages are the source. A setting left out takes its default.
+# settings:
+#   vector_store_backend: pgvector         # pgvector (default) | qdrant; documents go to OpenAI's store when the embed route's endpoint has vector_store
+#   ai_max_tool_rounds: 2                  # rounds of tool calls in one chat turn (default 8); fewer keeps a slow local model's turn short
+#   ai_response_timeout: 1200              # seconds one chat turn may take (default 90, at least 30): about (1 + tool rounds) × the endpoint's timeout
+#   ai_local_chat_first: false             # true: one household on a local model, one worker; chat and PDF imports go before background work there
+#   ai_shadow_rates:                       # share of each feature's runs that also run on its shadow route; households still choose to take part
+#     categorize: 0.1

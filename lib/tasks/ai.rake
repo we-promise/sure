@@ -1,14 +1,24 @@
 namespace :ai do
-  desc "Regenerate the routing and manifest table in docs/llm-guides/ai-pipeline.md from Ai::Routes"
-  task routes_doc: :environment do
-    path = Rails.root.join("docs/llm-guides/ai-pipeline.md")
-    start_marker, end_marker = "<!-- ai:routes_doc -->", "<!-- /ai:routes_doc -->"
+  # Replaces the block between <!-- ai:NAME --> and <!-- /ai:NAME --> in the doc at `path` with `table`.
+  def write_doc_table(path, name, table)
+    path = Rails.root.join(path)
+    start_marker, end_marker = "<!-- ai:#{name} -->", "<!-- /ai:#{name} -->"
     guide = File.read(path)
     abort "#{path} has no #{start_marker} … #{end_marker} block" unless guide.include?(start_marker) && guide.include?(end_marker)
 
-    table = "#{start_marker}\n#{Ai::Routes.doc_table}\n#{end_marker}"
-    File.write(path, guide.sub(/#{Regexp.escape(start_marker)}.*?#{Regexp.escape(end_marker)}/m) { table })
+    block = "#{start_marker}\n#{table}\n#{end_marker}"
+    File.write(path, guide.sub(/#{Regexp.escape(start_marker)}.*?#{Regexp.escape(end_marker)}/m) { block })
     puts "Updated #{path.relative_path_from(Rails.root)}"
+  end
+
+  desc "Regenerate the routing and manifest table in docs/llm-guides/ai-pipeline.md from Ai::Routes"
+  task routes_doc: :environment do
+    write_doc_table("docs/llm-guides/ai-pipeline.md", "routes_doc", Ai::Routes.doc_table)
+  end
+
+  desc "Regenerate the presets table in docs/hosting/ai.md from config/ai/presets"
+  task presets_doc: :environment do
+    write_doc_table("docs/hosting/ai.md", "presets_doc", Ai::Preset.doc_table)
   end
 
   desc "Load AI_CONFIG, else the deprecated AI environment variables and Self-Hosting settings, into the AI tables, as an AI worker does at boot"

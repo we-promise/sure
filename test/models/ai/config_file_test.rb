@@ -13,17 +13,6 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
 
   teardown { @files&.each(&:unlink) }
 
-  test "config/ai.example.yml loads, with its key from the environment" do
-    with_env_overrides("ANTHROPIC_API_KEY" => "sk-ant-example") do
-      structure = Ai::ConfigFile.parse(Rails.root.join("config/ai.example.yml").to_s)
-      config = Ai::Config::Structure.to_config(structure, source: :config_file)
-
-      assert_equal "sk-ant-example", config.endpoints.find { _1.name == "anthropic" }.api_key
-      assert_equal %w[gpu/qwen3-8b], config.routes_for(:categorize).map { "#{_1.endpoint.name}/#{_1.model.name}" }.first(1)
-      assert_equal :pgvector, config.vector_store_backend
-    end
-  end
-
   test "a preset fills what the entry leaves out, and the entry's fields win" do
     path = write(<<~YAML)
       endpoints:
