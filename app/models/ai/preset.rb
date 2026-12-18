@@ -23,6 +23,18 @@ class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :
 
     def fetch(key) = find(key) || raise(KeyError, "no preset #{key} in config/ai/presets")
 
+    # The presets table in docs/hosting/ai.md (bin/rails ai:presets_doc).
+    def doc_table
+      rows = all.values.map do |preset|
+        url = preset.fields["base_url"] || (preset.fields["location"] == "local" ? "your server's" : "OpenAI's")
+        models = preset.model_entries.map { "`#{_1["name"]}`" }.join(", ").presence || "none: add the server's"
+        routes = preset.default_routes.group_by(&:last).map { |model, pairs| "#{pairs.map(&:first).join(", ")}: `#{model}`" }.join("; ").presence || "none"
+        added = Array(preset.model_defaults["capabilities"]).join(", ").presence || "set per model"
+        "| `#{preset.key}` | #{preset.name} | #{preset.fields["protocol"]} | #{preset.fields["location"]} | #{url} | #{models} | #{routes} | #{added} |"
+      end
+      ([ "| Preset | Name | Protocol | Location | URL | Models it lists | Routes it fills | A model you add can |", "|---|---|---|---|---|---|---|---|" ] + rows).join("\n")
+    end
+
     def load_file(path)
       data = YAML.safe_load_file(path)
       raise ArgumentError, "#{path.basename}: a preset is a mapping" unless data.is_a?(Hash)
