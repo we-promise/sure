@@ -23,6 +23,7 @@ it:
       error: "Errore"
       synced: "Sincronizzato %{time} fa. %{summary}."
       never_synced: "Mai sincronizzato."
+      synced_without_summary: "Sincronizzato %{time} fa."
       setup_accounts: "Configura i conti"
       delete: "Elimina"
       accounts_need_setup: "Conto da configurare"

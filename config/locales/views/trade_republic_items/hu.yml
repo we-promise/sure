@@ -23,6 +23,7 @@ hu:
       error: "Hiba"
       synced: "Szinkronizálva: %{time}. %{summary}."
       never_synced: "Még nem volt szinkronizálva."
+      synced_without_summary: "Szinkronizálva: %{time}."
       setup_accounts: "Fiókok beállítása"
       delete: "Törlés"
       accounts_need_setup: "A fiókot be kell állítani"

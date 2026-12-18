@@ -1,5 +1,9 @@
 <%# locals: (trade_republic_item:, visible_accounts:) %>
 
+<% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(trade_republic_item, visible_accounts) %>
+
+<% sync_error = ProviderItem::CardComponent.visible_sync_error(trade_republic_item, visible_accounts) %>
+
 <%= tag.div id: dom_id(trade_republic_item) do %>
   <% unlinked_count = trade_republic_item.unlinked_accounts_count %>
 
@@ -28,15 +32,17 @@
                 <%= icon "alert-triangle", size: "sm", color: "warning" %>
                 <%= tag.span t(".requires_update") %>
               </div>
-            <% elsif trade_republic_item.sync_error.present? %>
+            <% elsif sync_error.present? %>
               <div class="text-secondary flex items-center gap-1">
-                <%= render DS::Tooltip.new(text: trade_republic_item.sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
+                <%= render DS::Tooltip.new(text: sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
                 <%= tag.span t(".error"), class: "text-destructive" %>
               </div>
             <% else %>
               <p class="text-secondary">
-                <% if trade_republic_item.last_synced_at %>
+                <% if trade_republic_item.last_synced_at && whole_connection_visible %>
                   <%= t(".synced", time: time_ago_in_words(trade_republic_item.last_synced_at), summary: trade_republic_item.sync_status_summary) %>
+                <% elsif trade_republic_item.last_synced_at %>
+                  <%= t(".synced_without_summary", time: time_ago_in_words(trade_republic_item.last_synced_at)) %>
                 <% else %>
                   <%= t(".never_synced") %>
                 <% end %>
@@ -100,11 +106,11 @@
         <% end %>
 
         <% stats = trade_republic_item.syncs.ordered.first&.sync_stats || {} %>
-        <%= render ProviderSyncSummary.new(stats: stats, provider_item: trade_republic_item, show_account_details: visible_accounts.size == trade_republic_item.accounts.size) %>
+        <%= render ProviderSyncSummary.new(stats: stats, provider_item: trade_republic_item, show_account_details: whole_connection_visible, show_account_counts: whole_connection_visible) %>
 
         <%# The data-quality figures are totals over every account on the
             connection, so a viewer shared only some of them doesn't see them (#3630). %>
-        <% if visible_accounts.size == trade_republic_item.accounts.size %>
+        <% if whole_connection_visible %>
           <% quality = trade_republic_item.data_quality_summary %>
           <% reconciliation = trade_republic_item.reconciliation_summary %>
           <% expenses = trade_republic_item.expense_summary %>

@@ -17,6 +17,7 @@ ru:
       session_expires_in: "Вход истекает через %{time} (%{at})."
       error: "Ошибка"
       synced: "Синхронизировано %{time} назад. %{summary}."
+      synced_without_summary: "Синхронизировано %{time} назад."
       setup_accounts: "Настроить счета"
       delete: "Удалить"
       accounts_need_setup: "Требуется настройка счёта"

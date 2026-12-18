@@ -23,6 +23,7 @@ de:
       error: "Fehler"
       synced: "Vor %{time} synchronisiert. %{summary}."
       never_synced: "Noch nie synchronisiert."
+      synced_without_summary: "Vor %{time} synchronisiert."
       setup_accounts: "Konten einrichten"
       delete: "Löschen"
       accounts_need_setup: "Konto muss eingerichtet werden"
