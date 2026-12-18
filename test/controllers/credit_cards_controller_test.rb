@@ -57,7 +57,8 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='account[name]'][value='KWD card']"
     assert_select "select[name='account[currency]'] option[selected][value='KWD']"
     assert_select "input[name='account[accountable_attributes][credit_limit]'][value='12.345']"
-    assert_select "input[name='account[accountable_attributes][apr]'][value='19.9']"
+    # The APR is a decimal field here, written with its step's decimals.
+    assert_select "input[name='account[accountable_attributes][apr]'][value='19.90']"
   end
 
   test "an amount written with trailing zeros past the card's decimals is kept" do
