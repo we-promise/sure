@@ -47,7 +47,7 @@ class Settings::AppearancesController < ApplicationController
         end
       end
       if (label = params.dig(:user, :custom_account_group_label))
-        updated_prefs["custom_account_group_label"] = label.to_s.squish.first(AccountGrouping::CUSTOM_GROUP_MAX_LENGTH).presence
+        updated_prefs["custom_account_group_label"] = label.to_s.delete("\u0000").squish.first(AccountGrouping::CUSTOM_GROUP_MAX_LENGTH).presence
         updated_prefs.delete("custom_account_group_label") if updated_prefs["custom_account_group_label"].nil?
       end
     end
