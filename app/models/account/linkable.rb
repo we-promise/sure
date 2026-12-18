@@ -80,7 +80,7 @@ module Account::Linkable
   # A manual reconciliation after unlink is an explicit total, even at zero.
   def awaiting_plaid_investment_anchor?
     accountable_type == "Investment" && balance.zero? &&
-      !valuations.exists? && !balances.exists? && !holdings.exists? &&
+      !entries.valuations.excluding_scheduled.exists? && !balances.exists? && !holdings.exists? &&
       (linked_to?("PlaidAccount") || (unlinked? && entries.exists?(source: "plaid")))
   end
 

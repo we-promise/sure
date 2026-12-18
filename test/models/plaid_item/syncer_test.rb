@@ -221,6 +221,11 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_empty ledger.holdings
     assert_equal 0, ledger.reload.cash_balance
 
+    assert_predicate ledger.create_reconciliation(balance: 100, date: Date.tomorrow), :success?
+    Balance::Materializer.new(ledger).materialize_balances
+    refute ledger.balances.exists?
+    refute ledger.holdings.exists?
+
     assert_predicate ledger.create_reconciliation(balance: 0, date: Date.current), :success?
     Balance::Materializer.new(ledger).materialize_balances
     assert ledger.balances.exists?
