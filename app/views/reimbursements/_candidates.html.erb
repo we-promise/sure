@@ -1,9 +1,13 @@
-<%# locals: (candidates:, share: false) %>
+<%# locals: (candidates:, share: false, checked_ids: nil, share_values: nil) %>
 <%= render DS::Section.new(title: t("reimbursements.form.candidates"), count: candidates.size, divided: false) do %>
   <% if candidates.any? %>
     <div class="max-h-96 overflow-y-auto divide-y divide-subdued">
       <% candidates.each do |candidate| %>
-        <%= render "reimbursements/candidate", entry: candidate, checked: false, share: share && candidate.amount.positive? %>
+        <%= render "reimbursements/candidate",
+                   entry: candidate,
+                   checked: Array(checked_ids).include?(candidate.id),
+                   share: share && candidate.amount.positive?,
+                   share_value: share_values&.dig(candidate.id) %>
       <% end %>
     </div>
   <% else %>

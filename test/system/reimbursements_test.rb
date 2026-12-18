@@ -41,6 +41,28 @@ class ReimbursementsTest < ApplicationSystemTestCase
     assert_not @repayment.reload.excluded?
   end
 
+  test "searching keeps the transactions already ticked" do
+    taxi = create_transaction(amount: 30, name: "Taxi home", account: accounts(:depository))
+    visit transactions_path
+    page.execute_script("document.querySelector('turbo-frame#modal').src = '#{new_transaction_reimbursement_path(@bill)}'")
+
+    within "dialog" do
+      check dom_id(taxi, :reimbursement)
+      fill_in "q", with: "repayment"
+      find_field("q").send_keys(:enter)
+
+      assert_no_text "Starbucks"
+      assert_checked_field dom_id(taxi, :reimbursement)
+      check dom_id(@repayment, :reimbursement)
+      click_button I18n.t("reimbursements.new.submit")
+    end
+
+    # Opened over the transactions page, the form redirects back to it; wait for the
+    # dialog to go before reading the DB.
+    assert_no_text I18n.t("reimbursements.new.title")
+    assert_equal [ @bill, taxi, @repayment ].map(&:id).sort, @bill.reload.reimbursement.entries.pluck(:id).sort
+  end
+
   private
     def dom_id(record, prefix)
       ActionView::RecordIdentifier.dom_id(record, prefix)
