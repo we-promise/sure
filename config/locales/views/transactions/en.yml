@@ -6,6 +6,9 @@ en:
         part_transferred:
           one: "1 split transaction was not deleted: a part of it is linked as a transfer. Remove that transfer first."
           other: "%{count} split transactions were not deleted: a part of each is linked as a transfer. Remove those transfers first."
+        reimbursed:
+          one: "1 transaction was not deleted: it is grouped in a reimbursement. Ungroup it first."
+          other: "%{count} transactions were not deleted: they are grouped in reimbursements. Ungroup them first."
     bulk_updates:
       new:
         cancel: Cancel

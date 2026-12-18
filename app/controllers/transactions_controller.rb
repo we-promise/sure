@@ -849,8 +849,10 @@ class TransactionsController < ApplicationController
 
       # A split part's amount, currency and kind belong to the split; the editor
       # disables them, and a change would make the parts stop adding up to the
-      # parent or turn a transfer leg back into a plain transaction.
-      if @entry.split_child?
+      # parent or turn a transfer leg back into a plain transaction. A grouped
+      # repayment's amount sets how much of its expenses is reimbursed, so it
+      # stays as grouped until the reimbursement is ungrouped.
+      if @entry.split_child? || @entry.reimbursement_member?
         permitted = permitted.except(:amount, :currency)
         permitted[:entryable_attributes] = permitted[:entryable_attributes].except(:kind) if permitted[:entryable_attributes]
       end

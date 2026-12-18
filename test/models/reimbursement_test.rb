@@ -229,4 +229,23 @@ class ReimbursementTest < ActiveSupport::TestCase
     assert_equal reimbursement, @bill.child_entries.first.owning_reimbursement
     assert_equal reimbursement, @repayment.reload.owning_reimbursement
   end
+
+  test "an outflow grouped with a zero share can't be split some other way" do
+    other_bill = create_transaction(account: @account, date: @date, amount: 50, name: "Taxi")
+    Reimbursement.group!(family: @family, entries: [ @bill, other_bill, @repayment ], shares: { @bill.id => "600", other_bill.id => "0" })
+
+    other_bill.reload
+    assert_not other_bill.split_parent?
+    assert_not other_bill.transaction.splittable?
+    assert_not other_bill.split_once!([ { name: "a", amount: 25 }, { name: "b", amount: 25 } ])
+  end
+
+  test "a grouped entry or a part of one can't be deleted for a user" do
+    Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+
+    [ @repayment, @bill, @bill.reload.child_entries.first ].each do |entry|
+      assert_raises(Entry::ReimbursedError) { entry.destroy_unless_split_part_transferred! }
+    end
+    assert Entry.exists?(@repayment.id)
+  end
 end
