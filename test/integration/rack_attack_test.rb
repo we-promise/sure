@@ -126,22 +126,37 @@ class RackAttackTest < ActionDispatch::IntegrationTest
         assert_equal 302, other.response.status
       end
 
+      # The MFA password limit lasts longer than the 40 seconds left in this minute.
       post disable_mfa_path, params: { _method: "delete", password: user_password_test }
       assert_response :too_many_requests
       assert_equal "text/html", response.media_type
-      assert_select "[role=alert] p", text: I18n.t("mfa.rate_limited", wait: "40 seconds")
+      assert_select "[role=alert] p", text: I18n.t("mfa.rate_limited", wait: "15 minutes")
       assert_select "[role=alert] a[href=?]", settings_security_path
-      assert_equal "40", response.headers["Retry-After"]
+      assert_equal "900", response.headers["Retry-After"]
 
       post mfa_path, params: { password: user_password_test }, as: :json, headers: { "Accept" => "" }
       assert_response :too_many_requests
       assert_equal "application/json", response.media_type
       assert_equal({ "error" => "Rate limit exceeded. Try again later." }, response.parsed_body)
-      assert_equal "40", response.headers["Retry-After"]
+      assert_equal "900", response.headers["Retry-After"]
 
       delete disable_mfa_path(format: :json), params: { password: user_password_test }
       assert_response :too_many_requests
       assert_equal "application/json", response.media_type
+      assert_equal "900", response.headers["Retry-After"]
+
+      # Near expiry, the minute limit can outlast the MFA password limit.
+      travel 14.minutes + 50.seconds
+      10.times do
+        post mfa_path, params: { password: user_password_test }, as: :json
+        assert_response :too_many_requests
+        assert_equal "10", response.headers["Retry-After"]
+      end
+
+      post mfa_path, params: { password: user_password_test }
+      assert_response :too_many_requests
+      assert_select "[role=alert] p", text: I18n.t("mfa.rate_limited", wait: "50 seconds")
+      assert_equal "50", response.headers["Retry-After"]
     end
   end
 
@@ -166,6 +181,11 @@ class RackAttackTest < ActionDispatch::IntegrationTest
 
       other.delete "#{disable_mfa_path}/", params: { password: "wrong" }
       assert_equal 429, other.response.status
+      assert_equal "15", other.response.headers["Retry-After"]
+
+      other.post mfa_path, params: { password: "wrong" }, as: :json
+      assert_equal 429, other.response.status
+      assert_equal "application/json", other.response.media_type
       assert_equal "15", other.response.headers["Retry-After"]
     end
   end

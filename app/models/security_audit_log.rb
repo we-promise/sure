@@ -111,8 +111,8 @@ class SecurityAuditLog < ApplicationRecord
 
     # Group by the first failure's ID so resets work even at identical
     # timestamps. Later failures still count after the first one ages out.
-    def mfa_password_window(user:, since:)
-      events = for_user(user).by_event(%w[mfa_password_failed mfa_password_failures_cleared])
+    def mfa_password_window(user_id:, since:)
+      events = where(user_id: user_id).by_event(%w[mfa_password_failed mfa_password_failures_cleared])
         .where("created_at > ?", since).select(:id, :event_type, :metadata, :created_at)
 
       events.group_by { |event| event.metadata.fetch("window_id", event.id) }.each do |id, window|

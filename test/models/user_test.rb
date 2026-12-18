@@ -369,7 +369,7 @@ class UserTest < ActiveSupport::TestCase
     assert_equal User::MFA_PASSWORD_ATTEMPTS, failures.reload.size
     travel 2.minutes
     user.expects(:authenticate).never
-    assert_instance_of User::MfaPasswordLimit, user.confirm_mfa_password(user_password_test, request: ActionDispatch::TestRequest.create, actor: user)
+    assert_instance_of User::MfaPasswordWindow, user.confirm_mfa_password(user_password_test, request: ActionDispatch::TestRequest.create, actor: user)
   ensure
     workers&.each(&:join)
     failures.delete_all if workers

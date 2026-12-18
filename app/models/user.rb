@@ -47,7 +47,7 @@ class User < ApplicationRecord
   MFA_BACKUP_CODE_COUNT = 8
   MFA_PASSWORD_ATTEMPTS = 10
   MFA_PASSWORD_WINDOW = 15.minutes
-  MfaPasswordLimit = Data.define(:retry_after)
+  MfaPasswordWindow = Data.define(:id, :retry_after)
 
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
   validate :ensure_valid_profile_image
@@ -599,18 +599,29 @@ class User < ApplicationRecord
   end
 
   # MFA
+  # Rack can report the current wait without reserving another attempt.
+  # Password checks read the same window under the account lock.
+  def self.mfa_password_window(user_id)
+    since = MFA_PASSWORD_WINDOW.ago
+    window_id, failures, oldest_at = SecurityAuditLog.mfa_password_window(user_id: user_id, since: since)
+    retry_after = (oldest_at - since).ceil if failures >= MFA_PASSWORD_ATTEMPTS
+    MfaPasswordWindow.new(window_id, retry_after)
+  rescue ActiveRecord::ActiveRecordError => e
+    Rails.logger.error("[Mfa] Could not read password confirmations for user #{user_id}: #{e.class}")
+    MfaPasswordWindow.new(nil, 1.minute.to_i)
+  end
+
   def confirm_mfa_password(password, request:, actor:)
     with_lock(requires_new: true) do
-      since = MFA_PASSWORD_WINDOW.ago
-      window_id, failures, oldest_at = SecurityAuditLog.mfa_password_window(user: self, since: since)
-      next MfaPasswordLimit.new((oldest_at - since).ceil) if failures >= MFA_PASSWORD_ATTEMPTS
+      window = self.class.mfa_password_window(id)
+      next window if window.retry_after
 
       # Reserve the audit entry before checking the password. Only a failed
       # check commits it as a failure, and no committed history is removed.
-      attempt = SecurityAuditLog.log_mfa_password_failed!(user: self, request: request, actor: actor, window_id: window_id)
+      attempt = SecurityAuditLog.log_mfa_password_failed!(user: self, request: request, actor: actor, window_id: window.id)
       next :invalid unless authenticate(password)
 
-      if window_id
+      if window.id
         attempt.update!(event_type: "mfa_password_failures_cleared")
       else
         attempt.destroy!
@@ -620,7 +631,26 @@ class User < ApplicationRecord
   rescue ActiveRecord::ActiveRecordError => e
     Rails.logger.error("[Mfa] Could not record password confirmation for user #{id}: #{e.class}")
     # The store may recover before the password window expires.
-    MfaPasswordLimit.new(1.minute.to_i)
+    MfaPasswordWindow.new(nil, 1.minute.to_i)
+  end
+
+  def complete_mfa_enrollment(code, pending_secret:, request:, actor:)
+    # The password check reloads the account. Another request may have
+    # replaced or finished this setup before either lock was acquired.
+    with_lock do
+      next :already_enabled if otp_required?
+      next :setup_changed if otp_secret.blank? || otp_secret != pending_secret
+
+      result = verify_otp(code)
+      case result
+      when :accepted
+        backup_codes = enable_mfa!
+        SecurityAuditLog.log_mfa_enabled!(user: self, request: request, actor: actor)
+      when :invalid
+        disable_mfa!
+      end
+      [ result, backup_codes ]
+    end
   end
 
   def setup_mfa!
