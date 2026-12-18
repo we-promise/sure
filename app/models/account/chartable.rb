@@ -46,13 +46,6 @@ module Account::Chartable
   # after it, while net contributions always count from it, so there is no
   # line to set beside those points.
   def net_contributions_comparable?(value_dates:)
-    if verified_investment_snapshot_date?
-      return false if value_dates.any? { |date| date > verified_investment_snapshot_date }
-      # The first observation is a close, not an opening to which that
-      # day's deposits can be added a second time.
-      return false if balances.where(currency: currency).order(:date).pick(:verified_investment_snapshot)
-    end
-
     anchor_date = net_contributions_anchor_date
     anchor_date.nil? || value_dates.none? { |date| date < anchor_date }
   end
@@ -184,7 +177,6 @@ module Account::Chartable
     # there is no such point.
     def value_point_before_activity?(value_series, builder:, date:)
       return false unless date && value_series.values.any? { |value| value.date == date }
-      return false if supported_history.verified_close_on?(date)
 
       builder.balance_series.values.none? { |value| value.date == date } ||
         supported_history.resets_point_on?(date)

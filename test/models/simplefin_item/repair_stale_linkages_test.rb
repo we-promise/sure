@@ -221,50 +221,6 @@ class SimplefinItem::RepairStaleLinkagesTest < ActiveSupport::TestCase
     [ stale_sfa, new_sfa, account, account.entries.find_by!(external_id: "simplefin_T1") ]
   end
 
-  test "a manual replacement wins over a repair selected from stale mappings" do
-    stale, candidate, account, entry = reconnect_fixture
-    account.update!(verified_investment_snapshot_date: Date.current)
-    chosen = candidate.dup
-    chosen.update!(account_id: "chosen")
-    assert_equal account, stale.current_account
-    stale.account_provider
-    AccountProvider.find_by!(provider: stale).update!(provider: chosen)
-
-    @item.send(:repair_stale_linkages, [ stale, candidate ])
-
-    assert_equal account, chosen.reload.current_account
-    assert_nil candidate.reload.current_account
-    assert_equal "simplefin_T1", entry.reload.external_id
-  end
-
-  test "restoring the previous choice invalidates an already selected repair" do
-    stale, candidate, account, entry = reconnect_fixture
-    account.update!(verified_investment_snapshot_date: Date.current)
-    chosen = candidate.dup
-    chosen.update!(account_id: "chosen")
-    assert_equal account, stale.current_account
-    original = stale.reload_account_provider
-    link = AccountProvider.find(original.id)
-    travel 1.minute do
-      link.update!(provider: chosen)
-      link.update!(provider: SimplefinAccount.find(stale.id))
-    end
-    @item.send(:repair_stale_linkages, [ stale, candidate ])
-    assert_equal account, stale.reload.current_account
-    assert_nil candidate.reload.current_account
-    assert_equal "simplefin_T1", entry.reload.external_id
-  end
-
-  test "a verified account cannot rotate activity to a different currency" do
-    stale, candidate, account, entry = reconnect_fixture
-    account.update!(verified_investment_snapshot_date: Date.current)
-    candidate.update!(currency: "EUR")
-    @item.send(:repair_stale_linkages, [ stale, candidate ])
-    assert_equal account, stale.reload.current_account
-    assert_nil candidate.reload.current_account
-    assert_equal "simplefin_T1", entry.reload.external_id
-  end
-
   test "P2 reconnect re-keys entries carried over from the stale account" do
     stale_sfa, new_sfa, account, entry = reconnect_fixture
 

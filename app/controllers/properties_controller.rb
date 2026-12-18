@@ -31,11 +31,7 @@ class PropertiesController < ApplicationController
   end
 
   def update
-    saved = @account.with_lock do
-      raise ActiveRecord::RecordNotFound unless @account.accountable_type == "Property"
-      @account.update(property_params)
-    end
-    if saved
+    if @account.update(property_params)
       @account.accountable.lock_saved_attributes!
       @success_message = "Property details updated successfully."
 
@@ -66,8 +62,7 @@ class PropertiesController < ApplicationController
     end
 
     result = nil
-    @account.with_lock do
-      raise ActiveRecord::RecordNotFound unless @account.accountable_type == "Property"
+    Account.transaction do
       @account.update!(currency: balance_params[:currency]) if balance_params[:currency].present?
       result = if @account.draft?
         purchase_value.save(balance_params[:balance].to_d)
@@ -335,7 +330,7 @@ class PropertiesController < ApplicationController
     end
 
     def set_property
-      @account = accessible_accounts.where(accountable_type: "Property").find(params[:id])
+      @account = accessible_accounts.find(params[:id])
       @property = @account.property
     end
 

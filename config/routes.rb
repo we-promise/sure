@@ -593,6 +593,7 @@ Rails.application.routes.draw do
   end
 
   resources :holdings, only: %i[index new show update destroy] do
+    post :import_snapshot, on: :collection
     member do
       post :unlock_cost_basis
       patch :remap_security

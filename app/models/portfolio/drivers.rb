@@ -30,13 +30,12 @@
 class Portfolio::Drivers
   attr_reader :daily_returns
 
-  def initialize(daily_returns, rows: nil)
+  def initialize(daily_returns)
     @daily_returns = daily_returns
-    @rows = rows
   end
 
   def rows
-    @rows || daily_returns.rows
+    daily_returns.rows
   end
 
   # The rows are oldest first: Portfolio::DailyReturns builds each row's

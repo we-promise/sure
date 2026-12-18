@@ -1,5 +1,6 @@
 class HoldingsController < ApplicationController
   include StreamExtensions
+  before_action :require_admin!, only: :import_snapshot
 
   before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices]
   before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices]
@@ -11,6 +12,23 @@ class HoldingsController < ApplicationController
     @current_holdings = @account.current_holdings.includes(:security).to_a
     Holding.preload_avg_costs(@current_holdings)
     @trade_republic_categories = trade_republic_categories_for(@account)
+    @can_import_snapshot = Current.user.admin? && @account.accountable_type == "Investment" &&
+      AccountPolicy.new(Current.user, @account).permits?(:write) &&
+      @account.account_providers.pluck(:provider_type) == [ "SimplefinAccount" ]
+  end
+
+  def import_snapshot
+    @account = accessible_accounts.find(params[:account_id])
+    return unless require_account_permission!(@account)
+
+    fields = params.require(:snapshot).permit(:file, :date, :total, :cash, :currency)
+    begin
+      Account::VerifiedInvestmentSnapshot.new(@account).import!(**fields.to_h.symbolize_keys)
+      flash[:notice] = t("verified_investment_snapshot.saved")
+    rescue ArgumentError, CSV::MalformedCSVError, ActiveRecord::RecordInvalid, ActiveRecord::RangeError
+      flash[:alert] = t("verified_investment_snapshot.invalid")
+    end
+    redirect_to account_path(@account, tab: "holdings"), status: :see_other
   end
 
   def show

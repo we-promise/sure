@@ -32,6 +32,29 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_nil flash[:notice]
   end
 
+  test "statement upload rejects unknown securities, then imports the complete close" do
+    account = @account.family.accounts.create!(name: "Brokerage", balance: 0, currency: "USD", accountable: Investment.new)
+    item = account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.invalid/access")
+    provider = item.simplefin_accounts.create!(name: "Brokerage", currency: "USD", account_type: "investment", current_balance: 123)
+    AccountProvider.create!(account: account, provider: provider)
+    security = Security.create!(ticker: "EXAMPLEVSI", offline: true)
+    upload = lambda do |ticker|
+      csv = StringIO.new("ticker,mic,qty,price,amount,cost_basis\n#{ticker},,2,45,90,30\n")
+      file = Rack::Test::UploadedFile.new(csv, "text/csv", original_filename: "positions.csv")
+      post import_snapshot_holdings_path(account_id: account.id), params: {
+        snapshot: { date: Date.current.iso8601, total: "100", cash: "10", currency: "USD", file: file }
+      }
+      assert_redirected_to account_path(account, tab: "holdings"), status: :see_other
+    end
+    upload.call("UNMATCHEDVSI")
+    assert_nil account.reload.verified_investment_snapshot_date
+    assert_empty account.holdings
+    upload.call(security.ticker)
+    assert_equal Date.current, account.reload.verified_investment_snapshot_date
+    assert_equal security, account.current_holdings.sole.security
+    assert_equal [ 100, 10 ], [ account.balance, account.cash_balance ]
+  end
+
   test "gets holdings" do
     get holdings_url(account_id: @account.id)
     assert_response :success

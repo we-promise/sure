@@ -128,11 +128,6 @@ class SimplefinItem::Syncer
       finalized = sync.with_lock do
         if sync.cancel_requested_at? || sync.terminal?
           false
-        elsif sync.sync_stats&.fetch("verified_currency_retry", false)
-          # Syncable derives the next window from the last completed run.
-          # Keep unaffected accounts' work but retry the rejected window.
-          mark_failed(sync, RuntimeError.new("SimpleFIN currency changed on a verified account. Check the currency and retry sync."))
-          false
         else
           sync.start! if sync.may_start?
           sync.complete! if sync.may_complete?

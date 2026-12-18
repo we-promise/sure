@@ -476,13 +476,6 @@ class Balance::ChartSeriesBuilder
             d.date,
             COALESCE(SUM(
               CASE
-                -- A verified close is complete, even when it is all cash.
-                -- Neither a prior position nor its basis carries past it.
-                WHEN verified.date IS NOT NULL THEN
-                  CASE WHEN last_h.date = verified.date AND last_h.cost_basis IS NOT NULL
-                    THEN (last_h.amount - last_h.cost_basis * last_h.qty) *
-                      CASE WHEN last_h.currency = :target_currency THEN 1 ELSE er.rate END
-                    ELSE 0 END
                 WHEN last_basis.cost_basis IS NOT NULL
                   AND (
                     provider_snapshot.snapshot_date IS NULL
@@ -520,16 +513,9 @@ class Balance::ChartSeriesBuilder
           LEFT JOIN provider_snapshots provider_snapshot
             ON provider_snapshot.date = d.date
            AND provider_snapshot.account_id = accounts.id
-          LEFT JOIN LATERAL (
-            SELECT b.date FROM balances b
-            WHERE accounts.verified_investment_snapshot_date IS NOT NULL
-              AND b.account_id = accounts.id AND b.currency = accounts.currency
-              AND b.verified_investment_snapshot AND b.date <= d.date
-            ORDER BY b.date DESC LIMIT 1
-          ) verified ON TRUE
           LEFT JOIN account_securities sec ON sec.account_id = accounts.id
           LEFT JOIN LATERAL (
-            SELECT h.date, h.amount, h.qty, h.currency, h.cost_basis
+            SELECT h.date, h.amount, h.qty, h.currency
             FROM holdings h
             WHERE h.account_id = accounts.id
               AND h.security_id = sec.security_id

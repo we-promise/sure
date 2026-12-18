@@ -19,7 +19,6 @@ class HoldingLotsController < ApplicationController
     # The provider-cost refusal is checked again under the lock, against the
     # holding as it is now.
     updated = total && restating { !@holding.provider_cost_position? && @lot.update(manual_total_cost: total) }
-    return if performed?
 
     if updated
       flash[:notice] = t(".success")
@@ -32,7 +31,6 @@ class HoldingLotsController < ApplicationController
 
   def unlock
     restating { @lot.unlock_cost! }
-    return if performed?
 
     redirect_to account_path(@holding.account, tab: "holdings"), notice: t(".success")
   end
@@ -73,11 +71,6 @@ class HoldingLotsController < ApplicationController
       account = @holding.account
 
       account.with_lock do
-        if account.verified_investment_snapshot_date?
-          redirect_to account_path(account, tab: "holdings"), alert: t("verified_investment_snapshot.read_only"), status: :see_other
-          next false
-        end
-
         @holding.reload
         set_lot
         changed = yield

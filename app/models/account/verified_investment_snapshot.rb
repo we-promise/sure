@@ -1,3 +1,5 @@
+require "csv"
+
 class Account::VerifiedInvestmentSnapshot
   EXTERNAL_ID_PREFIX = "verified-investment:"
   ROW_CONDITION = "holdings.account_provider_id IS NULL AND holdings.external_id LIKE '#{EXTERNAL_ID_PREFIX}%'".freeze
@@ -6,7 +8,26 @@ class Account::VerifiedInvestmentSnapshot
     @account = account
   end
 
-  def publish!(date:, total:, cash:, positions:)
+  def import!(file:, date:, total:, cash:, currency:)
+    raise ArgumentError unless file.is_a?(ActionDispatch::Http::UploadedFile) && file.size <= 1.megabyte
+
+    header, *records = CSV.parse(file.read.force_encoding("UTF-8").delete_prefix("\uFEFF"), skip_blanks: true)
+    raise ArgumentError unless header == %w[ticker mic qty price amount cost_basis] && records.size <= 5_000
+
+    securities = Security.where("UPPER(ticker) IN (?)", records.map { |row| row.first.to_s.strip.upcase })
+      .index_by { |s| [ s.ticker.upcase, s.exchange_operating_mic.to_s.upcase ] }
+    positions = records.map do |row|
+      raise ArgumentError unless row.size == header.size
+      ticker, mic, qty, price, amount, basis = row
+      security = securities[[ ticker.to_s.strip.upcase, mic.to_s.strip.upcase ]]
+      raise ArgumentError unless security
+
+      { security_id: security.id, qty: qty, price: price, amount: amount, cost_basis: basis.presence }
+    end
+    publish!(date: date, total: total, cash: cash, positions: positions, currency: currency)
+  end
+
+  def publish!(date:, total:, cash:, positions:, currency: @account.currency)
     date = Date.iso8601(date.to_s)
     total, cash = [ total, cash ].map { |value| decimal(value, 4) }
     rows = positions.map { |position| holding_attributes(position) }
@@ -22,7 +43,7 @@ class Account::VerifiedInvestmentSnapshot
     provider.with_lock do
       @account.lock!
       raise ArgumentError, "Cannot publish while deletion is pending" if @account.pending_deletion?
-      raise ArgumentError, "SimpleFIN currency must match the account" unless provider.currency == @account.currency
+      raise ArgumentError, "Currency must match the account" unless currency == @account.currency && provider.currency == currency
       unless @account.accountable_type == "Investment" && provider.simplefin_item.family_id == @account.family_id &&
           @account.account_providers.pluck(:provider_type, :provider_id) == [ [ "SimplefinAccount", provider.id ] ]
         raise ArgumentError, "A verified snapshot requires an investment account linked only to SimpleFIN"
@@ -55,7 +76,7 @@ class Account::VerifiedInvestmentSnapshot
 
       # A dated close, not a transaction or a statement about that day's flows.
       @account.balances.create!(date: date, currency: @account.currency, balance: total, cash_balance: cash,
-        start_cash_balance: cash, start_non_cash_balance: total - cash, verified_investment_snapshot: true)
+        start_cash_balance: cash, start_non_cash_balance: total - cash)
       @account.update!(verified_investment_snapshot_date: date, balance: total, cash_balance: cash)
     end
   end

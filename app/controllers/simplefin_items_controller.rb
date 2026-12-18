@@ -218,13 +218,13 @@ class SimplefinItemsController < ApplicationController
     }
 
     # Detect stale accounts: linked in DB but no longer in upstream SimpleFin API
-    @stale_simplefin_accounts = detect_stale_simplefin_accounts.reject { |sfa| sfa.current_account&.verified_investment_snapshot_date? }
+    @stale_simplefin_accounts = detect_stale_simplefin_accounts
     if @stale_simplefin_accounts.any?
       # Build list of target accounts for "move transactions to" dropdown
       # Only show accounts from this SimpleFin connection (excluding stale ones)
       stale_account_ids = @stale_simplefin_accounts.map { |sfa| sfa.current_account&.id }.compact
       @target_accounts = @simplefin_item.accounts
-        .reject { |acct| acct.verified_investment_snapshot_date? || stale_account_ids.include?(acct.id) }
+        .reject { |acct| stale_account_ids.include?(acct.id) }
         .sort_by(&:name)
     end
   end
@@ -411,43 +411,7 @@ class SimplefinItemsController < ApplicationController
     # Relink behavior: detach any legacy link and point provider link at the chosen account
     orphaned_account = nil
     Account.transaction do
-      # Use the same lock order as automatic repair. If another handoff wins
-      # before we lock the account, refuse rather than use an unlocked source.
-      prior_id = @account.account_providers.find_by(provider_type: "SimplefinAccount")&.provider_id
-      sources = SimplefinAccount.where(id: [ prior_id, simplefin_account.id ]).order(:id).lock.index_by(&:id)
-      simplefin_account = sources.fetch(simplefin_account.id)
-
-      # Check both ends before detaching anything. Moving a verified source
-      # would otherwise queue its entire history for orphan cleanup.
-      ap = AccountProvider.find_or_initialize_by(provider: simplefin_account)
-      ids = [ @account.id, ap.account_id, simplefin_account.account&.id ].compact
-      locked = Account.where(id: ids).order(:id).lock.index_by(&:id)
-      @account = locked.fetch(@account.id)
-      if @account.pending_deletion? || locked.values.any?(&:verified_investment_snapshot_date?)
-        # An unassigned successor on the same connection may replace the
-        # activity source in place. Never orphan a verified source account.
-        existing = @account.account_providers.find_by(provider_type: "SimplefinAccount")
-        if @account.verified_investment_snapshot_date? && !@account.pending_deletion? &&
-            ap.new_record? && simplefin_account.account.nil? && existing &&
-            sources[existing.provider_id]&.simplefin_item_id == simplefin_account.simplefin_item_id &&
-            simplefin_account.currency == @account.currency
-          predecessor = sources.fetch(existing.provider_id)
-          simplefin_account.simplefin_item.reconcile_replacement_activity!(@account, predecessor, simplefin_account)
-          @account.update!(simplefin_account_id: simplefin_account.id) if @account.simplefin_account_id.present?
-          existing.update!(provider: simplefin_account)
-          SimplefinAccount.where(id: predecessor.id).update_all(raw_transactions_payload: [], raw_holdings_payload: [], updated_at: Time.current)
-          next
-        end
-
-        message = t("verified_investment_snapshot.relink_refused")
-        if turbo_frame_request?
-          alert = DS::Alert.new(message: message, variant: :error, live: :alert)
-          render turbo_stream: turbo_stream.update("simplefin-relink-error", alert)
-        else
-          redirect_to account_path(@account), alert: message, status: :see_other
-        end
-        next
-      end
+      simplefin_account.lock!
 
       # Detach @account's EXISTING SimpleFIN link (if any) before attaching the
       # new one. This is the fraud-replacement path: user is swapping from
@@ -467,6 +431,7 @@ class SimplefinItemsController < ApplicationController
       end
 
       # Upsert the AccountProvider mapping deterministically
+      ap = AccountProvider.find_or_initialize_by(provider: simplefin_account)
       previous_account = ap.account
       ap.account_id = @account.id
       ap.save!
@@ -494,18 +459,12 @@ class SimplefinItemsController < ApplicationController
       end
     end
 
-    return if performed?
-
     # Queue the orphan for deletion only after the relink commits. destroy_later
     # pushes DestroyJob only once every open transaction commits, so called in
     # the block above, an enqueue error would leave it from the commit, past
     # the rescue inside it.
     begin
-      orphaned_account&.with_lock do
-        next if orphaned_account.verified_investment_snapshot_date? || orphaned_account.account_providers.exists?
-
-        orphaned_account.destroy_later
-      end
+      orphaned_account&.destroy_later
     rescue => e
       Rails.logger.warn("Failed disabling-orphan check for account ##{orphaned_account.id}: #{e.class} - #{e.message}")
     end
@@ -657,10 +616,6 @@ class SimplefinItemsController < ApplicationController
 
     def handle_stale_account_delete(simplefin_account, account)
       ActiveRecord::Base.transaction do
-        simplefin_account.lock!
-        account.lock!
-        return false if account.verified_investment_snapshot_date? || simplefin_account.current_account != account
-
         # Destroy the Account (cascades to entries/holdings)
         account.destroy!
         # Destroy the SimplefinAccount
@@ -677,11 +632,6 @@ class SimplefinItemsController < ApplicationController
       return false unless target_account
 
       ActiveRecord::Base.transaction do
-        simplefin_account.lock!
-        accounts = Account.where(id: [ source_account.id, target_account.id ]).order(:id).lock.to_a
-        return false unless accounts.size == 2 && accounts.none?(&:verified_investment_snapshot_date?)
-        return false unless simplefin_account.current_account == source_account
-
         # Handle transfers that would become invalid after moving entries.
         # Transfers linking source entries to target entries would end up with both
         # entries in the same account, violating transfer_has_different_accounts validation.

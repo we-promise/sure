@@ -13,17 +13,6 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     @importer = SimplefinItem::Importer.new(@item, simplefin_provider: nil)
   end
 
-  test "full import preserves the currency of earlier implicit rows before matching rotated ids" do
-    batch = { id: "candidate", name: "Brokerage", type: "investment", balance: "100" }
-    fee = { posted: 5.days.ago.to_i, amount: "-10.25", description: "Fee" }
-    @importer.send(:import_account, batch.merge(currency: "EUR", transactions: [ fee.merge(id: "euro") ]))
-    @importer.send(:import_account, batch.merge(currency: "USD", transactions: [ fee.merge(id: "dollar") ]))
-    source = @item.simplefin_accounts.find_by!(account_id: "candidate")
-    assert_equal "USD", source.currency
-    assert_equal({ "euro" => "EUR", "dollar" => "USD" },
-      source.raw_transactions_payload.to_h { |row| [ row["id"], row["currency"] || source.currency ] })
-  end
-
   test "normalizes numeric-string epoch balance-date for importer upserts" do
     epoch_string = Time.utc(2026, 6, 17, 12, 34, 56).to_i.to_s
 

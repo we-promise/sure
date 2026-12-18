@@ -1,5 +1,14 @@
 en:
   verified_investment_snapshot:
-    relink_refused: "This link can’t be changed. For a verified account, choose an unlinked replacement from the same SimpleFIN connection and currency."
+    title: "Import a brokerage close"
+    instructions: "Use a complete statement in %{currency}. CSV header: ticker,mic,qty,price,amount,cost_basis. Use existing securities, cost per share or blank, and a header alone for all cash. SimpleFIN will continue importing activity, but only newer statements will update holdings and balances."
+    date: "Statement date"
+    total: "Statement total"
+    cash: "Posted cash"
+    file: "Positions CSV"
+    submit: "Import close"
+    confirm: "Use this complete statement instead of SimpleFIN valuations? This cannot be undone here."
+    saved: "Brokerage close imported."
+    invalid: "Nothing was imported. Check the CSV format, security tickers and exchange codes, and that positions plus cash equal the total. Use a date after existing balances and holdings, no later than today, after sync finishes."
     as_of: "Verified brokerage snapshot as of %{date}. Holdings and cash update only when a new snapshot is published."
     read_only: "Publish a new brokerage snapshot to change these holdings."

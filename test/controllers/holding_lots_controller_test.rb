@@ -15,18 +15,6 @@ class HoldingLotsControllerTest < ActionDispatch::IntegrationTest
     @lot = HoldingLot.find_by!(source_entry: @buy)
   end
 
-  test "a verified close prevents updating or unlocking an earlier lot" do
-    @lot.update!(manual_total_cost: 500)
-    @account.update!(verified_investment_snapshot_date: Date.current)
-    assert_no_changes -> { @lot.reload.manual_total_cost } do
-      patch holding_lot_path(@holding, @lot), params: { holding_lot: { total_cost_basis: "600" } }
-      assert_redirected_to account_path(@account, tab: "holdings"), status: :see_other
-      assert_equal I18n.t("verified_investment_snapshot.read_only"), flash[:alert]
-      post unlock_holding_lot_path(@holding, @lot)
-      assert_redirected_to account_path(@account, tab: "holdings"), status: :see_other
-    end
-  end
-
   test "update sets one lot's cost, locks it and restates the position" do
     assert_equal BigDecimal("15.2"), @holding.cost_basis
 

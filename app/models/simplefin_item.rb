@@ -177,7 +177,6 @@ class SimplefinItem < ApplicationRecord
       next unless stale_match
 
       account = stale_match.current_account
-      expected_link = stale_match.account_provider&.slice(:id, :updated_at)
       Rails.logger.info "SimplefinItem#repair_stale_linkages - Found matching accounts:"
       Rails.logger.info "  - OLD: SimplefinAccount id=#{stale_match.id} account_id=#{stale_match.account_id} txn_count=#{stale_match.raw_transactions_payload.to_a.count}"
       Rails.logger.info "  - NEW: SimplefinAccount id=#{new_sfa.id} account_id=#{new_sfa.account_id} txn_count=#{new_sfa.raw_transactions_payload.to_a.count}"
@@ -192,21 +191,18 @@ class SimplefinItem < ApplicationRecord
           # are read as stored, under a row lock: an overlapping sync may have
           # saved either since they were loaded, and pairing the loaded copies
           # would re-key entries against ids the stored payload no longer holds.
-          stored = simplefin_accounts.where(id: [ stale_match.id, new_sfa.id ]).lock.order(:id).index_by(&:id)
-          next unless stored.size == 2
-
-          # The admin can replace a source in place between discovery and
-          # repair. Recheck both sides before changing any transaction IDs.
-          account.lock!
-          stale_match = stored.fetch(stale_match.id)
-          new_sfa = stored.fetch(new_sfa.id)
-          next unless stale_match.current_account == account && new_sfa.current_account.nil?
-          # Even a round trip back to the same source invalidates a repair
-          # selected before that manual decision.
-          next unless stale_match.account_provider&.slice(:id, :updated_at) == expected_link
-          next if account.verified_investment_snapshot_date? && new_sfa.currency != account.currency
-
-          reconcile_replacement_activity!(account, stale_match, new_sfa)
+          stored = SimplefinAccount.where(id: [ stale_match.id, new_sfa.id ]).lock.order(:id).pluck(:id, :raw_transactions_payload).to_h
+          old_transactions = stored.fetch(stale_match.id, stale_match.raw_transactions_payload).to_a
+          new_transactions = stored.fetch(new_sfa.id, new_sfa.raw_transactions_payload).to_a
+          if old_transactions.any?
+            Rails.logger.info "SimplefinItem#repair_stale_linkages - Merging #{old_transactions.count} transactions from old SimplefinAccount"
+            # A reconnect re-issues transaction ids too. Rows that came back under a
+            # new id give way to the new row, and their entries move to the new id.
+            id_rotation = SimplefinAccount::TransactionIdRotation.new(old_transactions, new_transactions)
+            id_rotation.rekey_entries!(account)
+            merged = merge_transactions(id_rotation.retained_rows, new_transactions)
+            new_sfa.update!(raw_transactions_payload: merged)
+          end
 
           # Check if linked via legacy FK (use to_s for UUID comparison safety)
           if account.simplefin_account_id.to_s == stale_match.id.to_s
@@ -221,7 +217,7 @@ class SimplefinItem < ApplicationRecord
           end
 
           # If the new one doesn't have an AccountProvider yet, create one
-          new_sfa.reload.ensure_account_provider!
+          new_sfa.ensure_account_provider!
 
           Rails.logger.info "SimplefinItem#repair_stale_linkages - Successfully transferred linkage for Account '#{account.name}' to SimplefinAccount id=#{new_sfa.id}"
 
@@ -229,7 +225,7 @@ class SimplefinItem < ApplicationRecord
           # We don't destroy it because has_one :account, dependent: :nullify would nullify the FK we just set
           # IMPORTANT: Use update_all to bypass AR associations - stale_match.update! would
           # trigger autosave on the preloaded account association, reverting the FK we just set!
-          SimplefinAccount.where(id: stale_match.id).update_all(raw_transactions_payload: [], raw_holdings_payload: [], updated_at: Time.current)
+          SimplefinAccount.where(id: stale_match.id).update_all(raw_transactions_payload: [], raw_holdings_payload: [])
           Rails.logger.info "SimplefinItem#repair_stale_linkages - Cleared data from stale SimplefinAccount id=#{stale_match.id} (leaving orphaned)"
         end
       rescue => e
@@ -267,18 +263,6 @@ class SimplefinItem < ApplicationRecord
     end
 
     by_id.values
-  end
-
-  # Manual and automatic reconnects must move the ledger IDs and payload
-  # together. Caller locks both sources and the account until handoff commits.
-  def reconcile_replacement_activity!(account, predecessor, successor)
-    stored = predecessor.raw_transactions_payload.to_a
-    return if stored.empty?
-
-    incoming = successor.raw_transactions_payload.to_a
-    rotation = SimplefinAccount::TransactionIdRotation.new(stored, incoming, currency: account.currency)
-    rotation.rekey_entries!(account)
-    successor.update!(raw_transactions_payload: merge_transactions(rotation.retained_rows, incoming))
   end
 
   def schedule_account_syncs(parent_sync: nil, window_start_date: nil, window_end_date: nil)

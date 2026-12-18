@@ -18,7 +18,7 @@
 class Portfolio::Performance
   # Bumped whenever the meaning of a cached figure changes, so warm caches stop
   # serving the old interpretation under the same name.
-  CACHE_VERSION = "v25".freeze
+  CACHE_VERSION = "v19".freeze
 
   # The balance rows are calendar daily, so the series includes weekends and
   # holidays as structural zeros. Annualising that by the trading-day convention
@@ -220,8 +220,7 @@ class Portfolio::Performance
         Digest::SHA256.hexdigest(
           [
             account_ids.sort.join(","),
-            daily_returns.active_until_dates.map { |id, date| "#{id}:#{date}" }.sort.join(","),
-            valuation_only_ids.sort.join(",")
+            daily_returns.active_until_dates.map { |id, date| "#{id}:#{date}" }.sort.join(",")
           ].join("|")
         ),
         period.start_date, period.end_date,
@@ -270,37 +269,12 @@ class Portfolio::Performance
       daily_returns
     end
 
-    # Share the observed window with drivers and income. A carried balance
-    # still contributes, but an empty account cannot extend the sample.
-    def sample_range(rows)
-      return 0...rows.size if verified_closes.empty?
-
-      first = rows.index(&:has_valuation)
-      first ? (first..rows.rindex(&:has_valuation)) : (0...0)
-    end
-
-    def explicit_departure_after?(date)
-      return false unless date && date < period.end_date
-
-      (account_ids - valuation_only_ids).any? { |id| performance_cutoffs[id] == date }
-    end
-
     def compute
-      window = sample_range(daily_returns.rows)
-      rows = daily_returns.rows[window]
-      returns = daily_returns.returns[window].reject.with_index { |_point, i| rows[i].unobserved_opening }
-      rate_missing = rows.any?(&:rate_missing)
+      rows = daily_returns.rows
+      returns = daily_returns.returns
+      rate_missing = daily_returns.rate_missing?
 
-      # A caller-specified exit is real composition, unlike the artificial
-      # departure after a last verified close. It adds no valuation sample.
-      driver_rows = rows
-      if explicit_departure_after?(rows.last&.date)
-        exit_row = daily_returns.rows.fetch(window.end + 1)
-        retained = exit_row.valuation_only_departure
-        driver_rows = rows + [ exit_row.with(value_close: exit_row.value_close + retained,
-                                            composition_flow: exit_row.composition_flow + retained) ]
-      end
-      drivers = Portfolio::Drivers.new(daily_returns, rows: driver_rows)
+      drivers = Portfolio::Drivers.new(daily_returns)
 
       # A missing rate makes every ratio unsafe, so the figures are
       # withheld. The drivers are still reported -- they are money, and the
@@ -309,18 +283,17 @@ class Portfolio::Performance
       #
       # Applied to the whole scope: see #time_weighted_supported? and
       # #money_weighted_supported?.
-      gap = disjoint_sample?(rows) || verified_valuation_gap?
-      withhold_time_weighted = rate_missing || gap || !time_weighted_supported?
+      withhold_time_weighted = rate_missing || !time_weighted_supported?
       chained = withhold_time_weighted ? nil : chain(returns)
-      money_weighted_result = rate_missing || gap || !money_weighted_supported?(rows) ? nil : money_weighted(rows)
+      money_weighted_result = rate_missing || !money_weighted_supported?(rows) ? nil : money_weighted(rows)
       money_weighted_rate = money_weighted_result&.fetch(:rate)
 
       {
         twr: chained,
-        annualized_twr: annualize(chained, returns.size),
+        annualized_twr: annualize(chained),
         # Period basis. The annualised form is :annualized_mwr, nil under a year.
         mwr: money_weighted_rate,
-        annualized_mwr: annualize(money_weighted_rate, rows.size),
+        annualized_mwr: annualize(money_weighted_rate),
         # From the same solve as :mwr, and false whenever :mwr is nil.
         mwr_ambiguous: money_weighted_result.present? && money_weighted_result.fetch(:ambiguous),
         volatility: withhold_time_weighted ? nil : annualized_volatility(returns),
@@ -328,7 +301,7 @@ class Portfolio::Performance
         index_series: withhold_time_weighted ? [] : rebased_index(returns),
         drivers: drivers.to_h,
         # The rule #money_weighted_supported? applies to each account.
-        flows_known: !gap && return_scopes.values.all? { |scope| scope.balance_days.zero? || scope.supports_money_weighted_return? },
+        flows_known: return_scopes.values.all? { |scope| scope.balance_days.zero? || scope.supports_money_weighted_return? },
         rate_missing: rate_missing,
         suppressed_dates: rows.select(&:suppressed).map(&:date),
         day_count: rows.size
@@ -345,61 +318,13 @@ class Portfolio::Performance
         account_ids: account_ids,
         currency: family.currency,
         period: period,
-        active_until_dates: performance_cutoffs,
-        valuation_only_ids: valuation_only_ids
+        active_until_dates: active_until_dates
       )
     end
 
-    # Only performance drops an account after its last valuation. Ledger and
-    # chart callers of DailyReturns still need the entire activity window.
-    def performance_cutoffs
-      @performance_cutoffs ||= explicit_cutoffs.merge(verified_closes) { |_id, cutoff, close| [ cutoff, close ].min }
-    end
-
-    def explicit_cutoffs
-      @explicit_cutoffs ||= active_until_dates.compact.transform_keys(&:to_s).transform_values(&:to_date)
-    end
-
-    def valuation_only_ids
-      @valuation_only_ids ||= verified_closes.keys.select { |id| explicit_cutoffs[id].nil? || explicit_cutoffs[id] > verified_closes[id] }
-    end
-
-    def verified_closes
-      @verified_closes ||= accounts.filter_map do |account|
-        [ account.id, account.verified_investment_snapshot_date ] if account.verified_investment_snapshot_date?
-      end.to_h
-    end
-
-    # A deposit during a carried valuation and the next close can look like
-    # a loss and a rebound. Withhold ratios for any period touching that gap,
-    # including a period entirely between observations. Keep the money figures.
-    def verified_valuation_gap?
-      return false if verified_closes.empty?
-
-      previous_close = Arel.sql(<<~SQL.squish)
-        (SELECT MAX(prior.date) FROM balances prior
-         WHERE prior.account_id = balances.account_id AND prior.currency = balances.currency
-           AND prior.date < balances.date)
-      SQL
-      Balance.where(account_id: verified_closes.keys, verified_investment_snapshot: true, date: period.start_date..)
-        .pluck(:account_id, :date, previous_close).any? do |id, date, previous|
-          next false unless previous && previous.next_day < date
-
-          [ previous.next_day, period.start_date ].max <= [ period.end_date, performance_cutoffs.fetch(id) ].min
-        end
-    end
-
-    # Separate accounts can have individually continuous histories with
-    # no portfolio valuation between them. Do not chain across that break.
-    def disjoint_sample?(rows)
-      verified_closes.any? && rows.any? { |row| !row.has_valuation }
-    end
-
     def income_metrics(series)
-      rows = series.rows[sample_range(series.rows)]
-      income = Portfolio::Income.new(series, rows: rows).to_h
-      withheld = rows.any?(&:rate_missing) || disjoint_sample?(rows) || verified_valuation_gap?
-      withheld ? income.merge(fee_ratio: nil) : income
+      income = Portfolio::Income.new(series).to_h
+      series.rate_missing? ? income.merge(fee_ratio: nil) : income
     end
 
     # One day's growth applied to a level, rounded to CHAIN_PRECISION
@@ -419,11 +344,11 @@ class Portfolio::Performance
     # Float for the fractional root, as Portfolio::Xirr is for its solve:
     # BigDecimal has no non-integer power. The figure is shown to 0.01%, far
     # inside a Float's precision.
-    def annualize(chained, days)
+    def annualize(chained)
       return nil if chained.nil?
-      return nil if days < MIN_DAYS_FOR_ANNUALISATION
+      return nil if period.days < MIN_DAYS_FOR_ANNUALISATION
 
-      years = days / DAYS_PER_YEAR
+      years = period.days / DAYS_PER_YEAR
       growth = (1 + chained).to_f
       # A total loss (growth 0) annualises to -1. Losing more than everything
       # has no real root, so it has no annualised figure.

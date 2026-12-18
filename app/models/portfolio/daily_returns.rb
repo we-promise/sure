@@ -30,8 +30,8 @@ class Portfolio::DailyReturns
   Row = Data.define(
     :date, :value_open, :value_close, :external_flow, :composition_flow,
     :income, :fees, :market, :revaluations, :fx_effect,
-    :rate_missing, :suppressed, :unvalued_journal, :has_valuation, :unobserved_opening,
-    :contribution_rate_missing, :contribution_journal_unpriced, :valuation_only_departure
+    :rate_missing, :suppressed, :unvalued_journal,
+    :contribution_rate_missing, :contribution_journal_unpriced
   ) do
     # unvalued_journal says WHY a day is suppressed when the reason is a
     # journal the series could not value, as opposed to a non-positive
@@ -43,8 +43,7 @@ class Portfolio::DailyReturns
     # deposits and withdrawals external_flow counts: a reader of net
     # contributions is not short of anything when an internal move, a
     # dividend or a fee could not be valued.
-    def initialize(unvalued_journal: false, has_valuation: true, unobserved_opening: false,
-                   contribution_rate_missing: false, contribution_journal_unpriced: false, valuation_only_departure: 0, **fields)
+    def initialize(unvalued_journal: false, contribution_rate_missing: false, contribution_journal_unpriced: false, **fields)
       super
     end
 
@@ -98,8 +97,7 @@ class Portfolio::DailyReturns
   # A liability is refused when the series is first queried (see
   # #refuse_liabilities!), so building one stays free for a caller that only
   # reads its attributes.
-  def initialize(account_ids:, currency:, period:, active_until_dates: {}, valuation_only_ids: [])
-    @valuation_only_ids = valuation_only_ids
+  def initialize(account_ids:, currency:, period:, active_until_dates: {})
     @account_ids = Array(account_ids).compact.map(&:to_s)
     @currency = currency
     @period = period
@@ -161,7 +159,6 @@ class Portfolio::DailyReturns
           value_close: value_close,
           external_flow: external_flow,
           composition_flow: composition_flow,
-          valuation_only_departure: decimal(raw["valuation_only_departure"]),
           income: decimal(raw["income"]),
           fees: decimal(raw["fees"]),
           market: decimal(raw["market"]),
@@ -172,9 +169,7 @@ class Portfolio::DailyReturns
           # could not be valued is suppressed rather than returned. Its flow is
           # missing from the denominator while its value is present in the
           # close, so the day would read as return the portfolio did not earn.
-          has_valuation: raw["has_valuation"] == true,
-          unobserved_opening: raw["unobserved_opening"] == true,
-          suppressed: !denominator.positive? || raw["journal_unpriced"] == true || raw["unobserved_opening"] == true,
+          suppressed: !denominator.positive? || raw["journal_unpriced"] == true,
           unvalued_journal: raw["journal_unpriced"] == true,
           contribution_rate_missing: raw["contribution_rate_missing"] == true,
           contribution_journal_unpriced: raw["contribution_journal_unpriced"] == true
@@ -225,12 +220,11 @@ class Portfolio::DailyReturns
   # them: the flow classifier, #entry_fx_joins, and the date, active-until and
   # split-parent predicates. An unconvertible entry drops out of both, and
   # #rate_missing? reports it.
-  def income_by_security(start_date: period.start_date, end_date: period.end_date)
+  def income_by_security
     return {} if account_ids.empty?
 
-    @income_by_security ||= {}
-    @income_by_security[[ start_date, end_date ]] ||= ActiveRecord::Base.connection.select_all(
-      bind_and_splice(income_by_security_query, start_date: start_date, end_date: end_date)
+    @income_by_security ||= ActiveRecord::Base.connection.select_all(
+      bind_and_splice(income_by_security_query)
     ).to_a.reject { |raw| raw["security_id"].nil? }.to_h { |raw| [ raw["security_id"], decimal(raw["income"]) ] }
   end
 
@@ -335,10 +329,10 @@ class Portfolio::DailyReturns
     # where each fragment belongs, and it is split on those markers before any
     # bind is filled, so a fragment is never scanned and a bound value that
     # spells a marker stays a literal.
-    def bind_and_splice(template, **overrides)
+    def bind_and_splice(template)
       refuse_liabilities!
 
-      binds = query_binds.merge(overrides)
+      binds = query_binds
 
       # Split keeps the marker's capture, so odd positions are fragment names.
       template.split(FRAGMENT_MARKER).each_with_index.map do |part, index|
@@ -383,7 +377,6 @@ class Portfolio::DailyReturns
     def query_binds
       {
         account_ids: account_ids,
-        valuation_only_ids: @valuation_only_ids,
         target_currency: currency,
         start_date: period.start_date,
         end_date: period.end_date,
@@ -443,8 +436,6 @@ class Portfolio::DailyReturns
           SELECT
             (sa.active_until_date + 1)::date AS date,
             COALESCE(SUM(lb.end_balance * lb.flows_factor * er.rate), 0) AS departed_value,
-            COALESCE(SUM(lb.end_balance * lb.flows_factor * er.rate)
-              FILTER (WHERE sa.id = ANY(array[:valuation_only_ids]::uuid[])), 0) AS valuation_only_departure,
             COALESCE(BOOL_OR(lb.holdings_valued_at_parity), false) AS departed_at_parity,
             -- composition_flow moves the net contributions line, so a value
             -- carried out at no rate leaves that line short on this day.
@@ -488,12 +479,11 @@ class Portfolio::DailyReturns
         arrivals_by_date AS (
           SELECT
             fb.date,
-            BOOL_OR(fb.verified_investment_snapshot) AS unobserved_opening,
             COALESCE(SUM(fb.start_balance * fb.flows_factor * ar.rate), 0) AS arrived_value,
             BOOL_OR(fb.start_balance <> 0 AND sa.currency <> :target_currency AND ar.rate IS NULL) AS arrival_rate_missing
           FROM scoped_accounts sa
           JOIN LATERAL (
-            SELECT b.date, b.start_balance, b.flows_factor, b.verified_investment_snapshot
+            SELECT b.date, b.start_balance, b.flows_factor
             FROM balances b
             WHERE b.account_id = sa.id
               AND b.currency = sa.currency
@@ -511,10 +501,10 @@ class Portfolio::DailyReturns
         -- The row before the period each account opens it at, read once; see
         -- holdings_at_parity below.
         opening_rows AS (
-          SELECT sa.id AS account_id, ob.end_balance, ob.holdings_valued_at_parity
+          SELECT sa.id AS account_id, ob.holdings_valued_at_parity
           FROM scoped_accounts sa
           JOIN LATERAL (
-            SELECT b.end_balance, b.holdings_valued_at_parity
+            SELECT b.holdings_valued_at_parity
             FROM balances b
             WHERE b.account_id = sa.id
               AND b.currency = sa.currency
@@ -530,23 +520,16 @@ class Portfolio::DailyReturns
             -- refuses liabilities, so this is an identity here; it is applied
             -- anyway so the expression matches the chart series builder.
             COALESCE(SUM(lb.end_balance * lb.flows_factor * er.rate), 0) AS value_close,
-            BOOL_OR(lb.date IS NOT NULL) AS has_valuation,
-            BOOL_OR(d.date = DATE :start_date AND lb.date = d.date AND lb.verified_investment_snapshot
-                    AND ob.account_id IS NULL) AS unobserved_opening,
             -- The opening level, which is only read for the FIRST day of the
             -- period (#rows carries the previous close afterwards).
             --
-            -- A verified observation records only a close. Use the prior
-            -- close when available, without inventing a balancing flow.
-            -- Other rows dated on this day give their own start_balance. A row
+            -- A row dated on this day gives its own start_balance. A row
             -- CARRIED FORWARD from before the period is a level that was
             -- already reached, so its END balance is the opening value here.
             -- Reading its start_balance instead re-reported that historical
             -- day's change as a return on the period's first day, and left the
             -- difference in Row#unexplained.
-            COALESCE(SUM(CASE WHEN lb.date < d.date THEN lb.end_balance
-                              WHEN lb.verified_investment_snapshot THEN COALESCE(ob.end_balance, lb.start_balance)
-                              ELSE lb.start_balance END
+            COALESCE(SUM(CASE WHEN lb.date < d.date THEN lb.end_balance ELSE lb.start_balance END
                          * lb.flows_factor * prev_er.rate), 0) AS value_open,
             -- Components come from a balance row dated EXACTLY on this day, not
             -- from the carried-forward one. LOCF is right for a level and wrong
@@ -569,7 +552,6 @@ class Portfolio::DailyReturns
             -- day's own components: a market move and an adjustment that
             -- cancel leave the balance at zero, yet each needs converting.
             BOOL_OR((lb.end_balance <> 0 OR (lb.date = d.date AND lb.start_balance <> 0)
-                     OR (lb.verified_investment_snapshot AND ob.end_balance <> 0)
                      OR tb.net_market_flows <> 0 OR tb.cash_adjustments + tb.non_cash_adjustments <> 0)
                     AND sa.currency <> :target_currency
                     AND er.rate IS NULL) AS rate_missing,
@@ -585,7 +567,7 @@ class Portfolio::DailyReturns
           LEFT JOIN scoped_accounts sa
             ON sa.active_until_date IS NULL OR d.date <= sa.active_until_date
           LEFT JOIN LATERAL (
-            SELECT b.date, b.end_balance, b.start_balance, b.flows_factor, b.holdings_valued_at_parity, b.verified_investment_snapshot
+            SELECT b.date, b.end_balance, b.start_balance, b.flows_factor, b.holdings_valued_at_parity
             FROM balances b
             WHERE b.account_id = sa.id
               AND b.currency = sa.currency
@@ -1138,10 +1120,6 @@ class Portfolio::DailyReturns
         SELECT
           b.date,
           b.value_close,
-          b.has_valuation,
-          -- The first verified close supplies no opening, whether the account
-          -- arrives on the first selected day or later in the period.
-          COALESCE(b.unobserved_opening, false) OR COALESCE(arr.unobserved_opening, false) AS unobserved_opening,
           -- On the period's first day an opening reaches the series here, as
           -- that first row's start_balance does; later it arrives.
           b.value_open + CASE WHEN b.date = DATE :start_date THEN COALESCE(o.opened_value, 0) ELSE 0 END AS value_open,
@@ -1177,7 +1155,6 @@ class Portfolio::DailyReturns
           COALESCE(arr.arrived_value, 0)
             + CASE WHEN b.date > DATE :start_date THEN COALESCE(o.opened_value, 0) ELSE 0 END AS arrived_value,
           COALESCE(dep.departed_value, 0) AS departed_value,
-          COALESCE(dep.valuation_only_departure, 0) AS valuation_only_departure,
           -- A first priced day that repriced units other than an external
           -- journal's is suppressed for the same reason as the journal day,
           -- and so is one whose carry had no rate: it converted to nothing,
