@@ -35,6 +35,27 @@ Lookbook is mounted at `/design-system` outside production; see
 [`config/routes.rb`](../../config/routes.rb). Letter Opener supports development
 email previews. Use Docker/devcontainers where useful for consistent environments.
 
+## AI in development
+
+With nothing configured, AI is off and its affordances are hidden. To work on an AI feature,
+set it up the way an operator does ([Setting up AI](../hosting/ai.md)):
+
+- **Settings pages.** Add an endpoint under **Settings → Instance AI → Endpoints** (a local
+  server such as Ollama or llama.cpp, or a cloud key), check **Routes**, then turn the feature on
+  under **Settings → AI features**.
+- **AI config file.** Copy [`config/ai.example.yml`](../../config/ai.example.yml) to
+  `config/ai.yml` (don't commit it), uncomment what you need (a `preset:` from
+  [`config/ai/presets/`](../../config/ai/presets) fills in an endpoint's defaults; keys stay in
+  `.env.local` and the file names them as `${AI_KEY_…}`), and set `AI_CONFIG = config/ai.yml`
+  in `.env.local`. Sidekiq loads it when it starts; `bin/rails ai:load_config`
+  loads it without a restart. A loaded file owns the instance-wide values and deletes endpoints
+  it doesn't name.
+- `bin/rails ai:export_config` prints the current setup as a config file, keys as placeholders.
+
+Model calls run only in Sidekiq's AI capsules; in development a call from a request or the
+console raises `Ai::Capsule::Violation`. The [AI pipeline guide](ai-pipeline.md) has the
+routing, capsule and transport rules.
+
 ## Before opening a pull request
 
 Run these checks locally before **every** PR. All required checks must pass before

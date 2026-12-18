@@ -35,7 +35,7 @@ Each call records the prompt, model, response, and token usage when available.
 
 ## Viewing Traces
 
-After starting the app with the variables set, visit your Langfuse dashboard to see observations grouped under `openai.*`, `anthropic.*`, and `search_family_files` traces. Chat roots and their generations carry the same session ID and hashed user ID.
+After starting the app with the variables set, visit your Langfuse dashboard to see traces named `<feature>.<call>`: `chat.converse`, `categorize.generate` (`categorize.judge` on Jev), `detect_merchants.generate`, `enhance_merchants.generate`, `bill_setup.generate`, `extract_pdf.generate` and `extract_pdf.ocr`, and `embed.embed` and `search_documents.embed`. Chat roots and their generations carry the same session ID and hashed user ID.
 
 ## Langfuse v4
 
