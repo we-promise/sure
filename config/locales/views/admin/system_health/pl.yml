@@ -33,11 +33,6 @@ pl:
                 w Ustawienia → Logi debugowania oraz w Rails.logger.
               title: Test działania embeddingów nie powiódł się
             embedding_probe_timeout:
-              message: Endpoint embeddingów nie odpowiedział przed upływem AI_HEALTH_PROBE_TIMEOUT.
-                Jeśli dostawca jest wolny, zwiększ ten limit czasu testu kondycji,
-                a następnie zrestartuj Sure, aby zmienne środowiskowe utrwaliły się
-                we wszystkich procesach. Jeśli zwykłe wywołania czatu AI również przekraczają
-                limit czasu, zwiększ osobno OPENAI_REQUEST_TIMEOUT.
               title: Test działania embeddingów przekroczył limit czasu
             function_calling_not_used:
               message: Endpoint zaakceptował parametr tools, ale model odpowiedział

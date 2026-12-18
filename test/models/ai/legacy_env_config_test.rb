@@ -33,7 +33,8 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert endpoint.responses_api
     assert endpoint.vector_store?
     assert_equal 90, endpoint.timeout_seconds
-    assert_equal({ "X-Team" => "a" }, endpoint.extra_headers)
+    assert_equal({ "X-Team" => "a", "X-Session" => "{session_id}" }, endpoint.extra_headers)
+    assert_equal({ "X-Team" => "a" }, Ai::Transport::Http.headers(endpoint), "the session header goes only with a chat's requests")
     assert_equal "gpt-4.1", first_model(config, :bill_setup).name
     assert first_model(config, :chat).capable?(:tools, :streaming, :structured_output, :vision)
     assert_equal :openai, config.vector_store_backend
@@ -318,11 +319,14 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_equal "http://ollama:11434", first_model(written, :embed).endpoint.base_url
   end
 
-  test "a new response timeout reaches the external assistant's endpoint within the same job" do
+  test "a saved response timeout reaches the external assistant's endpoint once an AI worker reloads" do
     with_env_overrides("EXTERNAL_ASSISTANT_URL" => "https://agent.example.test/v1", "EXTERNAL_ASSISTANT_TOKEN" => "agent-token", "AI_RESPONSE_TIMEOUT" => nil) do
       Setting.stubs(:ai_response_timeout).returns(nil)
+      load_legacy_ai_config!
       Ai::Config.current
-      Setting.stubs(:ai_response_timeout).returns(1_200)
+      Setting.unstub(:ai_response_timeout)
+      Setting.ai_response_timeout = 1_200
+      Ai::ConfigReloadJob.perform_now
 
       assert_equal 1_200, Ai::Config.current.routes_for(:chat).last.endpoint.timeout_seconds
     end

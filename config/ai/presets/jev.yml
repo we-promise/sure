@@ -1,0 +1,13 @@
+# TypeSafe's Jev. Only its answers have had their confidence checked against agreement.
+name: Jev (TypeSafe)
+protocol: jev
+base_url: https://api.typesafe.ai
+location: cloud
+timeout_seconds: 30
+max_retries: 3
+parallel_requests: 8
+models:
+  - name: jev-latest
+    capabilities: [judge, calibrated_confidence]
+default_routes:
+  categorize: jev-latest

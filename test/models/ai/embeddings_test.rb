@@ -21,7 +21,7 @@ class Ai::EmbeddingsTest < ActiveSupport::TestCase
 
     embed_with = ->(env) do
       ai_env = %w[OPENAI_ACCESS_TOKEN OPENAI_URI_BASE EMBEDDING_ACCESS_TOKEN EMBEDDING_URI_BASE EMBEDDING_DIMENSIONS].index_with { nil }
-      with_env_overrides(ai_env.merge("VECTOR_STORE_PROVIDER" => "pgvector", "EMBEDDING_DIMENSIONS" => "1").merge(env)) do
+      with_legacy_ai_env(ai_env.merge("VECTOR_STORE_PROVIDER" => "pgvector", "EMBEDDING_DIMENSIONS" => "1").merge(env)) do
         Ai::Embeddings.index([ "text" ], family:)
       end
     end

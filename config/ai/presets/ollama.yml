@@ -1,0 +1,10 @@
+# Ollama on the Docker host (macOS runs it natively). Behind the proxy, host.docker.internal goes
+# in NO_PROXY.
+name: Ollama
+protocol: compatible
+base_url: http://host.docker.internal:11434/v1
+location: local
+timeout_seconds: 300
+model_defaults:
+  capabilities: [streaming, structured_output]
+  batch_size: 10

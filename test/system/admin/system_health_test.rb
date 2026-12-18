@@ -209,7 +209,7 @@ class Admin::SystemHealthTest < ApplicationSystemTestCase
 
   private
     def with_openai_access_token(&block)
-      ClimateControl.modify(
+      with_legacy_ai_env(
         "OPENAI_ACCESS_TOKEN" => "test-token",
         "OPENAI_URI_BASE" => nil,
         "OPENAI_MODEL" => nil,

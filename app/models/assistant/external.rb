@@ -5,41 +5,35 @@ class Assistant::External
   Config = Struct.new(:url, :token, :model, :agent_id, keyword_init: true)
 
   class << self
-    def configured?
+    def configured?(inputs = Ai::LegacyEnvConfig::Inputs.live)
+      config = config(inputs)
       config.url.present? && config.token.present? && config.model.present?
     end
 
-    def config
+    def config(inputs = Ai::LegacyEnvConfig::Inputs.live)
+      selected = selected_model(inputs)
+      legacy = legacy_model(inputs)
       Config.new(
-        url: ENV["EXTERNAL_ASSISTANT_URL"].presence || Setting.external_assistant_url.presence,
-        token: ENV["EXTERNAL_ASSISTANT_TOKEN"].presence || Setting.external_assistant_token.presence,
-        model: selected_model || legacy_model,
-        agent_id: routing_agent_id
+        url: inputs.value("EXTERNAL_ASSISTANT_URL", :external_assistant_url),
+        token: inputs.value("EXTERNAL_ASSISTANT_TOKEN", :external_assistant_token),
+        model: selected || legacy,
+        # The routing header always follows the model that is sent. A legacy
+        # EXTERNAL_ASSISTANT_AGENT_ID only applies while no model is selected.
+        agent_id: selected ? agent_id_for(selected) : inputs.env("EXTERNAL_ASSISTANT_AGENT_ID") || agent_id_for(legacy)
       )
     end
 
     private
       # Explicitly selected model (env or Settings), or nil when only legacy config exists.
-      def selected_model
-        ENV["EXTERNAL_ASSISTANT_MODEL"].presence || Setting.external_assistant_model.presence
-      end
+      def selected_model(inputs) = inputs.value("EXTERNAL_ASSISTANT_MODEL", :external_assistant_model)
 
       # Pre-discovery installs routed with X-Agent-Id and defaulted to "main"
       # when nothing was set. Keep that default so URL + token installs keep working.
-      def legacy_model
-        legacy = ENV["EXTERNAL_ASSISTANT_AGENT_ID"].presence || Setting.external_assistant_agent_id.presence || "main"
+      def legacy_model(inputs)
+        legacy = inputs.value("EXTERNAL_ASSISTANT_AGENT_ID", :external_assistant_agent_id) || "main"
         return legacy if legacy.start_with?("openclaw")
 
         "openclaw/#{legacy}"
-      end
-
-      # The routing header always follows the model that is sent. A legacy
-      # EXTERNAL_ASSISTANT_AGENT_ID only applies while no model is selected.
-      def routing_agent_id
-        model = selected_model
-        return ENV["EXTERNAL_ASSISTANT_AGENT_ID"].presence || agent_id_for(legacy_model) if model.blank?
-
-        agent_id_for(model)
       end
 
       def agent_id_for(model)

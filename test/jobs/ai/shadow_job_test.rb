@@ -10,11 +10,6 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
     @family = families(:dylan_family)
     @account = @family.accounts.create!(name: "Shadow test", balance: 100, currency: "USD", accountable: Depository.new)
     use_ai_routes   # categorize on openai/gpt-4.1-mini, shadow_categorize on jev/jev-latest
-    @shadow_rate = ENV.delete("CATEGORIZATION_SHADOW_RATE")   # the host's would override each test's rate
-  end
-
-  teardown do
-    ENV["CATEGORIZATION_SHADOW_RATE"] = @shadow_rate if @shadow_rate
   end
 
   test "records a disagreement without applying the shadow answer" do

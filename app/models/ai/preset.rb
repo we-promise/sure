@@ -1,0 +1,38 @@
+# A provider's starting configuration, one YAML file in config/ai/presets: the endpoint's fields,
+# the models it serves (each filled from model_defaults), the routes the UI starts an admin with,
+# and what the provider needs beyond an endpoint's fields: its JSON-schema dialect and the PDF
+# size it takes inline. Adding a provider is adding a file, with no Ruby.
+#
+# The config file names a preset and overrides any field (Ai::ConfigFile#merge_preset).
+class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :default_routes, :schema_dialect, :pdf_limits)
+  DIR = Rails.root.join("config/ai/presets")
+  SCHEMA_DIALECTS = %w[cohere].freeze
+  KEYS = %w[name models model_defaults default_routes schema_dialect pdf_limits].freeze
+
+  class << self
+    def all = @all ||= DIR.glob("*.yml").sort.to_h { |path| [ path.basename(".yml").to_s.to_sym, load_file(path) ] }.freeze
+
+    def find(key) = key && all[key.to_sym]
+
+    def fetch(key) = find(key) || raise(KeyError, "no preset #{key} in config/ai/presets")
+
+    def load_file(path)
+      data = YAML.safe_load_file(path)
+      raise ArgumentError, "#{path.basename}: a preset is a mapping" unless data.is_a?(Hash)
+
+      dialect = data["schema_dialect"]
+      raise ArgumentError, "#{path.basename}: unknown schema_dialect #{dialect}" if dialect && !SCHEMA_DIALECTS.include?(dialect)
+
+      new(key: path.basename(".yml").to_s.to_sym, name: data.fetch("name"), fields: data.except(*KEYS).freeze,
+          models: Array(data["models"]).freeze, model_defaults: data["model_defaults"].to_h.freeze,
+          default_routes: data["default_routes"].to_h.freeze, schema_dialect: dialect&.to_sym,
+          pdf_limits: data["pdf_limits"]&.symbolize_keys&.freeze)
+    end
+  end
+
+  # The models the preset lists, each with model_defaults for what it leaves out.
+  def model_entries = models.map { model_defaults.merge(_1) }
+
+  # What a model named `name` starts from: the preset's entry for it, else model_defaults.
+  def model_base(name) = model_entries.find { _1["name"] == name.to_s } || model_defaults
+end

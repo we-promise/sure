@@ -8,7 +8,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     ANTHROPIC_BASE_URL ANTHROPIC_MODEL ANTHROPIC_REQUEST_TIMEOUT
     VECTOR_STORE_PROVIDER EMBEDDING_URI_BASE EMBEDDING_MODEL
     EMBEDDING_DIMENSIONS EMBEDDING_ACCESS_TOKEN QDRANT_URL QDRANT_API_KEY
-    AI_HEALTH_PROBE_TIMEOUT AI_HEALTH_PROBE_CACHE_TTL
   ].index_with(nil).freeze
 
   setup do
@@ -271,12 +270,12 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:sure_support_staff)
     AiHealth::Probe.any_instance.stubs(:function_calling).returns(probe_result(:passing).with(checked_at: 3.minutes.ago))
 
-    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai", "AI_HEALTH_PROBE_CACHE_TTL" => "300") do
+    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
       get ai_status_admin_system_health_url
     end
 
     assert_select "[data-testid='function-calling-status']", text: /checked 3 minutes ago/
-    assert_select "[data-testid='probe-cache-ttl']", text: "300s"
+    assert_select "[data-testid='probe-cache-ttl']", text: "#{AiHealth::Probe::DEFAULT_CACHE_TTL.to_i}s"
     assert_match(/A worker last ran the checks/, response.body)
   end
 
@@ -414,11 +413,11 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:sure_support_staff)
 
     # OPENAI_REQUEST_TIMEOUT bounds real LLM calls the app makes (chat, PDF
-    # import). AI_HEALTH_PROBE_TIMEOUT only bounds the admin "live checks".
+    # import). The self-hosting AI check timeout only bounds the admin "live checks".
+    Setting.ai_health_probe_timeout = 5
     with_ai_environment(
       "OPENAI_ACCESS_TOKEN" => "local-token",
-      "OPENAI_REQUEST_TIMEOUT" => "300",
-      "AI_HEALTH_PROBE_TIMEOUT" => "5"
+      "OPENAI_REQUEST_TIMEOUT" => "300"
     ) do
       get ai_status_admin_system_health_url
     end
@@ -458,7 +457,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     connection = stub("connection")
     connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(true)
     connection.stubs(:extension_enabled?).with("vector").returns(true)
-    ActiveRecord::Base.stubs(:connection).returns(connection)
     VectorStore.expects(:embedding_access_token).returns("runtime-embedding-token")
     AiHealth::Probe.any_instance.expects(:embedding).with(
       endpoint: "http://ollama:11434/v1",
@@ -474,6 +472,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
       "EMBEDDING_MODEL" => "mxbai-embed-large",
       "EMBEDDING_DIMENSIONS" => "1024"
     ) do
+      ActiveRecord::Base.stubs(:connection).returns(connection)   # once the AI configuration is loaded
       get ai_status_admin_system_health_url
     end
 
@@ -498,8 +497,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     connection = stub("connection")
     connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(false)
     connection.stubs(:extension_enabled?).with("vector").returns(true)
-    ActiveRecord::Base.stubs(:connection).returns(connection)
-
     with_ai_environment(
       "ANTHROPIC_ACCESS_TOKEN" => "anthropic-secret",
       "ANTHROPIC_MODEL" => "claude-sonnet-4-6",
@@ -507,6 +504,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
       "EMBEDDING_MODEL" => "mxbai-embed-large",
       "EMBEDDING_DIMENSIONS" => "1024"
     ) do
+      ActiveRecord::Base.stubs(:connection).returns(connection)   # once the AI configuration is loaded
       get ai_status_admin_system_health_url
     end
 
@@ -528,8 +526,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     connection = stub("connection")
     connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(true)
     connection.stubs(:extension_enabled?).with("vector").returns(true)
-    ActiveRecord::Base.stubs(:connection).returns(connection)
-
     with_ai_environment(
       "ANTHROPIC_ACCESS_TOKEN" => "anthropic-secret",
       "ANTHROPIC_MODEL" => "claude-sonnet-4-6",
@@ -537,6 +533,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
       "EMBEDDING_MODEL" => "gemini-embedding-2-preview",
       "EMBEDDING_DIMENSIONS" => "1024"
     ) do
+      ActiveRecord::Base.stubs(:connection).returns(connection)   # once the AI configuration is loaded
       get ai_status_admin_system_health_url
     end
 
@@ -559,8 +556,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     connection = stub("connection")
     connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(true)
     connection.stubs(:extension_enabled?).with("vector").returns(true)
-    ActiveRecord::Base.stubs(:connection).returns(connection)
-
     with_ai_environment(
       "ANTHROPIC_ACCESS_TOKEN" => "anthropic-secret",
       "ANTHROPIC_MODEL" => "claude-sonnet-4-6",
@@ -568,13 +563,13 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
       "EMBEDDING_MODEL" => "gemini-embedding-2-preview",
       "EMBEDDING_DIMENSIONS" => "3072"
     ) do
+      ActiveRecord::Base.stubs(:connection).returns(connection)   # once the AI configuration is loaded
       get ai_status_admin_system_health_url
     end
 
     assert_response :success
     assert_match(/The embedding live check timed out/, response.body)
-    assert_match(/AI_HEALTH_PROBE_TIMEOUT/, response.body)
-    assert_match(/OPENAI_REQUEST_TIMEOUT/, response.body)
+    assert_match(/before the AI check timeout/, response.body)
     assert_no_match(/anthropic-secret/, response.body)
   end
 
@@ -1066,7 +1061,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     end
 
     def with_ai_environment(overrides = {}, &block)
-      ClimateControl.modify(AI_ENVIRONMENT.merge(overrides), &block)
+      with_legacy_ai_env(AI_ENVIRONMENT.merge(overrides), &block)
     end
 
     def stub_healthy_sidekiq

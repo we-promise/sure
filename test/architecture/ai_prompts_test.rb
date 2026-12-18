@@ -95,13 +95,14 @@ class AiPromptsTest < ActiveSupport::TestCase
     assert_equal golden("categorize_transactions", "input"), rendered.input
   end
 
-  # Chat's prompt, against the text the Ruby that held it built. Fixed date; the context window
-  # decides whether accounts and categories are listed or counted.
+  # Chat's prompt, against the text the Ruby that held it built. Fixed date; the route's context
+  # window decides whether accounts and categories are listed or counted.
   { "typical" => 128_000, "small" => 2048 }.each do |variant, window|
     test "chat_system renders today's text for a family with accounts and categories, #{variant} window" do
-      Setting.stubs(:llm_context_window).returns(window)
+      endpoint = Ai::Config::Endpoint.new(name: "compatible", protocol: :compatible, api_key: "test-key")
+      route = Ai::Route.new(feature: :chat, model: Ai::Config::Model.new(endpoint:, name: "m", context_window: window))
 
-      travel_to(Time.zone.local(2026, 12, 8, 9)) { assert_equal chat_golden(variant), chats(:one).instructions_for(nil) }
+      travel_to(Time.zone.local(2026, 12, 8, 9)) { assert_equal chat_golden(variant), chats(:one).instructions_for(route) }
     end
   end
 
@@ -110,7 +111,6 @@ class AiPromptsTest < ActiveSupport::TestCase
   end
 
   test "chat_system renders today's text for a large family" do
-    Setting.stubs(:llm_context_window).returns(128_000)
     family = chats(:one).user.family
     26.times { |i| family.accounts.create!(name: "Roster Account #{i}", balance: 100, currency: "USD", accountable: Depository.new) }
 
@@ -118,7 +118,6 @@ class AiPromptsTest < ActiveSupport::TestCase
   end
 
   test "chat_system renders today's text after a family override" do
-    Setting.stubs(:llm_context_window).returns(128_000)
     chats(:one).user.family.update!(ai_prompt_chat_system: "Be terse.")
 
     travel_to(Time.zone.local(2026, 12, 8, 9)) { assert_equal chat_golden("override"), chats(:one).instructions_for(nil) }

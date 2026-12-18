@@ -42,4 +42,5 @@ Adding or modifying `app/controllers/api/v1/` endpoints requires Minitest behavi
 - Read [provider sync guidance](docs/llm-guides/providers.md) when changing imports, pending transactions, FX metadata or diagnostics. Use `DebugLogEntry.capture(...)` for support-relevant failures and partial responses, with provider/source metadata and family/account-provider context where available.
 - For securities providers, follow [adding a securities provider](docs/llm-guides/adding-a-securities-provider.md).
 - For AI transports, AI HTTP clients, AI usage rows or tracing, follow the [AI pipeline guide](docs/llm-guides/ai-pipeline.md).
+- AI configuration lives in the `ai_*` tables and the AI config file (`AI_CONFIG`), never in new environment variables: add a field as the AI pipeline guide's "Adding a configuration field" says. `Sure/NoAiEnv` and `ai_env_names_test` enforce it.
 - For feature rollout, follow [preview-feature gating](docs/llm-guides/gating-a-preview-feature.md); for goals, read the [Goals guide](docs/llm-guides/goals.md).

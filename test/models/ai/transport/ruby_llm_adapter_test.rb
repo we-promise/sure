@@ -53,6 +53,17 @@ class Ai::Transport::RubyLlmAdapterTest < ActiveSupport::TestCase
     assert_equal :chat_completions, local.send(:ruby_llm_context).config.sure_gpu_protocol
     assert_equal :responses, cloud.send(:ruby_llm_context).config.sure_openai_protocol
   end
+
+  # RubyLLM makes method names from a provider's name.
+  test "an endpoint's name can hold any character" do
+    [ "my-gpu", "Café (GPU 2)", "llama.cpp" ].each do |name|
+      transport = Ai::Transport.for(ai_endpoint(name:, extra_headers: { "X-Route" => "a" }))
+
+      assert_nothing_raised { transport.send(:ruby_llm_context) }
+      assert_match(/\A\w+\z/, transport.send(:embed_provider).to_s)
+    end
+  end
+
   test "a local endpoint chats over chat completions and OpenAI over the Responses API" do
     local = ai_endpoint(name: "gpu", base_url: "http://gpu.local:8080/v1", streaming: false)
     cloud = ai_endpoint(name: "openai", preset: :openai, base_url: "https://api.openai.com/v1", responses_api: true, streaming: false)
