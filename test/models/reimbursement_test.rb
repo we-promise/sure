@@ -377,4 +377,27 @@ class ReimbursementTest < ActiveSupport::TestCase
 
     assert_equal [ week_later ], Reimbursement.candidates_for(@bill, scope: @family.entries, search: "week").to_a
   end
+
+  test "ungroup! restores the repayment's category after the Reimbursement category is renamed" do
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    reimbursement.category.update!(name: "Paid back")
+
+    assert_no_difference "Category.count" do
+      reimbursement.ungroup!
+    end
+
+    assert_equal categories(:income), @repayment.reload.transaction.category
+  end
+
+  test "regroup! keeps a merchant the user cleared on the kept part" do
+    merchant = @family.merchants.create!(name: "Bistro", type: "FamilyMerchant")
+    @bill.transaction.update!(merchant: merchant)
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    @bill.reload.child_entries.find_by(excluded: false).transaction.update!(merchant: nil)
+    late = create_transaction(account: @account, date: @date, amount: -100, name: "Late repayment")
+
+    reimbursement.regroup!(entries: [ @bill, @repayment, late ])
+
+    assert_nil @bill.reload.child_entries.find_by(excluded: false).transaction.merchant
+  end
 end

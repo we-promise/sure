@@ -16,6 +16,8 @@ class Reimbursement < ApplicationRecord
   class NotAuthorized < StandardError; end
 
   belongs_to :family
+  # The category grouping moved entries to, kept so ungrouping recognises it after a rename.
+  belongs_to :category, optional: true
   has_many :reimbursement_entries, dependent: :delete_all
   has_many :entries, through: :reimbursement_entries
 
@@ -117,8 +119,8 @@ class Reimbursement < ApplicationRecord
       validate_members!(entries, outflows, inflows)
       shares = allocate(outflows, inflows.sum { |entry| entry.amount.abs }, shares)
 
+      self.category ||= self.class.category_for(family)
       save!
-      category = self.class.category_for(family)
 
       outflows.each do |outflow|
         share = shares.fetch(outflow.id)
@@ -147,7 +149,6 @@ class Reimbursement < ApplicationRecord
       members = reimbursement_entries.includes(entry: :entryable).to_a
       reimbursement_entries.delete_all
       reimbursement_entries.reset
-      category = self.class.category_for(family)
 
       members.each do |member|
         entry = member.entry
@@ -158,15 +159,15 @@ class Reimbursement < ApplicationRecord
           entry.unsplit! if member.share && entry.split_parent?
         else
           entry.update!(excluded: false, user_modified: member.previous_user_modified?)
-          restore_category!(entry.entryable, member, category)
+          restore_category!(entry.entryable, member)
         end
       end
     end
 
     # A category the user picked while the repayment was grouped stays; only the
     # Reimbursement category grouping set is undone, with the lock it replaced.
-    def restore_category!(txn, member, category)
-      return unless txn.category_id == category.id
+    def restore_category!(txn, member)
+      return unless txn.category_id == category_id
 
       txn.update!(category_id: member.previous_category_id)
       txn.unlock_attr!(:category_id) unless member.previous_category_locked?
@@ -194,15 +195,23 @@ class Reimbursement < ApplicationRecord
       splits << shared.merge(category_id: txn.category_id).merge(kept_part || {}).merge(amount: kept) if kept.positive?
       splits << shared.merge(amount: share, category_id: category.id, excluded: true)
 
-      outflow.split!(splits, lock_attributes: true)
+      parts = outflow.split!(splits, lock_attributes: true)
+
+      # split! falls back to the outflow's merchant for a blank one; a merchant the user
+      # cleared on the kept part stays cleared.
+      parts.first.entryable.update!(merchant_id: nil) if kept.positive? && kept_part && kept_part[:merchant_id].nil?
     end
 
-    # Locks this group, so membership changes take turns, then its current members and
-    # `entries`, and checks `authorize` against them.
+    # Locks this group, so membership changes take turns, then its current members, their
+    # split parts (read for kept_part_attributes and then replaced) and `entries`, and checks
+    # `authorize` against the members and `entries`.
     def lock_members!(entries, authorize)
       lock!
-      locked = lock_entries!(reimbursement_entries.pluck(:entry_id) + entries.map(&:id))
+      member_ids = reimbursement_entries.pluck(:entry_id)
+      part_ids = Entry.where(parent_entry_id: member_ids).pluck(:id)
+      Entry.lock_for_bulk_update!(member_ids + part_ids + entries.map(&:id))
 
+      locked = Entry.where(id: member_ids + entries.map(&:id)).includes(:account, entryable: :tags).to_a
       raise NotAuthorized unless authorize.call(locked)
     end
 
