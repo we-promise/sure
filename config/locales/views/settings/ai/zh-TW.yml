@@ -331,6 +331,7 @@ zh-TW:
           local_chat_first_help: 在本地模型伺服器上，聊天先於背景工作，停止回覆會立即結束對模型的請求。
           local_chat_first: 先本地聊天
           save_options: 儲存選項
+          shadow_title: "%{feature}：比較"
         feature:
           status:
             no_model: 無型號
@@ -357,6 +358,10 @@ zh-TW:
           copy_chat: 複製聊天路線
           copy_chat_title: 將 %{feature} 的模型替換為聊天模型？
           copy_chat_body: 可以執行此功能的聊天模型將按聊天順序替換此清單。不會複製 Chat 自己的條目設定及其代理。
+          shadow_subtitle: 第二個模型看到相同資料，僅供比較，絕不套用。每個家庭自行決定是否讓資料參與。
+          shadow_rate: 比較執行比例
+          shadow_rate_help: 每次執行是一批交易。0 表示不進行比較；每次比較的費用與執行本身相同。
+          save_rate: 儲存
         update:
           saved: "%{feature} 已儲存。"
         copy_chat:
@@ -369,13 +374,14 @@ zh-TW:
         update:
           saved: 選項已儲存。
           invalid: 工具輪次必須至少為 1，且逾時時間至少為 %{minimum} 秒。
+          invalid_rate: 請使用 0 到 1 之間的比例。
       documents:
         show:
           title: 文件
           subtitle: 您的文檔文字將在何處進行搜尋。改變模型意味著重新建立索引。
           embedding_model: 嵌入模型
           none: 沒有任何
-          one_model_help: 僅一種型號。來自兩個模型的向量無法一起搜索，因此沒有後備方案；如果沒有，文件搜索將關閉。
+          one_model_help: 僅一種型號。來自兩個模型的向量無法一起搜尋，因此沒有後備方案；如果沒有，文件搜尋將關閉。家庭中以舊模型建立索引的文件會保留，但在管理員重新索引或刪除前不會被搜尋。
           store: 店鋪
           stores:
             pgvector: pgvector（此資料庫）
@@ -389,14 +395,17 @@ zh-TW:
           pgvector_summary:
             one: "%{dimensions} 尺寸，1 塊"
             other: "%{dimensions} 個維度，%{count} 個區塊"
-          pgvector_missing: 尚未設定
+          pgvector_missing: 還沒有區塊資料表
           qdrant_key: 授權密鑰
           set: 放
           not_set: 未設定
           qdrant_env_help: Qdrant 的 URL 和金鑰透過伺服器上的 QDRANT_URL 和 QDRANT_API_KEY 設定。
           qdrant_url: Qdrant URL
+          search_threshold: 搜尋分數閾值
+          search_threshold_help: 分數低於此閾值的搜尋結果不算相符。各模型評分不同；0.3 適合 OpenAI 的儲存，而許多嵌入模型需要更高的值。
         update:
           saved: 文檔已儲存。
+          invalid_threshold: 請使用 0 到 1 之間的分數閾值。
       features:
         show:
           title: AI 功能
@@ -446,6 +455,57 @@ zh-TW:
             one: "%{feature}已開啟。"
             other: AI 功能已開啟。
           turned_off: "%{feature}已關閉。"
+          files_saved: 建立索引後保留檔案的設定已儲存。
+        retention:
+          title: 建立索引後保留的檔案
+          ai_keep_document_files: 保留上傳的文件
+          ai_keep_document_files_help: 關閉時，上傳文件的檔案會在建立索引後捨棄，因此無法再用其他嵌入模型重新索引；請重新上傳。已捨棄的檔案不會回來。
+          ai_keep_statement_files: 保留對帳單檔案
+          ai_keep_statement_files_help: 關閉時，對帳單的檔案會在建立索引且匯入完成後捨棄。你將無法再下載它、以其他方式重新閱讀，或用其他嵌入模型重新索引。其交易、詳細資料與搜尋副本會保留。關閉此選項不會捨棄已儲存的檔案。
+        documents:
+          title: 較舊的文件副本
+          older:
+            one: 1 個文件使用 %{where} 建立了索引，目前不會被搜尋。
+            other: "%{count} 個文件使用 %{where} 建立了索引，目前不會被搜尋。"
+          older_model: "%{endpoint} 上的 %{model}"
+          older_model_own_key: "%{endpoint} 上的 %{model}，使用本家庭金鑰"
+          older_store: 較早的 %{backend} 儲存
+          leftovers:
+            one: 無法從較早的儲存中刪除 1 個檔案。「刪除較舊副本」會再試一次。
+            other: 無法從較早的儲存中刪除 %{count} 個檔案。「刪除較舊副本」會再試一次。
+          not_kept:
+            one: 其中 1 個因其檔案未保留而無法重新索引。請重新上傳以進行搜尋。
+            other: 其中 %{count} 個因其檔案未保留而無法重新索引。請重新上傳以進行搜尋。
+          unindexed:
+            one: 1 份已儲存的對帳單尚未建立索引。
+            other: "%{count} 份已儲存的對帳單尚未建立索引。"
+          reindex: 在此重新索引
+          reindex_title: 重新索引文件？
+          reindex_body: 每個保留的文件都會再次傳送至 %{where}，新副本產生後即刪除舊副本。檔案未保留的文件維持原狀。
+          delete: 刪除較舊副本
+          delete_title: 刪除較舊副本？
+          delete_body: 較舊副本會從保存它們的儲存中刪除。這些文件在再次上傳前不會被搜尋。對帳單及其檔案仍保留在保險庫中。
+        shadow:
+          title: 與第二個模型比較
+          body: 允許本伺服器也將部分執行傳送給第二個模型，以比較其答案。這些答案絕不會套用到你的交易。
+          runs_on: 第二個模型執行於：
+          rate: 伺服器比較 %{percent} 的執行。
+          no_rate: 伺服器目前沒有執行比較。
+          turn_on_title: 允許伺服器與第二個模型比較？
+          turn_on_body: 部分分類執行也會傳送給第二個模型，它看到相同的交易。所有成員都會收到電子郵件。
+          results_heading: 比較結果
+          results_empty: 尚無比較記錄。
+          results_summary: 在 %{count} 筆比較交易中，一致率為 %{agreement}%%。
+          disagreements_heading: 最近的不一致
+          disagreement_row: "%{applied_provider} 選擇 %{applied_category}；%{shadow_provider} 選擇 %{shadow_category}。"
+          disagreement_confidence: "（信心 %{confidence}）"
+          no_disagreements: 兩個模型在所有比較交易上都一致。
+          no_category: 沒有類別
+        reindex_documents:
+          queued: 正在重新索引文件。舊副本會在新副本產生時刪除。
+          unavailable: 請先開啟「文件」並設定嵌入模型，才能重新索引。
+        delete_older_documents:
+          queued: 正在刪除較舊的文件副本。
       categorizations:
         show:
           title: 分類
@@ -455,6 +515,7 @@ zh-TW:
           shadow_rate: 陰影比較率
           confidence_threshold_help: 不應用比這更不確定的答案。 0 應用每個答案。
           shadow_rate_help: 這種分類運行的份額也會進入實例的比較模型，該模型會看到相同的交易。 0 將其關閉。
+          no_calibrated: 分類路線中沒有模型回報經過校準的信心，因此所有答案都會被套用。
         update:
           saved: 分類已儲存。
           invalid: 使用 0 到 1 之間的數字。

@@ -113,6 +113,7 @@ pl:
       download: Pobierz
       edit: Edytuj
       file: Plik
+      file_not_kept: Plik nie zachowany
       link_suggestion: Sugestia powiązania
       period: Okres
       reconciliation: Uzgodnienie
