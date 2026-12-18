@@ -15,6 +15,15 @@ class Ai::Transport::Compatible < Ai::Transport::Base
   private
     def run_generate(request) = generate_with_json_mode(request)
 
+    # The external assistant (OpenClaw's gateway) takes the agent to run and a session per chat,
+    # so each chat keeps its own memory there.
+    def run_converse(request, &)
+      return super unless endpoint.agent?
+
+      session = { "x-openclaw-agent-id" => endpoint.agent_settings[:agent_id].to_s, "x-openclaw-session-key" => "sure-chat-#{request.chat.id}" }
+      super(request.with(headers: request.headers.merge(session)), &)
+    end
+
     # Model listing stays on ruby-openai, built by Ai::Transport::Http: RubyLLM has no public
     # per-context model listing (Provider#list_models is :nodoc:).
     def probe_models(model, timeout:)

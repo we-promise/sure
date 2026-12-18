@@ -127,6 +127,14 @@ class IndexFamilyDocumentJobTest < ActiveJob::TestCase
     assert @document.file.attached?
   end
 
+  test "an upload is indexed for a family with embeddings but no chat" do
+    use_ai_routes(chat: [])
+    @family.expects(:index_document).returns(@document)
+    @document.file.stubs(:purge)
+
+    IndexFamilyDocumentJob.perform_now(@document)
+  end
+
   test "embed no longer available marks the upload failed and purges it" do
     use_ai_routes(embed: [])
     @family.expects(:index_document).never

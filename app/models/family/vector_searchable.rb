@@ -84,12 +84,13 @@ module Family::VectorSearchable
   # An upload's search copy goes to the embedding model only while its uploader may use `embed`,
   # their own switch included: a vault upload isn't itself a request for AI, unlike a PDF import
   # (ProcessPdfJob). With no recorded uploader (work queued before uploaders were recorded, or a
-  # deleted user), only while someone in the family still has AI on.
+  # deleted user), only while someone in the family still has AI on. The switch is read as stored:
+  # User#ai_enabled? also asks whether chat is available, which embedding doesn't need.
   def embedding_allowed_for?(uploader)
     if uploader
-      uploader.ai_enabled? && Ai.available?(:embed, family: self, user: uploader)
+      uploader.ai_enabled && Ai.available?(:embed, family: self, user: uploader)
     else
-      Ai.available?(:embed, family: self) && users.any?(&:ai_enabled?)
+      Ai.available?(:embed, family: self) && users.any?(&:ai_enabled)
     end
   end
 

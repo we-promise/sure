@@ -70,7 +70,6 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
 
   test "bills page shell is localized in German" do
     @user.update!(locale: "de")
-    Assistant.stubs(:builtin_provider).returns(Object.new)
     use_ai_routes
 
     get bills_url
@@ -1242,7 +1241,6 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
   # chat that can only say so. The review button proves AI is available, so
   # the missing chips can't pass for want of AI.
   test "the paycheck view offers its AI chips only with a plan" do
-    Assistant.stubs(:builtin_provider).returns(Object.new)
     use_ai_routes
     chips = %w[due_before_paycheck safe_to_spend].map { |key| ERB::Util.html_escape(I18n.t("bills.ai_prompts.#{key}")) }
 
@@ -1953,7 +1951,6 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a page without bill rows shows the empty state, not the month pulse or the AI prompts" do
-    Assistant.stubs(:builtin_provider).returns(Object.new)
     use_ai_routes
 
     get bills_url
@@ -2614,7 +2611,6 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
   # Dormant rows don't feed the pulse, so a page of paused bills would show
   # a card of zeros and chips asking about bills nobody is paying.
   test "a page of only paused bills shows the dormant section without the month pulse or the AI prompts" do
-    Assistant.stubs(:builtin_provider).returns(Object.new)
     use_ai_routes
     overdue_day = 5.days.ago.to_date
     bill = create_bill(name: "Paused gym", amount: 40,
@@ -2672,7 +2668,6 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
   test "AI chips and the review button need both consent and a provider" do
     # The chips only render over bill rows.
     create_bill(name: "Power Co", amount: 80)
-    Assistant.stubs(:builtin_provider).returns(Object.new)
     use_ai_routes
     get bills_url
     assert_response :success
@@ -2693,7 +2688,6 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
 
     # Consent without a configured provider is a button to a dead chat.
     @user.update!(ai_enabled: true)
-    Assistant.stubs(:builtin_provider).returns(nil)
     use_no_ai
     get bills_url
     assert_response :success
@@ -2705,13 +2699,11 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     bill = create_bill(name: "Power Co", amount: 80)
 
     # The router decides, never the chat provider: each request has the opposite of the other.
-    Assistant.stubs(:builtin_provider).returns(nil)
     use_ai_routes
     get_bill_drawer(bill)
     assert_response :success
     assert_match bill_smart_configurations_path(bill), response.body
 
-    Assistant.stubs(:builtin_provider).returns(Object.new)
     use_no_ai
     get_bill_drawer(bill)
     assert_response :success

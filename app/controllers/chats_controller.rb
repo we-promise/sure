@@ -1,9 +1,9 @@
 class ChatsController < ApplicationController
   include ActionView::RecordIdentifier
-  include RequiresAiConsent
+  include AiFeatureGuard
 
   before_action :set_chat, only: [ :show, :edit, :update, :destroy ]
-  before_action :guard_create_ai_enabled, only: :create
+  requires_ai :chat, only: :create
 
   def index
     @chat = nil # override application_controller default behavior of setting @chat to last viewed chat
@@ -63,9 +63,5 @@ class ChatsController < ApplicationController
 
     def chat_params
       params.require(:chat).permit(:title, :content)
-    end
-
-    def guard_create_ai_enabled
-      redirect_unless_ai_enabled(chats_path)
     end
 end

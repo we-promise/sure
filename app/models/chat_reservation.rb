@@ -18,10 +18,14 @@ class ChatReservation
     def for(user)
       return new([], lanes: [], user:) unless Setting.ai_local_chat_first
 
-      endpoint = Ai::Sequencer.chat_endpoint(user)
-      return new([ endpoint ], lanes: %i[prompt background], user:) if endpoint
-
-      new(Ai::Sequencer.external_chat?(user) ? Ai::Sequencer.local_endpoints : [], lanes: %i[background], user:)
+      endpoint = Ai.plan(:chat, family: user.family, user:)&.route&.endpoint
+      if endpoint&.agent?
+        new(Ai::Sequencer.local_endpoints, lanes: %i[background], user:)
+      elsif endpoint&.local?
+        new([ endpoint ], lanes: %i[prompt background], user:)
+      else
+        new([], lanes: [], user:)
+      end
     end
 
     def held?(host, lane) = Ai::SharedState.read(key(host, lane)).present?
