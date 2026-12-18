@@ -2,6 +2,129 @@
 pl:
   settings:
     ai:
+      families:
+        index:
+          limit: Miesięczny limit (USD)
+          no_limit: Brak limitu
+          privacy: Własne klucze, modele i wydatki gospodarstwa domowego nie są tu pokazywane.
+          save: Zapisz
+          subtitle: Wydatki na AI każdego gospodarstwa domowego na kluczach serwera w tym miesiącu oraz jego limit.
+          title: Gospodarstwa domowe
+        update:
+          invalid: Limit musi być kwotą zero lub większą albo pusty, jeśli nie ma limitu.
+          saved: Limit dla %{family} zapisany.
+      family_models:
+        create:
+          added: "%{name} dodany."
+        destroy:
+          removed: "%{name} usunięty."
+        update:
+          updated: "%{name} zapisany."
+      family_routes:
+        copy_chat:
+          copied:
+            one: "%{feature} używa teraz 1 modelu z twojej trasy czatu."
+            other: "%{feature} używa teraz %{count} modeli z twojej trasy czatu."
+          skipped: "Pominięto, bo nie potrafią tego zrobić: %{models}."
+        customise:
+          customised: "%{feature} używa teraz twojej własnej listy, począwszy od listy serwera."
+        destroy:
+          reset: "%{feature} znowu używa trasy serwera."
+        feature:
+          copy_chat: Kopiuj naszą trasę czatu
+          copy_chat_body: To zastępuje listę modelami z twojej trasy czatu, które potrafią obsłużyć tę funkcję.
+          copy_chat_title: Zastąpić modele dla %{feature}?
+          customise: Dostosuj
+          empty: Jeszcze żaden model nie potrafi obsłużyć tej funkcji.
+          off_warning: Twoje gospodarstwo domowe nie będzie używać AI dla %{feature}. Aby wyłączyć funkcję, użyj funkcji AI.
+          reset: Przywróć domyślne
+          state:
+            customised: Dostosowane
+            default: Domyślne instancji
+            "off": Nie skonfigurowane
+          turn_off: Wyłącz
+          turn_off_body: Twoje gospodarstwo domowe nie będzie używać AI dla tej funkcji, dopóki jej nie przywrócisz.
+          turn_off_title: Wyłączyć %{feature} dla twojego gospodarstwa domowego?
+        index:
+          key_help: Model serwera działa na twoim kluczu, jeśli dodałeś go dla jego punktu końcowego, w przeciwnym razie na kluczu serwera.
+          keys_link: Klucze i wydatki
+          subtitle: Których modeli używa każda funkcja w twoim gospodarstwie domowym. Funkcja, której nie dostosowałeś, używa trasy serwera.
+          title: Nasze trasy
+        turn_off:
+          turned_off: "%{feature} jest wyłączone dla twojego gospodarstwa domowego."
+        update:
+          saved: "%{feature} zapisane."
+      keys:
+        chip:
+          ours: Nasz klucz
+          server: Klucz serwera
+        destroy:
+          removed: Twój klucz dla %{endpoint} został usunięty.
+        endpoint:
+          add: Dodaj klucz
+          needs_own_key: Dodaj własny klucz, aby korzystać z tego punktu końcowego.
+          no_server_key: Serwer nie ma klucza do tego punktu końcowego.
+          our_key: Nasz klucz
+          remove: Usuń klucz
+          remove_body: To usuwa również %{models} twoich modeli na nim oraz %{entries} wpisów w twoich trasach.
+          remove_title: Usunąć twój klucz do %{endpoint}?
+          replace: Wymień klucz
+          server_key: Serwer ma klucz do tego punktu końcowego.
+          set_on_endpoint: Zarządzasz tym serwerem, więc ustaw klucz tego punktu końcowego na jego stronie.
+        family_model:
+          no_capabilities: Brak możliwości
+          remove: Usuń
+          remove_body:
+            one: Występuje w 1 z twoich wpisów w trasach, który również zostanie usunięty.
+            other: Występuje w %{count} z twoich wpisów w trasach, które również zostaną usunięte.
+          remove_title: Usunąć %{name}?
+        family_model_form:
+          add: Dodaj model
+          capabilities_help: Zostaw te pola puste dla proponowanego modelu, aby użyć danych podanych przez dostawcę. Możliwość to fakt o modelu, więc zaznacz tylko to, co potrafi.
+          endpoint: Punkt końcowy
+          name: Nazwa modelu
+          name_help: Propozycje pochodzą z znanych modeli dostawcy. Dowolna nazwa zadziała.
+          registry_price: Cena z listy dostawcy
+        index:
+          add_model: Dodaj model
+          keys: Klucze
+          keys_subtitle: Dodaj własny klucz gospodarstwa domowego do punktu końcowego. Twoje wywołania na nim będą wtedy używać twojego klucza i zapłacisz za nie.
+          models_need_key: Dodaj powyżej klucz, aby dodać własne modele.
+          no_endpoints: Ten serwer nie ma jeszcze punktów końcowych w chmurze.
+          no_limit: Brak limitu
+          no_models: Jeszcze brak własnych modeli.
+          on_our_keys: Na naszych kluczach
+          on_server_keys: Na kluczach serwera
+          our_models: Nasze modele
+          our_models_subtitle: Dodawane przez ciebie modele działają zawsze na twoim własnym kluczu, nigdy na kluczu serwera.
+          own_limit: Nasz miesięczny limit (USD)
+          own_limit_help: Przy limicie płatne modele na naszych kluczach zatrzymują się do 1. dnia miesiąca. Darmowe modele działają dalej.
+          save_limit: Zapisz limit
+          server_limit_help: Ten limit ustawia twój administrator serwera.
+          spending: Wydatki
+          spending_subtitle: Wydatki na AI w tym miesiącu, w dolarach amerykańskich. Są resetowane 1. dnia miesiąca (UTC).
+          title: Klucze i wydatki
+        limit:
+          invalid: Limit musi być kwotą zero lub większą albo pusty, jeśli nie ma limitu.
+          saved: Limit zapisany.
+        limit_reached: "Osiągnięto limit wydatków na AI: %{limit} (%{cap}). Płatne modele wznawiają działanie %{resets_on}; darmowe modele działają dalej."
+        price:
+          free: Darmowy
+          none: Brak ceny
+          per_million: "%{input} / %{output} na milion tokenów"
+        status:
+          checking: Sprawdzanie…
+          failures:
+            invalid_response: Nie zrozumiano odpowiedzi punktu końcowego
+            model_not_available: Model użyty do sprawdzenia nie jest dostępny
+            no_credit: Na tym kluczu nie ma już środków
+            request_failed: Sprawdzanie nie powiodło się
+            timeout: Sprawdzanie przekroczyło limit czasu
+            unauthorized: Klucz został odrzucony
+            unreachable: Nie można połączyć się z punktem końcowym
+          working: Działa
+        update:
+          saved: Klucz dla %{endpoint} zapisany. Sprawdzanie…
       read_only:
         ui: Tych ustawień AI nie można teraz zmienić.
         config_file: AI jest ustawiane w pliku konfiguracyjnym AI (AI_CONFIG), więc tych ustawień nie można tutaj zmienić.
@@ -53,6 +176,7 @@ pl:
         calibrated_confidence: Mówi, jak pewna jest każda odpowiedź.
         documents: Reads PDFs sent whole.
       endpoints:
+        family_loss: "Gospodarstwa domowe tracą przez to: %{keys} własnych kluczy, %{models} własnych modeli i %{entries} wpisów w trasach, w %{families} gospodarstwach domowych."
         index:
           title: Punkty końcowe AI
           subtitle: Gdzie AI może działać. Każdy punkt końcowy to serwer z własnym kluczem, modelami i opcjonalnym miesięcznym limitem wydatków.

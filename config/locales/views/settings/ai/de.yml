@@ -53,6 +53,7 @@ de:
         judge: Wählt aus vorgegebenen Antworten, statt selbst eine zu schreiben.
         calibrated_confidence: Gibt an, wie sicher jede Antwort ist.
       endpoints:
+        family_loss: "Haushalte verlieren damit: %{keys} eigene Schlüssel, %{models} eigene Modelle und %{entries} Routeneinträge, in %{families} Haushalten."
         index:
           title: KI-Endpunkte
           subtitle: Wo KI laufen kann. Jeder Endpunkt ist ein Server mit eigenem Schlüssel, eigenen Modellen und optionalem monatlichem Ausgabenlimit.
@@ -310,3 +311,126 @@ de:
           shadow_disagreement_confidence: "(Sicherheit %{confidence})"
           shadow_no_disagreements: Die beiden Modelle stimmten bei jeder geprüften Transaktion überein.
           shadow_no_category: keine Kategorie
+      keys:
+        index:
+          title: Schlüssel und Ausgaben
+          spending: Ausgaben
+          spending_subtitle: Die KI-Ausgaben dieses Monats in US-Dollar. Sie werden am 1. (UTC) zurückgesetzt.
+          on_server_keys: Mit den Schlüsseln des Servers
+          server_limit_help: Dieses Limit legt dein Server-Admin fest.
+          on_our_keys: Mit unseren Schlüsseln
+          own_limit: Unser Monatslimit (USD)
+          no_limit: Kein Limit
+          own_limit_help: Beim Limit stoppen kostenpflichtige Modelle mit unseren Schlüsseln bis zum 1. Kostenlose Modelle laufen weiter.
+          save_limit: Limit speichern
+          keys: Schlüssel
+          keys_subtitle: Füge einem Endpunkt den eigenen Schlüssel deines Haushalts hinzu. Deine Aufrufe dort nutzen dann deinen Schlüssel, und du bezahlst sie.
+          no_endpoints: Dieser Server hat noch keine Cloud-Endpunkte.
+          our_models: Unsere Modelle
+          our_models_subtitle: Modelle, die du hinzufügst, laufen immer mit deinem eigenen Schlüssel, nie mit dem des Servers.
+          models_need_key: Füge oben einen Schlüssel hinzu, um eigene Modelle hinzuzufügen.
+          no_models: Noch keine eigenen Modelle.
+          add_model: Modell hinzufügen
+        endpoint:
+          server_key: Der Server hat einen Schlüssel für diesen Endpunkt.
+          no_server_key: Der Server hat keinen Schlüssel für diesen Endpunkt.
+          needs_own_key: Füge deinen eigenen Schlüssel hinzu, um diesen Endpunkt zu nutzen.
+          our_key: Unser Schlüssel
+          add: Schlüssel hinzufügen
+          replace: Schlüssel ersetzen
+          remove: Schlüssel entfernen
+          remove_title: "Deinen Schlüssel für %{endpoint} entfernen?"
+          remove_body: "Damit werden auch %{models} deiner Modelle dort und %{entries} Einträge in deinen Routen entfernt."
+          set_on_endpoint: Du verwaltest diesen Server, also setze den Schlüssel auf der Seite des Endpunkts.
+        status:
+          checking: Wird geprüft…
+          working: Funktioniert
+          failures:
+            unauthorized: Der Schlüssel wurde abgelehnt
+            no_credit: Kein Guthaben mehr auf diesem Schlüssel
+            model_not_available: Das Prüfmodell ist nicht verfügbar
+            unreachable: Der Endpunkt war nicht erreichbar
+            invalid_response: Die Antwort des Endpunkts war unverständlich
+            timeout: Die Prüfung hat zu lange gedauert
+            request_failed: Die Prüfung ist fehlgeschlagen
+        price:
+          free: Kostenlos
+          none: Kein Preis
+          per_million: "%{input} / %{output} pro Million Tokens"
+        chip:
+          ours: Unser Schlüssel
+          server: Schlüssel des Servers
+        limit_reached: "KI-Ausgabenlimit erreicht: %{limit} (%{cap}). Kostenpflichtige Modelle laufen am %{resets_on} wieder; kostenlose Modelle laufen weiter."
+        family_model:
+          no_capabilities: Keine Fähigkeiten
+          remove: Entfernen
+          remove_title: "%{name} entfernen?"
+          remove_body:
+            one: Es steht in 1 deiner Routeneinträge, der ebenfalls entfernt wird.
+            other: "Es steht in %{count} deiner Routeneinträge, die ebenfalls entfernt werden."
+        family_model_form:
+          endpoint: Endpunkt
+          name: Modellname
+          name_help: Vorschläge stammen aus den bekannten Modellen des Anbieters. Jeder Name funktioniert.
+          capabilities_help: Lass diese für ein vorgeschlagenes Modell leer, um die Angaben des Anbieters zu nutzen. Eine Fähigkeit ist eine Tatsache über das Modell, also kreuze nur an, was es kann.
+          registry_price: Der Listenpreis des Anbieters
+          add: Modell hinzufügen
+        update:
+          saved: "Schlüssel für %{endpoint} gespeichert. Er wird geprüft…"
+        destroy:
+          removed: "Dein Schlüssel für %{endpoint} wurde entfernt."
+        limit:
+          saved: Limit gespeichert.
+          invalid: Das Limit muss ein Betrag von null oder mehr sein, oder leer für kein Limit.
+      family_models:
+        create:
+          added: "%{name} hinzugefügt."
+        update:
+          updated: "%{name} gespeichert."
+        destroy:
+          removed: "%{name} entfernt."
+      family_routes:
+        index:
+          title: Unsere Routen
+          subtitle: Welche Modelle jede Funktion für deinen Haushalt nutzt. Eine nicht angepasste Funktion nutzt die Route des Servers.
+          key_help: Ein Servermodell läuft mit deinem Schlüssel, wenn du einen für seinen Endpunkt hinzugefügt hast, sonst mit dem des Servers.
+          keys_link: Schlüssel und Ausgaben
+        feature:
+          state:
+            default: Standard der Instanz
+            customised: Angepasst
+            "off": Nicht konfiguriert
+          off_warning: "Dein Haushalt nutzt keine KI für %{feature}. Um eine Funktion auszuschalten, nutze KI-Funktionen."
+          empty: Noch kann kein Modell diese Funktion übernehmen.
+          customise: Anpassen
+          copy_chat: Unsere Chat-Route kopieren
+          copy_chat_title: "Die Modelle für %{feature} ersetzen?"
+          copy_chat_body: Damit wird die Liste durch die Modelle deiner Chat-Route ersetzt, die diese Funktion können.
+          reset: Auf Standard zurücksetzen
+          turn_off: Ausschalten
+          turn_off_title: "%{feature} für deinen Haushalt ausschalten?"
+          turn_off_body: Dein Haushalt nutzt für diese Funktion keine KI, bis du sie zurücksetzt.
+        update:
+          saved: "%{feature} gespeichert."
+        customise:
+          customised: "%{feature} nutzt jetzt deine eigene Liste, ausgehend von der des Servers."
+        copy_chat:
+          copied:
+            one: "%{feature} nutzt jetzt 1 Modell aus deiner Chat-Route."
+            other: "%{feature} nutzt jetzt %{count} Modelle aus deiner Chat-Route."
+          skipped: "Übersprungen, weil sie es nicht können: %{models}."
+        turn_off:
+          turned_off: "%{feature} ist für deinen Haushalt ausgeschaltet."
+        destroy:
+          reset: "%{feature} nutzt wieder die Route des Servers."
+      families:
+        index:
+          title: Haushalte
+          subtitle: Die KI-Ausgaben jedes Haushalts mit den Schlüsseln des Servers in diesem Monat, und sein Limit.
+          limit: Monatslimit (USD)
+          no_limit: Kein Limit
+          save: Speichern
+          privacy: Die eigenen Schlüssel, Modelle und Ausgaben eines Haushalts werden hier nicht angezeigt.
+        update:
+          saved: "Limit für %{family} gespeichert."
+          invalid: Das Limit muss ein Betrag von null oder mehr sein, oder leer für kein Limit.

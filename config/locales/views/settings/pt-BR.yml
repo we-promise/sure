@@ -8,9 +8,12 @@ pt-BR:
       ai_categorization_label: Categorização
       ai_documents_label: Documentos
       ai_endpoints_label: Pontos finais
+      ai_families_label: Famílias
+      ai_family_routes_label: Nossas rotas
       ai_features_label: Funcionalidades de IA
       ai_household_section_title: IA da família
       ai_instance_section_title: IA da instância
+      ai_keys_label: Chaves e gastos
       ai_prompts_label: Prompts de IA
       ai_routes_label: Rotas
       auto_matches_label: Correspondências automáticas
