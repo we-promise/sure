@@ -280,20 +280,63 @@ en:
       features:
         show:
           title: AI features
-          assistant: Assistant
-          assistant_subtitle: Who answers this household's chats.
-          type_label: Assistant
-          type_builtin: In the app
-          type_external: External agent
-          type_mcp_only: None in the app (MCP only)
-          mcp_only_help: The in-app assistant is off. Agents you connect through MCP still work.
-          external_help: Chats go to the agent the instance's chat route lists.
-          external_unavailable: No agent is set up, so chats can't be answered. Choose another assistant.
-          external_setup_html: "To offer an external agent, add an agent endpoint and put it in the %{link}."
-          routes_link: chat route
+          subtitle: Which AI features your household uses. Each one sends some of your data to an AI model; turn on only what you want.
+          members_note: Members also need their own AI setting on to use chat, bills and document search themselves.
+          traced_to: "Also traced to: %{host} (prompts and answers), for whoever runs this server."
+          turn_on_all: Turn on all
+          turn_on_all_title: Turn on every AI feature?
+          turn_on_all_body: Each feature sends what its section lists. Categories and Merchants run in the background on everyone's transactions, so every member will be emailed.
+        row:
+          subtitle:
+            chat: Answers questions about your finances in the app.
+            categorize: Suggests categories for new transactions, in the background.
+            detect_merchants: Finds merchants for new transactions, in the background.
+            bill_setup: Sets up and reviews bills from your transactions.
+            extract_pdf: Reads the PDFs you upload for import.
+            embed: Makes your stored documents searchable, for you and the assistant.
+          state:
+            "on": "On"
+            "off": "Off"
+            outdated: Needs review
+            unavailable: Unavailable
+          sends: "Sends:"
+          may_use: "May use:"
+          no_endpoints: No AI model is set up for it yet.
+          outdated: "Paused: it now also sends %{additions}. Review it to turn it back on."
+          documents_off: Copies already indexed stay where they are; nothing new is indexed or searched.
+          agreed: Turned on by %{name} on %{date}
+          agreed_upgrade: On since the upgrade
+          turn_on: Turn on
+          review: Review and turn on
+          turn_off: Turn off
+          turn_on_title: Turn on %{feature}?
+          turn_on_body:
+            background: "It runs in the background on everyone's transactions and sends: %{sends}. Every member will be emailed."
+            user: "Members who turn their own AI on can use it. It sends: %{sends}."
+        members:
+          title: Members
+          subtitle: Who can use chat, bill suggestions, PDF import and document search. Features that run in the background, such as Categories, still cover everyone's transactions.
+          state:
+            "on": "On"
+            blocked: "Off"
+            not_turned_on: Allowed, but hasn't turned AI on
+        chat_mode:
+          label: Chat mode
+          builtin: Built-in assistant
+          external: External agent
+          external_help: Chats go to the agent the chat route lists.
+          external_unavailable: No agent is set up, so chats can't be answered. Choose the built-in assistant.
         update:
-          saved: Assistant saved.
-          invalid: That assistant isn't available.
+          saved: Chat mode saved.
+          invalid: That isn't available.
+          turned_on:
+            one: "%{feature} turned on."
+            other: AI features turned on.
+          turned_off: "%{feature} turned off."
+      members:
+        update:
+          allowed: "%{name} can use AI again."
+          blocked: "AI is off for %{name}."
       categorizations:
         show:
           title: Categorization
@@ -404,7 +447,8 @@ en:
             default: Instance default
             customised: Customised
             "off": Not configured
-          off_warning: "Your household won't use AI for %{feature}. To turn a feature off, use AI features."
+          off_warning_html: "Your household won't use AI for %{feature}. To turn a feature off, use %{link}."
+          features_link: AI features
           empty: No models can do this feature yet.
           customise: Customise
           copy_chat: Copy our chat route

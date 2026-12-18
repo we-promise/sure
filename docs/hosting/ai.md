@@ -17,11 +17,11 @@ Sure has **two separate AI systems** that operate independently. Understanding t
 
 ### 1. Chat Assistant (conversational)
 
-The interactive chat where users ask questions about their finances. Routes through one of two backends, or is turned off, as each family's assistant type says:
+The interactive chat where users ask questions about their finances. A family admin turns it on or off with the Chat row of **Settings → AI features**, and picks one of two backends there as the chat mode:
 
 - **Builtin** (default): Uses the LLM provider selected by `LLM_PROVIDER`: the OpenAI-compatible provider (`OPENAI_ACCESS_TOKEN` / `OPENAI_URI_BASE` / `OPENAI_MODEL`, the default) or the [native Anthropic provider](#anthropic-native). Calls Sure's function tools directly (get_accounts, get_transactions, etc.).
-- **External**: Delegates the entire conversation to a remote AI agent. The agent calls back to Sure via MCP to access financial data. Choose it as the family's assistant type in Settings.
-- **None in app** (`mcp_only`): Removes the in-app chat for the household: the right-hand chat sidebar and its toggle, the mobile Assistant tab, and the buttons that start a chat. Bring your own agent and connect it through [MCP](mcp.md), which keeps working.
+- **External**: Delegates the entire conversation to a remote AI agent. The agent calls back to Sure via MCP to access financial data. Offered as the chat mode when the chat route lists an agent endpoint.
+- **Chat off**: Turning the Chat row off removes the in-app chat for the household: the right-hand chat sidebar and its toggle, the mobile Assistant tab, and the buttons that start a chat. Bring your own agent and connect it through [MCP](mcp.md), which keeps working. This replaces the old `mcp_only` assistant type: the upgrade turns such a household's Chat row off.
 
 ### 2. Auto-Categorization and Merchant Detection (background)
 
@@ -29,15 +29,28 @@ Background jobs that classify transactions and detect merchants. These use the L
 
 ### What this means in practice
 
-| Assistant type | Chat assistant | Auto-categorization |
+| Chat | Chat assistant | Auto-categorization |
 |---------|---------------|---------------------|
-| Builtin (default) | Uses the LLM provider | Uses the LLM provider |
+| Built-in (default) | Uses the LLM provider | Uses the LLM provider |
 | External | Uses external agent | Still uses the LLM provider |
-| None in app (`mcp_only`) | None in app; connect your own agent via MCP | Unchanged; uses the configured categorization provider |
+| Off | None in app; connect your own agent via MCP | Unchanged; follows its own row |
 
 If you use an external agent for chat, you still need an LLM provider configured (`OPENAI_ACCESS_TOKEN` or `ANTHROPIC_API_KEY`) for auto-categorization and merchant detection to work. The two systems are fully independent.
 
-With `mcp_only`, the buttons that start a chat go too, including the bills AI review. Smart fill and smart configuration don't start a chat, so they follow each member's own AI switch, like the other AI features. Insights never use AI: their text comes from templates.
+With Chat off, the buttons that start a chat go too, including the bills AI review. Smart fill and smart configuration don't start a chat, so they follow the Bills row and each member's own AI switch. Insights never use AI: their text comes from templates.
+
+### Turning AI features on (consent)
+
+Each household decides which AI features send its data, on **Settings → AI features** (family admins only). The page has six rows: Chat, Categories, Merchants, Bills, PDF import and Documents. Each shows what it sends, the endpoints its route may use (local or cloud) and its status.
+
+- **A new household starts with every row off.** At onboarding, an admin who is the household's only member and chooses AI also turns every row on; the step says so and lists what each sends. In a household with other members, each person's answer covers only their own account, and the admin turns rows on in Settings. Nothing at onboarding turns a row off.
+- **Members also need their own AI switch** for chat, bills and document search. PDF import doesn't: uploading the PDF is the request.
+- **An admin can turn AI off for one member or guest**, in the page's Members section. That stops chat, bill suggestions, PDF import and document search for them, and they're told who did it. Background features still cover their transactions. Allowing them again restores their own choice; an admin can't turn AI on for someone, and admins themselves can't be turned off.
+- **Members are emailed** when Categories or Merchants is turned on, because those run in the background on everyone's transactions.
+- **Consent covers what the row sent when it was turned on.** A release whose feature sends more pauses that row until an admin reviews it; one that sends less doesn't.
+- **Documents** decides indexing on its own: turning it on indexes the statements already stored, whoever uploaded them. Turning it off stops indexing and search, and deletes nothing already indexed.
+- **Upgrading** keeps what ran before: background rows are on where an active admin had AI on, a member's rows where anyone in the household had it on, and shadow comparisons where the household had a shadow rate.
+- **Tracing:** with Langfuse keys set (content mode), the page names the Langfuse host, since prompts and answers go there too.
 
 ### Where AI jobs run (Sidekiq lanes)
 
@@ -146,7 +159,7 @@ AI worker names any it finds at startup:
 
 | Variable | Instead |
 | --- | --- |
-| `ASSISTANT_TYPE` | Each family's assistant type, in **Settings → AI features** |
+| `ASSISTANT_TYPE` | Each family's chat mode, in the Chat row of **Settings → AI features** (`mcp_only` became the Chat row off) |
 | `CATEGORIZATION_CONFIDENCE_THRESHOLD`, `CATEGORIZATION_SHADOW_RATE` | Each family's values in **Settings → Categorization** (a preview feature) |
 | `AI_HEALTH_PROBE_TIMEOUT` | The AI check timeout in **Settings → Self-Hosting → General** |
 | `AI_HEALTH_PROBE_CACHE_TTL` | None: results are kept for 60 seconds |
@@ -664,7 +677,7 @@ This is useful when:
 - You want to keep LLM credentials and logic outside Sure entirely
 
 > [!IMPORTANT]
-> **Choose "External" as each family's assistant type to route its users to the external agent**, on **Settings → AI features**. It's offered once the chat route lists an agent.
+> **Choose "External agent" as each family's chat mode to route its users to the external agent**, in the Chat row of **Settings → AI features**. It's offered once the chat route lists an agent.
 
 > [!NOTE]
 > The external assistant handles **chat only**. Auto-categorization and merchant detection still use the OpenAI-compatible provider (`OPENAI_ACCESS_TOKEN`). See [Architecture: Two AI Pipelines](#architecture-two-ai-pipelines) for details.
@@ -889,11 +902,11 @@ This section is for contributors. Chat runs on RubyLLM's persisted chat (`acts_a
 3. RubyLLM runs the turn: the claim on the chat, the tool calls, a Stop (`Chat#stop!`), and resuming an unfinished round after a worker dies (`ChatResumeJob`).
 4. A failure, a Stop or the deadline leaves `chats.reply_error`, which the chat shows with Retry.
 
-The family's assistant type picks the route:
+The family's chat mode (`families.assistant_type`) picks the route:
 
 - **builtin:** the configured LLM, with Sure's system prompt and its functions as tools (`Ai::Conversation::SureTool`).
 - **external:** the agent endpoint built from the `EXTERNAL_ASSISTANT_*` settings. It runs its own prompt and tools and reaches Sure through `/mcp`, so the turn sends neither. Each chat is its own session on the agent.
-- **mcp_only:** no in-app chat (`Ai::Consent` denies it); MCP is unaffected.
+- **Chat row off:** no in-app chat (`Ai::Consent` denies it with `no_family_consent`); MCP is unaffected.
 
 Every chat entry point declares `requires_ai :chat`, so the pages, the API and the router give the same answer.
 

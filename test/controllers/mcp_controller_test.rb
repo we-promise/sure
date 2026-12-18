@@ -536,8 +536,8 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "tools stay available to external agents when the in-app assistant is off" do
-    @user.family.update!(assistant_type: "mcp_only")
+  test "tools stay available to external agents when the family's Chat row is off" do
+    @user.family.withdraw_ai_consent!(:chat)
 
     with_mcp_env do
       post "/mcp", params: jsonrpc_request("tools/list").to_json,
@@ -555,6 +555,17 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       assert_not result["isError"]
       assert JSON.parse(result["content"][0]["text"]).key?("accounts")
     end
+  end
+
+  test "tools that read with AI are left out for a member whose AI an admin turned off" do
+    use_ai_routes
+    member = users(:family_member)
+    tool = Assistant::Function::ImportBankStatement
+    offered = Assistant.function_classes(member).include?(tool)
+    member.update!(ai_allowed: false)
+
+    assert offered
+    assert_not_includes Assistant.function_classes(member), tool
   end
 
   test "tools/list accepts and echoes a valid MCP session id" do

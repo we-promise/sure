@@ -34,7 +34,7 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
   test "the holdings table fits the narrow two-column card" do
     @user.update!(show_sidebar: true, show_ai_sidebar: true,
                   preferences: (@user.preferences || {}).merge("dashboard_two_column" => true))
-    assert @user.family.assistant_enabled?, "the AI sidebar only opens when the family has the assistant enabled"
+    assert @user.family.ai_consented?(:chat), "the AI sidebar only opens when the family's Chat row is on"
     page.current_window.resize_to(1600, 1400)
     sign_in @user
 

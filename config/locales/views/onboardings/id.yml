@@ -81,8 +81,6 @@ id:
             title: Gunakan agen AI Anda sendiri
             description: Gunakan asisten Anda sendiri, terhubung dengan izin Anda.
         panels:
-          admin_on: Sebagai admin, pilihan ini juga menjadi persetujuan keluarga Anda untuk fitur AI yang berjalan di latar belakang, seperti kategorisasi.
-          admin_off: Sebagai admin, pilihan ini juga menarik persetujuan Anda untuk fitur AI yang berjalan di latar belakang, seperti kategorisasi. Fitur tersebut tetap aktif hanya jika admin lain mengaktifkan AI.
           none:
             title: Asisten Anda tetap nonaktif.
             body: Ini menonaktifkan asisten dalam aplikasi untuk akun Anda.

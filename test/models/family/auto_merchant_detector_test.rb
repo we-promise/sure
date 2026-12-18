@@ -388,9 +388,9 @@ class Family::AutoMerchantDetectorTest < ActiveSupport::TestCase
     assert_equal 0, rule_run.reload.transactions_awaiting_ai
   end
 
-  # #5709: without a family admin's AI switch nothing is sent, and the rule run says why.
-  test "sends nothing while no family admin has turned AI on, and the rule run fails" do
-    @family.users.update_all(ai_enabled: false)
+  # #5709: with the family's Merchants row off nothing is sent, and the rule run says why.
+  test "sends nothing while the family's Merchants row is off, and the rule run fails" do
+    @family.withdraw_ai_consent!(:detect_merchants)
     txns = 2.times.map { |i| create_transaction(account: @account, name: "Shop #{i}").transaction }
     rule_run = RuleRun.create!(rule: rules(:one), execution_type: "manual", status: "pending", pending_jobs_count: 0,
                                transactions_queued: txns.size, executed_at: Time.current).tap { _1.await_ai!(txns.size) }

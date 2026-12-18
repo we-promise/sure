@@ -424,6 +424,7 @@ Rails.application.routes.draw do
     namespace :ai do
       # Family admins
       resource :features, only: %i[show update]
+      resources :members, only: :update
       resource :categorization, only: %i[show update]
       resources :family_routes, only: %i[index update destroy], param: :feature do
         member do

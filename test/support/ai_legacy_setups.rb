@@ -35,7 +35,7 @@ module AiLegacySetups
     "M4" => [ "OpenAI key and an external assistant, external mode",
               OPENAI.merge("EXTERNAL_ASSISTANT_URL" => "https://agent.example.test/v1", "EXTERNAL_ASSISTANT_TOKEN" => "agent-token"),
               {}, { assistant_type: "external" } ],
-    "M5" => [ "OpenAI key, assistant type mcp_only", OPENAI, {}, { assistant_type: "mcp_only" } ]
+    "M5" => [ "OpenAI key, the household's Chat row off", OPENAI, {}, ->(family) { { ai_consents: family.ai_consents.except("chat") } } ]
   }.freeze
 
   # Runs the block in the setup, against today's code and the ai_* tables it loads.
@@ -49,6 +49,7 @@ module AiLegacySetups
     unset = unset.map { _1 == :llm_provider ? :raw_llm_provider : _1 }
     unset.each { Setting.stubs(_1).returns(nil) }
     settings.each { |field, value| Setting.public_send("#{field}=", value) }
+    family_attributes = family_attributes.call(family) if family_attributes.respond_to?(:call)
     family.update!(family_attributes) if family_attributes.any?
     with_env_overrides(CONTROLLED.index_with { nil }.merge(env)) do
       # What an AI worker does at boot: the setup's ENV and settings become the ai_* tables.

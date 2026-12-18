@@ -125,13 +125,13 @@ class ProcessPdfJob < ApplicationJob
     end
 
     # One search copy per statement, shared with IndexAccountStatementJob, which runs on another
-    # queue in no fixed order: both check for the copy under the statement's row lock. Unlike a
-    # vault upload, no user's AI switch is checked: starting a PDF import is asking for AI, and the
-    # search copy is part of it. Who finds a copy follows its statement (FamilyDocument.readable_by),
+    # queue in no fixed order: both check for the copy under the statement's row lock. As for every
+    # upload, the family's Documents row decides (Family#embedding_allowed?). Who finds a copy
+    # follows its statement (FamilyDocument.readable_by),
     # so an import from before statements existed, which has none, gets no copy.
     def upload_to_vector_store(pdf_import, family:, document_type:)
       statement = pdf_import.account_statement
-      return if statement.nil? || !Ai.available?(:embed, family:)
+      return if statement.nil? || !family.embedding_allowed?
 
       statement.with_lock { upload_document(pdf_import, family, document_type, statement) }
     end

@@ -36,7 +36,7 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "feature_disabled", response_body["error"]
   end
 
-  test "rejects chat creation for a consenting user when the assistant type is mcp_only" do
+  test "rejects chat creation for a consenting user when the family's Chat row is off" do
     api_key = ApiKey.create!(
       user: @user,
       name: "MCP Only Key",
@@ -48,7 +48,7 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
     get "/api/v1/chats", headers: api_headers(api_key)
     assert_response :success
 
-    @user.family.update!(assistant_type: "mcp_only")
+    @user.family.withdraw_ai_consent!(:chat)
 
     assert_no_difference "Chat.count" do
       post "/api/v1/chats",

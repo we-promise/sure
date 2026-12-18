@@ -69,8 +69,6 @@ tr:
             title: Kendi yapay zeka ajanınızı kullanın
             description: İzninizle bağlanan kendi asistanınızı kullanın.
         panels:
-          admin_on: Yönetici olarak bu, aynı zamanda hanenizin kategorizasyon gibi arka planda çalışan yapay zeka özelliklerine verdiği onay anlamına gelir.
-          admin_off: Yönetici olarak bu, aynı zamanda kategorizasyon gibi arka planda çalışan yapay zeka özellikleri için verdiğiniz onayı geri çeker. Bu özellikler yalnızca başka bir yöneticide yapay zeka açıksa açık kalır.
           none:
             title: Asistanınız kapalı kalır.
             body: Bu, hesabınız için uygulama içi asistanı kapatır.

@@ -1,0 +1,36 @@
+module Settings::Ai::FeaturesHelper
+  # :on, :off, :outdated (it now sends more than the family agreed to), or the Ai::Availability
+  # saying why a row that's on can't run. A family admin's own AI switch doesn't count here.
+  def ai_feature_status(key)
+    family = Current.family
+    return :off unless family.ai_consented?(key)
+    return :outdated unless family.ai_consent_covers?(key, Ai::Routes.sends_for(key))
+
+    availability = Ai.availability(key, family:, user: Current.user)
+    availability.offered? ? :on : availability
+  end
+
+  # The endpoints the row's features may use for this family, each once.
+  def ai_feature_endpoints(key)
+    features = Ai::Routes.features.select { Ai::Routes.row_key(_1) == key && Ai::Routes.fetch(_1)[:needs] }
+    features.flat_map { Current.family.ai_routes_for(_1) }.map(&:endpoint).uniq(&:name)
+  end
+
+  # A member's own switch counts only while an admin allows them AI.
+  def ai_member_state(member)
+    return :blocked unless member.ai_allowed
+
+    member.ai_enabled ? :on : :not_turned_on
+  end
+
+  # Who turned the row on and when, or that the upgrade did.
+  def ai_feature_agreed(key)
+    entry = Current.family.ai_consents[key.to_s]
+    return unless entry
+
+    by = Current.family.users.find_by(id: entry["by"]) if entry["by"]
+    return t("settings.ai.features.row.agreed_upgrade") unless by
+
+    t("settings.ai.features.row.agreed", name: by.display_name, date: l(Time.zone.parse(entry["at"]).to_date, format: :long))
+  end
+end

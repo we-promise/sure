@@ -6,17 +6,20 @@ en:
       operator_family: "your server admin's limit for this household"
       own: "your household's own limit"
     availability:
-      assistant_off:
-        admin: "%{feature} is off: this household's assistant is set to None in app. Change it in Settings → AI features."
-        member: "%{feature} is off: this household uses its own agent through MCP instead."
+      blocked_by_admin:
+        member: Your family admin has turned AI off for you.
       capability_missing:
         admin: "%{feature} is unavailable: none of the configured AI models can do it. Check the models in Settings → AI endpoints."
         member: "%{feature} is unavailable: none of the configured AI models can do it."
       cost_cap_reached:
         admin: "AI spending limit reached: %{limit} (%{cap}). %{feature} is paused until %{resets_on}, when paid models resume; free models keep running."
         member: "AI spending limit reached: %{limit} (%{cap}). %{feature} is paused until %{resets_on}, when paid models resume; free models keep running."
+      consent_outdated:
+        admin: "%{feature} is paused: it now sends more than your household agreed to. Review it in Settings → AI features."
+        member: "%{feature} is paused until a family admin reviews what it now sends."
       no_family_consent:
-        member: "%{feature} needs a family admin to turn AI on. They can turn it on from the AI assistant."
+        admin: "%{feature} is off for your household. Turn it on in Settings → AI features."
+        member: "%{feature} is off for your household. A family admin can turn it on."
       not_configured:
         admin: "%{feature} is unavailable: no AI model is set up for it. Add one in Settings → AI routes."
         member: "%{feature} is unavailable: AI isn't set up for it on this instance."
