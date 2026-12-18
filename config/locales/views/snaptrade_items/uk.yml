@@ -129,6 +129,7 @@ uk:
       requires_update: "З'єднання потребує оновлення"
       error: "Помилка синхронізації"
       status: "Остання синхронізація %{timestamp} тому - %{summary}"
+      status_without_summary: "Остання синхронізація %{timestamp} тому"
       status_never: "Ніколи не синхронізовано"
       reconnect: "Перепідключити"
       connect_brokerage: "Підключити брокера"

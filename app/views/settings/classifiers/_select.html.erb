@@ -2,13 +2,12 @@
 <%# One dropdown row of Settings → Classifier; choices: [[label, value]].
     DS::Select submits its auto-submitting form when a choice is picked.
     width is the select's width from sm up, written as whole sm: classes
-    ("sm:w-64 sm:max-w-1/2") so Tailwind sees them; below sm it is full. %>
-<%= render DS::SettingRow.new do %>
-  <div class="flex-1 min-w-0">
-    <label for="<%= key %>_trigger" class="block text-sm text-primary"><%= label %></label>
-    <p class="text-xs text-secondary"><%= hint %></p>
-  </div>
+    ("sm:w-64 sm:max-w-1/2") so Tailwind sees them; below sm it is full.
+    DS::Select names its trigger only from a label of its own, so the row's
+    label is repeated for it, visually hidden. %>
+<%= render DS::SettingRow.new(label: label, hint: hint, stack_on_phone: true) do %>
   <div class="w-full <%= width %> shrink-0">
+    <label for="<%= key %>_trigger" class="sr-only"><%= label %></label>
     <%= render DS::Select.new(form: form, method: key, selected: settings.public_send(key),
                               items: choices.map { |choice_label, value| { value: value, label: choice_label } }) %>
   </div>
