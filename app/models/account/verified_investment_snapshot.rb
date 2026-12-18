@@ -11,18 +11,21 @@ class Account::VerifiedInvestmentSnapshot
   def import!(file:, date:, total:, cash:, currency:)
     raise ArgumentError unless file.is_a?(ActionDispatch::Http::UploadedFile) && file.size <= 1.megabyte
 
-    header, *records = CSV.parse(file.read.force_encoding("UTF-8").delete_prefix("\uFEFF"), skip_blanks: true)
+    text = file.read.force_encoding("UTF-8")
+    raise ArgumentError unless text.valid_encoding? && !text.include?("\0")
+
+    header, *records = CSV.parse(text.delete_prefix("\uFEFF"), skip_blanks: true)
     raise ArgumentError unless header == %w[ticker mic qty price amount cost_basis] && records.size <= 5_000
 
     securities = Security.where("UPPER(ticker) IN (?)", records.map { |row| row.first.to_s.strip.upcase })
-      .index_by { |s| [ s.ticker.upcase, s.exchange_operating_mic.to_s.upcase ] }
+      .group_by { |s| [ s.ticker.upcase, s.exchange_operating_mic.to_s.upcase ] }
     positions = records.map do |row|
       raise ArgumentError unless row.size == header.size
       ticker, mic, qty, price, amount, basis = row
-      security = securities[[ ticker.to_s.strip.upcase, mic.to_s.strip.upcase ]]
-      raise ArgumentError unless security
+      matches = securities[[ ticker.to_s.strip.upcase, mic.to_s.strip.upcase ]]
+      raise ArgumentError unless ticker.present? && matches&.one?
 
-      { security_id: security.id, qty: qty, price: price, amount: amount, cost_basis: basis.presence }
+      { security_id: matches.first.id, qty: qty, price: price, amount: amount, cost_basis: basis.presence }
     end
     publish!(date: date, total: total, cash: cash, positions: positions, currency: currency)
   end
@@ -30,6 +33,7 @@ class Account::VerifiedInvestmentSnapshot
   def publish!(date:, total:, cash:, positions:, currency: @account.currency)
     date = Date.iso8601(date.to_s)
     total, cash = [ total, cash ].map { |value| decimal(value, 4) }
+    raise ArgumentError if (total - cash).abs >= 10**15
     rows = positions.map { |position| holding_attributes(position) }
     unless rows.pluck(:security_id).uniq.size == rows.size && rows.sum(0.to_d) { |row| row.fetch(:amount) } + cash == total
       raise ArgumentError, "The position values and cash must reconcile to the reported total, with one row per security"
@@ -40,7 +44,7 @@ class Account::VerifiedInvestmentSnapshot
     provider = @account.account_providers.find_by(provider_type: "SimplefinAccount")&.provider
     raise ArgumentError, "A SimpleFIN link is required" unless provider
 
-    provider.with_lock do
+    provider.with_lock(requires_new: true) do
       @account.lock!
       raise ArgumentError, "Cannot publish while deletion is pending" if @account.pending_deletion?
       raise ArgumentError, "Currency must match the account" unless currency == @account.currency && provider.currency == currency
@@ -101,8 +105,14 @@ class Account::VerifiedInvestmentSnapshot
     end
 
     def decimal(value, scale)
+      # Bound input before parsing: an exponent can expand far beyond the column.
+      if value.is_a?(String)
+        raise ArgumentError unless value.match?(/\A[+-]?\d{1,16}(?:\.\d{1,18})?\z/)
+      end
+
       result = BigDecimal(value.to_s)
-      raise ArgumentError, "Invalid snapshot number" unless result.finite? && result.round(scale) == result
+      limit = scale == 18 ? 10**16 : 10**15
+      raise ArgumentError, "Invalid snapshot number" unless result.finite? && result.abs < limit && result.round(scale) == result
 
       result
     end

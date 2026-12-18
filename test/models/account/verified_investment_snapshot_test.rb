@@ -82,6 +82,16 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
     assert_nil @account.reload.verified_investment_snapshot_date
   end
 
+  test "invalid quantities and a failed balance write leave no partial close" do
+    [ "1e99999999", "0.0000000000000000001", "10000000000000000" ].each do |qty|
+      assert_raises(ArgumentError) { publish(position: @position.merge(qty: qty)) }
+    end
+    Balance.any_instance.stubs(:save!).raises(ActiveRecord::RecordInvalid)
+    assert_raises(ActiveRecord::RecordInvalid) { publish }
+    assert_empty @account.reload.holdings
+    assert_nil @account.verified_investment_snapshot_date
+  end
+
   test "a new snapshot can close a position; zero or unknown basis is not inferred" do
     publish(date: Date.current - 2, position: @position.merge(cost_basis: nil))
     assert_nil @account.current_holdings.sole.avg_cost
