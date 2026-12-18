@@ -15,6 +15,22 @@ class EnableBankingItem::ImporterEarlyFetchTest < ActiveSupport::TestCase
     @item.stubs(:upsert_enable_banking_snapshot!)
   end
 
+  test "a request arriving after session lookup stays pending for the next sync" do
+    importer = EnableBankingItem::Importer.new(@item, enable_banking_provider: mock())
+    importer.stubs(:fetch_and_store_transactions).returns(success: true, transactions_count: 0)
+    item = @item
+    importer.define_singleton_method(:fetch_session_data) do
+      rows = [ { uid: "early-uuid", identification_hash: "early_uid" } ]
+      item.enable_banking_accounts.create!(uid: "late", account_id: "late-api", name: "Late", currency: "EUR")
+      item.update!(session_id: "successor", full_history_fetch_requested_at: Time.current)
+      { accounts: rows }
+    end
+    importer.import
+
+    assert_not_nil @item.reload.full_history_fetch_requested_at
+    assert_nil @item.enable_banking_accounts.find_by!(uid: "late").early_fetched_at
+  end
+
   test "unresolved consent does not report a successful authorization" do
     provider = mock()
     provider.stubs(:create_session).returns(session_id: "new", accounts: [

@@ -235,7 +235,10 @@ class EnableBankingItem < ApplicationRecord
 
     result
   rescue UnresolvedConsent
-    update!(status: :requires_update)
+    # Another callback may already have replaced this failed session.
+    with_lock("FOR NO KEY UPDATE") do
+      update!(status: :requires_update) if session_id == result[:session_id]
+    end
     raise
   end
 

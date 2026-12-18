@@ -124,6 +124,7 @@ class EnableBankingItem::Importer
       return { success: false, error: I18n.t("enable_banking_items.errors.session_invalid"), accounts_updated: 0, transactions_imported: 0 }
     end
 
+    @request_before_lookup = EnableBankingItem.where(id: enable_banking_item.id).pick(:full_history_fetch_requested_at)
     session_data = fetch_session_data
     unless session_data
       error_msg = @session_error || I18n.t("enable_banking_items.errors.unexpected")
@@ -1584,6 +1585,10 @@ class EnableBankingItem::Importer
     def handle_full_history_request
       capture_full_history_request
       return unless full_history_fetch?
+
+      # A later authorization can include products absent from this session.
+      # Leave its request for a sync with fresh bindings.
+      return if @bound_ids && @full_history_requested_at != @request_before_lookup
 
       @full_history_incomplete = true if @unresolved_consent
       fetch_unlinked_accounts_after_authorization

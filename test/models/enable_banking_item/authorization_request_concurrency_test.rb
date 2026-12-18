@@ -37,6 +37,25 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
     EnableBankingItem.where(id: @item.id).delete_all
   end
 
+  test "a failed authorization cannot invalidate a newer successful session" do
+    provider = mock()
+    provider.stubs(:create_session).returns(session_id: "failed", accounts: [])
+    @item.stubs(:enable_banking_provider).returns(provider)
+    @item.define_singleton_method(:import_accounts_from_session) do |_rows|
+      # Simulate the other callback committing before this failure is handled.
+      Thread.new do
+        EnableBankingItem.connection_pool.with_connection do
+          EnableBankingItem.find(id).update!(session_id: "successor", status: :good)
+        end
+      end.value
+      raise EnableBankingItem::UnresolvedConsent
+    end
+
+    assert_raises(EnableBankingItem::UnresolvedConsent) { @item.complete_authorization(code: "code") }
+    assert_equal "successor", @item.reload.session_id
+    assert @item.good?
+  end
+
   test "a sync created while the authorization waits for the item lock is older than its request" do
     authorizing = EnableBankingItem.find(@item.id)
     provider = mock
