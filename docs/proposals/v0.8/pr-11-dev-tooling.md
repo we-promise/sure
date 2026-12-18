@@ -32,13 +32,13 @@ flowchart LR
     E1["OPENAI_* / JEV_* / EMBEDDING_*"] --> L1["Ai::LegacyEnvConfig"] --> T1[("ai_* tables")]
   end
   subgraph After
-    F["test/fixtures/files/ai/{e2e,evals}/*.yml<br/>keys as ${VAR}"] -->|"AI_CONFIG"| C["Ai::ConfigFile.boot!<br/>(ai:installed_config)"] --> T2[("ai_* tables")]
+    F["test/support/ai_configs/{e2e,evals}/*.yml<br/>keys as ${VAR}"] -->|"AI_CONFIG"| C["Ai::ConfigFile.boot!<br/>(ai:installed_config)"] --> T2[("ai_* tables")]
     T2 --> P["Eval::ProviderFactory<br/>endpoint that lists EVAL_MODEL,<br/>else the only one"]
   end
 ```
 
 1. **End-to-end tests load AI config files.**
-   - `test/fixtures/files/ai/e2e/` has `kilo.yml`, `jev.yml` (Jev categorizes, Kilo its shadow),
+   - `test/support/ai_configs/e2e/` has `kilo.yml`, `jev.yml` (Jev categorizes, Kilo its shadow),
      `jev_shadow.yml` (Kilo categorizes, Jev shadows every run through `ai_shadow_rates`) and
      `cohere.yml` (Cohere embeds into pgvector).
    - Each was checked against `ai:export_config` of the variables it replaces.
