@@ -611,10 +611,11 @@ class PropertiesControllerTest < ActionDispatch::IntegrationTest
     assert_match "Unknown", response.body
   end
 
-  def signed_preview_token(family: @user.family)
+  def signed_preview_token(family: @user.family, preview_id: SecureRandom.uuid)
     Rails.application.message_verifier(:avm_preview).generate(
       {
         "provider_key" => "rentcast",
+        "preview_id" => preview_id,
         "name" => "AVM Home",
         "address" => {
           "line1" => "5500 Grand Lake Dr",
@@ -671,6 +672,35 @@ class PropertiesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "TX", address.region
     assert_equal "78244", address.postal_code
     assert_equal "US", address.country
+  end
+
+  test "confirming the same AVM preview twice keeps one account" do
+    provider = mock
+    provider.expects(:fetch_property_valuation).never
+    Provider::Registry.stubs(:rentcast).returns(provider)
+    confirm_params = { avm_provider: "rentcast", avm_step: "confirm", avm_preview_token: signed_preview_token, account: { accountable_type: "Property" } }
+
+    assert_difference -> { Account.count } => 1 do
+      2.times { post properties_path, params: confirm_params }
+    end
+
+    assert_redirected_to account_path(Account.order(:created_at).last)
+  end
+
+  test "rejects an AVM preview token without a preview id" do
+    Provider::Registry.stubs(:rentcast).returns(mock)
+
+    assert_no_difference "Account.count" do
+      post properties_path, params: {
+        avm_provider: "rentcast",
+        avm_step: "confirm",
+        avm_preview_token: signed_preview_token(preview_id: nil),
+        account: { accountable_type: "Property" }
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_match "preview has expired", response.body
   end
 
   test "re-renders lookup form when the AVM provider returns an error" do

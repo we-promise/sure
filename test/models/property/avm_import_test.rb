@@ -20,7 +20,7 @@ class Property::AvmImportTest < ActiveSupport::TestCase
   end
 
   test "keeps imported history out of the purchase value" do
-    account = @import.create_account(valuation_with_history([ [ 10.years.ago.to_date, 800_000.to_d ], [ 1.year.ago.to_date, 1_050_000.to_d ] ]))
+    account = @import.create_account(valuation_with_history([ [ 10.years.ago.to_date, 800_000.to_d ], [ 1.year.ago.to_date, 1_050_000.to_d ] ]), preview_id: SecureRandom.uuid)
     property = account.property
 
     assert_equal 3, account.entries.valuations.count
@@ -28,8 +28,18 @@ class Property::AvmImportTest < ActiveSupport::TestCase
     assert_equal 1_104_700, property.purchase_price.amount
   end
 
+  test "confirming the same preview again returns its account without a second import" do
+    preview_id = SecureRandom.uuid
+    data = valuation_with_history([ [ 10.years.ago.to_date, 800_000.to_d ] ])
+    account = @import.create_account(data, preview_id: preview_id)
+
+    assert_no_difference [ -> { Account.count }, -> { Entry.count } ] do
+      assert_equal account, @import.create_account(data, preview_id: preview_id)
+    end
+  end
+
   test "a purchase value the user records counts, even after older imported history" do
-    account = @import.create_account(valuation_with_history([ [ 10.years.ago.to_date, 800_000.to_d ], [ 3.years.ago.to_date, 950_000.to_d ] ]))
+    account = @import.create_account(valuation_with_history([ [ 10.years.ago.to_date, 800_000.to_d ], [ 3.years.ago.to_date, 950_000.to_d ] ]), preview_id: SecureRandom.uuid)
 
     account.create_reconciliation(balance: 900_000, date: 5.years.ago.to_date)
     assert_equal 900_000, account.property.reload.purchase_price.amount
@@ -49,7 +59,7 @@ class Property::AvmImportTest < ActiveSupport::TestCase
       end
     end)
 
-    account = @import.create_account(valuation_with_history([ [ valued_on.prev_month, 1_090_000.to_d ], [ valued_on, 1_000_000.to_d ] ]))
+    account = @import.create_account(valuation_with_history([ [ valued_on.prev_month, 1_090_000.to_d ], [ valued_on, 1_000_000.to_d ] ]), preview_id: SecureRandom.uuid)
 
     assert_equal valued_on.next_day, Date.current
     current = account.entries.valuations.find_by!(date: valued_on)
@@ -65,7 +75,7 @@ class Property::AvmImportTest < ActiveSupport::TestCase
     assert_no_difference -> { Account.count } do
       assert_difference -> { DebugLogEntry.where(provider_key: "tapline", category: "provider_sync_error").count }, 1 do
         assert_raises(Property::AvmImport::Error) do
-          @import.create_account(valuation_with_history([ [ failing_date, nil ] ]))
+          @import.create_account(valuation_with_history([ [ failing_date, nil ] ]), preview_id: SecureRandom.uuid)
         end
       end
     end

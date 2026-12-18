@@ -168,8 +168,8 @@ class PropertiesController < ApplicationController
         # refresh job then spends quota on. Everything is rebuilt from the
         # token payload, so nothing user-editable is trusted.
         payload = verify_avm_preview_token!
-        # The configured check above covers the submitted provider, so the preview must name the same one.
-        unless payload["provider_key"] == provider_key
+        # The configured check above covers the submitted provider, so the preview must name the same one; its id makes a repeat confirm idempotent.
+        unless payload["provider_key"] == provider_key && payload["preview_id"].present?
           raise Property::AvmImport::Error.new(t("providers.property_valuation.preview_expired"))
         end
 
@@ -182,7 +182,7 @@ class PropertiesController < ApplicationController
           external_id: payload["external_id"]
         )
 
-        @account = importer.create_account(avm_data_from_payload(payload))
+        @account = importer.create_account(avm_data_from_payload(payload), preview_id: payload["preview_id"])
 
         # The provider lookup fills in what the manual wizard's balance and
         # address steps would have collected, so the account is complete —
@@ -209,6 +209,7 @@ class PropertiesController < ApplicationController
         @avm_preview_token = avm_preview_verifier.generate(
           {
             "provider_key" => provider_key,
+            "preview_id" => SecureRandom.uuid,
             "name" => params.dig(:account, :name),
             "address" => avm_address_params.to_h,
             "external_id" => avm_external_id_param,

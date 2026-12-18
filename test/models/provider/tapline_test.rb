@@ -226,6 +226,17 @@ class Provider::TaplineTest < ActiveSupport::TestCase
     assert_not_requested :get, %r{api\.tapline\.sh}
   end
 
+  test "a rejected request at the month boundary undoes its own month's count" do
+    ProviderRequestCount.create!(provider_key: "tapline", period: "2026-11", count: Provider::Tapline::MAX_REQUESTS_PER_MONTH)
+    ProviderRequestCount.create!(provider_key: "tapline", period: "2026-12", count: 1)
+    ProviderRequestCount.stubs(:current_period).returns("2026-11").then.returns("2026-12")
+
+    assert_raises(Provider::Tapline::RateLimitError) { @provider.send(:record_monthly_request!) }
+
+    assert_equal Provider::Tapline::MAX_REQUESTS_PER_MONTH, ProviderRequestCount.count_for("tapline", period: "2026-11")
+    assert_equal 1, ProviderRequestCount.count_for("tapline", period: "2026-12")
+  end
+
   test "refuses a base URL that is not https, so the API key is never sent in cleartext" do
     previous = ENV["TAPLINE_URL"]
     ENV["TAPLINE_URL"] = "http://localhost:4010"

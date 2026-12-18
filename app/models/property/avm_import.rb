@@ -48,9 +48,13 @@ class Property::AvmImport
   end
 
   # Step 2: creates the active property account from the user-confirmed
-  # valuation data. No provider request is made here.
-  def create_account(data)
+  # valuation data. No provider request is made here. A repeated confirm of
+  # the same preview returns the account it already created.
+  def create_account(data, preview_id:)
     validate_inputs!
+
+    previewed_account = find_previewed_account(preview_id)
+    return previewed_account if previewed_account
 
     account = nil
     Account.transaction do
@@ -68,6 +72,7 @@ class Property::AvmImport
           avm_provider: provider_key,
           avm_external_id: data.external_id.presence || external_id,
           avm_last_synced_on: Date.current,
+          avm_preview_id: preview_id,
           # Each provider covers a single country, so the country isn't
           # collected in the lookup form.
           address_attributes: address_attributes.merge(country: provider_class.supported_country)
@@ -98,6 +103,9 @@ class Property::AvmImport
       metadata: { date: e.date.iso8601, history_points: data.history.to_a.size }
     )
     raise Error.new(e.message)
+  # A concurrent confirm of the same preview committed first.
+  rescue ActiveRecord::RecordNotUnique
+    find_previewed_account(preview_id) || raise
   rescue ActiveRecord::RecordInvalid => e
     raise Error.new(e.record.errors.full_messages.to_sentence.presence || e.message)
   end
@@ -123,6 +131,10 @@ class Property::AvmImport
         account.property.name_avm_valuation!(date)
         account.entries.valuations.where(date: date).update_all(source: Property::AVM_HISTORY_SOURCE)
       end
+    end
+
+    def find_previewed_account(preview_id)
+      family.accounts.find_by(accountable_type: "Property", accountable_id: Property.where(avm_preview_id: preview_id).select(:id))
     end
 
     def provider_class

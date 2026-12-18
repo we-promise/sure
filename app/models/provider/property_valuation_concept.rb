@@ -144,10 +144,12 @@ module Provider::PropertyValuationConcept
     # database counter (not Rails.cache) so the hard cap can't be reset by
     # cache eviction or a restart.
     def record_monthly_request!
-      count = ProviderRequestCount.increment!(provider_key)
+      # One period for both calls, so an undo that runs past midnight on the last day hits the counted month.
+      period = ProviderRequestCount.current_period
+      count = ProviderRequestCount.increment!(provider_key, period: period)
 
       if count > max_requests_per_month
-        ProviderRequestCount.decrement!(provider_key)
+        ProviderRequestCount.decrement!(provider_key, period: period)
         raise self.class::RateLimitError.new("#{self.class.name.demodulize} monthly request limit reached (#{max_requests_per_month} per month)")
       end
     end
