@@ -6,6 +6,7 @@ nl:
     accounts: "Accounts"
     ai_categorization: Categorisatie
     ai_documents: Documenten
+    ai_health: AI-status
     ai_endpoints: AI-endpunten
     ai_families: Huishoudens
     ai_family_routes: Onze routes
