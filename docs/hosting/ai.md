@@ -198,9 +198,9 @@ can do.
 ### OpenAI
 
 The `openai` preset uses OpenAI's Responses API, its vector stores for documents, and strict JSON
-schemas. Reasoning models such as `gpt-6.1-sol` and `gpt-6-sol` need the Responses API for tools;
-`gpt-6.1-sol` doesn't support tool calling in chat completions, or the `none` and `minimal`
-reasoning efforts. See OpenAI's [model documentation](https://developers.openai.com/api/docs/models/gpt-6.1-sol).
+schemas. Reasoning models such as `gpt-6.2-sol`, `gpt-6.1-sol` and `gpt-6-luna` need the Responses API for
+tools; `gpt-6.1-sol` doesn't support tool calling in chat completions, and `gpt-6.2-sol` rejects the
+`none` reasoning effort. See OpenAI's [model documentation](https://developers.openai.com/api/docs/models/gpt-6.2-sol).
 A regional OpenAI host (`us.api.openai.com`) is still OpenAI. Pricing:
 [OpenAI pricing](https://openai.com/api/pricing/).
 
@@ -377,8 +377,8 @@ endpoints:
     api_key: ${AI_KEY_ANTHROPIC}
 
 routes:
-  chat:       [anthropic/claude-sonnet-4-6]
-  categorize: [gpu/qwen3-8b, anthropic/claude-haiku-4-5]
+  chat:       [anthropic/claude-sonnet-5-5]
+  categorize: [gpu/qwen3-8b, anthropic/claude-haiku-5-5]
 
 settings:
   vector_store_backend: pgvector   # with qdrant, QDRANT_URL and QDRANT_API_KEY stay environment variables
@@ -828,8 +828,8 @@ A model whose price RubyLLM doesn't know, or that you pay differently for, can c
 
 ```yaml
 models:
-  - name: claude-haiku-4-5   # the anthropic preset's own entry, with these prices
-    prices: { input: 0.8, output: 4, cache_read: 0.08, cache_write: 1 }
+  - name: claude-haiku-5-5   # the anthropic preset's own entry, with these prices (prompts up to 100K tokens)
+    prices: { input: 0.1, output: 0.5, cache_read: 0.01, cache_write: 0.125 }
 ```
 
 A rate left out keeps RubyLLM's. A model with no known price shows N/A, isn't counted in cost
@@ -877,14 +877,14 @@ for model-versus-context tradeoffs and a repeatable comparison checklist.
 
 **Chat** needs reliable **tool** calling:
 
-- **Cloud:** `gpt-4.1` or `gpt-5` (most reliable function calling), `claude-sonnet-4-6` (excellent
-  reasoning), `gemini-3.8-flash` (fast and affordable). For complex analysis, `gpt-6.1-sol`.
-- **Local:** `qwen3-30b` (strong tool calling and reasoning; 24 GB+, 14 GB at 3-bit), `gpt-oss-20b`
-  (12 GB), `qwen3-8b` or `llama3.1:8b` (8 GB, still calls tools).
+- **Cloud:** `gpt-6.2-sol` (reliable function calling), `claude-sonnet-5-5` (excellent reasoning),
+  `gemini-3.8-flash` (fast and affordable). For complex analysis, `gpt-6.1-sol`.
+- **Local:** `qwen4:35b-a3b` (strong tool calling and reasoning, reads images; about 37 GB at 4-bit),
+  `gpt-oss-20b` (12 GB), `qwen3-8b` or `llama3.1:8b` (8 GB, still calls tools).
 
 **Categorization and merchants** need **structured output**, not tools:
 
-- **Cloud:** the chat models, or a cheaper one such as `gpt-4o-mini`, `claude-haiku-4-5` or
+- **Cloud:** the chat models, or a cheaper one such as `gpt-6-luna`, `claude-haiku-5-5` or
   `gemini-3.5-flash-lite`; Jev for categorization.
 - **Local:** any model that works for chat; smaller ones may suffice. Some models don't follow JSON
   schemas: check with **AI health**'s structured output check.
