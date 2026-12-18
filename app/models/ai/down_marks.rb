@@ -42,6 +42,9 @@ module Ai::DownMarks
 
   def down?(route) = state(route) != :up
 
+  # Whether the endpoint's key (or its lack of one) is marked down: a 401 or 402 on it.
+  def key_down?(endpoint) = Rails.cache.exist?(key_key(endpoint))
+
   def key_for(route, error)
     case error
     when Ai::Error::Unreachable then server_key(route.endpoint)

@@ -56,6 +56,17 @@ class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
     Ai::PriceOverrides.reset!
   end
 
+  test "a call on a household's own key is recorded as the household's spend" do
+    stub_request(:post, URL).to_return(status: 200, body: OK.to_json, headers: json)
+    operator = @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup))
+
+    @model = @model.with(endpoint: @endpoint.with(api_key: "family-key"))
+    own = @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup))
+
+    assert_not operator.family_key
+    assert own.family_key
+  end
+
   test "a request the provider refused before running records zero — proof it wasn't billed" do
     stub_request(:post, URL).to_return(status: 401, body: { error: { message: "Invalid key" } }.to_json, headers: json)
 

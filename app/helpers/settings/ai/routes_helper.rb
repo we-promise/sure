@@ -8,12 +8,15 @@ module Settings::Ai::RoutesHelper
     entries.each_with_index.to_h { |entry, index| [ index.to_s, entry_params(entry) ] }
   end
 
-  # The list with entry `index` moved `by` places (-1 up, 1 down).
-  def route_list_moved(entries, index, by)
-    list = entries.dup
-    list.insert(index + by, list.delete_at(index))
-    route_list_params(list)
+  # The list with entry `index` moved `by` places (-1 up, 1 down); unchanged past either end.
+  def self.moved(list, index, by)
+    target = index + by
+    return list unless target.between?(0, list.size - 1)
+
+    list.dup.tap { _1.insert(target, _1.delete_at(index)) }
   end
+
+  def route_list_moved(entries, index, by) = route_list_params(Settings::Ai::RoutesHelper.moved(entries, index, by))
 
   def route_list_without(entries, index) = route_list_params(entries.reject.with_index { |_, i| i == index })
 

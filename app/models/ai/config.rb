@@ -133,6 +133,10 @@ class Ai::Config
 
   def endpoint(name) = endpoints.find { _1.name == name.to_s }
 
+  # Whether a call on `endpoint` runs on a family's own key: one that is set and isn't the
+  # instance endpoint's. Spend on it counts against the family's own limit, not the operator's.
+  def family_key?(endpoint) = endpoint.api_key.present? && endpoint(endpoint.name)&.api_key != endpoint.api_key
+
   # What the routes page says about a feature's list: :ok, :no_model (nothing listed), or
   # :no_capable_model (nothing listed can do it; for PDF import, nothing that reads).
   def route_status(feature)
