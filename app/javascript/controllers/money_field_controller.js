@@ -901,6 +901,10 @@ export default class extends Controller {
   // the decimal point the amount was pasted with, as a typed comma is kept.
   #pastedNumber({ pasted, precision, read }, text, whole) {
     if (!whole) {
+      // Digits alone go in as they are: at the caret they can complete a
+      // number, and their leading zeros are part of it ("005" over the "000"
+      // of "0.000" is 0.005, not 0.5).
+      if (/^\s*\d+\s*$/.test(text)) return text.trim();
       // Digits past what one typed number holds are rounded off, as the
       // field rounds its own unrounded output (unroundedDecimalText).
       const number = pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read);
