@@ -10,31 +10,24 @@ nb:
         member: "%{feature} er ikke tilgjengelig: AI er ikke satt opp for dette på denne instansen."
       user_disabled:
         member: "%{feature} krever at AI er slått på. Du kan slå det på fra AI-assistenten."
-      consent_outdated:
-        admin: "%{feature} er satt på pause: den sender nå mer enn husholdningen din har godtatt. Se gjennom den i Innstillinger → AI-funksjoner."
-        member: "%{feature} er satt på pause til en familieadministrator har sett gjennom hva den nå sender."
-      no_family_consent:
-        admin: "%{feature} er slått av for husholdningen din. Slå den på i Innstillinger → AI-funksjoner."
-        member: "%{feature} er slått av for husholdningen din. En familieadministrator kan slå den på."
     consent_rows:
-      bill_setup: Regninger
-      categorize: Kategorier
-      chat: Chat
-      detect_merchants: Forhandlere
-      embed: Dokumenter
-      extract_pdf: PDF-import
+      bill_setup: "Regninger"
+      categorize: "Kategorier"
+      chat: "Chat"
+      detect_merchants: "Forhandlere"
+      embed: "Dokumenter"
+      extract_pdf: "PDF-import"
     sends:
-      bill_configuration: Regningens nåværende innstillinger
-      category_names: Kategorinavnene dine
-      chat_messages: Chatmeldingene dine
-      depends_on_vector_store: Dokumentene du har lastet opp, som hele filer til et vektorlager eller som tekstbiter til en embedding-modell
-      looked_up_financial_data: De økonomiske dataene assistenten slår opp for å svare
-      merchant_names: Forhandlernavn
-      search_query: Søketeksten din
-      stored_document_text: Teksten i kontoutskrifter som er lagret i arkivet ditt
-      transaction_amounts: Transaksjonsbeløp
-      transaction_dates: Transaksjonsdatoer
-      transaction_names: Transaksjonsnavn
-      transaction_notes: Transaksjonsnotater
-      transaction_types: Om hver transaksjon er en inntekt eller en utgift
-      uploaded_document: Dokumentet du laster opp
+      bill_configuration: "Regningens nåværende innstillinger"
+      category_names: "Kategorinavnene dine"
+      chat_messages: "Chatmeldingene dine"
+      looked_up_financial_data: "De økonomiske dataene assistenten slår opp for å svare"
+      merchant_names: "Forhandlernavn"
+      search_query: "Søketeksten din"
+      stored_document_text: "Teksten i kontoutskrifter som er lagret i arkivet ditt"
+      transaction_amounts: "Transaksjonsbeløp"
+      transaction_dates: "Transaksjonsdatoer"
+      transaction_names: "Transaksjonsnavn"
+      transaction_notes: "Transaksjonsnotater"
+      transaction_types: "Om hver transaksjon er en inntekt eller en utgift"
+      uploaded_document: "Dokumentet du laster opp"

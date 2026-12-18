@@ -3,8 +3,8 @@
 # `shadow`, with a requester that rebuilds it from ids (`ai_shadow_generation`); `categorize` is
 # the only one that does.
 #
-# The rate is the family's (`effective_categorization_shadow_rate`), which is enough while
-# categorize is the only feature with a shadow.
+# How often is the operator's choice, per feature (Ai::Config#shadow_rates); whether a family's
+# data takes part is the family's (its `shadow_<feature>` consent, which the router checks).
 module Ai::Shadow
   EVENT = "compare.ai_shadow".freeze
 
@@ -14,11 +14,7 @@ module Ai::Shadow
 
   def shadow?(feature) = Ai::Routes::MATRIX.dig(feature.to_sym, :shadow_of).present?
 
-  def rate(feature, family)
-    return 0.0 unless family
-
-    feature.to_sym == :categorize ? family.effective_categorization_shadow_rate : 0.0
-  end
+  def rate(feature) = Ai::Config.current.shadow_rate(feature)
 
   # Samples the call and, on a hit, enqueues Ai::ShadowJob with the fingerprint of the items the
   # primary was sent and its compared answer, never the items themselves: job arguments sit in Redis
@@ -31,8 +27,8 @@ module Ai::Shadow
     return unless generation.shadow_compare && generation.items && result.success? && result.route
     return unless Ai::Routes::MATRIX.key?(feature_for(feature))
 
-    rate = rate(feature, generation.family)
-    return unless rate.positive? && rand < rate
+    rate = rate(feature)
+    return unless generation.family && rate.positive? && rand < rate
     return unless Ai::Router.new(family: generation.family).resolve(feature_for(feature)).is_a?(Ai::Plan)
 
     # Identity, not value: the same transaction can appear twice in a batch. Build the lookup

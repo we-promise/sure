@@ -13,11 +13,11 @@ class AiShadowUsageTest < ActiveSupport::TestCase
 
   setup do
     @family = families(:dylan_family)
-    @family.update!(categorization_shadow_rate: 1.0)
     @account = @family.accounts.create!(name: "Shadow usage", balance: 0, currency: "USD", accountable: Depository.new)
     @category = @family.categories.create!(name: "Coffee")
     @txn = create_transaction(account: @account, name: "Blue Bottle").transaction
     use_ai_routes
+    use_ai_shadow_rate(1.0)
   end
 
   test "the shadow's usage rows are its own, tagged shadow; the primary's stay plain" do

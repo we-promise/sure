@@ -14,7 +14,7 @@ module Ai::Consent
     if family
       key = Ai::Routes.consent_key(feature)
       return :no_family_consent unless family.ai_consented?(key)
-      return :consent_outdated unless family.ai_consent_covers?(key, Ai::Routes.sends_for(key))
+      return :consent_outdated unless family.ai_consent_covers?(key, Ai::Routes.sends_for(key, family:))
     end
 
     return unless Ai::Routes.fetch(feature)[:consent] == :user

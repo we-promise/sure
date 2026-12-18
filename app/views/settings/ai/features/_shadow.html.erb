@@ -1,0 +1,34 @@
+<%# locals: (feature:) %>
+<%# The switch letting the instance compare a second model on this row's data, shown while the row
+    is on and the instance has a comparison route. Its own consent key; off by default. %>
+<% on = Current.family.ai_consented?(feature) %>
+<% primary = Ai::Routes.fetch(feature)[:shadow_of] %>
+<% rate = Ai::Config.current.shadow_rate(primary) %>
+<div id="<%= feature %>" class="space-y-3 border-t border-primary pt-4">
+  <div class="flex items-start justify-between gap-4">
+    <div class="space-y-1">
+      <p class="font-medium text-primary"><%= t("settings.ai.features.shadow.title") %></p>
+      <p class="text-secondary"><%= t("settings.ai.features.shadow.body") %></p>
+    </div>
+    <% if on %>
+      <%= render DS::Button.new(text: t("settings.ai.features.row.turn_off"), href: settings_ai_features_path, method: :patch,
+                                params: { key: feature, on: 0 }, variant: :outline, size: :sm) %>
+    <% else %>
+      <%= render DS::Button.new(text: t("settings.ai.features.row.turn_on"), href: settings_ai_features_path, method: :patch,
+                                params: { key: feature, on: 1 }, size: :sm,
+                                confirm: CustomConfirm.new(title: t("settings.ai.features.shadow.turn_on_title"),
+                                                           body: t("settings.ai.features.shadow.turn_on_body"),
+                                                           btn_text: t("settings.ai.features.row.turn_on"))) %>
+    <% end %>
+  </div>
+  <div>
+    <p class="font-medium text-primary"><%= t("settings.ai.features.shadow.runs_on") %></p>
+    <%= render "settings/ai/features/endpoints", endpoints: Ai::Config.current.routes_for(feature).map(&:endpoint).uniq(&:name) %>
+  </div>
+  <p class="text-xs text-secondary">
+    <%= rate.positive? ? t("settings.ai.features.shadow.rate", percent: number_to_percentage(rate * 100, precision: 0)) : t("settings.ai.features.shadow.no_rate") %>
+  </p>
+  <% if on || Current.family.categorization_comparisons.exists? %>
+    <%= render "settings/ai/features/shadow_results" %>
+  <% end %>
+</div>

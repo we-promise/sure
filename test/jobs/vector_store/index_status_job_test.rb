@@ -30,6 +30,17 @@ class VectorStore::IndexStatusJobTest < ActiveJob::TestCase
     VectorStore::IndexStatusJob.perform_now(@document)
   end
 
+  test "a household keeping uploaded documents keeps the file, to re-index it later" do
+    @family.update!(ai_keep_document_files: true)
+    @document.file.attach(io: StringIO.new("a note"), filename: "notes.txt", content_type: "text/plain")
+    expect_status("ready")
+
+    VectorStore::IndexStatusJob.perform_now(@document)
+
+    assert_equal "ready", @document.reload.status
+    assert @document.file.attached?
+  end
+
   test "a failed purge queues a retry without repeating indexing or changing the status" do
     @document.file.attach(io: StringIO.new("a note"), filename: "notes.txt", content_type: "text/plain")
     expect_status("ready")

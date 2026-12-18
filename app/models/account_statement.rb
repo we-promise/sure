@@ -397,6 +397,28 @@ class AccountStatement < ApplicationRecord
     vector_store_document.present?
   end
 
+  # A household that doesn't keep statement files drops each one once nothing needs it: its search
+  # copy is ready and every import of it is final. With Documents off nothing is indexed, so
+  # nothing is dropped. The statement, its reading and its search copy stay.
+  def purge_original_file_if_settled
+    with_lock do
+      next false if family.ai_keep_statement_files? || !original_file.attached?
+      next false unless vector_store_document&.status == "ready"
+      next false if pdf_imports.any? { !_1.complete? || _1.rereadable? }
+
+      # Recorded first, so the statement stays valid without its file whichever step fails.
+      update!(original_file_purged_at: Time.current)
+      original_file.purge
+      true
+    end
+  end
+
+  def purge_original_file_later
+    PurgeStatementFileJob.perform_later(self) unless family.ai_keep_statement_files?
+  end
+
+  def original_file_purged? = original_file_purged_at.present?
+
   # Returns false rather than raising when no vector store is configured: an
   # install with no embeddings endpoint must still be able to accept uploads.
   def index_in_vector_store!
@@ -669,6 +691,6 @@ class AccountStatement < ApplicationRecord
     end
 
     def original_file_attached
-      errors.add(:original_file, :blank) unless original_file.attached?
+      errors.add(:original_file, :blank) unless original_file.attached? || original_file_purged?
     end
 end

@@ -34,8 +34,12 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
     return refuse(".model_gone") if (provider && endpoint.nil?) || (params[:store] == "pgvector" && chosen && model.nil?)
     return refuse(".model_missing") if params[:store] == "pgvector" && chosen.nil?
 
+    threshold = share_param(params[:search_threshold])
+    return refuse(".invalid_threshold") if threshold == :invalid
+
     Ai::ConfigEdit.call do
       model = store_model(endpoint) if endpoint
+      model&.update!(search_threshold: threshold) if threshold
       AiRoute.where(feature: "embed").delete_all
       AiRoute.new(feature: "embed", position: 0, ai_model: model).save!(context: :page) if model
       Setting.vector_store_backend = endpoint ? "openai" : ("pgvector" if model)

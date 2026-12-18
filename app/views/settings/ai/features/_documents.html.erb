@@ -1,0 +1,37 @@
+<%# Copies made with an embedding model, key or store no longer in use, and statements with no copy. %>
+<% family = Current.family %>
+<% older = family.older_documents.to_a %>
+<% leftovers, copies = older.partition { _1.metadata.to_h["cleanup_error"].present? } %>
+<% unindexed = family.unindexed_statements.count %>
+<% if older.any? || unindexed.positive? %>
+  <% where = ai_feature_endpoints(:embed).map(&:name).to_sentence %>
+  <div id="older_documents" class="space-y-2 border-t border-primary pt-4">
+    <p class="font-medium text-primary"><%= t(".title") %></p>
+    <% copies.group_by { _1.metadata.to_h["indexed_with"] }.each do |identity, documents| %>
+      <p class="text-secondary"><%= t(".older", count: documents.size, where: older_documents_label(identity)) %></p>
+    <% end %>
+    <% if leftovers.any? %>
+      <p class="text-secondary"><%= t(".leftovers", count: leftovers.size) %></p>
+    <% end %>
+    <% not_kept = copies.count { family.kept_file(_1).nil? } %>
+    <% if not_kept.positive? %>
+      <p class="text-secondary"><%= t(".not_kept", count: not_kept) %></p>
+    <% end %>
+    <% if unindexed.positive? %>
+      <p class="text-secondary"><%= t(".unindexed", count: unindexed) %></p>
+    <% end %>
+
+    <div class="flex flex-wrap gap-2">
+      <% if copies.size > not_kept || unindexed.positive? %>
+        <%= render DS::Button.new(text: t(".reindex"), href: reindex_documents_settings_ai_features_path, method: :post, size: :sm,
+                                  confirm: CustomConfirm.new(title: t(".reindex_title"), body: t(".reindex_body", where:), btn_text: t(".reindex"))) %>
+      <% end %>
+      <% if older.any? %>
+        <%= render DS::Button.new(text: t(".delete"), href: delete_older_documents_settings_ai_features_path, method: :post,
+                                  variant: :outline, size: :sm,
+                                  confirm: CustomConfirm.new(title: t(".delete_title"), body: t(".delete_body"), btn_text: t(".delete"),
+                                                             destructive: true, high_severity: true)) %>
+      <% end %>
+    </div>
+  </div>
+<% end %>

@@ -294,9 +294,10 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
   test "pgvector probe verifies the extension, table, and a real query" do
     connection = mock("connection")
     connection.expects(:extension_enabled?).with("vector").returns(true)
-    connection.expects(:table_exists?).with("vector_store_chunks").returns(true)
-    connection.expects(:quote_table_name).with("vector_store_chunks").returns(%("vector_store_chunks"))
-    connection.expects(:select_value).with('SELECT 1 FROM "vector_store_chunks" LIMIT 1').returns(nil)
+    VectorStore::Pgvector.stubs(:table_name).returns("vector_store_chunks_1024")
+    connection.expects(:table_exists?).with("vector_store_chunks_1024").returns(true)
+    connection.expects(:quote_table_name).with("vector_store_chunks_1024").returns(%("vector_store_chunks_1024"))
+    connection.expects(:select_value).with('SELECT 1 FROM "vector_store_chunks_1024" LIMIT 1').returns(nil)
 
     assert @probe.pgvector(connection: connection).passing?
   end

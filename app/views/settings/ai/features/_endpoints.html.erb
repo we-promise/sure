@@ -1,0 +1,9 @@
+<%# locals: (endpoints:) %>
+<div class="flex flex-wrap items-center gap-2 pt-1">
+  <% endpoints.each do |endpoint| %>
+    <span class="flex items-center gap-1 text-secondary">
+      <%= endpoint.name %>
+      <%= render DS::Pill.new(label: t("settings.ai.locations.#{endpoint.location}"), tone: endpoint.local? ? :success : :info, marker: false) %>
+    </span>
+  <% end %>
+</div>

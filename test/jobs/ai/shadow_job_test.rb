@@ -1,6 +1,6 @@
 require "test_helper"
 
-# Shadow runs: a categorize batch that the family's rate samples enqueues Ai::ShadowJob, which
+# Shadow runs: a categorize batch that the instance's rate samples enqueues Ai::ShadowJob, which
 # runs the same generation on shadow_categorize with the input actually sent. Its answer reaches
 # only Ai::Comparison, never the transaction.
 class Ai::ShadowJobTest < ActiveJob::TestCase
@@ -13,7 +13,7 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
   end
 
   test "records a disagreement without applying the shadow answer" do
-    @family.update!(categorization_shadow_rate: 1.0)
+    use_ai_shadow_rate(1.0)
     txn = create_transaction(account: @account, name: "Blue Bottle Coffee").transaction
     applied = @family.categories.create!(name: "Coffee")
     shadowed = @family.categories.create!(name: "Groceries")
@@ -38,7 +38,7 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
   end
 
   test "the shadow gets the batch the primary was sent, not the rest of the job's ids" do
-    @family.update!(categorization_shadow_rate: 1.0)
+    use_ai_shadow_rate(1.0)
     category = @family.categories.create!(name: "Coffee")
     txns = Array.new(3) { create_transaction(account: @account, name: "Coffee #{_1}").transaction }
     requests = answer_both(llm: txns.to_h { [ _1.id, category.name ] }, jev: txns.to_h { [ _1.id, [ category.name, 0.9 ] ] })
@@ -53,7 +53,7 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
   end
 
   test "does not score a missing shadow answer as agreement" do
-    @family.update!(categorization_shadow_rate: 1.0)
+    use_ai_shadow_rate(1.0)
     txn = create_transaction(account: @account, name: "ACH DEBIT 4471920").transaction
     @family.categories.create!(name: "Coffee")
     answer_both(llm: { txn.id => nil }, jev: {})
@@ -66,7 +66,7 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
   end
 
   test "a failing shadow model breaks nothing and records nothing" do
-    @family.update!(categorization_shadow_rate: 1.0)
+    use_ai_shadow_rate(1.0)
     txn = create_transaction(account: @account, name: "Coffee shop").transaction
     category = @family.categories.create!(name: "Coffee")
     stub_ai do |request|
@@ -84,7 +84,7 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
   end
 
   test "a shadow that finds its model host busy is skipped, not tried again" do
-    @family.update!(categorization_shadow_rate: 1.0)
+    use_ai_shadow_rate(1.0)
     txn = create_transaction(account: @account, name: "Coffee shop").transaction
     category = @family.categories.create!(name: "Coffee")
     stub_ai do |request|
@@ -101,7 +101,7 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
   end
 
   test "the shadow's usage rows are its own, tagged shadow" do
-    @family.update!(categorization_shadow_rate: 1.0)
+    use_ai_shadow_rate(1.0)
     txn = create_transaction(account: @account, name: "Coffee shop").transaction
     category = @family.categories.create!(name: "Coffee")
     events = []
@@ -116,7 +116,7 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
   end
 
   test "a shadow run never enqueues another shadow" do
-    @family.update!(categorization_shadow_rate: 1.0)
+    use_ai_shadow_rate(1.0)
     txn = create_transaction(account: @account, name: "Coffee shop").transaction
     category = @family.categories.create!(name: "Coffee")
     answer_both(llm: { txn.id => category.name }, jev: { txn.id => [ category.name, 0.9 ] })
@@ -138,7 +138,7 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
   end
 
   test "a transaction edited while the shadow waits isn't compared; the others still are" do
-    @family.update!(categorization_shadow_rate: 1.0)
+    use_ai_shadow_rate(1.0)
     edited, kept = [ "Coffee shop", "Corner cafe" ].map { create_transaction(account: @account, name: _1).transaction }
     category = @family.categories.create!(name: "Coffee")
     answer_both(llm: [ edited, kept ].to_h { [ _1.id, category.name ] }, jev: [ edited, kept ].to_h { [ _1.id, [ category.name, 0.9 ] ] })
@@ -151,7 +151,7 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
   end
 
   test "a shadow whose categories changed while it waited is skipped" do
-    @family.update!(categorization_shadow_rate: 1.0)
+    use_ai_shadow_rate(1.0)
     txn = create_transaction(account: @account, name: "Coffee shop").transaction
     category = @family.categories.create!(name: "Coffee")
     answer_both(llm: { txn.id => category.name }, jev: { txn.id => [ category.name, 0.9 ] })
@@ -164,7 +164,7 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
   end
 
   test "each comparison records the route that answered its own item" do
-    @family.update!(categorization_shadow_rate: 1.0)
+    use_ai_shadow_rate(1.0)
     use_ai_routes(categorize: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     category = @family.categories.create!(name: "Coffee")
     first, second = 2.times.map { create_transaction(account: @account, name: "Coffee #{_1}").transaction }
@@ -187,7 +187,7 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
   end
 
   test "a batch retried after a deadlock while applying is shadowed once" do
-    @family.update!(categorization_shadow_rate: 1.0)
+    use_ai_shadow_rate(1.0)
     txn = create_transaction(account: @account, name: "Coffee shop").transaction
     category = @family.categories.create!(name: "Coffee")
     answer_both(llm: { txn.id => category.name }, jev: { txn.id => [ category.name, 0.9 ] })

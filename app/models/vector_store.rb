@@ -24,15 +24,17 @@ module VectorStore
 
   DEFAULT_EMBEDDING_URI_BASE = "https://api.openai.com/v1/".freeze
 
-  def self.adapter
-    Registry.adapter
+  # The store the `embed` route uses: a family's on its own key when it holds one there.
+  def self.adapter(family: nil)
+    Registry.adapter(family:)
   end
 
   # The store that accepted a family's documents, which can differ from the one configured now.
-  # A document predating the recorded backend uses the configured adapter.
-  def self.adapter_for(backend, endpoint_url: nil)
+  # A document predating the recorded backend uses the configured adapter. family: for a store made
+  # on the family's own key.
+  def self.adapter_for(backend, endpoint_url: nil, family: nil)
     return adapter if backend.blank?
-    return Openai.for_store(endpoint_url) if backend == "openai"
+    return Openai.for_store(endpoint_url, family:) if backend == "openai"
     return Pgvector.new if backend == "pgvector" && Pgvector.available?
 
     configured = adapter
@@ -62,4 +64,9 @@ module VectorStore
   end
 
   def self.embedding_config = Ai::Config.current.embedding_model
+
+  # The score a search result needs: the `embed` route's model's, a vector store's included.
+  def self.search_threshold
+    Ai::Config.current.routes_for(:embed).first&.model&.search_threshold || Ai::Config::Model::DEFAULT_SEARCH_THRESHOLD
+  end
 end

@@ -53,7 +53,11 @@ module Settings::Ai::RoutesHelper
                                                                          .uniq(&same).reject { listed.include?(same.(_1)) }
   end
 
-  def feature_name(feature) = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}")
+  # A feature's name on the settings pages; a comparison's list is named after its feature.
+  def feature_name(feature)
+    name = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}")
+    Ai::Routes.fetch(feature)[:shadow_of] ? t("settings.ai.routes.comparison.name", feature: name) : name
+  end
 
   # [label, value] for the Thinking menu: the model's default, Off, then the levels RubyLLM lists for
   # the model, or the usual three. Off is separate because some models turn thinking off with a toggle
