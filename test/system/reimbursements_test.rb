@@ -19,7 +19,10 @@ class ReimbursementsTest < ApplicationSystemTestCase
       click_button I18n.t("reimbursements.new.submit")
     end
 
-    assert_text I18n.t("reimbursements.create.success")
+    # Wait for the redirect before reading the DB. The flash is not a reliable
+    # signal: the morph refresh after the account sync can clear it. Back on the
+    # new page, a grouped transaction redirects on to edit.
+    assert_current_path edit_transaction_reimbursement_path(@bill)
     assert @bill.reload.split_parent?
     assert @repayment.reload.excluded?
 
@@ -33,7 +36,7 @@ class ReimbursementsTest < ApplicationSystemTestCase
       click_button I18n.t("reimbursements.summary.ungroup")
     end
 
-    assert_text I18n.t("reimbursements.destroy.success")
+    assert_current_path transactions_path
     assert_not @bill.reload.split_parent?
     assert_not @repayment.reload.excluded?
   end
