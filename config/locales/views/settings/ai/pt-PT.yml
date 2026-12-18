@@ -2,6 +2,129 @@
 pt-PT:
   settings:
     ai:
+      families:
+        index:
+          limit: Limite mensal (USD)
+          no_limit: Sem limite
+          privacy: As chaves, modelos e gastos próprios de uma família não são mostrados aqui.
+          save: Guardar
+          subtitle: Os gastos de IA de cada família com as chaves do servidor neste mês, e o seu limite.
+          title: Famílias
+        update:
+          invalid: O limite deve ser um valor igual ou superior a zero, ou deixado em branco para não haver limite.
+          saved: Limite guardado para %{family}.
+      family_models:
+        create:
+          added: "%{name} adicionado."
+        destroy:
+          removed: "%{name} removido."
+        update:
+          updated: "%{name} guardado."
+      family_routes:
+        copy_chat:
+          copied:
+            one: "%{feature} usa agora 1 modelo da tua rota de chat."
+            other: "%{feature} usa agora %{count} modelos da tua rota de chat."
+          skipped: "Ignorados, porque não podem fazê-lo: %{models}."
+        customise:
+          customised: "%{feature} usa agora a tua própria lista, partindo da do servidor."
+        destroy:
+          reset: "%{feature} volta a usar a rota do servidor."
+        feature:
+          copy_chat: Copiar a nossa rota de chat
+          copy_chat_body: Isto substitui a lista pelos modelos da tua rota de chat que podem fazer esta funcionalidade.
+          copy_chat_title: Substituir os modelos de %{feature}?
+          customise: Personalizar
+          empty: Ainda nenhum modelo pode fazer esta funcionalidade.
+          off_warning: A tua família não usará IA para %{feature}. Para desativar uma funcionalidade, usa as funcionalidades de IA.
+          reset: Repor a predefinição
+          state:
+            customised: Personalizado
+            default: Predefinição da instância
+            "off": Não configurado
+          turn_off: Desativar
+          turn_off_body: A tua família não usará IA nesta funcionalidade até a repores.
+          turn_off_title: Desativar %{feature} para a tua família?
+        index:
+          key_help: Um modelo do servidor corre com a tua chave quando adicionaste uma para o respetivo endpoint; caso contrário, corre com a chave do servidor.
+          keys_link: Chaves e gastos
+          subtitle: Quais os modelos que cada funcionalidade usa para a tua família. Uma funcionalidade que não personalizaste usa a rota do servidor.
+          title: As nossas rotas
+        turn_off:
+          turned_off: "%{feature} está desativada para a tua família."
+        update:
+          saved: "%{feature} guardado."
+      keys:
+        chip:
+          ours: A nossa chave
+          server: Chave do servidor
+        destroy:
+          removed: A tua chave para %{endpoint} foi removida.
+        endpoint:
+          add: Adicionar chave
+          needs_own_key: Adiciona a tua própria chave para usar este endpoint.
+          no_server_key: O servidor não tem chave para este endpoint.
+          our_key: A nossa chave
+          remove: Remover chave
+          remove_body: Isto também remove %{models} dos teus modelos nele e %{entries} entradas nas tuas rotas.
+          remove_title: Remover a tua chave para %{endpoint}?
+          replace: Substituir chave
+          server_key: O servidor tem uma chave para este endpoint.
+          set_on_endpoint: Tu geres este servidor, por isso define a chave deste endpoint na página do endpoint.
+        family_model:
+          no_capabilities: Sem capacidades
+          remove: Remover
+          remove_body:
+            one: Está em 1 das tuas entradas de rota, que também é removida.
+            other: Está em %{count} das tuas entradas de rota, que também são removidas.
+          remove_title: Remover %{name}?
+        family_model_form:
+          add: Adicionar modelo
+          capabilities_help: Deixa estes campos em branco para um modelo sugerido usar o que o fornecedor indica. Uma capacidade é um dado sobre o modelo, por isso assinala apenas o que ele pode fazer.
+          endpoint: Ponto final
+          name: Nome do modelo
+          name_help: As sugestões vêm dos modelos conhecidos do fornecedor. Qualquer nome serve.
+          registry_price: O preço indicado pelo fornecedor
+        index:
+          add_model: Adicionar um modelo
+          keys: Chaves
+          keys_subtitle: Adiciona a chave própria da tua família a um endpoint. As tuas chamadas com essa chave passam a usar a tua chave, e pagas por elas.
+          models_need_key: Adiciona uma chave acima para adicionares modelos próprios.
+          no_endpoints: Este servidor ainda não tem endpoints na nuvem.
+          no_limit: Sem limite
+          no_models: Ainda não tens modelos próprios.
+          on_our_keys: Com as nossas chaves
+          on_server_keys: Com as chaves do servidor
+          our_models: Os nossos modelos
+          our_models_subtitle: Os modelos que adicionas correm com a tua própria chave, nunca com a do servidor.
+          own_limit: O nosso limite mensal (USD)
+          own_limit_help: Ao atingir o limite, os modelos pagos com as nossas chaves param até ao dia 1. Os modelos grátis continuam a funcionar.
+          save_limit: Guardar limite
+          server_limit_help: O administrador do teu servidor define este limite.
+          spending: Gastos
+          spending_subtitle: Os gastos de IA deste mês, em dólares americanos. São repostos no dia 1 (UTC).
+          title: Chaves e gastos
+        limit:
+          invalid: O limite deve ser um valor igual ou superior a zero, ou deixado em branco para não haver limite.
+          saved: Limite guardado.
+        limit_reached: "Limite de gastos de IA atingido: %{limit} (%{cap}). Os modelos pagos retomam a %{resets_on}; os modelos grátis continuam a funcionar."
+        price:
+          free: Grátis
+          none: Sem preço
+          per_million: "%{input} / %{output} por milhão de tokens"
+        status:
+          checking: A verificar…
+          failures:
+            invalid_response: A resposta do endpoint não foi compreendida
+            model_not_available: O modelo usado na verificação não está disponível
+            no_credit: Não há crédito restante nesta chave
+            request_failed: A verificação falhou
+            timeout: A verificação excedeu o tempo limite
+            unauthorized: A chave foi recusada
+            unreachable: Não foi possível contactar o endpoint
+          working: A funcionar
+        update:
+          saved: Chave guardada para %{endpoint}. A verificá-la…
       not_authorized: Apenas quem gere as definições desta instância pode alterar onde a IA é executada.
       read_only:
         ui: Estas definições de IA não podem ser alteradas neste momento.
@@ -53,6 +176,7 @@ pt-PT:
         judge: Escolhe entre respostas dadas em vez de escrever uma.
         calibrated_confidence: Indica o grau de certeza de cada resposta.
       endpoints:
+        family_loss: "As famílias perdem com isso: %{keys} chaves próprias, %{models} modelos próprios e %{entries} entradas de rota, em %{families} famílias."
         index:
           title: Endpoints de IA
           subtitle: Onde a IA pode ser executada. Cada endpoint é um servidor com a sua própria chave, modelos e limite de gastos mensal opcional.

@@ -8,8 +8,8 @@ zh-CN:
         admin: "%{feature} 不可用：没有已配置的 AI 模型能完成此操作。请在设置 → AI 端点中检查模型。"
         member: "%{feature} 不可用：已配置的 AI 模型均不支持此功能。"
       cost_cap_reached:
-        admin: "%{feature} 已暂停：%{limit} 本月已达到 %{cap} 上限。免费模型继续运行。将于 %{resets_on} 重置。"
-        member: "%{feature} 已暂停：已达到本月的 AI 支出上限。将于 %{resets_on} 重置。"
+        admin: 已达到 AI 支出上限：%{limit}（%{cap}）。%{feature} 暂停至 %{resets_on}，届时付费模型将恢复运行；免费模型继续运行。
+        member: 已达到 AI 支出上限：%{limit}（%{cap}）。%{feature} 暂停至 %{resets_on}，届时付费模型将恢复运行；免费模型继续运行。
       not_configured:
         admin: "%{feature} 不可用：尚未为此配置 AI 模型。请在设置 → AI 路由中添加。"
         member: "%{feature} 不可用：此实例尚未为此功能配置 AI。"
@@ -39,3 +39,7 @@ zh-CN:
       transaction_notes: 交易备注
       transaction_types: 每笔交易是收入还是支出
       uploaded_document: 您上传的文档
+    spend_limits:
+      endpoint: 服务器为 %{name} 设置的上限
+      operator_family: 你的服务器管理员为此家庭设置的上限
+      own: 你的家庭自己的上限

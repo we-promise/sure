@@ -7,7 +7,10 @@ fr:
     ai_categorization: Catégorisation
     ai_documents: Documents
     ai_endpoints: Endpoints IA
+    ai_families: Foyers
+    ai_family_routes: Nos routes
     ai_features: Fonctionnalités IA
+    ai_keys: Clés et dépenses
     ai_prompts: Invites IA
     ai_routes: Routes IA
     api_key: Clé API

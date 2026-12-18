@@ -8,9 +8,12 @@ it:
       ai_categorization_label: Categorizzazione
       ai_documents_label: Documenti
       ai_endpoints_label: Endpoint
+      ai_families_label: Famiglie
+      ai_family_routes_label: I nostri percorsi
       ai_features_label: "Funzionalità dell'IA"
       ai_household_section_title: IA della famiglia
       ai_instance_section_title: "IA dell'istanza"
+      ai_keys_label: Chiavi e spesa
       ai_prompts_label: Prompt AI
       ai_routes_label: Percorsi
       auto_matches_label: Corrispondenze automatiche
