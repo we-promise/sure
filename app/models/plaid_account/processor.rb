@@ -256,6 +256,7 @@ class PlaidAccount::Processor
         )
         raise BalanceError, "Failed to set current balance: #{result.error}" unless result.success?
 
+        plaid_account.record_cash_coverage!(account, balance_date) if split_snapshot&.positions&.empty?
         account.update!(cash_balance: cash_balance) unless result.historical?
       end
     rescue BalanceError => e

@@ -76,11 +76,28 @@ class PlaidAccount < ApplicationRecord
   end
 
   def upsert_plaid_holdings_snapshot!(holdings_snapshot)
+    # A fetch alone does not supersede the last verified cash-only date.
+    coverage = raw_holdings_payload&.dig("_cash_coverage")
+    if coverage
+      holdings_snapshot = (holdings_snapshot.as_json || {}).merge("_cash_coverage" => coverage)
+    end
     assign_attributes(
       raw_holdings_payload: holdings_snapshot
     )
 
     save!
+  end
+
+  def record_cash_coverage!(account, date)
+    coverage = { "account_id" => account.id, "link_id" => account_provider.id, "date" => date.iso8601 }
+    update!(raw_holdings_payload: raw_holdings_payload.merge("_cash_coverage" => coverage))
+  end
+
+  def cash_coverage_date(link)
+    coverage = raw_holdings_payload&.dig("_cash_coverage")
+    return unless coverage && coverage["account_id"] == link.account_id && coverage["link_id"] == link.id
+
+    Date.iso8601(coverage.fetch("date"))
   end
 
   def upsert_plaid_liabilities_snapshot!(liabilities_snapshot)

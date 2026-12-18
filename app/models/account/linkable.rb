@@ -97,8 +97,7 @@ module Account::Linkable
     observed = positions.maximum(:date)
     # A verified cash-only snapshot advances the anchor without adding rows.
     if observed && !positions.where(date: observed).where.not(qty: 0).exists?
-      anchor = valuations.current_anchor.joins(:entry).maximum("entries.date")
-      observed = [ observed, anchor ].compact.max
+      observed = [ observed, link.provider.cash_coverage_date(link) ].compact.max
     end
     observed && entries.where(entryable_type: "Trade", source: "plaid", date: (observed.next_day)..Date.current).exists?
   end

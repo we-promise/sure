@@ -48,8 +48,15 @@ class Account::ReconciliationManager
       DebugLogEntry.capture(
         category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
         message: "Reconciliation saved but its scheduled balance sync failed", family: account.family, account: account,
+        account_provider: diagnostic_link,
         metadata: { entry_id: entry.id, error_class: error.class.name }
       )
+    end
+
+    def diagnostic_link
+      account.account_providers.find_by(provider_type: "PlaidAccount")
+    rescue ActiveRecord::ActiveRecordError
+      nil
     end
 
     # Returns before -> after OR error message

@@ -74,6 +74,12 @@ class PlaidAccount::Investments::TransactionsProcessor
 
         [ transaction, security ]
       end
+    rescue => error
+      raise unless ledger
+
+      complete = false
+      report_row_failure(error)
+      nil
     end
     rows = rows.to_a if ledger
     return complete if ledger && rows.empty?
@@ -90,13 +96,7 @@ class PlaidAccount::Investments::TransactionsProcessor
         raise unless ledger
 
         complete = false
-        Sentry.capture_exception(error) { |scope| scope.set_tags(plaid_account_id: plaid_account.id) }
-        DebugLogEntry.capture(
-          category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
-          message: "Could not import a Plaid investment transaction", family: account.family,
-          account: account, account_provider: plaid_account.account_provider,
-          metadata: { plaid_account_id: plaid_account.id, error_class: error.class.name }
-        )
+        report_row_failure(error)
       end
     end
     complete
@@ -104,6 +104,16 @@ class PlaidAccount::Investments::TransactionsProcessor
 
   private
     attr_reader :plaid_account, :security_resolver
+
+    def report_row_failure(error)
+      Sentry.capture_exception(error) { |scope| scope.set_tags(plaid_account_id: plaid_account.id) }
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+        message: "Could not import a Plaid investment transaction", family: plaid_account.plaid_item.family,
+        account: account, account_provider: plaid_account.account_provider,
+        metadata: { plaid_account_id: plaid_account.id, error_class: error.class.name }
+      )
+    end
 
     def import_row(transaction, security)
       if security

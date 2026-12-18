@@ -209,6 +209,8 @@ class PlaidAccount::Investments::HoldingsSnapshotTest < ActiveSupport::TestCase
     end
     assert account.defer_plaid_materialization?
     @date += 2
+    assert_predicate account.set_current_balance(90, date: @date, schedule_sync: false), :success?
+    assert account.reload.defer_plaid_materialization?, "a manual balance does not verify provider quantities"
     set_snapshot([ row("cash", 40, 1), row("cash", 60, 1) ], balance: 100)
     processor.process
 
@@ -216,6 +218,8 @@ class PlaidAccount::Investments::HoldingsSnapshotTest < ActiveSupport::TestCase
     assert_equal @date, account.current_anchor_date
     assert_equal 0, account.holdings.sole.qty
     refute account.defer_plaid_materialization?
+    @plaid_account.reload.upsert_plaid_holdings_snapshot!({ "holdings" => [] })
+    refute account.reload.defer_plaid_materialization?, "a fetch alone cannot erase the verified date"
   end
 
   test "cash alone cannot advance the anchor beyond existing positions" do

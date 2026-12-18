@@ -327,6 +327,18 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     refute replacement.entries.exists?(external_id: "second")
   end
 
+  test "a future reconciliation warning identifies the provisional ledger's Plaid connection" do
+    feed = plaid_accounts(:one)
+    feed.account.update!(plaid_account_id: nil)
+    prepare_split_import(feed.reload, balance: 60)
+    PlaidAccount::Processor.new(feed).process
+    ledger = feed.reload.current_account
+    EntryScheduledSyncJob.expects(:schedule_for).raises(ActiveJob::EnqueueError, "unavailable")
+    assert_predicate ledger.create_reconciliation(balance: 200, date: Date.current + 2.days), :success?
+    assert DebugLogEntry.exists?(account: ledger, account_provider: feed.account_provider,
+                                 source: "Account::ReconciliationManager", level: "warn")
+  end
+
   test "a detached first-snapshot ledger waits for an explicit balance even when it is zero" do
     feed = plaid_accounts(:one)
     feed.account.update!(plaid_account_id: nil)
@@ -441,6 +453,20 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal "holdings", sync.sync_stats.fetch("errors").sole.fetch("category")
   end
 
+  test "a proxy missing its ticker does not prevent surrounding trades from reaching the ledger" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    payload = feed.raw_holdings_payload
+    payload["securities"] << { "proxy_security_id" => "broken", "ticker_symbol" => "" }
+    bad = investment_trade.merge(investment_transaction_id: "bad", security_id: "broken")
+    last = investment_trade.merge(investment_transaction_id: "last", amount: 20, quantity: 2)
+    feed.update!(raw_holdings_payload: payload.merge("transactions" => [ investment_trade, bad, last ]))
+    result = PlaidAccount::Processor.new(feed).process
+    refute result.investments_applied
+    assert_equal 2, feed.reload.current_account.entries.where(external_id: %w[window-trade last]).count
+    refute feed.current_account.entries.exists?(external_id: "bad")
+  end
+
   test "a refused Investments row does not roll back other trades under the same link lock" do
     feed = plaid_accounts(:one)
     prepare_split_import(feed, balance: 50)
@@ -452,6 +478,17 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     ledger = feed.reload.current_account
     assert_equal 2, ledger.entries.where(external_id: %w[window-trade last]).count
     assert_equal "Transaction", ledger.entries.find_by!(external_id: "batch-entry").entryable_type
+  end
+
+  test "an unavailable diagnostic link does not mask the original processing error" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    failure = Account::CurrentBalanceManager::Result.new(success?: false, error: "failed")
+    Account::CurrentBalanceManager.any_instance.stubs(:set_current_balance).returns(failure)
+    Account.any_instance.stubs(:sync_later).raises(ActiveJob::EnqueueError, "unavailable")
+    AccountProvider.stubs(:find_by).with(has_key(:provider_id)).raises(ActiveRecord::ConnectionNotEstablished)
+    assert_raises(PlaidAccount::Processor::BalanceError) { @plaid_item.process_accounts(schedule_syncs: false) }
+    assert DebugLogEntry.exists?(account: feed.current_account, account_provider: nil, source: "PlaidItem", level: "error")
   end
 
   test "a failed fallback enqueue logs the ledger without masking the balance error" do

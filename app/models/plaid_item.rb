@@ -153,7 +153,7 @@ class PlaidItem < ApplicationRecord
           category: "provider_sync", level: "error", source: self.class.name, provider_key: "plaid",
           message: "Failed to schedule a balance rebuild after a Plaid import failure",
           family: family, account: ledger,
-          account_provider: AccountProvider.find_by(account: ledger, provider_type: "PlaidAccount", provider_id: plaid_accounts.select(:id)),
+          account_provider: diagnostic_link(ledger),
           metadata: { plaid_item_id: id, error_class: scheduling_error.class.name }
         )
         Sentry.capture_exception(scheduling_error)
@@ -210,6 +210,12 @@ class PlaidItem < ApplicationRecord
   end
 
   private
+    def diagnostic_link(ledger)
+      AccountProvider.find_by(account: ledger, provider_type: "PlaidAccount", provider_id: plaid_accounts.select(:id))
+    rescue ActiveRecord::ActiveRecordError
+      nil
+    end
+
     def transactions_refresh_cache_key
       "plaid_item:#{id}:transactions_refresh_requested"
     end
