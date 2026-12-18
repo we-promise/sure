@@ -32,10 +32,23 @@ class PlaidAccount < ApplicationRecord
 
   # Check the live destination inside each write or acknowledgement transaction.
   # Unlink takes the provider link before clearing the legacy foreign key.
-  def locked_ledger_destination
+  def ledger_mismatch(expected_id)
     link = AccountProvider.lock.find_by(provider: self)
     destination = link ? link.account_id : Account.lock.find_by(plaid_account_id: id)&.id
-    [ destination, link ]
+    return if destination && destination == expected_id
+
+    { plaid_item_id: plaid_item_id, plaid_account_id: id, account_provider_id: link&.id,
+      expected_account_id: expected_id, actual_account_id: destination }
+  end
+
+  def report_ledger_change!(mismatch, source:)
+    message = "Plaid ledger changed during import"
+    DebugLogEntry.capture(
+      category: "provider_sync", level: "error", source: source, provider_key: "plaid",
+      message: message, family: plaid_item.family, account_provider_id: mismatch[:account_provider_id],
+      metadata: mismatch
+    )
+    raise Processor::LinkChanged, message
   end
 
   def upsert_plaid_snapshot!(account_snapshot)
@@ -87,6 +100,19 @@ class PlaidAccount < ApplicationRecord
     payload.merge(PlaidTransactionRetry::KEYS.index_with do |key|
       Array(payload[key]).reject { |row| row["_applied_to"] && row["_applied_to"] != ledger_id }
     end)
+  end
+
+  # A policy-filtered pending change can still be imported manually before
+  # the next refresh. Never retain applied versions or resurrect a removal.
+  def retire_applied_transactions!(ledger_id)
+    return if raw_transactions_payload.blank?
+
+    payload = transactions_for_ledger(ledger_id)
+    removed = payload.fetch("removed").pluck("transaction_id").to_set
+    pending = payload.slice("added", "modified").transform_values do |rows|
+      rows.select { |row| row["pending"] == true && !row["_applied_to"] && !removed.include?(row["transaction_id"]) }
+    end
+    update!(raw_transactions_payload: pending.compact_blank)
   end
 
   def upsert_plaid_holdings_snapshot!(holdings_snapshot)

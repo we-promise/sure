@@ -9,8 +9,7 @@ class PlaidAccount::Transactions::Processor
     # Commit replay receipts with the writes they describe. Bound the lock
     # lifetime without rewriting the encrypted response for every entry.
     modified_transactions.each_slice(100) do |rows|
-      PlaidAccount.transaction(requires_new: true) do
-        verify_ledger!
+      with_verified_ledger do
         rows.each do |transaction|
           PlaidEntry::Processor.new(
             transaction,
@@ -25,8 +24,7 @@ class PlaidAccount::Transactions::Processor
 
     return if removed_transactions.empty?
 
-    PlaidAccount.transaction(requires_new: true) do
-      verify_ledger!
+    with_verified_ledger do
       removed_transactions.each { |transaction| remove_plaid_transaction(transaction) }
       yield removed_transactions if block_given?
     end
@@ -35,11 +33,13 @@ class PlaidAccount::Transactions::Processor
   private
     attr_reader :plaid_account
 
-    def verify_ledger!
-      destination, = plaid_account.locked_ledger_destination
-      return if destination && destination == account&.id
-
-      raise PlaidAccount::Processor::LinkChanged, "Plaid ledger changed during import"
+    def with_verified_ledger
+      mismatch = nil
+      PlaidAccount.transaction(requires_new: true) do
+        mismatch = plaid_account.ledger_mismatch(account&.id)
+        yield unless mismatch
+      end
+      plaid_account.report_ledger_change!(mismatch, source: self.class.name) if mismatch
     end
 
     def category_matcher

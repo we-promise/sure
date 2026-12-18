@@ -272,6 +272,31 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal "after", @plaid_item.reload.next_cursor
   end
 
+  test "manual replay can include filtered pending rows without replaying acknowledged entries or removals" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    ledger = feed.current_account
+    posted = feed.raw_transactions_payload.fetch("added").sole
+    pending = posted.merge("transaction_id" => "pending", "pending" => true, "amount" => 12)
+    removed = pending.merge("transaction_id" => "removed")
+    feed.update!(raw_transactions_payload: {
+      added: [ posted, removed ], modified: [ pending ], removed: [ { transaction_id: "removed" } ]
+    })
+
+    ClimateControl.modify(PLAID_INCLUDE_PENDING: nil) do
+      Setting.stubs(:syncs_include_pending).returns(false)
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+      assert_equal "after", @plaid_item.reload.next_cursor
+      refute ledger.entries.exists?(external_id: "pending")
+      ledger.entries.find_by!(external_id: "batch-entry").destroy!
+
+      Setting.stubs(:syncs_include_pending).returns(true)
+      @plaid_item.process_accounts
+      assert ledger.entries.exists?(external_id: "pending")
+      refute ledger.entries.exists?(external_id: %w[batch-entry removed])
+    end
+  end
+
   test "a cached destination detached before processing cannot receive a write or receipt" do
     feed = plaid_accounts(:one)
     prepare_transaction_import(feed, balance: 50)
@@ -299,6 +324,10 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     end
     assert original.entries.exists?(external_id: "batch-entry")
     refute other.entries.exists?(external_id: "batch-entry")
+    incident = DebugLogEntry.where(account_provider: link, provider_key: "plaid", category: "provider_sync").sole
+    assert_equal original.id, incident.metadata.fetch("expected_account_id")
+    assert_equal other.id, incident.metadata.fetch("actual_account_id")
+    assert_equal feed.id, incident.metadata.fetch("plaid_account_id")
   end
 
   test "a repeated removal cannot delete a previous copy on the replacement ledger" do

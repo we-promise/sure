@@ -78,10 +78,10 @@ class PlaidItem::Syncer
       failed = outcomes.reject { |feed, result| result.transactions_applied || batch.unreadable_ids.include?(feed.plaid_id) }
       current, omitted = failed.partition { |account, _| batch.returned_ids.include?(account.plaid_id) }
 
-      mismatch = nil
+      refused = nil
       PlaidItem.transaction do
-        mismatch = ledger_mismatch(outcomes)
-        next if mismatch
+        refused = changed_ledger(outcomes)
+        next if refused
 
         advance = current.empty? && batch.routable
         omitted.each do |account, result|
@@ -92,7 +92,7 @@ class PlaidItem::Syncer
         # replay receipts. Retire the batch atomically with acknowledgement.
         if advance
           outcomes.each do |feed, result|
-            feed.update!(raw_transactions_payload: {}) if result.transactions_applied && feed.raw_transactions_payload.present?
+            feed.retire_applied_transactions!(result.ledger_id) if result.transactions_applied
           end
         end
         pending = PlaidTransactionRetry.exists?(plaid_account_id: outcomes.keys.map(&:id))
@@ -103,29 +103,20 @@ class PlaidItem::Syncer
         plaid_item.update!(next_cursor: cursor, retry_cursor: pending ? checkpoint : nil)
       end
 
-      return unless mismatch
+      return unless refused
 
       # Record the refusal outside the acknowledgement transaction.
-      message = "Plaid ledger changed during import"
-      DebugLogEntry.capture(
-        category: "provider_sync", level: "error", source: self.class.name, provider_key: "plaid",
-        message: message, family: plaid_item.family, account_provider_id: mismatch[:account_provider_id],
-        metadata: mismatch
-      )
-      raise PlaidAccount::Processor::LinkChanged, message
+      feed, mismatch = refused
+      feed.report_ledger_change!(mismatch, source: self.class.name)
     end
 
     # An earlier account can be relinked while later accounts are processed.
-    # Recheck the destinations under lock before acknowledging the Item.
-    def ledger_mismatch(outcomes)
-      outcomes.each do |account, result|
+    def changed_ledger(outcomes)
+      outcomes.each do |feed, result|
         next unless result.ledger_id
 
-        destination, link = account.locked_ledger_destination
-        next if destination == result.ledger_id
-
-        return { plaid_item_id: plaid_item.id, plaid_account_id: account.id, account_provider_id: link&.id,
-                 expected_account_id: result.ledger_id, actual_account_id: destination }
+        mismatch = feed.ledger_mismatch(result.ledger_id)
+        return [ feed, mismatch ] if mismatch
       end
       nil
     end
