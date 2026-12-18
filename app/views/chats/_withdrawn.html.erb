@@ -1,0 +1,4 @@
+<%# locals: (texts:) %>
+<%# Messages taken back from a turn. With a composer they join its draft (chat#withdrawnTargetConnected);
+    without one, or without JavaScript, they stay shown here. %>
+<p data-chat-target="withdrawn" class="text-sm text-secondary whitespace-pre-line"><%= texts.join("\n\n") %></p>
