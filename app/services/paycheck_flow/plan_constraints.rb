@@ -1,0 +1,167 @@
+# frozen_string_literal: true
+
+module PaycheckFlow
+  # Seam (ii) of the paycheck-flow pipeline: constraint / rule building. Turns
+  # the family's saved plan state (bills, income->bank edges, bank->item
+  # allocations, required amounts, link limits, roles, bank display metadata)
+  # into the plain hashes the pure solver consumes. Extracted from
+  # PaycheckFlowPlanner so the constraint assembly reviews standalone. Money
+  # conversion + the cents constant stay on the orchestrator's shared seams
+  # (PaycheckFlowPlanner.to_family_cents / ::CENTS).
+  class PlanConstraints
+    # { account_id => monthly BigDecimal cents } for the family's active
+    # bills / subscriptions / installments that pay from a real account (or a
+    # debt account), grouped by the paying account.
+    def self.obligations_by_account(family:)
+      debt_accounts = Account.where(family_id: family.id, accountable_type: %w[CreditCard Loan]).select(:id)
+      family.recurring_transactions
+                  .where(status: :active, bill_type: %w[bill subscription installment])
+                  .where.not(account_id: nil)
+                  .merge(
+                    RecurringTransaction.where(destination_account_id: nil).or(
+                      RecurringTransaction.where(destination_account_id: debt_accounts)
+                    )
+                  )
+                  .to_a
+                  .group_by { |series| series.account_id }
+                  .transform_values do |series|
+                    series.sum { |bill| PaycheckFlowPlanner.to_family_cents(bill.monthly_equivalent_amount, family.currency) }
+                  end
+    end
+
+    # The family's income -> bank edge rows in the planner's key shape (the
+    # draft-able `allocations` set). Shared by inputs_for and the controller's
+    # draft merge so the two can never drift.
+    def self.edge_rows(family)
+      family.income_account_allocations.to_a.map do |allocation|
+        {
+          income_id: allocation.income_series_id,
+          account_id: allocation.account_id,
+          mode: allocation.mode,
+          value_cents: allocation.mode == "specific" ? allocation.value * PaycheckFlowPlanner::CENTS : nil,
+          value_percent: allocation.mode == "percent" ? allocation.value : nil
+        }
+      end
+    end
+
+    # The raw shadow set of the draft-able inputs — the same rows the planner
+    # receives from the AR seam. A controller merges the form's draft rows over
+    # this set and hands the whole thing back as `draft:` (the planner applies
+    # each present key wholesale), so a preview never re-queries per row.
+    def self.graph_shadow(family)
+      {
+        plan_allocations: plan_allocation_rows(family),
+        required_amounts: required_amount_rows(family),
+        plan_max_links: family.recurring_transactions
+                              .where(status: :active, bill_type: "income")
+                              .where.not(plan_max_account_links: nil)
+                              .pluck(:id, :plan_max_account_links)
+                              .to_h,
+        plan_roles: family.accounts.where.not(plan_role: nil).pluck(:id, :plan_role).to_h,
+        auto_transfers: family.accounts
+                         .where.not(auto_transfer_to_account_id: nil)
+                         .pluck(:id, :auto_transfer_to_account_id)
+                         .to_h,
+        # Round 11 issue 8: the sub-account links (child => parent) and the
+        # ordered auto-transfer fan-out targets (parent => [child_ids]). The
+        # array order is the diagram's band order, so the raw column flows
+        # through untouched; empty arrays are dropped (no fan-out declared).
+        sub_account_links: family.accounts
+                            .where.not(parent_account_id: nil)
+                            .pluck(:id, :parent_account_id)
+                            .to_h,
+        auto_transfer_targets: family.accounts
+                                .pluck(:id, :auto_transfer_target_ids)
+                                .reject { |_id, targets| Array(targets).empty? }
+                                .to_h,
+        # Round 11 issue 8: bank display names (the over-plan line names the
+        # unsatisfied bucket; the sankey labels themselves come from page
+        # state, so this is payload-side only).
+        account_names: family.accounts.pluck(:id, :name).to_h,
+        # Round 16 (owner note 4): the plaintext last-4 of each bank from
+        # plaid_accounts.mask via account_providers (accounts.plaid_account_id
+        # is NULL everywhere in dev; the live link is account_providers with
+        # provider_type "PlaidAccount"). Blank masks emit nil — the payload
+        # NEVER carries fabricated digits.
+        account_last4s: account_last4s_for(family),
+        # Round 16 (owner note 3b): the explicit per-account logo slugs
+        # (accounts.bank_logo_slug, set from the bank config dialog's picker)
+        # plus the pure input maps for keyword auto-match + the vendored set.
+        # Resolution happens in build_graph_report (explicit -> keyword -> nil)
+        # so the pure-core tests cover the order.
+        account_bank_logos: family.accounts
+                              .where.not(bank_logo_slug: nil)
+                              .pluck(:id, :bank_logo_slug)
+                              .to_h,
+        bank_logo_keywords: BankLogoSlugs.keywords,
+        bank_logos: BankLogoSlugs.available,
+        # Round 16 (owner note 2): category id => { name, color } so the
+        # allocation rows can carry the Sure category's color.
+        categories: family.categories.pluck(:id, :name, :color)
+                               .to_h { |id, name, color| [ id, { name: name, color: color } ] },
+        plan_ordered: family.accounts
+                          .where.not(plan_order: nil)
+                          .order(:plan_order)
+                          .pluck(:id, :plan_order)
+                          .to_h,
+        linked_bank_counts: family.income_account_allocations.group(:income_series_id).count
+      }
+    end
+
+    def self.plan_allocation_rows(family)
+      family.plan_allocations.order(:sort_index, :name, :id).to_a.map do |allocation|
+        {
+          id: allocation.id,
+          account_id: allocation.account_id,
+          name: allocation.name,
+          kind: allocation.kind,
+          mode: allocation.mode,
+          value_cents: allocation.value_cents,
+          value_percent: allocation.value_percent,
+          cadence: allocation.cadence,
+          recurring_transaction_id: allocation.recurring_transaction_id,
+          auto_transfer: allocation.auto_transfer,
+          # Round 16: the Sure category the diagram colors the band with.
+          # nil = no category (the row carries category_name/color nil too).
+          category_id: allocation.category_id
+        }
+      end
+    end
+
+    # Round 16 (owner note 4): { account_id => mask-or-nil } from the
+    # plaintext plaid_accounts.mask column, joined through account_providers
+    # (the legacy accounts.plaid_account_id FK is NULL everywhere in dev).
+    # Two small queries; blank masks become nil — never a fabricated digit.
+    def self.account_last4s_for(family)
+      rows = family.accounts
+                     .joins(:account_providers)
+                     .where(account_providers: { provider_type: "PlaidAccount" })
+                     .pluck(:id, "account_providers.provider_id")
+      return {} if rows.empty?
+
+      masks = PlaidAccount.where(id: rows.map(&:last).uniq)
+                             .pluck(:id, :mask)
+                             .to_h
+      rows.each_with_object({}) do |(account_id, provider_id), result|
+        result[account_id] = masks[provider_id].presence
+      end
+    end
+
+    # Required-mode allocations with no explicit value resolve their amount
+    # from the linked transaction's monthly equivalent (AR seam; the pure core
+    # receives the map).
+    def self.required_amount_rows(family)
+      ids = family.plan_allocations
+                  .where(mode: "required", value_cents: nil)
+                  .where.not(recurring_transaction_id: nil)
+                  .pluck(:recurring_transaction_id)
+                  .uniq
+      return {} if ids.empty?
+
+      family.recurring_transactions
+           .where(id: ids)
+           .to_a
+           .to_h { |series| [ series.id, PaycheckFlowPlanner.to_family_cents(series.monthly_equivalent_amount, family.currency) ] }
+    end
+  end
+end
