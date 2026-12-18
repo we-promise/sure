@@ -81,6 +81,9 @@ de:
         title: Lokales Modell, ein Haushalt
         description: Für einen Haushalt mit einem lokalen Modell auf eigener Hardware und einem Worker-Prozess. Liest hochgeladene PDFs und indexiert Dokumente, bevor Transaktionen kategorisiert oder Händler erkannt werden, und lässt den Chat und andere wartende Anfragen diese Arbeit am lokalen Modell unterbrechen; Tippen im Chatfeld hält sie eine Minute zurück. Ausgeschaltet lassen, wenn viele Familien oder Nutzer die KI teilen, damit die Hintergrundarbeit weiterläuft.
         env_configured_message: Durch die Umgebungsvariable AI_LOCAL_CHAT_FIRST festgelegt.
+      chat_retention_settings:
+        title: Ungenutzte Chats löschen nach (Tagen)
+        description: Jede Nacht werden Chats, in die so viele Tage niemand geschrieben hat, mit ihren Nachrichten gelöscht. KI-Nutzung und ihre Kosten bleiben im Nutzungsverlauf. 0 behält alle Chats.
       brand_fetch_settings:
         description: Gib die von Brandfetch bereitgestellte Client-ID ein.
         label: Client-ID
@@ -171,6 +174,7 @@ de:
         invalid_categorization_rate: "%{field} muss eine Zahl zwischen 0 und 1 sein."
         invalid_anthropic_base_url: Die Anthropic-Basis-URL muss eine http(s)-Adresse sein.
         invalid_llm_budget: "%{field} muss eine ganze Zahl ≥ %{minimum} sein."
+        invalid_chat_retention_days: "Die Tage, nach denen ungenutzte Chats gelöscht werden, müssen eine ganze Zahl von 0 bis %{maximum} sein."
         invalid_page_cache_days: "Die Tage für zwischengespeicherte Seiten müssen eine ganze Zahl von %{minimum} bis %{maximum} sein."
         invalid_page_cache_max_mb: "Die maximale Cache-Größe muss eine ganze Zahl von %{minimum} bis %{maximum} Megabyte sein."
         invalid_page_cache_cooldown_minutes: "Die Minuten zwischen zwei Neuaufbauten müssen eine ganze Zahl von %{minimum} bis %{maximum} sein."
