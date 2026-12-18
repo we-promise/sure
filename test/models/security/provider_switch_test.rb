@@ -322,6 +322,40 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
     assert_equal "eodhd", @security.reload.price_provider
   end
 
+  test "earlier prices are kept when hand-entered closes cover every date the new provider quotes" do
+    @security.prices.delete_all
+    @security.prices.create!(date: 60.days.ago.to_date, price: 700, currency: "USD")
+    (10.days.ago.to_date..Date.current).each { |date| @security.prices.create!(date: date, price: 150, currency: "USD", manual: true) }
+
+    switch = switch_to("AAPL", "XNAS")
+
+    assert switch.save, switch.error.inspect
+    assert_equal 700, @security.prices.find_by!(date: 60.days.ago.to_date).price.to_i,
+      "the close from before the new provider's history is put back"
+    assert_equal [ 150 ], @security.prices.where(date: 10.days.ago.to_date..).distinct.pluck(:price).map(&:to_i)
+  end
+
+  test "a quote hidden by a hand-entered close still marks where the new history starts" do
+    @security.prices.delete_all
+    @security.prices.create!(date: 20.days.ago.to_date, price: 700, currency: "USD")
+    @security.prices.create!(date: 15.days.ago.to_date, price: 700, currency: "USD")
+    @security.prices.create!(date: 7.days.ago.to_date, price: 700, currency: "USD")
+    @security.prices.create!(date: 10.days.ago.to_date, price: 150, currency: "USD", manual: true)
+    Security.stubs(:provider_for).with("eodhd").returns(FakeProvider.new(
+      { 15.days.ago.to_date => 0, 10.days.ago.to_date => 200 }.merge((5.days.ago.to_date..Date.current).index_with { 200 })
+    ))
+
+    switch = switch_to("AAPL", "XNAS")
+
+    assert switch.save, switch.error.inspect
+    by_date = @security.prices.pluck(:date, :price).to_h.transform_values(&:to_i)
+    assert_equal 700, by_date[20.days.ago.to_date], "a close from before the first quote is put back"
+    assert_equal 700, by_date[15.days.ago.to_date], "a zero quote does not start the history"
+    assert_equal 150, by_date[10.days.ago.to_date]
+    assert_equal 150, by_date[7.days.ago.to_date], "the new history carries the hand-entered close, not the old price"
+    assert_equal 200, by_date[5.days.ago.to_date]
+  end
+
   test "an account that takes up the listing before the locks is switched with the rest" do
     switch = switch_to("AAPL.EUFUND", "EUFUND")
     assert_equal [ @account ], switch.moving_accounts
