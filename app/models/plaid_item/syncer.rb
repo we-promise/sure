@@ -78,8 +78,11 @@ class PlaidItem::Syncer
       failed = outcomes.reject { |feed, result| result.transactions_applied || batch.unreadable_ids.include?(feed.plaid_id) }
       current, omitted = failed.partition { |account, _| batch.returned_ids.include?(account.plaid_id) }
 
+      mismatch = nil
       PlaidItem.transaction do
-        verify_ledgers!(outcomes)
+        mismatch = ledger_mismatch(outcomes)
+        next if mismatch
+
         advance = current.empty? && batch.routable
         omitted.each do |account, result|
           PlaidTransactionRetry.retain!(account, result.ledger_id, clear_cache: advance)
@@ -99,18 +102,33 @@ class PlaidItem::Syncer
         checkpoint = cursor if checkpoint.blank? || checkpoint == plaid_item.next_cursor
         plaid_item.update!(next_cursor: cursor, retry_cursor: pending ? checkpoint : nil)
       end
+
+      return unless mismatch
+
+      # Record the refusal outside the acknowledgement transaction.
+      message = "Plaid ledger changed during import"
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "error", source: self.class.name, provider_key: "plaid",
+        message: message, family: plaid_item.family, account_provider_id: mismatch[:account_provider_id],
+        metadata: mismatch
+      )
+      raise PlaidAccount::Processor::LinkChanged, message
     end
 
     # An earlier account can be relinked while later accounts are processed.
     # Recheck the destinations under lock before acknowledging the Item.
-    def verify_ledgers!(outcomes)
+    def ledger_mismatch(outcomes)
       outcomes.each do |account, result|
         next unless result.ledger_id
 
         link = AccountProvider.lock.find_by(provider: account)
         destination = link ? link.account_id : Account.lock.find_by(plaid_account_id: account.id)&.id
-        raise PlaidAccount::Processor::LinkChanged, "Plaid ledger changed during import" unless destination == result.ledger_id
+        next if destination == result.ledger_id
+
+        return { plaid_item_id: plaid_item.id, plaid_account_id: account.id, account_provider_id: link&.id,
+                 expected_account_id: result.ledger_id, actual_account_id: destination }
       end
+      nil
     end
 
     def count_holdings(plaid_accounts)

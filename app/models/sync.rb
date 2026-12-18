@@ -520,6 +520,7 @@ class Sync < ApplicationRecord
         report_lost_execution_lock unless ActiveModel::Type::Boolean.new.cast(released)
       end
     end
+    public :with_syncable_execution_lock
 
     # Only the status and window are read again; a full reload would also
     # drop the loaded syncable.

@@ -249,6 +249,11 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_raises(PlaidAccount::Processor::LinkChanged) do
       PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     end
+    incident = DebugLogEntry.where(family: @plaid_item.family, account_provider: link, provider_key: "plaid",
+                                   source: "PlaidItem::Syncer", category: "provider_sync").sole
+    assert_equal account.id, incident.metadata.fetch("plaid_account_id")
+    assert_equal original.id, incident.metadata.fetch("expected_account_id")
+    assert_equal other.id, incident.metadata.fetch("actual_account_id")
     assert_equal 1, original.entries.where(external_id: "batch-entry").count
     assert_equal before, other.reload.balance
     assert_empty other.holdings.where(account_provider: link)
