@@ -3,9 +3,10 @@
 # the security's stored market price, in the same currency, moved. Those days
 # are valued at the stored market price; the provider's quantity stands.
 #
-# Today's row is the provider's current position and is never judged. A row
-# Sure has already repriced keeps the provider's figure in provider_price, so
-# each sync judges the feed as the provider reported it.
+# The latest provider snapshot is the current position and is never judged,
+# whatever its date. A row Sure has already repriced keeps the provider's
+# figure in provider_price, so each sync judges the feed as the provider
+# reported it.
 class Holding::StuckProviderPrices
   MIN_TRADING_DAYS = 3
 
@@ -54,7 +55,8 @@ class Holding::StuckProviderPrices
 
     def provider_rows
       @provider_rows ||= begin
-        scope = account.holdings.where.not(account_provider_id: nil).where(date: ...Date.current).where.not(qty: 0)
+        scope = account.holdings.where.not(account_provider_id: nil).where.not(qty: 0)
+        scope = scope.where(date: ...account.latest_provider_holdings_snapshot_date)
         scope = scope.where(security_id: @security_ids) if @security_ids
         scope.order(:date)
           .pluck(:id, :security_id, :currency, :date, :qty, Arel.sql("COALESCE(provider_price, price)"), :provider_price, :account_provider_id)

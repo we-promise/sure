@@ -223,6 +223,44 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_equal 93, holding_on(1).price
   end
 
+  test "the latest provider snapshot is never repriced, even when it is not dated today" do
+    build_stuck_feed
+    holding_on(0).destroy! # the provider has not reported today
+
+    sync
+
+    assert_equal 100, holding_on(1).price
+    assert_nil holding_on(1).provider_price
+    assert_equal 94, holding_on(2).price
+  end
+
+  test "a repriced row a provider adopts on a unique-index collision is the provider's own" do
+    build_stuck_feed
+    sync
+    holding_on(1).update_columns(account_provider_id: nil)
+
+    Account::ProviderImportAdapter.new(@account).import_holding(
+      security: @security, quantity: 10, amount: 930, currency: "USD", date: 1.day.ago.to_date, price: 93,
+      external_id: "stuk-1", account_provider_id: @account_provider.id, source: "coinstats"
+    )
+
+    holding = holding_on(1)
+    assert_equal @account_provider.id, holding.account_provider_id
+    assert_equal 93, holding.price
+    assert_nil holding.provider_price
+  end
+
+  test "an unlinked account's reconciliations apply again on the days that were repriced" do
+    build_stuck_feed
+    sync
+    assert_equal 1420, balance_on(1)
+
+    @family.coinstats_items.first.unlink_all!
+
+    balance = Balance::ReverseCalculator.new(@account.reload).calculate.find { |b| b.date == 1.day.ago.to_date }
+    assert_equal 1500, balance.balance
+  end
+
   test "a row is given back its provider price once the market prices no longer show a stuck feed" do
     build_stuck_feed
     sync

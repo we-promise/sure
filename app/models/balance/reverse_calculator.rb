@@ -93,9 +93,11 @@ class Balance::ReverseCalculator < Balance::BaseCalculator
 
     # A reconciliation on a day whose provider price was stuck carries the
     # provider's frozen total, so that day's balance is derived from cash and
-    # the repriced holdings instead (see Holding::StuckProviderPrices).
+    # the repriced holdings instead (see Holding::StuckProviderPrices). A row
+    # unlinked from its provider no longer speaks for the provider's feed.
     def stuck_price_dates
-      @stuck_price_dates ||= account.holdings.where.not(provider_price: nil).distinct.pluck(:date).to_set
+      @stuck_price_dates ||= account.holdings.where.not(provider_price: nil).where.not(account_provider_id: nil)
+        .distinct.pluck(:date).to_set
     end
 
     # Negative entries amount on an "asset" account means, "account value has increased"

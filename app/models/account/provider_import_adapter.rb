@@ -671,7 +671,7 @@ class Account::ProviderImportAdapter
 
             begin
               # Use update_columns to avoid validations and keep this collision handler best-effort.
-              existing.update_columns(updates.compact)
+              existing.update_columns(updates.compact.merge(provider_price: nil))
             rescue => _
               # Best-effort only; avoid raising in collision handler
             end
