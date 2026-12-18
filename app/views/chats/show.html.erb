@@ -30,6 +30,7 @@
             <%= render "chats/ai_greeting", context: "chat" %>
           </div>
         <% end %>
+        <%= render "chats/withdrawn", texts: @withdrawn if @withdrawn.present? %>
       </div>
 
       <div class="px-4">
