@@ -35,6 +35,14 @@ pl:
       label: Kwota
     preview: Podgląd
     require_admin: Tę akcję mogą wykonać tylko administratorzy
+    ai_stopped_banner:
+      title:
+        one: Funkcja AI przestała działać
+        few: "%{count} funkcje AI przestały działać"
+        many: "%{count} funkcji AI przestało działać"
+        other: "%{count} funkcji AI przestało działać"
+      review: Sprawdź funkcje AI
+      dismiss: Zamknij
     sidekiq_health_banner:
       body: Zadania w tle nie są przetwarzane, więc salda, wartość netto i synchronizacje
         kont mogą być nieaktualne lub ich brakować.

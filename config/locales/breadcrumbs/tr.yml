@@ -6,6 +6,7 @@ tr:
     accounts: Hesaplar
     ai_categorization: Kategorizasyon
     ai_documents: Belgeler
+    ai_health: Yapay zeka durumu
     ai_endpoints: Yapay zeka uç noktaları
     ai_families: Haneler
     ai_family_routes: Rotalarımız

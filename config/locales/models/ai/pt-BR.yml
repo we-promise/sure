@@ -16,9 +16,20 @@ pt-BR:
         member: "%{feature} não está disponível: a IA não está configurada para isso nesta instância."
       user_disabled:
         member: "%{feature} precisa que a IA esteja ativada. Você pode ativá-la no assistente de IA."
+      down:
+        admin: "%{feature} não está disponível: %{endpoint} %{problem}. Veja Configurações → Saúde da IA."
+        member: "%{feature} não está disponível: %{endpoint} %{problem}."
       consent_outdated:
         admin: "%{feature} está em pausa: agora envia mais do que sua família concordou. Revise em Configurações → Funcionalidades de IA."
         member: "%{feature} está em pausa até que um administrador da família revise o que agora é enviado."
+    down:
+      model_missing: não tem o modelo
+      no_credit: está sem saldo
+      rate_limited: não está aceitando mais solicitações por enquanto
+      timeout: não respondeu a tempo
+      unauthorized: rejeitou a chave
+      unreachable: não pode ser acessado
+      upstream: está com falhas
     consent_rows:
       bill_setup: Contas a pagar
       categorize: Categorias

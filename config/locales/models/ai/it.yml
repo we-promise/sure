@@ -11,5 +11,16 @@ it:
       cost_cap_reached:
         admin: "Limite di spesa dell'IA raggiunto: %{limit} (%{cap}). %{feature} è in pausa fino al %{resets_on}, quando i modelli a pagamento riprendono; i modelli gratuiti continuano a funzionare."
         member: "Limite di spesa dell'IA raggiunto: %{limit} (%{cap}). %{feature} è in pausa fino al %{resets_on}, quando i modelli a pagamento riprendono; i modelli gratuiti continuano a funzionare."
+      down:
+        admin: "%{feature} non è disponibile: %{endpoint} %{problem}. Vedi Impostazioni → Stato dell'IA."
+        member: "%{feature} non è disponibile: %{endpoint} %{problem}."
       not_configured:
         admin: "%{feature} non è disponibile: non è configurato alcun modello di IA per questa funzionalità. Aggiungine uno in Impostazioni → Percorsi dell'IA."
+    down:
+      model_missing: non ha il modello
+      no_credit: non ha più credito
+      rate_limited: non accetta altre richieste per ora
+      timeout: non ha risposto in tempo
+      unauthorized: ha rifiutato la chiave
+      unreachable: non è raggiungibile
+      upstream: non funziona correttamente
