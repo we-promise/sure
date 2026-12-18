@@ -50,7 +50,7 @@ class Rule::ActionExecutor::AutoCategorizeTest < ActiveSupport::TestCase
     LlmUsage.expects(:estimate_auto_categorize_cost).with(
       transaction_count: 20,
       category_count: @family.categories.count,
-      model: "jev-latest"
+      model: responds_with(:name, "jev-latest")
     ).returns(nil)
 
     use_ai_routes(categorize: %w[jev/jev-latest])

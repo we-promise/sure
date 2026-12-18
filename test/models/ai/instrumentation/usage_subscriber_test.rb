@@ -33,14 +33,27 @@ class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
     assert_in_delta 0.00114, succeeded.estimated_cost, 1e-9, "RubyLLM's price for the model, cache reads at the cached rate"
   end
 
-  test "without RubyLLM's price, the published table prices cached input as input, except Anthropic's" do
-    subscriber = Ai::Instrumentation::UsageSubscriber.new
-    tokens = Ai::Tokens.new(input_tokens: 200, cache_read_tokens: 1_000, output_tokens: 30)
+  # RubyLLM's prices are global and can't be unset, so this prices a model id nothing else uses.
+  test "a model's own prices replace RubyLLM's, and a model with none records no cost" do
+    @model = ai_model(name: "sure-usage-test-model", endpoint: @endpoint)
+    stub_request(:post, URL).to_return(status: 200, body: OK.merge(model: @model.name).to_json, headers: json)
 
-    assert_in_delta LlmUsage.calculate_cost(model: "gpt-4.1", prompt_tokens: 1_200, completion_tokens: 30),
-                    subscriber.send(:cost, tokens, "gpt-4.1"), 1e-9
-    assert_in_delta LlmUsage.calculate_cost(model: "claude-opus-5-5", prompt_tokens: 200, completion_tokens: 30, cache_read_tokens: 1_000),
-                    subscriber.send(:cost, tokens, "claude-opus-5-5"), 1e-9
+    unpriced = @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup))
+    assert_nil unpriced.estimated_cost, "RubyLLM lists no price for it"
+
+    priced_config = Ai::Config.new(endpoints: [ @endpoint ], models: [ @model.with(prices: { input: 10.0, output: 100.0, cache_read: 1.0 }) ])
+    Ai::Config.override = priced_config
+    priced_config.apply_prices
+    priced = @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup))
+    assert_in_delta (200 * 10.0 + 1_000 * 1.0 + 30 * 100.0) / 1_000_000, priced.estimated_cost, 1e-9
+
+    cleared = Ai::Config.new(endpoints: [ @endpoint ], models: [ @model ])
+    Ai::Config.override = cleared
+    cleared.apply_prices
+    assert_nil @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup)).estimated_cost,
+               "a cleared price RubyLLM can't take back records N/A, not the old price"
+  ensure
+    Ai::PriceOverrides.reset!
   end
 
   test "a request the provider refused before running records zero — proof it wasn't billed" do

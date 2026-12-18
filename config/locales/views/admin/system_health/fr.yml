@@ -121,7 +121,6 @@ fr:
               message: Sure n'a pas pu créer un court embedding de test via le point de terminaison et le modèle configurés. Vérifiez EMBEDDING_URI_BASE, EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN et les journaux du fournisseur d'embeddings. L'échec a été consigné dans Paramètres → Journaux de débogage et dans Rails.logger.
               title: La vérification en direct des embeddings a échoué
             embedding_probe_timeout:
-              message: Le point de terminaison d'embeddings n'a pas répondu avant AI_HEALTH_PROBE_TIMEOUT. Augmentez ce délai de vérification si le fournisseur est lent, puis redémarrez Sure pour que l'environnement soit pris en compte dans tous les processus. Si les appels de chat IA normaux expirent aussi, augmentez OPENAI_REQUEST_TIMEOUT séparément.
               title: La vérification en direct des embeddings a expiré
             function_calling_not_used:
               message: 'Le point de terminaison a accepté le paramètre tools, mais le modèle a répondu par du texte au lieu d''appeler l''outil de vérification. L''assistant IA ne peut pas lire les données financières sans appels d''outils : le chat risque donc de ne rien répondre ou d''inventer des chiffres. Préférez un modèle dont le fournisseur documente la prise en charge des appels de fonctions.'
