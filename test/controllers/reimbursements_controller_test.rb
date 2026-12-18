@@ -184,4 +184,12 @@ class ReimbursementsControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal(-60, @repayment.reload.amount)
   end
+
+  test "a grouped repayment's date can't be edited" do
+    Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
+
+    assert_no_changes -> { @repayment.reload.date } do
+      patch transaction_url(@repayment), params: { entry: { date: 10.days.ago.to_date, entryable_type: "Transaction" } }
+    end
+  end
 end
