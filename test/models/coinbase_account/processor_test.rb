@@ -62,6 +62,31 @@ class CoinbaseAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 25_000.to_d, @account.reload.balance
   end
 
+  test "keeps the account balance when a wallet that never reported a balance has a zero native_balance" do
+    @account.update!(balance: 25_000)
+    @coinbase_account.update!(
+      current_balance: nil,
+      raw_payload: { "id" => "cb_btc_123", "balance" => { "currency" => "BTC" }, "native_balance" => { "amount" => "0", "currency" => "USD" } }
+    )
+
+    CoinbaseAccount::Processor.new(@coinbase_account).process
+
+    assert_equal 25_000.to_d, @account.reload.balance
+  end
+
+  test "a reported zero balance still clears the account" do
+    @account.update!(balance: 25_000)
+    @coinbase_account.update!(
+      current_balance: 0,
+      raw_payload: { "id" => "cb_btc_123", "balance" => { "amount" => "0", "currency" => "BTC" }, "native_balance" => { "amount" => "0", "currency" => "USD" } }
+    )
+    CoinbaseAccount::HoldingsProcessor.any_instance.stubs(:process).returns(nil)
+
+    CoinbaseAccount::Processor.new(@coinbase_account).process
+
+    assert_equal 0.to_d, @account.reload.balance
+  end
+
   test "updates the account balance from a positive native_balance when the payload omits balance.amount" do
     @account.update!(balance: 1_000)
     @coinbase_account.update!(
