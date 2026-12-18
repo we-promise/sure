@@ -809,7 +809,10 @@ class User < ApplicationRecord
     return false unless Accountable::TYPES.map(&:underscore).include?(group_key)
     return false unless account_ids.is_a?(Array)
 
-    requested_ids = account_ids.map(&:to_s).uniq.first(MANUAL_ACCOUNT_ORDER_LIMIT)
+    requested_ids = account_ids.map(&:to_s).uniq
+    # Cutting the list would move only part of the subgroup, so a longer one
+    # than a stored order holds is rejected.
+    return false if requested_ids.size > MANUAL_ACCOUNT_ORDER_LIMIT
 
     with_locked_preferences do |prefs|
       group_accounts = accessible_accounts.where(accountable_type: group_key.camelize).select(:id, :name, :accountable_type).to_a
