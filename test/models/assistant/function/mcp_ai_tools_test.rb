@@ -98,7 +98,7 @@ class McpAiToolsTest < ActiveSupport::TestCase
     job = Ai::ToolJob.new(Assistant::Function::ImportBankStatement.name, @user, arguments)
     inflight = Ai::ToolJob.inflight_key(Assistant::Function::ImportBankStatement.name, @user, arguments)
     Ai::SharedState.write(inflight, job.job_id, expires_in: 1.second)
-    Ai::SharedState.expects(:write).with(inflight, job.job_id, expires_in: Ai::ToolJob::INFLIGHT_TTL)
+    Ai::SharedState.expects(:write).with(inflight, job.job_id, expires_in: 1.hour)
     Ai::SharedState.stubs(:write).with { |key, *| key.start_with?("ai/tool_results/") }
     Assistant::Function::ImportBankStatement.any_instance.stubs(:call).returns(success: true)
 
@@ -180,6 +180,31 @@ class McpAiToolsTest < ActiveSupport::TestCase
     assert_not_equal base, Ai::ToolJob.inflight_key(name, @user, { "query" => "tax", "max_results" => 5 })
     assert_not_equal base, Ai::ToolJob.inflight_key(name, users(:family_member), { "query" => "tax" })
     assert_not_includes base, "tax", "the query is digested, not written into the key"
+  end
+
+  test "a search's claim keys on the number of results the call returns" do
+    key = ->(max_results) { Ai::ToolJob.inflight_key(Assistant::Function::SearchFamilyFiles.name, @user, { "query" => "tax", "max_results" => max_results }) }
+
+    assert_equal key.(nil), key.(10)
+    assert_equal key.(5), key.("5")
+    assert_equal key.(20), key.(25)
+    assert_not_equal key.(nil), key.(""), "an empty limit returns 1 result, an omitted one 10"
+  end
+
+  test "a search's claim that no job clears expires within minutes" do
+    fn_class = Assistant::Function::SearchFamilyFiles
+    arguments = { "query" => "2024 tax return" }
+    inflight = Ai::ToolJob.inflight_key(fn_class.name, @user, arguments)
+    Ai::ToolJob.any_instance.stubs(:enqueue).returns(true)
+
+    Ai::ToolJob.run(fn_class, @user, arguments, timeout: 0)
+
+    assert Ai::SharedState.read(inflight), "the queued search holds the claim"
+    travel 6.minutes do
+      assert_nil Ai::SharedState.read(inflight), "a claim no job clears must not block retries for an hour"
+    end
+  ensure
+    Ai::SharedState.delete(inflight) if inflight
   end
 
   test "a different account_id cannot join a running import" do
