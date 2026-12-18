@@ -90,7 +90,7 @@ class AiConfigRecordsTest < ActiveSupport::TestCase
 
   test "a preset fills a new endpoint, and its routes go only to features that have none" do
     endpoint = AiEndpoint.from_preset(:openai, "name" => "openai2", "api_key" => "sk")
-    assert_equal %w[gpt-4.1 gpt-4.1-mini text-embedding-3-small], endpoint.ai_models.map(&:name)
+    assert_equal %w[gpt-6.2-sol gpt-6-luna text-embedding-3-small], endpoint.ai_models.map(&:name)
 
     AiRoute.where(feature: "bill_setup").destroy_all
     endpoint.save!
