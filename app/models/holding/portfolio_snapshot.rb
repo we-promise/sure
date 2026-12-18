@@ -38,10 +38,15 @@ class Holding::PortfolioSnapshot
         .each_with_object({}) { |security_id, hash| hash[security_id] = 0 }
       @effective_dates = {}
 
-      latest_holdings_scope.each do |holding|
-        @portfolio[holding.security_id] = holding.qty
-        @effective_dates[holding.security_id] = holding.date
-      end
+      # The scope can hold one row per security and currency, but the portfolio is
+      # keyed by security alone: take the newest row for each, so an older
+      # currency's quantity can't replace a newer one.
+      latest_holdings_scope
+        .sort_by { |holding| [ holding.date, holding.updated_at, holding.id.to_s ] }
+        .each do |holding|
+          @portfolio[holding.security_id] = holding.qty
+          @effective_dates[holding.security_id] = holding.date
+        end
     end
 
     def latest_holdings_scope
@@ -50,7 +55,7 @@ class Holding::PortfolioSnapshot
       else
         account.holdings
           .select("DISTINCT ON (security_id) holdings.*")
-          .order(:security_id, date: :desc)
+          .order(:security_id, date: :desc, updated_at: :desc, id: :desc)
       end
     end
 end

@@ -120,7 +120,14 @@ class CoinbaseAccount::Processor
 
       # Coinbase hasn't reported this wallet's balance yet: keep the account's
       # balance rather than set it to zero.
-      if coinbase_account.current_balance.nil? && coinbase_account.raw_payload&.dig("native_balance", "amount").blank?
+      native_unknown = coinbase_account.raw_payload&.dig("native_balance", "amount").blank?
+      # A preserved last-known quantity with no amount in this payload is unknown
+      # too. Only a positive native value is trustworthy then; a blank or zero one
+      # would zero the account or price a stale quantity.
+      native_amount = coinbase_account.raw_payload&.dig("native_balance", "amount")
+      quantity_unknown = coinbase_account.current_balance.present? && !coinbase_account.balance_reported?
+      if (coinbase_account.current_balance.nil? && native_unknown) ||
+          (quantity_unknown && native_amount.to_d <= 0)
         Rails.logger.info "CoinbaseAccount::Processor - Balance unknown for #{coinbase_account.id}, keeping account balance"
         return
       end

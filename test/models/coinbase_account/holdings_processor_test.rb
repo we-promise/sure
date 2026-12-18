@@ -103,6 +103,30 @@ class CoinbaseAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal 15, @account.holdings.find_by!(date: Date.current).qty
   end
 
+  test "a payload without a balance amount imports nothing even when native_balance is zero" do
+    provider_holding(date: Date.current - 1.day, qty: 15)
+    @coinbase_account.update!(
+      current_balance: 15,
+      raw_payload: { "id" => "cb_eth_123", "balance" => { "currency" => "ETH" }, "native_balance" => { "amount" => "0", "currency" => "USD" } }
+    )
+
+    assert_no_difference -> { @account.holdings.count } do
+      assert_nil CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process
+    end
+  end
+
+  test "an explicit zero balance amount still writes the zero snapshot" do
+    provider_holding(date: Date.current - 1.day, qty: 15)
+    @coinbase_account.update!(
+      current_balance: 0,
+      raw_payload: { "id" => "cb_eth_123", "balance" => { "amount" => "0", "currency" => "ETH" }, "native_balance" => { "amount" => "0", "currency" => "USD" } }
+    )
+
+    CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process
+
+    assert_equal 0, @account.holdings.find_by!(date: Date.current, account_provider_id: @account_provider.id).qty
+  end
+
   test "a wallet that never held anything adds no holding" do
     assert_no_difference -> { @account.holdings.count } do
       CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process

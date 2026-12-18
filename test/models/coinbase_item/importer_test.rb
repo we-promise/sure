@@ -47,6 +47,55 @@ class CoinbaseItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 15, account.holdings.find_by!(date: Date.current).qty
   end
 
+  test "an omitted balance amount with a zero native balance imports no holding for today" do
+    provider = mock("coinbase provider")
+    provider.stubs(:get_transactions).returns([])
+    provider.expects(:get_accounts).returns([ eth_account_payload(amount: "15") ])
+    CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
+
+    coinbase_account = @item.coinbase_accounts.find_by!(account_id: "cb_eth_15")
+    account = Account.create!(family: @item.family, name: "Coinbase ETH", balance: 100, currency: "USD",
+      accountable: Crypto.create!(subtype: "exchange"))
+    account_provider = AccountProvider.create!(account: account, provider: coinbase_account)
+    security = Security.create!(ticker: "CRYPTO:ETH", name: "ETH", exchange_operating_mic: "XCBS", offline: true)
+    account.holdings.create!(security: security, date: Date.current - 1.day, qty: 15, price: 1_200, amount: 18_000,
+      currency: "USD", account_provider: account_provider, external_id: "yesterday")
+    CoinbaseAccount::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(security)
+
+    payload = eth_account_payload(amount: nil).merge("native_balance" => { "amount" => "0", "currency" => "USD" })
+    provider.expects(:get_accounts).returns([ payload ])
+    CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
+    coinbase_account.reload
+
+    assert_equal 15, coinbase_account.current_balance
+    assert_no_difference -> { account.holdings.count } do
+      CoinbaseAccount::HoldingsProcessor.new(coinbase_account).process
+    end
+    CoinbaseAccount::Processor.any_instance.stubs(:process_holdings)
+    CoinbaseAccount::Processor.new(coinbase_account).process
+    assert_equal 100, account.reload.balance
+  end
+
+  test "an explicit zero balance amount still writes the zero snapshot" do
+    provider = mock("coinbase provider")
+    provider.stubs(:get_transactions).returns([])
+    provider.expects(:get_accounts).returns([ zero_balance_account_payload.merge("id" => "cb_eth_15") ])
+    CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
+
+    coinbase_account = @item.coinbase_accounts.find_by!(account_id: "cb_eth_15")
+    account = Account.create!(family: @item.family, name: "Coinbase ETH", balance: 0, currency: "USD",
+      accountable: Crypto.create!(subtype: "exchange"))
+    account_provider = AccountProvider.create!(account: account, provider: coinbase_account)
+    security = Security.create!(ticker: "CRYPTO:ETH", name: "ETH", exchange_operating_mic: "XCBS", offline: true)
+    account.holdings.create!(security: security, date: Date.current - 1.day, qty: 15, price: 1_200, amount: 18_000,
+      currency: "USD", account_provider: account_provider, external_id: "yesterday")
+    CoinbaseAccount::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(security)
+
+    CoinbaseAccount::HoldingsProcessor.new(coinbase_account.reload).process
+
+    assert_equal 0, account.holdings.find_by!(date: Date.current).qty
+  end
+
   test "a new wallet without a balance amount has no balance rather than zero" do
     provider = mock("coinbase provider")
     provider.expects(:get_accounts).returns([ eth_account_payload(amount: nil) ])

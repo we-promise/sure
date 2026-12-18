@@ -19,7 +19,9 @@ class CoinbaseAccount::HoldingsProcessor
 
     # No balance from Coinbase yet is unknown, not empty: write nothing rather
     # than a zero that would clear a wallet that may still hold funds.
-    if coinbase_account.current_balance.nil?
+    # A preserved last-known balance is just as unknown when this sync's payload
+    # omitted balance.amount, so only an amount Coinbase actually reported counts.
+    if coinbase_account.current_balance.nil? || !coinbase_account.balance_reported?
       Rails.logger.info("CoinbaseAccount::HoldingsProcessor - Skipping: balance unknown")
       return
     end
