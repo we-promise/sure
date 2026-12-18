@@ -69,6 +69,8 @@ fr:
           invite_only: Sur invitation uniquement
           open: Ouvert
         title: Inscription des utilisateurs
+        ai_shared: Un nouveau foyer peut utiliser les fournisseurs d'IA de ce serveur, et leur coût est imputé aux clés de ce serveur.
+        ai_limit_link: Fixer une limite dans IA du serveur
       mansa_settings:
         description: Saisissez la clé API fournie par Mansa API. Couvre 20 bourses africaines, dont le NGX (Bourse du Nigeria), la JSE, la NSE (Kenya), la GSE (Ghana) et la BRVM, dont plusieurs ne sont prises en charge par aucun autre fournisseur proposé ici.
         env_configured_message: Configuré avec succès via la variable d'environnement MANSA_API_KEY.

@@ -30,6 +30,8 @@ zh-CN:
         default_family_title: 新用户默认家庭
         default_family_description: 选择使用邀请码注册的新用户默认加入哪个家庭。
         default_family_none: 无（创建新家庭）
+        ai_shared: 新的家庭可以使用本服务器的 AI 提供商，其费用计入本服务器的密钥。
+        ai_limit_link: 在服务器 AI 中设置上限
       demo_refresh_settings:
         description: 仅自动刷新选定的演示家庭。其所有数据和登录信息都将被移除。其他家庭不受影响。需要运行内存至少为 2 GiB 的 Worker。首先使用演示生成器创建一个一次性演示家庭，然后在此处选择它。请勿选择真实用户的家庭。
         none: 未选择演示家庭

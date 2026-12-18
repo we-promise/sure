@@ -40,7 +40,9 @@ nl:
         actions: Acties voor %{model} in %{feature}
         move_up: Omhoog
         move_down: Omlaag
+        remove: Verwijderen
         paused: Gepauzeerd door de uitgavenlimiet van de aanbieder
+        on_our_key: "%{name}, met onze sleutel"
         more_from: Meer van %{name} ...
         another_provider: Andere aanbieder ...
       spend:
@@ -84,6 +86,8 @@ nl:
         show:
           title: Server-AI
           subtitle: De AI-aanbieders die deze server gebruikt, en waarop elke functie draait. Wijzigingen hier gelden voor elk huishouden.
+          subtitle_one_household: 'De AI-aanbieders die deze server gebruikt. De modellen voor elke functie kies je hier:'
+          features_link: AI-functies
           total: "%{spent} deze maand"
           nothing_yet: Nog niets ingesteld
           providers: Aanbieders
@@ -104,6 +108,14 @@ nl:
           chat_first_info: Op je eigen modelserver gaat chat voor op achtergrondwerk, en Stoppen beëindigt het antwoord meteen.
           save: Opslaan
           save_chat_options: Chatopties opslaan
+        households:
+          title: Huishoudlimieten
+          subtitle: Wat elk huishouden deze maand met de sleutels van deze server heeft uitgegeven, en het maximum.
+          limit: Maandlimiet (US$), leeg voor geen
+          limit_for: Maandlimiet voor %{family} in US$
+          save: Opslaan
+          save_for: Limiet voor %{family} opslaan
+          privacy: De eigen sleutels, modellen en uitgaven van een huishouden worden hier niet getoond.
         agents:
           title: Agents die chats kunnen beantwoorden
           subtitle: Elk huishouden zet dit voor zichzelf aan, onder Chat in AI-functies.
@@ -112,6 +124,10 @@ nl:
           actions: Acties voor %{name}
           no_model: Nog geen model gekozen
       endpoints:
+        family_loss: 'Huishoudens verliezen daarmee: %{keys} eigen sleutels, %{models} eigen modellen en %{entries} plekken in hun lijsten, verspreid over %{families} huishoudens.'
+        family_routes_off:
+          one: Eén lijst die een huishouden koos heeft geen ander model, dus die functie stopt voor dat huishouden.
+          other: "%{count} lijsten die huishoudens kozen hebben geen ander model, dus die functies stoppen voor hen."
         presets:
           title: Aanbieder toevoegen
           search: Aanbieders of modellen zoeken
@@ -168,7 +184,9 @@ nl:
           no_abilities: Geen enkele functie kan dit gebruiken. Bewerk het om aan te geven wat het kan.
           edit_model: Bewerken
           edit_model_named: "%{name} bewerken"
+          delete_model: Verwijderen
           delete_model_named: "%{name} verwijderen"
+          delete_model_title: "%{name} verwijderen?"
           delete_model_body: Elke functie die het vermeldt stopt ermee.
           add_model: Een model toevoegen
           choose_agent_model: Kies het model
@@ -251,6 +269,8 @@ nl:
           created: "%{name} toegevoegd."
         update:
           updated: "%{name} opgeslagen."
+        destroy:
+          deleted: "%{name} verwijderd."
         form:
           name: Naam
           name_help: De naam van het model zoals de server die kent.
@@ -280,6 +300,17 @@ nl:
         feature:
           same_as_chat: Zoals chat
           no_model: Nog geen model, dus dit kan niet draaien.
+        models:
+          no_model: Nog geen model, dus dit kan niet draaien.
+          chat_shared: Elke functie met "Chatmodellen gebruiken" aan gebruikt deze ook.
+          chat_empty: Chat heeft nog geen model.
+          chat_cannot: Geen van de chatmodellen kan dit. Voeg er één toe aan chat, of zet dit uit om er één te kiezen.
+          chat_cannot_read_pdf: Geen van de chatmodellen kan pdf's lezen. Voeg er één toe aan chat, of zet dit uit om er één te kiezen.
+          list_cannot: Geen van deze modellen kan dit.
+      follow_chat:
+        label: Chatmodellen gebruiken
+        for: Chatmodellen gebruiken voor %{feature}
+        info: Gebruikt dezelfde modellen en denken als chat, en verandert mee met chat. Uitzetten om te kiezen welke modellen, en welke bedrijven, deze gegevens krijgen.
       options:
         update:
           saved: Chatopties opgeslagen.
@@ -345,3 +376,100 @@ nl:
           shadow_disagreement_confidence: "(vertrouwen %{confidence})"
           shadow_no_disagreements: De twee modellen waren het eens over elke bemonsterde transactie.
           shadow_no_category: geen categorie
+      keys:
+        section:
+          title: Onze limiet, sleutels en modellen
+          only_household: Jouw huishouden is het enige op deze server, dus de sleutels van de server zijn van jou. Als een ander huishouden meedoet, kun je sleutels en modellen alleen voor het jouwe toevoegen.
+          server_ai: Server-AI
+          on_server_keys: Met de sleutels van deze server
+          server_limit_info: Wie deze server beheert, stelt deze limiet in. Bedragen gelden voor de huidige kalendermaand (UTC).
+          on_our_keys: Op onze sleutels
+          own_limit: Maandlimiet (US$), leeg voor geen
+          own_limit_info: Bij de limiet stoppen modellen die geld kosten tot de 1e. Gratis modellen blijven werken.
+          save: Opslaan
+          save_limit: Onze maandlimiet opslaan
+          no_endpoints: Deze server heeft geen externe aanbieders waarvoor je een sleutel kunt toevoegen.
+          our_models: Onze eigen modellen
+          our_models_info: Ze draaien op de sleutel van je huishouden, nooit op die van de server.
+          models_need_key: Voeg hierboven een sleutel toe om eigen modellen toe te voegen.
+          add_model: Een model van %{name} toevoegen
+        endpoint:
+          our_key_set: Onze sleutel betaalt ons gebruik
+          server_key: Gebruikt de sleutel van de server
+          no_server_key: De server heeft hiervoor geen sleutel
+          needs_own_key: Voeg je eigen sleutel toe om deze aanbieder te gebruiken.
+          our_key: Onze sleutel
+          our_key_for: Onze sleutel voor %{name}
+          add: Onze sleutel toevoegen
+          add_for: Onze sleutel voor %{name} toevoegen
+          replace: Vervangen
+          replace_for: Onze sleutel voor %{name} vervangen
+          remove: Verwijderen
+          remove_for: Onze sleutel voor %{name} verwijderen
+          remove_title: Je sleutel voor %{name} verwijderen?
+          remove_body: Dit verwijdert ook %{models} van je modellen en hun %{entries} plekken in je lijsten. Een functie zonder model stopt.
+        status:
+          checking: Controleren
+          working: Werkt
+          failures:
+            unauthorized: Sleutel geweigerd
+            no_credit: Geen saldo meer op deze sleutel
+            model_not_available: Het model om mee te controleren is niet beschikbaar
+            unreachable: Kan niet worden bereikt
+            invalid_response: Het antwoord was niet te begrijpen
+            timeout: De controle kreeg een time-out
+            request_failed: De controle mislukte
+        price:
+          free: Gratis
+          none: Geen prijs
+          per_million: "%{input} / %{output} per miljoen tokens"
+        limit_reached: 'AI-uitgavenlimiet bereikt: %{limit} (%{cap}). Betaalde modellen worden hervat op %{resets_on}. Gratis modellen blijven werken.'
+        family_model:
+          no_abilities: Geen enkele functie kan dit gebruiken
+          remove: Verwijderen
+          remove_named: "%{name} verwijderen"
+          remove_title: "%{name} verwijderen?"
+          remove_body:
+            one: Het staat in 1 van je lijsten. Een functie zonder model stopt.
+            other: Het staat in %{count} van je lijsten. Een functie zonder model stopt.
+        update:
+          saved: Sleutel opgeslagen voor %{name}. Nu controleren.
+        destroy:
+          removed: Je sleutel voor %{name} is verwijderd.
+        limit:
+          saved: Limiet opgeslagen.
+          invalid: De limiet moet een bedrag van nul of meer zijn, of leeg voor geen.
+      family_models:
+        new:
+          title: Een model toevoegen
+          price_input: Invoerprijs (US$ per miljoen tokens)
+          price_output: Uitvoerprijs (US$ per miljoen tokens)
+          no_price: Zonder prijs wordt de kost van dit model niet geteld, en stopt het als een limiet is bereikt.
+        create:
+          added: "%{name} toegevoegd. Kies het onder Een model toevoegen in de eigen lijst van een functie."
+        update:
+          updated: "%{name} opgeslagen."
+        destroy:
+          removed: "%{name} verwijderd."
+      family_routes:
+        model_gone: Dat model is verwijderd. Kies opnieuw.
+        models:
+          our_models: Onze eigen modellen
+          our_models_info: Alleen je huishouden gebruikt deze. De tweede wordt gebruikt als de eerste niet beschikbaar is.
+          our_models_for: Onze eigen modellen voor %{feature}
+          server_models: Modellen van deze server
+          server_models_info: Andere huishoudens gebruiken deze ook. De tweede wordt gebruikt als de eerste niet beschikbaar is.
+          server_models_for: Modellen van deze server voor %{feature}
+          no_model: Nog geen model.
+          no_model_left: Geen model meer over, dus dit is gestopt. Voeg er een toe, of gebruik de modellen van de server.
+          add_key: Eigen sleutel toevoegen ...
+          choose_own: Kies onze eigen
+          choose_own_for: Onze eigen modellen kiezen voor %{feature}
+          use_server: De modellen van de server gebruiken
+          use_server_for: De modellen van de server gebruiken voor %{feature}
+          chat_cannot: Geen van de chatmodellen kan dit. Zet dit uit om er één te kiezen.
+          list_cannot: Geen van deze modellen kan dit.
+      families:
+        update:
+          saved: Limiet opgeslagen voor %{family}.
+          invalid: De limiet moet een bedrag van nul of meer zijn, of leeg voor geen.

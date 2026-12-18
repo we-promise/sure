@@ -40,7 +40,9 @@ pt-BR:
         actions: Ações para %{model} em %{feature}
         move_up: Mover para cima
         move_down: Mover para baixo
+        remove: Remover
         paused: Pausado pelo limite de gastos do provedor
+        on_our_key: "%{name}, com nossa chave"
         more_from: Mais de %{name}...
         another_provider: Outro provedor...
       spend:
@@ -84,6 +86,8 @@ pt-BR:
         show:
           title: IA do servidor
           subtitle: Os provedores de IA que este servidor usa e o que cada funcionalidade executa. As mudanças aqui afetam todas as famílias.
+          subtitle_one_household: 'Os provedores de IA que este servidor usa. Os modelos de cada funcionalidade são escolhidos aqui:'
+          features_link: Funcionalidades de IA
           total: "%{spent} neste mês"
           nothing_yet: Nada configurado ainda
           providers: Provedores
@@ -104,6 +108,14 @@ pt-BR:
           chat_first_info: No seu próprio servidor de modelos, o chat passa na frente do trabalho em segundo plano, e Parar encerra a resposta na hora.
           save: Salvar
           save_chat_options: Salvar opções do chat
+        households:
+          title: Limites das famílias
+          subtitle: Quanto cada família gastou com as chaves deste servidor neste mês, e o máximo permitido.
+          limit: Limite mensal (US$), em branco para nenhum
+          limit_for: Limite mensal para %{family}, em US$
+          save: Salvar
+          save_for: Salvar o limite de %{family}
+          privacy: As chaves, os modelos e os gastos próprios de uma família não aparecem aqui.
         agents:
           title: Agentes que podem responder chats
           subtitle: Cada família ativa isso para si, na seção Chat das Funcionalidades de IA.
@@ -112,6 +124,10 @@ pt-BR:
           actions: Ações para %{name}
           no_model: Nenhum modelo escolhido ainda
       endpoints:
+        family_loss: 'As famílias perdem com isso: %{keys} das próprias chaves, %{models} dos próprios modelos e %{entries} lugares nas suas listas, em %{families} famílias.'
+        family_routes_off:
+          one: Uma lista escolhida por uma família não tem outro modelo, então essa funcionalidade para para ela.
+          other: "%{count} listas escolhidas pelas famílias não têm outro modelo, então essas funcionalidades param para elas."
         presets:
           title: Adicionar provedor
           search: Buscar provedores ou modelos
@@ -168,7 +184,9 @@ pt-BR:
           no_abilities: Nenhuma funcionalidade pode usar isto. Edite para informar o que ele faz.
           edit_model: Editar
           edit_model_named: Editar %{name}
+          delete_model: Remover
           delete_model_named: Remover %{name}
+          delete_model_title: Remover %{name}?
           delete_model_body: Toda funcionalidade que o inclui para de usá-lo.
           add_model: Adicionar um modelo
           choose_agent_model: Escolher o modelo
@@ -251,6 +269,8 @@ pt-BR:
           created: "%{name} adicionado."
         update:
           updated: "%{name} salvo."
+        destroy:
+          deleted: "%{name} removido."
         form:
           name: Nome
           name_help: O nome do modelo como o servidor o conhece.
@@ -280,6 +300,17 @@ pt-BR:
         feature:
           same_as_chat: Igual ao chat
           no_model: Ainda sem modelo, então isto não pode ser executado.
+        models:
+          no_model: Ainda sem modelo, então isto não pode ser executado.
+          chat_shared: Toda funcionalidade com «Usar os modelos do chat» ativado também usa estes.
+          chat_empty: O chat ainda não tem modelo.
+          chat_cannot: Nenhum dos modelos do chat consegue fazer isto. Adicione um ao chat, ou desative isto para escolher um.
+          chat_cannot_read_pdf: Nenhum dos modelos do chat consegue ler PDFs. Adicione um ao chat, ou desative isto para escolher um.
+          list_cannot: Nenhum destes modelos consegue fazer isto.
+      follow_chat:
+        label: Usar os modelos do chat
+        for: Usar os modelos do chat para %{feature}
+        info: Usa os mesmos modelos e raciocínio do chat, e muda quando o chat muda. Desative para escolher quais modelos, e quais empresas, recebem estes dados.
       options:
         update:
           saved: Opções do chat salvas.
@@ -345,3 +376,100 @@ pt-BR:
           shadow_disagreement_confidence: "(confiança %{confidence})"
           shadow_no_disagreements: Os dois modelos concordaram em todas as transações amostradas.
           shadow_no_category: sem categoria
+      keys:
+        section:
+          title: Nosso limite, chaves e modelos
+          only_household: Sua família é a única neste servidor, então as chaves do servidor são suas. Se outra família entrar, você pode adicionar chaves e modelos só para a sua.
+          server_ai: IA do servidor
+          on_server_keys: Nas chaves deste servidor
+          server_limit_info: Quem administra este servidor define este limite. Os valores são para este mês do calendário (UTC).
+          on_our_keys: Em nossas chaves
+          own_limit: Limite mensal (US$), em branco para nenhum
+          own_limit_info: Ao atingir o limite, os modelos pagos param até o dia 1. Os gratuitos continuam funcionando.
+          save: Salvar
+          save_limit: Salvar nosso limite mensal
+          no_endpoints: Este servidor não tem provedores externos para adicionar uma chave.
+          our_models: Nossos próprios modelos
+          our_models_info: Eles são executados com a chave da sua família, nunca com a do servidor.
+          models_need_key: Adicione uma chave acima para adicionar modelos próprios.
+          add_model: Adicionar um modelo de %{name}
+        endpoint:
+          our_key_set: Nossa chave paga nosso uso
+          server_key: Usa a chave do servidor
+          no_server_key: O servidor não tem chave para isto
+          needs_own_key: Adicione sua própria chave para usar este provedor.
+          our_key: Nossa chave
+          our_key_for: Nossa chave para %{name}
+          add: Adicionar nossa chave
+          add_for: Adicionar nossa chave para %{name}
+          replace: Substituir
+          replace_for: Substituir nossa chave para %{name}
+          remove: Remover
+          remove_for: Remover nossa chave para %{name}
+          remove_title: Remover sua chave para %{name}?
+          remove_body: Isso também remove %{models} dos seus modelos e os seus %{entries} lugares nas suas listas. Uma funcionalidade que fique sem modelo para de funcionar.
+        status:
+          checking: Verificando
+          working: Funcionando
+          failures:
+            unauthorized: Chave recusada
+            no_credit: Sem crédito restante nesta chave
+            model_not_available: O modelo para verificar não está disponível
+            unreachable: Não é possível acessar
+            invalid_response: A resposta não foi compreendida
+            timeout: A verificação expirou
+            request_failed: A verificação falhou
+        price:
+          free: Grátis
+          none: Sem preço
+          per_million: "%{input} / %{output} por milhão de tokens"
+        limit_reached: 'Limite de gastos com IA atingido: %{limit} (%{cap}). Os modelos pagos voltam em %{resets_on}. Os modelos gratuitos continuam funcionando.'
+        family_model:
+          no_abilities: Nenhuma funcionalidade pode usar isto
+          remove: Remover
+          remove_named: Remover %{name}
+          remove_title: Remover %{name}?
+          remove_body:
+            one: Está em 1 das suas listas. Uma funcionalidade que fique sem modelo para.
+            other: Está em %{count} das suas listas. Uma funcionalidade que fique sem modelo para.
+        update:
+          saved: Chave salva para %{name}. Verificando agora.
+        destroy:
+          removed: Sua chave para %{name} foi removida.
+        limit:
+          saved: Limite salvo.
+          invalid: O limite deve ser um valor igual ou maior que zero, ou em branco para nenhum.
+      family_models:
+        new:
+          title: Adicionar um modelo
+          price_input: Preço de entrada (US$ por milhão de tokens)
+          price_output: Preço de saída (US$ por milhão de tokens)
+          no_price: Sem preço, o custo deste modelo não é contado, e ele para quando um limite é atingido.
+        create:
+          added: "%{name} adicionado. Escolha-o em Adicionar um modelo na lista de uma funcionalidade."
+        update:
+          updated: "%{name} salvo."
+        destroy:
+          removed: "%{name} removido."
+      family_routes:
+        model_gone: Esse modelo foi removido. Escolha de novo.
+        models:
+          our_models: Nossos próprios modelos
+          our_models_info: Só a sua família usa estes. O segundo é usado se o primeiro estiver fora do ar.
+          our_models_for: Nossos próprios modelos para %{feature}
+          server_models: Modelos deste servidor
+          server_models_info: Outras famílias também usam estes. O segundo é usado se o primeiro estiver fora do ar.
+          server_models_for: Modelos deste servidor para %{feature}
+          no_model: Ainda sem modelo.
+          no_model_left: Nenhum modelo restante, então isto parou. Adicione um, ou use os modelos do servidor.
+          add_key: Adicionar nossa própria chave...
+          choose_own: Escolher os nossos
+          choose_own_for: Escolher nossos próprios modelos para %{feature}
+          use_server: Usar os modelos do servidor
+          use_server_for: Usar os modelos do servidor para %{feature}
+          chat_cannot: Nenhum dos modelos do chat consegue fazer isto. Desative isto para escolher um.
+          list_cannot: Nenhum destes modelos consegue fazer isto.
+      families:
+        update:
+          saved: Limite salvo para %{family}.
+          invalid: O limite deve ser um valor igual ou maior que zero, ou em branco para nenhum.

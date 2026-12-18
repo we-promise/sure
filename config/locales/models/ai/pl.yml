@@ -1,0 +1,12 @@
+---
+pl:
+  ai:
+    spend_limits:
+      endpoint: 'limit serwera: %{name}'
+      operator_family: limit ustawiony przez administratora serwera dla tego gospodarstwa domowego
+      own: własny limit gospodarstwa domowego
+    availability:
+      cost_cap_reached:
+        admin: 'Osiągnięto limit wydatków na AI: %{limit} (%{cap}). Do %{resets_on} wstrzymano: %{feature}. Wtedy wznowią działanie modele płatne; modele bezpłatne działają dalej.'
+        member: 'Osiągnięto limit wydatków na AI: %{limit} (%{cap}). Do %{resets_on} wstrzymano: %{feature}. Wtedy wznowią działanie modele płatne; modele bezpłatne działają dalej.'
+        without_detail: 'Osiągnięto limit wydatków na AI. Wstrzymano: %{feature}, do jego zresetowania; modele bezpłatne działają dalej.'

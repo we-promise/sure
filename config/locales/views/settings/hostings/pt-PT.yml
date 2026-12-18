@@ -17,6 +17,8 @@ pt-PT:
           open: Aberto
           closed: Fechado
           invite_only: Apenas por convite
+        ai_shared: Um novo agregado familiar pode usar os fornecedores de IA deste servidor, e o custo fica nas chaves deste servidor.
+        ai_limit_link: Definir um limite na IA do servidor
       show:
         general: Definições Gerais
         financial_data_providers: Serviços de Dados Financeiros

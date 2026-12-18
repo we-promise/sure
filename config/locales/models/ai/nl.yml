@@ -1,0 +1,12 @@
+---
+nl:
+  ai:
+    spend_limits:
+      endpoint: de limiet van de server voor %{name}
+      operator_family: de limiet van je serverbeheerder voor dit huishouden
+      own: de eigen limiet van je huishouden
+    availability:
+      cost_cap_reached:
+        admin: 'AI-uitgavenlimiet bereikt: %{limit} (%{cap}). %{feature} is gepauzeerd tot %{resets_on}, wanneer betaalde modellen weer werken; gratis modellen blijven werken.'
+        member: 'AI-uitgavenlimiet bereikt: %{limit} (%{cap}). %{feature} is gepauzeerd tot %{resets_on}, wanneer betaalde modellen weer werken; gratis modellen blijven werken.'
+        without_detail: AI-uitgavenlimiet bereikt. %{feature} is gepauzeerd tot de limiet wordt gereset; gratis modellen blijven werken.

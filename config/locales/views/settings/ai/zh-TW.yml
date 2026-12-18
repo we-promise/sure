@@ -40,7 +40,9 @@ zh-TW:
         actions: "%{feature}中 %{model} 的操作"
         move_up: 上移
         move_down: 下移
+        remove: 消除
         paused: 已因其供應商的支出上限而暫停
+        on_our_key: "%{name}，使用我們的金鑰"
         more_from: 來自%{name}的更多模型…
         another_provider: 其他供應商…
       spend:
@@ -84,6 +86,8 @@ zh-TW:
         show:
           title: 伺服器 AI
           subtitle: 本伺服器使用的 AI 供應商，以及各功能使用的模型。此處的變更會影響每個家庭。
+          subtitle_one_household: 本伺服器使用的 AI 供應商。在此選擇各功能使用的模型：
+          features_link: 人工智慧特點
           total: "%{spent} 這個月"
           nothing_yet: 尚未設定任何項目
           providers: 供應商
@@ -104,6 +108,14 @@ zh-TW:
           chat_first_info: 在您自己的模型伺服器上，對話會優先於背景工作執行，按下「停止」會立即結束回覆。
           save: 節省
           save_chat_options: 儲存對話選項
+        households:
+          title: 家庭上限
+          subtitle: 每個家庭本月在本伺服器金鑰上的花費，以及最多可花費的金額。
+          limit: 每月上限（US$），留空表示無上限
+          limit_for: "%{family}的每月上限，單位為 US$"
+          save: 節省
+          save_for: 儲存%{family}的上限
+          privacy: 家庭自有的金鑰、模型及其花費不會顯示在此。
         agents:
           title: 可回答對話的代理
           subtitle: 每個家庭在「AI 功能」下的「對話」中為自己開啟此項。
@@ -112,6 +124,10 @@ zh-TW:
           actions: "%{name}的操作"
           no_model: 尚未選擇模型
       endpoints:
+        family_loss: 家庭將因此失去：%{families} 個家庭中，其自有金鑰 %{keys} 個、自有模型 %{models} 個，以及清單中的 %{entries} 個位置。
+        family_routes_off:
+          one: 一個家庭所選的清單沒有其他模型，因此該家庭的該功能將停止。
+          other: "%{count} 份家庭所選的清單沒有其他模型，因此這些功能將對那些家庭停止。"
         presets:
           title: 新增供應商
           search: 搜尋供應商或模型
@@ -168,7 +184,9 @@ zh-TW:
           no_abilities: 沒有任何功能可以使用此項。請編輯以說明它能做什麼。
           edit_model: 編輯
           edit_model_named: 編輯%{name}
+          delete_model: 消除
           delete_model_named: 移除%{name}
+          delete_model_title: 刪除%{name}?
           delete_model_body: 所有列出它的功能都會停止使用它。
           add_model: 新增型號
           choose_agent_model: 選擇其模型
@@ -251,6 +269,8 @@ zh-TW:
           created: "%{name}補充道。"
         update:
           updated: "%{name} 已儲存。"
+        destroy:
+          deleted: "%{name} 已刪除。"
         form:
           name: 姓名
           name_help: 伺服器所知的模型名稱。
@@ -280,6 +300,17 @@ zh-TW:
         feature:
           same_as_chat: 與對話相同
           no_model: 尚無模型，因此無法執行。
+        models:
+          no_model: 尚無模型，因此無法執行。
+          chat_shared: 凡開啟「使用對話的模型」的功能，也會使用這些模型。
+          chat_empty: 對話尚無模型。
+          chat_cannot: 對話的模型都無法做到這一點。請為對話新增一個模型，或關閉此項以自行選擇。
+          chat_cannot_read_pdf: 對話的模型都無法讀取 PDF。請為對話新增一個模型，或關閉此項以自行選擇。
+          list_cannot: 這些模型都無法做到這一點。
+      follow_chat:
+        label: 使用對話的模型
+        for: "%{feature}使用對話的模型"
+        info: 使用與對話相同的模型和思考設定，並隨對話的變更而改變。關閉後可選擇哪些模型及哪些公司能取得此資料。
       options:
         update:
           saved: 對話選項已儲存。
@@ -345,3 +376,100 @@ zh-TW:
           shadow_disagreement_confidence: "（信心%{confidence}）"
           shadow_no_disagreements: 這兩個模型對每筆抽樣交易都達成了一致。
           shadow_no_category: 沒有類別
+      keys:
+        section:
+          title: 我們的上限、金鑰與模型
+          only_household: 您的家庭是本伺服器上唯一的家庭，因此伺服器的金鑰歸您所有。若有其他家庭加入，您可以只為自己的家庭新增金鑰和模型。
+          server_ai: 伺服器 AI
+          on_server_keys: 使用本伺服器的金鑰
+          server_limit_info: 由執行此伺服器的人設定此上限。金額以本日曆月（UTC）計算。
+          on_our_keys: 在我們的鑰匙上
+          own_limit: 每月上限（US$），留空表示無上限
+          own_limit_info: 達到上限時，付費模型會停止，直到 1 日為止。免費模型繼續運作。
+          save: 節省
+          save_limit: 儲存我們的每月上限
+          no_endpoints: 本伺服器沒有可新增金鑰的外部供應商。
+          our_models: 我們自己的模型
+          our_models_info: 它們使用您家庭的金鑰執行，絕不使用伺服器的金鑰。
+          models_need_key: 在上面添加一個鍵即可添加您自己的模型。
+          add_model: 從%{name}新增模型
+        endpoint:
+          our_key_set: 我們的金鑰支付我們的使用費用
+          server_key: 使用伺服器的金鑰
+          no_server_key: 伺服器沒有此項的金鑰
+          needs_own_key: 請新增您自己的金鑰以使用此供應商。
+          our_key: 我們的鑰匙
+          our_key_for: "%{name}的我們的金鑰"
+          add: 新增我們的金鑰
+          add_for: 為%{name}新增我們的金鑰
+          replace: 取代
+          replace_for: 取代%{name}的我們的金鑰
+          remove: 消除
+          remove_for: 移除%{name}的我們的金鑰
+          remove_title: 要移除您對%{name}的金鑰嗎？
+          remove_body: 這也會移除您的 %{models} 個模型，以及它們在清單中的 %{entries} 個位置。失去模型的功能會停止。
+        status:
+          checking: 檢查中
+          working: 在職的
+          failures:
+            unauthorized: 金鑰遭拒
+            no_credit: 此密鑰已無積分
+            model_not_available: 要檢查的型號不可用
+            unreachable: 無法連線
+            invalid_response: 無法理解回覆
+            timeout: 檢查超時
+            request_failed: 檢查失敗
+        price:
+          free: 自由的
+          none: 無價格
+          per_million: "%{input} / %{output} per million tokens"
+        limit_reached: 已達 AI 支出上限：%{limit}（%{cap}）。付費模型將於%{resets_on}恢復。免費模型繼續運作。
+        family_model:
+          no_abilities: 沒有任何功能可以使用此項
+          remove: 消除
+          remove_named: 移除%{name}
+          remove_title: 刪除%{name}?
+          remove_body:
+            one: 它位於您的 1 份清單中。失去模型的功能會停止。
+            other: 它位於您的 %{count} 份清單中。失去模型的功能會停止。
+        update:
+          saved: 已儲存%{name}的金鑰，現在正在檢查。
+        destroy:
+          removed: 已移除您對%{name}的金鑰。
+        limit:
+          saved: 已儲存限制。
+          invalid: 上限必須是零或以上的金額，或留空表示無上限。
+      family_models:
+        new:
+          title: 新增型號
+          price_input: 輸入價格（每百萬權杖 US$）
+          price_output: 輸出價格（每百萬權杖 US$）
+          no_price: 沒有價格時，不會計算此模型的費用，且達到上限時會停止。
+        create:
+          added: "%{name}已新增。請在功能自己的清單中「新增模型」下選擇它。"
+        update:
+          updated: "%{name} 已儲存。"
+        destroy:
+          removed: "%{name} 已刪除。"
+      family_routes:
+        model_gone: 該模型已被移除，請重新選擇。
+        models:
+          our_models: 我們自己的模型
+          our_models_info: 只有您的家庭會使用這些模型。第一個無法使用時，使用第二個。
+          our_models_for: "%{feature}的我們自己的模型"
+          server_models: 本伺服器的模型
+          server_models_info: 其他家庭也會使用這些模型。第一個無法使用時，使用第二個。
+          server_models_for: "%{feature}的本伺服器模型"
+          no_model: 尚無模型。
+          no_model_left: 已無模型，因此已停止。請新增一個，或使用伺服器的模型。
+          add_key: 新增我們自己的金鑰…
+          choose_own: 選擇我們自己的
+          choose_own_for: 為%{feature}選擇我們自己的模型
+          use_server: 使用伺服器的模型
+          use_server_for: 為%{feature}使用伺服器的模型
+          chat_cannot: 對話的模型都無法做到這一點。請關閉此項以自行選擇。
+          list_cannot: 這些模型都無法做到這一點。
+      families:
+        update:
+          saved: 為 %{family} 儲存限制。
+          invalid: 上限必須是零或以上的金額，或留空表示無上限。
