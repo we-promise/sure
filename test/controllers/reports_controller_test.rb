@@ -1047,6 +1047,38 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: I18n.t("reports.summary.no_budget_data")
   end
 
+  test "a budget made in another currency than the family's shows no budget data" do
+    month = Date.current.prev_month.beginning_of_month
+    budget = Budget.find_or_bootstrap(@family, start_date: month)
+    budget.budget_categories.find_or_initialize_by(category: categories(:food_and_drink))
+          .update!(budgeted_spending: 500)
+    budget.update_columns(currency: @family.currency == "USD" ? "EUR" : "USD")
+
+    get reports_path(period_type: :monthly, start_date: month, end_date: month.end_of_month)
+
+    assert_response :ok
+    assert_select "p", text: I18n.t("reports.summary.no_budget_data")
+  end
+
+  test "a body built by an earlier cache version is rebuilt, not served" do
+    with_memory_cache do
+      assert ReportsController.warm_body_cache(user: @user, query: { period_type: :ytd })
+
+      original = ReportsController::REPORT_BODY_CACHE_VERSION
+      begin
+        silence_warnings { ReportsController.const_set(:REPORT_BODY_CACHE_VERSION, original + 1) }
+        ReportsController.any_instance.expects(:render_report_body).once
+          .returns({ notes: "", has_transactions: true, summary: "<p id=rebuilt></p>", sections: [] })
+        get reports_path(period_type: :ytd)
+      ensure
+        silence_warnings { ReportsController.const_set(:REPORT_BODY_CACHE_VERSION, original) }
+      end
+
+      assert_response :ok
+      assert_select "#rebuilt"
+    end
+  end
+
   test "a month without category budgets shows no budget data instead of 0%" do
     month = Date.current.prev_month.beginning_of_month
     Budget.find_or_bootstrap(@family, start_date: month).budget_categories.update_all(budgeted_spending: 0)

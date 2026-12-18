@@ -575,6 +575,8 @@ class ReportsController < ApplicationController
       # Compare only when the report covers exactly the budget's period: not a
       # partial or multi-month range, nor a calendar month against a custom one.
       return nil unless budget && budget.start_date == @start_date && budget.end_date == @end_date
+      # Actual spending is in the family's currency; allocations stay in the one the budget was made in.
+      return nil unless budget.currency == Current.family.currency
       # No category budgets that month: "no budget data", not a misleading 0%.
       return nil if budget.allocated_spending.zero?
 
