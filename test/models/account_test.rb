@@ -1610,6 +1610,18 @@ class AccountTest < ActiveSupport::TestCase
     assert_not bill.excluded?
   end
 
+  test "deletion is blocked while a grouped expense elsewhere has a part linked as a transfer" do
+    other_account = @family.accounts.create!(name: "Cash", balance: 0, currency: "USD", accountable: Depository.new)
+    bill = create_transaction(account: @account, amount: 90, name: "Group dinner")
+    repayment = create_transaction(account: other_account, amount: -60, name: "Repayment")
+    Reimbursement.group!(family: @family, entries: [ bill, repayment ])
+    assert_not other_account.reimbursement_blocked_by_transfer?
+
+    link_split_part_to_loan(bill.reload.child_entries.find_by(excluded: false))
+
+    assert other_account.reimbursement_blocked_by_transfer?
+  end
+
   private
     def create_loan_with_start_date(start_date, opening_balance_date)
       Account.create_and_sync(
