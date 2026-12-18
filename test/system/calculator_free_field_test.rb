@@ -132,6 +132,27 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
     assert_current_path edit_loan_path(accounts(:loan))
   end
 
+  test "digits pasted over part of a rate keep their leading zeros" do
+    paste_into_rate("4", clear: true)
+    assert_selector(RATE) { |input| input.value == "4.000" }
+    # The maintainer's case: "000" selected in 4.000 and "005" pasted.
+    execute_script(<<~JS, find(RATE))
+      const input = arguments[0]
+      input.focus()
+      input.setSelectionRange(2, 5)
+      const data = new DataTransfer()
+      data.setData("text/plain", "005")
+      if (input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))) {
+        input.setRangeText("005", input.selectionStart, input.selectionEnd, "end")
+        input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }))
+      }
+    JS
+    assert_selector(RATE) { |input| input.value == "4.005" }
+    assert_selector "#{RATE}:valid"
+    submitted = evaluate_script("new FormData(arguments[0].form).get(arguments[0].name)", find(RATE))
+    assert_equal BigDecimal("4.005"), BigDecimal(submitted)
+  end
+
   test "one submit checks the form's money fields once" do
     find("input[name='account[accountable_attributes][initial_balance]']").fill_in(with: "1000")
     count = execute_script(<<~JS, find(RATE))
