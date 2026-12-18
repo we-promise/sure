@@ -1,0 +1,11 @@
+---
+en:
+  activerecord:
+    errors:
+      models:
+        contribution_limit_account:
+          attributes:
+            account:
+              not_family_investment: must be one of your family's investment accounts
+            account_id:
+              taken: is already on another contribution limit
