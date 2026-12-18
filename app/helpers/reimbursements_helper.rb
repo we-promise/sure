@@ -12,6 +12,7 @@ module ReimbursementsHelper
   # locale, as type="number" drops anything else, and every stored decimal place, so an
   # unchanged save submits the same share.
   def reimbursement_share_input_value(share, currency)
+    share = share.to_d
     decimals = share.to_s("F").split(".").last.sub(/0+\z/, "").length
     precision = [ Money::Currency.new(currency).default_precision, decimals ].max
 
