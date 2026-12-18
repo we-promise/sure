@@ -1,16 +1,18 @@
 <%= render DS::Dialog.new(variant: "modal") do |dialog| %>
   <% dialog.with_header(title: t(".title"), subtitle: t(".description")) %>
   <% dialog.with_body do %>
-    <%= render "reimbursements/search", url: new_transaction_reimbursement_path(@entry) %>
+    <div data-controller="reimbursement-draft">
+      <%= render "reimbursements/search", url: new_transaction_reimbursement_path(@entry) %>
 
-    <%= styled_form_with url: transaction_reimbursement_path(@entry), scope: :reimbursement, class: "space-y-4", data: { turbo_frame: :_top } do |f| %>
-      <%= render DS::Section.new(title: t("reimbursements.form.this_transaction"), count: 1) do %>
-        <%= render "reimbursements/candidate", entry: @entry, checked: true, locked: true %>
+      <%= styled_form_with url: transaction_reimbursement_path(@entry), scope: :reimbursement, class: "space-y-4", data: { turbo_frame: :_top, reimbursement_draft_target: "draft" } do |f| %>
+        <%= render DS::Section.new(title: t("reimbursements.form.this_transaction"), count: 1) do %>
+          <%= render "reimbursements/candidate", entry: @entry, checked: true, locked: true %>
+        <% end %>
+
+        <%= render "reimbursements/candidates", candidates: @candidates, checked_ids: @checked_ids %>
+
+        <%= f.submit t(".submit") %>
       <% end %>
-
-      <%= render "reimbursements/candidates", candidates: @candidates %>
-
-      <%= f.submit t(".submit") %>
-    <% end %>
+    </div>
   <% end %>
 <% end %>

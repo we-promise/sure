@@ -219,4 +219,23 @@ class ReimbursementsControllerTest < ActionDispatch::IntegrationTest
       patch transaction_url(@repayment), params: { entry: { date: 10.days.ago.to_date, entryable_type: "Transaction" } }
     end
   end
+
+  test "a search keeps ticked transactions listed and ticked" do
+    taxi = create_transaction(amount: 30, name: "Taxi", account: accounts(:depository))
+
+    get new_transaction_reimbursement_url(@bill, q: "repay", reimbursement: { draft: "1", entry_ids: [ taxi.id ] })
+
+    assert_select "input[name='reimbursement[entry_ids][]'][value=?][checked]", taxi.id
+    assert_select "input[name='reimbursement[entry_ids][]'][value=?]:not([checked])", @repayment.id
+  end
+
+  test "a search in edit keeps unticked members and typed shares" do
+    taxi = create_transaction(amount: 30, name: "Taxi", account: accounts(:depository))
+    Reimbursement.group!(family: @user.family, entries: [ @bill, taxi, @repayment ])
+
+    get edit_transaction_reimbursement_url(@bill, q: "x", reimbursement: { draft: "1", entry_ids: [ @bill.id, @repayment.id ], shares: { @bill.id => "45" } })
+
+    assert_select "input[name='reimbursement[entry_ids][]'][value=?]:not([checked])", taxi.id
+    assert_select "input[name='reimbursement[shares][#{@bill.id}]'][value='45']"
+  end
 end

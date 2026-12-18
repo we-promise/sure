@@ -83,8 +83,27 @@ class ReimbursementsController < ApplicationController
       redirect_to transactions_path, alert: t("reimbursements.not_grouped") unless @reimbursement
     end
 
+    # On a search, the reloaded dialog carries the unsaved draft: transactions ticked before
+    # it stay listed and ticked whatever it matched, and typed amounts stay typed.
     def candidates
-      Reimbursement.candidates_for(@entry, scope: Current.accessible_entries, search: params[:q])
+      @checked_ids = selected_entry_ids if draft?
+      @draft_shares = draft_share_values if draft?
+
+      found = Reimbursement.candidates_for(@entry, scope: Current.accessible_entries, search: params[:q]).to_a
+      return found unless draft?
+
+      listed_ids = [ @entry.id, *@members&.map(&:entry_id) ]
+      ticked = Current.accessible_entries.where(id: @checked_ids).where.not(id: listed_ids).includes(:account).to_a
+      ticked + (found - ticked)
+    end
+
+    def draft?
+      params.dig(:reimbursement, :draft).present?
+    end
+
+    def draft_share_values
+      shares = params.fetch(:reimbursement, {}).permit(shares: {})[:shares] || {}
+      shares.to_h.compact_blank
     end
 
     def selected_entry_ids
