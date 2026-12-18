@@ -23,6 +23,78 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     @ibkr_account.ensure_account_provider!(@account)
   end
 
+  test "points a stock's logo at its ISIN" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    @ibkr_account.update!(raw_holdings_payload: [ stock_position.merge("symbol" => "ZZISIN") ])
+
+    IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
+
+    assert_includes Security.find_by!(ticker: "ZZISIN").logo_url, "/isin/US0378331005/icon/"
+  end
+
+  test "takes the ISIN from any lot of the position" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    cusip_lot = stock_position.merge("symbol" => "ZZLOTS", "security_id_type" => "CUSIP", "security_id" => "037833100")
+    @ibkr_account.update!(raw_holdings_payload: [ cusip_lot, stock_position.merge("symbol" => "ZZLOTS") ])
+
+    IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
+
+    assert_includes Security.find_by!(ticker: "ZZLOTS").logo_url, "/isin/US0378331005/icon/"
+  end
+
+  test "keeps the logo of a same-ticker security that belongs to an exchange" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    other = Security.create!(ticker: "ZZLSE", name: "Other", exchange_operating_mic: "XLON")
+    other.update_column(:logo_url, nil)
+    @ibkr_account.update!(raw_holdings_payload: [ stock_position.merge("symbol" => "ZZLSE") ])
+
+    IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
+
+    assert_nil other.reload.logo_url
+  end
+
+  test "skips the ISIN logo when one symbol carries two ISINs" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    first = stock_position.merge("symbol" => "ZZDUAL")
+    second = stock_position.merge("symbol" => "ZZDUAL", "conid" => "999", "security_id" => "GB0002634946")
+    @ibkr_account.update!(raw_holdings_payload: [ first, second ])
+
+    IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
+
+    assert_not_includes Security.find_by!(ticker: "ZZDUAL").logo_url.to_s, "/isin/"
+  end
+
+  test "an incomplete row with an empty ISIN does not block the ISIN logo of the same symbol" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    incomplete = stock_position.merge("symbol" => "ZZEMPTY", "conid" => "998", "security_id" => "")
+    @ibkr_account.update!(raw_holdings_payload: [ stock_position.merge("symbol" => "ZZEMPTY"), incomplete ])
+
+    IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
+
+    assert_includes Security.find_by!(ticker: "ZZEMPTY").logo_url, "/isin/US0378331005/icon/"
+  end
+
+  test "a malformed ISIN on another lot of the symbol does not block the ISIN logo" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    malformed = stock_position.merge("symbol" => "ZZBAD", "conid" => "997", "security_id" => "N/A")
+    @ibkr_account.update!(raw_holdings_payload: [ stock_position.merge("symbol" => "ZZBAD"), malformed ])
+
+    IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
+
+    assert_includes Security.find_by!(ticker: "ZZBAD").logo_url, "/isin/US0378331005/icon/"
+  end
+
+  test "leaves the logo alone for a security id that is not an ISIN, and for crypto" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    cusip = stock_position.merge("security_id_type" => "CUSIP", "security_id" => "037833100")
+    @ibkr_account.update!(raw_holdings_payload: [ cusip, crypto_position ])
+
+    IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
+
+    assert_not_includes Security.find_by!(ticker: "AAPL").logo_url.to_s, "/isin/"
+    assert_not_includes Security.find_by!(ticker: "CRYPTO:BTC").logo_url.to_s, "/isin/"
+  end
+
   test "imports crypto and commodity positions alongside stocks" do
     @ibkr_account.update!(raw_holdings_payload: [ stock_position, crypto_position, metal_position ])
 
