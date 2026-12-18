@@ -80,7 +80,7 @@ class SplitsController < ApplicationController
   rescue Entry::SplitPartTransferredError
     redirect_to transactions_path, alert: t("splits.edit.part_transferred")
   rescue ActiveRecord::RecordInvalid => e
-    redirect_to transactions_path, alert: e.message
+    redirect_to transactions_path, alert: e.record.errors.full_messages.to_sentence
   end
 
   private

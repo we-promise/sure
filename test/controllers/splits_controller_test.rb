@@ -387,7 +387,7 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to transactions_url
-    assert_match I18n.t("activerecord.errors.models.entry.attributes.base.split_owned_by_reimbursement"), flash[:alert]
+    assert_equal I18n.t("activerecord.errors.models.entry.attributes.base.split_owned_by_reimbursement"), flash[:alert]
     assert @entry.reload.split_parent?
   end
 

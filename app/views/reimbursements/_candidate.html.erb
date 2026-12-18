@@ -14,7 +14,7 @@
     </p>
   </label>
   <% if share %>
-    <div class="form-field w-28 shrink-0 privacy-sensitive">
+    <div class="form-field w-28 shrink-0 privacy-sensitive privacy-sensitive-interactive">
       <%= number_field_tag "reimbursement[shares][#{entry.id}]", nil,
                            step: "any", min: 0, autocomplete: "off",
                            placeholder: share_placeholder,
