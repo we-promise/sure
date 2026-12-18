@@ -244,6 +244,7 @@ tr:
         gerekiyor.
       setup_needed: Hesapların kurulması gerekiyor
       status: 'Son senkronizasyon: %{timestamp} önce - %{summary}'
+      status_without_summary: 'Son senkronizasyon: %{timestamp} önce'
       status_never: Hiç senkronize edilmedi
       syncing: Senkronize ediliyor...
     start_oauth_device_flow:
