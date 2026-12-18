@@ -19,6 +19,9 @@
                          "auto-submit-form-trigger-event-value": "blur"
                        } do |form| %>
     <% has_key = ENV["TAPLINE_API_KEY"].present? || Setting.tapline_api_key.present? %>
+    <% unless ENV["TAPLINE_API_KEY"].present? %>
+      <%= form.hidden_field :tapline_api_key_rendered, value: has_key ? "********" : "" %>
+    <% end %>
     <%= form.text_field :tapline_api_key,
                         label: t(".label"),
                         type: "password",

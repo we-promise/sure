@@ -484,6 +484,26 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a stale blank tapline field does not clear a key saved in another tab" do
+    with_self_hosting do
+      Setting.tapline_api_key = "saved-elsewhere"
+
+      patch settings_hosting_url, params: { setting: { tapline_api_key: "", tapline_api_key_rendered: "" } }
+
+      assert_equal "saved-elsewhere", Setting.tapline_api_key
+    end
+  end
+
+  test "clearing a rendered tapline key removes it" do
+    with_self_hosting do
+      Setting.tapline_api_key = "tapline-token"
+
+      patch settings_hosting_url, params: { setting: { tapline_api_key: "", tapline_api_key_rendered: "********" } }
+
+      assert_nil Setting.tapline_api_key
+    end
+  end
+
   test "shows Yahoo Finance rate limiting as a warning" do
     @provider.stubs(:health_status).returns(:rate_limited)
 
