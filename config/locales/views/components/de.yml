@@ -202,3 +202,4 @@ de:
       avatar_default_label: Menü öffnen
     tooltip:
       trigger_label: Mehr Infos
+      about: Über %{subject}

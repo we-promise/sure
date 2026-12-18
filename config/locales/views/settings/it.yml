@@ -5,6 +5,8 @@ it:
     settings_nav:
       accounts_label: Conti
       advanced_section_title: Avanzate
+      ai_documents_label: Documenti
+      ai_features_label: "Funzionalità dell'IA"
       ai_prompts_label: Prompt AI
       auto_matches_label: Corrispondenze automatiche
       api_key_label: Chiave API
@@ -37,6 +39,8 @@ it:
       appearance_label: Aspetto
       bank_sync_label: Sincronizzazione bancaria
       debug_label: Debug
+      ai_section_title: Impostazioni IA
+      ai_server_label: IA del server
     settings_nav_link_large:
       next: Avanti
       previous: Indietro

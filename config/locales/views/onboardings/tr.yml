@@ -77,8 +77,9 @@ tr:
           builtin:
             title: Asistanınız açılır.
             body: Bu, hesabınız için uygulama içi asistanı açar. Hangi yapay zeka sağlayıcısını kullanacağı ve kullanılabilir olup olmadığı yine bu sunucunun yapay zeka ayarlarına bağlıdır.
-            not_configured: Bu sunucuda henüz bir yapay zeka sağlayıcısı ayarlanmamış. Bir yönetici Ayarlar → Kendi Sunucunda Barındırma bölümünden ekleyebilir.
+            not_configured: Bu örnekte henüz hiçbir AI sağlayıcısı kurulmadı. Bir yönetici, Ayarlar → AI uç noktaları bölümünden bir tane ekleyebilir.
             unavailable: Hanenizin mevcut yapay zeka ayarları uygulama içi asistanı çalıştırmıyor; bir yönetici bu ayarları değiştirene kadar asistan yanıt vermez.
+            not_configured_config_file: Bu örnekte henüz bir yapay zeka sağlayıcısı ayarlanmadı. Burada yapay zeka AI_CONFIG yapılandırma dosyasıyla belirlenir; bu yüzden sunucuyu çalıştıran kişi oraya bir tane ekler.
           external:
             title: Hazır olduğunuzda ajanınızı bağlayın.
             body: Bu, hesabınız için yapay zekayı açık tutar. Haneniz harici sohbet için yapılandırıldığında, konuşmalar aynı sohbet arayüzünde %{product_name} uygulamasının yerleşik asistanı yerine harici asistanınızı kullanır. %{product_name}, verilerinizin ana kaydı olarak içe aktarmaları, kategorizasyonu ve diğer süreçleri yürütmeye devam eder. Ajanınız onunla MCP veya sure-cli üzerinden etkileşime girebilir; bağlamak için Ayarlar → MCP bölümüne gidin. Bu seçim sohbet hizmetini yapılandırmaz ve herhangi bir bağlantı oluşturmaz, değiştirmez veya kaldırmaz.

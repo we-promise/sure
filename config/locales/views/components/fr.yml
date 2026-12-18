@@ -136,6 +136,7 @@ fr:
       avatar_default_label: Ouvrir le menu
     tooltip:
       trigger_label: Plus d'informations
+      about: À propos de %{subject}
   provider_sync_summary:
     accounts:
       institutions: 'Institutions : %{count}'

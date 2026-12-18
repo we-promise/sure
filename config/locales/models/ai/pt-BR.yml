@@ -3,13 +3,16 @@ pt-BR:
   ai:
     availability:
       capability_missing:
-        admin: "%{feature} não está disponível: nenhum dos modelos de IA configurados consegue fazer isso. Verifique os modelos em Configurações → Auto-hospedagem."
         member: "%{feature} não está disponível: nenhum dos modelos de IA configurados consegue fazer isso."
+        admin: "%{feature} não está disponível: nenhum dos modelos de IA configurados consegue fazer isso. Confira os modelos em Configurações → IA do servidor."
+      cost_cap_reached:
+        admin: "%{feature} está pausada: %{limit} atingiu seu limite de %{cap} neste mês. Modelos grátis continuam funcionando. Reinicia em %{resets_on}."
+        member: "%{feature} está pausada: o limite de gastos de IA deste mês foi atingido. Reinicia em %{resets_on}."
       no_family_consent:
         member: "%{feature} precisa que um administrador da família ative a IA. Ele pode ativá-la no assistente de IA."
       not_configured:
-        admin: "%{feature} não está disponível: nenhum modelo de IA está configurado para isso. Adicione um em Configurações → Auto-hospedagem."
         member: "%{feature} não está disponível: a IA não está configurada para isso nesta instância."
+        admin: "%{feature} não está disponível: nenhum modelo de IA está configurado para isso. Adicione um em Configurações → IA do servidor."
       user_disabled:
         member: "%{feature} precisa que a IA esteja ativada. Você pode ativá-la no assistente de IA."
     consent_rows:

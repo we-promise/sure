@@ -3,6 +3,9 @@ it:
   messages:
     assistant:
       reasoning: "Ragionamento assistente"
+      used_tools: 'Usati: %{tools}'
     chat_form:
       placeholder: "Chiedi qualsiasi cosa ..."
       disclaimer: "Le risposte IA sono solo informative. Non costituiscono consulenza finanziaria!"
+    create:
+      blank: Scrivi prima un messaggio.

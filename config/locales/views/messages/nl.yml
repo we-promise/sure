@@ -3,8 +3,10 @@ nl:
   messages:
     assistant:
       reasoning: "Redenering van de assistent"
+      used_tools: 'Gebruikt: %{tools}'
     create:
       chat_not_found: "Deze chat is niet meer beschikbaar."
+      blank: Schrijf eerst een bericht.
     chat_form:
       placeholder: "Vraag wat u wilt ..."
       disclaimer: "AI-antwoorden zijn alleen informatief. Geen financieel advies!"

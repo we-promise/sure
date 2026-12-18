@@ -1,0 +1,30 @@
+---
+ru:
+  activerecord:
+    attributes:
+      ai_route:
+        ai_model: Модель
+        position: Позиция
+      ai_endpoint:
+        base_url: URL
+        extra_headers: Дополнительные заголовки
+        monthly_cost_cap: Ежемесячный лимит расходов
+    errors:
+      models:
+        ai_endpoint:
+          attributes:
+            base_url:
+              https_required: должен использовать https для облачной конечной точки; сервер в твоей сети можно пометить как локальный
+            extra_headers:
+              invalid_json: 'должен быть объектом JSON, например {"X-Title": "Sure"}'
+        ai_route:
+          attributes:
+            ai_model:
+              incapable: 'не справляется с этой функцией: ей нужно %{needs}'
+              agent_chat_only: является агентом, который отвечает только в чате
+            position:
+              one_embedding_model: 'занята: документы используют одну модель встраивания'
+            prompt:
+              missing_prompt: не указывает папку в app/prompts
+            reasoning_effort:
+              needs_thinking: нужна модель с возможностью рассуждения

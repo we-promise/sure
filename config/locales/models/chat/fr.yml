@@ -7,3 +7,8 @@ fr:
       no_response: L'assistant n'a pas répondu. Le worker en arrière-plan est peut-être arrêté ou l'IA n'est pas complètement configurée. Veuillez réessayer.
       rate_limited: Le fournisseur d’IA fait actuellement l'objet d'une limitation de débit. Veuillez réessayer dans quelques minutes.
       temporarily_unavailable: Le fournisseur d’IA est temporairement indisponible pour le moment. Veuillez réessayer dans quelques minutes.
+      stopped: Vous avez arrêté cette réponse. Une action déjà lancée par l'assistant peut encore se terminer.
+      no_credit: Le compte du fournisseur d'IA n'a plus de crédit. Veuillez contacter votre administrateur.
+      too_long: Cette discussion est trop longue pour le modèle. Veuillez en commencer une nouvelle.
+      no_answer: Le modèle n'a renvoyé aucune réponse (%{reason}). Veuillez réessayer ou poser une question plus courte.
+      unavailable: L'assistant n'est pas disponible pour le moment. Veuillez contacter votre administrateur.

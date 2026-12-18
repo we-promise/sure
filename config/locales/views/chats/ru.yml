@@ -35,6 +35,10 @@ ru:
       notice: Чат успешно удалён
     status:
       retry: Повторить
+      stop: Остановить
+      stopping: Остановка…
+      queued: Ожидает отправки
+      withdraw: Отозвать
     index:
       chats: Чаты
       new_chat: Новый чат

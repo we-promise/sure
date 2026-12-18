@@ -5,6 +5,8 @@ zh-TW:
     settings_nav:
       accounts_label: 帳戶管理
       advanced_section_title: 進階設定
+      ai_documents_label: 文件
+      ai_features_label: 人工智慧特點
       ai_prompts_label: AI 提示詞
       auto_matches_label: 自動配對
       background_jobs_label: 背景工作
@@ -38,6 +40,8 @@ zh-TW:
       appearance_label: 外觀
       bank_sync_label: 銀行同步
       debug_label: 偵錯
+      ai_section_title: AI 設定
+      ai_server_label: 伺服器 AI
     settings_nav_link_large:
       next: 下一步
       previous: 返回

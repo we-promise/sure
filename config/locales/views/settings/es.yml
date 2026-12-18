@@ -5,6 +5,8 @@ es:
     settings_nav:
       accounts_label: Cuentas
       advanced_section_title: Avanzado
+      ai_documents_label: Documentos
+      ai_features_label: Funciones de IA
       ai_prompts_label: Indicaciones de IA
       auto_matches_label: Coincidencias automáticas
       classifier_label: Clasificador
@@ -40,6 +42,8 @@ es:
       appearance_label: Apariencia
       bank_sync_label: Sincronización Bancaria
       debug_label: Depuración
+      ai_section_title: Configuración de IA
+      ai_server_label: IA del servidor
     settings_nav_link_large:
       next: Siguiente
       previous: Atrás
