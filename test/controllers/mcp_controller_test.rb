@@ -394,29 +394,23 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "GET /mcp with an expired session id returns 404" do
-    with_mcp_cache do
-      with_mcp_env do
-        session_id = initialize_mcp_session
-        Rails.cache.delete("mcp:session:#{session_id}")
+  test "GET /mcp with a session id belonging to another user returns 404" do
+    with_mcp_env do
+      session_id = signed_mcp_session_id(users(:family_member))
 
-        get "/mcp", headers: mcp_headers(@token).merge("Accept" => "text/event-stream", "Mcp-Session-Id" => session_id)
+      get "/mcp", headers: mcp_headers(@token).merge("Accept" => "text/event-stream", "Mcp-Session-Id" => session_id)
 
-        assert_response :not_found
-      end
+      assert_response :not_found
     end
   end
 
-  test "DELETE /mcp with an expired session id returns 404" do
-    with_mcp_cache do
-      with_mcp_env do
-        session_id = initialize_mcp_session
-        Rails.cache.delete("mcp:session:#{session_id}")
+  test "DELETE /mcp with a tampered session id returns 404" do
+    with_mcp_env do
+      session_id = signed_mcp_session_id(@user).sub(/.\z/) { |char| char == "a" ? "b" : "a" }
 
-        delete "/mcp", headers: mcp_headers(@token).merge("Mcp-Session-Id" => session_id)
+      delete "/mcp", headers: mcp_headers(@token).merge("Mcp-Session-Id" => session_id)
 
-        assert_response :not_found
-      end
+      assert_response :not_found
     end
   end
 
@@ -480,7 +474,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       result = JSON.parse(response.body)["result"]
       assert_equal "2025-03-26", result["protocolVersion"]
       assert_equal "2025-03-26", response.headers["Mcp-Protocol-Version"]
-      assert_match(/\A[0-9a-f-]{36}\z/, result["sessionId"])
+      assert_valid_mcp_session_id(result["sessionId"])
     end
   end
 
@@ -577,6 +571,64 @@ class McpControllerTest < ActionDispatch::IntegrationTest
         assert_equal MCP_PROTOCOL_VERSION, response.headers["Mcp-Protocol-Version"]
         assert_equal session_id, response.headers["Mcp-Session-Id"]
         assert_kind_of Array, JSON.parse(response.body).dig("result", "tools")
+      end
+    end
+  end
+
+  test "tools/list accepts a session when Rails.cache discards writes" do
+    with_mcp_env do
+      # The test environment uses a null store, like a fresh development install.
+      assert_kind_of ActiveSupport::Cache::NullStore, Rails.cache
+
+      session_id = initialize_mcp_session
+      assert_valid_mcp_session_id(session_id)
+
+      post "/mcp", params: jsonrpc_request("tools/list").to_json,
+           headers: mcp_headers(@token).merge(
+             "Mcp-Protocol-Version" => MCP_PROTOCOL_VERSION,
+             "Mcp-Session-Id" => session_id
+           )
+
+      assert_response :ok
+      assert_equal session_id, response.headers["Mcp-Session-Id"]
+      assert_kind_of Array, JSON.parse(response.body).dig("result", "tools")
+    end
+  end
+
+  test "tools/list still accepts a legacy cached session id" do
+    with_mcp_cache do
+      with_mcp_env do
+        session_id = SecureRandom.uuid
+        Rails.cache.write("mcp:session:#{session_id}", @user.id, expires_in: 1.day)
+
+        post "/mcp", params: jsonrpc_request("tools/list").to_json,
+             headers: mcp_headers(@token).merge(
+               "Mcp-Protocol-Version" => MCP_PROTOCOL_VERSION,
+               "Mcp-Session-Id" => session_id
+             )
+
+        assert_response :ok
+        assert_equal session_id, response.headers["Mcp-Session-Id"]
+      end
+    end
+  end
+
+  test "initialize mirrors the signed session id into the legacy cache for older workers" do
+    with_mcp_cache do
+      with_mcp_env do
+        session_id = initialize_mcp_session
+
+        assert_valid_mcp_session_id(session_id)
+        assert_equal @user.id, Rails.cache.read("mcp:session:#{session_id}")
+      end
+    end
+  end
+
+  test "initialize still succeeds when the legacy cache write raises" do
+    with_mcp_env do
+      Rails.cache.stub(:write, ->(*) { raise "cache unavailable" }) do
+        session_id = initialize_mcp_session
+        assert_valid_mcp_session_id(session_id)
       end
     end
   end
@@ -1251,8 +1303,20 @@ class McpControllerTest < ActionDispatch::IntegrationTest
 
     def assert_mcp_initialize_response(result)
       assert_equal MCP_PROTOCOL_VERSION, result["protocolVersion"]
-      assert_match(/\A[0-9a-f-]{36}\z/, result["sessionId"])
+      assert_valid_mcp_session_id(result["sessionId"])
       assert_equal MCP_PROTOCOL_VERSION, response.headers["Mcp-Protocol-Version"]
       assert_equal result["sessionId"], response.headers["Mcp-Session-Id"]
+    end
+
+    def assert_valid_mcp_session_id(session_id)
+      session = Rails.application.message_verifier(:mcp_session).verified(session_id)
+      assert_kind_of Hash, session
+      assert_equal @user.id, session["uid"]
+    end
+
+    def signed_mcp_session_id(user)
+      Rails.application.message_verifier(:mcp_session).generate(
+        { "sid" => SecureRandom.hex(16), "uid" => user.id }
+      )
     end
 end

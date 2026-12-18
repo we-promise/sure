@@ -3,7 +3,8 @@ class McpController < ApplicationController
 
   PROTOCOL_VERSION = "2025-06-18"
   SUPPORTED_PROTOCOL_VERSIONS = [ "2025-03-26", PROTOCOL_VERSION ].freeze
-  MCP_SESSION_TTL = 1.day
+  SESSION_VERIFIER = :mcp_session
+  SESSION_TTL = 1.day
   REQUIRED_SCOPE = "read_write"
 
   # Skip session-based auth and CSRF — this is a token-authenticated API
@@ -44,8 +45,8 @@ class McpController < ApplicationController
   # MCP's Streamable HTTP transport also uses GET (SSE stream) and DELETE
   # (session termination) on this endpoint. Sure serves neither, so answer
   # 405 Method Not Allowed: an unrouted 404 makes clients treat the session
-  # as dropped. A supplied session id that is no longer in the cache is
-  # answered 404 instead, so the client knows to initialize a new session.
+  # as dropped. A supplied session id that does not belong to the authenticated
+  # user is answered 404 instead, so the client knows to initialize a new session.
   def method_not_allowed
     session_id = mcp_request_header("Mcp-Session-Id").presence
     return head :not_found if session_id && !valid_mcp_session?(session_id)
@@ -85,8 +86,12 @@ class McpController < ApplicationController
 
     def handle_initialize(params)
       @mcp_protocol_version = negotiated_protocol_version(params)
-      @mcp_session_id = SecureRandom.uuid
-      Rails.cache.write(mcp_session_cache_key(@mcp_session_id), mcp_user.id, expires_in: MCP_SESSION_TTL)
+      @mcp_session_id = generate_mcp_session_id(mcp_user.id)
+      # Mirror the signed id into the legacy cache entry so workers still on the
+      # old code can validate it during a rolling deploy or after a rollback.
+      # New workers verify the signature, so a cache failure must not break the
+      # handshake — this write is best effort.
+      mirror_legacy_session_id(@mcp_session_id)
 
       {
         protocolVersion: @mcp_protocol_version,
@@ -242,12 +247,35 @@ class McpController < ApplicationController
       PROTOCOL_VERSION
     end
 
+    # Session ids are signed and carry the user id instead of living in Rails.cache.
+    # Every request still authenticates the bearer token, so the id only needs to
+    # bind a session to a user — not to a process, worker, or cache lifetime.
     def valid_mcp_session?(session_id)
-      Rails.cache.read(mcp_session_cache_key(session_id)) == mcp_user.id
+      session = mcp_session_verifier.verified(session_id)
+      return session["uid"] == mcp_user.id if session.is_a?(Hash) && session["uid"].present?
+
+      # Sessions issued before this change were UUIDs stored in Rails.cache.
+      # Keep accepting them until they expire so connected clients are not
+      # abruptly disconnected by an upgrade.
+      Rails.cache.read(legacy_mcp_session_cache_key(session_id)) == mcp_user.id
     end
 
-    def mcp_session_cache_key(session_id)
+    def generate_mcp_session_id(user_id)
+      mcp_session_verifier.generate({ "sid" => SecureRandom.hex(16), "uid" => user_id })
+    end
+
+    def mcp_session_verifier
+      Rails.application.message_verifier(SESSION_VERIFIER)
+    end
+
+    def legacy_mcp_session_cache_key(session_id)
       "mcp:session:#{session_id}"
+    end
+
+    def mirror_legacy_session_id(session_id)
+      Rails.cache.write(legacy_mcp_session_cache_key(session_id), mcp_user.id, expires_in: SESSION_TTL)
+    rescue => e
+      Rails.logger.warn "[MCP] Could not mirror session id to cache: #{e.class}: #{e.message}"
     end
 
     def mcp_request_header(name)
