@@ -2,11 +2,11 @@
 # the results of tools that ran. Destroying it is Stop: the text so far stays, and messages queued
 # for the turn go back into the composer.
 class Chats::ResponsesController < ApplicationController
-  include RequiresAiConsent
+  include AiFeatureGuard
   include RendersWithdrawnMessages
 
   before_action :set_chat
-  before_action -> { redirect_unless_ai_enabled(chat_path(@chat)) }, only: :create
+  requires_ai :chat, only: :create
 
   def create
     @chat.retry!

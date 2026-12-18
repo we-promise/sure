@@ -6,6 +6,7 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:family_admin)
     @user.update!(ai_enabled: true)
+    use_ai_routes
 
     @oauth_app = Doorkeeper::Application.create!(
       name: "Test API App",

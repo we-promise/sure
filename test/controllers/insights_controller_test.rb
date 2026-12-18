@@ -17,7 +17,7 @@ class InsightsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "insight cards offer Dig in with AI, which opens a new chat about the insight" do
-    Assistant.stubs(:builtin_provider).returns(mock)
+    use_ai_routes
 
     get insights_url
 
@@ -26,7 +26,7 @@ class InsightsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "insight cards hide Dig in with AI without an LLM provider" do
-    Assistant.stubs(:builtin_provider).returns(nil)
+    use_ai_routes(chat: [])
 
     get insights_url
 
