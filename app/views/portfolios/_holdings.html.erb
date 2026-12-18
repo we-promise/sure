@@ -1,4 +1,4 @@
-<%# locals: (statement:, period:, as_of:, rows:, sort:, dir:) %>
+<%# locals: (statement:, period:, as_of:, rows:, sort:, dir:, zen:) %>
 
 <%#
   One row per security across every account, sorted by the statement. Every
@@ -91,14 +91,16 @@
     <% end %>
   <% end %>
 
-  <% table.with_column(header.call(t("portfolios.holdings.columns.day_change"), "day_change"), numeric: true, aria_sort: holdings_aria_sort("day_change", **sorting)) do |row| %>
-    <% if row.day_change %>
-      <%= render "shared/trend_figure",
-                 trend: row.day_change,
-                 note: (t("portfolios.holdings.day_change_partial", covered: row.day_change_positions, total: row.priced_positions) if row.day_change_partial?),
-                 note_data: { day_change_partial: true } %>
-    <% else %>
-      <p class="text-secondary">—</p>
+  <% unless zen %>
+    <% table.with_column(header.call(t("portfolios.holdings.columns.day_change"), "day_change"), numeric: true, aria_sort: holdings_aria_sort("day_change", **sorting)) do |row| %>
+      <% if row.day_change %>
+        <%= render "shared/trend_figure",
+                   trend: row.day_change,
+                   note: (t("portfolios.holdings.day_change_partial", covered: row.day_change_positions, total: row.priced_positions) if row.day_change_partial?),
+                   note_data: { day_change_partial: true } %>
+      <% else %>
+        <p class="text-secondary">—</p>
+      <% end %>
     <% end %>
   <% end %>
 <% end %>
