@@ -77,10 +77,10 @@ module Account::Linkable
   end
 
   # Plaid can deliver trades before its first usable investment snapshot.
-  # The ledger's initial zero is not a total from which to infer cash.
+  # A manual reconciliation after unlink is an explicit total, even at zero.
   def awaiting_plaid_investment_anchor?
     accountable_type == "Investment" && balance.zero? &&
-      !has_current_anchor? && !has_opening_anchor? && !balances.exists? && !holdings.exists? &&
+      !valuations.exists? && !balances.exists? && !holdings.exists? &&
       (linked_to?("PlaidAccount") || (unlinked? && entries.exists?(source: "plaid")))
   end
 

@@ -71,14 +71,17 @@ class PlaidAccount::Processor
     rescue LinkChanged => error
       # The Item cursor is already saved. Other accounts still need their deltas.
       # The Item no longer schedules the ledger that received earlier writes.
-      original = activity&.account || account
-      link = AccountProvider.uncached { AccountProvider.find_by(provider: plaid_account) }
-      DebugLogEntry.capture(
-        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
-        message: error.message, family: family, account: original, account_provider: link,
-        metadata: { plaid_account_id: plaid_account.id, original_account_id: original&.id }
-      )
-      original.sync_later if activity&.account && !original.reload.awaiting_plaid_investment_anchor?
+      original_id = (activity&.account || account)&.id
+      PlaidAccount.transaction do
+        link = AccountProvider.lock.find_by(provider: plaid_account)
+        original = family.accounts.lock.find_by(id: original_id)
+        DebugLogEntry.capture(
+          category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+          message: error.message, family: family, account: original, account_provider: link,
+          metadata: { plaid_account_id: plaid_account.id, original_account_id: original_id }
+        )
+        original.sync_later if activity&.account && original && !original.awaiting_plaid_investment_anchor?
+      end
       Result.new(transactions_ok || false, investments_ok || false, 0, true)
     end
 

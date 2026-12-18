@@ -205,7 +205,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     refute replacement.entries.exists?(external_id: "second")
   end
 
-  test "a detached first-snapshot ledger cannot infer cash from Plaid trades" do
+  test "a detached first-snapshot ledger waits for an explicit balance even when it is zero" do
     feed = plaid_accounts(:one)
     feed.account.update!(plaid_account_id: nil)
     prepare_split_import(feed.reload, balance: 60)
@@ -220,6 +220,32 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_empty ledger.balances
     assert_empty ledger.holdings
     assert_equal 0, ledger.reload.cash_balance
+
+    assert_predicate ledger.create_reconciliation(balance: 0, date: Date.current), :success?
+    Balance::Materializer.new(ledger).materialize_balances
+    assert ledger.balances.exists?
+    assert ledger.current_holdings.exists?
+    assert_equal 0, ledger.reload.balance
+  end
+
+  test "deleting the former ledger after activity does not abort the Item" do
+    feed = plaid_accounts(:one)
+    feed.account.update!(plaid_account_id: nil)
+    prepare_split_import(feed.reload, balance: 50)
+    replacement = accounts(:investment)
+    deleter = Object.new
+    deleter.define_singleton_method(:process) do |ledger:|
+      feed.reload.account_provider.update!(account: replacement)
+      Account.find(ledger.account.id).destroy!
+      true
+    end
+    PlaidAccount::Investments::TransactionsProcessor.stubs(:new).returns(deleter)
+
+    result = PlaidAccount::Processor.new(feed).process
+
+    assert result.snapshot_rejected
+    refute replacement.entries.exists?(external_id: "batch-entry")
+    assert DebugLogEntry.exists?(source: "PlaidAccount::Processor", account_provider: feed.reload.account_provider)
   end
 
   test "an overflowing aggregate rejects only that snapshot and preserves activity" do
