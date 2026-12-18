@@ -155,6 +155,17 @@ class Portfolio::DriftTest < ActiveSupport::TestCase
     assert_equal %w[equity fixed_income], result.rows.map(&:bucket).sort
   end
 
+  # No targets is not invalid targets: the rows are the held classes, each at
+  # a 0% target, and the page decides whether to show them.
+  test "with no targets set, each held class is a row at a 0% target" do
+    hold equity: 60_000, fixed_income: 40_000
+
+    rows = Portfolio::Drift.new(@statement, Portfolio::AllocationTargets.new).rows
+
+    assert_equal %w[equity fixed_income], rows.map(&:bucket).sort
+    assert_equal [ 0 ], rows.map(&:target).uniq
+  end
+
   test "invalid targets give no rows rather than raising" do
     hold equity: 60_000, fixed_income: 40_000
 
