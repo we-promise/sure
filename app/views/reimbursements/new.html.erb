@@ -9,7 +9,7 @@
           <%= render "reimbursements/candidate", entry: @entry, checked: true, locked: true %>
         <% end %>
 
-        <%= render "reimbursements/candidates", candidates: @candidates, checked_ids: @checked_ids %>
+        <%= render "reimbursements/candidates", candidates: @candidates, checked_ids: @checked_ids, more: @more_candidates %>
 
         <%= f.submit t(".submit") %>
       <% end %>

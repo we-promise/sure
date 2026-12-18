@@ -63,6 +63,27 @@ class ReimbursementsTest < ApplicationSystemTestCase
     assert_equal [ @bill, taxi, @repayment ].map(&:id).sort, @bill.reload.reimbursement.entries.pluck(:id).sort
   end
 
+  test "show more reaches a transaction past the limit and keeps the ticked ones" do
+    taxi = create_transaction(amount: 30, name: "Taxi home", account: accounts(:depository), date: @bill.date)
+    Reimbursement::CANDIDATE_LIMIT.times { create_transaction(amount: 5, name: "Coffee", date: @bill.date + 1.day, account: accounts(:depository)) }
+    @repayment.update!(date: @bill.date - 60.days)
+    visit transactions_path
+    page.execute_script("document.querySelector('turbo-frame#modal').src = '#{new_transaction_reimbursement_path(@bill)}'")
+
+    within "dialog" do
+      check dom_id(taxi, :reimbursement)
+      assert_no_field dom_id(@repayment, :reimbursement)
+      click_button I18n.t("reimbursements.form.show_more")
+
+      assert_checked_field dom_id(taxi, :reimbursement)
+      check dom_id(@repayment, :reimbursement)
+      click_button I18n.t("reimbursements.new.submit")
+    end
+
+    assert_no_text I18n.t("reimbursements.new.title")
+    assert_equal [ @bill, taxi, @repayment ].map(&:id).sort, @bill.reload.reimbursement.entries.pluck(:id).sort
+  end
+
   private
     def dom_id(record, prefix)
       ActionView::RecordIdentifier.dom_id(record, prefix)
