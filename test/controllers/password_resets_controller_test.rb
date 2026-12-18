@@ -17,6 +17,13 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "create queues the reset email without a usable reset token" do
+    post password_reset_path, params: { email: @user.email }
+
+    stored = enqueued_jobs.sole[:args].to_json.scan(/"([^"]+)"/).flatten
+    assert_empty stored.select { User.find_by_token_for(:password_reset, _1) }
+  end
+
   test "create sends a reset email to a user whose email row is still legacy plaintext" do
     email = store_legacy_plaintext_email(@user)
 

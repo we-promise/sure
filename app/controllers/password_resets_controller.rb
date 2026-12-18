@@ -14,10 +14,7 @@ class PasswordResetsController < ApplicationController
       # Security: Block password reset for SSO-only users.
       # These users have no local password and must authenticate via SSO.
       unless user.sso_only?
-        PasswordMailer.with(
-          user: user,
-          token: user.generate_token_for(:password_reset)
-        ).password_reset.deliver_later
+        PasswordMailer.with(user: user).password_reset.deliver_later
       end
     end
 
