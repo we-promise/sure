@@ -365,14 +365,34 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     feed = plaid_accounts(:one)
     prepare_transaction_import(feed, balance: 50)
     row = feed.raw_transactions_payload.fetch("added").sole
-    rows = 201.times.map { |i| row.merge("transaction_id" => "row-#{i}") }
+    rows = 102.times.map { |i| row.merge("transaction_id" => "row-#{i}", "amount" => i + 1) }
+    rows.last["date"] = "invalid"
     feed.update!(raw_transactions_payload: { added: rows })
-    PlaidEntry::Processor.any_instance.stubs(:process).returns(*Array.new(200, true)).then.raises(ArgumentError, "failed")
 
     refute PlaidAccount::Processor.new(feed).process.transactions_applied
+    written = feed.current_account.entries.where(external_id: rows.pluck("transaction_id"))
+    assert_equal rows.first(100).pluck("transaction_id").sort, written.pluck(:external_id).sort
     feed.reload.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new(rows, [], []))
     remaining = feed.reload.transactions_for_ledger(accounts(:investment).id)
-    assert_equal [ "row-200" ], remaining.fetch("added").pluck("transaction_id")
+    assert_equal %w[row-100 row-101], remaining.fetch("added").pluck("transaction_id")
+  end
+
+  test "a refused split child removal cannot retire the batch or acknowledge its cursor" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    ledger = feed.current_account
+    parent = Account::ProviderImportAdapter.new(ledger).import_transaction(
+      external_id: "parent", amount: 100, currency: "USD", date: Date.current, name: "Parent", source: "plaid"
+    )
+    child = parent.split!([ { name: "First", amount: 70 }, { name: "Second", amount: 30 } ]).first
+    child.update!(source: "plaid", external_id: "part")
+    feed.update!(raw_transactions_payload: { removed: [ { transaction_id: "part" } ] })
+
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+
+    assert ledger.entries.exists?(child.id)
+    assert_equal "before", @plaid_item.reload.next_cursor
+    assert_equal [ { "transaction_id" => "part" } ], feed.reload.raw_transactions_payload.fetch("removed")
   end
 
   test "newer changes supersede a retained transaction on refresh" do

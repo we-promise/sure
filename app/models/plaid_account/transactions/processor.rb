@@ -59,7 +59,7 @@ class PlaidAccount::Transactions::Processor
       account.entries
              .where(external_id: transaction_id, source: PlaidEntry::Processor::SOURCE)
              .or(account.entries.where(plaid_id: transaction_id))
-             .destroy_all
+             .each(&:destroy!)
     end
 
     # Since we find_or_create_by transactions, we don't need a distinction between added/modified
