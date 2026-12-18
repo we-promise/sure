@@ -2,6 +2,7 @@
 # `Chat.interrupted`), and a message whose job never ran, because a job is queued after the
 # message commits. The message can be the chat's last, or one queued as a turn ended. One
 # waiting longer than UNANSWERED_WITHIN isn't answered now: its chat offers Retry instead.
+# A stopped turn whose process died isn't answered again, but its open page is told it stopped.
 class ChatResumeJob < ApplicationJob
   queue_as :scheduled
 
@@ -25,6 +26,7 @@ class ChatResumeJob < ApplicationJob
     # Checked again under the lock Chat#ask_assistant_later takes, so a message sent meanwhile isn't
     # given this one's error.
     expired.find_each { |chat| chat.with_lock { chat.fail_reply! if expired.exists?(chat.id) } }
+    died_stopping.find_each { |chat| chat.broadcast_status if release(chat) }
   end
 
   private
@@ -34,4 +36,11 @@ class ChatResumeJob < ApplicationJob
     end
 
     def expired = waiting.where("#{WAIT_STARTED} < ?", UNANSWERED_WITHIN.ago)
+
+    def died_stopping = Chat.where(cancelled: true).where.not(claim_token: nil).where(claimed_until: ..Time.current)
+
+    # As RubyLLM frees a chat at the end of a run.
+    def release(chat)
+      Chat.where(id: chat.id, claim_token: chat.claim_token).update_all(claim_token: nil, claimed_until: nil, cancelled: false) == 1
+    end
 end

@@ -15,6 +15,28 @@ class ChatResumeJobTest < ActiveJob::TestCase
     assert_enqueued_with(job: ChatResponseJob, args: [ chat ]) { ChatResumeJob.perform_now }
   end
 
+  test "tells the page a stopped turn whose worker died has stopped, without answering it" do
+    chat = chat_asked(2.minutes.ago)
+    chat.update_columns(claim_token: "dead-worker", claimed_until: 1.minute.ago, cancelled: true, reply_error: I18n.t("chat.errors.stopped"))
+
+    statuses = status_broadcasts(chat) do
+      assert_no_enqueued_jobs(only: ChatResponseJob) { ChatResumeJob.perform_now }
+    end
+    assert_includes statuses.sole.to_html, I18n.t("chat.errors.stopped")
+    assert_nil chat.reload.claim_token
+    assert_not chat.cancelled?
+
+    assert_empty status_broadcasts(chat) { ChatResumeJob.perform_now }
+  end
+
+  test "a stopped turn still running is left alone" do
+    chat = chat_asked(2.minutes.ago)
+    chat.update_columns(claim_token: "live-worker", claimed_until: 30.seconds.from_now, cancelled: true, reply_error: I18n.t("chat.errors.stopped"))
+
+    assert_empty status_broadcasts(chat) { ChatResumeJob.perform_now }
+    assert_equal "live-worker", chat.reload.claim_token
+  end
+
   test "answers a recent message whose job never ran, and nothing else" do
     lost = chat_asked(2.minutes.ago)
     chat_asked(10.seconds.ago)
@@ -93,6 +115,12 @@ class ChatResumeJobTest < ActiveJob::TestCase
   end
 
   private
+    # Status updates sent while the block runs (Turbo's capture returns the stream's earlier ones too).
+    def status_broadcasts(chat)
+      earlier = capture_turbo_stream_broadcasts(chat).size
+      capture_turbo_stream_broadcasts(chat) { yield }.drop(earlier).select { _1["target"] == chat.status_target }
+    end
+
     def chat_asked(at)
       chat = @user.chats.create!(title: "Question", created_at: at, updated_at: at)
       chat.messages.create!(role: "user", content: "Hi", created_at: at)
