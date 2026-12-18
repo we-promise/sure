@@ -1557,6 +1557,22 @@ class UserTest < ActiveSupport::TestCase
     assert_not @user.preview_features_enabled?, "truthy non-boolean should not enable"
   end
 
+  test "zen_mode? defaults to false" do
+    @user.update!(preferences: {})
+    assert_not @user.zen_mode?
+  end
+
+  test "zen_mode? true only when explicitly true" do
+    @user.update!(preferences: { "zen_mode" => true })
+    assert @user.zen_mode?
+
+    @user.update!(preferences: { "zen_mode" => false })
+    assert_not @user.zen_mode?
+
+    @user.update!(preferences: { "zen_mode" => "1" })
+    assert_not @user.zen_mode?, "truthy non-boolean should not enable"
+  end
+
   # ActiveStorage attachment cleanup tests
   test "purging a user removes attached profile image" do
     user = users(:family_admin)
