@@ -1,0 +1,4 @@
+<%= content_for :page_title, @model.name_was %>
+<%= settings_section title: @model.name_was, subtitle: @endpoint.name do %>
+  <%= render "settings/ai/models/form", endpoint: @endpoint, model: @model %>
+<% end %>

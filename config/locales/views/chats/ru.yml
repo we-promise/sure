@@ -9,10 +9,6 @@ ru:
       family_note: "Как администратор семьи, вы также включаете ИИ-категоризацию и определение продавцов для своей семьи, которые отправляют названия, заметки, суммы и продавцов транзакций, является ли каждая доходом или расходом, а также названия ваших категорий."
       enable_button: Включить ИИ-чаты
       title: Включить ИИ-чаты
-      unavailable_description_html: Чтобы использовать ИИ-ассистента, вам нужно установить
-        переменную окружения <code class="bg-surface-inset px-1 py-0.5 rounded font-mono
-        text-xs">OPENAI_ACCESS_TOKEN</code> или настроить её в параметрах самохостинга
-        вашей инстанции.
     ai_greeting:
       commands_hint_html: Вы можете использовать <span class="bg-container border
         border-secondary px-1.5 py-0.5 rounded font-mono text-xs">/</span> для доступа

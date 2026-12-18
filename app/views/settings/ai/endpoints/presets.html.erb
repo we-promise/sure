@@ -1,0 +1,18 @@
+<%= content_for :page_title, t(".title") %>
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+    <% endpoint_preset_choices.each do |choice| %>
+      <li>
+        <%= link_to new_settings_ai_endpoint_path(preset: choice[:key]),
+                    class: class_names("flex items-center justify-between gap-2 px-4 py-3 rounded-lg border hover:bg-container-hover",
+                                       choice[:key] == "custom" ? "border-dashed border-secondary" : "border-primary bg-container") do %>
+          <div class="min-w-0">
+            <p class="font-medium text-primary"><%= choice[:name] %></p>
+            <p class="text-xs text-secondary"><%= choice[:description] %></p>
+          </div>
+          <%= icon "chevron-right" %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

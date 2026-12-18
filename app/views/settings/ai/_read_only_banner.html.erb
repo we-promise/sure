@@ -1,0 +1,6 @@
+<%# locals: (source:) %>
+<% if source == :config_file %>
+  <%= render DS::Alert.new(title: t("settings.ai.read_only_banner.config_file_title"), message: t("settings.ai.read_only_banner.config_file"), variant: :info) %>
+<% elsif source == :legacy_env %>
+  <%= render DS::Alert.new(title: t("settings.ai.read_only_banner.legacy_env_title"), message: t("settings.ai.read_only_banner.legacy_env"), variant: :warning) %>
+<% end %>

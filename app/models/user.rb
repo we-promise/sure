@@ -267,8 +267,11 @@ class User < ApplicationRecord
 
   # Whether chat can answer this person once their AI switch is on: the router's answer.
   def ai_available?
-    Ai.availability(:chat, family:, user: self).offered?
+    chat_availability.offered?
   end
+
+  # Why chat can or can't run for this user, with a message worded for them (Ai::Availability).
+  def chat_availability = Ai.availability(:chat, family:, user: self)
 
   def ai_enabled?
     ai_enabled && ai_available?

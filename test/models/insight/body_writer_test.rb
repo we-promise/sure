@@ -8,7 +8,7 @@ class Insight::BodyWriterTest < ActiveSupport::TestCase
 
   test "writes the template body without calling an LLM, even with AI enabled" do
     assert @family.users.any?(&:ai_enabled?), "fixture family should have a user with AI enabled"
-    Assistant.expects(:builtin_provider).never
+    stub_ai { flunk "the body is written without an LLM" }
 
     body = Insight::BodyWriter.new.write(generated_insight)
 
