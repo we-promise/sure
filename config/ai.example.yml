@@ -60,11 +60,11 @@
 #     extra_headers:                       # sent with every request; a value of {session_id} becomes the chat's id
 #       X-Gateway-Project: sure
 #     models:                              # with no models: line, the preset's own; listing them replaces that list
-#       - name: gpt-4.1                    # one the preset lists: its capabilities and context window come from the preset
-#       - name: gpt-4.1-mini
-#       - name: gpt-5-mini                 # one it doesn't: say what it can do
-#         capabilities: [tools, thinking, streaming, structured_output]
-#         prices: { input: 0.25, output: 2, cache_read: 0.025, cache_write: 0.25 }   # USD per million tokens, replacing RubyLLM's; a rate left out keeps RubyLLM's
+#       - name: gpt-6.2-sol                # one the preset lists: its capabilities and context window come from the preset
+#       - name: gpt-6-luna
+#       - name: gpt-6.1-sol                # one it doesn't: say what it can do
+#         capabilities: [tools, vision, thinking, streaming, structured_output]
+#         prices: { input: 2, output: 10, cache_read: 0.1, cache_write: 2.5 }   # USD per million tokens, replacing RubyLLM's; a rate left out keeps RubyLLM's
 
   ## A model server on your own network: Ollama, as compose.example.ai.yml runs it with
   ## `--profile local-ai`. Named openai_compatible as the old OPENAI_URI_BASE setup named it, so an
@@ -83,8 +83,8 @@
 #         context_window: 16384            # tokens one request may use; at most the server's own (Ollama: OLLAMA_CONTEXT_LENGTH)
 #         max_output_tokens: 2048          # the reply limit sent with each request; no line sends none
 #         batch_size: 10                   # at most this many transactions or merchants in one call (default 25)
-#       - name: qwen2.5vl:7b
-#         capabilities: [vision, ocr, structured_output]
+#       - name: qwen4:35b-a3b              # pull it first: docker compose exec ollama ollama pull qwen4:35b-a3b
+#         capabilities: [tools, vision, ocr, thinking, streaming, structured_output]
 #         ocr_prompt: markdown             # for an ocr model read through chat: markdown | unlimited_ocr_2
 
   ## The embedding model document search uses, on the same Ollama, as its own endpoint so the URL
@@ -138,11 +138,11 @@
 ## has no AI while this file is the source. The features and what each needs and sends are in the
 ## routing table in docs/llm-guides/ai-pipeline.md.
 # routes:
-#   chat:              [openai_compatible/llama3.1:8b, openai/gpt-4.1, external_assistant/openclaw/main]   # an agent here serves households whose chat mode is External
-#   bill_setup:        [openai/gpt-4.1]
-#   extract_pdf:       [openai/gpt-4.1, openai_compatible/qwen2.5vl:7b]
+#   chat:              [openai_compatible/llama3.1:8b, openai/gpt-6.2-sol, external_assistant/openclaw/main]   # an agent here serves households whose chat mode is External
+#   bill_setup:        [openai/gpt-6.2-sol]
+#   extract_pdf:       [openai/gpt-6.2-sol, openai_compatible/qwen4:35b-a3b]
 #   categorize:        [jev/jev-latest, { model: openai_compatible/llama3.1:8b, prompt: categorize_transactions_simple, json_mode: json_object, context_window: 8192 }]
-#   shadow_categorize: [{ model: openai/gpt-5-mini, reasoning_effort: low }]   # comparison runs: answers recorded, never applied; reasoning_effort needs a thinking model
+#   shadow_categorize: [{ model: openai/gpt-6.1-sol, reasoning_effort: low }]   # comparison runs: answers recorded, never applied; reasoning_effort needs a thinking model
 #   detect_merchants:  [openai_compatible/llama3.1:8b]
 #   enhance_merchants: [openai_compatible/llama3.1:8b]
 #   embed:             [embed/mxbai-embed-large]

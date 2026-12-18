@@ -25,7 +25,7 @@ class AiConfigExampleTest < ActiveSupport::TestCase
       config = Ai::Config.from_tables
 
       assert_equal "gateway-token", config.endpoints.find { _1.name == "external_assistant" }.api_key
-      assert_equal %w[openai_compatible/llama3.1:8b openai/gpt-4.1 external_assistant/openclaw/main],
+      assert_equal %w[openai_compatible/llama3.1:8b openai/gpt-6.2-sol external_assistant/openclaw/main],
                    config.routes_for(:chat).map { "#{_1.endpoint.name}/#{_1.model.name}" }
       assert_equal :pgvector, config.vector_store_backend
     end
