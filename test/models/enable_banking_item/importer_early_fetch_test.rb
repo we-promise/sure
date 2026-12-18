@@ -30,7 +30,7 @@ class EnableBankingItem::ImporterEarlyFetchTest < ActiveSupport::TestCase
   test "complete_authorization writes the request only after the session's accounts exist" do
     provider = mock()
     provider.stubs(:create_session).returns(
-      session_id: "new_sess", accounts: [ { uid: "session_uid", account_id: { iban: "FR7630006000011234567890189" }, currency: "EUR" } ] # pipelock:ignore IBAN
+      session_id: "new_sess", accounts: [ { uid: "session_api", identification_hash: "session_uid", account_id: { iban: "FR7630006000011234567890189" }, currency: "EUR" } ] # pipelock:ignore IBAN
     )
     @item.stubs(:enable_banking_provider).returns(provider)
 
@@ -45,7 +45,7 @@ class EnableBankingItem::ImporterEarlyFetchTest < ActiveSupport::TestCase
     provider = mock()
     provider.stubs(:create_session).returns(
       session_id: "new_sess",
-      accounts: [ { uid: "ok_uid", currency: "EUR" }, { uid: "failing_uid", currency: "EUR" } ]
+      accounts: [ { uid: "ok_api", identification_hash: "ok_uid", currency: "EUR" }, { uid: "failing_api", identification_hash: "failing_uid", currency: "EUR" } ]
     )
     @item.stubs(:enable_banking_provider).returns(provider)
     # The second account fails validation.

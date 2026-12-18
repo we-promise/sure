@@ -265,7 +265,7 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
       item = EnableBankingItem.find(@item.id)
       provider = mock
       provider.stubs(:create_session).returns(
-        session_id: "new_sess", accounts: [ { uid: uid, name: "Account #{uid}", currency: "EUR" } ]
+        session_id: "new_sess", accounts: [ { uid: "api_#{uid}", identification_hash: uid, name: "Account #{uid}", currency: "EUR" } ]
       )
       item.stubs(:enable_banking_provider).returns(provider)
       item

@@ -13,7 +13,7 @@ class EnableBankingItem::AccountMatcher
     unique = @keys.flatten.group_by(&:itself).transform_values(&:size)
     matches = @keys.map do |keys|
       candidates = keys.select { |key| unique[key] == 1 }
-      resolve(candidates)
+      resolve(candidates, keys)
     end
 
     # Do not strand an old link by creating two replacements if its
@@ -24,7 +24,7 @@ class EnableBankingItem::AccountMatcher
       next unless uid
       next if account && matches.count { |other, _| other == account } > 1
 
-      next if !account && unresolved.any? { |old| old.uid == row["identification_hash"] }
+      next if !account && unresolved.any? { |old| old.uid == row["identification_hash"] && @stored[old].one? }
 
       yield row, account, uid
     end
@@ -35,7 +35,7 @@ class EnableBankingItem::AccountMatcher
       values.compact.map(&:to_s).reject { |value| value.strip.empty? }.uniq
     end
 
-    def resolve(keys)
+    def resolve(keys, all_keys)
       return [] if keys.empty?
 
       # A formerly collapsed record may still own the shared primary UID.
@@ -44,6 +44,13 @@ class EnableBankingItem::AccountMatcher
       distinct = owners.select { |group| group.one? }.flatten.uniq
       if distinct.one?
         account = distinct.first
+        # A partial consent can make a shared hash look unique. If both
+        # products have other, conflicting keys, keep the old link intact.
+        if (@stored.fetch(account) - all_keys).any? && (all_keys - @stored.fetch(account)).any?
+          fresh = owners.index(&:empty?)
+          return fresh ? [ nil, keys[fresh] ] : []
+        end
+
         return [ account, account.uid ]
       end
 

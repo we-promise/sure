@@ -21,6 +21,16 @@ class EnableBankingItem::AccountMatcherTest < ActiveSupport::TestCase
     assert_equal [ [ card, "card" ] ], resolve([ bank, card ], [ row("card").transform_keys(&:to_s) ])
   end
 
+  test "card-only consent does not replace a legacy bank sharing its primary hash" do
+    bank = Record.new("shared", %w[shared bank])
+    assert_equal [ [ nil, "card" ] ], resolve([ bank ], [ row("card") ])
+  end
+
+  test "a shared secondary hash alone cannot identify a new product" do
+    first = Record.new("first", %w[first common])
+    assert_equal [ [ nil, "second" ] ], resolve([ first ], [ row("common", "second") ])
+  end
+
   test "a collapsed link follows its saved alternative and keeps its uid" do
     old = Record.new("shared", %w[shared bank])
     assert_equal [ [ nil, "card" ], [ old, "shared" ] ], resolve([ old ], [ row("card"), row("bank") ])
