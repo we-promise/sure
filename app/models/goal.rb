@@ -906,6 +906,23 @@ class Goal < ApplicationRecord
     @monthly_target_amount = required_monthly && [ required_monthly, 0 ].max
   end
 
+  # The monthly amount that ends on the target: grown_balance solved for it.
+  # Negative when growth alone would overshoot.
+  def required_monthly
+    return @required_monthly if defined?(@required_monthly)
+
+    @required_monthly = if target_date.nil?
+      nil
+    elsif months_remaining.zero?
+      remaining_amount
+    elsif monthly_return.zero?
+      (remaining_amount.to_d / months_remaining.to_d).ceil(2)
+    else
+      factor = growth_factor(months_remaining)
+      (remaining_amount.to_d * monthly_return / (factor - 1) - current_balance.to_d * monthly_return).ceil(2)
+    end
+  end
+
   # 90-day rolling monthly pace: net inflow into linked accounts divided by
   # three months. Transfers between linked accounts net to zero (both sides
   # land inside this account set). Transfers from outside (e.g. checking
@@ -1300,14 +1317,16 @@ class Goal < ApplicationRecord
     return Money.new(0, currency) if monthly_target_amount.nil?
 
     pending = open_pledges.sum(:amount).to_d
-    delta = [ monthly_target_amount.to_d - pace.to_d - pending, 0 ].max
+    delta = [ required_monthly.to_d - pace.to_d - pending, 0 ].max
     Money.new(delta, currency)
   end
 
-  # A return is assumed only where growth counts as progress: on the
-  # contributions basis market gains are left out, so growth cannot move it.
+  # A return is assumed only where it is projected: toward a target date, and
+  # where growth counts as progress. On the contributions basis market gains
+  # are left out, so growth cannot move it; a reserve has no date.
   def return_assumed?
-    expected_annual_return.present? && expected_annual_return.nonzero? && !contributions_basis?
+    expected_annual_return.present? && expected_annual_return.nonzero? &&
+      target_date.present? && !maintained? && !contributions_basis?
   end
 
   private
@@ -1315,22 +1334,6 @@ class Goal < ApplicationRecord
       return_assumed? ? expected_annual_return.to_d / 12 : 0.to_d
     end
 
-    # The monthly amount that ends on the target: grown_balance solved for it.
-    # Negative when growth alone would overshoot.
-    def required_monthly
-      return @required_monthly if defined?(@required_monthly)
-
-      @required_monthly = if target_date.nil?
-        nil
-      elsif months_remaining.zero?
-        remaining_amount
-      elsif monthly_return.zero?
-        (remaining_amount.to_d / months_remaining.to_d).ceil(2)
-      else
-        factor = growth_factor(months_remaining)
-        (remaining_amount.to_d * monthly_return / (factor - 1) - current_balance.to_d * monthly_return).ceil(2)
-      end
-    end
 
     def growth_factor(months)
       ((1 + monthly_return.to_f)**months.to_f).to_d

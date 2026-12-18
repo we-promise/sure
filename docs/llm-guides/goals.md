@@ -242,12 +242,17 @@ monthly rate spikes.
 
 A goal may carry an `expected_annual_return` (a fraction, -0.5 to 0.5; blank
 assumes none). With one, the balance compounds monthly at the rate / 12:
-`projection_end_amount`, the required monthly (solved from the same formula
-and floored at zero, so growth alone can put a goal on track), the on-track
-date and the chart's projection, required line and hover all read it. Blank or
-0% keeps the linear figures. A reserve has no target date, so it ignores it.
+`projection_end_amount`, the required monthly, the on-track date and the
+chart's projection, required line and hover all read it. `required_monthly` is
+the solved amount, negative when growth alone would overshoot; status, the
+catch-up and the behind-state copy compare the pace with it, and
+`monthly_target_amount` floors it at zero for display. Blank or 0% keeps the
+linear figures. `return_assumed?` decides where a return applies: a target
+date, not a reserve, and the balance basis (on the contributions basis growth
+is not progress). Where it applies, a balance-measured pace leaves market
+movement out so growth is not counted twice.
 
-`Goal#catch_up_delta_money` returns `max(0, monthly_target - pace -
+`Goal#catch_up_delta_money` returns `max(0, required_monthly - pace -
 sum_of_open_pledges)`. The show-page catch-up alert hides when this is
 zero; the pledge CTA inside the alert pre-fills with this delta, so
 accepting it once funds the gap rather than stacking the full required

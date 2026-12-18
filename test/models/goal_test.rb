@@ -1952,8 +1952,9 @@ class GoalTest < ActiveSupport::TestCase
   test "with a return a balance-basis pace leaves out market movement" do
     account = valuation_tracked_account(balance: 112_000, year_ago: 100_000)
     account.balances.create!(date: 100.days.ago.to_date, balance: 105_000, currency: "USD", net_market_flows: 2_400)
-    without = goal_on(account, target_amount: 200_000, name: "No return", allocated: 1_000)
-    with_return = goal_on(account, target_amount: 200_000, name: "With return", allocated: 1_000)
+    due = 5.years.from_now.to_date
+    without = goal_on(account, target_amount: 200_000, target_date: due, name: "No return", allocated: 1_000)
+    with_return = goal_on(account, target_amount: 200_000, target_date: due, name: "With return", allocated: 1_000)
     with_return.update_column(:expected_annual_return, 0.06)
     with_return = Goal.find(with_return.id)
 
@@ -1998,6 +1999,50 @@ class GoalTest < ActiveSupport::TestCase
 
   # Compounded over centuries the balance overflows; 100 years is the horizon
   # a return can be assumed over. A goal with no return keeps any date.
+  # Growth covers 40/mo of outflow here; 60/mo flows out, so the goal is 20/mo
+  # short. The catch-up is that gap, measured from the solved amount rather
+  # than from the 0 shown as the floor.
+  test "a goal growth mostly covers asks only for the gap while too much flows out" do
+    goal = return_goal(rate: 0.07, target: 10_500, days: 731, pace: -60)
+    required = goal.required_monthly
+
+    assert_operator required, :<, 0, "premise: growth alone overshoots"
+    assert_equal :behind, goal.status
+    assert_equal 0, goal.monthly_target_amount
+    assert_equal required + 60, goal.catch_up_delta_money.amount
+    assert_in_delta 21, goal.catch_up_delta_money.amount, 1
+    assert_equal I18n.t("goals.show.status_callout.behind", amount: goal.catch_up_delta_money.format(precision: 0)),
+                 goal.status_callout_context
+  end
+
+  # With no target date there is no growth projected back, so the pace keeps
+  # its market movement whatever return is stored.
+  test "an open-ended goal with a return keeps its whole pace" do
+    account = valuation_tracked_account(balance: 112_000, year_ago: 100_000)
+    account.balances.create!(date: 100.days.ago.to_date, balance: 105_000, currency: "USD", net_market_flows: 2_400)
+    goal = goal_on(account, target_amount: 200_000)
+    goal.update_column(:expected_annual_return, 0.06)
+    goal = Goal.find(goal.id)
+
+    assert_not goal.return_assumed?
+    assert_equal 1000, goal.pace.to_d
+  end
+
+  test "a reserve with a return keeps its whole pace" do
+    account = valuation_tracked_account(balance: 112_000, year_ago: 100_000)
+    account.balances.create!(date: 100.days.ago.to_date, balance: 105_000, currency: "USD", net_market_flows: 2_400)
+    reserve = @family.goals.create!(name: "Reserve with return", target_amount: 100_000, currency: "USD", kind: "maintained") do |g|
+      g.goal_accounts.build(account: account)
+    end
+    # A stored date too, as a row from before the reserve cleared it would
+    # carry: the reserve alone must rule the return out.
+    reserve.update_columns(expected_annual_return: 0.06, target_date: 1.year.from_now.to_date)
+    reserve = Goal.find(reserve.id)
+
+    assert_not reserve.return_assumed?
+    assert_equal 1000, reserve.pace.to_d
+  end
+
   test "a return can be assumed up to 100 years ahead" do
     goal = return_goal(rate: 0.06)
 

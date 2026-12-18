@@ -125,7 +125,7 @@
         <% end %>
         <% if show_catch_up? %>
           <p class="text-xs text-secondary mt-0.5 tabular-nums privacy-sensitive">
-            <%= t("goals.show.catch_up.body", avg: goal.pace_money.format(precision: 0), required: Money.new(goal.monthly_target_amount, goal.currency).format(precision: 0)) %>
+            <%= t("goals.show.catch_up.body", avg: goal.pace_money.format(precision: 0), required: Money.new(goal.required_monthly, goal.currency).format(precision: 0)) %>
           </p>
         <% end %>
       </div>
