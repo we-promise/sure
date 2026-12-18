@@ -158,6 +158,19 @@ class EnableBankingItem::SyncerTest < ActiveSupport::TestCase
     assert_equal 0, sync.reload.sync_stats["unlinked_accounts"]
   end
 
+  test "unmatched accounts and truncated history both appear in the sync summary" do
+    @item.update!(session_expires_at: 1.day.from_now)
+    @item.stubs(:import_latest_enable_banking_data).returns(success: true, transactions_truncated: 1, accounts_unmatched: 2)
+    sync = Sync.create!(syncable: @item)
+
+    @syncer.perform_sync(sync)
+
+    stats = sync.reload.sync_stats
+    assert_equal 3, stats["data_warnings"]
+    assert_equal 2, stats["data_quality_details"].size
+    assert_match(/2 linked accounts were not refreshed/, stats["data_quality_details"].last["message"])
+  end
+
   test "a truncated full-history fetch is recorded as a data warning on the sync" do
     @item.update!(session_expires_at: 1.day.from_now)
     @item.stubs(:import_latest_enable_banking_data).returns(success: true, transactions_truncated: 1)

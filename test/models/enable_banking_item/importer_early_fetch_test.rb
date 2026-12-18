@@ -15,6 +15,34 @@ class EnableBankingItem::ImporterEarlyFetchTest < ActiveSupport::TestCase
     @item.stubs(:upsert_enable_banking_snapshot!)
   end
 
+  test "sparse session rows refresh only matched addresses without replacing snapshots" do
+    link!
+    missing = @item.enable_banking_accounts.create!(uid: "absent", account_id: "stale", name: "Other", currency: "EUR")
+    link!(missing)
+    importer = build_importer
+    importer.stubs(:fetch_session_data).returns(
+      accounts: [ "current" ], accounts_data: [ { uid: "current", identification_hash: "early_uid" } ]
+    )
+
+    result = importer.import
+
+    assert result[:success]
+    assert_equal 1, result[:accounts_unmatched]
+    assert_equal [ "current" ], @requests.pluck(:account_id)
+    assert_equal "current", @eba.reload.account_id
+    assert_equal "Compte", @eba.name
+    assert_equal "stale", missing.reload.account_id
+  end
+
+  test "an explicitly empty session mapping cannot reuse old addresses" do
+    link!
+    importer = build_importer
+    importer.stubs(:fetch_session_data).returns(accounts: [], accounts_data: [])
+
+    assert_equal 1, importer.import[:accounts_unmatched]
+    assert_empty @requests
+  end
+
   test "a request arriving after session lookup stays pending for the next sync" do
     importer = EnableBankingItem::Importer.new(@item, enable_banking_provider: mock())
     importer.stubs(:fetch_and_store_transactions).returns(success: true, transactions_count: 0)

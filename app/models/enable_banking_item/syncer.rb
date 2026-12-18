@@ -28,7 +28,7 @@ class EnableBankingItem::Syncer
     import_result = enable_banking_item.import_latest_enable_banking_data
     # Before the failure check: a cut-short fetch is not retried, so it is
     # reported even when another account fails in the same sync.
-    collect_truncated_history_warning(sync, import_result[:transactions_truncated].to_i)
+    collect_import_warnings(sync, import_result)
 
     unless import_result[:success]
       # A session-level auth failure detected mid-import flips the item to
@@ -129,17 +129,19 @@ class EnableBankingItem::Syncer
       enable_banking_item.sync_later if latest_sync.nil? || requested_at > latest_sync.created_at
     end
 
-    # A full-history fetch that stopped early keeps its rows and the sync
-    # completes, so the sync summary shows that older history may be missing.
-    def collect_truncated_history_warning(sync, count)
-      return unless count.positive?
+    # Report skipped accounts alongside incomplete histories.
+    def collect_import_warnings(sync, result)
+      counts = {
+        enable_banking_history_truncated: result[:transactions_truncated].to_i,
+        enable_banking_unmatched: result[:accounts_unmatched].to_i
+      }
+      return if counts.values.sum.zero?
 
-      collect_data_quality_stats(sync,
-        warnings: count,
-        details: [ {
-          message: I18n.t("provider_warnings.enable_banking_history_truncated", count: count),
-          severity: "warning"
-        } ]
-      )
+      details = counts.filter_map do |key, count|
+        next unless count.positive?
+
+        { message: I18n.t("provider_warnings.#{key}", count: count), severity: "warning" }
+      end
+      collect_data_quality_stats(sync, warnings: counts.values.sum, details: details)
     end
 end

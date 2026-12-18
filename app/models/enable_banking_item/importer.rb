@@ -138,12 +138,15 @@ class EnableBankingItem::Importer
       Rails.logger.error "EnableBankingItem::Importer - Failed to store session snapshot: #{e.message}"
     end
 
-    matches = sync_uids_from_accounts_data(session_data[:accounts])
-    # An empty session list is also returned by providers without account details.
-    @bound_ids = if Array(session_data[:accounts]).any? { |row| row.is_a?(Hash) }
+    # GET /sessions returns sparse identifiers separately from its UID list.
+    # Only legacy full snapshots may replace account metadata.
+    sparse = session_data.key?(:accounts_data)
+    rows = Array(sparse ? session_data[:accounts_data] : session_data[:accounts])
+    matches = sync_uids_from_accounts_data(rows)
+    @bound_ids = if sparse || rows.any? { |row| row.is_a?(Hash) }
       matches.filter_map { |data, account, _| account&.id if data["uid"].present? }
     end
-    @unresolved_consent = @bound_ids && @bound_ids.size != session_data[:accounts].size
+    @unresolved_consent = @bound_ids && @bound_ids.size != rows.size
 
     # Before the linked accounts, so the early fetch runs as soon after the
     # authorization as possible. The syncer purges stale early rows first.
@@ -154,7 +157,7 @@ class EnableBankingItem::Importer
     accounts_updated = 0
     accounts_failed = 0
 
-    if session_data[:accounts].present?
+    if !sparse && rows.present?
       linked_ids = enable_banking_item.enable_banking_accounts.joins(:account_provider).pluck(:id)
       matches.each do |account_data, account, uid|
         next unless account && account_data["uid"].present? && linked_ids.include?(account.id)
@@ -180,7 +183,11 @@ class EnableBankingItem::Importer
 
     linked_accounts_query = enable_banking_item.enable_banking_accounts.joins(:account_provider).joins(:account).merge(Account.visible)
 
-    linked_accounts_query = linked_accounts_query.where(id: @bound_ids) if @bound_ids
+    unmatched = 0
+    if @bound_ids
+      unmatched = linked_accounts_query.where.not(id: @bound_ids).distinct.count(:id)
+      linked_accounts_query = linked_accounts_query.where(id: @bound_ids)
+    end
     linked_accounts_query.each do |enable_banking_account|
       begin
         result = fetch_and_store_transactions(enable_banking_account)
@@ -216,6 +223,7 @@ class EnableBankingItem::Importer
     result = {
       success: accounts_failed == 0 && transactions_failed == 0,
       accounts_updated: accounts_updated,
+      accounts_unmatched: unmatched,
       accounts_failed: accounts_failed,
       transactions_imported: transactions_imported,
       transactions_failed: transactions_failed,
