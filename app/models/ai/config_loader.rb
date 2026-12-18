@@ -69,7 +69,8 @@ module Ai::ConfigLoader
       record.update!(entry.except("name", "models"))
       [ record.name, [ record, entry["models"] ] ]
     end
-    AiEndpoint.where.not(name: endpoints.keys).destroy_all
+    dropped = AiEndpoint.where.not(name: endpoints.keys)
+    Ai::FamilyData.removing(endpoints: dropped, source: "Ai::ConfigLoader") { dropped.destroy_all }
 
     models = endpoints.values.flat_map do |endpoint, entries|
       kept = entries.map do |entry|
@@ -77,7 +78,8 @@ module Ai::ConfigLoader
         record.update!(AiModel.attributes_from(entry.except("name")))
         record
       end
-      endpoint.ai_models.where.not(id: kept.map(&:id)).destroy_all
+      gone = endpoint.ai_models.where.not(id: kept.map(&:id))
+      Ai::FamilyData.removing(models: gone, source: "Ai::ConfigLoader") { gone.destroy_all }
       kept
     end
     lookup = models.index_by { "#{_1.ai_endpoint.name}/#{_1.name}" }

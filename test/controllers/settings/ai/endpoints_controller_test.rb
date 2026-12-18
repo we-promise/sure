@@ -110,6 +110,16 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
     assert_not AiEndpoint.exists?(endpoint.id)
   end
 
+  test "the delete dialog says which household routes would turn off" do
+    endpoint = ai_endpoints(:openai)
+    route = families(:empty).ai_family_routes.create!(feature: "categorize")
+    route.entries.create!(position: 0, ai_model: ai_models(:gpt_mini))
+
+    get settings_ai_endpoint_url(endpoint)
+
+    assert_includes CGI.unescapeHTML(response.body), I18n.t("settings.ai.endpoints.family_routes_off", count: 1)
+  end
+
   %w[config_file legacy_env].each do |source|
     test "under #{source} the pages are read-only and every write is refused" do
       Setting.ai_config_source = source

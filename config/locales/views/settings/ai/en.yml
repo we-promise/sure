@@ -53,6 +53,10 @@ en:
         judge: Picks from given answers instead of writing one.
         calibrated_confidence: Says how sure each answer is.
       endpoints:
+        family_loss: "Households lose with it: %{keys} of their own keys, %{models} of their own models and %{entries} route entries, across %{families} households."
+        family_routes_off:
+          one: "One route a household set up has no other model, so its feature turns off for that household."
+          other: "%{count} routes households set up have no other model, so those features turn off for them."
         index:
           title: AI endpoints
           subtitle: Where AI can run. Each endpoint is a server with its own key, models and optional monthly spending limit.
@@ -311,3 +315,126 @@ en:
           shadow_disagreement_confidence: "(confidence %{confidence})"
           shadow_no_disagreements: The two models agreed on every sampled transaction.
           shadow_no_category: no category
+      keys:
+        index:
+          title: Keys and spending
+          spending: Spending
+          spending_subtitle: This month's AI spend, in US dollars. It resets on the 1st (UTC).
+          on_server_keys: On the server's keys
+          server_limit_help: Your server admin sets this limit.
+          on_our_keys: On our keys
+          own_limit: Our monthly limit (USD)
+          no_limit: No limit
+          own_limit_help: At the limit, paid models on our keys stop until the 1st. Free models keep running.
+          save_limit: Save limit
+          keys: Keys
+          keys_subtitle: Add your household's own key to an endpoint. Your calls on it then use your key, and you pay for them.
+          no_endpoints: This server has no cloud endpoints yet.
+          our_models: Our models
+          our_models_subtitle: Models you add run on your own key, never the server's.
+          models_need_key: Add a key above to add models of your own.
+          no_models: No models of your own yet.
+          add_model: Add a model
+        endpoint:
+          server_key: The server has a key for this endpoint.
+          no_server_key: The server has no key for this endpoint.
+          needs_own_key: Add your own key to use this endpoint.
+          our_key: Our key
+          add: Add key
+          replace: Replace key
+          remove: Remove key
+          remove_title: "Remove your key for %{endpoint}?"
+          remove_body: "This also removes %{models} of your models on it and %{entries} entries in your routes."
+          set_on_endpoint: You manage this server, so set this endpoint's key on its endpoint page.
+        status:
+          checking: Checking…
+          working: Working
+          failures:
+            unauthorized: The key was refused
+            no_credit: No credit left on this key
+            model_not_available: The model to check with isn't available
+            unreachable: The endpoint couldn't be reached
+            invalid_response: The endpoint's answer wasn't understood
+            timeout: The check timed out
+            request_failed: The check failed
+        price:
+          free: Free
+          none: No price
+          per_million: "%{input} / %{output} per million tokens"
+        chip:
+          ours: Our key
+          server: Server's key
+        limit_reached: "AI spending limit reached: %{limit} (%{cap}). Paid models resume on %{resets_on}; free models keep running."
+        family_model:
+          no_capabilities: No capabilities
+          remove: Remove
+          remove_title: "Remove %{name}?"
+          remove_body:
+            one: It is in 1 of your route entries, which is removed too.
+            other: "It is in %{count} of your route entries, which are removed too."
+        family_model_form:
+          endpoint: Endpoint
+          name: Model name
+          name_help: Suggestions come from the provider's known models. Any name works.
+          capabilities_help: Leave these blank for a suggested model to use what the provider lists. A capability is a fact about the model, so tick only what it can do.
+          registry_price: The provider's listed price
+          add: Add model
+        update:
+          saved: "Key saved for %{endpoint}. Checking it…"
+        destroy:
+          removed: "Your key for %{endpoint} is removed."
+        limit:
+          saved: Limit saved.
+          invalid: The limit must be an amount of zero or more, or blank for no limit.
+      family_models:
+        create:
+          added: "%{name} added."
+        update:
+          updated: "%{name} saved."
+        destroy:
+          removed: "%{name} removed."
+      family_routes:
+        index:
+          title: Our routes
+          subtitle: Which models each feature uses for your household. A feature you haven't customised uses the server's route.
+          key_help: A server model runs on your key when you've added one for its endpoint, else on the server's key.
+          keys_link: Keys and spending
+        feature:
+          state:
+            default: Instance default
+            customised: Customised
+            "off": Not configured
+          off_warning: "Your household won't use AI for %{feature}. To turn a feature off, use AI features."
+          empty: No models can do this feature yet.
+          customise: Customise
+          copy_chat: Copy our chat route
+          copy_chat_title: "Replace %{feature}'s models?"
+          copy_chat_body: This replaces the list with the models in your chat route that can do this feature.
+          reset: Reset to default
+          turn_off: Turn off
+          turn_off_title: "Turn off %{feature} for your household?"
+          turn_off_body: Your household won't use AI for this feature until you reset it.
+        update:
+          saved: "%{feature} saved."
+        customise:
+          customised: "%{feature} now uses your own list, starting from the server's."
+        copy_chat:
+          copied:
+            one: "%{feature} now uses 1 model from your chat route."
+            other: "%{feature} now uses %{count} models from your chat route."
+          skipped: "Skipped, because they can't do it: %{models}."
+        turn_off:
+          turned_off: "%{feature} is turned off for your household."
+        destroy:
+          reset: "%{feature} uses the server's route again."
+      families:
+        index:
+          title: Households
+          subtitle: Each household's AI spend on the server's keys this month, and its limit.
+          limit: Monthly limit (USD)
+          no_limit: No limit
+          save: Save
+          privacy: A household's own keys, models and spend on them are not shown here.
+        update:
+          saved: "Limit saved for %{family}."
+          invalid: The limit must be an amount of zero or more, or blank for no limit.

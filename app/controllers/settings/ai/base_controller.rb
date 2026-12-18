@@ -2,6 +2,9 @@
 # need whoever manages instance settings, and are read-only unless the AI configuration's source is
 # the UI: under the AI config file or the deprecated ENV every write is refused with 403.
 class Settings::Ai::BaseController < ApplicationController
+  # What a key field shows for a stored key; submitting it unchanged keeps the key.
+  MASKED_KEY = "********".freeze
+
   layout "settings"
 
   before_action :require_admin!
@@ -31,6 +34,18 @@ class Settings::Ai::BaseController < ApplicationController
     end
 
     def ai_config = Ai::Config.current
+
+    def require_super_admin
+      redirect_to settings_ai_features_path, alert: t("settings.ai.not_authorized") unless Current.user.super_admin?
+    end
+
+    # A money field: blank is no limit; anything else must be zero or more.
+    def cost_cap(value)
+      return nil if value.blank?
+
+      amount = BigDecimal(value.to_s, exception: false)
+      amount if amount && amount >= 0
+    end
 
     def error_message(error)
       error.is_a?(ActiveRecord::RecordInvalid) ? error.record.errors.full_messages.to_sentence : error.message

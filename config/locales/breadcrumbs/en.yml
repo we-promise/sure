@@ -7,6 +7,9 @@ en:
     ai_prompts: AI Prompts
     ai_endpoints: AI endpoints
     ai_routes: AI routes
+    ai_keys: Keys and spending
+    ai_family_routes: Our routes
+    ai_families: Households
     ai_documents: Documents
     ai_features: AI features
     ai_categorization: Categorization
