@@ -231,13 +231,33 @@ module Family::AutoTransferMatchable
   # still untouched: both legs "standard", no fee or notes, and both accounts
   # writable by `user`, who could otherwise not confirm or reject them. It waits
   # for the family's auto-match lock first, so a run that already selected its
-  # candidates can't re-create a suggestion after the cleanup.
+  # candidates can't re-create a suggestion after the cleanup. Every lock wait is
+  # bounded by Transfer.edit_lock_timeout and raises
+  # ActiveRecord::LockWaitTimeout past it, leaving the flag unchanged.
   def update_auto_match_exclusion!(account, excluded:, user:)
     Transfer.transaction do
+      Transfer.connection.select_value(
+        Transfer.sanitize_sql_array([ "SELECT set_config('lock_timeout', ?, true)", Transfer.edit_lock_timeout ])
+      )
       lock_auto_match_transfers!(wait: true)
       account.update!(exclude_from_auto_match: excluded)
       next unless excluded
 
+      # Each one is checked again under its row lock: a confirm, note or fee
+      # committed since the selection keeps it.
+      pending_auto_match_suggestion_ids(account, user).each do |transfer_id|
+        transfer = Transfer.lock.find_by(id: transfer_id)
+        next unless transfer && Transfer.pending.where(id: transfer_id).where(untouched_transfer_sql("transfers")).exists?
+
+        transfer.destroy!
+      end
+    end
+  end
+
+  private
+    # Pending suggestions with `account` on a leg, both legs "standard", no fee or
+    # notes, and both accounts writable by `user`.
+    def pending_auto_match_suggestion_ids(account, user)
       account_transaction_ids = account.transactions.select(:id)
       writable_transaction_ids = Entry.where(entryable_type: "Transaction", account_id: accounts.writable_by(user).pluck(:id)).select(:entryable_id)
 
@@ -248,11 +268,9 @@ module Family::AutoTransferMatchable
         .joins(:inflow_transaction, :outflow_transaction)
         .where(inflow_transaction: { kind: "standard" }, outflow_transaction: { kind: "standard" })
         .where(untouched_transfer_sql("transfers"))
-        .find_each(&:destroy!)
+        .pluck(:id)
     end
-  end
 
-  private
     # Several runs skipped together (one per account of a provider sync) queue
     # one retry between them. The guard is explicit because sidekiq-unique-jobs'
     # lock options don't take effect on ActiveJob jobs here.
