@@ -100,6 +100,15 @@
           <%= t(".leverage_multiple", ratio: number_with_precision(account.loan.initial_leverage_ratio, precision: 1)) %>
           <span class="text-sm"><%= t(".leverage_band_#{account.loan.leverage_band}") %></span>
         </span>
+        <%# Loan-to-value rides on the same down payment, so it shares this card
+            rather than taking a slot of its own. It is measured against the
+            purchase price (borrowed plus deposit), not today's value: a loan has
+            no asset to read one from. %>
+        <% if (loan_to_value = account.loan.loan_to_value_percentage) %>
+          <span class="block text-sm text-secondary">
+            <%= t(".loan_to_value", percentage: number_to_percentage(loan_to_value, precision: 1)) %>
+          </span>
+        <% end %>
       <% end %>
     <% end %>
   </div>
