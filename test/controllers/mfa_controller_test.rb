@@ -39,13 +39,14 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     assert @user.reload.otp_secret.present?
     assert_not @user.otp_required?
     assert_select "svg" # QR code should be present
+    assert_select "form[action=?] input[type=hidden][name=otp_fingerprint][value=?]", mfa_path, @user.otp_fingerprint
   end
 
   test "enables MFA with valid code" do
     @user.setup_mfa!
     totp = ROTP::TOTP.new(@user.otp_secret, issuer: "Sure Finances")
 
-    post mfa_path, params: { code: totp.now, password: user_password_test }
+    post mfa_path, params: { code: totp.now, password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
 
     assert_response :success
     assert @user.reload.otp_required?
@@ -60,12 +61,25 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     assert SecurityAuditLog.exists?(user: @user, event_type: "mfa_enabled")
   end
 
+  test "enrollment requires the setup fingerprint even with a valid password and code" do
+    @user.setup_mfa!
+    secret = @user.otp_secret
+
+    post mfa_path, params: { code: ROTP::TOTP.new(secret).now, password: user_password_test }
+
+    assert_redirected_to new_mfa_path
+    assert_equal I18n.t("mfa.create.setup_failed"), flash[:alert]
+    assert_not @user.reload.otp_required?
+    assert_equal secret, @user.otp_secret
+    assert_not SecurityAuditLog.exists?(user: @user, event_type: "mfa_enabled")
+  end
+
   test "does not enable MFA when the audit log write fails" do
     @user.setup_mfa!
     totp = ROTP::TOTP.new(@user.otp_secret, issuer: "Sure Finances")
     SecurityAuditLog.stubs(:log_mfa_enabled!).raises(ActiveRecord::RecordInvalid.new(SecurityAuditLog.new))
 
-    post mfa_path, params: { code: totp.now, password: user_password_test }
+    post mfa_path, params: { code: totp.now, password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
 
     assert_redirected_to new_mfa_path
     assert_not @user.reload.otp_required?
@@ -78,7 +92,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     @user.setup_mfa!
     code = ROTP::TOTP.new(@user.otp_secret, issuer: "Sure Finances").now
 
-    post mfa_path, params: { code: code, password: user_password_test }
+    post mfa_path, params: { code: code, password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
     assert_response :success
     assert @user.reload.otp_required?
 
@@ -108,7 +122,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
 
     Current.stubs(:user).returns(pending)
     assert_no_difference "SecurityAuditLog.count" do
-      post mfa_path, params: { code: "invalid", password: user_password_test }
+      post mfa_path, params: { code: "invalid", password: user_password_test, otp_fingerprint: pending.otp_fingerprint }
     end
 
     assert_redirected_to root_path
@@ -125,7 +139,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     replacement = @user.otp_secret
 
     Current.stubs(:user).returns(pending)
-    post mfa_path, params: { code: "invalid", password: user_password_test }
+    post mfa_path, params: { code: "invalid", password: user_password_test, otp_fingerprint: pending.otp_fingerprint }
 
     assert_redirected_to new_mfa_path
     assert_equal replacement, @user.reload.otp_secret
@@ -141,7 +155,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     assert @user.verify_otp?(code), "simulates the concurrent submit that claimed the step first"
     secret = @user.otp_secret
 
-    post mfa_path, params: { code: code, password: user_password_test }
+    post mfa_path, params: { code: code, password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
 
     assert_redirected_to new_mfa_path
     assert_equal I18n.t("mfa.create.code_already_used"), flash[:alert]
@@ -154,7 +168,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     @user.setup_mfa!
 
     assert_no_difference "SecurityAuditLog.count" do
-      post mfa_path, params: { code: "invalid", password: user_password_test }
+      post mfa_path, params: { code: "invalid", password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
     end
 
     assert_redirected_to new_mfa_path
@@ -338,7 +352,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     @user.enable_mfa!
 
     with_forgery_protection do
-      delete disable_mfa_path, params: { password: user_password_test, authenticity_token: "forged" }
+      delete disable_mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint, authenticity_token: "forged" }
       assert_response :unprocessable_entity
     end
 
@@ -513,7 +527,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
       public_key: "public-key"
     )
 
-    delete disable_mfa_path, params: { password: user_password_test }
+    delete disable_mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
 
     assert_redirected_to settings_security_path
     assert_not @user.reload.otp_required?
@@ -522,6 +536,38 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     assert_empty @user.webauthn_credentials
 
     assert SecurityAuditLog.exists?(user: @user, event_type: "mfa_disabled")
+  end
+
+  test "a duplicate removal loaded between disabling and re-enrolling cannot remove the new factor" do
+    @user.setup_mfa!
+    @user.enable_mfa!
+    form = { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
+    delete disable_mfa_path, params: form
+    cleared = User.find(@user.id)
+    assert_nil cleared.otp_secret
+
+    @user.reload.setup_mfa!
+    @user.enable_mfa!
+    Current.stubs(:user).returns(cleared)
+    assert_mfa_removal_rejected(form)
+  end
+
+  test "a removal form submitted after re-enrollment cannot remove the new factor" do
+    @user.setup_mfa!
+    @user.enable_mfa!
+    form = { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
+    @user.disable_mfa!
+    @user.setup_mfa!
+    @user.enable_mfa!
+
+    assert_mfa_removal_rejected(form)
+  end
+
+  test "removal requires the factor fingerprint even with the correct password" do
+    @user.setup_mfa!
+    @user.enable_mfa!
+
+    assert_mfa_removal_rejected(password: user_password_test)
   end
 
   test "disable while impersonating attributes the audit entry to the impersonator, not the victim" do
@@ -534,7 +580,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     post join_impersonation_sessions_path, params: { impersonation_session_id: impersonation_sessions(:in_progress).id }
     assert_response :redirect
 
-    delete disable_mfa_path, params: { password: user_password_test }
+    delete disable_mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
 
     log = SecurityAuditLog.find_by(user: @user, event_type: "mfa_disabled")
     assert_not_nil log
@@ -554,7 +600,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     )
     SecurityAuditLog.stubs(:log_mfa_disabled!).raises(ActiveRecord::RecordInvalid.new(SecurityAuditLog.new))
 
-    delete disable_mfa_path, params: { password: user_password_test }
+    delete disable_mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
 
     assert_redirected_to settings_security_path
     assert_not @user.reload.otp_required?
@@ -611,7 +657,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     delete disable_mfa_path, params: { password: "wrong-password" },
       headers: { "User-Agent" => "MFA test" }, env: { "REMOTE_ADDR" => "203.0.113.5" }
     assert_redirected_to settings_security_path
-    delete disable_mfa_path, params: { password: user_password_test }
+    delete disable_mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
     assert_redirected_to settings_security_path
 
     history = SecurityAuditLog.for_user(@user)
@@ -639,10 +685,10 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     Rails.cache.clear
     travel 2.minutes
     assert_no_difference "SecurityAuditLog.count" do
-      delete disable_mfa_path, params: { password: user_password_test }
+      delete disable_mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
       assert_mfa_rate_limit_page settings_security_path, retry_after: 780, wait: "13 minutes"
 
-      post mfa_path, params: { password: user_password_test, code: ROTP::TOTP.new(secret).now },
+      post mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint, code: ROTP::TOTP.new(secret).now },
         headers: { "Accept-Language" => "es" }
       assert_mfa_rate_limit_page new_mfa_path, retry_after: 780, wait: "13 minutos", locale: :es
     end
@@ -650,7 +696,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     assert_not @user.otp_required?
 
     travel 14.minutes
-    post mfa_path, params: { password: user_password_test, code: ROTP::TOTP.new(secret).now }
+    post mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint, code: ROTP::TOTP.new(secret).now }
     assert_response :success
     assert @user.reload.otp_required?
   end
@@ -673,10 +719,10 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     @user.setup_mfa!
 
     9.times { post mfa_path, params: { password: "wrong-password" } }
-    post mfa_path, params: { password: user_password_test, code: ROTP::TOTP.new(@user.otp_secret).now }
+    post mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint, code: ROTP::TOTP.new(@user.otp_secret).now }
     assert_response :success
 
-    delete disable_mfa_path, params: { password: user_password_test }
+    delete disable_mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
     assert_redirected_to settings_security_path
     assert_not @user.reload.otp_required?
   end
@@ -687,7 +733,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     SecurityAuditLog.stubs(:log_mfa_password_failed!).raises(ActiveRecord::StatementInvalid)
     User.any_instance.expects(:authenticate).never
 
-    delete disable_mfa_path, params: { password: user_password_test }
+    delete disable_mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
 
     assert_mfa_rate_limit_page settings_security_path, retry_after: 60, wait: "1 minute"
     assert @user.reload.otp_required?
@@ -700,13 +746,13 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     SecurityAuditLog.any_instance.stubs(:update!).raises(ActiveRecord::StatementInvalid)
 
     assert_no_difference "SecurityAuditLog.count" do
-      delete disable_mfa_path, params: { password: user_password_test }
+      delete disable_mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
       assert_response :too_many_requests
     end
     assert @user.reload.otp_required?
 
     SecurityAuditLog.any_instance.unstub(:update!)
-    delete disable_mfa_path, params: { password: user_password_test }
+    delete disable_mfa_path, params: { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
     assert_redirected_to settings_security_path
     assert_not @user.reload.otp_required?
     assert_equal 9, SecurityAuditLog.for_user(@user).by_event("mfa_password_failed").count
@@ -730,6 +776,23 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def assert_mfa_removal_rejected(form)
+      secret = @user.otp_secret
+      codes = @user.otp_backup_codes
+      credential = @user.webauthn_credentials.create!(nickname: "Touch ID", credential_id: "replacement", public_key: "public-key")
+
+      assert_no_difference -> { SecurityAuditLog.for_user(@user).by_event("mfa_disabled").count } do
+        delete disable_mfa_path, params: form
+      end
+
+      assert_redirected_to settings_security_path
+      assert_equal I18n.t("mfa.disable.failure"), flash[:alert]
+      assert @user.reload.otp_required?
+      assert_equal secret, @user.otp_secret
+      assert_equal codes, @user.otp_backup_codes
+      assert @user.webauthn_credentials.exists?(credential.id)
+    end
+
     def assert_mfa_rate_limit_page(fallback, retry_after:, wait:, locale: :en)
       assert_response :too_many_requests
       assert_equal "text/html", response.media_type

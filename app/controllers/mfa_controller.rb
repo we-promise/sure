@@ -24,11 +24,10 @@ class MfaController < ApplicationController
     # trail.
     return redirect_to root_path if Current.user.otp_required?
 
-    pending_secret = Current.user.otp_secret
     return unless confirm_password(fallback: new_mfa_path)
 
     result, @backup_codes = Current.user.complete_mfa_enrollment(
-      params[:code], pending_secret: pending_secret, request: request, actor: Current.true_user
+      params[:code], fingerprint: params[:otp_fingerprint], request: request, actor: Current.true_user
     )
     case result
     when :accepted
@@ -152,7 +151,9 @@ class MfaController < ApplicationController
   def disable
     return unless confirm_password(fallback: settings_security_path)
 
-    Current.user.disable_mfa!
+    unless Current.user.disable_mfa_if_current(params[:otp_fingerprint])
+      return redirect_to settings_security_path, alert: t(".failure")
+    end
 
     # Log-and-continue, not transactional: a security control the user is
     # actively trying to turn off (e.g. because they believe it's
