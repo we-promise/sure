@@ -777,6 +777,7 @@ Rails.application.routes.draw do
       post :sync_all
       get :logo_options, action: :new_logo_options
       patch :reorder
+      patch :reorder_groups
     end
 
     resource :sharing, only: [ :show, :update ], controller: "account_sharings"

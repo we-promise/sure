@@ -334,7 +334,6 @@ class User < ApplicationRecord
   end
 
   private
-
     def losing_super_admin_privileges?
       (role_changed? && role_was == "super_admin" && role != "super_admin") ||
         (active_changed? && active_was == true && !active && role == "super_admin")
@@ -819,12 +818,82 @@ class User < ApplicationRecord
       group_accounts = accessible_accounts.where(accountable_type: group_key.camelize).select(:id, :name, :accountable_type).to_a
       current_ids = AccountOrder.new("manual").sort(group_accounts, manual_order: manual_account_order).map(&:id)
 
-      moved_ids = requested_ids & current_ids
-      moved_set = moved_ids.to_set
-      remaining = moved_ids.each
-      ordered_ids = current_ids.map { |id| moved_set.include?(id) ? remaining.next : id }
+      ordered_ids = reorder_among_positions(current_ids, requested_ids & current_ids)
 
       prefs["manual_account_order"] = manual_account_order.merge(group_key => ordered_ids.first(MANUAL_ACCOUNT_ORDER_LIMIT))
+    end
+  end
+
+  # What else the manual order covers, per grouping dimension (see
+  # AccountGrouping), so every grouping keeps its own order: accounts (for
+  # first levels other than the account type, which use
+  # manual_account_order), first-level groups, and the second-level
+  # subgroups of each group (scoped by the group's key). Each list holds ids
+  # in display order; a group or subgroup shows its entries in that order.
+  MANUAL_LIST_ORDER_KINDS = {
+    "accounts" => /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/,
+    "groups" => /\A[a-z0-9_]{1,100}\z/,
+    "subgroups" => /\A\h{12}\z/
+  }.freeze
+  MANUAL_LIST_ORDER_SCOPE = MANUAL_LIST_ORDER_KINDS["groups"]
+  MANUAL_LIST_ORDER_LISTS_LIMIT = 500
+
+  def manual_list_order(kind, dimension, scope: nil)
+    order = preferences&.dig("manual_list_order", kind.to_s, manual_list_key(dimension, scope))
+    order.is_a?(Array) ? order : []
+  end
+
+  # Positions by id of one list, for sorting.
+  def manual_list_positions(kind, dimension, scope: nil)
+    manual_list_order(kind, dimension, scope: scope).each_with_index.to_h
+  end
+
+  # Stores a new order for the entries of one displayed list (e.g. the
+  # groups of one tab, or the accounts of one group). They take the
+  # positions they already hold in the stored list, entries not yet in it
+  # go to its end, so the other lists sharing it (the same group in another
+  # tab, other groups of the same dimension) keep their order. Account ids
+  # the user cannot access are dropped.
+  def update_manual_list_order(kind, dimension, ids, scope: nil)
+    kind = kind.to_s
+    format = MANUAL_LIST_ORDER_KINDS[kind]
+    return false unless format && AccountGrouping.valid_dimension?(dimension)
+    return false unless scope.nil? || scope.to_s.match?(MANUAL_LIST_ORDER_SCOPE)
+    return false unless ids.is_a?(Array)
+
+    requested_ids = ids.map(&:to_s).uniq
+    # A longer list than one stored order holds is rejected, not cut short.
+    return false if requested_ids.size > MANUAL_ACCOUNT_ORDER_LIMIT
+    return false unless requested_ids.all? { |id| id.match?(format) }
+
+    key = manual_list_key(dimension, scope)
+    with_locked_preferences do |prefs|
+      lists = prefs["manual_list_order"].is_a?(Hash) ? prefs["manual_list_order"] : {}
+      kind_lists = lists[kind].is_a?(Hash) ? lists[kind] : {}
+      # Each scope (group key) gets its own list; keep their number bounded.
+      # Renamed or emptied groups leave lists behind, so those go first.
+      if !kind_lists.key?(key) && kind_lists.size >= MANUAL_LIST_ORDER_LISTS_LIMIT
+        kind_lists = without_stale_scoped_lists(kind_lists)
+        return false if kind_lists.size >= MANUAL_LIST_ORDER_LISTS_LIMIT
+      end
+
+      saved_ids = kind_lists[key].is_a?(Array) ? kind_lists[key].map(&:to_s).uniq : []
+      if kind == "accounts"
+        accessible_ids = accessible_accounts.where(id: saved_ids + requested_ids).pluck(:id).to_set
+        saved_ids = saved_ids.select { |id| accessible_ids.include?(id) }
+        requested_ids = requested_ids.select { |id| accessible_ids.include?(id) }
+        # A list may send only some of the accounts it shares the stored order
+        # with (one currency's accounts of a group). Accounts never stored keep
+        # the position they are shown in, so placing the sent ones does not
+        # move the others.
+        if (requested_ids - saved_ids).any?
+          shown_ids = BalanceSheet.new(family, user: self).account_ids_in_order_of(dimension)
+          saved_ids = shown_ids + (saved_ids - shown_ids)
+        end
+      end
+
+      ordered_ids = reorder_among_positions(saved_ids + (requested_ids - saved_ids), requested_ids)
+      prefs["manual_list_order"] = lists.merge(kind => kind_lists.merge(key => ordered_ids.first(MANUAL_ACCOUNT_ORDER_LIMIT)))
     end
   end
 
@@ -1108,6 +1177,33 @@ class User < ApplicationRecord
   end
 
   private
+    # The ids of current_ids in order, with the moved ids (all present once
+    # in current_ids, in their new order) filling the positions they held.
+    def reorder_among_positions(current_ids, moved_ids)
+      moved_set = moved_ids.to_set
+      remaining = moved_ids.each
+      current_ids.map { |id| moved_set.include?(id) ? remaining.next : id }
+    end
+
+    def manual_list_key(dimension, scope)
+      scope.present? ? "#{dimension}:#{scope}" : dimension.to_s
+    end
+
+    # Drops the lists of scoped orders whose group no longer exists, e.g.
+    # after a custom group was renamed. A scope is the key of a first-level
+    # group, which may come from any dimension, so all current keys count.
+    def without_stale_scoped_lists(kind_lists)
+      classification_groups = BalanceSheet.new(family, user: self).classification_groups
+      current_keys = AccountGrouping::DIMENSIONS.flat_map do |dimension|
+        classification_groups.flat_map { |group| group.account_groups(by: dimension, user: self).map(&:key) }
+      end.map(&:to_s).to_set
+
+      kind_lists.reject do |list_key, _ids|
+        scope = list_key.to_s.split(":", 2).second
+        scope.present? && !current_keys.include?(scope)
+      end
+    end
+
     def apply_ui_layout_defaults
       self.ui_layout = (ui_layout.presence || self.class.default_ui_layout)
     end

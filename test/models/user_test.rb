@@ -1880,6 +1880,80 @@ class UserTest < ActiveSupport::TestCase
     assert_equal [ accounts(:depository).id ], @user.reload.manual_account_order["depository"]
   end
 
+  test "update_manual_list_order moves the given entries among their positions per dimension" do
+    assert @user.update_manual_list_order("groups", "institution", %w[a_one a_two a_three])
+    assert @user.update_manual_list_order("groups", "institution", %w[a_three new_one a_one])
+    assert @user.update_manual_list_order("groups", "owner", %w[b_one])
+
+    assert_equal %w[a_three a_two new_one a_one], @user.reload.manual_list_order("groups", "institution"),
+      "a list of one tab keeps the positions of the other tab's entries"
+    assert_equal %w[b_one], @user.manual_list_order("groups", "owner")
+  end
+
+  test "update_manual_list_order keeps a list per scope" do
+    one, two = "a" * 12, "b" * 12
+    assert @user.update_manual_list_order("subgroups", "currency", [ one, two ], scope: "depository")
+    assert @user.update_manual_list_order("subgroups", "currency", [ two, one ], scope: "investment")
+
+    assert_equal [ one, two ], @user.reload.manual_list_order("subgroups", "currency", scope: "depository")
+    assert_equal [ two, one ], @user.manual_list_order("subgroups", "currency", scope: "investment")
+    assert_not @user.update_manual_list_order("subgroups", "currency", [ one ], scope: "Not A Key")
+  end
+
+  test "update_manual_list_order makes room by dropping lists of groups that no longer exist" do
+    one = "a" * 12
+    stale = (1..User::MANUAL_LIST_ORDER_LISTS_LIMIT).to_h { |i| [ "currency:custom_group_#{format("%012x", i)}", [ one ] ] }
+    @user.update!(preferences: (@user.preferences || {}).merge("manual_list_order" => { "subgroups" => stale.merge("currency:depository" => [ one ]) }))
+
+    assert @user.update_manual_list_order("subgroups", "currency", [ one ], scope: "investment")
+
+    lists = @user.reload.preferences.dig("manual_list_order", "subgroups")
+    assert_equal [ one ], lists["currency:investment"]
+    assert_equal [ one ], lists["currency:depository"], "a list of an existing group is kept"
+    assert_not lists.keys.any? { |key| key.start_with?("currency:custom_group_") }
+  end
+
+  test "update_manual_list_order rejects a longer list than it can store" do
+    ids = (0..User::MANUAL_ACCOUNT_ORDER_LIMIT).map { |i| format("%012x", i) }
+
+    assert_not @user.update_manual_list_order("subgroups", "currency", ids, scope: "depository")
+  end
+
+  test "update_manual_list_order keeps only accessible accounts" do
+    foreign = families(:empty).accounts.create!(name: "Foreign", currency: "USD", balance: 0, accountable: Depository.new, owner: users(:empty))
+
+    assert @user.update_manual_list_order("accounts", "institution", [ foreign.id, accounts(:depository).id ])
+
+    order = @user.reload.manual_list_order("accounts", "institution")
+    assert_includes order, accounts(:depository).id
+    assert_not_includes order, foreign.id
+  end
+
+  test "update_manual_list_order keeps unsent accounts at their shown positions" do
+    @user.update!(default_account_order: "manual")
+    family = families(:dylan_family)
+    a, b, c = [ [ "A acct", "USD" ], [ "B acct", "EUR" ], [ "C acct", "USD" ] ].map do |name, currency|
+      family.accounts.create!(name: name, currency: currency, balance: 0, accountable: Depository.new, owner: @user)
+    end
+    @user.update_manual_account_order("depository", [ a.id, b.id, c.id ])
+
+    # The USD accounts of a group swap; the EUR account between them stays.
+    assert @user.update_manual_list_order("accounts", "institution", [ c.id, a.id ])
+
+    order = @user.reload.manual_list_order("accounts", "institution")
+    assert_equal [ c.id, b.id, a.id ], order.select { |id| [ a.id, b.id, c.id ].include?(id) }
+  end
+
+  test "update_manual_list_order rejects unknown kinds, dimensions and malformed ids" do
+    assert_not @user.update_manual_list_order("rules", "institution", %w[a])
+    assert_not @user.update_manual_list_order("groups", "nope", %w[a])
+    assert_not @user.update_manual_list_order("groups", "institution", [ "A B" ])
+    assert_not @user.update_manual_list_order("subgroups", "institution", %w[not_hex])
+    assert_not @user.update_manual_list_order("groups", "institution", "a")
+
+    assert_nil @user.reload.preferences["manual_list_order"]
+  end
+
   test "update_manual_subgroup_account_order moves only the given accounts among their positions" do
     group = families(:dylan_family).accounts
     first = group.create!(name: "A first", currency: "USD", balance: 0, accountable: Depository.new, owner: @user)

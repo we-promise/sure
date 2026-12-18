@@ -222,6 +222,7 @@ pt-BR:
       expand_all: Expandir tudo
       collapse_all: Recolher tudo
       reorder_account: Mover %{account}
+      reorder_group: "Mover grupo %{group}"
       reorder_hint: Arraste para reordenar. Pelo teclado, pressione Enter e depois as setas.
       sort_mode:
         start: Ordenar contas

@@ -15,6 +15,29 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
   end
 
+  test "dashboard follows the manual group and account order from the sidebar" do
+    @user.update!(default_account_order: "manual")
+    asset_groups = BalanceSheet.new(@family, user: @user).assets.account_groups(by: "account_type", user: @user)
+    depository = asset_groups.find { |group| group.key == "depository" }
+    assert asset_groups.size > 1 && depository.accounts.size > 1, "fixtures need two asset groups and two bank accounts"
+
+    group_keys = asset_groups.map(&:key).reverse
+    account_ids = depository.accounts.map(&:id).reverse
+    assert @user.update_manual_list_order("groups", "account_type", group_keys)
+    assert @user.update_manual_account_order("depository", account_ids)
+
+    get root_path
+    assert_response :ok
+
+    dashboard = Nokogiri::HTML(response.body).at_css("#balance-sheet")
+    rendered_keys = dashboard.css("details[data-group-key]").map { |node| node["data-group-key"] }
+    assert_equal group_keys, rendered_keys.first(group_keys.size)
+
+    account_links = dashboard.at_css("details[data-group-key='depository']").css("a[href^='/accounts/']")
+    expected_paths = account_ids.map { |id| account_path(id) }
+    assert_equal expected_paths, account_links.map { |link| link["href"] }.select { |href| expected_paths.include?(href) }
+  end
+
   test "balance sheet net cash saves the accounts the user picks, including none" do
     patch dashboard_preferences_path, params: {
       preferences: { net_cash_account_ids: [ "", accounts(:depository).id, accounts(:credit_card).id ] }

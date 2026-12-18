@@ -226,6 +226,7 @@ fr:
       new_asset: Nouvel actif
       new_debt: Nouvelle dette
       reorder_account: Déplacer %{account}
+      reorder_group: "Déplacer le groupe %{group}"
       reorder_hint: Faites glisser pour réorganiser. Au clavier, appuyez sur Entrée, puis utilisez les flèches.
       sort_mode:
         done: Terminé
