@@ -65,6 +65,14 @@ class InvestmentStatement
     investment_accounts.to_a.count { |a| !convertible?(a.currency) }
   end
 
+  # The currencies with no rate into the family currency among the investment
+  # accounts and their positive current holdings: what every allocation
+  # grouping leaves out. A currency only a closed position used is not one.
+  def unconvertible_currencies
+    currencies = investment_accounts.map(&:currency) + current_holdings.select { |h| h.amount.positive? }.map(&:currency)
+    currencies.compact.uniq.reject { |currency| convertible?(currency) }.sort
+  end
+
   # Total cash in investment accounts
   def cash_balance
     investment_accounts.sum { |a| convert_to_family_currency(a.cash_balance, a.currency) }
