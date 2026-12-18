@@ -40,7 +40,9 @@ tr:
         actions: "%{feature} içindeki %{model} için işlemler"
         move_up: Yukarı taşı
         move_down: Aşağı taşı
+        remove: Kaldırmak
         paused: Sağlayıcının harcama sınırı nedeniyle duraklatıldı
+        on_our_key: "%{name}, bizim anahtarımızla"
         more_from: "%{name} ile daha fazlası..."
         another_provider: Başka bir sağlayıcı...
       spend:
@@ -84,6 +86,8 @@ tr:
         show:
           title: Sunucu yapay zekası
           subtitle: Bu sunucunun kullandığı yapay zeka sağlayıcıları ve her özelliğin neyle çalıştığı. Buradaki değişiklikler her haneyi etkiler.
+          subtitle_one_household: 'Bu sunucunun kullandığı yapay zeka sağlayıcıları. Her özelliğin modellerini buradan seçin:'
+          features_link: Yapay zeka özellikleri
           total: "%{spent} bu ay"
           nothing_yet: Henüz hiçbir şey ayarlanmadı
           providers: Sağlayıcılar
@@ -104,6 +108,14 @@ tr:
           chat_first_info: Kendi model sunucunuzda sohbet arka plan işlerinden önce gelir ve Durdur yanıtı hemen sonlandırır.
           save: Kaydetmek
           save_chat_options: Sohbet seçeneklerini kaydet
+        households:
+          title: Hane sınırları
+          subtitle: Her hanenin bu ay bu sunucunun anahtarlarında ne harcadığı ve harcayabileceği en yüksek tutar.
+          limit: Aylık sınır (US$), yoksa boş bırakın
+          limit_for: "%{family} için aylık sınır, US$ cinsinden"
+          save: Kaydetmek
+          save_for: "%{family} için sınırı kaydet"
+          privacy: Bir hanenin kendi anahtarları, modelleri ve bunlara yaptığı harcamalar burada gösterilmez.
         agents:
           title: Sohbetlere yanıt verebilen ajanlar
           subtitle: Her hane bunu kendisi için, Yapay zeka özellikleri altındaki Sohbet bölümünden açar.
@@ -112,6 +124,10 @@ tr:
           actions: "%{name} için işlemler"
           no_model: Henüz bir model seçilmedi
       endpoints:
+        family_loss: 'Hanelerin kaybı: %{families} hane genelinde, kendi anahtarlarından %{keys}, kendi modellerinden %{models} ve listelerindeki %{entries} yer.'
+        family_routes_off:
+          one: Bir hanenin seçtiği listelerden birinin başka modeli yok; bu yüzden o hane için bu özellik durur.
+          other: Hanelerin seçtiği %{count} listenin başka modeli yok; bu yüzden bu özellikler onlar için durur.
         presets:
           title: Sağlayıcı ekle
           search: Sağlayıcı veya model ara
@@ -168,7 +184,9 @@ tr:
           no_abilities: Hiçbir özellik bunu kullanamaz. Ne yapabildiğini belirtmek için düzenleyin.
           edit_model: Düzenlemek
           edit_model_named: "%{name} düzenle"
+          delete_model: Kaldırmak
           delete_model_named: "%{name} kaldır"
+          delete_model_title: "%{name} kaldırılsın mı?"
           delete_model_body: Bu modeli listeleyen her özellik onu kullanmayı bırakır.
           add_model: Model ekle
           choose_agent_model: Modelini seçin
@@ -251,6 +269,8 @@ tr:
           created: "%{name} eklendi."
         update:
           updated: "%{name} kaydedildi."
+        destroy:
+          deleted: "%{name} kaldırıldı."
         form:
           name: İsim
           name_help: Sunucu olarak modelin adını biliyor.
@@ -280,6 +300,17 @@ tr:
         feature:
           same_as_chat: Sohbetle aynı
           no_model: Henüz model yok, bu yüzden çalıştırılamaz.
+        models:
+          no_model: Henüz model yok, bu yüzden çalıştırılamaz.
+          chat_shared: "«Sohbetin modellerini kullan» açık olan her özellik bunları da kullanır."
+          chat_empty: Sohbetin henüz bir modeli yok.
+          chat_cannot: Sohbetin modellerinin hiçbiri bunu yapamaz. Sohbete bir tane ekleyin ya da seçmek için bunu kapatın.
+          chat_cannot_read_pdf: Sohbetin modellerinin hiçbiri PDF okuyamaz. Sohbete bir tane ekleyin ya da seçmek için bunu kapatın.
+          list_cannot: Bu modellerin hiçbiri bunu yapamaz.
+      follow_chat:
+        label: Sohbetin modellerini kullan
+        for: "%{feature} için sohbetin modellerini kullan"
+        info: Sohbetin kullandığı modelleri ve düşünmeyi kullanır; sohbet değiştiğinde bu da değişir. Hangi modellerin, dolayısıyla hangi şirketlerin bu verileri alacağını seçmek için kapatın.
       options:
         update:
           saved: Sohbet seçenekleri kaydedildi.
@@ -345,3 +376,100 @@ tr:
           shadow_disagreement_confidence: "(güven %{confidence})"
           shadow_no_disagreements: İki model, örneklenen her işlem üzerinde anlaştı.
           shadow_no_category: kategori yok
+      keys:
+        section:
+          title: Bizim sınırımız, anahtarlarımız ve modellerimiz
+          only_household: Hanenizin bu sunucudaki tek hane olması nedeniyle sunucunun anahtarları sizindir. Başka bir hane katılırsa yalnızca sizin hanenize ait anahtarları ve modelleri ekleyebilirsiniz.
+          server_ai: Sunucu yapay zekası
+          on_server_keys: Bu sunucunun anahtarlarında
+          server_limit_info: Bu sınırı bu sunucuyu yöneten kişi belirler. Tutarlar bu takvim ayı içindir (UTC).
+          on_our_keys: Anahtarlarımızın üzerinde
+          own_limit: Aylık sınır (US$), yoksa boş bırakın
+          own_limit_info: Sınıra ulaşıldığında para isteyen modeller ayın 1'ine kadar durur. Ücretsiz olanlar çalışmaya devam eder.
+          save: Kaydetmek
+          save_limit: Aylık sınırımızı kaydet
+          no_endpoints: Bu sunucuda anahtar ekleyeceğiniz dış sağlayıcı yok.
+          our_models: Kendi modellerimiz
+          our_models_info: Bunlar sunucunun anahtarıyla değil, hanenizin anahtarıyla çalışır.
+          models_need_key: Kendi modellerinizi eklemek için yukarıya bir anahtar ekleyin.
+          add_model: "%{name} sağlayıcısından model ekle"
+        endpoint:
+          our_key_set: Bizim anahtarımız kullanımımızı öder
+          server_key: Sunucunun anahtarını kullanır
+          no_server_key: Sunucunun bunun için anahtarı yok
+          needs_own_key: Bu sağlayıcıyı kullanmak için kendi anahtarınızı ekleyin.
+          our_key: Bizim anahtarımız
+          our_key_for: "%{name} için bizim anahtarımız"
+          add: Bizim anahtarımızı ekle
+          add_for: "%{name} için bizim anahtarımızı ekle"
+          replace: Değiştir
+          replace_for: "%{name} için bizim anahtarımızı değiştir"
+          remove: Kaldırmak
+          remove_for: "%{name} için bizim anahtarımızı kaldır"
+          remove_title: "%{name} için anahtarınız kaldırılsın mı?"
+          remove_body: Bu, kendi modellerinizden %{models} tanesini ve listelerinizdeki %{entries} yerini de kaldırır. Hiçbir modeli kalmayan bir özellik durur.
+        status:
+          checking: Kontrol ediliyor
+          working: Çalışma
+          failures:
+            unauthorized: Anahtar reddedildi
+            no_credit: Bu anahtarda kredi kalmadı
+            model_not_available: Kontrol edilecek model mevcut değil
+            unreachable: Ulaşılamıyor
+            invalid_response: Yanıt anlaşılamadı
+            timeout: Kontrol zaman aşımına uğradı
+            request_failed: Kontrol başarısız oldu
+        price:
+          free: Özgür
+          none: Fiyat yok
+          per_million: Milyon jeton başına %{input} / %{output}
+        limit_reached: 'Yapay zeka harcama sınırına ulaşıldı: %{limit} (%{cap}). Ücretli modeller %{resets_on} tarihinde yeniden çalışır. Ücretsiz modeller çalışmaya devam eder.'
+        family_model:
+          no_abilities: Bunu hiçbir özellik kullanamaz
+          remove: Kaldırmak
+          remove_named: "%{name} kaldır"
+          remove_title: "%{name} kaldırılsın mı?"
+          remove_body:
+            one: 1 listenizde yer alıyor. Hiçbir modeli kalmayan bir özellik durur.
+            other: "%{count} listenizde yer alıyor. Hiçbir modeli kalmayan bir özellik durur."
+        update:
+          saved: "%{name} için anahtar kaydedildi. Şimdi kontrol ediliyor."
+        destroy:
+          removed: "%{name} için anahtarınız kaldırıldı."
+        limit:
+          saved: Sınır kaydedildi.
+          invalid: Sınır sıfır veya daha fazla bir tutar olmalı ya da yoksa boş bırakılmalıdır.
+      family_models:
+        new:
+          title: Model ekle
+          price_input: Giriş fiyatı (milyon jeton başına US$)
+          price_output: Çıkış fiyatı (milyon jeton başına US$)
+          no_price: Fiyat olmadan bu modelin maliyeti sayılmaz ve bir sınıra ulaşıldığında durur.
+        create:
+          added: "%{name} eklendi. Bir özelliğin kendi listesinde Model ekle altından seçin."
+        update:
+          updated: "%{name} kaydedildi."
+        destroy:
+          removed: "%{name} kaldırıldı."
+      family_routes:
+        model_gone: Bu model kaldırıldı. Yeniden seçin.
+        models:
+          our_models: Kendi modellerimiz
+          our_models_info: Yalnızca hanenizin kullandığı modeller bunlardır. İlki çalışmazsa ikincisi kullanılır.
+          our_models_for: "%{feature} için kendi modellerimiz"
+          server_models: Bu sunucunun modelleri
+          server_models_info: Diğer haneler bunları da kullanır. İlki çalışmazsa ikincisi kullanılır.
+          server_models_for: "%{feature} için bu sunucunun modelleri"
+          no_model: Henüz model yok.
+          no_model_left: Hiçbir modeli kalmadı; bu yüzden durdu. Bir tane ekleyin ya da sunucunun modellerini kullanın.
+          add_key: Kendi anahtarımızı ekleyin...
+          choose_own: Kendi modellerimizi seçelim
+          choose_own_for: "%{feature} için kendi modellerimizi seçin"
+          use_server: Sunucunun modellerini kullan
+          use_server_for: "%{feature} için sunucunun modellerini kullan"
+          chat_cannot: Sohbetin modellerinin hiçbiri bunu yapamaz. Bunu kapatarak bir tane seçin.
+          list_cannot: Bu modellerin hiçbiri bunu yapamaz.
+      families:
+        update:
+          saved: Limit %{family} için kaydedildi.
+          invalid: Sınır sıfır veya daha fazla bir tutar olmalı ya da yoksa boş bırakılmalıdır.

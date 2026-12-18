@@ -40,7 +40,9 @@ pl:
         actions: 'Działania: %{model} (%{feature})'
         move_up: Przesuń wyżej
         move_down: Przesuń niżej
+        remove: Usuń
         paused: Wstrzymane przez limit wydatków dostawcy
+        on_our_key: "%{name}, na naszym kluczu"
         more_from: 'Więcej od: %{name}...'
         another_provider: Inny dostawca...
       spend:
@@ -84,6 +86,8 @@ pl:
         show:
           title: AI serwera
           subtitle: Dostawcy AI używani przez ten serwer i to, na czym działa każda funkcja. Zmiany tutaj dotyczą każdego gospodarstwa domowego.
+          subtitle_one_household: 'Dostawcy AI używani przez ten serwer. Modele dla każdej funkcji wybierzesz tutaj:'
+          features_link: Funkcje sztucznej inteligencji
           total: "%{spent} w tym miesiącu"
           nothing_yet: Nic jeszcze nie skonfigurowano
           providers: Dostawcy
@@ -104,6 +108,14 @@ pl:
           chat_first_info: Na własnym serwerze modeli czat ma pierwszeństwo przed pracą w tle, a Zatrzymaj od razu kończy odpowiedź.
           save: Ratować
           save_chat_options: Zapisz opcje czatu
+        households:
+          title: Limity gospodarstw domowych
+          subtitle: Ile każde gospodarstwo domowe wydało w tym miesiącu z kluczy tego serwera i ile może najwyżej.
+          limit: Miesięczny limit (US$), puste oznacza brak
+          limit_for: 'Miesięczny limit (US$) dla: %{family}'
+          save: Ratować
+          save_for: 'Zapisz limit dla: %{family}'
+          privacy: Własne klucze, modele i wydatki gospodarstw domowych nie są tutaj widoczne.
         agents:
           title: Agenci, którzy mogą odpowiadać w czatach
           subtitle: Każde gospodarstwo domowe włącza to dla siebie w sekcji Czat w Funkcjach AI.
@@ -112,6 +124,12 @@ pl:
           actions: 'Działania: %{name}'
           no_model: Nie wybrano jeszcze modelu
       endpoints:
+        family_loss: 'Gospodarstwa domowe stracą: %{keys} własnych kluczy, %{models} własnych modeli i %{entries} miejsc na swoich listach, w %{families} gospodarstwach domowych.'
+        family_routes_off:
+          one: Jedna lista wybrana przez gospodarstwo domowe nie ma innego modelu, więc ta funkcja przestaje działać dla tego gospodarstwa domowego.
+          other: "%{count} list wybranych przez gospodarstwa domowe nie ma innego modelu, więc te funkcje przestają działać dla nich."
+          few: "%{count} listy wybrane przez gospodarstwa domowe nie mają innego modelu, więc te funkcje przestają działać dla nich."
+          many: "%{count} list wybranych przez gospodarstwa domowe nie ma innego modelu, więc te funkcje przestają działać dla nich."
         presets:
           title: Dodaj dostawcę
           search: Szukaj dostawców lub modeli
@@ -168,7 +186,9 @@ pl:
           no_abilities: Żadna funkcja tego nie używa. Edytuj, aby określić, co potrafi.
           edit_model: Redagować
           edit_model_named: 'Edytuj: %{name}'
+          delete_model: Usuń
           delete_model_named: 'Usuń: %{name}'
+          delete_model_title: Usunąć %{name}?
           delete_model_body: Każda funkcja, która go wymienia, przestaje go używać.
           add_model: Dodaj model
           choose_agent_model: Wybierz jego model
@@ -251,6 +271,8 @@ pl:
           created: "%{name} added."
         update:
           updated: "%{name} zapisane."
+        destroy:
+          deleted: "%{name} usunięty."
         form:
           name: Nazwa
           name_help: Nazwa modelu znana serwerowi.
@@ -280,6 +302,17 @@ pl:
         feature:
           same_as_chat: Jak w czacie
           no_model: Nie ma jeszcze modelu, więc to nie może działać.
+        models:
+          no_model: Nie ma jeszcze modelu, więc to nie może działać.
+          chat_shared: Każda funkcja z włączonym „Użyj modeli czatu” też ich używa.
+          chat_empty: Czat nie ma jeszcze modelu.
+          chat_cannot: Żaden z modeli czatu tego nie potrafi. Dodaj model do czatu albo wyłącz to, aby wybrać inny.
+          chat_cannot_read_pdf: Żaden z modeli czatu nie potrafi czytać PDF-ów. Dodaj model do czatu albo wyłącz to, aby wybrać inny.
+          list_cannot: Żaden z tych modeli tego nie potrafi.
+      follow_chat:
+        label: Użyj modeli czatu
+        for: 'Użyj modeli czatu: %{feature}'
+        info: Używa tych samych modeli i myślenia co czat i zmienia się razem z nim. Wyłącz, aby wybrać, które modele i które firmy otrzymają te dane.
       options:
         update:
           saved: Opcje czatu zapisane.
@@ -347,3 +380,102 @@ pl:
           shadow_disagreement_confidence: "(pewność %{confidence})"
           shadow_no_disagreements: Obydwa modele były zgodne w odniesieniu do każdej transakcji objętej próbą.
           shadow_no_category: brak kategorii
+      keys:
+        section:
+          title: Nasz limit, klucze i modele
+          only_household: Twoje gospodarstwo domowe jest jedynym na tym serwerze, więc klucze serwera są Twoje. Jeśli dołączy inne gospodarstwo domowe, możesz dodać klucze i modele tylko dla swojego.
+          server_ai: AI serwera
+          on_server_keys: Na kluczach tego serwera
+          server_limit_info: Ten limit ustala osoba zarządzająca serwerem. Kwoty dotyczą bieżącego miesiąca kalendarzowego (UTC).
+          on_our_keys: Na naszych kluczach
+          own_limit: Miesięczny limit (US$), puste oznacza brak
+          own_limit_info: Po osiągnięciu limitu modele płatne są zatrzymywane do 1. dnia miesiąca. Bezpłatne działają dalej.
+          save: Ratować
+          save_limit: Zapisz nasz miesięczny limit
+          no_endpoints: Ten serwer nie ma zewnętrznych dostawców, dla których można dodać klucz.
+          our_models: Nasze własne modele
+          our_models_info: Działają na kluczu gospodarstwa domowego, nigdy na kluczu serwera.
+          models_need_key: Dodaj powyżej klucz, aby dodać własne modele.
+          add_model: 'Dodaj model od: %{name}'
+        endpoint:
+          our_key_set: Nasz klucz płaci za nasze użycie
+          server_key: Używa klucza serwera
+          no_server_key: Serwer nie ma klucza dla tego
+          needs_own_key: Dodaj własny klucz, aby korzystać z tego dostawcy.
+          our_key: Nasz klucz
+          our_key_for: 'Nasz klucz dla: %{name}'
+          add: Dodaj nasz klucz
+          add_for: 'Dodaj nasz klucz dla: %{name}'
+          replace: Zastąp
+          replace_for: 'Zastąp nasz klucz dla: %{name}'
+          remove: Usuń
+          remove_for: 'Usuń nasz klucz dla: %{name}'
+          remove_title: 'Usunąć Twój klucz dla: %{name}?'
+          remove_body: Usuwa to też %{models} Twoich modeli i ich %{entries} miejsc na Twoich listach. Funkcja, która zostanie bez modelu, przestaje działać.
+        status:
+          checking: Sprawdzanie
+          working: Działa
+          failures:
+            unauthorized: Klucz odrzucony
+            no_credit: Na tym kluczu nie ma już środków
+            model_not_available: Model użyty do sprawdzenia nie jest dostępny
+            unreachable: Nie można się połączyć
+            invalid_response: Odpowiedzi nie zrozumiano
+            timeout: Sprawdzanie przekroczyło limit czasu
+            request_failed: Sprawdzanie nie powiodło się
+        price:
+          free: Darmowy
+          none: Brak ceny
+          per_million: "%{input} / %{output} na milion tokenów"
+        limit_reached: 'Osiągnięto limit wydatków na AI: %{limit} (%{cap}). Modele płatne wznowią się %{resets_on}. Bezpłatne działają dalej.'
+        family_model:
+          no_abilities: Żadna funkcja tego nie może używać
+          remove: Usuń
+          remove_named: 'Usuń: %{name}'
+          remove_title: Usunąć %{name}?
+          remove_body:
+            one: Jest na 1 z Twoich list. Funkcja, która zostanie bez modelu, przestaje działać.
+            other: Jest na %{count} z Twoich list. Funkcja, która zostanie bez modelu, przestaje działać.
+            few: Jest na %{count} z Twoich list. Funkcja, która zostanie bez modelu, przestaje działać.
+            many: Jest na %{count} z Twoich list. Funkcja, która zostanie bez modelu, przestaje działać.
+        update:
+          saved: 'Klucz zapisany dla: %{name}. Sprawdzanie teraz.'
+        destroy:
+          removed: 'Twój klucz dla: %{name} został usunięty.'
+        limit:
+          saved: Limit zapisany.
+          invalid: Limit musi być kwotą zero lub większą albo pusty, czyli bez limitu.
+      family_models:
+        new:
+          title: Dodaj model
+          price_input: Cena wejściowa (US$ za milion tokenów)
+          price_output: Cena wyjściowa (US$ za milion tokenów)
+          no_price: Bez ceny koszt tego modelu nie jest liczony, a model zatrzymuje się po osiągnięciu limitu.
+        create:
+          added: 'Dodano: %{name}. Wybierz go w sekcji Dodaj model na liście każdej funkcji.'
+        update:
+          updated: "%{name} zapisany."
+        destroy:
+          removed: "%{name} usunięty."
+      family_routes:
+        model_gone: Ten model został usunięty. Wybierz ponownie.
+        models:
+          our_models: Nasze własne modele
+          our_models_info: Używają ich tylko Twoje gospodarstwo domowe. Drugi jest używany, gdy pierwszy nie działa.
+          our_models_for: 'Nasze własne modele dla: %{feature}'
+          server_models: Modele tego serwera
+          server_models_info: Używają ich także inne gospodarstwa domowe. Drugi jest używany, gdy pierwszy nie działa.
+          server_models_for: 'Modele tego serwera dla: %{feature}'
+          no_model: Nie ma jeszcze modelu.
+          no_model_left: Nie ma już modelu, więc to się zatrzymało. Dodaj jeden albo użyj modeli serwera.
+          add_key: Dodaj nasz własny klucz...
+          choose_own: Wybierz nasze własne
+          choose_own_for: 'Wybierz nasze własne modele dla: %{feature}'
+          use_server: Użyj modeli serwera
+          use_server_for: 'Użyj modeli serwera dla: %{feature}'
+          chat_cannot: Żaden z modeli czatu tego nie potrafi. Wyłącz to, aby wybrać inny.
+          list_cannot: Żaden z tych modeli tego nie potrafi.
+      families:
+        update:
+          saved: Limit dla %{family} zapisany.
+          invalid: Limit musi być kwotą zero lub większą albo pusty, czyli bez limitu.

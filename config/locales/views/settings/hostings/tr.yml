@@ -82,6 +82,8 @@ tr:
           invite_only: Davet ile
           open: Açık
         title: Kayıt
+        ai_shared: Yeni bir hane bu sunucunun yapay zeka sağlayıcılarını kullanabilir; maliyetleri bu sunucunun anahtarlarına yazılır.
+        ai_limit_link: Sunucu yapay zekasında bir sınır belirleyin
       not_authorized: Bu işlemi gerçekleştirmek için yetkiniz yok
       provider_selection:
         binance_public_hint: ücretsiz, API anahtarı gerekmez -- yalnızca kripto (BTC,

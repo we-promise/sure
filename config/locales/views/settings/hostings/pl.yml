@@ -113,6 +113,8 @@ pl:
           invite_only: Tylko na zaproszenie
           open: Otwarty
         title: Onboarding
+        ai_shared: Nowe gospodarstwo domowe może korzystać z dostawców AI tego serwera, a ich koszt idzie na klucze tego serwera.
+        ai_limit_link: Ustaw limit w AI serwera
       not_authorized: Nie masz uprawnień do wykonania tej akcji
       provider_selection:
         binance_public_hint: za darmo, bez klucza API - tylko kryptowaluty (BTC, ETH

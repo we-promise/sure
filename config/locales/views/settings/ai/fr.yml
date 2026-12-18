@@ -40,7 +40,9 @@ fr:
         actions: Actions pour %{model} dans %{feature}
         move_up: Monter
         move_down: Descendre
+        remove: Retirer
         paused: Suspendu par la limite de dépenses de son fournisseur
+        on_our_key: "%{name}, avec notre clé"
         more_from: Plus de %{name}...
         another_provider: Un autre fournisseur...
       spend:
@@ -84,6 +86,8 @@ fr:
         show:
           title: IA du serveur
           subtitle: Les fournisseurs d'IA que ce serveur utilise, et ce sur quoi tourne chaque fonctionnalité. Les modifications ici touchent tous les foyers.
+          subtitle_one_household: 'Les fournisseurs d''IA utilisés par ce serveur. Les modèles de chaque fonctionnalité se choisissent ici :'
+          features_link: Fonctionnalités IA
           total: "%{spent} ce mois-ci"
           nothing_yet: Rien n'est encore configuré
           providers: Fournisseurs
@@ -104,6 +108,14 @@ fr:
           chat_first_info: Sur votre propre serveur de modèles, la discussion passe avant le travail en arrière-plan, et Arrêter met fin à la réponse immédiatement.
           save: Enregistrer
           save_chat_options: Enregistrer les options de discussion
+        households:
+          title: Limites des foyers
+          subtitle: Ce que chaque foyer a dépensé ce mois-ci avec les clés de ce serveur, et le maximum qu'il peut dépenser.
+          limit: Limite mensuelle (US$), vide pour aucune
+          limit_for: Limite mensuelle pour %{family}, en US$
+          save: Enregistrer
+          save_for: Enregistrer la limite pour %{family}
+          privacy: Les clés, modèles et dépenses propres à un foyer ne sont pas affichés ici.
         agents:
           title: Agents pouvant répondre aux discussions
           subtitle: Chaque foyer active cette option pour lui-même, dans Discussion sous Fonctionnalités IA.
@@ -112,6 +124,10 @@ fr:
           actions: Actions pour %{name}
           no_model: Aucun modèle choisi pour l'instant
       endpoints:
+        family_loss: 'Les foyers en pâtissent : %{keys} de leurs propres clés, %{models} de leurs propres modèles et %{entries} emplacements dans leurs listes, dans %{families} foyers.'
+        family_routes_off:
+          one: 'Une liste choisie par un foyer n''a pas d''autre modèle : cette fonctionnalité s''arrête pour ce foyer.'
+          other: "%{count} listes choisies par des foyers n'ont pas d'autre modèle : ces fonctionnalités s'arrêtent pour eux."
         presets:
           title: Ajouter un fournisseur
           search: Rechercher des fournisseurs ou des modèles
@@ -168,7 +184,9 @@ fr:
           no_abilities: Aucune fonctionnalité ne peut utiliser ceci. Modifiez-le pour indiquer ce qu'il sait faire.
           edit_model: Modifier
           edit_model_named: Modifier %{name}
+          delete_model: Retirer
           delete_model_named: Retirer %{name}
+          delete_model_title: Retirer %{name} ?
           delete_model_body: Chaque fonctionnalité qui le liste cesse de l'utiliser.
           add_model: Ajouter un modèle
           choose_agent_model: Choisir son modèle
@@ -251,6 +269,8 @@ fr:
           created: "%{name} ajouté."
         update:
           updated: "%{name} enregistré."
+        destroy:
+          deleted: "%{name} retiré."
         form:
           name: Nom
           name_help: Le nom du modèle tel que le serveur le connaît.
@@ -280,6 +300,17 @@ fr:
         feature:
           same_as_chat: Identique à la discussion
           no_model: Pas encore de modèle, donc ceci ne peut pas s'exécuter.
+        models:
+          no_model: Pas encore de modèle, donc ceci ne peut pas s'exécuter.
+          chat_shared: Chaque fonctionnalité avec « Utiliser les modèles de la discussion » activé les utilise aussi.
+          chat_empty: La discussion n'a pas encore de modèle.
+          chat_cannot: Aucun modèle de la discussion ne peut faire cela. Ajoutez-en un à la discussion, ou désactivez ceci pour en choisir un.
+          chat_cannot_read_pdf: Aucun modèle de la discussion ne peut lire les PDF. Ajoutez-en un à la discussion, ou désactivez ceci pour en choisir un.
+          list_cannot: Aucun de ces modèles ne peut faire cela.
+      follow_chat:
+        label: Utiliser les modèles de la discussion
+        for: Utiliser les modèles de la discussion pour %{feature}
+        info: Utilise les mêmes modèles et la même réflexion que la discussion, et change avec elle. Désactivez pour choisir les modèles, et donc les entreprises, qui reçoivent ces données.
       options:
         update:
           saved: Options de la discussion enregistrées.
@@ -345,3 +376,100 @@ fr:
           shadow_disagreement_confidence: "(confiance %{confidence})"
           shadow_no_disagreements: Les deux modèles étaient d'accord sur chaque transaction échantillonnée.
           shadow_no_category: aucune catégorie
+      keys:
+        section:
+          title: Notre limite, nos clés et nos modèles
+          only_household: Votre foyer est le seul sur ce serveur, donc les clés du serveur vous appartiennent. Si un autre foyer rejoint, vous pourrez ajouter des clés et des modèles réservés aux vôtres.
+          server_ai: IA du serveur
+          on_server_keys: Avec les clés de ce serveur
+          server_limit_info: La personne qui gère ce serveur fixe cette limite. Les montants valent pour ce mois civil (UTC).
+          on_our_keys: Avec nos clés
+          own_limit: Limite mensuelle (US$), vide pour aucune
+          own_limit_info: À la limite, les modèles payants s'arrêtent jusqu'au 1er. Les gratuits continuent de fonctionner.
+          save: Enregistrer
+          save_limit: Enregistrer notre limite mensuelle
+          no_endpoints: Ce serveur n'a pas de fournisseurs externes pour lesquels ajouter une clé.
+          our_models: Nos propres modèles
+          our_models_info: Ils fonctionnent avec la clé de votre foyer, jamais avec celle du serveur.
+          models_need_key: Ajoute une clé ci-dessus pour ajouter tes propres modèles.
+          add_model: Ajouter un modèle de %{name}
+        endpoint:
+          our_key_set: Notre clé paie notre usage
+          server_key: Utilise la clé du serveur
+          no_server_key: Le serveur n'a pas de clé pour cela
+          needs_own_key: Ajoutez votre propre clé pour utiliser ce fournisseur.
+          our_key: Notre clé
+          our_key_for: Notre clé pour %{name}
+          add: Ajouter notre clé
+          add_for: Ajouter notre clé pour %{name}
+          replace: Remplacer
+          replace_for: Remplacer notre clé pour %{name}
+          remove: Retirer
+          remove_for: Retirer notre clé pour %{name}
+          remove_title: Retirer votre clé pour %{name} ?
+          remove_body: Cela retire aussi %{models} de vos modèles et leurs %{entries} emplacements dans vos listes. Une fonctionnalité sans modèle s'arrête.
+        status:
+          checking: Vérification
+          working: Fonctionne
+          failures:
+            unauthorized: Clé refusée
+            no_credit: Plus de crédit sur cette clé
+            model_not_available: Le modèle de vérification n'est pas disponible
+            unreachable: Injoignable
+            invalid_response: La réponse n'a pas été comprise
+            timeout: La vérification a expiré
+            request_failed: La vérification a échoué
+        price:
+          free: Gratuit
+          none: Aucun prix
+          per_million: "%{input} / %{output} par million de tokens"
+        limit_reached: 'Limite de dépenses IA atteinte : %{limit} (%{cap}). Les modèles payants reprennent le %{resets_on}. Les modèles gratuits continuent de fonctionner.'
+        family_model:
+          no_abilities: Aucune fonctionnalité ne peut utiliser ceci
+          remove: Retirer
+          remove_named: Retirer %{name}
+          remove_title: Retirer %{name} ?
+          remove_body:
+            one: Il est dans 1 de vos listes. Une fonctionnalité sans modèle s'arrête.
+            other: Il est dans %{count} de vos listes. Une fonctionnalité sans modèle s'arrête.
+        update:
+          saved: Clé enregistrée pour %{name}. Vérification en cours.
+        destroy:
+          removed: Votre clé pour %{name} a été retirée.
+        limit:
+          saved: Limite enregistrée.
+          invalid: La limite doit être un montant égal ou supérieur à zéro, ou vide pour aucune.
+      family_models:
+        new:
+          title: Ajouter un modèle
+          price_input: Prix d'entrée (US$ par million de jetons)
+          price_output: Prix de sortie (US$ par million de jetons)
+          no_price: Sans prix, le coût de ce modèle n'est pas compté, et il s'arrête lorsqu'une limite est atteinte.
+        create:
+          added: "%{name} ajouté. Choisissez-le sous Ajouter un modèle dans la liste propre d'une fonctionnalité."
+        update:
+          updated: "%{name} enregistré."
+        destroy:
+          removed: "%{name} retiré."
+      family_routes:
+        model_gone: Ce modèle a été supprimé. Choisissez à nouveau.
+        models:
+          our_models: Nos propres modèles
+          our_models_info: Seul votre foyer les utilise. Le second est utilisé si le premier est indisponible.
+          our_models_for: Nos propres modèles pour %{feature}
+          server_models: Modèles de ce serveur
+          server_models_info: D'autres foyers les utilisent aussi. Le second est utilisé si le premier est indisponible.
+          server_models_for: Modèles de ce serveur pour %{feature}
+          no_model: Pas encore de modèle.
+          no_model_left: Plus aucun modèle, donc ceci est arrêté. Ajoutez-en un, ou utilisez les modèles du serveur.
+          add_key: Ajouter notre propre clé...
+          choose_own: Choisir les nôtres
+          choose_own_for: Choisir nos propres modèles pour %{feature}
+          use_server: Utiliser les modèles du serveur
+          use_server_for: Utiliser les modèles du serveur pour %{feature}
+          chat_cannot: Aucun modèle de la discussion ne peut faire cela. Désactivez ceci pour en choisir un.
+          list_cannot: Aucun de ces modèles ne peut faire cela.
+      families:
+        update:
+          saved: Limite enregistrée pour %{family}.
+          invalid: La limite doit être un montant égal ou supérieur à zéro, ou vide pour aucune.

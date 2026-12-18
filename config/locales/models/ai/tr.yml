@@ -1,0 +1,12 @@
+---
+tr:
+  ai:
+    spend_limits:
+      endpoint: Sunucunun %{name} için sınırı
+      operator_family: Bu hane için sunucu yöneticinizin sınırı
+      own: Hanenizin kendi sınırı
+    availability:
+      cost_cap_reached:
+        admin: 'Yapay zeka harcama sınırına ulaşıldı: %{limit} (%{cap}). %{feature}, ücretli modeller yeniden çalışana kadar, yani %{resets_on} tarihine kadar duraklatıldı; ücretsiz modeller çalışmaya devam ediyor.'
+        member: 'Yapay zeka harcama sınırına ulaşıldı: %{limit} (%{cap}). %{feature}, ücretli modeller yeniden çalışana kadar, yani %{resets_on} tarihine kadar duraklatıldı; ücretsiz modeller çalışmaya devam ediyor.'
+        without_detail: Yapay zeka harcama sınırına ulaşıldı. %{feature} sıfırlanana kadar duraklatıldı; ücretsiz modeller çalışmaya devam ediyor.

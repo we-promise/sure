@@ -1,0 +1,12 @@
+---
+it:
+  ai:
+    spend_limits:
+      endpoint: "il limite del server per %{name}"
+      operator_family: "il limite dell'amministratore del tuo server per questa famiglia"
+      own: "il limite proprio della tua famiglia"
+    availability:
+      cost_cap_reached:
+        admin: "Limite di spesa dell'IA raggiunto: %{limit} (%{cap}). %{feature} è in pausa fino al %{resets_on}, quando i modelli a pagamento riprendono; i modelli gratuiti continuano a funzionare."
+        member: "Limite di spesa dell'IA raggiunto: %{limit} (%{cap}). %{feature} è in pausa fino al %{resets_on}, quando i modelli a pagamento riprendono; i modelli gratuiti continuano a funzionare."
+        without_detail: Limite di spesa IA raggiunto. %{feature} è in pausa fino al reset; i modelli gratuiti continuano a funzionare.

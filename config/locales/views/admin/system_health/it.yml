@@ -1,0 +1,12 @@
+---
+it:
+  admin:
+    system_health:
+      show:
+        ai:
+          alerts:
+            embedding_probe_timeout:
+              message: "L'endpoint di embedding non ha risposto entro il timeout dei controlli IA. Aumenta quel timeout in Impostazioni → Self-Hosting → Impostazioni generali se il provider è lento. Se anche le normali chiamate di embedding vanno in timeout, aumenta il timeout proprio dell'endpoint di embedding."
+          worker:
+            settings_origin:
+              database_backed: "Le impostazioni di endpoint, modello e chiave modificate nelle pagine Impostazioni → IA sono salvate nel database. rails-settings-cached invalida la cache condivisa alla scrittura, quindi sia il web sia il worker risolvono il nuovo valore per la richiesta successiva o il job in coda -- nessun riavvio necessario."
