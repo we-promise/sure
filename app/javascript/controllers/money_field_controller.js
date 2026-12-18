@@ -126,6 +126,12 @@ export default class extends Controller {
     this.updatePreview();
     this.focused = this.element.contains(document.activeElement);
     this.#renderCalculator();
+
+    // On a touch screen the operator row is docked above the on-screen
+    // keyboard; the visual viewport shrinks by the keyboard's height.
+    this.updateKeyboardInset = this.updateKeyboardInset.bind(this);
+    window.visualViewport?.addEventListener("resize", this.updateKeyboardInset);
+    window.visualViewport?.addEventListener("scroll", this.updateKeyboardInset);
   }
 
   disconnect() {
@@ -136,6 +142,16 @@ export default class extends Controller {
     this.amountTarget.removeEventListener("keydown", this.settleOnEnter);
     this.#cancelPendingCollapse();
     clearTimeout(this.hintTimer);
+    window.visualViewport?.removeEventListener("resize", this.updateKeyboardInset);
+    window.visualViewport?.removeEventListener("scroll", this.updateKeyboardInset);
+  }
+
+  updateKeyboardInset() {
+    const viewport = window.visualViewport;
+    if (!viewport || !this.hasOperatorsTarget) return;
+
+    const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+    this.operatorsTarget.style.setProperty("--money-field-keyboard-inset", `${inset}px`);
   }
 
   // A blank field is left to the existing `required` attribute (if any) to
@@ -552,8 +568,12 @@ export default class extends Controller {
     }
     // Both are live regions: written only when they change, so a screen
     // reader does not announce the same hint again on every keystroke.
-    if (this.previewTarget.textContent !== text) this.previewTarget.textContent = text;
-    if (this.hasHintTarget && this.hintTarget.textContent !== hint) this.hintTarget.textContent = hint;
+    for (const preview of this.previewTargets) {
+      if (preview.textContent !== text) preview.textContent = text;
+    }
+    for (const target of this.hintTargets) {
+      if (target.textContent !== hint) target.textContent = hint;
+    }
   }
 
   // What a finished text that does not read still needs, when only its end is
@@ -801,6 +821,24 @@ export default class extends Controller {
     // the row closed, even when focus is on the currency select next to it.
     const expanded = calculatorOpen && this.focused && !this.amountTarget.disabled;
     this.operatorsTarget.toggleAttribute("data-expanded", expanded);
+    // On a touch screen the result and hints move into the docked bar while
+    // it is open, and stay in the field while it is closed. Each of them
+    // already showing in the field when the bar opens keeps its space
+    // ("keep"), so the field does not shrink and grow with the bar; one not
+    // showing then reserves nothing ("hide"), so neither a result nor a hint
+    // that appears while typing in the bar ever grows the field.
+    for (const [attribute, targets] of [
+      ["data-calculator-preview", this.previewTargets],
+      ["data-calculator-hint", this.hintTargets],
+    ]) {
+      if (!expanded) {
+        this.element.removeAttribute(attribute);
+      } else if (!this.element.hasAttribute(attribute)) {
+        const shown = targets.some((target) => target.textContent !== "");
+        this.element.setAttribute(attribute, shown ? "keep" : "hide");
+      }
+    }
+    if (expanded) this.updateKeyboardInset();
     this.operatorsTarget.inert = !expanded;
     this.amountTarget.placeholder =
       expanded && this.examplePlaceholderValue
