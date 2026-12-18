@@ -591,6 +591,25 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_selector(AMOUNT) { |input| input.value == "1.23" }
   end
 
+  test "a paste held for a lookup that its paste reading refuses stays refused" do
+    visit new_transaction_path
+    choose_currency "EUR"
+    amount = find(AMOUNT)
+    hold_lookup
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    # Two minuses: refused as a statement amount, though typing would read
+    # it (-1.20 in USD). Held, as it reads both ways, until USD lands.
+    paste_into amount, "-(1,200)"
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='USD']"
+    assert_selector(AMOUNT) { |input| input.value == "-(1,200)" }
+    assert_selector "#{AMOUNT}:invalid"
+
+    # Still refused until it is edited.
+    amount.send_keys :backspace
+    assert_selector(AMOUNT) { |input| input.value == "-(1,200" }
+  end
+
   test "a lookup that lands after it was given up does not count as failed for the next switch" do
     visit new_transaction_path
     amount = find(AMOUNT)

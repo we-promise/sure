@@ -132,6 +132,22 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
     assert_current_path edit_loan_path(accounts(:loan))
   end
 
+  test "one submit checks the form's money fields once" do
+    find("input[name='account[accountable_attributes][initial_balance]']").fill_in(with: "1000")
+    count = execute_script(<<~JS, find(RATE))
+      const form = arguments[0].form
+      let checks = 0
+      form.addEventListener("money-field:revalidate", () => { checks += 1 })
+      // Kept from leaving the page; runs after the money fields' guards.
+      form.addEventListener("submit", (event) => event.preventDefault(), { once: true })
+      form.requestSubmit()
+      return checks
+    JS
+    # One check, by the first guard, however many money fields the form has.
+    assert_operator page.all("[data-controller~='money-field']", visible: :all).size, :>, 1
+    assert_equal 1, count
+  end
+
   test "a typographic minus left in the field can still be edited" do
     find(RATE).fill_in with: ""
     paste_into_rate("\u22120,100", clear: true)
