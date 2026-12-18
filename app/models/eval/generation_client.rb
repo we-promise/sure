@@ -2,15 +2,20 @@
 # same generations production runs (Ai::Generations::*), on the run's own endpoint and model, so
 # an eval measures the shipped prompts, JSON policy and coercion. On a Jev endpoint, the
 # generation's judgement answers, with each answer's confidence. Answers come back as the
-# Provider::Response the runners read. Chat evals go through Provider::Openai, as chat does.
+# Provider::Response the runners read. Chat evals run one turn the way chat does, saving nothing.
 class Eval::GenerationClient
   Categorization = Data.define(:transaction_id, :category_name, :confidence, :probabilities) do
     def initialize(transaction_id:, category_name:, confidence: nil, probabilities: nil) = super
   end
   DetectedMerchant = Data.define(:transaction_id, :business_name, :business_url)
   EnhancedMerchant = Data.define(:merchant_id, :business_url)
+  # The tools the model called (name and arguments) and the text it answered.
+  ChatTurn = Data.define(:function_calls, :text)
 
-  delegate :chat_response, to: :chat_provider
+  # A tool that records the model's call and ends the turn without running anything.
+  class RecordedTool < Ai::Conversation::SureTool
+    def execute(**) = halt("Not run: this is an evaluation.")
+  end
 
   # How many items `client` takes per call for `feature`, so a runner slices samples the way the
   # measured model would: its own batch size, or the installed route's for a client that isn't one
@@ -21,8 +26,8 @@ class Eval::GenerationClient
 
   # endpoint: the Ai::Config::Endpoint the run measures; model: its model name; budget: the
   # installed model whose context window, output limit and batch size the run keeps.
-  def initialize(endpoint:, model:, budget: nil, chat_provider: nil)
-    @endpoint, @model_name, @budget, @chat_provider = endpoint, model, budget, chat_provider
+  def initialize(endpoint:, model:, budget: nil)
+    @endpoint, @model_name, @budget = endpoint, model, budget
   end
 
   # json_mode overrides every request's (the Langfuse runner forces strict on null-heavy batches).
@@ -47,6 +52,20 @@ class Eval::GenerationClient
     end
   end
 
+  # One chat turn on `prompt`, answered in memory: nothing is saved, so no chat is left for
+  # recovery or the chat list. `functions` are Assistant::Function instances; the model's calls are
+  # recorded, never run, so a sample measures which tools it picks and the text it answers with.
+  def chat(prompt, instructions:, functions:)
+    respond(:chat, nil) do
+      route = Ai::Config.current.routes_for(:chat).first
+      request = Ai::Transport::Base::ConverseRequest.new(
+        feature: :chat, model: route.model, prompt:, instructions:, tools: RecordedTool.wrap(functions), rounds: 1
+      )
+      message = route.transport.converse(request).message
+      ChatTurn.new(function_calls: message&.tool_calls.to_a.map { { "name" => _1.name, "params" => _1.arguments } }, text: message&.content.to_s)
+    end
+  end
+
   # A one-route config for `feature` on the run's model, with the prompt variant for this kind
   # of endpoint.
   def ai_config(feature, json_mode: nil)
@@ -62,8 +81,6 @@ class Eval::GenerationClient
   end
 
   private
-    attr_reader :chat_provider
-
     def respond(feature, json_mode)
       data = Ai::Capsule.outside { Ai::Config.with(ai_config(feature, json_mode:)) { yield } }
       Provider::Response.new(success?: true, data:, error: nil)

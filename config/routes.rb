@@ -330,17 +330,9 @@ Rails.application.routes.draw do
   resource :chat_reservation, only: :create
 
   resources :chats do
-    resources :messages, only: :create do
-      member do
-        # Client-side watchdog reports a "Thinking…" bubble that never received
-        # a response (e.g. the background worker is down) so it can be failed.
-        post :report_timeout
-      end
-    end
-
-    member do
-      post :retry
-    end
+    resources :messages, only: :create
+    # Retry: answers again after a failed turn.
+    resource :response, only: :create, module: :chats
   end
 
   resources :family_exports, only: %i[new create index destroy] do

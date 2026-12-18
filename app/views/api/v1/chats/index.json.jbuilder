@@ -3,9 +3,9 @@
 json.chats @chats do |chat|
   json.id chat.id
   json.title chat.title
-  json.last_message_at chat.messages.ordered.last&.created_at&.iso8601
-  json.message_count chat.messages.count
-  json.error chat.presentable_error_message
+  json.last_message_at chat.messages.visible.last&.created_at&.iso8601
+  json.message_count chat.messages.visible.count
+  json.error chat.reply_error
   json.created_at chat.created_at.iso8601
   json.updated_at chat.updated_at.iso8601
 end

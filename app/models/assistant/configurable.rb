@@ -123,7 +123,8 @@ module Assistant::Configurable
         PROMPT
       end
 
-      # One line per account, from columns already loaded. Collapses to counts
+      # In a fixed order, so each turn's prompt has the same bytes as the last (a server's prompt
+      # cache keys on them). One line per account, from columns already loaded. Collapses to counts
       # for large families or small model context windows so the volatile tail
       # of the prompt stays cheap.
       ACCOUNTS_ROSTER_LIMIT = 25
@@ -132,7 +133,7 @@ module Assistant::Configurable
       def accounts_context(user)
         return "" if user.nil?
 
-        accounts = user.accessible_accounts.visible.to_a
+        accounts = user.accessible_accounts.visible.order(:created_at, :id).to_a
         return "" if accounts.empty?
 
         if accounts.size > ACCOUNTS_ROSTER_LIMIT || Assistant::TokenBudget.small_context?
@@ -161,7 +162,7 @@ module Assistant::Configurable
       def categories_context(user)
         return "" if user.nil?
 
-        names = user.family.categories.pluck(:name)
+        names = user.family.categories.order(:created_at, :id).pluck(:name)
         return "" if names.empty?
 
         if names.size > CATEGORY_NAMES_LIMIT || Assistant::TokenBudget.small_context?

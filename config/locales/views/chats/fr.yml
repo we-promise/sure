@@ -1,12 +1,5 @@
 ---
 fr:
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: Raisonnement de l'assistant
-    tool_calls:
-      arguments: 'Arguments :'
-      function: 'Fonction :'
-      tool_calls: Appels d'outils
   chats:
     waiting_in_line: "En file d'attente…"
     ai_consent:
@@ -36,7 +29,7 @@ fr:
     demo_banner_title: Mode Démo Actif
     destroy:
       notice: Le chat a été supprimé avec succès
-    error:
+    status:
       retry: Réessayer
     index:
       chats: Discussions

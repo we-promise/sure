@@ -1,12 +1,5 @@
 ---
 ca:
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: Raonament de l'assistent
-    tool_calls:
-      arguments: 'Arguments:'
-      function: 'Funció:'
-      tool_calls: Crides a eines
   chats:
     ai_consent:
       available_description: El xat amb IA pot respondre preguntes financeres i oferir-te
@@ -42,7 +35,7 @@ ca:
     demo_banner_title: Mode demostració actiu
     destroy:
       notice: Xat eliminat correctament
-    error:
+    status:
       retry: Torna-ho a provar
     index:
       chats: Xats

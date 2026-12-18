@@ -1,6 +1,8 @@
 ---
 ca:
   messages:
+    assistant:
+      reasoning: "Raonament de l'assistent"
     chat_form:
       disclaimer: Les respostes de la IA són només informatives. No són consells financers!
       placeholder: Pregunta el que vulguis ...
