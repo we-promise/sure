@@ -25,26 +25,27 @@ tr:
           copied:
             one: "%{feature} artık sohbet rotanızdaki 1 modeli kullanıyor."
             other: "%{feature} artık sohbet rotanızdaki %{count} modellerini kullanıyor."
-          skipped: "Yapamadıkları için atlandı: %{models}."
+          skipped: 'Yapamadıkları için atlandı: %{models}.'
         customise:
           customised: "%{feature} artık sunucununkinden başlayarak kendi listenizi kullanıyor."
         destroy:
           reset: "%{feature} sunucunun rotasını tekrar kullanır."
         feature:
-          copy_chat: Sohbet rotamızı kopyalayın
-          copy_chat_body: Bu, listeyi sohbet rotanızdaki bu özelliği yapabilen modellerle değiştirir.
-          copy_chat_title: "%{feature}'nin modelleri değiştirilsin mi?"
-          customise: Özelleştirmek
-          empty: Henüz hiçbir model bu özelliği sağlayamıyor.
-          off_warning: Haneniz %{feature} için AI kullanmayacaktır. Bir özelliği kapatmak için AI özelliklerini kullanın.
-          reset: Varsayılana sıfırla
           state:
             customised: Özelleştirilmiş
             default: Örnek varsayılanı
-            "off": Yapılandırılmadı
+            'off': Yapılandırılmadı
+          off_warning_html: Hanenz %{feature} için yapay zeka kullanmayacak. Bir özelliği kapatmak için %{link} kullanın.
+          features_link: Yapay zeka özellikleri
+          empty: Henüz hiçbir model bu özelliği sağlayamıyor.
+          customise: Özelleştirmek
+          copy_chat: Sohbet rotamızı kopyalayın
+          copy_chat_title: "%{feature}'nin modelleri değiştirilsin mi?"
+          copy_chat_body: Bu, listeyi sohbet rotanızdaki bu özelliği yapabilen modellerle değiştirir.
+          reset: Varsayılana sıfırla
           turn_off: Kapamak
-          turn_off_body: Siz sıfırlayana kadar haneniz bu özellik için yapay zekayı kullanmayacaktır.
           turn_off_title: Eviniz için %{feature} kapatılsın mı?
+          turn_off_body: Siz sıfırlayana kadar haneniz bu özellik için yapay zekayı kullanmayacaktır.
         index:
           key_help: Uç noktası için bir sunucu modeli eklediğinizde anahtarınızda, aksi halde sunucunun anahtarında bir sunucu modeli çalışır.
           keys_link: Anahtarlar ve harcamalar
@@ -66,7 +67,7 @@ tr:
           no_server_key: Sunucunun bu uç nokta için anahtarı yok.
           our_key: Bizim anahtarımız
           remove: Anahtarı kaldır
-          remove_body: "Bu aynı zamanda üzerindeki modellerinizin %{models}'sini ve rotalarınızdaki %{entries} girişleri de kaldırır."
+          remove_body: Bu aynı zamanda üzerindeki modellerinizin %{models}'sini ve rotalarınızdaki %{entries} girişleri de kaldırır.
           remove_title: "%{endpoint} anahtarınız çıkarılsın mı?"
           replace: Anahtarı değiştir
           server_key: Sunucunun bu uç nokta için bir anahtarı vardır.
@@ -75,8 +76,8 @@ tr:
           no_capabilities: Yetenek yok
           remove: Kaldırmak
           remove_body:
-            one: "Rota girişlerinizden 1'inde bulunur ve o da kaldırılmıştır."
-            other: "Kaldırılan rota girişlerinizin %{count}'sinde bulunur."
+            one: Rota girişlerinizden 1'inde bulunur ve o da kaldırılmıştır.
+            other: Kaldırılan rota girişlerinizin %{count}'sinde bulunur.
           remove_title: "%{name} kaldırılsın mı?"
         family_model_form:
           add: Model ekle
@@ -98,16 +99,16 @@ tr:
           our_models: Modellerimiz
           our_models_subtitle: Eklediğiniz modeller asla sunucunun anahtarıyla değil, kendi anahtarınızla çalışır.
           own_limit: Aylık limitimiz (USD)
-          own_limit_help: "Sınırda, anahtarlarımızdaki ücretli modeller ayın 1'ine kadar durur. Ücretsiz modeller yayınlanmaya devam ediyor."
+          own_limit_help: Sınırda, anahtarlarımızdaki ücretli modeller ayın 1'ine kadar durur. Ücretsiz modeller yayınlanmaya devam ediyor.
           save_limit: Sınırı kaydet
           server_limit_help: Bu sınırı sunucu yöneticiniz belirler.
           spending: Harcama
-          spending_subtitle: "Bu ayın yapay zeka harcaması ABD doları cinsinden. 1'inde (UTC) sıfırlanır."
+          spending_subtitle: Bu ayın yapay zeka harcaması ABD doları cinsinden. 1'inde (UTC) sıfırlanır.
           title: Anahtarlar ve harcamalar
         limit:
           invalid: Limit, sıfır veya daha fazla bir tutar olmalıdır veya limit olmaması için boş olmalıdır.
           saved: Sınır kaydedildi.
-        limit_reached: "AI harcama sınırına ulaşıldı: %{limit} (%{cap}). Ücretli modeller %{resets_on} tarihinde devam eder; ücretsiz modeller çalışmaya devam ediyor."
+        limit_reached: 'AI harcama sınırına ulaşıldı: %{limit} (%{cap}). Ücretli modeller %{resets_on} tarihinde devam eder; ücretsiz modeller çalışmaya devam ediyor.'
         price:
           free: Özgür
           none: Fiyat yok
@@ -176,7 +177,7 @@ tr:
         calibrated_confidence: Her cevabın ne kadar emin olduğunu söylüyor.
         documents: Tümüyle gönderilen PDF'leri okur.
       endpoints:
-        family_loss: "Haneler de bununla birlikte kaybeder: %{keys} kendi anahtarı, %{models} kendi modeli ve %{families} hanede %{entries} rota girdisi."
+        family_loss: 'Haneler de bununla birlikte kaybeder: %{keys} kendi anahtarı, %{models} kendi modeli ve %{families} hanede %{entries} rota girdisi.'
         index:
           title: Yapay zeka uç noktaları
           subtitle: Yapay zekanın çalışabileceği yer. Her uç nokta, kendi anahtarına, modellerine ve isteğe bağlı aylık harcama limitine sahip bir sunucudur.
@@ -399,20 +400,52 @@ tr:
       features:
         show:
           title: Yapay zeka özellikleri
-          assistant_subtitle: Bu hane halkının sohbetlerine kim cevap veriyor?
-          assistant: Asistan
-          type_label: Asistan
-          type_external: Harici temsilci
-          type_builtin: Uygulamada
-          mcp_only_help: Uygulama içi asistan kapalı. MCP aracılığıyla bağlandığınız aracılar çalışmaya devam eder.
-          external_help: Sohbetler, temsilcinin örneğin sohbet rota listelerine gider.
-          external_unavailable: Hiçbir temsilci ayarlanmadığından sohbetlere yanıt verilemez. Başka bir asistan seçin.
-          external_setup_html: Harici bir aracı sunmak için bir aracı uç noktası ekleyin ve bunu %{link}'ye koyun.
-          routes_link: sohbet rotası
-          type_mcp_only: Uygulamada yok (yalnızca MCP)
+          subtitle: Hanenzin hangi yapay zeka özelliklerini kullandığı. Her biri verilerinizin bir kısmını bir yapay zeka modeline gönderir; yalnızca istediğiniz özellikleri açın.
+          members_note: Üyelerin sohbeti, faturaları ve belge aramayı kendileri kullanabilmesi için kendi yapay zeka ayarlarını da açması gerekir.
+          traced_to: 'Ayrıca şuraya kaydedilir: %{host} (istemler ve yanıtlar), bu sunucuyu işleten kişi için.'
+          turn_on_all: Tümünü aç
+          turn_on_all_title: Tüm yapay zeka özellikleri açılsın mı?
+          turn_on_all_body: Her özellik, bölümünde listelenenleri gönderir. Kategoriler ve Satıcılar herkesin işlemlerinde arka planda çalışır, bu yüzden her üyeye e-posta gönderilir.
+        row:
+          subtitle:
+            chat: Uygulamada finanslarınızla ilgili soruları yanıtlar.
+            categorize: Arka planda yeni işlemler için kategoriler önerir.
+            detect_merchants: Arka planda yeni işlemler için satıcıları bulur.
+            bill_setup: İşlemlerinizden faturaları ayarlar ve gözden geçirir.
+            extract_pdf: İçe aktarmak için yüklediğiniz PDF'leri okur.
+            embed: Kayıtlı belgelerinizi sizin ve asistanın arayabilmesi için hazırlar.
+          state:
+            'on': Açık
+            'off': Kapalı
+            outdated: Gözden geçirme gerekli
+            unavailable: Kullanılamıyor
+          sends: 'Gönderilenler:'
+          may_use: 'Kullanabilecekleri:'
+          no_endpoints: Bunun için henüz bir yapay zeka modeli ayarlanmadı.
+          outdated: 'Duraklatıldı: artık %{additions} da gönderiyor. Yeniden açmak için gözden geçirin.'
+          documents_off: Daha önce dizine eklenen kopyalar olduğu yerde kalır; yeni hiçbir şey dizine eklenmez veya aranmaz.
+          agreed: "%{name} tarafından %{date} tarihinde açıldı"
+          agreed_upgrade: Yükseltmeden beri açık
+          turn_on: Aç
+          review: Gözden geçir ve aç
+          turn_off: Kapat
+          turn_on_title: "%{feature} açılsın mı?"
+          turn_on_body:
+            background: 'Herkesin işlemlerinde arka planda çalışır ve şunları gönderir: %{sends}. Her üyeye e-posta gönderilir.'
+            user: 'Kendi yapay zekasını açan üyeler bunu kullanabilir. Şunları gönderir: %{sends}.'
+        chat_mode:
+          label: Sohbet modu
+          builtin: Yerleşik asistan
+          external: Harici ajan
+          external_help: Sohbetler, sohbet yönlendirmesinin listelediği ajana gider.
+          external_unavailable: Ayarlanmış bir ajan yok, bu yüzden sohbetler yanıtlanamaz. Yerleşik asistanı seçin.
         update:
-          saved: Asistan kaydedildi.
-          invalid: Bu asistan mevcut değil.
+          saved: Sohbet modu kaydedildi.
+          invalid: Bu kullanılamıyor.
+          turned_on:
+            one: "%{feature} açıldı."
+            other: Yapay zeka özellikleri açıldı.
+          turned_off: "%{feature} kapatıldı."
       categorizations:
         show:
           title: Kategorizasyon

@@ -25,26 +25,27 @@ pt-PT:
           copied:
             one: "%{feature} usa agora 1 modelo da tua rota de chat."
             other: "%{feature} usa agora %{count} modelos da tua rota de chat."
-          skipped: "Ignorados, porque não podem fazê-lo: %{models}."
+          skipped: 'Ignorados, porque não podem fazê-lo: %{models}.'
         customise:
           customised: "%{feature} usa agora a tua própria lista, partindo da do servidor."
         destroy:
           reset: "%{feature} volta a usar a rota do servidor."
         feature:
-          copy_chat: Copiar a nossa rota de chat
-          copy_chat_body: Isto substitui a lista pelos modelos da tua rota de chat que podem fazer esta funcionalidade.
-          copy_chat_title: Substituir os modelos de %{feature}?
-          customise: Personalizar
-          empty: Ainda nenhum modelo pode fazer esta funcionalidade.
-          off_warning: A tua família não usará IA para %{feature}. Para desativar uma funcionalidade, usa as funcionalidades de IA.
-          reset: Repor a predefinição
           state:
             customised: Personalizado
             default: Predefinição da instância
-            "off": Não configurado
+            'off': Não configurado
+          off_warning_html: O seu agregado não usará IA para %{feature}. Para desativar uma funcionalidade, use %{link}.
+          features_link: Funcionalidades de IA
+          empty: Ainda nenhum modelo pode fazer esta funcionalidade.
+          customise: Personalizar
+          copy_chat: Copiar a nossa rota de chat
+          copy_chat_title: Substituir os modelos de %{feature}?
+          copy_chat_body: Isto substitui a lista pelos modelos da tua rota de chat que podem fazer esta funcionalidade.
+          reset: Repor a predefinição
           turn_off: Desativar
-          turn_off_body: A tua família não usará IA nesta funcionalidade até a repores.
           turn_off_title: Desativar %{feature} para a tua família?
+          turn_off_body: A tua família não usará IA nesta funcionalidade até a repores.
         index:
           key_help: Um modelo do servidor corre com a tua chave quando adicionaste uma para o respetivo endpoint; caso contrário, corre com a chave do servidor.
           keys_link: Chaves e gastos
@@ -107,7 +108,7 @@ pt-PT:
         limit:
           invalid: O limite deve ser um valor igual ou superior a zero, ou deixado em branco para não haver limite.
           saved: Limite guardado.
-        limit_reached: "Limite de gastos de IA atingido: %{limit} (%{cap}). Os modelos pagos retomam a %{resets_on}; os modelos grátis continuam a funcionar."
+        limit_reached: 'Limite de gastos de IA atingido: %{limit} (%{cap}). Os modelos pagos retomam a %{resets_on}; os modelos grátis continuam a funcionar.'
         price:
           free: Grátis
           none: Sem preço
@@ -176,7 +177,7 @@ pt-PT:
         judge: Escolhe entre respostas dadas em vez de escrever uma.
         calibrated_confidence: Indica o grau de certeza de cada resposta.
       endpoints:
-        family_loss: "As famílias perdem com isso: %{keys} chaves próprias, %{models} modelos próprios e %{entries} entradas de rota, em %{families} famílias."
+        family_loss: 'As famílias perdem com isso: %{keys} chaves próprias, %{models} modelos próprios e %{entries} entradas de rota, em %{families} famílias.'
         index:
           title: Endpoints de IA
           subtitle: Onde a IA pode ser executada. Cada endpoint é um servidor com a sua própria chave, modelos e limite de gastos mensal opcional.
@@ -399,20 +400,52 @@ pt-PT:
       features:
         show:
           title: Funcionalidades de IA
-          assistant: Assistente
-          assistant_subtitle: Quem responde aos chats desta família.
-          type_label: Assistente
-          type_builtin: Na aplicação
-          type_external: Agente externo
-          type_mcp_only: Nenhum na aplicação (apenas MCP)
-          mcp_only_help: O assistente na aplicação está desativado. Os agentes que ligas através de MCP continuam a funcionar.
-          external_help: Os chats vão para o agente indicado na rota de chat da instância.
-          external_unavailable: Não há nenhum agente configurado, por isso os chats não podem ser respondidos. Escolhe outro assistente.
-          external_setup_html: Para oferecer um agente externo, adiciona um endpoint de agente e coloca-o na %{link}.
-          routes_link: rota de chat
+          subtitle: Que funcionalidades de IA o seu agregado usa. Cada uma envia alguns dos seus dados para um modelo de IA; ative apenas o que quiser.
+          members_note: Os membros também precisam de ter a própria definição de IA ativada para usar chat, faturas e pesquisa de documentos.
+          traced_to: 'Também registado em: %{host} (prompts e respostas), para quem administra este servidor.'
+          turn_on_all: Ativar tudo
+          turn_on_all_title: Ativar todas as funcionalidades de IA?
+          turn_on_all_body: Cada funcionalidade envia o que a secção dela indica. Categorias e Comerciantes correm em segundo plano nas transações de todos, por isso cada membro receberá um e-mail.
+        row:
+          subtitle:
+            chat: Responde a perguntas sobre as suas finanças na aplicação.
+            categorize: Sugere categorias para novas transações, em segundo plano.
+            detect_merchants: Encontra comerciantes em novas transações, em segundo plano.
+            bill_setup: Configura e revê faturas a partir das suas transações.
+            extract_pdf: Lê os PDFs que carrega para importar.
+            embed: Torna os seus documentos guardados pesquisáveis, para si e para o assistente.
+          state:
+            'on': Ativado
+            'off': Desativado
+            outdated: Revisão necessária
+            unavailable: Indisponível
+          sends: 'Envia:'
+          may_use: 'Pode usar:'
+          no_endpoints: Ainda não há nenhum modelo de IA configurado para isto.
+          outdated: 'Em pausa: agora também envia %{additions}. Reveja para voltar a ativar.'
+          documents_off: As cópias já indexadas permanecem onde estão; nada de novo é indexado ou pesquisado.
+          agreed: Ativado por %{name} em %{date}
+          agreed_upgrade: Ativo desde a atualização
+          turn_on: Ativar
+          review: Rever e ativar
+          turn_off: Desativar
+          turn_on_title: Ativar %{feature}?
+          turn_on_body:
+            background: 'Corre em segundo plano nas transações de todos e envia: %{sends}. Cada membro receberá um e-mail.'
+            user: 'Os membros que ativarem a própria IA podem usar. Envia: %{sends}.'
+        chat_mode:
+          label: Modo de chat
+          builtin: Assistente integrado
+          external: Agente externo
+          external_help: Os chats vão para o agente indicado na rota de chat.
+          external_unavailable: Nenhum agente está configurado, por isso os chats não podem ser respondidos. Escolha o assistente integrado.
         update:
-          saved: Assistente guardado.
-          invalid: Esse assistente não está disponível.
+          saved: Modo de chat guardado.
+          invalid: Isso não está disponível.
+          turned_on:
+            one: "%{feature} ativado."
+            other: Funcionalidades de IA ativadas.
+          turned_off: "%{feature} desativado."
       categorizations:
         show:
           title: Categorização

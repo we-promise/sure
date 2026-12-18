@@ -92,6 +92,11 @@ pt-BR:
           external:
             title: Conecte seu agente quando estiver pronto.
             body: Isso mantém a IA ativada para sua conta. Quando sua família estiver configurada para chat externo, as conversas usam o assistente externo configurado em vez do assistente integrado do %{product_name}, na mesma interface de chat. O %{product_name} continua cuidando das importações, da categorização e de outros processos do registro oficial dos seus dados. Seu agente pode interagir com ele pelo MCP ou pelo sure-cli; veja Configurações → MCP para conectar. Esta escolha não configura o backend do chat nem cria, altera ou remove nenhuma conexão.
+          admin_html: Isso afeta apenas a sua conta. Como administrador, você escolhe quais funcionalidades de IA sua família usa e vê o que cada uma envia na página %{link}.
+          features_link: Funcionalidades de IA
+        household:
+          note_html: Como você é o único membro da sua família, isso também ativa as funcionalidades de IA dela. Cada uma envia alguns dos seus dados para um modelo de IA; você pode desativar cada uma depois na página %{link}.
+          what_it_sends: O que cada funcionalidade envia
       submit: Próximo
     trial:
       title: Experimente o Sure por 45 dias

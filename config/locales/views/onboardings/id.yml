@@ -20,7 +20,7 @@ id:
       group_name_placeholder: Nama grup
       household_name: Nama keluarga
       household_name_placeholder: Nama keluarga
-      moniker_prompt: "Akan menggunakan %{product_name} bersama ..."
+      moniker_prompt: Akan menggunakan %{product_name} bersama ...
       moniker_family: Anggota keluarga (sendiri atau bersama pasangan, anak, dll.)
       moniker_group: Sekelompok orang (perusahaan, klub, organisasi, jenis lainnya)
       country: Negara
@@ -51,20 +51,20 @@ id:
         tools:
           nothing_yet: Belum pernah
           other: Lainnya
-          actual_budget: "Actual Budget"
-          banktivity: "Banktivity"
-          copilot_money: "Copilot Money"
-          firefly_iii: "Firefly III"
-          gnucash: "GnuCash"
-          lunch_money: "Lunch Money"
-          maybe: "Maybe"
-          monarch_money: "Monarch Money"
-          money_manager_ex: "Money Manager Ex"
-          moneywiz: "MoneyWiz"
-          pocketsmith: "PocketSmith"
-          quicken_classic: "Quicken Classic"
-          quicken_simplifi: "Quicken Simplifi"
-          ynab: "YNAB"
+          actual_budget: Actual Budget
+          banktivity: Banktivity
+          copilot_money: Copilot Money
+          firefly_iii: Firefly III
+          gnucash: GnuCash
+          lunch_money: Lunch Money
+          maybe: Maybe
+          monarch_money: Monarch Money
+          money_manager_ex: Money Manager Ex
+          moneywiz: MoneyWiz
+          pocketsmith: PocketSmith
+          quicken_classic: Quicken Classic
+          quicken_simplifi: Quicken Simplifi
+          ynab: YNAB
       ai:
         eyebrow: Preferensi AI Anda
         title: Bagaimana Anda ingin menggunakan %{product_name}?
@@ -92,6 +92,11 @@ id:
           external:
             title: Hubungkan agen Anda saat Anda siap.
             body: Ini membuat AI tetap aktif untuk akun Anda. Jika keluarga Anda dikonfigurasi untuk obrolan eksternal, percakapan akan menggunakan asisten eksternal Anda, bukan asisten bawaan %{product_name}, di antarmuka obrolan yang sama. %{product_name} tetap menangani impor, kategorisasi, dan proses lainnya sebagai catatan utama data Anda. Agen Anda dapat berinteraksi dengannya melalui MCP atau sure-cli; untuk menghubungkannya, buka Pengaturan → MCP. Pilihan ini tidak mengonfigurasi layanan obrolan dan tidak membuat, mengubah, atau menghapus koneksi apa pun.
+          admin_html: Ini hanya berlaku untuk akun Anda sendiri. Sebagai admin, Anda memilih fitur AI mana yang digunakan rumah tangga Anda, dan melihat apa yang dikirim masing-masing di halaman %{link}.
+          features_link: Fitur AI
+        household:
+          note_html: Karena Anda satu-satunya anggota rumah tangga, ini juga mengaktifkan fitur AI rumah tangga. Setiap fitur mengirim sebagian data Anda ke model AI; Anda dapat menonaktifkan masing-masing nanti di halaman %{link}.
+          what_it_sends: Apa yang dikirim setiap fitur
       submit: Berikutnya
     trial:
       title: Coba Sure selama 45 hari
