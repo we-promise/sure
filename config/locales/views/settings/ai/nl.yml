@@ -298,40 +298,74 @@ nl:
           save: Opslaan
           create: Model toevoegen
       routes:
+        needs_part:
+          generation: schrijft met %{needs}
+          judgement: beoordeelt met %{needs}
+          ocr: transcribeert met %{needs}
+        index:
+          title: AI-routes
+          subtitle: Wat elke functie gebruikt. Het eerste model is de normale keuze; de rest wordt op volgorde geprobeerd als het faalt of bezet is.
+          order_help: Op elke AI-pagina worden de functies in deze volgorde weergegeven.
+          endpoints_link: Endpoints en modellen beheren
+          options: Opties
+          max_tool_rounds: Hulpmiddelrondes per chatbeurt
+          max_tool_rounds_help: Hoeveel rondes met hulpmiddelaanroepen één antwoord mag duren.
+          response_timeout: Time-out per chatbeurt (seconden)
+          response_timeout_help: De langste duur die één antwoord mag duren.
+          local_chat_first: Lokale chat eerst
+          local_chat_first_help: Op een lokale modelserver gaat chat vóór achtergrondwerk, en een antwoord stoppen beëindigt het verzoek aan het model meteen.
+          save_options: Opties opslaan
+          shadow_title: "%{feature}: vergelijking"
         feature:
-          same_as_chat: Zoals chat
-          no_model: Nog geen model, dus dit kan niet draaien.
-        models:
-          no_model: Nog geen model, dus dit kan niet draaien.
-          chat_shared: Elke functie met "Chatmodellen gebruiken" aan gebruikt deze ook.
-          chat_empty: Chat heeft nog geen model.
-          chat_cannot: Geen van de chatmodellen kan dit. Voeg er één toe aan chat, of zet dit uit om er één te kiezen.
-          chat_cannot_read_pdf: Geen van de chatmodellen kan pdf's lezen. Voeg er één toe aan chat, of zet dit uit om er één te kiezen.
-          list_cannot: Geen van deze modellen kan dit.
-      follow_chat:
-        label: Chatmodellen gebruiken
-        for: Chatmodellen gebruiken voor %{feature}
-        info: Gebruikt dezelfde modellen en denken als chat, en verandert mee met chat. Uitzetten om te kiezen welke modellen, en welke bedrijven, deze gegevens krijgen.
+          status:
+            no_model: Geen model
+            no_capable_model: Geen model kan dit
+            no_capable_model_pdf: Geen model kan PDF's lezen
+          needs: 'Nodig: %{needs}'
+          empty: Geen modellen. Deze functie staat uit totdat er een wordt toegevoegd.
+          paused: Gepauzeerd door een uitgavenlimiet
+          move_up: "%{model} omhoog verplaatsen"
+          move_down: "%{model} omlaag verplaatsen"
+          remove: "%{model} verwijderen"
+          advanced: Geavanceerd
+          json_mode: JSON-modus
+          endpoint_default: Die van het endpoint
+          prompt: Promptmap
+          feature_default: Die van de functie zelf
+          reasoning_effort: Redeneerinspanning
+          none: Geen
+          context_window: Contextvenster
+          save_entry: Opslaan
+          add_label: Een model toevoegen
+          add: Toevoegen
+          no_candidates: Geen ander model kan dit.
+          copy_chat: Chatroute kopiëren
+          copy_chat_title: De modellen van %{feature} vervangen door die van chat?
+          copy_chat_body: De modellen van chat die deze functie kunnen uitvoeren vervangen deze lijst, in de volgorde van chat. De eigen iteminstellingen van chat en de agents worden niet gekopieerd.
+          shadow_subtitle: Een tweede model dat dezelfde gegevens ziet, vergeleken en nooit toegepast. Elk huishouden kiest of zijn gegevens meedoen.
+          shadow_rate: Aandeel vergleken runs
+          shadow_rate_help: Elke run is een batch transacties. 0 betekent geen vergelijkingen; elke vergelijking wordt betaald als de run zelf.
+          save_rate: Opslaan
+        update:
+          saved: "%{feature} opgeslagen."
+        copy_chat:
+          copied:
+            zero: Chat heeft geen model dat %{feature} kan uitvoeren, dus de lijst is nu leeg.
+            one: "%{feature} gebruikt nu het model van chat."
+            other: "%{feature} gebruikt nu de %{count} modellen van chat."
+          skipped: 'Overgeslagen, omdat ze het niet kunnen: %{models}.'
       options:
         update:
-          saved: Chatopties opgeslagen.
-          invalid: Opzoekrondes moeten minstens 1 zijn, en de tijdslimiet minstens %{minimum} seconden.
+          saved: Opties opgeslagen.
+          invalid: Het aantal hulpmiddelrondes moet minstens 1 zijn en de time-out minstens %{minimum} seconden.
+          invalid_rate: Gebruik een aandeel van 0 tot 1.
       documents:
         show:
           title: Documenten
-          search: Zoeken in documenten
-          what: Laat chat en verbonden agents dingen in je bestanden vinden.
-          sends_pieces: Stuurt stukken van je documenten naar %{place}. De tekst blijft in de database van deze server.
-          sends_files: Stuurt hele bestanden naar %{place}, dat ze bewaart tot ze in Sure worden verwijderd.
-          not_set_up: Documentzoeken is niet ingesteld.
-          not_working: Documentzoeken werkt niet.
-          by_name: Chat kan bestanden nog steeds op naam vinden.
-          'false': Al geïndexeerde kopieën blijven staan waar ze staan. Er wordt niets nieuws geïndexeerd of doorzocht.
-          paused: 'Gepauzeerd. Het zou nu ook sturen: %{additions}.'
-          no_chat: Alleen een verbonden agent kan deze doorzoeken totdat chat aanstaat.
-          connected_agents: Verbonden agents
-          chat_on_features: Chat instellen
-          for_server: Voor deze server
+          subtitle: Waar de tekst van je documenten naartoe gaat voor zoeken. Als je het model wijzigt, moet je opnieuw indexeren.
+          embedding_model: Embedding-model
+          none: Geen
+          one_model_help: Slechts één model. Vectoren van twee modellen kunnen niet samen worden doorzocht, dus er is geen terugval; zonder model staat documentzoeken uit. Documenten van een huishouden die met het eerdere model zijn geïndexeerd, blijven maar worden niet doorzocht totdat de beheerder ze opnieuw indexeert of verwijdert.
           store: Opslag
           store_info: Waar documenten worden geïndexeerd voor zoeken.
           no_store: Geen
@@ -356,10 +390,25 @@ nl:
           save_provider: Aanbieder opslaan
           changing: Opslag of model wijzigen stopt zoeken totdat documenten opnieuw zijn geïndexeerd.
           save: Opslaan
+          store_status: Opslag
+          in_use: In gebruik
+          pgvector: vector
+          pgvector_summary:
+            one: "%{dimensions} dimensies, 1 chunk"
+            other: "%{dimensions} dimensies, %{count} chunks"
+          pgvector_missing: Nog geen chunktabellen
+          qdrant_url: Qdrant-URL
+          qdrant_key: Qdrant-sleutel
+          set: Instellen
+          not_set: Niet ingesteld
+          qdrant_env_help: De URL en sleutel van Qdrant worden op de server ingesteld met QDRANT_URL en QDRANT_API_KEY.
+          search_threshold: Drempel voor zoekscore
+          search_threshold_help: Een zoekresultaat met een score onder deze drempel geldt niet als treffer. Modellen scoren anders; 0,3 past bij de opslag van OpenAI, terwijl veel embedding-modellen meer nodig hebben.
         update:
           model_gone: Die keuze is verwijderd. Kies opnieuw.
           model_missing: Kies een embedding-model.
           saved: Documenten opgeslagen.
+          invalid_threshold: Gebruik een scoredrempel van 0 tot 1.
       features:
         about:
           chat: Beantwoordt vragen over je financiën.
@@ -388,52 +437,112 @@ nl:
           choose_later: Zodra een taalmodel is toegevoegd.
           choose_below: Zet hieronder aan wat je wilt. Elke optie zegt wat er wordt gestuurd, en naar wie.
           turn_on_all: Alles inschakelen
-          use_yourself: AI zelf gebruiken
-          use_yourself_info: Laat je chat, rekeningen en documentzoeken gebruiken. Elke persoon beslist zelf.
+          turn_on_all_title: Alle AI-functies inschakelen?
+          turn_on_all_body: Elke functie stuurt wat in de sectie staat. Categorieën en Handelaren draaien op de achtergrond op ieders transacties, dus elk lid krijgt een e-mail.
         row:
-          use_for: AI gebruiken voor %{feature}
-          adds_rule: Voegt een regel toe voor nieuwe transacties.
-          emails: Stuurt een e-mail naar iedereen in je huishouden, omdat het de transacties van iedereen dekt.
-          needs_model: Heeft een taalmodel nodig.
-          sent_to: Verzonden naar %{names}
-          paused: 'Gepauzeerd. Het zou nu ook sturen: %{additions}.'
-          allow: Toestaan
-          allow_for: Toestaan wat %{feature} nu stuurt
-          no_rule: Geen actieve regel gebruikt dit, dus er draait niets.
-          missing_rule: Regel toevoegen
-          missing_rule_for: Een regel toevoegen voor %{feature}
-          inactive_rule: Regel aanzetten
-          inactive_rule_for: De regel voor %{feature} aanzetten
-          agreed: Aangezet door %{name} op %{date}.
-          agreed_former_member: Aangezet door een vroeger lid op %{date}.
-          agreed_upgrade: Aan sinds de upgrade.
-        chat_settings:
-          agent_answers: "%{name} chats laten beantwoorden"
-          an_agent_answers: Een agent chats laten beantwoorden
-          agent_info: Die antwoordt met zijn eigen model.
-          agent_info_many: Ze antwoorden met hun eigen modellen. %{first} antwoordt eerst. De volgende neemt het over als die niet beschikbaar is.
-          agent_sends: Alle chats, en de gegevens die ze opzoeken, gaan naar %{names}.
-          agent_gone: Er is geen agent meer ingesteld, dus chats kunnen niet worden beantwoord. Zet dit uit om de assistent van Sure te gebruiken.
-        categorize_settings:
-          confidence_threshold: Vertrouwensdrempel
-          confidence_threshold_info: Antwoorden die minder zeker zijn dan dit worden niet toegepast. 0 past elk antwoord toe.
-        members:
-          title: Leden
-          subtitle: Zet uit om te voorkomen dat iemand chat, rekeningen, pdf-import en documentzoeken gebruikt. Categorieën en handelaren dekken nog steeds de transacties van iedereen.
-          let_use: "%{name} AI laten gebruiken"
-          not_turned_on: Heeft AI niet aangezet
+          subtitle:
+            chat: Beantwoordt vragen over je financiën in de app.
+            categorize: Stelt op de achtergrond categorieën voor nieuwe transacties voor.
+            detect_merchants: Vindt op de achtergrond handelaren voor nieuwe transacties.
+            bill_setup: Stelt rekeningen in en controleert ze op basis van je transacties.
+            extract_pdf: Leest de pdf's die je uploadt om te importeren.
+            embed: Maakt je opgeslagen documenten doorzoekbaar, voor jou en de assistent.
+          state:
+            'on': Aan
+            'off': Uit
+            outdated: Controle nodig
+            unavailable: Niet beschikbaar
+          sends: 'Stuurt:'
+          may_use: 'Kan gebruiken:'
+          no_endpoints: Er is hiervoor nog geen AI-model ingesteld.
+          outdated: 'Gepauzeerd: het stuurt nu ook %{additions}. Controleer het om het weer in te schakelen.'
+          documents_off: Al geïndexeerde kopieën blijven waar ze zijn; er wordt niets nieuws geïndexeerd of doorzocht.
+          agreed: Ingeschakeld door %{name} op %{date}
+          agreed_upgrade: Aan sinds de upgrade
+          turn_on: Inschakelen
+          review: Controleren en inschakelen
+          turn_off: Uitschakelen
+          turn_on_title: "%{feature} inschakelen?"
+          turn_on_body:
+            background: 'Het draait op de achtergrond op ieders transacties en stuurt: %{sends}. Elk lid krijgt een e-mail.'
+            user: 'Leden die hun eigen AI aanzetten, kunnen het gebruiken. Het stuurt: %{sends}.'
+        chat_mode:
+          label: Chatmodus
+          builtin: Ingebouwde assistent
+          external: Externe agent
+          external_help: Chats gaan naar de agent die in de chatroute staat.
+          external_unavailable: Er is geen agent ingesteld, dus chats kunnen niet worden beantwoord. Kies de ingebouwde assistent.
         update:
-          invalid: Dat kan niet worden opgeslagen. Getallen lopen van 0 tot 1.
+          saved: Chatmodus opgeslagen.
+          invalid: Dat is niet beschikbaar.
           turned_on:
-            one: "%{feature} is aan."
-            other: "%{count} AI-functies staan aan."
-          rule_added:
-            one: Een regel voor nieuwe transacties toegevoegd.
-            other: "%{count} regels voor nieuwe transacties toegevoegd."
-          emailed: Je huishouden is per e-mail gemeld.
-          turned_off: "%{feature} is uit."
-        rule:
-          started: "%{feature} draait nu op nieuwe transacties."
+            one: "%{feature} ingeschakeld."
+            other: AI-functies ingeschakeld.
+          turned_off: "%{feature} uitgeschakeld."
+          files_saved: Bestanden bewaard na indexeren opgeslagen.
+        retention:
+          title: Bestanden bewaard na indexeren
+          ai_keep_document_files: Geüploade documenten bewaren
+          ai_keep_document_files_help: Als dit uit staat, wordt het bestand van een geüpload document na het indexeren verwijderd, zodat het niet met een ander embedding-model opnieuw kan worden geïndexeerd; upload het opnieuw. Bestanden die al zijn verwijderd, komen niet terug.
+          ai_keep_statement_files: Rekeningafschriftbestanden bewaren
+          ai_keep_statement_files_help: Als dit uit staat, wordt het bestand van een afschrift na het indexeren en het definitief maken van de import verwijderd. Je kunt het niet meer downloaden, op een andere manier opnieuw lezen of met een ander embedding-model opnieuw indexeren. De transacties, details en zoekkopie blijven. Bestanden die al zijn bewaard, worden door het uitzetten niet verwijderd.
+        documents:
+          title: Oudere documentkopieën
+          older:
+            one: 1 document is geïndexeerd met %{where} en wordt niet doorzocht.
+            other: "%{count} documenten zijn geïndexeerd met %{where} en worden niet doorzocht."
+          older_model: "%{model} op %{endpoint}"
+          older_model_own_key: "%{model} op %{endpoint}, met de sleutel van je huishouden"
+          older_store: een eerdere %{backend}-opslag
+          leftovers:
+            one: 1 bestand kon niet uit een eerdere opslag worden verwijderd. ‘Oudere kopieën verwijderen’ probeert het opnieuw.
+            other: "%{count} bestanden konden niet uit een eerdere opslag worden verwijderd. ‘Oudere kopieën verwijderen’ probeert het opnieuw."
+          not_kept:
+            one: 1 ervan kan niet opnieuw worden geïndexeerd omdat het bestand niet is bewaard. Upload het opnieuw om het te doorzoeken.
+            other: "%{count} ervan kunnen niet opnieuw worden geïndexeerd omdat hun bestanden niet zijn bewaard. Upload ze opnieuw om ze te doorzoeken."
+          unindexed:
+            one: 1 bewaard afschrift is nog niet geïndexeerd.
+            other: "%{count} bewaarde afschriften zijn nog niet geïndexeerd."
+          reindex: Hier opnieuw indexeren
+          reindex_title: Documenten opnieuw indexeren?
+          reindex_body: Elk bewaard document wordt opnieuw naar %{where} gestuurd, en de oudere kopie wordt verwijderd zodra de nieuwe klaar is. Documenten waarvan het bestand niet is bewaard, blijven zoals ze zijn.
+          delete: Oudere kopieën verwijderen
+          delete_title: Oudere kopieën verwijderen?
+          delete_body: De oudere kopieën worden verwijderd uit de opslagen die ze bevatten. Deze documenten worden pas weer doorzocht als je ze opnieuw uploadt. Afschriften en hun bestanden blijven in de kluis.
+        shadow:
+          title: Vergelijken met een tweede model
+          body: Laat deze server een deel van deze runs ook naar een tweede model sturen om de antwoorden te vergelijken. Ze worden nooit op je transacties toegepast.
+          runs_on: 'Tweede model draait op:'
+          rate: De server vergelijkt %{percent} van de runs.
+          no_rate: De server voert op dit moment geen vergelijkingen uit.
+          turn_on_title: De server een tweede model laten vergelijken?
+          turn_on_body: Een deel van de categorisatieruns gaat ook naar het tweede model, dat dezelfde transacties ziet. Elk lid krijgt een e-mail.
+          results_heading: Vergelijkingen
+          results_empty: Nog geen vergelijkingen geregistreerd.
+          results_summary: "%{agreement}%% overeenkomst in %{count} vergeleken transacties."
+          disagreements_heading: Meest recente afwijkingen
+          disagreement_row: "%{applied_provider} koos %{applied_category}; %{shadow_provider} koos %{shadow_category}."
+          disagreement_confidence: "(vertrouwen %{confidence})"
+          no_disagreements: De twee modellen waren het eens over elke vergeleken transactie.
+          no_category: geen categorie
+        reindex_documents:
+          queued: Documenten worden opnieuw geïndexeerd. Oudere kopieën worden verwijderd zodra de nieuwe klaar zijn.
+          unavailable: Zet Documenten aan met een embedding-model om opnieuw te indexeren.
+        delete_older_documents:
+          queued: Oudere documentkopieën worden verwijderd.
+      categorizations:
+        show:
+          title: Categorisatie
+          subtitle: Hoe AI-categorisatie de transacties van dit huishouden behandelt.
+          preview: Voorbeeld
+          confidence_threshold: Vertrouwensdrempel
+          confidence_threshold_help: Antwoorden die minder zeker zijn dan dit worden niet toegepast. 0 past elk antwoord toe.
+          shadow_rate: Schaduwvergelijkingsgraad
+          shadow_rate_help: Dit aandeel van de categorisatieruns gaat ook naar het vergelijkingsmodel van de instantie, dat dezelfde transacties ziet. 0 zet het uit.
+          no_calibrated: Geen model in de categorisatieroute meldt gekalibreerd vertrouwen, dus elk antwoord wordt toegepast.
+        update:
+          saved: Categorisatie opgeslagen.
+          invalid: Gebruik een getal van 0 tot 1.
         shadow_results:
           shadow_results_heading: Schaduwvergelijking
           shadow_results_empty: Nog geen vergelijkingen geregistreerd. Stel een schaduwvergelijkingsgraad hoger dan 0 in en voer categorisatie uit om er te verzamelen.

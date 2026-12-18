@@ -298,42 +298,75 @@ fr:
           save: Enregistrer
           create: Ajouter un modèle
       routes:
+        needs_part:
+          generation: écrit avec %{needs}
+          judgement: évalue avec %{needs}
+          ocr: transcrit avec %{needs}
+        index:
+          title: Routes IA
+          subtitle: Ce que chaque fonctionnalité utilise. Le premier modèle est le choix normal ; les autres sont essayés dans l'ordre s'il échoue ou s'il est occupé.
+          order_help: Chaque page IA liste les fonctionnalités dans cet ordre.
+          endpoints_link: Gérer les endpoints et les modèles
+          options: Possibilités
+          max_tool_rounds: Cycles d'outils par tour de chat
+          max_tool_rounds_help: Combien de cycles d'appels d'outils une réponse peut prendre.
+          response_timeout: Délai d'attente d'un tour de chat (secondes)
+          response_timeout_help: La durée maximale d'une réponse.
+          local_chat_first: Chat local en premier
+          local_chat_first_help: Sur un serveur de modèles local, le chat passe avant les tâches en arrière-plan, et arrêter une réponse met fin immédiatement à la requête au modèle.
+          save_options: Enregistrer les options
+          shadow_title: "%{feature} : comparaison"
         feature:
-          same_as_chat: Identique à la discussion
-          no_model: Pas encore de modèle, donc ceci ne peut pas s'exécuter.
-        models:
-          no_model: Pas encore de modèle, donc ceci ne peut pas s'exécuter.
-          chat_shared: Chaque fonctionnalité avec « Utiliser les modèles de la discussion » activé les utilise aussi.
-          chat_empty: La discussion n'a pas encore de modèle.
-          chat_cannot: Aucun modèle de la discussion ne peut faire cela. Ajoutez-en un à la discussion, ou désactivez ceci pour en choisir un.
-          chat_cannot_read_pdf: Aucun modèle de la discussion ne peut lire les PDF. Ajoutez-en un à la discussion, ou désactivez ceci pour en choisir un.
-          list_cannot: Aucun de ces modèles ne peut faire cela.
-      follow_chat:
-        label: Utiliser les modèles de la discussion
-        for: Utiliser les modèles de la discussion pour %{feature}
-        info: Utilise les mêmes modèles et la même réflexion que la discussion, et change avec elle. Désactivez pour choisir les modèles, et donc les entreprises, qui reçoivent ces données.
+          status:
+            no_model: Aucun modèle
+            no_capable_model: Aucun modèle ne peut le faire
+            no_capable_model_pdf: Aucun modèle ne peut lire les PDFs
+          needs: 'Nécessite : %{needs}'
+          empty: Aucun modèle. Cette fonctionnalité est désactivée jusqu'à l'ajout d'un modèle.
+          paused: En pause à cause d'une limite de dépenses
+          move_up: Monter %{model}
+          move_down: Descendre %{model}
+          remove: Retirer %{model}
+          advanced: Avancé
+          json_mode: Mode JSON
+          endpoint_default: Celui de l'endpoint
+          prompt: Dossier de prompt
+          feature_default: Celui de la fonctionnalité
+          reasoning_effort: Effort de réflexion
+          none: Aucun
+          context_window: Fenêtre de contexte
+          save_entry: Enregistrer
+          add_label: Ajouter un modèle
+          add: Ajouter
+          no_candidates: Aucun autre modèle ne peut le faire.
+          copy_chat: Copier la route de chat
+          copy_chat_title: Remplacer les modèles de %{feature} par ceux du chat ?
+          copy_chat_body: Les modèles du chat qui peuvent assurer cette fonctionnalité remplacent cette liste, dans l'ordre du chat. Les paramètres des entrées et les agents du chat ne sont pas copiés.
+          shadow_subtitle: Un second modèle qui voit les mêmes données, comparé et jamais appliqué. Chaque foyer choisit si ses données participent.
+          shadow_rate: Part des exécutions comparées
+          shadow_rate_help: Chaque exécution est un lot de transactions. 0 ne fait aucune comparaison ; chaque comparaison est payée comme l'exécution elle-même.
+          save_rate: Enregistrer
+        update:
+          saved: "%{feature} enregistré."
+        copy_chat:
+          copied:
+            zero: Le chat n'a aucun modèle qui puisse assurer %{feature}, donc sa liste est maintenant vide.
+            one: "%{feature} utilise maintenant le modèle du chat."
+            other: "%{feature} utilise maintenant les %{count} modèles du chat."
+          skipped: 'Ignorés, car ils ne peuvent pas le faire : %{models}.'
       options:
         update:
-          saved: Options de la discussion enregistrées.
-          invalid: Les tours de recherche doivent être au moins 1, et le délai au moins %{minimum} secondes.
+          saved: Options enregistrées.
+          invalid: Les cycles d'outils doivent être au moins 1, et le délai d'attente au moins %{minimum} secondes.
+          invalid_rate: Utilise une part de 0 à 1.
       documents:
         show:
           title: Documents
-          search: Rechercher dans les documents
-          what: Permet à la discussion et aux agents connectés de trouver des éléments dans vos fichiers.
-          sends_pieces: Envoie des morceaux de vos documents à %{place}. Le texte reste dans la base de données de ce serveur.
-          sends_files: Envoie des fichiers entiers à %{place}, qui les conserve jusqu'à leur suppression dans Sure.
-          not_set_up: La recherche de documents n'est pas configurée.
-          not_working: La recherche de documents ne fonctionne pas.
-          by_name: La discussion peut toujours trouver les fichiers par leur nom.
-          'false': Les copies déjà indexées restent en place. Rien de nouveau n'est indexé ni recherché.
-          paused: 'En pause. Elle enverrait aussi : %{additions}.'
-          no_chat: Seul un agent connecté peut les rechercher tant que la discussion n'est pas activée.
-          connected_agents: Agents connectés
-          chat_on_features: Configurer la discussion
-          for_server: Pour ce serveur
-          store: Stockage
-          store_info: Où les documents sont indexés pour la recherche.
+          subtitle: Où va le texte de tes documents pour la recherche. Changer de modèle implique de réindexer.
+          embedding_model: Modèle d'embedding
+          none: Aucun
+          one_model_help: Un seul modèle. Les vecteurs de deux modèles ne peuvent pas être recherchés ensemble, il n'y a donc pas de solution de repli ; sans modèle, la recherche de documents est désactivée. Les documents de chaque foyer indexés avec le modèle précédent restent en place et ne sont pas recherchés jusqu'à ce que leur administrateur les réindexe ou les supprime.
+          store: Magasin
           no_store: Aucun
           stores:
             pgvector: La base de données de ce serveur
@@ -356,10 +389,25 @@ fr:
           save_provider: Enregistrer le fournisseur
           changing: Changer le stockage ou le modèle arrête les recherches jusqu'à ce que les documents soient réindexés.
           save: Enregistrer
+          store_status: Magasin
+          in_use: En cours d'utilisation
+          pgvector: pgvecteur
+          pgvector_summary:
+            one: "%{dimensions} dimensions, 1 morceau"
+            other: "%{dimensions} dimensions, %{count} morceaux"
+          pgvector_missing: Pas encore de tables de morceaux
+          qdrant_url: URL Qdrant
+          qdrant_key: Clé Qdrant
+          set: Définie
+          not_set: Non définie
+          qdrant_env_help: L'URL et la clé de Qdrant sont définies avec QDRANT_URL et QDRANT_API_KEY sur le serveur.
+          search_threshold: Seuil de score de recherche
+          search_threshold_help: Un résultat dont le score est inférieur à ce seuil n'est pas une correspondance. Les modèles n'attribuent pas les mêmes scores ; 0,3 convient au magasin d'OpenAI, alors que de nombreux modèles d'embedding en demandent plus.
         update:
           model_gone: Ce choix a été supprimé. Choisissez à nouveau.
           model_missing: Choisissez un modèle d'embedding.
           saved: Documents enregistrés.
+          invalid_threshold: Utilise un seuil de score de 0 à 1.
       features:
         about:
           chat: Répond à vos questions sur vos finances.
@@ -388,52 +436,112 @@ fr:
           choose_later: Une fois un modèle de langage ajouté.
           choose_below: Activez ci-dessous ce que vous voulez. Chacun indique ce qu'il envoie, et à qui.
           turn_on_all: Tout activer
-          use_yourself: Utiliser l'IA vous-même
-          use_yourself_info: Permet d'utiliser la discussion, les factures et la recherche de documents. Chacun décide pour soi.
+          turn_on_all_title: Activer toutes les fonctionnalités IA ?
+          turn_on_all_body: Chaque fonctionnalité envoie ce que sa section indique. Catégories et Marchands s'exécutent en arrière-plan sur les transactions de tout le monde, donc chaque membre recevra un e-mail.
         row:
-          use_for: Utiliser l'IA pour %{feature}
-          adds_rule: Ajoute une règle pour les nouvelles transactions.
-          emails: Envoie un e-mail à tous les membres du foyer, car elle concerne les transactions de chacun.
-          needs_model: Nécessite un modèle de langage.
-          sent_to: Envoyé à %{names}
-          paused: 'En pause. Elle enverrait aussi : %{additions}.'
-          allow: Autoriser
-          allow_for: Autoriser ce que %{feature} envoie désormais
-          no_rule: Aucune règle active ne l'utilise, donc rien ne s'exécute.
-          missing_rule: Ajouter une règle
-          missing_rule_for: Ajouter une règle pour %{feature}
-          inactive_rule: Activer la règle
-          inactive_rule_for: Activer la règle pour %{feature}
-          agreed: Activé par %{name} le %{date}.
-          agreed_former_member: Activé par un ancien membre le %{date}.
-          agreed_upgrade: Activé depuis la mise à jour.
-        chat_settings:
-          agent_answers: Laisser %{name} répondre aux discussions
-          an_agent_answers: Laisser un agent répondre aux discussions
-          agent_info: Il répond avec son propre modèle.
-          agent_info_many: Ils répondent avec leurs propres modèles. %{first} répond en premier. Le suivant prend le relais s'il est indisponible.
-          agent_sends: Les discussions de tous, et les données qu'elles consultent, vont à %{names}.
-          agent_gone: Aucun agent n'est plus configuré, donc les discussions ne peuvent pas recevoir de réponse. Désactivez ceci pour utiliser l'assistant de Sure.
-        categorize_settings:
-          confidence_threshold: Seuil de confiance
-          confidence_threshold_info: Les réponses moins sûres que ce seuil ne sont pas appliquées. 0 applique toutes les réponses.
-        members:
-          title: Membres
-          subtitle: Désactivez pour empêcher quelqu'un d'utiliser la discussion, les factures, l'import PDF et la recherche de documents. Les catégories et les marchands couvrent toujours les transactions de tous.
-          let_use: Autoriser %{name} à utiliser l'IA
-          not_turned_on: N'a pas activé l'IA
+          subtitle:
+            chat: Répond aux questions sur vos finances dans l'application.
+            categorize: Suggère des catégories pour les nouvelles transactions, en arrière-plan.
+            detect_merchants: Détecte les marchands des nouvelles transactions, en arrière-plan.
+            bill_setup: Configure et vérifie les factures à partir de vos transactions.
+            extract_pdf: Lit les PDF que vous importez.
+            embed: Rend vos documents enregistrés consultables, pour vous et l'assistant.
+          state:
+            'on': Activé
+            'off': Désactivé
+            outdated: À vérifier
+            unavailable: Indisponible
+          sends: 'Envoie :'
+          may_use: 'Peut utiliser :'
+          no_endpoints: Aucun modèle d'IA n'est encore configuré pour cela.
+          outdated: 'En pause : cela envoie maintenant aussi %{additions}. Vérifiez-le pour le réactiver.'
+          documents_off: Les copies déjà indexées restent en place ; rien de nouveau n'est indexé ni recherché.
+          agreed: Activé par %{name} le %{date}
+          agreed_upgrade: Actif depuis la mise à jour
+          turn_on: Activer
+          review: Vérifier et activer
+          turn_off: Désactiver
+          turn_on_title: Activer %{feature} ?
+          turn_on_body:
+            background: 'Cela s''exécute en arrière-plan sur les transactions de tout le monde et envoie : %{sends}. Chaque membre recevra un e-mail.'
+            user: 'Les membres qui activent leur propre IA peuvent l''utiliser. Cela envoie : %{sends}.'
+        chat_mode:
+          label: Mode de discussion
+          builtin: Assistant intégré
+          external: Agent externe
+          external_help: Les discussions vont à l'agent indiqué par la route de discussion.
+          external_unavailable: Aucun agent n'est configuré, les discussions ne peuvent donc pas recevoir de réponse. Choisissez l'assistant intégré.
         update:
-          invalid: Impossible à enregistrer. Les nombres vont de 0 à 1.
+          saved: Mode de discussion enregistré.
+          invalid: Ce n'est pas disponible.
           turned_on:
-            one: "%{feature} est activé."
-            other: "%{count} fonctionnalités IA sont activées."
-          rule_added:
-            one: Une règle a été ajoutée pour les nouvelles transactions.
-            other: "%{count} règles ont été ajoutées pour les nouvelles transactions."
-          emailed: Votre foyer a reçu un e-mail.
-          turned_off: "%{feature} est désactivé."
-        rule:
-          started: "%{feature} s'exécute maintenant sur les nouvelles transactions."
+            one: "%{feature} activé."
+            other: Fonctionnalités IA activées.
+          turned_off: "%{feature} désactivé."
+          files_saved: Fichiers conservés après l'indexation enregistrés.
+        retention:
+          title: Fichiers conservés après l'indexation
+          ai_keep_document_files: Conserver les documents téléversés
+          ai_keep_document_files_help: Désactivé, le fichier d'un document téléversé est supprimé une fois indexé, donc il ne peut pas être réindexé avec un autre modèle d'embedding ; téléverse-le à nouveau. Les fichiers déjà supprimés ne reviennent pas.
+          ai_keep_statement_files: Conserver les fichiers de relevés
+          ai_keep_statement_files_help: Désactivé, le fichier d'un relevé est supprimé une fois son import terminé et définitif. Tu ne peux plus le télécharger, le relire d'une autre manière ou le réindexer avec un autre modèle d'embedding. Ses transactions, ses détails et sa copie de recherche restent. Désactiver cette option ne supprime pas les fichiers déjà conservés.
+        documents:
+          title: Anciennes copies de documents
+          older:
+            one: 1 document a été indexé avec %{where} et n'est pas recherché.
+            other: "%{count} documents ont été indexés avec %{where} et ne sont pas recherchés."
+          older_model: "%{model} sur %{endpoint}"
+          older_model_own_key: "%{model} sur %{endpoint}, avec la clé de ton foyer"
+          older_store: un ancien magasin %{backend}
+          leftovers:
+            one: 1 fichier n'a pas pu être supprimé d'un ancien magasin. « Supprimer les anciennes copies » réessaiera.
+            other: "%{count} fichiers n'ont pas pu être supprimés d'un ancien magasin. « Supprimer les anciennes copies » réessaiera."
+          not_kept:
+            one: 1 d'entre eux ne peut pas être réindexé parce que son fichier n'a pas été conservé. Téléverse-le à nouveau pour le rechercher.
+            other: "%{count} d'entre eux ne peuvent pas être réindexés parce que leurs fichiers n'ont pas été conservés. Téléverse-les à nouveau pour les rechercher."
+          unindexed:
+            one: 1 relevé conservé n'est pas encore indexé.
+            other: "%{count} relevés conservés ne sont pas encore indexés."
+          reindex: Réindexer ici
+          reindex_title: Réindexer les documents ?
+          reindex_body: Chaque document conservé est envoyé à nouveau à %{where}, et son ancienne copie est supprimée dès que la nouvelle est créée. Les documents dont le fichier n'a pas été conservé restent tels quels.
+          delete: Supprimer les anciennes copies
+          delete_title: Supprimer les anciennes copies ?
+          delete_body: Les anciennes copies sont supprimées des magasins qui les contiennent. Ces documents ne seront pas recherchés avant d'être téléversés à nouveau. Les relevés et leurs fichiers restent dans le coffre.
+        shadow:
+          title: Comparer avec un second modèle
+          body: Permet à ce serveur d'envoyer aussi une part de ces exécutions à un second modèle, pour comparer ses réponses. Elles ne sont jamais appliquées à tes transactions.
+          runs_on: 'Le second modèle s''exécute sur :'
+          rate: Le serveur compare %{percent} des exécutions.
+          no_rate: Le serveur n'effectue pas de comparaisons pour le moment.
+          turn_on_title: Laisser le serveur comparer avec un second modèle ?
+          turn_on_body: Une part des exécutions de catégorisation est aussi envoyée au second modèle, qui voit les mêmes transactions. Tous les membres recevront un e-mail.
+          results_heading: Comparaisons
+          results_empty: Aucune comparaison enregistrée pour l'instant.
+          results_summary: "%{agreement}%% de concordance sur %{count} transactions comparées."
+          disagreements_heading: Désaccords les plus récents
+          disagreement_row: "%{applied_provider} a choisi %{applied_category} ; %{shadow_provider} a choisi %{shadow_category}."
+          disagreement_confidence: "(confiance %{confidence})"
+          no_disagreements: Les deux modèles étaient d'accord sur chaque transaction comparée.
+          no_category: aucune catégorie
+        reindex_documents:
+          queued: Réindexation des documents. Les anciennes copies sont supprimées au fur et à mesure de la création des nouvelles.
+          unavailable: Active Documents avec un modèle d'embedding pour réindexer.
+        delete_older_documents:
+          queued: Suppression des anciennes copies de documents.
+      categorizations:
+        show:
+          title: Catégorisation
+          subtitle: Comment la catégorisation IA traite les transactions de ce foyer.
+          preview: Aperçu
+          confidence_threshold: Seuil de confiance
+          confidence_threshold_help: Les réponses moins sûres que ce seuil ne sont pas appliquées. 0 applique toutes les réponses.
+          shadow_rate: Taux de comparaison en ombre
+          shadow_rate_help: Cette part des exécutions de catégorisation est aussi envoyée au modèle de comparaison de l'instance, qui voit les mêmes transactions. 0 la désactive.
+          no_calibrated: Aucun modèle de la route Catégories ne signale une confiance calibrée, donc toutes les réponses sont appliquées.
+        update:
+          saved: Catégorisation enregistrée.
+          invalid: Utilise un nombre entre 0 et 1.
         shadow_results:
           shadow_results_heading: Comparaison en ombre
           shadow_results_empty: Aucune comparaison enregistrée pour l'instant. Définis un taux de comparaison en ombre supérieur à 0 et lance la catégorisation pour en collecter.

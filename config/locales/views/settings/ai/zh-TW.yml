@@ -297,41 +297,76 @@ zh-TW:
           no_price: 無價格：此模型的支出不計算在內，並且在達到限制時停止。
           save: 節省
           create: 新增型號
+          no_price: 無價格：此模型的支出不計算在內，並且在達到限制時停止。
       routes:
+        needs_part:
+          generation: 寫為 %{needs}
+          judgement: 法官用 %{needs}
+          ocr: 轉錄為 %{needs}
+        index:
+          title: 人工智慧路線
+          subtitle: 每個功能的用途。第一種型號為正常選擇；其餘的在失敗或繁忙時按順序嘗試。
+          order_help: 每個 AI 頁面都按此順序列出功能。
+          endpoints_link: 管理端點和模型
+          options: 選項
+          max_tool_rounds_help: 一個回應可能需要多少輪工具呼叫。
+          max_tool_rounds: 每個聊天回合的工具輪次
+          response_timeout_help: 一次回覆可能需要最長的時間。
+          response_timeout: 聊天回合超時（秒）
+          local_chat_first_help: 在本地模型伺服器上，聊天先於背景工作，停止回覆會立即結束對模型的請求。
+          local_chat_first: 先本地聊天
+          save_options: 儲存選項
+          shadow_title: "%{feature}：比較"
         feature:
-          same_as_chat: 與對話相同
-          no_model: 尚無模型，因此無法執行。
-        models:
-          no_model: 尚無模型，因此無法執行。
-          chat_shared: 凡開啟「使用對話的模型」的功能，也會使用這些模型。
-          chat_empty: 對話尚無模型。
-          chat_cannot: 對話的模型都無法做到這一點。請為對話新增一個模型，或關閉此項以自行選擇。
-          chat_cannot_read_pdf: 對話的模型都無法讀取 PDF。請為對話新增一個模型，或關閉此項以自行選擇。
-          list_cannot: 這些模型都無法做到這一點。
-      follow_chat:
-        label: 使用對話的模型
-        for: "%{feature}使用對話的模型"
-        info: 使用與對話相同的模型和思考設定，並隨對話的變更而改變。關閉後可選擇哪些模型及哪些公司能取得此資料。
+          status:
+            no_model: 無型號
+            no_capable_model: 沒有模型可以做到這一點
+            no_capable_model_pdf: 沒有模型可以讀取 PDF
+          needs: 需求：%{needs}
+          empty: 沒有型號。在新增該功能之前，此功能將處於關閉狀態。
+          paused: 因支出限製而暫停
+          move_up: 向上移動%{model}
+          move_down: 向下移動%{model}
+          remove: 刪除%{model}
+          advanced: 先進的
+          json_mode: JSON 模式
+          endpoint_default: 端點的
+          prompt: 提示資料夾
+          feature_default: 該功能自己的
+          reasoning_effort: 推理努力
+          none: 沒有任何
+          context_window: 上下文視窗
+          save_entry: 節省
+          add_label: 新增型號
+          add: 添加
+          no_candidates: 沒有其他模型可以做到這一點。
+          copy_chat: 複製聊天路線
+          copy_chat_title: 將 %{feature} 的模型替換為聊天模型？
+          copy_chat_body: 可以執行此功能的聊天模型將按聊天順序替換此清單。不會複製 Chat 自己的條目設定及其代理。
+          shadow_subtitle: 第二個模型看到相同資料，僅供比較，絕不套用。每個家庭自行決定是否讓資料參與。
+          shadow_rate: 比較執行比例
+          shadow_rate_help: 每次執行是一批交易。0 表示不進行比較；每次比較的費用與執行本身相同。
+          save_rate: 儲存
+        update:
+          saved: "%{feature} 已儲存。"
+        copy_chat:
+          copied:
+            zero: Chat 沒有可以執行 %{feature} 操作的模型，因此其清單現在為空。
+            one: "%{feature} 現在使用聊天模型。"
+            other: "%{feature} 現在使用聊天的 %{count} 個模型。"
+          skipped: 跳過，因為他們做不到：%{models}。
       options:
         update:
-          saved: 對話選項已儲存。
-          invalid: 查詢輪數至少為 1，時間限制至少為 %{minimum} 秒。
+          saved: 選項已儲存。
+          invalid: 工具輪次必須至少為 1，且逾時時間至少為 %{minimum} 秒。
+          invalid_rate: 請使用 0 到 1 之間的比例。
       documents:
         show:
           title: 文件
-          search: 在文件中搜尋
-          what: 讓對話和已連線的代理能在您的檔案中找到內容。
-          sends_pieces: 將文件片段傳送至%{place}。文字仍保存在本伺服器的資料庫中。
-          sends_files: 將完整檔案傳送至%{place}，該處會保存它們，直到在 Sure 中刪除為止。
-          not_set_up: 尚未設定文件搜尋。
-          not_working: 文件搜尋無法正常運作。
-          by_name: 對話仍可依名稱找到檔案。
-          'false': 已建立索引的副本保持原狀。不會新增任何索引，也不會搜尋。
-          paused: 已暫停。若現在開啟，還會傳送：%{additions}。
-          no_chat: 在對話開啟之前，只有已連線的代理能搜尋這些內容。
-          connected_agents: 已連線的代理
-          chat_on_features: 設定對話
-          for_server: 本伺服器
+          subtitle: 您的文檔文字將在何處進行搜尋。改變模型意味著重新建立索引。
+          embedding_model: 嵌入模型
+          none: 沒有任何
+          one_model_help: 僅一種型號。來自兩個模型的向量無法一起搜尋，因此沒有後備方案；如果沒有，文件搜尋將關閉。家庭中以舊模型建立索引的文件會保留，但在管理員重新索引或刪除前不會被搜尋。
           store: 店鋪
           store_info: 文件在此建立搜尋索引。
           no_store: 沒有任何
@@ -356,10 +391,25 @@ zh-TW:
           save_provider: 儲存供應商
           changing: 變更儲存庫或模型後，在文件重新建立索引之前，搜尋會停止。
           save: 節省
+          store_status: 店鋪
+          in_use: 使用中
+          pgvector: PG向量
+          pgvector_summary:
+            one: "%{dimensions} 尺寸，1 塊"
+            other: "%{dimensions} 個維度，%{count} 個區塊"
+          pgvector_missing: 還沒有區塊資料表
+          qdrant_key: 授權密鑰
+          set: 放
+          not_set: 未設定
+          qdrant_env_help: Qdrant 的 URL 和金鑰透過伺服器上的 QDRANT_URL 和 QDRANT_API_KEY 設定。
+          qdrant_url: Qdrant URL
+          search_threshold: 搜尋分數閾值
+          search_threshold_help: 分數低於此閾值的搜尋結果不算相符。各模型評分不同；0.3 適合 OpenAI 的儲存，而許多嵌入模型需要更高的值。
         update:
           model_gone: 該選擇已被移除，請重新選擇。
           model_missing: 請選擇一個嵌入模型。
           saved: 文檔已儲存。
+          invalid_threshold: 請使用 0 到 1 之間的分數閾值。
       features:
         about:
           chat: 回答有關您財務的問題。
@@ -388,51 +438,112 @@ zh-TW:
           choose_later: 新增語言模型後即可。
           choose_below: 開啟下方您想要的項目。每一項都會說明它傳送什麼，以及傳送給誰。
           turn_on_all: 全部開啟
-          use_yourself: 自行使用 AI
-          use_yourself_info: 讓您使用對話、帳單及文件搜尋。每個人自行決定。
+          turn_on_all_title: 開啟所有 AI 功能？
+          turn_on_all_body: 每項功能都會傳送其區段列出的內容。分類和商家會在背景處理所有人的交易，因此每位成員都會收到電子郵件通知。
         row:
-          use_for: 為%{feature}使用 AI
-          adds_rule: 為新交易新增一條規則。
-          emails: 會寄信給家中每位成員，因為它涵蓋所有人的交易。
-          needs_model: 需要語言模型。
-          sent_to: 傳送至%{names}
-          paused: 已暫停。若現在開啟，還會傳送：%{additions}。
-          allow: 允許
-          allow_for: 允許%{feature}現在傳送的內容
-          no_rule: 沒有生效中的規則使用此項，因此不會執行任何內容。
-          missing_rule: 新增規則
-          missing_rule_for: 為%{feature}新增規則
-          inactive_rule: 開啟規則
-          inactive_rule_for: 開啟%{feature}的規則
-          agreed: 由%{name}於%{date}開啟。
-          agreed_former_member: 由前成員於%{date}開啟。
-          agreed_upgrade: 自升級起即已開啟。
-        chat_settings:
-          agent_answers: 讓%{name}回答對話
-          an_agent_answers: 讓代理回答對話
-          agent_info: 它會使用自己的模型回覆。
-          agent_info_many: 它們會使用各自的模型回覆。%{first}先回答，下一個若無法使用則接手。
-          agent_sends: 所有人的對話，以及其查詢的資料，都會傳送至%{names}。
-          agent_gone: 已沒有設定任何代理，因此無法回答對話。請關閉此項以改用 Sure 的助理。
-        categorize_settings:
-          confidence_threshold: 置信閾值
-          confidence_threshold_info: 不應用比這更不確定的答案。 0 應用每個答案。
-        members:
-          subtitle: 關閉後，某人將無法使用對話、帳單、PDF 匯入及文件搜尋。分類和商家仍涵蓋所有人的交易。
-          let_use: 讓%{name}使用 AI
-          not_turned_on: 尚未開啟 AI
+          subtitle:
+            chat: 在應用程式中回答有關您財務的問題。
+            categorize: 在背景為新交易建議分類。
+            detect_merchants: 在背景為新交易辨識商家。
+            bill_setup: 根據您的交易設定並檢查帳單。
+            extract_pdf: 讀取您上傳用於匯入的 PDF。
+            embed: 讓您和助理都能搜尋您儲存的文件。
+          state:
+            'on': 已開啟
+            'off': 已關閉
+            outdated: 需要檢查
+            unavailable: 無法使用
+          sends: 傳送內容：
+          may_use: 可能使用：
+          no_endpoints: 尚未為此功能設定 AI 模型。
+          outdated: 已暫停：現在還會傳送 %{additions}。請檢查後重新開啟。
+          documents_off: 已建立索引的副本會保留在原處；不會索引或搜尋任何新內容。
+          agreed: 由 %{name} 於 %{date} 開啟
+          agreed_upgrade: 升級後一直開啟
+          turn_on: 開啟
+          review: 檢查並開啟
+          turn_off: 關閉
+          turn_on_title: 開啟%{feature}？
+          turn_on_body:
+            background: 它會在背景處理所有人的交易，並傳送：%{sends}。每位成員都會收到電子郵件通知。
+            user: 開啟了自己 AI 的成員可以使用它。它會傳送：%{sends}。
+        chat_mode:
+          label: 聊天模式
+          builtin: 內建助理
+          external: 外部代理
+          external_help: 聊天會傳送到聊天路由中列出的代理。
+          external_unavailable: 尚未設定代理，因此無法回答聊天。請選擇內建助理。
         update:
-          invalid: 無法儲存。數字須介於 0 到 1 之間。
+          saved: 聊天模式已儲存。
+          invalid: 該選項無法使用。
           turned_on:
             one: "%{feature}已開啟。"
-            other: "%{count} 項 AI 功能已開啟。"
-          rule_added:
-            one: 已為新交易新增一條規則。
-            other: 已為新交易新增 %{count} 條規則。
-          emailed: 已寄信給您的家庭。
+            other: AI 功能已開啟。
           turned_off: "%{feature}已關閉。"
-        rule:
-          started: "%{feature}現在會在新交易上執行。"
+          files_saved: 建立索引後保留檔案的設定已儲存。
+        retention:
+          title: 建立索引後保留的檔案
+          ai_keep_document_files: 保留上傳的文件
+          ai_keep_document_files_help: 關閉時，上傳文件的檔案會在建立索引後捨棄，因此無法再用其他嵌入模型重新索引；請重新上傳。已捨棄的檔案不會回來。
+          ai_keep_statement_files: 保留對帳單檔案
+          ai_keep_statement_files_help: 關閉時，對帳單的檔案會在建立索引且匯入完成後捨棄。你將無法再下載它、以其他方式重新閱讀，或用其他嵌入模型重新索引。其交易、詳細資料與搜尋副本會保留。關閉此選項不會捨棄已儲存的檔案。
+        documents:
+          title: 較舊的文件副本
+          older:
+            one: 1 個文件使用 %{where} 建立了索引，目前不會被搜尋。
+            other: "%{count} 個文件使用 %{where} 建立了索引，目前不會被搜尋。"
+          older_model: "%{endpoint} 上的 %{model}"
+          older_model_own_key: "%{endpoint} 上的 %{model}，使用本家庭金鑰"
+          older_store: 較早的 %{backend} 儲存
+          leftovers:
+            one: 無法從較早的儲存中刪除 1 個檔案。「刪除較舊副本」會再試一次。
+            other: 無法從較早的儲存中刪除 %{count} 個檔案。「刪除較舊副本」會再試一次。
+          not_kept:
+            one: 其中 1 個因其檔案未保留而無法重新索引。請重新上傳以進行搜尋。
+            other: 其中 %{count} 個因其檔案未保留而無法重新索引。請重新上傳以進行搜尋。
+          unindexed:
+            one: 1 份已儲存的對帳單尚未建立索引。
+            other: "%{count} 份已儲存的對帳單尚未建立索引。"
+          reindex: 在此重新索引
+          reindex_title: 重新索引文件？
+          reindex_body: 每個保留的文件都會再次傳送至 %{where}，新副本產生後即刪除舊副本。檔案未保留的文件維持原狀。
+          delete: 刪除較舊副本
+          delete_title: 刪除較舊副本？
+          delete_body: 較舊副本會從保存它們的儲存中刪除。這些文件在再次上傳前不會被搜尋。對帳單及其檔案仍保留在保險庫中。
+        shadow:
+          title: 與第二個模型比較
+          body: 允許本伺服器也將部分執行傳送給第二個模型，以比較其答案。這些答案絕不會套用到你的交易。
+          runs_on: 第二個模型執行於：
+          rate: 伺服器比較 %{percent} 的執行。
+          no_rate: 伺服器目前沒有執行比較。
+          turn_on_title: 允許伺服器與第二個模型比較？
+          turn_on_body: 部分分類執行也會傳送給第二個模型，它看到相同的交易。所有成員都會收到電子郵件。
+          results_heading: 比較結果
+          results_empty: 尚無比較記錄。
+          results_summary: 在 %{count} 筆比較交易中，一致率為 %{agreement}%%。
+          disagreements_heading: 最近的不一致
+          disagreement_row: "%{applied_provider} 選擇 %{applied_category}；%{shadow_provider} 選擇 %{shadow_category}。"
+          disagreement_confidence: "（信心 %{confidence}）"
+          no_disagreements: 兩個模型在所有比較交易上都一致。
+          no_category: 沒有類別
+        reindex_documents:
+          queued: 正在重新索引文件。舊副本會在新副本產生時刪除。
+          unavailable: 請先開啟「文件」並設定嵌入模型，才能重新索引。
+        delete_older_documents:
+          queued: 正在刪除較舊的文件副本。
+      categorizations:
+        show:
+          title: 分類
+          preview: 預覽
+          confidence_threshold: 置信閾值
+          subtitle: AI 分類如何處理該家庭的交易。
+          shadow_rate: 陰影比較率
+          confidence_threshold_help: 不應用比這更不確定的答案。 0 應用每個答案。
+          shadow_rate_help: 這種分類運行的份額也會進入實例的比較模型，該模型會看到相同的交易。 0 將其關閉。
+          no_calibrated: 分類路線中沒有模型回報經過校準的信心，因此所有答案都會被套用。
+        update:
+          saved: 分類已儲存。
+          invalid: 使用 0 到 1 之間的數字。
         shadow_results:
           shadow_results_heading: 陰影對比
           shadow_results_empty: 尚未記錄比較。將影子比較率設為高於 0 並運行分類以收集一些。
