@@ -197,17 +197,25 @@ class PlaidAccount::Investments::HoldingsSnapshotTest < ActiveSupport::TestCase
   end
 
   test "cash alone advances the anchor after the last position closes" do
+    @date -= 1
     set_snapshot([ row("fund", 2, 10), row("fund", 3, 10) ], balance: 50)
     processor.process
     account = @plaid_account.reload.current_account
     account.current_holdings.sole.update!(qty: 0, amount: 0)
-    @date += 1
+    adapter = Account::ProviderImportAdapter.new(account)
+    [ 1, -1 ].each do |qty|
+      adapter.import_trade(security: securities(:aapl), quantity: qty, price: 10, amount: qty * 10, currency: "USD",
+                           date: @date.next_day, external_id: "round-trip-#{qty}", source: "plaid")
+    end
+    assert account.defer_plaid_materialization?
+    @date += 2
     set_snapshot([ row("cash", 40, 1), row("cash", 60, 1) ], balance: 100)
     processor.process
 
     assert_equal 100, account.reload.cash_balance
     assert_equal @date, account.current_anchor_date
     assert_equal 0, account.holdings.sole.qty
+    refute account.defer_plaid_materialization?
   end
 
   test "cash alone cannot advance the anchor beyond existing positions" do

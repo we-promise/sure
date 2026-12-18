@@ -19,15 +19,16 @@ class PlaidAccount::Processor
   #
   # Processing the account is the first step and if it fails, we halt the entire processor
   # Each subsequent step can fail independently, but we continue processing the rest of the steps
-  def process(schedule_sync: true)
+  def process(schedule_sync: true, &on_activity)
     if plaid_account.plaid_type == "investment"
       snapshot = PlaidAccount::Investments::HoldingsSnapshot.new(plaid_account, security_resolver: security_resolver)
-      return process_split_holdings(snapshot, schedule_sync: schedule_sync) if snapshot.split_positions?
+      return process_split_holdings(snapshot, schedule_sync: schedule_sync, &on_activity) if snapshot.split_positions?
     end
 
     account, balance_info = process_account!
     transactions_ok = process_transactions
     investments_ok, holdings_processed = process_investments
+    on_activity&.call(account)
     process_liabilities
 
     anchor_account!(
@@ -55,6 +56,7 @@ class PlaidAccount::Processor
         transactions_ok = apply_split_transactions(activity)
         investments_ok, = process_investments(ledger: activity)
         account = activity.account || account
+        yield activity.account if block_given? && activity.account
       else
         transactions_ok = investments_ok = true
       end

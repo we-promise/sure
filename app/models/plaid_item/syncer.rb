@@ -40,9 +40,11 @@ class PlaidItem::Syncer
 
     # Phase 4: Schedule balance calculations for linked accounts
     linked_accounts = plaid_item.plaid_accounts.select { |pa| pa.current_account.present? }
-    if linked_accounts.any?
+    processed = results.filter_map(&:ledger)
+    if linked_accounts.any? || processed.any?
       sync.update!(status_text: "Calculating balances...") if sync.respond_to?(:status_text)
       plaid_item.schedule_account_syncs(
+        processed: processed,
         parent_sync: sync,
         window_start_date: sync.window_start_date,
         window_end_date: sync.window_end_date

@@ -133,16 +133,29 @@ class PlaidItem < ApplicationRecord
   def process_accounts(as_of: Date.current, schedule_syncs: true)
     @accounts = nil
     results = []
+    pending_ledger = nil
     plaid_accounts.reload.each do |plaid_account|
-      results << PlaidAccount::Processor.new(plaid_account, as_of: as_of).process(schedule_sync: schedule_syncs)
+      processor = PlaidAccount::Processor.new(plaid_account, as_of: as_of)
+      results << processor.process(schedule_sync: schedule_syncs) { |ledger| pending_ledger = ledger }
+      pending_ledger = nil
     end
     results
   rescue => error
     # A failed Item never reaches its normal child scheduling phase.
     unless schedule_syncs
-      results.filter_map(&:ledger).uniq.each do |ledger|
+      (results.filter_map(&:ledger) << pending_ledger).compact.uniq.each do |ledger|
+        ledger = family.accounts.find_by(id: ledger.id)
+        next unless ledger
+
         ledger.sync_later unless ledger.defer_plaid_materialization?
       rescue => scheduling_error
+        DebugLogEntry.capture(
+          category: "provider_sync", level: "error", source: self.class.name, provider_key: "plaid",
+          message: "Failed to schedule a balance rebuild after a Plaid import failure",
+          family: family, account: ledger,
+          account_provider: AccountProvider.find_by(account: ledger, provider_type: "PlaidAccount", provider_id: plaid_accounts.select(:id)),
+          metadata: { plaid_item_id: id, error_class: scheduling_error.class.name }
+        )
         Sentry.capture_exception(scheduling_error)
       end
     end
@@ -150,8 +163,9 @@ class PlaidItem < ApplicationRecord
   end
 
   # Once all the data is fetched, we can schedule account syncs to calculate historical balances
-  def schedule_account_syncs(parent_sync: nil, window_start_date: nil, window_end_date: nil)
-    accounts.each do |account|
+  def schedule_account_syncs(parent_sync: nil, window_start_date: nil, window_end_date: nil, processed: [])
+    # A ledger can be detached between publication and child scheduling.
+    (accounts | family.accounts.where(id: processed.map(&:id)).to_a).each do |account|
       next if account.defer_plaid_materialization?
 
       account.sync_later(

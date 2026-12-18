@@ -93,7 +93,13 @@ module Account::Linkable
     link = account_providers.find_by(provider_type: "PlaidAccount")
     return false unless link
 
-    observed = holdings.where(account_provider: link).maximum(:date)
+    positions = holdings.where(account_provider: link)
+    observed = positions.maximum(:date)
+    # A verified cash-only snapshot advances the anchor without adding rows.
+    if observed && !positions.where(date: observed).where.not(qty: 0).exists?
+      anchor = valuations.current_anchor.joins(:entry).maximum("entries.date")
+      observed = [ observed, anchor ].compact.max
+    end
     observed && entries.where(entryable_type: "Trade", source: "plaid", date: (observed.next_day)..Date.current).exists?
   end
 

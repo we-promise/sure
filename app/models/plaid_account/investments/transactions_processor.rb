@@ -80,11 +80,23 @@ class PlaidAccount::Investments::TransactionsProcessor
 
     plaid_account.with_activity_ledger(ledger) do
       rows.each do |transaction, security|
-        if security
-          find_or_create_trade_entry(transaction, security)
+        # Keep the destination locked but roll back only the rejected row.
+        if ledger
+          PlaidAccount.transaction(requires_new: true) { import_row(transaction, security) }
         else
-          find_or_create_cash_entry(transaction)
+          import_row(transaction, security)
         end
+      rescue => error
+        raise unless ledger
+
+        complete = false
+        Sentry.capture_exception(error) { |scope| scope.set_tags(plaid_account_id: plaid_account.id) }
+        DebugLogEntry.capture(
+          category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+          message: "Could not import a Plaid investment transaction", family: account.family,
+          account: account, account_provider: plaid_account.account_provider,
+          metadata: { plaid_account_id: plaid_account.id, error_class: error.class.name }
+        )
       end
     end
     complete
@@ -92,6 +104,14 @@ class PlaidAccount::Investments::TransactionsProcessor
 
   private
     attr_reader :plaid_account, :security_resolver
+
+    def import_row(transaction, security)
+      if security
+        find_or_create_trade_entry(transaction, security)
+      else
+        find_or_create_cash_entry(transaction)
+      end
+    end
 
     def import_adapter
       @import_adapter ||= Account::ProviderImportAdapter.new(account)

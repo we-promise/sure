@@ -36,6 +36,23 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
   end
 
+  test "a ledger detached after publication still gets its balance job" do
+    feed = plaid_accounts(:one)
+    feed.account.update!(plaid_account_id: nil)
+    prepare_split_import(feed.reload, balance: 50)
+    @plaid_item.unstub(:schedule_account_syncs)
+    syncer = PlaidItem::Syncer.new(@plaid_item)
+    ledger = nil
+    syncer.define_singleton_method(:collect_setup_stats) do |*args, **kwargs|
+      ledger = feed.reload.current_account
+      feed.account_provider.destroy!
+    end
+    sync = syncs(:plaid_item)
+    syncer.perform_sync(sync)
+    assert ledger.reload.unlinked?
+    assert ledger.syncs.where(parent: sync).exists?
+  end
+
   test "a later feed failure still schedules the ledger whose import committed" do
     feed = plaid_accounts(:one)
     prepare_split_import(feed, balance: 50)
@@ -424,6 +441,35 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal "holdings", sync.sync_stats.fetch("errors").sole.fetch("category")
   end
 
+  test "a refused Investments row does not roll back other trades under the same link lock" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    bad = investment_trade.merge(investment_transaction_id: "batch-entry")
+    last = investment_trade.merge(investment_transaction_id: "last", amount: 20, quantity: 2)
+    feed.update!(raw_holdings_payload: feed.raw_holdings_payload.merge("transactions" => [ investment_trade, bad, last ]))
+    result = PlaidAccount::Processor.new(feed).process
+    refute result.investments_applied
+    ledger = feed.reload.current_account
+    assert_equal 2, ledger.entries.where(external_id: %w[window-trade last]).count
+    assert_equal "Transaction", ledger.entries.find_by!(external_id: "batch-entry").entryable_type
+  end
+
+  test "a failed fallback enqueue logs the ledger without masking the balance error" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    ledger = feed.current_account
+    failure = Account::CurrentBalanceManager::Result.new(success?: false, error: "failed")
+    Account::CurrentBalanceManager.any_instance.stubs(:set_current_balance).returns(failure)
+    Account.any_instance.stubs(:sync_later).raises(ActiveJob::EnqueueError, "unavailable")
+    assert_raises(PlaidAccount::Processor::BalanceError) do
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    end
+    incident = DebugLogEntry.where(account: ledger, account_provider: feed.reload.account_provider,
+                                   family: @plaid_item.family, provider_key: "plaid", category: "provider_sync").sole
+    assert_equal @plaid_item.id, incident.metadata.fetch("plaid_item_id")
+    assert_equal "ActiveJob::EnqueueError", incident.metadata.fetch("error_class")
+  end
+
   test "a failed split balance write does not roll back imported activity" do
     account = plaid_accounts(:one)
     prepare_split_import(account, balance: 50)
@@ -434,6 +480,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
       PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     end
     assert_equal "Trade", account.reload.current_account.entries.find_by!(external_id: "window-trade").entryable_type
+    assert account.current_account.syncs.exists?
   end
 
   # A Plaid rate change is dated to the sync. The syncer reads the clock once
