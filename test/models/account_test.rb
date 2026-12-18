@@ -651,10 +651,27 @@ class AccountTest < ActiveSupport::TestCase
     assert_equal "HSA", account.short_subtype_label
     assert_equal "Health Savings Account", account.long_subtype_label
 
+    account.accountable.update!(subtype: "able")
+    assert_equal "ABLE", account.short_subtype_label
+    assert_equal "ABLE Account (529A)", account.long_subtype_label
+
     # Test with nil subtype
     account.accountable.update!(subtype: nil)
     assert_equal "Investments", account.short_subtype_label
     assert_equal "Investments", account.long_subtype_label
+  end
+
+  test "gets short/long subtype label for ABLE depository" do
+    account = @family.accounts.create!(
+      owner: @admin,
+      name: "Test ABLE Cash",
+      balance: 1000,
+      currency: "USD",
+      accountable: Depository.new(subtype: "able")
+    )
+
+    assert_equal "ABLE", account.short_subtype_label
+    assert_equal "ABLE Account (529A)", account.long_subtype_label
   end
 
   # Tax treatment tests (TaxTreatable concern)
@@ -729,18 +746,20 @@ class AccountTest < ActiveSupport::TestCase
     assert_not account.taxable?
   end
 
-  test "tax_advantaged? returns true for HSA depository accounts" do
-    hsa_depository = @family.accounts.create!(
-      owner: @admin,
-      name: "Fidelity HSA Cash",
-      balance: 3_000,
-      currency: "USD",
-      accountable: Depository.new(subtype: "hsa")
-    )
+  test "tax_advantaged? returns true for HSA and ABLE depository accounts" do
+    %w[hsa able].each do |subtype|
+      account = @family.accounts.create!(
+        owner: @admin,
+        name: "Test #{subtype.upcase} Cash",
+        balance: 3_000,
+        currency: "USD",
+        accountable: Depository.new(subtype: subtype)
+      )
 
-    assert_equal :tax_advantaged, hsa_depository.tax_treatment
-    assert hsa_depository.tax_advantaged?
-    assert_not hsa_depository.taxable?
+      assert_equal :tax_advantaged, account.tax_treatment
+      assert account.tax_advantaged?
+      assert_not account.taxable?
+    end
   end
 
   test "tax_advantaged? returns false for taxable accounts" do
