@@ -5,6 +5,7 @@ pt-BR:
       success: Transferência criada
       exchange_rate_unavailable: Taxa de câmbio indisponível para as moedas e a data selecionadas
       date_invalid: é inválida
+      amounts_invalid: "A taxa de câmbio deve ser positiva e as tarifas não podem ser negativas."
       stale_form: Este formulário já foi enviado com outros dados. Atualize a página e tente novamente.
     destroy:
       success: Transferência removida

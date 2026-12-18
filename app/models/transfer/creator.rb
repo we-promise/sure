@@ -3,13 +3,44 @@ class Transfer::Creator
   # but that entry's transfer doesn't match the current request (different
   # destination/amount/date) — i.e. a stale key from a cached form rather
   # than a genuine double-submit. See #find_existing_transfer.
-  StaleIdempotencyKeyError = Class.new(StandardError)
+  #
+  # request_differs? is true only when the kept signature of the creating
+  # request proves this one is different. Without it (expired or evicted),
+  # a replay of the creating request after an edit looks the same, so the
+  # caller must keep the key, which blocks a second transfer.
+  # A zero or negative rate, or a negative fee. An ArgumentError, as callers
+  # caught before, but its own class, so a caller can map it to a message
+  # without hiding unrelated argument errors.
+  class InvalidAmountsError < ArgumentError; end
+
+  class StaleIdempotencyKeyError < StandardError
+    def initialize(request_differs: false)
+      @request_differs = request_differs
+      super("stale idempotency key")
+    end
+
+    def request_differs?
+      @request_differs
+    end
+  end
+
+  # How long the creating request's signature is kept under its key. Once
+  # the transfer is edited, a replay of that request no longer matches the
+  # saved entries, and a request matching the edited transfer is not the
+  # creating one; the signature tells both apart, so the replay is answered
+  # with the transfer instead of a stale-form error whose redrawn form (with
+  # a fresh key) would create a second transfer. After it expires the saved
+  # entries are compared instead.
+  REQUEST_SIGNATURE_TTL = 1.day
 
   def initialize(family:, source_account_id:, destination_account_id:, date:, amount:, exchange_rate: nil, source_fee_amount: nil, destination_fee_amount: nil, tag_ids: nil, idempotency_key: nil)
     @family = family
     @source_account = family.accounts.find(source_account_id) # early throw if not found
     @destination_account = family.accounts.find(destination_account_id) # early throw if not found
-    @date = date
+    # No date means today, decided here; a replay of the same request after
+    # midnight still means the transfer it created (see find_existing_transfer).
+    @date_given = date.present?
+    @date = date.presence || Date.current
     @amount = amount.to_d
     @source_fee_amount = source_fee_amount.to_d
     @destination_fee_amount = destination_fee_amount.to_d
@@ -18,7 +49,7 @@ class Transfer::Creator
 
     if exchange_rate.present?
       rate_value = exchange_rate.to_d
-      raise ArgumentError, "exchange_rate must be greater than 0" unless rate_value > 0
+      raise InvalidAmountsError, "exchange_rate must be greater than 0" unless rate_value > 0
       @exchange_rate = rate_value
     else
       @exchange_rate = nil
@@ -26,8 +57,8 @@ class Transfer::Creator
   end
 
   def create
-    raise ArgumentError, "source_fee_amount must be non-negative" if source_fee_amount.negative?
-    raise ArgumentError, "destination_fee_amount must be non-negative" if destination_fee_amount.negative?
+    raise InvalidAmountsError, "source_fee_amount must be non-negative" if source_fee_amount.negative?
+    raise InvalidAmountsError, "destination_fee_amount must be non-negative" if destination_fee_amount.negative?
 
     # Sequential double-submit guard: the form was already submitted
     # successfully once (double-click, browser retry, user reopening the
@@ -63,6 +94,7 @@ class Transfer::Creator
       apply_tags!(transfer) if tag_ids.any?
     end
 
+    remember_request_signature(transfer)
     transfer.sync_account_later
 
     # After commit, including a caller's own transaction, so a reconcile
@@ -87,7 +119,7 @@ class Transfer::Creator
     # resubmitted with a new destination/amount/date), not a genuine retry.
     # Surface that distinctly instead of re-raising the raw DB error.
     existing_transfer = idempotency_key && find_existing_transfer
-    raise StaleIdempotencyKeyError unless existing_transfer
+    raise StaleIdempotencyKeyError.new(request_differs: @request_differs) unless existing_transfer
 
     existing_transfer
   end
@@ -105,9 +137,40 @@ class Transfer::Creator
     def find_existing_transfer
       transfer = source_account.entries.find_by(idempotency_key: idempotency_key)&.entryable&.transfer
       return nil unless transfer
-      return nil unless matches_request?(transfer)
 
-      transfer
+      # A request without a date asked for "today", which was the creating
+      # request's day, not necessarily this one's.
+      @date = transfer.outflow_transaction.entry.date unless @date_given
+
+      original_signature = Rails.cache.read(request_signature_cache_key(transfer))
+      return transfer if original_signature ? original_signature == request_signature : matches_request?(transfer)
+
+      @request_differs = original_signature.present?
+      nil
+    end
+
+    def remember_request_signature(transfer)
+      return unless idempotency_key
+
+      Rails.cache.write(request_signature_cache_key(transfer), request_signature, expires_in: REQUEST_SIGNATURE_TTL)
+    end
+
+    # Per transfer, not only per key: a key outlives an unlinked transfer
+    # (its entries' keys are cleared) and can create another, whose retry
+    # must be judged by its own request, never the old one's. Until its own
+    # signature is written, a retry is matched against what it persisted.
+    def request_signature_cache_key(transfer)
+      "transfer_creator/request_signature/#{source_account.id}/#{idempotency_key}/#{transfer.id}"
+    end
+
+    # Amounts in exponent notation: Active Support makes BigDecimal#to_s
+    # plain, which writes a rate like 1e1000000000 out as a billion digits.
+    def request_signature
+      Digest::SHA256.hexdigest([
+        source_account.id, destination_account.id, @date_given ? date.iso8601 : "today",
+        amount, exchange_rate, source_fee_amount, destination_fee_amount,
+        tag_ids.map(&:to_s).uniq.sort.join(",")
+      ].map { |value| value.is_a?(BigDecimal) ? value.to_s("E") : value.to_s }.join("|"))
     end
 
     # Compares against every persisted effect of #create, not just accounts
@@ -130,12 +193,19 @@ class Transfer::Creator
       outflow_entry.account_id == source_account.id &&
         inflow_entry.account_id == destination_account.id &&
         outflow_entry.date == date &&
-        outflow_entry.amount == amount &&
-        inflow_entry.amount == inflow_converted_amount * -1 &&
-        transfer.derived_source_fee_amount == source_fee_amount &&
-        transfer.derived_destination_fee_amount == destination_fee_amount
+        outflow_entry.amount == as_persisted(amount) &&
+        inflow_entry.amount == as_persisted(inflow_converted_amount * -1) &&
+        transfer.derived_source_fee_amount == as_persisted(source_fee_amount) &&
+        transfer.derived_destination_fee_amount == as_persisted(destination_fee_amount)
     rescue Money::ConversionError
       false
+    end
+
+    # The request's amounts as the entries column stores them (scale 4):
+    # 100.01 at a rate of 1.0857 is 108.580857 in the request but 108.5809
+    # once saved, and an identical retry must still match.
+    def as_persisted(value)
+      value.to_d.round(Entry.columns_hash["amount"].scale || 4)
     end
 
     # Every leg gets a role-specific suffix except the outflow (find_existing_transfer

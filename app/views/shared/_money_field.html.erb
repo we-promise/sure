@@ -11,6 +11,8 @@
    # money_field_controller, which checks the evaluated amount against them.
    amount_min = options[:min] || -99999999999999
    amount_max = options[:max] || 99999999999999
+   # raw_value: text shown as given, for a value that is not a currency
+   # amount (an exchange rate) and must not be rounded to its precision.
    # max_decimals: the decimals the column behind the field stores, when fewer
    # than an amount can have (a KWD 12.345 in a decimal(10, 2) column). More
    # are refused instead of rounded when saved.
@@ -40,6 +42,7 @@
      <% if options[:precision].present? %> data-money-field-precision-value="<%= options[:precision] %>"<% end %>
      <% if options[:min_precision].present? %> data-money-field-min-precision-value="<%= options[:min_precision] %>"<% end %>
      <% if options[:step].present? %> data-money-field-step-value="<%= options[:step] %>"<% end %>
+     <% if options[:paste_hint] == false %> data-money-field-paste-hint-value="false"<% end %>
      <% if options[:currency_source].present? %> data-money-field-currency-source-value="<%= options[:currency_source] %>"<% end %>
      data-action="<%= root_actions %>"
      data-money-field-min-value="<%= amount_min %>"
@@ -99,11 +102,15 @@
           inline: true,
           placeholder: amount_placeholder,
           inputmode: "decimal",
-          value: form.money_field_text(
-            options[:value] || (form.object.public_send(amount_method) if form.object.respond_to?(amount_method)),
-            currency,
-            **options.slice(:precision, :min_precision, :step, :blank_zero)
-          ),
+          value: if options.key?(:raw_value)
+            options[:raw_value]
+          else
+            form.money_field_text(
+              options[:value] || (form.object.public_send(amount_method) if form.object.respond_to?(amount_method)),
+              currency,
+              **options.slice(:precision, :min_precision, :step, :blank_zero)
+            )
+          end,
           step: options[:step] || currency.step,
           disabled: options[:disabled],
           autofocus: options[:autofocus],

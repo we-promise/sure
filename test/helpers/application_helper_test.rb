@@ -333,4 +333,18 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_equal [ nil, 2 ], money_field_value("starbucks", currency: "USD")
     assert_equal [ nil, 2 ], money_field_value("12,50", currency: "USD")
   end
+
+  test "plain_decimal_text writes a small rate without exponent notation" do
+    assert_equal "0.000063", plain_decimal_text(0.000063)
+    assert_equal "1.0857", plain_decimal_text(1.0857)
+    assert_equal "2", plain_decimal_text(2.0)
+    assert_equal "abc", plain_decimal_text("abc")
+    assert_equal "", plain_decimal_text(nil)
+    # A rate stored as text in exponent notation is written out, so the
+    # money field's parser can read it.
+    assert_equal "0.0000001", plain_decimal_text("1e-7")
+    assert_equal "-2500", plain_decimal_text("-2.5E3")
+    assert_equal "1,5", plain_decimal_text("1,5")
+    assert_equal "1e-999999", plain_decimal_text("1e-999999")
+  end
 end
