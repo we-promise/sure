@@ -13,11 +13,22 @@ pt-PT:
         admin: 'Limite de gastos com IA atingido: %{limit} (%{cap}). %{feature} está em pausa até %{resets_on}, quando os modelos pagos forem retomados; os modelos gratuitos continuam a funcionar.'
         member: 'Limite de gastos com IA atingido: %{limit} (%{cap}). %{feature} está em pausa até %{resets_on}, quando os modelos pagos forem retomados; os modelos gratuitos continuam a funcionar.'
         without_detail: Limite de gastos com IA atingido. %{feature} está em pausa até ser reposto; os modelos gratuitos continuam a funcionar.
+      down:
+        admin: "%{feature} não está disponível: %{endpoint} %{problem}. Veja em Definições → IA do servidor."
+        member: "%{feature} não está disponível: %{endpoint} %{problem}."
       consent_outdated:
         admin: "%{feature} está em pausa: agora envia mais do que o seu agregado familiar acordou. Reveja em Definições → Funcionalidades de IA."
         member: "%{feature} está em pausa até um administrador do agregado familiar rever o que agora envia."
       no_family_consent:
         admin: "%{feature} está desativado para o seu agregado familiar. Ative-o em Definições → Funcionalidades de IA."
+    down:
+      model_missing: não tem o modelo
+      no_credit: não tem mais crédito
+      rate_limited: não aceita mais pedidos por agora
+      timeout: não respondeu a tempo
+      unauthorized: recusou a sua chave
+      unreachable: não é possível contactar
+      upstream: está a falhar
     consent_rows:
       shadow_categorize: 'Categorias: comparação com um segundo modelo'
     sends:

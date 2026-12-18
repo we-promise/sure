@@ -157,6 +157,7 @@ es:
           agent_help: Los chats van a la dirección que introduces. Un agente responde con su propio modelo y no puede hacer categorías, comercios, recibos ni importación de PDF.
           protocol: Funciona como
           get_key: Obtener una clave
+          check_note: Al guardar se envía una pequeña solicitud de prueba, por la que cobran los proveedores de pago.
           later: Su nombre, el tiempo límite y otros ajustes se pueden cambiar después.
           add: Añadir proveedor
           add_agent: Añadir agente
@@ -180,6 +181,7 @@ es:
           agent_access_link: Conectarlo
           agent_chats: Cada hogar decide si un agente responde sus chats.
           agent_chats_link: Funciones de IA
+          agent_model: Modelo
           models: Modelos
           no_models: Aún no hay modelos.
           no_abilities: Ninguna función puede usar esto. Edítalo para indicar qué puede hacer.
@@ -225,6 +227,7 @@ es:
           json_mode_info: Cómo pide Sure las respuestas que puede leer. Automático sirve para casi todos los servidores.
           max_retries: Reintentos
           max_retries_info: Cuántas veces repite Sure una solicitud que ha fallado.
+          parallel_requests: Solicitudes a la vez
           probe_check: Comprobar
           probe_check_info: Qué pide una comprobación. Un chat breve también detecta un saldo agotado, pero cuesta un poco.
           streaming: Mostrar las respuestas según se escriben
@@ -414,6 +417,121 @@ es:
           unavailable: Activa la búsqueda de documentos para volver a indexar.
         delete_older:
           queued: Eliminando copias antiguas de documentos.
+      health:
+        create:
+          queued: Comprobaciones iniciadas. Los resultados aparecen aquí al terminar.
+        run_checks: Ejecutar comprobaciones
+        check: Comprobar
+        check_store: Comprobar el almacén de documentos
+        cost_note: Las comprobaciones envían pequeñas solicitudes inventadas, por las que cobran los proveedores de pago. Tus datos no se envían.
+        working: Funciona
+        unchecked: Todavía sin comprobar
+        model_problem: "%{model}: %{problem}"
+        provider_down: Este proveedor %{problem}. Por ahora se omite.
+        context_too_large: 'Configurado con una ventana de contexto de %{declared} tokens, pero el servidor lo ejecuta con %{served}. Las solicitudes largas pueden fallar: reduce la ventana del modelo o aumenta la del servidor.'
+        attention:
+          count:
+            one: 1 cosa necesita atención
+            other: "%{count} cosas necesitan atención"
+        work_stopped:
+          stopped: El trabajo de IA no se está ejecutando.
+          system_health: Estado del sistema
+          ask_manager: Pregunta a quien gestiona este servidor.
+        checks:
+          models: En la lista de modelos del servidor
+          chat: Responde a un chat
+        checked: Comprobado hace %{time}
+        failures:
+          extension_not_available: PostgreSQL no tiene extensión de vectores
+          images_refused: El servidor no acepta imágenes para este modelo
+          invalid_response: La respuesta no se pudo usar
+          missing_binary: El renderizador pdftoppm (poppler-utils) no está instalado en el worker
+          model_not_available: El servidor no lista este modelo
+          no_credit: El saldo de la clave se ha agotado
+          no_tool_call: El modelo respondió sin llamar a la herramienta
+          other_model: Respondió otro modelo, así que este no se comprobó. Es normal en un modelo automático de una pasarela; de lo contrario, el servidor no tiene este modelo.
+          render_failed: pdftoppm (poppler-utils) no pudo renderizar la página de prueba. Comprueba el límite de memoria y los registros del worker.
+          request_failed: El servidor rechazó la solicitud
+          timeout: Ninguna respuesta dentro del tiempo límite del proveedor
+          tools_refused: El servidor rechaza herramientas para este modelo
+          unauthorized: El servidor rechazó la clave
+          unreachable: No se pudo alcanzar el servidor
+        rates:
+          title: Últimos 7 días
+          subtitle: Cómo fueron las llamadas de cada modelo con las claves propias de esta instancia.
+          empty: No hubo llamadas de IA en los últimos 7 días.
+          model: Modelo
+          feature: Función
+          calls: Llamadas
+          unusable: Inservibles
+          escalated: Escaladas
+          failed_over: Conmutadas
+          help: 'Inservibles: su respuesta no se pudo usar. Escaladas: asumió la llamada tras una respuesta inservible de otro modelo. Conmutadas: asumió la llamada porque otro modelo estaba caído.'
+        agreement:
+          title: Comparación con un segundo modelo
+          subtitle: Con qué frecuencia coincidieron los dos en los últimos 30 días, según la confianza, en todos los hogares que activaron las comparaciones.
+          primary: En uso
+          shadow: Comparado
+          confidence: Confianza
+          no_confidence: Sin indicar
+          band: "%{floor} a %{ceiling}"
+          band_top: "%{floor} o más"
+          count: Elementos
+          agreed: Coincidieron
+        workers:
+          title: Workers de IA
+          subtitle: Los procesos worker que ejecutan el trabajo de IA y lo que les espera.
+          share_local_host: Hay más de un worker de IA en ejecución mientras «Responder primero el chat» está activado. Cada uno cuenta por separado las solicitudes a tu propio servidor de modelos, así que juntos pueden enviarle más de las que puede responder. Ejecuta un solo worker de IA o desactiva la opción en IA del servidor.
+          disagree_title: Los workers de IA tienen configuraciones de IA diferentes
+          disagree: Se iniciaron con archivos de configuración o variables de IA distintos, así que la configuración en uso depende de cuál se inició en último lugar. Dales a todos la misma configuración y reinícialos.
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: sin resumen
+          no_workers: No hay ningún worker de IA en ejecución.
+          workers: Workers de IA
+          worker: Worker
+          threads: Hilos de IA
+          tracing: Trazado
+          lanes: Trabajo en espera
+          lane: Tipo de trabajo
+          queues:
+            ai_interactive: Chat y otro trabajo interactivo
+            ai_prompt: Importación de PDF y documentos
+            ai_background: Trabajo en segundo plano
+          waiting: En espera
+          oldest: Más antigua en espera
+          seconds:
+            one: 1 segundo
+            other: "%{count} segundos"
+          hosts: Tus propios servidores de modelos
+          host: Servidor
+          size: Solicitudes a la vez
+          not_in_use: Sin usar
+          running: En ejecución
+          interruptions: Interrupciones
+        configuration:
+          title: Configuración y trazado
+          source: Definido por
+          digest: Resumen
+          tracing: Trazado
+          tracing_host: Enviado a
+          prompts_leave: Los prompts y las respuestas salen de este servidor
+          prompts_yes: Sí, al host de trazado
+          prompts_no: No para el trazado
+          both_set: Las claves de Langfuse y OTLP_ENDPOINT están ambas configuradas, así que solo se usa Langfuse, con prompts y respuestas. Elimina las claves de Langfuse para enviar trazas sin ellos a OTLP_ENDPOINT.
+          tracing_help: Este es el trazado del proceso web. El de cada worker se muestra arriba.
+        sources:
+          ui: Las páginas de configuración de IA
+          config_file: El archivo de configuración de IA (AI_CONFIG)
+          legacy_env: Las variables de entorno de IA antiguas
+        tracing_modes:
+          content: Activado, con prompts y respuestas
+          metadata: Activado, sin prompts ni respuestas
+          'off': Desactivado
+        diagnostics:
+          title: Detalles para un informe de error
+          subtitle: Pega esto en un informe de error. No contiene claves, direcciones web, nombres de hogares, prompts ni transacciones, y los nombres de tus propios servidores se reemplazan.
+          copy: Copiar detalles
+          copied: Copiado
       features:
         about:
           chat: Responde preguntas sobre tus finanzas.
@@ -431,6 +549,9 @@ es:
         show:
           title: Funciones de IA
         overview:
+          attention:
+            one: 1 función necesita atención
+            other: "%{count} funciones necesitan atención"
           subtitle: Lo que hace la IA por tu hogar.
           server_link: Elige sus proveedores y modelos en IA del servidor.
           only_household: Tu hogar es el único de este servidor, así que las opciones de aquí son para todo el servidor.

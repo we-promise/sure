@@ -14,6 +14,9 @@ fr:
         admin: "%{feature} est indisponible : aucun modèle d'IA n'est configuré pour cette fonction. Ajoutez-en un dans Paramètres → IA du serveur."
       user_disabled:
         member: "%{feature} nécessite que l'IA soit activée. Vous pouvez l'activer depuis l'assistant IA."
+      down:
+        member: "%{feature} n'est pas disponible : %{endpoint} %{problem}."
+        admin: "%{feature} est indisponible : %{endpoint} %{problem}. Voir Paramètres → IA du serveur."
       consent_outdated:
         admin: "%{feature} est en pause : il envoie maintenant plus que ce que votre foyer a accepté. Vérifiez-le dans Paramètres → Fonctionnalités IA."
         member: "%{feature} est en pause jusqu'à ce qu'un administrateur de la famille vérifie ce qu'il envoie maintenant."
@@ -22,6 +25,14 @@ fr:
         member: "%{feature} est désactivé pour votre foyer. Un administrateur de la famille peut l'activer."
       blocked_by_admin:
         member: Votre administrateur de la famille a désactivé l'IA pour vous.
+    down:
+      model_missing: n'a pas le modèle
+      no_credit: n'a plus de crédit
+      rate_limited: n'accepte plus de requêtes pour le moment
+      timeout: n'a pas répondu à temps
+      unauthorized: a rejeté la clé
+      unreachable: est injoignable
+      upstream: est en panne
     consent_rows:
       bill_setup: Factures
       categorize: Catégories

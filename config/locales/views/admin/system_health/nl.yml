@@ -250,3 +250,9 @@ nl:
           never: "Nooit"
           seconds: "%{seconds}s"
           no_queues: "Er zijn geen wachtrijen geregistreerd. De worker draait mogelijk niet."
+        loading_ai: AI-gezondheid wordt geladen
+      ai:
+        settings:
+          one: 1 AI-instelling heeft aandacht nodig.
+          other: "%{count} AI-instellingen hebben aandacht nodig."
+        server_ai: Server-AI

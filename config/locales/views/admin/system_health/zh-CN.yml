@@ -251,3 +251,9 @@ zh-CN:
           never: 从未
           seconds: "%{seconds} 秒"
           no_queues: "未注册任何队列。Worker 可能未在运行。"
+        loading_ai: 正在加载 AI 健康状况
+      ai:
+        settings:
+          one: 有 1 项 AI 设置需要处理。
+          other: 有 %{count} 项 AI 设置需要处理。
+        server_ai: 服务器 AI

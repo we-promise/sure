@@ -31,7 +31,7 @@ pt-PT:
         for: Raciocínio de %{model} em %{feature}
         info: Mais raciocínio é mais lento e custa mais.
         default: Predefinição do modelo
-        none: Desativado
+        none: Desligado
         low: Baixo
         medium: Médio
         high: Alto
@@ -157,6 +157,7 @@ pt-PT:
           agent_help: Os chats vão para o endereço que introduzir. Um agente responde com o seu próprio modelo e não pode fazer categorias, comerciantes, contas recorrentes nem importação de PDF.
           protocol: Funciona como
           get_key: Obter uma chave
+          check_note: Guardar envia um pequeno pedido de teste, pelo qual os fornecedores pagos cobram.
           later: O nome, o tempo limite e as outras definições podem ser alterados depois.
           add: Adicionar fornecedor
           add_agent: Adicionar agente
@@ -180,6 +181,7 @@ pt-PT:
           agent_access_link: Ligar
           agent_chats: Cada agregado familiar decide se um agente responde aos seus chats.
           agent_chats_link: Funcionalidades de IA
+          agent_model: Modelo
           models: Modelos
           no_models: Ainda não há modelos.
           no_abilities: Nenhuma funcionalidade pode usar isto. Edite-o para indicar o que faz.
@@ -225,6 +227,7 @@ pt-PT:
           json_mode_info: Como o Sure pede respostas que consegue ler. Automático serve quase todos os servidores.
           max_retries: Novas tentativas
           max_retries_info: Quantas vezes o Sure repete um pedido que falhou.
+          parallel_requests: Pedidos de cada vez
           probe_check: Verificar
           probe_check_info: O que a verificação pede. Um chat mínimo também deteta saldo esgotado, mas custa um pouco.
           streaming: Mostrar respostas à medida que são escritas
@@ -415,6 +418,121 @@ pt-PT:
         delete_older:
           queued: A eliminar cópias antigas de documentos.
           invalid_threshold: Usa um limiar de pontuação de 0 a 1.
+      health:
+        create:
+          queued: Verificações iniciadas. Os resultados aparecem aqui à medida que terminam.
+        run_checks: Executar verificações
+        check: Verificar
+        check_store: Verificar o armazenamento de documentos
+        cost_note: As verificações enviam pequenos pedidos fictícios, pelos quais os fornecedores pagos cobram. Os seus dados não são enviados.
+        working: A funcionar
+        unchecked: Ainda não verificado
+        model_problem: "%{model}: %{problem}"
+        provider_down: Este fornecedor %{problem}. Fica de fora por agora.
+        context_too_large: 'Configurado com uma janela de contexto de %{declared} tokens, mas o servidor a executa com %{served}. Pedidos longos podem falhar: reduza a janela do modelo ou aumente a do servidor.'
+        attention:
+          count:
+            one: 1 coisa precisa de atenção
+            other: "%{count} coisas precisam de atenção"
+        work_stopped:
+          stopped: O trabalho de IA não está em execução.
+          system_health: Estado do sistema
+          ask_manager: Pergunte a quem gere este servidor.
+        checks:
+          models: Na lista de modelos do servidor
+          chat: Responde a um chat
+        checked: Verificado há %{time}
+        failures:
+          extension_not_available: O PostgreSQL não tem extensão de vetores
+          images_refused: O servidor não aceita imagens para este modelo
+          invalid_response: A resposta não pôde ser usada
+          missing_binary: O renderizador pdftoppm (poppler-utils) não está instalado no worker
+          model_not_available: O servidor não lista este modelo
+          no_credit: O saldo da chave esgotou-se
+          no_tool_call: O modelo respondeu sem chamar a ferramenta
+          other_model: Outro modelo respondeu, por isso este não foi verificado. É normal para um modelo automático de um gateway; caso contrário, o servidor não tem este modelo.
+          render_failed: O pdftoppm (poppler-utils) não conseguiu renderizar a página de teste. Verifique o limite de memória e os registos do worker.
+          request_failed: O servidor recusou o pedido
+          timeout: Sem resposta dentro do tempo limite do fornecedor
+          tools_refused: O servidor recusa ferramentas para este modelo
+          unauthorized: O servidor rejeitou a chave
+          unreachable: Não foi possível contactar o servidor
+        rates:
+          title: Últimos 7 dias
+          subtitle: Como correram as chamadas de cada modelo com as chaves próprias desta instância.
+          empty: Sem chamadas de IA nos últimos 7 dias.
+          model: Modelo
+          feature: Funcionalidade
+          calls: Chamadas
+          unusable: Inutilizáveis
+          escalated: Escaladas
+          failed_over: Com failover
+          help: 'Inutilizáveis: a resposta não pôde ser usada. Escaladas: assumiu a chamada depois de uma resposta inutilizável de outro modelo. Com failover: assumiu a chamada porque outro modelo estava em baixo.'
+        agreement:
+          title: Comparação com um segundo modelo
+          subtitle: Com que frequência os dois concordaram nos últimos 30 dias, por confiança, em todos os agregados familiares que ativaram comparações.
+          primary: Em uso
+          shadow: Comparado
+          confidence: Confiança
+          no_confidence: Não indicado
+          band: "%{floor} a %{ceiling}"
+          band_top: "%{floor} ou mais"
+          count: Itens
+          agreed: Concordaram
+        workers:
+          title: Workers de IA
+          subtitle: Os processos worker que executam trabalho de IA e o que está à espera deles.
+          share_local_host: Mais de um worker de IA está a executar-se enquanto Responder primeiro no chat está ativado. Cada um conta sozinho os pedidos ao seu próprio servidor de modelos, por isso, em conjunto, podem enviar-lhe mais do que ele consegue responder. Execute um só worker de IA, ou desative a opção em IA do servidor.
+          disagree_title: Os workers de IA têm configurações de IA diferentes
+          disagree: Foram iniciados com ficheiros de configuração ou variáveis de IA diferentes, por isso as definições em uso dependem de qual iniciou por último. Dê a todos a mesma configuração e reinicie-os.
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: sem resumo
+          no_workers: Nenhum worker de IA está em execução.
+          workers: Workers de IA
+          worker: Worker
+          threads: Threads de IA
+          tracing: Rastreio
+          lanes: Trabalho em espera
+          lane: Tipo de trabalho
+          queues:
+            ai_interactive: Chat e outros trabalhos interativos
+            ai_prompt: Importação de PDF e documentos
+            ai_background: Trabalho em segundo plano
+          waiting: Em espera
+          oldest: Mais antiga em espera
+          seconds:
+            one: 1 segundo
+            other: "%{count} segundos"
+          hosts: Os seus próprios servidores de modelos
+          host: Servidor
+          size: Pedidos de cada vez
+          not_in_use: Não está em uso
+          running: Em execução
+          interruptions: Interrupções
+        configuration:
+          title: Configuração e rastreio
+          source: Definido por
+          digest: Resumo
+          tracing: Rastreio
+          tracing_host: Enviado para
+          prompts_leave: Os prompts e as respostas saem deste servidor
+          prompts_yes: Sim, para o host de rastreio
+          prompts_no: Não para rastreio
+          both_set: As chaves do Langfuse e OTLP_ENDPOINT estão ambas definidas, por isso só o Langfuse é usado, com prompts e respostas. Remova as chaves do Langfuse para enviar rastreios sem eles para OTLP_ENDPOINT.
+          tracing_help: Este é o rastreio do processo web. O de cada worker está listado acima.
+        sources:
+          ui: As páginas de definições de IA
+          config_file: O ficheiro de configuração de IA (AI_CONFIG)
+          legacy_env: As variáveis de ambiente antigas de IA
+        tracing_modes:
+          content: Ligado, com prompts e respostas
+          metadata: Ligado, sem prompts nem respostas
+          'off': Desligado
+        diagnostics:
+          title: Detalhes para um relatório de erro
+          subtitle: Cole isto num relatório de erro. Não contém chaves, endereços web, nomes de agregados, prompts nem transações, e os nomes dos seus próprios servidores são substituídos.
+          copy: Copiar detalhes
+          copied: Copiado
       features:
         about:
           chat: Responde a perguntas sobre as suas finanças.
@@ -432,6 +550,9 @@ pt-PT:
         show:
           title: Funcionalidades de IA
         overview:
+          attention:
+            one: 1 funcionalidade precisa de atenção
+            other: "%{count} funcionalidades precisam de atenção"
           subtitle: O que a IA faz pelo seu agregado familiar.
           server_link: Escolha os fornecedores e modelos em IA do servidor.
           only_household: O seu agregado familiar é o único neste servidor, por isso as escolhas aqui valem para o servidor inteiro.

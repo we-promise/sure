@@ -157,6 +157,7 @@ nl:
           agent_help: Chats gaan naar het adres dat je invoert. Een agent antwoordt met zijn eigen model en kan geen categorieën, handelaren, rekeningen of pdf-import.
           protocol: Werkt zoals
           get_key: Sleutel ophalen
+          check_note: Opslaan stuurt een klein testverzoek, waarvoor betaalde aanbieders kosten rekenen.
           later: Naam, tijdslimiet en andere instellingen kun je later wijzigen.
           add: Aanbieder toevoegen
           add_agent: Agent toevoegen
@@ -180,6 +181,7 @@ nl:
           agent_access_link: Verbind het
           agent_chats: Elk huishouden bepaalt of een agent zijn chats beantwoordt.
           agent_chats_link: AI-functies
+          agent_model: Model
           models: Modellen
           no_models: Nog geen modellen.
           no_abilities: Geen enkele functie kan dit gebruiken. Bewerk het om aan te geven wat het kan.
@@ -225,6 +227,7 @@ nl:
           json_mode_info: Hoe Sure om antwoorden vraagt die het kan lezen. Automatisch past bij bijna elke server.
           max_retries: Probeert opnieuw
           max_retries_info: Hoe vaak Sure een mislukt verzoek herhaalt.
+          parallel_requests: Verzoeken tegelijk
           probe_check: Controleren
           probe_check_info: Wat een controle vraagt. Een klein chatbericht vangt ook een leeg tegoed op, maar kost een beetje.
           streaming: Antwoorden tonen terwijl ze worden geschreven
@@ -414,6 +417,121 @@ nl:
           unavailable: Zet documentzoeken aan om opnieuw te indexeren.
         delete_older:
           queued: Oudere documentkopieën worden verwijderd.
+      health:
+        create:
+          queued: Controles gestart. De resultaten verschijnen hier zodra ze klaar zijn.
+        run_checks: Controles uitvoeren
+        check: Controleren
+        check_store: De documentopslag controleren
+        cost_note: Controles sturen kleine verzonnen verzoeken, waarvoor betaalde aanbieders kosten rekenen. Je gegevens worden niet verstuurd.
+        working: Werkt
+        unchecked: Nog niet gecontroleerd
+        model_problem: "%{model}: %{problem}"
+        provider_down: Deze aanbieder %{problem}. Hij wordt voorlopig overgeslagen.
+        context_too_large: 'Ingesteld op een contextvenster van %{declared} tokens, maar de server draait het met %{served}. Lange verzoeken kunnen mislukken: verlaag het venster van het model, of verhoog dat van de server.'
+        attention:
+          count:
+            one: 1 ding heeft aandacht nodig
+            other: "%{count} dingen hebben aandacht nodig"
+        work_stopped:
+          stopped: AI-werk draait niet.
+          system_health: Systeemgezondheid
+          ask_manager: Vraag het aan wie deze server beheert.
+        checks:
+          models: In de modellenlijst van de server
+          chat: Beantwoordt een chat
+        checked: "%{time} geleden gecontroleerd"
+        failures:
+          extension_not_available: PostgreSQL heeft geen vectorextensie
+          images_refused: De server accepteert geen afbeeldingen voor dit model
+          invalid_response: Het antwoord kon niet worden gebruikt
+          missing_binary: De renderer pdftoppm (poppler-utils) is niet geïnstalleerd op de worker
+          model_not_available: De server noemt dit model niet
+          no_credit: Het saldo van de sleutel is op
+          no_tool_call: Het model antwoordde zonder de tool aan te roepen
+          other_model: Een ander model antwoordde, dus dit model is niet gecontroleerd. Dat is normaal voor een automatisch model van een gateway; anders heeft de server dit model niet.
+          render_failed: pdftoppm (poppler-utils) kon de testpagina niet renderen. Controleer de geheugenlimiet en de logs van de worker.
+          request_failed: De server weigerde het verzoek
+          timeout: Geen antwoord binnen de tijdslimiet van de aanbieder
+          tools_refused: De server weigert tools voor dit model
+          unauthorized: De server wees de sleutel af
+          unreachable: De server kon niet worden bereikt
+        rates:
+          title: Laatste 7 dagen
+          subtitle: Hoe de aanroepen van elk model verliepen op de eigen sleutels van deze instantie.
+          empty: Geen AI-aanroepen in de laatste 7 dagen.
+          model: Model
+          feature: Functie
+          calls: Aanroepen
+          unusable: Onbruikbaar
+          escalated: Geëscaleerd
+          failed_over: Uitgeweken
+          help: 'Onbruikbaar: het antwoord kon niet worden gebruikt. Geëscaleerd: het nam de aanroep over na een onbruikbaar antwoord van een ander model. Uitgeweken: het nam de aanroep over omdat een ander model uitgevallen was.'
+        agreement:
+          title: Vergelijking met een tweede model
+          subtitle: Hoe vaak de twee de afgelopen 30 dagen het eens waren, per betrouwbaarheid, over alle huishoudens die vergelijkingen hebben aangezet.
+          primary: In gebruik
+          shadow: Vergeleken
+          confidence: Betrouwbaarheid
+          no_confidence: Niet opgegeven
+          band: "%{floor} tot %{ceiling}"
+          band_top: "%{floor} of meer"
+          count: Items
+          agreed: Akkoord
+        workers:
+          title: AI-workers
+          subtitle: De workerprocessen die AI-werk uitvoeren en wat op hen wacht.
+          share_local_host: Meer dan één AI-worker draait terwijl Chat eerst beantwoorden aan staat. Elk telt de verzoeken naar je eigen modelserver apart, dus samen kunnen ze er meer naartoe sturen dan die kan beantwoorden. Laat één AI-worker draaien, of zet de optie uit bij Server-AI.
+          disagree_title: AI-workers hebben verschillende AI-configuraties
+          disagree: Ze zijn gestart met verschillende AI-configuratiebestanden of variabelen, dus welke instellingen gelden hangt af van welke als laatste is gestart. Geef ze allemaal dezelfde configuratie en start ze opnieuw.
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: geen digest
+          no_workers: Er draait geen AI-worker.
+          workers: AI-workers
+          worker: Worker
+          threads: AI-threads
+          tracing: Tracing
+          lanes: Wachtend werk
+          lane: Soort werk
+          queues:
+            ai_interactive: Chat en ander interactief werk
+            ai_prompt: PDF-import en documenten
+            ai_background: Achtergrondwerk
+          waiting: Wachtend
+          oldest: Oudste wachtend
+          seconds:
+            one: 1 seconde
+            other: "%{count} seconden"
+          hosts: Je eigen modelservers
+          host: Server
+          size: Verzoeken tegelijk
+          not_in_use: Niet in gebruik
+          running: Draait
+          interruptions: Onderbrekingen
+        configuration:
+          title: Configuratie en tracing
+          source: Ingesteld door
+          digest: Digest
+          tracing: Tracing
+          tracing_host: Verzonden naar
+          prompts_leave: Prompts en antwoorden verlaten deze server
+          prompts_yes: Ja, naar de tracing-host
+          prompts_no: Niet voor tracing
+          both_set: Zowel de sleutels van Langfuse als OTLP_ENDPOINT zijn ingesteld, dus alleen Langfuse wordt gebruikt, met prompts en antwoorden. Verwijder de Langfuse-sleutels om traces zonder die gegevens naar OTLP_ENDPOINT te sturen.
+          tracing_help: Dit is de tracing van het webproces. Die van elke worker staat hierboven.
+        sources:
+          ui: De AI-instellingenpagina's
+          config_file: Het AI-configuratiebestand (AI_CONFIG)
+          legacy_env: De oude AI-omgevingsvariabelen
+        tracing_modes:
+          content: Aan, met prompts en antwoorden
+          metadata: Aan, zonder prompts of antwoorden
+          'off': Uit
+        diagnostics:
+          title: Details voor een bugrapport
+          subtitle: Plak dit in een bugrapport. Het bevat geen sleutels, webadressen, huishoudnamen, prompts of transacties, en de namen van je eigen servers zijn vervangen.
+          copy: Details kopiëren
+          copied: Gekopieerd
       features:
         about:
           chat: Beantwoordt vragen over je financiën.
@@ -431,6 +549,9 @@ nl:
         show:
           title: AI-functies
         overview:
+          attention:
+            one: 1 functie heeft aandacht nodig
+            other: "%{count} functies hebben aandacht nodig"
           subtitle: Wat AI voor je huishouden doet.
           server_link: Kies de aanbieders en modellen bij Server-AI.
           only_household: Jouw huishouden is het enige op deze server, dus keuzes hier gelden voor de hele server.
