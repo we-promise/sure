@@ -144,6 +144,16 @@ class EntrySearchTest < ActiveSupport::TestCase
     assert_equal [ whole_cent.id ], @account.entries.search({ amount: "1.230", amount_operator: "equal" }).pluck(:id)
   end
 
+  test "equal amount filter ignores leading zeros" do
+    one = create_transaction(account: @account, amount: 1)
+    seven_fifty = create_transaction(account: @account, amount: 7.5)
+    half = create_transaction(account: @account, amount: 0.5)
+
+    assert_equal [ one.id ], @account.entries.search({ amount: "0000000000000001", amount_operator: "equal" }).pluck(:id)
+    assert_equal [ seven_fifty.id ], @account.entries.search({ amount: "-007.50", amount_operator: "equal" }).pluck(:id)
+    assert_equal [ half.id ], @account.entries.search({ amount: "00.5", amount_operator: "equal" }).pluck(:id)
+  end
+
   test "equal amount filter matches nothing for input that is not a plain decimal" do
     create_transaction(account: @account, amount: 1)
     create_transaction(account: @account, amount: 0.1235)

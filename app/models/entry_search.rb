@@ -57,7 +57,8 @@ class EntrySearch
 
       case amount_operator
       when "equal"
-        typed = amount.to_s.strip
+        # Leading zeros add nothing to the value, so they don't count toward its 15 integer digits.
+        typed = amount.to_s.strip.sub(/\A([-+]?)0+(?=\d)/, '\1')
         return scope.none unless typed.match?(PLAIN_AMOUNT)
 
         # Match what the list shows: compare at the decimals typed, and at least to the cent.
