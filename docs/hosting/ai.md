@@ -626,6 +626,29 @@ Each family's admin decides on **Settings → AI features** whether chat is used
 agent answers it, and, with preview features on, sets the confidence threshold and the share of runs a
 second model also does.
 
+**Households' own keys, routes and limits.** A household admin can also:
+
+- **Settings → Keys and spending.** Add the household's own key on any of the server's cloud
+  endpoints (not local servers or agents). Every call the household makes on that endpoint then
+  uses its key, and it pays for them. A saved key is checked on an AI worker, and the page shows
+  "Checking…", then "Working" or why it failed. Where an admin also manages the instance, the key
+  field appears only for endpoints with no key of their own. Under **Our models** the household
+  adds models on its keys, with suggestions, capabilities and prices from RubyLLM's registry for
+  OpenAI, Anthropic, OpenRouter, Gemini and Mistral endpoints. The **Spending** card shows the
+  month's spend on the server's keys and on the household's own, and the household's own monthly
+  limit, which stops paid models on its keys.
+- **Settings → Our routes.** Customise any feature's models for the household (except document
+  search), from the server's models and its own; a feature it hasn't customised uses the server's
+  route. **Turn off** stops the household using AI for that feature.
+
+A super admin sets each household's limit on the server's keys on **Settings → Households**,
+which shows each household's spend on the server's keys and never its own keys or spend.
+Deleting an endpoint or model deletes the household keys, models and route entries on it; the
+delete dialog says how many, and **Settings → Debug logs** records it. A household route with no
+models left is turned off and shows "Not configured": it never falls back to the server's route,
+which may send data somewhere the household didn't choose. Renaming an endpoint in the AI config
+file counts as deleting it.
+
 **Give the `web` and `worker` containers the same AI variables** when an AI config file or the
 deprecated environment variables configure AI: each process reads its own environment. The pages'
 configuration is shared by both.

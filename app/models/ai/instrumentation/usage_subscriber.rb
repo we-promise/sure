@@ -40,6 +40,7 @@ class Ai::Instrumentation::UsageSubscriber
         provider: call["endpoint"],
         model:,
         operation: call["feature"],
+        family_key: call["family_key"] == "true",
         status:,
         call_id: call["call_id"],
         prompt_tokens: tokens.prompt_tokens.to_i,

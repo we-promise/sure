@@ -4,7 +4,7 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
   def show
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_features"), nil ])
     @agents = agents
-    @calibrated = ai_config.routes_for(:categorize).any? { _1.model.capable?(:calibrated_confidence) }
+    @calibrated = Current.family.ai_routes_for(:categorize).any? { _1.model.capable?(:calibrated_confidence) }
   end
 
   def update

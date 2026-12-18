@@ -2,6 +2,9 @@
 # need whoever manages instance settings, and are read-only unless the AI configuration's source is
 # the UI: under the AI config file or the deprecated ENV every write is refused with 403.
 class Settings::Ai::BaseController < ApplicationController
+  # What a key field shows for a stored key; submitting it unchanged keeps the key.
+  MASKED_KEY = "********".freeze
+
   # Setting up a provider can open over the page that needs it.
   layout -> { turbo_frame_request_id == "modal" ? "turbo_rails/frame" : "settings" }
 
@@ -54,6 +57,18 @@ class Settings::Ai::BaseController < ApplicationController
       routes = ai_config.routes.values.flatten
       spend = Ai::Spend.new(endpoints: routes.map(&:endpoint))
       @paused = routes.select { spend.stopping(_1) }.to_set { "#{_1.endpoint.name}/#{_1.model.name}" }
+    end
+
+    def require_super_admin
+      redirect_to settings_ai_features_path, alert: t("settings.ai.not_authorized") unless Current.user.super_admin?
+    end
+
+    # A money field: blank is no limit; anything else must be zero or more.
+    def cost_cap(value)
+      return nil if value.blank?
+
+      amount = BigDecimal(value.to_s, exception: false)
+      amount if amount && amount >= 0
     end
 
     def error_message(error)

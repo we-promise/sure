@@ -1,0 +1,18 @@
+<%# locals: (model:) %>
+<% price = ai_model_price(model) %>
+<li class="flex items-center justify-between gap-4 px-4 py-3">
+  <div class="min-w-0 space-y-1">
+    <p class="font-medium text-primary truncate"><%= model.name %></p>
+    <p class="text-xs text-secondary">
+      <%= model.capabilities.map { t("settings.ai.capabilities.#{_1}") }.join(" · ").presence || t(".no_capabilities") %>
+      · <%= price %>
+    </p>
+    <% if price == t("settings.ai.keys.price.none") %>
+      <p class="text-xs text-warning"><%= t("settings.ai.models.form.no_price") %></p>
+    <% end %>
+  </div>
+  <%= render DS::Button.new(text: t(".remove"), href: settings_ai_family_model_path(model), method: :delete, variant: :ghost, size: :sm,
+                            confirm: CustomConfirm.new(title: t(".remove_title", name: model.name),
+                                                       body: t(".remove_body", count: model.ai_family_route_entries.size),
+                                                       btn_text: t(".remove"), destructive: true)) %>
+</li>

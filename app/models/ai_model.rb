@@ -6,6 +6,7 @@ class AiModel < ApplicationRecord
 
   belongs_to :ai_endpoint
   has_many :ai_routes, dependent: :destroy
+  has_many :ai_family_route_entries, dependent: :destroy
 
   validates :name, presence: true, uniqueness: { scope: :ai_endpoint_id }
   validates :batch_size, numericality: { only_integer: true, in: 1..Ai::Config::MAX_INTEGER }
