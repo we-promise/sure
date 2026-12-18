@@ -32,4 +32,45 @@ class Chats::ResponsesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
   end
+
+  test "Stop returns the text of the messages queued for the turn, for the composer's draft" do
+    @chat.update_columns(reply_error: nil, claim_token: "worker", claimed_until: 1.minute.from_now)
+    @chat.ask_assistant_later("And my debts?")
+
+    delete chat_response_url(@chat), as: :turbo_stream
+
+    assert_response :success
+    assert_select "turbo-stream[action=append][target=#{@chat.messages_target}] [data-chat-target=withdrawn]", text: "And my debts?"
+    assert_empty @chat.queued_messages
+    assert @chat.reload.cancelled?
+  end
+
+  test "Stop works while AI is off, and leaves the composer alone when nothing was queued" do
+    @user.update!(ai_enabled: false)
+    @chat.update_columns(reply_error: nil, claim_token: "worker", claimed_until: 1.minute.from_now)
+
+    delete chat_response_url(@chat), as: :turbo_stream
+
+    assert_response :success
+    assert_select "[data-chat-target=withdrawn]", count: 0
+    assert @chat.reload.cancelled?
+  end
+
+  test "Stop without JavaScript shows the queued text on the chat page, however long, also with AI off" do
+    long = "And my debts? " * 400
+    @chat.update_columns(reply_error: nil, claim_token: "worker", claimed_until: 1.minute.from_now)
+    @chat.ask_assistant_later(long)
+    @user.update!(ai_enabled: false)
+
+    delete chat_response_url(@chat)
+
+    assert_response :success
+    assert_select "##{@chat.messages_target} [data-chat-target=withdrawn]", text: long.strip
+  end
+
+  test "Stop can't reach another user's chat" do
+    delete chat_response_url(users(:family_member).chats.create!(title: "Theirs"))
+
+    assert_response :not_found
+  end
 end

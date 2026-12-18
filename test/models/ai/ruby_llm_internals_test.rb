@@ -14,4 +14,12 @@ class Ai::RubyLlmInternalsTest < ActiveSupport::TestCase
 
     assert_equal 0, RubyLLM::ActiveRecord::Usage.count
   end
+
+  test "a message queued for a running turn waits in the chat's queue, to join that turn" do
+    chat = chats(:one)
+
+    queued = Ai::RubyLlmInternals.queue_message(chat, "And my debts?")
+
+    assert_equal [ [ queued.id, "And my debts?", true ] ], chat.ruby_llm_queued_messages.pluck(:id, :content, :steer)
+  end
 end
