@@ -18,7 +18,6 @@ zh-TW:
           invite_only: 僅限邀請
       show:
         general: 一般設定
-        ai_assistant: AI 助手
         financial_data_providers: 金融資料供應商
         property_valuation_providers: 房產估價供應商
         sync_settings: 同步設定
@@ -62,31 +61,6 @@ zh-TW:
         title: 供應商選擇
         description: 選擇用於取得匯率和證券價格的服務。Yahoo Finance 是免費的且不需要 API 金鑰。Twelve Data 需要免費的 API 金鑰，但可能提供更廣的資料涵蓋範圍。
         securities_provider_label: 證券（股價）資料供應商
-      assistant_settings:
-        title: AI 助手
-        description: 選擇聊天助手的回應方式。內建模式會直接使用您設定的 LLM 供應商；外部模式則交給遠端 AI 代理處理，該代理可以透過 MCP 回頭呼叫 Sure 的財務工具。
-        type_label: 助手類型
-        type_builtin: 內建（直接使用 LLM）
-        type_external: 外部（遠端代理）
-        external_status: 外部助手端點
-        external_configured: 已設定
-        external_not_configured: 尚未設定。請在下方輸入網址與 Token，或設定 EXTERNAL_ASSISTANT_URL 與 EXTERNAL_ASSISTANT_TOKEN 環境變數。
-        env_configured_external: 已透過環境變數成功設定。
-        url_label: 端點網址
-        url_placeholder: https://your-agent-host/v1/chat
-        url_help: 代理 API 端點的完整網址，請向您的代理供應商索取。
-        token_label: API 權杖 (API Token)
-        token_placeholder: 輸入您的代理供應商給的 Token
-        token_help: 由您的外部代理提供的驗證 Token，每次請求都會以 Bearer token 的形式送出。
-        agent_id_label: Agent ID（選填）
-        agent_id_placeholder: main（預設）
-        agent_id_help: 當供應商託管多個代理時，用來指定其中一個。留白即使用預設值。
-        disconnect_title: 外部連線
-        disconnect_description: 移除外部助手連線，改回使用內建助手。
-        disconnect_button: 中斷連線
-        confirm_disconnect:
-          title: 要中斷外部助手嗎？
-          body: 這會移除已儲存的網址、Token 與 Agent ID，並切換回內建助手。日後輸入新的憑證就能重新連線。
       brand_fetch_settings:
         description: 輸入 Brandfetch 提供的 Client ID
         env_configured_message: 您已透過 BRAND_FETCH_CLIENT_ID 環境變數成功設定 Brandfetch Client ID。
@@ -99,54 +73,6 @@ zh-TW:
         title: Brandfetch 設定
         high_res_label: 啟用高解析度標誌
         high_res_description: 啟用後，標誌會以 120x120 而非 40x40 的解析度取得，在高 DPI 螢幕上會更清晰。
-      llm_provider_selector:
-        title: AI 供應商
-        description: 選擇由哪一個 LLM 驅動 AI 聊天。批次作業（交易分類、商家辨識與 PDF 處理）目前一律使用 OpenAI。
-        env_configured_message: 已透過 LLM_PROVIDER 環境變數成功設定。
-        provider_label: 目前啟用的 LLM 供應商
-        provider_openai: OpenAI
-        provider_anthropic: Anthropic (Claude)
-        provider_help: 切換供應商會在下一次聊天時生效。請在下方設定目前供應商的憑證。
-        not_configured_hint: 請在下方加入 %{provider} API 金鑰以啟用。
-        data_retention_heading: 資料處理方式
-        data_retention: API 輸入預設不會用於訓練模型；各供應商託管的 API 會為了信任與安全用途保留資料約 30 天。自訂或自行代管的端點則依照您自己的政策。
-        max_items_per_call_label: 每批項目數上限（選填）
-        max_items_per_call_help: "自動分類／商家辨識每批次的上限。預設值：25。使用 OpenAI 相容服務時，過大的批次會自動切分以符合上下文視窗。"
-      anthropic_settings:
-        title: Anthropic (Claude)
-        description: 輸入您的 Anthropic API 金鑰。您也可以把 Base URL 指向 AWS Bedrock 或 GCP Vertex。
-        env_configured_message: 已透過環境變數成功設定。
-        access_token_label: API 金鑰
-        access_token_placeholder: 輸入您的 Anthropic API 金鑰
-        base_url_label: Base URL（選填）
-        base_url_placeholder: https://api.anthropic.com（預設）
-        model_label: 預設模型（選填）
-        model_placeholder: claude-sonnet-4-6（預設）
-        model_help: 用於聊天與 PDF 處理。批次作業（自動分類、商家辨識）為了成本考量預設使用 Haiku。
-      openai_settings:
-        description: 輸入存取權杖 (Access Token)，並可選擇設定自訂的 OpenAI 相容供應商。
-        env_configured_message: 已透過環境變數成功設定。
-        access_token_label: 存取權杖 (Access Token)
-        access_token_placeholder: 在此輸入您的 Access Token
-        uri_base_label: API 基礎 URL（選填）
-        uri_base_placeholder: 預設為 https://api.openai.com/v1
-        uri_base_local_help: "如果模型執行在您自己的電腦上，請填寫其相容 OpenAI 的端點，例如 Ollama 的 http://localhost:11434/v1；如果 Sure 和 Ollama 以 Docker Compose 服務執行，則填寫 http://ollama:11434/v1。"
-        model_label: 模型名稱（選填）
-        model_placeholder: 預設為 gpt-4.1
-        model_required_help: "設定了 API 基礎 URL 時必填：填寫您的伺服器使用的模型名稱，例如 Ollama 的 llama3.1。"
-        json_mode_label: JSON 模式
-        json_mode_auto: 自動（建議）
-        json_mode_strict: 嚴格 (Strict) - 最適合思考模型
-        json_mode_none: 無 (None) - 最適合標準模型
-        json_mode_json_object: JSON 物件 (JSON Object)
-        json_mode_help: 「嚴格模式」最適合思考模型（如 qwen-thinking, deepseek-reasoner）。「無模式」最適合標準模型（如 llama, mistral, gpt-oss）。
-        budget_heading: Token 預算
-        budget_description: 適用於相容 OpenAI 的呼叫（聊天、自動分類、商家辨識與 PDF 處理）。預設值是為了小上下文的本機模型而保守設定的。若使用上下文視窗較大的雲端模型，請把數值調高。
-        context_window_label: 上下文視窗（選填）
-        context_window_help: 模型可接受的 Token 總數。預設值：2048 - 使用雲端 OpenAI 或大上下文的本機模型時請提高到 8192 以上。
-        max_response_tokens_label: 回應 Token 數上限（選填）
-        max_response_tokens_help: 保留給模型回覆的 Token 數。預設值：512。調低可以空出更多空間給較長的對話紀錄。
-        title: OpenAI
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance 提供免費的股票價格、匯率和金融資料存取，且不需要 API 金鑰。
@@ -239,12 +165,7 @@ zh-TW:
         success: 設定已更新
         invalid_onboarding_state: 註冊狀態無效
         invalid_sync_time: 同步時間格式無效，請使用 HH:MM 格式（例如 02:30）。
-        invalid_llm_budget: '%{field} 必須是大於或等於 %{minimum} 的整數。'
-        invalid_anthropic_base_url: Anthropic Base URL 必須是 http(s) 網址。
-        anthropic_model_required_for_base_url: 設定自訂 Base URL 時，必須一併指定 Anthropic 模型。
         scheduler_sync_failed: 設定已儲存，但同步排程更新失敗。請再試一次，或查看伺服器紀錄檔。
-      disconnect_external_assistant:
-        external_assistant_disconnected: 外部助手已中斷連線
       clear_cache:
         cache_cleared: 資料快取已清除。這可能需要一點時間才會完成。
       not_authorized: 您沒有權限執行此操作

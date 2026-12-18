@@ -1,0 +1,30 @@
+---
+zh-TW:
+  activerecord:
+    attributes:
+      ai_route:
+        position: 位置
+        ai_model: 模型
+      ai_endpoint:
+        base_url: URL
+        monthly_cost_cap: 每月消費限額
+        extra_headers: 額外的標頭
+    errors:
+      models:
+        ai_endpoint:
+          attributes:
+            base_url:
+              https_required: 必須對雲端點使用 https；您自己網路上的伺服器可以標記為本地
+            extra_headers:
+              invalid_json: '必須是 JSON 對象，例如 {"X-Title": "Sure"}'
+        ai_route:
+          attributes:
+            ai_model:
+              incapable: 無法執行此功能：它需要 %{needs}
+              agent_chat_only: 是一個代理，僅回覆聊天
+            position:
+              one_embedding_model: 採取：文件使用一種嵌入模型
+            reasoning_effort:
+              needs_thinking: 需要有思考能力的模型
+            prompt:
+              missing_prompt: 命名 app/prompts 中沒有資料夾

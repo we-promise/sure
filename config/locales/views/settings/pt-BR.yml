@@ -5,7 +5,14 @@ pt-BR:
     settings_nav:
       accounts_label: Contas
       advanced_section_title: Avançado
+      ai_categorization_label: Categorização
+      ai_documents_label: Documentos
+      ai_endpoints_label: Pontos finais
+      ai_features_label: Funcionalidades de IA
+      ai_household_section_title: IA da família
+      ai_instance_section_title: IA da instância
       ai_prompts_label: Prompts de IA
+      ai_routes_label: Rotas
       auto_matches_label: Correspondências automáticas
       classifier_label: Classificador
       background_jobs_label: Tarefas em segundo plano

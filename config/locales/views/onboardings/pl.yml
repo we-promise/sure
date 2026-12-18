@@ -76,7 +76,7 @@ pl:
           builtin:
             title: Asystent zostanie włączony.
             body: Włącza to asystenta w aplikacji dla Twojego konta. To, z jakiego dostawcy AI korzysta i czy jest dostępny, nadal zależy od ustawień AI tej instancji.
-            not_configured: W tej instancji nie skonfigurowano jeszcze dostawcy AI. Administrator może go dodać w Ustawienia → Hosting własny.
+            not_configured: Na tej instancji nie skonfigurowano jeszcze dostawcy AI. Administrator może dodać go w Ustawienia → Punkty końcowe AI.
             unavailable: Obecne ustawienia AI Twojego gospodarstwa domowego nie uruchamiają asystenta w aplikacji, więc nie będzie on odpowiadać, dopóki administrator ich nie zmieni.
           external:
             title: Połącz agenta, kiedy zechcesz.

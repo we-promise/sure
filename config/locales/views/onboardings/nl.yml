@@ -75,7 +75,7 @@ nl:
           builtin:
             title: Uw assistent wordt ingeschakeld.
             body: Hiermee wordt de ingebouwde assistent voor uw account ingeschakeld. Welke AI-provider hij gebruikt en of hij beschikbaar is, hangt nog steeds af van de AI-instellingen van deze instantie.
-            not_configured: Er is nog geen AI-provider ingesteld op deze instantie. Een beheerder kan er een toevoegen via Instellingen → Zelfhosting.
+            not_configured: Op deze instantie is nog geen AI-provider ingesteld. Een beheerder kan er een toevoegen onder Instellingen → AI-endpunten.
             unavailable: Met de huidige AI-instellingen van uw huishouden draait de ingebouwde assistent niet. Hij antwoordt pas als een beheerder ze wijzigt.
           external:
             title: Koppel uw agent wanneer u er klaar voor bent.

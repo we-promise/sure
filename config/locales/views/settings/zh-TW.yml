@@ -5,7 +5,14 @@ zh-TW:
     settings_nav:
       accounts_label: 帳戶管理
       advanced_section_title: 進階設定
+      ai_categorization_label: 分類
+      ai_documents_label: 文件
+      ai_endpoints_label: 端點
+      ai_features_label: 人工智慧特點
+      ai_household_section_title: 家庭人工智慧
+      ai_instance_section_title: 實例人工智慧
       ai_prompts_label: AI 提示詞
+      ai_routes_label: 路線
       auto_matches_label: 自動配對
       background_jobs_label: 背景工作
       api_key_label: API 金鑰

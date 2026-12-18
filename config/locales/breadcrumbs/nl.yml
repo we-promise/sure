@@ -4,7 +4,12 @@ nl:
     account_sharings: "Accounts delen"
     account_statements: "Afschriftenkluis"
     accounts: "Accounts"
+    ai_categorization: Categorisatie
+    ai_documents: Documenten
+    ai_endpoints: AI-endpunten
+    ai_features: AI-functies
     ai_prompts: "AI-prompts"
+    ai_routes: AI-routes
     api_key: "API-sleutel"
     api_keys: "API-sleutels"
     appearance: "Weergave"

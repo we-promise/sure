@@ -75,7 +75,7 @@ es:
           builtin:
             title: Tu asistente se activa.
             body: Esto activa el asistente de la app para tu cuenta. El proveedor de IA que use, y si está disponible, sigue dependiendo de la configuración de IA de esta instancia.
-            not_configured: Esta instancia aún no tiene ningún proveedor de IA configurado. Un administrador puede añadir uno en Ajustes → Autoalojamiento.
+            not_configured: Aún no hay ningún proveedor de IA configurado en esta instancia. Un administrador puede añadir uno en Ajustes → Endpoints de IA.
             unavailable: La configuración de IA actual de tu hogar no permite usar el asistente de la app, así que no responderá hasta que un administrador la cambie.
           external:
             title: Conecta tu agente cuando quieras.

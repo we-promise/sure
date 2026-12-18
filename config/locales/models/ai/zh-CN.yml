@@ -2,11 +2,16 @@
 zh-CN:
   ai:
     availability:
+      assistant_off:
+        admin: "%{feature} 已关闭：此家庭的应用内助手设置为“无”。可在设置 → AI 功能中更改。"
       capability_missing:
-        admin: "%{feature} 不可用：已配置的 AI 模型均不支持此功能。请在“设置 → 自托管”中检查模型配置。"
+        admin: "%{feature} 不可用：没有已配置的 AI 模型能完成此操作。请在设置 → AI 端点中检查模型。"
         member: "%{feature} 不可用：已配置的 AI 模型均不支持此功能。"
+      cost_cap_reached:
+        admin: "%{feature} 已暂停：%{limit} 本月已达到 %{cap} 上限。免费模型继续运行。将于 %{resets_on} 重置。"
+        member: "%{feature} 已暂停：已达到本月的 AI 支出上限。将于 %{resets_on} 重置。"
       not_configured:
-        admin: "%{feature} 不可用：尚未为其配置 AI 模型。请在“设置 → 自托管”中添加模型。"
+        admin: "%{feature} 不可用：尚未为此配置 AI 模型。请在设置 → AI 路由中添加。"
         member: "%{feature} 不可用：此实例尚未为此功能配置 AI。"
       user_disabled:
         member: "%{feature} 需要开启 AI。您可以在 AI 助手中将其开启。"

@@ -77,7 +77,7 @@ fr:
           builtin:
             title: Votre assistant est activé.
             body: L'assistant intégré est activé pour votre compte. Le fournisseur d'IA utilisé, et sa disponibilité, dépendent toujours des paramètres d'IA de cette instance.
-            not_configured: Aucun fournisseur d'IA n'est encore configuré sur cette instance. Un administrateur peut en ajouter un dans Paramètres → Auto-hébergement.
+            not_configured: "Aucun fournisseur d'IA n'est encore configuré sur cette instance. Un admin peut en ajouter un dans Paramètres → Endpoints IA."
             unavailable: 'Les paramètres d''IA actuels de votre foyer ne permettent pas d''exécuter l''assistant intégré : il ne répondra pas tant qu''un administrateur ne les aura pas modifiés.'
           external:
             title: Connectez votre agent quand vous serez prêt.
