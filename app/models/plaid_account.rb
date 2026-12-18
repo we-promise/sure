@@ -77,9 +77,9 @@ class PlaidAccount < ApplicationRecord
 
   def upsert_plaid_holdings_snapshot!(holdings_snapshot)
     # A fetch alone does not supersede the last verified cash-only date.
-    coverage = raw_holdings_payload&.dig("_cash_coverage")
-    if coverage
-      holdings_snapshot = (holdings_snapshot.as_json || {}).merge("_cash_coverage" => coverage)
+    state = raw_holdings_payload&.slice("_cash_coverage", "_provisional_ledger")
+    if state.present?
+      holdings_snapshot = (holdings_snapshot.as_json || {}).merge(state)
     end
     assign_attributes(
       raw_holdings_payload: holdings_snapshot
@@ -88,9 +88,21 @@ class PlaidAccount < ApplicationRecord
     save!
   end
 
-  def record_cash_coverage!(account, date)
-    coverage = { "account_id" => account.id, "link_id" => account_provider.id, "date" => date.iso8601 }
-    update!(raw_holdings_payload: raw_holdings_payload.merge("_cash_coverage" => coverage))
+  def provisional_ledger?(link = account_provider)
+    marker = raw_holdings_payload&.dig("_provisional_ledger")
+    marker.present? && link && marker == [ link.account_id, link.id ]
+  end
+
+  def mark_provisional_ledger!(account)
+    update!(raw_holdings_payload: raw_holdings_payload.merge("_provisional_ledger" => [ account.id, account_provider.id ]))
+  end
+
+  def record_verified_snapshot!(account, date, cash_only:)
+    payload = raw_holdings_payload.except("_provisional_ledger")
+    if cash_only
+      payload["_cash_coverage"] = { "account_id" => account.id, "link_id" => account_provider.id, "date" => date.iso8601 }
+    end
+    update!(raw_holdings_payload: payload) if payload != raw_holdings_payload
   end
 
   def cash_coverage_date(link)

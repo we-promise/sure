@@ -18,6 +18,10 @@ class PlaidAccount::Investments::HoldingsSnapshot
     keys.size != keys.uniq.size
   end
 
+  def single_cash_row?
+    @rows.one? && @security_resolver.brokerage_cash_id?(@rows.first["security_id"])
+  end
+
   def positions
     normalize!
     @positions
@@ -32,6 +36,7 @@ class PlaidAccount::Investments::HoldingsSnapshot
     def normalize!
       return if defined?(@positions)
 
+      fail_snapshot!("missing_holdings") if @rows.empty?
       multiplier = Money::Currency.new(@currency).minor_unit_conversion
       # An available balance can be just the spendable cash. It cannot
       # establish that every security in a split snapshot was received.

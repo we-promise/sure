@@ -3415,6 +3415,16 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "account destruction locks the Plaid link before dependent holdings cleanup" do
+    investment = accounts(:investment)
+    link = AccountProvider.create!(account: investment, provider: plaid_accounts(:one))
+    holdings(:one).update!(account_provider: link)
+    queries = capture_sql_queries { investment.destroy! }
+    detach = queries.index { |sql| sql.include?('UPDATE "holdings"') }
+    assert detach
+    assert queries.take(detach).any? { |sql| sql.match?(/FROM "account_providers".*FOR UPDATE/) }
+  end
+
   test "unlink locks Plaid links before detaching holdings, in split publication order" do
     investment = accounts(:investment)
     link = AccountProvider.create!(account: investment, provider: plaid_accounts(:one))

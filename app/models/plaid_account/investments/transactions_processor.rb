@@ -82,9 +82,10 @@ class PlaidAccount::Investments::TransactionsProcessor
       nil
     end
     rows = rows.to_a if ledger
-    return complete if ledger && rows.empty?
+    return complete if ledger && rows.empty? && !block_given?
 
     plaid_account.with_activity_ledger(ledger) do
+      yield if block_given?
       rows.each do |transaction, security|
         # Keep the destination locked but roll back only the rejected row.
         if ledger

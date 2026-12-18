@@ -2,6 +2,10 @@ module Account::Linkable
   extend ActiveSupport::Concern
 
   included do
+    # Publication locks the link before touching holdings. Take the same
+    # order before dependent destruction nullifies their provider IDs.
+    before_destroy(prepend: true) { account_providers.order(:id).lock.load }
+
     # New generic provider association
     has_many :account_providers, dependent: :destroy
 
@@ -79,8 +83,13 @@ module Account::Linkable
   # Plaid can deliver trades before its first usable investment snapshot.
   # A manual reconciliation after unlink is an explicit total, even at zero.
   def awaiting_plaid_investment_anchor?
-    accountable_type == "Investment" && balance.zero? &&
-      !entries.valuations.excluding_scheduled.exists? && !balances.exists? && !holdings.exists? &&
+    return false unless accountable_type == "Investment"
+    return false if holdings.exists?
+
+    link = account_providers.find_by(provider_type: "PlaidAccount")
+    return true if link && link.provider.provisional_ledger?(link)
+
+    balance.zero? && !entries.valuations.excluding_scheduled.exists? && !balances.exists? &&
       (linked_to?("PlaidAccount") || (unlinked? && entries.exists?(source: "plaid")))
   end
 

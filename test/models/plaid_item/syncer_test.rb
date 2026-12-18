@@ -133,6 +133,27 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_match(/Investments/, sync.sync_stats.fetch("errors").sole.fetch("message"))
   end
 
+  test "a manual valuation cannot release a still-linked provisional ledger" do
+    feed = plaid_accounts(:one)
+    feed.account.update!(plaid_account_id: nil)
+    prepare_split_import(feed.reload, balance: 60)
+    feed.update!(raw_holdings_payload: feed.raw_holdings_payload.merge("transactions" => [ investment_trade ]))
+    PlaidAccount::Processor.new(feed).process
+    ledger = feed.reload.current_account
+    assert_predicate ledger.create_reconciliation(balance: 100, date: Date.current), :success?
+    Balance::Materializer.new(ledger).materialize_balances
+    assert_empty ledger.balances
+    assert_empty ledger.holdings
+    feed.update!(current_balance: 50)
+    assert PlaidAccount::Processor.new(feed).process.snapshot_rejected
+    assert_equal 100, ledger.entries.valuations.sole.amount
+    assert ledger.reload.defer_plaid_materialization?
+    travel_to 1.day.from_now do
+      PlaidAccount::Processor.new(feed.reload).process
+      refute ledger.reload.defer_plaid_materialization?
+    end
+  end
+
   test "a first split rejection imports activity without publishing unverified balances or holdings" do
     account = plaid_accounts(:one)
     account.account.update!(plaid_account_id: nil)
@@ -288,6 +309,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     link = AccountProvider.create!(provider: feed, account: original)
     row = feed.raw_transactions_payload.fetch("added").sole
     feed.update!(raw_transactions_payload: { added: [ row, row.merge("transaction_id" => "second", "amount" => 7) ] })
+    feed.update!(raw_holdings_payload: feed.raw_holdings_payload.merge("transactions" => [ investment_trade ]))
     scheduled = false
     on_write = lambda do |event|
       next if scheduled || event.payload[:name] != "Entry Create"
@@ -300,6 +322,8 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     end
     assert_equal replacement, link.reload.account
     assert_equal 2, original.entries.where(external_id: %w[batch-entry second]).count
+    assert original.entries.exists?(external_id: "window-trade")
+    refute replacement.entries.exists?(external_id: "window-trade")
     refute replacement.entries.exists?(external_id: "second")
   end
 

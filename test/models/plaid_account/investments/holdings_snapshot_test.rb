@@ -196,6 +196,22 @@ class PlaidAccount::Investments::HoldingsSnapshotTest < ActiveSupport::TestCase
     assert_empty account.holdings
   end
 
+  test "only a reconciled single cash row covers newer trades after a position closes" do
+    set_snapshot([ row("fund", 2, 10), row("fund", 3, 10) ], balance: 50)
+    processor.process
+    account = @plaid_account.reload.current_account
+    account.current_holdings.sole.update!(qty: 0, amount: 0)
+    @date += 1
+    Account::ProviderImportAdapter.new(account).import_trade(security: securities(:aapl), quantity: -1, price: 10,
+      amount: -10, currency: "USD", date: @date, external_id: "closed", source: "plaid")
+    set_snapshot([ row("cash", 100, 1) ], balance: 110)
+    processor.process
+    assert account.reload.defer_plaid_materialization?
+    set_snapshot([ row("cash", 100, 1) ], balance: 100)
+    processor.process
+    refute account.reload.defer_plaid_materialization?
+  end
+
   test "cash alone advances the anchor after the last position closes" do
     @date -= 1
     set_snapshot([ row("fund", 2, 10), row("fund", 3, 10) ], balance: 50)
