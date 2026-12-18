@@ -119,15 +119,20 @@ class PlaidAccount < ApplicationRecord
   def retire_applied_transactions!(ledger_id)
     return if raw_transactions_payload.blank?
 
-    payload = transactions_for_ledger(ledger_id)
-    pending = payload.slice("added", "modified").transform_values do |rows|
+    # Retirement is feed-wide: another ledger's undelivered rows are hidden
+    # from this ledger's write payload but still need their original binding.
+    removed = Array(raw_transactions_payload["removed"]).pluck("transaction_id").to_set
+    pending = raw_transactions_payload.slice("added", "modified").transform_values do |rows|
       rows.filter_map do |row|
-        # Acknowledgement fixes the replay destination without claiming a write.
-        row.merge("_pending_for" => ledger_id) if row["pending"] == true && !row["_applied_to"]
+        next unless row["pending"] == true && !row["_applied_to"] && !removed.include?(row["transaction_id"])
+
+        row.merge("_pending_for" => row["_pending_for"] || ledger_id)
       end
     end
-    if pending.values.any?(&:any?) && (retry_record = transaction_retries.find_by(account_id: ledger_id))
-      pending = PlaidTransactionRetry.excluding(pending, PlaidTransactionRetry.transaction_ids(retry_record.payload))
+    if pending.values.any?(&:any?)
+      transaction_retries.each do |retry_record|
+        pending = PlaidTransactionRetry.excluding(pending, PlaidTransactionRetry.transaction_ids(retry_record.payload))
+      end
     end
     update!(raw_transactions_payload: pending.compact_blank)
   end

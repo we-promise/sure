@@ -377,6 +377,21 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     end
   end
 
+  test "a concurrent merchant insert does not abort the Plaid write transaction" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    winner = ProviderMerchant.create!(provider_merchant_id: "shared", source: "plaid", name: "Other spelling")
+    row = feed.raw_transactions_payload.fetch("added").sole.merge("merchant_entity_id" => "shared")
+    feed.update!(raw_transactions_payload: { added: [ row ] })
+    # Simulate both lookups missing before the competing insert commits.
+    # A different name lets PostgreSQL enforce the provider ID constraint.
+    ProviderMerchant.stubs(:find_by).with(provider_merchant_id: "shared", source: "plaid").returns(nil, winner)
+    ProviderMerchant.stubs(:find_by).with(source: "plaid", name: "Example").returns(nil)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_equal winner, feed.current_account.entries.find_by!(external_id: "batch-entry").entryable.merchant
+  end
+
   test "an acknowledged pending change from an omitted feed cannot be replayed on a successor" do
     feed = plaid_accounts(:one)
     prepare_transaction_import(feed, balance: 50)
@@ -399,7 +414,8 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
       @plaid_item.process_accounts
       refute accounts(:investment).entries.exists?(external_id: "pending")
       feed.reload.upsert_plaid_transactions_snapshot!(PlaidItem::AccountsSnapshot::TransactionsData.new([], [ row ], []))
-      @plaid_item.process_accounts
+      snapshot.stubs(:transactions_data).returns(OpenStruct.new(added: [], modified: [], removed: []))
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
       refute accounts(:investment).entries.exists?(external_id: "pending")
       link.update!(account: original)
       @plaid_item.process_accounts
