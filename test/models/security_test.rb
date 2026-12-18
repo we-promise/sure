@@ -489,4 +489,114 @@ class SecurityTest < ActiveSupport::TestCase
 
     assert_equal Money.new(200, "USD"), security.current_price_in("USD")
   end
+
+  test "brandfetch_isin_url uses the /isin/ route and refuses a malformed ISIN" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    Setting.stubs(:brand_fetch_logo_size).returns(120)
+
+    assert_equal(
+      "https://cdn.brandfetch.io/isin/FR0004040608/icon/fallback/lettermark/w/120/h/120?c=test-client-id",
+      Security.brandfetch_isin_url(" fr0004040608 ")
+    )
+    [ nil, "", "FR000404060", "FR0004040608X", "1R0004040608", "FR/../0608", "FR000404060?" ].each do |bad|
+      assert_nil Security.brandfetch_isin_url(bad), "#{bad.inspect} reached the URL"
+    end
+  end
+
+  test "brandfetch_icon_url is nil for a broker id with no website" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+
+    assert_nil Security.new(ticker: "SAXO-STOCK:13858").brandfetch_icon_url
+    assert_not_nil Security.new(ticker: "AIGGL").brandfetch_icon_url
+    assert_match "example.com", Security.new(ticker: "SAXO-STOCK:13858", website_url: "https://example.com").brandfetch_icon_url
+  end
+
+  test "assign_isin_logo replaces a logo generated from the ticker" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    sec = Security.create!(ticker: "AIGGL", name: "AIGGL")
+    assert_includes sec.logo_url, "/AIGGL/icon/"
+
+    sec.assign_isin_logo("IE00B4L5Y983")
+
+    assert_includes sec.reload.logo_url, "/isin/IE00B4L5Y983/icon/"
+  end
+
+  test "assign_isin_logo leaves a website, provider or user logo alone" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+
+    with_site = Security.create!(ticker: "WEB1", name: "Web", website_url: "https://example.com")
+    with_site.assign_isin_logo("IE00B4L5Y983")
+    assert_includes with_site.reload.logo_url, "example.com"
+
+    with_cdn = Security.create!(ticker: "CDN1", name: "Cdn", logo_url: "https://example.com/logo.png")
+    with_cdn.assign_isin_logo("IE00B4L5Y983")
+    assert_equal "https://example.com/logo.png", with_cdn.reload.logo_url
+  end
+
+  test "assign_isin_logo clears a logo generated from a broker id, but keeps an ISIN logo without an ISIN" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    sec = Security.create!(ticker: "SAXO-STOCK:13858", name: "ABC")
+    sec.update_column(:logo_url, "https://cdn.brandfetch.io/SAXO-STOCK:13858/icon/fallback/lettermark/w/120/h/120?c=old")
+
+    sec.assign_isin_logo(nil)
+    assert_nil sec.reload.logo_url
+
+    sec.assign_isin_logo("FR0004040608")
+    assert_includes sec.reload.logo_url, "/isin/FR0004040608/icon/"
+
+    sec.assign_isin_logo(nil)
+    assert_includes sec.reload.logo_url, "/isin/FR0004040608/icon/"
+  end
+
+  test "assign_isin_logo advances updated_at so cached fragments refresh" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    sec = Security.create!(ticker: "AIGGL", name: "AIGGL")
+    sec.update_column(:updated_at, 1.day.ago)
+
+    assert_changes -> { sec.reload.updated_at } do
+      sec.assign_isin_logo("IE00B4L5Y983")
+    end
+  end
+
+  test "assign_isin_logo does not overwrite a logo stored since the instance was loaded" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    stale = Security.create!(ticker: "AIGGL", name: "AIGGL")
+    stale.update_column(:logo_url, nil)
+    stale_copy = Security.find(stale.id)
+    Security.find(stale.id).update_column(:logo_url, "https://example.com/provider.png")
+
+    stale_copy.assign_isin_logo("IE00B4L5Y983")
+
+    assert_equal "https://example.com/provider.png", stale.reload.logo_url
+  end
+
+  test "assign_isin_logo leaves a security alone once it carries an exchange, even from a stale instance" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    sec = Security.create!(ticker: "AIGGL", name: "AIGGL")
+    sec.update_column(:logo_url, nil)
+    stale_copy = Security.find(sec.id)
+    Security.find(sec.id).update_column(:exchange_operating_mic, "XLON")
+
+    stale_copy.assign_isin_logo("IE00B4L5Y983")
+
+    assert_nil sec.reload.logo_url
+  end
+
+  test "display_logo_url ignores a stored logo generated from a broker id" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    sec = Security.new(ticker: "SAXO-STOCK:13858",
+      logo_url: "https://cdn.brandfetch.io/SAXO-STOCK:13858/icon/fallback/lettermark/w/120/h/120?c=test-client-id")
+
+    assert_nil sec.display_logo_url
+  end
+
+  test "assign_isin_logo ignores a malformed ISIN" do
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    sec = Security.create!(ticker: "AIGGL", name: "AIGGL")
+    before = sec.logo_url
+
+    sec.assign_isin_logo("not-an-isin")
+
+    assert_equal before, sec.reload.logo_url
+  end
 end
