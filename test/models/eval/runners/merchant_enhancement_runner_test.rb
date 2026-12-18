@@ -76,9 +76,20 @@ class Eval::Runners::MerchantEnhancementRunnerTest < ActiveSupport::TestCase
 
     metrics = Eval::Runners::MerchantEnhancementRunner.new(@run).run.metrics
 
-    assert_equal "no answer for this sample", result_for(@person).actual_output["error"]
+    assert_equal "no answer for this sample (the model answered 1 of 5 in its batch)", result_for(@person).actual_output["error"]
     assert_not result_for(@person).correct
     assert_equal 4, metrics["samples_errored"]
+  end
+
+  test "samples the generation never sent are an outage, not the model's omissions" do
+    answer(@brand => "netflix.com")
+    Eval::GenerationClient.any_instance.stubs(:unreached_ids).returns([ @regional, @cautious, @person ].map { _1.id.to_s })
+
+    run = Eval::Runners::MerchantEnhancementRunner.new(@run).run
+
+    assert_equal "Eval::Outage::NotReached", result_for(@regional).metadata["error_class"]
+    assert_equal "no answer for this sample (the model answered 1 of 5 in its batch)", result_for(@local).actual_output["error"]
+    assert run.reload.failed?, "3 of 5 samples not reached is an outage"
   end
 
   test "a failed call records every sample of the batch as errored" do
@@ -91,13 +102,26 @@ class Eval::Runners::MerchantEnhancementRunnerTest < ActiveSupport::TestCase
     assert_equal 0, metrics["wrong_websites"]
   end
 
-  test "an AI error raised by the call records the batch as errored" do
+  test "an AI error raised by the call records the batch as errored, with its class" do
+    Eval::GenerationClient.any_instance.stubs(:enhance_provider_merchants).raises(Ai::Error::InvalidOutput, "not JSON")
+
+    run = Eval::Runners::MerchantEnhancementRunner.new(@run).run
+
+    assert_equal 5, run.metrics["samples_errored"]
+    assert_equal "not JSON", result_for(@brand).actual_output["error"]
+    assert_equal "Ai::Error::InvalidOutput", result_for(@brand).metadata["error_class"]
+    assert_equal "completed", run.status, "an unusable answer is the model's accuracy, not an outage"
+  end
+
+  test "a run that mostly failed with an outage is failed, keeping its metrics" do
     Eval::GenerationClient.any_instance.stubs(:enhance_provider_merchants).raises(Ai::Error::RateLimited, "slow down")
 
-    metrics = Eval::Runners::MerchantEnhancementRunner.new(@run).run.metrics
+    run = Eval::Runners::MerchantEnhancementRunner.new(@run).run
 
-    assert_equal 5, metrics["samples_errored"]
-    assert_equal "slow down", result_for(@brand).actual_output["error"]
+    assert run.reload.failed?
+    assert_equal "Eval::Outage: 5 of 5 samples failed with an outage, most often Ai::Error::RateLimited: slow down (5 samples)",
+                 run.error_message
+    assert_equal 5, run.metrics["samples_errored"]
   end
 
   test "an unexpected error from the call fails the run with that error" do

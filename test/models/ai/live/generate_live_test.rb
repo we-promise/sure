@@ -31,6 +31,11 @@ class AiGenerateLiveTest < ActiveSupport::TestCase
     "kilo/kilo-auto/free" => { key: nil, api_key: "anonymous", protocol: :compatible, json_mode: :auto, max_output_tokens: 8192,
                                base_url: ENV.fetch("KILO_BASE_URL", "https://api.kilo.ai/api/gateway"),
                                extra_headers: { "X-KiloCode-OrganizationId" => ENV.fetch("KILO_ORG_ID", "") } },
+    # Vercel's AI Gateway, which serves the `ai-live` label's inference (its key is the
+    # repository's OPENAI_ACCESS_TOKEN secret): chat completions, as a self-hoster's custom URL
+    # gets.
+    "vercel/openai/gpt-4.1-mini" => { key: "AI_GATEWAY_API_KEY", protocol: :compatible, json_mode: :auto,
+                                      base_url: ENV.fetch("AI_GATEWAY_BASE_URL", "https://ai-gateway.vercel.sh/v1") },
     # OpenRouter free tiers, same Stripe-style gateway; auto JSON mode since free-model
     # support for strict json_schema is unknown until the run.
     "openrouter/cohere/north-mini-code:free" => { key: "OPENROUTER_LIVE_API_KEY", protocol: :compatible, preset: :openrouter, json_mode: :auto,

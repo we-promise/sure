@@ -227,7 +227,7 @@ class Eval::Runners::CategorizationRunnerTest < ActiveSupport::TestCase
 
     result = eval_run.results.find_by(eval_sample_id: sample.id)
     assert_not result.correct
-    assert_equal "no answer for this sample", result.actual_output["error"]
+    assert_equal "no answer for this sample (the model answered 0 of 1 in its batch)", result.actual_output["error"]
     assert_equal 0.0, Eval::Metrics::CategorizationMetrics.new(eval_run).calculate[:null_accuracy]
   end
 
