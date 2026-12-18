@@ -15,6 +15,99 @@ class EnableBankingItem::ImporterEarlyFetchTest < ActiveSupport::TestCase
     @item.stubs(:upsert_enable_banking_snapshot!)
   end
 
+  test "a stale item uses the session that requested history and warns about excluded setup accounts" do
+    EnableBankingItem.find(@item.id).update!(session_id: "fresh", full_history_fetch_requested_at: Time.current)
+    provider = mock()
+    provider.expects(:get_session).with(session_id: "fresh").returns(accounts: [], accounts_data: [])
+
+    result = EnableBankingItem::Importer.new(@item, enable_banking_provider: provider).import
+
+    assert_equal 1, result[:setup_skipped]
+    assert_not_nil @item.reload.full_history_fetch_requested_at
+    assert_nil @eba.reload.early_fetched_at
+  end
+
+  test "an excluded account cannot process a previous balance or schedule a balance sync" do
+    link!
+    @eba.update!(current_balance: 420)
+    @item.stubs(:import_latest_enable_banking_data).returns(success: true, bound_account_ids: [], accounts_unmatched: 1)
+    EnableBankingAccount::Processor.expects(:new).never
+    @item.expects(:schedule_account_syncs).never
+
+    EnableBankingItem::Syncer.new(@item).perform_sync(Sync.create!(syncable: @item))
+
+    assert_equal 420, @eba.reload.current_balance
+  end
+
+  test "sparse session rows refresh only matched addresses without replacing snapshots" do
+    link!
+    missing = @item.enable_banking_accounts.create!(uid: "absent", account_id: "stale", name: "Other", currency: "EUR")
+    link!(missing)
+    importer = build_importer
+    importer.stubs(:fetch_session_data).returns(
+      accounts: [ "current" ], accounts_data: [ { uid: "current", identification_hash: "early_uid" } ]
+    )
+
+    result = importer.import
+
+    assert result[:success]
+    assert_equal 1, result[:accounts_unmatched]
+    assert_equal [ "current" ], @requests.pluck(:account_id)
+    assert_equal "current", @eba.reload.account_id
+    assert_equal "Compte", @eba.name
+    assert_equal "stale", missing.reload.account_id
+  end
+
+  test "an explicitly empty session mapping cannot reuse old addresses" do
+    link!
+    importer = build_importer
+    importer.stubs(:fetch_session_data).returns(accounts: [], accounts_data: [])
+
+    assert_equal 1, importer.import[:accounts_unmatched]
+    assert_empty @requests
+  end
+
+  test "a request arriving after session lookup stays pending for the next sync" do
+    importer = EnableBankingItem::Importer.new(@item, enable_banking_provider: mock())
+    importer.stubs(:fetch_and_store_transactions).returns(success: true, transactions_count: 0)
+    item = @item
+    importer.define_singleton_method(:fetch_session_data) do
+      rows = [ { uid: "early-uuid", identification_hash: "early_uid" } ]
+      item.enable_banking_accounts.create!(uid: "late", account_id: "late-api", name: "Late", currency: "EUR")
+      item.update!(session_id: "successor", full_history_fetch_requested_at: Time.current)
+      { accounts: rows }
+    end
+    importer.import
+
+    assert_not_nil @item.reload.full_history_fetch_requested_at
+    assert_nil @item.enable_banking_accounts.find_by!(uid: "late").early_fetched_at
+  end
+
+  test "unresolved consent does not report a successful authorization" do
+    provider = mock()
+    provider.stubs(:create_session).returns(session_id: "new", accounts: [
+      { identification_hash: "same", uid: "a" }, { identification_hash: "same", uid: "b" }
+    ])
+    @item.stubs(:enable_banking_provider).returns(provider)
+
+    assert_raises(EnableBankingItem::UnresolvedConsent) { @item.complete_authorization(code: "code") }
+    assert @item.reload.requires_update?
+    assert_nil @item.full_history_fetch_requested_at
+  end
+
+  test "unresolved rows retain the history request and never use a stale linked address" do
+    link!
+    request_full_history!
+    importer = build_importer
+    importer.stubs(:fetch_session_data).returns(accounts: [
+      { identification_hash: "same", uid: "a" }, { identification_hash: "same", uid: "b" }
+    ])
+    importer.import
+
+    assert_empty @requests
+    assert_not_nil @item.reload.full_history_fetch_requested_at
+  end
+
   test "complete_authorization requests a full-history fetch" do
     provider = mock()
     provider.stubs(:create_session).returns(session_id: "new_sess", accounts: [])
@@ -30,7 +123,7 @@ class EnableBankingItem::ImporterEarlyFetchTest < ActiveSupport::TestCase
   test "complete_authorization writes the request only after the session's accounts exist" do
     provider = mock()
     provider.stubs(:create_session).returns(
-      session_id: "new_sess", accounts: [ { uid: "session_uid", account_id: { iban: "FR7630006000011234567890189" }, currency: "EUR" } ] # pipelock:ignore IBAN
+      session_id: "new_sess", accounts: [ { uid: "session_api", identification_hash: "session_uid", account_id: { iban: "FR7630006000011234567890189" }, currency: "EUR" } ] # pipelock:ignore IBAN
     )
     @item.stubs(:enable_banking_provider).returns(provider)
 
@@ -45,7 +138,7 @@ class EnableBankingItem::ImporterEarlyFetchTest < ActiveSupport::TestCase
     provider = mock()
     provider.stubs(:create_session).returns(
       session_id: "new_sess",
-      accounts: [ { uid: "ok_uid", currency: "EUR" }, { uid: "failing_uid", currency: "EUR" } ]
+      accounts: [ { uid: "ok_api", identification_hash: "ok_uid", currency: "EUR" }, { uid: "failing_api", identification_hash: "failing_uid", currency: "EUR" } ]
     )
     @item.stubs(:enable_banking_provider).returns(provider)
     # The second account fails validation.
