@@ -7,7 +7,10 @@ zh-CN:
     ai_categorization: 分类
     ai_documents: 文档
     ai_endpoints: AI 端点
+    ai_families: 家庭
+    ai_family_routes: 我们的路由
     ai_features: AI 功能
+    ai_keys: 密钥和支出
     ai_prompts: AI 提示词
     ai_routes: AI 路由
     api_key: API 密钥

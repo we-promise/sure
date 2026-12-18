@@ -8,9 +8,12 @@ ru:
       ai_categorization_label: Категоризация
       ai_documents_label: Документы
       ai_endpoints_label: Конечные точки
+      ai_families_label: Домохозяйства
+      ai_family_routes_label: Наши маршруты
       ai_features_label: Функции ИИ
       ai_household_section_title: ИИ домохозяйства
       ai_instance_section_title: ИИ инстанции
+      ai_keys_label: Ключи и расходы
       ai_prompts_label: Запросы ИИ
       ai_routes_label: Маршруты
       auto_matches_label: Автоматическое сопоставление

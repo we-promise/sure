@@ -7,7 +7,10 @@ pt-PT:
     ai_categorization: Categorização
     ai_documents: Documentos
     ai_endpoints: Endpoints de IA
+    ai_families: Famílias
+    ai_family_routes: As nossas rotas
     ai_features: Funcionalidades de IA
+    ai_keys: Chaves e gastos
     ai_prompts: Comandos de IA
     ai_routes: Rotas de IA
     api_key: Chave de API

@@ -7,7 +7,10 @@ tr:
     ai_categorization: Kategorizasyon
     ai_documents: Belgeler
     ai_endpoints: Yapay zeka uç noktaları
+    ai_families: Haneler
+    ai_family_routes: Rotalarımız
     ai_features: Yapay zeka özellikleri
+    ai_keys: Anahtarlar ve harcamalar
     ai_prompts: AI İstemleri
     ai_routes: AI rotaları
     api_key: API Anahtarı
