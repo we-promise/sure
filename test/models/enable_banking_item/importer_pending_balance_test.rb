@@ -873,6 +873,8 @@ class EnableBankingItem::ImporterPendingBalanceTest < ActiveSupport::TestCase
     def stub_transactions(booked:, pending:)
       @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "BOOK")).returns([ booked, false ])
       @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "PDNG")).returns([ pending, false ])
+      # Asked for on credit cards only (deferred-debit purchases).
+      @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "OTHR")).returns([ [], false ])
     end
 
     def stub_balances(*balances)

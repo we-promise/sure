@@ -43,6 +43,11 @@ class EnableBankingEntry::Processor
   # with neither transaction_id nor entry_reference.
   CONTENT_ID_PREFIX = "enable_banking_content_"
 
+  # Longer than a deferred-debit card's monthly statement cycle (up to 31 days),
+  # with a margin for the statement to book: how far back OTHR purchases are
+  # fetched, and how long one stays pending before it counts as stale.
+  DEFERRED_DEBIT_CYCLE_DAYS = 45
+
   # extra key listing external_ids a transaction was previously stored under.
   #
   # Deliberately not auto_claimed_pending_ids. That key also makes
@@ -70,7 +75,7 @@ class EnableBankingEntry::Processor
     # in PSD2). Generate a deterministic content-based ID so these transactions
     # can still be imported idempotently. Uses the same fields as the importer's
     # dedup key so the two strategies stay in sync.
-    date = data[:booking_date].presence || data[:value_date].presence || data[:transaction_date]
+    date = raw_date_value(data)
     amount = data.dig(:transaction_amount, :amount).presence || data[:amount]
     currency = data.dig(:transaction_amount, :currency).presence || data[:currency]
     direction = data[:credit_debit_indicator]
@@ -186,11 +191,23 @@ class EnableBankingEntry::Processor
       line.match?(/\A(POS|ATM)\s+\d+[.,]\d{2}\b.*\d{1,2}[.\/]\d{1,2}\.?\s+\d{2}:\d{2}\z/i)
   end
 
-  # Prefer booking_date, fall back to value_date, then transaction_date.
-  # Timestamps are read in the family's timezone.
-  def self.transaction_date(raw_transaction_data, timezone)
+  # The raw date a row is dated by: booking_date, else value_date, else
+  # transaction_date. STET deferred-debit card purchases (BPCE) stay in OTHR
+  # until the monthly statement closes, with no booking_date and the future
+  # settlement date, shared by the whole cycle, as value_date: those are dated
+  # by transaction_date, the purchase date.
+  def self.raw_date_value(raw_transaction_data)
     data = raw_transaction_data.with_indifferent_access
-    date_value = data[:booking_date] || data[:value_date] || data[:transaction_date]
+    if data[:status] == "OTHR" && data[:booking_date].blank? && data[:transaction_date].present?
+      return data[:transaction_date]
+    end
+
+    data[:booking_date].presence || data[:value_date].presence || data[:transaction_date]
+  end
+
+  # Dated by raw_date_value. Timestamps are read in the family's timezone.
+  def self.transaction_date(raw_transaction_data, timezone)
+    date_value = raw_date_value(raw_transaction_data)
 
     case date_value
     when String
@@ -561,6 +578,8 @@ class EnableBankingEntry::Processor
 
       eb[:merchant_category_code] = data[:merchant_category_code] if data[:merchant_category_code].present?
       eb[:pending] = true if pending_payload?
+      # Waits for its statement, not for a few days (see DEFERRED_DEBIT_CYCLE_DAYS).
+      eb[:deferred_debit] = true if pending_payload? && data[:status] == "OTHR"
 
       eb.compact!
       eb.empty? ? nil : { enable_banking: eb }
