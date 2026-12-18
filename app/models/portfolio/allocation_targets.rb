@@ -33,7 +33,8 @@ class Portfolio::AllocationTargets
   end
 
   # Weights and band may arrive as form strings; anything that is not a
-  # number is kept as nil so validation refuses it.
+  # finite number ("Infinity" and "NaN" parse) is kept as nil so validation
+  # refuses it.
   def initialize(weights: {}, band: DEFAULT_BAND)
     @weights = weights.to_h.to_h { |asset_class, weight| [ asset_class.to_s, to_number(weight) ] }
     @band = to_number(band)
@@ -60,7 +61,8 @@ class Portfolio::AllocationTargets
 
   private
     def to_number(value)
-      value.is_a?(Numeric) ? value.to_d : BigDecimal(value.to_s, exception: false)
+      number = value.is_a?(Numeric) ? value.to_d : BigDecimal(value.to_s, exception: false)
+      number if number&.finite?
     end
 
     # JSON has no decimal type, and a BigDecimal serialises as a string.

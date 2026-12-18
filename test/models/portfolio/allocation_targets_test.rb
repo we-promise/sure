@@ -42,6 +42,19 @@ class Portfolio::AllocationTargetsTest < ActiveSupport::TestCase
     assert refused.errors.added?(:weights, :out_of_range, class_name: "equity")
   end
 
+  # BigDecimal parses both strings into non-finite values that no range or
+  # sum check can compare or store.
+  test "an Infinity or NaN weight or band is refused, not raised" do
+    %w[Infinity -Infinity NaN].each do |value|
+      weight = targets(equity: value, fixed_income: 40)
+      band = targets(band: value)
+
+      assert_not weight.valid?, "weight #{value}"
+      assert weight.errors.added?(:weights, :out_of_range, class_name: "equity"), "weight #{value}"
+      assert_not band.valid?, "band #{value}"
+    end
+  end
+
   test "the band runs from 0 to 50 points" do
     assert targets(band: 0).valid?
     assert targets(band: 50).valid?
