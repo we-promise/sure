@@ -52,7 +52,12 @@
 
   <%= turbo_frame_tag dom_id(@account, :chart_details) do %>
     <div class="px-4 space-y-2">
-      <%= render partial: "shared/trend_change", locals: { trend: trend, comparison_label: comparison_label } %>
+      <%= render partial: "shared/trend_change", locals: {
+            trend: trend,
+            comparison_label: comparison_label,
+            show_percentage: !account.credit_card?,
+            signed_amount: account.credit_card?
+          } %>
 
       <% if account.credit_card? && credit_limit? %>
         <div class="w-full space-y-1.5 privacy-sensitive sm:w-90 sm:max-w-full" data-testid="credit-limit">

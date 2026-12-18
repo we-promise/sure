@@ -893,8 +893,67 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_no_selector "[role='meter']"
   end
 
+  test "credit card change line omits percentage and signs positive amounts" do
+    trend = Trend.new(
+      current: Money.new(6_100, "INR"),
+      previous: Money.new(6_000, "INR"),
+      favorable_direction: "down"
+    )
+
+    render_credit_limit(limit: 100_000, used: 6_000, trend: trend)
+
+    assert_includes page.text.squish, "+₹100.00 vs. start of year"
+    assert_no_text "1.7%"
+  end
+
+  test "credit card change line omits percentage without a known limit" do
+    trend = Trend.new(
+      current: Money.new(6_100, "INR"),
+      previous: Money.new(6_000, "INR"),
+      favorable_direction: "down"
+    )
+
+    render_credit_limit(limit: nil, used: 6_000, trend: trend)
+
+    assert_includes page.text.squish, "+₹100.00 vs. start of year"
+    assert_no_text "1.7%"
+  end
+
+  test "credit card change line keeps negative signs without a percentage" do
+    trend = Trend.new(
+      current: Money.new(5_900, "INR"),
+      previous: Money.new(6_000, "INR"),
+      favorable_direction: "down"
+    )
+
+    render_credit_limit(limit: 100_000, used: 6_000, trend: trend)
+
+    assert_includes page.text.squish, "-₹100.00 vs. start of year"
+    assert_no_text "1.7%"
+  end
+
+  test "non-credit-card change lines keep their percentage" do
+    account = accounts(:depository)
+    component = UI::Account::Chart.new(account: account)
+    component.stubs(:series).returns(Series.new(
+      start_date: Date.current, end_date: Date.current, interval: "1 day", values: []
+    ))
+    component.stubs(:trend).returns(Trend.new(
+      current: Money.new(1_100, account.currency),
+      previous: Money.new(1_000, account.currency),
+      favorable_direction: "up"
+    ))
+    component.stubs(:comparison_label).returns("vs. start of year")
+
+    render_inline(component)
+
+    assert_includes page.text.squish, "$100.00"
+    assert_no_text "+$100.00"
+    assert_text "10.0%"
+  end
+
   private
-    def render_credit_limit(limit:, used:)
+    def render_credit_limit(limit:, used:, trend: nil)
       account = accounts(:credit_card)
       account.reload
       account.update!(balance: used, currency: "INR")
@@ -905,7 +964,7 @@ class UI::Account::ChartTest < ViewComponent::TestCase
       component.stubs(:series).returns(Series.new(
         start_date: Date.current, end_date: Date.current, interval: "1 day", values: []
       ))
-      component.stubs(:trend).returns(Trend.new(current: Money.new(1, "INR"), previous: Money.new(1, "INR"), favorable_direction: "down"))
+      component.stubs(:trend).returns(trend || Trend.new(current: Money.new(1, "INR"), previous: Money.new(1, "INR"), favorable_direction: "down"))
       component.stubs(:comparison_label).returns("vs. start of year")
 
       render_inline(component)
