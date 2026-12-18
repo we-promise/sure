@@ -196,6 +196,18 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the assistant panel says why chat isn't available, worded for an admin or a member" do
+    use_ai_routes(chat: [])
+
+    get new_chat_url
+    assert_select "p", text: I18n.t("ai.availability.not_configured.member", feature: "Chat")
+    assert_not_includes response.body, "OPENAI_ACCESS_TOKEN"
+
+    sign_in users(:sure_support_staff)
+    get new_chat_url
+    assert_select "p", text: I18n.t("ai.availability.not_configured.admin", feature: "Chat")
+  end
+
   test "new shows the AI consent screen instead of the compose form when AI is disabled" do
     @user.update!(ai_enabled: false)
 

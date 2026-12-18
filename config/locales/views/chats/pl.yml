@@ -9,9 +9,6 @@ pl:
       family_note: "Jako administrator rodziny włączasz też kategoryzację AI i wykrywanie sprzedawców dla swojej rodziny, które wysyłają nazwy, notatki, kwoty i sprzedawców transakcji, to, czy każda jest przychodem czy wydatkiem, oraz nazwy twoich kategorii."
       enable_button: Włącz czaty AI
       title: Włącz czaty AI
-      unavailable_description_html: Aby korzystać z asystenta AI, musisz ustawić zmienną
-        środowiskową <code class="bg-surface-inset px-1 py-0.5 rounded font-mono text-xs">OPENAI_ACCESS_TOKEN</code>
-        albo skonfigurować ją w ustawieniach Self-Hosting swojej instancji.
     ai_greeting:
       commands_hint_html: Możesz użyć <span class="bg-container border border-secondary
         px-1.5 py-0.5 rounded font-mono text-xs">/</span>, aby uzyskać dostęp do poleceń

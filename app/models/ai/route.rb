@@ -34,6 +34,24 @@ Ai::Route = Data.define(:feature, :model, :prompt, :json_mode, :reasoning_effort
 
   def agent? = endpoint.agent?
 
+  # USD per million input and output tokens: the model's own prices, else RubyLLM's registry's
+  # under the endpoint's provider; a kind neither has is nil.
+  def price
+    provider = endpoint.ruby_llm_provider
+    %i[input output].to_h do |kind|
+      [ kind, model.prices[kind] || (Ai::RubyLlmInternals.registry_price(model.name, provider:, kind:) if provider) ]
+    end
+  end
+
+  # Whether a spending limit stops this entry. Only a model priced at $0 is free: one with no price
+  # can't have its spend counted, so it stops too. An embedding model has no output price.
+  def paid?
+    input, output = price.values_at(:input, :output)
+    return true unless input&.zero?
+
+    output.nil? ? !model.capable?(:embedding) : !output.zero?
+  end
+
   # A hash of needs (categorize) means a generation and a judgement: either set qualifies.
   def model_capable?(needs)
     needs.is_a?(Hash) ? needs.values.any? { model.capable?(_1) } : model.capable?(needs)
