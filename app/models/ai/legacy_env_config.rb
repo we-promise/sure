@@ -32,7 +32,8 @@ class Ai::LegacyEnvConfig
   JSON_MODES = Ai::Config::Endpoint::JSON_MODES.map(&:to_s).freeze
   ANTHROPIC_MAX_TOKENS = 4096
   EMBEDDING_TIMEOUT = 120
-  EXTERNAL_ASSISTANT_TIMEOUT = 120 # Assistant::External::Client::TIMEOUT_READ
+  # An external assistant's first turn on a new session can take minutes on a local model.
+  EXTERNAL_ASSISTANT_TIMEOUT = 900
 
   # The inputs a snapshot depends on, so Ai::Config rebuilds when one changes.
   ENV_PREFIXES = %w[OPENAI_ ANTHROPIC_ LLM_ JEV_ EMBEDDING_ VECTOR_STORE_ EXTERNAL_ASSISTANT_ CATEGORIZATION_PROVIDER].freeze
@@ -116,7 +117,8 @@ class Ai::LegacyEnvConfig
   end
 
   def self.fingerprint
-    [ ENV.to_h.select { |name, _| name.start_with?(*ENV_PREFIXES) }.sort, SETTING_FIELDS.map { Setting.public_send(_1) } ].hash
+    # chat_turn_seconds sets the external assistant's timeout.
+    [ ENV.to_h.select { |name, _| name.start_with?(*ENV_PREFIXES) }.sort, SETTING_FIELDS.map { Setting.public_send(_1) }, chat_turn_seconds ].hash
   end
 
   def build
@@ -266,8 +268,9 @@ class Ai::LegacyEnvConfig
       allowed = env("EXTERNAL_ASSISTANT_ALLOWED_EMAILS").to_s.split(",").map { _1.strip.downcase }.compact_blank
       endpoint = Ai::Config::Endpoint.new(
         name: "external_assistant", protocol: :compatible, base_url: config.url, api_key: config.token,
-        location: Ai::Config::Endpoint.location_for(config.url), timeout_seconds: EXTERNAL_ASSISTANT_TIMEOUT, agent: true,
-        agent_settings: { allowed_emails: allowed, agent_id: config.agent_id, session_key: config.session_key }
+        # A longer turn (AI_RESPONSE_TIMEOUT) is also how long the agent may take to send its first byte.
+        location: Ai::Config::Endpoint.location_for(config.url), timeout_seconds: [ EXTERNAL_ASSISTANT_TIMEOUT, self.class.chat_turn_seconds ].max, agent: true,
+        agent_settings: { allowed_emails: allowed, agent_id: config.agent_id }
       )
       Ai::Config::Model.new(endpoint:, name: config.model)
     end

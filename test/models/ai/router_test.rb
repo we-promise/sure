@@ -64,6 +64,27 @@ class Ai::RouterTest < ActiveSupport::TestCase
     assert Ai.available?(:bill_setup, family: @family, user: @user)
   end
 
+  test "a family whose assistant is mcp_only has no chat, and keeps its other features" do
+    use_ai_routes
+    @family.update!(assistant_type: "mcp_only")
+
+    availability = Ai.availability(:chat, family: @family, user: @user)
+    assert_equal :assistant_off, availability.reason
+    assert_includes availability.message_for(@user), "MCP"
+    assert_not availability.offered?
+    assert Ai.available?(:categorize, family: @family)
+  end
+
+  test "chat is offered to someone who hasn't turned AI on, and not when no model can chat" do
+    use_ai_routes
+    @user.update!(ai_enabled: false)
+    assert Ai.availability(:chat, family: @family, user: @user).offered?
+    assert Ai.availability(:chat, family: @family).offered?
+
+    use_ai_routes(chat: %w[embed/nomic-embed-text])
+    assert_equal :capability_missing, Ai.availability(:chat, family: @family).reason, "the setup's answer comes before consent"
+  end
+
   test "an agent endpoint serves chat only for families whose chat mode is external" do
     use_ai_routes(chat: %w[agent/openclaw/main])
     @family.update!(assistant_type: "builtin")

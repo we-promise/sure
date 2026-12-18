@@ -1,7 +1,7 @@
 class ChatReservationsController < ApplicationController
-  include FeatureGuardable
+  include AiFeatureGuard
 
-  guard_feature unless: -> { Current.user.ai_enabled? }
+  requires_ai :chat
 
   def create
     reservation = ChatReservation.for(Current.user)

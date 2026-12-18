@@ -6,6 +6,7 @@ class Api::V1::MessagesControllerTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:family_admin)
     @user.update!(ai_enabled: true)
+    use_ai_routes
 
     @user.api_keys.active.destroy_all
     @write_key = ApiKey.create!(user: @user, name: "Chat Write Key", scopes: [ "read_write" ], source: "mobile", display_key: "test_write_#{SecureRandom.hex(8)}")

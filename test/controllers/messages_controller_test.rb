@@ -6,6 +6,7 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
   setup do
     sign_in @user = users(:family_admin)
     @chat = chats(:one)
+    use_ai_routes
   end
 
   test "sends the message and asks for a reply" do
@@ -35,13 +36,25 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("messages.create.chat_not_found"), flash[:alert]
   end
 
-  test "redirects to the chat instead of creating a message if AI is disabled" do
+  test "goes back to the chat with the reason instead of creating a message if AI is disabled" do
     @user.update!(ai_enabled: false)
 
     assert_no_difference("Message.count") do
-      post chat_messages_url(@chat), params: { message: { content: "Hello" } }
+      post chat_messages_url(@chat), params: { message: { content: "Hello" } }, headers: { "HTTP_REFERER" => chat_url(@chat) }
     end
 
-    assert_redirected_to chat_path(@chat)
+    assert_redirected_to chat_url(@chat)
+    assert_equal I18n.t("ai.availability.user_disabled.member", feature: "Chat"), flash[:alert]
+  end
+
+  test "a message sent from the chat sidebar while chat is unavailable gets the reason as a notification" do
+    use_ai_routes(chat: [])
+
+    assert_no_difference("Message.count") do
+      post chat_messages_url(@chat), params: { message: { content: "Hello" } }, as: :turbo_stream
+    end
+
+    assert_response :forbidden
+    assert_select "turbo-stream[action=append][target=notification-tray]"
   end
 end

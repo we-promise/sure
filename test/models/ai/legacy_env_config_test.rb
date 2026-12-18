@@ -251,6 +251,15 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_not config.routes_for(:bill_setup).any?(&:agent?)
   end
 
+  test "the external assistant may wait as long as a chat turn longer than its 15 minutes" do
+    env = { "EXTERNAL_ASSISTANT_URL" => "https://agent.example.test/v1", "EXTERNAL_ASSISTANT_TOKEN" => "agent-token" }
+
+    Setting.stubs(:ai_response_timeout).returns(nil)
+
+    assert_equal 900, build(env.merge("AI_RESPONSE_TIMEOUT" => nil)).routes_for(:chat).last.endpoint.timeout_seconds
+    assert_equal 1_200, build(env.merge("AI_RESPONSE_TIMEOUT" => "1200")).routes_for(:chat).last.endpoint.timeout_seconds
+  end
+
   test "the Jev host shown to members is never the raw endpoint, which can carry credentials" do
     assert_equal "jev.example.test", Ai::LegacyEnvConfig::Jev.host_for("https://user:secret@jev.example.test/v1/systemone")
     assert_equal Ai::LegacyEnvConfig::Jev::UNREADABLE_HOST, Ai::LegacyEnvConfig::Jev.host_for("https://user:secret@bad host/v1")
@@ -307,5 +316,15 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_equal "https://gateway.example/v1", first_model(inherited, :embed).endpoint.base_url
     assert_equal "sk-saved", first_model(inherited, :embed).endpoint.api_key
     assert_equal "http://ollama:11434", first_model(written, :embed).endpoint.base_url
+  end
+
+  test "a new response timeout reaches the external assistant's endpoint within the same job" do
+    with_env_overrides("EXTERNAL_ASSISTANT_URL" => "https://agent.example.test/v1", "EXTERNAL_ASSISTANT_TOKEN" => "agent-token", "AI_RESPONSE_TIMEOUT" => nil) do
+      Setting.stubs(:ai_response_timeout).returns(nil)
+      Ai::Config.current
+      Setting.stubs(:ai_response_timeout).returns(1_200)
+
+      assert_equal 1_200, Ai::Config.current.routes_for(:chat).last.endpoint.timeout_seconds
+    end
   end
 end

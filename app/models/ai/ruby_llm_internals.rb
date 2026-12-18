@@ -22,4 +22,13 @@ module Ai::RubyLlmInternals
   def queue_message(chat, content)
     RubyLLM::ActiveRecord::ChatQueue.new(chat).push(content:, attachments: nil, steer: true, sender: nil)
   end
+
+  # Has a chat provider class send each request's messages through `filter` (given the messages
+  # and the provider's slug). Provider#complete is the one place a turn's every request passes,
+  # after RubyLLM re-reads the chat as it claims it and as queued messages join.
+  def filter_sent_messages(provider_class, &filter)
+    provider_class.prepend(Module.new do
+      define_method(:complete) { |messages, **options, &block| super(filter.call(messages, slug), **options, &block) }
+    end)
+  end
 end
