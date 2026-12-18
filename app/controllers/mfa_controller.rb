@@ -175,31 +175,38 @@ class MfaController < ApplicationController
 
   # Rack::Attack stops rapid form submissions before routing to create or disable.
   def rate_limited
-    response.headers["Retry-After"] = request.env.fetch("rack.attack.match_data").fetch(:period).to_s
-    render_rate_limit_page(request.delete? ? settings_security_path : new_mfa_path)
+    fallback = request.delete? ? settings_security_path : new_mfa_path
+    render_rate_limit(fallback, request.env.fetch("sure.mfa_retry_after"))
   end
 
   private
 
     def confirm_password(fallback:)
-      case Current.user.confirm_mfa_password(params[:password], request: request, actor: Current.true_user)
+      result = Current.user.confirm_mfa_password(params[:password], request: request, actor: Current.true_user)
+      case result
       when :accepted
         return true
-      when :rate_limited
-        response.headers["Retry-After"] = User::MFA_PASSWORD_WINDOW.to_i.to_s
-        if self.class.html_submission?(request)
-          render_rate_limit_page(fallback)
-        else
-          render json: { error: t("mfa.rate_limited") }, status: :too_many_requests
-        end
+      when User::MfaPasswordLimit
+        render_rate_limit(fallback, result.retry_after)
       else
         redirect_to fallback, alert: t(".invalid_password")
       end
       false
     end
 
-    def render_rate_limit_page(fallback)
-      render :rate_limited, locals: { fallback: fallback }, status: :too_many_requests
+    def render_rate_limit(fallback, retry_after)
+      response.headers["Retry-After"] = retry_after.to_s
+      minutes, seconds = retry_after.divmod(60)
+      wait = []
+      wait << t("mfa.wait_minutes", count: minutes, default: :"datetime.distance_in_words.x_minutes") if minutes.positive?
+      wait << t("mfa.wait_seconds", count: seconds, default: :"datetime.distance_in_words.x_seconds") if seconds.positive?
+      message = t("mfa.rate_limited", wait: wait.join(" "))
+
+      if self.class.html_submission?(request)
+        render :rate_limited, locals: { fallback: fallback, message: message }, status: :too_many_requests
+      else
+        render json: { error: message }, status: :too_many_requests
+      end
     end
 
     # A user who signs in through an identity provider has no local password to

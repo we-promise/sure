@@ -259,15 +259,23 @@ class Rack::Attack
 
   # Configure response for throttled requests
   self.throttled_responder = lambda do |request|
-    if mfa_management_request.call(request) && MfaController.html_submission?(ActionDispatch::Request.new(request.env))
-      next MfaController.action(:rate_limited).call(request.env)
+    retry_after = 60
+    if mfa_management_request.call(request)
+      # Rack::Attack starts a new counter on each period boundary.
+      match = request.env.fetch("rack.attack.match_data")
+      period = match.fetch(:period)
+      retry_after = period - (match.fetch(:epoch_time) % period)
+      if MfaController.html_submission?(ActionDispatch::Request.new(request.env))
+        request.env["sure.mfa_retry_after"] = retry_after
+        next MfaController.action(:rate_limited).call(request.env)
+      end
     end
 
     [
       429, # status
       {
         "Content-Type" => "application/json",
-        "Retry-After" => "60"
+        "Retry-After" => retry_after.to_s
       },
       [ { error: "Rate limit exceeded. Try again later." }.to_json ]
     ]

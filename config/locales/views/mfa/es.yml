@@ -2,7 +2,7 @@
 es:
   mfa:
     back: Volver
-    rate_limited: Demasiados intentos de introducir la contraseña. Espera un poco antes de volver a cambiar la autenticación de dos factores.
+    rate_limited: La configuración de la autenticación de dos factores no está disponible temporalmente. Vuelve a intentarlo dentro de %{wait}.
     local_password_required: La verificación en dos pasos necesita una contraseña local. La tuya se gestiona en tu proveedor de identidad.
     backup_codes:
       backup_codes_description: Cada código solo se puede usar una vez. Mantén estos códigos

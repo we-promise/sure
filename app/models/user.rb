@@ -47,6 +47,7 @@ class User < ApplicationRecord
   MFA_BACKUP_CODE_COUNT = 8
   MFA_PASSWORD_ATTEMPTS = 10
   MFA_PASSWORD_WINDOW = 15.minutes
+  MfaPasswordLimit = Data.define(:retry_after)
 
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
   validate :ensure_valid_profile_image
@@ -600,8 +601,9 @@ class User < ApplicationRecord
   # MFA
   def confirm_mfa_password(password, request:, actor:)
     with_lock(requires_new: true) do
-      window_id, failures = SecurityAuditLog.mfa_password_window(user: self, since: MFA_PASSWORD_WINDOW.ago)
-      next :rate_limited if failures >= MFA_PASSWORD_ATTEMPTS
+      since = MFA_PASSWORD_WINDOW.ago
+      window_id, failures, oldest_at = SecurityAuditLog.mfa_password_window(user: self, since: since)
+      next MfaPasswordLimit.new((oldest_at - since).ceil) if failures >= MFA_PASSWORD_ATTEMPTS
 
       # Reserve the audit entry before checking the password. Only a failed
       # check commits it as a failure, and no committed history is removed.
@@ -617,7 +619,8 @@ class User < ApplicationRecord
     end
   rescue ActiveRecord::ActiveRecordError => e
     Rails.logger.error("[Mfa] Could not record password confirmation for user #{id}: #{e.class}")
-    :rate_limited
+    # The store may recover before the password window expires.
+    MfaPasswordLimit.new(1.minute.to_i)
   end
 
   def setup_mfa!

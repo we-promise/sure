@@ -2,7 +2,7 @@
 fr:
   mfa:
     back: Retour
-    rate_limited: Trop de tentatives de saisie du mot de passe. Veuillez patienter avant de modifier à nouveau l’authentification à deux facteurs.
+    rate_limited: Les paramètres de l’authentification à deux facteurs sont temporairement indisponibles. Réessayez dans %{wait}.
     backup_codes:
       backup_codes_description: Chaque code ne peut être utilisé qu'une seule fois.
         Gardez ces codes en sécurité et protégés.

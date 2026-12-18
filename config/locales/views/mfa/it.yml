@@ -2,7 +2,7 @@
 it:
   mfa:
     back: Indietro
-    rate_limited: Troppi tentativi di inserimento della password. Attendi prima di modificare di nuovo l’autenticazione a due fattori.
+    rate_limited: Le impostazioni dell’autenticazione a due fattori sono temporaneamente non disponibili. Riprova tra %{wait}.
     backup_codes:
       backup_codes_description: Ogni codice può essere usato una sola volta. Tieni questi codici al sicuro.
       backup_codes_title: I tuoi codici di backup
