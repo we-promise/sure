@@ -81,6 +81,14 @@ class Family < ApplicationRecord
   # Entry amount convention in Sure: inflow is negative, so flip the sign.
   # Result is allowed to go negative (net outflow last 30d) so the headline
   # reflects reality; the controller decides how to render.
+  # Whether no other household uses this server. Generated demo households don't count.
+  def only_household?
+    return true if Family.count == 1
+
+    demo_family_ids = Subscription.where(stripe_id: Subscription::DEMO_STRIPE_ID).select(:family_id)
+    Family.where.not(id: demo_family_ids).limit(2).pluck(:id) == [ id ]
+  end
+
   def savings_inflow_velocity(range: 30.days.ago.to_date..Date.current, account_ids: nil)
     ids = account_ids || goal_linked_account_ids
     return 0 if ids.empty?

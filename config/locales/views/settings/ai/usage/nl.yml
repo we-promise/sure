@@ -1,0 +1,26 @@
+---
+nl:
+  settings:
+    ai:
+      usage:
+        show:
+          page_title: "LLM-gebruik en kosten"
+          subtitle: "Volg uw AI-gebruik en geschatte kosten"
+          start_date: "Startdatum"
+          end_date: "Einddatum"
+          filter: "Filteren"
+          total_calls: "Totaal aantal aanroepen"
+          avg_cost_per_call: "Gem. kosten/aanroep"
+          based_on_calls: "Gebaseerd op %{with_cost} van %{total} aanroepen met kostengegevens"
+          total_tokens: "Totaal aantal tokens"
+          prompt: "prompt"
+          completion: "voltooiing"
+          total_cost: "Totale kosten"
+          recent_usage: "Recent gebruik"
+          col_date: "Datum"
+          col_model: "Model"
+          col_tokens: "Tokens"
+          col_cost: "Kosten"
+          failed: "Mislukt"
+          no_usage_data: "Geen gebruiksgegevens gevonden voor de geselecteerde periode"
+          cost_estimates_title: "Over kostenschattingen"

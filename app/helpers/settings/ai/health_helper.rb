@@ -20,12 +20,7 @@ module Settings::Ai::HealthHelper
   end
 
   def ai_feature_names(features)
-    features.map { t("ai.consent_rows.#{Ai::Routes::SHADOW_FEATURES.include?(_1) ? _1 : Ai::Routes.row_key(_1)}") }.uniq.to_sentence
-  end
-
-  # A feature as llm_usages and ai_comparisons name it, or an older name that has no label.
-  def ai_operation_name(operation)
-    Ai::Routes::MATRIX.key?(operation.to_sym) ? ai_feature_names([ operation.to_sym ]) : operation
+    features.map { t("ai.consent_rows.#{Ai::Routes.usage_feature(_1)}") }.uniq.to_sentence
   end
 
   def ai_confidence_band(row)

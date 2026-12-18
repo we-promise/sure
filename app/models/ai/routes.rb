@@ -96,6 +96,16 @@ module Ai::Routes
   # Routing (`route_of:`) doesn't move a feature to another row; only `consent_as:` does.
   def row_key(feature) = consent_key(fetch(feature)[:shadow_of] || feature)
 
+  # The feature an llm_usages.operation counts under where usage is shown: its consent row, or a
+  # shadow's own key, so comparisons are told apart from real calls. An older operation that has
+  # no row keeps its name.
+  def usage_feature(operation)
+    key = operation.to_sym
+    return operation unless MATRIX.key?(key)
+
+    SHADOW_FEATURES.include?(key) ? key : row_key(key)
+  end
+
   # The consent rows a person sees, one per thing they recognise.
   def consent_keys = features.reject { fetch(_1)[:shadow_of] }.map { consent_key(_1) }.uniq
 
