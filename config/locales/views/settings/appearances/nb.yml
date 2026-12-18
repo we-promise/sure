@@ -23,5 +23,7 @@ nb:
         dashboard_account_groups_description: "Disse kontoseksjonene vises utvidet på oversikten og i kontosidefeltet. Du kan fortsatt skjule dem manuelt når som helst."
         split_grouped_title: "Grupper oppdelte transaksjoner"
         split_grouped_description: "Vis oppdelte transaksjoner gruppert under hovedtransaksjonen i transaksjonslisten. Når dette er av, vises delene som egne rader."
+        show_counterparty_account_title: "Vis kontodetaljer for motparten"
+        show_counterparty_account_description: "Vis de siste 4 tegnene i motpartens IBAN eller kontonummer i detaljene for en transaksjon, når bankforbindelsen din oppgir det. Vises bare når disse dataene finnes."
         auto_generate_transaction_names_title: "Generer transaksjonsnavn automatisk"
         auto_generate_transaction_names_description: "Når navnet på en manuelt registrert transaksjon står tomt, fylles det ut fra valgt kategori og forhandler (f.eks. «Underholdning - Netflix»). Et navn kreves fortsatt hvis ingen av dem er valgt. Gjelder hele husholdningen, og påvirker bare nye transaksjoner."
