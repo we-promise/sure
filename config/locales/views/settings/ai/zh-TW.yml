@@ -8,6 +8,8 @@ zh-TW:
           no_limit: 無限制
           privacy: 此處未顯示家庭本身的鑰匙、型號及其花費。
           save: 節省
+          usage: 支出明細
+          endpoint_at_limit: "%{endpoint} 已達到其自身的每月限額，因此該端點的付費呼叫已對所有家庭停止。"
           subtitle: 每個家庭的人工智慧本月在伺服器金鑰上的支出及其限額。
           title: 家庭
         update:
