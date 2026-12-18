@@ -551,6 +551,79 @@ module Security::Provided
     [ importer.import_provider_prices, importer.provider_error ]
   end
 
+  SPLIT_CHECK_INTERVAL = 12.hours
+
+  # Records the stock splits the price provider reports with an ex-date in the
+  # range, through Security::Split.record!: a split entered by hand stays, and
+  # a provider's replaces an earlier provider's. Checked at most once per
+  # SPLIT_CHECK_INTERVAL per security and date range, because every account
+  # holding it syncs through here and a short range must not stand in for a
+  # longer one. Returns how many of the reported splits stand as this
+  # provider's.
+  def import_provider_splits(start_date:, end_date:, clear_cache: false)
+    provider = price_data_provider
+    return 0 unless provider&.supports_splits?
+
+    check_key = split_check_key(start_date, end_date)
+    return 0 if !clear_cache && !Rails.cache.write(check_key, true, expires_in: SPLIT_CHECK_INTERVAL, unless_exist: true)
+
+    begin
+      record_provider_splits(provider, start_date, end_date)
+    rescue StandardError
+      Rails.cache.delete(check_key)
+      raise
+    end
+  end
+
+  def split_check_key(start_date, end_date)
+    "security_split_check:#{id}:#{start_date}:#{end_date}"
+  end
+  private :split_check_key
+
+  def record_provider_splits(provider, start_date, end_date)
+    source = self.class.provider_key_for(provider)
+    response = provider.fetch_security_splits(
+      symbol: ticker,
+      exchange_operating_mic: exchange_operating_mic,
+      start_date: start_date,
+      end_date: end_date
+    )
+
+    unless response.success?
+      Rails.cache.delete(split_check_key(start_date, end_date))
+      DebugLogEntry.capture(
+        category: "security_split_fetch",
+        level: "warn",
+        message: "Split fetch failed",
+        source: self.class.name,
+        provider_key: source,
+        metadata: { security_id: id, ticker: ticker, provider_error: response.error&.message }
+      )
+      return 0
+    end
+
+    response.data.count do |split|
+      Security::Split.record!(
+        security: self,
+        ex_date: split.ex_date,
+        numerator: split.numerator,
+        denominator: split.denominator,
+        source: source
+      ).source == source
+    rescue ActiveRecord::RecordInvalid => e
+      DebugLogEntry.capture(
+        category: "security_split",
+        level: "warn",
+        message: "Provider split refused",
+        source: self.class.name,
+        provider_key: source,
+        metadata: { security_id: id, ticker: ticker, ex_date: split.ex_date.iso8601, error: e.message }
+      )
+      false
+    end
+  end
+  private :record_provider_splits
+
   # Replaces the fund's holdings wholesale rather than merging: a constituent
   # that has left the fund must leave the table with it, and a merge would leave
   # it behind for ever.

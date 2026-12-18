@@ -265,8 +265,69 @@ class Provider::TwelveData < Provider
     end
   end
 
+  def supports_splits?
+    true
+  end
+
+  # Twelve Data reports a 4-for-1 split as `from_factor: 4, to_factor: 1`.
+  def fetch_security_splits(symbol:, exchange_operating_mic: nil, start_date:, end_date:)
+    with_provider_response do
+      dates = start_date.to_date..end_date.to_date
+
+      throttle_request
+      response = client.get("#{base_url}/splits") do |req|
+        req.params["symbol"] = symbol
+        req.params["mic_code"] = exchange_operating_mic
+        req.params["start_date"] = dates.begin.to_s
+        req.params["end_date"] = dates.end.to_s
+      end
+
+      parsed = JSON.parse(response.body)
+      check_api_error!(parsed)
+
+      Array(parsed["splits"]).filter_map do |row|
+        numerator, denominator = split_terms(row["from_factor"], row["to_factor"])
+        unless numerator
+          capture_discarded_split_row(row, symbol, "terms do not describe a split")
+          next
+        end
+
+        begin
+          ex_date = Date.parse(row["date"].to_s)
+          next unless dates.cover?(ex_date)
+
+          Split.new(
+            symbol: symbol,
+            ex_date: ex_date,
+            numerator: numerator,
+            denominator: denominator,
+            exchange_operating_mic: exchange_operating_mic
+          )
+        rescue Date::Error
+          capture_discarded_split_row(row, symbol, "unreadable ex-date")
+          nil
+        end
+      end.sort_by(&:ex_date)
+    end
+  end
+
   private
     attr_reader :api_key
+
+    # A split row the provider sent but this could not read is a partial
+    # response (AGENTS.md): the range stays marked checked for the next
+    # SPLIT_CHECK_INTERVAL, so without an entry here a dropped split is
+    # indistinguishable from a genuine no-splits answer.
+    def capture_discarded_split_row(row, symbol, reason)
+      DebugLogEntry.capture(
+        category: "security_split",
+        level: "warn",
+        message: "TwelveData split row discarded: #{reason}",
+        source: self.class.name,
+        provider_key: "twelve_data",
+        metadata: { symbol: symbol, from_factor: row["from_factor"], to_factor: row["to_factor"], date: row["date"] }.compact
+      )
+    end
 
     # TwelveData tags crypto symbols with `instrument_type: "Digital Currency"` and
     # `mic_code: "DIGITAL_CURRENCY"`, and returns an empty `currency` field for them.

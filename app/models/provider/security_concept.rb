@@ -47,6 +47,8 @@ module Provider::SecurityConcept
     end
   end
   Price = Data.define(:symbol, :date, :price, :currency, :exchange_operating_mic)
+  # `numerator` new shares for every `denominator` old ones, as in Security::Split.
+  Split = Data.define(:symbol, :ex_date, :numerator, :denominator, :exchange_operating_mic)
 
   # `SecurityInfo#constituents` when the provider sent a holdings block it
   # cannot read. Distinct from nil, which means the fund lists nothing: an
@@ -68,6 +70,29 @@ module Provider::SecurityConcept
 
   def fetch_security_prices(symbol:, exchange_operating_mic:, start_date:, end_date:)
     raise NotImplementedError, "Subclasses must implement #fetch_security_prices"
+  end
+
+  # Whether the provider can report stock splits. Providers that can override
+  # this and #fetch_security_splits.
+  def supports_splits?
+    false
+  end
+
+  # Returns Split values with an ex-date in start_date..end_date.
+  def fetch_security_splits(symbol:, exchange_operating_mic:, start_date:, end_date:)
+    raise NotImplementedError, "Subclasses that support splits must implement #fetch_security_splits"
+  end
+
+  # A provider's split terms as whole numbers of new shares per old ones,
+  # reduced: 3.0 and 1.0 become 3 and 1, and a 1.5-for-1 split becomes 3 and 2.
+  # Nil for terms that are missing, not positive, or change nothing.
+  def split_terms(new_shares, old_shares)
+    ratio = Rational(new_shares.to_s) / Rational(old_shares.to_s)
+    return nil unless ratio.positive? && ratio != 1
+
+    [ ratio.numerator, ratio.denominator ]
+  rescue ArgumentError, TypeError, ZeroDivisionError
+    nil
   end
 
   # Whether this provider can answer for a security's sector/industry.

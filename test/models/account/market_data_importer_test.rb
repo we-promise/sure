@@ -267,6 +267,26 @@ class Account::MarketDataImporterTest < ActiveSupport::TestCase
     Account::MarketDataImporter.new(account).import_security_prices
   end
 
+  test "asks for splits over the same window as prices" do
+    family = Family.create!(name: "Smith", currency: "USD")
+    account = family.accounts.create!(name: "Brokerage", currency: "USD", balance: 0, accountable: Investment.new)
+    security = Security.create!(ticker: "AAPL", exchange_operating_mic: "XNAS")
+    trade_date = 10.days.ago.to_date
+    account.entries.create!(
+      name: "Buy AAPL", date: trade_date, amount: 100, currency: "USD",
+      entryable: Trade.new(security: security, qty: 1, price: 100, currency: "USD",
+                           investment_activity_label: "Buy")
+    )
+    importer = Account::MarketDataImporter.new(account)
+    window = importer.price_windows.fetch(security.id)
+
+    Security.any_instance.stubs(:import_provider_details)
+    Security.any_instance.expects(:import_provider_prices).with(start_date: window.start_date, end_date: window.end_date)
+    Security.any_instance.expects(:import_provider_splits).with(start_date: window.start_date, end_date: window.end_date)
+
+    importer.import_security_prices
+  end
+
   test "caps a sold security at its closing trade despite later zero holdings" do
     family = Family.create!(name: "Smith", currency: "USD")
 
