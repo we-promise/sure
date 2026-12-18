@@ -51,6 +51,15 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     )
   end
 
+  test "a budgeted amount with more decimals than its currency shows them all" do
+    @water_budget_category.update!(budgeted_spending: BigDecimal("12.3456"))
+
+    get budget_budget_categories_path(@budget)
+
+    # Shown as stored, so an edit starts from the amount the budget holds.
+    assert_select "input##{dom_id(@water_budget_category, :budgeted_spending)}[value='12.3456']"
+  end
+
   test "index marks budget form values as privacy-sensitive" do
     parent_form_selector = "##{dom_id(@parent_budget_category, :form)}"
     uncategorized_form_selector = "##{dom_id(@budget, :uncategorized_budget_category_form)}"
@@ -59,8 +68,14 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "#{parent_form_selector} .privacy-sensitive.privacy-sensitive-interactive input##{dom_id(@parent_budget_category, :budgeted_spending)}"
+    # A text money field would auto-submit on every blur; only an edit saves.
+    assert_select "input##{dom_id(@parent_budget_category, :budgeted_spending)}[data-autosubmit-trigger-event='change']"
     assert_select "#{parent_form_selector} p.text-secondary.privacy-sensitive", text: /\/m avg/
     assert_select "#{uncategorized_form_selector} .privacy-sensitive input[name='uncategorized']"
+    # The same read-only money field as the category rows (w-36, calculator
+    # button), so the uncategorized row is not narrower than the others.
+    assert_select "#{uncategorized_form_selector} [data-controller='money-field'].w-36 input[name='uncategorized'][disabled]"
+    assert_select "#{uncategorized_form_selector} button[data-money-field-target='toggle'][disabled]"
     assert_select "#{uncategorized_form_selector} p.text-secondary.privacy-sensitive", text: /\/m avg/
   end
 

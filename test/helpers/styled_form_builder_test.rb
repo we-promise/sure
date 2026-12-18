@@ -1,6 +1,8 @@
 require "test_helper"
 
 class StyledFormBuilderTest < ActionView::TestCase
+  include ApplicationHelper
+
   setup do
     @builder = StyledFormBuilder.new(:account_statement, nil, self, {})
   end
@@ -50,6 +52,14 @@ class StyledFormBuilderTest < ActionView::TestCase
     assert_equal "1500", @builder.money_field_text(BigDecimal("1500"), Money::Currency.new("JPY"), step: "any")
     assert_equal "12.50", @builder.money_field_text(Money.new(12.5, "USD"), usd, step: "any")
     assert_equal "1.23", @builder.money_field_text(BigDecimal("1.23456"), usd, step: "any", precision: 2)
+  end
+
+  test "money_field_text rounds a fixed precision as a decimal and keeps min_precision" do
+    usd = Money::Currency.new("USD")
+
+    assert_equal "99999999999999.99", @builder.money_field_text(BigDecimal("99999999999999.99"), usd)
+    assert_equal "0.13", @builder.money_field_text(BigDecimal("0.125"), usd)
+    assert_equal "1.2346", @builder.money_field_text(BigDecimal("1.23456"), usd, min_precision: 4)
   end
 
   test "blank_zero leaves a zero money field empty" do

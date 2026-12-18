@@ -9,6 +9,19 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     @entry = entries(:trade)
   end
 
+  # A zero-quantity trade edits its amount directly. The value is a Money,
+  # whose to_s is the formatted "$1,234.56", so the field showed that text,
+  # marked itself invalid and blocked every save of the form.
+  test "a zero-quantity trade's amount field holds a plain number" do
+    @entry.trade.update!(qty: 0)
+    @entry.update!(amount: -1234.56)
+
+    get trade_url(@entry)
+
+    assert_response :success
+    assert_equal "1234.56", css_select("input[name='entry[amount]']").first["value"]
+  end
+
   # The header used to read the amount's sign and call every trade a buy or a
   # sell, so an inbound transfer — Questrade journals one, and so do the
   # self-custody wallets — was shown as a purchase it never was.

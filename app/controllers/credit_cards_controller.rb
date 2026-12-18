@@ -19,6 +19,8 @@ class CreditCardsController < ApplicationController
     :day_count_convention
   )
 
+  before_action :refuse_amounts_with_too_many_decimals, only: [ :create, :update ]
+
   def update
     # The update saves more than once (locks), which clears saved_changes, so
     # compare the limit before and after instead.
@@ -35,6 +37,40 @@ class CreditCardsController < ApplicationController
   end
 
   private
+    # The card's amounts are stored with CreditCard::AMOUNT_DECIMALS decimals.
+    # The money field refuses more in the browser; a form sent without it (no
+    # JavaScript, a direct request) would have them rounded when saved, so it
+    # is refused here too. Provider syncs do not come through here.
+    AMOUNT_FIELDS = %i[available_credit credit_limit minimum_payment minimum_payment_floor annual_fee].freeze
+
+    def refuse_amounts_with_too_many_decimals
+      submitted = params.dig(:account, :accountable_attributes)
+      return unless submitted.respond_to?(:key?)
+
+      fields = AMOUNT_FIELDS.select { |field| too_many_decimals?(submitted[field]) }
+      return if fields.empty?
+
+      message = t("shared.money_field.above_max_decimals", count: CreditCard::AMOUNT_DECIMALS)
+      @error_message = fields.map { |field| "#{CreditCard.human_attribute_name(field)}: #{message}" }.join(" ")
+      # The form comes back with what was typed, not saved: the card's amounts
+      # as entered (see the form), the name, the currency and the rest.
+      if action_name == "create"
+        @account = rebuilt_account_from_submission
+        set_link_options
+        render :new, status: :unprocessable_entity
+      else
+        @account.assign_attributes(account_params.except(:return_to, :balance, :opening_balance_date, :cost_basis_method))
+        render :edit, status: :unprocessable_entity
+      end
+    end
+
+    # Compared as a decimal, so an exponent ("1e-25") is not taken for a
+    # whole number.
+    def too_many_decimals?(value)
+      amount = BigDecimal(value.to_s.strip, exception: false)
+      amount.present? && amount.finite? && amount.round(CreditCard::AMOUNT_DECIMALS) != amount
+    end
+
     def update_enable_banking_settings
       eb_params = params.permit(account: { enable_banking: [ :treat_balance_as_available_credit ] })
         .dig(:account, :enable_banking)

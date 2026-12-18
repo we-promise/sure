@@ -301,6 +301,51 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_includes statement.errors[:currency], "is invalid"
   end
 
+  test "an unknown currency falls back to the saved one, then the account's or family's" do
+    statement = AccountStatement.create_from_upload!(
+      family: @family,
+      account: nil,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
+    )
+    statement.update_column(:currency, nil)
+
+    statement.currency = "NOPE"
+    assert_equal @family.currency.upcase, statement.known_statement_currency
+
+    statement.account = @account
+    assert_equal @account.currency.upcase, statement.known_statement_currency
+
+    statement.update_column(:currency, "EUR")
+    statement.currency = "NOPE"
+    assert_equal "EUR", statement.known_statement_currency
+  end
+
+  # known_statement_currency (the statement form) and the vector store bridge
+  # (main's AI documents) live side by side on AccountStatement; one record
+  # uses both, so neither shadows or breaks the other.
+  test "a statement keeps its form currency fallback next to its vector store document" do
+    statement = AccountStatement.create_from_upload!(
+      family: @family,
+      account: @account,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
+    )
+    assert_not statement.indexed_in_vector_store?
+
+    VectorStore::Registry.stubs(:adapter).returns(
+      stub(upload_file: VectorStore::Response.new(success?: true, data: { file_id: "file_both" }, error: nil))
+    )
+    @family.update!(vector_store_id: "vs_test")
+    assert statement.index_in_vector_store!
+    assert statement.indexed_in_vector_store?
+    assert_equal statement.id.to_s, statement.vector_store_document.metadata["account_statement_id"].to_s
+    # A second run finds the document instead of making a copy.
+    assert_not statement.index_in_vector_store!
+
+    statement.currency = "NOPE"
+    assert_equal @account.currency.upcase, statement.known_statement_currency
+    assert statement.indexed_in_vector_store?
+  end
+
   test "rejects unsupported file extension even when mime type is broadly allowed" do
     assert_raises(AccountStatement::InvalidUploadError) do
       AccountStatement.create_from_upload!(

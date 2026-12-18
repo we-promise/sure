@@ -22,6 +22,40 @@ class SplitsTest < ApplicationSystemTestCase
     end
   end
 
+  # The name and amount line used to stop short of the lines below it: the
+  # first row kept an empty spacer and the others an inline remove button
+  # where the right edge should be. The remove button now sits on the card's
+  # corner, so every line of every row ends at the same edge.
+  test "new split rows line up the name and amount line with the pickers below" do
+    entry = create_transaction(amount: 100, name: "Split widths", account: accounts(:depository))
+    [ [ 1400, 900 ], [ 390, 844 ] ].each do |width, height|
+      page.driver.browser.manage.window.resize_to(width, height)
+      visit new_transaction_split_path(entry)
+
+      within "dialog" do
+        click_on I18n.t("splits.new.add_row")
+        rows = all("[data-split-transaction-target='row']", count: 2)
+
+        edges = rows.map do |row|
+          page.evaluate_script(<<~JS, row)
+            (function (card) {
+              const right = (el) => Math.round(el.getBoundingClientRect().right)
+              const amount = card.querySelector("[data-money-field-target='amount']").closest("[data-controller='money-field']")
+              const tags = card.querySelector(".category-select-container").parentElement.lastElementChild
+              return [right(amount), right(tags)]
+            })(arguments[0])
+          JS
+        end
+        edges.each { |amount_right, tags_right| assert_equal tags_right, amount_right, "at #{width}px" }
+        assert_equal edges.first, edges.last, "rows differ at #{width}px"
+
+        # The extra row can still be removed from its corner button.
+        within(rows.last) { find("button[aria-label='#{I18n.t("splits.new.remove_row")}']").click }
+        assert_selector "[data-split-transaction-target='row']", count: 1
+      end
+    end
+  end
+
   test "edit dialog saves the merchant and tags picked with the DS pickers" do
     merchant = @user.family.merchants.create!(name: "Split Grocer")
 

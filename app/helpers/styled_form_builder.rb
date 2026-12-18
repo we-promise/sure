@@ -106,14 +106,17 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
   # padded to the currency's precision: money_field_controller leaves that
   # text unrounded, so an auto-submitting form saves exactly what is shown.
   # blank_zero leaves a zero empty, so typing a value needs no clearing first.
-  def money_field_text(value, currency, precision: nil, step: nil, blank_zero: false)
+  # Otherwise the amount is rounded as a decimal to the field's precision
+  # (min_precision a floor over the currency's), not through a Float, which
+  # keeps only about 16 significant digits and turns 0.125 into 0.12.
+  def money_field_text(value, currency, precision: nil, min_precision: nil, step: nil, blank_zero: false)
     return if value.blank?
 
     amount = value.respond_to?(:amount) ? value.amount : value
     return if blank_zero && amount.to_d.zero?
 
-    places = precision.presence || currency.default_precision
-    return sprintf("%.#{places}f", amount) unless precision.blank? && step.to_s == "any"
+    places = @template.money_field_display_precision(currency, precision: precision, min_precision: min_precision)
+    return @template.money_field_text(amount, precision: places) unless precision.blank? && step.to_s == "any"
 
     whole, fraction = amount.to_d.round(10).to_s("F").split(".")
     fraction = fraction.to_s.sub(/0+\z/, "").ljust(places, "0")
