@@ -292,7 +292,6 @@ es:
               message: El endpoint de embeddings devolvió un vector cuya longitud no coincide con EMBEDDING_DIMENSIONS. Ajusta EMBEDDING_MODEL y EMBEDDING_DIMENSIONS al tamaño de vector documentado del modelo, reinicia Sure para que el entorno se mantenga y, si los datos existentes usaban otro tamaño, modifica o recrea la columna/tabla de embeddings de pgvector y vuelve a generar los embeddings de los documentos.
             embedding_probe_timeout:
               title: Se ha agotado el tiempo de la comprobación en vivo de embeddings
-              message: El endpoint de embeddings no respondió antes de AI_HEALTH_PROBE_TIMEOUT. Aumenta ese tiempo de espera si el proveedor es lento y reinicia Sure para que el entorno se mantenga en todos los procesos. Si las llamadas normales al chat de IA también agotan el tiempo, sube OPENAI_REQUEST_TIMEOUT por separado.
             embedding_probe_failed:
               title: Ha fallado la comprobación en vivo de embeddings
               message: Sure no ha podido crear un embedding de prueba corto con el endpoint y el modelo configurados. Revisa EMBEDDING_URI_BASE, EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN y los registros del proveedor de embeddings. El fallo se ha registrado en Ajustes → Depuración y en Rails.logger.

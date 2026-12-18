@@ -69,7 +69,6 @@ pt-PT:
         external_status: Endpoint do assistente externo
         external_configured: Configurado
         external_not_configured: Não configurado. Introduza o URL e o token abaixo, ou defina as variáveis de ambiente EXTERNAL_ASSISTANT_URL e EXTERNAL_ASSISTANT_TOKEN.
-        env_notice: "O tipo de assistente está bloqueado em '%{type}' através da variável de ambiente ASSISTANT_TYPE."
         env_configured_external: Configurado com sucesso através de variáveis de ambiente.
         url_label: URL do Endpoint
         url_placeholder: "https://your-agent-host/v1/chat"

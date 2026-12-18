@@ -5,7 +5,7 @@ class Settings::LlmUsagesControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:family_admin)
     get settings_llm_usage_path
     assert_response :success
-    assert_includes response.body, I18n.l(LlmUsage::PRICING_VERIFIED_ON)
+    assert_includes response.body, I18n.t("settings.llm_usages.show.cost_estimates_prices").split(".").first
   end
 
   test "usage shows one row per call, which opens to show its requests" do

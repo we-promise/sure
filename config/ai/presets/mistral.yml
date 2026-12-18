@@ -1,0 +1,9 @@
+name: Mistral
+protocol: compatible
+base_url: https://api.mistral.ai/v1
+location: cloud
+model_defaults:
+  capabilities: [tools, streaming, structured_output]
+models:
+  - name: mistral-ocr-latest
+    capabilities: [ocr]

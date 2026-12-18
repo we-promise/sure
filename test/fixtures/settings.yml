@@ -1,0 +1,4 @@
+# The AI configuration's store, for the setup in ai_endpoints.yml (AiTestHelper.test_config).
+vector_store_backend:
+  var: vector_store_backend
+  value: "--- pgvector\n"

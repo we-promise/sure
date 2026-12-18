@@ -111,10 +111,7 @@ module Ai::Transport::RubyLlmAdapter
     # correlation id, else the call's own id. None without an id.
     def background_session_headers
       session_id = Ai::CallContext.session_id
-      return {} if session_id.blank?
-
-      endpoint.extra_headers.select { |_, value| value.to_s.include?("{session_id}") }
-              .transform_values { |value| value.to_s.gsub("{session_id}") { session_id } }
+      session_id.blank? ? {} : Ai::Transport::Http.session_headers(endpoint, session_id)
     end
 
     # One completion for a generation, without running tools (`Chat#generate`). The schema
@@ -125,7 +122,7 @@ module Ai::Transport::RubyLlmAdapter
     def complete_json(request, schema: true, response_format: nil, effort: nil, provider_options: {})
       chat = ruby_llm_chat(request.model, timeout: within_budget(endpoint.timeout_seconds)).with_instructions(request.instructions)
       chat.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
-      chat.with_schema(name: request.schema_name, schema: request.schema, strict: true) if schema
+      chat.with_schema(name: request.schema_name, schema: Ai::Schema::Dialect.apply(request.schema, endpoint.schema_dialect), strict: true) if schema
       chat.with_thinking(effort:) if effort
       options = provider_options.merge(response_format ? { response_format: } : {})
       chat.with_provider_options(options) if options.any?
@@ -182,11 +179,12 @@ module Ai::Transport::RubyLlmAdapter
       turn = tracked_turn(llm)
       # Set on every route, none included: a failover reuses the chat the failed route configured.
       llm.with_max_output_tokens(request.model.max_output_tokens)
-      budget = request.history_tokens
       window = chat_window(request.model)
       llm.with_context_budget(window && { window:, per_request: TOOL_RESULT_SHARE })
-      budget ||= window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions) if window
-      drop_old_turns(llm, budget:) if budget
+      if window
+        budget = window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions)
+        drop_old_turns(llm, budget:)
+      end
 
       message = mapping_errors { endpoint.streaming ? chat.complete(&(on_chunk || proc { })) : chat.complete }
       Ai::Transport::Base::ConverseResponse.new(message:, finish_reason: message&.finish_reason, **turn)
@@ -274,7 +272,7 @@ module Ai::Transport::RubyLlmAdapter
     # even for the same model id. Registered on first use; the protocols are declared again
     # because a provider class doesn't inherit them.
     def chat_provider
-      slug = :"sure_#{endpoint.name.parameterize(separator: "_")}"
+      slug = endpoint.chat_provider
       # A class per slug: registering sets the class's slug, which names the `<slug>_protocol`
       # setting it reads and the endpoint RubyLLM records on each message.
       agent = endpoint.agent?

@@ -299,7 +299,6 @@ de:
               message: Der Embedding-Endpunkt hat einen Vektor geliefert, dessen Länge nicht zu EMBEDDING_DIMENSIONS passt. Setz EMBEDDING_MODEL und EMBEDDING_DIMENSIONS auf die dokumentierte Vektorgröße des Modells und starte Sure neu, damit die Umgebung übernommen wird. Passe danach die pgvector-Embedding-Spalte bzw. -Tabelle an oder leg sie neu an. Falls vorhandene Daten eine andere Größe verwenden, erstelle die Embeddings der Dokumente neu.
             embedding_probe_timeout:
               title: Die Live-Prüfung der Embeddings hat das Zeitlimit überschritten
-              message: Der Embedding-Endpunkt hat nicht vor Ablauf von AI_HEALTH_PROBE_TIMEOUT geantwortet. Erhöh dieses Zeitlimit für die Prüfung, wenn der Anbieter langsam ist, und starte Sure neu, damit die Umgebung in jedem Prozess übernommen wird. Wenn auch normale KI-Chat-Aufrufe in ein Zeitlimit laufen, erhöh zusätzlich OPENAI_REQUEST_TIMEOUT.
             embedding_probe_failed:
               title: Die Live-Prüfung der Embeddings ist fehlgeschlagen
               message: Sure konnte über den konfigurierten Endpunkt und das Modell kein kurzes Test-Embedding erstellen. Prüf EMBEDDING_URI_BASE, EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN und die Logs des Embedding-Anbieters. Der Fehler wurde unter Einstellungen → Debug und in Rails.logger protokolliert.

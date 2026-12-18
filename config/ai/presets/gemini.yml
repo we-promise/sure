@@ -1,0 +1,7 @@
+# Gemini through its OpenAI-compatible API, which refuses RubyLLM's PDF file part: no `documents`.
+name: Google Gemini
+protocol: compatible
+base_url: https://generativelanguage.googleapis.com/v1beta/openai
+location: cloud
+model_defaults:
+  capabilities: [tools, vision, streaming, structured_output]

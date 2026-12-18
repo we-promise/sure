@@ -3,6 +3,11 @@
 <% unless manages_instance_settings %>
   <%= render DS::Alert.new(message: t(".instance_settings_restricted"), variant: :info) %>
 <% end %>
+<% if manages_instance_settings && @ai_config_source == :config_file %>
+  <%= render DS::Alert.new(message: t(".ai_config_file"), variant: :info) %>
+<% elsif manages_instance_settings && @ai_config_source == :legacy_env %>
+  <%= render DS::Alert.new(message: t(".ai_legacy_env"), variant: :warning) %>
+<% end %>
 <%= settings_section title: t(".ai_assistant") do %>
   <%= render "settings/hostings/assistant_settings", manages_instance_settings: manages_instance_settings %>
 <% end %>
@@ -30,7 +35,7 @@
 
           Preview gates the entry point only — see
           docs/llm-guides/gating-a-preview-feature.md. Routing reads the
-          instance's setting (Ai::LegacyEnvConfig.categorization_provider), never
+          instance's `categorize` route (Ai::Config), never
           the preview flag. %>
       <% if preview_features_enabled? %>
         <%= render "settings/hostings/categorization_provider_selector", manages_instance_settings: manages_instance_settings %>

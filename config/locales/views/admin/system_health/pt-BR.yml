@@ -296,7 +296,6 @@ pt-BR:
               message: O endpoint de embedding retornou um vetor cujo tamanho não corresponde a EMBEDDING_DIMENSIONS. Defina EMBEDDING_MODEL e EMBEDDING_DIMENSIONS com o tamanho de vetor documentado do modelo, reinicie o Sure para que o ambiente seja aplicado e, em seguida, altere ou recrie a coluna/tabela de embeddings do pgvector e gere novamente os embeddings dos documentos se os dados existentes usaram outro tamanho.
             embedding_probe_timeout:
               title: A verificação em tempo real do embedding excedeu o tempo limite
-              message: O endpoint de embedding não respondeu antes de AI_HEALTH_PROBE_TIMEOUT. Aumente esse tempo limite da verificação de saúde se o provedor for lento e reinicie o Sure para que o ambiente seja aplicado em todos os processos. Se as chamadas normais do chat de IA também excederem o tempo limite, aumente OPENAI_REQUEST_TIMEOUT separadamente.
             embedding_probe_failed:
               title: A verificação em tempo real do embedding falhou
               message: O Sure não conseguiu criar um embedding de teste curto com o endpoint e o modelo configurados. Verifique EMBEDDING_URI_BASE, EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN e os logs do provedor de embeddings. A falha foi registrada em Configurações → Logs de depuração e no Rails.logger.

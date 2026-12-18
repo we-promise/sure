@@ -107,11 +107,12 @@ class Family::AutoCategorizer
   end
 
   private
-    # The instance chose Jev, but the config left it out because RubyLLM can't reach its endpoint.
-    # Without this the only symptom is categorization silently running on the LLM. The endpoint is
-    # redacted, because a gateway URL can carry a key.
+    # The deprecated ENV chose Jev, but the config left it out because RubyLLM can't reach its
+    # endpoint. Without this the only symptom is categorization silently running on the LLM. The
+    # endpoint is redacted, because a gateway URL can carry a key.
     def log_jev_fallback
-      return unless Ai::LegacyEnvConfig.categorization_provider == "jev" && Ai::LegacyEnvConfig::Jev.configured?
+      return unless Ai::Config.current.source != :config_file &&
+                    Ai::LegacyEnvConfig.categorization_provider == "jev" && Ai::LegacyEnvConfig::Jev.configured?
 
       endpoint = Ai::LegacyEnvConfig::Jev.effective_endpoint
       reason = Ai::LegacyEnvConfig::Jev.unreachable_reason(endpoint)
