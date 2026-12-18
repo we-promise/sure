@@ -344,6 +344,8 @@ class AccountsController < ApplicationController
   def destroy
     if @account.linked?
       redirect_to account_path(@account), alert: t("accounts.destroy.cannot_delete_linked")
+    elsif @account.reimbursement_blocked_by_transfer?
+      redirect_to account_path(@account), alert: t("accounts.destroy.reimbursement_transferred")
     else
       begin
         if @account.destroy_later == false
