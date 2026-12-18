@@ -250,6 +250,22 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
     end
   end
 
+  # Sampled a point a month, a goal decades out drew thousands of points per
+  # line. The curve keeps a bounded number of points however far the date is.
+  test "a distant target date draws a bounded number of points" do
+    travel_to TODAY do
+      visit_goal(target: 10_000_000, saved: 50_000, pace: 100, target_date: TODAY + 99.years, annual_return: 0.05)
+
+      counts = page.evaluate_script(<<~JS)
+        Array.from(document.querySelectorAll("[data-controller='goal-projection-chart'] svg path"))
+          .filter((p) => ["4 4", "2 4"].includes(p.getAttribute("stroke-dasharray")))
+          .map((p) => (p.getAttribute("d").match(/[MLC]/g) || []).length)
+      JS
+      assert_equal 2, counts.size, "premise: the projection and required lines are drawn"
+      counts.each { |count| assert_operator count, :<=, 250, "points per line: #{counts.inspect}" }
+    end
+  end
+
   private
     # Moves the pointer `fraction` of the way across the plot and returns the
     # tooltip's date and projected amount.

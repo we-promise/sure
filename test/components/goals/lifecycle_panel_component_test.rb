@@ -172,6 +172,9 @@ class Goals::LifecyclePanelComponentTest < ViewComponent::TestCase
 
     goal.update!(expected_annual_return: 0)
     assert_nil component_for(goal).assumed_return, "0% is no assumption"
+
+    goal.update!(expected_annual_return: 0.06, progress_basis: "contributions")
+    assert_nil component_for(goal).assumed_return, "growth does not count on the contributions basis"
   end
 
   private

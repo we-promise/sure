@@ -36,6 +36,7 @@ en:
             expected_annual_return:
               greater_than_or_equal_to: must be -50% or more
               less_than_or_equal_to: must be 50% or less
+              horizon_too_long: can only be assumed up to 100 years ahead. Pick an earlier target date or leave it blank.
             target_amount:
               below_consumed: Can't set a target below what this goal has already recorded as spent.
             currency:

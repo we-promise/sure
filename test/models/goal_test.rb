@@ -1945,6 +1945,72 @@ class GoalTest < ActiveSupport::TestCase
     assert_equal 0, return_goal(rate: nil).projection_payload[:annual_return]
   end
 
+  # A balance-measured pace on the balance basis is the year's whole change,
+  # market gains included. Compounding a return on top would count that growth
+  # twice, so with a return the pace leaves the market movement out, as the
+  # contributions basis already does.
+  test "with a return a balance-basis pace leaves out market movement" do
+    account = valuation_tracked_account(balance: 112_000, year_ago: 100_000)
+    account.balances.create!(date: 100.days.ago.to_date, balance: 105_000, currency: "USD", net_market_flows: 2_400)
+    without = goal_on(account, target_amount: 200_000, name: "No return", allocated: 1_000)
+    with_return = goal_on(account, target_amount: 200_000, name: "With return", allocated: 1_000)
+    with_return.update_column(:expected_annual_return, 0.06)
+    with_return = Goal.find(with_return.id)
+
+    assert_equal 1000, without.pace.to_d
+    # (12,000 change − 2,400 market gain) / 12.
+    assert_equal 800, with_return.pace.to_d
+  end
+
+  # Progress on the contributions basis leaves market gains out, so growth can
+  # never move it: a return would project progress the goal will not count.
+  test "a contributions-basis goal assumes no return" do
+    with_return = return_goal(rate: 0.06)
+    with_return.update_column(:progress_basis, "contributions")
+    without = return_goal(rate: nil)
+    without.update_column(:progress_basis, "contributions")
+
+    assert_not with_return.return_assumed?
+    assert_equal without.projection_end_amount, with_return.projection_end_amount
+    assert_equal without.monthly_target_amount, with_return.monthly_target_amount
+    assert_equal 0, with_return.projection_payload[:annual_return]
+    assert return_goal(rate: 0.06).return_assumed?, "premise: the balance basis assumes it"
+  end
+
+  # Growth alone covers the target with room to spare, so a small monthly
+  # outflow still ends above it: on track, with no catch-up to ask for.
+  test "a goal growth covers is on track even while a little flows out" do
+    goal = return_goal(rate: 0.07, target: 10_500, days: 731, pace: -20)
+
+    assert_operator goal.projection_end_amount, :>=, 10_500, "premise: the projection reaches the target"
+    assert_equal 0, goal.monthly_target_amount
+    assert_equal :on_track, goal.status
+    assert_not goal.behind_pace?
+    assert_equal I18n.t("goals.show.status_callout.on_track", date: I18n.l(Date.current >> 13, format: "%b %Y")),
+                 goal.status_callout_context
+    assert_match(/reach this goal around/, goal.projection_summary)
+
+    # A larger outflow does fall short.
+    short = return_goal(rate: 0.07, target: 10_500, days: 731, pace: -60)
+    assert_operator short.projection_end_amount, :<, 10_500
+    assert_equal :behind, short.status
+  end
+
+  # Compounded over centuries the balance overflows; 100 years is the horizon
+  # a return can be assumed over. A goal with no return keeps any date.
+  test "a return can be assumed up to 100 years ahead" do
+    goal = return_goal(rate: 0.06)
+
+    goal.target_date = Date.current + 100.years
+    assert goal.valid?, goal.errors.full_messages.to_sentence
+    goal.target_date = Date.current + 100.years + 1.day
+    assert_not goal.valid?
+    assert goal.errors.of_kind?(:expected_annual_return, :horizon_too_long)
+
+    goal.expected_annual_return = nil
+    assert goal.valid?, goal.errors.full_messages.to_sentence
+  end
+
   test "a reserve ignores any return" do
     reserve = reserve_goal(balance: 3_000, target: 6_000)
     reserve.update!(expected_annual_return: 0.06)

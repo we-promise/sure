@@ -29,6 +29,8 @@ const SAVED_HEADROOM_FACTOR = 2;
 
 // The average calendar month, as Goal::DAYS_PER_MONTH counts it.
 const MS_PER_MONTH = 1000 * 60 * 60 * 24 * 30.44;
+// The most points a projection or required line is drawn with.
+const MAX_CURVE_POINTS = 240;
 
 // Axis floor and tick step for the y-axis. The floor sits 10% of the visible
 // range below the recent minimum, rounded down to a multiple of the tick step,
@@ -190,10 +192,12 @@ export default class extends Controller {
     };
     const monthsToTarget = target ? Math.max(0, this._monthsBetween(today, target)) : 0;
     // A point a month from today to the target date, so a compounding line
-    // is drawn as the curve it is.
+    // is drawn as the curve it is; spaced wider on a long horizon, so a
+    // distant date keeps the point count bounded.
+    const curveStep = Math.max(1, Math.ceil(monthsToTarget / MAX_CURVE_POINTS));
     const curveSeries = (valueAt) => {
       const points = [{ date: today, value: valueAt(0) }];
-      for (let month = 1; month < monthsToTarget; month++) {
+      for (let month = curveStep; month < monthsToTarget; month += curveStep) {
         points.push({ date: new Date(today.getTime() + month * MS_PER_MONTH), value: valueAt(month) });
       }
       points.push({ date: target, value: valueAt(monthsToTarget) });
