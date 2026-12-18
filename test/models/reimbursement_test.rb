@@ -311,4 +311,58 @@ class ReimbursementTest < ActiveSupport::TestCase
     assert_equal [ @bill, @repayment ], reimbursement.members_in(Entry.all).map(&:entry)
     assert_equal [ @repayment ], reimbursement.members_in(Entry.where(id: @repayment.id)).map(&:entry)
   end
+
+  test "shares typed for outflows outside the group are ignored" do
+    taxi = create_transaction(account: @account, date: @date, amount: 30, name: "Taxi")
+
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ], shares: { taxi.id => "10" })
+
+    assert_not reimbursement.explicit_shares?
+    assert_equal [ 600 ], reimbursement.outflow_members.map(&:share)
+  end
+
+  test "records whether the shares were given explicitly" do
+    other_bill = create_transaction(account: @account, date: @date, amount: 100, name: "Taxi")
+
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, other_bill, @repayment ], shares: { @bill.id => "550", other_bill.id => "50" })
+    assert reimbursement.explicit_shares?
+
+    reimbursement.regroup!(entries: [ @bill, other_bill, @repayment ])
+    assert_not reimbursement.reload.explicit_shares?
+  end
+
+  test "regroup! keeps what the user changed on a kept part" do
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    kept = @bill.reload.child_entries.find_by(excluded: false)
+    kept.update!(notes: "My share", name: "Dinner, my share")
+    kept.transaction.update!(category: categories(:subcategory))
+    late = create_transaction(account: @account, date: @date, amount: -100, name: "Late repayment")
+
+    reimbursement.regroup!(entries: [ @bill, @repayment, late ])
+
+    kept = @bill.reload.child_entries.find_by(excluded: false)
+    assert_equal 200, kept.amount
+    assert_equal "My share", kept.notes
+    assert_equal "Dinner, my share", kept.name
+    assert_equal categories(:subcategory), kept.transaction.category
+  end
+
+  test "ungroup! restores the repayment's user_modified flag" do
+    assert_not @repayment.user_modified?
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    assert @repayment.reload.user_modified?
+
+    reimbursement.ungroup!
+
+    assert_not @repayment.reload.user_modified?
+  end
+
+  test "ungroup! keeps a category the user picked while the repayment was grouped" do
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    @repayment.transaction.update!(category: categories(:subcategory))
+
+    reimbursement.ungroup!
+
+    assert_equal categories(:subcategory), @repayment.reload.transaction.category
+  end
 end

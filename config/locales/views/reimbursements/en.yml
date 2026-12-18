@@ -23,7 +23,7 @@ en:
       description: Add a late repayment, drop a transaction or adjust how much of
         each expense was reimbursed.
       members: In this reimbursement
-      shares_hint: Leave the amounts blank to spread the repayments over the expenses
+      shares_hint: Leave every amount blank to spread the repayments over the expenses
         in proportion to their size.
       submit: Update reimbursement
     form:
