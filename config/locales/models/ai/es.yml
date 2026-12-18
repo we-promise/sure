@@ -6,13 +6,19 @@ es:
         admin: "%{feature} no está disponible: ninguno de los modelos de IA configurados puede hacerlo. Revisa los modelos en Ajustes → Endpoints de IA."
         member: "%{feature} no está disponible: ninguno de los modelos de IA configurados puede hacerlo."
       cost_cap_reached:
-        admin: "Límite de gasto de IA alcanzado: %{limit} (%{cap}). %{feature} está pausada hasta el %{resets_on}, cuando se reanudan los modelos de pago; los modelos gratis siguen funcionando."
-        member: "Límite de gasto de IA alcanzado: %{limit} (%{cap}). %{feature} está pausada hasta el %{resets_on}, cuando se reanudan los modelos de pago; los modelos gratis siguen funcionando."
+        admin: 'Límite de gasto de IA alcanzado: %{limit} (%{cap}). %{feature} está pausada hasta el %{resets_on}, cuando se reanudan los modelos de pago; los modelos gratis siguen funcionando.'
+        member: 'Límite de gasto de IA alcanzado: %{limit} (%{cap}). %{feature} está pausada hasta el %{resets_on}, cuando se reanudan los modelos de pago; los modelos gratis siguen funcionando.'
       not_configured:
         admin: "%{feature} no está disponible: no hay ningún modelo de IA configurado para ello. Añade uno en Ajustes → Rutas de IA."
         member: "%{feature} no está disponible: la IA no está configurada para ello en esta instancia."
       user_disabled:
         member: "%{feature} necesita la IA activada. Puedes activarla desde el asistente de IA."
+      consent_outdated:
+        admin: "%{feature} está en pausa: ahora envía más de lo que tu hogar aceptó. Revísalo en Ajustes → Funcionalidades de IA."
+        member: "%{feature} está en pausa hasta que un administrador familiar revise lo que ahora envía."
+      no_family_consent:
+        admin: "%{feature} está desactivado para tu hogar. Actívalo en Ajustes → Funcionalidades de IA."
+        member: "%{feature} está desactivado para tu hogar. Un administrador familiar puede activarlo."
     consent_rows:
       bill_setup: Recibos
       categorize: Categorías
