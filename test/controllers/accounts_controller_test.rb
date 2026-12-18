@@ -57,7 +57,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
                @enable_banking_items @coinstats_items @coinbase_items @mercury_items @brex_items
                @ibkr_items @snaptrade_items @indexa_capital_items @sophtron_items @binance_items
                @kraken_items @coinspot_items @questrade_items @wise_items @onchain_wallet_items
-               @trade_republic_items @trading212_items @sharesight_items]
+               @trade_republic_items @trading212_items @sharesight_items @webull_items]
     assert_equal Provider::Factory.connection_declarations.size + 1, lists.size
 
     lists.each { |list| controller.instance_variable_set(list, []) }

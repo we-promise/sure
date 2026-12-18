@@ -1,0 +1,6 @@
+<%# locals: (webull_item:, visible_accounts:) %>
+<%= render ProviderItem::CardComponent.new(
+      item: webull_item,
+      visible_accounts: visible_accounts,
+      sync_stats_map: @webull_sync_stats_map
+    ) %>
