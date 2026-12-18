@@ -20,7 +20,7 @@ vi:
       group_name_placeholder: Tên nhóm
       household_name: Tên hộ gia đình
       household_name_placeholder: Tên hộ gia đình
-      moniker_prompt: "Sẽ sử dụng %{product_name} cùng với..."
+      moniker_prompt: Sẽ sử dụng %{product_name} cùng với...
       moniker_family: Thành viên gia đình (chỉ bạn hoặc cùng vợ/chồng, con cái, v.v.)
       moniker_group: Nhóm người (công ty, câu lạc bộ, hiệp hội, loại khác)
       country: Quốc gia
@@ -78,6 +78,11 @@ vi:
           external:
             title: Kết nối tác nhân của bạn khi bạn sẵn sàng.
             body: Thao tác này giữ AI ở trạng thái bật cho tài khoản của bạn. Khi hộ gia đình của bạn được cấu hình cho trò chuyện bên ngoài, các cuộc trò chuyện sẽ dùng trợ lý bên ngoài của bạn thay cho trợ lý tích hợp của %{product_name}, trong cùng giao diện trò chuyện. %{product_name} vẫn xử lý việc nhập dữ liệu, phân loại và các quy trình khác với vai trò nơi lưu trữ chính dữ liệu của bạn. Tác tử của bạn có thể tương tác với nó qua MCP hoặc sure-cli; để kết nối, hãy vào Cài đặt → MCP. Lựa chọn này không cấu hình dịch vụ trò chuyện và không tạo, thay đổi hay xóa kết nối nào.
+          admin_html: Điều này chỉ áp dụng cho tài khoản của bạn. Với tư cách quản trị viên, bạn chọn các tính năng AI mà hộ gia đình sử dụng và xem mỗi tính năng gửi gì trên trang %{link}.
+          features_link: Tính năng AI
+        household:
+          note_html: Vì bạn là thành viên duy nhất trong hộ gia đình, thao tác này cũng bật các tính năng AI của hộ gia đình. Mỗi tính năng sẽ gửi một phần dữ liệu của bạn đến mô hình AI; bạn có thể tắt từng tính năng sau trên trang %{link}.
+          what_it_sends: Mỗi tính năng gửi gì
       submit: Tiếp theo
     trial:
       title: Dùng thử Sure trong 45 ngày

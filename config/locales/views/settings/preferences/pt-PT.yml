@@ -57,3 +57,10 @@ pt-PT:
         preview:
           title: Ativar funcionalidades de pré-visualização
           description: Adira a funcionalidades em desenvolvimento identificadas como pré-visualização ou canary.
+        ai_title: IA
+        ai_subtitle: A sua própria definição de IA. Não altera a de mais ninguém.
+        ai_enabled: Usar IA
+        ai_enabled_hint: Para chat, contas recorrentes e pesquisa de documentos. Enviam as suas mensagens, transações e documentos para o fornecedor de IA deste servidor sem os anonimizar. As funcionalidades de IA que um administrador do agregado familiar ativou continuam a funcionar.
+        household_ai: O seu agregado familiar tem ativo
+        household_ai_none: Nenhuma funcionalidade de IA
+        household_ai_sends: O que cada uma envia

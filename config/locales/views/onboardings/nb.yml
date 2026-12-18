@@ -78,6 +78,11 @@ nb:
           external:
             title: Koble til agenten din når du er klar.
             body: Dette holder AI slått på for kontoen din. Når husholdningen din er satt opp for ekstern chat, bruker samtalene den eksterne assistenten din i stedet for den innebygde assistenten i %{product_name}, i det samme chatgrensesnittet. %{product_name} håndterer fortsatt import, kategorisering og andre prosesser som hovedregister for dataene dine. Agenten din kan samhandle med den via MCP eller sure-cli; for å koble den til, gå til Innstillinger → MCP. Dette valget setter ikke opp chattjenesten og oppretter, endrer eller fjerner ingen tilkobling.
+          admin_html: Dette gjelder bare din egen konto. Som administrator velger du hvilke AI-funksjoner husholdningen din bruker, og ser hva hver av dem sender på siden %{link}.
+          features_link: AI-funksjoner
+        household:
+          note_html: Siden du er det eneste medlemmet i husholdningen din, slår dette også på husholdningens AI-funksjoner. Hver av dem sender noen av dataene dine til en AI-modell; du kan slå hver av dem av senere på siden %{link}.
+          what_it_sends: Hva hver funksjon sender
       submit: Neste
     trial:
       title: Prøv Sure i 45 dager

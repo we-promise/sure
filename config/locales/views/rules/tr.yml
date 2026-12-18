@@ -140,3 +140,6 @@ tr:
       then: SONRA
     update:
       success: Kural güncellendi
+    ai_rules:
+      categorize: Yapay zeka kategorileri
+      detect_merchants: Yapay zeka satıcıları

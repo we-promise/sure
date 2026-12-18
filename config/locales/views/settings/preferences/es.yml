@@ -71,3 +71,10 @@ es:
         theme_subtitle: Elige un tema preferido para la aplicación
         theme_system: Sistema
         theme_title: Tema
+        ai_title: IA
+        ai_subtitle: Tu propia configuración de IA. No cambia la de nadie más.
+        ai_enabled: Usar IA
+        ai_enabled_hint: Para el chat, los recibos y la búsqueda de documentos. Envían tus mensajes, transacciones y documentos al proveedor de IA de este servidor sin anonimizarlos. Las funciones de IA que el administrador del hogar activó para él siguen funcionando.
+        household_ai: Tu hogar tiene activado
+        household_ai_none: Ninguna función de IA
+        household_ai_sends: Qué envía cada una

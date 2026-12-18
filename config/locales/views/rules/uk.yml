@@ -116,6 +116,9 @@ uk:
         greater_or_equal_to: Більше або дорівнює
         less_than: Менше ніж
         less_than_or_equal_to: Менше або дорівнює
+    ai_rules:
+      categorize: Категорії ШІ
+      detect_merchants: Продавці ШІ
   rule:
     conditions:
       condition_group:

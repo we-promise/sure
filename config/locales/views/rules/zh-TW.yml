@@ -270,6 +270,9 @@ zh-TW:
         greater_or_equal_to: 大於或等於
         less_than: 小於
         less_than_or_equal_to: 小於或等於
+    ai_rules:
+      categorize: AI 分類
+      detect_merchants: AI 商家
   rule:
     conditions:
       condition_group:

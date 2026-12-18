@@ -1,0 +1,12 @@
+---
+fr:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: Des fonctionnalités IA s'exécutent maintenant sur les transactions de votre foyer dans %{product_name}
+      greeting: Bonjour %{name},
+      intro: "%{admin} a activé dans %{product} des fonctionnalités IA qui s'exécutent en arrière-plan sur les transactions de votre foyer, y compris les vôtres. Elles s'exécutent sans qu'on le demande, c'est pourquoi nous vous prévenons."
+      an_admin: Un administrateur de la famille
+      sends: 'Cela envoie au modèle d''IA :'
+      own_switch: Les fonctionnalités IA que vous lancez vous-même, comme la discussion, suivent toujours votre propre réglage IA.
+      settings_button: Vos réglages IA
+      footer_note: Un administrateur de la famille peut désactiver ces fonctionnalités dans Paramètres → Fonctionnalités IA.

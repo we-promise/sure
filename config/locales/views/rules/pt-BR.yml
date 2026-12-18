@@ -211,6 +211,9 @@ pt-BR:
         greater_or_equal_to: Maior ou igual a
         less_than: Menor que
         less_than_or_equal_to: Menor ou igual a
+    ai_rules:
+      categorize: Categorias de IA
+      detect_merchants: Estabelecimentos por IA
   rule:
     conditions:
       condition_group:

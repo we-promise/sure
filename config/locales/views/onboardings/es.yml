@@ -20,7 +20,7 @@ es:
       group_name_placeholder: Nombre del grupo
       household_name: Nombre del hogar
       household_name_placeholder: Nombre del hogar
-      moniker_prompt: "Usaré %{product_name} con..."
+      moniker_prompt: Usaré %{product_name} con...
       moniker_family: Miembros de la familia (solo tú o con pareja, adolescentes, etc.)
       moniker_group: Un grupo de personas (empresa, club, asociación o cualquier otro tipo)
       country: País
@@ -43,7 +43,7 @@ es:
       subtitle: Un par de decisiones para hacer tuyo %{product_name}.
       starting_point:
         eyebrow: Tu punto de partida
-        title: ¿Qué has estado usando?
+        title: "¿Qué has estado usando?"
         description: Elige las herramientas que usas para gestionar las finanzas de tu hogar.
         select: Selecciona tus herramientas
         other_placeholder: Otra herramienta (opcional)
@@ -53,7 +53,7 @@ es:
           other: Otra
       ai:
         eyebrow: Tu preferencia de IA
-        title: ¿Cómo quieres usar %{product_name}?
+        title: "¿Cómo quieres usar %{product_name}?"
         description: Tú decides. Elige lo que mejor te encaje.
         default: Por defecto
         modes:
@@ -73,12 +73,17 @@ es:
           builtin:
             title: Tu asistente se activa.
             body: Esto activa el asistente de la app para tu cuenta. El proveedor de IA que use, y si está disponible, sigue dependiendo de la configuración de IA de esta instancia.
-            not_configured: Aún no hay ningún proveedor de IA configurado en esta instancia. Un administrador puede añadir uno en Ajustes → Endpoints de IA.
             unavailable: La configuración de IA actual de tu hogar no permite usar el asistente de la app, así que no responderá hasta que un administrador la cambie.
+            not_configured: Todavía no hay ningún proveedor de IA configurado en esta instalación. Un administrador puede añadir uno en Configuración → Funciones de IA.
             not_configured_config_file: Todavía no hay ningún proveedor de IA configurado en esta instalación. Aquí la IA se configura mediante el archivo de configuración de IA (AI_CONFIG), así que quien gestiona el servidor debe añadir uno allí.
           external:
             title: Conecta tu agente cuando quieras.
             body: Esto mantiene la IA activada para tu cuenta. Cuando tu hogar esté configurado para el chat externo, las conversaciones usarán tu asistente externo en lugar del asistente integrado de %{product_name}, en la misma interfaz de chat. %{product_name} sigue encargándose de las importaciones, la categorización y el resto de procesos como registro principal de tus datos. Tu agente puede interactuar con él mediante MCP o sure-cli; para conectarlo, ve a Ajustes → MCP. Esta elección no configura el servicio de chat ni crea, cambia o elimina ninguna conexión.
+          admin_html: Esto solo afecta a tu propia cuenta. Como administrador, eliges qué funciones de IA usa tu hogar y ves qué envía cada una en la página %{link}.
+          features_link: Funciones de IA
+        household:
+          what_it_sends: Qué envía cada función
+          note_html: Como único miembro de tu hogar, esto también activa sus funciones de IA y añade reglas que clasifican las nuevas transacciones con IA. Cada una envía parte de tus datos a un modelo de IA; más adelante puedes desactivar cada una en la página %{link}.
       submit: Siguiente
     trial:
       title: Prueba Sure durante 45 días

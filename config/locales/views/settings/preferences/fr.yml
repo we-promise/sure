@@ -68,3 +68,10 @@ fr:
         default_account_order_hint: Avec Manuel, faites glisser les comptes dans la barre latérale pour définir leur ordre.
         investment_contributions_as_spending: Compter l'investissement comme une dépense
         investment_contributions_as_spending_hint: L'argent versé sur des comptes d'investissement compte comme une dépense dans les budgets, les rapports et le graphique des flux de trésorerie. Désactivez cette option pour l'afficher plutôt comme investi.
+        ai_title: IA
+        ai_subtitle: Votre propre réglage IA. Il ne modifie celui de personne d'autre.
+        ai_enabled: Utiliser l'IA
+        ai_enabled_hint: Pour la discussion, les factures et la recherche de documents. Elles envoient vos messages, transactions et documents au fournisseur d'IA de ce serveur sans les anonymiser. Les fonctionnalités IA qu'un administrateur de la famille a activées pour le foyer continuent de tourner.
+        household_ai: Votre foyer a activé
+        household_ai_none: Aucune fonctionnalité IA
+        household_ai_sends: Ce que chacune envoie
