@@ -226,6 +226,32 @@ module Family::AutoTransferMatchable
     sync_principal_only_loan_accounts(created_transfers)
   end
 
+  # Sets whether `account` is excluded from auto-match. Excluding it destroys its
+  # pending suggestions (destroyed, not rejected, so they can come back) that are
+  # still untouched: both legs "standard", no fee or notes, and both accounts
+  # writable by `user`, who could otherwise not confirm or reject them. It waits
+  # for the family's auto-match lock first, so a run that already selected its
+  # candidates can't re-create a suggestion after the cleanup.
+  def update_auto_match_exclusion!(account, excluded:, user:)
+    Transfer.transaction do
+      lock_auto_match_transfers!(wait: true)
+      account.update!(exclude_from_auto_match: excluded)
+      next unless excluded
+
+      account_transaction_ids = account.transactions.select(:id)
+      writable_transaction_ids = Entry.where(entryable_type: "Transaction", account_id: accounts.writable_by(user).pluck(:id)).select(:entryable_id)
+
+      Transfer.pending
+        .where(inflow_transaction_id: account_transaction_ids)
+        .or(Transfer.pending.where(outflow_transaction_id: account_transaction_ids))
+        .where(inflow_transaction_id: writable_transaction_ids, outflow_transaction_id: writable_transaction_ids)
+        .joins(:inflow_transaction, :outflow_transaction)
+        .where(inflow_transaction: { kind: "standard" }, outflow_transaction: { kind: "standard" })
+        .where(untouched_transfer_sql("transfers"))
+        .find_each(&:destroy!)
+    end
+  end
+
   private
     # Several runs skipped together (one per account of a provider sync) queue
     # one retry between them. The guard is explicit because sidekiq-unique-jobs'
@@ -241,11 +267,12 @@ module Family::AutoTransferMatchable
       "auto_match_transfers:retry:#{id}"
     end
 
-    # True when this transaction now holds the family's auto-match lock.
-    def lock_auto_match_transfers!
+    # True when this transaction now holds the family's auto-match lock. With
+    # `wait`, blocks until it does.
+    def lock_auto_match_transfers!(wait: false)
       key = Digest::SHA1.hexdigest("auto_match_transfers:#{id}").to_i(16) % (2**63)
       locked = self.class.connection.exec_query(
-        "SELECT pg_try_advisory_xact_lock($1) AS locked",
+        wait ? "SELECT TRUE AS locked FROM (SELECT pg_advisory_xact_lock($1)) acquired" : "SELECT pg_try_advisory_xact_lock($1) AS locked",
         "Auto Match Transfers Lock",
         [ ActiveRecord::Relation::QueryAttribute.new("key", key, ActiveRecord::Type::BigInteger.new) ]
       ).rows.first&.first
@@ -468,12 +495,20 @@ module Family::AutoTransferMatchable
               displaced_outflows.kind = 'standard' AND
               displaced_inflow_entries.currency <> displaced_outflow_entries.currency
           ) AND
-          NOT EXISTS (
-            SELECT 1 FROM transactions displaced_fees
-            WHERE displaced_fees.transfer_id = #{transfers_alias}.id
-          ) AND
-          (#{transfers_alias}.notes IS NULL OR btrim(#{transfers_alias}.notes) = '')
+          #{untouched_transfer_sql(transfers_alias)}
         )
+      SQL
+    end
+
+    # The transfer at `transfers_alias` carries no fee transaction and no notes,
+    # which would be lost if it were destroyed.
+    def untouched_transfer_sql(transfers_alias)
+      <<~SQL.squish
+        NOT EXISTS (
+          SELECT 1 FROM transactions untouched_fees
+          WHERE untouched_fees.transfer_id = #{transfers_alias}.id
+        ) AND
+        (#{transfers_alias}.notes IS NULL OR btrim(#{transfers_alias}.notes) = '')
       SQL
     end
 

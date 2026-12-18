@@ -279,10 +279,7 @@ class AccountsController < ApplicationController
   def toggle_exclude_from_auto_match
     excluding = !@account.exclude_from_auto_match?
 
-    Account.transaction do
-      @account.update!(exclude_from_auto_match: excluding)
-      destroy_pending_auto_matches(@account) if excluding
-    end
+    @account.family.update_auto_match_exclusion!(@account, excluded: excluding, user: Current.user)
     AutoMatchTransfersJob.perform_later(@account.family) unless excluding
 
     redirect_to accounts_path
@@ -516,20 +513,6 @@ class AccountsController < ApplicationController
 
     def set_account
       @account = Current.user.accessible_accounts.find(params[:id])
-    end
-
-    # Destroyed rather than rejected, so the pairs can be suggested again once
-    # the account is included. Only genuine suggestions go: both legs still
-    # "standard", as AutoMatchesController#cleanup_pending_auto_matches! keeps.
-    def destroy_pending_auto_matches(account)
-      account_transaction_ids = account.transactions.select(:id)
-
-      Transfer.pending
-        .where(inflow_transaction_id: account_transaction_ids)
-        .or(Transfer.pending.where(outflow_transaction_id: account_transaction_ids))
-        .joins(:inflow_transaction, :outflow_transaction)
-        .where(inflow_transaction: { kind: "standard" }, outflow_transaction: { kind: "standard" })
-        .find_each(&:destroy!)
     end
 
     def set_manageable_account
