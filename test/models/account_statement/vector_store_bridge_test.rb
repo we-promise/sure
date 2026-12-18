@@ -33,8 +33,8 @@ class AccountStatement::VectorStoreBridgeTest < ActiveSupport::TestCase
     @family.update!(vector_store_id: "vs_test")
   end
 
-  # Indexing is an `embed` call: queued only when embed is available for the uploader and the
-  # uploader's own AI switch is on.
+  # Indexing is an `embed` call: queued while the family's Documents row is on and embed is routed,
+  # whatever the uploader's own switch.
   def upload_as(ai_enabled:, embed: true)
     user = users(:family_admin)
     user.ai_enabled = ai_enabled
@@ -175,11 +175,11 @@ class AccountStatement::VectorStoreBridgeTest < ActiveSupport::TestCase
     IndexAccountStatementJob.new.perform(statement.id)
   end
 
-  test "a legacy job without an uploader does not index once AI is off for the family" do
+  test "the job doesn't index once the family has turned Documents off" do
     statement = build_statement
     statement.save!
     use_ai_routes
-    User.update_all(ai_enabled: false)
+    @family.withdraw_ai_consent!(:embed)
     Family.any_instance.expects(:upload_document).never
 
     IndexAccountStatementJob.perform_now(statement.id)
@@ -187,24 +187,11 @@ class AccountStatement::VectorStoreBridgeTest < ActiveSupport::TestCase
     assert_not statement.indexed_in_vector_store?, "a skipped upload must leave the row visibly non-indexed"
   end
 
-  test "the job re-checks the uploader's switch before it uploads" do
+  test "a job an earlier release queued with its uploader reaches the upload, whatever the uploader's switch" do
     statement = build_statement
     statement.save!
     uploader = users(:family_admin)
     uploader.update!(ai_enabled: false)
-    use_ai_routes
-    Family.any_instance.expects(:upload_document).never
-
-    IndexAccountStatementJob.perform_now(statement.id, uploader.id)
-
-    assert_not statement.indexed_in_vector_store?
-  end
-
-  test "a legacy job with an opted-in uploader reaches the upload" do
-    statement = build_statement
-    statement.save!
-    uploader = users(:family_admin)
-    uploader.update!(ai_enabled: true)
     use_ai_routes
     Family.any_instance.expects(:upload_document).once.returns(FamilyDocument.new)
 

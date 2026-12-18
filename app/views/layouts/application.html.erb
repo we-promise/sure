@@ -1,7 +1,7 @@
 <% intro_mode = Current.user&.ui_layout_intro? %>
 <% home_path = intro_mode ? chats_path : root_path %>
-<%# Assistant type "mcp_only" removes every chat surface. MCP is unaffected. %>
-<% assistant_enabled = Current.family.assistant_enabled? %>
+<%# The family's Chat row off removes every chat surface. MCP is unaffected. %>
+<% assistant_enabled = Current.family.ai_consented?(:chat) %>
 <% mobile_nav_items = if intro_mode
   [
     { name: t(".nav.home"), path: chats_path, icon: "home", icon_custom: false, active: page_active?(chats_path) },

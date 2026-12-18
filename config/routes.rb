@@ -424,6 +424,7 @@ Rails.application.routes.draw do
     namespace :ai do
       # Family admins
       resource :features, only: %i[show update]
+      resources :members, only: :update
       resource :documents, only: %i[show update]   # saving is instance-wide
       resources :family_routes, only: %i[update destroy], param: :feature do
         member do

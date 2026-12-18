@@ -12,7 +12,6 @@ en:
         format_risk: 'Your %{provider} prompt dropped the {"%{key}": ...} example. Each request still asks for that shape, so parsing usually holds, but an override that asks for a different output format will break it.'
       show:
         page_title: AI Prompts
-        disable_ai: Disable AI Assistant
         save: Save prompts
         save_confirm:
           title: "Save custom AI prompts?"

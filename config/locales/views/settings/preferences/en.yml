@@ -10,6 +10,10 @@ en:
         date_format: Date format
         general_subtitle: Configure your preferences
         general_title: General
+        ai_title: AI
+        ai_subtitle: Your own AI setting. It doesn't change anyone else's.
+        ai_enabled: Use AI
+        ai_enabled_hint: For chat, bills and document search. They send your messages, transactions and documents to this server's AI provider without anonymizing them. AI features a family admin turned on for the household keep running.
         transactions_title: Transactions
         transactions_subtitle: Configure how transactions behave
         manual_reconciliation: Manual reconciliation
