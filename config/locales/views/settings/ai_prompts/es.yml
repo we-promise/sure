@@ -12,7 +12,6 @@ es:
         format_risk: 'Tus instrucciones de %{provider} han quitado el ejemplo {"%{key}": ...}. Cada petición sigue pidiendo ese formato, así que normalmente se sigue interpretando bien, pero unas instrucciones que pidan otro formato de salida lo romperán.'
       show:
         page_title: Indicaciones de IA
-        disable_ai: Desactivar Asistente de IA
         save: Guardar instrucciones
         save_confirm:
           title: "¿Guardar instrucciones de IA personalizadas?"

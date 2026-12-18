@@ -6,8 +6,6 @@ it:
       operator_family: "il limite dell'amministratore del tuo server per questa famiglia"
       own: "il limite proprio della tua famiglia"
     availability:
-      assistant_off:
-        admin: "%{feature} è disattivato: l'assistente di questa famiglia è impostato su Nessuno nell'app. Cambialo in Impostazioni → Funzionalità dell'IA."
       capability_missing:
         admin: "%{feature} non è disponibile: nessuno dei modelli di IA configurati può farlo. Controlla i modelli in Impostazioni → Endpoint dell'IA."
       cost_cap_reached:

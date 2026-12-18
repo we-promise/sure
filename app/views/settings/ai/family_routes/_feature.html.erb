@@ -6,7 +6,7 @@
 <%= settings_section title: name, subtitle: t("settings.ai.routes.feature.needs", needs: route_needs(feature)), badge: do %>
   <div id="<%= feature %>" class="space-y-3">
     <% if state == :off %>
-      <%= render DS::Alert.new(message: t(".off_warning", feature: name), variant: :warning) %>
+      <%= render DS::Alert.new(message: t(".off_warning_html", feature: name, link: link_to(t(".features_link"), settings_ai_features_path, class: "underline")), variant: :warning) %>
     <% elsif listed.empty? %>
       <p class="text-sm text-secondary"><%= t(".empty") %></p>
     <% else %>

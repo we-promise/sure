@@ -2,8 +2,6 @@
 pt-BR:
   ai:
     availability:
-      assistant_off:
-        admin: "%{feature} está desativada: o assistente desta família está definido como Nenhum no aplicativo. Altere em Configurações → Funcionalidades de IA."
       capability_missing:
         admin: "%{feature} está indisponível: nenhum dos modelos de IA configurados pode fazê-la. Verifique os modelos em Configurações → Endpoints de IA."
         member: "%{feature} não está disponível: nenhum dos modelos de IA configurados consegue fazer isso."

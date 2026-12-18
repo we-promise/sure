@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_000003) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -976,6 +976,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
   end
 
   create_table "families", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.jsonb "ai_consents", default: {}, null: false
     t.decimal "ai_operator_cost_cap", precision: 10, scale: 2
     t.decimal "ai_own_cost_cap", precision: 10, scale: 2
     t.jsonb "ai_prompt_overrides", default: {}, null: false
@@ -1014,6 +1015,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
     t.string "vector_store_endpoint"
     t.string "vector_store_id"
     t.index ["bills_feed_token"], name: "index_families_on_bills_feed_token", unique: true
+    t.check_constraint "assistant_type::text = ANY (ARRAY['builtin'::character varying::text, 'external'::character varying::text])", name: "chk_families_assistant_type"
     t.check_constraint "categorization_confidence_threshold >= 0::numeric AND categorization_confidence_threshold <= 1::numeric", name: "chk_families_categorization_confidence_threshold"
     t.check_constraint "categorization_shadow_rate >= 0::numeric AND categorization_shadow_rate <= 1::numeric", name: "chk_families_categorization_shadow_rate"
     t.check_constraint "default_account_sharing::text = ANY (ARRAY['shared'::character varying::text, 'private'::character varying::text])", name: "chk_families_default_account_sharing"
@@ -3442,6 +3444,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
 
   create_table "users", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.boolean "active", default: true, null: false
+    t.boolean "ai_allowed", default: true, null: false
     t.boolean "ai_enabled", default: false, null: false
     t.datetime "created_at", null: false
     t.uuid "default_account_id"

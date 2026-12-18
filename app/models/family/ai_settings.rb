@@ -5,11 +5,9 @@
 module Family::AiSettings
   extend ActiveSupport::Concern
 
-  # `mcp_only` removes the in-app assistant (chat, sidebar, chat-seeding
-  # buttons) without touching MCP: /mcp serves the same tool registry to
-  # external agents whatever this says. "Off" stays free for a future
-  # no-LLM-at-all switch; categorization still runs under `mcp_only`.
-  ASSISTANT_TYPES = %w[builtin external mcp_only].freeze
+  # Who answers the family's chats: the built-in assistant or an external agent. Turning chat off
+  # is the AI features page's Chat row; MCP serves external agents whatever either says.
+  ASSISTANT_TYPES = %w[builtin external].freeze
 
   included do
     validates :assistant_type, inclusion: { in: ASSISTANT_TYPES }
@@ -21,10 +19,6 @@ module Family::AiSettings
 
   def effective_assistant_type
     assistant_type.presence || "builtin"
-  end
-
-  def assistant_enabled?
-    effective_assistant_type != "mcp_only"
   end
 
   # Answers below this confidence are not applied. Zero applies everything and
@@ -41,7 +35,7 @@ module Family::AiSettings
     categorization_shadow_rate.to_f
   end
 
-  # An external assistant answers this family's chats, read from the assistant type.
+  # An external agent answers this family's chats: the chat mode the AI features page sets.
   def chat_mode_external?
     effective_assistant_type == "external"
   end
@@ -69,11 +63,52 @@ module Family::AiSettings
     routes.filter_map { spend.stopping(_1) }.uniq { [ _1.kind, _1.name ] }
   end
 
-  # Whether the family lets AI features it didn't start send its data out. Families don't record
-  # this yet, so a family admin's own AI switch stands in for it: a member's switch covers only
-  # what that member does.
-  def ai_consented?
-    users.where(role: %w[admin super_admin], active: true, ai_enabled: true).exists?
+  # Whom a family admin can turn AI off for (User#ai_blocked?): everyone but the admins.
+  def ai_switchable_members = users.where(active: true, role: %w[member guest]).order(:created_at)
+
+  # Whether a family admin turned on the AI features page's row for `key` (an Ai::Routes consent
+  # key). Each entry keeps what the row sent when it was turned on, who did it (nil for the
+  # upgrade) and when.
+  def ai_consented?(key) = ai_consents.key?(key.to_s)
+
+  # Whether `sends` is within what the family agreed to for `key`: a release that sends more asks
+  # again, one that sends less doesn't.
+  def ai_consent_covers?(key, sends)
+    agreed = ai_consents.dig(key.to_s, "sends") || []
+    (sends.map(&:to_s) - agreed).empty?
+  end
+
+  # What a row sends now that it didn't when the family agreed.
+  def ai_consent_additions(key)
+    Ai::Routes.sends_for(key).map(&:to_s) - Array(ai_consents.dig(key.to_s, "sends"))
+  end
+
+  # Agrees to each key as it sends now. Locked, so two admins saving at once both count.
+  def consent_ai!(keys, by:)
+    with_lock do
+      entries = Array(keys).to_h do |key|
+        [ key.to_s, { "sends" => Ai::Routes.sends_for(key).map(&:to_s), "at" => Time.current.iso8601, "by" => by&.id } ]
+      end
+      update!(ai_consents: ai_consents.merge(entries))
+    end
+  end
+
+  # Turns rows of the AI features page on. Members other than `by` are emailed about the background
+  # ones, which run on their transactions without anyone asking; Documents indexes what's stored.
+  def turn_on_ai_features!(keys, by:)
+    keys = Array(keys).map(&:to_sym)
+    consent_ai!(keys, by:)
+    background = keys.select { Ai::Routes.background?(_1) }
+    if background.any?
+      users.where(active: true).where.not(id: by&.id).find_each do |user|
+        AiConsentMailer.with(user:, keys: background, by:).background_turned_on.deliver_later
+      end
+    end
+    index_stored_statements_later if keys.include?(:embed)
+  end
+
+  def withdraw_ai_consent!(keys)
+    with_lock { update!(ai_consents: ai_consents.except(*Array(keys).map(&:to_s))) }
   end
 
   private

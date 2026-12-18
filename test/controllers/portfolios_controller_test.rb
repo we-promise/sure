@@ -877,7 +877,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
 
     assert_includes desktop, portfolio_path
     assert_equal desktop - [ portfolio_path ], mobile - [ chats_path ]
-    assert_includes mobile, chats_path if @family.assistant_enabled?
+    assert_includes mobile, chats_path if @family.ai_consented?(:chat)
   end
 
   test "accounts grid links every countable investment account to its holdings tab and skips excluded shares" do

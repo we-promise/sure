@@ -1,0 +1,19 @@
+<h1><%= t(".greeting", name: @user.display_name) %></h1>
+
+<p><%= t(".intro", admin: @by&.display_name || t(".an_admin"), product: product_name) %></p>
+
+<% @keys.each do |key| %>
+  <h2><%= t("ai.consent_rows.#{key}") %></h2>
+  <p><%= t(".sends") %></p>
+  <ul>
+    <% Ai::Routes.sends_for(key).each do |item| %>
+      <li><%= t("ai.sends.#{item}") %></li>
+    <% end %>
+  </ul>
+<% end %>
+
+<p><%= t(".own_switch") %></p>
+
+<%= link_to t(".settings_button"), @settings_url, class: "button" %>
+
+<p class="footer"><%= t(".footer_note") %></p>
