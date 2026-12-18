@@ -30,7 +30,6 @@ pt-BR:
       bill_configuration: As configurações atuais da conta a pagar
       category_names: Os nomes das suas categorias
       chat_messages: Suas mensagens no chat
-      depends_on_vector_store: Seus documentos enviados, como arquivos inteiros para um armazenamento vetorial ou como trechos de texto para um modelo de embeddings
       looked_up_financial_data: Os dados financeiros que o assistente consulta para responder
       merchant_names: Nomes de estabelecimentos
       search_query: O texto da sua busca

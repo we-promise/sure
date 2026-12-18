@@ -14,8 +14,8 @@ class Family::AiSettingsTest < ActiveSupport::TestCase
   test "the settings' constants and validations are still Family's" do
     assert_equal %w[builtin external], Family::ASSISTANT_TYPES
 
-    @family.categorization_shadow_rate = 2
+    @family.categorization_confidence_threshold = 2
     assert_not @family.valid?
-    assert @family.errors.key?(:categorization_shadow_rate)
+    assert @family.errors.key?(:categorization_confidence_threshold)
   end
 end

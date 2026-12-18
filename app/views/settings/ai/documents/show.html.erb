@@ -9,6 +9,9 @@
       <%= form.select :ai_model_id, @embedding_models.map { [ "#{_1.ai_endpoint.name} / #{_1.name}", _1.id ] },
                       { label: t(".embedding_model"), include_blank: t(".none"), selected: @current&.id } %>
       <p class="text-xs text-secondary"><%= t(".one_model_help") %></p>
+      <%= form.number_field :search_threshold, label: t(".search_threshold"), in: 0..1, step: 0.01,
+                                               value: (@current&.search_threshold || Ai::Config::Model::DEFAULT_SEARCH_THRESHOLD).to_f,
+                                               help_text: t(".search_threshold_help") %>
       <%= form.select :vector_store_backend, Settings::Ai::DocumentsController::STORES.map { [ t(".stores.#{_1}"), _1 ] },
                       { label: t(".store"), selected: config.vector_store_backend&.to_s.presence_in(Settings::Ai::DocumentsController::STORES) } %>
       <p class="text-xs text-secondary"><%= t(".vector_store_endpoint_help") %></p>
@@ -23,7 +26,7 @@
   <div class="space-y-2 text-sm">
     <%= render DS::DetailRow.new(label: t(".in_use"), value: config.vector_store_backend ? t(".stores.#{config.vector_store_backend}") : t(".none")) %>
     <%= render DS::DetailRow.new(label: t(".pgvector"),
-                                 value: @pgvector ? t(".pgvector_summary", dimensions: @pgvector[:dimensions] || "?", count: @pgvector[:chunks]) : t(".pgvector_missing")) %>
+                                 value: @pgvector.any? ? @pgvector.map { t(".pgvector_summary", dimensions: _1[:dimensions], count: _1[:chunks]) }.join("; ") : t(".pgvector_missing")) %>
     <%= render DS::DetailRow.new(label: t(".qdrant_url"), value: @qdrant_url) %>
     <%= render DS::DetailRow.new(label: t(".qdrant_key"), value: @qdrant_key_set ? t(".set") : t(".not_set")) %>
     <p class="text-xs text-secondary pt-2"><%= t(".qdrant_env_help") %></p>

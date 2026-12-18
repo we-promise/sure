@@ -30,7 +30,6 @@ es:
       bill_configuration: La configuración actual del recibo
       category_names: Los nombres de tus categorías
       chat_messages: Tus mensajes del chat
-      depends_on_vector_store: Los documentos que subes, como ficheros completos a un almacén vectorial o como fragmentos de texto a un modelo de embeddings
       looked_up_financial_data: Los datos financieros que consulta el asistente para responder
       merchant_names: Nombres de comercios
       search_query: El texto que buscas

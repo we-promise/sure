@@ -36,6 +36,18 @@ class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal :openai, Ai::Config.from_tables.vector_store_backend
   end
 
+  test "the embedding model's search threshold is saved beside it, and searches use it" do
+    nomic = ai_models(:nomic)
+    patch settings_ai_documents_url, params: { ai_model_id: nomic.id, vector_store_backend: "pgvector", search_threshold: "0.55" }
+
+    assert_equal 0.55, nomic.reload.search_threshold.to_f
+    assert_equal 0.55, VectorStore.search_threshold
+
+    patch settings_ai_documents_url, params: { ai_model_id: nomic.id, search_threshold: "1.5" }
+    assert_equal I18n.t("settings.ai.documents.update.invalid_threshold"), flash[:alert]
+    assert_equal 0.55, nomic.reload.search_threshold.to_f
+  end
+
   test "no model turns document search off" do
     patch settings_ai_documents_url, params: { ai_model_id: "" }
 

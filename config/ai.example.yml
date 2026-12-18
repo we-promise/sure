@@ -55,3 +55,5 @@ settings:
   ai_max_tool_rounds: 8                    # rounds of tool calls in one chat turn
   ai_response_timeout: 90                  # seconds one chat turn may take
   ai_local_chat_first: false               # true: one household on a local model, one worker; chat goes first there
+  # ai_shadow_rates:                       # share of each feature's runs (batches) that also run on its shadow route
+  #   categorize: 0.1                      # households still choose whether their data takes part

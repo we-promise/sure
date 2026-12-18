@@ -199,7 +199,7 @@ class AiHealthTest < ActiveSupport::TestCase
       AiHealth::Probe.any_instance.stubs(:pdf_vision_processing).returns(result(:passing))
       AiHealth::Probe.any_instance.stubs(:pgvector).returns(vector_store)
       AiHealth::Probe.any_instance.stubs(:embedding).returns(embedding)
-      ActiveRecord::Base.connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(true)
+      ActiveRecord::Base.connection.stubs(:table_exists?).with(regexp_matches(/\Avector_store_chunks_\d+\z/)).returns(true)
       ActiveRecord::Base.connection.stubs(:extension_enabled?).with("vector").returns(true)
       VectorStore::Pgvector.stubs(:available?).returns(true)
 

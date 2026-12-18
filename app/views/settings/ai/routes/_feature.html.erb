@@ -1,7 +1,8 @@
 <%# locals: (feature:, entries:, models:, status:, paused:, editable:) %>
-<% name = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}") %>
+<% name = route_title(feature) %>
+<% shadow = Ai::Routes::SHADOW_FEATURES.include?(feature) %>
 <% status_badge = status == :ok ? nil : render(DS::Pill.new(label: t(".status.#{status}#{"_pdf" if feature == :extract_pdf && status == :no_capable_model}"), tone: :warning)) %>
-<%= settings_section title: name, subtitle: t(".needs", needs: route_needs(feature)), badge: status_badge do %>
+<%= settings_section title: name, subtitle: shadow ? t(".shadow_subtitle") : t(".needs", needs: route_needs(feature)), badge: status_badge do %>
   <div id="<%= feature %>" class="space-y-3">
     <% if feature == :chat %>
       <p class="text-sm text-secondary"><%= t(".chat_note") %></p>
@@ -85,11 +86,25 @@
         <% else %>
           <p class="text-xs text-secondary"><%= t(".no_candidates") %></p>
         <% end %>
-        <% unless feature == :chat %>
+        <% unless feature == :chat || shadow %>
           <%= render DS::Button.new(text: t(".copy_chat"), href: copy_chat_settings_ai_route_path(feature), method: :post, variant: :outline, size: :sm,
                                     confirm: entries.any? ? CustomConfirm.new(title: t(".copy_chat_title", feature: name), body: t(".copy_chat_body"), btn_text: t(".copy_chat")) : nil) %>
         <% end %>
       </div>
+    <% end %>
+    <% if shadow %>
+      <%= styled_form_with url: settings_ai_options_path, scope: :options, method: :patch, class: "flex items-end gap-2 max-w-md" do |form| %>
+        <% primary = Ai::Routes.fetch(feature)[:shadow_of] %>
+        <fieldset class="grow" <%= "disabled" unless editable %>>
+          <%= form.fields_for :ai_shadow_rates do |rates| %>
+            <%= rates.number_field primary, label: t(".shadow_rate"), value: Ai::Config.current.shadow_rate(primary),
+                                            in: 0..1, step: 0.05, help_text: t(".shadow_rate_help") %>
+          <% end %>
+        </fieldset>
+        <% if editable %>
+          <%= form.submit t(".save_rate") %>
+        <% end %>
+      <% end %>
     <% end %>
   </div>
 <% end %>

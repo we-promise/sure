@@ -88,4 +88,11 @@ module AccountStatementsHelper
       "file-spreadsheet"
     end
   end
+
+  # Where the download was, once a household that doesn't keep statement files has dropped it.
+  def account_statement_file_not_kept(statement)
+    return unless statement.original_file_purged?
+
+    tag.span(t("account_statements.table.file_not_kept"), class: "text-xs text-secondary")
+  end
 end

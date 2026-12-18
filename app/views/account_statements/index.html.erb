@@ -151,6 +151,8 @@
                         <%= link_to rails_blob_path(statement.original_file, disposition: "attachment"), aria: { label: t("account_statements.table.download") } do %>
                           <%= icon("download", class: "w-5 h-5 text-primary") %>
                         <% end %>
+                      <% else %>
+                        <%= account_statement_file_not_kept(statement) %>
                       <% end %>
                     </div>
                   </td>

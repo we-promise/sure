@@ -9,11 +9,11 @@ class VectorStore::Registry
     # Returns the configured adapter instance. Which store is used comes from
     # Ai::Config (Ai::LegacyEnvConfig keeps the rule: VECTOR_STORE_PROVIDER,
     # else pgvector on Anthropic installs, else OpenAI's store when the key is for OpenAI itself).
-    def adapter
+    def adapter(family: nil)
       name = adapter_name
       return nil unless name
 
-      build_adapter(name)
+      build_adapter(name, family)
     end
 
     def configured?
@@ -42,21 +42,22 @@ class VectorStore::Registry
 
     private
 
-      def build_adapter(name)
+      def build_adapter(name, family)
         klass = ADAPTERS[name]&.safe_constantize
         raise VectorStore::ConfigurationError, "Unknown vector store adapter: #{name}" unless klass
 
         case name
-        when :openai   then build_openai
+        when :openai   then build_openai(family)
         when :pgvector then build_pgvector
         when :qdrant   then build_qdrant
         else raise VectorStore::ConfigurationError, "No builder defined for adapter: #{name}"
         end
       end
 
-      # The `embed` route's vector store endpoint.
-      def build_openai
-        endpoint = Ai::Config.current.routes_for(:embed).map(&:endpoint).find(&:vector_store?)
+      # The `embed` route's vector store endpoint, on the family's key when it holds one there.
+      def build_openai(family)
+        routes = family ? family.ai_routes_for(:embed) : Ai::Config.current.routes_for(:embed)
+        endpoint = routes.map(&:endpoint).find(&:vector_store?)
         return nil unless endpoint&.api_key
 
         VectorStore::Openai.new(endpoint:)

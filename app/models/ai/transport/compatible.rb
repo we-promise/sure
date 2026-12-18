@@ -51,7 +51,7 @@ class Ai::Transport::Compatible < Ai::Transport::Base
                                                                                   assume_model_exists: true)
         end
       end
-      vectors = checked_vectors!(request.model, embedding.vectors, expected: request.texts.size)
+      vectors = checked_vectors!(embedding.vectors, expected: request.texts.size)
       EmbedResponse.new(vectors:, usage: Ai::Tokens.from_ruby_llm(embedding.tokens))
     end
 
@@ -156,14 +156,13 @@ class Ai::Transport::Compatible < Ai::Transport::Base
       slug
     end
 
-    # One vector, with the model's dimensions, sent with the endpoint's static headers as real
-    # embedding requests are.
+    # One vector, sent with the endpoint's static headers as real embedding requests are.
     def probe_embedding(model, timeout:)
       embedding = mapping_errors do
         ruby_llm_context(timeout:).embed(Ai::Transport::Base::PROBE_EMBEDDING_INPUT, model: model.name, provider: embed_provider,
                                                                        assume_model_exists: true)
       end
-      checked_vectors!(model, embedding.vectors, expected: 1).first.size
+      checked_vectors!(embedding.vectors, expected: 1).first.size
     end
 
     def ruby_llm_provider = endpoint.ruby_llm_provider

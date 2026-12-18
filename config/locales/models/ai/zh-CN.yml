@@ -30,7 +30,6 @@ zh-CN:
       bill_configuration: 该账单的当前设置
       category_names: 您的分类名称
       chat_messages: 您的聊天消息
-      depends_on_vector_store: 您上传的文档（作为完整文件发送至向量存储，或作为文本分块发送至嵌入模型）
       looked_up_financial_data: 助手为回答问题而查询的财务数据
       merchant_names: 商户名称
       search_query: 您的搜索文本
