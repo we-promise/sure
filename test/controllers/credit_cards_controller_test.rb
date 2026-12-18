@@ -15,7 +15,8 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
 
     # As a form sent without JavaScript, or a direct request, would post it.
     CreditCardsController::AMOUNT_FIELDS.each do |field|
-      [ "12.345", "1e-3" ].each do |text|
+      # An exponent is read as the decimal it stands for: 1e-25 is not 0.
+      [ "12.345", "1e-3", "1E-3", "1e-25", "0.0000001" ].each do |text|
         patch credit_card_path(@account), params: {
           account: { accountable_attributes: { id: @account.accountable_id, field => text } }
         }
@@ -33,6 +34,30 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
       }
     end
     assert_response :unprocessable_entity
+  end
+
+  test "a refused amount comes back in the form with everything typed" do
+    patch credit_card_path(@account), params: {
+      account: { name: "Renamed card", accountable_attributes: { id: @account.accountable_id, credit_limit: "12.345", annual_fee: "75" } }
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "input[name='account[name]'][value='Renamed card']"
+    assert_select "input[name='account[accountable_attributes][credit_limit]'][value='12.345']"
+    assert_select "input[name='account[accountable_attributes][annual_fee]'][value='75.00']"
+    assert_equal "Credit Card", @account.reload.name
+
+    assert_no_difference -> { Account.count } do
+      post credit_cards_path, params: {
+        account: { name: "KWD card", balance: 100, currency: "KWD", accountable_type: "CreditCard",
+                   accountable_attributes: { credit_limit: "12.345", apr: "19.9" } }
+      }
+    end
+    assert_response :unprocessable_entity
+    assert_select "input[name='account[name]'][value='KWD card']"
+    assert_select "select[name='account[currency]'] option[selected][value='KWD']"
+    assert_select "input[name='account[accountable_attributes][credit_limit]'][value='12.345']"
+    assert_select "input[name='account[accountable_attributes][apr]'][value='19.9']"
   end
 
   test "an amount written with trailing zeros past the card's decimals is kept" do
