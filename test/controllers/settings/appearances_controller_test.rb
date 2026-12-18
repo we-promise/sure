@@ -103,6 +103,13 @@ class Settings::AppearancesControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("account_grouping.dimensions.custom_group"), @user.reload.custom_account_group_label
   end
 
+  test "drops NUL bytes from the custom group field name" do
+    patch settings_appearance_path, params: { user: { custom_account_group_label: "Pur\u0000pose" } }
+
+    assert_redirected_to settings_appearance_path
+    assert_equal "Purpose", @user.reload.custom_account_group_label
+  end
+
   test "renders the second level in the sidebar and on the dashboard" do
     accounts(:depository).update!(institution_name: "ING")
     @user.update!(preferences: @user.preferences.merge("account_grouping" => { "sidebar" => "institution", "dashboard" => "institution" }))
