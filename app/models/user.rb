@@ -858,7 +858,9 @@ class User < ApplicationRecord
     return false unless scope.nil? || scope.to_s.match?(MANUAL_LIST_ORDER_SCOPE)
     return false unless ids.is_a?(Array)
 
-    requested_ids = ids.map(&:to_s).uniq.first(MANUAL_ACCOUNT_ORDER_LIMIT)
+    requested_ids = ids.map(&:to_s).uniq
+    # A longer list than one stored order holds is rejected, not cut short.
+    return false if requested_ids.size > MANUAL_ACCOUNT_ORDER_LIMIT
     return false unless requested_ids.all? { |id| id.match?(format) }
 
     key = manual_list_key(dimension, scope)
@@ -866,9 +868,13 @@ class User < ApplicationRecord
       lists = prefs["manual_list_order"].is_a?(Hash) ? prefs["manual_list_order"] : {}
       kind_lists = lists[kind].is_a?(Hash) ? lists[kind] : {}
       # Each scope (group key) gets its own list; keep their number bounded.
-      return false if !kind_lists.key?(key) && kind_lists.size >= MANUAL_LIST_ORDER_LISTS_LIMIT
+      # Renamed or emptied groups leave lists behind, so those go first.
+      if !kind_lists.key?(key) && kind_lists.size >= MANUAL_LIST_ORDER_LISTS_LIMIT
+        kind_lists = without_stale_scoped_lists(kind_lists)
+        return false if kind_lists.size >= MANUAL_LIST_ORDER_LISTS_LIMIT
+      end
 
-      saved_ids = manual_list_order(kind, dimension, scope: scope).uniq
+      saved_ids = kind_lists[key].is_a?(Array) ? kind_lists[key].map(&:to_s).uniq : []
       if kind == "accounts"
         accessible_ids = accessible_accounts.where(id: saved_ids + requested_ids).pluck(:id).to_set
         saved_ids = saved_ids.select { |id| accessible_ids.include?(id) }
@@ -1178,6 +1184,21 @@ class User < ApplicationRecord
 
     def manual_list_key(dimension, scope)
       scope.present? ? "#{dimension}:#{scope}" : dimension.to_s
+    end
+
+    # Drops the lists of scoped orders whose group no longer exists, e.g.
+    # after a custom group was renamed. A scope is the key of a first-level
+    # group, which may come from any dimension, so all current keys count.
+    def without_stale_scoped_lists(kind_lists)
+      classification_groups = BalanceSheet.new(family, user: self).classification_groups
+      current_keys = AccountGrouping::DIMENSIONS.flat_map do |dimension|
+        classification_groups.flat_map { |group| group.account_groups(by: dimension, user: self).map(&:key) }
+      end.map(&:to_s).to_set
+
+      kind_lists.reject do |list_key, _ids|
+        scope = list_key.to_s.split(":", 2).second
+        scope.present? && !current_keys.include?(scope)
+      end
     end
 
     def apply_ui_layout_defaults

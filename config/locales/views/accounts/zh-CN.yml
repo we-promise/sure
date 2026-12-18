@@ -210,6 +210,7 @@ zh-CN:
       expand_all: 全部展开
       collapse_all: 全部折叠
       reorder_account: "移动 %{account}"
+      reorder_group: "移动分组 %{group}"
       reorder_hint: 拖动重新排序。使用键盘时，按 Enter 键，然后使用方向键。
       sort_mode:
         start: 对账户排序

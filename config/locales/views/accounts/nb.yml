@@ -169,6 +169,7 @@ nb:
       expand_all: Utvid alle
       collapse_all: Skjul alle
       reorder_account: "Flytt %{account}"
+      reorder_group: "Flytt gruppen %{group}"
       reorder_hint: "Dra for å endre rekkefølgen. Med tastaturet trykker du Enter og deretter piltastene."
       sort_mode:
         start: "Sorter kontoer"

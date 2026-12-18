@@ -1900,6 +1900,25 @@ class UserTest < ActiveSupport::TestCase
     assert_not @user.update_manual_list_order("subgroups", "currency", [ one ], scope: "Not A Key")
   end
 
+  test "update_manual_list_order makes room by dropping lists of groups that no longer exist" do
+    one = "a" * 12
+    stale = (1..User::MANUAL_LIST_ORDER_LISTS_LIMIT).to_h { |i| [ "currency:custom_group_#{format("%012x", i)}", [ one ] ] }
+    @user.update!(preferences: (@user.preferences || {}).merge("manual_list_order" => { "subgroups" => stale.merge("currency:depository" => [ one ]) }))
+
+    assert @user.update_manual_list_order("subgroups", "currency", [ one ], scope: "investment")
+
+    lists = @user.reload.preferences.dig("manual_list_order", "subgroups")
+    assert_equal [ one ], lists["currency:investment"]
+    assert_equal [ one ], lists["currency:depository"], "a list of an existing group is kept"
+    assert_not lists.keys.any? { |key| key.start_with?("currency:custom_group_") }
+  end
+
+  test "update_manual_list_order rejects a longer list than it can store" do
+    ids = (0..User::MANUAL_ACCOUNT_ORDER_LIMIT).map { |i| format("%012x", i) }
+
+    assert_not @user.update_manual_list_order("subgroups", "currency", ids, scope: "depository")
+  end
+
   test "update_manual_list_order keeps only accessible accounts" do
     foreign = families(:empty).accounts.create!(name: "Foreign", currency: "USD", balance: 0, accountable: Depository.new, owner: users(:empty))
 

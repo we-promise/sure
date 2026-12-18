@@ -195,6 +195,7 @@ nl:
       expand_all: "Alles uitvouwen"
       collapse_all: "Alles samenvouwen"
       reorder_account: "%{account} verplaatsen"
+      reorder_group: "Groep %{group} verplaatsen"
       reorder_hint: "Sleep om de volgorde te wijzigen. Druk met het toetsenbord op Enter en daarna op de pijltjestoetsen."
       sort_mode:
         start: "Accounts sorteren"
