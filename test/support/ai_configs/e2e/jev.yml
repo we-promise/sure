@@ -1,0 +1,42 @@
+# AiE2eHelper#with_live_ai(:jev) loads this as AI_CONFIG: Jev categorizes, with Kilo as its
+# shadow.
+# The helper sets KILO_BASE_URL, and KILO_API_KEY and JEV_LIVE_API_KEY to their free keys when unset.
+endpoints:
+- name: kilo
+  protocol: compatible
+  base_url: "${KILO_BASE_URL}"
+  api_key: "${KILO_API_KEY}"
+  timeout_seconds: 300   # a free reasoning model reading a whole statement takes longer than 60 s
+  models:
+  - name: kilo-auto/free
+    capabilities: [ structured_output, tools, streaming, vision ]
+    context_window: 32000
+- name: jev
+  protocol: jev
+  preset: jev
+  base_url: https://opencode.ai/zen
+  api_key: "${JEV_LIVE_API_KEY}"
+  models:
+  - name: jev-1.13-free
+    capabilities: [ judge ]
+routes:
+  chat:
+  - kilo/kilo-auto/free
+  bill_setup:
+  - model: kilo/kilo-auto/free
+    prompt: bill_setup
+    json_mode: json_object
+  extract_pdf:
+  - model: kilo/kilo-auto/free
+    json_mode: json_object
+  categorize:
+  - jev/jev-1.13-free
+  shadow_categorize:
+  - model: kilo/kilo-auto/free
+    prompt: categorize_transactions_simple
+  detect_merchants:
+  - model: kilo/kilo-auto/free
+    prompt: detect_merchants_simple
+  enhance_merchants:
+  - model: kilo/kilo-auto/free
+    prompt: enhance_merchants_simple
