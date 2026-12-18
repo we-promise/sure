@@ -72,10 +72,7 @@ class Goals::CardComponent < ApplicationComponent
     return nil if goal.maintained?
     return nil if goal.archived? || goal.paused? || goal.completed? || goal.status == :reached
 
-    # Behind, the pace is compared with the solved amount, which can be below
-    # zero, so the line adds up to the catch-up the footer asks for.
-    required = goal.status == :behind ? goal.required_monthly : goal.monthly_target_amount
-    target = required ? Money.new(required, goal.currency).format(precision: 0) : nil
+    target = goal.monthly_target_amount ? Money.new(goal.monthly_target_amount, goal.currency).format(precision: 0) : nil
     # An unmeasured pace is not a pace of zero, so it is not printed as one.
     unless goal.pace_measurable?
       return target ? I18n.t("goals.goal_card.pace_unknown_with_target", target: target) : I18n.t("goals.goal_card.pace_unknown")

@@ -244,9 +244,10 @@ A goal may carry an `expected_annual_return` (a fraction, -0.5 to 0.5; blank
 assumes none). With one, the balance compounds monthly at the rate / 12:
 `projection_end_amount`, the required monthly, the on-track date and the
 chart's projection, required line and hover all read it. `required_monthly` is
-the solved amount, negative when growth alone would overshoot; status, the
-catch-up and the behind-state copy compare the pace with it, and
-`monthly_target_amount` floors it at zero for display. Blank or 0% keeps the
+the solved amount, negative when growth alone would overshoot; status and the
+catch-up compare the pace with it. `monthly_target_amount` floors it at zero,
+and every figure shown as "required" uses that; the projection panel states the
+gap beside it from the catch-up. Blank or 0% keeps the
 linear figures. `return_assumed?` decides where a return applies: a target
 date, not a reserve, and the balance basis (on the contributions basis growth
 is not progress). Where it applies, a balance-measured pace leaves market
