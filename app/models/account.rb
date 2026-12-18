@@ -862,9 +862,7 @@ class Account < ApplicationRecord
         link.id if link.provider.raw_holdings_payload == []
       end
 
-      eligible_holdings = holdings.where.not(account_provider_id: [ nil, *closed_provider_ids ])
-      eligible_holdings
-        .where(date: eligible_holdings.maximum(:date))
+      latest_provider_holdings(holdings.where.not(account_provider_id: [ nil, *closed_provider_ids ]))
         .where.not(qty: 0)
         .order(amount: :desc)
     else
@@ -882,6 +880,22 @@ class Account < ApplicationRecord
 
   def latest_provider_holdings_snapshot_date
     holdings.where.not(account_provider_id: nil).maximum(:date)
+  end
+
+  # Each provider's holdings on that provider's own latest snapshot date.
+  # Providers sync independently, so one provider's newer snapshot (a Coinbase
+  # wallet emptied today, say) says nothing about another provider's positions.
+  # Where providers report the same security and currency, the newer row wins.
+  def latest_provider_holdings(provider_holdings = holdings.where.not(account_provider_id: nil))
+    latest_dates = provider_holdings.unscope(:order)
+      .group(:account_provider_id)
+      .select("holdings.account_provider_id, MAX(holdings.date)")
+    on_latest_date = provider_holdings.unscope(:order)
+      .where("(holdings.account_provider_id, holdings.date) IN (#{latest_dates.to_sql})")
+      .select("DISTINCT ON (holdings.security_id, holdings.currency) holdings.id")
+      .order("holdings.security_id, holdings.currency, holdings.date DESC, holdings.updated_at DESC")
+
+    holdings.where(id: on_latest_date)
   end
 
   def start_date

@@ -23,6 +23,40 @@ class CoinbaseItem::ImporterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0.000000000000000148"), coinbase_account.current_balance
   end
 
+  test "a payload without a balance amount keeps the last known balance and holding" do
+    provider = mock("coinbase provider")
+    provider.stubs(:get_transactions).returns([])
+    provider.expects(:get_accounts).returns([ eth_account_payload(amount: "15") ])
+    CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
+
+    coinbase_account = @item.coinbase_accounts.find_by!(account_id: "cb_eth_15")
+    account = Account.create!(family: @item.family, name: "Coinbase ETH", balance: 0, currency: "USD",
+      accountable: Crypto.create!(subtype: "exchange"))
+    AccountProvider.create!(account: account, provider: coinbase_account)
+    security = Security.create!(ticker: "CRYPTO:ETH", name: "ETH", exchange_operating_mic: "XCBS", offline: true)
+    CoinbaseAccount::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(security)
+    CoinbaseAccount::HoldingsProcessor.any_instance.stubs(:fetch_current_price).returns(1_200)
+    CoinbaseAccount::HoldingsProcessor.new(coinbase_account.reload).process
+    assert_equal 15, account.holdings.find_by!(date: Date.current).qty
+
+    provider.expects(:get_accounts).returns([ eth_account_payload(amount: nil) ])
+    CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
+    CoinbaseAccount::HoldingsProcessor.new(coinbase_account.reload).process
+
+    assert_equal 15, coinbase_account.current_balance
+    assert_equal 15, account.holdings.find_by!(date: Date.current).qty
+  end
+
+  test "a new wallet without a balance amount has no balance rather than zero" do
+    provider = mock("coinbase provider")
+    provider.expects(:get_accounts).returns([ eth_account_payload(amount: nil) ])
+    provider.expects(:get_transactions).returns([])
+
+    CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
+
+    assert_nil @item.coinbase_accounts.find_by!(account_id: "cb_eth_15").current_balance
+  end
+
   test "fails the import and records it when the wallet list comes back incomplete" do
     provider = mock("coinbase provider")
     provider.expects(:get_accounts)
@@ -176,6 +210,17 @@ class CoinbaseItem::ImporterTest < ActiveSupport::TestCase
         "status" => "active",
         "balance" => { "amount" => "0.000000000000000148", "currency" => "BTC" },
         "currency" => { "code" => "BTC", "name" => "Bitcoin", "type" => "crypto" }
+      }
+    end
+
+    def eth_account_payload(amount:)
+      {
+        "id" => "cb_eth_15",
+        "name" => "ETH Wallet",
+        "type" => "wallet",
+        "status" => "active",
+        "balance" => { "amount" => amount, "currency" => "ETH" }.compact,
+        "currency" => { "code" => "ETH", "name" => "Ethereum", "type" => "crypto" }
       }
     end
 

@@ -17,6 +17,13 @@ class CoinbaseAccount::HoldingsProcessor
       return
     end
 
+    # No balance from Coinbase yet is unknown, not empty: write nothing rather
+    # than a zero that would clear a wallet that may still hold funds.
+    if coinbase_account.current_balance.nil?
+      Rails.logger.info("CoinbaseAccount::HoldingsProcessor - Skipping: balance unknown")
+      return
+    end
+
     # An emptied wallet still on the last snapshot gets a zero row for today, so
     # the reverse calculators stop starting from its old quantity (one from
     # earlier today is updated, since the external id has the date in it). One
@@ -57,6 +64,16 @@ class CoinbaseAccount::HoldingsProcessor
       source: "coinbase",
       delete_future_holdings: false
     )
+
+    # The adapter returns another provider's row for the same security, date
+    # and currency instead of writing ours, so don't report it as saved.
+    if holding.account_provider_id != coinbase_account.account_provider&.id
+      Rails.logger.warn(
+        "CoinbaseAccount::HoldingsProcessor - Not saved: holding id=#{holding.id} for " \
+        "#{crypto_code} on #{Date.current} belongs to another provider"
+      )
+      return nil
+    end
 
     Rails.logger.info(
       "CoinbaseAccount::HoldingsProcessor - Saved holding id=#{holding.id} " \

@@ -70,6 +70,39 @@ class CoinbaseAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal 0, today.qty
   end
 
+  test "clearing an emptied wallet keeps another provider's active position current" do
+    other_provider = AccountProvider.create!(account: @account, provider: mercury_accounts(:checking_account))
+    btc = Security.create!(ticker: "CRYPTO:BTC", name: "BTC", exchange_operating_mic: "XCBS", offline: true)
+    provider_holding(date: Date.current - 2.days, qty: 15)
+    provider_holding(date: Date.current - 1.day, qty: 2, account_provider: other_provider, external_id: "other_btc", security: btc)
+
+    CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process
+
+    assert_equal 0, @account.holdings.find_by!(date: Date.current, account_provider_id: @account_provider.id).qty
+    assert_equal [ [ btc.id, 2 ] ], @account.current_holdings.pluck(:security_id, :qty)
+    assert_equal({ @security.id => 0, btc.id => 2 }, Holding::PortfolioSnapshot.new(@account).to_h)
+  end
+
+  test "another provider's same-day row for the security is not reported as saved or shadowed by the stale wallet" do
+    other_provider = AccountProvider.create!(account: @account, provider: mercury_accounts(:checking_account))
+    provider_holding(date: Date.current - 2.days, qty: 15)
+    provider_holding(date: Date.current, qty: 3, account_provider: other_provider, external_id: "other_eth_today")
+
+    assert_nil CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process
+
+    assert_equal [ [ @security.id, 3 ] ], @account.current_holdings.pluck(:security_id, :qty)
+    assert_equal({ @security.id => 3 }, Holding::PortfolioSnapshot.new(@account).to_h)
+  end
+
+  test "an unknown balance leaves an earlier row from today untouched" do
+    provider_holding(date: Date.current, qty: 15)
+    @coinbase_account.update!(current_balance: nil)
+
+    assert_nil CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process
+
+    assert_equal 15, @account.holdings.find_by!(date: Date.current).qty
+  end
+
   test "a wallet that never held anything adds no holding" do
     assert_no_difference -> { @account.holdings.count } do
       CoinbaseAccount::HoldingsProcessor.new(@coinbase_account).process
@@ -78,10 +111,10 @@ class CoinbaseAccount::HoldingsProcessorTest < ActiveSupport::TestCase
 
   private
 
-    def provider_holding(date:, qty:, account_provider: @account_provider, external_id: "coinbase_#{@coinbase_account.account_id}_#{date}")
+    def provider_holding(date:, qty:, account_provider: @account_provider, external_id: "coinbase_#{@coinbase_account.account_id}_#{date}", security: @security)
       price = qty.zero? ? 0 : 1_200
       @account.holdings.create!(
-        security: @security,
+        security: security,
         date: date,
         qty: qty,
         price: price,

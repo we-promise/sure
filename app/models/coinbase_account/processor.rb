@@ -118,6 +118,13 @@ class CoinbaseAccount::Processor
     def process_account!
       account = coinbase_account.current_account
 
+      # Coinbase hasn't reported this wallet's balance yet: keep the account's
+      # balance rather than set it to zero.
+      if coinbase_account.current_balance.nil? && coinbase_account.raw_payload&.dig("native_balance", "amount").blank?
+        Rails.logger.info "CoinbaseAccount::Processor - Balance unknown for #{coinbase_account.id}, keeping account balance"
+        return
+      end
+
       # Calculate balance from holdings value or native_balance
       native_value = calculate_native_balance
 
