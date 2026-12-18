@@ -474,6 +474,7 @@ RSpec.configure do |config|
               exclude_from_reports: { type: :boolean, readOnly: true, description: 'Whether this account is excluded from financial reports' },
               institution_name: { type: :string, nullable: true },
               institution_domain: { type: :string, nullable: true },
+              custom_group: { type: :string, nullable: true, description: 'Free-text group the account is filed under in grouped account lists' },
               created_at: { type: :string, format: :'date-time' },
               updated_at: { type: :string, format: :'date-time' }
             }

@@ -114,6 +114,21 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal true, JSON.parse(response.body).fetch("exclude_from_reports")
   end
 
+  test "reports the account's custom group" do
+    account = accounts(:depository)
+    get "/api/v1/accounts/#{account.id}", headers: api_headers(@api_key)
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert body.key?("custom_group")
+    assert_nil body["custom_group"]
+
+    account.update!(custom_group: "Home loan")
+    get "/api/v1/accounts", params: { per_page: 100 }, headers: api_headers(@api_key)
+    assert_response :success
+    row = JSON.parse(response.body).fetch("accounts").find { |item| item["id"] == account.id }
+    assert_equal "Home loan", row.fetch("custom_group")
+  end
+
   test "should include disabled accounts when requested" do
     inactive_account = accounts(:depository)
     inactive_account.disable!
