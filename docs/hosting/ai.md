@@ -962,7 +962,7 @@ an account roster and category names. The roster collapses to counts beyond
 25 accounts, categories beyond 60 names, and both collapse whenever the
 configured context window is below 4096 tokens.
 
-A family admin can replace the static half from **Settings → AI Prompts**
+A family admin can replace the static half from **Settings → AI features → AI Prompts**
 without a redeploy; see [Custom System Prompts](#custom-system-prompts).
 
 ### Pipelock Integration
@@ -1134,11 +1134,30 @@ raised before a request is sent.
 
 ### Usage: one row per request, shown per call
 
-The LLM usage page shows one row per AI call. A call that took several requests (a retried
+**Settings → LLM Usage** (`/settings/ai/usage`) shows a family admin what each feature used on each
+model between two dates: calls, tokens, cost and cost per call, with comparison (shadow) runs on
+rows of their own. A model without a known price shows "N/A", not zero. If the household added its
+own keys, the cost is split between them and the server's. **This month** sets the dates to the
+month the spending limits count.
+
+A super admin sees the same table for each household on **Settings → Households**, for this month
+and the server's keys only. The menu lists that page once a second household exists, or a limit is
+set for the only one. To see why a household reached its limit, look for comparison runs that could
+be turned off, and for a costly model on a feature that a cheaper one could do.
+
+Below the totals, the usage page shows one row per AI call. A call that took several requests (a retried
 `429` or `503`, for example) opens to show each request with its status, tokens, cost and error,
 and the totals count calls. If you query the `llm_usages` table yourself, group by
 `COALESCE(call_id, id)` to count calls: older rows, and rows from features that don't use the
 transports, have no `call_id` and are calls of one request.
+
+Upgrading renames old `operation` values in `llm_usages` to the feature keys used since the routing
+table, so a feature's history isn't split: `auto_categorize` becomes `categorize`,
+`auto_detect_merchants` `detect_merchants`, `enhance_provider_merchants` `enhance_merchants`,
+`suggest_bill_setup` `bill_setup`, and `process_pdf`, `process_pdf_vision` and
+`extract_bank_statement` all become `extract_pdf`. Update your own queries to match. The rename
+can't be undone, because three names became one. The pages' old addresses, `/settings/llm_usage`
+and `/settings/ai_prompts`, redirect for one release.
 
 ### Outbound proxy
 
@@ -1488,7 +1507,7 @@ replaces the instructions and keeps the session context.
 
 #### In the browser (per family, no redeploy)
 
-A family admin can edit the prompts at **Settings → AI Prompts**. Overrides are
+A family admin can edit the prompts at **Settings → AI features → AI Prompts**. Overrides are
 stored per family, so one family's edits never affect another on the same
 deployment. Four prompts are editable: the chat system prompt, the transaction
 categorizer, the merchant detector and the "Dig in with AI" message. The

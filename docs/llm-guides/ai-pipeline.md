@@ -495,6 +495,7 @@ finishes, `Ai::ProbeJob` makes open settings pages load `health#show`, which rep
 | One model's checks, stored for 24 hours | `app/models/ai/health/{probe,check,result,report}.rb`, queued by `Ai::ProbeJob` (one job per model) |
 | The document store's check | `app/models/ai/health/document_store.rb` |
 | Failovers, escalations and unusable answers per model | `app/models/ai/health/rates.rb`, from `llm_usages.metadata` |
+| What each feature used and cost per model | `app/models/llm_usage/breakdown.rb`; per household on the operator's keys, `Ai::Spend.breakdown_by_family` |
 | Comparison agreement by confidence | `app/models/ai/health/agreement.rb` |
 | What each worker loaded at startup, in its Sidekiq labels | `app/models/ai/health/worker.rb` |
 | What a server says about itself (slots, context window) | `app/models/ai/server_info.rb` |
