@@ -238,4 +238,14 @@ class ReimbursementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='reimbursement[entry_ids][]'][value=?]:not([checked])", taxi.id
     assert_select "input[name='reimbursement[shares][#{@bill.id}]'][value='45']"
   end
+
+  test "edit renders an explicit group with a zero-share expense" do
+    taxi = create_transaction(amount: 30, name: "Taxi", account: accounts(:depository))
+    Reimbursement.group!(family: @user.family, entries: [ @bill, taxi, @repayment ], shares: { @bill.id => "60", taxi.id => "0" })
+
+    get edit_transaction_reimbursement_url(@bill)
+
+    assert_response :success
+    assert_select "input[name='reimbursement[shares][#{taxi.id}]'][value='0.00']"
+  end
 end

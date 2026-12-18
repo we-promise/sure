@@ -44,6 +44,7 @@ class Reimbursement < ApplicationRecord
       # A subquery, as access scopes can be DISTINCT, which refuses this ordering.
       candidates = Entry.where(id: scope.select(:id))
         .where(entryable_type: "Transaction", currency: entry.currency, excluded: false, parent_entry_id: nil)
+        .where.not(amount: 0)
         .where(date: (entry.date - CANDIDATE_WINDOW)..(entry.date + CANDIDATE_WINDOW))
         .where.not(id: entry.id)
         .where.not(id: ReimbursementEntry.select(:entry_id))
@@ -78,8 +79,9 @@ class Reimbursement < ApplicationRecord
     self.class.transaction do
       lock_members!(entries, authorize)
       kept_parts = kept_part_attributes
+      inflow_states = inflow_member_states
       release!
-      apply!(entries, shares, kept_parts)
+      apply!(entries, shares, kept_parts, inflow_states)
     end
   end
 
@@ -112,8 +114,13 @@ class Reimbursement < ApplicationRecord
   private
     # @param kept_parts [Hash{String => Hash}] split attributes of a previous kept part per
     #   outflow id, so a regroup keeps what the user changed on it
-    def apply!(entries, shares, kept_parts = {})
-      entries = lock_entries!(entries.map(&:id))
+    # @param inflow_states [Hash{String => Hash}] see inflow_member_states
+    def apply!(entries, shares, kept_parts = {}, inflow_states = {})
+      requested_ids = entries.map(&:id).uniq
+      entries = lock_entries!(requested_ids)
+      # One deleted since it was picked would otherwise leave a different group than asked for.
+      fail_with!(:entries_changed) unless entries.size == requested_ids.size
+
       outflows, inflows = entries.partition { |entry| entry.amount.positive? }
 
       validate_members!(entries, outflows, inflows)
@@ -124,20 +131,23 @@ class Reimbursement < ApplicationRecord
 
       outflows.each do |outflow|
         share = shares.fetch(outflow.id)
-        reimbursement_entries.create!(entry: outflow, role: "outflow", share: share.positive? ? share : nil)
+        reimbursement_entries.create!(entry: outflow, role: "outflow", share: share.positive? ? share : nil, previous_user_modified: outflow.user_modified?)
         split_outflow!(outflow, share, category, kept_parts[outflow.id]) if share.positive?
       end
 
       inflows.each do |inflow|
+        state = inflow_states[inflow.id]
         reimbursement_entries.create!(
           entry: inflow,
           role: "inflow",
-          previous_category_id: inflow.entryable.category_id,
-          previous_category_locked: inflow.entryable.locked?(:category_id),
-          previous_user_modified: inflow.user_modified?
+          previous_category_id: state ? state[:previous_category_id] : inflow.entryable.category_id,
+          previous_category_locked: state ? state[:previous_category_locked] : inflow.entryable.locked?(:category_id),
+          previous_user_modified: state ? state[:previous_user_modified] : inflow.user_modified?
         )
         inflow.update!(excluded: true)
         inflow.mark_user_modified!
+        next if state&.dig(:category_overridden)
+
         inflow.entryable.update!(category: category)
         inflow.entryable.lock_attr!(:category_id)
       end
@@ -157,6 +167,8 @@ class Reimbursement < ApplicationRecord
           # Only a positive share split the outflow. A grouped outflow can't be split any
           # other way, so the check is for an outflow whose split was already removed.
           entry.unsplit! if member.share && entry.split_parent?
+          # split! marks the outflow user_modified; undo only that.
+          entry.update!(user_modified: member.previous_user_modified?)
         else
           entry.update!(excluded: false, user_modified: member.previous_user_modified?)
           restore_category!(entry.entryable, member)
@@ -171,6 +183,20 @@ class Reimbursement < ApplicationRecord
 
       txn.update!(category_id: member.previous_category_id)
       txn.unlock_attr!(:category_id) unless member.previous_category_locked?
+    end
+
+    # How each grouped inflow was before it was first grouped, and whether the user has since
+    # given it a category of their own, by inflow id. A regroup carries both over, so an inflow
+    # that stays keeps its original restore state and its chosen category.
+    def inflow_member_states
+      reimbursement_entries.select(&:inflow?).to_h do |member|
+        [ member.entry_id, {
+          previous_category_id: member.previous_category_id,
+          previous_category_locked: member.previous_category_locked?,
+          previous_user_modified: member.previous_user_modified?,
+          category_overridden: member.entry.entryable.category_id != category_id
+        } ]
+      end
     end
 
     # What the user can change on each outflow's kept part, by outflow id.
@@ -206,6 +232,9 @@ class Reimbursement < ApplicationRecord
     # split parts (read for kept_part_attributes and then replaced) and `entries`, and checks
     # `authorize` against the members and `entries`.
     def lock_members!(entries, authorize)
+      member_ids = reimbursement_entries.pluck(:entry_id)
+      # Accounts before the group, the order account deletion takes them in.
+      lock_accounts!(member_ids + entries.map(&:id))
       lock!
       member_ids = reimbursement_entries.pluck(:entry_id)
       part_ids = Entry.where(parent_entry_id: member_ids).pluck(:id)
@@ -219,12 +248,22 @@ class Reimbursement < ApplicationRecord
     # and returns the entries reloaded under them.
     def lock_entries!(ids)
       ids = ids.uniq
+      lock_accounts!(ids)
       Entry.lock_for_bulk_update!(ids)
       Entry.where(id: ids).includes(:account, entryable: :tags).to_a
     end
 
+    # Shares the entries' account rows, which Account#destroy_later locks to mark an account
+    # for deletion: a group can't form while an account is being marked, and validate_members!
+    # then sees the mark.
+    def lock_accounts!(entry_ids)
+      Account.where(id: Entry.where(id: entry_ids).select(:account_id)).order(:id).lock("FOR SHARE").pluck(:id)
+    end
+
     def validate_members!(entries, outflows, inflows)
+      fail_with!(:zero_amount) if entries.any? { |entry| entry.amount.zero? }
       fail_with!(:needs_outflow_and_inflow) if outflows.empty? || inflows.empty?
+      fail_with!(:account_pending_deletion) if entries.any? { |entry| entry.account.pending_deletion? }
       fail_with!(:not_transactions) unless entries.all? { |entry| entry.entryable.is_a?(Transaction) }
       fail_with!(:different_family) unless entries.all? { |entry| entry.account.family_id == family_id }
       fail_with!(:mixed_currencies) unless entries.map(&:currency).uniq.one?

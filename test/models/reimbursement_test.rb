@@ -400,4 +400,70 @@ class ReimbursementTest < ActiveSupport::TestCase
 
     assert_nil @bill.reload.child_entries.find_by(excluded: false).transaction.merchant
   end
+
+  test "refuses a zero-amount transaction and leaves it out of the candidates" do
+    nothing = create_transaction(account: @account, date: @date, amount: 0, name: "Nothing")
+
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      Reimbursement.group!(family: @family, entries: [ @bill, nothing ])
+    end
+
+    assert_includes error.record.errors.details[:base], { error: :zero_amount }
+    assert_not_includes Reimbursement.candidates_for(@bill, scope: @family.entries), nothing
+  end
+
+  test "refuses a group when a selected transaction is gone by the time it is locked" do
+    gone = create_transaction(account: @account, date: @date, amount: -20, name: "Deleted meanwhile")
+    Entry.where(id: gone.id).delete_all
+
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      Reimbursement.group!(family: @family, entries: [ @bill, @repayment, gone ])
+    end
+
+    assert_includes error.record.errors.details[:base], { error: :entries_changed }
+    assert_not @bill.reload.split_parent?
+  end
+
+  test "refuses transactions from an account being deleted" do
+    @account.update_column(:status, "pending_deletion")
+
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    end
+
+    assert_includes error.record.errors.details[:base], { error: :account_pending_deletion }
+  end
+
+  test "regroup! keeps a category the user picked on a repayment that stays" do
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    @repayment.transaction.update!(category: categories(:subcategory))
+    late = create_transaction(account: @account, date: @date, amount: -100, name: "Late repayment")
+
+    reimbursement.regroup!(entries: [ @bill, @repayment, late ])
+
+    assert_equal categories(:subcategory), @repayment.reload.transaction.category
+    assert_equal reimbursement.category, late.reload.transaction.category
+  end
+
+  test "regroup! keeps a staying repayment's original restore state" do
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    late = create_transaction(account: @account, date: @date, amount: -100, name: "Late repayment")
+
+    reimbursement.regroup!(entries: [ @bill, @repayment, late ])
+    reimbursement.ungroup!
+
+    @repayment.reload
+    assert_equal categories(:income), @repayment.transaction.category
+    assert_not @repayment.user_modified?
+  end
+
+  test "ungroup! restores the expense's user_modified flag" do
+    assert_not @bill.user_modified?
+    reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
+    assert @bill.reload.user_modified?
+
+    reimbursement.ungroup!
+
+    assert_not @bill.reload.user_modified?
+  end
 end
