@@ -419,9 +419,14 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
     assert_equal :fetch_failed, error.error_type
   end
 
-  test "get_accounts gives up after MAX_REDIRECTS follows" do
+  test "get_accounts gives up after MAX_REDIRECTS follows and records it in the debug log" do
     Provider::Simplefin.expects(:get).times(Provider::Simplefin::MAX_REDIRECTS + 1)
       .returns(redirect_response("/simplefin/access/accounts?version=2"))
+    DebugLogEntry.expects(:capture).with(has_entries(
+      category: "provider_sync",
+      provider_key: "simplefin",
+      metadata: has_entries(reason: "max_redirects", redirects: Provider::Simplefin::MAX_REDIRECTS + 1)
+    ))
 
     error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
 
@@ -429,16 +434,53 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
     assert_match(/still redirecting/, error.message)
   end
 
+  test "get_accounts records a redirect it will not follow in the debug log without the URL" do
+    access_url = "https://user:secret@bridge.example.com/simplefin"
+    Provider::Simplefin.expects(:get).once.returns(redirect_response("https://elsewhere.example.net/simplefin/accounts"))
+    DebugLogEntry.expects(:capture).with do |args|
+      args[:metadata][:reason] == "not_same_origin" && args[:metadata][:status] == 307 &&
+        !args.to_s.include?("secret") && !args.to_s.include?("elsewhere")
+    end
+
+    assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(access_url) }
+  end
+
   test "get_accounts stops following redirects once the time budget is spent" do
-    start = 1_000.0
-    @provider.stubs(:monotonic_now).returns(start)
-      .then.returns(start + 10)
-      .then.returns(start + Provider::Simplefin::REDIRECT_TIME_BUDGET + 1)
+    budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
+    # deadline set, hop 0 sent, hop 0 redirect checked, hop 1 sent, hop 1 redirect checked
+    stub_clock(0, 1, 50, 60, budget + 1)
     Provider::Simplefin.expects(:get).twice.returns(redirect_response("/simplefin/access/accounts?version=2"))
 
     error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
 
-    assert_match(/still redirecting after 2 attempts/, error.message)
+    assert_equal :fetch_failed, error.error_type
+    assert_match(/still redirecting after 2 redirects/, error.message)
+  end
+
+  test "get_accounts keeps the time budget across 5xx retries" do
+    budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
+    # deadline set, hop 0 sent, redirect checked, hop 1 sent (503), retry would start after the deadline
+    stub_clock(0, 1, 50, 60, budget + 1)
+    @provider.stubs(:sleep)
+    Provider::Simplefin.expects(:get).twice
+      .returns(redirect_response("/simplefin/access/accounts?version=2"))
+      .then.returns(OpenStruct.new(code: 503, body: "Service Unavailable"))
+
+    error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
+
+    assert_equal :fetch_failed, error.error_type
+    assert_match(/still redirecting/, error.message)
+  end
+
+  test "get_accounts still uses a 200 that arrives after the time budget" do
+    budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
+    # hop 1 is sent just before the deadline; its 200 lands after it
+    stub_clock(0, 1, budget - 20, budget - 10, budget + 60)
+    Provider::Simplefin.expects(:get).twice
+      .returns(redirect_response("/simplefin/access/accounts?version=2"))
+      .then.returns(OpenStruct.new(code: 200, body: '{"accounts": [{"id": "late"}]}'))
+
+    assert_equal [ { id: "late" } ], @provider.get_accounts(@access_url)[:accounts]
   end
 
   test "get_accounts honors a capped Retry-After between redirects" do
@@ -626,6 +668,12 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
   end
 
   private
+    # Each monotonic_now call takes the next value; the last one repeats.
+    def stub_clock(*times)
+      queue = times.map(&:to_f)
+      @provider.define_singleton_method(:monotonic_now) { queue.size > 1 ? queue.shift : queue.first }
+    end
+
     def redirect_response(location, extra_headers = {})
       OpenStruct.new(
         code: 307,

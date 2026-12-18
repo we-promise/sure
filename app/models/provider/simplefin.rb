@@ -23,7 +23,11 @@ class Provider::Simplefin
   # same-origin redirects are followed with both a hop cap and a time budget.
   REDIRECT_STATUSES = [ 301, 302, 303, 307, 308 ].freeze
   MAX_REDIRECTS = 5
-  REDIRECT_TIME_BUDGET = 360 # seconds, across all hops of one request
+  # Seconds for one get_accounts call, shared by all hops and all retries.
+  # It is checked before each request is sent; a request already in flight
+  # runs to the client timeout (120 s) and a late 200 is still used, since
+  # that is the data the bridge was preparing. Worst case: budget + timeout.
+  REDIRECT_TIME_BUDGET = 360
   MAX_REDIRECT_WAIT = 30 # seconds; cap on an honored Retry-After
 
   # Errors that are safe to retry (transient network issues)
@@ -135,8 +139,11 @@ class Provider::Simplefin
     # The stored access URL came from the bridge; re-check it on every request.
     # Response handling happens inside the retry block so transient 5xx
     # responses are re-attempted, not just network-layer failures.
+    # One redirect deadline for the whole call, so a 5xx or network retry
+    # does not start a fresh budget.
+    deadline = monotonic_now + REDIRECT_TIME_BUDGET
     with_retries("GET /accounts") do |attempt|
-      response = get_following_same_origin_redirects(accounts_url, attempt: attempt)
+      response = get_following_same_origin_redirects(accounts_url, attempt: attempt, deadline: deadline)
 
       case response.code
       when 200
@@ -189,33 +196,52 @@ class Provider::Simplefin
     # is re-checked and the connection re-pinned. Only same-origin targets
     # (scheme, host and port unchanged) are followed; anything else fails as
     # before, so a redirect can never move the credentials to another host.
-    def get_following_same_origin_redirects(url, attempt:)
-      deadline = monotonic_now + REDIRECT_TIME_BUDGET
+    def get_following_same_origin_redirects(url, attempt:, deadline:)
       current_url = url
 
       (0..MAX_REDIRECTS).each do |hop|
+        # Also stops a 5xx/network retry that would start after the deadline.
+        redirect_budget_spent!(hop, reason: "time_budget") if monotonic_now >= deadline
+
         response = self.class.get(current_url, **guarded_request_options(current_url, attempt: attempt))
         return response unless REDIRECT_STATUSES.include?(response.code)
 
         next_url = same_origin_redirect_target(current_url, response)
         if next_url.nil?
           Rails.logger.error "SimpleFin API: GET /accounts redirected (#{response.code}) without a usable same-origin Location; not following"
+          capture_redirect_failure("redirect not followed: no usable same-origin Location", status: response.code, redirects: hop, reason: "not_same_origin")
           raise SimplefinError.new("Failed to fetch accounts: #{response.code} #{response.message} (redirect not followed)", :fetch_failed)
         end
 
         wait = retry_after_seconds(response)
-        if hop == MAX_REDIRECTS || monotonic_now + wait >= deadline
-          Rails.logger.error "SimpleFin API: GET /accounts still redirecting after #{hop + 1} responses; giving up for this sync"
-          raise SimplefinError.new(
-            "SimpleFIN is still preparing this data (still redirecting after #{hop + 1} attempts). Please try again later.",
-            :fetch_failed
-          )
-        end
+        redirect_budget_spent!(hop + 1, reason: "max_redirects") if hop == MAX_REDIRECTS
+        redirect_budget_spent!(hop + 1, reason: "time_budget") if monotonic_now + wait >= deadline
 
         Rails.logger.info "SimpleFin API: GET /accounts not ready yet (#{response.code}); following same-origin redirect (#{hop + 1}/#{MAX_REDIRECTS})"
         sleep(wait) if wait.positive?
         current_url = next_url
       end
+    end
+
+    def redirect_budget_spent!(redirects, reason:)
+      Rails.logger.error "SimpleFin API: GET /accounts still not ready after #{redirects} redirects (#{reason}); giving up for this sync"
+      capture_redirect_failure("still not ready after #{redirects} redirects (#{reason})", redirects: redirects, reason: reason)
+      raise SimplefinError.new(
+        "SimpleFIN is still preparing this data (still redirecting after #{redirects} redirects). Please try again later.",
+        :fetch_failed
+      )
+    end
+
+    # No URLs or Location values here: they can carry the access credentials.
+    def capture_redirect_failure(message, reason:, redirects:, status: nil)
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "error",
+        message: "SimpleFin GET /accounts: #{message}",
+        source: self.class.name,
+        provider_key: "simplefin",
+        metadata: { operation: "GET /accounts", reason: reason, redirects: redirects, status: status }.compact
+      )
     end
 
     # Resolves the Location header against the current URL. Returns nil unless
