@@ -55,7 +55,16 @@ class PlaidTransactionRetry < ApplicationRecord
 
       lock!
       delivered = Set.new
-      PlaidAccount::Transactions::Processor.new(feed, payload: payload, account: ledger).process do |rows|
+      # Receipts protect the original destination across refetches. They
+      # represent committed writes, not instructions to recreate those entries.
+      outstanding = payload.transform_values do |rows|
+        rows.reject do |row|
+          next false unless row["_applied_to"]
+
+          delivered << row["transaction_id"]
+        end
+      end
+      PlaidAccount::Transactions::Processor.new(feed, payload: outstanding, account: ledger).process do |rows|
         delivered.merge(rows.pluck("transaction_id"))
       end
       # Policy-filtered rows were never yielded. Keep their original ledger

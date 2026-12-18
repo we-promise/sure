@@ -71,6 +71,24 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_empty account.transaction_retries
   end
 
+  test "replaying an omitted removal does not recreate a locally deleted acknowledged addition" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    ledger = feed.current_account
+    feed.update!(raw_transactions_payload: feed.raw_transactions_payload.merge("removed" => [ { transaction_id: "retired" } ]))
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([])
+    PlaidAccount::Transactions::Processor.any_instance.stubs(:remove_plaid_transaction).raises(ArgumentError, "failed")
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_equal ledger.id, feed.reload.transaction_retries.sole.payload.fetch("added").sole.fetch("_applied_to")
+    ledger.entries.find_by!(external_id: "batch-entry").destroy!
+
+    PlaidAccount::Transactions::Processor.any_instance.unstub(:remove_plaid_transaction)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    refute ledger.entries.exists?(external_id: "batch-entry")
+    assert_empty feed.reload.transaction_retries
+  end
+
   test "a sibling failure and relink cannot redirect an omitted feed's partially applied batch" do
     feed = plaid_accounts(:one)
     prepare_transaction_import(feed, balance: 50)
