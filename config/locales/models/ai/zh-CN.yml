@@ -14,7 +14,11 @@ zh-CN:
       user_disabled:
         member: "%{feature} 需要开启 AI。您可以在 AI 助手中将其开启。"
       no_family_consent:
-        member: "%{feature} 需要家庭管理员开启 AI。他们可以在 AI 助手中将其开启。"
+        admin: "%{feature} 已为您的家庭关闭。请在设置 → AI 功能中开启。"
+        member: "%{feature} 已为您的家庭关闭。家庭管理员可以将其开启。"
+      consent_outdated:
+        admin: "%{feature} 已暂停：它现在发送的数据超出了您家庭已同意的范围。请在设置 → AI 功能中查看。"
+        member: "%{feature} 已暂停，需等待家庭管理员查看其现在发送的内容。"
     consent_rows:
       bill_setup: 账单
       categorize: 分类

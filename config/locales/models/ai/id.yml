@@ -6,12 +6,16 @@ id:
         admin: "%{feature} tidak tersedia: tidak ada model AI yang dikonfigurasi yang dapat melakukannya. Periksa model di Pengaturan → Self-Hosting."
         member: "%{feature} tidak tersedia: tidak ada model AI yang dikonfigurasi yang dapat melakukannya."
       no_family_consent:
-        member: "%{feature} memerlukan admin keluarga untuk mengaktifkan AI. Mereka dapat mengaktifkannya dari asisten AI."
+        admin: "%{feature} dinonaktifkan untuk rumah tangga Anda. Aktifkan di Pengaturan → Fitur AI."
+        member: "%{feature} dinonaktifkan untuk rumah tangga Anda. Admin keluarga dapat mengaktifkannya."
       not_configured:
         admin: "%{feature} tidak tersedia: tidak ada model AI yang diatur untuk fitur ini. Tambahkan satu di Pengaturan → Self-Hosting."
         member: "%{feature} tidak tersedia: AI belum diatur untuk fitur ini pada instans ini."
       user_disabled:
         member: "%{feature} memerlukan AI yang diaktifkan. Anda dapat mengaktifkannya dari asisten AI."
+      consent_outdated:
+        admin: "%{feature} dijeda: sekarang mengirim lebih banyak data daripada yang disetujui rumah tangga Anda. Tinjau di Pengaturan → Fitur AI."
+        member: "%{feature} dijeda sampai admin keluarga meninjau apa yang sekarang dikirim."
     consent_rows:
       bill_setup: Tagihan
       categorize: Kategori

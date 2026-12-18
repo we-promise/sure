@@ -2,42 +2,42 @@
 nl:
   onboardings:
     header:
-      sign_out: "Uitloggen"
-      setup: "Instellen"
-      preferences: "Voorkeuren"
+      sign_out: Uitloggen
+      setup: Instellen
+      preferences: Voorkeuren
       tools: Tools/AI
-      start: "Start"
+      start: Start
     logout:
-      sign_out: "Uitloggen"
+      sign_out: Uitloggen
     show:
-      title: "Laten we uw account instellen"
-      subtitle: "Laten we eerst uw profiel voltooien."
-      first_name: "Voornaam"
-      first_name_placeholder: "Voornaam"
-      last_name: "Achternaam"
-      last_name_placeholder: "Achternaam"
-      group_name: "Groepsnaam"
-      group_name_placeholder: "Groepsnaam"
-      household_name: "Huishoudnaam"
-      household_name_placeholder: "Huishoudnaam"
-      moniker_prompt: "Gaat %{product_name} gebruiken met ..."
-      moniker_family: "Gezinsleden (alleen uzelf of met partner, tieners, enz.)"
-      moniker_group: "Groep mensen (bedrijf, club, vereniging of een ander type)"
-      country: "Land"
-      submit: "Doorgaan"
+      title: Laten we uw account instellen
+      subtitle: Laten we eerst uw profiel voltooien.
+      first_name: Voornaam
+      first_name_placeholder: Voornaam
+      last_name: Achternaam
+      last_name_placeholder: Achternaam
+      group_name: Groepsnaam
+      group_name_placeholder: Groepsnaam
+      household_name: Huishoudnaam
+      household_name_placeholder: Huishoudnaam
+      moniker_prompt: Gaat %{product_name} gebruiken met ...
+      moniker_family: Gezinsleden (alleen uzelf of met partner, tieners, enz.)
+      moniker_group: Groep mensen (bedrijf, club, vereniging of een ander type)
+      country: Land
+      submit: Doorgaan
     preferences:
-      title: "Configureer uw voorkeuren"
-      subtitle: "Laten we uw voorkeuren configureren."
-      example: "Voorbeeldaccount"
-      preview: "Voorbeeld van hoe gegevens worden weergegeven op basis van voorkeuren."
-      color_theme: "Kleurthema"
-      theme_system: "Systeem"
-      theme_light: "Licht"
-      theme_dark: "Donker"
-      locale: "Taal"
-      currency: "Valuta"
-      date_format: "Datumformaat"
-      submit: "Voltooien"
+      title: Configureer uw voorkeuren
+      subtitle: Laten we uw voorkeuren configureren.
+      example: Voorbeeldaccount
+      preview: Voorbeeld van hoe gegevens worden weergegeven op basis van voorkeuren.
+      color_theme: Kleurthema
+      theme_system: Systeem
+      theme_light: Licht
+      theme_dark: Donker
+      locale: Taal
+      currency: Valuta
+      date_format: Datumformaat
+      submit: Voltooien
     tools:
       title: Voel u thuis.
       subtitle: Een paar keuzes om %{product_name} helemaal van u te maken.
@@ -78,18 +78,23 @@ nl:
           external:
             title: Koppel uw agent wanneer u er klaar voor bent.
             body: Hiermee blijft AI ingeschakeld voor uw account. Als uw huishouden is ingesteld voor externe chat, gebruiken gesprekken uw externe assistent in plaats van de ingebouwde assistent van %{product_name}, in dezelfde chatomgeving. %{product_name} blijft importeren, categoriseren en de andere processen afhandelen als centrale registratie van uw gegevens. Uw agent kan er via MCP of sure-cli mee werken; koppel hem via Instellingen → MCP. Deze keuze stelt de chatdienst niet in en maakt geen koppeling aan, wijzigt er geen en verwijdert er geen.
+          admin_html: Dit geldt alleen voor je eigen account. Als beheerder kies je welke AI-functies je huishouden gebruikt en zie je op de pagina %{link} wat elke functie stuurt.
+          features_link: AI-functies
+        household:
+          note_html: Omdat je het enige lid van je huishouden bent, zet dit ook de AI-functies van je huishouden aan. Elke functie stuurt een deel van je gegevens naar een AI-model; je kunt elke functie later uitschakelen op de pagina %{link}.
+          what_it_sends: Wat elke functie stuurt
       submit: Volgende
     trial:
-      title: "Probeer Sure 45 dagen"
-      data_deletion: "Gegevens worden daarna verwijderd"
-      description_html: "Vanaf vandaag kunt u het product uitgebreid testen.<br/>Als het product u bevalt, host het zelf of draag bij om het hier te blijven gebruiken."
-      try_button: "Probeer Sure 45 dagen"
-      continue_trial: "Proefperiode voortzetten"
-      upgrade: "Upgraden"
-      how_it_works: "Hoe het werkt"
-      today: "Vandaag"
-      today_description: "U krijgt 45 dagen gratis toegang tot Sure op onze AWS."
-      in_40_days: "Over 40 dagen (%{date})"
-      in_40_days_description: "We sturen u een herinnering om uw gegevens te exporteren."
-      in_45_days: "Over 45 dagen (%{date})"
-      in_45_days_description: "We verwijderen uw gegevens — draag bij om Sure hier te blijven gebruiken!"
+      title: Probeer Sure 45 dagen
+      data_deletion: Gegevens worden daarna verwijderd
+      description_html: Vanaf vandaag kunt u het product uitgebreid testen.<br/>Als het product u bevalt, host het zelf of draag bij om het hier te blijven gebruiken.
+      try_button: Probeer Sure 45 dagen
+      continue_trial: Proefperiode voortzetten
+      upgrade: Upgraden
+      how_it_works: Hoe het werkt
+      today: Vandaag
+      today_description: U krijgt 45 dagen gratis toegang tot Sure op onze AWS.
+      in_40_days: Over 40 dagen (%{date})
+      in_40_days_description: We sturen u een herinnering om uw gegevens te exporteren.
+      in_45_days: Over 45 dagen (%{date})
+      in_45_days_description: We verwijderen uw gegevens — draag bij om Sure hier te blijven gebruiken!

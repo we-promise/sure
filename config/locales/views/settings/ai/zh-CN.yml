@@ -31,20 +31,21 @@ zh-CN:
         destroy:
           reset: "%{feature} 重新使用服务器的路由。"
         feature:
-          copy_chat: 复制我们的聊天路由
-          copy_chat_body: 这会用你聊天路由中能完成此功能的模型替换该列表。
-          copy_chat_title: 替换 %{feature} 的模型？
-          customise: 自定义
-          empty: 目前没有模型能完成此功能。
-          off_warning: 你的家庭不会对 %{feature} 使用 AI。如需关闭某个功能，请在 AI 功能中设置。
-          reset: 重置为默认
           state:
             customised: 已自定义
             default: 实例默认
-            "off": 未配置
+            'off': 未配置
+          off_warning_html: 您的家庭不会对%{feature}使用 AI。如需关闭某个功能，请使用%{link}。
+          features_link: AI 功能
+          empty: 目前没有模型能完成此功能。
+          customise: 自定义
+          copy_chat: 复制我们的聊天路由
+          copy_chat_title: 替换 %{feature} 的模型？
+          copy_chat_body: 这会用你聊天路由中能完成此功能的模型替换该列表。
+          reset: 重置为默认
           turn_off: 关闭
-          turn_off_body: 在重置之前，你的家庭不会对此功能使用 AI。
           turn_off_title: 为你的家庭关闭 %{feature}？
+          turn_off_body: 在重置之前，你的家庭不会对此功能使用 AI。
         index:
           key_help: 如果你为某端点添加了密钥，则该端点上的服务器模型会使用你的密钥运行，否则使用服务器的密钥。
           keys_link: 密钥和支出
@@ -399,20 +400,52 @@ zh-CN:
       features:
         show:
           title: AI 功能
-          assistant: 助手
-          assistant_subtitle: 由谁回答这个家庭的聊天。
-          type_label: 助手
-          type_builtin: 应用内
-          type_external: 外部智能体
-          type_mcp_only: 应用内无（仅 MCP）
-          mcp_only_help: 应用内助手已关闭。你通过 MCP 连接的智能体仍然可用。
-          external_help: 聊天会发送给实例聊天路由中列出的智能体。
-          external_unavailable: 尚未配置智能体，无法回答聊天。请选择其他助手。
-          external_setup_html: 要使用外部智能体，请添加智能体端点并将其加入 %{link}。
-          routes_link: 聊天路由
+          subtitle: 您的家庭使用哪些 AI 功能。每项功能都会将您的部分数据发送给 AI 模型；只开启您想要的功能。
+          members_note: 成员还需要开启自己的 AI 设置，才能自己使用聊天、账单和文档搜索。
+          traced_to: 同时也会记录到：%{host}（提示词和回复），供运行此服务器的人查看。
+          turn_on_all: 全部开启
+          turn_on_all_title: 开启所有 AI 功能？
+          turn_on_all_body: 每项功能都会发送其部分列出的内容。分类和商户会在后台处理所有人的交易，因此每位成员都会收到邮件通知。
+        row:
+          subtitle:
+            chat: 在应用中回答有关您财务的问题。
+            categorize: 在后台为新交易建议分类。
+            detect_merchants: 在后台为新交易识别商户。
+            bill_setup: 根据您的交易设置并检查账单。
+            extract_pdf: 读取您上传用于导入的 PDF。
+            embed: 让您和助手都能搜索您保存的文档。
+          state:
+            'on': 已开启
+            'off': 已关闭
+            outdated: 需要检查
+            unavailable: 不可用
+          sends: 发送内容：
+          may_use: 可能使用：
+          no_endpoints: 尚未为此功能设置 AI 模型。
+          outdated: 已暂停：现在还会发送 %{additions}。请检查后重新开启。
+          documents_off: 已建立索引的副本会保留在原处；不会索引或搜索任何新内容。
+          agreed: 由 %{name} 于 %{date} 开启
+          agreed_upgrade: 升级后一直开启
+          turn_on: 开启
+          review: 检查并开启
+          turn_off: 关闭
+          turn_on_title: 开启%{feature}？
+          turn_on_body:
+            background: 它会在后台处理所有人的交易，并发送：%{sends}。每位成员都会收到邮件通知。
+            user: 开启了自己 AI 的成员可以使用它。它会发送：%{sends}。
+        chat_mode:
+          label: 聊天模式
+          builtin: 内置助手
+          external: 外部代理
+          external_help: 聊天会发送到聊天路由中列出的代理。
+          external_unavailable: 尚未设置代理，因此无法回答聊天。请选择内置助手。
         update:
-          saved: 助手已保存。
-          invalid: 该助手不可用。
+          saved: 聊天模式已保存。
+          invalid: 该选项不可用。
+          turned_on:
+            one: "%{feature}已开启。"
+            other: AI 功能已开启。
+          turned_off: "%{feature}已关闭。"
       categorizations:
         show:
           title: 分类

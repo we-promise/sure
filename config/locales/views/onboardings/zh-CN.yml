@@ -20,7 +20,7 @@ zh-CN:
       group_name_placeholder: 组名称
       household_name: 家庭名称
       household_name_placeholder: 家庭名称
-      moniker_prompt: "您将使用 %{product_name} 与……"
+      moniker_prompt: 您将使用 %{product_name} 与……
       moniker_family: 家庭成员（仅自己，或与伴侣、孩子等一起使用）
       moniker_group: 一群人（公司、俱乐部、协会或其他任何类型）
       country: 国家/地区
@@ -92,6 +92,11 @@ zh-CN:
           external:
             title: 准备好后再连接您的 AI 智能体。
             body: 这会为您的账户保持 AI 开启。当您的家庭配置为外部聊天时，对话将在同一聊天界面中使用您配置的外部助手，而不是 %{product_name} 的内置助手。%{product_name} 仍作为您数据的主要记录系统，负责导入、分类等其他流程。您的 AI 智能体可以通过 MCP 或 sure-cli 与其交互；如需连接，请前往“设置 → MCP”。此选择不会配置聊天服务，也不会创建、更改或删除任何连接。
+          admin_html: 这仅适用于您自己的账户。作为管理员，您可以在 %{link} 页面选择家庭使用哪些 AI 功能，并查看每项功能会发送哪些内容。
+          features_link: AI 功能
+        household:
+          note_html: 由于您是家庭中的唯一成员，这也会开启该家庭的 AI 功能。每项功能都会将您的部分数据发送给 AI 模型；您之后可以在 %{link} 页面单独关闭每一项。
+          what_it_sends: 每项功能会发送的内容
       submit: 下一步
     trial:
       title: 试用 Sure 45 天
