@@ -103,3 +103,10 @@ A field named like a rate, percentage, threshold, probability or share drops
 the calculator too, unless the name is listed there as worked out from other
 figures (`exchange_rate`, `per_share_cost_basis`). The test reads views and
 components alike.
+
+A field opens the decimal keypad on a phone, except a field without the
+calculator whose `min` is below zero (an expected return, an inflation rate):
+iOS's keypad has no minus key, so it opens the full keyboard, which has the
+minus and both `,` and `.`. `money_field_inputmode` makes that choice from
+`calculator` and `min`; give a field that cannot go below zero `min: 0` so
+it keeps the keypad.

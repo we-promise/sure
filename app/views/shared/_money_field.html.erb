@@ -111,7 +111,7 @@
           class: class_names("form-field__input min-w-0 data-[clipped]:[mask-image:linear-gradient(to_right,transparent,black_calc(var(--spacing)*7))]", options[:input_class]),
           inline: true,
           placeholder: amount_placeholder,
-          inputmode: "decimal",
+          inputmode: money_field_inputmode(calculator: calculator, min: amount_min),
           value: if options.key?(:raw_value)
             options[:raw_value]
           else

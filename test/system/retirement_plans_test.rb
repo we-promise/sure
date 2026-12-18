@@ -49,6 +49,27 @@ class RetirementPlansTest < ApplicationSystemTestCase
     assert_empty plan.funding_links.reload
   end
 
+  # The full keyboard these fields open has a minus; a negative rate typed
+  # there is a valid number and is saved.
+  test "a negative inflation rate is typed and saved" do
+    plan = RetirementPlan.create!(user: @user, birth_year: 1985, retirement_date: Date.new(2045, 1, 1), streams_seeded_on: Date.current)
+    visit retirement_plan_path
+    click_link I18n.t("retirement_plans.show.settings"), match: :first
+
+    within("dialog") do
+      inflation = find("input[name='retirement_plan[inflation_rate_percent]']")
+      assert_equal "text", inflation[:inputmode]
+      inflation.fill_in with: ""
+      inflation.send_keys "-", "5"
+      assert_selector("input[name='retirement_plan[inflation_rate_percent]']") { |input| input.value == "-5" }
+      assert_selector "input[name='retirement_plan[inflation_rate_percent]']:valid"
+      click_button I18n.t("retirement_plans.form.save")
+    end
+
+    assert_no_selector "dialog[open]"
+    assert_equal BigDecimal("-0.05"), plan.reload.inflation_rate
+  end
+
   # The browser's own checks would stop the value first, so they are switched
   # off to reach the server's refusal.
   test "a refused setting is shown in the modal, over the planner" do
