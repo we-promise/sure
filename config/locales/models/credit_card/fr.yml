@@ -1,6 +1,11 @@
 ---
 fr:
   activerecord:
+    attributes:
+      account/accountable:
+        after_intro_apr: Taux après la période promotionnelle
+        apr: TAEG
+        intro_apr_expires_on: Date de fin du taux promotionnel
     errors:
       models:
         credit_card:

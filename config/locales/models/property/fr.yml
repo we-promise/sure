@@ -2,6 +2,8 @@
 fr:
   activerecord:
     attributes:
+      account/accountable:
+        cost_tag: Étiquette de coût
       property:
         cost_tag: Étiquette de coût
     errors:
