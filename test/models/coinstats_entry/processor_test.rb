@@ -73,6 +73,44 @@ class CoinstatsEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ "Swap 1000 USDC", 1000, 1, 0 ], [ bought.name, bought.trade.qty, bought.trade.price, bought.amount ]
   end
 
+  test "a swap sells one coin and buys the other, where a transfer does neither" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    dollar = create_wallet_coin(id: "usd-coin", symbol: "USDC")
+    ether.account.holdings.create!(
+      security: Security::Resolver.new("CRYPTO:ETH").resolve, date: Date.new(2025, 1, 14), qty: 2, price: 2000, amount: 4000, currency: "USD", cost_basis: 1500
+    )
+    items = [ leg("ethereum", "ETH", -0.5, 1000), leg("usd-coin", "USDC", 1000, 1000) ]
+
+    sold = process_wallet_transaction(ether, "Swap", items: items)
+    bought = process_wallet_transaction(dollar, "Swap", items: items)
+
+    assert_equal %w[Exchange Exchange], [ sold, bought ].map { |entry| entry.trade.investment_activity_label }
+    assert_equal Money.new(250, "USD"), sold.trade.realized_gain_loss.value
+    assert_not GoalPledge.deposit_trade?(bought)
+    flows = Portfolio::FlowClassifier.new(scope_account_ids: [ ether.account.id, dollar.account.id ])
+    assert_equal %i[internal internal], [ sold, bought ].map { |entry| flows.classify(entry) }
+
+    sent = process_wallet_transaction(ether, "Sent", items: [ items.first ], hash_id: "0xsent")
+    received = process_wallet_transaction(dollar, "Received", items: [ items.last ], hash_id: "0xreceived")
+
+    assert_equal %w[Transfer Transfer], [ sent, received ].map { |entry| entry.trade.investment_activity_label }
+    assert_nil sent.trade.realized_gain_loss
+    assert GoalPledge.deposit_trade?(received)
+    assert_equal %i[external_outflow external_inflow], [ sent, received ].map { |entry| flows.classify(entry) }
+  end
+
+  test "a swap side without a price, or that only paid the fee, stays a transfer" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    dollar = create_wallet_coin(id: "usd-coin", symbol: "USDC")
+    swap = { items: [ leg("dai", "DAI", -1000, 1000), leg("usd-coin", "USDC", 1000, 0) ], fee: leg("ethereum", "ETH", 0.01, 20) }
+
+    unpriced = process_wallet_transaction(dollar, "Swap", **swap)
+    fee = process_wallet_transaction(ether, "Swap", **swap)
+
+    assert_equal [ 1000, 0, "Transfer" ], [ unpriced.trade.qty, unpriced.trade.price, unpriced.trade.investment_activity_label ]
+    assert_equal [ BigDecimal("-0.01"), "Transfer" ], [ fee.trade.qty, fee.trade.investment_activity_label ]
+  end
+
   test "records the network fee of a transaction that moved another coin" do
     ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
 
@@ -208,6 +246,28 @@ class CoinstatsEntry::ProcessorTest < ActiveSupport::TestCase
     cash.transaction.update!(category: nil, locked_attributes: {})
     cash.transaction.enrich_attribute(:category_id, categories(:income).id, source: "ai")
     cash.transaction.lock_attr!(:category_id)
+    assert process_wallet_transaction(ether, "Received", items: items).trade?
+  end
+
+  test "keeps a cash transaction with a merchant the user chose, not one set automatically" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    items = [ leg("ethereum", "ETH", 1.5, 3000) ]
+    cash = create_cash_entry(ether)
+
+    # As a change made through the API is.
+    cash.transaction.update!(merchant: merchants(:netflix))
+    cash.transaction.lock_saved_attributes!
+    assert_equal cash, process_wallet_transaction(ether, "Received", items: items)
+
+    # The merchant detector locks the merchant it sets and the one the import gave, and
+    # filling in a similar transaction's merchant can lock it.
+    %w[ai coinstats similar].each do |source|
+      DataEnrichment.where(enrichable: cash.transaction).delete_all
+      cash.transaction.update!(merchant: nil, locked_attributes: {})
+      cash.transaction.enrich_attribute(:merchant_id, merchants(:netflix).id, source: source)
+      cash.transaction.lock_attr!(:merchant_id)
+      assert_not CoinstatsEntry::Processor.users_entry?(cash.reload), source
+    end
     assert process_wallet_transaction(ether, "Received", items: items).trade?
   end
 

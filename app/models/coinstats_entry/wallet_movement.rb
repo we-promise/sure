@@ -3,13 +3,22 @@
 # What a wallet transaction did to one of the wallet's coins: how much of it came in or
 # went out, and what one was worth at the time.
 class CoinstatsEntry::WalletMovement
+  OUTGOING_TYPES = %w[sent send sell withdraw transfer_out swap_out].freeze
+
+  # @param transaction [Hash] Raw transaction from /wallet/transactions
+  # @return [ActiveSupport::TimeWithZone, nil] When it was made, if its date can be read
+  def self.time_of(transaction)
+    date = transaction[:date] || transaction["date"]
+    date.is_a?(Numeric) ? Time.zone.at(date) : Time.zone.parse(date.to_s)
+  rescue ArgumentError, RangeError
+    nil
+  end
+
   # @param transaction [Hash] Raw transaction from /wallet/transactions
   # @param coinstats_account [CoinstatsAccount] The wallet coin to look for
-  # @param outgoing [Boolean] Whether the transaction's type says coins were sent
-  def initialize(transaction, coinstats_account:, outgoing: false)
+  def initialize(transaction, coinstats_account:)
     @transaction = transaction.with_indifferent_access
     @coinstats_account = coinstats_account
-    @outgoing = outgoing
   end
 
   # The signed change in the coin. CoinStats leaves the network fee out of the amount sent.
@@ -39,7 +48,7 @@ class CoinstatsEntry::WalletMovement
   end
 
   private
-    attr_reader :transaction, :coinstats_account, :outgoing
+    attr_reader :transaction, :coinstats_account
 
     # A failed transaction moves nothing but its fee, and coins flagged as spam may not exist.
     def moved
@@ -62,7 +71,12 @@ class CoinstatsEntry::WalletMovement
       return if coin.blank?
 
       count = coin[:count].to_d
-      { coin: coin, count: outgoing ? -count.abs : count }.with_indifferent_access
+      { coin: coin, count: outgoing? ? -count.abs : count }.with_indifferent_access
+    end
+
+    # Whether the type says coins were sent, which the summary's count may not.
+    def outgoing?
+      OUTGOING_TYPES.include?((transaction[:type] || transaction[:transactionType]).to_s.downcase)
     end
 
     # Coins share symbols, so the symbol only decides when there is no coin ID to go by.

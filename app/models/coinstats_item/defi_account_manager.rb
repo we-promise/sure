@@ -84,6 +84,10 @@ class CoinstatsItem::DefiAccountManager
   def ensure_local_account!(coinstats_account)
     return false if coinstats_account.account.present?
 
+    # CoinStats reports what a position holds, not since when, so its history starts on the
+    # day it is linked. The two years an account starts with by default would count its
+    # coins twice: here, and in the wallet they came from. An account takes one valuation a
+    # day, so for that day its history keeps the opening balance.
     account = Account.create_and_sync({
       family: coinstats_item.family,
       name: coinstats_account.name,
@@ -95,7 +99,7 @@ class CoinstatsItem::DefiAccountManager
         subtype: "wallet",
         tax_treatment: "taxable"
       }
-    }, skip_initial_sync: true)
+    }, skip_initial_sync: true, opening_balance_date: Date.current)
 
     AccountProvider.create!(account: account, provider: coinstats_account)
     true
@@ -196,15 +200,20 @@ class CoinstatsItem::DefiAccountManager
       false
     end
 
-    # CoinStats reports what a position holds, not since when. The two years of history an
-    # account starts with would count its coins twice: here, and in the wallet they came from.
-    # An opening date the user picked stays, as does one that earlier entries rely on.
+    # A position linked with those two years of history starts on the day before it was
+    # linked, or before its first balance: an opening balance has to come before the other
+    # entries. It keeps its value, as at zero the whole position would be a gain made on the
+    # day it was linked. The default date may have been taken in another time zone than the
+    # one it is read in, so a day either side is the default too; any other date the user
+    # picked stays.
     def start_history_when_linked!(account)
       linked_on = account.created_at.to_date
-      return unless account.has_opening_anchor? && account.opening_anchor_date == linked_on - 2.years
+      default_dates = (linked_on - 2.years - 1.day)..(linked_on - 2.years + 1.day)
+      return unless account.has_opening_anchor? && default_dates.cover?(account.opening_anchor_date)
 
-      Account::OpeningBalanceManager.new(account)
-        .set_opening_balance(balance: account.opening_anchor_balance, date: linked_on.prev_day)
+      manager = Account::OpeningBalanceManager.new(account)
+      date = [ linked_on.prev_day, manager.oldest_entry_date&.prev_day ].compact.min
+      manager.set_opening_balance(balance: account.opening_anchor_balance, date: date)
     end
 
     # Sets balance to zero for DeFi accounts no longer present in the API response.

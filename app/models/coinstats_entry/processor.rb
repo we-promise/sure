@@ -16,25 +16,39 @@ class CoinstatsEntry::Processor
   include CoinstatsTransactionIdentifiable
 
   EXCHANGE_TRADE_TYPES = %w[buy sell swap trade convert fill].freeze
+  SWAP_TYPES = %w[swap trade convert].freeze
+  # A security traded for another one, with no cash in between: a sale or a purchase at the
+  # day's price, which brings nothing into the portfolio and takes nothing out of it.
+  SWAP_LABEL = "Exchange".freeze
 
   # Whether the user has made an imported entry their own, so that a sync must not remove it.
   # Attaching a receipt, reconciling with a statement and edits made without the
   # user-modified flag don't mark an entry modified, but such an edit locks what it changed.
-  # Automatic categorization locks the category and merchant too, so of those only a
-  # category the user chose counts.
+  # Automatic categorization and merchant detection lock what they set too, so of those
+  # only a category or merchant the user chose counts.
   def self.users_entry?(entry)
     return true if entry.protected_from_sync? || entry.locked_attributes.present? || entry.reconciled_at.present?
 
     transaction = entry.entryable
     return false unless transaction.is_a?(Transaction)
 
-    transaction.transfer&.confirmed? || transaction.attachments.attached? || transaction.locked?(:tag_ids) || users_category?(transaction)
+    transaction.transfer&.confirmed? || transaction.attachments.attached? || transaction.locked?(:tag_ids) ||
+      users_category?(transaction) || users_merchant?(transaction, source: entry.source)
   end
 
   def self.users_category?(transaction)
     transaction.locked?(:category_id) && !Transaction.without_user_category_lock.exists?(id: transaction.id)
   end
   private_class_method :users_category?
+
+  # The merchant detector locks the merchant it sets, and the one an import gave once it
+  # adds details to it. Filling in a similar transaction's merchant can lock it as well.
+  def self.users_merchant?(transaction, source:)
+    return false unless transaction.locked?(:merchant_id)
+
+    Transaction.where(id: transaction.id).where(Transaction.enriched_from_sql("merchant_id", "ai", "similar", source)).none?
+  end
+  private_class_method :users_merchant?
 
   # @param coinstats_transaction [Hash] Raw transaction data from API
   # @param coinstats_account [CoinstatsAccount] Parent account for context
@@ -141,10 +155,19 @@ class CoinstatsEntry::Processor
         amount: 0,
         currency: "USD",
         name: movement_name,
-        activity_label: Trade::TRANSFER_LABEL
+        activity_label: movement_activity_label
       )
       entry.update!(notes: movement_notes) if entry.trade? && entry.notes.blank?
       entry
+    end
+
+    # A swap trades the coin for another: its side of it is a sale or a purchase at that
+    # day's price, which a transfer to or from the user's own wallets is not. Without a
+    # price what was swapped is worth as little known as what was transferred, and a coin
+    # that only paid the swap's fee wasn't swapped.
+    def movement_activity_label
+      swapped = SWAP_TYPES.include?(normalized_transaction_type) && wallet_movement.transferred.nonzero? && wallet_movement.price.nonzero?
+      swapped ? SWAP_LABEL : Trade::TRANSFER_LABEL
     end
 
     def skip_protected_movement
@@ -169,9 +192,7 @@ class CoinstatsEntry::Processor
     end
 
     def wallet_movement
-      @wallet_movement ||= CoinstatsEntry::WalletMovement.new(
-        data, coinstats_account: coinstats_account, outgoing: outgoing_transaction_type?
-      )
+      @wallet_movement ||= CoinstatsEntry::WalletMovement.new(data, coinstats_account: coinstats_account)
     end
 
     # A wallet account holds one coin, so its movements belong to the security already held,
@@ -336,8 +357,7 @@ class CoinstatsEntry::Processor
     end
 
     def outgoing_transaction_type?
-      tx_type = (transaction_type || "").to_s.downcase
-      %w[sent send sell withdraw transfer_out swap_out].include?(tx_type)
+      CoinstatsEntry::WalletMovement::OUTGOING_TYPES.include?((transaction_type || "").to_s.downcase)
     end
 
     def currency
@@ -477,7 +497,7 @@ class CoinstatsEntry::Processor
       case normalized_transaction_type
       when "buy" then "Buy"
       when "sell" then "Sell"
-      when "swap", "trade", "convert" then "Other"
+      when *SWAP_TYPES then "Other"
       when "received", "receive", "deposit", "transfer_in", "roll_in" then "Transfer"
       when "sent", "send", "withdraw", "transfer_out", "roll_out" then "Transfer"
       when "reward", "interest" then "Interest"

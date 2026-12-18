@@ -24,6 +24,7 @@ class CoinstatsItem::Importer
   # @return [Hash] Result with :success, :accounts_updated, :transactions_imported
   def import
     Rails.logger.info "CoinstatsItem::Importer - Starting import for item #{coinstats_item.id}"
+    @started_at = Time.current
 
     # CoinStats works differently from bank providers - wallets are added manually
     # via the setup_accounts flow. During sync, we just update existing linked accounts.
@@ -135,6 +136,11 @@ class CoinstatsItem::Importer
   end
 
   private
+
+    # Coins that arrive once an import has begun may not be in the average buy price it reads.
+    def started_at
+      @started_at ||= Time.current
+    end
 
     def sync_exchange_accounts!
       return unless coinstats_item.exchange_configured?
@@ -475,7 +481,7 @@ class CoinstatsItem::Importer
       average_buys = wallet_average_buys[key]
       if average_buys
         average_buy, bought = average_buys[coinstats_account.account_id]
-        coinstats_account.update_average_buy!(average_buy, bought_quantity: bought)
+        coinstats_account.update_average_buy!(average_buy, bought_quantity: bought, read_at: started_at)
       end
 
       transactions_count = fetch_and_merge_transactions(
@@ -567,11 +573,15 @@ class CoinstatsItem::Importer
         transactions.index_by { |tx| extract_coinstats_transaction_id(tx) }.except(nil)
       end
       # Corrected, a transaction may no longer involve this coin.
-      corrected_away = own.keys & (new_transactions.map { |tx| extract_coinstats_transaction_id(tx) } - fetched.keys)
+      listed_ids = new_transactions.map { |tx| extract_coinstats_transaction_id(tx) }
+      corrected_away = own.keys & (listed_ids - fetched.keys)
       # Only a finished refresh lists the wallet's latest transactions in full, and a list
       # with none is an answer too. Until one is read, a stored transaction missing from the
-      # list is not taken for another wallet's.
-      undecided = complete && wallet_transactions_data.present? ? {} : others.except(*fetched.keys)
+      # list is not taken for another wallet's. Nor is one the list says nothing of.
+      undecided = others.except(*fetched.keys)
+      if complete && wallet_transactions_data.present?
+        undecided = unreached(undecided.except(*listed_ids), new_transactions, address, blockchain)
+      end
 
       transactions = own.except(*corrected_away).merge(fetched)
       unnamed = transactions.values.any? { |tx| other_wallets_name?(tx, address, blockchain) }
@@ -598,11 +608,51 @@ class CoinstatsItem::Importer
       wallet_key(address: transaction[:address], blockchain: transaction[:connectionId]) != wallet_key(address: address, blockchain: blockchain)
     end
 
+    # The stored transactions the list read for a wallet says nothing of, among those that may
+    # be the wallet's. The list holds the latest transactions up to a limit: one short of it
+    # holds them all, and one that reaches it those made after its oldest. One that leaves
+    # out a transaction it should hold, known to be the wallet's, may leave out others too.
+    # @param stored [Hash] Stored transactions by ID, none of them listed
+    # @param listed [Array<Hash>] The transactions read for the wallet
+    # @return [Hash] The ones among stored that the list doesn't tell to be another wallet's
+    def unreached(stored, listed, address, blockchain)
+      own_key = wallet_key(address: address, blockchain: blockchain)
+      stored = stored.select { |_id, transaction| possible_wallets(transaction).include?(own_key) }
+
+      full = listed.size >= Provider::Coinstats::WALLET_TRANSACTIONS_LIMIT
+      listed_since = listed.filter_map { |transaction| CoinstatsEntry::WalletMovement.time_of(transaction) }.min
+      reached = ->(transaction) do
+        time = CoinstatsEntry::WalletMovement.time_of(transaction)
+        !full || (listed_since.present? && time.present? && time > listed_since)
+      end
+      listed_ids = listed.map { |transaction| extract_coinstats_transaction_id(transaction) }
+      return stored if known_wallet_transactions(address, blockchain).except(*listed_ids).values.any?(&reached)
+
+      stored.reject { |_id, transaction| reached.call(transaction) }
+    end
+
+    # The stored transactions known to be a wallet's, of all its coins.
+    # @return [Hash] Transactions by ID
+    def known_wallet_transactions(address, blockchain)
+      key = wallet_key(address: address, blockchain: blockchain)
+      @known_wallet_transactions ||= {}
+      @known_wallet_transactions[key] ||= coinstats_item.coinstats_accounts
+        .select { |account| account.wallet_source? && unique_wallets([ account ]).any? { |wallet| wallet_key(**wallet) == key } }
+        .flat_map { |account| account.raw_transactions_payload.to_a }
+        .reject { |transaction| other_wallets_transaction?(transaction, address, blockchain) }
+        .index_by { |transaction| extract_coinstats_transaction_id(transaction) }.except(nil)
+    end
+
     # A stored transaction is this wallet's if this is the only linked wallet it can be of.
+    def other_wallets_transaction?(transaction, address, blockchain)
+      possible_wallets(transaction) != [ wallet_key(address: address, blockchain: blockchain) ]
+    end
+
     # One stored without a wallet could be from any of them. One that names its wallet may
     # spell the blockchain another way than the wallet was linked with, so the address
     # decides unless several wallets share it.
-    def other_wallets_transaction?(transaction, address, blockchain)
+    # @return [Array<String>] Keys of the linked wallets a stored transaction can be of
+    def possible_wallets(transaction)
       transaction = transaction.with_indifferent_access
       candidates = linked_wallets
       if transaction[:address].present?
@@ -611,7 +661,7 @@ class CoinstatsItem::Importer
         candidates = exact if exact.any?
       end
 
-      candidates.map { |wallet| wallet_key(**wallet) } != [ wallet_key(address: address, blockchain: blockchain) ]
+      candidates.map { |wallet| wallet_key(**wallet) }
     end
 
     def linked_wallets
@@ -734,7 +784,7 @@ class CoinstatsItem::Importer
         blockchain: existing_raw[:blockchain],
         # Fetched separately, and less often, than balances
         averageBuy: existing_raw[:averageBuy],
-        average_buy_updated_on: existing_raw[:average_buy_updated_on],
+        average_buy_read_at: existing_raw[:average_buy_read_at],
         average_buy_quantity: coinstats_account.bought_still_held(existing_raw[:average_buy_quantity], source_snapshot),
         price_history_from: existing_raw[:price_history_from],
         # Extract logo from the matching token

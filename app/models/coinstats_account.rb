@@ -66,10 +66,11 @@ class CoinstatsAccount < ApplicationRecord
   # @param average_buy [Hash, nil] Price by currency code, or nil when CoinStats doesn't know it
   # @param bought_quantity [BigDecimal, nil] How many of the coins held were bought, which
   #   are the ones the average is of
-  def update_average_buy!(average_buy, bought_quantity: nil)
+  # @param read_at [Time] Since when coins that arrive may not be part of the average
+  def update_average_buy!(average_buy, bought_quantity: nil, read_at: Time.current)
     update!(raw_payload: raw_payload.to_h.with_indifferent_access.merge(
       averageBuy: average_buy,
-      average_buy_updated_on: Date.current.iso8601,
+      average_buy_read_at: read_at.iso8601(3),
       average_buy_quantity: bought_still_held(bought_quantity)
     ))
   end
@@ -86,14 +87,19 @@ class CoinstatsAccount < ApplicationRecord
   end
 
   # Coins that arrive before the average is read again may not have been bought, so it
-  # stands for the position only while nearly all of what is held was bought.
+  # stands for the position only while nearly all of what is held was bought. The balance
+  # alone doesn't show coins that arrived where as many had left, so the ones the
+  # transactions since the read brought in are left out of the bought ones too.
   def average_buy_outgrown?
     bought = raw_payload.to_h.with_indifferent_access[:average_buy_quantity]
-    bought.present? && bought.to_d < asset_quantity * MIN_BOUGHT_SHARE
+    return false if bought.blank?
+
+    held = asset_quantity
+    bought.to_d < held * MIN_BOUGHT_SHARE || held - arrived_since_average_buy < held * MIN_BOUGHT_SHARE
   end
 
   def average_buy_updated_today?
-    raw_payload.to_h.with_indifferent_access[:average_buy_updated_on] == Date.current.iso8601
+    average_buy_read_at&.to_date == Date.current
   end
 
   # Stores transaction data from CoinStats API for later processing.
@@ -111,4 +117,25 @@ class CoinstatsAccount < ApplicationRecord
     assign_attributes(raw_transactions_payload: transactions_array)
     save!
   end
+
+  private
+    def average_buy_read_at
+      Time.zone.parse(raw_payload.to_h.with_indifferent_access[:average_buy_read_at].to_s)
+    rescue ArgumentError
+      nil
+    end
+
+    # @return [BigDecimal] How many coins the stored transactions made since the average buy
+    #   price was read brought in
+    def arrived_since_average_buy
+      read_at = average_buy_read_at
+      return 0.to_d unless read_at
+
+      raw_transactions_payload.to_a.sum(0.to_d) do |transaction|
+        made_at = CoinstatsEntry::WalletMovement.time_of(transaction)
+        next 0.to_d unless made_at && made_at > read_at
+
+        [ CoinstatsEntry::WalletMovement.new(transaction, coinstats_account: self).quantity, 0.to_d ].max
+      end
+    end
 end
