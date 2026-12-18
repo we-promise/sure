@@ -362,6 +362,7 @@ en:
           model_gone: That choice was removed. Choose again.
           model_missing: Choose an embedding model.
           saved: Documents saved.
+          invalid_threshold: Use a score threshold from 0 to 1.
       features:
         about:
           chat: Answers questions about your finances.

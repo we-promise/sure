@@ -1,0 +1,15 @@
+<%# What the household keeps once its files are indexed. Each switch applies to files indexed from then on. %>
+<%= styled_form_with model: Current.family, url: settings_ai_features_path, method: :patch, id: "ai_file_retention",
+                     class: "space-y-3 border-t border-primary pt-4",
+                     data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do |form| %>
+  <p class="font-medium text-primary"><%= t(".title") %></p>
+  <% %i[ai_keep_document_files ai_keep_statement_files].each do |setting| %>
+    <div class="flex items-start justify-between gap-4">
+      <div class="space-y-1">
+        <p class="text-primary"><%= t(".#{setting}") %></p>
+        <p class="text-secondary"><%= t(".#{setting}_help") %></p>
+      </div>
+      <%= form.toggle setting, data: { "auto-submit-form-target": "auto" } %>
+    </div>
+  <% end %>
+<% end %>

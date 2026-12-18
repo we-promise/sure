@@ -305,7 +305,7 @@ class ImportsController < ApplicationController
         return
       end
 
-      adapter = VectorStore.adapter
+      adapter = VectorStore.adapter(family: Current.family)
       unless adapter
         redirect_to new_import_path, alert: t("imports.create.document_provider_not_configured")
         return
@@ -351,7 +351,7 @@ class ImportsController < ApplicationController
 
     # Nil when `embed` isn't available, or when its store can't be built (pgvector without its extension).
     def document_store
-      VectorStore.adapter if Ai.available?(:embed, family: Current.family, user: Current.user)
+      VectorStore.adapter(family: Current.family) if Ai.available?(:embed, family: Current.family, user: Current.user)
     end
 
     def document_upload_request?

@@ -8,6 +8,9 @@ class FamilyDocument < ApplicationRecord
 
   has_one_attached :file
 
+  # A statement's file may go once its search copy is ready (AccountStatement#purge_original_file_if_settled).
+  after_commit :purge_statement_file_later, if: -> { saved_change_to_status?(to: "ready") && metadata.to_h["account_statement_id"] }
+
   SUPPORTED_EXTENSIONS = VectorStore::Base::SUPPORTED_EXTENSIONS
 
   validates :filename, presence: true
@@ -89,6 +92,24 @@ class FamilyDocument < ApplicationRecord
     end
   end
 
+  # Takes an older copy for one re-index or delete (OlderDocumentsJob) while the block, run under
+  # the row lock, still holds; the upload then runs outside the lock, and a second job skips the
+  # row. A claim older than INDEXING_CLAIM_TTL is a lost job's, and is taken over.
+  def claim_for_moving!
+    with_lock do
+      since = metadata.to_h["moving_since"]
+      next false if since.present? && Time.iso8601(since) > INDEXING_CLAIM_TTL.ago
+      next false unless yield
+
+      update!(metadata: metadata.to_h.merge("moving_since" => Time.current.iso8601))
+      true
+    end
+  end
+
+  def release_moving_claim!
+    update!(metadata: metadata.to_h.except("moving_since")) if persisted? && metadata.to_h.key?("moving_since")
+  end
+
   def indexing_claimed?
     since = metadata.to_h["indexing_since"]
     since.present? && Time.iso8601(since) > INDEXING_CLAIM_TTL.ago
@@ -125,9 +146,11 @@ class FamilyDocument < ApplicationRecord
   end
 
   # A retry before the terminal status commits must still find the bytes; a poll keeps them until
-  # the store reports a settled status.
+  # the store reports a settled status. A household keeping uploaded files keeps them, so they can
+  # be re-indexed with another embedding model.
   def purge_file_if_settled
     return false unless file.attached? && status.in?(%w[ready unreadable error])
+    return false if family.ai_keep_document_files?
 
     # Active Storage destroys the blob record before it deletes the stored file. If that delete
     # raises, a retry would reload without an attachment and never remove the bytes. Delete the
@@ -163,5 +186,9 @@ class FamilyDocument < ApplicationRecord
       return if account&.family_id == family_id
 
       errors.add(:account, :invalid)
+    end
+
+    def purge_statement_file_later
+      family.account_statements.find_by(id: metadata["account_statement_id"])&.purge_original_file_later
     end
 end

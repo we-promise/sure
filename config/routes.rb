@@ -425,6 +425,8 @@ Rails.application.routes.draw do
       # Family admins
       resource :features, only: %i[show update] do
         post :rule
+        post :reindex_documents
+        post :delete_older_documents
       end
       resources :members, only: :update
       resource :documents, only: %i[show update]   # saving is instance-wide

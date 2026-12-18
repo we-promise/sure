@@ -5,7 +5,7 @@
 
 <%= t("ai.consent_rows.#{key}") %>
 <%= t(".sends") %>
-<% Ai::Routes.sends_for(key).each do |item| %>
+<% Ai::Routes.sends_for(key, family: @user.family).each do |item| %>
 - <%= t("ai.sends.#{item}") %>
 <% end %>
 <% end %>

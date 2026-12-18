@@ -23,6 +23,8 @@
               <%= icon("download", size: "sm") %>
               <%= t(".download") %>
             <% end %>
+          <% else %>
+            <%= account_statement_file_not_kept(@statement) %>
           <% end %>
           <% if @can_manage_statement %>
             <%= button_to account_statement_path(@statement),

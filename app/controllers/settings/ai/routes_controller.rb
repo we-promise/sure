@@ -45,7 +45,8 @@ class Settings::Ai::RoutesController < Settings::Ai::BaseController
   private
     def set_feature
       @feature = params[:feature].to_s
-      head :not_found unless Ai::Routes::PAGE_FEATURES.map(&:to_s).include?(@feature)
+      listed = action_name == "follow_chat" ? Ai::Routes::PAGE_FEATURES : Ai::Routes::PAGE_FEATURES + Ai::Routes::SHADOW_FEATURES
+      head :not_found unless listed.map(&:to_s).include?(@feature)
     end
 
     # Replaces the rows in place, so nothing typed elsewhere on the page is lost. Every row follows

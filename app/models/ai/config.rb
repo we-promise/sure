@@ -19,7 +19,7 @@ class Ai::Config
   MAX_INTEGER = 2_147_483_647
 
   attr_reader :endpoints, :models, :routes, :chat_followers, :vector_store_backend, :source, :max_tool_rounds, :response_timeout,
-              :local_chat_first
+              :local_chat_first, :shadow_rates
 
   # chat_followers: the features that use chat's models (Ai::ChatFollowers); `routes` already holds
   # chat's for them.
@@ -28,9 +28,11 @@ class Ai::Config
   # max_tool_rounds and response_timeout bound a chat turn: rounds of tool calls, and seconds
   # (never under MIN_TURN_SECONDS). local_chat_first: chat goes first on local model hosts
   # (Ai::LaneFetch, Ai::Sequencer, ChatReservation) and a Stop cuts the turn's connection
-  # (Ai::Conversation), which read it as Setting.ai_local_chat_first.
+  # (Ai::Conversation), which read it as Setting.ai_local_chat_first. shadow_rates: feature key =>
+  # the share of its runs that also run on its shadow route (Ai::Shadow).
   def initialize(endpoints: [], models: [], routes: {}, chat_followers: [], vector_store_backend: nil, source: :ui,
-                 max_tool_rounds: DEFAULT_TOOL_ROUNDS, response_timeout: DEFAULT_TURN_SECONDS, local_chat_first: false)
+                 max_tool_rounds: DEFAULT_TOOL_ROUNDS, response_timeout: DEFAULT_TURN_SECONDS, local_chat_first: false,
+                 shadow_rates: {})
     source = source.to_sym
     raise ArgumentError, "unknown source #{source.inspect}" unless SOURCES.include?(source)
 
@@ -43,6 +45,7 @@ class Ai::Config
     @max_tool_rounds = Integer(max_tool_rounds || DEFAULT_TOOL_ROUNDS)
     @response_timeout = [ Integer(response_timeout || DEFAULT_TURN_SECONDS), MIN_TURN_SECONDS ].max
     @local_chat_first = local_chat_first ? true : false
+    @shadow_rates = shadow_rates.to_h { |feature, rate| [ feature.to_s, Float(rate) ] }.sort.to_h.freeze
     freeze
   end
 
@@ -114,7 +117,8 @@ class Ai::Config
             source: Ai::ConfigEdit.source,
             max_tool_rounds: Setting.stored(:ai_max_tool_rounds),
             response_timeout: Setting.stored(:ai_response_timeout).presence,
-            local_chat_first: Setting.stored(:ai_local_chat_first))
+            local_chat_first: Setting.stored(:ai_local_chat_first),
+            shadow_rates: Setting.stored(:ai_shadow_rates).to_h)
       end
 
       # nil when the shared store can't be read: each request or job then builds its own snapshot.
@@ -130,6 +134,8 @@ class Ai::Config
   def follows_chat?(feature) = chat_followers.include?(Ai::ChatFollowers.leader(feature))
 
   def routes_for(feature) = routes.fetch(feature.to_sym, [])
+
+  def shadow_rate(feature) = shadow_rates.fetch(feature.to_s, 0.0)
 
   # How many items the feature's first route takes in one call.
   def batch_size_for(feature) = routes_for(feature).first&.model&.batch_size || Ai::Config::Model::DEFAULT_BATCH_SIZE

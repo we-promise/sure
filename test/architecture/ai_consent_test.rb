@@ -19,6 +19,27 @@ class AiConsentTest < ActiveSupport::TestCase
     end
   end
 
+  test "Documents sends chunks to an embedding model and whole files to a vector store, and a move between them asks again" do
+    @family.consent_ai!(%i[embed], by: @user)
+    assert_includes Ai::Routes.sends_for(:embed, family: @family), :document_chunks
+    assert Ai.available?(:embed, family: @family)
+
+    Ai::Routes.stubs(:embed_on_vector_store?).returns(true)
+    assert_equal %i[whole_documents search_query], Ai::Routes.sends_for(:embed, family: @family)
+    assert_equal :consent_outdated, Ai.availability(:embed, family: @family).reason
+
+    @family.consent_ai!(%i[embed], by: @user)
+    assert Ai.available?(:embed, family: @family)
+  end
+
+  test "the upgrade's Documents consent covers both stores, so no household is asked again" do
+    @family.update!(ai_consents: { "embed" => { "sends" => %w[document_chunks whole_documents search_query], "at" => Time.current.iso8601, "by" => nil } })
+
+    assert Ai.available?(:embed, family: @family)
+    Ai::Routes.stubs(:embed_on_vector_store?).returns(true)
+    assert Ai.available?(:embed, family: @family)
+  end
+
   test "turning one row off stops its features and leaves every other running" do
     Ai::Routes::CONSENT_ROWS.each do |key|
       @family.withdraw_ai_consent!(key)

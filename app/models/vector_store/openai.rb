@@ -12,16 +12,21 @@ class VectorStore::Openai < VectorStore::Base
   # every configured OpenAI-compatible endpoint, so a switch to pgvector or a new embed route still reaches it. A
   # store whose server is no longer configured gets nil: its id means nothing to another server.
   # A store created before the URL was recorded uses the embed route's endpoint, or failing that
-  # the OpenAI one.
-  def self.for_store(endpoint_url)
-    endpoints = Ai::Config.current.endpoints.select { _1.protocol == :compatible && _1.api_key }
+  # the OpenAI one. family: a store made on the family's own key, which only that key reaches; nil
+  # once the family no longer holds a key there.
+  def self.for_store(endpoint_url, family: nil)
+    endpoints = Ai::Config.current.endpoints.select { _1.protocol == :compatible && (_1.api_key || family) }
     endpoint = if endpoint_url.present?
       endpoints.find { Ai::Transport::Http.same_url?(Ai::Transport::Http.openai_base(_1), endpoint_url) }
     else
       Ai::Config.current.routes_for(:embed).map(&:endpoint).find { _1.vector_store? && _1.api_key } ||
         endpoints.find { _1.name.in?(%w[openai openai_compatible]) }
     end
-    new(endpoint:) if endpoint
+    return unless endpoint
+    return new(endpoint:) unless family
+
+    key = family.ai_endpoint_credentials.joins(:ai_endpoint).where(ai_endpoints: { name: endpoint.name }).pick(:api_key)
+    new(endpoint: endpoint.with(api_key: key)) if key.present?
   end
 
   # The URL the client calls, default included, so an endpoint configured without one is still
@@ -108,11 +113,11 @@ class VectorStore::Openai < VectorStore::Base
     with_response do
       response = client.vector_stores.search(
         id: store_id,
-        parameters: { query: query, max_num_results: max_results, ranking_options: { score_threshold: MIN_SCORE } }
+        parameters: { query: query, max_num_results: max_results, ranking_options: { score_threshold: min_score } }
       )
 
       (response["data"] || []).filter_map do |result|
-        next if result["score"].to_f < MIN_SCORE
+        next if result["score"].to_f < min_score
 
         {
           content: Array(result["content"]).filter_map { |c| c["text"] }.join("\n"),

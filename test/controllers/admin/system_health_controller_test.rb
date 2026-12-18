@@ -455,7 +455,8 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     Setting.stubs(:llm_provider).returns("anthropic")
 
     connection = stub("connection")
-    connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(true)
+    connection.stubs(:table_exists?).with(regexp_matches(/\Avector_store_chunks_\d+\z/)).returns(true)
+    connection.stubs(:tables).returns([ "vector_store_chunks_1024" ])
     connection.stubs(:extension_enabled?).with("vector").returns(true)
     VectorStore.expects(:embedding_access_token).returns("runtime-embedding-token")
     AiHealth::Probe.any_instance.expects(:embedding).with(
@@ -495,7 +496,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     )
 
     connection = stub("connection")
-    connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(false)
+    connection.stubs(:table_exists?).with(regexp_matches(/\Avector_store_chunks_\d+\z/)).returns(false)
     connection.stubs(:extension_enabled?).with("vector").returns(true)
     with_ai_environment(
       "ANTHROPIC_ACCESS_TOKEN" => "anthropic-secret",
@@ -524,7 +525,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     )
 
     connection = stub("connection")
-    connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(true)
+    connection.stubs(:table_exists?).with(regexp_matches(/\Avector_store_chunks_\d+\z/)).returns(true)
     connection.stubs(:extension_enabled?).with("vector").returns(true)
     with_ai_environment(
       "ANTHROPIC_ACCESS_TOKEN" => "anthropic-secret",
@@ -554,7 +555,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     )
 
     connection = stub("connection")
-    connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(true)
+    connection.stubs(:table_exists?).with(regexp_matches(/\Avector_store_chunks_\d+\z/)).returns(true)
     connection.stubs(:extension_enabled?).with("vector").returns(true)
     with_ai_environment(
       "ANTHROPIC_ACCESS_TOKEN" => "anthropic-secret",

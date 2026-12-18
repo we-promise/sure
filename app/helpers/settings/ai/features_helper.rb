@@ -1,26 +1,11 @@
 module Settings::Ai::FeaturesHelper
-  # The shadow panel's raw materials: how many the routes disagree, the agreement
-  # rate, the five most recent disagreements and their category names by id
-  # (Ai::Comparison#category_name).
-  def categorization_shadow_summary(family)
-    comparisons = family.categorization_comparisons
-    disagreements = comparisons.disagreements.order(created_at: :desc).limit(5).to_a
-    sampled, agreement = comparisons.sample_and_agreement
-    {
-      sampled:,
-      agreement:,
-      disagreements:,
-      names: Ai::Comparison.category_names(disagreements, family)
-    }
-  end
-
   # :on, :off, :outdated (it now sends more than the family agreed to), or the Ai::Availability
   # saying why a row that's on can't run. A family admin's own AI switch doesn't count here, and a
   # background row is asked about with no user, as its work runs.
   def ai_feature_status(key)
     family = Current.family
     return :off unless family.ai_consented?(key)
-    return :outdated unless family.ai_consent_covers?(key, Ai::Routes.sends_for(key))
+    return :outdated unless family.ai_consent_covers?(key, Ai::Routes.sends_for(key, family:))
 
     availability = Ai.availability(key, family:, user: (Current.user unless Ai::Routes.background?(key)))
     availability.offered? ? :on : availability
@@ -61,6 +46,25 @@ module Settings::Ai::FeaturesHelper
   def either(names)
     joined = t("settings.ai.features.or")
     names.to_sentence(two_words_connector: joined, last_word_connector: joined)
+  end
+
+  # Where an older copy was indexed, from Ai::Embeddings.identity ("backend:endpoint/model[+key]"),
+  # or a store from before stores recorded it ("older:backend").
+  def older_documents_label(identity)
+    return t("settings.ai.features.documents.older_store", backend: identity.delete_prefix("older:")) if identity.to_s.start_with?("older:")
+
+    endpoint_model, key = identity.to_s.split(":", 2).last.split("+", 2)
+    endpoint, model = endpoint_model.split("/", 2)
+    t("settings.ai.features.documents.older_model#{"_own_key" if key}", model:, endpoint:)
+  end
+
+  # The shadow panel's raw materials: how many comparisons, the agreement rate, the five most
+  # recent disagreements and their category names by id (Ai::Comparison#category_name).
+  def categorization_shadow_summary(family)
+    comparisons = family.categorization_comparisons
+    disagreements = comparisons.disagreements.order(created_at: :desc).limit(5).to_a
+    sampled, agreement = comparisons.sample_and_agreement
+    { sampled:, agreement:, disagreements:, names: Ai::Comparison.category_names(disagreements, family) }
   end
 
   # A member's own switch counts only while an admin allows them AI.

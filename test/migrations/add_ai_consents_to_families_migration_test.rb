@@ -10,6 +10,8 @@ class AddAiConsentsToFamiliesMigrationTest < ActiveSupport::TestCase
     @member = users(:family_member)
     connection.remove_check_constraint :families, name: "chk_families_assistant_type"
     connection.remove_column :families, :ai_consents
+    # As it was before 20261216000002 moved the shadow rate to the instance.
+    connection.add_column :families, :categorization_shadow_rate, :decimal, precision: 3, scale: 2, default: "0.0", null: false
     Family.reset_column_information
   end
 
@@ -55,7 +57,7 @@ class AddAiConsentsToFamiliesMigrationTest < ActiveSupport::TestCase
   end
 
   test "a family with a shadow rate keeps its shadow runs" do
-    @family.update_column(:categorization_shadow_rate, 0.1)
+    connection.execute("UPDATE families SET categorization_shadow_rate = 0.1 WHERE id = #{connection.quote(@family.id)}")
 
     migrate
 

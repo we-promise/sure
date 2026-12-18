@@ -12,8 +12,6 @@ module Family::AiSettings
     validates :categorization_confidence_threshold,
               numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
     validates :ai_operator_cost_cap, :ai_own_cost_cap, numericality: { in: 0..Ai::Spend::MAX_LIMIT }, allow_nil: true
-    validates :categorization_shadow_rate,
-              numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
   end
 
   def effective_assistant_type
@@ -27,13 +25,6 @@ module Family::AiSettings
     categorization_confidence_threshold.to_f
   end
 
-  # Fraction of categorization runs that also ask the provider not in use, for
-  # comparison only. Zero disables it. Doubles spend on the runs it samples, so
-  # it is sampled rather than all-or-nothing.
-  def effective_categorization_shadow_rate
-    categorization_shadow_rate.to_f
-  end
-
   def chat_mode_external?
     effective_assistant_type == "external"
   end
@@ -42,10 +33,12 @@ module Family::AiSettings
   # own chat list if it has one), else its own list (nothing when that's off), else the server's. An
   # own chat list keeps the server's agents after it, since a household can't list one and external
   # chat runs only on them. An operator model runs on the family's key when the family holds one on
-  # that endpoint; a family model always does. Embedding and the shadow routes keep the server's
-  # list and its keys.
+  # that endpoint; a family model always does. Embedding keeps the server's one
+  # model, on the family's key when it holds one; the shadow routes are the operator's experiment, on
+  # the operator's keys.
   def ai_routes_for(feature, config: Ai::Config.current)
     feature = feature.to_s
+    return family_keyed(config.routes_for(feature)) if feature == "embed"
     return config.routes_for(feature) unless AiFamilyRoute.customisable_features.include?(feature)
 
     own = ai_family_routes.with_models.where(feature: [ feature, "chat" ]).index_by(&:feature)
@@ -59,8 +52,7 @@ module Family::AiSettings
     end
     # A household can't list an agent, and external chat runs only on one.
     routes += config.routes_for(feature).select(&:agent?) if feature == "chat" && own["chat"] && !own["chat"].off?
-    keys = ai_endpoint_credentials.usable.pluck("ai_endpoints.name", :api_key).to_h
-    routes.map { |route| on_family_key(route, keys[route.endpoint.name]) }
+    family_keyed(routes)
   end
 
   # Whether the household has a key, a list or a limit of its own.
@@ -89,7 +81,7 @@ module Family::AiSettings
 
   # What `key` sends now that it didn't when the family agreed.
   def ai_consent_additions(key)
-    Ai::Routes.sends_for(key).map(&:to_s) - Array(ai_consents.dig(key.to_s, "sends"))
+    Ai::Routes.sends_for(key, family: self).map(&:to_s) - Array(ai_consents.dig(key.to_s, "sends"))
   end
 
   # Agrees to each key as it sends now, and returns those that weren't agreed to already. Locked, so
@@ -98,7 +90,7 @@ module Family::AiSettings
     with_lock do
       changed = Array(keys).reject { ai_consented?(_1) && ai_consent_additions(_1).none? }
       entries = changed.to_h do |key|
-        [ key.to_s, { "sends" => Ai::Routes.sends_for(key).map(&:to_s), "at" => Time.current.iso8601, "by" => by&.id } ]
+        [ key.to_s, { "sends" => Ai::Routes.sends_for(key, family: self).map(&:to_s), "at" => Time.current.iso8601, "by" => by&.id } ]
       end
       update!(ai_consents: ai_consents.merge(entries))
       changed
@@ -168,6 +160,11 @@ module Family::AiSettings
     end
 
     def only_agents_chat? = ai_routes_for(:chat).then { |routes| routes.any? && routes.all?(&:agent?) }
+
+    def family_keyed(routes)
+      keys = ai_endpoint_credentials.usable.pluck("ai_endpoints.name", :api_key).to_h
+      routes.map { |route| on_family_key(route, keys[route.endpoint.name]) }
+    end
 
     def on_family_key(route, key)
       # The keys are read now and the endpoint may be an older snapshot, from when it was local.

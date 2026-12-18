@@ -7,9 +7,7 @@ class IndexStoredStatementsJob < ApplicationJob
   def perform(family)
     return unless family.embedding_allowed?
 
-    indexed = family.family_documents.search_copies.where("metadata->>'account_statement_id' IS NOT NULL")
-                    .select(Arel.sql("(metadata->>'account_statement_id')::uuid"))
-    family.account_statements.joins(:original_file_attachment).where.not(id: indexed).find_each do |statement|
+    family.unindexed_statements.find_each do |statement|
       IndexAccountStatementJob.perform_later(statement.id)
     end
   end
