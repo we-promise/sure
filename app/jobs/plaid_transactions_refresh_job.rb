@@ -1,7 +1,12 @@
 class PlaidTransactionsRefreshJob < ApplicationJob
   queue_as :high_priority
 
-  def perform(plaid_item)
+  def perform(plaid_item, automatic: false)
+    unless Setting.plaid_transactions_refresh_enabled?(automatic: automatic)
+      plaid_item.release_transactions_refresh_cooldown
+      return
+    end
+
     cursor = plaid_item.next_cursor
 
     begin

@@ -45,6 +45,51 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert occurrence.reload.paid?, "single in-tolerance charge IS the bill"
   end
 
+  # The add-bill dialog names a bill after the transaction's merchant, while
+  # the bank's own text on the charge reads differently.
+  test "a bill named after the merchant links a charge whose bank text differs" do
+    series = create_series(name: "Netflix", amount: 15.99, day_offset: 0)
+    occurrence = first_occurrence(series)
+    entry = create_entry(amount: 15.99, date: Date.current, name: "NETFLIX.COM 866-579-7172 CA", merchant: merchants(:netflix))
+
+    assert_equal series, RecurringTransaction.covering(entry), "the dialog already says this bill covers the charge"
+    assert_equal 1, @matcher.run!
+
+    allocation = occurrence.allocations.sole
+    assert allocation.allocation_confirmed?
+    assert_equal entry.id, allocation.entry_id
+    assert allocation.match_signals.key?("name")
+    assert occurrence.reload.paid?
+  end
+
+  test "a named bill ignores a charge when neither its bank text nor its merchant is the bill's name" do
+    series = create_series(name: "Netflix", amount: 15.99, day_offset: 0)
+    create_entry(amount: 15.99, date: Date.current, name: "AMZN MKTP US", merchant: merchants(:amazon))
+
+    assert_equal 0, @matcher.run!
+    assert_empty first_occurrence(series).allocations
+  end
+
+  test "a learned bank-text alias does not match a charge by its merchant's name" do
+    series = create_series(name: "Rent", amount: 900, day_offset: 0, hints: { "name_aliases" => [ "Amazon" ] })
+    entry = create_entry(amount: 900, date: Date.current, name: "AMZN MKTP US", merchant: merchants(:amazon))
+
+    assert_nil RecurringTransaction.covering(entry)
+    assert_equal 0, @matcher.run!
+    assert_empty first_occurrence(series).allocations
+  end
+
+  test "candidate collection looks up no merchant per charge" do
+    create_series(name: "Netflix", amount: 15.99, day_offset: 0)
+    3.times { |i| create_entry(amount: 15.99, date: Date.current - i, name: "charge #{i}", merchant: merchants(:amazon)) }
+
+    lookups = 0
+    count_lookups = ->(*, payload) { lookups += 1 if payload[:sql].match?(/FROM "merchants"/) }
+    ActiveSupport::Notifications.subscribed(count_lookups, "sql.active_record") { @matcher.run! }
+
+    assert_equal 1, lookups, "one preload answers every entry in the window"
+  end
+
   test "a weaker match lands in the review queue, not on the bill" do
     # A week overdue, paid today at the edge of the amount band: plausible,
     # not certain.
@@ -313,6 +358,57 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal replacement.id, allocation.reload.entry_id
   end
 
+  test "repair re-attaches a payment the bill knows only by its merchant's name" do
+    series = create_series(name: "Netflix", amount: 15.99, day_offset: 0)
+    occurrence = first_occurrence(series)
+    original = create_entry(amount: 15.99, date: Date.current, name: "CARD 123 NFLX", merchant: merchants(:netflix))
+    @matcher.run!
+    allocation = occurrence.allocations.sole
+
+    original.destroy!
+    assert_nil allocation.reload.entry_id
+
+    replacement = create_entry(amount: 15.99, date: allocation.paid_on, name: "CARD 123 NFLX POSTED", merchant: merchants(:netflix))
+    @matcher.repair_orphans!
+
+    assert_equal replacement.id, allocation.reload.entry_id
+  end
+
+  test "repair does not re-attach a charge whose merchant is named like a learned alias" do
+    series = create_series(name: "Rent", amount: 900, day_offset: 0, hints: { "name_aliases" => [ "Amazon" ] })
+    occurrence = first_occurrence(series)
+    original = create_entry(amount: 900, date: Date.current, name: "Amazon")
+    @matcher.run!
+    allocation = occurrence.allocations.sole
+
+    original.destroy!
+    create_entry(amount: 900, date: allocation.paid_on, name: "CARD 123 MKTP", merchant: merchants(:amazon))
+    @matcher.repair_orphans!
+
+    assert_nil allocation.reload.entry_id
+  end
+
+  test "repair leaves a charge naming another bill's reference to that bill" do
+    series = create_series(name: "Netflix", amount: 15.99, day_offset: 0)
+    other = create_series(name: "Family Plan", amount: 15.99, day_offset: 0, dedup_scope: "sam", hints: { "bank_reference" => "Family Plan Sam" })
+    occurrence = first_occurrence(series)
+    original = create_entry(amount: 15.99, date: Date.current, name: "CARD 123 NFLX", merchant: merchants(:netflix))
+    allocation = occurrence.allocations.create!(
+      entry: original, allocated_amount: 15.99, currency: "USD", state: "confirmed", source: "user_confirmed", paid_on: original.date
+    )
+
+    original.destroy!
+    foreign = create_entry(amount: 15.99, date: allocation.paid_on, name: "CARD 123 NFLX", merchant: merchants(:netflix), notes: "Family Plan Sam")
+    @matcher.repair_orphans!
+
+    assert_nil allocation.reload.entry_id
+
+    @matcher.run!
+
+    assert_nil allocation.reload.entry_id
+    assert_equal foreign.id, first_occurrence(other).allocations.sole.entry_id
+  end
+
   test "repair gives the replacement transaction the bill's category" do
     category = @family.categories.create!(name: "Utilities", color: "#e99537", lucide_icon: "zap")
     series = create_series(name: "POWER CO", amount: 60, day_offset: 2)
@@ -327,6 +423,21 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     @matcher.repair_orphans!
 
     assert_equal category, replacement.transaction.reload.category
+  end
+
+  test "repair leaves a replacement alone when the person rejected it for the bill" do
+    series = create_series(name: "POWER CO", amount: 60, day_offset: 2)
+    occurrence = first_occurrence(series)
+    original = create_entry(amount: 60, date: Date.current, name: "POWER CO")
+    @matcher.run!
+    allocation = occurrence.allocations.sole
+    original.destroy!
+
+    replacement = create_entry(amount: 60, date: allocation.paid_on, name: "POWER CO POSTED")
+    RecurringMatchRejection.create!(recurring_transaction: series, entry: replacement)
+    @matcher.repair_orphans!
+
+    assert_nil allocation.reload.entry_id
   end
 
   test "repair re-attaches a recurring transfer's payment by its account pair, not its name" do
@@ -983,6 +1094,59 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
 
     assert_equal 1, Matcher.new(@family).run_backfill!
     assert_equal first.id, RecurringAllocation.find_by!(entry_id: entry.id).recurring_occurrence_id
+  end
+
+  test "a reference payment the person unlinked is not linked again by the next run" do
+    series = create_series(name: "CITY WATER", amount: 80, day_offset: 0, hints: { "bank_reference" => "VN 4711" })
+    first = series.recurring_occurrences.order(:due_on).first
+    entry = create_entry(amount: 80, date: first.due_on - 20, name: "CITY WATER", notes: "VN 4711")
+    assert_equal 1, @matcher.run!
+    allocation = RecurringAllocation.find_by!(entry_id: entry.id)
+
+    RecurringTransaction::Allocator.new(allocation.recurring_occurrence).unallocate!(allocation, reject: true)
+
+    assert_equal 0, @matcher.run!
+    assert_nil RecurringAllocation.find_by(entry_id: entry.id)
+  end
+
+  test "a rejection recorded while a run is underway still keeps the payment off the bill" do
+    series = create_series(name: "CITY WATER", amount: 80, day_offset: 0, hints: { "bank_reference" => "VN 4711" })
+    first = series.recurring_occurrences.order(:due_on).first
+    entry = create_entry(amount: 80, date: first.due_on - 20, name: "CITY WATER", notes: "VN 4711")
+    RecurringMatchRejection.create!(recurring_transaction: series, entry: entry)
+    # The run read its rejections before this one was recorded.
+    @matcher.stubs(:rejected_pairs).returns(Set.new)
+
+    assert_equal 0, @matcher.run!
+    assert_nil RecurringAllocation.find_by(entry_id: entry.id)
+  end
+
+  test "an unlinked payment attached again by hand stays attached after the next run" do
+    series = create_series(name: "CITY WATER", amount: 80, day_offset: 0, hints: { "bank_reference" => "VN 4711" })
+    first = series.recurring_occurrences.order(:due_on).first
+    entry = create_entry(amount: 80, date: first.due_on - 20, name: "CITY WATER", notes: "VN 4711")
+    @matcher.run!
+    allocation = RecurringAllocation.find_by!(entry_id: entry.id)
+    RecurringTransaction::Allocator.new(first).unallocate!(allocation, reject: true)
+
+    manual = RecurringTransaction::Allocator.new(first).allocate!(entry: entry)
+    @matcher.run!
+
+    assert RecurringAllocation.exists?(manual.id)
+    assert_equal [ manual.id ], RecurringAllocation.where(entry_id: entry.id).pluck(:id)
+  end
+
+  test "a payment released without a rejection is linked again by the next run" do
+    series = create_series(name: "CITY WATER", amount: 80, day_offset: 0, hints: { "bank_reference" => "VN 4711" })
+    first = series.recurring_occurrences.order(:due_on).first
+    entry = create_entry(amount: 80, date: first.due_on - 20, name: "CITY WATER", notes: "VN 4711")
+    @matcher.run!
+    allocation = RecurringAllocation.find_by!(entry_id: entry.id)
+
+    RecurringTransaction::Allocator.new(allocation.recurring_occurrence).unallocate!(allocation)
+
+    assert_equal 1, @matcher.run!
+    assert RecurringAllocation.exists?(entry_id: entry.id)
   end
 
   # Earlier builds paired a payment with a farther cycle when the nearest one
