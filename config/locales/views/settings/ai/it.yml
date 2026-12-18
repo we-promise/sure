@@ -331,6 +331,7 @@ it:
           local_chat_first: Prima la chat locale
           local_chat_first_help: Su un server di modelli locale, la chat ha priorità rispetto alle attività in background e interrompere una risposta termina subito la richiesta al modello.
           save_options: Salva opzioni
+          shadow_title: "%{feature}: confronto"
         feature:
           status:
             no_model: Nessun modello
@@ -357,6 +358,10 @@ it:
           copy_chat: Copia il percorso della chat
           copy_chat_title: Sostituire i modelli di %{feature} con quelli della chat?
           copy_chat_body: I modelli della chat in grado di gestire questa funzionalità sostituiscono questo elenco, nell'ordine della chat. Le impostazioni delle voci e gli agenti della chat non vengono copiati.
+          shadow_subtitle: Un secondo modello che vede gli stessi dati, confrontato e mai applicato. Ogni famiglia sceglie se i propri dati partecipano.
+          shadow_rate: Quota di esecuzioni confrontate
+          shadow_rate_help: Ogni esecuzione è un lotto di transazioni. 0 non fa confronti; ogni confronto viene pagato come l'esecuzione stessa.
+          save_rate: Salva
         update:
           saved: "%{feature} salvato."
         copy_chat:
@@ -369,13 +374,14 @@ it:
         update:
           saved: Opzioni salvate.
           invalid: I cicli di strumenti devono essere almeno 1 e il timeout almeno %{minimum} secondi.
+          invalid_rate: Usa una quota da 0 a 1.
       documents:
         show:
           title: Documenti
           subtitle: Dove finisce il testo dei tuoi documenti per la ricerca. Cambiare modello significa indicizzare di nuovo.
           embedding_model: Modello di embedding
           none: Nessuno
-          one_model_help: Solo un modello. I vettori di due modelli non possono essere cercati insieme, quindi non c'è un modello di riserva; senza modello, la ricerca nei documenti è disattivata.
+          one_model_help: Solo un modello. I vettori di due modelli non possono essere cercati insieme, quindi non c'è un modello di riserva; senza modello, la ricerca nei documenti è disattivata. I documenti di ogni famiglia indicizzati con il modello precedente restano ma non vengono cercati finché il loro amministratore non li indicizza di nuovo o non li elimina.
           store: Archivio
           stores:
             pgvector: pgvector (questo database)
@@ -389,14 +395,17 @@ it:
           pgvector_summary:
             one: "%{dimensions} dimensioni, 1 frammento"
             other: "%{dimensions} dimensioni, %{count} frammenti"
-          pgvector_missing: Non ancora configurato
+          pgvector_missing: Non ci sono ancora tabelle di frammenti
           qdrant_url: URL di Qdrant
           qdrant_key: Chiave di Qdrant
           set: Impostata
           not_set: Non impostata
           qdrant_env_help: L'URL e la chiave di Qdrant vengono impostati sul server con QDRANT_URL e QDRANT_API_KEY.
+          search_threshold: Soglia del punteggio di ricerca
+          search_threshold_help: Un risultato con un punteggio inferiore a questa soglia non è una corrispondenza. I modelli assegnano punteggi diversi; 0,3 si adatta all'archivio di OpenAI, mentre molti modelli di embedding ne richiedono uno più alto.
         update:
           saved: Documenti salvati.
+          invalid_threshold: Usa una soglia di punteggio da 0 a 1.
       features:
         show:
           title: Funzionalità IA
@@ -446,6 +455,57 @@ it:
             one: "%{feature} attivato."
             other: Funzionalità IA attivate.
           turned_off: "%{feature} disattivato."
+          files_saved: File conservati dopo l'indicizzazione salvati.
+        retention:
+          title: File conservati dopo l'indicizzazione
+          ai_keep_document_files: Conserva i documenti caricati
+          ai_keep_document_files_help: Se disattivato, il file di un documento caricato viene eliminato dopo l'indicizzazione, quindi non può essere indicizzato di nuovo con un altro modello di embedding; caricalo di nuovo. I file già eliminati non tornano.
+          ai_keep_statement_files: Conserva i file degli estratti conto
+          ai_keep_statement_files_help: Se disattivato, il file di un estratto conto viene eliminato dopo l'indicizzazione e la chiusura dell'importazione. Non puoi più scaricarlo, rileggerlo in un altro modo o indicizzarlo di nuovo con un altro modello di embedding. Le sue transazioni, i dettagli e la copia per la ricerca restano. Disattivare questa opzione non elimina i file già conservati.
+        documents:
+          title: Copie precedenti dei documenti
+          older:
+            one: 1 documento è stato indicizzato con %{where} e non viene cercato.
+            other: "%{count} documenti sono stati indicizzati con %{where} e non vengono cercati."
+          older_model: "%{model} su %{endpoint}"
+          older_model_own_key: "%{model} su %{endpoint}, con la chiave della tua famiglia"
+          older_store: un precedente archivio %{backend}
+          leftovers:
+            one: 1 file non è stato eliminato da un archivio precedente. «Elimina le copie precedenti» riproverà.
+            other: "%{count} file non sono stati eliminati da un archivio precedente. «Elimina le copie precedenti» riproverà."
+          not_kept:
+            one: 1 di essi non può essere indicizzato di nuovo perché il suo file non è stato conservato. Caricalo di nuovo per cercarlo.
+            other: "%{count} di essi non possono essere indicizzati di nuovo perché i loro file non sono stati conservati. Caricali di nuovo per cercarli."
+          unindexed:
+            one: 1 estratto conto conservato non è ancora indicizzato.
+            other: "%{count} estratti conto conservati non sono ancora indicizzati."
+          reindex: Indicizza di nuovo qui
+          reindex_title: Indicizzare di nuovo i documenti?
+          reindex_body: Ogni documento conservato viene inviato di nuovo a %{where}, e la sua copia precedente viene eliminata quando la nuova è pronta. I documenti il cui file non è stato conservato restano come sono.
+          delete: Elimina le copie precedenti
+          delete_title: Eliminare le copie precedenti?
+          delete_body: Le copie precedenti vengono eliminate dagli archivi che le contengono. Questi documenti non verranno cercati finché non li carichi di nuovo. Gli estratti conto e i loro file restano nel caveau.
+        shadow:
+          title: Confronta con un secondo modello
+          body: Consente a questo server di inviare anche una parte di queste esecuzioni a un secondo modello, per confrontarne le risposte. Non vengono mai applicate alle tue transazioni.
+          runs_on: 'Il secondo modello gira su:'
+          rate: Il server confronta il %{percent} delle esecuzioni.
+          no_rate: Il server non sta facendo confronti in questo momento.
+          turn_on_title: Consentire al server di confrontare con un secondo modello?
+          turn_on_body: Una parte delle esecuzioni di categorizzazione va anche al secondo modello, che vede le stesse transazioni. Tutti i membri riceveranno un'e-mail.
+          results_heading: Confronti
+          results_empty: Nessun confronto registrato finora.
+          results_summary: "%{agreement}%% di concordanza su %{count} transazioni confrontate."
+          disagreements_heading: Discordanze più recenti
+          disagreement_row: "%{applied_provider} ha scelto %{applied_category}; %{shadow_provider} ha scelto %{shadow_category}."
+          disagreement_confidence: "(sicurezza %{confidence})"
+          no_disagreements: I due modelli hanno concordato su ogni transazione confrontata.
+          no_category: nessuna categoria
+        reindex_documents:
+          queued: Reindicizzazione dei documenti. Le copie precedenti vengono eliminate man mano che quelle nuove sono pronte.
+          unavailable: Attiva Documenti con un modello di embedding per indicizzare di nuovo.
+        delete_older_documents:
+          queued: Eliminazione delle copie precedenti dei documenti.
       categorizations:
         show:
           title: Categorizzazione
@@ -455,6 +515,7 @@ it:
           confidence_threshold_help: Le risposte meno sicure di questa soglia non vengono applicate. 0 applica ogni risposta.
           shadow_rate: Percentuale di confronto ombra
           shadow_rate_help: Questa quota delle categorizzazioni viene inviata anche al modello di confronto dell'istanza, che vede le stesse transazioni. 0 la disattiva.
+          no_calibrated: Nessun modello nel percorso Categorie segnala una sicurezza calibrata, quindi ogni risposta viene applicata.
         update:
           saved: Categorizzazione salvata.
           invalid: Usa un numero da 0 a 1.

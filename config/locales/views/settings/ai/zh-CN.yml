@@ -331,6 +331,7 @@ zh-CN:
           local_chat_first: 本地聊天优先
           local_chat_first_help: 在本地模型服务器上，聊天优先于后台任务，停止回复会立即结束对模型的请求。
           save_options: 保存选项
+          shadow_title: "%{feature}：对比"
         feature:
           status:
             no_model: 无模型
@@ -357,6 +358,10 @@ zh-CN:
           copy_chat: 复制聊天路由
           copy_chat_title: 用聊天路由的模型替换 %{feature} 的模型？
           copy_chat_body: 将聊天路由中能完成此功能的模型按聊天中的顺序替换此列表。不会复制聊天路由自身的条目设置和智能体。
+          shadow_subtitle: 第二个模型看到相同数据，仅作对比，从不应用。每个家庭自行决定是否让自己的数据参与。
+          shadow_rate: 对比运行占比
+          shadow_rate_help: 每次运行是一批交易。0 表示不进行对比；每次对比的费用与运行本身相同。
+          save_rate: 保存
         update:
           saved: "%{feature} 已保存。"
         copy_chat:
@@ -369,13 +374,14 @@ zh-CN:
         update:
           saved: 选项已保存。
           invalid: 工具调用轮数至少为 1，超时至少为 %{minimum} 秒。
+          invalid_rate: 请使用 0 到 1 之间的占比。
       documents:
         show:
           title: 文档
           subtitle: 你的文档文本用于搜索的目标位置。更改模型意味着需要重新建立索引。
           embedding_model: 嵌入模型
           none: 无
-          one_model_help: 只能使用一个模型。两个模型生成的向量无法一起搜索，因此没有备用模型；若不设置，文档搜索将关闭。
+          one_model_help: 只能使用一个模型。两个模型生成的向量无法一起搜索，因此没有备用模型；若不设置，文档搜索将关闭。家庭中用旧模型建立索引的文档会保留，但在管理员重新索引或删除之前不会被搜索。
           store: 存储
           stores:
             pgvector: pgvector（此数据库）
@@ -389,14 +395,17 @@ zh-CN:
           pgvector_summary:
             one: "%{dimensions} 个维度，1 个分块"
             other: "%{dimensions} 个维度，%{count} 个分块"
-          pgvector_missing: 尚未配置
+          pgvector_missing: 还没有分块表
           qdrant_url: Qdrant URL
           qdrant_key: Qdrant 密钥
           set: 设置
           not_set: 未设置
           qdrant_env_help: Qdrant 的 URL 和密钥通过服务器上的 QDRANT_URL 和 QDRANT_API_KEY 设置。
+          search_threshold: 搜索评分阈值
+          search_threshold_help: 评分低于此阈值的搜索结果不算匹配。各模型的评分不同；0.3 适合 OpenAI 的存储，而许多嵌入模型需要更高的值。
         update:
           saved: 文档设置已保存。
+          invalid_threshold: 请使用 0 到 1 之间的评分阈值。
       features:
         show:
           title: AI 功能
@@ -446,6 +455,57 @@ zh-CN:
             one: "%{feature}已开启。"
             other: AI 功能已开启。
           turned_off: "%{feature}已关闭。"
+          files_saved: 建立索引后保留文件的设置已保存。
+        retention:
+          title: 建立索引后保留的文件
+          ai_keep_document_files: 保留上传的文档
+          ai_keep_document_files_help: 关闭后，上传文档的文件会在建立索引后丢弃，因此无法再用其他嵌入模型重新索引；请重新上传。已丢弃的文件不会恢复。
+          ai_keep_statement_files: 保留对账单文件
+          ai_keep_statement_files_help: 关闭后，对账单的文件会在建立索引且导入完成后丢弃。你将无法再下载它、以其他方式重新阅读，或用其他嵌入模型重新索引。其交易、详情和搜索副本会保留。关闭此选项不会丢弃已存储的文件。
+        documents:
+          title: 较早的文档副本
+          older:
+            one: 1 个文档使用 %{where} 建立了索引，目前不会被搜索。
+            other: "%{count} 个文档使用 %{where} 建立了索引，目前不会被搜索。"
+          older_model: "%{endpoint} 上的 %{model}"
+          older_model_own_key: "%{endpoint} 上的 %{model}，使用本家庭密钥"
+          older_store: 较早的 %{backend} 存储
+          leftovers:
+            one: 无法从较早的存储中删除 1 个文件。“删除较早副本”会再试一次。
+            other: 无法从较早的存储中删除 %{count} 个文件。“删除较早副本”会再试一次。
+          not_kept:
+            one: 其中 1 个因其文件未保留而无法重新索引。请重新上传以进行搜索。
+            other: 其中 %{count} 个因其文件未保留而无法重新索引。请重新上传以进行搜索。
+          unindexed:
+            one: 1 份已存储的对账单尚未建立索引。
+            other: "%{count} 份已存储的对账单尚未建立索引。"
+          reindex: 在此重新索引
+          reindex_title: 重新索引文档？
+          reindex_body: 每个保留的文档都会再次发送到 %{where}，新副本生成后即删除旧副本。文件未保留的文档保持原样。
+          delete: 删除较早副本
+          delete_title: 删除较早副本？
+          delete_body: 较早副本会从保存它们的存储中删除。这些文档在再次上传前不会被搜索。对账单及其文件仍保留在保险库中。
+        shadow:
+          title: 与第二个模型对比
+          body: 允许本服务器也将部分运行发送给第二个模型，以对比其答案。这些答案绝不会应用到你的交易中。
+          runs_on: 第二个模型运行在：
+          rate: 服务器对比 %{percent} 的运行。
+          no_rate: 服务器目前没有运行对比。
+          turn_on_title: 允许服务器与第二个模型对比？
+          turn_on_body: 部分分类运行也会发送给第二个模型，它看到相同的交易。所有成员都会收到电子邮件。
+          results_heading: 对比结果
+          results_empty: 暂无对比记录。
+          results_summary: 在 %{count} 笔对比交易中一致率为 %{agreement}%%。
+          disagreements_heading: 最近的不一致
+          disagreement_row: "%{applied_provider} 选择了 %{applied_category}；%{shadow_provider} 选择了 %{shadow_category}。"
+          disagreement_confidence: "（置信度 %{confidence}）"
+          no_disagreements: 两个模型在所有对比交易上都一致。
+          no_category: 无分类
+        reindex_documents:
+          queued: 正在重新索引文档。旧副本会在新副本生成时删除。
+          unavailable: 请先开启“文档”并设置嵌入模型，才能重新索引。
+        delete_older_documents:
+          queued: 正在删除较早的文档副本。
       categorizations:
         show:
           title: 分类
@@ -455,6 +515,7 @@ zh-CN:
           confidence_threshold_help: 置信度低于此值的答案不会被采用。设为 0 则采用所有答案。
           shadow_rate: 影子对比率
           shadow_rate_help: 这一比例的分类任务也会交给实例的对比模型处理，它看到的是相同的交易。设为 0 则关闭。
+          no_calibrated: 分类路由中没有模型报告经过校准的置信度，因此所有答案都会被应用。
         update:
           saved: 分类设置已保存。
           invalid: 请输入 0 到 1 之间的数字。

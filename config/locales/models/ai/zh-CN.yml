@@ -26,10 +26,12 @@ zh-CN:
       detect_merchants: 商户
       embed: 文档
       extract_pdf: PDF 导入
+      shadow_categorize: 分类：与第二个模型对比
     sends:
       bill_configuration: 该账单的当前设置
       category_names: 您的分类名称
       chat_messages: 您的聊天消息
+      document_chunks: 已存储文档的文本分块，发送给嵌入模型
       looked_up_financial_data: 助手为回答问题而查询的财务数据
       merchant_names: 商户名称
       search_query: 您的搜索文本
@@ -40,6 +42,7 @@ zh-CN:
       transaction_notes: 交易备注
       transaction_types: 每笔交易是收入还是支出
       uploaded_document: 您上传的文档
+      whole_documents: 已存储的文档原件，发送给向量存储
     spend_limits:
       endpoint: 服务器为 %{name} 设置的上限
       operator_family: 你的服务器管理员为此家庭设置的上限

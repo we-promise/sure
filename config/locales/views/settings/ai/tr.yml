@@ -331,6 +331,7 @@ tr:
           local_chat_first: Önce yerel sohbet
           local_chat_first_help: Yerel bir model sunucusunda sohbet, arka plan çalışmasının önüne geçer ve bir yanıtı durdurmak modele giden isteği hemen sonlandırır.
           save_options: Seçenekleri kaydet
+          shadow_title: "%{feature}: karşılaştırma"
         feature:
           status:
             no_model: Model yok
@@ -357,6 +358,10 @@ tr:
           copy_chat: Sohbet rotasını kopyala
           copy_chat_title: "%{feature}'nin modelleri sohbet modelleri ile değiştirilsin mi?"
           copy_chat_body: Bu özelliği yapabilen sohbet modelleri, sohbet sırasına göre bu listenin yerini alıyor. Sohbetin kendi giriş ayarları ve temsilcileri kopyalanmaz.
+          shadow_subtitle: Aynı verileri gören ikinci bir model; karşılaştırılır, ancak hiçbir zaman uygulanmaz. Her hane halkı verilerinin katılıp katılmayacağına karar verir.
+          shadow_rate: Karşılaştırılan çalıştırmaların oranı
+          shadow_rate_help: Her çalıştırma bir işlem grubudur. 0 karşılaştırma yapmaz; her karşılaştırma çalıştırma gibi ücretlendirilir.
+          save_rate: Kaydet
         update:
           saved: "%{feature} kaydedildi."
         copy_chat:
@@ -369,13 +374,14 @@ tr:
         update:
           saved: Seçenekler kaydedildi.
           invalid: Takım turları en az 1 olmalı ve zaman aşımı en az %{minimum} saniye olmalıdır.
+          invalid_rate: 0 ile 1 arasında bir oran kullanın.
       documents:
         show:
           title: Belgeler
           subtitle: Belgelerinizin metninin arama için nereye gideceği. Modelin değiştirilmesi yeniden indeksleme anlamına gelir.
           embedding_model: Gömme modeli
           none: Hiçbiri
-          one_model_help: Yalnızca bir model. İki modelin vektörleri birlikte aranamaz, dolayısıyla geri dönüş olmaz; hiçbiri olmadığında belge arama kapalıdır.
+          one_model_help: Yalnızca bir model. İki modelin vektörleri birlikte aranamaz, dolayısıyla geri dönüş olmaz; hiçbiri olmadığında belge arama kapalıdır. Bir hane halkının önceki modelle dizinlenen belgeleri kalır, ancak yöneticisi onları yeniden dizinleyene veya silene kadar aranmaz.
           store: Mağaza
           stores:
             pgvector: pgvector (bu veritabanı)
@@ -389,14 +395,17 @@ tr:
           pgvector_summary:
             one: "%{dimensions} boyutlar, 1 parça"
             other: "%{dimensions} boyutlar, %{count} parçalar"
-          pgvector_missing: Henüz kurulmadı
+          pgvector_missing: Henüz parça tablosu yok
           qdrant_url: Qdrant URL
           qdrant_key: Qdrant anahtarı
           set: Ayarlamak
           qdrant_env_help: Qdrant'ın URL ve anahtarı sunucuda QDRANT_URL ve QDRANT_API_KEY ile ayarlanır.
           not_set: Ayarlanmadı
+          search_threshold: Arama puanı eşiği
+          search_threshold_help: Puanı bu eşiğin altında kalan sonuç eşleşme sayılmaz. Modeller farklı puan verir; 0,3 OpenAI'nin deposu için uygundur, birçok gömme modeli ise daha yüksek bir değer gerektirir.
         update:
           saved: Belgeler kaydedildi.
+          invalid_threshold: 0 ile 1 arasında bir puan eşiği kullanın.
       features:
         show:
           title: Yapay zeka özellikleri
@@ -446,6 +455,57 @@ tr:
             one: "%{feature} açıldı."
             other: Yapay zeka özellikleri açıldı.
           turned_off: "%{feature} kapatıldı."
+          files_saved: Dizinleme sonrası dosya saklama ayarı kaydedildi.
+        retention:
+          title: Dizinlemeden sonra saklanan dosyalar
+          ai_keep_document_files: Yüklenen belgeleri sakla
+          ai_keep_document_files_help: Kapalıyken, yüklenen bir belgenin dosyası dizinlendikten sonra silinir; böylece başka bir gömme modeliyle yeniden dizinlenemez. Bunun yerine belgeyi yeniden yükleyin. Silinmiş dosyalar geri gelmez.
+          ai_keep_statement_files: Ekstre dosyalarını sakla
+          ai_keep_statement_files_help: Kapalıyken, bir ekstrenin dosyası dizinlenip içe aktarma tamamlandıktan sonra silinir. Artık onu indiremez, başka bir yolla tekrar okuyamaz veya başka bir gömme modeliyle yeniden dizinleyemezsiniz. İşlemleri, ayrıntıları ve arama kopyası kalır. Bu seçeneği kapatmak zaten saklanmış dosyaları silmez.
+        documents:
+          title: Eski belge kopyaları
+          older:
+            one: 1 belge %{where} ile dizinlendi ve aranmıyor.
+            other: "%{count} belge %{where} ile dizinlendi ve aranmıyor."
+          older_model: "%{model} modeli, %{endpoint} üzerinde"
+          older_model_own_key: "%{model} modeli, %{endpoint} üzerinde, hane halkınızın anahtarıyla"
+          older_store: eski bir %{backend} deposu
+          leftovers:
+            one: Eski bir depodan 1 dosya silinemedi. «Eski kopyaları sil» yeniden deneyecek.
+            other: Eski bir depodan %{count} dosya silinemedi. «Eski kopyaları sil» yeniden deneyecek.
+          not_kept:
+            one: Bunlardan 1 tanesi, dosyası saklanmadığı için yeniden dizinlenemiyor. Aramak için yeniden yükleyin.
+            other: Bunlardan %{count} tanesi, dosyaları saklanmadığı için yeniden dizinlenemiyor. Aramak için yeniden yükleyin.
+          unindexed:
+            one: Saklanan 1 ekstre henüz dizinlenmedi.
+            other: Saklanan %{count} ekstre henüz dizinlenmedi.
+          reindex: Burada yeniden dizinle
+          reindex_title: Belgeler yeniden dizinlensin mi?
+          reindex_body: Saklanan her belge yeniden %{where} üzerinden gönderilir ve yeni kopya oluşturulduğunda eski kopyası silinir. Dosyası saklanmamış belgeler olduğu gibi kalır.
+          delete: Eski kopyaları sil
+          delete_title: Eski kopyalar silinsin mi?
+          delete_body: Eski kopyalar onları barındıran depolardan silinir. Bu belgeler yeniden yüklenene kadar aranmaz. Ekstreler ve dosyaları kasada kalır.
+        shadow:
+          title: İkinci bir modelle karşılaştır
+          body: Bu sunucunun bu çalıştırmaların bir bölümünü yanıtlarını karşılaştırmak üzere ikinci bir modele de göndermesini sağlar. Yanıtlar işlemlerinize hiçbir zaman uygulanmaz.
+          runs_on: 'İkinci model şu ortamda çalışıyor:'
+          rate: Sunucu çalıştırmaların %{percent} bölümünü karşılaştırıyor.
+          no_rate: Sunucu şu anda karşılaştırma yapmıyor.
+          turn_on_title: Sunucunun ikinci bir modelle karşılaştırmasına izin verilsin mi?
+          turn_on_body: Kategori çalıştırmalarının bir bölümü de aynı işlemleri gören ikinci modele gider. Tüm üyelere e-posta gönderilir.
+          results_heading: Karşılaştırmalar
+          results_empty: Henüz karşılaştırma kaydedilmedi.
+          results_summary: "%{count} karşılaştırılan işlemde %{agreement}%% uyum."
+          disagreements_heading: En son anlaşmazlıklar
+          disagreement_row: "%{applied_provider} %{applied_category}'yi seçti; %{shadow_provider} %{shadow_category}'yı seçti."
+          disagreement_confidence: "(güven %{confidence})"
+          no_disagreements: İki model, karşılaştırılan her işlemde anlaştı.
+          no_category: kategori yok
+        reindex_documents:
+          queued: Belgeler yeniden dizinleniyor. Eski kopyalar yenileri oluşturuldukça siliniyor.
+          unavailable: Yeniden dizinlemek için Belgeler'i bir gömme modeliyle açın.
+        delete_older_documents:
+          queued: Eski belge kopyaları siliniyor.
       categorizations:
         show:
           title: Kategorizasyon
@@ -455,6 +515,7 @@ tr:
           confidence_threshold_help: Bundan daha az emin olan cevaplar uygulanmaz. 0 her cevaba uygulanır.
           shadow_rate: Gölge karşılaştırma oranı
           shadow_rate_help: Kategorizasyon çalıştırmalarının bu payı, aynı işlemleri gören örneğin karşılaştırma modeline de gider. 0 kapatır.
+          no_calibrated: Kategoriler rotasındaki hiçbir model kalibre edilmiş güven bildirmiyor, bu yüzden tüm yanıtlar uygulanıyor.
         update:
           saved: Kategorizasyon kaydedildi.
           invalid: 0'dan 1'e kadar bir sayı kullanın.

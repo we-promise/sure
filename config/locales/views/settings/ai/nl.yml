@@ -331,6 +331,7 @@ nl:
           local_chat_first: Lokale chat eerst
           local_chat_first_help: Op een lokale modelserver gaat chat vóór achtergrondwerk, en een antwoord stoppen beëindigt het verzoek aan het model meteen.
           save_options: Opties opslaan
+          shadow_title: "%{feature}: vergelijking"
         feature:
           status:
             no_model: Geen model
@@ -357,6 +358,10 @@ nl:
           copy_chat: Chatroute kopiëren
           copy_chat_title: De modellen van %{feature} vervangen door die van chat?
           copy_chat_body: De modellen van chat die deze functie kunnen uitvoeren vervangen deze lijst, in de volgorde van chat. De eigen iteminstellingen van chat en de agents worden niet gekopieerd.
+          shadow_subtitle: Een tweede model dat dezelfde gegevens ziet, vergeleken en nooit toegepast. Elk huishouden kiest of zijn gegevens meedoen.
+          shadow_rate: Aandeel vergleken runs
+          shadow_rate_help: Elke run is een batch transacties. 0 betekent geen vergelijkingen; elke vergelijking wordt betaald als de run zelf.
+          save_rate: Opslaan
         update:
           saved: "%{feature} opgeslagen."
         copy_chat:
@@ -369,13 +374,14 @@ nl:
         update:
           saved: Opties opgeslagen.
           invalid: Het aantal hulpmiddelrondes moet minstens 1 zijn en de time-out minstens %{minimum} seconden.
+          invalid_rate: Gebruik een aandeel van 0 tot 1.
       documents:
         show:
           title: Documenten
           subtitle: Waar de tekst van je documenten naartoe gaat voor zoeken. Als je het model wijzigt, moet je opnieuw indexeren.
           embedding_model: Embedding-model
           none: Geen
-          one_model_help: Slechts één model. Vectoren van twee modellen kunnen niet samen worden doorzocht, dus er is geen terugval; zonder model staat zoeken in documenten uit.
+          one_model_help: Slechts één model. Vectoren van twee modellen kunnen niet samen worden doorzocht, dus er is geen terugval; zonder model staat documentzoeken uit. Documenten van een huishouden die met het eerdere model zijn geïndexeerd, blijven maar worden niet doorzocht totdat de beheerder ze opnieuw indexeert of verwijdert.
           store: Opslag
           stores:
             pgvector: pgvector (deze database)
@@ -389,14 +395,17 @@ nl:
           pgvector_summary:
             one: "%{dimensions} dimensies, 1 chunk"
             other: "%{dimensions} dimensies, %{count} chunks"
-          pgvector_missing: Nog niet ingesteld
+          pgvector_missing: Nog geen chunktabellen
           qdrant_url: Qdrant-URL
           qdrant_key: Qdrant-sleutel
           set: Instellen
           not_set: Niet ingesteld
           qdrant_env_help: De URL en sleutel van Qdrant worden op de server ingesteld met QDRANT_URL en QDRANT_API_KEY.
+          search_threshold: Drempel voor zoekscore
+          search_threshold_help: Een zoekresultaat met een score onder deze drempel geldt niet als treffer. Modellen scoren anders; 0,3 past bij de opslag van OpenAI, terwijl veel embedding-modellen meer nodig hebben.
         update:
           saved: Documenten opgeslagen.
+          invalid_threshold: Gebruik een scoredrempel van 0 tot 1.
       features:
         show:
           title: AI-functies
@@ -446,6 +455,57 @@ nl:
             one: "%{feature} ingeschakeld."
             other: AI-functies ingeschakeld.
           turned_off: "%{feature} uitgeschakeld."
+          files_saved: Bestanden bewaard na indexeren opgeslagen.
+        retention:
+          title: Bestanden bewaard na indexeren
+          ai_keep_document_files: Geüploade documenten bewaren
+          ai_keep_document_files_help: Als dit uit staat, wordt het bestand van een geüpload document na het indexeren verwijderd, zodat het niet met een ander embedding-model opnieuw kan worden geïndexeerd; upload het opnieuw. Bestanden die al zijn verwijderd, komen niet terug.
+          ai_keep_statement_files: Rekeningafschriftbestanden bewaren
+          ai_keep_statement_files_help: Als dit uit staat, wordt het bestand van een afschrift na het indexeren en het definitief maken van de import verwijderd. Je kunt het niet meer downloaden, op een andere manier opnieuw lezen of met een ander embedding-model opnieuw indexeren. De transacties, details en zoekkopie blijven. Bestanden die al zijn bewaard, worden door het uitzetten niet verwijderd.
+        documents:
+          title: Oudere documentkopieën
+          older:
+            one: 1 document is geïndexeerd met %{where} en wordt niet doorzocht.
+            other: "%{count} documenten zijn geïndexeerd met %{where} en worden niet doorzocht."
+          older_model: "%{model} op %{endpoint}"
+          older_model_own_key: "%{model} op %{endpoint}, met de sleutel van je huishouden"
+          older_store: een eerdere %{backend}-opslag
+          leftovers:
+            one: 1 bestand kon niet uit een eerdere opslag worden verwijderd. ‘Oudere kopieën verwijderen’ probeert het opnieuw.
+            other: "%{count} bestanden konden niet uit een eerdere opslag worden verwijderd. ‘Oudere kopieën verwijderen’ probeert het opnieuw."
+          not_kept:
+            one: 1 ervan kan niet opnieuw worden geïndexeerd omdat het bestand niet is bewaard. Upload het opnieuw om het te doorzoeken.
+            other: "%{count} ervan kunnen niet opnieuw worden geïndexeerd omdat hun bestanden niet zijn bewaard. Upload ze opnieuw om ze te doorzoeken."
+          unindexed:
+            one: 1 bewaard afschrift is nog niet geïndexeerd.
+            other: "%{count} bewaarde afschriften zijn nog niet geïndexeerd."
+          reindex: Hier opnieuw indexeren
+          reindex_title: Documenten opnieuw indexeren?
+          reindex_body: Elk bewaard document wordt opnieuw naar %{where} gestuurd, en de oudere kopie wordt verwijderd zodra de nieuwe klaar is. Documenten waarvan het bestand niet is bewaard, blijven zoals ze zijn.
+          delete: Oudere kopieën verwijderen
+          delete_title: Oudere kopieën verwijderen?
+          delete_body: De oudere kopieën worden verwijderd uit de opslagen die ze bevatten. Deze documenten worden pas weer doorzocht als je ze opnieuw uploadt. Afschriften en hun bestanden blijven in de kluis.
+        shadow:
+          title: Vergelijken met een tweede model
+          body: Laat deze server een deel van deze runs ook naar een tweede model sturen om de antwoorden te vergelijken. Ze worden nooit op je transacties toegepast.
+          runs_on: 'Tweede model draait op:'
+          rate: De server vergelijkt %{percent} van de runs.
+          no_rate: De server voert op dit moment geen vergelijkingen uit.
+          turn_on_title: De server een tweede model laten vergelijken?
+          turn_on_body: Een deel van de categorisatieruns gaat ook naar het tweede model, dat dezelfde transacties ziet. Elk lid krijgt een e-mail.
+          results_heading: Vergelijkingen
+          results_empty: Nog geen vergelijkingen geregistreerd.
+          results_summary: "%{agreement}%% overeenkomst in %{count} vergeleken transacties."
+          disagreements_heading: Meest recente afwijkingen
+          disagreement_row: "%{applied_provider} koos %{applied_category}; %{shadow_provider} koos %{shadow_category}."
+          disagreement_confidence: "(vertrouwen %{confidence})"
+          no_disagreements: De twee modellen waren het eens over elke vergeleken transactie.
+          no_category: geen categorie
+        reindex_documents:
+          queued: Documenten worden opnieuw geïndexeerd. Oudere kopieën worden verwijderd zodra de nieuwe klaar zijn.
+          unavailable: Zet Documenten aan met een embedding-model om opnieuw te indexeren.
+        delete_older_documents:
+          queued: Oudere documentkopieën worden verwijderd.
       categorizations:
         show:
           title: Categorisatie
@@ -455,6 +515,7 @@ nl:
           confidence_threshold_help: Antwoorden die minder zeker zijn dan dit worden niet toegepast. 0 past elk antwoord toe.
           shadow_rate: Schaduwvergelijkingsgraad
           shadow_rate_help: Dit aandeel van de categorisatieruns gaat ook naar het vergelijkingsmodel van de instantie, dat dezelfde transacties ziet. 0 zet het uit.
+          no_calibrated: Geen model in de categorisatieroute meldt gekalibreerd vertrouwen, dus elk antwoord wordt toegepast.
         update:
           saved: Categorisatie opgeslagen.
           invalid: Gebruik een getal van 0 tot 1.

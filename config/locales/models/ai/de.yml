@@ -26,10 +26,12 @@ de:
       detect_merchants: "Händler"
       embed: "Dokumente"
       extract_pdf: "PDF-Import"
+      shadow_categorize: "Kategorien: Vergleich mit einem zweiten Modell"
     sends:
       bill_configuration: "Die aktuellen Einstellungen der Rechnung"
       category_names: "Die Namen deiner Kategorien"
       chat_messages: "Deine Chat-Nachrichten"
+      document_chunks: Textabschnitte deiner gespeicherten Dokumente, für ein Einbettungsmodell
       looked_up_financial_data: "Die Finanzdaten, die der Assistent für eine Antwort abruft"
       merchant_names: "Händlernamen"
       search_query: "Dein Suchtext"
@@ -40,3 +42,4 @@ de:
       transaction_notes: "Transaktionsnotizen"
       transaction_types: "Ob jede Transaktion eine Einnahme oder eine Ausgabe ist"
       uploaded_document: "Das Dokument, das du hochlädst"
+      whole_documents: Deine gespeicherten Dokumente als ganze Dateien, für einen Vektorspeicher
