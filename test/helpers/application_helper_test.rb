@@ -293,6 +293,7 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_equal "1500", money_field_text(1500, precision: 0)
     assert_equal "12.50", money_field_text("12.5", precision: 2)
     assert_equal "70.1234", money_field_text(70.1234, precision: 4)
+    assert_equal "1234.57", money_field_text(BigDecimal("1234.565"), precision: 2)
   end
 
   test "#money_field_text shows text that is not a sane number as given" do

@@ -57,7 +57,8 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='account[name]'][value='KWD card']"
     assert_select "select[name='account[currency]'] option[selected][value='KWD']"
     assert_select "input[name='account[accountable_attributes][credit_limit]'][value='12.345']"
-    assert_select "input[name='account[accountable_attributes][apr]'][value='19.9']"
+    # The APR is a decimal field here, written with its step's decimals.
+    assert_select "input[name='account[accountable_attributes][apr]'][value='19.90']"
   end
 
   test "an amount written with trailing zeros past the card's decimals is kept" do
@@ -273,9 +274,10 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
       get edit_credit_card_path(@account)
 
       assert_select "label[for='account_accountable_attributes_apr']", text: I18n.t("credit_cards.form.intro_apr")
-      assert_select "input[name='account[accountable_attributes][apr]'][value='0.0']:not([disabled])", count: 1
+      # A decimal field writes the rate with its step's decimals.
+      assert_select "input[name='account[accountable_attributes][apr]'][value='0.00']:not([disabled])", count: 1
       assert_select "label[for='account_accountable_attributes_after_intro_apr']", text: I18n.t("credit_cards.form.after_intro_apr")
-      assert_select "input[name='account[accountable_attributes][after_intro_apr]'][value='22.9']:not([disabled])", count: 1
+      assert_select "input[name='account[accountable_attributes][after_intro_apr]'][value='22.90']:not([disabled])", count: 1
       assert_select "input[name='account[accountable_attributes][intro_apr_expires_on]'][value='2027-01-05']", count: 1
     end
   end

@@ -43,7 +43,39 @@ class GoalsFormTest < ApplicationSystemTestCase
     amount.send_keys "0.0049999999999999999999", :enter
 
     assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
+    assert_includes page.evaluate_script("arguments[0].validationMessage", amount), "0.01"
     assert_equal "0.0049999999999999999999", amount.value
     assert_equal consumed, goal.reload.consumed_amount
+  end
+
+  # The same in a euro goal, typed with the euro's comma.
+  test "a comma consumption below the minimum is blocked when submitted with Enter" do
+    goal = goals(:vacation_italy)
+    goal.update_columns(currency: "EUR")
+    consumed = goal.consumed_amount
+    visit consume_goal_path(goal)
+
+    amount = find("input[name='amount']")
+    amount.send_keys "0,0049999999999999999999", :enter
+
+    assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
+    assert_equal "0,0049999999999999999999", amount.value
+    assert_equal consumed, goal.reload.consumed_amount
+  end
+
+  # A decimal field checks its bound on the value it submits too: the
+  # classifier threshold (min 0.05, two decimals) reads "0.0449999…" as
+  # about 0.045, which would round to 0.05, but it is sent as 0.04.
+  test "a decimal setting below its minimum is blocked when submitted with Enter" do
+    visit settings_classifier_path
+    threshold = find("input[name='bayes_settings[threshold]']")
+    saved = @user.family.reload.bayes_settings_object.threshold
+
+    threshold.fill_in with: ""
+    threshold.send_keys "0.0449999999999999999999", :enter
+
+    assert_equal false, page.evaluate_script("arguments[0].validity.valid", threshold)
+    assert_includes page.evaluate_script("arguments[0].validationMessage", threshold), "0.05"
+    assert_equal saved, @user.family.reload.bayes_settings_object.threshold
   end
 end

@@ -17,6 +17,67 @@ class TradesTest < ApplicationSystemTestCase
     visit_account_portfolio
   end
 
+  test "a quantity with a comma decimal is read as a fraction" do
+    open_new_trade_modal
+
+    fill_in "Ticker symbol", with: "AAPL"
+    fill_in "Date", with: Date.current
+    fill_in "Quantity", with: "2,5"
+    fill_in "model[price]", with: 100
+
+    click_button "Add transaction"
+
+    assert_text "Entry created"
+    assert_equal 2.5.to_d, Trade.order(:created_at).last.qty
+  end
+
+  # A JS number keeps about 16 significant digits; a pasted plain quantity
+  # stays as pasted, so all 18 decimals reach the server.
+  test "a pasted quantity keeps every decimal" do
+    open_new_trade_modal
+
+    qty = find_field("Quantity")
+    page.execute_script(<<~JS, qty)
+      const [input] = arguments
+      const data = new DataTransfer()
+      data.setData("text/plain", "0.123456789012345678")
+      input.focus()
+      input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))
+    JS
+
+    assert_equal "0.123456789012345678", qty.value
+  end
+
+  # A number input read ".5" as 0.5 and rejected "1e3" only by showing it;
+  # filtering the e out would save 13 instead.
+  test "a quantity reads a leading decimal and keeps an exponent visible as invalid" do
+    open_new_trade_modal
+
+    qty = find_field("Quantity")
+    qty.send_keys ".5"
+    assert_equal "", qty.evaluate_script("this.validationMessage")
+
+    qty.fill_in with: ""
+    qty.send_keys "1e3"
+    assert_equal "1e3", qty.value
+    assert_not_equal "", qty.evaluate_script("this.validationMessage")
+  end
+
+  # Saved as 0.5, not 5, which the field check alone would also accept.
+  test "a quantity with a leading decimal is saved as a fraction" do
+    open_new_trade_modal
+
+    fill_in "Ticker symbol", with: "AAPL"
+    fill_in "Date", with: Date.current
+    find_field("Quantity").send_keys ".5"
+    fill_in "model[price]", with: 100
+
+    click_button "Add transaction"
+
+    assert_text "Entry created"
+    assert_equal 0.5.to_d, Trade.order(:created_at).last.qty
+  end
+
   test "can create buy transaction" do
     shares_qty = 25
 
@@ -140,6 +201,24 @@ class TradesTest < ApplicationSystemTestCase
     end
 
     assert_eventually { trade.reload.fee.to_d == 2.5.to_d }
+  end
+
+  # trades.qty holds 18 decimals, more than a JS number keeps, so the drawer
+  # submits a plain quantity as shown when another field saves.
+  test "an existing trade keeps a quantity with 18 decimals when another field is saved" do
+    entry = entries(:trade)
+    qty = BigDecimal("0.123456789012345678")
+    entry.trade.update!(qty: qty)
+
+    visit trade_path(entry)
+
+    within "turbo-frame#drawer" do
+      fill_in "Transaction fee", with: "1"
+      find_field("Transaction fee").send_keys(:tab)
+    end
+
+    assert_eventually { entry.trade.reload.fee.to_d == 1.to_d }
+    assert_equal qty, entry.trade.reload.qty.abs
   end
 
   private
