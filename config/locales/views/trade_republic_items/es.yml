@@ -21,6 +21,7 @@ es:
       session_expires_in: "El inicio de sesión caduca en %{time} (%{at})."
       error: "Error"
       synced: "Sincronizado hace %{time}. %{summary}."
+      synced_without_summary: "Sincronizado hace %{time}."
       never_synced: Nunca sincronizado.
       setup_accounts: "Configurar cuentas"
       delete: "Eliminar"

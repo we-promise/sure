@@ -123,6 +123,7 @@ id:
       requires_update: "Koneksi perlu diperbarui"
       error: "Kesalahan sinkronisasi"
       status: "Terakhir disinkronkan %{timestamp} lalu - %{summary}"
+      status_without_summary: "Terakhir disinkronkan %{timestamp} lalu"
       status_never: "Belum pernah disinkronkan"
       reconnect: "Hubungkan Ulang"
       connect_brokerage: "Hubungkan Pialang"
