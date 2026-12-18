@@ -104,6 +104,21 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     end
   end
 
+  test "digits pasted or dropped over part of a number keep their leading zeros" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    %i[paste_into drop_into].each do |insert|
+      # "000" of "1+0.000" selected (a paste) or the caret at its end after
+      # deleting it (a drop goes where it lands): "005" completes 0.005.
+      set_by_script amount, insert == :paste_into ? "1+0.000" : "1+0."
+      execute_script("arguments[0].setSelectionRange(4, arguments[0].value.length)", amount)
+      send(insert, amount, "005")
+      assert_selector(AMOUNT) { |input| input.value == "1+0.005" }
+      # Sent rounded to the cent: 1.01, where 1+0.5 would be 1.50.
+      assert_equal "1.01", submitted(amount) if insert == :paste_into
+    end
+  end
+
   test "a long pasted operand is rounded to what a typed number holds, or refused if it cannot join" do
     visit new_transaction_path
     amount = find(AMOUNT)
