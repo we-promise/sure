@@ -46,10 +46,50 @@ module Family::AiSettings
     effective_assistant_type == "external"
   end
 
+  # The models `feature` runs on for this family, in order: its own route when it customised one
+  # (nothing when it's Off), else the instance route. An operator model runs on the family's key
+  # when the family holds one on that endpoint; a family model always does. Embedding and the
+  # shadow routes keep the instance route and its keys.
+  def ai_routes_for(feature, config: Ai::Config.current)
+    feature = feature.to_s
+    return config.routes_for(feature) unless AiFamilyRoute.customisable_features.include?(feature)
+
+    family_route = ai_family_routes.includes(entries: [ { ai_model: :ai_endpoint }, { ai_family_model: { ai_endpoint_credential: :ai_endpoint } } ])
+                                   .find_by(feature:)
+    routes = family_route ? family_route_entries(family_route, config) : config.routes_for(feature)
+    keys = ai_endpoint_credentials.joins(:ai_endpoint).pluck("ai_endpoints.name", :api_key).to_h
+    routes.map { |route| on_family_key(route, keys[route.endpoint.name]) }
+  end
+
+  # The spending limits stopping any paid model in this family's routes (Ai::Spend::Limit), one per
+  # limit, for the household's Keys and spending page.
+  def ai_limits_reached(config: Ai::Config.current)
+    routes = AiFamilyRoute.customisable_features.uniq.flat_map { ai_routes_for(_1, config:) }
+    spend = Ai::Spend.new(endpoints: routes.map(&:endpoint), family: self, config:)
+    routes.filter_map { spend.stopping(_1) }.uniq { [ _1.kind, _1.name ] }
+  end
+
   # Whether the family lets AI features it didn't start send its data out. Families don't record
   # this yet, so a family admin's own AI switch stands in for it: a member's switch covers only
   # what that member does.
   def ai_consented?
     users.where(role: %w[admin super_admin], active: true, ai_enabled: true).exists?
   end
+
+  private
+    def on_family_key(route, key)
+      return route if key.blank? || route.agent?
+
+      route.with(model: route.model.with(endpoint: route.endpoint.with(api_key: key)))
+    end
+
+    # An operator entry whose model the configuration no longer lists is skipped.
+    def family_route_entries(family_route, config)
+      return [] if family_route.off?
+
+      family_route.entries.filter_map do |entry|
+        model = entry.ai_family_model&.to_config || config.model(entry.ai_model.ai_endpoint.name, entry.ai_model.name)
+        Ai::Route.new(feature: family_route.feature, model:) if model
+      end
+    end
 end

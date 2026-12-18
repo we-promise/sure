@@ -1,0 +1,78 @@
+<%# locals: (feature:, family_route:, instance_models:, models:, own_models:, keyed_endpoints:) %>
+<% name = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}") %>
+<% state = family_route.nil? ? :default : (family_route.off? ? :off : :customised) %>
+<% listed = state == :customised ? family_route.entries.map(&:model) : instance_models %>
+<% badge = render(DS::Pill.new(label: t(".state.#{state}"), tone: state == :off ? :warning : (state == :customised ? :info : :neutral), marker: false)) %>
+<%= settings_section title: name, subtitle: t("settings.ai.routes.feature.needs", needs: route_needs(feature)), badge: do %>
+  <div id="<%= feature %>" class="space-y-3">
+    <% if state == :off %>
+      <%= render DS::Alert.new(message: t(".off_warning", feature: name), variant: :warning) %>
+    <% elsif listed.empty? %>
+      <p class="text-sm text-secondary"><%= t(".empty") %></p>
+    <% else %>
+      <%= render DS::List.new(ordered: true) do %>
+        <% listed.each_with_index do |model, index| %>
+          <li class="flex items-center justify-between gap-4 px-4 py-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="text-xs text-secondary w-4 text-right shrink-0"><%= index + 1 %></span>
+              <div class="min-w-0">
+                <p class="font-medium text-primary truncate"><%= model.name %></p>
+                <p class="text-xs text-secondary flex items-center gap-2 flex-wrap">
+                  <span><%= family_route_endpoint(model).name %></span>
+                  <%= ai_key_chip(model, keyed_endpoints) %>
+                  <span><%= ai_model_price(model) %></span>
+                </p>
+              </div>
+            </div>
+            <% if state == :customised %>
+              <div class="flex items-center gap-1 shrink-0">
+                <%= render DS::Button.new(icon: "arrow-up", variant: :icon, size: :sm, href: settings_ai_family_route_path(feature), method: :patch,
+                                          params: { entries: family_route_moved(listed, index, -1) }, disabled: index.zero?,
+                                          aria_label: t("settings.ai.routes.feature.move_up", model: model.name)) %>
+                <%= render DS::Button.new(icon: "arrow-down", variant: :icon, size: :sm, href: settings_ai_family_route_path(feature), method: :patch,
+                                          params: { entries: family_route_moved(listed, index, 1) }, disabled: index == listed.size - 1,
+                                          aria_label: t("settings.ai.routes.feature.move_down", model: model.name)) %>
+                <%= render DS::Button.new(icon: "x", variant: :icon, size: :sm, href: settings_ai_family_route_path(feature), method: :patch,
+                                          params: { entries: family_route_without(listed, index) },
+                                          aria_label: t("settings.ai.routes.feature.remove", model: model.name)) %>
+              </div>
+            <% end %>
+          </li>
+        <% end %>
+      <% end %>
+    <% end %>
+
+    <div class="flex items-end justify-between gap-2 flex-wrap">
+      <% if state == :customised %>
+        <% candidates = family_route_candidates(feature, listed, models:, own_models:) %>
+        <% if candidates.any? %>
+          <%= styled_form_with url: settings_ai_family_route_path(feature), method: :patch, class: "flex items-end gap-2 grow max-w-md" do |form| %>
+            <% family_route_tokens(listed).each do |token| %>
+              <%= hidden_field_tag "entries[]", token, id: nil %>
+            <% end %>
+            <%= form.select "entries[]", candidates.map { [ family_route_model_label(_1), family_route_token(_1) ] },
+                            { label: t("settings.ai.routes.feature.add_label"), container_class: "grow" }, { id: "add_family_#{feature}" } %>
+            <%= form.submit t("settings.ai.routes.feature.add") %>
+          <% end %>
+        <% else %>
+          <p class="text-xs text-secondary"><%= t("settings.ai.routes.feature.no_candidates") %></p>
+        <% end %>
+      <% else %>
+        <%= render DS::Button.new(text: t(".customise"), href: customise_settings_ai_family_route_path(feature), method: :post, size: :sm) %>
+      <% end %>
+      <div class="flex items-center gap-2">
+        <% unless feature == :chat %>
+          <%= render DS::Button.new(text: t(".copy_chat"), href: copy_chat_settings_ai_family_route_path(feature), method: :post, variant: :outline, size: :sm,
+                                    confirm: state == :customised ? CustomConfirm.new(title: t(".copy_chat_title", feature: name), body: t(".copy_chat_body"), btn_text: t(".copy_chat")) : nil) %>
+        <% end %>
+        <% unless state == :default %>
+          <%= render DS::Button.new(text: t(".reset"), href: settings_ai_family_route_path(feature), method: :delete, variant: :ghost, size: :sm) %>
+        <% end %>
+        <% unless state == :off %>
+          <%= render DS::Button.new(text: t(".turn_off"), href: turn_off_settings_ai_family_route_path(feature), method: :post, variant: :ghost, size: :sm,
+                                    confirm: CustomConfirm.new(title: t(".turn_off_title", feature: name), body: t(".turn_off_body"), btn_text: t(".turn_off"))) %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+<% end %>

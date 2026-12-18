@@ -1,0 +1,20 @@
+<%= content_for :page_title, t(".title") %>
+
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <%= render DS::List.new do %>
+    <% @families.each do |family| %>
+      <li id="<%= dom_id(family, :ai_spend) %>" class="flex items-end justify-between gap-4 px-4 py-3 flex-wrap">
+        <div class="min-w-0 space-y-1">
+          <p class="font-medium text-primary truncate"><%= family.name %></p>
+          <p class="text-sm"><%= render "settings/ai/spend", spent: @spend.fetch(family.id, 0.0), cap: family.ai_operator_cost_cap %></p>
+        </div>
+        <%= styled_form_with model: family, url: settings_ai_family_path(family), method: :patch, class: "flex items-end gap-2" do |form| %>
+          <%= form.number_field :ai_operator_cost_cap, label: t(".limit"), min: 0, step: "0.01", placeholder: t(".no_limit"),
+                                                       id: "family_ai_operator_cost_cap_#{family.id}" %>
+          <%= form.submit t(".save") %>
+        <% end %>
+      </li>
+    <% end %>
+  <% end %>
+  <p class="text-xs text-secondary"><%= t(".privacy") %></p>
+<% end %>

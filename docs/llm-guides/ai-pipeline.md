@@ -173,7 +173,11 @@ flowchart LR
   capped endpoint since the start of the UTC month; the router drops a capped endpoint's paid
   entries (`Ai::Route#paid?`: anything but an explicit $0 price) and resolves
   `:cost_cap_reached` only when nothing runnable is left, with an `Ai::Spend::Limit` as the
-  availability's `detail`. An endpoint without a limit costs no query.
+  availability's `detail`. An endpoint without a limit costs no query. With a family, the
+  router reads the family's routes (`Family::AiSettings#ai_routes_for`), which put the family's
+  own key on an entry's endpoint where it holds one. `Ai::Config#family_key?` tells the two keys
+  apart: an operator-key entry meets the endpoint limit and the operator's limit for the family,
+  an own-key entry the family's own limit, and `llm_usages.family_key` records which it was.
 - **An AI tool declares its feature** (`ai_feature :extract_pdf` on an `Assistant::Function`), so
   chat and MCP list it only while the feature is available.
 - **Every process reads one configuration from the tables.** An AI worker writes them at boot

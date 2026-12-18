@@ -46,7 +46,7 @@ class Ai::SpendTest < ActiveSupport::TestCase
     assert_equal [ :endpoint, "cloud", 10.0, 12.0, Date.new(2027, 1, 1) ], availability.detail.to_h.values_at(:kind, :name, :cap, :spent, :resets_on)
 
     super_admin = users(:sure_support_staff)
-    assert_includes availability.message_for(super_admin), "cloud reached its $10.00 limit"
+    assert_includes availability.message_for(super_admin), "the server's limit for cloud ($10.00)"
     assert_includes availability.message_for(@user.tap { _1.role = "member" }), I18n.l(Date.new(2027, 1, 1), format: :long)
   end
 

@@ -8,6 +8,9 @@ en:
       ai_features_label: AI features
       ai_server_label: Server AI
       ai_documents_label: Documents
+      ai_family_routes_label: Our routes
+      ai_keys_label: Keys and spending
+      ai_families_label: Households
       advanced_section_title: Advanced
       ai_prompts_label: AI Prompts
       auto_matches_label: Auto Matches

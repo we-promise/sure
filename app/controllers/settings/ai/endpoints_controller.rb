@@ -4,7 +4,6 @@
 class Settings::Ai::EndpointsController < Settings::Ai::BaseController
   instance_wide read_only: %i[show]
 
-  MASKED_KEY = "********".freeze
   # The choices beside the presets: any OpenAI-compatible, Anthropic or Jev server, and any agent.
   CUSTOM = %w[custom custom_agent].freeze
   AGENT_TIMEOUT_SECONDS = 900
@@ -65,7 +64,9 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
   end
 
   def destroy
-    Ai::ConfigEdit.call { @endpoint.destroy! }
+    Ai::ConfigEdit.call do
+      Ai::FamilyData.removing(endpoints: AiEndpoint.where(id: @endpoint), source: "Settings::Ai::EndpointsController") { @endpoint.destroy! }
+    end
     redirect_to settings_ai_server_path, notice: t(".deleted", name: @endpoint.name)
   end
 
