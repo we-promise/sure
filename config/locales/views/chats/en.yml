@@ -17,6 +17,27 @@ en:
       evaluate_portfolio: "Evaluate investment portfolio"
       spending_insights: "Show spending insights"
       unusual_patterns: "Find unusual patterns"
+      self_host_with_docker: "Self-host Sure with Docker on my server"
+      docker_setup_details: |-
+        Format this fresh Docker Compose install as a checklist. Copy the commands exactly and use inline backticks
+        around each command and variable name. Give instructions only.
+
+        1. In a new empty directory, restrict new files to the owner and download Sure's configuration:
+           - `umask 077`
+           - `curl -fL -o compose.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.yml`
+           - `curl -fL -o .env https://raw.githubusercontent.com/we-promise/sure/main/.env.example`
+        2. Generate `SECRET_KEY_BASE` with `openssl rand -hex 64` and set it and a unique `POSTGRES_PASSWORD` in .env.
+        3. Bind the published web port to 127.0.0.1 for initial registration, then run `docker compose up -d`.
+        4. Open Sure and create the first account privately. Under Settings > Self-Hosting > Onboarding, set sign-up to Invite-only or Closed.
+
+        Put the official guide link at the end: https://github.com/we-promise/sure/blob/main/docs/hosting/docker.md
+      groceries_last_month: "What did I spend on groceries last month in Sure?"
+      grocery_period_details: "Use Sure's spending data for %{start_date} through %{end_date}, inclusive. Give the total for the Groceries category."
+      uber_transport_rule: "Create a Sure rule that categorizes my Uber rides as Transport"
+      uber_rule_preview_details: >-
+        Preview only. Use get_rule_options and get_categories, then call preview_rule on an unsaved rule that matches
+        transaction names containing Uber and sets their category to Transport. Show which transactions would match.
+        If the preview fails, explain why. Do not save or apply the rule or change any transactions.
     chat:
       edit_chat_title: "Edit chat title"
       delete_chat: "Delete chat"
