@@ -18,3 +18,7 @@
 <% if @members.any? %>
   <%= render "settings/ai/features/members", members: @members %>
 <% end %>
+
+<%= settings_section title: t("settings.settings_nav.advanced_section_title") do %>
+  <%= render DS::Link.new(text: t("settings.settings_nav.ai_prompts_label"), href: settings_ai_prompts_path, icon: "bot", variant: :outline) %>
+<% end %>

@@ -1,0 +1,41 @@
+---
+id:
+  settings:
+    ai:
+      usage:
+        show:
+          page_title: "Penggunaan & Biaya LLM"
+          subtitle: "Pantau penggunaan AI dan estimasi biaya Anda"
+          start_date: "Tanggal Mulai"
+          end_date: "Tanggal Akhir"
+          filter: "Filter"
+          total_tokens: "Total Token"
+          prompt: "prompt"
+          completion: "penyelesaian"
+          total_cost: "Total Biaya"
+          recent_usage: "Penggunaan Terbaru"
+          col_date: "Tanggal"
+          col_model: "Model"
+          col_tokens: "Token"
+          col_cost: "Biaya"
+          failed: "Gagal"
+          no_usage_data: "Tidak ada data penggunaan untuk periode yang dipilih"
+          cost_estimates_title: "Tentang Estimasi Biaya"
+          total_calls: "Total Panggilan"
+          requests_in_calls:
+            one: "%{count} permintaan, termasuk percobaan ulang"
+            other: "%{count} permintaan, termasuk percobaan ulang"
+          avg_cost_per_call: "Rata-rata Biaya/Panggilan"
+          based_on_calls: "Berdasarkan %{with_cost} dari %{total} panggilan dengan data biaya"
+          recent_usage_scope: "Setiap panggilan menampilkan semua permintaannya, termasuk yang berada di luar tanggal yang dipilih, sehingga totalnya dapat berbeda dari total di atas yang hanya menghitung permintaan dalam rentang tersebut."
+          cancelled: "Dibatalkan"
+        requests:
+          summary:
+            one: "%{count} permintaan"
+            other: "%{count} permintaan"
+          request: "Permintaan %{number}"
+          tokens: "%{prompt}/%{completion} token"
+          status:
+            succeeded: "Berhasil"
+            failed: "Gagal"
+            cancelled: "Dibatalkan"

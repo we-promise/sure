@@ -1,5 +1,5 @@
 # Per-family overrides for the built-in AI prompts, editable from
-# /settings/ai_prompts.
+# /settings/ai/prompts.
 #
 # Every override is stored in one jsonb column, one per feature, and resolved
 # where the prompt is chosen, by Ai::Prompt. An override replaces the

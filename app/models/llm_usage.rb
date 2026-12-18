@@ -5,47 +5,31 @@ class LlmUsage < ApplicationRecord
   validates :prompt_tokens, :completion_tokens, :total_tokens, presence: true, numericality: { greater_than_or_equal_to: 0 }
   validates :estimated_cost, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
 
-  # One row per request; a call's requests share a call_id. Rows from before
-  # call_id existed, and rows the per-provider usage recorders still write, have none: each is a
-  # call of one request.
+  # One row per request; a call's requests share a call_id. Rows from before call_id existed have
+  # none: each is a call of one request.
   CALL_KEY = "COALESCE(llm_usages.call_id, llm_usages.id)".freeze
 
   enum :status, { succeeded: "succeeded", failed: "failed", cancelled: "cancelled" }, validate: true
 
-  # The per-provider usage recorders mark a failed request by its error in metadata, under a
-  # symbol key until the row is saved and read back.
-  before_validation -> { self.status = "failed" }, if: -> { succeeded? && metadata.is_a?(Hash) && metadata.with_indifferent_access[:error].present? }
-
-  scope :for_family, ->(family) { where(family: family) }
-  scope :for_operation, ->(operation) { where(operation: operation) }
   scope :recent, -> { order(created_at: :desc) }
   scope :for_date_range, ->(start_date, end_date) { where(created_at: start_date..end_date) }
 
-  # Aggregate statistics for a family, counting calls rather than requests: a call RubyLLM or
-  # the transport retried is still one call.
-  def self.statistics_for_family(family, start_date: nil, end_date: nil)
-    scope = for_family(family)
-    scope = scope.for_date_range(start_date, end_date) if start_date && end_date
-
-    # Exclude records with nil cost from cost calculations
-    scope_with_cost = scope.where.not(estimated_cost: nil)
-
-    calls_with_cost = scope_with_cost.distinct.count(Arel.sql(CALL_KEY))
-    cost = scope_with_cost.sum(:estimated_cost).to_f
-    total_cost = cost.round(2)
-    avg_cost = calls_with_cost > 0 ? (cost / calls_with_cost).round(4) : 0.0   # from the unrounded total
+  # Totals of the rows in scope, counting calls rather than requests: a call RubyLLM or
+  # the transport retried is still one call. The costs are nil when no call has a known price.
+  def self.statistics
+    priced = where.not(estimated_cost: nil)
+    calls_with_cost = priced.distinct.count(Arel.sql(CALL_KEY))
+    cost = priced.sum(:estimated_cost).to_f if calls_with_cost.positive?
 
     {
-      total_calls: scope.distinct.count(Arel.sql(CALL_KEY)),
-      total_requests: scope.count,
+      total_calls: distinct.count(Arel.sql(CALL_KEY)),
+      total_requests: count,
       calls_with_cost: calls_with_cost,
-      total_prompt_tokens: scope.sum(:prompt_tokens),
-      total_completion_tokens: scope.sum(:completion_tokens),
-      total_tokens: scope.sum(:total_tokens),
-      total_cost: total_cost,
-      avg_cost: avg_cost,
-      by_operation: scope_with_cost.group(:operation).sum(:estimated_cost).transform_values { |v| v.to_f.round(2) },
-      by_model: scope_with_cost.group(:model).sum(:estimated_cost).transform_values { |v| v.to_f.round(2) }
+      total_prompt_tokens: sum(:prompt_tokens),
+      total_completion_tokens: sum(:completion_tokens),
+      total_tokens: sum(:total_tokens),
+      total_cost: cost&.round(2),
+      avg_cost: cost&./(calls_with_cost)&.round(4)   # from the unrounded total
     }
   end
 
@@ -58,11 +42,6 @@ class LlmUsage < ApplicationRecord
     requests = history.where(id: keys).or(history.where(call_id: keys)).order(:created_at).group_by { _1.call_id || _1.id }
 
     keys.filter_map { requests[_1] }.map { LlmUsage::Call.new(_1) }
-  end
-
-  # Format cost as currency
-  def formatted_cost
-    estimated_cost.nil? ? "N/A" : "$#{estimated_cost.round(4)}"
   end
 
   # Get the HTTP status code from metadata

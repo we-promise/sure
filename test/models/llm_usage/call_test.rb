@@ -29,7 +29,7 @@ class LlmUsage::CallTest < ActiveSupport::TestCase
     2.times { usage(call_id:, estimated_cost: 0.01) }
     usage(estimated_cost: 0.02)
 
-    stats = LlmUsage.statistics_for_family(@family)
+    stats = @family.llm_usages.statistics
 
     assert_equal 2, stats[:total_calls]
     assert_equal 3, stats[:total_requests]
@@ -39,9 +39,8 @@ class LlmUsage::CallTest < ActiveSupport::TestCase
 
   test "stored costs are summed as stored; statistics never reprice a row" do
     usage(estimated_cost: 3.21)
-    LlmUsage.stubs(:calculate_cost).raises("a stored cost is never recalculated")
 
-    stats = LlmUsage.statistics_for_family(@family)
+    stats = @family.llm_usages.statistics
 
     assert_in_delta 3.21, stats[:total_cost], 0.001
   end
@@ -50,7 +49,7 @@ class LlmUsage::CallTest < ActiveSupport::TestCase
     usage(estimated_cost: 0.002)
     usage(estimated_cost: nil)
 
-    assert_in_delta 0.002, LlmUsage.statistics_for_family(@family)[:avg_cost], 0.00001
+    assert_in_delta 0.002, @family.llm_usages.statistics[:avg_cost], 0.00001
   end
 
   private

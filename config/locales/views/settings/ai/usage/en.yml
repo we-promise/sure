@@ -1,0 +1,61 @@
+---
+en:
+  settings:
+    ai:
+      usage:
+        unknown_cost: N/A
+        breakdown:
+          title: By feature and model
+          feature: Feature
+          model: Endpoint / model
+          calls: Calls
+          input: Tokens in
+          output: Tokens out
+          cost: Cost
+          cost_per_call: Per call
+          unpriced:
+            one: "%{count} call without a price"
+            other: "%{count} calls without a price"
+        show:
+          page_title: "LLM Usage & Costs"
+          subtitle: "Track your AI usage and estimated costs"
+          start_date: "Start Date"
+          end_date: "End Date"
+          filter: "Filter"
+          this_month: This month
+          limits_note: Monthly limits count from the 1st, in UTC.
+          cost_by_key: "%{server} on this server's keys, %{own} on our keys"
+          our_key: Our key
+          col_feature: Feature
+          total_calls: "Total Calls"
+          requests_in_calls:
+            one: "%{count} request, retries included"
+            other: "%{count} requests, retries included"
+          total_tokens: "Total Tokens"
+          prompt: "prompt"
+          completion: "completion"
+          total_cost: "Total Cost"
+          avg_cost_per_call: "Avg Cost/Call"
+          based_on_calls: "Based on %{with_cost} of %{total} calls with cost data"
+          recent_usage: "Recent Usage"
+          recent_usage_scope: "Each call shows all its requests, even ones outside the selected dates, so its total can differ from the totals above, which count only requests in the range."
+          col_date: "Date"
+          col_model: "Model"
+          col_tokens: "Tokens"
+          col_cost: "Cost"
+          failed: "Failed"
+          cancelled: "Cancelled"
+          no_usage_data: "No usage data found for the selected period"
+          cost_estimates_title: "About Cost Estimates"
+          cost_estimates_prices: "Costs are estimated from the model prices RubyLLM publishes, or the prices set on a model, at the time of each call. Actual costs may vary. Models without a known price show \"N/A\" and are not included in cost totals."
+        requests:
+          summary:
+            one: "%{count} request"
+            other: "%{count} requests"
+          request: "Request %{number}"
+          http_status: "HTTP %{code}"
+          tokens: "%{prompt}/%{completion} tokens"
+          status:
+            succeeded: "Succeeded"
+            failed: "Failed"
+            cancelled: "Cancelled"

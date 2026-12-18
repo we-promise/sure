@@ -1,0 +1,26 @@
+---
+hu:
+  settings:
+    ai:
+      usage:
+        show:
+          page_title: "LLM-használat és -költségek"
+          subtitle: "Kövesd nyomon az AI-használatot és a becsült költségeket"
+          start_date: "Kezdő dátum"
+          end_date: "Záró dátum"
+          filter: "Szűrő"
+          total_calls: "Összes hívás"
+          avg_cost_per_call: "Átl. költség/hívás"
+          based_on_calls: "%{total} hívásból %{with_cost} rendelkezik költségadattal"
+          total_tokens: "Összes token"
+          prompt: "prompt"
+          completion: "befejezés"
+          total_cost: "Összes költség"
+          recent_usage: "Legutóbbi használat"
+          col_date: "Dátum"
+          col_model: "Modell"
+          col_tokens: "Tokenek"
+          col_cost: "Költség"
+          failed: "Sikertelen"
+          no_usage_data: "Nem található használati adat a kiválasztott időszakra"
+          cost_estimates_title: "A költségbecslésekről"
