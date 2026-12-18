@@ -196,6 +196,20 @@ class PlaidAccount::Investments::HoldingsSnapshotTest < ActiveSupport::TestCase
     assert_empty account.holdings
   end
 
+  test "cash alone advances the anchor after the last position closes" do
+    set_snapshot([ row("fund", 2, 10), row("fund", 3, 10) ], balance: 50)
+    processor.process
+    account = @plaid_account.reload.current_account
+    account.current_holdings.sole.update!(qty: 0, amount: 0)
+    @date += 1
+    set_snapshot([ row("cash", 40, 1), row("cash", 60, 1) ], balance: 100)
+    processor.process
+
+    assert_equal 100, account.reload.cash_balance
+    assert_equal @date, account.current_anchor_date
+    assert_equal 0, account.holdings.sole.qty
+  end
+
   test "cash alone cannot advance the anchor beyond existing positions" do
     set_snapshot([ row("fund", 2, 10), row("fund", 3, 10) ], balance: 50)
     processor.process

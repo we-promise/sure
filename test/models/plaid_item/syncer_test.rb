@@ -118,7 +118,33 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal "after", @plaid_item.reload.next_cursor
   end
 
-  test "a relink after ledger import cannot publish to another account" do
+  test "a skipped trade reports an incomplete feed without losing later trades or holdings" do
+    account = plaid_accounts(:one)
+    prepare_split_import(account, balance: 50)
+    missing = investment_trade.merge(investment_transaction_id: "missing", security_id: "unknown")
+    account.update!(raw_holdings_payload: account.raw_holdings_payload.merge("transactions" => [ missing, investment_trade ]))
+    Sentry.stubs(:capture_exception)
+    sync = syncs(:plaid_item)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
+
+    assert account.reload.current_account.entries.exists?(external_id: "window-trade")
+    assert_equal 1, sync.sync_stats.fetch("holdings_processed")
+    assert_equal "investments", sync.sync_stats.fetch("errors").sole.fetch("category")
+  end
+
+  test "a detached cached ledger cannot receive split activity" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    original = feed.current_account
+    Account.find(original.id).update!(plaid_account_id: nil)
+    result = PlaidAccount::Processor.new(feed).process
+
+    refute original.entries.exists?(external_id: "batch-entry")
+    refute result.transactions_applied
+    assert result.snapshot_rejected
+  end
+
+  test "a relink after ledger import rejects publication but lets siblings process" do
     account = plaid_accounts(:one)
     prepare_split_import(account, balance: 50)
     original = account.current_account
@@ -126,12 +152,17 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     other = accounts(:investment)
     before = other.balance
     relinker = Object.new
-    relinker.define_singleton_method(:process) { link.update!(account: other) }
+    relinker.define_singleton_method(:process) { |ledger: nil| link.update!(account: other) if ledger }
     PlaidAccount::Investments::TransactionsProcessor.stubs(:new).returns(relinker)
 
-    assert_raises(PlaidAccount::Processor::LinkChanged) do
-      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
-    end
+    sibling = @plaid_item.plaid_accounts.create!(
+      plaid_id: "sibling", name: "Checking", plaid_type: "depository", plaid_subtype: "checking",
+      currency: "USD", current_balance: 10, raw_transactions_payload: account.raw_transactions_payload
+    )
+    sync = syncs(:plaid_item)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
+    assert sibling.reload.current_account.entries.exists?(external_id: "batch-entry")
+    assert_includes sync.sync_stats.fetch("errors").pluck("category"), "holdings"
     assert_equal 1, original.entries.where(external_id: "batch-entry").count
     assert_equal before, other.reload.balance
     assert_empty other.holdings.where(account_provider: link)

@@ -53,14 +53,27 @@ class PlaidAccount::Investments::TransactionsProcessor
     transactions.any? { |transaction| transaction["investment_transaction_id"].present? }
   end
 
-  def process
+  def process(ledger: nil)
+    complete = true
     transactions.each do |transaction|
+      next if transaction["investment_transaction_id"].blank?
+
       if cash_transaction?(transaction)
-        find_or_create_cash_entry(transaction)
+        plaid_account.with_activity_ledger(ledger) { find_or_create_cash_entry(transaction) }
       else
-        find_or_create_trade_entry(transaction)
+        security = security_resolver.resolve(plaid_security_id: transaction["security_id"]).security
+        unless security
+          Sentry.capture_exception(SecurityNotFoundError.new("Could not find security for plaid trade")) do |scope|
+            scope.set_tags(plaid_account_id: plaid_account.id)
+          end
+          complete = false
+          next
+        end
+
+        plaid_account.with_activity_ledger(ledger) { find_or_create_trade_entry(transaction, security) }
       end
     end
+    complete
   end
 
   private
@@ -78,23 +91,10 @@ class PlaidAccount::Investments::TransactionsProcessor
       %w[cash fee transfer contribution withdrawal].include?(transaction["type"])
     end
 
-    def find_or_create_trade_entry(transaction)
-      resolved_security_result = security_resolver.resolve(plaid_security_id: transaction["security_id"])
-
-      unless resolved_security_result.security.present?
-        Sentry.capture_exception(SecurityNotFoundError.new("Could not find security for plaid trade")) do |scope|
-          scope.set_tags(plaid_account_id: plaid_account.id)
-        end
-
-        return # We can't process a non-cash transaction without a security
-      end
-
-      external_id = transaction["investment_transaction_id"]
-      return if external_id.blank?
-
+    def find_or_create_trade_entry(transaction, security)
       import_adapter.import_trade(
-        external_id: external_id,
-        security: resolved_security_result.security,
+        external_id: transaction["investment_transaction_id"],
+        security: security,
         quantity: derived_qty(transaction),
         price: transaction["price"],
         amount: derived_qty(transaction) * transaction["price"],
@@ -107,11 +107,8 @@ class PlaidAccount::Investments::TransactionsProcessor
     end
 
     def find_or_create_cash_entry(transaction)
-      external_id = transaction["investment_transaction_id"]
-      return if external_id.blank?
-
       import_adapter.import_transaction(
-        external_id: external_id,
+        external_id: transaction["investment_transaction_id"],
         amount: transaction["amount"],
         currency: transaction["iso_currency_code"],
         date: transaction["date"],

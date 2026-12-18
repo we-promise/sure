@@ -49,16 +49,23 @@ class PlaidAccount::Processor
         account, = process_account!(balance: 0, cash_balance: 0)
       end
 
-      transactions_ok = true
-      investments_ok = true
       if account
-        transactions_ok = process_transactions
-        investments_ok, = process_investments(import_holdings: false)
+        transactions_ok = process_transactions(ledger: account)
+        investments_ok, = process_investments(ledger: account)
+      else
+        transactions_ok = investments_ok = true
       end
 
       account, published = publish_snapshot(snapshot, ledger: account)
       account.sync_later if account && !account.awaiting_plaid_investment_anchor?
       Result.new(transactions_ok, investments_ok, published ? snapshot.positions.size : 0, !published)
+    rescue LinkChanged => error
+      # The Item cursor is already saved. Other accounts still need their deltas.
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+        message: error.message, family: family
+      )
+      Result.new(transactions_ok || false, investments_ok || false, 0, true)
     end
 
     def publish_snapshot(snapshot, ledger:)
@@ -196,7 +203,7 @@ class PlaidAccount::Processor
 
           if split_snapshot.positions.empty?
             # Cash alone has no dated position to displace an older snapshot.
-            if account.holdings.exists?
+            if account.current_holdings.exists?
               raise PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, "no_security_positions"
             end
           else
@@ -230,21 +237,25 @@ class PlaidAccount::Processor
       @investment_transactions_processor ||= PlaidAccount::Investments::TransactionsProcessor.new(plaid_account, security_resolver: security_resolver)
     end
 
-    def process_transactions
-      transactions_processor.process
+    def process_transactions(**options)
+      transactions_processor.process(**options)
       true
+    rescue LinkChanged
+      raise
     rescue => e
       report_exception(e)
       false
     end
 
-    def process_investments(import_holdings: true)
+    def process_investments(**options)
       # Ordinary positions commit individually, so a later failure does not
       # undo the rows already written.
       written = Set.new
-      investment_transactions_processor.process
-      holdings_processor.process { |id| written << id } if import_holdings
-      [ true, written.size ]
+      complete = investment_transactions_processor.process(**options)
+      holdings_processor.process { |id| written << id } unless options[:ledger]
+      [ complete, written.size ]
+    rescue LinkChanged
+      raise
     rescue => e
       report_exception(e)
       [ false, written.size ]

@@ -29,6 +29,20 @@ class PlaidAccount < ApplicationRecord
     linked_account || account
   end
 
+  # Split snapshots select a ledger before processing activity. Serialize each
+  # write with unlink, without holding the link across security lookups.
+  def with_activity_ledger(expected)
+    return yield unless expected
+
+    transaction do
+      link = AccountProvider.lock.find_by(provider: self)
+      destination = link ? link.account_id : Account.lock.find_by(plaid_account_id: id)&.id
+      raise Processor::LinkChanged, "Plaid ledger changed during import" unless destination == expected.id
+
+      yield
+    end
+  end
+
   def upsert_plaid_snapshot!(account_snapshot)
     assign_attributes(
       current_balance: account_snapshot.balances.current,

@@ -8,20 +8,26 @@ class PlaidAccount::Transactions::Processor
     modified_transactions.any? { |transaction| transaction["transaction_id"].present? }
   end
 
-  def process
+  def process(ledger: nil)
     # Each entry is processed inside a transaction, but to avoid locking up the DB when
     # there are hundreds or thousands of transactions, we process them individually.
     modified_transactions.each do |transaction|
-      PlaidEntry::Processor.new(
-        transaction,
-        plaid_account: plaid_account,
-        category_matcher: category_matcher
-      ).process
+      plaid_account.with_activity_ledger(ledger) do
+        PlaidEntry::Processor.new(
+          transaction,
+          plaid_account: plaid_account,
+          category_matcher: category_matcher
+        ).process
+      end
     end
 
+    return if removed_transactions.empty?
+
     PlaidAccount.transaction do
-      removed_transactions.each do |transaction|
-        remove_plaid_transaction(transaction)
+      plaid_account.with_activity_ledger(ledger) do
+        removed_transactions.each do |transaction|
+          remove_plaid_transaction(transaction)
+        end
       end
     end
   end
