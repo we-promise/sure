@@ -438,15 +438,17 @@ flowchart LR
   checks a file in the format of `test/fixtures/files/eval/assistant_answers.yaml`, which holds the
   labelled answers that test the check, including those it gets wrong.
 - CI: `ai-evals.yml` runs the eval datasets against recorded answers on any AI change; the
-  `ai-live` label runs the live tests and evals with repository secrets. Its OpenAI key is a
-  Vercel AI Gateway key, so the evals run `openai/gpt-6-luna` through
+  `ai-live` label, and every `v*` tag, runs the live tests and evals with repository secrets. Its
+  OpenAI key is a Vercel AI Gateway key, so the evals run `openai/gpt-6-luna` through
   `https://ai-gateway.vercel.sh/v1` with OpenAI's prompts, and the transport tests through the
-  `vercel/` route.
+  `vercel/` route. Each eval job loads an AI config file from `test/support/ai_configs/evals/`.
 - End to end: `test/e2e/ai/` drives categorize (Kilo, Jev and a Jev shadow run), merchant
   detection, bill setup, PDF import, documents and a browser chat round-trip through their jobs
-  and pages, on free live models configured through the AI ENV (`AiE2eHelper#with_live_ai`:
-  Kilo's `kilo-auto/free`, OpenCode Zen's free Jev, and for documents Cohere's `embed-v5.0-fast`
-  into pgvector on a free trial key, `COHERE_LIVE_API_KEY`). The assertions check shape, not
+  and pages, on free live models configured through AI config files
+  (`AiE2eHelper#with_live_ai(setup)` loads `test/support/ai_configs/e2e/<setup>.yml`: Kilo's
+  `kilo-auto/free`, OpenCode Zen's free Jev, and for documents Cohere's `embed-v5.0-fast` into
+  pgvector on a free trial key, `COHERE_LIVE_API_KEY`). One test categorizes through the
+  deprecated AI ENV (`with_legacy_live_ai`) until those variables are removed. The assertions check shape, not
   accuracy. They skip unless `AI_E2E=1`, and the documents leg without the Cohere key;
   `ai-e2e.yml` runs them, and the free legs of `test/models/ai/live/` (Cohere's OCR included), on
   every `v*` tag.
@@ -467,21 +469,23 @@ flowchart LR
   part-way through the batch, counts as an outage.
 - `evals:ci_regression` fails a drop of more than 5 points from `EVAL_BASELINE`, or, without it,
   from the model's last completed run in the database.
-- A live run through an OpenAI-compatible gateway, here Kilo. The eval tasks use the AI config
-  installed in the database (`ai:installed_config`); only a database with none loads it from
-  these variables. So run it on a fresh eval database, or one whose installed OpenAI-compatible
+- **Which endpoint a run measures.** The eval tasks use the AI config installed in the database
+  (`ai:installed_config`); only a database with none loads it, from `AI_CONFIG` (else the
+  deprecated ENV). The run uses the installed OpenAI-compatible endpoint that lists
+  `EVAL_MODEL`, else the only one.
+- A live run through an OpenAI-compatible gateway, here Kilo. Write an AI config file with the
+  gateway as its endpoint (as `test/support/ai_configs/evals/kilo.yml` does, with your model, any
+  extra headers and `json_mode`), and run it on a fresh eval database, or one whose installed
   endpoint is already the gateway:
 
   ```sh
   bin/rails 'evals:import_dataset[db/eval_data/merchant_enhancement_golden_v1.yml]'
-  OPENAI_ACCESS_TOKEN=... OPENAI_URI_BASE=https://api.kilo.ai/api/gateway \
-  OPENAI_EXTRA_HEADERS='{"X-KiloCode-OrganizationId":"..."}' LLM_JSON_MODE=none \
-  OPENAI_REQUEST_TIMEOUT=600 EVAL_DATASET=merchant_enhancement_golden_v1 \
+  AI_CONFIG=tmp/kilo-evals.yml AI_KEY_KILO=... EVAL_DATASET=merchant_enhancement_golden_v1 \
   EVAL_MODEL=<model> EVAL_BASELINE=<trunk's accuracy> bin/rails evals:ci_regression
   ```
 
   Free models can take minutes per batch. With the default request timeout, every request in a
-  92-sample run timed out, so raise `OPENAI_REQUEST_TIMEOUT`.
+  92-sample run timed out, so set the endpoint's `timeout_seconds` (600 worked).
 
 ## AI health
 

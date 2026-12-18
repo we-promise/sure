@@ -1,0 +1,23 @@
+# The recorded eval gate (ai-evals.yml): Claude Haiku 5.5 through the Kilo gateway, as the
+# cassettes in test/vcr_cassettes/ai/evals/ were recorded. Replay matches each request by method
+# and URL, so the URL and the model's batching must stay as they are. AI_KEY_KILO can be any value
+# for a replay.
+endpoints:
+- name: kilo
+  protocol: compatible
+  base_url: https://api.kilo.ai/api/gateway
+  api_key: "${AI_KEY_KILO}"
+  models:
+  - name: anthropic/claude-haiku-5.5
+    capabilities: [ structured_output, tools, streaming, vision ]
+    context_window: 32000
+routes:
+  categorize:
+  - model: kilo/anthropic/claude-haiku-5.5
+    prompt: categorize_transactions_simple
+  detect_merchants:
+  - model: kilo/anthropic/claude-haiku-5.5
+    prompt: detect_merchants_simple
+  enhance_merchants:
+  - model: kilo/anthropic/claude-haiku-5.5
+    prompt: enhance_merchants_simple
