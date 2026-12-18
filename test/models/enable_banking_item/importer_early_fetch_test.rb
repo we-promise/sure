@@ -15,6 +15,30 @@ class EnableBankingItem::ImporterEarlyFetchTest < ActiveSupport::TestCase
     @item.stubs(:upsert_enable_banking_snapshot!)
   end
 
+  test "a stale item uses the session that requested history and warns about excluded setup accounts" do
+    EnableBankingItem.find(@item.id).update!(session_id: "fresh", full_history_fetch_requested_at: Time.current)
+    provider = mock()
+    provider.expects(:get_session).with(session_id: "fresh").returns(accounts: [], accounts_data: [])
+
+    result = EnableBankingItem::Importer.new(@item, enable_banking_provider: provider).import
+
+    assert_equal 1, result[:setup_skipped]
+    assert_not_nil @item.reload.full_history_fetch_requested_at
+    assert_nil @eba.reload.early_fetched_at
+  end
+
+  test "an excluded account cannot process a previous balance or schedule a balance sync" do
+    link!
+    @eba.update!(current_balance: 420)
+    @item.stubs(:import_latest_enable_banking_data).returns(success: true, bound_account_ids: [], accounts_unmatched: 1)
+    EnableBankingAccount::Processor.expects(:new).never
+    @item.expects(:schedule_account_syncs).never
+
+    EnableBankingItem::Syncer.new(@item).perform_sync(Sync.create!(syncable: @item))
+
+    assert_equal 420, @eba.reload.current_balance
+  end
+
   test "sparse session rows refresh only matched addresses without replacing snapshots" do
     link!
     missing = @item.enable_banking_accounts.create!(uid: "absent", account_id: "stale", name: "Other", currency: "EUR")

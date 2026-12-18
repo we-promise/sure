@@ -1,6 +1,7 @@
 ---
 fr:
   provider_warnings:
+    enable_banking_setup_skipped: "Historique initial indisponible pour %{count} compte(s). Reconnectez-vous dès maintenant pour récupérer l’historique complet."
     enable_banking_unmatched:
       one: "Un compte lié n’a pas été actualisé. Vérifiez les comptes autorisés auprès de votre banque et reconnectez-vous."
       other: "%{count} comptes liés n’ont pas été actualisés. Vérifiez les comptes autorisés auprès de votre banque et reconnectez-vous."

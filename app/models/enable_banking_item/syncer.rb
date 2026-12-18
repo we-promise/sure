@@ -65,7 +65,9 @@ class EnableBankingItem::Syncer
     end
 
     # Phase 3: Process transactions for linked and visible accounts only
-    linked_account_ids = enable_banking_item.enable_banking_accounts
+    eligible = enable_banking_item.enable_banking_accounts
+    eligible = eligible.where(id: import_result[:bound_account_ids]) if import_result[:bound_account_ids]
+    linked_account_ids = eligible
       .joins(:account_provider)
       .joins(:account)
       .merge(Account.visible)
@@ -73,7 +75,7 @@ class EnableBankingItem::Syncer
 
     if linked_account_ids.any?
       sync.update!(status_text: "Processing transactions...") if sync.respond_to?(:status_text)
-      enable_banking_item.process_accounts
+      enable_banking_item.process_accounts(account_ids: linked_account_ids)
 
       # Collect transaction statistics
       collect_transaction_stats(sync, account_ids: linked_account_ids, source: "enable_banking")
@@ -81,6 +83,7 @@ class EnableBankingItem::Syncer
       # Phase 4: Schedule balance calculations for linked accounts
       sync.update!(status_text: "Calculating balances...") if sync.respond_to?(:status_text)
       enable_banking_item.schedule_account_syncs(
+        account_ids: linked_account_ids,
         parent_sync: sync,
         window_start_date: sync.window_start_date,
         window_end_date: sync.window_end_date
@@ -133,6 +136,7 @@ class EnableBankingItem::Syncer
     def collect_import_warnings(sync, result)
       counts = {
         enable_banking_history_truncated: result[:transactions_truncated].to_i,
+        enable_banking_setup_skipped: result[:setup_skipped].to_i,
         enable_banking_unmatched: result[:accounts_unmatched].to_i
       }
       return if counts.values.sum.zero?

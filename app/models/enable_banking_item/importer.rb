@@ -124,7 +124,7 @@ class EnableBankingItem::Importer
       return { success: false, error: I18n.t("enable_banking_items.errors.session_invalid"), accounts_updated: 0, transactions_imported: 0 }
     end
 
-    @request_before_lookup = EnableBankingItem.where(id: enable_banking_item.id).pick(:full_history_fetch_requested_at)
+    @request_before_lookup = enable_banking_item.reload.full_history_fetch_requested_at
     session_data = fetch_session_data
     unless session_data
       error_msg = @session_error || I18n.t("enable_banking_items.errors.unexpected")
@@ -150,6 +150,7 @@ class EnableBankingItem::Importer
 
     # Before the linked accounts, so the early fetch runs as soon after the
     # authorization as possible. The syncer purges stale early rows first.
+    @setup_skipped = 0
     @early_fetch_truncated = 0
     handle_full_history_request
 
@@ -224,6 +225,8 @@ class EnableBankingItem::Importer
       success: accounts_failed == 0 && transactions_failed == 0,
       accounts_updated: accounts_updated,
       accounts_unmatched: unmatched,
+      bound_account_ids: @bound_ids,
+      setup_skipped: @setup_skipped,
       accounts_failed: accounts_failed,
       transactions_imported: transactions_imported,
       transactions_failed: transactions_failed,
@@ -1653,7 +1656,11 @@ class EnableBankingItem::Importer
     # entries. Accounts the user ignored are not fetched.
     def fetch_unlinked_accounts_after_authorization
       candidates = enable_banking_item.enable_banking_accounts.needs_setup.where(raw_transactions_payload: nil)
-      candidates = candidates.where(id: @bound_ids) if @bound_ids
+      if @bound_ids
+        @setup_skipped = candidates.where.not(id: @bound_ids).count
+        @full_history_incomplete = true if @setup_skipped.positive?
+        candidates = candidates.where(id: @bound_ids)
+      end
       candidates.each do |enable_banking_account|
         # Makes the rows purgeable while the account stays unlinked (see
         # purge_stale_unlinked_transactions). Set before the fetch, so stored

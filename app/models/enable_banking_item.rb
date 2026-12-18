@@ -282,11 +282,13 @@ class EnableBankingItem < ApplicationRecord
     raise
   end
 
-  def process_accounts
+  def process_accounts(account_ids: nil)
     return [] if enable_banking_accounts.empty?
 
     results = []
-    enable_banking_accounts.joins(:account).merge(Account.visible).each do |enable_banking_account|
+    scope = enable_banking_accounts.joins(:account).merge(Account.visible)
+    scope = scope.where(accounts: { id: account_ids }) if account_ids
+    scope.each do |enable_banking_account|
       begin
         result = EnableBankingAccount::Processor.new(enable_banking_account).process
         results << { enable_banking_account_id: enable_banking_account.id, success: true, result: result }
@@ -299,11 +301,13 @@ class EnableBankingItem < ApplicationRecord
     results
   end
 
-  def schedule_account_syncs(parent_sync: nil, window_start_date: nil, window_end_date: nil)
+  def schedule_account_syncs(account_ids: nil, parent_sync: nil, window_start_date: nil, window_end_date: nil)
     return [] if accounts.empty?
 
     results = []
-    accounts.visible.each do |account|
+    scope = accounts.visible
+    scope = scope.where(id: account_ids) if account_ids
+    scope.each do |account|
       begin
         account.sync_later(
           parent_sync: parent_sync,
@@ -487,7 +491,13 @@ class EnableBankingItem < ApplicationRecord
     def import_accounts_from_session(accounts_data)
       return if accounts_data.blank?
 
-      matches = AccountMatcher.new(enable_banking_accounts.all, accounts_data).each.to_a
+      # Serialize identity selection without taking the item row lock before
+      # the account writes. A concurrent consent may have just split a product.
+      self.class.connection_pool.with_connection do |connection|
+        key = connection.quote("enable_banking_consent:#{id}")
+        connection.execute("SELECT pg_advisory_xact_lock(hashtextextended(#{key}, 0))")
+      end
+      matches = AccountMatcher.new(enable_banking_accounts.reload, accounts_data).each.to_a
       raise UnresolvedConsent if matches.size != accounts_data.size
 
       matches.each do |account_data, _, uid|
