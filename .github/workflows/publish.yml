@@ -607,6 +607,7 @@ jobs:
             compose.example.yml
             compose.example.ai.yml
             pipelock.example.yaml
+            config/ai.example.yml
           sparse-checkout-cone-mode: false
           persist-credentials: false
           path: release-source
@@ -689,6 +690,8 @@ jobs:
           for f in compose.example.yml compose.example.ai.yml pipelock.example.yaml; do
             cp "${GITHUB_WORKSPACE}/release-source/${f}" "${{ runner.temp }}/release-assets/${f}"
           done
+          # compose.example.ai.yml mounts it from beside itself, so it ships under that name.
+          cp "${GITHUB_WORKSPACE}/release-source/config/ai.example.yml" "${{ runner.temp }}/release-assets/ai.example.yml"
           echo "✓ Compose files prepared"
 
           echo "Release assets:"

@@ -74,8 +74,8 @@ POSTGRES_USER="sure_user"
 POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 POSTGRES_DB="sure_production"
 
-# Optional: OpenAI integration (add your API key if you want AI features)
-# OPENAI_ACCESS_TOKEN="your_openai_api_key_here"
+# AI is set up after first sign-in, on Settings > Instance AI > Endpoints
+# (see docs/hosting/ai.md#quickstart); no AI variables are needed here.
 EOF
 )
 ```
