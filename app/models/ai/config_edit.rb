@@ -1,0 +1,32 @@
+# The one way the settings pages change the AI configuration: rows saved by a form. It runs only
+# while the source is `ui`; under the AI config file or the deprecated ENV, that source owns the
+# tables, so a page write is refused here as well as by the controller.
+#
+#   Ai::ConfigEdit.call { endpoint.save! }
+#
+# The block runs under the loader's lock, so a worker booting with AI_CONFIG can't interleave with
+# it. The tables must then still make a valid configuration (Ai::Config::Structure), or nothing is
+# saved. The digest is written from the tables, so `ai:export_config` and the health page see what
+# the page saved.
+module Ai::ConfigEdit
+  NotEditable = Class.new(StandardError)
+
+  module_function
+
+  # Whether the pages may write: the source saved now, not this request's snapshot.
+  def editable? = (Setting.stored(:ai_config_source).presence || "ui") == "ui"
+
+  # Returns the block's value. Raises NotEditable, ActiveRecord::RecordInvalid, or
+  # Ai::Config::Structure::Invalid naming what the change would break.
+  def call
+    result = Ai::ConfigLoader.with_lock do
+      raise NotEditable, "AI is configured by #{Setting.stored(:ai_config_source)}" unless editable?
+
+      value = yield
+      Setting.ai_config_digest = Ai::Config::Structure.digest(Ai::Config::Structure.from_config(Ai::Config.from_tables))
+      value
+    end
+    Ai::Config.expire
+    result
+  end
+end

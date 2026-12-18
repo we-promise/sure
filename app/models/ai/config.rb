@@ -22,7 +22,8 @@ class Ai::Config
   # :qdrant, or nil when no store is configured.
   # max_tool_rounds and response_timeout bound a chat turn: rounds of tool calls, and seconds
   # (never under MIN_TURN_SECONDS). local_chat_first: chat goes first on local model hosts
-  # (Ai::LaneFetch, Ai::Sequencer, ChatReservation), which read it as Setting.ai_local_chat_first.
+  # (Ai::LaneFetch, Ai::Sequencer, ChatReservation) and a Stop cuts the turn's connection
+  # (Ai::Conversation), which read it as Setting.ai_local_chat_first.
   def initialize(endpoints: [], models: [], routes: {}, vector_store_backend: nil, source: :ui,
                  max_tool_rounds: DEFAULT_TOOL_ROUNDS, response_timeout: DEFAULT_TURN_SECONDS, local_chat_first: false)
     source = source.to_sym
@@ -131,6 +132,20 @@ class Ai::Config
   def window_for(feature) = routes_for(feature).filter_map { _1.model&.batch_size }.max || Ai::Config::Model::DEFAULT_BATCH_SIZE
 
   def endpoint(name) = endpoints.find { _1.name == name.to_s }
+
+  # What the routes page says about a feature's list: :ok, :no_model (nothing listed), or
+  # :no_capable_model (nothing listed can do it; for PDF import, nothing that reads).
+  def route_status(feature)
+    list = routes_for(Ai::Routes.fetch(feature)[:route_of] || feature)
+    return :no_model if list.empty?
+
+    needs = Ai::Routes.needs_for(feature)
+    capable = list.select { _1.agent? || _1.model_capable?(needs) }
+    part = Ai::Routes.fetch(feature)[:requires]
+    return :no_capable_model if capable.empty? || (part && capable.none? { _1.model_capable?(needs[part]) })
+
+    :ok
+  end
 
   # The model pgvector and Qdrant embed with: the `embed` route's, or one no route uses yet
   # (pgvector without its extension). Nil when documents go to a vector store endpoint.

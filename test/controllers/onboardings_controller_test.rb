@@ -172,8 +172,6 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
 
   test "built-in AI warns about a missing provider only when the assistant can't run" do
     with_self_hosting do
-      Provider::Openai.stubs(:configured?).returns(false)
-      Provider::Anthropic.stubs(:configured?).returns(false)
       not_configured = Regexp.escape(I18n.t("onboardings.tools.ai.panels.builtin.not_configured"))
 
       User.any_instance.stubs(:ai_available?).returns(true)

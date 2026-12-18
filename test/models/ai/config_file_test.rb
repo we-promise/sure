@@ -181,58 +181,55 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
 
   # Without REDIS_URL the settings cache is per process: a worker's own can still hold a value
   # another process has replaced.
-  test "a worker loads the saved settings from the database, not its settings cache" do
+  test "under the old ENV a worker loads the saved settings from the database, not its settings cache" do
     Ai::ModelRegistry.stubs(:refresh!)
-    Setting.openai_access_token = "sk-stored"
     Setting.openai_uri_base = "https://gateway.example.test/v1"
     Setting.ai_response_timeout = 180
     Setting.stubs(:ai_response_timeout).returns(120)   # this process's stale cache
 
-    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil)) do
-      Ai::ConfigReloadJob.perform_now
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil, "OPENAI_ACCESS_TOKEN" => "sk-env")) do
+      Ai::ConfigFile.boot!(logger: Logger.new(nil))
     end
 
     assert_equal 180, Ai::Config.from_tables.response_timeout
   ensure
-    Setting.openai_access_token = Setting.openai_uri_base = nil
+    Setting.openai_uri_base = nil
   end
 
-  test "boot loads the saved settings with this worker's tuning ENV over them, as a hostings save does" do
+  test "boot with neither the file nor the old ENV keeps the tables, which the pages then manage" do
     Ai::ModelRegistry.stubs(:refresh!)
-    Setting.openai_access_token = "sk-stored"
-    Setting.openai_uri_base = "https://gateway.example.test/v1"
+    Setting.openai_access_token = "sk-stored"   # saved by an earlier release's hostings page
+    before = Ai::Config::Structure.from_config(Ai::Config.from_tables)
+    logger = Logger.new(log = StringIO.new)
 
     with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil, "OPENAI_MODEL" => "gpt-env")) do
-      Ai::ConfigFile.boot!(logger: Logger.new(nil))
-      booted = Ai::Config::Structure.from_config(Ai::Config.from_tables)
-      Ai::ConfigReloadJob.perform_now
-
-      assert_equal :ui, Ai::Config.current.source
-      assert_equal "gpt-env", Ai::Config.current.routes_for(:categorize).first.model.name
-      assert_equal booted, Ai::Config::Structure.from_config(Ai::Config.from_tables)
-      assert_equal [ "OPENAI_MODEL" ], Setting.ai_legacy_env_variables, "so the web locks the field the worker's ENV fills"
+      Ai::ConfigFile.boot!(logger:)
     end
+
+    assert_equal :ui, Ai::Config.current.source
+    assert_equal before, Ai::Config::Structure.from_config(Ai::Config.from_tables)
+    assert_equal [], Setting.ai_legacy_env_variables
+    assert_includes log.string, "ignored: OPENAI_MODEL"
   ensure
-    Setting.openai_access_token = Setting.openai_uri_base = nil
+    Setting.openai_access_token = nil
   end
 
   test "a saved setting the tables refuse doesn't stop the worker, and leaves the tables as they were" do
     Ai::ModelRegistry.stubs(:refresh!)
-    Setting.openai_access_token = "sk-stored"
     Setting.openai_uri_base = "gateway.example.test/v1"
     before = Ai::Config::Structure.from_config(Ai::Config.from_tables)
 
-    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil)) do
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil, "OPENAI_ACCESS_TOKEN" => "sk-env")) do
       assert_difference -> { DebugLogEntry.where(category: "ai").count } do
         Ai::ConfigFile.boot!(logger: Logger.new(nil))
       end
     end
     assert_equal before, Ai::Config::Structure.from_config(Ai::Config.from_tables)
   ensure
-    Setting.openai_access_token = Setting.openai_uri_base = nil
+    Setting.openai_uri_base = nil
   end
 
-  test "chat-first is a config file setting, the deprecated variable still sets it, and a reload keeps the page's choice" do
+  test "chat-first is a config file setting, the deprecated variable still sets it, and a boot keeps the page's choice" do
     Ai::ModelRegistry.stubs(:refresh!)
     clear = AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil, "AI_LOCAL_CHAT_FIRST" => nil)
 
@@ -240,12 +237,12 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
     assert Setting.ai_local_chat_first
     assert Ai::Config.current.local_chat_first
 
-    with_env_overrides(clear.merge("AI_LOCAL_CHAT_FIRST" => "false")) { Ai::ConfigFile.boot!(logger: Logger.new(nil)) }
+    with_env_overrides(clear.merge("OPENAI_ACCESS_TOKEN" => "sk-env", "AI_LOCAL_CHAT_FIRST" => "false")) { Ai::ConfigFile.boot!(logger: Logger.new(nil)) }
     assert_not Setting.ai_local_chat_first
 
     with_env_overrides(clear) do
-      Setting.ai_local_chat_first = true   # the Self-Hosting switch
-      Ai::ConfigReloadJob.perform_now
+      Setting.ai_local_chat_first = true   # the routes page's switch
+      Ai::ConfigFile.boot!(logger: Logger.new(nil))
       assert Setting.ai_local_chat_first
     end
   ensure
@@ -265,5 +262,19 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
       Ai::ConfigFile.boot!(logger: Logger.new(nil))
       assert_equal :ui, Ai::Config.current.source
     end
+  end
+
+  test "boot under the UI writes nothing: the rows stay as the pages left them" do
+    Ai::ModelRegistry.stubs(:refresh!)
+    Setting.ai_config_source = "ui"
+    ai_endpoints(:gpu).update_columns(timeout_seconds: 321)
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil, "AI_LOCAL_CHAT_FIRST" => "true")) do
+      Ai::ConfigLoader.expects(:write_tables).never
+      Ai::ConfigFile.boot!(logger: Logger.new(nil))
+    end
+
+    assert_equal 321, ai_endpoints(:gpu).reload.timeout_seconds
+    assert_equal :ui, Ai::Config.current.source
   end
 end
