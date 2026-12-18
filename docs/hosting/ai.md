@@ -781,7 +781,7 @@ then set its keys on `web` and `worker` and restart both:
 
 ```bash
 LANGFUSE_PUBLIC_KEY=pk-lf-...
-LANGFUSE_SECRET_KEY=sk-lf-...
+LANGFUSE_SECRET_KEY=<your-secret-key>
 LANGFUSE_HOST=https://cloud.langfuse.com  # or your self-hosted URL
 ```
 
