@@ -14,7 +14,7 @@ Switch during a maintenance window. Each backend owns its own pending work. Chan
 2. Stop producers, including web traffic, webhook ingestion, scripts and any external schedulers. Restart **all** old workers on the **old adapter** with `JOB_SCHEDULES_PAUSED=true`. This disables recurring ticks while the dispatcher and workers continue processing delayed jobs, retries and follow-ups. Use graceful shutdown and allow long-running imports and syncs to finish.
 3. For Sidekiq, inspect every queue, Busy, Scheduled, Retries and Dead in the existing dashboard. For Solid Queue, inspect ready, claimed, scheduled, blocked and failed executions. Wait for active and future work to drain and check again after the last job finishes. Reconcile dead or failed jobs and pending domain records individually, including imports awaiting a publish or revert and parent syncs awaiting children. If delayed work must run later, postpone the switch or keep a ledger with its identity, due time and observed effects for an explicit recovery. A zero ready count alone is insufficient.
 4. Gracefully stop every old worker. Keep its storage intact. Start the target worker with schedules still paused and the new adapter configured everywhere. Check worker heartbeats, then verify one manual sync and one small import end to end before reopening writes. Enable recurring work on the target by removing the pause and restarting its workers. Confirm the two Settings schedules match their enable flags, weekday rules and local times. Check the last completed occurrence before replaying any tick missed around the switch.
-5. To roll back, repeat steps 2–4 with Solid Queue as the old backend and Sidekiq as the target. A rollback after broken workers fail to drain requires reconciling the outstanding SQL jobs first. An import or provider operation may already have committed even if its job later failed. Retain both stores and the queue tables for inspection. Restoring an older application database would also rewind financial data.
+5. To roll back, repeat steps 2–4 with Solid Queue as the old backend and Sidekiq as the target. Roll back on a release that includes Solid Queue: images released before it ignore `JOB_SCHEDULES_PAUSED`, so their recurring jobs would start before you check the schedules in step 4. A rollback after broken workers fail to drain requires reconciling the outstanding SQL jobs first. An import or provider operation may already have committed even if its job later failed. Retain both stores and the queue tables for inspection. Restoring an older application database would also rewind financial data.
 
 ## Inspection
 
@@ -34,11 +34,16 @@ end
 SolidQueue::RecurringTask.order(:key).pluck(:key, :schedule, :queue_name)
 ```
 
-Settings shows how many jobs failed but not which ones, and it can't retry or discard them. Do that from the console, using a `job_id` from the failure summary above. Retrying runs the job again with its original arguments. Check first that the work it does hasn't already happened.
+Settings shows how many jobs failed but not which ones, and it can't retry or discard them. Do that from the console, using a `job_id` from the failure summary above. Retrying runs the job again with its original arguments. Check first that the work it does hasn't already happened. For each failed job, run one of these:
 
 ```ruby
-SolidQueue::Job.find(job_id).retry
-SolidQueue::Job.find(job_id).discard
+SolidQueue::Job.find(job_id).retry    # run it again
+SolidQueue::Job.find(job_id).discard  # drop it
+```
+
+These act on **every** failed job at once, so use them only after checking the whole list:
+
+```ruby
 SolidQueue::FailedExecution.retry_all(SolidQueue::Job.failed)
 SolidQueue::FailedExecution.discard_all_in_batches
 ```

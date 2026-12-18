@@ -172,7 +172,8 @@ class SolidQueueTest < ActiveSupport::TestCase
       Timeout.timeout(5) { sleep 0.01 until gate.holders.any? }
       waiting = Thread.new { Ai::Sequencer.hold_for_chat(endpoint, user: chat.user, reply: reply.gate_id, on_place: ->(_waited) { }) { } }
       Timeout.timeout(5) { sleep 0.01 until gate.waiters.any? }
-      sleep Ai::Gate::State::TTL * 1.5
+      first_expiry = Time.current + Ai::Gate::State::TTL
+      Timeout.timeout(10) { sleep 0.05 until Time.current > first_expiry && BackgroundJobHealth.model_gate(endpoint)&.waiting?(reply.gate_id) }
 
       assert_not chat.handle_undelivered_response!(reply)
       assert_predicate reply.reload, :pending?

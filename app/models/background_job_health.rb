@@ -63,8 +63,8 @@ class BackgroundJobHealth
         else
           processes = Sidekiq::ProcessSet.new
           polled_queues = processes.flat_map { |p| Array(p["queues"]) }
-          polls_critical = polled_queues.intersect?([ "*", CRITICAL_QUEUE ])
-          polls_chat = polled_queues.intersect?([ "*", CHAT_QUEUE ])
+          polls_critical = polled_queues.include?(CRITICAL_QUEUE)
+          polls_chat = polled_queues.include?(CHAT_QUEUE)
           latency = Sidekiq::Queue.new(CRITICAL_QUEUE).latency
         end
         workers = processes.size
