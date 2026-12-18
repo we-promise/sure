@@ -1,0 +1,15 @@
+---
+en:
+  activerecord:
+    errors:
+      models:
+        ai_endpoint:
+          attributes:
+            base_url:
+              https_required: must use https for a cloud endpoint; a server on your own network can be marked local
+        ai_route:
+          attributes:
+            prompt:
+              missing_prompt: names no folder in app/prompts
+            reasoning_effort:
+              needs_thinking: needs a model with the thinking capability

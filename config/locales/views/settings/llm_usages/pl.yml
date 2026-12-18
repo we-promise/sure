@@ -11,7 +11,6 @@ pl:
         completion: odpowiedź
         cost_by_model: Koszt wg modelu
         cost_by_operation: Koszt wg operacji
-        cost_estimates_description: Koszty są szacowane na podstawie opublikowanych cenników dostawców, ostatnio zweryfikowanych %{date}. Rzeczywiste koszty
           mogą się różnić. Ceny podane są za 1 milion tokenów i zależą od modelu.
           Modele niestandardowe lub hostowane samodzielnie pokazują "N/D" i nie są
           wliczane do sum kosztów.

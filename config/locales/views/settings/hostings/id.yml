@@ -86,7 +86,6 @@ id:
         external_status: Endpoint asisten eksternal
         external_configured: Terkonfigurasi
         external_not_configured: Belum terkonfigurasi. Masukkan URL dan token di bawah, atau atur variabel lingkungan EXTERNAL_ASSISTANT_URL dan EXTERNAL_ASSISTANT_TOKEN.
-        env_notice: "Jenis asisten dikunci ke '%{type}' melalui variabel lingkungan ASSISTANT_TYPE."
         env_configured_external: Berhasil dikonfigurasi melalui variabel lingkungan.
         url_label: URL Endpoint
         url_placeholder: "https://your-agent-host/v1/chat"
@@ -167,10 +166,8 @@ id:
         data_retention_proxied: Deskripsi transaksi, jumlah, dan nama kategori Anda dikirim ke %{host}, yang meneruskannya ke TypeSafe. Tinjau kebijakan retensi kedua penyedia sebelum mengaktifkan ini pada data nyata.
         confidence_threshold_label: Tingkat keyakinan minimum (0–1)
         confidence_threshold_help: Di bawah tingkat keyakinan ini, kategori tidak diterapkan dan transaksi dibiarkan belum terkategori sehingga proses berikutnya dapat mencoba lagi. Tidak ada yang dibuang. Atur ke 0 untuk menerapkan setiap jawaban.
-        confidence_threshold_env_notice: Dikunci oleh variabel lingkungan CATEGORIZATION_CONFIDENCE_THRESHOLD.
         shadow_rate_label: Rasio perbandingan bayangan (0–1)
         shadow_rate_help: Menjalankan penyedia yang TIDAK Anda pilih bersamaan dengan yang Anda pilih, lalu mencatat perbedaannya tanpa mengubah kategori apa pun. Ini menggandakan biaya API pada setiap proses kategorisasi yang diambil sampelnya. Atur ke 0 untuk menonaktifkannya.
-        shadow_rate_env_notice: Dikunci oleh variabel lingkungan CATEGORIZATION_SHADOW_RATE.
         unsupported_env_endpoint: "Endpoint Jev ini tidak didukung dan diabaikan (harus diakhiri dengan /v1/systemone atau /alpha/decisions). Kategorisasi tetap menggunakan penyedia AI hingga Anda memperbaikinya."
       categorization_shadow_results:
         shadow_results_heading: Perbandingan bayangan
@@ -222,7 +219,7 @@ id:
         ai_response_timeout_label: Batas Waktu Respons dalam Detik (Opsional)
         ai_response_timeout_help: "Bawaan: 90. Hanya berlaku untuk watchdog seluruh giliran obrolan, jadi hitung ukurannya sebagai penjumlahan: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × batas waktu permintaan, ditambah waktu eksekusi alat dan antrean. AI_RESPONSE_TIMEOUT menimpa kolom ini."
         ai_health_probe_timeout_label: Batas Waktu Pemeriksaan Kesehatan dalam Detik (Opsional)
-        ai_health_probe_timeout_help: "Bawaan: 5. Hanya berlaku untuk pemeriksaan AI langsung di bawah Pengaturan → Kesehatan sistem, bukan untuk panggilan AI nyata. Naikkan jika pemeriksaan PDF melaporkan batas waktu habis dengan model cloud. AI_HEALTH_PROBE_TIMEOUT menimpa kolom ini."
+        ai_health_probe_timeout_help: "Bawaan: 5. Hanya berlaku untuk pemeriksaan AI langsung di bawah Pengaturan → Kesehatan sistem, bukan untuk panggilan AI nyata. Naikkan jika pemeriksaan PDF melaporkan batas waktu habis dengan model cloud."
         title: OpenAI
       yahoo_finance_settings:
         title: Yahoo Finance

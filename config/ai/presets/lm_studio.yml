@@ -1,0 +1,9 @@
+# LM Studio refuses `json_object` with a 400, so `auto` goes from strict straight to none.
+name: LM Studio
+protocol: compatible
+base_url: http://host.docker.internal:1234/v1
+location: local
+timeout_seconds: 300
+model_defaults:
+  capabilities: [streaming, structured_output]
+  batch_size: 10

@@ -42,7 +42,8 @@ class ComposeExamplesTest < ActiveSupport::TestCase
   end
 
   test "the AI example's OpenClaw profile answers chat directly, in a session per chat" do
-    as_example("compose.example.ai.yml", "ASSISTANT_TYPE" => "external", "EXTERNAL_ASSISTANT_TOKEN" => "gateway-token") do
+    as_example("compose.example.ai.yml", "EXTERNAL_ASSISTANT_TOKEN" => "gateway-token") do
+      @user.family.update!(assistant_type: "external")
       endpoint = Ai.plan(:chat, family: @user.family, user: @user).route.endpoint
       assert endpoint.agent?
       assert_nil Ai::Transport::Http.proxy_for(endpoint.base_url), "openclaw is on NO_PROXY, so Pipelock's tunnel limit doesn't cut a slow first turn"
@@ -92,7 +93,8 @@ class ComposeExamplesTest < ActiveSupport::TestCase
       @user.family.update!(assistant_type: "builtin")
       Ai::LegacyEnvConfig::SETTING_FIELDS.map { _1 == :llm_provider ? :raw_llm_provider : _1 }.each { Setting.stubs(_1).returns(nil) }
       proxies = %w[HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy].index_with { nil }
-      with_env_overrides(CONTROLLED.index_with { nil }.merge(proxies).merge(env.transform_values(&:presence))) { yield }
+      # The worker shares the web service's environment and loads its AI variables at boot.
+      with_legacy_ai_env(CONTROLLED.index_with { nil }.merge(proxies).merge(env.transform_values(&:presence))) { yield }
     end
 
     def sse(text)

@@ -19,10 +19,8 @@ module Family::AiSettings
               numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
   end
 
-  # ENV-over-column precedence for the assistant. Unknown ENV values pass through;
-  # callers treat them as builtin.
   def effective_assistant_type
-    ENV["ASSISTANT_TYPE"].presence || assistant_type.presence || "builtin"
+    assistant_type.presence || "builtin"
   end
 
   def assistant_enabled?
@@ -31,18 +29,16 @@ module Family::AiSettings
 
   # Answers below this confidence are not applied. Zero applies everything and
   # is the default. Only providers reporting calibrated confidence can be gated;
-  # the LLM providers return a bare category name. Clamped because the ENV
-  # override bypasses both the column validation and the DB check constraint.
+  # the LLM providers return a bare category name.
   def effective_categorization_confidence_threshold
-    (ENV["CATEGORIZATION_CONFIDENCE_THRESHOLD"].presence || categorization_confidence_threshold).to_f.clamp(0.0, 1.0)
+    categorization_confidence_threshold.to_f
   end
 
   # Fraction of categorization runs that also ask the provider not in use, for
   # comparison only. Zero disables it. Doubles spend on the runs it samples, so
-  # it is sampled rather than all-or-nothing. Clamped because `rand < rate` on
-  # an unbounded override samples every run.
+  # it is sampled rather than all-or-nothing.
   def effective_categorization_shadow_rate
-    (ENV["CATEGORIZATION_SHADOW_RATE"].presence || categorization_shadow_rate).to_f.clamp(0.0, 1.0)
+    categorization_shadow_rate.to_f
   end
 
   # An external assistant answers this family's chats, read from the assistant type.
