@@ -29,6 +29,7 @@
           stretch), so the row stays even (the same in the insurance row below). %>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <%= loan_form.decimal_field :interest_rate,
+                                 calculator: false,
                                  label: t("loans.form.interest_rate"),
                                  placeholder: t("loans.form.interest_rate_placeholder"),
                                  min: 0,
@@ -85,6 +86,7 @@
             alongside it rather than inside it, so it moves the loan's total
             cost without moving its repayment. %>
         <%= loan_form.decimal_field :insurance_rate,
+                                 calculator: false,
                                  label: t("loans.form.insurance_rate"),
                                  placeholder: t("loans.form.insurance_rate_placeholder"),
                                  min: 0,

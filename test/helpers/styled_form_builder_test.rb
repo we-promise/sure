@@ -131,6 +131,32 @@ class StyledFormBuilderTest < ActionView::TestCase
     assert_equal ",", field.at("[data-controller~='money-field']")["data-money-field-separator-value"]
   end
 
+  test "a money field has the calculator unless the caller turns it off" do
+    with = Nokogiri::HTML.fragment(money_builder.money_field(:amount, label: "Amount"))
+    assert with.at("[data-money-field-target=toggle]"), "expected the calculator button"
+    assert with.at("[data-money-field-target=operators]"), "expected the operator row"
+
+    without = Nokogiri::HTML.fragment(money_builder.money_field(:amount, label: "Rate", calculator: false))
+    assert without.at("[data-money-field-target=amount]"), "expected the amount input"
+    assert_nil without.at("[data-money-field-target=toggle]")
+    assert_nil without.at("[data-money-field-target=operators]")
+    assert_nil without.at("[data-money-field-target=preview]")
+    # The controller is told by the server, not only by a test's script.
+    controller = without.at("[data-controller~=money-field]")
+    assert_equal "false", controller["data-money-field-calculator-value"]
+    refute_empty controller["data-money-field-rejected-number-hint-value"].to_s
+  end
+
+  test "a field without the calculator words its bounds as a number" do
+    with = Nokogiri::HTML.fragment(money_builder.money_field(:amount, label: "Amount", min: 1, max: 9)).at("[data-controller~=money-field]")
+    assert_equal "Enter an amount of at most 9.", with["data-money-field-max-message-value"]
+
+    without = Nokogiri::HTML.fragment(money_builder.money_field(:amount, label: "Rate", calculator: false, min: 1, max: 9))
+                            .at("[data-controller~=money-field]")
+    assert_equal "Enter a number of at most 9.", without["data-money-field-max-message-value"]
+    assert_equal "Enter a number of at least 1.", without["data-money-field-min-message-value"]
+  end
+
   test "a money field rounds to the currency's precision by default" do
     usd = Money::Currency.new("USD")
 
@@ -165,4 +191,9 @@ class StyledFormBuilderTest < ActionView::TestCase
     assert_nil @builder.money_field_text(BigDecimal("0"), usd, step: "any", blank_zero: true)
     assert_equal "9.95", @builder.money_field_text(BigDecimal("9.95"), usd, step: "any", blank_zero: true)
   end
+
+  private
+    def money_builder
+      StyledFormBuilder.new(:transaction, Transaction.new, self, {})
+    end
 end

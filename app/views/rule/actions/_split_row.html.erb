@@ -22,6 +22,7 @@
           keeps two decimals even for a whole-number currency (12.5 %). %>
       <% share, share_precision = money_field_value(split["share"], min_precision: 2) %>
       <%= row.money_field :share,
+            calculator: false,
             value: share,
             label: t("rules.actions.split.share_label"),
             label_class: "sr-only",

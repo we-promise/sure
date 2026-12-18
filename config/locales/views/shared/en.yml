@@ -39,8 +39,12 @@ en:
         one: "Enter an amount with at most %{count} decimal place."
         other: "Enter an amount with at most %{count} decimal places."
       below_min: Enter an amount of at least %{min}.
+      number_above_max: "Enter a number of at most %{max}."
+      number_below_min: "Enter a number of at least %{min}."
       invalid_amount: Enter a valid amount or expression.
+      invalid_number: Enter a valid number.
       hint_rejected_character: Numbers, + − × ÷ and ( ) only
+      hint_rejected_number: Numbers only
       hint_second_separator: One decimal point per number
       hint_invalid_expression: Not a valid amount
       hint_close_group: "Close the bracket"

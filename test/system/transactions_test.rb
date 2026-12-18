@@ -147,6 +147,26 @@ class TransactionsTest < ApplicationSystemTestCase
     assert_selector "#" + dom_id(@uncategorized_transaction), count: 1
   end
 
+  # Compared without its sign, so a minus is not taken as one: "-50" is
+  # invalid instead of being read as 50.
+  test "the amount filter takes a positive amount, not a negative one" do
+    find("#transaction-filters-button").click
+
+    within "#transaction-filters-menu" do
+      click_button "Amount"
+      amount = find("input[name='q[amount]']")
+      assert_equal "decimal", amount[:inputmode]
+      amount.send_keys "-", "5", "0"
+      assert_selector("input[name='q[amount]']") { |input| input.value == "-50" }
+      amount.send_keys :tab
+      assert_selector "input[name='q[amount]']:invalid"
+
+      amount.fill_in with: ""
+      amount.send_keys "5", "0", :tab
+      assert_selector "input[name='q[amount]']:valid"
+    end
+  end
+
   test "all filters work and empty state shows if no match" do
     find("#transaction-filters-button").click
 

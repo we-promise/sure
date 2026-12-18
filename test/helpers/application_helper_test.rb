@@ -270,6 +270,20 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_equal 4, amount_decimals(money)
   end
 
+  # iOS's decimal keypad has no minus key: a field without the calculator's
+  # operator row that takes a value below zero asks for the full keyboard.
+  test "#money_field_inputmode opens the full keyboard only where a minus is needed and missing" do
+    assert_equal "text", money_field_inputmode(calculator: false, min: "-99.99")
+    assert_equal "text", money_field_inputmode(calculator: false, min: -99999999999999)
+    assert_equal "text", money_field_inputmode(calculator: false, min: BigDecimal("-0.01"))
+    assert_equal "decimal", money_field_inputmode(calculator: false, min: 0)
+    assert_equal "decimal", money_field_inputmode(calculator: false, min: "0.01")
+    assert_equal "decimal", money_field_inputmode(calculator: false, min: "-0")
+    # The calculator's operator row has a minus, so its fields keep the keypad.
+    assert_equal "decimal", money_field_inputmode(calculator: true, min: -99999999999999)
+    assert_equal "decimal", money_field_inputmode(calculator: true, min: 0)
+  end
+
   test "#money_field_display_precision takes the caller's precision, else the currency's raised to a minimum" do
     usd = Money::Currency.new("USD")
     jpy = Money::Currency.new("JPY")

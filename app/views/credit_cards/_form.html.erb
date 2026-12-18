@@ -51,6 +51,7 @@
         <%# With an intro rate saved, `apr` is the intro rate. The stored date
             decides the label, so a re-rendered form keeps it. %>
         <%= credit_card_form.decimal_field :apr,
+                                        calculator: false,
                                         label: credit_card_form.object.intro_apr_expires_on_in_database ? t("credit_cards.form.intro_apr") : t("credit_cards.form.apr"),
                                         placeholder: t("credit_cards.form.apr_placeholder"),
                                         min: 0,
@@ -60,6 +61,7 @@
       <div class="space-y-1">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <%= credit_card_form.decimal_field :minimum_payment_percent,
+                                          calculator: false,
                                           label: t("credit_cards.form.minimum_payment_percent"),
                                           placeholder: t("credit_cards.form.minimum_payment_percent_placeholder"),
                                           min: 0,
@@ -84,6 +86,7 @@
           <%= credit_card_form.date_field :intro_apr_expires_on,
                                         label: t("credit_cards.form.intro_apr_expires_on") %>
           <%= credit_card_form.decimal_field :after_intro_apr,
+                                          calculator: false,
                                           label: t("credit_cards.form.after_intro_apr"),
                                           placeholder: t("credit_cards.form.after_intro_apr_placeholder"),
                                           min: 0,

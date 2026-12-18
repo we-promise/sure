@@ -74,8 +74,9 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
   test "dropped text reads as pasted, and text that is no amount is refused with a hint" do
     visit new_transaction_path
     amount = find(AMOUNT)
+    # A drop is read like a paste here: as typed where typing reads it, as a
+    # statement amount where a currency symbol says so.
     drop_into amount, "-(-25)"
-    amount.send_keys :tab
     assert_selector(AMOUNT) { |input| input.value == "25.00" }
 
     set_by_script amount, ""
@@ -86,6 +87,22 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     drop_into amount, "abc"
     assert_selector(AMOUNT) { |input| input.value == "-25.00" }
     assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+  end
+
+  test "a grouped number dropped after a sign or into an expression reads as pasted there" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    # "1,234" in USD is grouping when pasted; dropped after "-" or into
+    # "100+" it was read as typed text (1.234) instead.
+    [ [ "-", "-1234" ], [ "100+", "100+1234" ] ].each do |typed, expected|
+      set_by_script amount, typed
+      drop_into amount, "1,234"
+      assert_selector(AMOUNT) { |input| input.value == expected }
+
+      set_by_script amount, typed
+      paste_into amount, "1,234"
+      assert_selector(AMOUNT) { |input| input.value == expected }
+    end
   end
 
   test "a pasted or dropped number goes in at the caret as typing it would read" do
@@ -275,6 +292,14 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
       paste_into amount, text
       assert_selector(AMOUNT) { |input| input.value == value }
     end
+  end
+
+  test "a grouped amount with two minuses is refused, not read as typed" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    paste_into amount, "-(1,200)"
+    assert_selector(AMOUNT) { |input| input.value == "" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Not a valid amount"
   end
 
   # A field that saves on "change" (a decimal setting) must not get one from
@@ -579,6 +604,25 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-separator-currency-value='USD']"
     # Still 1.234, not JPY's grouping reading (1234).
     assert_selector(AMOUNT) { |input| input.value == "1.23" }
+  end
+
+  test "a paste held for a lookup that its paste reading refuses stays refused" do
+    visit new_transaction_path
+    choose_currency "EUR"
+    amount = find(AMOUNT)
+    hold_lookup
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    # Two minuses: refused as a statement amount, though typing would read
+    # it (-1.20 in USD). Held, as it reads both ways, until USD lands.
+    paste_into amount, "-(1,200)"
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='USD']"
+    assert_selector(AMOUNT) { |input| input.value == "-(1,200)" }
+    assert_selector "#{AMOUNT}:invalid"
+
+    # Still refused until it is edited.
+    amount.send_keys :backspace
+    assert_selector(AMOUNT) { |input| input.value == "-(1,200" }
   end
 
   test "a lookup that lands after it was given up does not count as failed for the next switch" do

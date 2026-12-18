@@ -9,14 +9,18 @@
     ], @q[:amount_operator] || "equal"), {}, class: "form-field__input" %>
   </div>
 
-  <%# Compared with amounts in every account currency, so decimals stay allowed. %>
+  <%# Compared with amounts in every account currency, so decimals stay allowed.
+      Compared without its sign (EntrySearch), so it takes no minus: min 0
+      also keeps the decimal keypad on a phone (money_field_inputmode). %>
   <% amount, precision = money_field_value(@q[:amount], min_precision: 2) %>
   <%= fields :q, builder: StyledFormBuilder do |amount_form| %>
     <%= amount_form.money_field :amount,
+          calculator: false,
           value: amount,
           label: t(".placeholder"),
           label_class: "sr-only",
           precision: precision,
+          min: 0,
           placeholder: t(".placeholder"),
           hide_currency: true,
           currency_value_override: Current.family.currency %>
