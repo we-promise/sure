@@ -14,11 +14,12 @@ class PlaidAccount < ApplicationRecord
 
   belongs_to :plaid_item
 
-  # Legacy association via foreign key (will be removed after migration)
-  has_one :account, dependent: :nullify, foreign_key: :plaid_account_id
-  # New association through account_providers
+  # Match publication's lock order before dependent callbacks touch holdings
+  # or clear the legacy account foreign key.
+  before_destroy { AccountProvider.lock.find_by(provider: self) }
   has_one :account_provider, as: :provider, dependent: :destroy
   has_one :linked_account, through: :account_provider, source: :account
+  has_one :account, dependent: :nullify, foreign_key: :plaid_account_id
 
   validates :name, :plaid_type, :currency, presence: true
   validates :plaid_id, uniqueness: { scope: :plaid_item_id }

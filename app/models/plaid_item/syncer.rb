@@ -22,7 +22,7 @@ class PlaidItem::Syncer
     # is what creates Account and AccountProvider records for new PlaidAccounts.
     sync.update!(status_text: "Processing accounts...") if sync.respond_to?(:status_text)
     mark_import_started(sync)
-    results = plaid_item.process_accounts(as_of: as_of)
+    results = plaid_item.process_accounts(as_of: as_of, schedule_syncs: false)
 
     # Phase 3: Collect setup statistics (now that accounts have been processed)
     sync.update!(status_text: "Checking account configuration...") if sync.respond_to?(:status_text)

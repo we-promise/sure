@@ -19,10 +19,10 @@ class PlaidAccount::Processor
   #
   # Processing the account is the first step and if it fails, we halt the entire processor
   # Each subsequent step can fail independently, but we continue processing the rest of the steps
-  def process
+  def process(schedule_sync: true)
     if plaid_account.plaid_type == "investment"
       snapshot = PlaidAccount::Investments::HoldingsSnapshot.new(plaid_account, security_resolver: security_resolver)
-      return process_split_holdings(snapshot) if snapshot.split_positions?
+      return process_split_holdings(snapshot, schedule_sync: schedule_sync) if snapshot.split_positions?
     end
 
     account, balance_info = process_account!
@@ -35,12 +35,12 @@ class PlaidAccount::Processor
       balance_info,
       reuse_explained_anchor: transactions_ok && investments_ok
     )
-    account.sync_later
+    account.sync_later if schedule_sync
     Result.new(transactions_ok, investments_ok, holdings_processed, false)
   end
 
   private
-    def process_split_holdings(snapshot)
+    def process_split_holdings(snapshot, schedule_sync:)
       # Investments activity comes from a rolling window, not the Transactions
       # cursor. Apply both feeds before any snapshot failure can strand them.
       account = plaid_account.current_account
@@ -66,7 +66,7 @@ class PlaidAccount::Processor
         transactions_ok = false
         transactions_ok = apply_split_transactions(ActivityLedger.new(account))
       end
-      account.sync_later if account && !account.awaiting_plaid_investment_anchor?
+      account.sync_later if schedule_sync && account && !account.awaiting_plaid_investment_anchor?
       Result.new(transactions_ok, investments_ok, published ? snapshot.positions.size : 0, !published)
     rescue LinkChanged => error
       # The Item cursor is already saved. Other accounts still need their deltas.

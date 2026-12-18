@@ -1,8 +1,39 @@
 require "test_helper"
 
 class PlaidItem::SyncerTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup do
     @plaid_item = plaid_items(:one)
+  end
+
+  test "disconnecting a migrated feed releases the provider link before clearing the legacy account" do
+    feed = plaid_accounts(:one)
+    ledger = feed.account
+    link = AccountProvider.create!(provider: feed, account: ledger)
+    @plaid_item.stubs(:plaid_provider).returns(nil)
+    legacy_at_unlink = nil
+    observer = lambda do |record|
+      legacy_at_unlink = Account.find(ledger.id).plaid_account_id if record.id == link.id
+    end
+    AccountProvider.after_destroy(&observer)
+    begin
+      @plaid_item.destroy!
+    ensure
+      AccountProvider.skip_callback(:destroy, :after, observer)
+    end
+    assert_equal feed.id, legacy_at_unlink
+    assert_nil ledger.reload.plaid_account_id
+    refute AccountProvider.exists?(link.id)
+  end
+
+  test "connected ledgers are scheduled once with the Item as parent" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    @plaid_item.unstub(:schedule_account_syncs)
+    sync = syncs(:plaid_item)
+    Account.any_instance.expects(:sync_later).once.with { |**options| options[:parent_sync] == sync }
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
   end
 
   test "ordinary holdings committed before a later validation failure still count as processed" do
@@ -221,7 +252,11 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_empty ledger.holdings
     assert_equal 0, ledger.reload.cash_balance
 
-    assert_predicate ledger.create_reconciliation(balance: 100, date: Date.tomorrow), :success?
+    future = Date.current + 2.days
+    due = future.in_time_zone(ledger.family.resolved_time_zone) + 5.minutes
+    assert_enqueued_with(job: EntryScheduledSyncJob, at: due) do
+      assert_predicate ledger.create_reconciliation(balance: 100, date: future), :success?
+    end
     Balance::Materializer.new(ledger).materialize_balances
     refute ledger.balances.exists?
     refute ledger.holdings.exists?

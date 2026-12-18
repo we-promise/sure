@@ -17,6 +17,11 @@ class Account::ReconciliationManager
       prepared_valuation.save!
       contribution = valuation_contribution(prepared_valuation, prior_valuation_amount, old_balance_components)
       GoalPledge::Reconciler.new(prepared_valuation, valuation_delta: contribution).run
+      # A provisional ledger cannot materialize from a scheduled balance
+      # until it takes effect, even if the immediate sync runs successfully.
+      if prepared_valuation.date > account.family.local_date && account.awaiting_plaid_investment_anchor?
+        EntryScheduledSyncJob.schedule_for(prepared_valuation)
+      end
     end
 
     ReconciliationResult.new(
