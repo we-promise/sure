@@ -109,6 +109,7 @@ uk:
       download: "Завантажити"
       edit: "Редагувати"
       file: "Файл"
+      file_not_kept: Файл не збережено
       link_suggestion: "Пропозиція прив'язки"
       period: "Період"
       reconciliation: "Звірка"

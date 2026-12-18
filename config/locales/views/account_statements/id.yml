@@ -105,6 +105,7 @@ id:
       download: Unduh
       edit: Edit
       file: Berkas
+      file_not_kept: Berkas tidak disimpan
       link_suggestion: Saran tautan
       period: Periode
       reconciliation: Rekonsiliasi

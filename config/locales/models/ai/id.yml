@@ -23,10 +23,12 @@ id:
       detect_merchants: Merchant
       embed: Dokumen
       extract_pdf: Impor PDF
+      shadow_categorize: "Kategori: perbandingan dengan model kedua"
     sends:
       bill_configuration: Pengaturan tagihan saat ini
       category_names: Nama kategori Anda
       chat_messages: Pesan obrolan Anda
+      document_chunks: Potongan teks dari dokumen Anda yang tersimpan, untuk model embedding
       looked_up_financial_data: Data keuangan yang dicari asisten untuk menjawab
       merchant_names: Nama merchant
       search_query: Teks pencarian Anda
@@ -37,3 +39,4 @@ id:
       transaction_notes: Catatan transaksi
       transaction_types: Apakah setiap transaksi merupakan pemasukan atau pengeluaran
       uploaded_document: Dokumen yang Anda unggah
+      whole_documents: Dokumen Anda yang tersimpan sebagai berkas utuh, untuk penyimpanan vektor

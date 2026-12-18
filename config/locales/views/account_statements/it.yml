@@ -104,6 +104,7 @@ it:
       actions: Azioni
       download: Scarica
       file: File
+      file_not_kept: File non conservato
       link_suggestion: Suggerimento collegamento
       period: Periodo
       reconciliation: Riconciliazione

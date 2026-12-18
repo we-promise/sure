@@ -108,6 +108,7 @@ ca:
       download: Descarrega
       edit: Edita
       file: Fitxer
+      file_not_kept: Fitxer no conservat
       link_suggestion: Suggeriment d'enllaç
       period: Període
       reconciliation: Conciliació
