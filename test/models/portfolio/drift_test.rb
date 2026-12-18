@@ -144,6 +144,24 @@ class Portfolio::DriftTest < ActiveSupport::TestCase
     assert_equal 61.9, result.rows.find { |r| r.bucket == "equity" }.actual, "65,000 of 105,000"
   end
 
+  # An empty account in a currency with no rate leaves nothing out.
+  test "an empty account in a currency with no rate does not stop drift" do
+    hold equity: 60_000, fixed_income: 40_000
+    create_account("ZAR", 0)
+
+    result = drift(equity: 60, fixed_income: 40)
+
+    assert_empty result.missing_currencies
+    assert_equal %w[equity fixed_income], result.rows.map(&:bucket).sort
+  end
+
+  test "invalid targets give no rows rather than raising" do
+    hold equity: 60_000, fixed_income: 40_000
+
+    assert_empty Portfolio::Drift.new(@statement, Portfolio::AllocationTargets.new(weights: { equity: "", fixed_income: 40 })).rows
+    assert_empty Portfolio::Drift.new(@statement, Portfolio::AllocationTargets.new(weights: { equity: 60, fixed_income: 40 }, band: "wide")).rows
+  end
+
   # Family#currencies_without_exchange_rate counts every currency a past entry
   # used, so reading it would blank drift for good over one sold position.
   test "a currency only a sold position used, with no rate, does not stop drift" do

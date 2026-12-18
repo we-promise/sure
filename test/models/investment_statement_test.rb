@@ -2761,6 +2761,15 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal [ "ZAR" ], @statement.unconvertible_currencies
   end
 
+  test "unconvertible_currencies leaves out an empty account with no rate, and names a non-empty one" do
+    create_investment_account(balance: 0, currency: "ZAR")
+    assert_empty @statement.unconvertible_currencies, "an empty account leaves nothing out"
+
+    create_investment_account(balance: -50, currency: "GBP")
+    assert_equal [ "GBP" ], InvestmentStatement.new(@family, user: nil).unconvertible_currencies,
+                 "a negative balance is not an empty account"
+  end
+
   # A provider can report a position in a currency other than its account's.
   test "unconvertible_currencies names a held position's currency with no rate" do
     account = create_investment_account(balance: 1000, currency: "USD")

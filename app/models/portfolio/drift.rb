@@ -22,9 +22,9 @@ class Portfolio::Drift
     @missing_currencies ||= statement.unconvertible_currencies
   end
 
-  # Largest gap first.
+  # Largest gap first. Targets that fail validation give none.
   def rows
-    @rows ||= missing_currencies.any? ? [] : build_rows
+    @rows ||= missing_currencies.any? || targets.invalid? ? [] : build_rows
   end
 
   # The unclassified amount and its share of the whole portfolio, or nil.
