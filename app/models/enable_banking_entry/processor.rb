@@ -93,7 +93,7 @@ class EnableBankingEntry::Processor
   # Pending rows keep compute_external_id.
   #
   # @return [Array<String, nil>]
-  def self.external_ids_for(raw_transactions, account: nil)
+  def self.external_ids_for(raw_transactions, account: nil, own_iban: nil)
     rows = raw_transactions.map(&:with_indifferent_access)
     ids = rows.map { |data| compute_external_id(data) }
     ref = ->(i) { rows[i][:entry_reference].to_s }
@@ -108,8 +108,8 @@ class EnableBankingEntry::Processor
       # Without a stored reference, a locked currency is the owner's change, not the bank's: match on amount and date
       # only. On a tie the row not in the locked currency wins, since the owner changed the entry away from its row's.
       match_currency = kept.present? || !legacy&.locked?(:currency)
-      score = ->(i) { movement_match(legacy, rows[i], account, match_currency: match_currency) }
-      other_currency = ->(i) { !match_currency && movement_match(legacy, rows[i], account).zero? ? 1 : 0 }
+      score = ->(i) { movement_match(legacy, rows[i], account, match_currency: match_currency, own_iban: own_iban) }
+      other_currency = ->(i) { !match_currency && movement_match(legacy, rows[i], account, own_iban: own_iban).zero? ? 1 : 0 }
       # Rows that already have a suffixed entry never take the plain id; if all do, nobody does (no duplicate).
       owner = free.each_with_index.max_by { |i, pos| [ score[i], other_currency[i], -pos ] }&.first
       # The plain entry stores its row's entry_reference. Without one (older entries): a sibling already has its
@@ -126,12 +126,12 @@ class EnableBankingEntry::Processor
   end
 
   # 2: same signed amount, currency and date as the entry; 1: same signed amount and currency; 0: neither.
-  # match_currency: false leaves the currency out.
-  def self.movement_match(entry, data, account, match_currency: true)
+  # match_currency: false leaves the currency out. own_iban: the account's IBAN, for direction.
+  def self.movement_match(entry, data, account, match_currency: true, own_iban: nil)
     amount = data.dig(:transaction_amount, :amount).presence || data[:amount]
     return 0 if entry.nil? || amount.blank?
 
-    signed = BigDecimal(amount.to_s).abs * (data[:credit_debit_indicator] == "CRDT" ? -1 : 1)
+    signed = BigDecimal(amount.to_s).abs * (direction(data, own_iban) == "CRDT" ? -1 : 1)
     currency = parse_currency(data.dig(:transaction_amount, :currency)) || parse_currency(data[:currency]) || account.currency
     return 0 unless entry.amount == signed && (!match_currency || entry.currency == currency)
 
@@ -159,6 +159,30 @@ class EnableBankingEntry::Processor
   # @return [String, nil]
   def self.content_external_id(raw_transaction_data)
     compute_external_id(raw_transaction_data.with_indifferent_access.except(:transaction_id, :entry_reference))
+  end
+
+  # The direction of a transaction for the account with own_iban. Some ASPSPs
+  # (e.g. Zagrebačka banka) send credit_debit_indicator "CRDT" for outgoing
+  # payments too, so when the account's own IBAN appears on exactly one side
+  # of the transaction, that side decides: debtor means DBIT, creditor CRDT.
+  # Otherwise the ASPSP's indicator is used as is.
+  #
+  # @return [String, nil] "DBIT", "CRDT" or the raw indicator
+  def self.direction(raw_transaction_data, own_iban)
+    data = raw_transaction_data.with_indifferent_access
+    own = normalize_iban(own_iban)
+    if own.present?
+      debtor_own = normalize_iban(data.dig(:debtor_account, :iban)) == own
+      creditor_own = normalize_iban(data.dig(:creditor_account, :iban)) == own
+      return "DBIT" if debtor_own && !creditor_own
+      return "CRDT" if creditor_own && !debtor_own
+    end
+
+    data[:credit_debit_indicator]
+  end
+
+  def self.normalize_iban(value)
+    value.to_s.gsub(/\s+/, "").upcase.presence
   end
 
   def self.party_name(data, key)
@@ -602,7 +626,7 @@ class EnableBankingEntry::Processor
     end
 
     def credit_debit_indicator
-      data[:credit_debit_indicator]
+      @credit_debit_indicator ||= self.class.direction(data, enable_banking_account.iban)
     end
 
     def counterparty_name

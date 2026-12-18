@@ -197,7 +197,8 @@ class EnableBankingAccount::Transactions::Processor
 
     def external_ids
       @external_ids ||= EnableBankingEntry::Processor.external_ids_for(
-        enable_banking_account.raw_transactions_payload, account: enable_banking_account.current_account
+        enable_banking_account.raw_transactions_payload, account: enable_banking_account.current_account,
+        own_iban: enable_banking_account.iban
       )
     end
 
