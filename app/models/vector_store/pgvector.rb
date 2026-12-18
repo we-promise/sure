@@ -35,6 +35,21 @@ class VectorStore::Pgvector < VectorStore::Base
     false
   end
 
+  # What the Documents page shows: the column's dimensions and how many chunks the table holds,
+  # nil while it doesn't exist.
+  def self.summary
+    conn = ActiveRecord::Base.connection
+    return unless conn.table_exists?(TABLE_NAME)
+
+    dimensions = conn.select_value(<<~SQL).to_i.nonzero?
+      SELECT atttypmod FROM pg_attribute
+      WHERE attrelid = '#{TABLE_NAME}'::regclass AND attname = 'embedding' AND NOT attisdropped
+    SQL
+    { dimensions:, chunks: conn.select_value("SELECT COUNT(*) FROM #{TABLE_NAME}").to_i }
+  rescue ActiveRecord::ActiveRecordError
+    nil
+  end
+
   def supported_extensions
     PGVECTOR_SUPPORTED_EXTENSIONS
   end

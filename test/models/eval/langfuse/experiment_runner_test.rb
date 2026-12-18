@@ -48,10 +48,7 @@ class Eval::Langfuse::ExperimentRunnerTest < ActiveSupport::TestCase
     # Regression: this class read provider_config with symbol keys while every
     # other spelling of the same config is string-keyed (Eval::Run#provider_config
     # is jsonb). A string-keyed caller silently fell through to ENV/Setting.
-    Provider::Openai.expects(:new).with(
-      "string-key-token",
-      has_entries(uri_base: "https://example.test/v1", model: "gpt-4.1")
-    ).returns(stub(supports_responses_endpoint?: false))
+    Eval::GenerationClient.expects(:new).with { |endpoint:, **| endpoint.api_key == "string-key-token" && endpoint.base_url == "https://example.test/v1" }
 
     runner(
       provider: "openai",
@@ -63,10 +60,7 @@ class Eval::Langfuse::ExperimentRunnerTest < ActiveSupport::TestCase
   test "still reads provider config written with symbol keys" do
     use_no_ai   # an installed OpenAI endpoint would take the blank URL
     Ai::LegacyEnvConfig.stubs(:openai_uri_base).returns(nil)   # the host's OPENAI_URI_BASE would fill in the blank one
-    Provider::Openai.expects(:new).with(
-      "symbol-key-token",
-      has_entries(uri_base: nil, model: "gpt-4.1")
-    ).returns(stub(supports_responses_endpoint?: false))
+    Eval::GenerationClient.expects(:new).with { |endpoint:, **| endpoint.api_key == "symbol-key-token" && endpoint.base_url.nil? }
 
     runner(
       provider: "openai",

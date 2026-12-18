@@ -1,0 +1,20 @@
+<%# locals: (endpoint:) %>
+<%= turbo_frame_tag "agent_models" do %>
+  <% if @agent_models_error %>
+    <%= render DS::Alert.new(message: t("settings.ai.endpoints.agent_models.error", error: @agent_models_error), variant: :error) %>
+  <% elsif @agent_models.blank? %>
+    <p class="text-sm text-secondary"><%= t("settings.ai.endpoints.agent_models.empty") %></p>
+  <% else %>
+    <%= render DS::List.new do %>
+      <% @agent_models.each do |agent_model| %>
+        <li class="flex items-center justify-between gap-4 px-4 py-2 text-sm">
+          <span class="text-primary"><%= agent_model[:id] %></span>
+          <% unless endpoint.ai_models.any? { _1.name == agent_model[:id] } %>
+            <%= render DS::Link.new(text: t("settings.ai.endpoints.agent_models.add"), href: new_settings_ai_endpoint_model_path(endpoint, name: agent_model[:id]),
+                                    variant: :ghost, size: :sm, data: { turbo_frame: "_top" }) %>
+          <% end %>
+        </li>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

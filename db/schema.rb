@@ -208,6 +208,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
     t.string "json_mode", default: "auto", null: false
     t.string "location", default: "cloud", null: false
     t.integer "max_retries", default: 0, null: false
+    t.decimal "monthly_cost_cap", precision: 10, scale: 2
     t.string "name", null: false
     t.integer "parallel_requests"
     t.string "preset"

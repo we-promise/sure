@@ -323,7 +323,7 @@ class AiHealth
     end
 
     def hosted_openai_endpoint?(value)
-      Provider::Openai.hosted_endpoint?(value)
+      Ai::LegacyEnvConfig::Openai.hosted_endpoint?(value)
     end
 
     def redact_endpoint(value) = Ai::Instrumentation::Redactor.url(value)

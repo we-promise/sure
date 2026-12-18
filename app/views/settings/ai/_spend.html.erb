@@ -1,0 +1,8 @@
+<%# locals: (spent:, cap:) %>
+<% if cap %>
+  <span class="<%= spent >= cap ? "text-destructive" : "text-secondary" %>">
+    <%= t("settings.ai.spend.of_cap", spent: number_to_currency(spent, unit: "$"), cap: number_to_currency(cap, unit: "$")) %>
+  </span>
+<% else %>
+  <span class="text-secondary"><%= t("settings.ai.spend.no_cap", spent: number_to_currency(spent, unit: "$")) %></span>
+<% end %>

@@ -144,31 +144,39 @@ class Ai::Conversation
     end
 
     # A cancel from another thread, as a Stop would be: the text so far stays, a running tool
-    # finishes, and RubyLLM raises once it sees it (within a second). The chat says why while the
-    # turn still holds it, so a message sent once it lets go isn't blocked by a late error. The
-    # deadline is per run, a claim on the chat: when it cancels a turn while messages wait in the
-    # queue, RubyLLM answers them in a new run, which gets a deadline of its own.
+    # finishes, and RubyLLM raises at its next checkpoint, such as the next chunk. The chat says
+    # why while the turn still holds it, so a message sent once it lets go isn't blocked by a late
+    # error. The deadline is per run, a claim on the chat: when it cancels a turn while messages
+    # wait in the queue, RubyLLM answers them in a new run, which gets a deadline of its own.
+    #
+    # With local chat first, a cancelled run's connection is also shut (Ai::Transport::Cutoff), so
+    # a model that is silent (reading a long prompt, or an external assistant running its tools)
+    # stops at once and frees the local model for the next request.
     def within_deadline(seconds)
       timed_out = I18n.t("chat.errors.timed_out")
+      cutoff = Ai::Transport::Cutoff.new if Setting.ai_local_chat_first
       run = nil
       started_at = monotonic_now
       timer = Concurrent::TimerTask.execute(execution_interval: DEADLINE_CHECK) do
         Rails.application.executor.wrap do
+          # The connection open before the read, so a cut for this run can't shut the next run's.
+          opened = cutoff&.socket
           row = Chat.where(id: chat.id)
-          token = row.pick(:claim_token)
+          token, cancelled = row.pick(:claim_token, :cancelled)
           if run && token && token != run
             started_at = monotonic_now
             row.where(reply_error: timed_out).update_all(reply_error: nil)
           end
           run = token if token
           # One statement, so the cancel can't reach a run that claims the chat after this one.
-          if token && monotonic_now - started_at >= seconds &&
-             row.where(claim_token: token, cancelled: false).update_all(reply_error: timed_out, cancelled: true) == 1
-            Chat.find(chat.id).broadcast_status # "Stopping" until the turn lets go
+          if token && !cancelled && monotonic_now - started_at >= seconds
+            cancelled = row.where(claim_token: token, cancelled: false).update_all(reply_error: timed_out, cancelled: true) == 1
+            Chat.find(chat.id).broadcast_status if cancelled # "Stopping" until the turn lets go
           end
+          cutoff.cut_open(opened) if cutoff && token && cancelled
         end
       end
-      yield
+      Ai::Transport::Cutoff.during(cutoff) { yield }
     ensure
       timer&.shutdown
     end

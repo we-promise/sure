@@ -72,11 +72,11 @@ flowchart LR
   `ChatResponseJob`: it picks the route (failing over only before the first chunk), runs
   RubyLLM's persisted chat with Sure's tools (`Ai::Conversation::SureTool`), bounds the turn by
   rounds of tools and a deadline, and writes `chats.reply_error` from the `Ai::Error`. Each
-  endpoint chats as a RubyLLM provider of its own (`sure_<endpoint name>`), so a reloaded chat
-  sent to another endpoint, or to another model, carries none of the first one's reasoning
-  (`reasoning`, `reasoning_content`, `reasoning_signature`) or thought signatures. The slug
-  comes from the name alone: an endpoint whose base URL changes keeps the earlier reasoning
-  (#6389). A worker that dies
+  endpoint chats as a RubyLLM provider of its own (`sure_<endpoint name>_<base URL digest>`, the
+  first 8 hex characters of the SHA-256 of the normalised URL), so a reloaded chat sent to another
+  endpoint, to the same endpoint at a new URL, or to another model, carries none of the first
+  one's reasoning (`reasoning`, `reasoning_content`, `reasoning_signature`) or thought signatures.
+  A new key or a rename to the same URL keeps the digest. A worker that dies
   mid-turn leaves a claim that lapses within a minute, and `ChatResumeJob` answers the chat
   again: a tool that already ran keeps its result, and one that had started isn't run again
   (the model is told it was interrupted).
@@ -156,7 +156,9 @@ flowchart LR
    value, map it in `Ai::LegacyEnvConfig`. Don't add new inputs there.
 6. **Test it.** Give the field a non-default value in `test/architecture/ai_config_fields_test.rb`,
    which fails until it survives the tables and `ai:export_config`.
-7. **Document it.** Add it to `config/ai.example.yml` if an operator would set it, and to the AI
+7. **Show it on the pages.** Add the field to its form under `app/views/settings/ai/` and permit
+   it in that controller; the pages read `Ai::Config` and the tables only (`ai_settings_views_test`).
+8. **Document it.** Add it to `config/ai.example.yml` if an operator would set it, and to the AI
    config file section of `docs/hosting/ai.md`.
 - **A new feature is a row in `Ai::Routes::MATRIX`**, with `sends:` keys described in
   `config/locales/models/ai/en.yml`, and its key is permanent once released. Regenerate the table
@@ -167,11 +169,18 @@ flowchart LR
   the request, so `extract_pdf`, and `embed` asked with no user (the upload's search copy), need
   no switch. A background run without the family's consent fails with `no_family_consent` (the
   generation raises `Ai::Error::Unavailable`), so a rule run says why it changed nothing.
+- **A spending limit is a routing rule.** `Ai::Spend` sums `llm_usages.estimated_cost` for each
+  capped endpoint since the start of the UTC month; the router drops a capped endpoint's paid
+  entries (`Ai::Route#paid?`: anything but an explicit $0 price) and resolves
+  `:cost_cap_reached` only when nothing runnable is left, with an `Ai::Spend::Limit` as the
+  availability's `detail`. An endpoint without a limit costs no query.
 - **An AI tool declares its feature** (`ai_feature :extract_pdf` on an `Assistant::Function`), so
   chat and MCP list it only while the feature is available.
-- **Every process reads one configuration from the tables.** Only an AI worker writes them:
-  at boot (`Ai::ConfigFile.boot!`, from `AI_CONFIG` or the deprecated ENV) and after the hostings
-  page saves (`Ai::ConfigReloadJob`); the web never loads AI configuration. Each write bumps a
+- **Every process reads one configuration from the tables.** An AI worker writes them at boot
+  from `AI_CONFIG` or the deprecated ENV (`Ai::ConfigFile.boot!`); under the `ui` source boot
+  only adopts the rows, and the `/settings/ai` pages write them in the web through
+  `Ai::ConfigEdit`, which refuses unless the source is `ui`, holds the loader's lock and
+  refreshes the digest. Each write bumps a
   stamp in `Ai::SharedState`, and a process rebuilds its snapshot when the stamp it reads at the
   start of a request or job has changed. `Ai::ConfigLoader.load!` skips a structure whose digest
   matches the loaded one, so restarting workers writes nothing.
@@ -179,9 +188,9 @@ flowchart LR
 ```mermaid
 flowchart LR
   F["AI_CONFIG file"] -->|"Ai::ConfigFile, worker boot"| L("Ai::ConfigLoader.load!")
-  E["deprecated ENV + Setting"] -->|"Ai::LegacyEnvConfig, worker boot or ConfigReloadJob"| L
-  M["saved settings rows"] -->|"data migration"| L
+  E["deprecated ENV"] -->|"Ai::LegacyEnvConfig, worker boot"| L
   L -->|"advisory lock, upsert, source, digest"| T[("ai_* tables")]
+  W["/settings/ai pages"] -->|"Ai::ConfigEdit, under the ui source"| T
   L --> S["Ai::SharedState stamp"]
   T --> C["Ai::Config.current, per process"]
   S --> C
@@ -367,7 +376,10 @@ flowchart LR
   interrupted request raises `Ai::Gate::Interrupted` (its usage row is `cancelled`) and the
   transport's `attempt` sends it again as `Ai::Error::Preempted`: not a try, a down mark or a
   failover. After `Ai::Gate::MAX_INTERRUPTS` (2) it's sent `Ai::Gate.uninterruptible`, so it
-  ends. Only a connection error after its socket was shut is the interrupt (`Holder#cut?`).
+  ends. Only a connection error after its socket was shut is the interrupt (`Holder#cut?`). The
+  socket code is `Ai::Transport::Cutoff`, which a chat turn also uses under this setting: a Stop
+  or the deadline shuts the turn's connection (`Ai::Conversation#within_deadline`). Off, a chat
+  cancel waits for RubyLLM's next checkpoint (the next chunk), as RubyLLM intends.
   Joining the gate runs under `Thread.handle_interrupt`, so a Timeout or kill can't strand a
   place. A job outside the AI queues that calls a model raises `Ai::Capsule::Violation` in
   development and test; in production it's logged and calls in the prompt lane. Local
