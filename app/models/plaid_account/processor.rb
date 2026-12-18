@@ -3,6 +3,7 @@ class PlaidAccount::Processor
 
   BalanceError = Class.new(StandardError)
   LinkChanged = Class.new(StandardError)
+  ActivityLedger = Struct.new(:account)
   Result = Data.define(:transactions_applied, :investments_applied, :holdings_processed, :snapshot_rejected)
 
   attr_reader :plaid_account, :as_of
@@ -50,8 +51,10 @@ class PlaidAccount::Processor
       end
 
       if account
-        transactions_ok = process_transactions(ledger: account)
-        investments_ok, = process_investments(ledger: account)
+        activity = ActivityLedger.new
+        transactions_ok = process_transactions(ledger: activity)
+        investments_ok, = process_investments(ledger: activity)
+        account = activity.account || account
       else
         transactions_ok = investments_ok = true
       end
@@ -61,6 +64,8 @@ class PlaidAccount::Processor
       Result.new(transactions_ok, investments_ok, published ? snapshot.positions.size : 0, !published)
     rescue LinkChanged => error
       # The Item cursor is already saved. Other accounts still need their deltas.
+      # The Item no longer schedules the ledger that received earlier writes.
+      activity&.account&.sync_later
       DebugLogEntry.capture(
         category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
         message: error.message, family: family
@@ -73,7 +78,7 @@ class PlaidAccount::Processor
       # to the verified positions, even if the ledger explains the change.
       cash = snapshot.cash_balance
       PlaidAccount.transaction(requires_new: true) do
-        account, balance_info = process_account!(cash_balance: cash, ledger: ledger)
+        account, balance_info = process_account!(cash_balance: cash, ledger: ledger, publishing: true)
         anchor_account!(account, balance_info, reuse_explained_anchor: false, split_snapshot: snapshot)
         [ account, true ]
       end
@@ -98,14 +103,14 @@ class PlaidAccount::Processor
       @security_resolver ||= PlaidAccount::Investments::SecurityResolver.new(plaid_account)
     end
 
-    def process_account!(balance: balance_calculator.balance, cash_balance: balance_calculator.cash_balance, ledger: nil)
+    def process_account!(balance: balance_calculator.balance, cash_balance: balance_calculator.cash_balance, ledger: nil, publishing: false)
       # Read from Plaid's data alone, before the account row is locked: an
       # investment's cash balance can wait on security lookups.
       balance_date = self.balance_date
 
       PlaidAccount.transaction do
         # Find existing account through account_provider or legacy plaid_account_id
-        links = ledger ? AccountProvider.lock : AccountProvider
+        links = publishing ? AccountProvider.lock : AccountProvider
         account_provider = links.find_by(provider: plaid_account)
         account = if account_provider
           account_provider.account
@@ -122,8 +127,6 @@ class PlaidAccount::Processor
           unless account == ledger && (account_provider || account.plaid_account_id == plaid_account.id)
             raise LinkChanged, "Plaid ledger changed during import"
           end
-          plaid_account.reset_account_provider
-          plaid_account.reset_linked_account
         end
 
         # Initialize new account if not found
@@ -179,6 +182,8 @@ class PlaidAccount::Processor
             provider: plaid_account,
             provider_type: "PlaidAccount"
           )
+        end
+        if publishing || !account_provider
           plaid_account.reset_account_provider
           plaid_account.reset_linked_account
         end

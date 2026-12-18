@@ -144,6 +144,37 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert result.snapshot_rejected
   end
 
+  test "a relink before the first split write delivers activity to the live ledger" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    original = feed.current_account
+    Account.find(original.id).update!(plaid_account_id: nil)
+    replacement = accounts(:investment)
+    AccountProvider.create!(provider: PlaidAccount.find(feed.id), account: replacement)
+
+    result = PlaidAccount::Processor.new(feed).process
+
+    assert replacement.entries.exists?(external_id: "batch-entry")
+    refute original.entries.exists?(external_id: "batch-entry")
+    assert result.transactions_applied
+  end
+
+  test "a link created after a cached miss receives the verified split positions" do
+    feed = plaid_accounts(:one)
+    feed.account.update!(plaid_account_id: nil)
+    prepare_split_import(feed.reload, balance: 50)
+    feed.update!(raw_transactions_payload: {})
+    assert_nil feed.current_account
+    assert_nil feed.account_provider
+    ledger = accounts(:investment)
+    link = AccountProvider.create!(provider: PlaidAccount.find(feed.id), account: ledger)
+
+    result = PlaidAccount::Processor.new(feed).process
+
+    assert_equal 1, result.holdings_processed
+    assert_equal 5, ledger.holdings.where(account_provider: link).sole.qty
+  end
+
   test "a relink after ledger import rejects publication but lets siblings process" do
     account = plaid_accounts(:one)
     prepare_split_import(account, balance: 50)
@@ -160,7 +191,9 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
       currency: "USD", current_balance: 10, raw_transactions_payload: account.raw_transactions_payload
     )
     sync = syncs(:plaid_item)
-    PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
+    assert_difference -> { original.syncs.count }, 1 do
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
+    end
     assert sibling.reload.current_account.entries.exists?(external_id: "batch-entry")
     assert_includes sync.sync_stats.fetch("errors").pluck("category"), "holdings"
     assert_equal 1, original.entries.where(external_id: "batch-entry").count

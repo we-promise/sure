@@ -29,15 +29,23 @@ class PlaidAccount < ApplicationRecord
     linked_account || account
   end
 
-  # Split snapshots select a ledger before processing activity. Serialize each
-  # write with unlink, without holding the link across security lookups.
-  def with_activity_ledger(expected)
-    return yield unless expected
+  # Pin the destination at the first write, not at the initial link lookup.
+  # Later writes must never split a batch across two ledgers.
+  def with_activity_ledger(ledger)
+    return yield unless ledger
 
     transaction do
       link = AccountProvider.lock.find_by(provider: self)
       destination = link ? link.account_id : Account.lock.find_by(plaid_account_id: id)&.id
-      raise Processor::LinkChanged, "Plaid ledger changed during import" unless destination == expected.id
+      unless ledger.account
+        reset_account_provider
+        reset_linked_account
+        reset_account
+        ledger.account = current_account
+      end
+      unless destination && destination == ledger.account&.id
+        raise Processor::LinkChanged, "Plaid ledger changed during import"
+      end
 
       yield
     end
