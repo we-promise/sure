@@ -378,6 +378,14 @@ class ReimbursementTest < ActiveSupport::TestCase
     assert_equal [ week_later ], Reimbursement.candidates_for(@bill, scope: @family.entries, search: "week").to_a
   end
 
+  test "candidates_for reaches past the default limit with a larger one" do
+    Reimbursement::CANDIDATE_LIMIT.times { create_transaction(account: @account, date: @bill.date, amount: -1, name: "Same day") }
+    late = create_transaction(account: @account, date: @bill.date + 60.days, amount: -10, name: "Same day, later")
+
+    assert_not_includes Reimbursement.candidates_for(@bill, scope: @family.entries, search: "same day"), late
+    assert_includes Reimbursement.candidates_for(@bill, scope: @family.entries, search: "same day", limit: Reimbursement::CANDIDATE_LIMIT * 2), late
+  end
+
   test "ungroup! restores the repayment's category after the Reimbursement category is renamed" do
     reimbursement = Reimbursement.group!(family: @family, entries: [ @bill, @repayment ])
     reimbursement.category.update!(name: "Paid back")

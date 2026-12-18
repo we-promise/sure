@@ -239,6 +239,22 @@ class ReimbursementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='reimbursement[shares][#{@bill.id}]'][value='45']"
   end
 
+  test "show more lists candidates past the limit and keeps the draft" do
+    coffees = Array.new(Reimbursement::CANDIDATE_LIMIT) { create_transaction(amount: 5, name: "Coffee", date: @bill.date, account: accounts(:depository)) }
+    @repayment.update!(date: @bill.date - 60.days)
+
+    get new_transaction_reimbursement_url(@bill)
+
+    assert_select "input[name='reimbursement[entry_ids][]'][value=?]", @repayment.id, count: 0
+    assert_select "button[form='reimbursement-search'][name='limit'][value=?]", (Reimbursement::CANDIDATE_LIMIT * 2).to_s
+
+    get new_transaction_reimbursement_url(@bill, limit: Reimbursement::CANDIDATE_LIMIT * 2, reimbursement: { draft: "1", entry_ids: [ coffees.first.id ] })
+
+    assert_select "input[name='reimbursement[entry_ids][]'][value=?]", @repayment.id
+    assert_select "input[name='reimbursement[entry_ids][]'][value=?][checked]", coffees.first.id
+    assert_select "button[name='limit']", count: 0
+  end
+
   test "edit renders an explicit group with a zero-share expense" do
     taxi = create_transaction(amount: 30, name: "Taxi", account: accounts(:depository))
     Reimbursement.group!(family: @user.family, entries: [ @bill, taxi, @repayment ], shares: { @bill.id => "60", taxi.id => "0" })

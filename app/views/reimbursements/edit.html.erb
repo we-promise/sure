@@ -18,7 +18,7 @@
           <% end %>
         <% end %>
 
-        <%= render "reimbursements/candidates", candidates: @candidates, share: true, checked_ids: @checked_ids, share_values: @draft_shares %>
+        <%= render "reimbursements/candidates", candidates: @candidates, share: true, checked_ids: @checked_ids, share_values: @draft_shares, more: @more_candidates %>
 
         <%= f.submit t(".submit") %>
       <% end %>

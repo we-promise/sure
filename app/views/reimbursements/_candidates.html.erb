@@ -1,4 +1,4 @@
-<%# locals: (candidates:, share: false, checked_ids: nil, share_values: nil) %>
+<%# locals: (candidates:, share: false, checked_ids: nil, share_values: nil, more: false) %>
 <%= render DS::Section.new(title: t("reimbursements.form.candidates"), count: candidates.size, divided: false) do %>
   <% if candidates.any? %>
     <div class="max-h-96 overflow-y-auto divide-y divide-subdued">
@@ -10,6 +10,19 @@
                    share_value: share_values&.dig(candidate.id) %>
       <% end %>
     </div>
+    <%# Submits the search form, so the draft and the search carry over like a search. %>
+    <% if more %>
+      <%= render DS::Button.new(
+        text: t("reimbursements.form.show_more"),
+        variant: "outline",
+        size: :sm,
+        type: "submit",
+        form: "reimbursement-search",
+        name: "limit",
+        value: candidate_limit + Reimbursement::CANDIDATE_LIMIT,
+        class: "mt-2"
+      ) %>
+    <% end %>
   <% else %>
     <p class="px-3 py-2.5 text-sm text-secondary"><%= t("reimbursements.form.no_candidates") %></p>
   <% end %>

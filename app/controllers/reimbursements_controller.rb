@@ -89,13 +89,22 @@ class ReimbursementsController < ApplicationController
       @checked_ids = selected_entry_ids if draft?
       @draft_shares = draft_share_values if draft?
 
-      found = Reimbursement.candidates_for(@entry, scope: Current.accessible_entries, search: params[:q]).to_a
+      found = Reimbursement.candidates_for(@entry, scope: Current.accessible_entries, search: params[:q], limit: candidate_limit + 1).to_a
+      @more_candidates = found.size > candidate_limit
+      found = found.first(candidate_limit)
       return found unless draft?
 
       listed_ids = [ @entry.id, *@members&.map(&:entry_id) ]
       ticked = Current.accessible_entries.where(id: @checked_ids).where.not(id: listed_ids).includes(:account).to_a
       ticked + (found - ticked)
     end
+
+    # "Show more" raises the limit a page at a time. The date window bounds how far it goes.
+    def candidate_limit
+      page = Reimbursement::CANDIDATE_LIMIT
+      @candidate_limit ||= [ params[:limit].to_i / page * page, page ].max
+    end
+    helper_method :candidate_limit
 
     def draft?
       params.dig(:reimbursement, :draft).present?
