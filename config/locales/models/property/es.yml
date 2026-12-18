@@ -1,0 +1,12 @@
+---
+es:
+  activerecord:
+    attributes:
+      property:
+        cost_tag: Etiqueta de coste
+    errors:
+      models:
+        property:
+          attributes:
+            cost_tag:
+              other_family: debe ser una de tus propias etiquetas
