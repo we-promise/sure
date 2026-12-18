@@ -347,6 +347,13 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     assert_includes job, "@gocardless_account.gocardless_item&.family&.broadcast_sync_complete"
   end
 
+  # Retries carry their own date range, so one that meets a running fetch must wait for it, not be dropped.
+  test "the generated fetch job waits for a running fetch of the same account" do
+    job = render_template("activities_fetch_job.rb.tt", class_name: "Gocardless", file_name: "gocardless")
+
+    assert_includes job, "deduplicate solid_queue_conflict: :block, lock_args_method: ->(args) { args.first }"
+  end
+
   test "inserts into a single-line enum before the first source that sorts after it" do
     result = append(<<~RUBY)
       class ProviderMerchant < Merchant
