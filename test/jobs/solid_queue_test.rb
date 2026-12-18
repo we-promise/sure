@@ -6,6 +6,7 @@ class SolidQueueTest < ActiveSupport::TestCase
     @adapter = ActiveJob::Base.queue_adapter
     ActiveJob::Base.queue_adapter = :solid_queue
     Sure.stubs(:solid_queue?).returns(true)
+    ApplicationJob.stubs(:concurrency_limit).returns(1)
   end
 
   teardown do
@@ -33,6 +34,49 @@ class SolidQueueTest < ActiveSupport::TestCase
     SolidQueue::ReadyExecution.claim([ BackgroundJobHealth::CHAT_QUEUE ], 1, nil).sole
 
     refute SolidQueueHealth.reply_queued?(response)
+  end
+
+  test "chats take at most their share of the AI threads, and one waiting its turn stays in line" do
+    first = messages(:chat1_assistant_response)
+    second = chats(:two).messages.create!(type: "AssistantMessage", content: "", ai_model: "gpt-4.1", status: :pending)
+    AssistantResponseJob.perform_later(messages(:chat1_user), first)
+    AssistantResponseJob.perform_later(messages(:chat1_user), second)
+
+    assert_equal 1, SolidQueue::ReadyExecution.where(queue_name: BackgroundJobHealth::CHAT_QUEUE).count
+    assert_equal 1, SolidQueue::BlockedExecution.count
+    SolidQueue::ReadyExecution.claim([ BackgroundJobHealth::CHAT_QUEUE ], 1, nil).sole
+
+    assert_not SolidQueueHealth.reply_queued?(first)
+    assert SolidQueueHealth.reply_queued?(second)
+  end
+
+  test "imports and other AI work take at most their share of the AI threads, leaving chat one" do
+    2.times { ProcessPdfJob.perform_later(imports(:pdf)) }
+    AssistantResponseJob.perform_later(messages(:chat1_user), messages(:chat1_assistant_response))
+
+    assert_equal 1, SolidQueue::ReadyExecution.where(queue_name: Ai::Routes.queue_for(:extract_pdf)).count
+    assert_equal 1, SolidQueue::BlockedExecution.count
+    assert SolidQueue::ReadyExecution.exists?(queue_name: BackgroundJobHealth::CHAT_QUEUE)
+  end
+
+  test "an import waiting for its share of the AI threads goes ahead of background work" do
+    ProcessPdfJob.any_instance.stubs(:perform)
+    ProcessPdfJob.perform_later(imports(:pdf))
+    background = EnhanceProviderMerchantsJob.perform_later(families(:dylan_family))
+    import = ProcessPdfJob.perform_later(imports(:pdf_processed))
+
+    perform_next(Ai::Routes.queue_for(:extract_pdf))
+
+    assert SolidQueue::Job.find_by!(active_job_id: import.job_id).ready?
+    assert SolidQueue::Job.find_by!(active_job_id: background.job_id).blocked?
+  end
+
+  test "no job on an AI queue trades its share of the AI threads for a lock of its own" do
+    Rails.application.eager_load!
+    own_lock = ApplicationJob.descendants.reject { _1.concurrency_key.equal?(ApplicationJob.concurrency_key) }
+
+    assert_not_empty own_lock
+    assert_empty own_lock.select { _1.queue_name.is_a?(Proc) || Ai::Routes.ai_queues.include?(_1.queue_name) }.map(&:name)
   end
 
   test "publishing an import delivers the claimed work once" do

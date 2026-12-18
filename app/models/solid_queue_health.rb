@@ -13,8 +13,9 @@ class SolidQueueHealth
 
   def self.reply_queued?(message)
     reference = { "_aj_globalid" => message.to_global_id.to_s }
-    SolidQueue::Job.joins(:ready_execution)
-      .where(queue_name: BackgroundJobHealth::CHAT_QUEUE, class_name: "AssistantResponseJob")
+    chats = SolidQueue::Job.where(queue_name: BackgroundJobHealth::CHAT_QUEUE, class_name: "AssistantResponseJob")
+    chats.where(id: SolidQueue::ReadyExecution.select(:job_id))
+      .or(chats.where(id: SolidQueue::BlockedExecution.select(:job_id)))
       .find_each(batch_size: 100).any? { |job| job.arguments.fetch("arguments").include?(reference) }
   end
 
