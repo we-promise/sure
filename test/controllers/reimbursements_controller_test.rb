@@ -110,6 +110,15 @@ class ReimbursementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='entry[excluded]']", count: 0
   end
 
+  test "edit offers share inputs for candidate expenses" do
+    Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
+    taxi = create_transaction(amount: 30, name: "Taxi", account: accounts(:depository))
+
+    get edit_transaction_reimbursement_url(@bill)
+
+    assert_select "input[name='reimbursement[shares][#{taxi.id}]']"
+  end
+
   test "the drawer blurs the reimbursed share in privacy mode" do
     Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
 
