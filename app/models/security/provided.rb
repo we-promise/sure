@@ -109,6 +109,12 @@ module Security::Provided
           next
         end
 
+        if provider_results.is_a?(StandardError)
+          log_security_search_failure(active_providers[idx], symbol, provider_results)
+          technical_failure&.call(active_providers[idx])
+          next
+        end
+
         provider_key = provider_key_for(active_providers[idx])
         # The keyless substitute's key is never stored, so a security found
         # through it follows providers.first and moves to the configured
@@ -193,8 +199,20 @@ module Security::Provided
           end
         end
       rescue => e
-        Rails.logger.warn("Security search failed for #{provider_key}: #{e.message}")
-        nil
+        e
+      end
+
+      # Logs on the caller thread, because the search future runs on another
+      # thread and must not open its own database connection for the log row.
+      def log_security_search_failure(provider, symbol, error)
+        DebugLogEntry.capture(
+          category: "security_search",
+          level: "warn",
+          message: "Security search failed",
+          source: "Security.search_provider",
+          provider: provider,
+          metadata: { query: symbol, provider_error: error.message }
+        )
       end
 
       ISIN_FORMAT = /\A[A-Z]{2}[A-Z0-9]{9}\d\z/

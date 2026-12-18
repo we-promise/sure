@@ -121,10 +121,16 @@ class Security::ProvidedTest < ActiveSupport::TestCase
 
     Security.stubs(:providers).returns([ good_provider, bad_provider ])
 
-    results = Security.search_provider("GOOG")
+    results = nil
+    assert_difference "DebugLogEntry.where(category: 'security_search').count", 1 do
+      results = Security.search_provider("GOOG")
+    end
 
     assert_equal 1, results.size
     assert_equal "GOOG", results.first.ticker
+    entry = DebugLogEntry.where(category: "security_search").order(:created_at, :id).last
+    assert_equal "yahoo_finance", entry.provider_key
+    assert_equal "API down", entry.metadata["provider_error"]
   end
 
   test "search_provider invokes technical_failure for a provider that errors" do
@@ -778,7 +784,8 @@ class Security::ProvidedTest < ActiveSupport::TestCase
 
   test "fund_scheme_identifier? detects opaque fund scheme codes and excludes normal tickers" do
     assert Security.new(ticker: "0P0000YWL1").fund_scheme_identifier?
-    assert Security.new(ticker: "123456").fund_scheme_identifier?
+    assert Security.new(ticker: "123456", price_provider: "mfapi").fund_scheme_identifier?
+    assert Security.new(ticker: "123456", price_provider: "mfapi", exchange_operating_mic: "XBOM").fund_scheme_identifier?
     assert Security.new(ticker: "INF879O01019").fund_scheme_identifier?
 
     assert_not Security.new(ticker: "AAPL").fund_scheme_identifier?
@@ -786,5 +793,13 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_not Security.new(ticker: "3M").fund_scheme_identifier?
     assert_not Security.new(ticker: "BRK.B").fund_scheme_identifier?
     assert_not Security.new(ticker: "600519", exchange_operating_mic: "XSHG").fund_scheme_identifier?
+  end
+
+  test "fund_scheme_identifier? requires the MFAPI provider and an exact six-digit code for numeric codes" do
+    assert_not Security.new(ticker: "123456").fund_scheme_identifier?
+    assert_not Security.new(ticker: "123456", price_provider: "twelve_data").fund_scheme_identifier?
+    assert_not Security.new(ticker: "1234567", price_provider: "mfapi").fund_scheme_identifier?
+    assert_not Security.new(ticker: "12345A", price_provider: "mfapi").fund_scheme_identifier?
+    assert_not Security.new(ticker: "123456", price_provider: "mfapi", exchange_operating_mic: "XSHG").fund_scheme_identifier?
   end
 end

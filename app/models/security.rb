@@ -188,6 +188,11 @@ class Security < ApplicationRecord
     XSHG XSHE XHKG XTSE XLON XPAR XETR XAMS XBRU XSWX XMIL XASX XKOS XTKS XIDX XTAI
   ].to_set.freeze
 
+  # AMFI scheme codes from MFAPI are six digits. BSE scrip codes are also
+  # numeric, so accept one only from the MFAPI provider and never on a known
+  # equity exchange.
+  AMFI_SCHEME_CODE = /\A\d{6}\z/
+
   def fund_scheme_identifier?
     return false if cash? || crypto?
 
@@ -198,9 +203,7 @@ class Security < ApplicationRecord
     return true if t.match?(/\A0P[0-9A-Z]+\z/i)
     return true if t.match?(/\A[A-Z]{2}[0-9A-Z]{10}\z/i)
 
-    # Digit-leading opaque codes (AMFI, etc.) can collide with numeric equity
-    # tickers on stock exchanges (e.g. 600519 on XSHG), so exclude known equity MICs.
-    return false unless t.match?(/\A\d[0-9A-Z]{5,}\z/i)
+    return false unless price_provider == "mfapi" && t.match?(AMFI_SCHEME_CODE)
     return false if exchange_operating_mic.present? && FUND_SCHEME_EQUITY_MICS.include?(exchange_operating_mic.upcase)
 
     true
@@ -467,7 +470,7 @@ class Security < ApplicationRecord
     ComboboxOption.new(
       symbol: ticker,
       name: name,
-      logo_url: logo_url,
+      logo_url: display_logo_url,
       exchange_operating_mic: exchange_operating_mic,
       country_code: country_code,
       price_provider: price_provider,
