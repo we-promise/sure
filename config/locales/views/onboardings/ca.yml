@@ -69,8 +69,6 @@ ca:
             title: Fes servir el teu propi agent d'IA
             description: Fes servir el teu propi assistent, connectat amb el teu permís.
         panels:
-          admin_on: Com a administrador, això també dona el consentiment de la teva llar per a les funcions d'IA que s'executen en segon pla, com la categorització.
-          admin_off: Com a administrador, això també retira el teu consentiment per a les funcions d'IA que s'executen en segon pla, com la categorització. Només continuen actives si un altre administrador té la IA activada.
           none:
             title: El teu assistent continua desactivat.
             body: Això desactiva l'assistent de l'app per al teu compte.

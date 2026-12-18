@@ -47,7 +47,7 @@ class AiRoutingMatrixTest < ActiveSupport::TestCase
   end
 
   test "every reason the router gives has a message" do
-    %i[not_configured capability_missing user_disabled].each do |reason|
+    %i[not_configured capability_missing user_disabled no_family_consent consent_outdated].each do |reason|
       assert I18n.exists?("ai.availability.#{reason}.member", :en), reason
     end
   end

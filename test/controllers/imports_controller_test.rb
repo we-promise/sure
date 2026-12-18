@@ -282,6 +282,19 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("imports.create.pdf_processing"), flash[:notice]
   end
 
+  test "a PDF from a person whose AI an admin turned off is refused before it's stored" do
+    member = users(:family_member)
+    member.update!(ai_allowed: false)
+    AccountStatement.stubs(:statement_manager?).returns(true)
+    sign_in member
+
+    assert_no_difference [ "AccountStatement.count", "Import.count", "ActiveStorage::Blob.count" ] do
+      post imports_url, params: { import: { import_file: file_fixture_upload("imports/sample_bank_statement.pdf", "application/pdf") } }
+    end
+    assert_redirected_to new_import_url
+    assert_equal I18n.t("ai.availability.blocked_by_admin.member"), flash[:alert]
+  end
+
   test "uploads pdf import through account statement" do
     assert_difference "AccountStatement.count", 1 do
       assert_difference "Import.where(type: 'PdfImport').count", 1 do

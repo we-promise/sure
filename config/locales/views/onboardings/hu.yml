@@ -67,8 +67,6 @@ hu:
             title: Saját MI-ügynök
             description: Használd a saját asszisztensedet, az engedélyeddel csatlakoztatva.
         panels:
-          admin_on: Adminisztrátorként ez egyben a háztartásod hozzájárulása is a háttérben futó MI-funkciókhoz, például a kategorizáláshoz.
-          admin_off: Adminisztrátorként ezzel egyben visszavonod a hozzájárulásodat a háttérben futó MI-funkciókhoz, például a kategorizáláshoz. Ezek csak akkor maradnak bekapcsolva, ha egy másik adminisztrátornál be van kapcsolva az MI.
           none:
             title: Az asszisztensed kikapcsolva marad.
             body: Ez kikapcsolja az alkalmazáson belüli asszisztenst a fiókodban.

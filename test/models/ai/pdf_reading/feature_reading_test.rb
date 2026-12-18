@@ -236,6 +236,7 @@ class Ai::PdfReading::FeatureReadingTest < ActiveSupport::TestCase
 
     def with_receipt_row(&block)
       stub_const(Ai::Routes, :MATRIX, Ai::Routes::MATRIX.merge(read_receipt: ROW)) do
+        @family.consent_ai!(:read_receipt, by: nil)
         stub_const(Ai::Requesters, :CLASSES, Ai::Requesters::CLASSES.merge(read_receipt: Requester.name), &block)
       end
     end

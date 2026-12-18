@@ -29,23 +29,44 @@ class Ai::RouterTest < ActiveSupport::TestCase
     assert_equal :user_disabled, Ai.availability(:search_documents, family: @family).reason
   end
 
-  test "family-level features need a family admin who turned AI on" do
+  test "every feature needs its row on the family's AI features page, whoever asks" do
     use_ai_routes
-    family_features = Ai::Routes.features.select { Ai::Routes.fetch(_1)[:consent] == :family }
-    assert_equal %i[categorize shadow_categorize detect_merchants enhance_merchants], family_features
+    assert_equal %i[categorize shadow_categorize detect_merchants enhance_merchants],
+                 Ai::Routes.features.select { Ai::Routes.fetch(_1)[:consent] == :family }
 
-    @family.users.update_all(ai_enabled: false)
-    users(:family_member).update!(ai_enabled: true)
-    family_features.each do |feature|
-      assert_equal :no_family_consent, Ai.availability(feature, family: @family).reason, feature
-      assert_equal :no_family_consent, Ai.availability(feature, family: @family, user: users(:family_member)).reason, feature
+    @family.update!(ai_consents: {})
+    Ai::Routes.features.each do |feature|
+      assert_equal :no_family_consent, Ai.availability(feature, family: @family, user: @user).reason, feature
     end
 
-    @user.update_column(:ai_enabled, true)
-    family_features.each { assert Ai.available?(_1, family: @family), _1 }
+    @family.consent_ai!(Ai::Routes.consent_keys + [ :shadow_categorize ], by: @user)
+    Ai::Routes.features.each { assert Ai.available?(_1, family: @family, user: @user), _1 }
+  end
 
-    @user.update_column(:active, false)
+  test "a member's switch doesn't turn on a row the family left off, and an admin's switch isn't the family's consent" do
+    use_ai_routes
+    @family.withdraw_ai_consent!(%i[chat categorize])
+
+    assert_equal :no_family_consent, Ai.availability(:chat, family: @family, user: @user).reason
     assert_equal :no_family_consent, Ai.availability(:categorize, family: @family).reason
+    assert Ai.available?(:bill_setup, family: @family, user: @user)
+  end
+
+  test "a row that now sends more than the family agreed to asks again; one that sends less doesn't" do
+    use_ai_routes
+    @family.update!(ai_consents: @family.ai_consents.merge("categorize" => { "sends" => %w[transaction_names], "at" => Time.current.iso8601, "by" => nil }))
+
+    availability = Ai.availability(:categorize, family: @family)
+    assert_equal :consent_outdated, availability.reason
+    assert_not availability.offered?
+    assert_includes availability.message_for(@user), "AI features"
+    assert_equal %w[transaction_notes transaction_amounts transaction_types merchant_names category_names], @family.ai_consent_additions(:categorize)
+
+    @family.consent_ai!(:categorize, by: @user)
+    assert Ai.available?(:categorize, family: @family)
+
+    @family.update!(ai_consents: @family.ai_consents.merge("categorize" => @family.ai_consents["categorize"].merge("sends" => Ai::Routes.sends_for(:categorize).map(&:to_s) + %w[retired_field])))
+    assert Ai.available?(:categorize, family: @family)
   end
 
   test "family consent doesn't stand in for a user's own switch" do
@@ -58,19 +79,18 @@ class Ai::RouterTest < ActiveSupport::TestCase
   end
 
   test "the switch is the column, not whether chat works" do
-    @family.update!(assistant_type: "mcp_only")
+    @family.withdraw_ai_consent!(:chat)
 
     use_ai_routes
     assert Ai.available?(:bill_setup, family: @family, user: @user)
   end
 
-  test "a family whose assistant is mcp_only has no chat, and keeps its other features" do
+  test "a family with its Chat row off has no chat, and keeps its other features" do
     use_ai_routes
-    @family.update!(assistant_type: "mcp_only")
+    @family.withdraw_ai_consent!(:chat)
 
     availability = Ai.availability(:chat, family: @family, user: @user)
-    assert_equal :assistant_off, availability.reason
-    assert_includes availability.message_for(@user), "MCP"
+    assert_equal :no_family_consent, availability.reason
     assert_not availability.offered?
     assert Ai.available?(:categorize, family: @family)
   end
@@ -132,16 +152,17 @@ class Ai::RouterTest < ActiveSupport::TestCase
 
   test "a family feature asked with no family, as an eval does, needs no family's consent" do
     use_ai_routes
-    @family.users.update_all(ai_enabled: false)
+    @family.update!(ai_consents: {})
 
     assert_nil Ai::Consent.denial(:categorize, family: nil, user: nil)
     assert_equal :no_family_consent, Ai.availability(:categorize, family: @family).reason
   end
 
-  test "without family consent, the message says a family admin turns AI on" do
+  test "without family consent, a member is told a family admin turns it on, and the admin where" do
     availability = Ai::Availability.unavailable(:categorize, :no_family_consent)
 
     assert_includes availability.message_for(users(:family_member)), "Categories"
     assert_includes availability.message_for(users(:family_member)), "family admin"
+    assert_includes availability.message_for(users(:family_admin)), "Settings → AI features"
   end
 end

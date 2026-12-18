@@ -163,12 +163,19 @@ flowchart LR
 - **A new feature is a row in `Ai::Routes::MATRIX`**, with `sends:` keys described in
   `config/locales/models/ai/en.yml`, and its key is permanent once released. Regenerate the table
   below with `bin/rails ai:routes_doc`; `ai_routing_matrix_test` fails when it's stale.
-- **Consent** is the level the matrix declares. A `user` feature needs the person's own AI switch
-  (`users.ai_enabled`); a `family` feature needs `Family#ai_consented?`, which until families
-  record consent means a family admin turned that switch on. Uploading a PDF for import is itself
-  the request, so `extract_pdf`, and `embed` asked with no user (the upload's search copy), need
-  no switch. A background run without the family's consent fails with `no_family_consent` (the
-  generation raises `Ai::Error::Unavailable`), so a rule run says why it changed nothing.
+- **Consent** has two levels. Every feature needs its row on the family's AI features page
+  (`Family#ai_consented?(key)`, stored in `families.ai_consents` with the `sends` the admin saw);
+  a release that makes a row send more gives `consent_outdated` until an admin reviews it. A
+  `user` feature then also needs the person's own AI switch (`users.ai_enabled`). Uploading a PDF
+  for import is itself the request, so `extract_pdf`, and `embed` asked with no user (the upload's
+  search copy), need no switch. A background run without the family's consent fails with
+  `no_family_consent` (the generation raises `Ai::Error::Unavailable`), so a rule run says why it
+  changed nothing.
+- **Adding a feature to consent:** put it under an existing row with `consent_as:`, or give it a
+  new key and add that key to `Ai::Routes::CONSENT_ROWS` with `ai.consent_rows.*` and the page's
+  `settings.ai.features.row.subtitle.*` texts (`ai_consent_test` checks every feature has a row).
+  Adding a `sends:` key to an existing row pauses it for every family until an admin reviews it,
+  so say so in the release notes.
 - **A spending limit is a routing rule.** `Ai::Spend` sums `llm_usages.estimated_cost` for each
   capped endpoint since the start of the UTC month; the router drops a capped endpoint's paid
   entries (`Ai::Route#paid?`: anything but an explicit $0 price) and resolves

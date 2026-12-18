@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
+  include ActionMailer::TestHelper
+
   setup do
     @user = users(:family_admin)
     sign_in @user
@@ -54,7 +56,7 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     patch settings_ai_features_url, params: { family: { chat: "0" } }
 
     assert_redirected_to accounts_url
-    assert_not_equal "mcp_only", @family.reload.assistant_type
+    assert @family.reload.ai_consented?(:chat)
   end
 
   test "the threshold shows only when a calibrated model categorizes, and both numbers are saved between 0 and 1" do

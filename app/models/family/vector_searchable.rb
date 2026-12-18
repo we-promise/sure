@@ -81,17 +81,13 @@ module Family::VectorSearchable
     max_results ? allowed.first(max_results) : allowed
   end
 
-  # An upload's search copy goes to the embedding model only while its uploader may use `embed`,
-  # their own switch included: a vault upload isn't itself a request for AI, unlike a PDF import
-  # (ProcessPdfJob). With no recorded uploader (work queued before uploaders were recorded, or a
-  # deleted user), only while someone in the family still has AI on. The switch is read as stored:
-  # User#ai_enabled? also asks whether chat is available, which embedding doesn't need.
-  def embedding_allowed_for?(uploader)
-    if uploader
-      uploader.ai_enabled && Ai.available?(:embed, family: self, user: uploader)
-    else
-      Ai.available?(:embed, family: self) && users.any?(&:ai_enabled)
-    end
+  # Uploads get a search copy while the family's Documents row is on, whoever uploaded them: the
+  # row is the household's decision, and a member's own switch covers only what they ask for.
+  def embedding_allowed? = Ai.available?(:embed, family: self)
+
+  # Makes the search copies of the stored statements that have none, after Documents is turned on.
+  def index_stored_statements_later
+    IndexStoredStatementsJob.perform_later(self)
   end
 
   def upload_document_later(file, uploader:)

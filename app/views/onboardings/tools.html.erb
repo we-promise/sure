@@ -14,6 +14,8 @@
 
 <% selected_tools = @user.onboarding_tools %>
 <% ai_mode = @user.onboarding_ai_mode %>
+<% turns_on_household = @user.turns_on_household_ai? %>
+<% features_link = t(".ai.panels.admin_html", link: link_to(t(".ai.panels.features_link"), settings_ai_features_path, class: "underline", target: "_blank")) %>
 
 <div class="grow max-w-lg w-full mx-auto bg-surface flex flex-col justify-center md:py-0 py-6 px-4 md:px-0">
   <div class="space-y-1 mb-6 text-center">
@@ -81,7 +83,7 @@
         <%= render DS::Note.new(title: t(".ai.panels.none.title")) do %>
           <p><%= t(".ai.panels.none.body") %></p>
           <% if @user.admin? %>
-            <p class="mt-2"><%= t(".ai.panels.admin_off") %></p>
+            <p class="mt-2"><%= features_link %></p>
           <% end %>
         <% end %>
       </div>
@@ -89,11 +91,12 @@
       <div class="hidden group-has-[#ai-mode-builtin:checked]:block" data-ai-panel="builtin">
         <%= render DS::Note.new(title: t(".ai.panels.builtin.title")) do %>
           <p><%= t(".ai.panels.builtin.body") %></p>
-          <% if @user.admin? %>
-            <p class="mt-2"><%= t(".ai.panels.admin_on") %></p>
+          <% if @user.admin? && !turns_on_household %>
+            <p class="mt-2"><%= features_link %></p>
           <% end %>
-          <% unless @user.ai_available? %>
-            <% if self_hosted? && @user.family.effective_assistant_type == "builtin" %>
+          <% chat = Ai.availability(:chat, family: @user.family, user: @user) %>
+          <% unless @user.ai_available? || (@user.admin? && chat.family_reason?) %>
+            <% if self_hosted? && @user.family.effective_assistant_type == "builtin" && !chat.family_reason? %>
               <p class="mt-2"><%= t(Ai::Config.current.source == :config_file ? ".ai.panels.builtin.not_configured_config_file" : ".ai.panels.builtin.not_configured") %></p>
             <% else %>
               <p class="mt-2"><%= t(".ai.panels.builtin.unavailable") %></p>
@@ -105,11 +108,24 @@
       <div class="hidden group-has-[#ai-mode-external:checked]:block" data-ai-panel="external">
         <%= render DS::Note.new(title: t(".ai.panels.external.title")) do %>
           <p><%= t(".ai.panels.external.body", product_name: product_name) %></p>
-          <% if @user.admin? %>
-            <p class="mt-2"><%= t(".ai.panels.admin_on") %></p>
+          <% if @user.admin? && !turns_on_household %>
+            <p class="mt-2"><%= features_link %></p>
           <% end %>
         <% end %>
       </div>
+
+      <% if turns_on_household %>
+        <div class="hidden group-has-[#ai-mode-builtin:checked]:block group-has-[#ai-mode-external:checked]:block space-y-2" data-ai-household>
+          <p class="text-sm text-primary"><%= t(".ai.household.note_html", link: link_to(t(".ai.panels.features_link"), settings_ai_features_path, class: "underline", target: "_blank")) %></p>
+          <%= render DS::Disclosure.new(title: t(".ai.household.what_it_sends")) do %>
+            <ul class="text-sm text-secondary space-y-1">
+              <% Ai::Routes::CONSENT_ROWS.each do |key| %>
+                <li><span class="text-primary"><%= t("ai.consent_rows.#{key}") %>:</span> <%= Ai::Routes.sends_for(key).map { t("ai.sends.#{_1}") }.to_sentence %></li>
+              <% end %>
+            </ul>
+          <% end %>
+        </div>
+      <% end %>
     </section>
     <% end %>
 

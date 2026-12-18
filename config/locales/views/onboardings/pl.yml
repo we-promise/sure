@@ -68,8 +68,6 @@ pl:
             title: Własny agent AI
             description: Używaj własnego asystenta, połączonego za Twoją zgodą.
         panels:
-          admin_on: Jako administrator wyrażasz tym samym zgodę Twojego gospodarstwa domowego na funkcje AI działające w tle, takie jak kategoryzacja.
-          admin_off: Jako administrator wycofujesz tym samym swoją zgodę na funkcje AI działające w tle, takie jak kategoryzacja. Pozostaną włączone tylko wtedy, gdy inny administrator ma włączone AI.
           none:
             title: Asystent pozostaje wyłączony.
             body: Wyłącza to asystenta w aplikacji dla Twojego konta.

@@ -67,8 +67,6 @@ vi:
             title: Dùng tác nhân AI của riêng bạn
             description: Dùng trợ lý của riêng bạn, được kết nối khi bạn cho phép.
         panels:
-          admin_on: Với tư cách quản trị viên, lựa chọn này cũng là sự đồng ý của hộ gia đình bạn cho các tính năng AI chạy ngầm, như phân loại.
-          admin_off: Với tư cách quản trị viên, lựa chọn này cũng rút lại sự đồng ý của bạn cho các tính năng AI chạy ngầm, như phân loại. Các tính năng này chỉ tiếp tục bật nếu một quản trị viên khác đã bật AI.
           none:
             title: Trợ lý của bạn vẫn tắt.
             body: Thao tác này tắt trợ lý trong ứng dụng cho tài khoản của bạn.

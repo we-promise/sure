@@ -43,6 +43,9 @@ module Ai::Routes
   # Merchants, Bills, PDF import. Documents (`embed`) has its own page.
   PAGE_FEATURES = %i[chat categorize detect_merchants bill_setup extract_pdf].freeze
 
+  # The AI features page's rows, in the same order, Documents last.
+  CONSENT_ROWS = (PAGE_FEATURES + %i[embed]).freeze
+
   module_function
 
   def features = MATRIX.keys
@@ -84,6 +87,9 @@ module Ai::Routes
 
   # The consent rows a person sees, one per thing they recognise.
   def consent_keys = features.reject { fetch(_1)[:shadow_of] }.map { consent_key(_1) }.uniq
+
+  # A row whose features run without anyone asking, on everyone's transactions.
+  def background?(key) = fetch(key)[:consent] == :family
 
   # Everything sent under one consent key, so a row's manifest covers its whole group.
   def sends_for(key)

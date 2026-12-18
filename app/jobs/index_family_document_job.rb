@@ -14,7 +14,7 @@ class IndexFamilyDocumentJob < ApplicationJob
     def index_document(document, family)
       return record_failure(document, family, "the upload is no longer stored") unless document.file.attached?
 
-      unless family.embedding_allowed_for?(document.uploader)
+      unless family.embedding_allowed?
         return record_failure(document, family, "embeddings are no longer available for this upload")
       end
 

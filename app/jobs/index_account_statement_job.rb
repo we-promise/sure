@@ -3,13 +3,10 @@
 class IndexAccountStatementJob < ApplicationJob
   queue_as { Ai::Routes.queue_for(:embed) }
 
-  # legacy_uploader_id: carried by jobs queued before statements recorded their uploader.
-  def perform(statement_id, legacy_uploader_id = nil)
+  # The second argument, an uploader's id, is carried by jobs queued by earlier releases and unused.
+  def perform(statement_id, _legacy_uploader_id = nil)
     statement = AccountStatement.find_by(id: statement_id)
-    return unless statement
-
-    uploader = statement.uploader || (User.find_by(id: legacy_uploader_id) if legacy_uploader_id)
-    return unless statement.family.embedding_allowed_for?(uploader)
+    return unless statement&.family&.embedding_allowed?
 
     return if statement.index_in_vector_store!
     return if statement.indexed_in_vector_store?

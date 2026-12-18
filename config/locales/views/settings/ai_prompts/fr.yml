@@ -16,7 +16,6 @@ fr:
           detect_merchants: "Votre autre personnalisation de détection des commerçants"
           categorize_transactions: "Votre autre personnalisation de catégorisation"
           body: "La catégorisation et la détection des commerçants conservent désormais une seule personnalisation chacune, quel que soit le fournisseur. Vous en aviez deux différentes : celle du fournisseur utilisé par cette installation a été conservée. L'autre figure ci-dessous jusqu'à ce que vous enregistriez cette page."
-        disable_ai: Désactiver l'assistant IA
         insight_dig_in:
           label: Message d'approfondissement
           subtitle: Premier message de la discussion lorsque vous approfondissez une analyse avec l'IA

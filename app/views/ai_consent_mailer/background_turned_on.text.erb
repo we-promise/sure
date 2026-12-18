@@ -1,0 +1,17 @@
+<%= t(".greeting", name: @user.display_name) %>
+
+<%= t(".intro", admin: @by&.display_name || t(".an_admin"), product: product_name) %>
+<% @keys.each do |key| %>
+
+<%= t("ai.consent_rows.#{key}") %>
+<%= t(".sends") %>
+<% Ai::Routes.sends_for(key).each do |item| %>
+- <%= t("ai.sends.#{item}") %>
+<% end %>
+<% end %>
+
+<%= t(".own_switch") %>
+
+<%= t(".settings_button") %>: <%= @settings_url %>
+
+<%= t(".footer_note") %>

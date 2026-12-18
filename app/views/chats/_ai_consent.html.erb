@@ -4,11 +4,15 @@
     <%= render "chats/ai_avatar" %>
   </div>
 
-  <h3 class="text-sm font-medium text-primary mb-1 -mt-2 text-center"><%= t(".title") %></h3>
+  <% unless Current.user.ai_blocked? %>
+    <h3 class="text-sm font-medium text-primary mb-1 -mt-2 text-center"><%= t(".title") %></h3>
+  <% end %>
 
   <p class="text-secondary mb-4 text-sm text-center">
     <% if Current.user.ai_available? %>
       <%= t(".available_description") %>
+    <% elsif Current.user.ai_blocked? %>
+      <%= t("ai.availability.blocked_by_admin.member") %>
     <% else %>
       <%= Current.user.chat_availability.message_for(Current.user) %>
     <% end %>
@@ -22,7 +26,9 @@
     <% end %>
   <% end %>
 
-  <p class="text-xs text-secondary text-center mt-2"><%= t(".disable_note") %></p>
+  <% unless Current.user.ai_blocked? %>
+    <p class="text-xs text-secondary text-center mt-2"><%= t(".disable_note") %></p>
+  <% end %>
   <% if Current.user.admin? %>
     <p class="text-xs text-secondary text-center mt-2"><%= t(".family_note") %></p>
   <% end %>

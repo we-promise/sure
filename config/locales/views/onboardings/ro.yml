@@ -62,8 +62,6 @@ ro:
             title: Folosește propriul agent AI
             description: Folosește propriul asistent, conectat cu permisiunea ta.
         panels:
-          admin_on: Ca administrator, prin aceasta îți dai și consimțământul gospodăriei pentru funcțiile AI care rulează în fundal, cum ar fi categorizarea.
-          admin_off: Ca administrator, prin aceasta îți retragi și consimțământul pentru funcțiile AI care rulează în fundal, cum ar fi categorizarea. Ele rămân active doar dacă un alt administrator are AI-ul activat.
           none:
             title: Asistentul tău rămâne dezactivat.
             body: Astfel dezactivezi asistentul integrat pentru contul tău.

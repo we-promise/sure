@@ -1,0 +1,9 @@
+<% type = Current.family.effective_assistant_type %>
+<%= styled_form_with model: Current.family, url: settings_ai_features_path, method: :patch,
+                     data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do |form| %>
+  <% options = [ [ t("settings.ai.features.chat_mode.builtin"), "builtin" ], [ t("settings.ai.features.chat_mode.external"), "external" ] ] %>
+  <%= form.select :assistant_type, options, { label: t("settings.ai.features.chat_mode.label"), selected: type }, { data: { "auto-submit-form-target": "auto" } } %>
+<% end %>
+<% if type == "external" %>
+  <p class="text-secondary"><%= @agent_available ? t("settings.ai.features.chat_mode.external_help") : t("settings.ai.features.chat_mode.external_unavailable") %></p>
+<% end %>

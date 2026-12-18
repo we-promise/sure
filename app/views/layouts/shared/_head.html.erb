@@ -26,7 +26,7 @@
     (function () {
       var apply = function () {
         <%# The layout renders the right sidebar only while the assistant is enabled. %>
-        var open = { left: <%= Current.user&.show_sidebar? ? "true" : "false" %>, right: <%= Current.user&.show_ai_sidebar? && Current.family&.assistant_enabled? ? "true" : "false" %> };
+        var open = { left: <%= Current.user&.show_sidebar? ? "true" : "false" %>, right: <%= Current.user&.show_ai_sidebar? && Current.family&.ai_consented?(:chat) ? "true" : "false" %> };
         var defaults = { left: 320, right: 400 }, absMax = { left: 480, right: 560 };
         var room = window.innerWidth - 84 - 400;
         var requested = {};

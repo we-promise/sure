@@ -22,6 +22,17 @@ module Ai::Instrumentation
     :off
   end
 
+  # Where prompts and answers also go, for the AI features page: the Langfuse host in content mode,
+  # with config/initializers/langfuse.rb's default.
+  def trace_host(env: ENV)
+    return unless mode(env:) == :content
+
+    url = env["LANGFUSE_HOST"].presence || "https://cloud.langfuse.com"
+    URI.parse(url).host || url
+  rescue URI::InvalidURIError
+    url
+  end
+
   # The subscribers for this mode, returned so the caller can unsubscribe them when code
   # reloads (config/initializers/ai_instrumentation.rb).
   def subscribe!(env: ENV)

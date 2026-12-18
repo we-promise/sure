@@ -222,9 +222,9 @@ class FamilyMerchantsControllerTest < ActionDispatch::IntegrationTest
     assert flash[:alert].present?
   end
 
-  test "enhance is refused while no family admin has turned AI on" do
+  test "enhance is refused while the family's Merchants row is off" do
     use_ai_routes
-    families(:dylan_family).users.update_all(ai_enabled: false)
+    families(:dylan_family).withdraw_ai_consent!(:detect_merchants)
 
     assert_no_enqueued_jobs(only: Ai::GenerationJob) do
       post enhance_family_merchants_path

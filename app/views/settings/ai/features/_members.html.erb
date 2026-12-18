@@ -1,0 +1,19 @@
+<%# locals: (members:) %>
+<div id="members">
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <div class="space-y-4 text-sm">
+    <% members.each do |member| %>
+      <div class="flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <p class="text-primary truncate" id="<%= dom_id(member, :ai_name) %>"><%= member.display_name %></p>
+          <p class="text-secondary"><%= t(".state.#{ai_member_state(member)}") %></p>
+        </div>
+        <%= form_with url: settings_ai_member_path(member), method: :patch, data: { controller: "auto-submit-form" } do %>
+          <%= render DS::Toggle.new(id: dom_id(member, :ai_allowed), name: "user[ai_allowed]", checked: member.ai_allowed,
+                "aria-labelledby": dom_id(member, :ai_name), data: { auto_submit_form_target: "auto" }) %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+</div>
