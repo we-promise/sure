@@ -122,6 +122,18 @@ class BudgetLeftOutTest < ApplicationSystemTestCase
     assert_equal 5_000, @line.reload.budgeted_spending
   end
 
+  test "Enter in an amount field saves it, and the saves and Confirm after it still go through" do
+    food = @budget.budget_categories.find_by!(category: categories(:food_and_drink))
+    visit budget_budget_categories_path(@budget)
+
+    fill_in dom_id(@line, :budgeted_spending), with: "350\n"
+    fill_in dom_id(food, :budgeted_spending), with: "120"
+    click_on I18n.t("budget_categories.confirm_button.confirm")
+
+    assert_current_path budget_path(@budget)
+    assert_equal [ 350, 120 ], [ @line, food ].map { |line| line.reload.budgeted_spending }
+  end
+
   test "a save that fails calls Confirm off, also for the next save" do
     visit budget_budget_categories_path(@budget)
 

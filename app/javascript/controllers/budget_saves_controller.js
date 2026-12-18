@@ -62,7 +62,9 @@ export default class extends Controller {
 
     event.preventDefault();
     if (confirming) this.#leaving = true;
-    this.#saveNext();
+    // After this event: during a form's submit event the browser ignores
+    // requestSubmit() on that form, so the save would never start.
+    setTimeout(() => this.#saveNext());
   }
 
   submitEnd({ detail: { formSubmission, success } }) {
