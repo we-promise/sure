@@ -1,4 +1,4 @@
-<%# locals: (button_text:, search_label:, apply_text:, hidden_fields: {}, list_controllers: "list-filter", url: root_path, method: :get, form_data: { turbo_frame: "dashboard_sections", turbo_action: "advance" }) %>
+<%# locals: (button_text:, search_label:, apply_text:, hidden_fields: {}, list_controllers: "list-filter", url: root_path, method: :get, form_data: { turbo_frame: "dashboard_sections", turbo_action: "advance" }, width_class: "w-56") %>
 <%# The checklist filter a dashboard widget puts beside its month picker: a
     GET form back into the dashboard_sections frame, so the selection lives in
     the URL, with a searchable list of options (yielded by the caller, one
@@ -18,7 +18,7 @@
      ) %>
 
   <% popover.with_custom_content do %>
-    <%= form_with url: url, method: method, data: form_data, class: "p-3 w-56 space-y-2" do %>
+    <%= form_with url: url, method: method, data: form_data, class: "p-3 space-y-2 #{width_class}" do %>
       <% hidden_fields.each do |name, value| %>
         <% if value.is_a?(Array) %>
           <% value.each do |item| %>
