@@ -37,6 +37,11 @@ class AiPromptsTest < ActiveSupport::TestCase
     "enhance_merchants" => [ :enhance_merchants, { merchants: MERCHANTS } ]
   }.freeze
 
+  # Chat's prompts: a system prompt with no user message to fill.
+  CHAT_PROMPTS = %w[chat_system chat_intro].freeze
+
+  def chat_golden(variant) = GOLDEN.join("chat_system.#{variant}.txt").read
+
   def render(name, feature, **locals)
     route = Ai::Route.new(feature:, model: AiTestHelper.test_config.models.first, prompt: name)
     Ai::Prompt.for(feature, default: name, route:, family: nil, locale: nil, locals:)
@@ -90,12 +95,70 @@ class AiPromptsTest < ActiveSupport::TestCase
     assert_equal golden("categorize_transactions", "input"), rendered.input
   end
 
-  test "every prompt folder has both parts, and every locale file a base" do
+  # Chat's prompt, against the text the Ruby that held it built. Fixed date; the context window
+  # decides whether accounts and categories are listed or counted.
+  { "typical" => 128_000, "small" => 2048 }.each do |variant, window|
+    test "chat_system renders today's text for a family with accounts and categories, #{variant} window" do
+      Setting.stubs(:llm_context_window).returns(window)
+
+      travel_to(Time.zone.local(2026, 12, 8, 9)) { assert_equal chat_golden(variant), chats(:one).instructions_for(nil) }
+    end
+  end
+
+  test "chat_system renders today's text for a family with nothing yet" do
+    travel_to(Time.zone.local(2026, 12, 8, 9)) { assert_equal chat_golden("none"), Chat.new(user: users(:empty)).instructions_for(nil) }
+  end
+
+  test "chat_system renders today's text for a large family" do
+    Setting.stubs(:llm_context_window).returns(128_000)
+    family = chats(:one).user.family
+    26.times { |i| family.accounts.create!(name: "Roster Account #{i}", balance: 100, currency: "USD", accountable: Depository.new) }
+
+    travel_to(Time.zone.local(2026, 12, 8, 9)) { assert_equal chat_golden("large"), chats(:one).instructions_for(nil) }
+  end
+
+  test "chat_system renders today's text after a family override" do
+    Setting.stubs(:llm_context_window).returns(128_000)
+    chats(:one).user.family.update!(ai_prompt_chat_system: "Be terse.")
+
+    travel_to(Time.zone.local(2026, 12, 8, 9)) { assert_equal chat_golden("override"), chats(:one).instructions_for(nil) }
+  end
+
+  test "an override keeps the session context on a route whose folder has none" do
+    chat = chats(:one)
+    endpoint = Ai::Config::Endpoint.new(name: "compatible", protocol: :compatible, api_key: "test-key")
+    route = Ai::Route.new(feature: :chat, model: Ai::Config::Model.new(endpoint:, name: "m"), prompt: "chat_intro")
+    locals = chat.prompt_locals
+    context = Ai::Prompt.for(:chat, default: "chat_system", route: nil, family: nil, locale: nil, locals:).context
+    intro = Ai::Prompt.for(:chat, default: "chat_intro", route: nil, family: nil, locale: nil, locals:).instructions
+
+    assert_equal "#{intro}\n", chat.instructions_for(route), "the folder's own choice stands without an override"
+
+    chat.user.family.update!(ai_prompt_chat_system: "Be terse.")
+    assert_equal "Be terse.\n#{context}", chat.instructions_for(route)
+  end
+
+  test "chat_intro renders today's text" do
+    travel_to(Time.zone.local(2026, 12, 8, 9)) do
+      assert_equal GOLDEN.join("chat_intro.instructions.txt").read, chats(:intro).instructions_for(nil)
+    end
+  end
+
+  test "chat_system is rendered in the person's language, for a locale file to apply" do
+    chat = chats(:one)
+    chat.user.update!(locale: "de")
+    Ai::Prompt.expects(:for).with(:chat, has_entries(default: "chat_system", locale: "de"))
+      .returns(Ai::Prompt::Rendered.new(instructions: "Anweisungen\n", input: nil, context: "Kontext\n"))
+
+    assert_equal "Anweisungen\n\nKontext\n", chat.instructions_for(nil)
+  end
+
+  test "every prompt folder has its parts, and every locale file a base" do
     folders = Ai::Prompt::ROOT.children.select(&:directory?).reject { _1.basename.to_s == "shared" }
 
     folders.each do |folder|
       assert folder.join("instructions.txt.erb").exist?, "#{folder.basename} has no instructions.txt.erb"
-      assert folder.join("input.txt.erb").exist?, "#{folder.basename} has no input.txt.erb"
+      assert folder.join("input.txt.erb").exist?, "#{folder.basename} has no input.txt.erb" unless CHAT_PROMPTS.include?(folder.basename.to_s)
       folder.glob("*.*.txt.erb").each do |localized|
         part, locale = localized.basename.to_s.split(".").first(2)
         assert folder.join("#{part}.txt.erb").exist?, "#{localized} has no base file"
@@ -111,6 +174,7 @@ class AiPromptsTest < ActiveSupport::TestCase
     used += Ai::Config::Model::OCR_PROMPTS.map { "ocr_#{_1}" }
     # extract_pdf's two generations each run their own folder; a route entry's prompt doesn't name them.
     used += [ Ai::Generations::ReadPdf, Ai::Generations::ExtractBankStatement ].map(&:prompt_key)
+    used += CHAT_PROMPTS
     folders = Ai::Prompt::ROOT.children.select(&:directory?).map { _1.basename.to_s } - %w[shared]
 
     assert_empty folders - used, "prompt folders no route can name"
