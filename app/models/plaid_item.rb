@@ -130,9 +130,10 @@ class PlaidItem < ApplicationRecord
   #
   # `as_of` is captured once and passed down, so every account in one sync
   # dates a rate change the same way, as RedbarkItem#process_accounts does.
-  def process_accounts(as_of: Date.current)
-    plaid_accounts.each do |plaid_account|
-      PlaidAccount::Processor.new(plaid_account, as_of: as_of).process
+  def process_accounts(as_of: Date.current, unreadable_ids: nil)
+    plaid_accounts.reload.to_h do |plaid_account|
+      processor = PlaidAccount::Processor.new(plaid_account, as_of: as_of)
+      [ plaid_account, processor.process(defer_transactions: unreadable_ids&.include?(plaid_account.plaid_id)) ]
     end
   end
 

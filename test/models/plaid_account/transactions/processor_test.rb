@@ -20,12 +20,12 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
 
     PlaidAccount::Transactions::CategoryMatcher.stubs(:new).returns(category_matcher_mock)
     PlaidEntry::Processor.expects(:new)
-                         .with(added_transactions.first, plaid_account: @plaid_account, category_matcher: category_matcher_mock)
+                         .with(added_transactions.first, plaid_account: @plaid_account, account: @plaid_account.current_account, category_matcher: category_matcher_mock)
                          .returns(mock_processor)
                          .once
 
     PlaidEntry::Processor.expects(:new)
-                         .with(modified_transactions.first, plaid_account: @plaid_account, category_matcher: category_matcher_mock)
+                         .with(modified_transactions.first, plaid_account: @plaid_account, account: @plaid_account.current_account, category_matcher: category_matcher_mock)
                          .returns(mock_processor)
                          .once
 

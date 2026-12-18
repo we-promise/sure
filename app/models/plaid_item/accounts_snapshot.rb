@@ -2,9 +2,13 @@
 # providers a convenience method, get_account_data which scopes the item-level payload
 # to each Plaid Account
 class PlaidItem::AccountsSnapshot
+  attr_reader :reissued_ids, :unreadable_ids
+
   def initialize(plaid_item, plaid_provider:)
     @plaid_item = plaid_item
     @plaid_provider = plaid_provider
+    @reissued_ids = {}
+    @unreadable_ids = Set.new
   end
 
   # Plaid reports no balance at all for some payment-only accounts, such as
@@ -41,23 +45,95 @@ class PlaidItem::AccountsSnapshot
     transactions_data.cursor
   end
 
+  def retries_by_feed
+    @retries_by_feed ||= PlaidTransactionRetry.where(plaid_account_id: plaid_item.plaid_accounts.select(:id)).group_by(&:plaid_account_id)
+  end
+
+  # A refetch can follow both an ID change and an omitted-feed failure.
+  # The original ID then survives only in the retained rows.
+  def register_transaction_ids(feed, returned_ids)
+    ids = [ feed.plaid_id_in_database ]
+    payloads = retries_by_feed.fetch(feed.id, []).map do |retry_record|
+      read_transactions(feed, retry_record) { retry_record.payload }
+    end
+    payloads << read_transactions(feed) { feed.raw_transactions_payload }
+    payloads.compact.each do |payload|
+      PlaidTransactionRetry::KEYS.each { |key| ids.concat(Array(payload[key]).pluck("account_id")) }
+    end
+    ids.compact.uniq.each do |id|
+      reissued_ids[id] = feed.plaid_id unless id == feed.plaid_id || returned_ids.include?(id)
+    end
+  end
+
+  # An unknown ID may be an alias stored only in an unreadable payload.
+  def routable?(changes = nil)
+    return true if unreadable_ids.empty?
+    changes ||= transactions_data
+    return false unless changes
+
+    healthy = plaid_item.plaid_accounts.pluck(:plaid_id).to_set - unreadable_ids
+    (changes.added + changes.modified + changes.removed).all? do |row|
+      healthy.include?(reissued_ids.fetch(row.account_id, row.account_id))
+    end
+  end
+
+  def transactions_data
+    return nil unless can_fetch_transactions?
+
+    @transactions_data ||= plaid_provider.get_transactions(
+      plaid_item.access_token,
+      next_cursor: plaid_item.next_cursor
+    )
+  end
+
+  # Older workers can advance the regular cursor without checking retries.
+  # Read that gap only for invalidation, never to import old activity again.
+  def retry_history
+    plaid_provider.get_transactions(plaid_item.access_token, next_cursor: plaid_item.retry_cursor)
+  rescue Plaid::ApiError => error
+    code = plaid_error_code(error)
+    raise if code == "ITEM_LOGIN_REQUIRED"
+
+    DebugLogEntry.capture(
+      category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+      message: "Plaid retry history unavailable; deferred retained transactions", family: plaid_item.family,
+      metadata: { plaid_item_id: plaid_item.id, error_code: code }
+    )
+    nil
+  end
+
+  def account_scoped_transactions_data(account_id)
+    return if unreadable_ids.include?(account_id)
+    return nil unless transactions_data
+
+    matches = ->(row) { reissued_ids.fetch(row.account_id, row.account_id) == account_id }
+    TransactionsData.new(
+      added: transactions_data.added.select(&matches),
+      modified: transactions_data.modified.select(&matches),
+      removed: transactions_data.removed.select(&matches)
+    )
+  end
+
   private
     attr_reader :plaid_item, :plaid_provider
+
+    def read_transactions(feed, retry_record = nil)
+      yield
+    rescue ActiveRecord::Encryption::Errors::Decryption
+      unreadable_ids << feed.plaid_id
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+        message: "Deferred Plaid transactions because a transaction payload could not be decrypted",
+        family: plaid_item.family, account: feed.current_account, account_provider: feed.account_provider,
+        metadata: { plaid_item_id: plaid_item.id, plaid_account_id: feed.id, retry_id: retry_record&.id }.compact
+      )
+      nil
+    end
 
     TransactionsData = Data.define(:added, :modified, :removed)
     LiabilitiesData = Data.define(:credit, :mortgage, :student)
     InvestmentsData = Data.define(:transactions, :holdings, :securities)
     AccountData = Data.define(:account_data, :transactions_data, :investments_data, :liabilities_data)
-
-    def account_scoped_transactions_data(account_id)
-      return nil unless transactions_data
-
-      TransactionsData.new(
-        added: transactions_data.added.select { |t| t.account_id == account_id },
-        modified: transactions_data.modified.select { |t| t.account_id == account_id },
-        removed: transactions_data.removed.select { |t| t.account_id == account_id }
-      )
-    end
 
     def account_scoped_investments_data(account_id)
       return nil unless investments_data
@@ -88,15 +164,6 @@ class PlaidItem::AccountsSnapshot
 
     def can_fetch_transactions?
       plaid_item.supports_product?("transactions") && accounts.any?
-    end
-
-    def transactions_data
-      return nil unless can_fetch_transactions?
-
-      @transactions_data ||= plaid_provider.get_transactions(
-        plaid_item.access_token,
-        next_cursor: plaid_item.next_cursor
-      )
     end
 
     def can_fetch_investments?
