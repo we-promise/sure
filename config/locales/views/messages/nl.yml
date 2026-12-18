@@ -1,6 +1,8 @@
 ---
 nl:
   messages:
+    assistant:
+      reasoning: "Redenering van de assistent"
     create:
       chat_not_found: "Deze chat is niet meer beschikbaar."
     chat_form:
