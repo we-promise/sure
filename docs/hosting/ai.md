@@ -177,7 +177,7 @@ the model if it can do more or less.
 <!-- ai:presets_doc -->
 | Preset | Name | Protocol | Location | URL | Models it lists | Routes it fills | A model you add can |
 |---|---|---|---|---|---|---|---|
-| `anthropic` | Anthropic | anthropic | cloud | https://api.anthropic.com | `claude-sonnet-4-6`, `claude-haiku-4-5` | chat, bill_setup, extract_pdf: `claude-sonnet-4-6`; categorize, detect_merchants, enhance_merchants: `claude-haiku-4-5` | set per model |
+| `anthropic` | Anthropic | anthropic | cloud | https://api.anthropic.com | `claude-sonnet-5-5`, `claude-haiku-5-5` | chat, bill_setup, extract_pdf: `claude-sonnet-5-5`; categorize, detect_merchants, enhance_merchants: `claude-haiku-5-5` | set per model |
 | `cohere` | Cohere | compatible | cloud | https://api.cohere.ai/compatibility/v1 | none: add the server's | none | tools, streaming, structured_output |
 | `gemini` | Google Gemini | compatible | cloud | https://generativelanguage.googleapis.com/v1beta/openai | none: add the server's | none | tools, vision, streaming, structured_output |
 | `jev` | Jev (TypeSafe) | jev | cloud | https://api.typesafe.ai | `jev-latest` | categorize: `jev-latest` | set per model |
