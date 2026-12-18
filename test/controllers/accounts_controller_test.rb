@@ -3275,6 +3275,47 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_url(accounts(:credit_card))
   end
 
+  test "toggle_exclude_from_auto_match removes only this account's pending auto-match suggestions" do
+    as_outflow = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+    as_inflow = pending_transfer(from: accounts(:other_asset), to: @account, amount: 520)
+    with_kinds = pending_transfer(from: @account, to: accounts(:credit_card), amount: 530, outflow_kind: "cc_payment", inflow_kind: "funds_movement")
+    confirmed = pending_transfer(from: @account, to: accounts(:credit_card), amount: 540).tap { |transfer| transfer.update!(status: "confirmed") }
+    elsewhere = pending_transfer(from: accounts(:other_asset), to: accounts(:credit_card), amount: 550)
+
+    assert_no_enqueued_jobs(only: AutoMatchTransfersJob) do
+      patch toggle_exclude_from_auto_match_account_url(@account)
+    end
+
+    assert_redirected_to accounts_path
+    assert @account.reload.exclude_from_auto_match?
+    assert_not Transfer.exists?(as_outflow.id)
+    assert_not Transfer.exists?(as_inflow.id)
+    assert Transfer.exists?(with_kinds.id), "a pending transfer with kinds already set is not a suggestion"
+    assert Transfer.exists?(confirmed.id)
+    assert Transfer.exists?(elsewhere.id), "a suggestion between two other accounts is left alone"
+  end
+
+  test "toggle_exclude_from_auto_match turned off again queues a match run" do
+    @account.update!(exclude_from_auto_match: true)
+
+    assert_enqueued_with(job: AutoMatchTransfersJob, args: [ @account.family ]) do
+      patch toggle_exclude_from_auto_match_account_url(@account)
+    end
+
+    assert_redirected_to accounts_path
+    assert_not @account.reload.exclude_from_auto_match?
+  end
+
+  test "toggle_exclude_from_auto_match requires write permission" do
+    sign_in users(:family_member)
+    account = accounts(:credit_card)
+
+    patch toggle_exclude_from_auto_match_account_url(account)
+
+    assert_redirected_to account_url(account)
+    assert_not account.reload.exclude_from_auto_match?
+  end
+
   test "logo_options shows the icons found and Brandfetch inside the logo frame without saving" do
     Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
     @account.update!(institution_domain: "krungsri.com")
@@ -3580,6 +3621,12 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def pending_transfer(from:, to:, amount:, outflow_kind: "standard", inflow_kind: "standard")
+      outflow = create_transaction(account: from, amount: amount, kind: outflow_kind)
+      inflow = create_transaction(account: to, amount: -amount, kind: inflow_kind)
+      Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction)
+    end
+
     # A manual (unsynced) account with no entries, so counts stay exact.
     def create_manual_account
       @user.family.accounts.create!(

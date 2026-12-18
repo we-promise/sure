@@ -60,6 +60,7 @@ module Family::AutoTransferMatchable
     exclude_same_connection_pairs: false,
     require_compatible_categories: false,
     displace_pending_cross_currency: false,
+    exclude_opted_out_accounts: false,
     on_or_after: nil
   )
     date_window = coerce_transfer_match_date_window!(date_window)
@@ -88,6 +89,7 @@ module Family::AutoTransferMatchable
         exclude_same_connection_pairs:,
         require_compatible_categories:,
         displace_pending_cross_currency:,
+        exclude_opted_out_accounts:,
         lower_exchange_rate_bound: 1 - exchange_rate_tolerance,
         upper_exchange_rate_bound: 1 + exchange_rate_tolerance
       }
@@ -181,7 +183,10 @@ module Family::AutoTransferMatchable
         require_compatible_categories: true,
         # A pending cross-currency guess is not final: an exact same-currency
         # counterpart that turns up later replaces it (find_or_create_transfer!).
-        displace_pending_cross_currency: true
+        displace_pending_cross_currency: true,
+        # An account the user excluded from auto-match is never paired here;
+        # manual matching and the hint still offer it.
+        exclude_opted_out_accounts: true
       }
       candidates = transfer_match_candidates(**match_options, on_or_after:).to_a
       if on_or_after
@@ -672,6 +677,7 @@ module Family::AutoTransferMatchable
             outflow_accounts.family_id = :family_id AND
             inflow_accounts.status IN ('draft', 'active') AND
             outflow_accounts.status IN ('draft', 'active') AND
+            (:exclude_opted_out_accounts = FALSE OR (inflow_accounts.exclude_from_auto_match = FALSE AND outflow_accounts.exclude_from_auto_match = FALSE)) AND
             existing_transfers.id IS NULL AND
             (:account_id IS NULL OR inflow_candidates.account_id = :account_id OR outflow_candidates.account_id = :account_id) AND
             (:inflow_transaction_id IS NULL OR inflow_candidates.entryable_id = :inflow_transaction_id) AND
@@ -756,6 +762,7 @@ module Family::AutoTransferMatchable
             outflow_accounts.family_id = :family_id AND
             inflow_accounts.status IN ('draft', 'active') AND
             outflow_accounts.status IN ('draft', 'active') AND
+            (:exclude_opted_out_accounts = FALSE OR (inflow_accounts.exclude_from_auto_match = FALSE AND outflow_accounts.exclude_from_auto_match = FALSE)) AND
             existing_transfers.id IS NULL AND
             (:account_id IS NULL OR inflow_candidates.account_id = :account_id OR outflow_candidates.account_id = :account_id) AND
             ABS(inflow_candidates.amount / NULLIF(outflow_candidates.amount * COALESCE(
