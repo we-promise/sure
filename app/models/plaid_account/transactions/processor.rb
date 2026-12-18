@@ -10,6 +10,7 @@ class PlaidAccount::Transactions::Processor
     # lifetime without rewriting the encrypted response for every entry.
     modified_transactions.each_slice(100) do |rows|
       PlaidAccount.transaction(requires_new: true) do
+        verify_ledger!
         rows.each do |transaction|
           PlaidEntry::Processor.new(
             transaction,
@@ -22,14 +23,24 @@ class PlaidAccount::Transactions::Processor
       end
     end
 
+    return if removed_transactions.empty?
+
     PlaidAccount.transaction(requires_new: true) do
+      verify_ledger!
       removed_transactions.each { |transaction| remove_plaid_transaction(transaction) }
-      yield removed_transactions if block_given? && removed_transactions.any?
+      yield removed_transactions if block_given?
     end
   end
 
   private
     attr_reader :plaid_account
+
+    def verify_ledger!
+      destination, = plaid_account.locked_ledger_destination
+      return if destination && destination == account&.id
+
+      raise PlaidAccount::Processor::LinkChanged, "Plaid ledger changed during import"
+    end
 
     def category_matcher
       @category_matcher ||= PlaidAccount::Transactions::CategoryMatcher.new(family_categories)

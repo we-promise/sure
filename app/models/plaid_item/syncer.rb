@@ -121,8 +121,7 @@ class PlaidItem::Syncer
       outcomes.each do |account, result|
         next unless result.ledger_id
 
-        link = AccountProvider.lock.find_by(provider: account)
-        destination = link ? link.account_id : Account.lock.find_by(plaid_account_id: account.id)&.id
+        destination, link = account.locked_ledger_destination
         next if destination == result.ledger_id
 
         return { plaid_item_id: plaid_item.id, plaid_account_id: account.id, account_provider_id: link&.id,

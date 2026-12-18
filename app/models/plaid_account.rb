@@ -30,6 +30,14 @@ class PlaidAccount < ApplicationRecord
     linked_account || account
   end
 
+  # Check the live destination inside each write or acknowledgement transaction.
+  # Unlink takes the provider link before clearing the legacy foreign key.
+  def locked_ledger_destination
+    link = AccountProvider.lock.find_by(provider: self)
+    destination = link ? link.account_id : Account.lock.find_by(plaid_account_id: id)&.id
+    [ destination, link ]
+  end
+
   def upsert_plaid_snapshot!(account_snapshot)
     assign_attributes(
       current_balance: account_snapshot.balances.current,

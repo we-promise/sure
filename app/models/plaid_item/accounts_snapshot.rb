@@ -9,6 +9,7 @@ class PlaidItem::AccountsSnapshot
     @plaid_provider = plaid_provider
     @reissued_ids = {}
     @unreadable_ids = Set.new
+    @unreadable_payloads = []
   end
 
   # Plaid reports no balance at all for some payment-only accounts, such as
@@ -114,6 +115,16 @@ class PlaidItem::AccountsSnapshot
     )
   end
 
+  def report_unreadable_payloads
+    @unreadable_payloads.each do |context|
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+        message: "Deferred Plaid transactions because a transaction payload could not be decrypted",
+        **context
+      )
+    end
+  end
+
   private
     attr_reader :plaid_item, :plaid_provider
 
@@ -121,12 +132,10 @@ class PlaidItem::AccountsSnapshot
       yield
     rescue ActiveRecord::Encryption::Errors::Decryption
       unreadable_ids << feed.plaid_id
-      DebugLogEntry.capture(
-        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
-        message: "Deferred Plaid transactions because a transaction payload could not be decrypted",
+      @unreadable_payloads << {
         family: plaid_item.family, account: feed.current_account, account_provider: feed.account_provider,
         metadata: { plaid_item_id: plaid_item.id, plaid_account_id: feed.id, retry_id: retry_record&.id }.compact
-      )
+      }
       nil
     end
 

@@ -272,6 +272,35 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal "after", @plaid_item.reload.next_cursor
   end
 
+  test "a cached destination detached before processing cannot receive a write or receipt" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    original = feed.current_account
+    processor = PlaidAccount::Transactions::Processor.new(feed, account: original)
+    Account.find(original.id).update!(plaid_account_id: nil)
+    receipts = []
+
+    assert_raises(PlaidAccount::Processor::LinkChanged) { processor.process { |rows| receipts.concat(rows) } }
+    assert_empty receipts
+    refute original.entries.exists?(external_id: "batch-entry")
+  end
+
+  test "a relink after additions commit prevents removal from the detached ledger" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    original = feed.current_account
+    link = AccountProvider.create!(provider: feed, account: original)
+    other = accounts(:investment)
+    payload = feed.raw_transactions_payload.merge("removed" => [ { "transaction_id" => "batch-entry" } ])
+    processor = PlaidAccount::Transactions::Processor.new(feed, account: original, payload: payload)
+
+    assert_raises(PlaidAccount::Processor::LinkChanged) do
+      processor.process { Entry.current_transaction.after_commit { link.update!(account: other) } }
+    end
+    assert original.entries.exists?(external_id: "batch-entry")
+    refute other.entries.exists?(external_id: "batch-entry")
+  end
+
   test "a repeated removal cannot delete a previous copy on the replacement ledger" do
     feed = plaid_accounts(:one)
     prepare_transaction_import(feed, balance: 50)
@@ -279,7 +308,9 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     other = accounts(:investment)
     link = AccountProvider.create!(account: original, provider: feed)
     [ original, other ].each do |ledger|
-      PlaidAccount::Transactions::Processor.new(feed, account: ledger).process
+      Account::ProviderImportAdapter.new(ledger).import_transaction(
+        external_id: "batch-entry", amount: 5, currency: "USD", date: Date.current, name: "Existing", source: "plaid"
+      )
       assert ledger.entries.exists?(external_id: "batch-entry")
     end
 
