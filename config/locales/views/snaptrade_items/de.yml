@@ -95,6 +95,7 @@ de:
       requires_update: "Verbindung muss aktualisiert werden"
       error: "Sync-Fehler"
       status: "Zuletzt synchronisiert vor %{timestamp} – %{summary}"
+      status_without_summary: "Zuletzt synchronisiert vor %{timestamp}"
       status_never: "Noch nie synchronisiert"
       reconnect: "Erneut verbinden"
       connect_brokerage: "Broker verbinden"

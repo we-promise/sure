@@ -213,6 +213,8 @@ id:
         tooltip_projected: "Diproyeksikan: %{amount}"
         tooltip_saved: "Tersimpan: %{amount}"
         tooltip_target_relation: "%{percent}% dari target %{target}"
+        target_label: "Target · %{amount}"
+        shortfall_label: "Kurang %{amount}"
         pace_unknown: "Riwayat pada rekening-rekening ini belum cukup untuk mengukur laju, sehingga belum ada proyeksi."
       catch_up:
         title: "Tabung %{amount}/bln lebih banyak untuk mengejar target"
