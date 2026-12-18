@@ -10,6 +10,7 @@
                      entry: member.entry,
                      checked: true,
                      share: member.outflow?,
+                     share_value: (number_with_precision(member.share || 0, precision: Money::Currency.new(member.entry.currency).default_precision) if member.outflow? && @reimbursement.explicit_shares?),
                      share_placeholder: (format_money(Money.new(member.share || 0, member.entry.currency)) if member.outflow?) %>
         <% end %>
       <% end %>

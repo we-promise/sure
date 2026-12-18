@@ -70,8 +70,9 @@ class Reimbursement < ApplicationRecord
   def regroup!(entries:, shares: {}, authorize: ->(_) { true })
     self.class.transaction do
       lock_members!(entries, authorize)
+      kept_parts = kept_part_attributes
       release!
-      apply!(entries, shares)
+      apply!(entries, shares, kept_parts)
     end
   end
 
@@ -102,7 +103,9 @@ class Reimbursement < ApplicationRecord
   end
 
   private
-    def apply!(entries, shares)
+    # @param kept_parts [Hash{String => Hash}] split attributes of a previous kept part per
+    #   outflow id, so a regroup keeps what the user changed on it
+    def apply!(entries, shares, kept_parts = {})
       entries = lock_entries!(entries.map(&:id))
       outflows, inflows = entries.partition { |entry| entry.amount.positive? }
 
@@ -115,7 +118,7 @@ class Reimbursement < ApplicationRecord
       outflows.each do |outflow|
         share = shares.fetch(outflow.id)
         reimbursement_entries.create!(entry: outflow, role: "outflow", share: share.positive? ? share : nil)
-        split_outflow!(outflow, share, category) if share.positive?
+        split_outflow!(outflow, share, category, kept_parts[outflow.id]) if share.positive?
       end
 
       inflows.each do |inflow|
@@ -123,7 +126,8 @@ class Reimbursement < ApplicationRecord
           entry: inflow,
           role: "inflow",
           previous_category_id: inflow.entryable.category_id,
-          previous_category_locked: inflow.entryable.locked?(:category_id)
+          previous_category_locked: inflow.entryable.locked?(:category_id),
+          previous_user_modified: inflow.user_modified?
         )
         inflow.update!(excluded: true)
         inflow.mark_user_modified!
@@ -138,6 +142,7 @@ class Reimbursement < ApplicationRecord
       members = reimbursement_entries.includes(entry: :entryable).to_a
       reimbursement_entries.delete_all
       reimbursement_entries.reset
+      category = self.class.category_for(family)
 
       members.each do |member|
         entry = member.entry
@@ -147,22 +152,41 @@ class Reimbursement < ApplicationRecord
           # other way, so the check is for an outflow whose split was already removed.
           entry.unsplit! if member.share && entry.split_parent?
         else
-          entry.update!(excluded: false)
-          entry.entryable.update!(category_id: member.previous_category_id)
-          entry.entryable.unlock_attr!(:category_id) unless member.previous_category_locked?
+          entry.update!(excluded: false, user_modified: member.previous_user_modified?)
+          restore_category!(entry.entryable, member, category)
         end
       end
     end
 
-    # The kept part comes first and keeps the outflow's category; the reimbursed part is
-    # excluded so it counts nowhere. Both lock their category so rules leave them alone.
-    def split_outflow!(outflow, share, category)
+    # A category the user picked while the repayment was grouped stays; only the
+    # Reimbursement category grouping set is undone, with the lock it replaced.
+    def restore_category!(txn, member, category)
+      return unless txn.category_id == category.id
+
+      txn.update!(category_id: member.previous_category_id)
+      txn.unlock_attr!(:category_id) unless member.previous_category_locked?
+    end
+
+    # What the user can change on each outflow's kept part, by outflow id.
+    def kept_part_attributes
+      outflow_ids = reimbursement_entries.select(&:outflow?).map(&:entry_id)
+
+      Entry.where(parent_entry_id: outflow_ids, excluded: false).includes(entryable: :tags).to_h do |part|
+        txn = part.entryable
+        [ part.parent_entry_id, { name: part.name, notes: part.notes, category_id: txn.category_id, merchant_id: txn.merchant_id, tag_ids: txn.tag_ids } ]
+      end
+    end
+
+    # The kept part comes first and keeps the outflow's category, or what the user set on
+    # the previous kept part; the reimbursed part is excluded so it counts nowhere. Both
+    # lock their category so rules leave them alone.
+    def split_outflow!(outflow, share, category, kept_part = nil)
       txn = outflow.entryable
       shared = { name: outflow.name, merchant_id: txn.merchant_id, tag_ids: txn.tag_ids }
       kept = outflow.amount - share
 
       splits = []
-      splits << shared.merge(amount: kept, category_id: txn.category_id) if kept.positive?
+      splits << shared.merge(category_id: txn.category_id).merge(kept_part || {}).merge(amount: kept) if kept.positive?
       splits << shared.merge(amount: share, category_id: category.id, excluded: true)
 
       outflow.split!(splits, lock_attributes: true)
@@ -208,8 +232,11 @@ class Reimbursement < ApplicationRecord
     # @return [Hash{String => BigDecimal}] reimbursed amount per outflow id, each between zero
     #   and the outflow's amount and summing to total
     def allocate(outflows, total, shares)
-      shares = shares.to_h.transform_keys(&:to_s).compact_blank
-      shares = shares.any? ? explicit_shares(outflows, shares) : proportional_shares(outflows, total)
+      # Only selected outflows count: a share typed for an unticked one doesn't switch
+      # the group to explicit shares.
+      shares = shares.to_h.transform_keys(&:to_s).compact_blank.slice(*outflows.map(&:id))
+      self.explicit_shares = shares.any?
+      shares = explicit_shares? ? given_shares(outflows, shares) : proportional_shares(outflows, total)
 
       fail_with!(:invalid_shares) unless shares.values.sum == total
       fail_with!(:invalid_shares) if outflows.any? { |outflow| !shares[outflow.id].between?(0, outflow.amount) }
@@ -219,7 +246,7 @@ class Reimbursement < ApplicationRecord
 
     # Shares the amount columns can't store would be rounded on save, and the split
     # parts would no longer add up to their outflow.
-    def explicit_shares(outflows, shares)
+    def given_shares(outflows, shares)
       shares = outflows.to_h { |outflow| [ outflow.id, shares.fetch(outflow.id, 0).to_d ] }
       fail_with!(:invalid_shares) if shares.values.any? { |share| share.round(Entry::SplitParts::AMOUNT_SCALE) != share }
       shares

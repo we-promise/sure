@@ -185,6 +185,24 @@ class ReimbursementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal(-60, @repayment.reload.amount)
   end
 
+  test "edit fills in explicit shares so an unchanged save keeps them" do
+    taxi = create_transaction(amount: 30, name: "Taxi", account: accounts(:depository))
+    Reimbursement.group!(family: @user.family, entries: [ @bill, taxi, @repayment ], shares: { @bill.id => "50", taxi.id => "10" })
+
+    get edit_transaction_reimbursement_url(@bill)
+
+    assert_select "input[name='reimbursement[shares][#{@bill.id}]'][value='50.00']"
+    assert_select "input[name='reimbursement[shares][#{taxi.id}]'][value='10.00']"
+  end
+
+  test "edit leaves proportional shares blank" do
+    Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
+
+    get edit_transaction_reimbursement_url(@bill)
+
+    assert_select "input[name='reimbursement[shares][#{@bill.id}]']:not([value])"
+  end
+
   test "a grouped repayment's date can't be edited" do
     Reimbursement.group!(family: @user.family, entries: [ @bill, @repayment ])
 
