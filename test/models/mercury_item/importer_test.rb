@@ -313,6 +313,33 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert_nil @item.requires_update_at
   end
 
+  test "a rejection from a superseded endpoint does not outlast an import at the current endpoint" do
+    @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
+    create_linked_account("acc_001")
+    accounts = { accounts: [ account_payload("acc_001", "Business Checking") ] }
+
+    rejecting_provider = mock
+    rejecting_provider.stubs(:get_accounts).raises(
+      Provider::Mercury::MercuryError.new("Unauthorized", :unauthorized)
+    )
+    old_endpoint_import = MercuryItem::Importer.new(MercuryItem.find(@item.id), mercury_provider: rejecting_provider)
+    run_old_endpoint_import = -> { assert_raises(Provider::Mercury::MercuryError) { old_endpoint_import.import } }
+
+    @item.update!(base_url: "https://api-sandbox.mercury.com/api/v1")
+
+    # The old endpoint rejects while the import at the new one is fetching transactions.
+    new_endpoint_provider = Object.new
+    new_endpoint_provider.define_singleton_method(:get_accounts) { accounts }
+    new_endpoint_provider.define_singleton_method(:get_account_transactions) do |*, **|
+      run_old_endpoint_import.call
+      { transactions: [] }
+    end
+
+    assert MercuryItem::Importer.new(@item, mercury_provider: new_endpoint_provider).import[:success]
+    assert @item.reload.good?
+    assert_nil @item.requires_update_at
+  end
+
   test "clears requires_update when the accounts snapshot failed to save" do
     @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
     create_linked_account("acc_001")

@@ -12,9 +12,10 @@ class MercuryItem::Importer
     @mercury_item = mercury_item
     @mercury_provider = mercury_provider
     @sync_start_date = sync_start_date
-    # The token mercury_provider was built with, so a rejection can be matched
-    # to the credential it was for.
+    # The token and endpoint mercury_provider was built with, so a rejection can
+    # be matched to the credential it was for.
     @token = mercury_item.token
+    @base_url = mercury_item.effective_base_url
   end
 
   def import
@@ -461,11 +462,11 @@ class MercuryItem::Importer
 
     # Each rejection is stamped, even a repeated one, so an overlapping import
     # that started earlier can tell it apart from the warning it saw at startup.
-    # A rejection of a token the user has since replaced says nothing about the
-    # current one, so it isn't recorded.
+    # A rejection of a token or endpoint the user has since replaced says nothing
+    # about the current one, so it isn't recorded.
     def mark_requires_update
       update_status_under_lock(:requires_update) do |item|
-        next if item.token != @token
+        next if item.token != @token || item.effective_base_url != @base_url
 
         item.update!(status: :requires_update, requires_update_at: Time.current)
       end
