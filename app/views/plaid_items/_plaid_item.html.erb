@@ -1,5 +1,9 @@
 <%# locals: (plaid_item:, visible_accounts:) %>
 
+<% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(plaid_item, visible_accounts) %>
+
+<% sync_error = ProviderItem::CardComponent.visible_sync_error(plaid_item, visible_accounts) %>
+
 <%= tag.div id: dom_id(plaid_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
@@ -27,7 +31,7 @@
                 <%= icon "alert-triangle", size: "sm", color: "warning" %>
                 <%= tag.span t(".requires_update") %>
               </div>
-            <% elsif plaid_item.sync_error.present? %>
+            <% elsif sync_error.present? %>
               <div class="text-secondary flex items-center gap-1">
                 <%= icon "alert-circle", size: "sm", color: "destructive" %>
                 <%= tag.span t(".error"), class: "text-destructive" %>
@@ -85,9 +89,10 @@
     <% unless plaid_item.scheduled_for_deletion? %>
       <div class="space-y-4 mt-4">
         <%# The accounts index passes visible_accounts filtered to the viewer
-            (AccountsController#visible_card_accounts). Nothing here reads
-            Current.user: the partial can be rendered outside a request, where
-            it is nil. %>
+            (AccountsController#visible_card_accounts). This section reads
+            Current.user only through whole_connection_visible, which treats a
+            nil user as a non-admin: the partial can be rendered outside a
+            request, where it is nil. %>
         <% if visible_accounts.any? %>
           <%= render "accounts/index/account_groups", accounts: visible_accounts %>
         <% end %>
@@ -100,7 +105,8 @@
            end %>
         <%= render ProviderSyncSummary.new(
           stats: stats,
-          provider_item: plaid_item, show_account_details: visible_accounts.size == plaid_item.accounts.size
+          provider_item: plaid_item, show_account_details: whole_connection_visible,
+          show_account_counts: whole_connection_visible
         ) %>
 
         <% if plaid_item.accounts.empty? %>
