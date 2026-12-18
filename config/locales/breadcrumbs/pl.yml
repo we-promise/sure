@@ -6,6 +6,7 @@ pl:
     accounts: Konta
     ai_categorization: Kategoryzacja
     ai_documents: Dokumenty
+    ai_health: Stan AI
     ai_endpoints: Punkty końcowe AI
     ai_families: Gospodarstwa domowe
     ai_family_routes: Nasze trasy

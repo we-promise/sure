@@ -46,6 +46,12 @@ tr:
     trend_change:
       no_change: değişiklik yok
     require_connector_owner: Yalnızca kendi eklediğiniz bağlantıları yönetebilirsiniz
+    ai_stopped_banner:
+      title:
+        one: Bir yapay zeka özelliği çalışmayı durdurdu
+        other: "%{count} yapay zeka özelliği çalışmayı durdurdu"
+      review: Yapay zeka özelliklerini gözden geçir
+      dismiss: Kapat
     sidekiq_health_banner:
       title: Bazı veriler güncel olmayabilir
       body: Arka plan işleri işlenmiyor; bu nedenle bakiyeler, net değer ve hesap senkronizasyonları güncel olmayabilir veya eksik olabilir.

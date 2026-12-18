@@ -406,6 +406,144 @@ it:
         update:
           saved: Documenti salvati.
           invalid_threshold: Usa una soglia di punteggio da 0 a 1.
+      health:
+        create:
+          queued: Controlli IA messi in coda. I risultati appariranno qui quando i worker li avranno completati.
+        show:
+          title: Stato dell'IA
+          subtitle: Se ogni funzionalità IA può funzionare su questa istanza e lo stato dei server e dei worker che la supportano.
+          run_checks: Esegui controlli
+          worker_down: I worker IA sembrano fermi o in ritardo, quindi i controlli potrebbero non essere eseguiti e le funzionalità che richiedono l'IA potrebbero restare in attesa.
+          cost_note: I controlli inviano piccole richieste fittizie a ogni modello in uso, che un fornitore a pagamento addebita. I tuoi dati non vengono inviati.
+        features:
+          all_working: Tutte le funzionalità IA possono funzionare su questa istanza.
+          title:
+            one: Una funzionalità IA non può funzionare
+            other: "%{count} funzionalità IA non possono funzionare"
+        models:
+          title: Modelli
+          subtitle: Ogni modello usato da una funzionalità, secondo gli ultimi controlli e chiamate.
+          empty: Nessuna funzionalità IA ha ancora un modello.
+        model:
+          not_checked: Mai controllato
+          used_by: "Usato da: %{features}"
+          latency: "superato in %{milliseconds} ms"
+          declared_only: "Dichiarato, non controllato: %{capabilities}"
+          context_too_large: "Questo modello è impostato su una finestra di contesto di %{declared} token, ma il suo server lo esegue con %{served}. Le richieste lunghe potrebbero fallire: riduci la finestra di contesto del modello o aumentala sul server."
+          marked_down: "Saltato per ora: il server %{problem}."
+        checks:
+          models: Nell'elenco dei modelli del server
+          chat: Risponde a una chat
+        states:
+          up: Attivo
+          down: Non attivo
+          unchecked: Non controllato
+        checked: "Controllato %{time} fa"
+        checked_stale: "%{checked} (potrebbe essere obsoleto)"
+        failures:
+          extension_not_available: PostgreSQL non ha l'estensione vettoriale
+          images_refused: Il server non accetta immagini per questo modello
+          invalid_response: La risposta non è utilizzabile
+          missing_binary: Il renderer pdftoppm (poppler-utils) non è installato sul worker
+          model_not_available: Il server non elenca questo modello
+          no_credit: Il saldo della chiave è esaurito
+          no_tool_call: Il modello ha risposto senza chiamare lo strumento
+          other_model: "Ha risposto un altro modello, quindi questo non è stato controllato. È normale per un modello automatico di un gateway; altrimenti il server non ha questo modello."
+          render_failed: pdftoppm (poppler-utils) non è riuscito a renderizzare la pagina di test. Controlla il limite di memoria e i log del worker.
+          request_failed: Il server ha rifiutato la richiesta
+          timeout: "Nessuna risposta entro il timeout dell'endpoint"
+          tools_refused: Il server rifiuta gli strumenti per questo modello
+          unauthorized: Il server ha rifiutato la chiave
+          unreachable: Il server non è raggiungibile
+        document_store:
+          title: Archivio documenti
+          subtitle: Dove i documenti salvati vengono indicizzati per la ricerca.
+          store: Archivio
+          none: Nessuno
+          extension: Estensione vettoriale
+          available: Disponibile
+          not_available: Non disponibile
+          tables: Frammenti indicizzati
+          no_tables: Nessuno ancora
+          check: Ultimo controllo
+          qdrant: Non ancora supportato
+        rates:
+          title: Ultimi 7 giorni
+          subtitle: Come sono andate le chiamate di ciascun modello sulle chiavi proprie di questa istanza.
+          empty: Nessuna chiamata IA negli ultimi 7 giorni.
+          model: Modello
+          feature: Funzionalità
+          calls: Chiamate
+          unusable: Inutilizzabili
+          escalated: Scalate
+          failed_over: Deviazione
+          help: "Inutilizzabili: la sua risposta non è stata utilizzabile. Scalate: ha preso in carico la chiamata dopo una risposta inutilizzabile di un altro modello. Deviazione: ha preso in carico la chiamata perché un altro modello non era attivo."
+        agreement:
+          title: Confronto con un secondo modello
+          subtitle: Quanto spesso il modello di confronto ha concordato con il modello in uso negli ultimi 30 giorni, per livello di confidenza. I conteggi includono tutte le famiglie che hanno attivato i confronti.
+          feature: Funzionalità
+          primary: In uso
+          shadow: Confrontato
+          confidence: Confidenza
+          no_confidence: Non indicata
+          band: "%{floor} a %{ceiling}"
+          band_top: "%{floor} o più"
+          count: Elementi
+          agreed: Concordi
+        workers:
+          title: Code e worker
+          subtitle: I processi worker che eseguono il lavoro IA e ciò che li attende.
+          share_local_host: Più di un worker IA è in esecuzione mentre «chat locale prima» è attivo. Ognuno conta da solo le richieste a un host locale, quindi insieme possono inviargliene più di quante riesca a gestirne. Esegui un solo worker IA oppure disattiva l'opzione nelle route IA.
+          disagree_title: I worker IA hanno configurazioni IA diverse
+          disagree: "Sono stati avviati con file di configurazione o variabili IA diversi, quindi le impostazioni in uso dipendono da quale è stato avviato per ultimo. Dai a tutti la stessa configurazione e riavviali."
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: nessun digest
+          no_workers: Nessun worker IA è in esecuzione.
+          workers: Worker IA
+          worker: Worker
+          threads: Thread IA
+          tracing: Tracciamento
+          lanes: Code
+          lane: Coda
+          queues:
+            ai_interactive: Chat e altro lavoro interattivo
+            ai_prompt: Importazione PDF e documenti
+            ai_background: Lavoro in background
+          waiting: In attesa
+          oldest: Più vecchia in attesa
+          seconds:
+            one: 1 secondo
+            other: "%{count} secondi"
+          hosts: Host di modelli locali
+          host: Host
+          size: Richieste alla volta
+          not_in_use: Non in uso
+          running: In esecuzione
+          interruptions: Interruzioni
+        configuration:
+          title: Configurazione e tracciamento
+          source: Impostato da
+          digest: Digest
+          tracing: Tracciamento
+          tracing_host: Inviato a
+          prompts_leave: Prompt e risposte lasciano questo server
+          prompts_yes: Sì, all'host di tracciamento
+          prompts_no: Non per il tracciamento
+          both_set: Le chiavi di Langfuse e OTLP_ENDPOINT sono entrambe impostate, quindi viene usato solo Langfuse, con prompt e risposte. Rimuovi le chiavi di Langfuse per inviare tracce senza di essi a OTLP_ENDPOINT.
+          tracing_help: Questo è il tracciamento del processo web. Quello di ciascun worker è elencato sopra.
+        sources:
+          ui: Queste pagine delle impostazioni
+          config_file: Il file di configurazione IA (AI_CONFIG)
+          legacy_env: Le vecchie variabili d'ambiente IA
+        tracing_modes:
+          content: "Attivo, con prompt e risposte"
+          metadata: "Attivo, senza prompt né risposte"
+          "off": Disattivo
+        diagnostics:
+          title: Diagnostica
+          subtitle: Incolla questo in una segnalazione di bug. Non contiene chiavi, indirizzi web, nomi di famiglie, prompt o transazioni, e i nomi dei tuoi server vengono sostituiti.
+          copy: Copia diagnostica
+          copied: Copiata
       features:
         show:
           title: Funzionalità IA
@@ -428,6 +566,7 @@ it:
             'off': Disattivo
             outdated: Da rivedere
             unavailable: Non disponibile
+            down: Non attivo
           sends: 'Invia:'
           may_use: 'Può usare:'
           no_endpoints: Nessun modello di IA è ancora configurato per questo.

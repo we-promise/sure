@@ -7,6 +7,7 @@ it:
       advanced_section_title: Avanzate
       ai_categorization_label: Categorizzazione
       ai_documents_label: Documenti
+      ai_health_label: Stato dell'IA
       ai_endpoints_label: Endpoint
       ai_families_label: Famiglie
       ai_family_routes_label: I nostri percorsi
