@@ -1,0 +1,237 @@
+require "test_helper"
+
+# A provider can keep sending one price for a security day after day while the
+# market moves. Those days are valued at the stored market price, and the
+# account's daily reconciliations, which carry the provider's frozen total, no
+# longer pin the balance to it.
+class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
+  setup do
+    @family = families(:empty)
+    @account = @family.accounts.create!(name: "Broker", balance: 1400, cash_balance: 500, currency: "USD", accountable: Investment.new)
+    coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Provider", currency: "USD")
+    @account_provider = AccountProvider.create!(account: @account, provider: coinstats_account)
+    @security = Security.create!(ticker: "STUK", name: "Stuck Feed")
+  end
+
+  # 10 units and 500 cash. The provider reports 100 a unit from 5 days ago to
+  # yesterday, then 90 today; the market fell 2 a day over the same days.
+  def build_stuck_feed(provider_prices: { 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 90 },
+                       market_prices: { 6 => 100, 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 92, 0 => 90 })
+    market_prices.each do |days_ago, price|
+      Security::Price.create!(security: @security, date: days_ago.days.ago.to_date, price: price, currency: "USD")
+    end
+    provider_prices.each do |days_ago, price|
+      @account.holdings.create!(
+        security: @security, date: days_ago.days.ago.to_date, qty: 10, price: price, amount: 10 * price,
+        currency: "USD", account_provider: @account_provider
+      )
+    end
+
+    valuation(6.days.ago.to_date, 1500, "opening_anchor")
+    # Each sync leaves the previous day's provider total as a reconciliation.
+    provider_prices.except(0).each { |days_ago, price| valuation(days_ago.days.ago.to_date, 500 + 10 * price, "reconciliation") }
+    valuation(Date.current, 500 + 10 * provider_prices[0], "current_anchor")
+  end
+
+  def valuation(date, amount, kind)
+    @account.entries.create!(name: "Valuation", date: date, amount: amount, currency: "USD", entryable: Valuation.new(kind: kind))
+  end
+
+  def sync
+    Balance::Materializer.new(@account, strategy: :reverse).materialize_balances
+  end
+
+  def holding_on(days_ago)
+    @account.holdings.find_by!(security: @security, date: days_ago.days.ago.to_date)
+  end
+
+  def balance_on(days_ago)
+    @account.balances.find_by!(date: days_ago.days.ago.to_date).balance
+  end
+
+  test "values the days of a stuck provider price at the stored market price" do
+    build_stuck_feed
+
+    sync
+
+    { 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 92 }.each do |days_ago, market|
+      holding = holding_on(days_ago)
+      assert_equal market, holding.price, "price #{days_ago} days ago"
+      assert_equal 10 * market, holding.amount, "amount #{days_ago} days ago"
+      assert_equal 100, holding.provider_price, "provider price kept #{days_ago} days ago"
+      assert_equal 10, holding.qty
+      assert_equal @account_provider.id, holding.account_provider_id
+    end
+    assert_equal 90, holding_on(0).price
+    assert_nil holding_on(0).provider_price
+  end
+
+  test "a stuck day's balance is cash plus the market-valued holdings, not the provider's total" do
+    build_stuck_feed
+
+    sync
+
+    # Without the skip, each stuck day reads its reconciliation: 1500.
+    assert_equal 1420, balance_on(1)
+    assert_equal 1460, balance_on(3)
+    assert_equal 1500, balance_on(5) # the market price matched the provider's that day
+    assert_equal 1400, balance_on(0)
+
+    day = 1.day.ago.to_date
+    chart_value = @account.balance_series(period: Period.last_30_days).values.find { |v| v.date == day }.value
+    assert_equal Money.new(1420, "USD"), chart_value
+    net_worth = @family.balance_sheet.net_worth_series(period: Period.last_30_days).values.find { |v| v.date == day }.value
+    assert_equal Money.new(1420, "USD"), net_worth
+  end
+
+  test "the stuck days stay corrected on the next sync" do
+    build_stuck_feed
+
+    sync
+    sync
+
+    assert_equal 92, holding_on(1).price
+    assert_equal 1420, balance_on(1)
+  end
+
+  test "records one debug log entry per stuck run, once" do
+    build_stuck_feed
+
+    assert_difference -> { DebugLogEntry.where(category: "provider_sync", source: "Holding::StuckProviderPrices").count }, 1 do
+      sync
+    end
+    entry = DebugLogEntry.where(source: "Holding::StuckProviderPrices").last
+    assert_equal @account_provider.id, entry.account_provider_id
+    assert_equal @security.id, entry.metadata["security_id"]
+    assert_equal 5.days.ago.to_date.iso8601, entry.metadata["first_stuck_date"]
+
+    assert_no_difference -> { DebugLogEntry.where(source: "Holding::StuckProviderPrices").count } do
+      sync
+    end
+  end
+
+  test "a reconciliation on a day that is not stuck still resets the balance" do
+    build_stuck_feed(
+      provider_prices: { 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 93, 0 => 90 },
+      market_prices: { 6 => 100, 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 92, 0 => 90 }
+    )
+
+    sync
+
+    assert_equal 93, holding_on(1).price
+    assert_nil holding_on(1).provider_price
+    assert_equal 1430, balance_on(1)
+  end
+
+  test "a provider price held while the market price is also flat is not stuck" do
+    build_stuck_feed(market_prices: { 6 => 100, 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 90 })
+
+    sync
+
+    assert_nil holding_on(1).provider_price
+    assert_equal 1500, balance_on(1)
+  end
+
+  test "a run shorter than the threshold is not stuck" do
+    build_stuck_feed(
+      provider_prices: { 5 => 100, 4 => 98, 3 => 97, 2 => 97, 1 => 92, 0 => 90 },
+      market_prices: { 6 => 100, 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 92, 0 => 90 }
+    )
+
+    sync
+
+    assert_nil holding_on(2).provider_price
+    assert_equal 970, holding_on(2).amount
+  end
+
+  test "a run at the threshold is stuck" do
+    build_stuck_feed(
+      provider_prices: { 5 => 100, 4 => 98, 3 => 97, 2 => 97, 1 => 97, 0 => 90 },
+      market_prices: { 6 => 100, 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 92, 0 => 90 }
+    )
+
+    sync
+
+    assert_equal 940, holding_on(2).amount
+    assert_equal 98, holding_on(4).price
+  end
+
+  test "only quoted market days count toward the threshold" do
+    build_stuck_feed(
+      provider_prices: { 5 => 100, 4 => 98, 3 => 97, 2 => 97, 1 => 97, 0 => 90 },
+      market_prices: { 6 => 100, 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 94, 0 => 90 }
+    )
+    Security::Price.find_by!(security: @security, date: 1.day.ago.to_date).update!(carried_forward: true)
+
+    sync
+
+    assert_nil holding_on(2).provider_price
+    assert_equal 970, holding_on(2).amount
+  end
+
+  test "a closed position's rows are not judged" do
+    build_stuck_feed
+    @account.holdings.where(security: @security).where.not(date: Date.current).update_all(qty: 0, amount: 0)
+
+    assert_no_difference -> { DebugLogEntry.where(source: "Holding::StuckProviderPrices").count } do
+      sync
+    end
+    assert_equal 100, holding_on(1).price
+  end
+
+  test "a security with no stored market price keeps the provider price" do
+    build_stuck_feed(market_prices: {})
+
+    sync
+
+    assert_equal 100, holding_on(1).price
+    assert_nil holding_on(1).provider_price
+  end
+
+  test "a market price in another currency is not used" do
+    build_stuck_feed(market_prices: {})
+    { 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 92 }.each do |days_ago, price|
+      Security::Price.create!(security: @security, date: days_ago.days.ago.to_date, price: price, currency: "EUR")
+    end
+
+    sync
+
+    assert_equal 100, holding_on(1).price
+  end
+
+  test "today's provider row is never replaced" do
+    build_stuck_feed(provider_prices: { 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 100 })
+
+    sync
+
+    assert_equal 100, holding_on(0).price
+    assert_nil holding_on(0).provider_price
+    assert_equal 92, holding_on(1).price
+  end
+
+  test "a row the provider writes again is the provider's own" do
+    build_stuck_feed
+    sync
+
+    Account::ProviderImportAdapter.new(@account).import_holding(
+      security: @security, quantity: 10, amount: 930, currency: "USD", date: 1.day.ago.to_date, price: 93,
+      account_provider_id: @account_provider.id, source: "coinstats"
+    )
+
+    assert_nil holding_on(1).provider_price
+    assert_equal 93, holding_on(1).price
+  end
+
+  test "a row is given back its provider price once the market prices no longer show a stuck feed" do
+    build_stuck_feed
+    sync
+    Security::Price.where(security: @security).update_all(price: 100)
+
+    sync
+
+    assert_equal 100, holding_on(1).price
+    assert_equal 1000, holding_on(1).amount
+    assert_nil holding_on(1).provider_price
+  end
+end

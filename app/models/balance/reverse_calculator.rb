@@ -31,7 +31,7 @@ class Balance::ReverseCalculator < Balance::BaseCalculator
           start_cash_balance = end_cash_balance
           start_non_cash_balance = end_non_cash_balance
           market_value_change = 0
-        elsif valuation && valuation.entryable.reconciliation?
+        elsif valuation && valuation.entryable.reconciliation? && !stuck_price_dates.include?(date)
           # Reconciliation waypoint: hard-reset the END-of-day balance to the
           # API-reported value, neutralizing any drift accumulated from missing
           # transactions between here and the next anchor. The START is still
@@ -90,6 +90,13 @@ class Balance::ReverseCalculator < Balance::BaseCalculator
   end
 
   private
+
+    # A reconciliation on a day whose provider price was stuck carries the
+    # provider's frozen total, so that day's balance is derived from cash and
+    # the repriced holdings instead (see Holding::StuckProviderPrices).
+    def stuck_price_dates
+      @stuck_price_dates ||= account.holdings.where.not(provider_price: nil).distinct.pluck(:date).to_set
+    end
 
     # Negative entries amount on an "asset" account means, "account value has increased"
     # Negative entries amount on a "liability" account means, "account debt has decreased"
