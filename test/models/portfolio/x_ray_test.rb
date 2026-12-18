@@ -153,6 +153,14 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
     assert_equal :fail, verdict(:currency_concentration)
   end
 
+  test "an empty account in an unrated currency does not stop the rules" do
+    create_account(balance: 10_000)
+    create_account(balance: 0, currency: "EUR")
+
+    assert_empty statement.unconvertible_currencies
+    xray.results.each { |result| assert_not_equal :no_data, result.verdict, result.key }
+  end
+
   test "a currency used only by a sold position, with no rate, does not stop the rules" do
     account = create_account(balance: 1000)
     security = Security.create!(ticker: "SOLD#{SecureRandom.hex(3)}", name: "Sold")
