@@ -1,4 +1,6 @@
 class UI::Account::ActivityFeed < ApplicationComponent
+  include UI::Account::HiddenParamFields
+
   attr_reader :feed_data, :pagy, :q
 
   def initialize(feed_data:, pagy:, q: {})
@@ -28,10 +30,11 @@ class UI::Account::ActivityFeed < ApplicationComponent
     feed_data.entries_by_date
   end
 
-  # The Filter menu offers to show synced balance updates on accounts that
-  # hide them by default, once they have any.
-  def balance_updates_filter?
-    account.hides_balance_updates_by_default? && account.entries.balance_updates.exists?
+  # Hidden copies of the active filters while the Filter menu is not loaded,
+  # so a search typed before opening it keeps them. The loaded menu replaces
+  # them with its own inputs.
+  def active_filter_fields
+    flatten_params({ q: q.to_h.except("search") })
   end
 
   private

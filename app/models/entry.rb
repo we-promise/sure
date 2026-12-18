@@ -24,6 +24,9 @@ class Entry < ApplicationRecord
 
   monetize :amount
 
+  # A blank form value casts to nil, which the NOT NULL column refuses.
+  normalizes :excluded, with: ->(excluded) { excluded || false }, apply_to_nil: true
+
   belongs_to :account
   belongs_to :transfer, optional: true
   belongs_to :import, optional: true
@@ -510,9 +513,12 @@ class Entry < ApplicationRecord
   def sync_account_later
     sync_start_date = [ @earliest_saved_date, date_previously_was, date ].compact.min unless destroyed?
     @earliest_saved_date = nil
-    account.sync_later(window_start_date: sync_start_date)
+    self.class.sync_account_from(account, sync_start_date)
 
-    EntryScheduledSyncJob.schedule_for(self) if !destroyed? && scheduled?
+    # No scheduled? gate here: schedule_for judges "future" in the family's
+    # time zone, and the app-zone check would skip entries that are still
+    # tomorrow for the family.
+    EntryScheduledSyncJob.schedule_for(self) unless destroyed?
   end
 
   # Whether the last save changed anything a sync depends on. Call it right
@@ -683,8 +689,12 @@ class Entry < ApplicationRecord
   # on both the entry and its entryable.
   #
   # @return [void]
+  # The transaction row is locked before the entry is written: auto-matching's
+  # displacement locks transactions, then entries, and the same order here
+  # keeps the two from deadlocking on one leg.
   def unlock_for_sync!
     self.class.transaction do
+      entryable&.lock!
       update!(user_modified: false, import_locked: false, locked_attributes: {})
       entryable&.update!(locked_attributes: {})
     end
@@ -759,7 +769,7 @@ class Entry < ApplicationRecord
 
   # Splits this entry into child entries. Marks parent as excluded.
   #
-  # @param splits [Array<Hash>] array of { name:, amount:, category_id:, merchant_id:, tag_ids:, excluded: } hashes.
+  # @param splits [Array<Hash>] array of { name:, amount:, notes:, category_id:, merchant_id:, tag_ids:, excluded: } hashes.
   #   merchant_id and tag_ids are optional per split and fall back to the parent's merchant / no tags.
   # @param lock_attributes [Boolean] locks the category and merchant each split sets on its child, so
   #   rules further down (or a later run) don't overwrite them. Tags are only ever added by rules.
@@ -776,7 +786,8 @@ class Entry < ApplicationRecord
           category_id: split_attrs[:category_id],
           merchant_id: split_attrs[:merchant_id].presence || entryable.try(:merchant_id),
           tag_ids: split_attrs[:tag_ids] || [],
-          kind: entryable.try(:kind)
+          kind: entryable.try(:kind),
+          investment_activity_label: entryable.try(:investment_activity_label)
         )
         if lock_attributes
           locked_at = Time.current
@@ -1056,10 +1067,39 @@ class Entry < ApplicationRecord
 
       # Moving a date changes balances (and may make an entry scheduled), so
       # mirror Entry#sync_account_later -- once per account, not per entry.
-      sync_windows.each { |account, window_start| account.sync_later(window_start_date: window_start) }
+      sync_windows.each { |account, window_start| sync_account_from(account, window_start) }
       EntryScheduledSyncJob.schedule_for_entries(Entry.unscoped.where(id: rescheduled_ids)) if rescheduled_ids.any?
 
       updated_count
+    end
+
+    # Queues a sync of `account` from `window_start_date`. A running sync has
+    # already read its window, and sync_later would reuse it without widening
+    # it (Sync#expand_window_if_needed only widens a pending one), so it is
+    # asked for a full resync once it finishes, as Sync#queue_full_resync
+    # does -- checked under its lock, so a sync that finished meanwhile is not
+    # flagged after it read the flag. That lock is taken once every open
+    # transaction has committed: held inside one, with a bulk update's entry
+    # rows or a finalizing sync's own row, it would be taken in no fixed order
+    # against other syncs' locks. Run after a commit, the caller's changes
+    # have committed, so a failure to queue is reported rather than raised
+    # into it; run straight away, with no transaction open, it raises as before.
+    def sync_account_from(account, window_start_date)
+      deferred = false
+      ActiveRecord.after_all_transactions_commit do
+        running = account.syncs.visible.where(status: "syncing").first
+        flagged = running&.with_lock do
+          running.syncing? && running.update!(full_resync_requested: true)
+        end
+
+        account.sync_later(window_start_date: window_start_date) unless flagged
+      rescue => e
+        raise unless deferred
+
+        Rails.logger.error("Error queueing a sync for Account (#{account.id}): #{e.message}")
+        Sentry.capture_exception(e)
+      end
+      deferred = true
     end
   end
 

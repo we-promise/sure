@@ -85,6 +85,9 @@ en:
       create_bill: Create a bill
       mark_recurring_subtitle: Track this as a recurring transaction. Amount variance is automatically calculated from past 6 months of similar transactions.
       mark_recurring_title: Recurring Transaction
+      create_rule: Create rule
+      create_rule_subtitle: Automate future transactions like this one.
+      create_rule_title: Create rule
       applied_to_title: Bills this paid
       applied_to_detail: "%{amount} toward the bill due %{date}"
       applied_to_unreviewed: Needs review
@@ -187,6 +190,21 @@ en:
       payment_confirmed: Payment is confirmed
       reject_match: Reject match
       transfer_confirmed: Transfer is confirmed
+    category_provenance:
+      title: Auto-categorization
+      assigned: 'Assigned "%{category}" by %{source} %{time_ago} ago.'
+      changed_afterwards: The category was changed afterwards.
+      deleted_category: a category that no longer exists
+      sources:
+        ai: AI
+        bayes: the local Bayes classifier
+      labels:
+        ai:
+          current: AI
+          history: AI history
+        bayes:
+          current: Bayes
+          history: Bayes history
     transaction:
       pending: Pending
       pending_tooltip: Pending transaction — may change when posted
@@ -393,6 +411,7 @@ en:
           ai_history: AI history
           attachment_with: With attachment
           attachment_without: Without attachment
+          budget: "Budget: %{name}"
         attachment_filter:
           with: With attachment
           without: Without attachment

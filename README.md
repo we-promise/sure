@@ -70,6 +70,7 @@ Any contributions that help improve performance are very much welcome.
 ## Local Development Setup
 
 **If you are trying to _self-host_ the app, [read this guide to get started](docs/hosting/docker.md).**
+Download the compose files from the [latest release](https://github.com/we-promise/sure/releases/latest), as the guide does. The `compose.example*.yml` files on `main` follow development and can need a newer image than the `stable` one.
 
 The instructions below are for developers to get started with contributing to the app.
 
@@ -119,6 +120,10 @@ Render expects each button target branch to have a `render.yaml` at the reposito
 [![Run on PikaPods](https://www.pikapods.com/static/run-button.svg)](https://www.pikapods.com/pods?run=sure)
 
 [![Deploy on Hostim](https://hostim.dev/img/deploy-button.svg)](https://console.hostim.dev/dashboard?preview=1&modal=1&template=sure)
+
+[![Deploy Sure on Weeny Cloud](https://weeny.cloud/deploy-on-weeny-cloud.svg)](https://weeny.cloud/deploy/sure)
+
+[![Sure on CoreHost: from US$2.30/mo](https://api.corehost.io/public/v1/apps/sure/badge/price?theme=light)](https://corehost.io/p/sure?utm_source=github&utm_medium=readme)
 
 ## License and Trademarks
 

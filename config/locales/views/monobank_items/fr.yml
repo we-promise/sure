@@ -79,6 +79,7 @@ fr:
       setup_description: "%{linked} comptes liés sur %{total}."
       setup_needed: Configuration des comptes requise
       status_never: Jamais synchronisé
+      status: Synchronisé il y a %{timestamp}
       status_with_summary: Synchronisé il y a %{timestamp} · %{summary}
       syncing: Synchronisation
     provider_panel:
