@@ -23,15 +23,14 @@ class AiE2eChatSystemTest < ApplicationSystemTestCase
       end
       assert_text "How many accounts do I have?"
 
-      # The question is broadcast before its commit hook enqueues the answer, so wait for the job.
-      Timeout.timeout(Capybara.default_max_wait_time) { sleep 0.1 until enqueued_jobs.any? { _1[:job] == AssistantResponseJob } }
-      perform_enqueued_jobs(only: AssistantResponseJob)
+      Timeout.timeout(Capybara.default_max_wait_time) { sleep 0.1 until enqueued_jobs.any? { _1[:job] == ChatResponseJob } }
+      perform_enqueued_jobs(only: ChatResponseJob)
       chat = Chat.where(user: @user).sole
-      answer = chat.messages.where(type: "AssistantMessage").where.not(content: [ nil, "" ]).last
+      answer = chat.messages.visible.where(role: "assistant").last
 
-      assert answer, "no answer: #{chat.reload.error.inspect}"
-      assert_equal "complete", answer.status
-      assert ToolCall.joins(:message).where(messages: { chat_id: chat.id }).exists?, "the assistant didn't call a tool"
+      assert answer, "no answer: #{chat.reload.reply_error.inspect}"
+      assert RubyLLM::ActiveRecord::ToolCall.where(message: chat.messages).exists?, "the assistant didn't call a tool"
+      assert_nil chat.reload.reply_error, "the turn failed"
 
       visit chat_path(chat)
       assert_selector "##{ActionView::RecordIdentifier.dom_id(answer)}", text: /\S/

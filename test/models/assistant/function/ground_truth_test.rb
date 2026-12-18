@@ -429,13 +429,10 @@ class Assistant::Function::GroundTruthTest < ActiveSupport::TestCase
       account.holdings.create!(security: security, date: date, qty: 1, price: amount, amount: amount, currency: currency, **attributes)
     end
 
-    # The path a chat turn takes: JSON arguments in, stored result out.
+    # The path a chat turn takes: arguments in, the tool caller's result out as JSON.
     def call_like_the_model(tool, args)
-      request = Provider::LlmConcept::ChatFunctionRequest.new(
-        id: "1", call_id: "1", function_name: tool, function_args: args.to_json
-      )
       caller = Assistant::FunctionToolCaller.new(Assistant.function_classes.map { |fn| fn.new(asker) })
 
-      caller.fulfill_requests([ request ]).first.function_result.as_json
+      caller.call(tool, args).as_json
     end
 end

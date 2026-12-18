@@ -1,0 +1,10 @@
+_fixture:
+  model_class: RubyLLM::ActiveRecord::ToolCall
+
+chat1_get_accounts:
+  message: chat1_tool_calls (Message)
+  result: chat1_tool_result (Message)
+  tool_call_id: call_12345xyz
+  provider_call_id: call_12345xyz
+  name: get_accounts
+  arguments: {}

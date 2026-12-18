@@ -1,0 +1,14 @@
+<%# locals: (chat:) %>
+<%# Below the messages: a reply on its way, or why the last one failed. %>
+
+<div id="<%= chat.status_target %>">
+  <% if chat.awaiting_reply? %>
+    <%= render "chats/thinking" %>
+  <% elsif chat.reply_error.present? %>
+    <div class="flex flex-col gap-2">
+      <%= render DS::Alert.new(message: chat.reply_error, variant: :error) %>
+      <%= render DS::Button.new(text: t("chats.status.retry"), variant: :outline, size: :sm,
+            href: chat_response_path(chat), method: :post) %>
+    </div>
+  <% end %>
+</div>
