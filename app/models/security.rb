@@ -205,6 +205,12 @@ class Security < ApplicationRecord
     EXCHANGES.dig(canonical_exchange_operating_mic(mic), "country")
   end
 
+  # Every MIC, legacy aliases included, whose exchange is in `country`.
+  def self.exchange_operating_mics_in(country)
+    mics = EXCHANGES.select { |_mic, exchange| exchange["country"] == country }.keys
+    mics + MIC_ALIASES.select { |_legacy, canonical| mics.include?(canonical) }.keys
+  end
+
   # Derived rather than stored: developed/emerging is a property of the country,
   # so there is no column for it and nothing to keep in sync. Nil for a country
   # the config does not name, and for one that is only a family's search hint.

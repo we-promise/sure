@@ -1165,28 +1165,45 @@ class Account::ProviderImportAdapter
                                   date: date + 1, account_provider_id: from.account_provider_id)
     return if target.nil?
 
-    # A remap onto a security the target's date already holds would break the
-    # unique (account, security, date, currency) index. The target folds into
-    # that row instead, as Holding#remap_security! merges a collision. Another
-    # provider's row is that provider's position and is never folded into: the
-    # target keeps its own security and the remap is dropped, which is logged.
-    collision = corrections.key?(:security) &&
-      account.holdings.where.not(id: target.id)
-        .find_by(security: corrections[:security], date: target.date, currency: target.currency)
-    return target.tap { |row| row.update!(corrections) } unless collision
+    apply_corrections(corrections, target)
+  end
 
-    if collision.account_provider_id.present? && collision.account_provider_id != target.account_provider_id
-      Rails.logger.warn(
-        "ProviderImportAdapter: cross-provider remap collision for account=#{account.id} security=#{corrections[:security].id} date=#{target.date} currency=#{target.currency}; keeping existing id=#{collision.id}"
-      )
-      return target.tap { |row| row.update!(corrections.except(:security, :provider_security_id, :security_locked)) }
-    end
+  # Moves the user's corrections on `from`, a provider row already removed,
+  # onto `target`, the row this sync wrote for the same position under another
+  # security. A remap keeps the security the provider now reports as its
+  # provider security, so the next sync's report finds the corrected row.
+  # Returns the row holding the corrections, or nil when there were none.
+  def carry_corrections_onto(from:, target:)
+    corrections = corrections_from(from, provider_security_id: nil)
+    return if corrections.empty?
 
-    target.assign_attributes(corrections.except(:security, :provider_security_id, :security_locked))
-    merge_holding_into!(target, collision)
+    corrections[:provider_security_id] = target.provider_security_id || target.security_id if corrections.key?(:security)
+    apply_corrections(corrections, target)
   end
 
   private
+    def apply_corrections(corrections, target)
+      # A remap onto a security the target's date already holds would break the
+      # unique (account, security, date, currency) index. The target folds into
+      # that row instead, as Holding#remap_security! merges a collision. Another
+      # provider's row is that provider's position and is never folded into: the
+      # target keeps its own security and the remap is dropped, which is logged.
+      collision = corrections.key?(:security) &&
+        account.holdings.where.not(id: target.id)
+          .find_by(security: corrections[:security], date: target.date, currency: target.currency)
+      return target.tap { |row| row.update!(corrections) } unless collision
+
+      if collision.account_provider_id.present? && collision.account_provider_id != target.account_provider_id
+        Rails.logger.warn(
+          "ProviderImportAdapter: cross-provider remap collision for account=#{account.id} security=#{corrections[:security].id} date=#{target.date} currency=#{target.currency}; keeping existing id=#{collision.id}"
+        )
+        return target.tap { |row| row.update!(corrections.except(:security, :provider_security_id, :security_locked)) }
+      end
+
+      target.assign_attributes(corrections.except(:security, :provider_security_id, :security_locked))
+      merge_holding_into!(target, collision)
+    end
+
     # Folds `holding` into `existing`, a row of another security on the same
     # date and currency, with the arithmetic of Holding#remap_security!'s
     # collision merge: quantities and amounts add, cost basis is the weighted

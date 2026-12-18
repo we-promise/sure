@@ -132,13 +132,15 @@ class Security::Resolver
     # it, e.g. IEXG for a Plaid XNAS holding). Reuse that row rather than
     # creating an unpriced placeholder, so a search that answers differently
     # from one sync to the next leaves the holding on the same security. The
-    # same ticker in another country can be a different company.
+    # same ticker in another country can be a different company, and so can
+    # two listed rows in one country, so only a single candidate is reused.
     def listed_row_on_another_exchange
       market = Security.exchange_country_for(exchange_operating_mic) or return nil
 
-      security = Security.where("UPPER(ticker) = ?", symbol).where(offline: false).order(:created_at, :id)
-        .detect { |row| Security.exchange_country_for(row.exchange_operating_mic) == market }
-      use_db_match(security) if security
+      candidates = Security.where("UPPER(ticker) = ?", symbol).where(offline: false)
+        .where("UPPER(exchange_operating_mic) IN (?)", Security.exchange_operating_mics_in(market))
+        .limit(2).to_a
+      use_db_match(candidates.first) if candidates.one?
     end
 
     def use_db_match(security)

@@ -84,6 +84,26 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal "XNAS", resolved.exchange_operating_mic
   end
 
+  test "a listed row on another exchange in the same country is reused for a listing" do
+    listed = Security.create!(ticker: "ACME", exchange_operating_mic: "IEXG", country_code: "US")
+    Security.expects(:search_provider).returns([])
+
+    assert_no_difference "Security.count" do
+      assert_equal listed, Security::Resolver.new("ACME", exchange_operating_mic: "XNAS").resolve
+    end
+  end
+
+  test "two listed rows for the ticker in the same country are not reused for a listing" do
+    first = Security.create!(ticker: "ACME", exchange_operating_mic: "IEXG", country_code: "US")
+    second = Security.create!(ticker: "ACME", exchange_operating_mic: "XNYS", country_code: "US")
+    Security.expects(:search_provider).returns([])
+
+    resolved = Security::Resolver.new("ACME", exchange_operating_mic: "XNAS").resolve
+
+    assert_not_includes [ first, second ], resolved
+    assert resolved.offline?
+  end
+
   test "a row for the ticker in another country is not reused for a listing" do
     canadian = Security.create!(ticker: "SHOPX", exchange_operating_mic: "XTSE", country_code: "CA")
     Security.expects(:search_provider).returns([])

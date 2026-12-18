@@ -84,12 +84,34 @@ class PlaidAccount::Investments::HoldingsProcessor
     # An earlier sync on the same day may have put a position on another
     # security (a provider search that answered differently). This sync wrote
     # every position it was sent, so a Plaid row on the snapshot date that it
-    # did not write is no longer one of them and would count twice.
+    # did not write is no longer one of them and would count twice. A
+    # correction the user made on one moves to the row written for the same
+    # listing, once the old row is gone so a remap cannot collide with it. A
+    # corrected row with no such counterpart is a position Plaid no longer
+    # reports, and goes with its correction.
     def retire_unwritten_rows_on(snapshot_date, written_ids)
       account_provider_id = plaid_account.account_provider&.id
       return if account_provider_id.nil?
 
-      Holding.where(account_provider_id: account_provider_id, date: snapshot_date).where.not(id: written_ids).delete_all
+      unwritten = Holding.where(account_provider_id: account_provider_id, date: snapshot_date).where.not(id: written_ids)
+      corrected = unwritten.where("security_locked OR cost_basis_locked").includes(:security, :provider_security).order(:id).to_a
+      written = Holding.where(id: written_ids).includes(:security, :provider_security).to_a
+      unwritten.delete_all
+
+      corrected.each do |holding|
+        target = written.find { |row| same_listing?(row, holding) }
+        # An earlier carry may have folded the target into another row.
+        target &&= Holding.find_by(id: target.id)
+        import_adapter.carry_corrections_onto(from: holding, target: target) if target
+      end
+    end
+
+    # Rows reporting one ticker in one country: the same position resolved
+    # to another exchange's row. Compares what Plaid reported, not a remap.
+    def same_listing?(row, other)
+      reported, other_reported = row.provider_security || row.security, other.provider_security || other.security
+      reported.ticker.to_s.casecmp?(other_reported.ticker.to_s) &&
+        reported.exchange_country == other_reported.exchange_country
     end
 
     # A price date that cannot be read is left out of the snapshot date, and
