@@ -3,6 +3,9 @@ en:
   reimbursements:
     not_found: Some of the selected transactions could not be found.
     not_grouped: This transaction is not part of a reimbursement.
+    hidden_members: This reimbursement includes transactions you don't have access to.
+    part_transferred: A part of a reimbursed expense is linked as a transfer. Remove
+      that transfer before you change the reimbursement.
     create:
       success: Reimbursement grouped
     update:
@@ -38,8 +41,11 @@ en:
     summary:
       title: Reimbursement
       description: This transaction is grouped with the following transactions.
-      outflow: "Expense, %{share} reimbursed"
+      outflow_html: "Expense, %{share} reimbursed"
       inflow: Repayment
+      hidden:
+        one: 1 more transaction you don't have access to
+        other: "%{count} more transactions you don't have access to"
       edit: Edit
       ungroup: Ungroup
       ungroup_title: Ungroup reimbursement

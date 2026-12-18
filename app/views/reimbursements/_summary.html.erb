@@ -1,13 +1,15 @@
 <%# locals: (entry:, reimbursement:) %>
+<% members = reimbursement.members_in(Current.accessible_entries) %>
+<% hidden_count = reimbursement.reimbursement_entries.count - members.size %>
 <div class="px-3 py-2 space-y-2">
   <p class="text-xs text-secondary"><%= t("reimbursements.summary.description") %></p>
-  <% reimbursement.reimbursement_entries.includes(entry: :account).sort_by { |member| member.inflow? ? 1 : 0 }.each do |member| %>
+  <% members.each do |member| %>
     <div class="flex items-center justify-between gap-3 p-2 rounded-lg border border-primary">
       <div class="min-w-0">
         <p class="text-sm font-medium text-primary truncate"><%= member.entry.name %></p>
         <p class="text-xs text-secondary">
           <% if member.outflow? %>
-            <%= t("reimbursements.summary.outflow", share: format_money(Money.new(member.share || 0, member.entry.currency))) %>
+            <%= t("reimbursements.summary.outflow_html", share: tag.span(format_money(Money.new(member.share || 0, member.entry.currency)), class: "privacy-sensitive")) %>
           <% else %>
             <%= t("reimbursements.summary.inflow") %>
           <% end %>
@@ -19,8 +21,11 @@
       </p>
     </div>
   <% end %>
+  <% if hidden_count.positive? %>
+    <p class="text-xs text-secondary"><%= t("reimbursements.summary.hidden", count: hidden_count) %></p>
+  <% end %>
   <div class="flex items-center gap-3 pt-2">
-    <% if preview_features_enabled? %>
+    <% if preview_features_enabled? && hidden_count.zero? %>
       <%= render DS::Link.new(
         text: t("reimbursements.summary.edit"),
         icon: "pencil",
