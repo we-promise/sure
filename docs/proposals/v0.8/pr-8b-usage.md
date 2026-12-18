@@ -4,8 +4,13 @@
 (spending limits and who sees spend) and §6 (the AI pages); [`pr-7c-family-keys.md`](pr-7c-family-keys.md),
 [`pr-7d-features-consent.md`](pr-7d-features-consent.md) and [`pr-8a-health.md`](pr-8a-health.md).
 **Status** (2026-12-17): built as draft #6547, `feat/ai-usage` on `feat/ai-health` (#6532), at the top of
-the stack (worktree `~/src/sure-ai-8b`, test database `sure_test_ai_8b`). 8a's translations PR goes between
-them later. English only; 8b's translations follow in their own PR.
+the stack (worktree `~/src/sure-ai-8b`, test database `sure_test_ai_8b`). 8a's translations PR (#6566)
+goes between them. English only; 8b's translations are draft #6613 (`i18n/ai-usage-locales`, worktree
+`~/src/sure-ai-8b-i18n`, test database `sure_test_ai_8b_i18n`) — 18 usage locales plus the two families-index
+labels in the 13 AI locales. Linked into stack #6612; `gh stack link` appended it at the top rather than
+directly above #6547, and neither it nor the GitHub API can reorder a PR within a stack (that would need a
+full-stack `gh stack modify` rebase), so its position needs a manual fix in the GitHub stack UI. Its diff is
+correct regardless (31 files against `feat/ai-usage`).
 
 ## Context
 
