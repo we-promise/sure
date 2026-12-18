@@ -533,6 +533,35 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_not Transfer.exists?(inflow_transaction_id: referenced_fx_inflow.entryable_id)
   end
 
+  # A value date printed on both legs is not a reference: every transfer that
+  # day carries it.
+  { "YYYYMMDD" => "20261216", "DDMMYYYY" => "16122026", "MMDDYYYY" => "12162026" }.each do |format, date|
+    test "an eight-digit #{format} date is not a bank reference" do
+      outflow = create_transaction(date: 2.days.ago.to_date, account: @depository, amount: 500, name: "IB TRANSFER VALUE #{date}")
+      same_day_inflow = create_transaction(date: 2.days.ago.to_date, account: @credit_card, amount: -500, name: "TRANSFER FROM SAVINGS")
+      later_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500, name: "DIRECT CREDIT #{date}")
+
+      @family.auto_match_transfers!
+
+      assert Transfer.exists?(inflow_transaction_id: same_day_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+      assert_not Transfer.exists?(inflow_transaction_id: later_inflow.entryable_id)
+    end
+  end
+
+  # Just outside a date's ranges, and a longer run that only contains a date.
+  { "an eight-digit run just outside a date's ranges" => "20261316", "a ten-digit run containing a date" => "1020261216" }.each do |label, reference|
+    test "#{label} still counts as a bank reference" do
+      outflow = create_transaction(date: 2.days.ago.to_date, account: @depository, amount: 500, name: "IB TRANSFER #{reference} TO CARD")
+      same_day_inflow = create_transaction(date: 2.days.ago.to_date, account: @credit_card, amount: -500, name: "TRANSFER FROM SAVINGS")
+      referenced_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500, name: "TRANSFER #{reference} FROM SAVINGS")
+
+      @family.auto_match_transfers!
+
+      assert Transfer.exists?(inflow_transaction_id: referenced_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+      assert_not Transfer.exists?(inflow_transaction_id: same_day_inflow.entryable_id)
+    end
+  end
+
   test "a shared run of seven digits is not a bank reference" do
     outflow = create_transaction(date: 2.days.ago.to_date, account: @depository, amount: 500, name: "IB TRANSFER 4000002 TO CARD")
     same_day_inflow = create_transaction(date: 2.days.ago.to_date, account: @credit_card, amount: -500, name: "TRANSFER 4000001 FROM SAVINGS")
