@@ -1,11 +1,10 @@
 require "test_helper"
 
-class AiHealth::ProbeChatOutputTest < ActiveSupport::TestCase
+class Ai::Health::ProbeChatOutputTest < ActiveSupport::TestCase
   ai_capsule!
   PROTOCOLS = %i[chat_completions responses anthropic].freeze
 
   setup do
-    @probe = AiHealth::Probe.new(run: true)
     Rails.logger.stubs(:error)
     DebugLogEntry.stubs(:capture)
   end
@@ -16,8 +15,7 @@ class AiHealth::ProbeChatOutputTest < ActiveSupport::TestCase
         endpoint = configured_endpoint(protocol)
         request = stub_chat_response(protocol, content)
 
-        result = @probe.llm(provider: protocol == :anthropic ? :anthropic : :openai,
-                            endpoint: endpoint.base_url, access_token: "test-token", model: "test-model")
+        result = chat_probe(endpoint).reach
 
         assert_requested request
         if %i[ok nonliteral].include?(scenario)
@@ -43,8 +41,7 @@ class AiHealth::ProbeChatOutputTest < ActiveSupport::TestCase
       body = protocol == :anthropic ? { id: "test-model" } : { data: [ { id: "test-model" } ] }
       request = stub_request(:get, url).to_return(status: 200, headers: json_headers, body: body.to_json)
 
-      result = @probe.llm(provider: protocol == :anthropic ? :anthropic : :openai,
-                          endpoint: endpoint.base_url, access_token: "test-token", model: "test-model")
+      result = chat_probe(endpoint).reach
 
       assert result.passing?
       assert_requested request
@@ -54,12 +51,12 @@ class AiHealth::ProbeChatOutputTest < ActiveSupport::TestCase
 
   private
     def configured_endpoint(protocol, probe_check: :chat)
-      endpoint = ai_endpoint(protocol: protocol == :anthropic ? :anthropic : :compatible,
-                              base_url: protocol == :anthropic ? "https://anthropic.example.test" : "https://llm.example.test/v1",
-                              responses_api: protocol == :responses, probe_check:)
-      @probe.stubs(:configured_endpoint).returns(endpoint)
-      endpoint
+      ai_endpoint(protocol: protocol == :anthropic ? :anthropic : :compatible,
+                  base_url: protocol == :anthropic ? "https://anthropic.example.test" : "https://llm.example.test/v1",
+                  responses_api: protocol == :responses, probe_check:)
     end
+
+    def chat_probe(endpoint) = Ai::Health::Probe.new(ai_model(endpoint:, capabilities: %i[streaming]))
 
     def chat_url(protocol)
       case protocol

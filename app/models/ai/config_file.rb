@@ -21,8 +21,9 @@ module Ai::ConfigFile
   # Loads whichever configuration this AI worker owns into the tables: the config file, else the
   # deprecated AI ENV; otherwise the tables are the UI's, and are left as they are. Then brings
   # RubyLLM's model registry up to date. Run once per process, at startup
-  # (config/initializers/sidekiq.rb). `strict` raises when the deprecated AI settings are refused,
-  # where a worker would keep its last good configuration.
+  # (config/initializers/sidekiq.rb). Returns what it loaded, { source:, digest: }, the digest nil
+  # for the UI's tables, which every process shares. `strict` raises when the deprecated AI
+  # settings are refused, where a worker would keep its last good configuration.
   def boot!(logger: Rails.logger, strict: false)
     old_variables = Ai::LegacyEnvConfig.variables_set
     if (dropped = Ai::LegacyEnvConfig.dropped_variables_set).any?
@@ -35,16 +36,18 @@ module Ai::ConfigFile
     Setting.ai_legacy_env_variables = legacy ? old_variables : []
     if (file = path)
       warn_ignored(logger, old_variables)
-      Ai::ConfigLoader.load!(parse(file), source: :config_file)
+      loaded = { source: :config_file, digest: Ai::ConfigLoader.load!(parse(file), source: :config_file) }
     elsif legacy
       logger.warn("[Ai::ConfigFile] AI is configured by deprecated environment variables (#{old_variables.join(", ")}). " \
                   "Run `bin/rails ai:export_config > ai.yml` and mount it as AI_CONFIG, or remove them and set AI up in the UI.")
-      load_legacy_env!(logger:, strict:)
+      loaded = { source: :legacy_env, digest: load_legacy_env!(logger:, strict:) }
     else
       warn_ignored(logger, old_variables, by: "the settings pages")
       Ai::ConfigLoader.adopt!
+      loaded = { source: :ui, digest: nil }
     end
     Ai::ModelRegistry.refresh!
+    loaded
   end
 
   # Loads the old AI settings with this worker's deprecated AI ENV over them. A saved value the

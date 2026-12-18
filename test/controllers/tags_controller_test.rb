@@ -25,6 +25,7 @@ class TagsControllerTest < ActionDispatch::IntegrationTest
     assert used.transactions.any?
     assert_not unused.transactions.any?
 
+    get tags_url # the process's first page loads the AI configuration, once
     # Each capture follows a write, which clears the query cache tests keep
     # across requests.
     @user.family.tags.create!(name: "Unused A")

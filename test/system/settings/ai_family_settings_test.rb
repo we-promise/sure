@@ -19,7 +19,7 @@ class Settings::AiFamilySettingsTest < ApplicationSystemTestCase
     assert_text(/#{I18n.t("settings.ai.keys.status.checking")}/i)
     capture "keys-checking"
 
-    AiHealth::Probe.any_instance.stubs(:llm).returns(AiHealth::Probe::Result.new(status: :passing, checked_at: Time.current, failure_code: nil, http_status: nil))
+    Ai::Transport::Compatible.any_instance.stubs(:probe).returns("ok")
     Ai::KeyProbeJob.perform_now(@family.ai_endpoint_credentials.sole.id)
     assert_text(/#{I18n.t("settings.ai.keys.status.working")}/i)
 

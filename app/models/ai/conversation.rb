@@ -101,12 +101,14 @@ class Ai::Conversation
     def answer(plan, tools:)
       routes = plan.routes.partition { Ai::DownMarks.state(_1) == :up }.flatten
       results = tool_results
+      left = plan.route unless routes.first == plan.route
       routes.each_with_index do |route, index|
         @streamed = false
         chat.served_by = served_by(route, instead_of: plan.route)
-        return route.transport.converse(request(route, tools:), &streamer)
+        return Ai::CallContext.moved_from(left && { failed_over_from: left }) { route.transport.converse(request(route, tools:), &streamer) }
       rescue *Ai::DownMarks::FAILOVER => error
         Ai::DownMarks.mark(route, error)
+        left = route
         raise if @streamed || tool_results > results || index == routes.size - 1
       end
     end

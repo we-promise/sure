@@ -43,7 +43,7 @@ module Family::AiSettings
     return config.routes_for(feature) unless AiFamilyRoute.customisable_features.include?(feature)
 
     family_route = ai_family_routes.includes(entries: [ { ai_model: :ai_endpoint }, { ai_family_model: { ai_endpoint_credential: :ai_endpoint } } ])
-                                   .find_by(feature:)
+                                   .find { _1.feature == feature }   # all of them, so a page that asks for each feature reads them once
     routes = family_route ? family_route_entries(family_route, config) : config.routes_for(feature)
     routes += config.routes_for(feature).select(&:agent?) if feature == "chat" && family_route && !family_route.off?
     family_keyed(routes)

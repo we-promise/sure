@@ -11,6 +11,7 @@ en:
       ai_endpoints_label: Endpoints
       ai_routes_label: Routes
       ai_documents_label: Documents
+      ai_health_label: AI health
       ai_family_routes_label: Our routes
       ai_keys_label: Keys and spending
       ai_families_label: Households

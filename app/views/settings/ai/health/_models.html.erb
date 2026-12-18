@@ -1,0 +1,12 @@
+<%# locals: (models:) %>
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <% if models.empty? %>
+    <p class="text-sm text-secondary"><%= t(".empty") %></p>
+  <% else %>
+    <%= render DS::List.new do %>
+      <% models.each do |entry| %>
+        <%= render "settings/ai/health/model", entry: %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

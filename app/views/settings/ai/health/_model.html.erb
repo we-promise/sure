@@ -1,0 +1,40 @@
+<%# locals: (entry:) %>
+<% report = entry.report %>
+<li class="px-4 py-3 space-y-2 text-sm" data-testid="ai-health-model">
+  <div class="flex items-center justify-between gap-2 flex-wrap">
+    <p class="font-medium text-primary break-all"><%= entry.endpoint.name %> / <%= entry.model.name %></p>
+    <div class="flex items-center gap-2">
+      <span class="text-xs text-secondary"><%= report ? ai_checked_at(report.checked_at) : t(".not_checked") %></span>
+      <%= ai_health_state_pill(entry.state) %>
+    </div>
+  </div>
+  <p class="text-xs text-secondary"><%= t(".used_by", features: ai_feature_names(entry.features)) %></p>
+
+  <% entry.marks.each do |mark| %>
+    <p class="text-destructive"><%= t(".marked_down", problem: t("ai.down.#{mark.error.underscore}", default: :"ai.down.unreachable")) %></p>
+  <% end %>
+
+  <% if report %>
+    <ul class="space-y-1">
+      <% report.results.each do |name, result| %>
+        <li class="flex items-start gap-2">
+          <%= icon(result.passing? ? "check" : "x", size: "sm", color: result.passing? ? "success" : "destructive") %>
+          <span class="text-primary"><%= ai_check_name(name) %></span>
+          <span class="text-secondary min-w-0">
+            <%= result.passing? ? t(".latency", milliseconds: number_with_delimiter(result.latency_ms)) : ai_failure_text(result) %>
+          </span>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <% unchecked = entry.model.capabilities.map(&:to_sym) - report&.results.to_h.keys %>
+  <% if unchecked.any? %>
+    <p class="text-xs text-secondary"><%= t(".declared_only", capabilities: unchecked.map { ai_check_name(_1) }.to_sentence) %></p>
+  <% end %>
+
+  <% if entry.context_too_large? %>
+    <%= render DS::Alert.new(variant: :warning, message: t(".context_too_large",
+          declared: number_with_delimiter(entry.model.context_window), served: number_with_delimiter(report.context_window))) %>
+  <% end %>
+</li>

@@ -59,6 +59,9 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   # How the provider's strict mode reads a JSON schema (Ai::Schema::Dialect), from its preset.
   def schema_dialect = Ai::Preset.find(preset)&.schema_dialect
 
+  # How its server is asked for a model's context window (Ai::ServerInfo), from its preset.
+  def context_probe = Ai::Preset.find(preset)&.context_probe
+
   # http is a server on a private network; https, or no URL (the provider's own), is cloud.
   def self.location_for(url)
     url.present? && URI.parse(url.to_s).scheme == "http" ? :local : :cloud

@@ -10,11 +10,13 @@
 module Ai::CallContext
   CALL_KEY = :ai_call_context
   CORRELATION_KEY = :ai_correlation_id
+  MOVED_KEY = :ai_moved_from
 
   # route_model: the Ai::Config::Model the call runs on, which prices it (UsageSubscriber). It holds
   # the endpoint's key, so it stays out of #metadata.
+  # moved: the route a failover or escalation left for this one (#moved_from).
   # family_key: the call runs on the family's own key (Ai::Config#family_key?), not the operator's.
-  Call = Data.define(:route_model, :feature, :call_id, :correlation_id, :family_id, :endpoint, :model, :family_key, :deadline) do
+  Call = Data.define(:route_model, :feature, :call_id, :correlation_id, :family_id, :endpoint, :model, :family_key, :deadline, :moved) do
     # Seconds left in the attempt budget, or nil when the call has none.
     def remaining = deadline && (deadline - Ai::CallContext.now)
 
@@ -25,7 +27,7 @@ module Ai::CallContext
 
     def metadata
       { feature:, call_id:, correlation_id:, family_id:, endpoint:, model:, family_key: (true if family_key),
-        shadow: (true if shadow?) }.compact.transform_values(&:to_s)
+        shadow: (true if shadow?), **moved }.compact.transform_values(&:to_s)
     end
   end
 
@@ -45,11 +47,22 @@ module Ai::CallContext
     Fiber[CORRELATION_KEY] = previous
   end
 
+  # Around the calls a route gets because another was left first: `left` is
+  # { failed_over_from: } or { escalated_from: } with that route, or nil for a feature's first
+  # route. Their usage rows record it (Ai::Health::Rates).
+  def moved_from(left)
+    previous = Fiber[MOVED_KEY]
+    Fiber[MOVED_KEY] = left.to_h.transform_values { "#{_1.endpoint.name}/#{_1.model.name}" }
+    yield
+  ensure
+    Fiber[MOVED_KEY] = previous
+  end
+
   # Around one transport call. `budget` is the seconds one attempt may take, retries included.
   def call(feature:, model:, family: nil, budget: nil)
     call = Call.new(route_model: model, feature: feature.to_s, call_id: SecureRandom.uuid, correlation_id:, family_id: family&.id,
                     endpoint: model.endpoint.name, model: model.name, family_key: Ai::Config.current.family_key?(model.endpoint),
-                    deadline: budget && now + budget)
+                    deadline: budget && now + budget, moved: Fiber[MOVED_KEY].to_h)
     previous = Fiber[CALL_KEY]
     Fiber[CALL_KEY] = call
 
