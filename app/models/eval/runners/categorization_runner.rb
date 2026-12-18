@@ -71,7 +71,7 @@ class Eval::Runners::CategorizationRunner < Eval::Runners::Base
     def record_batch_results(batch_samples, categorizations, per_sample_latency)
       # A sample the generation skipped has no answer: an error, not a null that could score as right.
       missing = batch_samples.reject { |sample| categorizations.any? { _1.transaction_id.to_s == sample.id.to_s } }
-      record_batch_errors(missing, "no answer for this sample", per_sample_latency) if missing.any?
+      record_missing(batch_samples, missing, per_sample_latency)
 
       (batch_samples - missing).each do |sample|
         # Find the categorization result for this sample
@@ -119,7 +119,7 @@ class Eval::Runners::CategorizationRunner < Eval::Runners::Base
           null_expected: sample.expected_category_name.nil?,
           null_returned: true,
           latency_ms: per_sample_latency,
-          metadata: { "error" => error_message }
+          metadata: error_metadata(error)
         )
       end
     end
