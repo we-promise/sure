@@ -226,14 +226,56 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
     end
   end
 
+  # $50,000 at 20% a year with nothing more saved: about $74,400 by the target
+  # date. Read off the drawn curve, not just its end: three quarters of the way
+  # along, the compounded balance sits well under a straight line between the
+  # two ends, which is what the hover used to report.
+  test "with an expected return the hover reads the compounded projection" do
+    travel_to TODAY do
+      goal = visit_goal(target: 100_000, saved: 50_000, pace: 0, annual_return: 0.2)
+
+      date, value = hover_projection_at(0.75)
+      months = (date - TODAY) / 30.44
+      compounded = 50_000 * (1 + 0.2 / 12)**months
+      straight = 50_000 + (goal.projection_end_amount.to_f - 50_000) * months / ((TARGET_DATE - TODAY) / 30.44)
+      assert_in_delta compounded, value, 1, "the hover is off the compounded curve on #{date}"
+      assert_operator straight - compounded, :>, 500, "premise: a straight line reads differently here"
+
+      # The hover snaps to whole weeks, so its last stop is the week before
+      # the target date: still on the curve that ends at the server's figure.
+      date, value = hover_projection_at(1.0)
+      assert_operator TARGET_DATE - date, :<, 7
+      assert_in_delta 50_000 * (1 + 0.2 / 12)**((date - TODAY) / 30.44), value, 1, "the hover is off the compounded curve on #{date}"
+      assert_in_delta 50_000 * (1 + 0.2 / 12)**((TARGET_DATE - TODAY) / 30.44), goal.projection_end_amount.to_f, 0.01
+    end
+  end
+
   private
+    # Moves the pointer `fraction` of the way across the plot and returns the
+    # tooltip's date and projected amount.
+    def hover_projection_at(fraction)
+      tip = page.evaluate_script(<<~JS)
+        (() => {
+          const root = document.querySelector("[data-controller='goal-projection-chart']");
+          const overlay = Array.from(root.querySelectorAll("svg rect")).find((r) => r.style.cursor === "crosshair");
+          const box = overlay.getBoundingClientRect();
+          overlay.dispatchEvent(new PointerEvent("pointermove", {
+            bubbles: true, clientX: box.left + box.width * #{fraction}, clientY: box.top + box.height / 2
+          }));
+          const value = Array.from(root.querySelectorAll("div")).find((d) => d.children.length === 0 && d.textContent.startsWith("Projected:"));
+          return { date: value.previousElementSibling.textContent, value: value.textContent };
+        })()
+      JS
+      [ Date.strptime(tip["date"], "%b %d, %Y"), tip["value"].delete("^0-9.").to_f ]
+    end
+
 
     # The saved history is pinned: empty by default, so the x-domain starts on
     # the day the goal was created; or one point at `history_from`, which is
     # where the domain then starts.
     # pace_measurable? is stubbed true: the test account has no transaction or
     # balance history, so the chart would otherwise draw no projection at all.
-    def visit_goal(target:, saved: 3_000, pace: 0, target_date: TARGET_DATE, history_from: nil)
+    def visit_goal(target:, saved: 3_000, pace: 0, target_date: TARGET_DATE, history_from: nil, annual_return: nil)
       Goal.any_instance.stubs(:pace).returns(pace)
       Goal.any_instance.stubs(:pace_measurable?).returns(true)
       history = history_from ? [ OpenStruct.new(date: history_from, value: Money.new(saved, "USD")) ] : []
@@ -242,7 +284,7 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       account = @user.family.accounts.create!(name: "Holiday savings", accountable: Depository.new, currency: "USD", balance: saved)
       goal = @user.family.goals.create!(
         name: "Japan holiday", target_amount: target, currency: "USD", target_date: target_date,
-        goal_accounts: [ GoalAccount.new(account: account) ]
+        expected_annual_return: annual_return, goal_accounts: [ GoalAccount.new(account: account) ]
       )
 
       visit goal_path(goal)

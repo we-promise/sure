@@ -159,6 +159,32 @@ class Goal < ApplicationRecord
   validates :target_months, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validate :months_target_requires_a_reserve
 
+  # A fraction, as on retirement plans; blank assumes no return. Mirrors the
+  # database check.
+  validates :expected_annual_return, numericality: { greater_than_or_equal_to: -0.5, less_than_or_equal_to: 0.5 }, allow_nil: true
+  validate { errors.add(:expected_annual_return_percent, :not_a_number) if @expected_annual_return_percent_invalid }
+
+  # The form speaks in percent. Text is refused rather than read as 0%, and
+  # leaves the stored return as it was.
+  def expected_annual_return_percent
+    expected_annual_return && expected_annual_return * 100
+  end
+
+  def expected_annual_return_percent=(percent)
+    @expected_annual_return_percent_invalid = false
+    if percent.blank?
+      self.expected_annual_return = nil
+    elsif (parsed = BigDecimal(percent.to_s.strip, exception: false))
+      self.expected_annual_return = parsed / 100
+    else
+      @expected_annual_return_percent_invalid = true
+    end
+  end
+
+  # The average calendar month. Every count of months to the target date uses
+  # it, as the chart does, so the required amount and the projection agree.
+  DAYS_PER_MONTH = 30.44
+
   # Display order for active (non-completed/non-archived) goals: whatever
   # needs money first, then on-track, then open-ended, then the reserves that
   # are already whole. Paused sorts after all of these.
@@ -861,7 +887,7 @@ class Goal < ApplicationRecord
     return nil unless target_date
 
     days = (target_date - Date.current).to_i
-    [ (days / 30.0), 0.0 ].max
+    [ (days / DAYS_PER_MONTH), 0.0 ].max
   end
 
   def monthly_target_amount
@@ -871,8 +897,14 @@ class Goal < ApplicationRecord
       nil
     elsif months_remaining.zero?
       remaining_amount
-    else
+    elsif monthly_return.zero?
       (remaining_amount.to_d / months_remaining.to_d).ceil(2)
+    else
+      # grown_balance solved for the monthly amount that ends on the target.
+      # Growth alone can get there, so never below zero.
+      factor = growth_factor(months_remaining)
+      required = remaining_amount.to_d * monthly_return / (factor - 1) - current_balance.to_d * monthly_return
+      [ required, 0 ].max.ceil(2)
     end
   end
 
@@ -1014,7 +1046,8 @@ class Goal < ApplicationRecord
       status: status.to_s,
       projection_end_value: proj_end.to_f,
       projection_end_label: Money.new(proj_end, currency).format(precision: 0),
-      projection_shortfall_label: (pace_measurable? && target_amt > proj_end ? Money.new(target_amt - proj_end, currency).format(precision: 0) : nil)
+      projection_shortfall_label: (pace_measurable? && target_amt > proj_end ? Money.new(target_amt - proj_end, currency).format(precision: 0) : nil),
+      annual_return: expected_annual_return.to_f
     }
   end
 
@@ -1023,8 +1056,8 @@ class Goal < ApplicationRecord
   # without re-rendering after each Stimulus draw.
   def projection_end_amount
     return current_balance.to_d if target_date.nil? || !pace_measurable?
-    months = ((target_date - Date.current).to_f / 30.44).clamp(0.0, Float::INFINITY)
-    projected = current_balance.to_d + (pace.to_d * months)
+    months = ((target_date - Date.current).to_f / DAYS_PER_MONTH).clamp(0.0, Float::INFINITY)
+    projected = grown_balance(months, pace.to_d)
     [ current_balance.to_d, projected ].max
   end
 
@@ -1172,8 +1205,7 @@ class Goal < ApplicationRecord
         I18n.t("goals.show.status_callout.behind_covered")
       end
     when :on_track
-      if target_date && pace.to_d.positive?
-        months = (remaining_amount.to_d / pace.to_d).ceil
+      if target_date && (months = months_to_target)
         I18n.t("goals.show.status_callout.on_track",
                date: I18n.l(Date.current >> months.to_i, format: "%b %Y"))
       end
@@ -1250,8 +1282,7 @@ class Goal < ApplicationRecord
         I18n.t("goals.show.projection.pace_unknown")
       elsif monthly_target_amount && pace.to_d < monthly_target_amount.to_d
         I18n.t("goals.show.projection.behind")
-      elsif pace.positive?
-        months = (remaining_amount.to_d / pace.to_d).ceil
+      elsif (months = months_to_target)
         I18n.t(
           "goals.show.projection.on_track_html",
           date: I18n.l(Date.current >> months.to_i, format: "%b %Y")
@@ -1276,6 +1307,43 @@ class Goal < ApplicationRecord
   end
 
   private
+    def monthly_return
+      expected_annual_return.to_d / 12
+    end
+
+    def growth_factor(months)
+      ((1 + monthly_return.to_f)**months.to_f).to_d
+    end
+
+    # Today's balance after `months` of saving `monthly`, compounding monthly
+    # at the expected return.
+    def grown_balance(months, monthly)
+      return current_balance.to_d + (monthly * months) if monthly_return.zero?
+
+      factor = growth_factor(months)
+      current_balance.to_d * factor + monthly * (factor - 1) / monthly_return
+    end
+
+    # Whole months until grown_balance at the current pace covers what is
+    # left, or nil when it never does.
+    def months_to_target
+      monthly = pace.to_d
+      if monthly_return.zero?
+        return (remaining_amount.to_d / monthly).ceil if monthly.positive?
+        return nil
+      end
+
+      # Solves grown_balance(n, monthly) = balance + remaining for (1 + r)^n.
+      level = current_balance.to_d + monthly / monthly_return
+      return nil if level.zero?
+
+      factor = (level + remaining_amount.to_d) / level
+      return nil unless factor.positive?
+
+      months = Math.log(factor.to_f) / Math.log(1 + monthly_return.to_f)
+      months.ceil if months.positive? && months.finite?
+    end
+
     # This goal's amount from one linked account under the active progress
     # basis: net contributions (market-gain-excluded, floored at 0) on the
     # contributions basis, or the allocation-aware backing balance otherwise.

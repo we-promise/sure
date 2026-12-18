@@ -234,9 +234,18 @@ query per goal. That method reads the linked account ids once
 `Goal.market_flows_for`.
 
 `Goal#monthly_target_amount` is `(remaining_amount / months_remaining).ceil(2)`.
-`months_remaining` uses day precision: `(target_date - Date.current) / 30.0`,
-clamped at zero. Calendar-month math is wrong here — it produces a cliff
-in the last 30 days where the required monthly rate spikes.
+`months_remaining` uses day precision: `(target_date - Date.current) /
+Goal::DAYS_PER_MONTH` (30.44, the average calendar month), clamped at zero.
+The projection and the chart count months the same way. Calendar-month math
+is wrong here — it produces a cliff in the last 30 days where the required
+monthly rate spikes.
+
+A goal may carry an `expected_annual_return` (a fraction, -0.5 to 0.5; blank
+assumes none). With one, the balance compounds monthly at the rate / 12:
+`projection_end_amount`, the required monthly (solved from the same formula
+and floored at zero, so growth alone can put a goal on track), the on-track
+date and the chart's projection, required line and hover all read it. Blank or
+0% keeps the linear figures. A reserve has no target date, so it ignores it.
 
 `Goal#catch_up_delta_money` returns `max(0, monthly_target - pace -
 sum_of_open_pledges)`. The show-page catch-up alert hides when this is

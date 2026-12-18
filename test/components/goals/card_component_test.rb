@@ -11,7 +11,7 @@ class Goals::CardComponentTest < ViewComponent::TestCase
   # "$0/mo · target $900/mo".
   test "a goal whose pace cannot be measured says so rather than showing a zero" do
     component = Goals::CardComponent.new(goal: unmeasurable_goal)
-    target = Money.new(900, "USD").format(precision: 0)
+    target = Money.new(913, "USD").format(precision: 0)
 
     assert_equal I18n.t("goals.goal_card.pace_unknown_with_target", target: target), component.pace_line
     assert_not_includes component.pace_line, Money.new(0, "USD").format(precision: 0)
@@ -25,7 +25,8 @@ class Goals::CardComponentTest < ViewComponent::TestCase
   end
 
   private
-    # 9,000 to find over 10 months: 900/mo required. The only account carries
+    # 9,000 to find over 300 days, 9.86 months of 30.44 days: 913.20/mo
+    # required. The only account carries
     # an opening balance and nothing since, so there is no pace to measure.
     def unmeasurable_goal
       account = Account.create!(family: @family, accountable: Depository.new,

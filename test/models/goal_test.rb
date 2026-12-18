@@ -1518,10 +1518,11 @@ class GoalTest < ActiveSupport::TestCase
 
   test "a valuation-tracked goal whose required pace is below its balance pace is on track" do
     account = valuation_tracked_account(balance: 112_000, year_ago: 100_000)
-    # 9,600 to find over 12 months: 800/mo required against a 1,000/mo pace.
+    # 9,600 to find over 360 days, 11.83 months of 30.44 days: 811.74/mo
+    # required against a 1,000/mo pace.
     goal = goal_on(account, target_amount: 121_600, target_date: 360.days.from_now.to_date)
 
-    assert_equal 800, goal.monthly_target_amount.to_d
+    assert_equal BigDecimal("811.74"), goal.monthly_target_amount.to_d
     assert_equal :on_track, goal.status
   end
 
@@ -1807,7 +1808,177 @@ class GoalTest < ActiveSupport::TestCase
     ActiveSupport::Notifications.unsubscribe(sub) if sub
   end
 
+  # --- an expected annual return ---------------------------------------------
+
+  test "an expected return compounds the projection monthly" do
+    months = 365 / 30.44
+    with_return = return_goal(rate: 0.06)
+    without = return_goal(rate: nil)
+
+    assert_in_delta compounded(10_000, 100, 0.06, months), with_return.projection_end_amount.to_f, 0.01
+    assert_in_delta 10_000 + 100 * months, without.projection_end_amount.to_f, 0.01
+    # About 11,849 against 11,199: the balance earns for a year.
+    assert_operator with_return.projection_end_amount - without.projection_end_amount, :>, 600
+  end
+
+  test "a negative return compounds downward and the projection still never ends below today's balance" do
+    months = 365 / 30.44
+    shrinking = return_goal(rate: -0.06)
+    assert_in_delta compounded(10_000, 100, -0.06, months), shrinking.projection_end_amount.to_f, 0.01
+
+    falling = return_goal(rate: -0.5, pace: 0)
+    assert_operator compounded(10_000, 0, -0.5, months), :<, 10_000, "premise: the balance shrinks"
+    assert_equal 10_000, falling.projection_end_amount
+  end
+
+  test "with a return the required monthly is the least that compounds to the target" do
+    goal = return_goal(rate: 0.06)
+    required = goal.monthly_target_amount
+    months = goal.months_remaining
+
+    assert_in_delta 20_000 * 0.005 / (1.005**months - 1) - 10_000 * 0.005, required.to_f, 0.01
+    assert_operator required, :<, return_goal(rate: nil).monthly_target_amount
+
+    # Both sides of the boundary: paying the required amount reaches the
+    # target on time, a dollar less does not.
+    on_pace = return_goal(rate: 0.06, pace: required)
+    assert_operator on_pace.projection_end_amount, :>=, 30_000
+    assert_equal :on_track, on_pace.status
+    short = return_goal(rate: 0.06, pace: required - 1)
+    assert_operator short.projection_end_amount, :<, 30_000
+    assert_equal :behind, short.status
+  end
+
+  test "when growth alone reaches the target nothing more is needed" do
+    # 10,000 at 6% is about 10,617 in a year, past a 10,500 target.
+    goal = return_goal(rate: 0.06, target: 10_500, pace: 0)
+
+    assert_equal 0, goal.monthly_target_amount
+    assert_equal :on_track, goal.status
+    assert_equal 0, goal.catch_up_delta_money.amount
+    # ln(1.05) / ln(1.005) = 9.8 months, so the target is reached in the tenth.
+    assert_equal I18n.t("goals.show.projection.on_track_html", date: I18n.l(Date.current >> 10, format: "%b %Y")),
+                 goal.projection_summary
+    assert_equal I18n.t("goals.show.status_callout.on_track", date: I18n.l(Date.current >> 10, format: "%b %Y")),
+                 goal.status_callout_context
+
+    without = return_goal(rate: nil, target: 10_500, pace: 0)
+    assert_equal :behind, without.status
+    assert_operator without.monthly_target_amount, :>, 0
+  end
+
+  test "with a return the on-track date is when the compounded projection reaches the target" do
+    # 20,000 to find at 1,000 a month: 20 months without a return, 19 with 6%.
+    goal = return_goal(rate: 0.06, days: 730, pace: 1_000)
+    without = return_goal(rate: nil, days: 730, pace: 1_000)
+
+    assert_equal I18n.t("goals.show.projection.on_track_html", date: I18n.l(Date.current >> 19, format: "%b %Y")), goal.projection_summary
+    assert_equal I18n.t("goals.show.projection.on_track_html", date: I18n.l(Date.current >> 20, format: "%b %Y")), without.projection_summary
+    # The callout above the card names the same month.
+    assert_equal I18n.t("goals.show.status_callout.on_track", date: I18n.l(Date.current >> 19, format: "%b %Y")), goal.status_callout_context
+    assert_equal I18n.t("goals.show.status_callout.on_track", date: I18n.l(Date.current >> 20, format: "%b %Y")), without.status_callout_context
+  end
+
+  test "a blank or zero return keeps the figures linear" do
+    months = 365 / 30.44
+    blank = return_goal(rate: nil)
+    zero = return_goal(rate: 0)
+
+    assert_equal 10_000.to_d + 100.to_d * months, blank.projection_end_amount
+    assert_equal (20_000.to_d / months.to_d).ceil(2), blank.monthly_target_amount
+    assert_equal blank.projection_end_amount, zero.projection_end_amount
+    assert_equal blank.monthly_target_amount, zero.monthly_target_amount
+    assert_equal blank.projection_summary, zero.projection_summary
+    assert_equal 0, zero.projection_payload[:annual_return]
+  end
+
+  test "a past-due goal with a return asks for everything left" do
+    goal = return_goal(rate: 0.06, days: -10)
+
+    assert_equal 0, goal.months_remaining
+    assert_equal goal.remaining_amount, goal.monthly_target_amount
+    assert_equal 10_000, goal.projection_end_amount
+  end
+
+  test "the required monthly counts months of 30.44 days, as the projection does" do
+    # 3,000 over 300 days: 9.86 months, not 10.
+    goal = return_goal(rate: nil, saved: 0, target: 3_000, days: 300)
+
+    assert_in_delta 300 / 30.44, goal.months_remaining, 1e-9
+    assert_equal 304.4, goal.monthly_target_amount
+  end
+
+  test "an expected return lies between -50% and 50%" do
+    goal = return_goal(rate: nil)
+
+    [ 0.5, -0.5 ].each do |rate|
+      goal.expected_annual_return = rate
+      assert goal.valid?, "#{rate} should be allowed: #{goal.errors.full_messages.to_sentence}"
+    end
+    [ 0.5001, -0.5001 ].each do |rate|
+      goal.expected_annual_return = rate
+      assert_not goal.valid?, "#{rate} should be refused"
+      assert goal.errors.of_kind?(:expected_annual_return, rate.positive? ? :less_than_or_equal_to : :greater_than_or_equal_to)
+    end
+  end
+
+  test "the form's percent is stored as a fraction and refuses text" do
+    goal = return_goal(rate: nil)
+
+    goal.expected_annual_return_percent = "6.5"
+    assert_equal BigDecimal("0.065"), goal.expected_annual_return
+    assert_equal BigDecimal("6.5"), goal.expected_annual_return_percent
+
+    goal.expected_annual_return_percent = ""
+    assert_nil goal.expected_annual_return
+    assert goal.valid?
+
+    goal.expected_annual_return = 0.04
+    goal.expected_annual_return_percent = "six"
+    assert_not goal.valid?
+    assert goal.errors.added?(:expected_annual_return_percent, :not_a_number)
+    assert_equal BigDecimal("0.04"), goal.expected_annual_return, "text leaves the stored return alone"
+  end
+
+  test "the chart payload carries the return so the curve compounds as the server does" do
+    assert_in_delta 0.06, return_goal(rate: 0.06).projection_payload[:annual_return], 1e-12
+    assert_equal 0, return_goal(rate: nil).projection_payload[:annual_return]
+  end
+
+  test "a reserve ignores any return" do
+    reserve = reserve_goal(balance: 3_000, target: 6_000)
+    reserve.update!(expected_annual_return: 0.06)
+    twin = reserve_goal(balance: 3_000, target: 6_000, name: "Twin reserve")
+
+    assert_nil reserve.monthly_target_amount
+    assert_equal twin.status, reserve.status
+    assert_equal twin.projection_end_amount, reserve.projection_end_amount
+  end
+
   private
+    # 10,000 saved toward 30,000, due in `days`. Pace is stubbed: the account
+    # has no history to measure one from.
+    def return_goal(rate:, saved: 10_000, target: 30_000, days: 365, pace: 100)
+      account = Account.create!(family: @family, accountable: Depository.new,
+                                name: "Return #{SecureRandom.hex(3)}", currency: "USD", balance: saved)
+      goal = @family.goals.create!(name: "Return goal #{SecureRandom.hex(3)}", target_amount: target, currency: "USD",
+                                   target_date: Date.current + days) do |g|
+        g.goal_accounts.build(account: account)
+      end
+      goal.update_column(:expected_annual_return, rate)
+      goal = Goal.find(goal.id)
+      goal.stubs(:pace).returns(pace.to_d)
+      goal.stubs(:pace_measurable?).returns(true)
+      goal
+    end
+
+    # Balance after `months` of saving `monthly`, compounded monthly at
+    # `annual` / 12: worked out here rather than read from the model.
+    def compounded(balance, monthly, annual, months)
+      factor = (1 + annual / 12.0)**months
+      balance * factor + monthly * (factor - 1) / (annual / 12.0)
+    end
+
     # A manual account whose value moves only through balance updates: a
     # balance row at `history_from`, a reconciliation valuation on
     # `valuation_on`, today's value on the account itself, no transactions.

@@ -159,6 +159,21 @@ class Goals::LifecyclePanelComponentTest < ViewComponent::TestCase
     assert_no_selector "span", exact_text: I18n.t("goals.show.projection.legend_projection"), normalize_ws: true
   end
 
+  test "the projection card names the return its figures assume" do
+    assumed = I18n.t("goals.show.projection.assumed_return", rate: "6.0%")
+    goal = dated_goal(pot(balance: 1_000))
+
+    render_inline(component_for(goal))
+    assert_no_text assumed
+
+    goal.update!(expected_annual_return: 0.06)
+    render_inline(component_for(goal))
+    assert_text assumed
+
+    goal.update!(expected_annual_return: 0)
+    assert_nil component_for(goal).assumed_return, "0% is no assumption"
+  end
+
   private
     def pot(balance:, name: "Pot #{SecureRandom.hex(3)}")
       Account.create!(family: @family, accountable: Depository.new, name: name,

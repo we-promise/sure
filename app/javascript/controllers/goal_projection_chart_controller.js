@@ -27,6 +27,9 @@ import {
 // shows in full.
 const SAVED_HEADROOM_FACTOR = 2;
 
+// The average calendar month, as Goal::DAYS_PER_MONTH counts it.
+const MS_PER_MONTH = 1000 * 60 * 60 * 24 * 30.44;
+
 // Axis floor and tick step for the y-axis. The floor sits 10% of the visible
 // range below the recent minimum, rounded down to a multiple of the tick step,
 // so the bottom edge is always a labeled tick and the labels stay evenly
@@ -176,26 +179,35 @@ export default class extends Controller {
     // marker.
     savedSeries.push({ date: today, value: currentAmount });
 
-    const projectionEnd = target
-      ? Math.max(currentAmount, currentAmount + avgMonthly * Math.max(0, this._monthsBetween(today, target)))
-      : currentAmount;
-    const projectionSeries = target && paceKnown
-      ? [
-          { date: today, value: currentAmount },
-          { date: target, value: projectionEnd },
-        ]
-      : [];
+    // Today's balance after `months` of saving `monthly`, compounding monthly
+    // at the expected return: Goal#grown_balance, so the lines end where the
+    // server's figures do. Without a return it is a straight line.
+    const monthlyReturn = (data.annual_return || 0) / 12;
+    const grownBalance = (monthly, months) => {
+      if (monthlyReturn === 0) return currentAmount + monthly * months;
+      const factor = (1 + monthlyReturn) ** months;
+      return currentAmount * factor + (monthly * (factor - 1)) / monthlyReturn;
+    };
+    const monthsToTarget = target ? Math.max(0, this._monthsBetween(today, target)) : 0;
+    // A point a month from today to the target date, so a compounding line
+    // is drawn as the curve it is.
+    const curveSeries = (valueAt) => {
+      const points = [{ date: today, value: valueAt(0) }];
+      for (let month = 1; month < monthsToTarget; month++) {
+        points.push({ date: new Date(today.getTime() + month * MS_PER_MONTH), value: valueAt(month) });
+      }
+      points.push({ date: target, value: valueAt(monthsToTarget) });
+      return points;
+    };
+
+    const projectedAt = (months) => Math.max(currentAmount, grownBalance(avgMonthly, months));
+    const projectionEnd = target ? projectedAt(monthsToTarget) : currentAmount;
+    const projectionSeries = target && paceKnown ? curveSeries(projectedAt) : [];
 
     const requiredMonthly = data.required_monthly || 0;
-    const requiredEnd = target && requiredMonthly > 0
-      ? currentAmount + requiredMonthly * Math.max(0, this._monthsBetween(today, target))
-      : currentAmount;
-    const requiredSeries = target && requiredMonthly > 0 && requiredEnd > currentAmount
-      ? [
-          { date: today, value: currentAmount },
-          { date: target, value: requiredEnd },
-        ]
-      : [];
+    const requiredAt = (months) => grownBalance(requiredMonthly, months);
+    const requiredEnd = target && requiredMonthly > 0 ? requiredAt(monthsToTarget) : currentAmount;
+    const requiredSeries = target && requiredMonthly > 0 && requiredEnd > currentAmount ? curveSeries(requiredAt) : [];
 
     // The scale the goal's own content needs: target, projection, required path
     // and where the balance stands today.
@@ -688,10 +700,9 @@ export default class extends Controller {
       tooltipDate.textContent = dateFmt(hoverDate);
 
       if (future) {
-        // Projection segment: interpolate along the dashed line; saved dot
-        // stays hidden (no saved value in the future).
-        const tFrac = (hoverDate.getTime() - todayTs) / (targetTs - todayTs);
-        const projValue = currentAmount + tFrac * (projectionEnd - currentAmount);
+        // Projection segment: read the projection at the hovered date; saved
+        // dot stays hidden (no saved value in the future).
+        const projValue = projectedAt(this._monthsBetween(today, hoverDate));
         hoverProjDot.attr("cx", hoverX).attr("cy", y(projValue)).style("display", null);
         hoverSavedDot.style("display", "none");
         tooltipValue.textContent = this.projectedTemplateValue.replace("{amount}", this._fmtMoney(projValue, data.currency));
@@ -730,7 +741,7 @@ export default class extends Controller {
   }
 
   _monthsBetween(a, b) {
-    return (b - a) / (1000 * 60 * 60 * 24 * 30.44);
+    return (b - a) / MS_PER_MONTH;
   }
 
   _fmtMoney(amount, currency) {
