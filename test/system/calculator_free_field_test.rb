@@ -2,8 +2,8 @@ require "application_system_test_case"
 
 # A field without the calculator (here a loan's interest rate) takes a plain
 # number the way a money field takes an amount: a pasted statement amount is
-# read, a space inside a typed number is refused, and whatever cannot be read
-# is marked invalid with a hint.
+# read, and whatever cannot be read, typed or set some other way, stays in the
+# field marked invalid with a hint.
 class CalculatorFreeFieldTest < ApplicationSystemTestCase
   RATE = "input[name='account[accountable_attributes][interest_rate]']"
 
@@ -132,6 +132,40 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
     assert_current_path edit_loan_path(accounts(:loan))
   end
 
+  test "a character the rate cannot take stays, typed, and blocks saving until removed" do
+    find("input[name='account[accountable_attributes][initial_balance]']").fill_in(with: "1000")
+    rate = find(RATE)
+    # Separate keystrokes, as a user types them: an operator, a letter, a
+    # second decimal point.
+    # A second decimal point is made of number characters, so it is named as
+    # an amount that cannot be read, as any other unreadable one is.
+    {
+      %w[1 + 2] => [ "1+2", "Numbers only" ],
+      %w[1 a 2] => [ "1a2", "Numbers only" ],
+      %w[4 . 0 . 5] => [ "4.0.5", "Not a valid amount" ]
+    }.each do |keys, (typed, hint)|
+      rate.fill_in with: ""
+      keys.each { |key| rate.send_keys key }
+      assert_selector(RATE) { |input| input.value == typed }
+      assert_selector "#{RATE}:invalid"
+      within(rate.ancestor("[data-controller~='money-field']")) do
+        assert_selector "[data-money-field-target='hint']", exact_text: hint
+      end
+    end
+
+    # Saving is blocked while it is there.
+    rate.fill_in with: ""
+    %w[1 + 2].each { |key| rate.send_keys key }
+    execute_script("arguments[0].form.requestSubmit()", rate)
+    assert_current_path edit_loan_path(accounts(:loan))
+    assert_selector "#{RATE}:invalid"
+
+    # Removed, the rate reads again.
+    rate.send_keys :left, :backspace
+    assert_selector(RATE) { |input| input.value == "12" }
+    assert_selector "#{RATE}:valid"
+  end
+
   test "digits pasted over part of a rate keep their leading zeros" do
     paste_into_rate("4", clear: true)
     assert_selector(RATE) { |input| input.value == "4.000" }
@@ -201,13 +235,15 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
   end
 
-  test "a space inside a typed number is refused, around it it is kept" do
+  test "a space inside a typed number stays and is invalid, around it it is fine" do
     rate = find(RATE)
     rate.fill_in with: ""
-    rate.send_keys " 5"
-    assert_selector(RATE) { |input| input.value == " 5" }
-    rate.send_keys " 1"
+    rate.send_keys " 5 "
     assert_selector(RATE) { |input| input.value == " 5 " }
+    assert_selector "#{RATE}:valid"
+    rate.send_keys "1"
+    assert_selector(RATE) { |input| input.value == " 5 1" }
+    assert_selector "#{RATE}:invalid"
     assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
   end
 

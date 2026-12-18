@@ -390,12 +390,19 @@ export default class extends Controller {
     const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
     const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
     const inserted = normalizeOperators(raw);
+    // In a field without the calculator a character it cannot take, typed,
+    // stays in the field, which is then invalid ("Numbers only", see
+    // updateValidity) until it is removed: dropping it would merge what is
+    // typed next ("1", "+", "2" would save 12).
+    const keepRefused = !this.calculatorValue && event.inputType === "insertText";
     if (typedOrDropped && !this.calculatorValue && this.#rejectsAsNumber(event.target, inserted)) {
+      if (keepRefused) return;
       event.preventDefault();
       this.#showHint(this.rejectedNumberHintValue);
       return;
     }
     if (typedOrDropped && /[^\d.,+\-*/\seE()]/.test(inserted)) {
+      if (keepRefused) return;
       event.preventDefault();
       this.#showHint(this.rejectedCharacterHintValue);
       return;
@@ -424,6 +431,9 @@ export default class extends Controller {
     if (existingOffset === -1) return;
     const existingIndex = tokenStart + existingOffset;
     if (selectionStart <= existingIndex && existingIndex < selectionEnd) return;
+    // A second decimal point stays too, flagged, in a field without the
+    // calculator (see keepRefused above).
+    if (!this.calculatorValue) return;
 
     event.preventDefault();
     this.#showHint(this.secondSeparatorHintValue);

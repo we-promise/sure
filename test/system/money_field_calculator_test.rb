@@ -451,28 +451,37 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     JS
     amount = find("[data-money-field-target='amount']")
 
+    # A typed operator stays, the field invalid until it is removed: dropped,
+    # "1", "+", "2" would read as 12.
     amount.send_keys "-12+"
-    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-12" }
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-12+" }
+    assert_selector "[data-money-field-target='amount']:invalid"
     assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+    amount.send_keys :backspace
+    assert_selector "[data-money-field-target='amount']:valid"
 
     amount.send_keys "5-"
-    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125" }
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125-" }
     assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+    amount.send_keys :backspace
 
     amount.send_keys ".5"
     assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
     amount.send_keys :tab
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125.50" }
 
-    # A second minus is refused even in front of the first one.
+    # A second minus, even in front of the first one, stays flagged too.
     execute_script(<<~JS)
       const input = document.querySelector("[data-money-field-target='amount']")
       input.focus()
       input.setSelectionRange(0, 0)
     JS
     amount.send_keys "-"
-    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125.50" }
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "--125.50" }
+    assert_selector "[data-money-field-target='amount']:invalid"
     assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+    amount.send_keys :backspace
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125.50" }
 
     # Paste follows the same rule: an expression is refused, a number is taken.
     assert paste_into_amount("1+2"), "an expression paste should be refused"
