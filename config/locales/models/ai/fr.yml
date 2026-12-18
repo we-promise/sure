@@ -6,14 +6,22 @@ fr:
         member: "%{feature} est indisponible : aucun des modèles d'IA configurés n'en est capable."
         admin: "%{feature} est indisponible : aucun des modèles d'IA configurés ne peut le faire. Vérifiez les modèles dans Paramètres → IA du serveur."
       cost_cap_reached:
-        admin: "Limite de dépenses IA atteinte : %{limit} (%{cap}). %{feature} est en pause jusqu'au %{resets_on}, date à laquelle les modèles payants reprennent ; les modèles gratuits continuent de fonctionner."
-        member: "Limite de dépenses IA atteinte : %{limit} (%{cap}). %{feature} est en pause jusqu'au %{resets_on}, date à laquelle les modèles payants reprennent ; les modèles gratuits continuent de fonctionner."
+        admin: 'Limite de dépenses IA atteinte : %{limit} (%{cap}). %{feature} est en pause jusqu''au %{resets_on}, date à laquelle les modèles payants reprennent ; les modèles gratuits continuent de fonctionner.'
+        member: 'Limite de dépenses IA atteinte : %{limit} (%{cap}). %{feature} est en pause jusqu''au %{resets_on}, date à laquelle les modèles payants reprennent ; les modèles gratuits continuent de fonctionner.'
         without_detail: Limite de dépenses IA atteinte. %{feature} est suspendu jusqu'à sa réinitialisation ; les modèles gratuits continuent de fonctionner.
       not_configured:
         member: "%{feature} est indisponible : l'IA n'est pas configurée pour cette fonction sur cette instance."
         admin: "%{feature} est indisponible : aucun modèle d'IA n'est configuré pour cette fonction. Ajoutez-en un dans Paramètres → IA du serveur."
       user_disabled:
         member: "%{feature} nécessite que l'IA soit activée. Vous pouvez l'activer depuis l'assistant IA."
+      consent_outdated:
+        admin: "%{feature} est en pause : il envoie maintenant plus que ce que votre foyer a accepté. Vérifiez-le dans Paramètres → Fonctionnalités IA."
+        member: "%{feature} est en pause jusqu'à ce qu'un administrateur de la famille vérifie ce qu'il envoie maintenant."
+      no_family_consent:
+        admin: "%{feature} est désactivé pour votre foyer. Activez-le dans Paramètres → Fonctionnalités IA."
+        member: "%{feature} est désactivé pour votre foyer. Un administrateur de la famille peut l'activer."
+      blocked_by_admin:
+        member: Votre administrateur de la famille a désactivé l'IA pour vous.
     consent_rows:
       bill_setup: Factures
       categorize: Catégories
@@ -21,6 +29,7 @@ fr:
       detect_merchants: Marchands
       embed: Documents
       extract_pdf: Import PDF
+    prompts_logged: "Les messages envoyés à l'IA et ses réponses, y compris des données financières, peuvent aussi être enregistrés dans Langfuse, sur %{host}. La personne qui gère ce serveur peut les y lire."
     sends:
       bill_configuration: Les paramètres actuels de la facture
       category_names: Les noms de vos catégories
@@ -38,5 +47,5 @@ fr:
       uploaded_document: Le document que vous téléversez
     spend_limits:
       endpoint: la limite du serveur pour %{name}
-      operator_family: "la limite fixée par l'admin de ton serveur pour ce foyer"
+      operator_family: la limite fixée par l'admin de ton serveur pour ce foyer
       own: la limite propre de ton foyer

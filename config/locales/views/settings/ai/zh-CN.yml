@@ -31,6 +31,7 @@ zh-CN:
         for: "%{feature}中 %{model} 的思考"
         info: 思考越多越慢，费用也越高。
         default: 模型默认
+        none: 已关闭
         low: 低
         medium: 中
         high: 高
@@ -325,6 +326,11 @@ zh-CN:
           not_set_up: 尚未设置文档搜索。
           not_working: 文档搜索无法正常工作。
           by_name: 聊天仍可按名称查找文件。
+          'false': 已建立索引的副本保持原位。不会建立新索引，也不会搜索。
+          paused: 已暂停。若开启，还将发送：%{additions}。
+          no_chat: 只有已连接的代理可以搜索这些内容，直到开启聊天。
+          connected_agents: 已连接的代理
+          chat_on_features: 设置聊天
           for_server: 本服务器
           store: 存储
           store_info: 文档在此建立搜索索引。
@@ -361,12 +367,72 @@ zh-CN:
           detect_merchants: 确定每笔付款的收款方。
           bill_setup: 建议如何设置定期账单。
           extract_pdf: 从对账单中读取交易。
+        sends:
+          chat: 将您的消息、其查询的财务数据以及已存储的对账单文本发送至%{places}。
+          categorize: 将交易名称、备注、金额和类型，以及您的分类和商户名称，发送至%{places}。
+          detect_merchants: 将交易名称、备注、金额和类型，以及商户名称，发送至%{places}。
+          bill_setup: 将交易名称、金额和日期、您的分类名称以及账单设置发送至%{places}。
+          extract_pdf: 将您上传的 PDF 发送至%{places}。
+        or: 或
         show:
           title: AI 功能
+        overview:
+          subtitle: AI 为您的家庭做什么。
+          server_link: 在服务器 AI 中选择其提供商和模型。
+          only_household: 您的家庭是本服务器上唯一的家庭，因此此处的选择适用于整个服务器。
+          shared: 其他家庭共享本服务器的模型和密钥。您可以选择自己的设置。
+          set_up: 设置 AI
+          add_model: 1. 添加语言模型
+          done: 完成
+          choose: 2. 选择 AI 的功能
+          choose_later: 添加语言模型后即可。
+          choose_below: 在下方开启您需要的功能。每项都会说明它发送什么，以及发送给谁。
+          turn_on_all: 全部开启
+          use_yourself: 自己使用 AI
+          use_yourself_info: 让您使用聊天、账单和文档搜索。每个人自行决定。
+        row:
+          use_for: 为%{feature}使用 AI
+          adds_rule: 为新交易添加一条规则。
+          emails: 会向家庭中的每个人发送电子邮件，因为它涵盖所有人的交易。
+          needs_model: 需要语言模型。
+          sent_to: 发送给%{names}
+          paused: 已暂停。若开启，还将发送：%{additions}。
+          allow: 允许
+          allow_for: 允许%{feature}现在发送的内容
+          no_rule: 没有激活的规则使用此项，因此不会运行任何内容。
+          missing_rule: 添加规则
+          missing_rule_for: 为%{feature}添加规则
+          inactive_rule: 开启规则
+          inactive_rule_for: 开启%{feature}的规则
+          agreed: 由%{name}于%{date}开启。
+          agreed_former_member: 由已离开的成员于%{date}开启。
+          agreed_upgrade: 自升级起一直开启。
+        chat_settings:
+          agent_answers: 让%{name}回答聊天
+          an_agent_answers: 让代理回答聊天
+          agent_info: 使用其自己的模型回复。
+          agent_info_many: 它们使用各自的模型回复。%{first}先回答，下一个在其不可用时接替。
+          agent_sends: 所有人的聊天以及它们查询的数据，都会发送至%{names}。
+          agent_gone: 已不再设置任何代理，因此聊天无法得到回答。请关闭此项以使用 Sure 的助手。
+        categorize_settings:
           confidence_threshold: 置信度阈值
           confidence_threshold_info: 置信度低于此值的答案不会被采用。设为 0 则采用所有答案。
+        members:
+          subtitle: 关闭后，某人将无法使用聊天、账单、PDF 导入和文档搜索。分类和商户仍涵盖所有人的交易。
+          let_use: 允许%{name}使用 AI
+          not_turned_on: 尚未开启 AI
         update:
-          invalid: 请输入 0 到 1 之间的数字。
+          invalid: 无法保存。数字范围为 0 到 1。
+          turned_on:
+            one: "%{feature}已开启。"
+            other: 已开启 %{count} 项 AI 功能。
+          rule_added:
+            one: 已为新交易添加一条规则。
+            other: 已为新交易添加 %{count} 条规则。
+          emailed: 已向您的家庭发送电子邮件。
+          turned_off: "%{feature}已关闭。"
+        rule:
+          started: "%{feature}现在会处理新交易。"
         shadow_results:
           shadow_results_heading: 影子对比
           shadow_results_empty: 尚无对比记录。将影子对比率设为大于 0 并运行分类即可收集记录。

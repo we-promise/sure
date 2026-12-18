@@ -206,6 +206,9 @@ es:
         greater_or_equal_to: Mayor o igual que
         less_than: Menor que
         less_than_or_equal_to: Menor o igual que
+    ai_rules:
+      categorize: Categorías con IA
+      detect_merchants: Comercios con IA
   rule:
     conditions:
       condition_group:

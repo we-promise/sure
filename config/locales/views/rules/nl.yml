@@ -152,6 +152,9 @@ nl:
         greater_or_equal_to: "Groter dan of gelijk aan"
         less_than: "Kleiner dan"
         less_than_or_equal_to: "Kleiner dan of gelijk aan"
+    ai_rules:
+      categorize: AI-categorieën
+      detect_merchants: AI-handelaren
   rule:
     conditions:
       condition_group:

@@ -6,14 +6,22 @@ es:
         member: "%{feature} no está disponible: ninguno de los modelos de IA configurados puede hacerlo."
         admin: "%{feature} no está disponible: ninguno de los modelos de IA configurados puede hacerlo. Revisa los modelos en Configuración → IA del servidor."
       cost_cap_reached:
-        admin: "Límite de gasto de IA alcanzado: %{limit} (%{cap}). %{feature} está pausada hasta el %{resets_on}, cuando se reanudan los modelos de pago; los modelos gratis siguen funcionando."
-        member: "Límite de gasto de IA alcanzado: %{limit} (%{cap}). %{feature} está pausada hasta el %{resets_on}, cuando se reanudan los modelos de pago; los modelos gratis siguen funcionando."
+        admin: 'Límite de gasto de IA alcanzado: %{limit} (%{cap}). %{feature} está pausada hasta el %{resets_on}, cuando se reanudan los modelos de pago; los modelos gratis siguen funcionando.'
+        member: 'Límite de gasto de IA alcanzado: %{limit} (%{cap}). %{feature} está pausada hasta el %{resets_on}, cuando se reanudan los modelos de pago; los modelos gratis siguen funcionando.'
         without_detail: Se ha alcanzado el límite de gasto de IA. %{feature} está en pausa hasta que se reinicie; los modelos gratuitos siguen funcionando.
       not_configured:
         member: "%{feature} no está disponible: la IA no está configurada para ello en esta instancia."
         admin: "%{feature} no está disponible: no hay ningún modelo de IA configurado para ello. Añade uno en Configuración → IA del servidor."
       user_disabled:
         member: "%{feature} necesita la IA activada. Puedes activarla desde el asistente de IA."
+      consent_outdated:
+        admin: "%{feature} está en pausa: ahora envía más de lo que tu hogar aceptó. Revísalo en Ajustes → Funcionalidades de IA."
+        member: "%{feature} está en pausa hasta que un administrador familiar revise lo que ahora envía."
+      no_family_consent:
+        admin: "%{feature} está desactivado para tu hogar. Actívalo en Ajustes → Funcionalidades de IA."
+        member: "%{feature} está desactivado para tu hogar. Un administrador familiar puede activarlo."
+      blocked_by_admin:
+        member: El administrador de tu hogar ha desactivado la IA para ti.
     consent_rows:
       bill_setup: Recibos
       categorize: Categorías
@@ -21,6 +29,7 @@ es:
       detect_merchants: Comercios
       embed: Documentos
       extract_pdf: Importación de PDF
+    prompts_logged: "Los mensajes enviados a la IA y sus respuestas, incluidos datos financieros, también pueden registrarse en Langfuse, en %{host}. Quien gestiona este servidor puede leerlos ahí."
     sends:
       bill_configuration: La configuración actual del recibo
       category_names: Los nombres de tus categorías

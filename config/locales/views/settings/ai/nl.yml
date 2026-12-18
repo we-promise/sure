@@ -31,6 +31,7 @@ nl:
         for: Denken voor %{model} in %{feature}
         info: Meer denken is trager en kost meer.
         default: Standaard van het model
+        none: Uit
         low: Laag
         medium: Gemiddeld
         high: Hoog
@@ -325,6 +326,11 @@ nl:
           not_set_up: Documentzoeken is niet ingesteld.
           not_working: Documentzoeken werkt niet.
           by_name: Chat kan bestanden nog steeds op naam vinden.
+          'false': Al geïndexeerde kopieën blijven staan waar ze staan. Er wordt niets nieuws geïndexeerd of doorzocht.
+          paused: 'Gepauzeerd. Het zou nu ook sturen: %{additions}.'
+          no_chat: Alleen een verbonden agent kan deze doorzoeken totdat chat aanstaat.
+          connected_agents: Verbonden agents
+          chat_on_features: Chat instellen
           for_server: Voor deze server
           store: Opslag
           store_info: Waar documenten worden geïndexeerd voor zoeken.
@@ -361,12 +367,73 @@ nl:
           detect_merchants: Zoekt uit aan wie elke betaling ging.
           bill_setup: Stelt voor hoe een terugkerende rekening wordt ingesteld.
           extract_pdf: Leest transacties uit afschriften.
+        sends:
+          chat: Stuurt je berichten, de financiële gegevens die het opzoekt en de tekst van opgeslagen afschriften naar %{places}.
+          categorize: Stuurt transactienamen, notities, bedragen en soorten, en je categorie- en handelaarnamen, naar %{places}.
+          detect_merchants: Stuurt transactienamen, notities, bedragen en soorten, en handelaarnamen, naar %{places}.
+          bill_setup: Stuurt transactienamen, bedragen en data, je categorienamen en de instellingen van de rekening naar %{places}.
+          extract_pdf: Stuurt de pdf's die je uploadt naar %{places}.
+        or: " of "
         show:
           title: AI-functies
+        overview:
+          subtitle: Wat AI voor je huishouden doet.
+          server_link: Kies de aanbieders en modellen bij Server-AI.
+          only_household: Jouw huishouden is het enige op deze server, dus keuzes hier gelden voor de hele server.
+          shared: Andere huishoudens delen de modellen en sleutels van deze server. Je kunt je eigen kiezen.
+          set_up: AI instellen
+          add_model: 1. Een taalmodel toevoegen
+          done: Klaar
+          choose: 2. Kies wat AI doet
+          choose_later: Zodra een taalmodel is toegevoegd.
+          choose_below: Zet hieronder aan wat je wilt. Elke optie zegt wat er wordt gestuurd, en naar wie.
+          turn_on_all: Alles inschakelen
+          use_yourself: AI zelf gebruiken
+          use_yourself_info: Laat je chat, rekeningen en documentzoeken gebruiken. Elke persoon beslist zelf.
+        row:
+          use_for: AI gebruiken voor %{feature}
+          adds_rule: Voegt een regel toe voor nieuwe transacties.
+          emails: Stuurt een e-mail naar iedereen in je huishouden, omdat het de transacties van iedereen dekt.
+          needs_model: Heeft een taalmodel nodig.
+          sent_to: Verzonden naar %{names}
+          paused: 'Gepauzeerd. Het zou nu ook sturen: %{additions}.'
+          allow: Toestaan
+          allow_for: Toestaan wat %{feature} nu stuurt
+          no_rule: Geen actieve regel gebruikt dit, dus er draait niets.
+          missing_rule: Regel toevoegen
+          missing_rule_for: Een regel toevoegen voor %{feature}
+          inactive_rule: Regel aanzetten
+          inactive_rule_for: De regel voor %{feature} aanzetten
+          agreed: Aangezet door %{name} op %{date}.
+          agreed_former_member: Aangezet door een vroeger lid op %{date}.
+          agreed_upgrade: Aan sinds de upgrade.
+        chat_settings:
+          agent_answers: "%{name} chats laten beantwoorden"
+          an_agent_answers: Een agent chats laten beantwoorden
+          agent_info: Die antwoordt met zijn eigen model.
+          agent_info_many: Ze antwoorden met hun eigen modellen. %{first} antwoordt eerst. De volgende neemt het over als die niet beschikbaar is.
+          agent_sends: Alle chats, en de gegevens die ze opzoeken, gaan naar %{names}.
+          agent_gone: Er is geen agent meer ingesteld, dus chats kunnen niet worden beantwoord. Zet dit uit om de assistent van Sure te gebruiken.
+        categorize_settings:
           confidence_threshold: Vertrouwensdrempel
           confidence_threshold_info: Antwoorden die minder zeker zijn dan dit worden niet toegepast. 0 past elk antwoord toe.
+        members:
+          title: Leden
+          subtitle: Zet uit om te voorkomen dat iemand chat, rekeningen, pdf-import en documentzoeken gebruikt. Categorieën en handelaren dekken nog steeds de transacties van iedereen.
+          let_use: "%{name} AI laten gebruiken"
+          not_turned_on: Heeft AI niet aangezet
         update:
-          invalid: Gebruik een getal van 0 tot 1.
+          invalid: Dat kan niet worden opgeslagen. Getallen lopen van 0 tot 1.
+          turned_on:
+            one: "%{feature} is aan."
+            other: "%{count} AI-functies staan aan."
+          rule_added:
+            one: Een regel voor nieuwe transacties toegevoegd.
+            other: "%{count} regels voor nieuwe transacties toegevoegd."
+          emailed: Je huishouden is per e-mail gemeld.
+          turned_off: "%{feature} is uit."
+        rule:
+          started: "%{feature} draait nu op nieuwe transacties."
         shadow_results:
           shadow_results_heading: Schaduwvergelijking
           shadow_results_empty: Nog geen vergelijkingen geregistreerd. Stel een schaduwvergelijkingsgraad hoger dan 0 in en voer categorisatie uit om er te verzamelen.
@@ -376,6 +443,10 @@ nl:
           shadow_disagreement_confidence: "(vertrouwen %{confidence})"
           shadow_no_disagreements: De twee modellen waren het eens over elke bemonsterde transactie.
           shadow_no_category: geen categorie
+      members:
+        update:
+          allowed: "%{name} kan AI weer gebruiken."
+          blocked: AI is uit voor %{name}.
       keys:
         section:
           title: Onze limiet, sleutels en modellen

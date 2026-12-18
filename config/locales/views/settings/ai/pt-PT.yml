@@ -31,6 +31,7 @@ pt-PT:
         for: Raciocínio de %{model} em %{feature}
         info: Mais raciocínio é mais lento e custa mais.
         default: Predefinição do modelo
+        none: Desativado
         low: Baixo
         medium: Médio
         high: Alto
@@ -325,6 +326,11 @@ pt-PT:
           not_set_up: A pesquisa de documentos não está configurada.
           not_working: A pesquisa de documentos não está a funcionar.
           by_name: O chat ainda consegue encontrar ficheiros pelo nome.
+          'false': As cópias já indexadas ficam onde estão. Nada de novo é indexado nem pesquisado.
+          paused: 'Em pausa. Agora também enviaria: %{additions}.'
+          no_chat: Só um agente ligado pode pesquisar estes até o chat estar ativado.
+          connected_agents: Agentes ligados
+          chat_on_features: Configurar o chat
           for_server: Para este servidor
           store: Armazenamento
           store_info: Onde os documentos são indexados para pesquisa.
@@ -361,12 +367,73 @@ pt-PT:
           detect_merchants: Descobre a quem foi destinado cada pagamento.
           bill_setup: Sugere como configurar uma conta recorrente.
           extract_pdf: Lê transações dos extratos.
+        sends:
+          chat: Envia as suas mensagens, os dados financeiros que consulta e o texto dos extratos armazenados para %{places}.
+          categorize: Envia nomes, notas, montantes e tipos de transações, e os nomes das suas categorias e comerciantes, para %{places}.
+          detect_merchants: Envia nomes, notas, montantes e tipos de transações, e nomes de comerciantes, para %{places}.
+          bill_setup: Envia nomes, montantes e datas das transações, os nomes das suas categorias e as definições da conta recorrente para %{places}.
+          extract_pdf: Envia os PDFs que carregar para %{places}.
+        or: " ou "
         show:
           title: Funcionalidades de IA
+        overview:
+          subtitle: O que a IA faz pelo seu agregado familiar.
+          server_link: Escolha os fornecedores e modelos em IA do servidor.
+          only_household: O seu agregado familiar é o único neste servidor, por isso as escolhas aqui valem para o servidor inteiro.
+          shared: Outros agregados familiares partilham os modelos e chaves deste servidor. Pode escolher os seus.
+          set_up: Configurar IA
+          add_model: 1. Adicionar um modelo de linguagem
+          done: Concluído
+          choose: 2. Escolher o que a IA faz
+          choose_later: Depois de adicionar um modelo de linguagem.
+          choose_below: Ative abaixo o que pretender. Cada item indica o que envia e para quem.
+          turn_on_all: Ativar tudo
+          use_yourself: Usar a IA por conta própria
+          use_yourself_info: Permite usar o chat, contas recorrentes e a pesquisa de documentos. Cada pessoa decide por si.
+        row:
+          use_for: Usar IA para %{feature}
+          adds_rule: Adiciona uma regra para novas transações.
+          emails: Envia e-mail a todos os membros do agregado familiar, já que abrange as transações de todos.
+          needs_model: Precisa de um modelo de linguagem.
+          sent_to: Enviado para %{names}
+          paused: 'Em pausa. Agora também enviaria: %{additions}.'
+          allow: Permitir
+          allow_for: Permitir o que %{feature} envia agora
+          no_rule: Nenhuma regra ativa usa isto, por isso nada é executado.
+          missing_rule: Adicionar regra
+          missing_rule_for: Adicionar uma regra para %{feature}
+          inactive_rule: Ativar regra
+          inactive_rule_for: Ativar a regra para %{feature}
+          agreed: Ativado por %{name} em %{date}.
+          agreed_former_member: Ativado por um antigo membro em %{date}.
+          agreed_upgrade: Ativo desde a atualização.
+        chat_settings:
+          agent_answers: Permitir que %{name} responda a chats
+          an_agent_answers: Permitir que um agente responda a chats
+          agent_info: Responde com o seu próprio modelo.
+          agent_info_many: Respondem com os seus próprios modelos. %{first} responde primeiro. O seguinte assume se ele estiver em baixo.
+          agent_sends: Os chats de todos, e os dados que consultam, vão para %{names}.
+          agent_gone: Já não há nenhum agente configurado, por isso os chats não podem ser respondidos. Desative isto para usar o assistente do Sure.
+        categorize_settings:
           confidence_threshold: Limiar de confiança
           confidence_threshold_info: As respostas com menos confiança do que isto não são aplicadas. 0 aplica todas as respostas.
+        members:
+          title: Membros
+          subtitle: Desative para impedir alguém de usar o chat, contas recorrentes, importação de PDF e pesquisa de documentos. Categorias e Comerciantes continuam a abranger as transações de todos.
+          let_use: Permitir que %{name} use IA
+          not_turned_on: Não ativou a IA
         update:
-          invalid: Usa um número entre 0 e 1.
+          invalid: Não é possível guardar. Os números vão de 0 a 1.
+          turned_on:
+            one: "%{feature} está ativado."
+            other: "%{count} funcionalidades de IA estão ativadas."
+          rule_added:
+            one: Regra adicionada para novas transações.
+            other: "%{count} regras adicionadas para novas transações."
+          emailed: E-mail enviado ao seu agregado familiar.
+          turned_off: "%{feature} está desativado."
+        rule:
+          started: "%{feature} passa a ser executado em novas transações."
         shadow_results:
           shadow_results_heading: Comparação sombra
           shadow_results_empty: Ainda não há comparações registadas. Define uma taxa de comparação sombra acima de 0 e executa a categorização para as recolher.
@@ -376,6 +443,10 @@ pt-PT:
           shadow_disagreement_confidence: "(confiança %{confidence})"
           shadow_no_disagreements: Os dois modelos concordaram em todas as transações analisadas.
           shadow_no_category: sem categoria
+      members:
+        update:
+          allowed: "%{name} pode voltar a usar IA."
+          blocked: A IA está desativada para %{name}.
       keys:
         section:
           title: O nosso limite, chaves e modelos

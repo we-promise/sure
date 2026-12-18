@@ -31,6 +31,7 @@ pl:
         for: 'Myślenie: %{model} (%{feature})'
         info: Więcej myślenia to wolniej i drożej.
         default: Domyślne modelu
+        none: Wyłączone
         low: Niskie
         medium: Średnie
         high: Wysokie
@@ -87,7 +88,7 @@ pl:
           title: AI serwera
           subtitle: Dostawcy AI używani przez ten serwer i to, na czym działa każda funkcja. Zmiany tutaj dotyczą każdego gospodarstwa domowego.
           subtitle_one_household: 'Dostawcy AI używani przez ten serwer. Modele dla każdej funkcji wybierzesz tutaj:'
-          features_link: Funkcje sztucznej inteligencji
+          features_link: Funkcje AI
           total: "%{spent} w tym miesiącu"
           nothing_yet: Nic jeszcze nie skonfigurowano
           providers: Dostawcy
@@ -120,7 +121,7 @@ pl:
           title: Agenci, którzy mogą odpowiadać w czatach
           subtitle: Każde gospodarstwo domowe włącza to dla siebie w sekcji Czat w Funkcjach AI.
           subtitle_many: Każde gospodarstwo domowe włącza to dla siebie w sekcji Czat w Funkcjach AI. Pierwszy odpowiada. Kolejny przejmuje, gdy pierwszy nie działa.
-          features_link: Funkcje sztucznej inteligencji
+          features_link: Funkcje AI
           actions: 'Działania: %{name}'
           no_model: Nie wybrano jeszcze modelu
       endpoints:
@@ -180,7 +181,7 @@ pl:
           agent_access: "%{name} potrzebuje własnego połączenia z Sure, aby cokolwiek wyszukiwać. Bez niego widzi tylko to, co wpisano w czacie."
           agent_access_link: Połącz
           agent_chats: Każde gospodarstwo domowe decyduje, czy agent odpowiada w jego czatach.
-          agent_chats_link: Funkcje sztucznej inteligencji
+          agent_chats_link: Funkcje AI
           models: Modele
           no_models: Nie ma jeszcze żadnych modeli.
           no_abilities: Żadna funkcja tego nie używa. Edytuj, aby określić, co potrafi.
@@ -327,6 +328,11 @@ pl:
           not_set_up: Wyszukiwanie dokumentów nie jest skonfigurowane.
           not_working: Wyszukiwanie dokumentów nie działa.
           by_name: Czat nadal może znajdować pliki po nazwie.
+          'false': Już zindeksowane kopie zostają tam, gdzie są. Nic nowego nie jest indeksowane ani wyszukiwane.
+          paused: 'Wstrzymano. Teraz wysyłałoby również: %{additions}.'
+          no_chat: Tylko połączony agent może je przeszukiwać, dopóki czat nie jest włączony.
+          connected_agents: Połączeni agenci
+          chat_on_features: Skonfiguruj czat
           for_server: Dla tego serwera
           store: Magazyn
           store_info: Gdzie dokumenty są indeksowane do wyszukiwania.
@@ -365,12 +371,77 @@ pl:
           detect_merchants: Ustala, do kogo trafiła każda płatność.
           bill_setup: Podpowiada, jak skonfigurować cykliczny rachunek.
           extract_pdf: Odczytuje transakcje z wyciągów.
+        sends:
+          chat: 'Wysyła Twoje wiadomości, dane finansowe, które wyszukuje, i tekst zapisanych wyciągów do: %{places}.'
+          categorize: 'Wysyła nazwy transakcji, notatki, kwoty i typy oraz nazwy kategorii i kontrahentów do: %{places}.'
+          detect_merchants: 'Wysyła nazwy transakcji, notatki, kwoty i typy oraz nazwy kontrahentów do: %{places}.'
+          bill_setup: 'Wysyła nazwy transakcji, kwoty i daty, nazwy kategorii i ustawienia rachunku do: %{places}.'
+          extract_pdf: 'Wysyła przesłane PDF-y do: %{places}.'
+        or: " lub "
         show:
-          title: Funkcje sztucznej inteligencji
+          title: Funkcje AI
+        overview:
+          subtitle: Co AI robi dla Twojego gospodarstwa domowego.
+          server_link: Dostawców i modele wybierz w AI serwera.
+          only_household: Twoje gospodarstwo domowe jest jedynym na tym serwerze, więc wybory tutaj dotyczą całego serwera.
+          shared: Inne gospodarstwa domowe współdzielą modele i klucze tego serwera. Możesz wybrać własne.
+          set_up: Skonfiguruj AI
+          add_model: 1. Dodaj model językowy
+          done: Gotowe
+          choose: 2. Wybierz, co robi AI
+          choose_later: Gdy model językowy zostanie dodany.
+          choose_below: Włącz to, czego chcesz, poniżej. Każda pozycja mówi, co wysyła i do kogo.
+          turn_on_all: Włącz wszystkie
+          use_yourself: Korzystaj z AI osobiście
+          use_yourself_info: Pozwala korzystać z czatu, rachunków i wyszukiwania dokumentów. Każda osoba decyduje za siebie.
+        row:
+          use_for: 'Używaj AI do: %{feature}'
+          adds_rule: Dodaje regułę dla nowych transakcji.
+          emails: Wysyła e-maile do wszystkich w gospodarstwie domowym, ponieważ obejmuje transakcje każdego.
+          needs_model: Wymaga modelu językowego.
+          sent_to: 'Wysyłane do: %{names}'
+          paused: 'Wstrzymano. Teraz wysyłałoby również: %{additions}.'
+          allow: Zezwól
+          allow_for: 'Zezwól na to, co wysyła: %{feature}'
+          no_rule: Żadna aktywna reguła tego nie używa, więc nic nie działa.
+          missing_rule: Dodaj regułę
+          missing_rule_for: 'Dodaj regułę: %{feature}'
+          inactive_rule: Włącz regułę
+          inactive_rule_for: 'Włącz regułę: %{feature}'
+          agreed: Włączone przez %{name} dnia %{date}.
+          agreed_former_member: Włączone przez byłego członka dnia %{date}.
+          agreed_upgrade: Włączone od aktualizacji.
+        chat_settings:
+          agent_answers: 'Pozwól: %{name} odpowiadać w czatach'
+          an_agent_answers: Pozwól agentowi odpowiadać w czatach
+          agent_info: Odpowiada, używając własnego modelu.
+          agent_info_many: Odpowiadają, używając własnych modeli. %{first} odpowiada jako pierwszy. Następny przejmuje, gdy pierwszy nie działa.
+          agent_sends: 'Wszystkie czaty i dane, które wyszukują, trafiają do: %{names}.'
+          agent_gone: Żaden agent nie jest już skonfigurowany, więc czaty nie mogą być obsługiwane. Wyłącz to, aby użyć asystenta Sure.
+        categorize_settings:
           confidence_threshold: Próg ufności
           confidence_threshold_info: Odpowiedzi mniej pewne niż ta nie są stosowane. 0 dotyczy każdej odpowiedzi.
+        members:
+          title: Członkowie
+          subtitle: Wyłącz, aby ktoś nie mógł używać czatu, rachunków, importu PDF i wyszukiwania dokumentów. Kategorie i Kontrahenci nadal obejmują transakcje wszystkich.
+          let_use: 'Pozwól na używanie AI: %{name}'
+          not_turned_on: Nie włączył AI
         update:
-          invalid: Użyj liczby od 0 do 1.
+          invalid: Nie można zapisać. Liczby muszą mieścić się w zakresie od 0 do 1.
+          turned_on:
+            one: 'Włączono: %{feature}.'
+            other: 'Włączono funkcji AI: %{count}.'
+            few: 'Włączono funkcje AI: %{count}.'
+            many: 'Włączono funkcji AI: %{count}.'
+          rule_added:
+            one: Dodano regułę dla nowych transakcji.
+            other: Dodano %{count} reguł dla nowych transakcji.
+            few: Dodano %{count} reguły dla nowych transakcji.
+            many: Dodano %{count} reguł dla nowych transakcji.
+          emailed: Wysłano e-mail do gospodarstwa domowego.
+          turned_off: 'Wyłączono: %{feature}.'
+        rule:
+          started: "%{feature} działa teraz na nowych transakcjach."
         shadow_results:
           shadow_results_heading: Porównanie cieni
           shadow_results_empty: Nie zarejestrowano jeszcze żadnych porównań. Ustaw współczynnik porównania cieni powyżej 0 i uruchom kategoryzację, aby je zebrać.
@@ -380,6 +451,10 @@ pl:
           shadow_disagreement_confidence: "(pewność %{confidence})"
           shadow_no_disagreements: Obydwa modele były zgodne w odniesieniu do każdej transakcji objętej próbą.
           shadow_no_category: brak kategorii
+      members:
+        update:
+          allowed: "%{name} znów może używać AI."
+          blocked: 'AI jest wyłączone dla: %{name}.'
       keys:
         section:
           title: Nasz limit, klucze i modele

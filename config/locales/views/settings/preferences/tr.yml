@@ -69,3 +69,10 @@ tr:
           none: Erişim yok
           read_only: Yalnızca görüntüleme
           read_write: Düzenleyebilir
+        ai_title: Yapay zeka
+        ai_subtitle: Kendi yapay zeka ayarınız. Başkalarınınkini değiştirmez.
+        ai_enabled: Yapay zekayı kullan
+        ai_enabled_hint: Sohbet, faturalar ve belge araması için. Mesajlarınızı, işlemlerinizi ve belgelerinizi anonimleştirmeden bu sunucunun yapay zeka sağlayıcısına gönderir. Bir aile yöneticisinin hane için açtığı yapay zeka özellikleri çalışmaya devam eder.
+        household_ai: Hanenizde açık
+        household_ai_none: Yapay zeka özelliği yok
+        household_ai_sends: Her birinin gönderdikleri

@@ -216,6 +216,9 @@ zh-CN:
         greater_or_equal_to: 大于或等于
         less_than: 小于
         less_than_or_equal_to: 小于或等于
+    ai_rules:
+      categorize: AI 分类
+      detect_merchants: AI 商户
   rule:
     conditions:
       condition_group:

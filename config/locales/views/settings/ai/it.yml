@@ -31,6 +31,7 @@ it:
         for: Ragionamento per %{model} in %{feature}
         info: Più ragionamento è più lento e costa di più.
         default: Predefinito del modello
+        none: Disattivo
         low: Basso
         medium: Medio
         high: Alto
@@ -87,7 +88,7 @@ it:
           title: IA del server
           subtitle: I fornitori IA usati da questo server e su cosa gira ciascuna funzionalità. Le modifiche qui valgono per tutte le famiglie.
           subtitle_one_household: 'I fornitori IA usati da questo server. I modelli di ogni funzionalità si scelgono qui:'
-          features_link: Funzionalità dell'IA
+          features_link: Funzionalità IA
           total: "%{spent} questo mese"
           nothing_yet: Ancora nulla di configurato
           providers: Fornitori
@@ -120,7 +121,7 @@ it:
           title: Agenti che possono rispondere alle chat
           subtitle: Ogni famiglia lo attiva per conto proprio, in Chat sotto Funzionalità IA.
           subtitle_many: Ogni famiglia lo attiva per conto proprio, in Chat sotto Funzionalità IA. Il primo risponde. Il successivo subentra se è giù.
-          features_link: Funzionalità dell'IA
+          features_link: Funzionalità IA
           actions: Azioni per %{name}
           no_model: Nessun modello ancora scelto
       endpoints:
@@ -178,7 +179,7 @@ it:
           agent_access: "%{name} ha bisogno di una propria connessione a Sure per cercare informazioni. Senza, vede solo ciò che viene scritto in chat."
           agent_access_link: Collegalo
           agent_chats: Ogni famiglia decide se un agente risponde alle sue chat.
-          agent_chats_link: Funzionalità dell'IA
+          agent_chats_link: Funzionalità IA
           models: Modelli
           no_models: Non ci sono ancora modelli.
           no_abilities: Nessuna funzionalità può usarlo. Modificalo per indicare cosa sa fare.
@@ -325,6 +326,11 @@ it:
           not_set_up: La ricerca nei documenti non è configurata.
           not_working: La ricerca nei documenti non funziona.
           by_name: La chat può ancora trovare i file per nome.
+          'false': Le copie già indicizzate restano dove sono. Non viene indicizzato né cercato nulla di nuovo.
+          paused: 'In pausa. Ora invierebbe anche: %{additions}.'
+          no_chat: Solo un agente collegato può cercare in questi finché la chat non è attiva.
+          connected_agents: Agenti collegati
+          chat_on_features: Configura la chat
           for_server: Per questo server
           store: Archivio
           store_info: Dove i documenti vengono indicizzati per la ricerca.
@@ -361,12 +367,73 @@ it:
           detect_merchants: Individua a chi è andato ogni pagamento.
           bill_setup: Suggerisce come configurare un addebito ricorrente.
           extract_pdf: Legge le transazioni dagli estratti conto.
+        sends:
+          chat: Invia i tuoi messaggi, i dati finanziari che cerca e il testo degli estratti conto salvati a %{places}.
+          categorize: Invia a %{places} nomi, note, importi e tipi delle transazioni, e i nomi delle tue categorie ed esercenti.
+          detect_merchants: Invia a %{places} nomi, note, importi e tipi delle transazioni, e i nomi degli esercenti.
+          bill_setup: Invia a %{places} nomi, importi e date delle transazioni, i nomi delle tue categorie e le impostazioni dell'addebito.
+          extract_pdf: Invia i PDF che carichi a %{places}.
+        or: " o "
         show:
-          title: Funzionalità dell'IA
+          title: Funzionalità IA
+        overview:
+          subtitle: Cosa fa l'IA per la tua famiglia.
+          server_link: Scegli i suoi fornitori e modelli in IA del server.
+          only_household: La tua famiglia è l'unica su questo server, quindi le scelte qui valgono per tutto il server.
+          shared: Altre famiglie condividono i modelli e le chiavi di questo server. Puoi scegliere i tuoi.
+          set_up: Configura l'IA
+          add_model: 1. Aggiungi un modello linguistico
+          done: Fatto
+          choose: 2. Scegli cosa fa l'IA
+          choose_later: Una volta aggiunto un modello linguistico.
+          choose_below: Attiva qui sotto ciò che vuoi. Ognuna indica cosa invia e a chi.
+          turn_on_all: Attiva tutto
+          use_yourself: Usa tu stesso l'IA
+          use_yourself_info: Ti permette di usare chat, addebiti ricorrenti e ricerca nei documenti. Ogni persona decide per sé.
+        row:
+          use_for: Usa l'IA per %{feature}
+          adds_rule: Aggiunge una regola per le nuove transazioni.
+          emails: Invia un'email a tutti i membri della famiglia, dato che copre le transazioni di tutti.
+          needs_model: Richiede un modello linguistico.
+          sent_to: Inviato a %{names}
+          paused: 'In pausa. Ora invierebbe anche: %{additions}.'
+          allow: Consenti
+          allow_for: Consenti ciò che %{feature} ora invia
+          no_rule: Nessuna regola attiva lo usa, quindi non viene eseguito nulla.
+          missing_rule: Aggiungi regola
+          missing_rule_for: Aggiungi una regola per %{feature}
+          inactive_rule: Attiva regola
+          inactive_rule_for: Attiva la regola per %{feature}
+          agreed: Attivata da %{name} il %{date}.
+          agreed_former_member: Attivata da un ex membro il %{date}.
+          agreed_upgrade: Attiva dall'aggiornamento.
+        chat_settings:
+          agent_answers: Consenti a %{name} di rispondere alle chat
+          an_agent_answers: Consenti a un agente di rispondere alle chat
+          agent_info: Risponde con il proprio modello.
+          agent_info_many: Rispondono con i propri modelli. %{first} risponde per primo. Il successivo subentra se è giù.
+          agent_sends: Le chat di tutti, e i dati che cercano, vanno a %{names}.
+          agent_gone: Non è più configurato alcun agente, quindi le chat non possono avere risposta. Disattiva questa opzione per usare l'assistente di Sure.
+        categorize_settings:
           confidence_threshold: Soglia di sicurezza
           confidence_threshold_info: Le risposte meno sicure di questa soglia non vengono applicate. 0 applica ogni risposta.
+        members:
+          title: Membri
+          subtitle: Disattiva per impedire a qualcuno di usare chat, addebiti ricorrenti, importazione PDF e ricerca nei documenti. Categorie ed Esercenti continuano a coprire le transazioni di tutti.
+          let_use: Consenti a %{name} di usare l'IA
+          not_turned_on: Non ha attivato l'IA
         update:
-          invalid: Usa un numero da 0 a 1.
+          invalid: Non si può salvare. I numeri vanno da 0 a 1.
+          turned_on:
+            one: 'Attivato: %{feature}.'
+            other: Attivate %{count} funzionalità IA.
+          rule_added:
+            one: Aggiunta una regola per le nuove transazioni.
+            other: Aggiunte %{count} regole per le nuove transazioni.
+          emailed: Inviata un'email alla tua famiglia.
+          turned_off: 'Disattivato: %{feature}.'
+        rule:
+          started: "%{feature} ora viene eseguita sulle nuove transazioni."
         shadow_results:
           shadow_results_heading: Confronto ombra
           shadow_results_empty: Non sono ancora stati registrati confronti. Imposta una percentuale di confronto ombra maggiore di 0 ed esegui la categorizzazione per raccoglierne.
@@ -376,6 +443,10 @@ it:
           shadow_disagreement_confidence: "(sicurezza %{confidence})"
           shadow_no_disagreements: I due modelli hanno concordato su ogni transazione campionata.
           shadow_no_category: nessuna categoria
+      members:
+        update:
+          allowed: "%{name} può di nuovo usare l'IA."
+          blocked: L'IA è disattivata per %{name}.
       keys:
         section:
           title: Il nostro limite, chiavi e modelli

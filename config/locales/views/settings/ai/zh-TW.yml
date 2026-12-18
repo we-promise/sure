@@ -31,6 +31,7 @@ zh-TW:
         for: "%{feature}中 %{model} 的思考"
         info: 思考會更慢，也更花錢。
         default: 模型預設
+        none: 已關閉
         low: 低
         medium: 中
         high: 高
@@ -87,7 +88,7 @@ zh-TW:
           title: 伺服器 AI
           subtitle: 本伺服器使用的 AI 供應商，以及各功能使用的模型。此處的變更會影響每個家庭。
           subtitle_one_household: 本伺服器使用的 AI 供應商。在此選擇各功能使用的模型：
-          features_link: 人工智慧特點
+          features_link: AI 功能
           total: "%{spent} 這個月"
           nothing_yet: 尚未設定任何項目
           providers: 供應商
@@ -120,7 +121,7 @@ zh-TW:
           title: 可回答對話的代理
           subtitle: 每個家庭在「AI 功能」下的「對話」中為自己開啟此項。
           subtitle_many: 每個家庭在「AI 功能」下的「對話」中為自己開啟此項。第一個回答；若它無法使用，由下一個接手。
-          features_link: 人工智慧特點
+          features_link: AI 功能
           actions: "%{name}的操作"
           no_model: 尚未選擇模型
       endpoints:
@@ -178,7 +179,7 @@ zh-TW:
           agent_access: "%{name}需要與 Sure 建立自己的連線，才能查詢資料。沒有連線時，它只能看到對話中輸入的內容。"
           agent_access_link: 連線它
           agent_chats: 每個家庭自行決定是否由代理回答其對話。
-          agent_chats_link: 人工智慧特點
+          agent_chats_link: AI 功能
           models: 型號
           no_models: 還沒有型號。
           no_abilities: 沒有任何功能可以使用此項。請編輯以說明它能做什麼。
@@ -325,6 +326,11 @@ zh-TW:
           not_set_up: 尚未設定文件搜尋。
           not_working: 文件搜尋無法正常運作。
           by_name: 對話仍可依名稱找到檔案。
+          'false': 已建立索引的副本保持原狀。不會新增任何索引，也不會搜尋。
+          paused: 已暫停。若現在開啟，還會傳送：%{additions}。
+          no_chat: 在對話開啟之前，只有已連線的代理能搜尋這些內容。
+          connected_agents: 已連線的代理
+          chat_on_features: 設定對話
           for_server: 本伺服器
           store: 店鋪
           store_info: 文件在此建立搜尋索引。
@@ -361,12 +367,72 @@ zh-TW:
           detect_merchants: 判斷每筆付款的收款對象。
           bill_setup: 建議如何設定定期帳單。
           extract_pdf: 從對帳單讀取交易。
+        sends:
+          chat: 將您的訊息、其查詢的財務資料及已儲存的對帳單文字傳送至%{places}。
+          categorize: 將交易名稱、備註、金額與類型，以及您的分類和商家名稱，傳送至%{places}。
+          detect_merchants: 將交易名稱、備註、金額與類型，以及商家名稱，傳送至%{places}。
+          bill_setup: 將交易名稱、金額與日期、您的分類名稱及帳單設定傳送至%{places}。
+          extract_pdf: 將您上傳的 PDF 傳送至%{places}。
+        or: 或
         show:
-          title: 人工智慧特點
+          title: AI 功能
+        overview:
+          subtitle: AI 為您的家庭做什麼。
+          server_link: 在伺服器 AI 上選擇其供應商和模型。
+          only_household: 您的家庭是本伺服器上唯一的家庭，因此此處的選擇適用於整個伺服器。
+          shared: 其他家庭共用本伺服器的模型和金鑰。您可以選擇自己的。
+          set_up: 設定 AI
+          add_model: 1. 新增語言模型
+          done: 完成
+          choose: 2. 選擇 AI 要做什麼
+          choose_later: 新增語言模型後即可。
+          choose_below: 開啟下方您想要的項目。每一項都會說明它傳送什麼，以及傳送給誰。
+          turn_on_all: 全部開啟
+          use_yourself: 自行使用 AI
+          use_yourself_info: 讓您使用對話、帳單及文件搜尋。每個人自行決定。
+        row:
+          use_for: 為%{feature}使用 AI
+          adds_rule: 為新交易新增一條規則。
+          emails: 會寄信給家中每位成員，因為它涵蓋所有人的交易。
+          needs_model: 需要語言模型。
+          sent_to: 傳送至%{names}
+          paused: 已暫停。若現在開啟，還會傳送：%{additions}。
+          allow: 允許
+          allow_for: 允許%{feature}現在傳送的內容
+          no_rule: 沒有生效中的規則使用此項，因此不會執行任何內容。
+          missing_rule: 新增規則
+          missing_rule_for: 為%{feature}新增規則
+          inactive_rule: 開啟規則
+          inactive_rule_for: 開啟%{feature}的規則
+          agreed: 由%{name}於%{date}開啟。
+          agreed_former_member: 由前成員於%{date}開啟。
+          agreed_upgrade: 自升級起即已開啟。
+        chat_settings:
+          agent_answers: 讓%{name}回答對話
+          an_agent_answers: 讓代理回答對話
+          agent_info: 它會使用自己的模型回覆。
+          agent_info_many: 它們會使用各自的模型回覆。%{first}先回答，下一個若無法使用則接手。
+          agent_sends: 所有人的對話，以及其查詢的資料，都會傳送至%{names}。
+          agent_gone: 已沒有設定任何代理，因此無法回答對話。請關閉此項以改用 Sure 的助理。
+        categorize_settings:
           confidence_threshold: 置信閾值
           confidence_threshold_info: 不應用比這更不確定的答案。 0 應用每個答案。
+        members:
+          subtitle: 關閉後，某人將無法使用對話、帳單、PDF 匯入及文件搜尋。分類和商家仍涵蓋所有人的交易。
+          let_use: 讓%{name}使用 AI
+          not_turned_on: 尚未開啟 AI
         update:
-          invalid: 使用 0 到 1 之間的數字。
+          invalid: 無法儲存。數字須介於 0 到 1 之間。
+          turned_on:
+            one: "%{feature}已開啟。"
+            other: "%{count} 項 AI 功能已開啟。"
+          rule_added:
+            one: 已為新交易新增一條規則。
+            other: 已為新交易新增 %{count} 條規則。
+          emailed: 已寄信給您的家庭。
+          turned_off: "%{feature}已關閉。"
+        rule:
+          started: "%{feature}現在會在新交易上執行。"
         shadow_results:
           shadow_results_heading: 陰影對比
           shadow_results_empty: 尚未記錄比較。將影子比較率設為高於 0 並運行分類以收集一些。

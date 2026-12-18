@@ -87,12 +87,17 @@ pt-BR:
           builtin:
             title: Seu assistente é ativado.
             body: Isso ativa o assistente do app para sua conta. Qual provedor de IA ele usa, e se ele está disponível, ainda depende das configurações de IA desta instância.
-            not_configured: Nenhum provedor de IA está configurado nesta instância ainda. Um administrador pode adicionar um em Configurações → Endpoints de IA.
             unavailable: As configurações de IA atuais da sua família não executam o assistente do app, então ele não vai responder até que um administrador as altere.
+            not_configured: Nenhum provedor de IA está configurado nesta instância ainda. Um administrador pode adicionar um em Configurações → Funcionalidades de IA.
             not_configured_config_file: Nenhum provedor de IA está configurado nesta instância ainda. Aqui, a IA é definida pelo arquivo de configuração de IA (AI_CONFIG), então quem administra o servidor adiciona um lá.
           external:
             title: Conecte seu agente quando estiver pronto.
             body: Isso mantém a IA ativada para sua conta. Quando sua família estiver configurada para chat externo, as conversas usam o assistente externo configurado em vez do assistente integrado do %{product_name}, na mesma interface de chat. O %{product_name} continua cuidando das importações, da categorização e de outros processos do registro oficial dos seus dados. Seu agente pode interagir com ele pelo MCP ou pelo sure-cli; veja Configurações → MCP para conectar. Esta escolha não configura o backend do chat nem cria, altera ou remove nenhuma conexão.
+          admin_html: Isso afeta apenas a sua conta. Como administrador, você escolhe quais funcionalidades de IA sua família usa e vê o que cada uma envia na página %{link}.
+          features_link: Funcionalidades de IA
+        household:
+          what_it_sends: O que cada funcionalidade envia
+          note_html: Como a única pessoa da sua família, isto também ativa as funcionalidades de IA dela e adiciona regras que organizam novas transações com IA. Cada uma envia alguns dos seus dados para um modelo de IA; você pode desativar cada uma depois na página %{link}.
       submit: Próximo
     trial:
       title: Experimente o Sure por 45 dias
