@@ -47,7 +47,7 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to settings_ai_endpoint_url(endpoint)
     assert_equal "openai", endpoint.preset
     assert_equal "sk-new", endpoint.api_key
-    assert_equal [ "gpt-4.1" ], AiRoute.where(feature: "chat").map { _1.ai_model.name }, "chat had no route"
+    assert_equal [ "gpt-6.2-sol" ], AiRoute.where(feature: "chat").map { _1.ai_model.name }, "chat had no route"
     assert_equal [ "gpt-4.1-mini" ], AiRoute.where(feature: "categorize").map { _1.ai_model.name }, "categorize's route is left alone"
     assert_equal Ai::Config::Structure.digest(Ai::Config::Structure.from_config(Ai::Config.from_tables)), Setting.ai_config_digest
   end
