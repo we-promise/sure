@@ -4,11 +4,10 @@ class Bills::AiReviewsControllerTest < ActionDispatch::IntegrationTest
   setup do
     sign_in @user = users(:family_admin)
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+    use_ai_routes
   end
 
   test "seeds a chat with the server-owned review prompt" do
-    stub_provider
-
     assert_difference "@user.chats.count", 1 do
       post ai_review_bills_url
     end
@@ -24,25 +23,28 @@ class Bills::AiReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal chat, @user.reload.last_viewed_chat
   end
 
-  test "forbidden when AI is disabled" do
-    stub_provider
+  test "refused when AI is off for the person" do
     @user.update!(ai_enabled: false)
 
-    post ai_review_bills_url
+    assert_no_difference "@user.chats.count" do
+      post ai_review_bills_url
+    end
 
-    assert_response :forbidden
+    assert_redirected_to root_path
+    assert_equal Ai.availability(:chat, family: @user.family, user: @user).message_for(@user), flash[:alert]
   end
 
-  test "forbidden without an LLM provider" do
-    Assistant.stubs(:builtin_provider).returns(nil)
+  test "refused without a chat model" do
+    use_ai_routes(chat: [])
 
-    post ai_review_bills_url
+    assert_no_difference "@user.chats.count" do
+      post ai_review_bills_url
+    end
 
-    assert_response :forbidden
+    assert_redirected_to root_path
   end
 
   test "redirects when the family has recurring transactions off" do
-    stub_provider
     @user.family.update!(recurring_transactions_disabled: true)
 
     post ai_review_bills_url
@@ -54,10 +56,4 @@ class Bills::AiReviewsControllerTest < ActionDispatch::IntegrationTest
     route = Rails.application.routes.recognize_path("/bills/ai_review", method: :get)
     assert_equal "show", route[:action], "GET must never reach the review action"
   end
-
-  private
-
-    def stub_provider
-      Assistant.stubs(:builtin_provider).returns(Object.new)
-    end
 end

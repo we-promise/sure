@@ -7,6 +7,7 @@ class Chats::ResponsesControllerTest < ActionDispatch::IntegrationTest
     sign_in @user = users(:family_admin)
     @chat = chats(:one)
     @chat.update!(reply_error: "The reply failed. Send your message again.")
+    use_ai_routes
   end
 
   test "retry clears the failure and asks for the reply again" do
@@ -21,9 +22,9 @@ class Chats::ResponsesControllerTest < ActionDispatch::IntegrationTest
   test "retry is refused while AI is off" do
     @user.update!(ai_enabled: false)
 
-    assert_no_enqueued_jobs(only: ChatResponseJob) { post chat_response_url(@chat) }
+    assert_no_enqueued_jobs(only: ChatResponseJob) { post chat_response_url(@chat), headers: { "HTTP_REFERER" => chat_url(@chat) } }
 
-    assert_redirected_to chat_path(@chat)
+    assert_redirected_to chat_url(@chat)
     assert @chat.reload.reply_error.present?
   end
 
