@@ -161,7 +161,6 @@ hu:
         connect_bank: "Bank csatlakoztatása"
         remove: "Eltávolítás"
         remove_confirm: "Biztosan el szeretnéd távolítani ezt a kapcsolatot?"
-        add_connection: "Kapcsolat hozzáadása"
         syncing: "Szinkronizálás"
         select_country: "Ország kiválasztása..."
         country_label: "Ország"

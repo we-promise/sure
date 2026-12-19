@@ -24,7 +24,6 @@ de:
       enable_banking_panel:
         callback_url_instruction: "Für die Callback-URL, verwende %{callback_url}."
         connection_error: Verbindungsfehler
-        add_connection: Verbindung hinzufügen
         application_id_label: Application ID
         application_id_placeholder_new: Application ID eintragen
         application_id_placeholder_update: Neue ID eintragen, um sie zu ändern

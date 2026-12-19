@@ -168,7 +168,6 @@ zh-TW:
         connect_bank: 連結銀行
         remove: 移除
         remove_confirm: 確定要移除這個連線嗎？
-        add_connection: 新增連線
         syncing: 正在同步
         select_country: 選擇國家...
         country_label: 國家/地區

@@ -1,0 +1,26 @@
+<%# locals: (item_for_new_connection:, add_connection_options: {}) %>
+<%# "Add Connection" reuses a connected item's application; another application gets its own credentials %>
+<div class="flex flex-wrap justify-center gap-2 pt-2">
+  <% if item_for_new_connection %>
+    <%= render DS::Button.new(
+      text: t("enable_banking_items.new.add_connection"),
+      icon: "plus",
+      href: new_connection_enable_banking_item_path(item_for_new_connection),
+      variant: :primary,
+      data: { turbo_method: :post, turbo_frame: "modal" },
+      **add_connection_options
+    ) %>
+  <% end %>
+  <%= render DS::Link.new(
+    text: t("enable_banking_items.connection_actions.use_other_application"),
+    icon: "key-round",
+    href: new_application_enable_banking_items_path,
+    variant: :outline,
+    data: { turbo_frame: "modal" }
+  ) %>
+</div>
+<% if item_for_new_connection %>
+  <p class="text-xs text-secondary text-center">
+    <%= t("enable_banking_items.connection_actions.add_connection_hint", id: item_for_new_connection.application_id.to_s.truncate(8, omission: "…")) %>
+  </p>
+<% end %>
