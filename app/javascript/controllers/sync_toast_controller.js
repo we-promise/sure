@@ -9,20 +9,34 @@ import { Controller } from "@hotwired/stimulus";
 //   dimmed-but-clickable behind the dialog's top-layer backdrop, and a refresh
 //   would close the dialog and discard its in-progress input). It is revealed
 //   once the dialog closes — the first moment a refresh is actually safe.
+// - A page is loading → the refresh waits for it, so syncs that finish in a row
+//   don't have the server render the same page several times at once.
 export default class extends Controller {
   static values = {
     autoRefreshDelay: { type: Number, default: 500 },
   };
 
   connect() {
+    // A page already loading was requested before this sync finished, so it may
+    // come without the new data.
+    this._olderPageLoading = this.#pageLoading();
+
     // A page fetch after the toast (e.g. the account page's refresh stream) already re-renders
     // the page. Frame, form and prefetch fetches target their own element, so they don't count.
     this._onFetch = (event) => {
       const headers = event.detail.fetchOptions?.headers || {};
-      if (event.target === document.documentElement && !headers["Turbo-Frame"])
+      if (
+        event.target === document.documentElement &&
+        !headers["Turbo-Frame"]
+      ) {
         clearTimeout(this._timer);
+        this._olderPageLoading = false;
+      }
     };
     document.addEventListener("turbo:before-fetch-request", this._onFetch);
+
+    this._onBeforeRender = (event) => this.#carryOver(event.detail.newBody);
+    document.addEventListener("turbo:before-render", this._onBeforeRender);
 
     if (this.#dialogOpen()) {
       this.#deferUntilDialogCloses();
@@ -34,6 +48,7 @@ export default class extends Controller {
   disconnect() {
     clearTimeout(this._timer);
     document.removeEventListener("turbo:before-fetch-request", this._onFetch);
+    document.removeEventListener("turbo:before-render", this._onBeforeRender);
     this.#removeDeferredDialogListener();
   }
 
@@ -59,8 +74,29 @@ export default class extends Controller {
     this._timer = setTimeout(() => {
       if (this.#userIsInteracting() || this.#dialogOpen() || this.#ctaPending())
         return;
+      // A visit now would drop the one in progress, but not the server's work
+      // on it: the page would be rendered again alongside the first render.
+      if (this.#pageLoading()) {
+        this.#arm();
+        return;
+      }
+      this._olderPageLoading = false;
       this.refresh();
     }, this.autoRefreshDelayValue);
+  }
+
+  // The page replacing this one has an empty toast slot, which would end the
+  // wait without a refresh. Put the toast in it, so it goes on from there.
+  #carryOver(newBody) {
+    if (!this._olderPageLoading) return;
+
+    const toast = this.element.cloneNode(true);
+    toast.style.display = "";
+    newBody.querySelector("#sync-toast")?.replaceWith(toast);
+  }
+
+  #pageLoading() {
+    return Turbo.session.navigator.currentVisit?.state === "started";
   }
 
   #deferUntilDialogCloses() {
