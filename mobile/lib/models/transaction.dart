@@ -35,6 +35,19 @@ class Transaction {
   /// field.
   final bool? splitParent;
 
+  /// The scanned receipt this transaction came from or was matched to, with
+  /// the transaction's attachments; null when there is neither.
+  final TransactionReceipt? receipt;
+
+  /// "processing", "completed", "needs_review" or "failed", or null without a receipt.
+  String? get receiptStatus => receipt?.status;
+  bool get receiptProcessing => receiptStatus == 'processing';
+  bool get receiptNeedsReview => receiptStatus == 'needs_review';
+  bool get receiptFailed => receiptStatus == 'failed';
+  List<String> get receiptReviewReasons => receipt?.reviewReasons ?? const [];
+  List<ReceiptLineItem> get receiptLineItems => receipt?.lineItems ?? const [];
+  List<TransactionAttachment> get attachments => receipt?.attachments ?? const [];
+
   Transaction({
     this.id,
     required this.accountId,
@@ -57,6 +70,7 @@ class Transaction {
     this.kind,
     this.excluded,
     this.splitParent,
+    this.receipt,
   })  : tagIds = List.unmodifiable(tagIds),
         tagNames = List.unmodifiable(tagNames),
         categoryProvided =
@@ -169,6 +183,7 @@ class Transaction {
       excluded: json['excluded'] is bool ? json['excluded'] as bool : null,
       splitParent:
           json['split_parent'] is bool ? json['split_parent'] as bool : null,
+      receipt: TransactionReceipt.fromApi(json),
     );
   }
 
@@ -199,4 +214,182 @@ class Transaction {
 
   bool get isExpense => nature == 'expense';
   bool get isIncome => nature == 'income';
+}
+
+class TransactionReceipt {
+  /// The scan this receipt came from. A bank transaction the server merged a
+  /// receipt into carries the scan of the placeholder it replaced.
+  final String? scanId;
+  final String? status;
+
+  /// The currency the line items are in, which can differ from the
+  /// transaction's; null when the receipt's currency wasn't read.
+  final String? currency;
+  final List<String> reviewReasons;
+  final List<ReceiptLineItem> lineItems;
+  final List<TransactionAttachment> attachments;
+
+  TransactionReceipt({
+    this.scanId,
+    this.status,
+    this.currency,
+    List<String> reviewReasons = const [],
+    List<ReceiptLineItem> lineItems = const [],
+    List<TransactionAttachment> attachments = const [],
+  })  : reviewReasons = List.unmodifiable(reviewReasons),
+        lineItems = List.unmodifiable(lineItems),
+        attachments = List.unmodifiable(attachments);
+
+  /// Reads the API's `receipt` and `attachments` fields of a transaction.
+  static TransactionReceipt? fromApi(Map<String, dynamic> json) {
+    final receipt = json['receipt'] is Map ? Map<String, dynamic>.from(json['receipt'] as Map) : null;
+    final attachments = json['attachments'] is List ? json['attachments'] as List : const [];
+    if (receipt == null && attachments.isEmpty) return null;
+
+    return fromJson({...?receipt, 'attachments': attachments});
+  }
+
+  static TransactionReceipt fromJson(Map<String, dynamic> json) {
+    final scanId = json['scan_id']?.toString().trim();
+    final status = json['status']?.toString().trim();
+    final currency = json['currency']?.toString().trim();
+    return TransactionReceipt(
+      scanId: scanId == null || scanId.isEmpty ? null : scanId,
+      status: status == null || status.isEmpty ? null : status,
+      currency: currency == null || currency.isEmpty ? null : currency,
+      reviewReasons: [
+        for (final reason in (json['review_reasons'] as List? ?? const []))
+          if (reason is Map && reason['reason'] != null) reason['reason'].toString()
+          else if (reason is String) reason,
+      ],
+      lineItems: [
+        for (final item in (json['line_items'] as List? ?? const []))
+          if (item is Map) ReceiptLineItem.fromJson(Map<String, dynamic>.from(item)),
+      ],
+      attachments: [
+        for (final attachment in (json['attachments'] as List? ?? const []))
+          if (attachment is Map) TransactionAttachment.fromJson(Map<String, dynamic>.from(attachment)),
+      ],
+    );
+  }
+
+  /// The form stored in the offline database (see TransactionReceipt.fromJson).
+  Map<String, dynamic> toJson() => {
+        'scan_id': scanId,
+        'status': status,
+        'currency': currency,
+        'review_reasons': [for (final reason in reviewReasons) {'reason': reason}],
+        'line_items': [for (final item in lineItems) item.toJson()],
+        'attachments': [for (final attachment in attachments) attachment.toJson()],
+      };
+}
+
+class ReceiptLineItem {
+  final String name;
+
+  /// The line total before its discount, as read from the receipt.
+  final String? amount;
+
+  /// The line's discount as a positive number, also on a refund line.
+  final String? discount;
+  final String? categoryName;
+
+  const ReceiptLineItem({required this.name, this.amount, this.discount, this.categoryName});
+
+  /// What the line cost after its discount, in the decimals the receipt used.
+  /// The discount makes a refund line's negative amount smaller, as on the
+  /// server. Without a readable discount this is [amount] unchanged.
+  String? get netAmount {
+    final amount = this.amount;
+    final discount = this.discount;
+    if (amount == null || discount == null) return amount;
+
+    final gross = _Decimal.tryParse(amount);
+    final off = _Decimal.tryParse(discount);
+    if (gross == null || off == null || off.units == BigInt.zero) return amount;
+
+    final scale = gross.scale > off.scale ? gross.scale : off.scale;
+    final grossUnits = gross.unitsAt(scale);
+    final offUnits = off.unitsAt(scale);
+    final net = grossUnits.isNegative ? grossUnits + offUnits : grossUnits - offUnits;
+    return _Decimal(net, scale).toString();
+  }
+
+  Map<String, dynamic> toJson() =>
+      {'name': name, 'amount': amount, 'discount': discount, 'category_name': categoryName};
+
+  factory ReceiptLineItem.fromJson(Map<String, dynamic> json) => ReceiptLineItem(
+        name: json['name']?.toString() ?? '',
+        amount: json['amount']?.toString(),
+        discount: json['discount']?.toString(),
+        categoryName: json['category_name']?.toString(),
+      );
+}
+
+/// A decimal number as whole units of 10^-[scale], so line arithmetic keeps
+/// the receipt's cents exact.
+class _Decimal {
+  final BigInt units;
+  final int scale;
+
+  const _Decimal(this.units, this.scale);
+
+  static final _pattern =
+      RegExp(r'^(-?)(\d+)(?:[.,](\d+))?(?:[eE]([+-]?\d{1,2}))?$');
+
+  /// Reads "12.99", "12,99", "-3" or exponent notation such as "1e-7", which
+  /// is how a JSON number that small reads back; null for anything else.
+  static _Decimal? tryParse(String text) {
+    final match = _pattern.firstMatch(text.trim());
+    if (match == null) return null;
+    final fraction = match.group(3) ?? '';
+    var units = BigInt.parse('${match.group(2)}$fraction');
+    var scale = fraction.length - int.parse(match.group(4) ?? '0');
+    if (scale < 0) {
+      units *= BigInt.from(10).pow(-scale);
+      scale = 0;
+    }
+    return _Decimal(match.group(1) == '-' ? -units : units, scale);
+  }
+
+  BigInt unitsAt(int scale) => units * BigInt.from(10).pow(scale - this.scale);
+
+  @override
+  String toString() {
+    final digits = units.abs().toString().padLeft(scale + 1, '0');
+    final sign = units.isNegative ? '-' : '';
+    if (scale == 0) return '$sign$digits';
+    final split = digits.length - scale;
+    return '$sign${digits.substring(0, split)}.${digits.substring(split)}';
+  }
+}
+
+class TransactionAttachment {
+  final String url;
+  final String? thumbnailUrl;
+  final String contentType;
+  final String filename;
+
+  const TransactionAttachment({
+    required this.url,
+    required this.contentType,
+    required this.filename,
+    this.thumbnailUrl,
+  });
+
+  bool get isImage => contentType.startsWith('image/');
+
+  Map<String, dynamic> toJson() => {
+        'url': url,
+        'thumbnail_url': thumbnailUrl,
+        'content_type': contentType,
+        'filename': filename,
+      };
+
+  factory TransactionAttachment.fromJson(Map<String, dynamic> json) => TransactionAttachment(
+        url: json['url']?.toString() ?? '',
+        thumbnailUrl: json['thumbnail_url']?.toString(),
+        contentType: json['content_type']?.toString() ?? '',
+        filename: json['filename']?.toString() ?? '',
+      );
 }

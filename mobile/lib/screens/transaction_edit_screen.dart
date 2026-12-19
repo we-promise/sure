@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import '../services/api_config.dart';
+import '../widgets/receipt_details_section.dart';
 import 'package:provider/provider.dart';
 import '../models/category.dart' as models;
 import '../models/merchant.dart';
 import '../models/offline_transaction.dart';
+import '../models/transaction.dart';
 import '../models/transaction_tag.dart';
 import '../providers/auth_provider.dart';
 import '../providers/categories_provider.dart';
 import '../providers/merchants_provider.dart';
+import '../providers/privacy_provider.dart';
 import '../providers/tags_provider.dart';
 import '../providers/transaction_splits_provider.dart';
 import '../providers/transactions_provider.dart';
@@ -29,15 +33,25 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late final TextEditingController _notesController;
+  late final Future<String?> _receiptImageToken =
+      Provider.of<AuthProvider>(context, listen: false).getValidAccessToken();
+  // The name the server last gave, which polling may replace while the
+  // screen is open (a receipt's merchant, once read).
+  late String _serverName;
+  late final TransactionsProvider _transactions;
   String? _selectedCategoryId;
   String? _selectedMerchantId;
   late Set<String> _selectedTagIds;
   bool _isSaving = false;
+  bool _reopened = false;
 
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.transaction.name);
+    _serverName = widget.transaction.name;
+    _nameController = TextEditingController(text: _serverName);
+    _transactions = Provider.of<TransactionsProvider>(context, listen: false)
+      ..addListener(_followServer);
     _notesController = TextEditingController(
       text: widget.transaction.notes ?? '',
     );
@@ -49,9 +63,54 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
   @override
   void dispose() {
+    _transactions.removeListener(_followServer);
     _nameController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  void _followServer() {
+    if (!_reopenOnMergedTransaction()) _followServerName();
+  }
+
+  // Reading a receipt can match it to a bank transaction: the server moves
+  // the receipt there and deletes this placeholder, so saving here would
+  // target a deleted transaction. The editor reopens on the one that now
+  // carries the receipt. Returns whether it did.
+  bool _reopenOnMergedTransaction() {
+    final id = widget.transaction.id;
+    final scanId = widget.transaction.receipt?.scanId;
+    if (_reopened) return true;
+    if (!mounted || id == null || scanId == null) return false;
+    final rows = _transactions.offlineTransactions;
+    if (rows.any((row) => row.id == id)) return false;
+    final merged = rows
+        .where((row) => row.id != null && row.receipt?.scanId == scanId)
+        .firstOrNull;
+    // Not while a menu or dialog is open over the editor: replacing would
+    // close that instead. Saving checks again.
+    if (merged == null || !(ModalRoute.of(context)?.isCurrent ?? false)) {
+      return false;
+    }
+    _reopened = true;
+    Navigator.of(context).pushReplacement(MaterialPageRoute<bool>(
+      builder: (_) => TransactionEditScreen(transaction: merged),
+    ));
+    return true;
+  }
+
+  // A name the user hasn't touched follows the server's, so saving another
+  // field doesn't send the name the screen opened with back over it.
+  void _followServerName() {
+    final id = widget.transaction.id;
+    if (id == null) return;
+    for (final row in _transactions.offlineTransactions) {
+      if (row.id != id) continue;
+      if (row.name == _serverName) return;
+      if (_nameController.text == _serverName) _nameController.text = row.name;
+      _serverName = row.name;
+      return;
+    }
   }
 
   Future<void> _loadMetadata() async {
@@ -82,6 +141,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   Future<void> _save() async {
     final l = AppLocalizations.of(context);
     final id = widget.transaction.id;
+    if (_reopenOnMergedTransaction()) return;
     if (!_formKey.currentState!.validate() || id == null) {
       return;
     }
@@ -120,11 +180,14 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
     // Empty notes intentionally clear the server-side note.
     final notesText = _notesController.text.trim();
+    // Only a changed name is sent: a name the server saves counts as the
+    // user's, which reading the receipt then leaves alone.
+    final name = _nameController.text.trim();
 
     final success = await transactionsProvider.updateTransaction(
       accessToken: accessToken,
       transaction: widget.transaction,
-      name: _nameController.text.trim(),
+      name: name == _serverName.trim() ? null : name,
       notes: notesText,
       categoryId: _selectedCategoryId,
       merchantId: _selectedMerchantId,
@@ -323,6 +386,22 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     );
   }
 
+  // The list keeps polling a receipt that is still being read while this
+  // screen is open, so its latest state comes from the provider. Only the
+  // receipt follows it: the form keeps what the user has typed.
+  TransactionReceipt? _currentReceipt(BuildContext context) {
+    final id = widget.transaction.id;
+    return context.select<TransactionsProvider, TransactionReceipt?>(
+        (transactions) {
+      if (id != null) {
+        for (final row in transactions.offlineTransactions) {
+          if (row.id == id) return row.receipt;
+        }
+      }
+      return widget.transaction.receipt;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -342,6 +421,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     final canEdit = isSynced && !splitStatusPending && !isSplitChild;
 
     final l = AppLocalizations.of(context);
+    final receipt = _currentReceipt(context);
 
     return Scaffold(
       appBar: AppBar(title: Text(l.transactionEditTitle)),
@@ -350,6 +430,18 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (receipt != null) ...[
+              FutureBuilder<String?>(
+                future: _receiptImageToken,
+                builder: (context, snapshot) => ReceiptDetailsSection(
+                  receipt: receipt,
+                  imageHeaders: snapshot.data == null ? null : ApiConfig.getAuthHeaders(snapshot.data!),
+                  hideAmounts: context.watch<PrivacyProvider>().hidden,
+                  fallbackCurrency: widget.transaction.currency,
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             if (isSplitChild) ...[
               SplitNoticeBanner(
                 text: l.splitChildEditLocked,
