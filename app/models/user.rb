@@ -776,6 +776,17 @@ class User < ApplicationRecord
     with_locked_preferences { |prefs| prefs["show_balance_updates"] = shown }
   end
 
+  # The stored hash Portfolio::AllocationTargets reads, or nil when none is set.
+  def portfolio_allocation_targets
+    stored = preferences&.dig("portfolio_allocation_targets")
+    stored.is_a?(Hash) ? stored : nil
+  end
+
+  # Called by Portfolio::AllocationTargets#save_for once the targets are valid.
+  def update_portfolio_allocation_targets(targets)
+    with_locked_preferences { |prefs| prefs["portfolio_allocation_targets"] = targets }
+  end
+
   MANUAL_ACCOUNT_ORDER_LIMIT = 500
 
   # Drag-and-drop order of accounts per account group, keyed by accountable
