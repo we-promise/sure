@@ -1,0 +1,15 @@
+<% raise "Set JOB_QUEUE_ADAPTER=solid_queue before starting Solid Queue" unless Sure.solid_queue? %>
+dispatchers:
+  - polling_interval: 1
+    batch_size: 500
+workers:
+  - queues: [scheduled, high_priority, medium_priority, low_priority, default]
+    threads: <%= [ENV.fetch("RAILS_MAX_THREADS", 3).to_i - 2, 1].max %>
+<% ai_threads = ENV.fetch("RAILS_AI_MAX_THREADS", 1).to_i %>
+<% if ai_threads.positive? %>
+  # Local model gates coordinate all AI lanes in one process.
+  - queues: [ai_interactive, ai_high_priority, ai_prompt, ai_background, ai_low_priority]
+    threads: <%= 2 * ai_threads %>
+<% end %>
+scheduler:
+  dynamic_tasks_enabled: true

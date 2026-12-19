@@ -75,6 +75,10 @@ x-rails-env: &rails_env
   DB_HOST: db
   DB_PORT: 5432
   REDIS_URL: redis://redis:6379/1
+  # Optional: solid_cable sends live page updates through PostgreSQL instead of Redis; see docs/hosting/docker.md
+  CABLE_ADAPTER: ${CABLE_ADAPTER:-}
+  JOB_SCHEDULES_PAUSED: ${JOB_SCHEDULES_PAUSED:-false}
+  JOB_QUEUE_ADAPTER: ${JOB_QUEUE_ADAPTER:-sidekiq}
   # Seconds a missed scheduled job may run late (default 600); see docs/hosting/docker.md
   SIDEKIQ_CRON_GRACE_PERIOD_SECONDS: ${SIDEKIQ_CRON_GRACE_PERIOD_SECONDS:-}
   # Optional privacy policy and terms URLs for the footer links; see docs/hosting/docker.md
@@ -130,7 +134,8 @@ services:
 
   worker:
     image: ghcr.io/we-promise/sure:${SURE_IMAGE_TAG:-stable}
-    command: bundle exec sidekiq
+    # Images released before bin/jobs existed start Sidekiq directly
+    command: sh -c 'if [ -x bin/jobs ]; then exec bin/jobs; else exec bundle exec sidekiq; fi'
     volumes:
       - app-storage:/rails/storage
     restart: unless-stopped

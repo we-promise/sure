@@ -49,10 +49,10 @@ spec:
           args:
             {{- toYaml .Values.worker.args | nindent 12 }}
           {{- else }}
-          # Default: use Sidekiq's config/sidekiq.yml so all priority queues are polled
+          # Images released before bin/jobs existed start Sidekiq directly
           args:
             - |
-              bundle exec sidekiq -C config/sidekiq.yml
+              if [ -x bin/jobs ]; then exec bin/jobs; else exec bundle exec sidekiq -C config/sidekiq.yml; fi
           {{- end }}
           env:
             {{- include "sure.env" (dict "ctx" . "includeDatabase" true "includeRedis" true "extraEnv" .Values.worker.extraEnv) | nindent 12 }}

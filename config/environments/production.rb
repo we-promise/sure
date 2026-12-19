@@ -132,7 +132,4 @@ Rails.application.configure do
   else
     AllowedHosts.warn_unprotected_on_server_boot(self)
   end
-
-  # set REDIS_URL for Sidekiq to use Redis
-  config.active_job.queue_adapter = :sidekiq
 end

@@ -9,6 +9,7 @@ class Settings::BackgroundJobsController < Admin::BaseController
       [ t("settings.background_jobs.show.page_title"), nil ]
     ]
 
+    @solid_queue_counts = SolidQueueHealth.counts if Sure.solid_queue?
     @console = BackgroundJobConsole.new
     @operations = @console.operations
   end

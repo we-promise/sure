@@ -4,7 +4,7 @@
 # the scheduled queue, not an AI one.
 class Ai::GenerationDeliveryJob < ApplicationJob
   queue_as :scheduled
-  sidekiq_options lock: :until_executed, on_conflict: :log
+  deduplicate
 
   def perform
     Ai::GenerationRun.undelivered.find_each do |run|

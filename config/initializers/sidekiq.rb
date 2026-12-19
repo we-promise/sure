@@ -62,6 +62,8 @@ else
 end
 
 Sidekiq.configure_server do |config|
+  raise "Start the Solid Queue worker with bin/jobs" if Sure.solid_queue?
+
   config.redis = redis_config
   config.server_middleware do |chain|
     chain.add JobUsageTracking
@@ -97,6 +99,8 @@ Sidekiq.configure_client do |config|
 end
 
 Sidekiq::Cron.configure do |config|
+  config.cron_poll_interval = 0 if ENV["JOB_SCHEDULES_PAUSED"] == "true"
+
   # How late (in seconds) a missed cron tick may still be enqueued. The 10 min
   # default covers a worker re-deploying when the tick occurs; hosts that sleep
   # (laptops, NAS) can raise SIDEKIQ_CRON_GRACE_PERIOD_SECONDS so the most recent

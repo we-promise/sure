@@ -1,0 +1,27 @@
+#!/usr/bin/env ruby
+
+require_relative "../config/boot"
+
+# The web server picks up JOB_QUEUE_ADAPTER from these files through dotenv-rails,
+# so the worker has to read them too before choosing a backend.
+begin
+  require "dotenv"
+  env = ENV.fetch("RAILS_ENV", "development")
+  Dotenv.load(*[ ".env.#{env}.local", (".env.local" unless env == "test"), ".env.#{env}", ".env" ].compact.map { |file| File.expand_path("../#{file}", __dir__) })
+rescue LoadError
+  # dotenv is not bundled in production images, which pass settings as real environment variables.
+end
+
+case ENV["JOB_QUEUE_ADAPTER"].to_s.strip
+when "solid_queue"
+  require_relative "../config/environment"
+  require "solid_queue/cli"
+
+  ENV["SOLID_QUEUE_SKIP_RECURRING"] = "true" if ENV["JOB_SCHEDULES_PAUSED"] == "true"
+  SolidQueue::Cli.start(ARGV)
+when "", "sidekiq"
+  abort "bin/jobs check requires JOB_QUEUE_ADAPTER=solid_queue" if ARGV.first == "check"
+  exec "bundle", "exec", "sidekiq", *ARGV
+else
+  abort "JOB_QUEUE_ADAPTER must be sidekiq or solid_queue"
+end

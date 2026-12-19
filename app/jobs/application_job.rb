@@ -13,6 +13,27 @@ class ApplicationJob < ActiveJob::Base
   # so we set the class attribute on the base job, which every job inherits.
   self.enqueue_after_transaction_commit = true
 
+  def self.deduplicate(solid_queue_conflict: :discard, **lock_options)
+    sidekiq_options lock: :until_executed, on_conflict: :log, **lock_options
+
+    select_arguments = lock_options[:lock_args_method] || lock_options[:lock_args]
+    limits_concurrency to: 1, duration: 1.day, on_conflict: solid_queue_conflict, key: ->(*args) {
+      values = select_arguments ? Array.wrap(select_arguments.call(args)) : args
+      Digest::SHA256.hexdigest(ActiveJob::Arguments.serialize(values).to_json)
+    }
+  end
+
+  # Solid Queue runs every AI lane on one worker's threads (config/queue.yml). Interactive jobs
+  # take at most half of them and the other lanes the other half, as in Sidekiq's ai_chat and ai
+  # capsules, so a chat can't hold the thread a tool job it waits on needs, and imports can't hold
+  # the thread a chat needs. The limit is read where a job is enqueued, not in the worker. A share
+  # is held for as long as the longest AI job may run; a dead worker's is freed when it is pruned.
+  AI_SHARE = [ ENV.fetch("RAILS_AI_MAX_THREADS", 1).to_i, 1 ].max
+  limits_concurrency to: AI_SHARE, duration: 1.hour, group: ->(*) { }, key: ->(*) { ai_thread_share }
+
+  # Of the jobs waiting for a share, prompt work goes before background work, as in the queue order.
+  queue_with_priority { 10 if Ai::Routes.lane_for_queue(queue_name) == :background }
+
   retry_on ActiveRecord::Deadlocked
   discard_on ActiveJob::DeserializationError
   queue_as :low_priority # default queue
@@ -30,6 +51,14 @@ class ApplicationJob < ActiveJob::Base
   around_perform :run_in_ai_capsule
 
   private
+    # The share of the AI threads a job on an AI queue counts against, or nil off the AI queues.
+    def ai_thread_share
+      case Ai::Routes.lane_for_queue(queue_name)
+      when :interactive then "ai_chat"
+      when :prompt, :background then "ai"
+      end
+    end
+
     # A job on an AI queue calls a model in its queue's lane; any other job in the prompt lane, so
     # it waits for a local host without interrupting anything, and never meets Ai::Error::Busy midway.
     def run_in_ai_capsule(&block)

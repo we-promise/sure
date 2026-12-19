@@ -125,6 +125,7 @@ class ApplicationController < ActionController::Base
     # so callers must explicitly handle the "check disabled" case; the
     # banner already gates on `Current.user&.super_admin?` and `present?`.
     def current_sidekiq_health
+      return if Sure.solid_queue?
       return @current_sidekiq_health if defined?(@current_sidekiq_health)
       @current_sidekiq_health = Rails.application.config.app_mode.self_hosted? ? SidekiqHealth.current : nil
     end

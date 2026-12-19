@@ -32,7 +32,7 @@ class BackgroundJobConsole
     @running_global_ids = Set.new
     @queued_global_ids = Set.new
     @stats = nil
-    load_runtime_state
+    load_runtime_state unless Sure.solid_queue?
   end
 
   def redis_error?
@@ -76,7 +76,7 @@ class BackgroundJobConsole
   # no children are still in flight — a parent Sync legitimately has no live
   # job of its own while its children run.
   def cancellable?(record)
-    return false if redis_error?
+    return false if Sure.solid_queue? || redis_error?
     return false if queue_scan_truncated?
     return false if running?(record)
     return false if enqueued?(record)

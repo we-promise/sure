@@ -15,9 +15,15 @@
   <% end %>
 
   <% tabs.with_panel(tab_id: "background_jobs") do %>
-    <%= render "background_jobs", health: @health, push_notification_test: @push_notification_test,
-      push_disabled_reason: @push_disabled_reason, latest_push_test: @latest_push_test,
-      push_test_results: @push_test_results %>
+    <% if Sure.solid_queue? %>
+      <%= render "shared/solid_queue_status", counts: @solid_queue_counts %>
+    <% else %>
+      <%= render "background_jobs", health: @health %>
+    <% end %>
+    <% if @push_notification_test %>
+      <%= render "push_notifications", disabled_reason: @push_disabled_reason,
+        latest_test: @latest_push_test, results: @push_test_results %>
+    <% end %>
   <% end %>
 
   <% tabs.with_panel(tab_id: "ai") do %>

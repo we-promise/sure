@@ -162,8 +162,25 @@ module Ai::Sequencer
     end
   end
 
+  # Whether the web reads this process's gates: a Sidekiq worker's, or a Solid Queue worker's that
+  # runs AI jobs (config/initializers/solid_queue.rb).
+  def publishes_gates? = Sidekiq.server? || @heartbeat.present?
+
   # Refreshes the published state of each gate in use before it expires (Ai::Gate::State::TTL).
   def publish_gates = GATES.each_value { |sized| sized.gate.publish if sized.gate.in_use? }
+
+  # A Solid Queue worker's heartbeat. Sidekiq's own refreshes its gates (config/initializers/sidekiq.rb).
+  def start_heartbeat
+    @heartbeat ||= Concurrent::TimerTask.execute(execution_interval: Ai::Gate::State::TTL / 3.0) do
+      Rails.application.executor.wrap { publish_gates }
+    end
+  end
+
+  def stop_heartbeat
+    @heartbeat&.shutdown
+    @heartbeat&.wait_for_termination(Ai::Gate::State::TTL)
+    @heartbeat = nil
+  end
 
   # Tests start each case without the gates an earlier one sized.
   def forget_gates = GATES.clear

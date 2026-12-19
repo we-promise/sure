@@ -514,6 +514,30 @@ When the worker wakes, each job then runs once for its most recent missed time, 
 
 The value only reaches the worker if your compose file passes it: the current `compose.example.yml` and `compose.example.ai.yml` forward it in the `x-rails-env` block. If your `compose.yml` was copied from an older example, add `SIDEKIQ_CRON_GRACE_PERIOD_SECONDS: ${SIDEKIQ_CRON_GRACE_PERIOD_SECONDS:-}` under `x-rails-env`. After changing it, run `docker compose up -d worker` (`docker compose -f compose.ai.yml up -d worker` for the AI compose file) to recreate the worker; `docker compose restart` keeps the old value.
 
+## Live updates without Redis (optional)
+
+Pages update on their own when a sync, import or AI reply finishes: the worker sends the update and the web server passes it to your browser. By default that message travels through Redis. Set `CABLE_ADAPTER` to send it through PostgreSQL with [Solid Cable](https://github.com/rails/solid_cable) instead:
+
+```txt
+CABLE_ADAPTER=solid_cable
+```
+
+Redis is still required for the cache and other shared state. The background job adapter can be configured independently. See [running Solid Queue](solid-queue.md).
+
+To switch an install that is already running:
+
+1. Update to a version that has this setting and let it start once, so the database migration creates the `solid_cable_messages` table (see [How to update your app](#how-to-update-your-app)).
+2. Add `CABLE_ADAPTER=solid_cable` to your `.env` file.
+3. Run `docker compose up -d web worker` to recreate both containers; `docker compose restart` keeps the old value.
+
+The web server and the worker must use the same value, or updates sent by the worker never reach the browser. The current `compose.example.yml` and `compose.example.ai.yml` forward the variable to both in the `x-rails-env` block. If your `compose.yml` was copied from an older example, add `CABLE_ADAPTER: ${CABLE_ADAPTER:-}` under `x-rails-env`.
+
+To go back to Redis, remove the line and recreate both containers the same way. Solid Cable trims messages older than a day only while it is enabled, so rows already in `solid_cable_messages` stay after you switch back. They are harmless; to remove them, run:
+
+```sh
+docker compose exec web bin/rails runner 'SolidCable::Message.delete_all'
+```
+
 ## How to update your app
 
 The mechanism that updates your self-hosted Sure app is the GHCR (Github Container Registry) Docker image that you see in the `compose.yml` file:
@@ -719,7 +743,7 @@ docker compose run --rm backup restore 0.7.4/2026-10-01_080524-manual   # or "la
 docker compose up -d
 ```
 
-`restore` replaces the database and all uploaded files (`--database-only` leaves the files alone). It refuses while other clients are connected to the database, and asks you to type `restore` to confirm (pass `--yes` to skip in scripts).
+`restore` replaces the database and all uploaded files (`--database-only` leaves the files alone). It refuses while other clients are connected to the database, and asks you to type `restore` to confirm (pass `--yes` to skip in scripts). With `JOB_QUEUE_ADAPTER=solid_queue` the job queue is in the database too, so a restore rewinds it as well; see [Running Solid Queue](solid-queue.md).
 
 ### Restore into a new folder or onto a new machine
 
@@ -1031,7 +1055,7 @@ Importing comma-separated-value file(s) requires the `sure-worker` container to 
 
 ### Inspecting background jobs (`/sidekiq`)
 
-Sure ships the Sidekiq Web dashboard at `/sidekiq`. The route only exists for a signed-in **super admin** — the first user created on your instance. Anyone else (including logged-out visitors) gets a 404, so there is nothing to configure to keep it safe. If you want a second layer of protection anyway, set both `SIDEKIQ_WEB_USERNAME` and `SIDEKIQ_WEB_PASSWORD` in your environment file to additionally require basic-auth credentials; there are no default credentials.
+With the default job adapter, Sure ships the Sidekiq Web dashboard at `/sidekiq`. For PostgreSQL-backed workers, see [running Solid Queue](solid-queue.md). The route only exists for a signed-in **super admin** — the first user created on your instance. Anyone else (including logged-out visitors) gets a 404, so there is nothing to configure to keep it safe. If you want a second layer of protection anyway, set both `SIDEKIQ_WEB_USERNAME` and `SIDEKIQ_WEB_PASSWORD` in your environment file to additionally require basic-auth credentials; there are no default credentials.
 
 For day-to-day triage of stuck syncs, imports, and exports, prefer **Settings → Background jobs** — it maps queue state onto the actual records and offers safe recovery actions. The Sidekiq dashboard is a break-glass tool; two warnings when using it directly:
 

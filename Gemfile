@@ -8,6 +8,7 @@ gem "rails", "~> 8.1.0"
 # Drivers
 gem "pg", "~> 1.5"
 gem "redis", "~> 5.4"
+gem "solid_cable", "~> 4.1"
 
 # Bech32/Bech32m encoding for watch-only Bitcoin addresses.
 gem "bech32", "1.5.1"
@@ -41,6 +42,7 @@ gem "connection_pool", "~> 2.5" # pin to 2.x; 3.0 breaks sidekiq 8.x
 gem "sidekiq"
 gem "sidekiq-cron"
 gem "sidekiq-unique-jobs"
+gem "solid_queue", "~> 1.7.2"
 
 # Monitoring
 gem "vernier"

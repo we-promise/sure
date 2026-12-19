@@ -3,9 +3,7 @@
 class IndexaCapitalActivitiesFetchJob < ApplicationJob
   queue_as :default
 
-  sidekiq_options lock: :until_executed,
-                  lock_args_method: ->(args) { args.first },
-                  on_conflict: :log
+  deduplicate lock_args_method: ->(args) { args.first }
 
   # Indexa Capital API does not provide an activities/transactions endpoint.
   # This job simply clears the pending flag and broadcasts updates.

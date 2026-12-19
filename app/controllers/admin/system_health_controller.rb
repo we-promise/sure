@@ -23,8 +23,12 @@ module Admin
         @latest_push_test = @push_notification_test.latest
         @push_test_results = @latest_push_test ? @push_notification_test.results(@latest_push_test) : []
       end
-      SidekiqHealth.expire_cache!
-      @health = SidekiqHealth.new
+      if Sure.solid_queue?
+        @solid_queue_counts = SolidQueueHealth.counts
+      else
+        SidekiqHealth.expire_cache!
+        @health = SidekiqHealth.new
+      end
     end
 
     # The results Ai::ProbeJob stored: opening the tab makes no AI request.
