@@ -34,7 +34,11 @@ class Import::Row < ApplicationRecord
   end
 
   def update_and_sync(params)
+    currency_edited = params[:currency].present? && params[:currency].to_s != currency.to_s
     assign_attributes(params)
+    if currency_edited && import.is_a?(RevolutImport)
+      self.entity_type = RevolutImport::CURRENCY_EDITED_MARKER
+    end
     save!(validate: false)
     import.sync_mappings
   end
