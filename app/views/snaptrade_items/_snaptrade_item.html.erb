@@ -126,7 +126,7 @@
         <% end %>
 
         <%# Sync summary (collapsible) - using shared ProviderSyncSummary component %>
-        <% stats = snaptrade_item.syncs.ordered.first&.sync_stats || {} %>
+        <% stats = snaptrade_item.latest_sync_stats %>
         <% activities_pending = ProviderItem::CardComponent.visible_activities_pending?(snaptrade_item, snaptrade_item.snaptrade_accounts, visible_accounts) %>
         <%= render ProviderSyncSummary.new(
           stats: stats,

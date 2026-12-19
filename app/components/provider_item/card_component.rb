@@ -11,10 +11,9 @@ class ProviderItem::CardComponent < ApplicationComponent
 
   # @param visible_accounts [Array<Account>] the connection's accounts this
   #   viewer may see. Never the connection's own list (#3630).
-  def initialize(item:, visible_accounts:, sync_stats_map: nil, account_counts_map: nil, institutions_count_map: nil)
+  def initialize(item:, visible_accounts:, account_counts_map: nil, institutions_count_map: nil)
     @item = item
     @visible_accounts = visible_accounts
-    @sync_stats_map = sync_stats_map || {}
     @account_counts = (account_counts_map || {})[item.id] || {}
     @institutions_count_map = institutions_count_map || {}
   end
@@ -24,7 +23,7 @@ class ProviderItem::CardComponent < ApplicationComponent
   end
 
   def stats
-    @sync_stats_map[item.id] || item.syncs.ordered.first&.sync_stats || {}
+    item.latest_sync_stats
   end
 
   def unlinked_count

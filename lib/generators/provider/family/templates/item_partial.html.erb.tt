@@ -1,6 +1,5 @@
 <%%# locals: (<%= file_name %>_item:, visible_accounts:) %>
 <%%= render ProviderItem::CardComponent.new(
       item: <%= file_name %>_item,
-      visible_accounts: visible_accounts,
-      sync_stats_map: @<%= file_name %>_sync_stats_map
+      visible_accounts: visible_accounts
     ) %>
