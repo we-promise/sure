@@ -15,6 +15,7 @@ class Transfer < ApplicationRecord
   validate :transfer_has_opposite_amounts
   validate :transfer_within_date_range
   validate :transfer_has_same_family
+  validate :legs_not_refund_linked, if: -> { new_record? || will_save_change_to_inflow_transaction_id? || will_save_change_to_outflow_transaction_id? || will_save_change_to_status?(to: "confirmed") }
 
   # Runs on every destroy, including the cascade when one leg's transaction
   # (or its entry) is deleted, so the surviving leg never keeps a transfer kind
@@ -374,6 +375,23 @@ class Transfer < ApplicationRecord
       if inflow_entry.currency == outflow_entry.currency
         errors.add(:base, :opposite_amounts) if inflow_amount_raw + outflow_amount_raw != 0
       end
+    end
+
+    # A refund or a refunded purchase is spending, not money moving between
+    # accounts. Unlink the refund first. Checked again on confirm, since a
+    # refund may have been linked while the transfer was a suggestion.
+    # FOR KEY SHARE on both legs, the lock the insert takes anyway, taken before
+    # the check: it waits for a link in progress (Refund.lock_legs holds FOR
+    # UPDATE) and makes a later link wait for this transfer, without blocking a
+    # sync's update. The links are read from the database, since one may have
+    # committed after the legs were loaded.
+    def legs_not_refund_linked
+      leg_ids = [ inflow_transaction_id, outflow_transaction_id ].compact
+      return if leg_ids.empty?
+
+      Transaction.where(id: leg_ids).order(:id).lock("FOR KEY SHARE").pluck(:id)
+      linked = Refund.where(inflow_transaction_id: leg_ids).or(Refund.where(outflow_transaction_id: leg_ids)).exists?
+      errors.add(:base, :refund_linked) if linked
     end
 
     def transfer_within_date_range

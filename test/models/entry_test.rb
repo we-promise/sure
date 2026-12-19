@@ -101,6 +101,15 @@ class EntryTest < ActiveSupport::TestCase
     assert running.reload.full_resync_requested
   end
 
+  test "bulk_update! with an invalid date fails validation instead of raising while ordering" do
+    entry = create_transaction(account: accounts(:depository), amount: 10, date: 3.days.ago.to_date)
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      Entry.where(id: entry.id).bulk_update!({ date: "2026-02-30" })
+    end
+    assert_equal 3.days.ago.to_date, entry.reload.date
+  end
+
   test "bulk_update! touches the assigned category's last_used_at" do
     entry = create_transaction(account: accounts(:depository))
     category = categories(:income)
@@ -872,6 +881,17 @@ class EntryTest < ActiveSupport::TestCase
     assert write_at, "expected the entry to be written"
     assert_operator lock_at, :<, write_at
     assert_not entry.reload.user_modified?
+  end
+
+  test "a linked transaction isn't split even when the check ran before the link" do
+    purchase = create_transaction(account: accounts(:credit_card), amount: 200, date: Date.new(2026, 11, 3))
+    refund = create_transaction(account: accounts(:depository), amount: -80, date: Date.new(2026, 12, 3))
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    splits = [ { name: "A", amount: 120, category_id: nil }, { name: "B", amount: 80, category_id: nil } ]
+    assert_no_difference "Entry.count" do
+      assert_not purchase.reload.split_once!(splits)
+    end
   end
 
   private

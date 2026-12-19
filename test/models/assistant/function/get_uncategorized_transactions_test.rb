@@ -152,7 +152,8 @@ class Assistant::Function::GetUncategorizedTransactionsTest < ActiveSupport::Tes
   # list (#3293), so the count is pinned to the shared scope.
   test "counts exactly the rows of Sure's shared uncategorized definition" do
     Transaction.kinds.each_key.with_index do |kind, index|
-      entry = create_uncategorized(name: "PRLV SEPA KIND#{index}", amount: 10 + index)
+      # Only incoming money can be a refund.
+      entry = create_uncategorized(name: "PRLV SEPA KIND#{index}", amount: kind == "refund" ? -10 - index : 10 + index)
       entry.entryable.update!(kind: kind)
     end
 

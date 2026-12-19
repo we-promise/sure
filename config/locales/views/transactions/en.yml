@@ -4,8 +4,8 @@ en:
     bulk_deletions:
       create:
         part_transferred:
-          one: "1 split transaction was not deleted: a part of it is linked as a transfer. Remove that transfer first."
-          other: "%{count} split transactions were not deleted: a part of each is linked as a transfer. Remove those transfers first."
+          one: "1 split transaction was not deleted: a part of it is linked as a transfer or a refund. Remove that link first."
+          other: "%{count} split transactions were not deleted: a part of each is linked as a transfer or a refund. Remove those links first."
     bulk_updates:
       new:
         cancel: Cancel

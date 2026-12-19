@@ -483,7 +483,8 @@ RSpec.describe 'API V1 Transactions', type: :request do
                 items: { type: :string, format: :uuid },
                 description: 'Array of tag IDs to assign. Omit to preserve existing tags; use [] to clear all tags. Setting tags, or clearing existing ones, locks them so rules leave them alone; [] on a transaction without tags does not.'
               },
-              user_modified: user_modified_schema
+              user_modified: user_modified_schema,
+              refund: API_STRICT_FLAG_SCHEMA.merge(description: 'true marks incoming money as a refund with no purchase (kind refund), so it lowers expenses and is not income; it needs Preview features and returns 422 for money going out or a transfer. false takes the mark off, and returns 422 while the refund is linked to a purchase. To link a refund to its purchase, use POST /api/v1/transactions/{id}/refund.')
             }
           }
         }

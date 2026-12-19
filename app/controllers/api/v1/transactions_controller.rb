@@ -228,7 +228,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     }, status: :ok
 
   rescue Entry::SplitPartTransferredError
-    render json: { error: "validation_failed", message: "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction." }, status: :unprocessable_entity
+    render json: { error: "validation_failed", message: "A part of this split is linked as a transfer or a refund. Remove that link before you delete the transaction." }, status: :unprocessable_entity
   rescue => e
     Rails.logger.error "TransactionsController#destroy error: #{e.message}"
     Rails.logger.error e.backtrace.join("\n")
