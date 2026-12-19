@@ -168,13 +168,13 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
     assert_not_includes request.instructions, AiHealth::Probe::SyntheticPdf::INSTITUTION
     assert_includes request.input, AiHealth::Probe::SyntheticPdf::INSTITUTION
     assert_equal "text-model", request.model.name
-    assert_equal 2048, request.model.max_output_tokens
+    assert_nil request.model.max_output_tokens
   end
 
   test "a PDF probe asks for the output limit of the production extract_pdf route" do
     endpoint = Ai::Config::Endpoint.new(name: :openai, protocol: :compatible, base_url: "https://limit.example.test/v1", api_key: "limit-token")
     model = Ai::Config::Model.new(endpoint:, name: "limited-model", capabilities: %i[structured_output vision documents],
-                                 max_output_tokens: 2048)
+                                 max_output_tokens: 8192)
     config = AiTestHelper.build_ai_config([ model ], { extract_pdf: [ "openai/limited-model" ] }, vector_store_backend: :pgvector)
     requests = stub_ai(:extract_pdf, returns: probe_answer(AiHealth::Probe::SyntheticPdf::INSTITUTION))
 
@@ -186,7 +186,7 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
     assert result.passing?
     # The transport reads the limit from the model; Request#max_tokens is only for callers
     # that override it, so the probe's synthetic model must carry the production limit.
-    assert_equal 2048, requests.sole.model.max_output_tokens
+    assert_equal 8192, requests.sole.model.max_output_tokens
   end
 
   test "a configured PDF route without an output cap keeps the provider default" do
@@ -238,7 +238,7 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
     end
   end
 
-  test "a PDF probe of another server with the same model name keeps the fallback output limit" do
+  test "a PDF probe of another server does not invent an output limit" do
     endpoint = Ai::Config::Endpoint.new(name: :openai, protocol: :compatible, base_url: "https://limit.example.test/v1", api_key: "limit-token")
     model = Ai::Config::Model.new(endpoint:, name: "limited-model", capabilities: %i[structured_output vision documents],
                                  max_output_tokens: 8192)
@@ -250,7 +250,7 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
                                  model: "limited-model")
     end
 
-    assert_equal AiHealth::Probe::PDF_MAX_RESPONSE_TOKENS, requests.sole.model.max_output_tokens
+    assert_nil requests.sole.model.max_output_tokens
   end
 
   test "PDF vision probe sends the page as an image on a compatible server" do

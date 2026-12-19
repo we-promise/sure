@@ -22,7 +22,6 @@ class AiHealth
     # request": a retry, a payment, or a fixed credential clears them, so they
     # are never worth re-asking without the tools.
     TRANSIENT_HTTP_STATUSES = [ 401, 402, 403, 408, 429 ].freeze
-    PDF_MAX_RESPONSE_TOKENS = 2048
 
     Result = Data.define(:status, :checked_at, :failure_code, :http_status) do
       def self.from_json(json)
@@ -227,16 +226,16 @@ class AiHealth
       # The probe must fit what the production `extract_pdf` route asks of the same model, not
       # an arbitrary smaller answer: a route's own output limit is part of the request it makes.
       # A configured route with no output cap keeps the provider's default.
-      # An ad-hoc probe uses a bounded fallback large enough for a reasoned answer.
+      # Without a matching production route, no probe-specific output cap is sent.
       def production_pdf_output_tokens(provider:, endpoint:, model:)
         plan = Ai::Router.new(family: nil).resolve(:extract_pdf)
-        return PDF_MAX_RESPONSE_TOKENS unless plan.is_a?(Ai::Plan)
+        return unless plan.is_a?(Ai::Plan)
 
         configured = configured_endpoint(provider.to_sym)
-        return PDF_MAX_RESPONSE_TOKENS if configured.nil? || (endpoint.present? && !Ai::Transport::Http.same_url?(endpoint, configured.base_url))
+        return if configured.nil? || (endpoint.present? && !Ai::Transport::Http.same_url?(endpoint, configured.base_url))
 
         route = plan.routes.find { _1.model.endpoint.name == configured.name && _1.model.name == model }
-        route ? route.model.max_output_tokens : PDF_MAX_RESPONSE_TOKENS
+        route&.model&.max_output_tokens
       end
 
       def run(component:, provider_key:, endpoint: nil, model: nil, credential: nil, dimensions: nil, verification: nil)
