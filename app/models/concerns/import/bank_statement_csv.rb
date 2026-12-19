@@ -67,6 +67,12 @@ module Import::BankStatementCsv
     str.to_s.dup.force_encoding(Encoding::UTF_8).scrub.delete_prefix("\uFEFF")
   end
 
+  # Single normalization shared by preflight header checks and row
+  # generation, so both accept the same spellings (spaces/hyphens/*).
+  def self.normalize_header(header)
+    strip_bom(header.to_s).strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
+  end
+
   class_methods do
     def parse_bank_amount(raw) = Import::BankStatementCsv.parse_bank_amount(raw)
     def parse_bank_date(raw) = Import::BankStatementCsv.parse_bank_date(raw)
@@ -124,9 +130,9 @@ module Import::BankStatementCsv
     end
 
     def header_index(headers, *candidates)
-      normalized = headers.map { |h| Import::BankStatementCsv.strip_bom(h).strip.downcase }
+      normalized = headers.map { |h| Import::BankStatementCsv.normalize_header(h) }
       candidates.each do |candidate|
-        idx = normalized.index(candidate.to_s.strip.downcase)
+        idx = normalized.index(Import::BankStatementCsv.normalize_header(candidate))
         return idx if idx
       end
       nil

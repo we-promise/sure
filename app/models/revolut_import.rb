@@ -58,10 +58,12 @@ class RevolutImport < Import
       date = bank_date(raw_date)
       amount = bank_amount(raw_amount)
       # Revolut Fee/Costo is excluded from Amount; fold it into the cash impact.
-      if amount && i_fee
-        fee = bank_amount(row[i_fee])
-        amount -= fee.abs if fee&.positive?
-      end
+      raw_fee = i_fee ? row[i_fee].to_s.strip : ""
+      fee = bank_amount(raw_fee)
+      amount -= fee.abs if amount && fee&.positive?
+      # A nonblank fee that fails to parse must stay visible for Clean
+      # validation instead of being silently dropped (see stored_amount below).
+      malformed_fee = raw_fee.present? && fee.nil?
       raw_desc = row[i_desc].to_s.strip
       raw_desc = row[i_type].to_s.strip if raw_desc.blank? && i_type
       raw_desc = "Revolut" if raw_desc.blank?
@@ -75,10 +77,13 @@ class RevolutImport < Import
       description = product.present? && !CURRENT_PRODUCTS.include?(product) ? "#{raw_desc} · #{product}" : raw_desc
       statement_currency = i_currency ? row[i_currency].to_s.strip.presence : nil
 
+      stored_amount = amount ? amount.to_s("F") : raw_amount
+      stored_amount = "#{raw_amount} (Fee: #{raw_fee})" if malformed_fee && amount
+
       mapped_rows << {
         source_row_number: index,
         date: date.presence || raw_date,
-        amount: amount ? amount.to_s("F") : raw_amount,
+        amount: stored_amount,
         currency: statement_currency || default_currency.to_s,
         name: description,
         category: tipo.presence || product,
@@ -141,5 +146,44 @@ class RevolutImport < Import
       header_index(headers, *CURRENCY_HEADERS).present?
     rescue StandardError
       currency_col_label.present?
+    end
+
+    # Rows store default_currency for Import::Row presence validation, so a
+    # blank Currency cell is indistinguishable from an explicit cell carrying
+    # the same code. Re-derive per-row explicitness from the statement:
+    # explicit cells win (unless edited in Clean), blank cells defer to the
+    # mapped account.
+    def effective_row_currency(row, mapped_account)
+      currencies = statement_currencies_by_source_row
+      return super(row, mapped_account) if currencies.nil?
+
+      stored = row.currency.presence
+      explicit = currencies[row.source_row_number]
+
+      if explicit.present?
+        stored.present? && stored != explicit ? stored : explicit
+      elsif statement_provides_currency?
+        stored.present? && stored != default_currency ? stored : mapped_account.currency.presence || family.currency
+      else
+        mapped_account.currency.presence || family.currency
+      end
+    end
+
+    # source_row_number => explicitly stated currency (nil for blank cells),
+    # or nil when the statement cannot be re-parsed.
+    def statement_currencies_by_source_row
+      return @statement_currencies_by_source_row if defined?(@statement_currencies_by_source_row)
+
+      @statement_currencies_by_source_row = begin
+        headers = csv_rows.headers
+        i_currency = header_index(headers, *CURRENCY_HEADERS)
+        if i_currency
+          csv_rows.each.with_index(1).to_h { |csv_row, idx| [ idx, csv_row[i_currency].to_s.strip.presence ] }
+        else
+          {}
+        end
+      rescue StandardError
+        nil
+      end
     end
 end

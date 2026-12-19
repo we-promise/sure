@@ -1776,6 +1776,31 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, import.rows.count
   end
 
+  test "should preserve explicit comma separator when creating a Revolut import via API" do
+    # More semicolons than commas in the header would fool autodetection.
+    csv_content = [
+      "Completed Date,Description,Amount,Extra;;;;;",
+      "2026-08-01,Coffee,-3.50,x;;;;;"
+    ].join("\n")
+
+    assert_difference("Import.count", 1) do
+      post api_v1_imports_url,
+           params: {
+             type: "RevolutImport",
+             col_sep: ",",
+             raw_file_content: csv_content,
+             account_id: @account.id
+           },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :created
+    import = Import.order(:created_at).last
+    assert_equal "RevolutImport", import.type
+    assert_equal ",", import.col_sep
+    assert_equal 1, import.rows.count
+  end
+
   private
 
     def build_ndjson(records)

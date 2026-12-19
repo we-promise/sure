@@ -94,6 +94,29 @@ class Import::PreflightBankCsvTest < ActiveSupport::TestCase
     assert_empty data[:missing_required_headers]
   end
 
+  test "preflight and generation agree on hyphenated Completed-Date header" do
+    csv = "Type,Product,Completed-Date,Description,Amount,Currency,State\n" \
+          "Card,Current,2026-08-01,Coffee,-3.50,EUR,COMPLETED\n"
+
+    result = Import::Preflight.new(
+      family: @family,
+      params: {
+        type: "RevolutImport",
+        raw_file_content: csv,
+        account_id: @account.id
+      }
+    ).call
+
+    assert_equal :ok, result.status, result.payload.inspect
+    data = result.payload.fetch(:data)
+    assert_equal true, data[:valid], data[:errors].inspect
+    assert_empty data[:missing_required_headers]
+
+    import = @family.imports.create!(type: "RevolutImport", raw_file_str: csv)
+    import.generate_rows_from_csv
+    assert_equal 1, import.rows.count
+  end
+
   test "preflight keeps an explicit semicolon separator" do
     # More commas than semicolons in a quoted extra header would fool autodetection.
     csv = [

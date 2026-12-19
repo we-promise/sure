@@ -53,6 +53,22 @@ class Import::UploadsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "CSV uploaded successfully.", flash[:notice]
   end
 
+  test "uploading a Revolut CSV preserves an explicit comma separator" do
+    import = RevolutImport.create!(family: @user.family)
+    # More semicolons than commas in the header would fool autodetection.
+    csv = [
+      "Completed Date,Description,Amount,Extra;;;;;",
+      "2026-08-01,Coffee,-3.50,x;;;;;"
+    ].join("\n")
+
+    patch import_upload_url(import), params: {
+      import: { raw_file_str: csv, col_sep: "," }
+    }
+
+    assert_redirected_to import_configuration_url(import, template_hint: true)
+    assert_equal ",", import.reload.col_sep
+  end
+
   test "re-importing a Sure transactions.csv export keeps transfer directions" do
     family = @user.family
     source = family.accounts.create!(name: "Export Source", accountable: Depository.new, balance: 1000, currency: "USD")

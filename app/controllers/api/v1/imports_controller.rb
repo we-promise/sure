@@ -77,6 +77,9 @@ class Api::V1::ImportsController < Api::V1::BaseController
 
     # 2. Build the import object with permitted config attributes
     @import = family.imports.build(import_config_params.merge(type: type))
+    if @import.respond_to?(:lock_explicit_col_sep!) && import_config_params[:col_sep].present?
+      @import.lock_explicit_col_sep!(import_config_params[:col_sep])
+    end
 
     # The target account must be one the API user can write to.
     if params[:account_id].present?
