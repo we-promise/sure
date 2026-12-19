@@ -28,6 +28,7 @@ export default class extends Controller {
 
   connect() {
     this.boundUpdate = this.update.bind(this);
+    this.pendingSubmissions = 0;
     this.addEventListeners();
     // A copy Turbo cached while open comes back visible without toggle() running.
     if (this.show) this.startAutoUpdate();
@@ -61,6 +62,19 @@ export default class extends Controller {
     this.element.removeEventListener("keydown", this.handleKeydown);
     document.removeEventListener("click", this.handleOutsideClick);
     document.removeEventListener("turbo:load", this.handleTurboLoad);
+  }
+
+  // A form submitted from the panel may change what the lazy frame shows
+  // (e.g. the order of the applied tags), so the next open fetches it again,
+  // but only once no submission is in flight: a fetch that overtook one would
+  // load the state from before it.
+  submitStarted() {
+    this.pendingSubmissions += 1;
+  }
+
+  submitEnded() {
+    this.pendingSubmissions = Math.max(0, this.pendingSubmissions - 1);
+    this.frameStale = true;
   }
 
   handleTurboLoad = () => {
@@ -97,13 +111,24 @@ export default class extends Controller {
     }
   };
 
-  // Lazy panels (frameSrc value) get their <turbo-frame> on first open only;
-  // connecting it with a src makes Turbo fetch it. Until then the panel is an
-  // empty slot, so a page with hundreds of popovers ships no frame markup
-  // for the ones never opened. Turbo marks the frame aria-busy while loading.
+  // Lazy panels (frameSrc value) get their <turbo-frame> on first open, and a
+  // new one on the first open after a form in the panel submitted with none
+  // still pending. Connecting it with a src makes Turbo fetch it. Until then
+  // the panel is an empty slot, so a page with hundreds of popovers ships no
+  // frame markup for the ones never opened. Turbo marks the frame aria-busy
+  // while loading.
   mountFrame() {
     if (!this.hasFrameTarget || !this.frameSrcValue) return;
-    if (this.frameTarget.childElementCount > 0) return;
+    if (
+      this.frameTarget.childElementCount > 0 &&
+      (!this.frameStale || this.pendingSubmissions > 0)
+    )
+      return;
+
+    // A form that left the page (e.g. a morph emptied the slot) can't report
+    // its submit-end here, so its count is dropped with it.
+    this.pendingSubmissions = 0;
+    this.frameStale = false;
 
     const frame = document.createElement("turbo-frame");
     frame.id = this.frameIdValue;
