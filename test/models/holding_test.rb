@@ -1876,7 +1876,9 @@ class HoldingTest < ActiveSupport::TestCase
   test "latest_provider_snapshots keeps each provider's own latest snapshot and the newest row per security" do
     item = CoinbaseItem.create!(family: @account.family, name: "Coinbase", api_key: "k", api_secret: "s")
     first = AccountProvider.create!(account: @account, provider: item.coinbase_accounts.create!(name: "ETH", account_id: "cb_1", currency: "ETH", current_balance: 0))
-    second = AccountProvider.create!(account: @account, provider: item.coinbase_accounts.create!(name: "BTC", account_id: "cb_2", currency: "BTC", current_balance: 0))
+    # A different provider_type lets both providers link to the same account.
+    mercury_item = MercuryItem.create!(family: @account.family, name: "Mercury", token: "tok")
+    second = AccountProvider.create!(account: @account, provider: mercury_item.mercury_accounts.create!(name: "BTC", account_id: "ma_2", currency: "USD", current_balance: 0))
     only_first = Security.create!(ticker: "ONLYA", name: "Only A")
     only_second = Security.create!(ticker: "ONLYB", name: "Only B")
     shared = Security.create!(ticker: "SHARED", name: "Shared")
