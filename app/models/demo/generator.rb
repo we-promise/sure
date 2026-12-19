@@ -423,6 +423,9 @@ class Demo::Generator
       puts "   ✈️ Generating travel transactions..."
       generate_travel_transactions!
 
+      puts "   📍 Generating located trip transactions..."
+      generate_located_trip_transactions!
+
       puts "   💅 Generating personal care transactions..."
       generate_personal_care_transactions!
 
@@ -1041,6 +1044,42 @@ class Demo::Generator
 
     def random_expense_category
       [ @food_cat, @entertainment_cat, @shopping_cat, @travel_cat, @transportation_cat ].sample
+    end
+
+    # A few European trips with a location on each transaction, so the
+    # preview Map page has something to show.
+    LOCATED_TRIPS = [
+      # name, amount, days ago, lat, lng, place
+      [ "Pastéis de Belém", 7.00, 92, 38.7223, -9.1393, "Lisbon, Portugal" ],
+      [ "Travelodge Malaga", 89.00, 90, 36.7213, -4.4214, "Malaga, Spain" ],
+      [ "Acropolis entry", 20.00, 75, 37.9715, 23.7267, "Athens, Greece" ],
+      [ "Le Petit Bistro", 42.00, 58, 48.8566, 2.3522, "Paris, France" ],
+      [ "Musée d'Orsay tickets", 16.00, 57, 48.8600, 2.3266, "Paris, France" ],
+      [ "Grand Place waffles", 5.00, 55, 50.8503, 4.3517, "Brussels, Belgium" ],
+      [ "Rijksmuseum", 22.50, 54, 52.3600, 4.8852, "Amsterdam, Netherlands" ],
+      [ "Café de Amsterdam", 11.20, 53, 52.3676, 4.9041, "Amsterdam, Netherlands" ],
+      [ "Milk Bar Warszawa", 6.20, 38, 52.2297, 21.0122, "Warsaw, Poland" ],
+      [ "Berliner Kindl", 18.50, 27, 52.5200, 13.4050, "Berlin, Germany" ],
+      [ "Currywurst Stand", 6.50, 27, 52.5160, 13.3889, "Berlin, Germany" ],
+      [ "Kavárna Slavia", 9.80, 25, 50.0755, 14.4378, "Prague, Czechia" ],
+      [ "Sachertorte & Kaffee", 14.00, 23, 48.2082, 16.3738, "Vienna, Austria" ],
+      [ "Nyhavn harbour lunch", 24.00, 12, 55.6761, 12.5683, "Copenhagen, Denmark" ],
+      [ "Guinness Storehouse", 28.00, 5, 53.3498, -6.2603, "Dublin, Ireland" ]
+    ].freeze
+
+    def generate_located_trip_transactions!
+      LOCATED_TRIPS.each do |name, amount, days_ago, lat, lng, place|
+        @eu_checking.entries.create!(
+          entryable: Transaction.new(category: @travel_cat),
+          amount: amount,
+          name: name,
+          currency: @eu_checking.currency,
+          date: days_ago.days.ago.to_date,
+          location_lat: lat,
+          location_lng: lng,
+          location_name: place
+        )
+      end
     end
 
     def create_transaction!(account, amount, name, category, date)
