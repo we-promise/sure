@@ -169,8 +169,55 @@ class RevolutImportTest < ActiveSupport::TestCase
     assert_equal "USD", import.send(:effective_row_currency, explicit_usd, account)
     assert_equal "EUR", import.send(:effective_row_currency, explicit_eur, account)
 
-    blank.update!(currency: "GBP")
+    blank.update_and_sync(currency: "GBP")
     assert_equal "GBP", import.send(:effective_row_currency, blank, account)
+
+    # Editing back to the generation-time placeholder still counts as edited.
+    blank.update_and_sync(currency: "USD")
+    assert_equal "USD", import.send(:effective_row_currency, blank, account)
+  end
+
+  test "publish currency ignores the stale placeholder when the family currency changed after generation" do
+    account = accounts(:depository)
+    account.update!(currency: "EUR")
+
+    import = revolut_import(<<~CSV)
+      Type,Product,Completed Date,Description,Amount,Currency,State
+      Card,Current,2026-08-01,Blank,-10.00,,COMPLETED
+    CSV
+    import.generate_rows_from_csv
+    row = import.rows.first
+    assert_equal "USD", row.currency
+
+    @family.update!(currency: "GBP")
+    assert_equal "EUR", import.send(:effective_row_currency, row, account)
+  end
+
+  test "publish preserves existing notes on a duplicate bank transaction" do
+    account = accounts(:depository)
+    account.update!(currency: "EUR")
+
+    import = @family.imports.create!(
+      type: "RevolutImport",
+      account: account,
+      raw_file_str: <<~CSV
+        Type,Product,Completed Date,Description,Amount,Currency,State
+        Card,Current,2026-08-01,Coffee,-3.50,EUR,COMPLETED
+      CSV
+    )
+    import.generate_rows_from_csv
+
+    entry = account.entries.create!(
+      name: "Coffee",
+      date: Date.new(2026, 8, 1),
+      amount: BigDecimal("3.5"),
+      currency: "EUR",
+      notes: "keep me",
+      entryable: Transaction.new
+    )
+
+    assert_no_difference("Entry.count") { import.import! }
+    assert_equal "keep me", entry.reload.notes
   end
 
   test "imports rows with blank state when State column is present" do
