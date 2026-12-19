@@ -96,7 +96,27 @@ class AkahuItem < ApplicationRecord
   end
 
   def unlinked_accounts_count
-    akahu_accounts.left_joins(:account_provider).where(account_providers: { id: nil }).count
+    linkable_akahu_accounts.size
+  end
+
+  # Unlinked accounts that can be linked without counting a fund twice. A
+  # multi-fund account is offered as its per-fund accounts instead, and those
+  # are held back while the multi-fund account itself is linked.
+  def linkable_akahu_accounts
+    linked_ids = akahu_accounts.joins(:account_provider).pluck(:account_id).map(&:to_s)
+    previous = synthetic_account_payloads
+
+    akahu_accounts
+      .left_joins(:account_provider)
+      .where(account_providers: { id: nil })
+      .order(:name)
+      .reject { |akahu_account| akahu_account.split_parent?(previous) || linked_ids.include?(akahu_account.parent_account_id) }
+  end
+
+  # The per-fund accounts already derived from this connection's multi-fund
+  # accounts, by id, with their last stored payloads.
+  def synthetic_account_payloads
+    akahu_accounts.select(&:synthetic?).to_h { |akahu_account| [ akahu_account.account_id.to_s, akahu_account.raw_payload ] }
   end
 
   def total_accounts_count
