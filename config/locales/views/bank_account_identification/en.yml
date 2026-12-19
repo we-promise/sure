@@ -1,0 +1,33 @@
+---
+en:
+  bank_account_identification:
+    fields:
+      heading: "Account number / IBAN"
+      scheme_label: "Type"
+      schemes:
+        IBAN: "IBAN"
+        BBAN: "Account number with bank code"
+        OTHER: "Other identifier"
+      identifier_label: "Account number / IBAN"
+      identifier_placeholder_iban: "e.g., DE89370400440532013000" # pipelock:ignore IBAN
+      identifier_placeholder_other: "e.g., 12345678"
+      identifier_set_placeholder: "%{masked} — on file, enter a new value to replace it"
+      bic_label: "BIC / SWIFT (optional)"
+      clearing_system_label: "Bank code system"
+      clearing_systems:
+        USABA: "Routing number (ABA, US)"
+        CACPA: "Transit and institution number (CA)"
+        AUBSB: "BSB (AU)"
+        NZNCC: "Bank and branch (NZ)"
+        GBDSC: "Sort code (UK)"
+        INFSC: "IFSC (IN)"
+        ZANCC: "Branch code (ZA)"
+        HKNCC: "Bank code (HK)"
+        JPZGN: "Bank and branch code (JP)"
+        DEBLZ: "BLZ (DE)"
+        ATBLZ: "BLZ (AT)"
+        CHBCC: "IID (CH)"
+        OTHER: "Other"
+      clearing_member_id_label: "Bank code"
+      remove_label: "Remove account number"
+      bank_details_need_identifier: "BIC and bank code are only saved together with a new account number."

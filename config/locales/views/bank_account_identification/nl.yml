@@ -1,0 +1,33 @@
+---
+nl:
+  bank_account_identification:
+    fields:
+      heading: "Rekeningnummer / IBAN"
+      scheme_label: "Soort"
+      schemes:
+        IBAN: "IBAN"
+        BBAN: "Rekeningnummer met bankcode"
+        OTHER: "Andere identificatie"
+      identifier_label: "Rekeningnummer / IBAN"
+      identifier_placeholder_iban: "bijv. DE89370400440532013000" # pipelock:ignore IBAN
+      identifier_placeholder_other: "bijv. 12345678"
+      identifier_set_placeholder: "%{masked} — opgeslagen, voer een nieuwe waarde in om deze te vervangen"
+      bic_label: "BIC / SWIFT (optioneel)"
+      clearing_system_label: "Bankcodesysteem"
+      clearing_systems:
+        USABA: "Routingnummer (ABA, US)"
+        CACPA: "Transit- en instellingsnummer (CA)"
+        AUBSB: "BSB (AU)"
+        NZNCC: "Bank en filiaal (NZ)"
+        GBDSC: "Sort code (UK)"
+        INFSC: "IFSC (IN)"
+        ZANCC: "Filiaalcode (ZA)"
+        HKNCC: "Bankcode (HK)"
+        JPZGN: "Bank- en filiaalcode (JP)"
+        DEBLZ: "BLZ (DE)"
+        ATBLZ: "BLZ (AT)"
+        CHBCC: "IID (CH)"
+        OTHER: "Overig"
+      clearing_member_id_label: "Bankcode"
+      remove_label: "Rekeningnummer verwijderen"
+      bank_details_need_identifier: "BIC en bankcode worden alleen samen met een nieuw rekeningnummer opgeslagen."

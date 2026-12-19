@@ -1,0 +1,62 @@
+<%# locals: (form:, record:, country:) %>
+<%# The account identifier is never pre-filled with the stored value: a blank
+    submit means "unchanged" and the remove toggle is the only way to clear it.
+    Only the stored last four show, in the placeholder. A plain text field, not
+    a password field, so password managers don't fill in the login password.
+    BIC and bank code are not secret on their own but are stored encrypted
+    with the identifier, so they follow the same write-only rule. %>
+<% defaults = bank_account_identification_defaults(record, country) %>
+<% stored_identifier = record.account_identifier_in_database %>
+<% remove_id = "#{form.object_name}_remove_account_identifier" %>
+
+<div class="space-y-2"
+     data-controller="bank-account-identification"
+     data-bank-account-identification-iban-placeholder-value="<%= t("bank_account_identification.fields.identifier_placeholder_iban") %>"
+     data-bank-account-identification-other-placeholder-value="<%= t("bank_account_identification.fields.identifier_placeholder_other") %>">
+  <p class="text-sm font-medium text-primary"><%= t("bank_account_identification.fields.heading") %></p>
+
+  <%= form.select :account_identifier_scheme,
+      bank_account_scheme_options(record),
+      { label: t("bank_account_identification.fields.scheme_label"), selected: defaults[:scheme] },
+      { data: { bank_account_identification_target: "scheme", action: "bank-account-identification#update" } } %>
+
+  <%= form.text_field :account_identifier,
+      value: nil,
+      autocomplete: "off",
+      spellcheck: false,
+      label: t("bank_account_identification.fields.identifier_label"),
+      placeholder: stored_identifier.present? ? t("bank_account_identification.fields.identifier_set_placeholder", masked: mask_last4(stored_identifier)) : nil,
+      data: { bank_account_identification_target: "identifier", stored: stored_identifier.present? } %>
+
+  <%= form.text_field :bank_bic,
+      value: nil,
+      autocomplete: "off",
+      spellcheck: false,
+      label: t("bank_account_identification.fields.bic_label"),
+      placeholder: record.bank_bic_in_database.present? ? mask_last4(record.bank_bic_in_database) : nil %>
+
+  <div class="space-y-2" data-bank-account-identification-target="clearing">
+    <%= form.select :bank_clearing_system,
+        bank_clearing_system_options,
+        { label: t("bank_account_identification.fields.clearing_system_label"), selected: defaults[:clearing_system] } %>
+
+    <%= form.text_field :bank_clearing_member_id,
+        value: nil,
+        autocomplete: "off",
+        spellcheck: false,
+        label: t("bank_account_identification.fields.clearing_member_id_label"),
+        placeholder: record.bank_clearing_member_id_in_database.present? ? mask_last4(record.bank_clearing_member_id_in_database) : nil %>
+  </div>
+
+  <% if stored_identifier.present? %>
+    <p class="text-xs text-secondary"><%= t("bank_account_identification.fields.bank_details_need_identifier") %></p>
+
+    <div class="flex items-center justify-between gap-2">
+      <span id="<%= remove_id %>_label" class="text-sm"><%= t("bank_account_identification.fields.remove_label") %></span>
+      <%# Not a model attribute (the fields are write-only, so there's no
+          stored value to reflect back): rendered directly rather than via
+          form.toggle, which would call record.remove_account_identifier. %>
+      <%= render DS::Toggle.new(id: remove_id, name: "#{form.object_name}[remove_account_identifier]", checked: ActiveModel::Type::Boolean.new.cast(params.dig(form.object_name, :remove_account_identifier)), "aria-labelledby": "#{remove_id}_label") %>
+    </div>
+  <% end %>
+</div>

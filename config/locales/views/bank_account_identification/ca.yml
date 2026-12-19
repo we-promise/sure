@@ -1,0 +1,33 @@
+---
+ca:
+  bank_account_identification:
+    fields:
+      heading: "Número de compte / IBAN"
+      scheme_label: "Tipus"
+      schemes:
+        IBAN: "IBAN"
+        BBAN: "Número de compte amb codi bancari"
+        OTHER: "Altre identificador"
+      identifier_label: "Número de compte / IBAN"
+      identifier_placeholder_iban: "p. ex., DE89370400440532013000" # pipelock:ignore IBAN
+      identifier_placeholder_other: "p. ex., 12345678"
+      identifier_set_placeholder: "%{masked} — desat, introdueix un valor nou per substituir-lo"
+      bic_label: "BIC / SWIFT (opcional)"
+      clearing_system_label: "Sistema de codi bancari"
+      clearing_systems:
+        USABA: "Número de ruta (ABA, US)"
+        CACPA: "Número de trànsit i d'entitat (CA)"
+        AUBSB: "BSB (AU)"
+        NZNCC: "Banc i sucursal (NZ)"
+        GBDSC: "Sort code (UK)"
+        INFSC: "IFSC (IN)"
+        ZANCC: "Codi de sucursal (ZA)"
+        HKNCC: "Codi bancari (HK)"
+        JPZGN: "Codi de banc i sucursal (JP)"
+        DEBLZ: "BLZ (DE)"
+        ATBLZ: "BLZ (AT)"
+        CHBCC: "IID (CH)"
+        OTHER: "Altres"
+      clearing_member_id_label: "Codi bancari"
+      remove_label: "Elimina el número de compte"
+      bank_details_need_identifier: "El BIC i el codi bancari només es desen juntament amb un número de compte nou."
