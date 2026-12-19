@@ -53,6 +53,16 @@ Rails.application.routes.draw do
       post :complete_account_setup
     end
   end
+  resources :gocardless_items, only: %i[new create update destroy], concerns: :provider_items do
+    collection do
+      get :callback
+      post :connect
+    end
+    member do
+      post :reauthorize
+    end
+  end
+
   resources :mercury_items, only: %i[create update destroy], concerns: :provider_items
 
   resources :wise_items, only: %i[index new create show edit update destroy] do

@@ -67,12 +67,12 @@ class SettingsHelperTest < ActionView::TestCase
   # The summary follows the adapter's panel declaration, so a provider the
   # generator adds needs no case of its own.
   test "provider_summary summarises a newly declared panel provider from its items" do
-    @gocardless_items = [ OpenStruct.new ]
+    @future_bank_items = [ OpenStruct.new ]
 
-    stub_const(Settings::ProvidersController, :FAMILY_PANEL_KEYS, Settings::ProvidersController::FAMILY_PANEL_KEYS + [ "gocardless" ]) do
-      assert_equal({ status: :ok, last_synced_at: nil }, provider_summary("gocardless"))
+    stub_const(Settings::ProvidersController, :FAMILY_PANEL_KEYS, Settings::ProvidersController::FAMILY_PANEL_KEYS + [ "future_bank" ]) do
+      assert_equal({ status: :ok, last_synced_at: nil }, provider_summary("future_bank"))
     end
-    assert_equal({ status: :off }, provider_summary("gocardless"))
+    assert_equal({ status: :off }, provider_summary("future_bank"))
   end
 
   test "provider_summary is off for a provider whose panel is not declared" do

@@ -1,4 +1,5 @@
 <%= tag.div id: helpers.dom_id(item) do %>
+  <%= connection_notice %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
       <div class="flex items-center justify-between gap-2">

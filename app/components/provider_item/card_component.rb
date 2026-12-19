@@ -7,6 +7,8 @@
 # `connected_institutions` and the linked/unlinked/total account counts; the
 # accounts page may pass those counts precomputed per connection.
 class ProviderItem::CardComponent < ApplicationComponent
+  renders_one :connection_notice
+
   attr_reader :item, :visible_accounts
 
   # @param visible_accounts [Array<Account>] the connection's accounts this

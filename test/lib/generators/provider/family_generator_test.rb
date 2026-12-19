@@ -549,11 +549,11 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
       File.write(File.join(dir, "config/routes.rb"), original)
 
       routes = Dir.chdir(dir) do
-        capture_io { Provider::FamilyGenerator.new([ "gocardless" ], {}, destination_root: dir).add_routes }
+        capture_io { Provider::FamilyGenerator.new([ "future_bank" ], {}, destination_root: dir).add_routes }
         File.read("config/routes.rb")
       end
 
-      line = "  resources :gocardless_items, only: %i[create update destroy], concerns: :provider_items\n"
+      line = "  resources :future_bank_items, only: %i[create update destroy], concerns: :provider_items\n"
       assert_equal 1, routes.scan(line).size
       assert_operator routes.index(line), :>, routes.index("concern :provider_items do")
       assert_equal line, inserted_text(original, routes).lines.reject(&:blank?).join
@@ -564,7 +564,7 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
       route_set.draw { instance_eval(concern_source + line) }
       helpers = route_set.named_routes.names.map(&:to_s)
       Rails.application.reload_routes_unless_loaded # routes load lazily in test
-      brex = Rails.application.routes.named_routes.names.map(&:to_s).grep(/brex_item/).map { |name| name.sub("brex", "gocardless") }
+      brex = Rails.application.routes.named_routes.names.map(&:to_s).grep(/brex_item/).map { |name| name.sub("brex", "future_bank") }
       assert_equal brex.sort, helpers.sort
     end
   end
@@ -717,7 +717,7 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
   test "warns only when the adapter does not declare its panel" do
     output = ->(key) { capture_io { Provider::FamilyGenerator.new([ key ]).add_bank_sync_entries }.first }
 
-    assert_includes output.call("gocardless"), "Bank sync will not list gocardless"
+    assert_includes output.call("future_bank"), "Bank sync will not list future_bank"
     assert_empty output.call("redbark"), "Redbark's adapter declares its panel"
   end
 
@@ -734,15 +734,15 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
       end
 
       added = Dir.chdir(dir) do
-        generator = Provider::FamilyGenerator.new([ "gocardless" ])
+        generator = Provider::FamilyGenerator.new([ "future_bank" ])
         capture_io { generator.update_accounts_controller && generator.update_accounts_index_view }
         files.index_with { |path| inserted_text(originals[path], File.read(path)) }
       end
 
       stats = added["app/controllers/accounts_controller.rb"]
       section = added["app/views/accounts/index.html.erb"]
-      assert_includes stats, "@gocardless_items"
-      assert_includes section, "@gocardless_items"
+      assert_includes stats, "@future_bank_items"
+      assert_includes section, "@future_bank_items"
 
       Object.new.instance_eval(stats)
       Object.new.instance_eval(ActionView::Template::Handlers::ERB::Erubi.new(section).src)

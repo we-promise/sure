@@ -24,6 +24,10 @@
       <% end %>
     <% end %>
 
+    <% @gocardless_items.each do |item| %>
+      <%= render item, visible_accounts: visible_card_accounts(item) %>
+    <% end %>
+
     <% if @simplefin_items.any? %>
       <% @simplefin_items.sort_by(&:created_at).each do |item| %>
         <%= render item, visible_accounts: visible_card_accounts(item) %>

@@ -726,7 +726,7 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
   # family_panel_items, so a newly declared panel gets a sync status of its own.
   test "family_panel_items hands each declared panel its own loaded items" do
     controller = Settings::ProvidersController.new
-    keys = Settings::ProvidersController::FAMILY_PANEL_KEYS + [ "gocardless" ]
+    keys = Settings::ProvidersController::FAMILY_PANEL_KEYS + [ "future_bank" ]
     keys.each { |key| controller.instance_variable_set(:"@#{key}_items", [ key ]) }
     controller.instance_variable_set(:@financekit_items, [ "financekit" ])
 
