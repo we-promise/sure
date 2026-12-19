@@ -73,4 +73,17 @@ class Settings::AppearancesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][name='user[zen_mode]']", 1
     assert_select "input[type=checkbox][name='user[zen_mode]'][checked]", 0
   end
+
+  test "zen mode switch takes its name and description from the setting row" do
+    sign_in users(:family_admin)
+
+    get settings_appearance_path
+
+    switch = css_select("input#user_zen_mode").first
+    assert switch, "zen mode switch not rendered"
+    assert switch["aria-labelledby"].present?, "zen mode switch has no aria-labelledby"
+    assert switch["aria-describedby"].present?, "zen mode switch has no aria-describedby"
+    assert_select "p##{switch['aria-labelledby']}", text: I18n.t("settings.appearances.show.zen_mode_toggle_title")
+    assert_select "p##{switch['aria-describedby']}", text: I18n.t("settings.appearances.show.zen_mode_toggle_description")
+  end
 end
