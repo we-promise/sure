@@ -1611,6 +1611,17 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='account[accountable_attributes][financed_account_id]'] option[value='#{property.id}']"
   end
 
+  test "the form hides a linked asset that is no longer accessible" do
+    property = accounts(:property)
+    @account.loan.update!(financed_account: property)
+    property.update!(owner: users(:family_member))
+
+    get edit_loan_path(@account)
+    assert_response :success
+    assert_select "select[name='account[accountable_attributes][financed_account_id]']", count: 0
+    assert_equal property.id, @account.loan.reload.financed_account_id
+  end
+
   private
     # The query of every period link in the chart card's picker.
     def period_link_queries

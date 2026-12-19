@@ -58,6 +58,16 @@ class Loan < ApplicationRecord
   # the family check for that case.
   validate :financed_account_financeable, if: :will_save_change_to_financed_account_id?
 
+  # Hide the field when the current asset is no longer shared, preserving the
+  # existing link. A disabled current asset remains selectable so it can be cleared.
+  def financed_account_choices_for(user)
+    accessible = user.accessible_accounts.where(accountable_type: FINANCEABLE_TYPES)
+    choices = accessible.visible.or(accessible.where(id: financed_account_id)).alphabetically.to_a
+    return if financed_account_id && choices.none? { |asset| asset.id == financed_account_id }
+
+    choices
+  end
+
   # How much was borrowed for every unit the borrower put in. Nil without a
   # down payment recorded: a loan with no deposit is not infinitely leveraged,
   # it is a loan whose leverage nobody has told us.
