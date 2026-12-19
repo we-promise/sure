@@ -306,9 +306,9 @@ class Assistant::Function::GetTransactions < Assistant::Function
       if params["sort_by"] == "amount"
         # Fully literal order strings; nothing user-provided reaches Arel.sql
         if params["order"] == "asc"
-          query.order(Arel.sql("ABS(entries.amount) ASC"), Arel.sql("entries.date DESC"))
+          query.order(Arel.sql("ABS(entries.amount) ASC"), Arel.sql("entries.date DESC, entries.time DESC NULLS LAST"))
         else
-          query.order(Arel.sql("ABS(entries.amount) DESC"), Arel.sql("entries.date DESC"))
+          query.order(Arel.sql("ABS(entries.amount) DESC"), Arel.sql("entries.date DESC, entries.time DESC NULLS LAST"))
         end
       else
         params["order"] == "asc" ? query.chronological : query.reverse_chronological

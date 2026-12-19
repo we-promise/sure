@@ -977,6 +977,101 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "user_modified must be true or false", JSON.parse(response.body)["message"]
   end
 
+  test "should create a transaction with a time and return it" do
+    transaction_params = {
+      transaction: {
+        account_id: @account.id,
+        name: "Afternoon coffee",
+        amount: 4.25,
+        date: Date.current,
+        time: "14:35",
+        currency: "USD",
+        nature: "expense"
+      }
+    }
+
+    assert_difference("@account.entries.count", 1) do
+      post api_v1_transactions_url, params: transaction_params, headers: api_headers(@api_key)
+    end
+
+    assert_response :created
+    assert_equal "14:35:00", JSON.parse(response.body)["time"]
+  end
+
+  test "should update the time of a transaction" do
+    entry = create_transaction(account: @account, name: "Move me", date: Date.current)
+
+    patch api_v1_transaction_url(entry.transaction),
+          params: { transaction: { time: "09:05" } },
+          headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal "09:05:00", entry.reload.time.strftime("%H:%M:%S")
+  end
+
+  test "should reject a time that is not HH:MM or HH:MM:SS" do
+    transaction_params = {
+      transaction: {
+        account_id: @account.id,
+        name: "Bad time",
+        amount: 10.00,
+        date: Date.current,
+        time: "not-a-time",
+        currency: "USD",
+        nature: "expense"
+      }
+    }
+
+    assert_no_difference("@account.entries.count") do
+      post api_v1_transactions_url, params: transaction_params, headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "time must be HH:MM or HH:MM:SS", JSON.parse(response.body)["message"]
+  end
+
+  test "should accept a time with a single-digit hour" do
+    transaction_params = {
+      transaction: {
+        account_id: @account.id,
+        name: "Single digit hour",
+        amount: 5.00,
+        date: Date.current,
+        time: "9:30",
+        currency: "USD",
+        nature: "expense"
+      }
+    }
+
+    post api_v1_transactions_url, params: transaction_params, headers: api_headers(@api_key)
+
+    assert_response :created
+    assert_equal "09:30:00", JSON.parse(response.body)["time"]
+  end
+
+  test "should reject a non-string time and keep the stored one" do
+    entry = create_transaction(account: @account, name: "Typed", date: Date.current, time: "10:00")
+
+    patch api_v1_transaction_url(entry.transaction),
+          params: { transaction: { time: false } },
+          headers: api_headers(@api_key),
+          as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "10:00:00", entry.reload.time.strftime("%H:%M:%S")
+  end
+
+  test "should clear the time when it is explicitly null" do
+    entry = create_transaction(account: @account, name: "Timed", date: Date.current, time: "14:35")
+
+    patch api_v1_transaction_url(entry.transaction),
+          params: { transaction: { time: nil } },
+          headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_nil entry.reload.time
+  end
+
   test "should use default source when external_id provided without source" do
     transaction_params = {
       transaction: {
