@@ -2,6 +2,7 @@
 
 <% trade = entry.entryable %>
 <% trade_logo_url = trade.security&.display_logo_url %>
+<% trade_display = Trade::Display.new(entry) %>
 
 <%= turbo_frame_tag dom_id(entry) do %>
   <%= turbo_frame_tag dom_id(trade) do %>
@@ -29,7 +30,7 @@
               <% else %>
                 <%= render DS::FilledIcon.new(
                   variant: :text,
-                  text: trade.security&.ticker || entry.name,
+                  text: trade_display.icon_text,
                   size: "lg",
                   rounded: true
                 ) %>
@@ -41,7 +42,7 @@
             </div>
 
             <div class="truncate flex-shrink">
-              <%= link_to entry.name,
+              <%= link_to trade_display.display_name,
                         entry_path(entry),
                         data: { turbo_frame: "drawer", turbo_prefetch: false, clickable_row_target: "link" },
                         class: "hover:underline" %>
