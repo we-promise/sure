@@ -1,8 +1,9 @@
 # On-chain (self-custody) wallets
 
 Sure can track wallets you hold the keys to — Bitcoin, six EVM networks,
-Solana, Polkadot and six Cosmos SDK chains (Cosmos Hub, Osmosis, Injective,
-Neutron, dYdX and Celestia) — from their **public addresses only**. Nothing is signed, no key or seed
+Solana, Avalanche, Polkadot and six Cosmos SDK chains (Cosmos Hub, Osmosis,
+Injective, Neutron, dYdX and Celestia) — plus staked AVAX, POL and ETH,
+from their **public addresses only**. Nothing is signed, no key or seed
 phrase is ever entered, and no API key is required for any chain.
 
 This document covers where the data comes from, what needs configuring, the
@@ -89,6 +90,9 @@ listed, so the cause is visible without having to reproduce it.
 | dYdX | Public REST node (`dydx-rest.publicnode.com`) | No | `DYDX_REST_URL` |
 | Celestia | Public REST node (`celestia-rest.publicnode.com`) | No | `CELESTIA_REST_URL` |
 | Polkadot | Parity's public Asset Hub Sidecar | No | `POLKADOT_SIDECAR_URL` (must be an Asset Hub Sidecar) |
+| Avalanche P-Chain | Avalanche's Data API (`data-api.avax.network`) | No | `AVALANCHE_DATA_API_URL` |
+| Polygon staking | Polygon's staking API (`staking-api.polygon.technology/api/v2`) | No | `POLYGON_STAKING_API_URL` |
+| Ethereum validator | PublicNode's Beacon API (`ethereum-beacon-api.publicnode.com`) | No | `ETHEREUM_BEACON_API_URL` |
 
 Every override expects the base URL of a compatible instance, without a trailing
 slash — useful if you run your own indexer or node, or if a public endpoint rate
@@ -123,6 +127,9 @@ address, the cost is roughly:
 | Solana | ~4 + up to 25 transaction reads |
 | Cosmos SDK chains | 4, plus a page per extra 200 validators staked with |
 | Polkadot | 1 |
+| Avalanche P-Chain | 1 |
+| Polygon staking | 1, plus a page per extra 100 validators delegated to |
+| Ethereum validator | 1 |
 
 History is capped by default at 10 pages per source — 250 transactions for
 Bitcoin, 10 pages per EVM collection (Avalanche's token list included) — and at
@@ -265,12 +272,12 @@ The indexer's price moves on every read, so it is kept out of the change digest:
 an idle wallet stores it at most once a day per token, and assets valued this
 way are revalued when it changes.
 
-**DeFi positions are not seen at all.** Staked ETH, liquidity-pool tokens and
-lending positions are invisible: only natively-held coins and fungible tokens
-sitting at the address are read. A wallet holding most
-of its value in a staking or lending protocol will report a fraction of it. This
-is a scope limit, not a bug — nothing in the UI claims those positions were
-checked.
+**DeFi positions are not seen at all.** Liquidity-pool tokens and lending
+positions are invisible: only natively-held coins and fungible tokens sitting at
+the address are read. A wallet holding most of its value in a lending protocol
+will report a fraction of it. This is a scope limit, not a bug — nothing in the
+UI claims those positions were checked. Native staking is the exception, tracked
+as its own network: see the Avalanche P-Chain and staked positions below.
 
 **Bitcoin is one address at a time.** Extended keys (`xpub`, `ypub`, `zpub`) are
 not supported and are rejected as addresses. This matters: most Bitcoin wallets
@@ -315,6 +322,20 @@ Ethereum key, so the same key's `0x` address is a separate wallet on the EVM sid
 **Polkadot has no transfer history.** No keyless source indexes transfers, so
 only the DOT balance on Asset Hub is read, staked DOT included. Other Asset Hub
 tokens are not. Past transfers are not imported.
+
+**Avalanche's P-Chain, and every staked position, has no transfer history.**
+None of these sources indexes transfers keylessly, so each reads one balance:
+
+- **Avalanche P-Chain** — spendable and staked AVAX on a `P-avax1…` address. The `P-` prefix is optional when adding it.
+- **Polygon staking** — POL delegated to validators by a `0x` wallet address,
+  summed over every validator. Unclaimed rewards are not included.
+- **Ethereum validator** — one beacon-chain validator, by its `0x` BLS public key
+  (96 hex characters), not its index. Liquid staking tokens such as stETH or rETH
+  need nothing extra: they are ordinary ERC-20s on Ethereum.
+
+Polygon staking shares its address format with ordinary EVM wallets, so it is
+never auto-detected: pick it from the network list when adding the address. A
+wallet that both holds ETH and stakes POL is added twice, once per network.
 
 **Fees are not itemised.** Network fees are included in the net effect of each
 transfer rather than recorded separately. On Solana, native balance changes below
