@@ -1,0 +1,6 @@
+---
+en:
+  providers:
+    coverflex:
+      name: Coverflex
+      description: Sync your Coverflex meal wallet with Sure

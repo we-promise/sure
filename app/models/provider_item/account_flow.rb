@@ -104,8 +104,8 @@ class ProviderItem::AccountFlow
     return selection_error_payload if !selected?
     return { success: false, error: "no_credentials", has_accounts: false } unless item.credentials_configured?
 
-    cached_accounts = Rails.cache.read(cache_key)
-    cached = !cached_accounts.nil?
+    cached_accounts = Rails.cache.read(cache_key) if cache_accounts?
+    cached = cache_accounts? && !cached_accounts.nil?
     available_accounts = cached ? cached_accounts : fetch_and_cache_accounts
 
     { success: true, has_accounts: available_accounts.any?, cached: cached }
@@ -409,6 +409,8 @@ class ProviderItem::AccountFlow
     end
 
     def accounts
+      return fetch_accounts unless cache_accounts?
+
       cached_accounts = Rails.cache.read(cache_key)
       return cached_accounts unless cached_accounts.nil?
 
@@ -422,10 +424,14 @@ class ProviderItem::AccountFlow
       available_accounts = fetch_accounts
       # Uncached: the request's query cache would answer with the old row.
       current = item.class.uncached { item.class.find_by(id: item.id) }
-      if cache_fetched_accounts? && current && key == self.class.cache_key(family, current)
+      if cache_accounts? && cache_fetched_accounts? && current && key == self.class.cache_key(family, current)
         Rails.cache.write(key, available_accounts, expires_in: CACHE_TTL)
       end
       available_accounts
+    end
+
+    def cache_accounts?
+      true
     end
 
     def cache_fetched_accounts?

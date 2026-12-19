@@ -1,0 +1,155 @@
+---
+pt-PT:
+  coverflex_items:
+    history:
+      code_sent: Indique o código SMS adicional da Coverflex para autorizar o histórico antigo.
+      sync_started: A sincronização do histórico antigo foi agendada. Se a Coverflex solicitar uma nova verificação, regresse aqui para indicar o código SMS.
+      invalid_code: O código do histórico foi rejeitado ou expirou. Solicite um novo código abaixo e tente novamente.
+      connection_failed: Não foi possível autorizar o histórico antigo. Verifique a ligação Coverflex ou aguarde antes de solicitar outro código.
+      sync_in_progress: Aguarde que a sincronização atual termine antes de autorizar o histórico antigo.
+    create:
+      success: Ligação à Coverflex guardada.
+      credentials_required: Indique o seu email e palavra-passe Coverflex.
+      otp_required: A Coverflex enviou um código de verificação. Indique-o e tente novamente. Se a palavra-passe tiver sido apagada, volte a indicá-la.
+      authentication_failed: Não foi possível iniciar sessão na Coverflex. Verifique os dados e tente novamente.
+      connection_failed: Não foi possível ligar à Coverflex. Tente novamente mais tarde.
+    update:
+      success: Ligação à Coverflex atualizada.
+      password_required: Volte a indicar a palavra-passe para utilizar um código de verificação.
+      otp_required: A Coverflex enviou um código de verificação. Indique-o e atualize a ligação.
+      sync_in_progress: Aguarde que a sincronização da Coverflex termine e volte a ligar.
+      authentication_failed: Não foi possível iniciar sessão na Coverflex. Verifique os dados e tente novamente.
+      connection_failed: Não foi possível ligar à Coverflex. Tente novamente mais tarde.
+    select_accounts:
+      title: Selecionar carteira de refeição Coverflex
+      description: Selecione a carteira de refeição a ligar à sua conta %{product_name}.
+      cancel: Cancelar
+      link_accounts: Ligar carteira selecionada
+      no_accounts_found: Não foi encontrada nenhuma carteira de refeição Coverflex.
+      select_connection: Escolha uma ligação Coverflex nas definições do fornecedor.
+      no_api_token: Ligue a sua conta Coverflex nas definições do fornecedor.
+      no_credentials_configured: Ligue a sua conta Coverflex nas definições do fornecedor.
+      no_name_placeholder: "(Sem nome)"
+      configure_name_in_coverflex: Configure um nome para esta carteira na Coverflex.
+      unexpected_error: Não foi possível carregar a carteira de refeição Coverflex. Tente novamente.
+    select_existing_account:
+      title: "Ligar %{account_name} à Coverflex"
+      description: Selecione a carteira de refeição Coverflex a ligar a esta conta.
+      cancel: Cancelar
+      link_account: Ligar carteira
+      account_already_linked: Esta conta já está ligada a um fornecedor.
+      all_accounts_already_linked: Todas as carteiras Coverflex já estão ligadas.
+      no_account_specified: Nenhuma conta especificada.
+      select_connection: Escolha uma ligação Coverflex nas definições do fornecedor.
+      no_api_token: Ligue a sua conta Coverflex nas definições do fornecedor.
+      no_credentials_configured: Ligue a sua conta Coverflex nas definições do fornecedor.
+      no_name_placeholder: "(Sem nome)"
+      configure_name_in_coverflex: Configure um nome para esta carteira na Coverflex.
+      unexpected_error: Não foi possível carregar a carteira de refeição Coverflex. Tente novamente.
+    errors:
+      unexpected_error: Ocorreu um erro inesperado da Coverflex. Tente novamente mais tarde.
+    setup_required:
+      title: Ligação à Coverflex necessária
+      heading: Configuração da Coverflex necessária
+      description: Ligue a Coverflex nas definições do fornecedor antes de associar uma carteira.
+      setup_steps: Passos de configuração
+      settings_link: Abrir definições do fornecedor
+      steps:
+        open_settings_html: Aceda a <strong>Definições → Fornecedores</strong>
+        find_section_html: Encontre a secção <strong>Coverflex</strong>
+        enter_token: Inicie sessão com o seu email e palavra-passe Coverflex
+        return_to_link: Regresse aqui para associar a carteira
+    setup_accounts:
+      page_title: Configurar carteira de refeição Coverflex
+      title: Configurar carteira de refeição Coverflex
+      subtitle: Escolha como a carteira deve aparecer no Sure.
+      choose_account_type: Escolha um tipo de conta
+      choose_account_type_description: Ignore se não quiser acompanhar esta carteira.
+      account_type_label: Tipo de conta
+      account_types:
+        skip: Ignorar esta carteira
+        depository: Carteira de refeição
+      subtype_labels:
+        depository: Subtipo de conta
+      subtypes:
+        depository:
+          checking: Conta à ordem
+      cancel: Cancelar
+      create_accounts: Criar conta
+      create_account: Criar conta
+      creating_accounts: A criar conta...
+      no_accounts_to_setup: Não existem carteiras para configurar
+      all_accounts_linked: A carteira de refeição Coverflex já está configurada.
+      no_wallet_found: Não foi encontrada nenhuma carteira de refeição Coverflex.
+      api_error: "Erro da API Coverflex: %{message}"
+    subtype_select:
+      placeholder:
+        subtype: Selecionar subtipo
+        type: Selecionar tipo
+    complete_account_setup:
+      success:
+        one: "Conta %{count} criada."
+        other: "%{count} contas criadas."
+      all_skipped: A carteira de refeição foi ignorada.
+      no_accounts: Não existem carteiras para configurar.
+      creation_failed: Não foi possível criar a conta Sure.
+      creation_failed_count: "Não foi possível criar %{count} conta(s)."
+      partial_success: "Criadas %{created_count} conta(s); %{failed_count} falharam."
+      partial_skipped: "Criadas %{created_count} conta(s); %{skipped_count} foram ignoradas."
+    destroy:
+      success: Ligação à Coverflex removida.
+    link_accounts:
+      all_already_linked:
+        one: "A carteira selecionada (%{names}) já está associada."
+        other: "Todas as %{count} carteiras selecionadas já estão associadas: %{names}"
+      api_error: "Erro da API Coverflex: %{message}"
+      invalid_account_names:
+        one: Não é possível associar uma carteira sem nome.
+        other: "Não é possível associar %{count} carteiras sem nome."
+      invalid_account_type: Tipo de conta Coverflex não suportado.
+      link_failed: Não foi possível associar a carteira Coverflex selecionada.
+      no_accounts_selected: Selecione primeiro uma carteira de refeição Coverflex.
+      no_api_token: Ligue a sua conta Coverflex nas definições do fornecedor.
+      partial_invalid: "%{created_count} carteira(s) associada(s); %{already_linked_count} já estavam associadas e %{invalid_count} não tinham um nome válido."
+      partial_success: "%{created_count} carteira(s) associada(s). %{already_linked_count} já estavam associadas: %{already_linked_names}"
+      select_connection: Escolha uma ligação Coverflex antes de associar uma carteira.
+      success:
+        one: "%{count} carteira Coverflex associada com sucesso."
+        other: "%{count} carteiras Coverflex associadas com sucesso."
+    link_existing_account:
+      account_already_linked: Esta conta já está ligada a um fornecedor.
+      api_error: "Erro da API Coverflex: %{message}"
+      invalid_account_name: A carteira Coverflex não tem nome.
+      missing_parameters: Selecione uma conta e uma carteira Coverflex.
+      no_account_specified: Nenhuma conta especificada.
+      no_api_token: Ligue a sua conta Coverflex nas definições do fornecedor.
+      provider_account_already_linked: Esta carteira Coverflex já está associada a uma conta.
+      provider_account_not_found: Não foi possível encontrar a carteira Coverflex selecionada.
+      select_connection: Escolha uma ligação Coverflex antes de associar uma carteira.
+      success: "A conta %{account_name} foi associada à Coverflex."
+    coverflex_item:
+      delete: Remover ligação
+      deletion_in_progress: a remoção está em curso...
+      error: Erro
+      no_accounts_description: Esta ligação ainda não tem carteiras de refeição associadas.
+      no_accounts_title: Sem carteiras de refeição
+      setup_action: Configurar carteira
+      setup_description: "%{linked} de %{total} carteiras associadas. Escolha os tipos de conta para as novas carteiras Coverflex importadas."
+      setup_needed: Novas carteiras prontas para configurar
+      status: "Sincronizada há %{timestamp}"
+      status_never: Nunca sincronizada
+      status_with_summary: "Última sincronização há %{timestamp} • %{summary}"
+      syncing: A sincronizar...
+    api_error:
+      title: Erro na ligação à Coverflex
+      unable_to_connect: Não foi possível ligar à Coverflex
+      common_issues: "Problemas comuns:"
+      invalid_api_key_label: Início de sessão recusado
+      invalid_api_key_desc: Verifique o email e a palavra-passe Coverflex nas definições do fornecedor.
+      expired_credentials_label: Sessão expirada
+      expired_credentials_desc: Volte a ligar a sua conta Coverflex nas definições do fornecedor.
+      network_issue_label: Problema de rede
+      network_issue_desc: Verifique a ligação à internet.
+      service_down_label: Serviço indisponível
+      service_down_desc: A API Coverflex pode estar temporariamente indisponível.
+      check_provider_settings: Ver definições do fornecedor

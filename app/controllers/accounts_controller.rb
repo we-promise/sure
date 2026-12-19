@@ -828,5 +828,11 @@ class AccountsController < ApplicationController
         latest_sync = item.latest_sync_record
         @fio_sync_stats_map[item.id] = latest_sync&.sync_stats || {}
       end
+
+      @coverflex_sync_stats_map = {}
+      @coverflex_items.each do |item|
+        latest_sync = item.latest_sync_record
+        @coverflex_sync_stats_map[item.id] = latest_sync&.sync_stats || {}
+      end
     end
 end

@@ -1,0 +1,36 @@
+---
+en:
+  coverflex_items:
+    default_connection_name: Coverflex Meal Wallet
+    sync_status:
+      no_accounts: No meal wallet found yet
+      requires_update: Coverflex session expired — reconnect in Provider Settings
+      all_linked:
+        one: 1 meal wallet linked
+        other: "%{count} meal wallets linked"
+      partial: "%{linked} linked, %{unlinked} need setup"
+    syncer:
+      balances_failed: "Accounts whose balance could not be refreshed: %{count}"
+      account_processing_failed:
+        one: "%{count} Coverflex account failed while processing."
+        other: "%{count} Coverflex accounts failed while processing."
+      account_sync_failed:
+        one: "%{count} Coverflex account sync could not be scheduled."
+        other: "%{count} Coverflex account syncs could not be scheduled."
+      accounts_need_setup:
+        one: "%{count} meal wallet needs setup..."
+        other: "%{count} meal wallets need setup..."
+      calculating_balances: Calculating balances...
+      checking_account_configuration: Checking account configuration...
+      credentials_invalid: Coverflex session expired. Reconnect in provider settings.
+      failed: Sync failed. Please try again or contact support.
+      import_failed: Coverflex import failed.
+      importing_accounts: Importing Coverflex meal wallet...
+      processing_transactions: Processing transactions...
+      accounts_failed:
+        one: "Coverflex import: %{count} account failed to update"
+        other: "Coverflex import: %{count} accounts failed to update"
+      import_failed_with_error: "Coverflex import: %{error}"
+      transactions_failed:
+        one: "Coverflex import: transaction fetch failed for %{count} account"
+        other: "Coverflex import: transaction fetch failed for %{count} accounts"

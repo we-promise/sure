@@ -1,0 +1,14 @@
+<%# locals: (error_message:, return_path:) %>
+<%= render ProviderItem::ApiErrorComponent.new(
+      provider_key: "coverflex",
+      error_message: error_message,
+      return_path: return_path,
+      heading: t("coverflex_items.api_error.unable_to_connect"),
+      issues: [
+        [ t("coverflex_items.api_error.invalid_api_key_label"), t("coverflex_items.api_error.invalid_api_key_desc") ],
+        [ t("coverflex_items.api_error.expired_credentials_label"), t("coverflex_items.api_error.expired_credentials_desc") ],
+        [ t("coverflex_items.api_error.network_issue_label"), t("coverflex_items.api_error.network_issue_desc") ],
+        [ t("coverflex_items.api_error.service_down_label"), t("coverflex_items.api_error.service_down_desc") ]
+      ],
+      link_text: t("coverflex_items.api_error.check_provider_settings")
+    ) %>

@@ -1,0 +1,24 @@
+<%# locals: (item:) %>
+<% history_pending = item.history_verification_pending? %>
+<%= styled_form_with model: item,
+                     url: coverflex_item_path(item),
+                     scope: :coverflex_item,
+                     method: :patch,
+                     data: { turbo: true },
+                     class: "space-y-3" do |form| %>
+  <%= hidden_field_tag :history_action, history_pending ? "verify" : "request" %>
+  <p class="text-sm text-secondary"><%= t(history_pending ? "settings.providers.coverflex_panel.history_pending" : "settings.providers.coverflex_panel.history_description") %></p>
+  <% if history_pending %>
+    <%= form.text_field :history_otp,
+                        label: t("settings.providers.coverflex_panel.history_otp_label"),
+                        autocomplete: "one-time-code",
+                        inputmode: "numeric",
+                        value: nil,
+                        required: true %>
+  <% end %>
+  <% if item.syncing? %>
+    <%= render DS::Alert.new(message: t("coverflex_items.history.sync_in_progress"), variant: :info) %>
+  <% else %>
+    <%= form.submit t(history_pending ? "settings.providers.coverflex_panel.verify_history" : "settings.providers.coverflex_panel.load_history") %>
+  <% end %>
+<% end %>
