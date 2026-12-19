@@ -153,15 +153,16 @@ class Security::Price::Importer
     0
   end
 
-  # The first date the import stores a quote for, or would have but for a
-  # stored close it keeps, which hides the quote on its date. Quotes before
-  # the dates it fills only anchor them. Nil when nothing was fetched.
-  def first_quote_on
-    return if provider_prices.empty?
+  # The date the new history starts on: the first quote among the dates the
+  # import fills, also one a stored close it keeps hides, or the first
+  # filled date when only a quote before them anchors the fill. Nil when the
+  # provider gave no positive quote at all.
+  def history_start_on
+    return unless earliest_provider_price
 
     provider_prices.values
       .select { |p| p.price.present? && p.price.to_f > 0 && p.date >= fill_start_date }
-      .min_by(&:date)&.date
+      .min_by(&:date)&.date || fill_start_date
   end
 
   private
