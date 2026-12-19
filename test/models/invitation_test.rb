@@ -105,4 +105,30 @@ class InvitationTest < ActiveSupport::TestCase
 
     assert invitation.valid?
   end
+
+  test "emailable? is true when managed without checking SMTP" do
+    ConfigurationHealth.expects(:new).never
+
+    assert Invitation.emailable?(self_hosted: false)
+  end
+
+  test "emailable? is true when self-hosted with SMTP configured" do
+    stub_smtp_status(:configured)
+
+    assert Invitation.emailable?(self_hosted: true)
+  end
+
+  test "emailable? is false when self-hosted without fully configured SMTP" do
+    %i[not_configured incomplete not_checked disabled].each do |status|
+      stub_smtp_status(status)
+
+      assert_not Invitation.emailable?(self_hosted: true), "expected #{status} not to send"
+    end
+  end
+
+  private
+
+    def stub_smtp_status(status)
+      ConfigurationHealth.any_instance.stubs(:smtp).returns(stub(status: status))
+    end
 end
