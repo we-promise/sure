@@ -114,6 +114,18 @@ class IbkrAccount::HistoricalBalancesSyncTest < ActiveSupport::TestCase
     assert_equal BigDecimal("3201.00"), balance.end_balance
   end
 
+  test "leaves balances alone while the account is still in another currency than the NAV" do
+    seed_balance(date: Date.new(2026, 5, 7), balance: 3000.00, cash_balance: 900.50)
+    @account.balances.update_all(currency: "USD")
+    @account.update!(currency: "USD")
+
+    assert_no_difference "@account.balances.count" do
+      IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+    end
+
+    assert_equal BigDecimal("3000.00"), @account.balances.sole.end_balance
+  end
+
   test "skips BASE_SUMMARY rows" do
     @ibkr_account.update!(
       raw_equity_summary_payload: [
@@ -193,6 +205,94 @@ class IbkrAccount::HistoricalBalancesSyncTest < ActiveSupport::TestCase
     assert_equal BigDecimal("3351.00"), sunday.end_balance
     assert_equal BigDecimal("900.50"),  sunday.end_cash_balance
     assert_equal BigDecimal("2450.50"), sunday.end_non_cash_balance
+  end
+
+  # A history window that was skipped leaves a hole in the merged NAV series.
+  test "leaves a hole longer than a holiday to the materializer and diffs nothing across it" do
+    @ibkr_account.update!(
+      raw_equity_summary_payload: [
+        { report_date: "2026-03-02", total: "1000.00" },
+        { report_date: "2026-05-07", total: "3201.00" },
+        { report_date: "2026-05-08", total: "3351.00" }
+      ]
+    )
+    seed_balance(date: Date.new(2026, 3, 3), balance: 40.00, cash_balance: 40.00)
+
+    IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+
+    assert_equal BigDecimal("40.00"), @account.balances.find_by!(date: Date.new(2026, 3, 3), currency: "CHF").end_balance,
+      "the materializer's balance inside the hole is left alone"
+    assert_not @account.balances.exists?(date: Date.new(2026, 4, 1)), "nothing is carried across the hole"
+
+    after_hole = @account.balances.find_by!(date: Date.new(2026, 5, 7), currency: "CHF")
+    assert_equal BigDecimal("3201.00"), after_hole.end_balance
+    assert_equal BigDecimal("0"), after_hole.net_market_flows, "the change across the hole is not booked as one day's gain"
+    assert_equal BigDecimal("150"), @account.balances.find_by!(date: Date.new(2026, 5, 8), currency: "CHF").net_market_flows
+  end
+
+  test "writes the same balances when they span several batches" do
+    stub_const(Balance::Materializer, :PERSIST_BATCH_SIZE, 1) do
+      IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+    end
+
+    assert_equal BigDecimal("3201.00"), @account.balances.find_by!(date: Date.new(2026, 5, 7), currency: "CHF").end_balance
+    last = @account.balances.find_by!(date: Date.new(2026, 5, 8), currency: "CHF")
+    assert_equal BigDecimal("150"), last.net_market_flows, "a batch's first row is still diffed against the day before it"
+  end
+
+  test "a statement without NAV keeps its newer balances instead of the older NAV carried forward" do
+    @ibkr_account.update!(
+      raw_equity_summary_payload: [ { report_date: "2026-05-08", total: "1000.00" } ],
+      institution_metadata: { "equity_summary_current" => false }
+    )
+    Account.any_instance.stubs(:current_anchor_date).returns(Date.new(2026, 5, 11))
+    seed_balance(date: Date.new(2026, 5, 9), balance: 1500.00, cash_balance: 500.00)
+    seed_balance(date: Date.new(2026, 5, 11), balance: 1500.00, cash_balance: 500.00)
+
+    IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+
+    assert_equal BigDecimal("1500.00"), @account.balances.find_by!(date: Date.new(2026, 5, 9), currency: "CHF").end_balance
+    assert_equal BigDecimal("1500.00"), @account.balances.find_by!(date: Date.new(2026, 5, 11), currency: "CHF").end_balance
+  end
+
+  test "the carried NAV stops before the anchor date, whose balance is the statement's own" do
+    @ibkr_account.update!(raw_equity_summary_payload: [ { report_date: "2026-05-08", total: "1000.00" } ])
+    Account.any_instance.stubs(:current_anchor_date).returns(Date.new(2026, 5, 11))
+    seed_balance(date: Date.new(2026, 5, 11), balance: 1500.00, cash_balance: 500.00)
+
+    IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+
+    assert_equal BigDecimal("1000.00"), @account.balances.find_by!(date: Date.new(2026, 5, 10), currency: "CHF").end_balance
+    assert_equal BigDecimal("1500.00"), @account.balances.find_by!(date: Date.new(2026, 5, 11), currency: "CHF").end_balance
+  end
+
+  test "books no market move where the materializer's cash starts under unchanged NAV" do
+    @ibkr_account.update!(
+      raw_equity_summary_payload: [
+        { report_date: "2026-05-06", total: "10000.00" },
+        { report_date: "2026-05-07", total: "10000.00" },
+        { report_date: "2026-05-08", total: "10000.00" }
+      ]
+    )
+    # A cash-only account: before its opening anchor the materializer has no balances.
+    seed_balance(date: Date.new(2026, 5, 7), balance: 10000.00, cash_balance: 10000.00)
+    seed_balance(date: Date.new(2026, 5, 8), balance: 10000.00, cash_balance: 10000.00)
+
+    IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+
+    assert_equal [ BigDecimal("0"), BigDecimal("0") ],
+                 [ 7, 8 ].map { |day| @account.balances.find_by!(date: Date.new(2026, 5, day), currency: "CHF").net_market_flows }
+  end
+
+  test "carries the last NAV at most a week past the last row" do
+    travel_to Date.new(2026, 6, 30) do
+      @ibkr_account.update!(raw_equity_summary_payload: [ { report_date: "2026-05-08", total: "3351.00" } ])
+
+      IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+
+      assert_equal BigDecimal("3351.00"), @account.balances.find_by!(date: Date.new(2026, 5, 15), currency: "CHF").end_balance
+      assert_not @account.balances.exists?(date: Date.new(2026, 5, 16)), "an old last row does not override later balances"
+    end
   end
 
   test "skips rows with missing or unparseable total" do

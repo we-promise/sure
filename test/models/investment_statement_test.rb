@@ -2570,10 +2570,16 @@ class InvestmentStatementTest < ActiveSupport::TestCase
 
     kinds.each { |kind| assert_not_equal earliest[kind], common[kind], "#{kind} key must carry the trim" }
 
-    Balance::LinkedInvestmentSeriesNormalizer.expects(:trim_to_supported_history)
-      .with(anything, has_entries(history_start: :common)).returns(:trimmed)
-    Rails.cache.stubs(:fetch).yields
-    common_statement.send(:fetch_series, :value, period) { |builder| builder.balance_series }
+    trim_date = period.start_date + 5
+    Balance::LinkedInvestmentSeriesNormalizer.expects(:supported_history_start_for).once
+      .with(anything, :common, include_nav: true).returns(trim_date)
+    values = [ period.start_date, trim_date, period.end_date ].map do |date|
+      Series::Value.new(date: date, date_formatted: "", value: Money.new(1, "USD"))
+    end
+    series = Series.new(start_date: period.start_date, end_date: period.end_date, interval: "1 day", values: values)
+
+    trimmed = common_statement.send(:fetch_series, :value, period) { series }
+    assert_equal [ trim_date, period.end_date ], trimmed.values.map(&:date)
   end
 
   # Unlinking clears holdings.account_provider_id with update_all, which leaves

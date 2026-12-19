@@ -54,9 +54,11 @@ module Account::Anchorable
     result
   end
 
-  def history_start_date
+  # `view` is the chart view the history is for: a broker's reported NAV
+  # counts as history of the total balance only.
+  def history_start_date(view: :balance)
     if linked? && balance_type == :investment
-      Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_date(self)
+      Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_date(self, view: view)
     else
       [
         (opening_anchor_date if has_opening_anchor?),
