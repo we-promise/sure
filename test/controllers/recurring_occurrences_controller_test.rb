@@ -415,25 +415,26 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
   # every entry that already has a confirmed allocation would have quietly
   # deleted split payments from the picker.
   test "an entry already allocated to another bill is still offered here" do
-    first, second = [ "a", "b" ].map do |scope|
-      @family.recurring_transactions.create!(
-        name: "WATSON PROPERTY", account: accounts(:depository), amount: 500, currency: "USD",
-        expected_day_of_month: Date.current.day, anchor_date: Date.current,
-        last_occurrence_date: Date.current, next_expected_date: Date.current,
-        status: "active", manual: true, dedup_scope: scope
-      ).recurring_occurrences.order(:due_on).first
-    end
-
-    entry = accounts(:depository).entries.create!(
-      date: first.due_on, amount: 500, currency: "USD",
-      name: "WATSON PROPERTY", entryable: Transaction.new
-    )
-    RecurringTransaction::Allocator.new(first).allocate!(entry: entry, amount: 200)
+    first, second = watson_occurrences(second_amount: 300)
+    entry = watson_entry_held_by(first)
 
     get recurring_occurrence_url(second), headers: { "Turbo-Frame" => "drawer" }
 
     assert_includes @controller.view_assigns["ranked_candidates"].map { |candidate, _| candidate.id }, entry.id,
       "the rest of that charge can still pay another bill; over-allocation is refused when it is written"
+    assert_includes response.body, I18n.t("bills.match.exact_amount"), "the 300 left is an exact match, not 200 off"
+  end
+
+  # The ranked list scores what the charge has left, as the matcher does: a
+  # 300 remainder is not a 500 bill's payment. It stays attachable by hand.
+  test "a leftover nowhere near the bill is not ranked but can still be picked" do
+    first, second = watson_occurrences(second_amount: 500)
+    entry = watson_entry_held_by(first)
+
+    get recurring_occurrence_url(second), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_not_includes @controller.view_assigns["ranked_candidates"].map { |candidate, _| candidate.id }, entry.id
+    assert_includes @controller.view_assigns["other_entries"].map(&:id), entry.id
   end
 
   test "a transaction another bill partly uses shows what is left of it" do
@@ -743,6 +744,90 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     assert_select "span", text: left, count: 0
   end
 
+  # The ranking counts every bill's hold, as the matcher and the Allocator's
+  # capacity guard do, so a charge a hidden bill mostly holds drops out of the
+  # viewer's ranked list rather than being offered and then refused. Owner
+  # decision: the absence is accepted; the hidden bill and its amount are not
+  # shown.
+  test "a charge a hidden bill holds is not ranked for the viewer's bill" do
+    visible = @family.recurring_transactions.create!(
+      name: "Gym", account: accounts(:depository), amount: 50, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true, dedup_scope: "visible"
+    ).recurring_occurrences.order(:due_on).first
+    hidden = @family.recurring_transactions.create!(
+      name: "To brokerage", account: accounts(:depository), destination_account: accounts(:investment),
+      amount: 20, currency: "USD", expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true, dedup_scope: "hidden"
+    ).recurring_occurrences.order(:due_on).first
+    entry = accounts(:depository).entries.create!(
+      date: Date.current, amount: 50, currency: "USD", name: "Gym", entryable: Transaction.new
+    )
+    RecurringTransaction::Allocator.new(hidden).allocate!(entry: entry, amount: 20)
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get recurring_occurrence_url(visible), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_not_includes @controller.view_assigns["ranked_candidates"].map { |candidate, _| candidate.id }, entry.id
+    assert_no_match "To brokerage", response.body
+  end
+
+  # Ranking still counts the hidden hold, but the reason measures only what the
+  # viewer can see is left of the charge, or "Exact amount" on a 30 bill would
+  # give away a hidden 20 out of 50.
+  test "a hidden bill's hold does not show through the amount reason" do
+    visible, entry = gym_charge_part_held(holder_destination: accounts(:investment))
+
+    sign_in_member
+    get recurring_occurrence_url(visible), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_includes @controller.view_assigns["ranked_candidates"].map { |candidate, _| candidate.id }, entry.id
+    assert_no_match I18n.t("bills.match.exact_amount"), response.body
+    assert_match I18n.t("bills.match.amount_off", amount: "$20.00"), response.body
+  end
+
+  test "a hold by a bill the viewer can see still shapes the amount reason" do
+    visible, entry = gym_charge_part_held(holder_destination: nil)
+
+    sign_in_member
+    get recurring_occurrence_url(visible), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_includes @controller.view_assigns["ranked_candidates"].map { |candidate, _| candidate.id }, entry.id
+    assert_match I18n.t("bills.match.exact_amount"), response.body
+  end
+
+  test "a pending suggestion's amount reason does not show a hidden bill's hold" do
+    visible, entry = gym_charge_part_held(holder_destination: accounts(:investment))
+    suggest_gym!(visible, entry)
+
+    sign_in_member
+    get recurring_occurrence_url(visible), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_equal entry.id, @controller.view_assigns["pending_suggestion"].entry_id
+    assert_no_match I18n.t("bills.match.exact_amount"), response.body
+    assert_match I18n.t("bills.match.amount_off", amount: "$20.00"), response.body
+  end
+
+  test "a pending suggestion keeps its exact-amount reason when the viewer sees every hold" do
+    visible, entry = gym_charge_part_held(holder_destination: nil)
+    suggest_gym!(visible, entry)
+
+    sign_in_member
+    get recurring_occurrence_url(visible), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_equal entry.id, @controller.view_assigns["pending_suggestion"].entry_id
+    assert_match I18n.t("bills.match.exact_amount"), response.body
+  end
+
   # credit_card is shared read-only with family_member in the fixtures; a
   # read-only share can look at the bill but never move its payment state.
   test "a read-only account share cannot mutate an occurrence" do
@@ -794,5 +879,63 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     ensure
       RecurringOccurrencesController.send(:remove_const, :RANKED_SCAN_LIMIT)
       RecurringOccurrencesController.const_set(:RANKED_SCAN_LIMIT, original)
+    end
+
+    # A visible 30 "Gym" bill and a 50 Gym charge on the shared checking
+    # account, 20 of it held by another bill: one the member cannot see when it
+    # transfers to the unshared investment account, one they can otherwise.
+    def gym_charge_part_held(holder_destination:)
+      visible = @family.recurring_transactions.create!(
+        name: "Gym", account: accounts(:depository), amount: 30, currency: "USD",
+        expected_day_of_month: Date.current.day, anchor_date: Date.current,
+        last_occurrence_date: Date.current, next_expected_date: Date.current,
+        status: "active", manual: true, dedup_scope: "visible"
+      ).recurring_occurrences.order(:due_on).first
+      holder = @family.recurring_transactions.create!(
+        name: "Locker", account: accounts(:depository), destination_account: holder_destination,
+        amount: 20, currency: "USD", expected_day_of_month: Date.current.day, anchor_date: Date.current,
+        last_occurrence_date: Date.current, next_expected_date: Date.current,
+        status: "active", manual: true, dedup_scope: "holder"
+      ).recurring_occurrences.order(:due_on).first
+      entry = accounts(:depository).entries.create!(
+        date: Date.current, amount: 50, currency: "USD", name: "Gym", entryable: Transaction.new
+      )
+      RecurringTransaction::Allocator.new(holder).allocate!(entry: entry, amount: 20)
+      [ visible, entry ]
+    end
+
+    # What the matcher writes for a 30 bill scored on the 30 left of the charge.
+    def suggest_gym!(occurrence, entry)
+      RecurringTransaction::Allocator.new(occurrence).allocate_matched!(
+        entry: entry, state: "suggested", confidence: 0.95,
+        signals: { name: 0.35, amount: 0.30, date: 0.2, account: 0.1, amount_basis: "30.0" }
+      )
+    end
+
+    def sign_in_member
+      member = users(:family_member)
+      member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+      sign_in member
+    end
+
+    def watson_occurrences(second_amount:)
+      [ [ "a", 500 ], [ "b", second_amount ] ].map do |scope, amount|
+        @family.recurring_transactions.create!(
+          name: "WATSON PROPERTY", account: accounts(:depository), amount: amount, currency: "USD",
+          expected_day_of_month: Date.current.day, anchor_date: Date.current,
+          last_occurrence_date: Date.current, next_expected_date: Date.current,
+          status: "active", manual: true, dedup_scope: scope
+        ).recurring_occurrences.order(:due_on).first
+      end
+    end
+
+    # A 500 charge, 200 of it paying `occurrence`.
+    def watson_entry_held_by(occurrence)
+      entry = accounts(:depository).entries.create!(
+        date: occurrence.due_on, amount: 500, currency: "USD",
+        name: "WATSON PROPERTY", entryable: Transaction.new
+      )
+      RecurringTransaction::Allocator.new(occurrence).allocate!(entry: entry, amount: 200)
+      entry
     end
 end
