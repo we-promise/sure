@@ -236,10 +236,10 @@ class Security::ProviderSwitch
       if already_on_provider
         fail_with(:no_prices) unless security.prices.exists?
       else
-        first_quote_on = importer.first_quote_on
-        fail_with(:no_prices) unless first_quote_on
+        history_start_on = importer.history_start_on
+        fail_with(:no_prices) unless history_start_on
 
-        restore_earlier_prices(security, replaced_prices, first_quote_on)
+        restore_earlier_prices(security, replaced_prices, history_start_on)
       end
     end
 
@@ -253,11 +253,11 @@ class Security::ProviderSwitch
       rows
     end
 
-    # Puts back the prices from before the new provider's first quote, in
+    # Puts back the prices from before the new provider's history starts, in
     # place of any hand-entered close carried over those dates. A provider may
     # serve only recent months, and a sync on it could never recover the rest.
-    def restore_earlier_prices(security, rows, first_quote_on)
-      earlier = first_quote_on ? rows.select { |row| row["date"] < first_quote_on } : []
+    def restore_earlier_prices(security, rows, history_start_on)
+      earlier = rows.select { |row| row["date"] < history_start_on }
       return if earlier.empty?
 
       security.prices.where(manual: false, date: earlier.map { |row| row["date"] }).delete_all
