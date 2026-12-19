@@ -54,6 +54,20 @@
           </div>
         </div>
 
+        <!-- Sync Start Date -->
+        <div class="bg-surface border border-primary p-4 rounded-lg">
+          <div class="flex items-start gap-3">
+            <%= icon "calendar", size: "sm", class: "text-primary mt-0.5 flex-shrink-0" %>
+            <div class="flex-1">
+              <%= form.date_field :sync_start_date,
+                  label: t(".sync_start_date_label"),
+                  value: @simplefin_item.sync_start_date,
+                  max: Date.current,
+                  help_text: t(".sync_start_date_description") %>
+            </div>
+          </div>
+        </div>
+
         <% @simplefin_accounts.each do |simplefin_account| %>
           <% inferred = @inferred_map[simplefin_account.id] || {} %>
           <% activity = simplefin_account.activity_summary %>
