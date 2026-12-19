@@ -31,6 +31,7 @@ tr:
         hesaplarınız için hesap türlerini seçin."
       setup_needed: Kurulacak yeni hesaplar hazır
       status: "%{timestamp} önce senkronize edildi — %{summary}"
+      status_without_summary: "%{timestamp} önce senkronize edildi"
       status_never: Hiç senkronize edilmedi
       syncing: Senkronize ediliyor...
       total: Toplam

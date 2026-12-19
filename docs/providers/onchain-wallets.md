@@ -241,17 +241,22 @@ provider starts listing switches to provider prices on its own, and a token it
 quoted once (even one it has since stopped quoting) keeps its last provider
 price rather than the indexer's. A few caveats:
 
-- only today's price is known, so the value history of such a token starts the
-  day it was first synced (earlier days stay at zero rather than being guessed);
-- while the wallet does not change, the price is read once a day, on the first
-  sync of the day; a sync that sees the wallet change stores the latest price
-  with it; a day the indexer could not be read keeps the last known price
-  instead of restamping it;
-- transfers are still priced only from provider data, so their cost basis stays
-  display-only;
-- the indexer's price is rounded to 4 decimal places, the precision prices are
-  stored at; a token whose price rounds to zero (below 0.00005 USD), or is too
-  large to store (10^15 USD or more), stays unpriced;
+- the indexer only knows today's price, so daily history back to the token's
+  first transfer comes from [DefiLlama](https://defillama.com)'s keyless coins
+  API, looked up by contract (`DEFILLAMA_COINS_URL` overrides it). These prices
+  are provisional too, and a day DefiLlama does not know stays unpriced;
+- while the wallet does not change, the indexer's price is read once a day, on
+  the first sync of the day; a sync that sees the wallet change stores the
+  latest price with it; a day the indexer could not be read keeps the last known
+  price instead of restamping it;
+- transfers are priced only from provider or DefiLlama data, never from the
+  indexer's price: a transfer on a day neither knows stays display-only;
+- growth with no transfer behind it, such as stETH rebasing, is recorded as one
+  received movement dated today, up to 25% of the position and only when the
+  transfer history is complete;
+- prices are rounded to 4 decimal places, the precision prices are stored at; a
+  token whose price rounds to zero (below 0.00005 USD), or is too large to store
+  (10^15 USD or more), stays unpriced;
 - securities are shared by symbol across networks and families, like every
   on-chain asset: two different tokens with the same symbol share one price;
 - Solana mints are not covered: Jupiter's per-mint price is not used yet.
