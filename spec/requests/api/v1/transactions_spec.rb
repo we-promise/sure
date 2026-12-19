@@ -17,8 +17,8 @@ RSpec.describe 'API V1 Transactions', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-user@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 
@@ -38,8 +38,8 @@ RSpec.describe 'API V1 Transactions', type: :request do
   let(:read_only_transaction) do
     owner = family.users.create!(
       email: 'api-owner@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
     shared_account = Account.create!(
       family: family,
@@ -318,6 +318,40 @@ RSpec.describe 'API V1 Transactions', type: :request do
             source: 'external_import',
             entryable: Transaction.new
           )
+        end
+
+        run_test!
+      end
+
+      response '403', 'account is shared with you without full control' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:body) do
+          {
+            transaction: {
+              account_id: read_only_transaction.entry.account_id,
+              date: Date.current.to_s,
+              amount: 50.00,
+              name: 'Test purchase'
+            }
+          }
+        end
+
+        run_test!
+      end
+
+      response '404', 'account not found' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:body) do
+          {
+            transaction: {
+              account_id: SecureRandom.uuid,
+              date: Date.current.to_s,
+              amount: 50.00,
+              name: 'Test purchase'
+            }
+          }
         end
 
         run_test!
