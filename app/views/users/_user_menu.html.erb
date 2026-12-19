@@ -64,7 +64,7 @@
 
       <%= render DS::MenuItem.new(variant: "divider") %>
 
-      <%= render DS::MenuItem.new(variant: "button", roving: false, text: t(".log_out"), icon: "log-out", href: session_path(Current.session), method: :delete) %>
+      <%= render DS::MenuItem.new(variant: "button", roving: false, text: t(".log_out"), icon: "log-out", href: session_path(Current.session), method: :delete, form: logout_form_options) %>
     <% end %>
   <% end %>
 </div>
