@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class CoinstatsAccount::HoldingsProcessor
+  # How far rounding to the column may move a cost basis, as a share of it.
+  MAX_COST_BASIS_ROUNDING = BigDecimal("0.01")
+
   def initialize(coinstats_account)
     @coinstats_account = coinstats_account
   end
@@ -30,24 +33,77 @@ class CoinstatsAccount::HoldingsProcessor
       return if coinstats_account.fiat_asset?
 
       quantity = coinstats_account.asset_quantity
-      return if quantity.zero?
+      return close_single_asset_holding if quantity.zero?
 
       security = resolve_security(coinstats_account.asset_symbol, coinstats_account.asset_name)
       return unless security
 
-      import_adapter.import_holding(
-        security: security,
+      cost_basis = storable_cost_basis(coinstats_account.average_buy_price) unless coinstats_account.average_buy_outgrown?
+      holding = import_adapter.import_holding(
+        security: wallet_coin_security(security),
         quantity: quantity.abs,
         amount: coinstats_account.inferred_current_balance,
         currency: coinstats_account.inferred_currency,
         date: holding_date,
         price: coinstats_account.asset_price,
-        cost_basis: coinstats_account.average_buy_price,
+        cost_basis: cost_basis,
         external_id: single_asset_external_id,
         account_provider_id: account_provider&.id,
         source: "coinstats",
         delete_future_holdings: false
       )
+      forget_provider_cost_basis(holding) if cost_basis.nil?
+      holding
+    end
+
+    # An import without a cost leaves the holding's as it is, so a cost CoinStats reported
+    # earlier in the day and no longer does has to be taken off here. In one statement, so
+    # that a cost the user sets in the meantime stays.
+    def forget_provider_cost_basis(holding)
+      return unless holding&.cost_basis_source == "provider" && holding.account_provider_id == account_provider&.id
+
+      account.holdings.where(id: holding.id, cost_basis_source: "provider", cost_basis_locked: false)
+        .update_all(cost_basis: nil, cost_basis_source: nil, updated_at: Time.current)
+    end
+
+    # A coin that can't share the security of its symbol is reported under one of its own
+    # once CoinstatsAccount::PriceHistory has given it one.
+    def wallet_coin_security(shared_security)
+      own_security = Security.find_by(ticker: coinstats_account.own_security_ticker(shared_security))
+      return shared_security unless own_security && account.holdings.exists?(provider_security: own_security)
+
+      own_security
+    end
+
+    # The last quantity reported counts as today's, so a position that is gone has to be
+    # reported once more, as empty.
+    def close_single_asset_holding
+      return if account_provider.blank?
+
+      last_holding = account.holdings.where(account_provider_id: account_provider.id).order(:date).last
+      return if last_holding.nil? || last_holding.qty.zero?
+
+      import_adapter.import_holding(
+        security: last_holding.provider_security || last_holding.security,
+        quantity: 0,
+        amount: 0,
+        currency: last_holding.currency,
+        date: holding_date,
+        price: 0,
+        external_id: single_asset_external_id,
+        account_provider_id: account_provider.id,
+        source: "coinstats",
+        delete_future_holdings: false
+      )
+    end
+
+    # A coin worth a fraction of a cent can lose much of its price to the column's four
+    # decimals, and the gain shown would be wrong by as much. Such a cost counts as unknown.
+    def storable_cost_basis(cost)
+      return if cost.nil?
+
+      stored = cost.round(Holding.columns_hash["cost_basis"].scale)
+      cost if (stored - cost).abs <= cost.abs * MAX_COST_BASIS_ROUNDING
     end
 
     def process_exchange_portfolio_holdings

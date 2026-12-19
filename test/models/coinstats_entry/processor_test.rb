@@ -1,6 +1,8 @@
 require "test_helper"
 
 class CoinstatsEntry::ProcessorTest < ActiveSupport::TestCase
+  include GoalPledgeTestHelper
+
   setup do
     @family = families(:dylan_family)
     @coinstats_item = CoinstatsItem.create!(
@@ -24,45 +26,330 @@ class CoinstatsEntry::ProcessorTest < ActiveSupport::TestCase
     AccountProvider.create!(account: @account, provider: @coinstats_account)
   end
 
-  test "processes received transaction" do
-    transaction_data = {
-      type: "Received",
-      date: "2025-01-15T10:00:00.000Z",
-      coinData: { count: 1.5, symbol: "ETH", currentValue: 3000 },
-      hash: { id: "0xabc123", explorerUrl: "https://etherscan.io/tx/0xabc123" }
-    }
+  test "names a dust transfer by its real amount" do
+    entry = process_wallet_transaction(create_wallet_coin(id: "ethereum", symbol: "ETH"), "Received", items: [ leg("ethereum", "ETH", 0.000000001, 0) ])
 
-    processor = CoinstatsEntry::Processor.new(transaction_data, coinstats_account: @coinstats_account)
-
-    assert_difference "Entry.count", 1 do
-      processor.process
-    end
-
-    entry = @account.entries.last
-    assert_equal "coinstats_0xabc123", entry.external_id
-    assert_equal BigDecimal("-3000"), entry.amount # Negative = income
-    assert_equal "USD", entry.currency
-    assert_equal Date.new(2025, 1, 15), entry.date
-    assert_equal "Received ETH", entry.name
+    assert_equal "Received 0.000000001 ETH", entry.name
   end
 
-  test "processes sent transaction" do
-    transaction_data = {
-      type: "Sent",
-      date: "2025-01-15T10:00:00.000Z",
-      coinData: { count: -0.5, symbol: "ETH", currentValue: 1000 },
-      hash: { id: "0xdef456", explorerUrl: "https://etherscan.io/tx/0xdef456" }
-    }
+  test "records received coins as a transfer worth what they were that day" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
 
-    processor = CoinstatsEntry::Processor.new(transaction_data, coinstats_account: @coinstats_account)
+    entry = process_wallet_transaction(ether, "Received", items: [ leg("ethereum", "ETH", 1.5, 3000) ])
 
-    assert_difference "Entry.count", 1 do
-      processor.process
+    assert_equal "coinstats_0xabc", entry.external_id
+    assert_equal "Received 1.5 ETH", entry.name
+    assert_equal Date.new(2025, 1, 15), entry.date
+    assert_equal "USD", entry.currency
+    assert_equal 0, entry.amount
+    assert_equal BigDecimal("1.5"), entry.trade.qty
+    assert_equal 2000, entry.trade.price
+    assert_equal "CRYPTO:ETH", entry.trade.security.ticker
+    assert_equal "Transfer", entry.trade.investment_activity_label
+    assert_equal "Explorer: https://etherscan.io/tx/0xabc", entry.notes
+  end
+
+  test "records sent coins together with the network fee" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+
+    entry = process_wallet_transaction(ether, "Sent", items: [ leg("ethereum", "ETH", -0.5, 1000) ], fee: leg("ethereum", "ETH", 0.01, 20))
+
+    assert_equal "Sent 0.5 ETH", entry.name
+    assert_equal BigDecimal("-0.51"), entry.trade.qty
+    assert_equal 2000, entry.trade.price
+    assert_equal 0, entry.amount
+    assert_includes entry.notes, "Fee: 0.01 ETH"
+  end
+
+  test "records each coin's side of a swap in its own account" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    dollar = create_wallet_coin(id: "usd-coin", symbol: "USDC")
+    swap = { items: [ leg("ethereum", "ETH", -0.5, 1000), leg("usd-coin", "USDC", 600, 600), leg("usd-coin", "USDC", 400, 400) ] }
+
+    sold = process_wallet_transaction(ether, "Swap", **swap)
+    bought = process_wallet_transaction(dollar, "Swap", **swap)
+
+    assert_equal [ "Swap -0.5 ETH", BigDecimal("-0.5"), 2000, 0 ], [ sold.name, sold.trade.qty, sold.trade.price, sold.amount ]
+    assert_equal [ "Swap 1000 USDC", 1000, 1, 0 ], [ bought.name, bought.trade.qty, bought.trade.price, bought.amount ]
+  end
+
+  test "a swap sells one coin and buys the other, where a transfer does neither" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    dollar = create_wallet_coin(id: "usd-coin", symbol: "USDC")
+    ether.account.holdings.create!(
+      security: Security::Resolver.new("CRYPTO:ETH").resolve, date: Date.new(2025, 1, 14), qty: 2, price: 2000, amount: 4000, currency: "USD", cost_basis: 1500
+    )
+    items = [ leg("ethereum", "ETH", -0.5, 1000), leg("usd-coin", "USDC", 1000, 1000) ]
+
+    sold = process_wallet_transaction(ether, "Swap", items: items)
+    bought = process_wallet_transaction(dollar, "Swap", items: items)
+
+    assert_equal %w[Exchange Exchange], [ sold, bought ].map { |entry| entry.trade.investment_activity_label }
+    assert_equal Money.new(250, "USD"), sold.trade.realized_gain_loss.value
+    assert_not GoalPledge.deposit_trade?(bought)
+    flows = Portfolio::FlowClassifier.new(scope_account_ids: [ ether.account.id, dollar.account.id ])
+    assert_equal %i[internal internal], [ sold, bought ].map { |entry| flows.classify(entry) }
+
+    sent = process_wallet_transaction(ether, "Sent", items: [ items.first ], hash_id: "0xsent")
+    received = process_wallet_transaction(dollar, "Received", items: [ items.last ], hash_id: "0xreceived")
+
+    assert_equal %w[Transfer Transfer], [ sent, received ].map { |entry| entry.trade.investment_activity_label }
+    assert_nil sent.trade.realized_gain_loss
+    assert GoalPledge.deposit_trade?(received)
+    assert_equal %i[external_outflow external_inflow], [ sent, received ].map { |entry| flows.classify(entry) }
+  end
+
+  test "a swap side without a price, or that only paid the fee, stays a transfer" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    dollar = create_wallet_coin(id: "usd-coin", symbol: "USDC")
+    swap = { items: [ leg("dai", "DAI", -1000, 1000), leg("usd-coin", "USDC", 1000, 0) ], fee: leg("ethereum", "ETH", 0.01, 20) }
+
+    unpriced = process_wallet_transaction(dollar, "Swap", **swap)
+    fee = process_wallet_transaction(ether, "Swap", **swap)
+
+    assert_equal [ 1000, 0, "Transfer" ], [ unpriced.trade.qty, unpriced.trade.price, unpriced.trade.investment_activity_label ]
+    assert_equal [ BigDecimal("-0.01"), "Transfer" ], [ fee.trade.qty, fee.trade.investment_activity_label ]
+  end
+
+  test "records the network fee of a transaction that moved another coin" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+
+    entry = process_wallet_transaction(ether, "Sent", items: [ leg("usd-coin", "USDC", -100, 100) ], fee: leg("ethereum", "ETH", 0.01, 20))
+
+    assert_equal "Fee 0.01 ETH", entry.name
+    assert_equal BigDecimal("-0.01"), entry.trade.qty
+    assert_equal 2000, entry.trade.price
+  end
+
+  test "records only the network fee of a failed transaction" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+
+    entry = process_wallet_transaction(ether, "Sent", items: [ leg("ethereum", "ETH", -0.5, 1000) ], fee: leg("ethereum", "ETH", 0.01, 20), status: "failed")
+
+    assert_equal BigDecimal("-0.01"), entry.trade.qty
+  end
+
+  test "lists a wallet transaction that moved none of the coin without an amount" do
+    dollar = create_wallet_coin(id: "usd-coin", symbol: "USDC")
+    namesake = leg("FakeCoinUSDC", "USDC", 5000, 5000)
+    spam = leg("usd-coin", "USDC", 5000, 5000).merge(isSpam: true)
+    approval = leg("usd-coin", "USDC", nil, nil)
+
+    [ namesake, spam, approval ].each_with_index do |item, index|
+      entry = process_wallet_transaction(dollar, "Received", items: [ item ], hash_id: "0x#{index}", coinData: { count: 5000, symbol: "USDC", currentValue: 5000 })
+
+      assert entry.transaction?
+      assert_equal 0, entry.amount
+    end
+  end
+
+  test "leaves the price open when CoinStats had none" do
+    token = create_wallet_coin(id: "some-token", symbol: "TKN")
+
+    entry = process_wallet_transaction(token, "Received", items: [ leg("some-token", "TKN", 100, 0) ])
+
+    assert_equal 100, entry.trade.qty
+    assert_equal 0, entry.trade.price
+  end
+
+  test "records wallet movements under the security the user picked for the coin" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    ether.account.holdings.create!(
+      security: securities(:aapl), provider_security: Security.create!(ticker: "CRYPTO:ETH", offline: true), security_locked: true,
+      account_provider: ether.account_provider, date: Date.current, qty: 1.5, price: 2000, amount: 3000, currency: "USD"
+    )
+
+    entry = process_wallet_transaction(ether, "Received", items: [ leg("ethereum", "ETH", 1.5, 3000) ])
+
+    assert_equal securities(:aapl), entry.trade.security
+  end
+
+  test "replaces the cash transaction an earlier version imported for a wallet movement" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    cash = create_cash_entry(ether)
+
+    entry = process_wallet_transaction(ether, "Received", items: [ leg("ethereum", "ETH", 1.5, 3000) ])
+
+    assert_not Entry.exists?(cash.id)
+    assert_equal [ entry ], ether.account.entries.to_a
+    assert_equal BigDecimal("1.5"), entry.trade.qty
+  end
+
+  test "keeps a cash transaction the user has edited" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    cash = create_cash_entry(ether)
+    cash.mark_user_modified!
+
+    assert_equal cash, process_wallet_transaction(ether, "Received", items: [ leg("ethereum", "ETH", 1.5, 3000) ])
+    assert_equal [ cash ], ether.account.entries.to_a
+  end
+
+  test "keeps a cash transaction the user has matched as a transfer" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    cash = create_cash_entry(ether)
+    withdrawal = @account.entries.create!(entryable: Transaction.new, name: "Withdrawal", amount: -cash.amount, currency: cash.currency, date: cash.date)
+    inflow, outflow = [ cash, withdrawal ].sort_by(&:amount).map(&:transaction)
+    transfer = Transfer.create!(inflow_transaction: inflow, outflow_transaction: outflow, status: "pending")
+    items = [ leg("ethereum", "ETH", 1.5, 3000) ]
+
+    transfer.confirm!
+    assert_equal cash, process_wallet_transaction(ether, "Received", items: items)
+    assert_equal cash, process_wallet_transaction(ether, "Received", items: items, status: "failed")
+    assert_equal [ true, -3000 ], [ Transfer.exists?(transfer.id), cash.reload.amount ]
+
+    transfer.update!(status: "pending")
+    assert process_wallet_transaction(ether, "Received", items: items).trade?
+  end
+
+  # Attaching a receipt doesn't mark the entry edited, and a trade can't hold one.
+  test "keeps a cash transaction that carries a receipt" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    cash = create_cash_entry(ether)
+    cash.transaction.attachments.attach(io: StringIO.new("receipt"), filename: "receipt.pdf", content_type: "application/pdf")
+    items = [ leg("ethereum", "ETH", 1.5, 3000) ]
+
+    assert_equal cash, process_wallet_transaction(ether, "Received", items: items)
+    assert cash.reload.transaction.attachments.attached?
+
+    process_wallet_transaction(ether, "Received", items: items, status: "failed")
+    assert_equal [ 0, true ], [ cash.reload.amount, cash.transaction.attachments.attached? ]
+  end
+
+  # Edits made without the user-modified flag still lock what they changed.
+  test "keeps a cash transaction the user has tagged or edited through the API" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    items = [ leg("ethereum", "ETH", 1.5, 3000) ]
+
+    tagged = create_cash_entry(ether)
+    tagged.transaction.lock_attr!(:tag_ids)
+    assert_equal tagged, process_wallet_transaction(ether, "Received", items: items)
+
+    tagged.transaction.unlock_attr!(:tag_ids)
+    tagged.update!(notes: "From the old wallet")
+    tagged.lock_saved_attributes!
+    assert_equal tagged, process_wallet_transaction(ether, "Received", items: items)
+
+    tagged.update!(locked_attributes: {}, reconciled_at: Time.current)
+    assert_equal tagged, process_wallet_transaction(ether, "Received", items: items)
+  end
+
+  test "keeps a cash transaction with a category the user chose, not one set automatically" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    items = [ leg("ethereum", "ETH", 1.5, 3000) ]
+    cash = create_cash_entry(ether)
+
+    cash.transaction.update!(category: categories(:income))
+    cash.transaction.lock_attr!(:category_id)
+    assert_equal cash, process_wallet_transaction(ether, "Received", items: items)
+
+    # The AI locks each category it assigns.
+    cash.transaction.update!(category: nil, locked_attributes: {})
+    cash.transaction.enrich_attribute(:category_id, categories(:income).id, source: "ai")
+    cash.transaction.lock_attr!(:category_id)
+    assert process_wallet_transaction(ether, "Received", items: items).trade?
+  end
+
+  test "keeps a cash transaction with a merchant the user chose, not one set automatically" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    items = [ leg("ethereum", "ETH", 1.5, 3000) ]
+    cash = create_cash_entry(ether)
+
+    # As a change made through the API is.
+    cash.transaction.update!(merchant: merchants(:netflix))
+    cash.transaction.lock_saved_attributes!
+    assert_equal cash, process_wallet_transaction(ether, "Received", items: items)
+
+    # The merchant detector locks the merchant it sets and the one the import gave, and
+    # filling in a similar transaction's merchant can lock it.
+    %w[ai coinstats similar].each do |source|
+      DataEnrichment.where(enrichable: cash.transaction).delete_all
+      cash.transaction.update!(merchant: nil, locked_attributes: {})
+      cash.transaction.enrich_attribute(:merchant_id, merchants(:netflix).id, source: source)
+      cash.transaction.lock_attr!(:merchant_id)
+      assert_not CoinstatsEntry::Processor.users_entry?(cash.reload), source
+    end
+    assert process_wallet_transaction(ether, "Received", items: items).trade?
+  end
+
+  test "a deposit that paid a goal pledge as a cash transaction can't pay another as a trade" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    cash = create_cash_entry(ether)
+    cash.update!(date: Date.current)
+    paid = open_transfer_pledge(ether.account, amount: 3000)
+    paid.resolve_with!(cash.transaction)
+    waiting = open_transfer_pledge(ether.account, amount: 3000)
+
+    entry = process_wallet_transaction(ether, "Received", date: Time.current.iso8601, items: [ leg("ethereum", "ETH", 1.5, 3000) ])
+
+    assert entry.trade?
+    assert_equal paid.id, entry.trade.reload.extra.dig("goal", "pledge_id")
+    assert_equal %w[matched open], [ paid, waiting ].map { |pledge| pledge.reload.status }
+  end
+
+  test "a deposit that paid a goal pledge can't pay another after CoinStats lists it as failed and restores it" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    received = { date: Time.current.iso8601, items: [ leg("ethereum", "ETH", 1.5, 3000) ] }
+    trade = process_wallet_transaction(ether, "Received", **received).trade
+    paid = open_transfer_pledge(ether.account, amount: 3000)
+    paid.resolve_with_trade!(trade)
+    waiting = open_transfer_pledge(ether.account, amount: 3000)
+
+    2.times do
+      listing = process_wallet_transaction(ether, "Received", **received, status: "failed")
+      assert_equal paid.id, listing.transaction.reload.extra.dig("goal", "pledge_id")
     end
 
-    entry = @account.entries.last
-    assert_equal BigDecimal("1000"), entry.amount # Positive = expense
-    assert_equal "Sent ETH", entry.name
+    restored = process_wallet_transaction(ether, "Received", **received)
+
+    assert_equal paid.id, restored.trade.reload.extra.dig("goal", "pledge_id")
+    assert_equal %w[matched open], [ paid, waiting ].map { |pledge| pledge.reload.status }
+  end
+
+  test "only lists a wallet movement that turns out to have failed or to be spam" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    items = [ leg("ethereum", "ETH", 1.5, 3000) ]
+
+    [ { items: items, status: "failed" }, { items: [ items.first.merge(isSpam: true) ] } ].each do |corrected|
+      assert process_wallet_transaction(ether, "Received", items: items).trade?
+
+      entry = process_wallet_transaction(ether, "Received", **corrected)
+      assert entry.entryable.is_a?(Transaction)
+      assert_equal 0, entry.amount
+      assert_equal [ entry ], ether.account.entries.reload.to_a
+    end
+  end
+
+  test "keeps a wallet movement that can't be listed instead" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    items = [ leg("ethereum", "ETH", 1.5, 3000) ]
+    movement = process_wallet_transaction(ether, "Received", items: items)
+    Account::ProviderImportAdapter.any_instance.stubs(:import_transaction).raises(ActiveRecord::RecordNotSaved.new("failed"))
+
+    assert_raises(StandardError) { process_wallet_transaction(ether, "Received", items: items, status: "failed") }
+    assert Entry.exists?(movement.id)
+  end
+
+  test "leaves a wallet movement the user has edited alone" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    entry = process_wallet_transaction(ether, "Received", items: [ leg("ethereum", "ETH", 1.5, 3000) ])
+    entry.update!(name: "Gift from Ann")
+    entry.mark_user_modified!
+
+    assert_equal entry, process_wallet_transaction(ether, "Received", items: [ leg("ethereum", "ETH", 2, 4000) ])
+    assert_equal [ "Gift from Ann", BigDecimal("1.5") ], [ entry.reload.name, entry.trade.reload.qty ]
+  end
+
+  test "leaves the user's notes on a wallet movement alone" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+    items = [ leg("ethereum", "ETH", 1.5, 3000) ]
+    entry = process_wallet_transaction(ether, "Received", items: items)
+
+    entry.update!(notes: "Gift")
+    assert_equal "Gift", process_wallet_transaction(ether, "Received", items: items).notes
+
+    entry.update!(notes: nil)
+    entry.mark_user_modified!
+    assert_nil process_wallet_transaction(ether, "Received", items: items).reload.notes
   end
 
   test "stores extra metadata" do
@@ -230,7 +517,9 @@ class CoinstatsEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal "Received WETH", entry.name
   end
 
-  test "handles swap out as outgoing transaction" do
+  test "takes the direction from the type when a wallet transaction lists no items" do
+    ether = create_wallet_coin(id: "ethereum", symbol: "ETH")
+
     transaction_data = {
       type: "swap_out",
       date: "2025-01-15T10:00:00.000Z",
@@ -238,11 +527,10 @@ class CoinstatsEntry::ProcessorTest < ActiveSupport::TestCase
       hash: { id: "0xswap123" }
     }
 
-    processor = CoinstatsEntry::Processor.new(transaction_data, coinstats_account: @coinstats_account)
-    processor.process
+    entry = CoinstatsEntry::Processor.new(transaction_data, coinstats_account: ether).process
 
-    entry = @account.entries.last
-    assert_equal BigDecimal("2000"), entry.amount # Positive = expense/outflow
+    assert_equal(-1, entry.trade.qty)
+    assert_equal 0, entry.trade.price # Its value is today's, not that day's
   end
 
   test "is idempotent - does not duplicate transactions" do
@@ -462,4 +750,37 @@ class CoinstatsEntry::ProcessorTest < ActiveSupport::TestCase
     assert_no_difference("Trade.count") { assert_equal legacy_entry, processor.process }
     assert_equal "Transaction", legacy_entry.reload.entryable_type
   end
+
+  private
+    def create_wallet_coin(id:, symbol:)
+      account = @family.accounts.create!(accountable: Crypto.create!, name: symbol, balance: 1000, currency: "USD")
+      coinstats_account = @coinstats_item.coinstats_accounts.create!(
+        name: symbol, currency: "USD", account_id: id,
+        raw_payload: { address: "0x123abc", blockchain: "ethereum", coinId: id, symbol: symbol }
+      )
+      AccountProvider.create!(account: account, provider: coinstats_account)
+      coinstats_account
+    end
+
+    def create_cash_entry(coinstats_account)
+      coinstats_account.account.entries.create!(
+        entryable: Transaction.new, external_id: "coinstats_0xabc", source: "coinstats",
+        name: "Received ETH", date: Date.new(2025, 1, 15), amount: -3000, currency: "USD"
+      )
+    end
+
+    def leg(coin_id, symbol, count, total_worth)
+      { coin: { id: coin_id, symbol: symbol }, count: count, totalWorth: total_worth }
+    end
+
+    def process_wallet_transaction(coinstats_account, type, items:, hash_id: "0xabc", **attributes)
+      transaction = {
+        type: type,
+        date: "2025-01-15T10:00:00.000Z",
+        hash: { id: hash_id, explorerUrl: "https://etherscan.io/tx/#{hash_id}" },
+        transactions: [ { action: type, items: items } ]
+      }.merge(attributes)
+
+      CoinstatsEntry::Processor.new(transaction, coinstats_account: coinstats_account).process
+    end
 end

@@ -22,6 +22,8 @@ class Provider::Coinstats < Provider
   MAX_RETRIES = 2
   INITIAL_RETRY_DELAY = 1
   MAX_RETRY_DELAY = 10
+  # The most /wallet/transactions returns per page; it defaults to 20.
+  WALLET_TRANSACTIONS_LIMIT = 200
 
   headers "User-Agent" => "Sure Finance CoinStats Client (https://github.com/we-promise/sure)"
   default_options.merge!({ timeout: 120 }.merge(httparty_ssl_options))
@@ -373,6 +375,26 @@ class Provider::Coinstats < Provider
     raise Error, "CoinStats API request failed: #{e.message}"
   end
 
+  # Get a coin's daily prices for its whole history, oldest first.
+  # https://coinstats.app/api-docs/openapi/get-coin-chart-by-id
+  # @param coin_id [String] CoinStats coin ID
+  # @return [Provider::Response] Response with [ Unix timestamp, USD, BTC, ETH ] rows
+  def get_coin_chart(coin_id)
+    with_provider_response do
+      with_retries("GET /coins/:id/charts") do
+        res = self.class.get(
+          "#{BASE_URL}/coins/#{ERB::Util.url_encode(coin_id)}/charts",
+          headers: auth_headers,
+          query: { period: "all" }
+        )
+        handle_response(res)
+      end
+    end
+  rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+    Rails.logger.error "CoinStats API: GET /coins/:id/charts failed: #{e.class}: #{e.message}"
+    raise Error, "CoinStats API request failed: #{e.message}"
+  end
+
   # Extract balance data for a specific wallet from bulk response
   # @param bulk_data [Array<Hash>] Response from get_wallet_balances
   # @param address [String] Wallet address to find
@@ -407,7 +429,7 @@ class Provider::Coinstats < Provider
         res = self.class.get(
           "#{BASE_URL}/wallet/transactions",
           headers: auth_headers,
-          query: { wallets: wallets }
+          query: { wallets: wallets, limit: WALLET_TRANSACTIONS_LIMIT }
         )
         handle_response(res)
       end
@@ -417,18 +439,76 @@ class Provider::Coinstats < Provider
     raise Error, "CoinStats API request failed: #{e.message}"
   end
 
+  # Ask CoinStats to refresh a wallet's transactions. get_wallet_transactions only
+  # returns what the last such sync found, and nothing for a wallet never synced.
+  # The sync runs in the background: follow it with get_wallet_sync_status.
+  # https://coinstats.app/api-docs/openapi/transactions-sync
+  def sync_wallet_transactions(address:, connection_id:)
+    with_provider_response do
+      with_retries("PATCH /wallet/transactions") do
+        res = self.class.patch(
+          "#{BASE_URL}/wallet/transactions",
+          headers: auth_headers,
+          query: { address: address, connectionId: connection_id }
+        )
+        handle_response(res)
+      end
+    end
+  rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+    Rails.logger.error "CoinStats API: PATCH /wallet/transactions failed: #{e.class}: #{e.message}"
+    raise Error, "CoinStats API request failed: #{e.message}"
+  end
+
+  # Get the state of a wallet's transaction sync: "syncing", "synced" or "error".
+  # https://coinstats.app/api-docs/openapi/get-wallet-sync-status
+  def get_wallet_sync_status(address:, connection_id:)
+    with_provider_response do
+      with_retries("GET /wallet/status") do
+        res = self.class.get(
+          "#{BASE_URL}/wallet/status",
+          headers: auth_headers,
+          query: { address: address, connectionId: connection_id }
+        )
+        handle_response(res)
+      end
+    end
+  rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+    Rails.logger.error "CoinStats API: GET /wallet/status failed: #{e.class}: #{e.message}"
+    raise Error, "CoinStats API request failed: #{e.message}"
+  end
+
+  # Get profit and loss per coin in a wallet, including what its coins cost on average.
+  # Worked out from the wallet's synced transactions: see sync_wallet_transactions.
+  # https://coinstats.app/api-docs/openapi/get-wallet-pl
+  def get_wallet_profit_loss(address:, connection_id:)
+    with_provider_response do
+      with_retries("GET /wallet/pl") do
+        res = self.class.get(
+          "#{BASE_URL}/wallet/pl",
+          headers: auth_headers,
+          query: { address: address, connectionId: connection_id }
+        )
+        handle_response(res)
+      end
+    end
+  rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+    Rails.logger.error "CoinStats API: GET /wallet/pl failed: #{e.class}: #{e.message}"
+    raise Error, "CoinStats API request failed: #{e.message}"
+  end
+
   # Extract transaction data for a specific wallet from bulk response
   # The transactions API returns {result: Array<transactions>, meta: {...}}
-  # All transactions in the response belong to the requested wallets
+  # and each transaction names its wallet
   # @param bulk_data [Hash, Array] Response from get_wallet_transactions
-  # @param address [String] Wallet address to filter by (currently unused as API returns flat list)
-  # @param blockchain [String] Blockchain/connectionId to filter by (currently unused)
+  # @param address [String] Wallet address to filter by
+  # @param blockchain [String] Blockchain/connectionId to filter by
   # @return [Array<Hash>] Transactions for the wallet, or empty array if not found
   def extract_wallet_transactions(bulk_data, address, blockchain)
     # Handle Hash response with :result key (current API format)
     if bulk_data.is_a?(Hash)
-      bulk_data = bulk_data.with_indifferent_access
-      return bulk_data[:result] || []
+      return Array(bulk_data.with_indifferent_access[:result]).select do |transaction|
+        transaction[:address].to_s.casecmp?(address.to_s) && transaction[:connectionId].to_s.casecmp?(blockchain.to_s)
+      end
     end
 
     # Handle legacy Array format (per-wallet structure)

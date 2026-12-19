@@ -24,6 +24,18 @@ class CoinstatsItemTest < ActiveSupport::TestCase
     assert_includes @coinstats_item.coinstats_accounts, account
   end
 
+  test "syncs every 6 hours by default, which the user can change or turn off" do
+    assert_equal 360, @coinstats_item.sync_schedule.interval_minutes
+
+    SyncSchedule.assign(@coinstats_item, 60)
+    @coinstats_item.update!(name: "Renamed")
+    assert_equal 60, @coinstats_item.reload.sync_schedule.interval_minutes
+
+    @coinstats_item.sync_schedule.destroy!
+    @coinstats_item.update!(name: "Renamed again")
+    assert_nil @coinstats_item.reload.sync_schedule
+  end
+
   test "has good status by default" do
     assert_equal "good", @coinstats_item.status
   end

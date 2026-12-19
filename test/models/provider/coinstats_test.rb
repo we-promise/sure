@@ -74,6 +74,21 @@ class Provider::CoinstatsTest < ActiveSupport::TestCase
     assert_equal 406, result.error.details[:status_code]
   end
 
+  test "gets a coin's whole price history" do
+    response = Struct.new(:code, :body, :headers)
+    @provider.stubs(:min_request_interval).returns(0)
+    Provider::Coinstats.expects(:get)
+      .with("#{Provider::Coinstats::BASE_URL}/coins/some%2Fcoin/charts", has_entries(query: { period: "all" }))
+      .twice
+      .returns(
+        response.new(200, [ [ 1_736_931_600, 2000.5, 0.05, 1 ] ].to_json, {}),
+        response.new(404, { statusCode: 404, message: "Not found" }.to_json, {})
+      )
+
+    assert_equal [ [ 1_736_931_600, 2000.5, 0.05, 1 ] ], @provider.get_coin_chart("some/coin").data
+    assert_equal 404, @provider.get_coin_chart("some/coin").error.details[:status_code]
+  end
+
   test "extract_wallet_balance finds matching wallet by address and connectionId" do
     bulk_data = [
       {
@@ -164,6 +179,43 @@ class Provider::CoinstatsTest < ActiveSupport::TestCase
     assert_equal 1, result.size
   end
 
+  test "requests a wallet transaction sync and reads its status and transactions" do
+    ok = ->(body) { Struct.new(:code, :body, :headers).new(200, body.to_json, {}) }
+    headers = { "X-API-KEY" => "test_api_key", "Accept" => "application/json" }
+    wallet = { address: "0x123abc", connectionId: "ethereum" }
+    @provider.stubs(:min_request_interval).returns(0)
+
+    Provider::Coinstats.expects(:patch)
+      .with("#{Provider::Coinstats::BASE_URL}/wallet/transactions", headers: headers, query: wallet)
+      .returns(ok.call({ status: "syncing" }))
+    Provider::Coinstats.expects(:get)
+      .with("#{Provider::Coinstats::BASE_URL}/wallet/status", headers: headers, query: wallet)
+      .returns(ok.call({ status: "synced" }))
+    Provider::Coinstats.expects(:get)
+      .with("#{Provider::Coinstats::BASE_URL}/wallet/transactions", headers: headers, query: { wallets: "ethereum:0x123abc", limit: 200 })
+      .returns(ok.call({ result: [ { type: "Received" } ] }))
+
+    assert_equal "syncing", @provider.sync_wallet_transactions(address: "0x123abc", connection_id: "ethereum").data[:status]
+    assert_equal "synced", @provider.get_wallet_sync_status(address: "0x123abc", connection_id: "ethereum").data[:status]
+    assert_equal 1, @provider.get_wallet_transactions("ethereum:0x123abc").data[:result].size
+  end
+
+  test "reads a wallet's profit and loss" do
+    @provider.stubs(:min_request_interval).returns(0)
+    body = { result: [ { coin: { identifier: "ethereum" }, averageBuy: { unrealized: { USD: 1500 } } } ], summary: {} }
+    Provider::Coinstats.expects(:get)
+      .with(
+        "#{Provider::Coinstats::BASE_URL}/wallet/pl",
+        headers: { "X-API-KEY" => "test_api_key", "Accept" => "application/json" },
+        query: { address: "0x123abc", connectionId: "ethereum" }
+      )
+      .returns(Struct.new(:code, :body, :headers).new(200, body.to_json, {}))
+
+    response = @provider.get_wallet_profit_loss(address: "0x123abc", connection_id: "ethereum")
+
+    assert_equal 1500, response.data.dig(:result, 0, :averageBuy, :unrealized, :USD)
+  end
+
   test "extract_wallet_transactions finds matching wallet transactions" do
     bulk_data = [
       {
@@ -189,6 +241,20 @@ class Provider::CoinstatsTest < ActiveSupport::TestCase
 
     assert_equal 2, result.size
     assert_equal "0xtx1", result.first[:hash][:id]
+  end
+
+  test "extract_wallet_transactions tells wallets in one list apart" do
+    bulk_data = {
+      result: [
+        { hash: { id: "0xsent" }, address: "0x123ABC", connectionId: "ethereum" },
+        { hash: { id: "0xsent" }, address: "0x456def", connectionId: "ethereum" },
+        { hash: { id: "0xbase" }, address: "0x123ABC", connectionId: "base-wallet" }
+      ]
+    }
+
+    result = @provider.extract_wallet_transactions(bulk_data, "0x123abc", "ethereum")
+
+    assert_equal [ bulk_data[:result].first.deep_stringify_keys ], result
   end
 
   test "extract_wallet_transactions returns empty array when wallet not found" do
