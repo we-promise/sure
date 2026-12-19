@@ -10,9 +10,79 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     @holding = @account.holdings.first
   end
 
+  test "cost edits recheck publication after the initial permission check" do
+    Account.any_instance.stubs(:verified_investment_snapshot_date?).returns(false, true)
+    assert_no_changes -> { @holding.reload.cost_basis } do
+      patch holding_path(@holding), params: { holding: { per_share_cost_basis: "123.45" } }
+    end
+    assert_equal I18n.t("verified_investment_snapshot.read_only"), flash[:alert]
+  end
+
+  test "remap rechecks publication under lock before saving the target" do
+    Security.stubs(:parse_combobox_id).with do |_id|
+      @account.update!(verified_investment_snapshot_date: Date.current)
+      true
+    end.returns({ ticker: "LOCKEDVSI", exchange_operating_mic: "XNAS" })
+
+    assert_no_difference "Security.count" do
+      patch remap_security_holding_path(@holding), params: { security_id: "LOCKEDVSI|XNAS" }, as: :turbo_stream
+    end
+    assert_turbo_stream_redirect_to account_path(@account, tab: "holdings")
+    assert_equal I18n.t("verified_investment_snapshot.read_only"), flash[:alert]
+    assert_nil flash[:notice]
+  end
+
+  test "statement upload rejects unknown securities, then imports the complete close" do
+    account = @account.family.accounts.create!(name: "Brokerage", balance: 0, currency: "USD", accountable: Investment.new)
+    item = account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.invalid/access")
+    provider = item.simplefin_accounts.create!(name: "Brokerage", currency: "USD", account_type: "investment", current_balance: 123)
+    AccountProvider.create!(account: account, provider: provider)
+    security = Security.create!(ticker: "EXAMPLEVSI", offline: true)
+    upload = lambda do |ticker|
+      csv = StringIO.new("ticker,mic,qty,price,amount,cost_basis\n#{ticker},,2,45,90,30\n")
+      file = Rack::Test::UploadedFile.new(csv, "text/csv", original_filename: "positions.csv")
+      post import_snapshot_holdings_path(account_id: account.id), params: {
+        snapshot: { date: Date.current.iso8601, total: "100", cash: "10", currency: "USD", file: file }
+      }
+      assert_redirected_to account_path(account, tab: "holdings"), status: :see_other
+    end
+    upload.call("UNMATCHEDVSI")
+    assert_nil account.reload.verified_investment_snapshot_date
+    assert_empty account.holdings
+    upload.call(security.ticker)
+    assert_equal Date.current, account.reload.verified_investment_snapshot_date
+    assert_equal security, account.current_holdings.sole.security
+    assert_equal [ 100, 10 ], [ account.balance, account.cash_balance ]
+  end
+
   test "gets holdings" do
     get holdings_url(account_id: @account.id)
     assert_response :success
+  end
+
+  test "displays the verified date and prevents deleting a snapshot position and its trades" do
+    item = @account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+    provider = item.simplefin_accounts.create!(
+      name: "Brokerage", currency: "USD", account_type: "investment", current_balance: 123
+    )
+    AccountProvider.create!(account: @account, provider: provider)
+    date = [ @account.holdings.maximum(:date), @account.balances.maximum(:date) ].compact.max.next_day
+    travel_to(date.noon) do
+      security = @holding.security
+      Account::VerifiedInvestmentSnapshot.new(@account).publish!(
+        date: date, total: 150, cash: 50,
+        positions: [ { security_id: security.id, qty: 2, price: 50, amount: 100 } ]
+      )
+      holding = @account.reload.current_holdings.sole
+      get holdings_url(account_id: @account.id)
+      assert_response :success
+      assert_includes response.body, I18n.t("verified_investment_snapshot.as_of", date: I18n.l(date))
+
+      assert_no_difference [ "Holding.count", "Entry.count" ] do
+        delete holding_path(holding)
+      end
+      assert_redirected_to account_path(@account, tab: "holdings"), status: :see_other
+    end
   end
 
   # Each row shows its average cost, so the list loads them all together
