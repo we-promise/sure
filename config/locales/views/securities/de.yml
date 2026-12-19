@@ -4,6 +4,13 @@ de:
     combobox:
       display: "%{symbol} - %{name} (%{exchange})"
       exchange_label: "%{symbol} (%{exchange})"
+    price_source:
+      assigned: "%{provider}"
+      default: "%{provider} (Standard)"
+      offline: "%{provider} (pausiert)"
+      unavailable: "%{provider} (nicht verfügbar)"
+      none: "Keine, kein aktiver Kursanbieter"
+    unknown_provider: "Unbekannt"
     providers:
       twelve_data: Twelve Data
       yahoo_finance: Yahoo Finance
