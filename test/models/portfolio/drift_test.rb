@@ -124,6 +124,7 @@ class Portfolio::DriftTest < ActiveSupport::TestCase
   # A position with no rate converts to 0 and drops out of allocation_by, so
   # drift over what is left would call its class underweight.
   test "a holding in a currency with no stored rate is named and no rows are returned" do
+    ExchangeRate.stubs(:provider).returns(nil)
     hold equity: 60_000, fixed_income: 40_000
     hold_foreign "ZAR", equity: 10_000
 
@@ -146,6 +147,7 @@ class Portfolio::DriftTest < ActiveSupport::TestCase
 
   # An empty account in a currency with no rate leaves nothing out.
   test "an empty account in a currency with no rate does not stop drift" do
+    ExchangeRate.stubs(:provider).returns(nil)
     hold equity: 60_000, fixed_income: 40_000
     create_account("ZAR", 0)
 
@@ -203,6 +205,7 @@ class Portfolio::DriftTest < ActiveSupport::TestCase
   # Family#currencies_without_exchange_rate counts every currency a past entry
   # used, so reading it would blank drift for good over one sold position.
   test "a currency only a sold position used, with no rate, does not stop drift" do
+    ExchangeRate.stubs(:provider).returns(nil)
     account = hold equity: 60_000, fixed_income: 40_000
     account.entries.create!(
       name: "Sell", date: 30.days.ago.to_date, amount: -1_000, currency: "EUR",
