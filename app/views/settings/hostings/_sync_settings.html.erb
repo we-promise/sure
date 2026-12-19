@@ -55,12 +55,7 @@
     <% end %>
   </div>
 
-  <div class="flex items-center justify-between">
-    <div class="space-y-1">
-      <p class="text-sm"><%= t(".auto_sync_time_label") %></p>
-      <p class="text-secondary text-sm"><%= t(".auto_sync_time_description") %></p>
-    </div>
-
+  <%= render DS::SettingRow.new(label: t(".auto_sync_time_label"), hint: t(".auto_sync_time_description"), stack_on_phone: true) do |row| %>
     <%= form_with model: Setting.new,
                         url: settings_hosting_path,
                         method: :patch,
@@ -68,10 +63,11 @@
       <%= form.time_field :auto_sync_time,
                           value: Setting.auto_sync_time,
                           disabled: !Setting.auto_sync_enabled,
+                          aria: { labelledby: row.label_id, describedby: row.hint_id },
                           class: "rounded-lg border border-primary px-3 py-2 text-sm bg-container text-primary w-full",
                           data: { auto_submit_form_target: "auto" } %>
     <% end %>
-  </div>
+  <% end %>
 
   <div class="flex items-center justify-between">
     <div class="space-y-1">
@@ -89,12 +85,7 @@
     <% end %>
   </div>
 
-  <div class="flex items-center justify-between">
-    <div class="space-y-1">
-      <p class="text-sm"><%= t(".market_data_sync_time_label") %></p>
-      <p class="text-secondary text-sm"><%= t(".market_data_sync_time_description") %></p>
-    </div>
-
+  <%= render DS::SettingRow.new(label: t(".market_data_sync_time_label"), hint: t(".market_data_sync_time_description"), stack_on_phone: true) do |row| %>
     <%= form_with model: Setting.new,
                         url: settings_hosting_path,
                         method: :patch,
@@ -103,10 +94,11 @@
       <%= form.time_field :market_data_sync_time,
                           value: Setting.market_data_sync_time,
                           disabled: !Setting.market_data_sync_enabled,
+                          aria: { describedby: row.hint_id },
                           class: "rounded-lg border border-primary px-3 py-2 text-sm bg-container text-primary w-full",
                           data: { auto_submit_form_target: "auto" } %>
     <% end %>
-  </div>
+  <% end %>
 
   <%# The page cache's three numbers: each from its env variable when set (the
       field is then disabled and shows the value in effect), else this form. %>

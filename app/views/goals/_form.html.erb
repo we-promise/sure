@@ -68,7 +68,11 @@
     <%# Flex, not a two-column grid. A reserve hides the date, and a hidden grid
         cell still holds its column, which left the amount at half the width of
         the months field above it. Flex children share whatever is visible. %>
-    <div class="flex gap-3 items-start">
+    <%# Below sm the amount and the date each take a line; half a phone left
+        the amount's input only a few pixels. Side by side, both start at the
+        top and keep their own height, so an amount's error or open calculator
+        under it does not stretch the date's box. %>
+    <div class="flex flex-col sm:flex-row gap-3 sm:items-start">
       <div data-goal-kind-target="amountField" class="flex-1 min-w-0">
         <%= f.money_field :target_amount,
                           label: t("goals.form.fields.target_amount"),
@@ -144,8 +148,10 @@
                    data-rate="<%= earmark_conversion_rate(goal, account, goal_currency) %>"
                    data-earmarked-by-others="<%= earmarked_by_other_goals(account, pooled: pooled_allocations, current_goal: goal) %>"
                    data-whole-account-claimed="<%= whole_account_claimed_by_other_goals?(account, pooled: pooled_allocations, current_goal: goal) %>">
-              <div class="flex items-center gap-3">
-                <label class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
+              <%# On a phone the amount goes under the account, so neither the
+                  name nor the amount is squeezed to a few characters. %>
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                <label class="flex items-center gap-3 min-w-0 sm:flex-1 cursor-pointer">
                   <%= check_box_tag "goal[account_ids][]",
                                     account.id,
                                     currently_linked_account_ids.include?(account.id.to_s),
@@ -172,7 +178,7 @@
                                      currency_value_override: account.currency,
                                      hide_currency: true,
                                      min: 0,
-                                     container_class: "shrink-0 w-48",
+                                     container_class: "w-full sm:w-48 sm:shrink-0",
                                      input_class: "tabular-nums privacy-sensitive privacy-sensitive-interactive",
                                      amount_data: { goal_earmark_target: "allocationInput", action: "input->goal-earmark#refresh" } %>
                 <% end %>
