@@ -65,6 +65,7 @@ class Family < ApplicationRecord
   has_many :budget_categories, through: :budgets
 
   has_many :goals, dependent: :destroy
+  has_many :contribution_limits, dependent: :destroy
 
   def categorization_comparisons = ai_comparisons.for_feature(:categorize)
 

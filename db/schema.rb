@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -577,6 +577,30 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.index ["family_id", "exchange_portfolio_id"], name: "index_coinstats_items_on_family_id_and_exchange_portfolio_id", unique: true, where: "(exchange_portfolio_id IS NOT NULL)"
     t.index ["family_id"], name: "index_coinstats_items_on_family_id"
     t.index ["status"], name: "index_coinstats_items_on_status"
+  end
+
+  create_table "contribution_limit_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id", null: false
+    t.uuid "contribution_limit_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_contribution_limit_accounts_on_account_id", unique: true
+    t.index ["contribution_limit_id"], name: "index_contribution_limit_accounts_on_contribution_limit_id"
+  end
+
+  create_table "contribution_limits", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.decimal "amount", precision: 19, scale: 4, null: false
+    t.datetime "created_at", null: false
+    t.string "currency", null: false
+    t.uuid "family_id", null: false
+    t.string "name", null: false
+    t.datetime "updated_at", null: false
+    t.integer "year_start_day", default: 1, null: false
+    t.integer "year_start_month", default: 1, null: false
+    t.index ["family_id"], name: "index_contribution_limits_on_family_id"
+    t.check_constraint "amount >= 0::numeric", name: "chk_contribution_limits_amount_non_negative"
+    t.check_constraint "year_start_day >= 1 AND year_start_day <= 31", name: "chk_contribution_limits_year_start_day"
+    t.check_constraint "year_start_month >= 1 AND year_start_month <= 12", name: "chk_contribution_limits_year_start_month"
   end
 
   create_table "credit_cards", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3389,6 +3413,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "coinspot_items", "families"
   add_foreign_key "coinstats_accounts", "coinstats_items"
   add_foreign_key "coinstats_items", "families"
+  add_foreign_key "contribution_limit_accounts", "accounts", on_delete: :cascade
+  add_foreign_key "contribution_limit_accounts", "contribution_limits", on_delete: :cascade
+  add_foreign_key "contribution_limits", "families", on_delete: :cascade
   add_foreign_key "debug_log_entries", "account_providers", on_delete: :nullify
   add_foreign_key "debug_log_entries", "accounts", on_delete: :nullify
   add_foreign_key "debug_log_entries", "families", on_delete: :nullify
