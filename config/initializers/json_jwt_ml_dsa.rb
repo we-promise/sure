@@ -94,10 +94,12 @@ module JsonJwtMlDsa
       end
   end
 
+  # A capability probe: whatever an older Ruby or OpenSSL raises for an
+  # unknown key type means "not supported", never a failed boot.
   SUPPORTED = PUBLIC_KEY_BYTES.filter_map do |alg, bytes|
     OpenSSL::PKey.new_raw_public_key(alg, "\0" * bytes)
     alg
-  rescue OpenSSL::PKey::PKeyError
+  rescue StandardError
     nil
   end.freeze
 end
