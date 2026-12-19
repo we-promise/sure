@@ -34,6 +34,24 @@ class Holding < ApplicationRecord
   # as on #reload: `changed?` is false again by then and cannot tell.
   after_save :forget_derived_answers
 
+  # `cost_basis_unknown` is what the last materialization found: the position
+  # holds units of a cost nothing here knows. A save that restates what the
+  # row holds, what it cost or whether the user's figure stands is no longer
+  # that row, so the mark goes and #avg_cost works the cost out again.
+  RESTATING_ATTRIBUTES = %w[
+    qty security_id date currency account_provider_id
+    cost_basis cost_basis_source cost_basis_locked cost_basis_carried
+  ].freeze
+  before_save :forget_cost_basis_unknown, if: :restates_position?
+
+  # Trades moved onto a security change the history its rows were
+  # materialized from, the rows it already had included, so their marks go
+  # until the next sync works them out again. Written with update_all, so
+  # `updated_at`, which decides collisions in Security::Merger, is kept.
+  def self.forget_cost_basis_unknown!(scope)
+    scope.where(cost_basis_unknown: true).update_all(cost_basis_unknown: false)
+  end
+
   def name
     security.name || ticker
   end
@@ -66,6 +84,12 @@ class Holding < ApplicationRecord
   def avg_cost
     # Use stored cost_basis if available (eliminates N+1 queries)
     return stored_avg_cost if known_cost_basis
+
+    # The last materialization found the cost unknown, which is what the
+    # replay below would find after walking every trade: a position that still
+    # holds transferred-in units has nothing else to answer, however long its
+    # history. A holding changed since answers for itself.
+    return nil if cost_basis_unknown? && !changed?
 
     # A caller that has many holdings can compute the fallback for all of
     # them in one query and hand each its answer (.preload_avg_costs), so a
@@ -184,13 +208,14 @@ class Holding < ApplicationRecord
   # .fifo_avg_costs), so the batch cannot answer differently from the
   # holding on its own. The trades of every holding come back in one query and
   # the splits in another, however many holdings there are. Holdings with a
-  # stored cost basis are skipped, since #avg_cost never reaches the fallback
-  # for them. So are holdings with unsaved changes, unsaved ones included: the
-  # query reads the stored row, which is not what they hold. A caller that
-  # has read the holdings' open lots (.open_lots_for) passes them as
-  # `open_lots`, so they are not read again.
+  # stored cost basis, or one the materialization found unknown, are
+  # skipped, since #avg_cost never reaches the fallback for them. So are
+  # holdings with unsaved changes, unsaved ones included: the query reads the
+  # stored row, which is not what they hold. A caller that has read the
+  # holdings' open lots (.open_lots_for) passes them as `open_lots`, so they
+  # are not read again.
   def self.preload_avg_costs(holdings, open_lots: nil)
-    pending = holdings.reject { |holding| holding.known_cost_basis || holding.changed? }
+    pending = holdings.reject { |holding| holding.known_cost_basis || holding.cost_basis_unknown? || holding.changed? }
     return if pending.empty?
 
     unit_cost, internal_movement = avg_cost_row_sql(holding_currency: "cur.currency", account_currency: "accounts.currency")
@@ -447,7 +472,8 @@ class Holding < ApplicationRecord
       next_lock = position.where(cost_basis_carried: false).where("date > ?", date).minimum(:date)
       carried = position.where(cost_basis_carried: true)
       carried = carried.where("date < ?", next_lock) if next_lock
-      carried.update_all(cost_basis_locked: false, cost_basis_carried: false, cost_basis: nil, cost_basis_source: nil, updated_at: Time.current, **RELEASED_LOCK)
+      carried.update_all(cost_basis_locked: false, cost_basis_carried: false, cost_basis: nil, cost_basis_source: nil, cost_basis_unknown: false,
+                         updated_at: Time.current, **RELEASED_LOCK)
       position.where(cost_basis_carried: false).where("date < ?", date).update_all(cost_basis_locked: false, updated_at: Time.current, **RELEASED_LOCK)
     end
   end
@@ -554,6 +580,7 @@ class Holding < ApplicationRecord
 
       # Move all trades for old security to new security, and their lots
       account.trades.where(security: old_security).update_all(security_id: new_security.id)
+      Holding.forget_cost_basis_unknown!(account.holdings.where(security: new_security))
       lots = account.holding_lots.where(security: old_security)
       HoldingLot.move!(derived: lots.derived, opening: lots.opening, to: new_security)
     end
@@ -602,6 +629,7 @@ class Holding < ApplicationRecord
 
       # Move trades back (see note above about limitation)
       account.trades.where(security: current_security).update_all(security_id: original_security.id)
+      Holding.forget_cost_basis_unknown!(account.holdings.where(security: original_security))
       lots = account.holding_lots.where(security: current_security)
       HoldingLot.move!(derived: lots.derived, opening: lots.opening.where(origin_security: original_security), to: original_security)
     end
@@ -779,6 +807,15 @@ class Holding < ApplicationRecord
       return locks.first.slice(*RELEASED_LOCK.keys).symbolize_keys if locks.one?
 
       { cost_basis_locked_qty: locks.sum(&:qty), cost_basis_locked_unit_cost: blend, cost_basis_locked_at: Time.current }
+    end
+
+    def restates_position?
+      cost_basis_unknown? && !will_save_change_to_cost_basis_unknown? &&
+        RESTATING_ATTRIBUTES.any? { |attribute| will_save_change_to_attribute?(attribute) }
+    end
+
+    def forget_cost_basis_unknown
+      self.cost_basis_unknown = false
     end
 
     def forget_derived_answers
