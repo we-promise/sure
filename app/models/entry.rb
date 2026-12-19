@@ -781,6 +781,7 @@ class Entry < ApplicationRecord
     end
 
     self.class.transaction do
+      exchange_rate = entryable.try(:numeric_exchange_rate)
       children = splits.map do |split_attrs|
         child_transaction = Transaction.new(
           category_id: split_attrs[:category_id],
@@ -789,6 +790,8 @@ class Entry < ApplicationRecord
           kind: entryable.try(:kind),
           investment_activity_label: entryable.try(:investment_activity_label)
         )
+        child_transaction.exchange_rate = exchange_rate if exchange_rate
+
         if lock_attributes
           locked_at = Time.current
           child_transaction.locked_attributes = split_attrs.slice(:category_id, :merchant_id).compact_blank.keys.index_with { locked_at }
