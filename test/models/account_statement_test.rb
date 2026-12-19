@@ -949,6 +949,244 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_equal "unavailable", statement.reconciliation_status
   end
 
+  test "closing balance matches the ledger at the end of the day after the period" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 17), start: 36_171.40, finish: 36_171.40)
+    ledger_day(account, Date.new(2026, 1, 18), start: 36_171.40, finish: 36_361.20)
+    statement = boundary_statement(account, Date.new(2025, 10, 18), Date.new(2026, 1, 17), closing: 36_361.20)
+
+    check = reconciliation_check_for(statement, "closing_balance")
+    assert_equal "matched", check[:status]
+    assert_equal BigDecimal("36361.20"), check[:ledger_amount]
+    assert_equal Date.new(2026, 1, 18), check[:ledger_date]
+  end
+
+  test "closing balance matches the ledger at the end of the day before the period ends" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 30), start: 6_133.82, finish: 6_133.82)
+    ledger_day(account, Date.new(2026, 1, 31), start: 6_133.82, finish: 6_000)
+    statement = boundary_statement(account, Date.new(2025, 12, 31), Date.new(2026, 1, 31), closing: 6_133.82)
+
+    check = reconciliation_check_for(statement, "closing_balance")
+    assert_equal "matched", check[:status]
+    assert_equal Date.new(2026, 1, 30), check[:ledger_date]
+  end
+
+  test "closing balance the ledger holds two days after the period is mismatched" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 16), start: 100, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 17), start: 100, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 18), start: 100, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 19), start: 100, finish: 150)
+    statement = boundary_statement(account, Date.new(2025, 10, 18), Date.new(2026, 1, 17), closing: 150)
+
+    check = reconciliation_check_for(statement, "closing_balance")
+    assert_equal "mismatched", check[:status]
+    assert_equal BigDecimal("100"), check[:ledger_amount]
+    assert_equal Date.new(2026, 1, 17), check[:ledger_date]
+  end
+
+  test "closing balance the ledger holds two days before the period ends is mismatched" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 15), start: 150, finish: 150)
+    ledger_day(account, Date.new(2026, 1, 16), start: 150, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 17), start: 100, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 18), start: 100, finish: 100)
+    statement = boundary_statement(account, Date.new(2025, 10, 18), Date.new(2026, 1, 17), closing: 150)
+
+    assert_equal "mismatched", reconciliation_check_for(statement, "closing_balance")[:status]
+  end
+
+  test "a closing balance the ledger never holds in the window is checked against the period end" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 16), start: 90, finish: 90)
+    ledger_day(account, Date.new(2026, 1, 17), start: 90, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 18), start: 100, finish: 110)
+    statement = boundary_statement(account, Date.new(2025, 10, 18), Date.new(2026, 1, 17), closing: 999)
+
+    check = reconciliation_check_for(statement, "closing_balance")
+    assert_equal "mismatched", check[:status]
+    assert_equal BigDecimal("100"), check[:ledger_amount]
+    assert_equal BigDecimal("899"), check[:difference]
+    assert_equal Date.new(2026, 1, 17), check[:ledger_date]
+  end
+
+  test "the period end wins when another day in the window holds the same closing balance" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 16), start: 150, finish: 150)
+    ledger_day(account, Date.new(2026, 1, 17), start: 150, finish: 150)
+    ledger_day(account, Date.new(2026, 1, 18), start: 150, finish: 150)
+    statement = boundary_statement(account, Date.new(2025, 10, 18), Date.new(2026, 1, 17), closing: 150)
+
+    assert_equal Date.new(2026, 1, 17), reconciliation_check_for(statement, "closing_balance")[:ledger_date]
+  end
+
+  test "closing balance matches a window day when the ledger has no balance on the period end" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 30), start: 6_133.82, finish: 6_133.82)
+    statement = boundary_statement(account, Date.new(2025, 12, 31), Date.new(2026, 1, 31), closing: 6_133.82)
+
+    check = reconciliation_check_for(statement, "closing_balance")
+    assert_equal "matched", check[:status]
+    assert_equal Date.new(2026, 1, 30), check[:ledger_date]
+  end
+
+  test "closing balance is not checked when the period end has no balance and no window day matches" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 30), start: 100, finish: 100)
+    statement = boundary_statement(account, Date.new(2025, 12, 31), Date.new(2026, 1, 31), closing: 150)
+
+    assert_nil reconciliation_check_for(statement, "closing_balance")
+  end
+
+  test "opening balance matches a window day when the ledger has no balance on the period's first day" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 16), start: 150, finish: 150)
+    ledger_day(account, Date.new(2026, 1, 17), start: 150, finish: 100)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 100)
+
+    check = reconciliation_check_for(statement, "opening_balance")
+    assert_equal "matched", check[:status]
+    assert_equal Date.new(2026, 1, 17), check[:ledger_date]
+  end
+
+  test "opening balance is not checked when the period's first day has no balance and no window day matches" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 17), start: 100, finish: 100)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 150)
+
+    assert_nil reconciliation_check_for(statement, "opening_balance")
+  end
+
+  test "opening balance matches the ledger at the end of the period's first day" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 17), start: 36_171.40, finish: 36_171.40)
+    ledger_day(account, Date.new(2026, 1, 18), start: 36_171.40, finish: 36_361.20)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 36_361.20)
+
+    check = reconciliation_check_for(statement, "opening_balance")
+    assert_equal "matched", check[:status]
+    assert_equal BigDecimal("36361.20"), check[:ledger_amount]
+    assert_equal Date.new(2026, 1, 18), check[:ledger_date]
+  end
+
+  test "opening balance matches the ledger at the end of two days before the period" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 16), start: 150, finish: 150)
+    ledger_day(account, Date.new(2026, 1, 17), start: 150, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 18), start: 100, finish: 100)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 150)
+
+    check = reconciliation_check_for(statement, "opening_balance")
+    assert_equal "matched", check[:status]
+    assert_equal Date.new(2026, 1, 16), check[:ledger_date]
+  end
+
+  test "opening balance the ledger holds only after the period's first day is mismatched" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 17), start: 100, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 18), start: 100, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 19), start: 100, finish: 150)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 150)
+
+    check = reconciliation_check_for(statement, "opening_balance")
+    assert_equal "mismatched", check[:status]
+    assert_equal BigDecimal("100"), check[:ledger_amount]
+    assert_equal Date.new(2026, 1, 18), check[:ledger_date]
+    assert_equal "start", check[:ledger_at]
+  end
+
+  test "opening balance the ledger holds only three days before the period is mismatched" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 15), start: 150, finish: 150)
+    ledger_day(account, Date.new(2026, 1, 16), start: 150, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 17), start: 100, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 18), start: 100, finish: 100)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 150)
+
+    assert_equal "mismatched", reconciliation_check_for(statement, "opening_balance")[:status]
+  end
+
+  test "the start of the period's first day wins when another day in the window holds the same opening balance" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 16), start: 150, finish: 150)
+    ledger_day(account, Date.new(2026, 1, 17), start: 150, finish: 150)
+    ledger_day(account, Date.new(2026, 1, 18), start: 150, finish: 150)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 150)
+
+    check = reconciliation_check_for(statement, "opening_balance")
+    assert_equal Date.new(2026, 1, 18), check[:ledger_date]
+    assert_equal "start", check[:ledger_at]
+  end
+
+  # A balance update can make the period's start balance differ from the
+  # day before's end balance. A match on the start balance is dated to the
+  # start of the period's first day, not the end of the day before.
+  test "opening balance matched on the period's start balance is dated to the start of its first day" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 16), start: 22_000, finish: 22_000)
+    ledger_day(account, Date.new(2026, 1, 17), start: 22_000, finish: 23_000)
+    ledger_day(account, Date.new(2026, 1, 18), start: 25_000, finish: 25_000)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 25_000)
+
+    check = reconciliation_check_for(statement, "opening_balance")
+    assert_equal "matched", check[:status]
+    assert_equal BigDecimal("25000"), check[:ledger_amount]
+    assert_equal Date.new(2026, 1, 18), check[:ledger_date]
+    assert_equal "start", check[:ledger_at]
+  end
+
+  test "opening balance matches the ledger's end of the day before the period when it differs from the period's start balance" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 16), start: 22_000, finish: 22_000)
+    ledger_day(account, Date.new(2026, 1, 17), start: 22_000, finish: 23_000)
+    ledger_day(account, Date.new(2026, 1, 18), start: 25_000, finish: 25_000)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 23_000)
+
+    check = reconciliation_check_for(statement, "opening_balance")
+    assert_equal "matched", check[:status]
+    assert_equal BigDecimal("23000"), check[:ledger_amount]
+    assert_equal Date.new(2026, 1, 17), check[:ledger_date]
+    assert_equal "end", check[:ledger_at]
+  end
+
+  test "period movement uses the two ledger balances that matched" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 31), start: 100, finish: 100)
+    ledger_day(account, Date.new(2026, 2, 1), start: 100, finish: 200)
+    ledger_day(account, Date.new(2026, 2, 28), start: 250, finish: 250)
+    ledger_day(account, Date.new(2026, 3, 1), start: 250, finish: 300)
+    statement = boundary_statement(account, Date.new(2026, 2, 1), Date.new(2026, 2, 28), opening: 200, closing: 300)
+
+    movement = reconciliation_check_for(statement, "period_movement")
+    assert_equal "matched", movement[:status]
+    assert_equal BigDecimal("100"), movement[:ledger_amount]
+    assert_equal "matched", statement.reconciliation_status
+  end
+
+  test "balance window dates cover both sides of each boundary" do
+    statement = boundary_statement(boundary_account, Date.new(2026, 1, 18), Date.new(2026, 4, 18))
+
+    assert_equal [
+      Date.new(2026, 1, 16), Date.new(2026, 1, 17), Date.new(2026, 1, 18),
+      Date.new(2026, 4, 17), Date.new(2026, 4, 18), Date.new(2026, 4, 19)
+    ], statement.balance_window_dates
+  end
+
+  test "batched reconciliation statuses load the balance window" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 16), start: 150, finish: 150)
+    ledger_day(account, Date.new(2026, 1, 17), start: 150, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 18), start: 100, finish: 100)
+    ledger_day(account, Date.new(2026, 4, 18), start: 100, finish: 100)
+    ledger_day(account, Date.new(2026, 4, 19), start: 100, finish: 250)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 150, closing: 250)
+
+    statuses = AccountStatement.reconciliation_statuses_for([ statement ], account: account)
+
+    assert_equal "matched", statuses[statement.id]
+  end
+
   test "coverage requires account" do
     error = assert_raises(ArgumentError) do
       AccountStatement::Coverage.new(nil)
@@ -1252,6 +1490,77 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_equal "covered", coverage.months.first.status
   end
 
+  test "coverage counts statements that share only a boundary day as consecutive" do
+    account = boundary_account
+    create_statement_with_period(account: account, period_start_on: Date.new(2025, 12, 31), period_end_on: Date.new(2026, 1, 31), content: "shared-a")
+    create_statement_with_period(account: account, period_start_on: Date.new(2026, 1, 31), period_end_on: Date.new(2026, 2, 28), content: "shared-b")
+
+    coverage = AccountStatement::Coverage.new(account, start_month: Date.new(2026, 1, 1), end_month: Date.new(2026, 2, 1))
+
+    assert_equal [ "covered", "covered" ], coverage.months.map(&:status)
+  end
+
+  test "coverage marks statements that share two days as duplicate" do
+    account = boundary_account
+    create_statement_with_period(account: account, period_start_on: Date.new(2025, 12, 31), period_end_on: Date.new(2026, 1, 31), content: "two-days-a")
+    create_statement_with_period(account: account, period_start_on: Date.new(2026, 1, 30), period_end_on: Date.new(2026, 2, 28), content: "two-days-b")
+
+    coverage = AccountStatement::Coverage.new(account, start_month: Date.new(2026, 1, 1), end_month: Date.new(2026, 2, 1))
+
+    assert_equal [ "duplicate", "covered" ], coverage.months.map(&:status)
+  end
+
+  test "coverage marks identical one-day periods as duplicate" do
+    account = boundary_account
+    create_statement_with_period(account: account, period_start_on: Date.new(2026, 1, 31), period_end_on: Date.new(2026, 1, 31), content: "one-day-a")
+    create_statement_with_period(account: account, period_start_on: Date.new(2026, 1, 31), period_end_on: Date.new(2026, 1, 31), content: "one-day-b")
+
+    coverage = AccountStatement::Coverage.new(account, start_month: Date.new(2026, 1, 1), end_month: Date.new(2026, 1, 1))
+
+    assert_equal "duplicate", coverage.months.first.status
+  end
+
+  test "coverage marks a one-day statement inside another statement's period as duplicate" do
+    account = boundary_account
+    create_statement_with_period(account: account, period_start_on: Date.new(2026, 1, 1), period_end_on: Date.new(2026, 1, 31), content: "inside-a")
+    create_statement_with_period(account: account, period_start_on: Date.new(2026, 1, 15), period_end_on: Date.new(2026, 1, 15), content: "inside-b")
+
+    coverage = AccountStatement::Coverage.new(account, start_month: Date.new(2026, 1, 1), end_month: Date.new(2026, 1, 1))
+
+    assert_equal "duplicate", coverage.months.first.status
+  end
+
+  test "coverage marks a one-day statement on the last day of another statement's period as duplicate" do
+    account = boundary_account
+    create_statement_with_period(account: account, period_start_on: Date.new(2026, 1, 1), period_end_on: Date.new(2026, 1, 31), content: "last-day-a")
+    create_statement_with_period(account: account, period_start_on: Date.new(2026, 1, 31), period_end_on: Date.new(2026, 1, 31), content: "last-day-b")
+
+    coverage = AccountStatement::Coverage.new(account, start_month: Date.new(2026, 1, 1), end_month: Date.new(2026, 1, 1))
+
+    assert_equal "duplicate", coverage.months.first.status
+  end
+
+  test "coverage marks a one-day statement on the first day of another statement's period as duplicate" do
+    account = boundary_account
+    create_statement_with_period(account: account, period_start_on: Date.new(2026, 1, 1), period_end_on: Date.new(2026, 1, 31), content: "first-day-a")
+    create_statement_with_period(account: account, period_start_on: Date.new(2026, 1, 1), period_end_on: Date.new(2026, 1, 1), content: "first-day-b")
+
+    coverage = AccountStatement::Coverage.new(account, start_month: Date.new(2026, 1, 1), end_month: Date.new(2026, 1, 1))
+
+    assert_equal "duplicate", coverage.months.first.status
+  end
+
+  test "coverage reconciles against the balance window" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 17), start: 100, finish: 100)
+    ledger_day(account, Date.new(2026, 1, 18), start: 100, finish: 250)
+    boundary_statement(account, Date.new(2025, 12, 18), Date.new(2026, 1, 17), closing: 250)
+
+    coverage = AccountStatement::Coverage.new(account, start_month: Date.new(2026, 1, 1), end_month: Date.new(2026, 1, 1))
+
+    assert_equal "covered", coverage.months.first.status
+  end
+
   test "by_period lists the newest period first and statements without a period last" do
     march = create_statement_with_period(account: @account, period_start_on: Date.new(2024, 3, 1), period_end_on: Date.new(2024, 3, 31), content: "march")
     unread = create_statement_with_period(account: @account, period_start_on: nil, period_end_on: nil, content: "unread")
@@ -1357,5 +1666,45 @@ class AccountStatementTest < ActiveSupport::TestCase
       )
 
       statement
+    end
+
+    def boundary_account
+      Account.create!(
+        family: @family,
+        owner: users(:family_admin),
+        name: "Boundary Savings",
+        balance: 0,
+        currency: "USD",
+        accountable: Depository.new
+      )
+    end
+
+    # One ledger day whose balance moves from `start` to `finish`.
+    def ledger_day(account, date, start:, finish:)
+      start = start.to_d
+      finish = finish.to_d
+      account.balances.create!(
+        date: date,
+        balance: finish,
+        currency: "USD",
+        start_cash_balance: start,
+        cash_inflows: [ finish - start, 0 ].max,
+        cash_outflows: [ start - finish, 0 ].max
+      )
+    end
+
+    def boundary_statement(account, period_start_on, period_end_on, opening: nil, closing: nil)
+      statement = create_statement_with_period(
+        account: account,
+        period_start_on: period_start_on,
+        period_end_on: period_end_on,
+        content: "boundary-#{SecureRandom.hex(4)}"
+      )
+      statement.update!(opening_balance: opening, closing_balance: closing)
+      statement
+    end
+
+    def reconciliation_check_for(statement, key)
+      statement.reconciliation_checks.find { |check| check[:key] == key }
     end
 end
