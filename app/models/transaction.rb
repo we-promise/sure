@@ -31,6 +31,10 @@ class Transaction < ApplicationRecord
 
   validate :validate_attachments, if: -> { attachments.attached? }
 
+  def purge_attachment(attachment)
+    with_lock { attachments_attachments.find(attachment.id).purge_later }
+  end
+
   accepts_nested_attributes_for :taggings, allow_destroy: true
 
   # A tag can be applied to a transaction only once, but assigning the same

@@ -1,0 +1,75 @@
+# frozen_string_literal: true
+
+class Transaction::AttachmentUpload
+  Invalid = Class.new(StandardError)
+  Upload = Data.define(:file, :content_type, :digest)
+
+  def initialize(transaction)
+    @transaction = transaction
+  end
+
+  def call(files, deduplicate: true)
+    raise Invalid, I18n.t("transactions.attachments.no_files_selected") if files.empty?
+    check_count!(files.size)
+    uploads = files.map.with_index(1) { |file, index| prepare(file, index) }
+    uploads = uploads.uniq(&:digest) if deduplicate
+
+    @transaction.with_lock(requires_new: true) do
+      existing = @transaction.attachments_attachments.includes(:blob).to_a
+      by_digest = deduplicate ? existing.index_by { |item| item.blob.metadata["sha256"] } : {}
+      fresh = uploads.reject { |upload| by_digest.key?(upload.digest) }
+      check_count!(existing.size + fresh.size)
+      added = fresh.empty? ? [] : attach!(fresh)
+      next added unless deduplicate
+
+      added.each { |item| by_digest[item.blob.metadata.fetch("sha256")] = item }
+      uploads.map { |upload| by_digest.fetch(upload.digest) }
+    end
+  end
+
+  private
+    def check_count!(count)
+      limit = Transaction::MAX_ATTACHMENTS_PER_TRANSACTION
+      raise Invalid, I18n.t("transactions.attachments.cannot_exceed", count: limit) if count > limit
+    end
+
+    def prepare(file, index)
+      unless file.is_a?(ActionDispatch::Http::UploadedFile) && file.size.positive?
+        raise Invalid, I18n.t("transactions.attachments.no_files_selected")
+      end
+
+      if file.size > Transaction::MAX_ATTACHMENT_SIZE
+        invalid_file!(:too_large, index:, max_mb: Transaction::MAX_ATTACHMENT_SIZE / 1.megabyte)
+      end
+
+      # Neither the multipart header nor the filename proves the file type.
+      content_type = Marcel::MimeType.for(file.tempfile)
+      unless Transaction::ALLOWED_CONTENT_TYPES.include?(content_type)
+        invalid_file!(:invalid_format, index:, file_format: content_type)
+      end
+
+      Upload.new(file, content_type, Digest::SHA256.file(file.path).hexdigest)
+    end
+
+    def invalid_file!(error, **options)
+      raise Invalid, @transaction.errors.generate_message(:attachments, error, **options)
+    end
+
+    def attach!(uploads)
+      # Store bytes before committing the rows. A failed write must never look
+      # like a successful retry, and a rollback cannot remove storage objects.
+      blobs = uploads.map do |upload|
+        blob = ActiveStorage::Blob.new(filename: upload.file.original_filename,
+          content_type: upload.content_type, metadata: { "sha256" => upload.digest })
+        Transaction.current_transaction.after_rollback { blob.delete }
+        upload.file.rewind
+        blob.upload(upload.file.tempfile, identify: false)
+        blob.save!
+        blob
+      end
+
+      @transaction.attachments = @transaction.attachments.blobs + blobs
+      @transaction.save!
+      @transaction.attachments_attachments.where(blob: blobs).includes(:blob).to_a
+    end
+end
