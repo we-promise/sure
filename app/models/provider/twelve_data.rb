@@ -215,12 +215,15 @@ class Provider::TwelveData < Provider
 
   def fetch_security_price(symbol:, exchange_operating_mic: nil, date:)
     with_provider_response do
-      historical_data = fetch_security_prices(symbol:, exchange_operating_mic:, start_date: date, end_date: date)
+      # Twelve Data rejects same-day ranges. Include the previous week for non-trading days.
+      historical_data = fetch_security_prices(symbol:, exchange_operating_mic:, start_date: date - 7.days, end_date: date + 1.day)
 
       raise historical_data.error if historical_data.error.present?
-      raise InvalidSecurityPriceError, "No prices found for security #{symbol} on date #{date}" if historical_data.data.blank?
 
-      historical_data.data.first
+      price = historical_data.data.select { |p| p.date <= date }.max_by(&:date)
+      raise InvalidSecurityPriceError, "No prices found for security #{symbol} on or before #{date}" if price.nil?
+
+      price
     end
   end
 

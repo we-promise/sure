@@ -163,6 +163,41 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
     end
   end
 
+  test "fetch_security_price requests a window ending after the requested day and prefers that day's close" do
+    @provider.stubs(:throttle_request)
+    values = [ { datetime: "2026-11-19", close: "99" }, { datetime: "2026-11-20", close: "100" } ]
+    stub_request(:get, "https://api.twelvedata.com/time_series")
+      .with(query: hash_including(start_date: "2026-11-13", end_date: "2026-11-21", symbol: "VTI", mic_code: "ARCX"))
+      .to_return(body: { values: values }.to_json)
+
+    result = @provider.fetch_security_price(symbol: "VTI", exchange_operating_mic: "ARCX", date: Date.new(2026, 11, 20))
+
+    assert result.success?
+    assert_equal [ Date.new(2026, 11, 20), "100" ], [ result.data.date, result.data.price ]
+  end
+
+  test "fetch_security_price returns the nearest earlier close on a weekend" do
+    @provider.stubs(:throttle_request)
+    values = [ { datetime: "2026-11-23", close: "101" }, { datetime: "2026-11-20", close: "100" }, { datetime: "2026-11-19", close: "99" } ]
+    stub_request(:get, %r{\Ahttps://api\.twelvedata\.com/time_series\?}).to_return(body: { values: values }.to_json)
+
+    result = @provider.fetch_security_price(symbol: "VTI", exchange_operating_mic: "ARCX", date: Date.new(2026, 11, 22))
+
+    assert result.success?
+    assert_equal [ Date.new(2026, 11, 20), "100" ], [ result.data.date, result.data.price ]
+  end
+
+  test "fetch_security_price fails when only a later close is available" do
+    @provider.stubs(:throttle_request)
+    stub_request(:get, %r{\Ahttps://api\.twelvedata\.com/time_series\?})
+      .to_return(body: { values: [ { datetime: "2026-11-23", close: "101" } ] }.to_json)
+
+    result = @provider.fetch_security_price(symbol: "VTI", exchange_operating_mic: "ARCX", date: Date.new(2026, 11, 22))
+
+    assert_not result.success?
+    assert_equal "No prices found for security VTI on or before 2026-11-22", result.error.message
+  end
+
   # ================================
   #   Error Transformer Tests
   # ================================
