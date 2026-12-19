@@ -8,6 +8,64 @@ class ProviderMerchantTest < ActiveSupport::TestCase
     @provider_merchant = ProviderMerchant.create!(name: "Acme Synced", source: "plaid")
   end
 
+  test "customized_by? is true only for a name or website change" do
+    @provider_merchant.update!(website_url: "acme.example")
+
+    assert @provider_merchant.customized_by?({ name: "Acme Local" })
+    assert @provider_merchant.customized_by?({ website_url: "acme.test" })
+    assert @provider_merchant.customized_by?({ website_url: "" }), "a submitted blank website clears it"
+
+    assert_not @provider_merchant.customized_by?({})
+    assert_not @provider_merchant.customized_by?({ name: "Acme Synced" })
+    assert_not @provider_merchant.customized_by?({ name: "" })
+    assert_not @provider_merchant.customized_by?({ website_url: " acme.example " })
+    assert_not @provider_merchant.customized_by?({ color: "#4da568" })
+
+    @provider_merchant.update!(website_url: " acme.example ")
+    assert_not @provider_merchant.customized_by?({ website_url: "acme.example" }), "stored padding is not a change"
+  end
+
+  test "convert_to_family_merchant_for moves the family's bills on the merchant" do
+    create_transaction(merchant: @provider_merchant)
+    series = provider_series
+
+    family_merchant = @provider_merchant.convert_to_family_merchant_for(@family, { name: "Acme Local" })
+
+    assert_equal family_merchant.id, series.reload.merchant_id
+  end
+
+  test "convert_to_family_merchant_for changes nothing when a bill would collide with the reused merchant's" do
+    entry = create_transaction(merchant: @provider_merchant)
+    series = provider_series
+    existing = @family.merchants.create!(name: "Acme Local")
+    @family.recurring_transactions.create!(series_attributes(merchant: existing))
+
+    assert_raises(Merchant::RecurringSeriesConflictError) do
+      @provider_merchant.convert_to_family_merchant_for(@family, { name: "Acme Local" })
+    end
+
+    assert_equal @provider_merchant.id, entry.reload.entryable.merchant_id
+    assert_equal @provider_merchant.id, series.reload.merchant_id
+  end
+
+  test "convert_to_family_merchant_for re-raises unique violations that aren't bill collisions" do
+    create_transaction(merchant: @provider_merchant)
+    Entry.stubs(:mark_user_modified_for_transactions!).raises(ActiveRecord::RecordNotUnique, "duplicate key value violates unique constraint \"other_index\"")
+
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      @provider_merchant.convert_to_family_merchant_for(@family, { name: "Acme Local" })
+    end
+  end
+
+  test "unlink_from_family keeps the links when the unlink marker can't be saved" do
+    entry = create_transaction(merchant: @provider_merchant)
+    FamilyMerchantAssociation.any_instance.stubs(:update!).raises(ActiveRecord::RecordInvalid)
+
+    assert_raises(ActiveRecord::RecordInvalid) { @provider_merchant.unlink_from_family(@family) }
+
+    assert_equal @provider_merchant.id, entry.reload.entryable.merchant_id
+  end
+
   # Regression: issue #1977. Converting a synced merchant to a family merchant
   # reassigns merchant_id via update_all; the entries must be flagged so the
   # next provider sync doesn't revert the conversion.
@@ -356,5 +414,18 @@ class ProviderMerchantTest < ActiveSupport::TestCase
 
     def brandfetch_logo(domain)
       "https://cdn.brandfetch.io/#{domain}/icon/fallback/lettermark/w/40/h/40?c=test_client_id"
+    end
+
+  private
+
+    def series_attributes(merchant:)
+      {
+        account: accounts(:depository), merchant: merchant, amount: 42, currency: "USD", expected_day_of_month: 3,
+        next_expected_date: 1.month.from_now.to_date, last_occurrence_date: Date.current, status: "active", occurrence_count: 2
+      }
+    end
+
+    def provider_series
+      @family.recurring_transactions.create!(series_attributes(merchant: @provider_merchant))
     end
 end
