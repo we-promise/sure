@@ -198,6 +198,7 @@ en:
       sources:
         ai: AI
         bayes: the local Bayes classifier
+        merchant_category: its merchant's usual category
       labels:
         ai:
           current: AI
@@ -205,6 +206,9 @@ en:
         bayes:
           current: Bayes
           history: Bayes history
+        merchant_category:
+          current: Merchant
+          history: Merchant history
     transaction:
       pending: Pending
       pending_tooltip: Pending transaction — may change when posted
@@ -417,7 +421,7 @@ en:
           without: Without attachment
         ai_filter:
           current: AI
-          current_description: Category is still the one assigned automatically (AI or Bayes).
+          current_description: Category is still the one assigned automatically (AI, Bayes or merchant history).
           history: AI history
           history_description: Was auto-categorized, but the category has been changed since.
         type_filter:
