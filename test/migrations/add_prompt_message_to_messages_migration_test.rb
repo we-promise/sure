@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require Rails.root.join("db/migrate/20261126120000_add_prompt_message_to_messages")
+require Rails.root.join("db/migrate/20261219140000_add_prompt_message_to_messages")
 
 class AddPromptMessageToMessagesMigrationTest < ActiveSupport::TestCase
   # Starts from the table before the migration. DDL is transactional in
@@ -43,6 +43,21 @@ class AddPromptMessageToMessagesMigrationTest < ActiveSupport::TestCase
     Message.where(id: prompt).delete_all
 
     assert_nil prompt_of(reply)
+  end
+
+  test "keeps the recorded links when it already ran under its earlier version" do
+    run_quietly(:up)
+    Message.reset_column_information
+    chat = chats(:two)
+    chat.messages.delete_all
+    prompt = insert_message(chat, "UserMessage", 2.minutes.ago)
+    insert_message(chat, "UserMessage", 1.minute.ago)
+    reply = insert_message(chat, "AssistantMessage", Time.current)
+    Message.where(id: reply).update_all(prompt_message_id: prompt)
+
+    run_quietly(:up)
+
+    assert_equal prompt, prompt_of(reply)
   end
 
   private

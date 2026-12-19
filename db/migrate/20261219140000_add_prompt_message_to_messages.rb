@@ -3,7 +3,11 @@
 # replies get the user message before them in their chat, the same guess
 # Retry made until now.
 class AddPromptMessageToMessages < ActiveRecord::Migration[8.1]
+  # Idempotent: an instance that ran this under its earlier version
+  # (20261126120000) already has the column and the links.
   def up
+    return if column_exists?(:messages, :prompt_message_id)
+
     add_reference :messages, :prompt_message, type: :uuid, index: true,
                   foreign_key: { to_table: :messages, on_delete: :nullify }
 
