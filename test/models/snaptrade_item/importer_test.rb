@@ -3,6 +3,8 @@ require "test_helper"
 class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
+  VALID_ACCOUNT_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7".freeze
+
   setup do
     @snaptrade_account = snaptrade_accounts(:fidelity_401k)
     @provider = mock("snaptrade_provider")
@@ -17,6 +19,64 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
     @provider.stubs(:rate_limit_error).returns(Provider::Snaptrade::RateLimitError.new("Rate limit exceeded"))
 
     assert_raises(Provider::Snaptrade::RateLimitError) { @importer.import }
+  end
+
+  test "malformed account rows are recorded and the next account is still imported" do
+    @provider.stubs(:list_accounts).returns([ [], 42, { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert snaptrade_items(:configured_item).snaptrade_accounts.exists?(snaptrade_account_id: VALID_ACCOUNT_ID)
+    assert_equal 2, @importer.send(:stats)["accounts_skipped"]
+    assert_equal 2, @importer.send(:stats)["total_errors"]
+  end
+
+  test "an unlinked account is kept when another row could not be identified" do
+    @provider.stubs(:list_accounts).returns([ [], { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert SnaptradeAccount.exists?(@snaptrade_account.id)
+  end
+
+  test "an unlinked account is kept when another row has a blank ID" do
+    @provider.stubs(:list_accounts).returns([ { "id" => " ", "name" => "Unknown" }, { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert SnaptradeAccount.exists?(@snaptrade_account.id)
+  end
+
+  test "an unlinked account is kept when another row has a non-string ID" do
+    @provider.stubs(:list_accounts).returns([ { "id" => [], "name" => "Unknown" }, { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert SnaptradeAccount.exists?(@snaptrade_account.id)
+    assert_not SnaptradeAccount.exists?(snaptrade_account_id: "[]")
+  end
+
+  test "an unlinked account is kept when another row has an ID that is not a UUID" do
+    @provider.stubs(:list_accounts).returns([ { "id" => "unknown", "name" => "Unknown" }, { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert SnaptradeAccount.exists?(@snaptrade_account.id)
+    assert_not SnaptradeAccount.exists?(snaptrade_account_id: "unknown")
+  end
+
+  test "an unlinked account missing from a complete account list is pruned" do
+    @provider.stubs(:list_accounts).returns([ { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert_not SnaptradeAccount.exists?(@snaptrade_account.id)
   end
 
   # The flag is how anything outside the job chain (the item's syncing state,
