@@ -46,6 +46,25 @@ class ContributionLimitTest < ActiveSupport::TestCase
     assert @limit.valid?
   end
 
+  test "year start month and day must be in range, not just a valid date" do
+    [ [ -1, 1 ], [ 0, 1 ], [ 13, 1 ] ].each do |month, day|
+      @limit.assign_attributes(year_start_month: month, year_start_day: day)
+      assert_not @limit.valid?, "#{month}/#{day} should be invalid"
+      assert @limit.errors.of_kind?(:year_start_month, :inclusion), "#{month}/#{day} should name the start month"
+    end
+
+    [ [ 1, -1 ], [ 1, 0 ], [ 1, 32 ] ].each do |month, day|
+      @limit.assign_attributes(year_start_month: month, year_start_day: day)
+      assert_not @limit.valid?, "#{month}/#{day} should be invalid"
+      assert @limit.errors.of_kind?(:year_start_day, :inclusion), "#{month}/#{day} should name the start day"
+    end
+
+    [ [ 1, 1 ], [ 12, 31 ] ].each do |month, day|
+      @limit.assign_attributes(year_start_month: month, year_start_day: day)
+      assert @limit.valid?, "#{month}/#{day} should be valid"
+    end
+  end
+
   test "an investment account of the family can be attached" do
     @limit.accounts << @tfsa
 

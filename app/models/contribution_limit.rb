@@ -9,6 +9,8 @@ class ContributionLimit < ApplicationRecord
   validates :name, presence: true
   validates :amount, presence: true, numericality: { greater_than_or_equal_to: 0 }
   validates :currency, presence: true
+  validates :year_start_month, inclusion: { in: 1..12 }
+  validates :year_start_day, inclusion: { in: 1..31 }
   validate :year_start_must_fall_in_every_year
 
   # Limits whose every account +user+ can access, as /accounts lists them, so
