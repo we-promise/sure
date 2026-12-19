@@ -8,10 +8,14 @@ class Account < ApplicationRecord
 
   after_destroy_commit :move_account_statements_to_inbox
 
+  # PostgreSQL text can't hold a NUL byte, so one would fail the save.
+  normalizes :custom_group, with: ->(value) { value.delete("\u0000").squish.presence }
+
   # Property checks its cost tag once it belongs to a saved account; a new
   # one cannot reach the family yet, so the new account checks it.
   validate :cost_tag_in_family, if: -> { new_record? && property? && accountable&.cost_tag_id.present? }
   validates :name, :balance, :currency, presence: true
+  validates :custom_group, length: { maximum: AccountGrouping::CUSTOM_GROUP_MAX_LENGTH }, allow_nil: true
   validates :exclude_from_reports, inclusion: { in: [ true, false ] }
   validate :owner_belongs_to_family, if: -> { owner_id.present? && family_id.present? }
 

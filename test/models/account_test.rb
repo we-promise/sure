@@ -1596,6 +1596,13 @@ class AccountTest < ActiveSupport::TestCase
     end
   end
 
+  test "custom group drops NUL bytes PostgreSQL can't store" do
+    account = accounts(:depository)
+    account.update!(custom_group: "Home\u0000 loan")
+
+    assert_equal "Home loan", account.reload.custom_group
+  end
+
   private
     def create_loan_with_start_date(start_date, opening_balance_date)
       Account.create_and_sync(
