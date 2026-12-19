@@ -485,4 +485,41 @@ module TransactionsHelper
     @transfer_match_visible_account_ids ||= (@accessible_account_ids || accessible_accounts.pluck(:id)).to_set
     Transfer::PendingMatch.new(transaction, visible_account_ids: @transfer_match_visible_account_ids)
   end
+
+  # A receipt line's amount after its discount, as money: in the receipt's currency, or the
+  # transaction's when the receipt named none Sure knows. nil when the line has no amount.
+  def receipt_item_amount(item, purchase:, fallback_currency:)
+    return if item.amount.nil?
+
+    currency = ReceiptScan.known_currency?(purchase.currency) ? purchase.currency : fallback_currency
+    format_money(Money.new(item.amount, currency))
+  end
+
+  RECEIPT_STATUS_TONES = { "completed" => :success, "needs_review" => :warning, "failed" => :error }.freeze
+
+  # The pill tone for a receipt scan's status.
+  def receipt_status_tone(scan)
+    RECEIPT_STATUS_TONES.fetch(scan.status, :neutral)
+  end
+
+  # Review reasons that only ask for the payment to be split.
+  RECEIPT_SPLIT_ADVICE = %w[split_after_booking split_after_review].freeze
+
+  # A receipt's review messages, each with the matched entries the user can still open. Split
+  # advice goes once the payment is split; the split due after booking also changes once the
+  # bank books the payment.
+  def receipt_review_reasons(scan, pending:, split:)
+    reasons = Array(scan.review_reasons).select { |reason| reason.is_a?(Hash) }
+    reasons = reasons.reject { |reason| reason["reason"].in?(RECEIPT_SPLIT_ADVICE) } if split
+    match_ids = reasons.map { |reason| Array(reason["entry_ids"].presence || reason["entry_id"]).map(&:to_s) }
+    openable = match_ids.flatten.any? ? Current.accessible_entries.where(id: match_ids.flatten.uniq).pluck(:id).to_set : Set.new
+
+    reasons.zip(match_ids).map do |reason, ids|
+      key = reason["reason"] == "split_after_booking" && !pending ? "split_after_booking_booked" : reason["reason"]
+      {
+        message: t("transactions.receipt.reasons.#{key}", default: reason["reason"].to_s.humanize),
+        entry_ids: ids.select { |id| openable.include?(id) }
+      }
+    end
+  end
 end
