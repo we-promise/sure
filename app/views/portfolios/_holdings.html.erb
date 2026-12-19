@@ -1,4 +1,4 @@
-<%# locals: (statement:, period:, as_of:, rows:, sort:, dir:) %>
+<%# locals: (statement:, period:, as_of:, rows:, sort:, dir:, by:) %>
 
 <%#
   One row per security across every account, sorted by the statement. Every
@@ -10,13 +10,14 @@
 %>
 <%
   sorting = { active_sort: sort, active_dir: dir }
-  header = ->(label, key) { holdings_sort_header(label, key, **sorting) }
+  header = ->(label, key) { holdings_sort_header(label, key, **sorting, by: by) }
 %>
 
 <%= render DS::Table.new(
       rows: rows,
       inset: true,
       id: "portfolio-holdings",
+      class: "@container",
       label: t("portfolios.holdings.label"),
       row_class: ->(_row) { "hover:bg-container-hover" },
       row_opts: ->(row) { { data: { portfolio_holding: row.ticker } } },
@@ -51,23 +52,34 @@
         </div>
       </div>
     </div>
+    <%# The sortable figures keep their sort links as labels: their column
+        headers hide with the columns. %>
+    <%= render "portfolios/stacked_figures", figures: [
+          [ t("portfolios.holdings.columns.accounts"), row.accounts_count.to_s, false ],
+          [ t("portfolios.holdings.columns.qty"), format_quantity(row.qty, exact: row.security.crypto?), true ],
+          [ t("portfolios.holdings.columns.avg_cost"), (row.avg_cost ? format_money(row.avg_cost) : "—"), true ],
+          [ header.call(t("portfolios.holdings.columns.value"), "value"), render("shared/holding_value", amount: row.amount, unvalued_positions: row.unvalued_positions), true ],
+          [ header.call(t("portfolios.holdings.columns.weight"), "weight"), (row.weight ? number_to_percentage(row.weight, precision: 1) : t("shared.holding_value.unavailable")), false ],
+          [ header.call(t("portfolios.holdings.columns.unrealized"), "return"), render("portfolios/holding_unrealized", row: row), false ],
+          [ header.call(t("portfolios.holdings.columns.day_change"), "day_change"), render("portfolios/holding_day_change", row: row), false ]
+        ] %>
   <% end %>
 
-  <% table.with_column(t("portfolios.holdings.columns.accounts"), numeric: true, class: "text-secondary") { |row| row.accounts_count.to_s } %>
+  <% table.with_column(t("portfolios.holdings.columns.accounts"), numeric: true, hide_below: :sm, class: "text-secondary") { |row| row.accounts_count.to_s } %>
 
-  <% table.with_column(t("portfolios.holdings.columns.qty"), numeric: true, class: "privacy-sensitive") { |row| format_quantity(row.qty, exact: row.security.crypto?) } %>
+  <% table.with_column(t("portfolios.holdings.columns.qty"), numeric: true, hide_below: :sm, class: "privacy-sensitive") { |row| format_quantity(row.qty, exact: row.security.crypto?) } %>
 
-  <% table.with_column(t("portfolios.holdings.columns.avg_cost"), numeric: true, class: "privacy-sensitive") do |row| %>
+  <% table.with_column(t("portfolios.holdings.columns.avg_cost"), numeric: true, hide_below: :sm, class: "privacy-sensitive") do |row| %>
     <%= row.avg_cost ? format_money(row.avg_cost) : tag.span("—", class: "text-secondary") %>
   <% end %>
 
-  <% table.with_column(header.call(t("portfolios.holdings.columns.value"), "value"), numeric: true, aria_sort: holdings_aria_sort("value", **sorting)) do |row| %>
+  <% table.with_column(header.call(t("portfolios.holdings.columns.value"), "value"), numeric: true, hide_below: :sm, aria_sort: holdings_aria_sort("value", **sorting)) do |row| %>
     <%= tag.div class: "privacy-sensitive", data: { portfolio_value: true } do %>
       <%= render "shared/holding_value", amount: row.amount, unvalued_positions: row.unvalued_positions %>
     <% end %>
   <% end %>
 
-  <% table.with_column(header.call(t("portfolios.holdings.columns.weight"), "weight"), numeric: true, aria_sort: holdings_aria_sort("weight", **sorting)) do |row| %>
+  <% table.with_column(header.call(t("portfolios.holdings.columns.weight"), "weight"), numeric: true, hide_below: :sm, aria_sort: holdings_aria_sort("weight", **sorting)) do |row| %>
     <% if row.weight %>
       <div class="flex justify-end items-center gap-2" data-portfolio-weight>
         <%= render DS::ProgressRing.new(percent: row.weight, size: 16, stroke_width: 2, show_percent: false) %>
@@ -78,27 +90,11 @@
     <% end %>
   <% end %>
 
-  <% table.with_column(header.call(t("portfolios.holdings.columns.unrealized"), "return"), numeric: true, aria_sort: holdings_aria_sort("return", **sorting)) do |row| %>
-    <% if row.unrealized %>
-      <%= render "shared/trend_figure", trend: row.unrealized %>
-    <% else %>
-      <p class="text-secondary"><%= t("shared.holding_value.unavailable") %></p>
-      <% if row.amount.nil? %>
-        <p class="text-xs text-secondary"><%= t("shared.holding_value.no_exchange_rate") %></p>
-      <% elsif row.positions.none?(&:avg_cost) %>
-        <p class="text-xs text-secondary"><%= t("portfolios.holdings.no_cost_basis") %></p>
-      <% end %>
-    <% end %>
+  <% table.with_column(header.call(t("portfolios.holdings.columns.unrealized"), "return"), numeric: true, hide_below: :sm, aria_sort: holdings_aria_sort("return", **sorting)) do |row| %>
+    <%= render "portfolios/holding_unrealized", row: row %>
   <% end %>
 
-  <% table.with_column(header.call(t("portfolios.holdings.columns.day_change"), "day_change"), numeric: true, aria_sort: holdings_aria_sort("day_change", **sorting)) do |row| %>
-    <% if row.day_change %>
-      <%= render "shared/trend_figure",
-                 trend: row.day_change,
-                 note: (t("portfolios.holdings.day_change_partial", covered: row.day_change_positions, total: row.priced_positions) if row.day_change_partial?),
-                 note_data: { day_change_partial: true } %>
-    <% else %>
-      <p class="text-secondary">—</p>
-    <% end %>
+  <% table.with_column(header.call(t("portfolios.holdings.columns.day_change"), "day_change"), numeric: true, hide_below: :sm, aria_sort: holdings_aria_sort("day_change", **sorting)) do |row| %>
+    <%= render "portfolios/holding_day_change", row: row %>
   <% end %>
 <% end %>
