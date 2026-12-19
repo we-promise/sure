@@ -52,14 +52,14 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should reject unsupported file types" do
-    file = fixture_file_upload("test.txt", "text/plain")
+    file = fixture_file_upload("test.txt", "image/png")
 
     assert_no_difference "@transaction.attachments.count" do
       post transaction_attachments_path(@transaction), params: { attachment: file }
     end
 
     assert_redirected_to transaction_path(@transaction)
-    assert_match "unsupported format", flash[:alert]
+    assert_match "Failed to upload attachment: file 1 has unsupported format", flash[:alert]
   end
 
   test "should reject exceeding attachment count limit" do

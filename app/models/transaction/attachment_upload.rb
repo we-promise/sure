@@ -2,6 +2,7 @@
 
 class Transaction::AttachmentUpload
   Invalid = Class.new(StandardError)
+  InvalidFile = Class.new(Invalid)
   Upload = Data.define(:file, :content_type, :digest)
 
   def initialize(transaction)
@@ -14,16 +15,35 @@ class Transaction::AttachmentUpload
     uploads = files.map.with_index(1) { |file, index| prepare(file, index) }
     uploads = uploads.uniq(&:digest) if deduplicate
 
-    @transaction.with_lock(requires_new: true) do
-      existing = @transaction.attachments_attachments.includes(:blob).to_a
-      by_digest = deduplicate ? existing.index_by { |item| item.blob.metadata["sha256"] } : {}
-      fresh = uploads.reject { |upload| by_digest.key?(upload.digest) }
-      check_count!(existing.size + fresh.size)
-      added = fresh.empty? ? [] : attach!(fresh)
-      next added unless deduplicate
+    staged = {}
+    begin
+      # Recheck under the lock after storage I/O. Each pass stages at least
+      # one more file, even if a previously matched attachment was deleted.
+      loop do
+        missing = []
+        result = @transaction.with_lock do
+          existing = @transaction.attachments_attachments.includes(:blob).to_a
+          by_digest = deduplicate ? existing.index_by { |item| item.blob.metadata["sha256"] } : {}
+          fresh = uploads.reject { |upload| by_digest.key?(upload.digest) }
+          check_count!(existing.size + fresh.size)
+          missing = fresh.reject { |upload| staged.key?(upload) }
+          next if missing.any?
 
-      added.each { |item| by_digest[item.blob.metadata.fetch("sha256")] = item }
-      uploads.map { |upload| by_digest.fetch(upload.digest) }
+          added = fresh.empty? ? [] : attach!(staged.values_at(*fresh))
+          next added unless deduplicate
+
+          added.each { |item| by_digest[item.blob.metadata.fetch("sha256")] = item }
+          uploads.map { |upload| by_digest.fetch(upload.digest) }
+        end
+        if result
+          staged.delete_if { |_, blob| result.any? { |item| item.blob_id == blob.id } }
+          return result
+        end
+
+        missing.each { |upload| stage!(upload, staged) }
+      end
+    ensure
+      staged.each_value { |blob| discard(blob) }
     end
   end
 
@@ -34,10 +54,11 @@ class Transaction::AttachmentUpload
     end
 
     def prepare(file, index)
-      unless file.is_a?(ActionDispatch::Http::UploadedFile) && file.size.positive?
+      unless file.is_a?(ActionDispatch::Http::UploadedFile)
         raise Invalid, I18n.t("transactions.attachments.no_files_selected")
       end
 
+      invalid_file!(:empty_file, index:) if file.size.zero?
       if file.size > Transaction::MAX_ATTACHMENT_SIZE
         invalid_file!(:too_large, index:, max_mb: Transaction::MAX_ATTACHMENT_SIZE / 1.megabyte)
       end
@@ -52,25 +73,27 @@ class Transaction::AttachmentUpload
     end
 
     def invalid_file!(error, **options)
-      raise Invalid, @transaction.errors.generate_message(:attachments, error, **options)
+      raise InvalidFile, @transaction.errors.generate_message(:attachments, error, **options)
     end
 
-    def attach!(uploads)
-      # Store bytes before committing the rows. A failed write must never look
-      # like a successful retry, and a rollback cannot remove storage objects.
-      blobs = uploads.map do |upload|
-        upload.file.rewind
-        # Split Active Storage's create_and_upload! so cleanup starts after
-        # the database reserves the key and before storage receives bytes.
-        blob = ActiveStorage::Blob.create_after_unfurling!(
-          io: upload.file.tempfile, filename: upload.file.original_filename,
-          content_type: upload.content_type, identify: false, metadata: { "sha256" => upload.digest }
-        )
-        Transaction.current_transaction.after_rollback { blob.delete }
-        blob.upload_without_unfurling(upload.file.tempfile)
-        blob
-      end
+    def stage!(upload, staged)
+      upload.file.rewind
+      # Reserve the key and track it for cleanup before writing any bytes.
+      blob = ActiveStorage::Blob.create_after_unfurling!(
+        io: upload.file.tempfile, filename: upload.file.original_filename,
+        content_type: upload.content_type, identify: false, metadata: { "sha256" => upload.digest }
+      )
+      staged[upload] = blob
+      blob.upload_without_unfurling(upload.file.tempfile)
+    end
 
+    def discard(blob)
+      blob.purge
+    rescue StandardError => e
+      Rails.logger.error "Transaction attachment cleanup failed for blob #{blob.id}: #{e.class}"
+    end
+
+    def attach!(blobs)
       @transaction.attachments = @transaction.attachments.blobs + blobs
       @transaction.save!
       @transaction.attachments_attachments.where(blob: blobs).includes(:blob).to_a

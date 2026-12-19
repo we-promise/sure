@@ -3,6 +3,8 @@
 require "test_helper"
 
 class Api::V1::TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+
   setup do
     @transaction = transactions(:one)
     @url = api_v1_transaction_attachments_path(@transaction)
@@ -32,7 +34,9 @@ class Api::V1::TransactionAttachmentsControllerTest < ActionDispatch::Integratio
   test "rolls back stored bytes and rows when a batch fails before commit" do
     service = ActiveStorage::Blob.service
     stored_keys = []
+    depth = Transaction.connection.open_transactions
     service.expects(:upload).twice.with do |key, *_|
+      assert_equal depth, Transaction.connection.open_transactions
       assert ActiveStorage::Blob.exists?(key: key), "Reserve the blob key before writing bytes"
       stored_keys << key
       true
@@ -44,6 +48,56 @@ class Api::V1::TransactionAttachmentsControllerTest < ActionDispatch::Integratio
     end
     assert_empty stored_keys
     assert_empty @transaction.attachments
+  end
+
+  test "a failed cleanup does not hide the upload error or stop other purges" do
+    service = ActiveStorage::Blob.service
+    service.expects(:upload).twice.returns(nil).then.raises(ActiveStorage::IntegrityError)
+    service.expects(:delete).twice.raises(IOError).then.returns(nil)
+
+    assert_raises(ActiveStorage::IntegrityError) { post_files([ pdf, pdf("other") ]) }
+    assert_empty @transaction.attachments
+  end
+
+  test "discards the staged copy when another request attaches the same bytes during upload" do
+    bytes = "%PDF-1.4\nreceipt"
+    winner = ActiveStorage::Blob.create_and_upload!(
+      io: StringIO.new(bytes), filename: "first.pdf", content_type: "application/pdf",
+      metadata: { "sha256" => Digest::SHA256.hexdigest(bytes) }
+    )
+    service = ActiveStorage::Blob.service
+    service.expects(:upload).with do |key, *_|
+      @transaction.attachments.attach(winner)
+      key != winner.key
+    end
+    service.expects(:delete).with { |key| key != winner.key }
+
+    assert_no_difference("ActiveStorage::Blob.count") { post_files([ pdf ]) }
+    assert_response :ok
+    assert_equal [ winner.id ], @transaction.attachments.pluck(:blob_id)
+    assert_equal [ "first.pdf" ], response.parsed_body.fetch("attachments").pluck("filename")
+  end
+
+  test "legacy files without a digest stay separate from retryable uploads" do
+    @transaction.attachments.attach(io: StringIO.new("%PDF-1.4\nreceipt"), filename: "legacy.pdf", content_type: "application/pdf")
+    assert_difference("@transaction.attachments.count", 1) do
+      2.times do
+        post_files([ pdf ])
+        assert_response :ok
+      end
+    end
+  end
+
+  test "queues the purge only after the transaction commits" do
+    post_files([ pdf ])
+    attachment = @transaction.attachments.first
+    assert_enqueued_with(job: ActiveStorage::PurgeJob, args: [ attachment.blob ]) do
+      Transaction.transaction(requires_new: true) do
+        assert_no_enqueued_jobs only: ActiveStorage::PurgeJob do
+          @transaction.purge_attachment(attachment)
+        end
+      end
+    end
   end
 
   test "retries reuse the attachment even when renamed or mixed with new files" do

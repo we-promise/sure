@@ -32,7 +32,8 @@ class Transaction < ApplicationRecord
   validate :validate_attachments, if: -> { attachments.attached? }
 
   def purge_attachment(attachment)
-    with_lock { attachments_attachments.find(attachment.id).purge_later }
+    # Active Storage schedules the dependent blob purge after destroy commits.
+    with_lock { attachments_attachments.find(attachment.id).destroy! }
   end
 
   accepts_nested_attributes_for :taggings, allow_destroy: true

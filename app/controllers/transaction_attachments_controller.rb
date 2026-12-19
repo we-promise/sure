@@ -22,12 +22,13 @@ class TransactionAttachmentsController < ApplicationController
       format.turbo_stream { flash.now[:notice] = message }
     end
   rescue Transaction::AttachmentUpload::Invalid => e
+    message = e.is_a?(Transaction::AttachmentUpload::InvalidFile) ? t("transactions.attachments.failed_upload", error: e.message) : e.message
     respond_to do |format|
-      format.html { redirect_back_or_to transaction_path(@transaction), alert: e.message }
-      format.turbo_stream { flash.now[:alert] = e.message }
+      format.html { redirect_back_or_to transaction_path(@transaction), alert: message }
+      format.turbo_stream { flash.now[:alert] = message }
     end
   rescue => e
-    logger.error "Transaction attachment failure: #{e.class}"
+    log_attachment_failure(e)
     respond_to do |format|
       format.html { redirect_back_or_to transaction_path(@transaction), alert: t("transactions.attachments.upload_failed") }
       format.turbo_stream { flash.now[:alert] = t("transactions.attachments.upload_failed") }
@@ -47,7 +48,7 @@ class TransactionAttachmentsController < ApplicationController
       format.turbo_stream { flash.now[:notice] = message }
     end
   rescue => e
-    logger.error "Transaction attachment failure: #{e.class}"
+    log_attachment_failure(e)
     respond_to do |format|
       format.html { redirect_back_or_to transaction_path(@transaction), alert: t("transactions.attachments.delete_failed") }
       format.turbo_stream { flash.now[:alert] = t("transactions.attachments.delete_failed") }
@@ -55,6 +56,10 @@ class TransactionAttachmentsController < ApplicationController
   end
 
   private
+
+    def log_attachment_failure(error)
+      logger.error "Transaction attachment #{action_name} failed: #{error.class}\n#{Rails.backtrace_cleaner.clean(error.backtrace).join("\n")}"
+    end
 
     def set_transaction
       @transaction = Current.family.transactions
