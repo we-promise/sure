@@ -47,6 +47,20 @@ class Security < ApplicationRecord
     Setting.brand_fetch_icon_url(base_asset, namespace: "crypto")
   end
 
+  # ISO 6166: two letters, nine alphanumerics, one check digit. Only the shape
+  # is checked, which is what keeps a stray value out of the URL path.
+  ISIN_FORMAT = /\A[A-Z]{2}[A-Z0-9]{9}[0-9]\z/
+
+  # Brandfetch resolves an ISIN to the issuer's brand, which a bare ticker
+  # cannot do: it carries no listing venue, and a broker's internal id
+  # ("SAXO-STOCK:13858") means nothing to Brandfetch at all.
+  def self.brandfetch_isin_url(isin)
+    isin = isin.to_s.strip.upcase
+    return nil unless isin.match?(ISIN_FORMAT)
+
+    Setting.brand_fetch_icon_url(isin, namespace: "isin")
+  end
+
   # Classification taxonomy: the six-class / twelve-sub-class scheme other
   # portfolio trackers use, so an import maps onto it without a translation
   # table. The database enforces the same sets (chk_securities_asset_class,
@@ -452,12 +466,51 @@ class Security < ApplicationRecord
 
   def brandfetch_icon_url(width: nil, height: nil)
     identifier = extract_domain(website_url) if website_url.present?
+    # A ticker with a colon is a broker's internal id or a namespaced one
+    # (SAXO-STOCK:13858, BOND:..., CMDTY:...): Brandfetch cannot match it, and
+    # nil lets the views show the initials.
+    return nil if identifier.blank? && ticker.include?(":")
+
     identifier ||= ticker
 
     Setting.brand_fetch_icon_url(identifier, width: width, height: height)
   end
 
+  # Points the logo at the instrument's ISIN, for a security that has no website
+  # to take it from. It replaces only a logo that was generated from the ticker
+  # (or none), never a domain-based or provider logo, and never one a user
+  # picked. Without an ISIN it clears a generated logo built on a broker's id
+  # (ticker with a colon), but keeps an ISIN logo set by an earlier sync.
+  # A security carrying an exchange is a listing a provider resolved, which
+  # may be another issuer's than the caller's: its logo is left alone.
+  def assign_isin_logo(isin)
+    # Under the row lock, which reloads it: a provider that stored a logo or an
+    # exchange since this instance was loaded must not be overruled from a
+    # stale read.
+    with_lock do
+      next if website_url.present? || exchange_operating_mic.present?
+      next unless logo_url.blank? || ticker_generated_logo?
+
+      url = self.class.brandfetch_isin_url(isin)
+      if url
+        write_logo_url(url)
+      elsif isin.blank? && logo_url.present? && ticker.include?(":")
+        write_logo_url(nil)
+      end
+    end
+  end
+
   private
+    # No callbacks, but updated_at moves: cached fragments (transaction rows)
+    # key on the security's cache version.
+    def write_logo_url(url)
+      update_columns(logo_url: url, updated_at: Time.current)
+    end
+
+    def ticker_generated_logo?
+      logo_url.to_s.start_with?("https://cdn.brandfetch.io/#{ticker}/icon/")
+    end
+
     def convert_quote(price, currency, rates)
       to = Money::Currency.new(currency).iso_code
       return price if price.currency.iso_code == to
@@ -474,6 +527,10 @@ class Security < ApplicationRecord
 
 
     def stored_logo_url
+      # A ticker-generated URL for a broker id is one Brandfetch cannot match:
+      # rows saved before that was known keep it until a sync clears it.
+      return nil if website_url.blank? && ticker.include?(":") && ticker_generated_logo?
+
       Setting.transform_brand_fetch_url(logo_url).presence
     end
 
