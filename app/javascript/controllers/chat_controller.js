@@ -98,6 +98,13 @@ export default class extends Controller {
     });
   }
 
+  // Broadcast refreshes (e.g. account sync) re-render via Turbo morph while
+  // the chat DOM keeps its scroll position; only full renders should move it.
+  scrollAfterRender(event) {
+    if (event.detail?.renderMethod === "morph") return;
+    this.scheduleScrollToBottom();
+  }
+
   scheduleScrollToBottom() {
     cancelAnimationFrame(this.scrollFrame);
     this.scrollFrame = requestAnimationFrame(() => {
