@@ -112,6 +112,7 @@ it:
       requires_update: "La connessione necessita di aggiornamento"
       error: "Errore di sincronizzazione"
       status: "Ultima sincronizzazione %{timestamp} fa - %{summary}"
+      status_without_summary: "Ultima sincronizzazione %{timestamp} fa"
       status_never: "Mai sincronizzato"
       reconnect: "Riconnetti"
       connect_brokerage: "Connetti Brokerage"

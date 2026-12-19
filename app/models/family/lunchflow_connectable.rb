@@ -12,7 +12,7 @@ module Family::LunchflowConnectable
 
   def create_lunchflow_item!(api_key:, base_url: nil, item_name: nil)
     lunchflow_item = lunchflow_items.create!(
-      name: item_name || "Lunch Flow Connection",
+      name: item_name.presence || I18n.t("lunchflow_items.default_connection_name"),
       api_key: api_key,
       base_url: base_url
     )
@@ -20,9 +20,5 @@ module Family::LunchflowConnectable
     lunchflow_item.sync_later
 
     lunchflow_item
-  end
-
-  def has_lunchflow_credentials?
-    lunchflow_items.where.not(api_key: nil).exists?
   end
 end

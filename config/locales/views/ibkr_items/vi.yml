@@ -17,6 +17,7 @@ vi:
       requires_update: Thông tin xác thực cần chú ý
       error: Lỗi
       synced: Đã đồng bộ %{time} trước. %{summary}.
+      synced_without_summary: Đã đồng bộ %{time} trước.
       never_synced: Chưa bao giờ đồng bộ.
       setup_accounts: Thiết lập tài khoản
       delete: Xóa
