@@ -22,10 +22,11 @@ class Portfolio::Drift
     @missing_currencies ||= statement.unconvertible_currencies
   end
 
-  # Largest gap first. Targets that are set but fail validation give none;
-  # with none set, each held class is a row at a 0% target.
+  # Largest gap first. Targets that fail validation give none; with none set,
+  # each held class is a row at a 0% target. Empty weights fail the sum check,
+  # so with none set only an invalid band counts.
   def rows
-    @rows ||= missing_currencies.any? || (targets.set? && targets.invalid?) ? [] : build_rows
+    @rows ||= missing_currencies.any? || (targets.invalid? && (targets.set? || targets.errors.include?(:band))) ? [] : build_rows
   end
 
   # The unclassified amount and its share of the whole portfolio, or nil.
