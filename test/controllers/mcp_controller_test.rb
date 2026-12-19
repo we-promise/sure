@@ -581,6 +581,51 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an active MCP session stays valid past its original TTL" do
+    with_mcp_cache do
+      with_mcp_env do
+        session_id = initialize_mcp_session
+        headers = mcp_headers(@token).merge("Mcp-Session-Id" => session_id)
+
+        travel 20.hours
+        post "/mcp", params: jsonrpc_request("tools/list").to_json, headers: headers
+        assert_response :ok
+
+        travel 20.hours
+        post "/mcp", params: jsonrpc_request("tools/list").to_json, headers: headers
+        assert_response :ok
+
+        travel McpController::MCP_SESSION_TTL + 1.minute
+        post "/mcp", params: jsonrpc_request("tools/list").to_json, headers: headers
+        assert_response :not_found
+      end
+    end
+  end
+
+  test "notifications refresh an active MCP session and reject it after idle expiry" do
+    with_mcp_cache do
+      with_mcp_env do
+        session_id = initialize_mcp_session
+        headers = mcp_headers(@token).merge("Mcp-Session-Id" => session_id)
+        notification = jsonrpc_notification("notifications/initialized").to_json
+
+        2.times do
+          travel 20.hours
+          post "/mcp", params: notification, headers: headers
+          assert_response :accepted
+          assert_empty response.body
+        end
+
+        assert_equal @user.id, Rails.cache.read("mcp:session:#{session_id}")
+
+        travel McpController::MCP_SESSION_TTL + 1.minute
+        post "/mcp", params: notification, headers: headers
+        assert_response :not_found
+        assert_empty response.body
+      end
+    end
+  end
+
   test "tools/list rejects an invalid MCP session id" do
     with_mcp_env do
       post "/mcp", params: jsonrpc_request("tools/list", {}, id: 25).to_json,
@@ -594,6 +639,30 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       assert_equal 25, body["id"]
       assert_equal(-32600, body["error"]["code"])
       assert_includes body["error"]["message"], "Invalid MCP session id"
+    end
+  end
+
+  test "another user cannot take over an MCP session id" do
+    other_user = users(:family_member)
+    app = Doorkeeper::Application.create!(name: "Test MCP Client #{SecureRandom.hex(4)}", redirect_uri: "https://claude.ai/callback", confidential: false)
+    other_token = Doorkeeper::AccessToken.create!(application: app, resource_owner_id: other_user.id, scopes: "read_write", expires_in: 1.year) # pipelock:ignore
+
+    with_mcp_cache do
+      with_mcp_env do
+        session_id = initialize_mcp_session
+
+        post "/mcp", params: jsonrpc_request("tools/list").to_json,
+             headers: mcp_headers(other_token.token).merge("Mcp-Session-Id" => session_id)
+
+        assert_response :not_found
+
+        post "/mcp", params: jsonrpc_notification("notifications/initialized").to_json,
+             headers: mcp_headers(other_token.token).merge("Mcp-Session-Id" => session_id)
+
+        assert_response :not_found
+        assert_empty response.body
+        assert_equal @user.id, Rails.cache.read("mcp:session:#{session_id}")
+      end
     end
   end
 
