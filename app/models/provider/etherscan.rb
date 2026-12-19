@@ -9,7 +9,7 @@
 # history reading for a keyless Etherscan-compatible API that does answer them.
 class Provider::Etherscan
   include Provider::EvmExplorer
-  include HTTParty
+  include ProxiedHttparty
   include Provider::HttpTransport
   extend SslConfigurable
 
