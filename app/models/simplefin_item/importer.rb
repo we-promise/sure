@@ -876,7 +876,7 @@ class SimplefinItem::Importer
     # The rotation for `stored` against `transactions`, and the payload they merge
     # into (see import_account). A method so the save can run it again against
     # the payload as stored.
-    def merged_transaction_payload(stored, transactions, account_id)
+    def merged_transaction_payload(stored, transactions, account_id, prefer_incoming: true)
       # Stored rows the bridge re-issued under a new id give way to the new row,
       # or the id-keyed merge below keeps both and each becomes an entry.
       id_rotation = SimplefinAccount::TransactionIdRotation.new(stored, transactions)
@@ -921,8 +921,9 @@ class SimplefinItem::Importer
           return a_trans > b_trans ? a : b
         end
 
-        # 5) Stable: keep 'a'
-        a
+        # 5) Equal quality: accept corrections only from a current request.
+        # Out-of-order responses may still add previously unseen history.
+        prefer_incoming ? b : a
       end
 
       build_key = lambda do |tx|
@@ -942,6 +943,25 @@ class SimplefinItem::Importer
       merged_transactions = best_by_key.values
 
       [ id_rotation, merged_transactions ]
+    end
+
+    # Application-owned transaction ordering, separate from balances and holdings.
+    # Legacy/malformed metadata is unknown: accept the incoming snapshot's ties
+    # rather than treating a balance timestamp as transaction evidence.
+    def transactions_requested_at(extra)
+      value = extra.is_a?(Hash) ? extra["transactions_requested_at"] : nil
+      Time.iso8601(value) if value.is_a?(String)
+    rescue ArgumentError
+      nil
+    end
+
+    def transaction_snapshot_extra(extra, requested_at)
+      metadata = extra.is_a?(Hash) ? extra.deep_dup : {}
+      stored_at = transactions_requested_at(metadata)
+      if stored_at.nil? || requested_at >= stored_at
+        metadata["transactions_requested_at"] = requested_at.iso8601(6)
+      end
+      metadata
     end
 
     def import_account(account_data, requested_at: @requested_at || Time.current)
@@ -1013,10 +1033,15 @@ class SimplefinItem::Importer
       # Prefer non-pending records with a real posted timestamp over earlier
       # pending placeholders that sometimes come back with posted: 0.
       id_rotation = nil
-      if transactions.is_a?(Array) && transactions.any?
+      if transactions.is_a?(Array)
         stored_snapshot = simplefin_account.raw_transactions_payload.to_a
-        id_rotation, merged_transactions = merged_transaction_payload(stored_snapshot, transactions, account_id)
+        stored_transactions_at = transactions_requested_at(simplefin_account.extra)
+        id_rotation, merged_transactions = merged_transaction_payload(stored_snapshot, transactions, account_id,
+                                                                      prefer_incoming: stored_transactions_at.nil? || requested_at >= stored_transactions_at)
         attrs[:raw_transactions_payload] = merged_transactions
+        # An explicit empty full response advances ordering without evicting
+        # accumulated history. An omitted transaction field does neither.
+        attrs[:extra] = transaction_snapshot_extra(simplefin_account.extra, requested_at)
 
         Rails.logger.info "SimplefinItem::Importer#import_account - Merged result for account_id=#{account_id}: #{merged_transactions.count} total transactions"
 
@@ -1064,10 +1089,28 @@ class SimplefinItem::Importer
           # the re-keys and the payload on one snapshot, or the stale payload
           # would put an id back beside the entry the other sync re-keyed.
           if id_rotation && simplefin_account.persisted?
-            stored_now = SimplefinAccount.where(id: simplefin_account.id).lock.pick(:raw_transactions_payload).to_a
-            if stored_now != stored_snapshot
-              id_rotation, simplefin_account.raw_transactions_payload = merged_transaction_payload(stored_now, transactions, account_id)
+            stored_account = SimplefinAccount.lock.find(simplefin_account.id)
+            locked_attrs = attrs.dup
+            if stored_account.account_requested_at && requested_at < stored_account.account_requested_at
+              locked_attrs.slice!(:raw_transactions_payload, :extra, :raw_holdings_payload, :holdings_requested_at)
             end
+            if stored_account.holdings_requested_at && requested_at < stored_account.holdings_requested_at
+              locked_attrs.except!(:raw_holdings_payload, :holdings_requested_at)
+              holdings_changed = false
+            elsif holdings.is_a?(Array)
+              holdings_changed = stored_account.raw_holdings_payload != holdings.as_json
+            end
+
+            stored_transactions_at = transactions_requested_at(stored_account.extra)
+            id_rotation, locked_attrs[:raw_transactions_payload] = merged_transaction_payload(
+              stored_account.raw_transactions_payload.to_a, transactions, account_id,
+              prefer_incoming: stored_transactions_at.nil? || requested_at >= stored_transactions_at
+            )
+            # Save payload and watermark together under the same row lock, merging
+            # into current metadata so concurrent unrelated keys are not lost.
+            locked_attrs[:extra] = transaction_snapshot_extra(stored_account.extra, requested_at)
+            simplefin_account = stored_account
+            simplefin_account.assign_attributes(locked_attrs)
 
             # That sync's repair_stale_linkages may also have moved the linkage to
             # this account. The associations were loaded before the lock, so they
