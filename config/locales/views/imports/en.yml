@@ -214,6 +214,11 @@ en:
         manually_configure: Manually configure
         apply_template: Apply template
         sample_caption: Sample data from your uploaded CSV
+    mappings:
+      form:
+        security_placeholder: Search securities
+        exchange_placeholder: Choose an exchange
+        current_security: "Matched: %{security}"
     confirms:
       sure_import:
         title: Confirm your import
@@ -232,6 +237,8 @@ en:
         rows_label: Rows
         unassigned_account: Need to create a new account for unassigned rows?
         next: Next
+        save_failed: A change couldn't be saved, so you're still on this step. Try saving it again.
+        retry: Try again
       show:
         invalid_data: "You have invalid data, please edit until all errors are resolved"
         account_mapping_description: Assign all of your imported file's accounts to
@@ -248,6 +255,10 @@ en:
         tag_mapping_description: Assign all of your imported file's tags to %{product_name}'s
           existing tags.  You can also add new tags or leave them uncategorized.
         tag_mapping_title: Assign your tags
+        security_mapping_description: Match the tickers in your imported file to real
+          securities. Recognized tickers are matched automatically; map any unrecognized
+          labels so your trades fetch the correct prices.
+        security_mapping_title: Assign your securities
     uploads:
       sample_csv:
         unavailable: A sample CSV is not available for this import type.
@@ -319,6 +330,7 @@ en:
       account: "Account"
       category: "Category"
       tag: "Tag"
+      security: "Security"
     dry_run_resources:
       transactions: "Transactions"
       balances: "Balances"
