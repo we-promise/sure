@@ -154,6 +154,39 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal 2_000, day_two.end_balance - day_two.end_cash_balance
   end
 
+  # The edited holding has no trades, so the run writes no row for it today. An
+  # entry dated today still gives the day a balance, which must count the others.
+  test "a scoped run on a holding without trades counts the others when an entry is dated today" do
+    two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    untraded = Security.create!(ticker: "NOTRADEX", name: "No trades")
+    @account.holdings.create!(security: untraded, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+
+    travel 1.day
+    create_transaction(account: @account, amount: 10, date: Date.current, currency: "USD")
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ untraded.id ]).materialize_balances
+
+    day_two = @account.balances.find_by!(date: Date.current)
+    assert_equal 2_000, day_two.end_balance - day_two.end_cash_balance
+  end
+
+  # After a missed sync the last balance day can be an entry's date between the
+  # last holding rows and today.
+  test "a scoped run on a holding without trades counts the others when an entry follows the last rows" do
+    two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    untraded = Security.create!(ticker: "NOTRADEX", name: "No trades")
+    @account.holdings.create!(security: untraded, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+
+    travel 1.day
+    create_transaction(account: @account, amount: 10, date: Date.current, currency: "USD")
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ untraded.id ]).materialize_balances
+
+    latest = @account.balances.order(:date).last
+    assert_equal 2_000, latest.end_balance - latest.end_cash_balance
+  end
+
   # A sold-out security stays in the calculator's portfolio at qty 0, so a
   # later EUR price with no rate is still kept at 1:1. Nothing is valued at
   # that price, so no balance is wrong and none is marked.
