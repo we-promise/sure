@@ -6,7 +6,7 @@ class AccountsController < ApplicationController
   # layout: skip layout-only setup and never start an auto-sync from them.
   skip_before_action :sync_family, :set_default_chat, :restore_active_tabs, :detect_os, only: :sparkline
   before_action :set_account, only: %i[show activity_filters sparkline sync set_default remove_default clear_filter]
-  before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports reconcile_all destroy unlink confirm_unlink select_provider]
+  before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports toggle_exclude_from_auto_match reconcile_all destroy unlink confirm_unlink select_provider]
   before_action :ensure_linked_account, only: %i[confirm_unlink unlink]
   include Periodable
 
@@ -271,6 +271,21 @@ class AccountsController < ApplicationController
   # financial reports, dashboards, and exports.
   def toggle_exclude_from_reports
     @account.update!(exclude_from_reports: !@account.exclude_from_reports?)
+    redirect_to accounts_path
+  end
+
+  # Excluding an account removes its pending auto-match suggestions; including
+  # it again queues a match run so they come back without waiting for a sync.
+  def toggle_exclude_from_auto_match
+    excluding = !@account.exclude_from_auto_match?
+
+    begin
+      @account.family.update_auto_match_exclusion!(@account, excluded: excluding, user: Current.user)
+    rescue ActiveRecord::LockWaitTimeout
+      return redirect_to accounts_path, alert: t(".busy")
+    end
+    AutoMatchTransfersJob.perform_later(@account.family) unless excluding
+
     redirect_to accounts_path
   end
 
