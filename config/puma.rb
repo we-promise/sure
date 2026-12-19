@@ -52,6 +52,41 @@ plugin :tmp_restart
 
 pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
 
+# SIDEKIQ_EMBEDDED=true runs the background jobs inside this process instead of a
+# separate worker, so a small deploy loads the app once. Single mode only. See
+# docs/hosting/docker.md.
+if ENV["SIDEKIQ_EMBEDDED"] == "true"
+  # Clustered, the hooks below run in the master, which serves no requests, and
+  # workers forked again after a restart would inherit its Sidekiq. Puma runs
+  # before_fork only when it is about to fork cluster workers, so stop there.
+  # It logs and ignores a hook's errors, so exit rather than raise.
+  before_fork do
+    abort "SIDEKIQ_EMBEDDED=true runs Sidekiq inside Puma, which needs single mode, but " \
+      "Puma is starting cluster workers. Set WEB_CONCURRENCY to 1 in production (leave it " \
+      "unset elsewhere), or run a separate worker without SIDEKIQ_EMBEDDED (see docs/hosting/docker.md)."
+  end
+  # Single mode, the one wanted here, doesn't run before_fork: don't warn that it won't.
+  silence_fork_callback_warning
+
+  embedded_sidekiq = nil
+
+  after_booted do
+    require Rails.root.join("lib/embedded_sidekiq").to_s
+    embedded_sidekiq = EmbeddedSidekiq.build
+    embedded_sidekiq.run
+  end
+
+  # Stopping lets Sidekiq finish or requeue its jobs. It runs in its own thread
+  # because Puma fires after_stopped from its SIGTERM trap, where Sidekiq can't
+  # take the locks it stops with (ThreadError).
+  stop_sidekiq = proc { Thread.new { embedded_sidekiq&.stop }.join }
+
+  # A restart (bin/rails restart, tmp/restart.txt) replaces the process without
+  # firing after_stopped, so stop Sidekiq there too.
+  before_restart(&stop_sidekiq)
+  after_stopped(&stop_sidekiq)
+end
+
 if rails_env == "development"
   # Specifies a very generous `worker_timeout` so that the worker
   # isn't killed by Puma when suspended by a debugger.

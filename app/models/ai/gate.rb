@@ -170,9 +170,10 @@ class Ai::Gate
   def let_background_in = @monitor.synchronize { @external_chats -= 1 }
 
   # Writes the gate's state for the web, never under the gate's lock and never failing the request.
-  # Only a worker's, which its heartbeat keeps current: a web process's would overwrite it.
+  # Only a worker's, which its heartbeat keeps current: a web process's would overwrite it. A web
+  # process running Sidekiq embedded is the worker.
   def publish
-    return unless @host && Sidekiq.server?
+    return unless @host && (Sidekiq.server? || EmbeddedSidekiq.running?)
 
     # The state is taken in turn, so the last one written is the latest.
     @publishing.synchronize { State.write(@host, **@monitor.synchronize { state }) }

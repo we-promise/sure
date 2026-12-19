@@ -155,6 +155,10 @@ json_str() {
   printf '"%s"' "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
 }
 
+# How to stop the app, from inside a container, which can't see the compose
+# file: an install that runs the background jobs in web has no worker.
+STOP_APP="docker compose stop web worker, or just web if it runs the background jobs"
+
 manifest_value() {
   sed -n "s/^[[:space:]]*\"$2\": \"\([^\"]*\)\".*/\1/p" "$1/manifest.json" | head -n 1
 }
@@ -450,7 +454,7 @@ cmd_restore() {
 
   others=$(psql_value "SELECT count(*) FROM pg_stat_activity WHERE datname = '${POSTGRES_DB}' AND pid <> pg_backend_pid()" "$maint_db")
   if [ "$others" -gt 0 ] && [ "$force" != true ]; then
-    die "${others} other connection(s) to ${POSTGRES_DB}. Stop the app first: docker compose stop web worker (or pass --force)"
+    die "${others} other connection(s) to ${POSTGRES_DB}. Stop the app first (${STOP_APP}), or pass --force"
   fi
 
   if [ "$assume_yes" != true ]; then
@@ -521,7 +525,7 @@ cmd_restore() {
     others=$(psql_value "SELECT count(*) FROM pg_stat_activity WHERE datname = $(sql_literal "$POSTGRES_DB")" "$maint_db") \
       || abort_swap "could not count the connections to ${POSTGRES_DB}"
     if [ "$others" -gt 0 ] && [ "$force" != true ]; then
-      abort_swap "${others} connection(s) to ${POSTGRES_DB} were opened during the restore. Stop the app (docker compose stop web worker) and run the restore again, or pass --force"
+      abort_swap "${others} connection(s) to ${POSTGRES_DB} were opened during the restore. Stop the app (${STOP_APP}) and run the restore again, or pass --force"
     fi
     admin_sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $(sql_literal "$POSTGRES_DB")" \
       || abort_swap "could not end the connections to ${POSTGRES_DB} (only a superuser can end a superuser's session)"
@@ -572,9 +576,9 @@ cmd_restore() {
   log "Restored Sure ${version}. Next, on the host:"
   log "  1. Run the app on ${image}${image_by_commit:+ (or ${image_by_commit} for non-release builds)}:"
   if [ -f "${CONFIG_DIR}/compose.restore.yml" ]; then
-    log "     set the web and worker image in compose.restore.yml (it overrides SURE_IMAGE_TAG)"
+    log "     set the image of web, and of worker if it has one, in compose.restore.yml (it overrides SURE_IMAGE_TAG)"
   else
-    log "     set SURE_IMAGE_TAG=${version} in .env, or the web/worker image in your compose file"
+    log "     set SURE_IMAGE_TAG=${version} in .env, or the web (and worker) image in your compose file"
   fi
   log "  2. docker compose up -d"
 }
@@ -754,19 +758,45 @@ EOF
   for f in compose.override.yml compose.override.yaml docker-compose.override.yml docker-compose.override.yaml; do
     [ -f "${target}/${f}" ] && compose_files="${compose_files}:${f}"
   done
+  # A backup of an instance that runs Sidekiq inside web (SIDEKIQ_EMBEDDED, see
+  # docs/hosting/docker.md) may have no worker service: there is then none to
+  # pin or start, and web is the one that runs the background jobs. All
+  # profiles count: a worker behind one that isn't active is still a worker.
+  has_worker=yes
+  if services=$(cd "$target" && COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="$compose_files" docker compose --profile '*' config --services 2>/dev/null); then
+    case " $(echo $services) " in *" worker "*) ;; *) has_worker=no ;; esac
+  fi
+  # Whether the backed-up web runs the jobs itself, for the messages below.
+  web_runs_jobs=$(cd "$target" && COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="$compose_files" docker compose config 2>/dev/null \
+    | awk '/^  web:$/ { w = 1; next } /^  [^ ]/ { w = 0 } w && /^ +SIDEKIQ_EMBEDDED: "?true"?$/ { print "yes" }')
   compose_files="${compose_files}:compose.restore.yml"
+
+  # Without the worker, web must not run the jobs either.
+  web_env=""
+  [ "$worker" = yes ] || web_env='
+    environment:
+      SIDEKIQ_EMBEDDED: "false"'
+  worker_service=""
+  [ "$has_worker" = no ] || worker_service="
+  worker:
+    image: ${image}"
+
+  pinned="web"; [ "$has_worker" = no ] || pinned="web and worker"
+  header_jobs=""
+  [ -z "$web_env" ] || header_jobs='
+# Restored without the worker: SIDEKIQ_EMBEDDED: "false" keeps web from
+# running the background jobs too.'
+  [ -z "$web_env" ] || [ "$web_runs_jobs" != yes ] || header_jobs="${header_jobs} Remove it to start them in web."
 
   cat > "${target}/compose.restore.yml" <<EOF
 # Written by \`sure-backup recover\` from backup ${version}/${name}.
-# Pins web and worker to the backed-up version and adds the sure-backup
-# service; COMPOSE_FILE in .env loads it with the main compose file.
+# Pins ${pinned} to the backed-up version and adds the sure-backup
+# service; COMPOSE_FILE in .env loads it with the main compose file.${header_jobs}
 # To upgrade later, change the image here (or remove it to follow the
 # compose file's tag) and run: docker compose pull && docker compose up -d
 services:
   web:
-    image: ${image}
-  worker:
-    image: ${image}
+    image: ${image}${web_env}${worker_service}
   sure-backup:
     profiles: [sure-backup]
     image: ${image}
@@ -803,6 +833,12 @@ EOF
   # or networks, or host paths outside this folder, could belong to the
   # original install, whose database or files the restore would replace.
   resolved=$(docker compose config 2>/dev/null) || die "docker compose cannot read the copied configuration in ${target}"
+  # A worker behind a profile isn't in that, but is started with the worker.
+  # Other profiles' services (e.g. a backup service) are never started here.
+  if [ "$worker" = yes ] && [ "$has_worker" = yes ]; then
+    resolved="${resolved}
+$(docker compose --profile '*' config worker 2>/dev/null)"
+  fi
   shared=$(printf '%s\n' "$resolved" | awk -v t="$target" '
     /^[[:space:]]*external: true/ { print "  an external volume or network (external: true)" }
     /^[[:space:]]*source: \// { if (index($2, t) != 1) print "  host path " $2 }
@@ -833,7 +869,7 @@ EOF
 
   if [ "$start" != true ]; then
     log "Prepared ${target}. Start it with:"
-    services="web worker"; [ "$worker" = yes ] || services="web"
+    services="web worker"; [ "$worker" = yes ] && [ "$has_worker" = yes ] || services="web"
     log "  cd ${target}"
     log "  export COMPOSE_PROJECT_NAME=${project} COMPOSE_FILE=${compose_files}"
     log "  docker compose up -d db redis && ${restore_cmd} && docker compose up -d ${services}"
@@ -844,9 +880,15 @@ EOF
   docker compose up -d db redis
   log "Restoring the backup..."
   docker compose run --rm -e SURE_RECOVER=1 sure-backup restore "${version}/${name}" --yes
-  if [ "$worker" = yes ]; then
+  if [ "$worker" = yes ] && [ "$has_worker" = yes ]; then
     log "Starting web and worker..."
     docker compose up -d web worker
+  elif [ "$worker" = yes ] && [ "$web_runs_jobs" = yes ]; then
+    log "Starting web, which runs the background jobs (no worker service)..."
+    docker compose up -d web
+  elif [ "$worker" = yes ]; then
+    log "Starting web (the backup has no worker service)..."
+    docker compose up -d web
   else
     log "Starting web only (no worker)..."
     docker compose up -d web
@@ -866,9 +908,15 @@ EOF
   log ""
   log "Restored Sure ${version} is running at ${url}"
   log "  Folder:  ${target}"
-  log "  Manage:  cd ${target} && docker compose ps | logs web | down"
-  [ "$worker" = yes ] || log "  Worker:  not started; start it with 'docker compose up -d worker' once the original instance is stopped"
-  log "  Remove:  cd ${target} && docker compose down -v   (deletes this copy's data)"
+  log "  Manage:  cd ${target} && docker compose ps | logs web | --profile '*' down"
+  if [ "$worker" != yes ] && [ "$has_worker" = yes ]; then
+    log "  Worker:  not started; start it with 'docker compose up -d worker' once the original instance is stopped"
+  elif [ "$worker" != yes ] && [ "$web_runs_jobs" = yes ]; then
+    log "  Jobs:    not running; once the original instance is stopped, remove SIDEKIQ_EMBEDDED from compose.restore.yml and run 'docker compose up -d web'"
+  elif [ "$worker" != yes ]; then
+    log "  Worker:  none in this backup's compose file"
+  fi
+  log "  Remove:  cd ${target} && docker compose --profile '*' down -v   (deletes this copy's data)"
 }
 
 # --- prune / offsite ----------------------------------------------------------
@@ -963,9 +1011,15 @@ host_run() {
   # miss it; here Docker can tell whether the app is running.
   if [ "$1" = restore ]; then
     case " $* " in *" --force "*) ;; *)
-      if [ -n "$(docker compose ps -q --status running web worker 2>/dev/null)" ]; then
-        die "the app is running. Stop it first: docker compose stop web worker (or pass --force)"
-      fi
+      # Without naming services, which fails for one that isn't defined (an
+      # install that runs the jobs in web has no worker), and across profiles.
+      running=$(docker compose --profile '*' ps --status running --services 2>/dev/null)
+      case " $(echo $running) " in *" web "* | *" worker "*)
+        stop="docker compose stop web"
+        defined=$(docker compose --profile '*' config --services 2>/dev/null)
+        case " $(echo $defined) " in *" worker "*) stop="docker compose stop web worker" ;; esac
+        die "the app is running. Stop it first: ${stop} (or pass --force)" ;;
+      esac
     esac
   fi
 
