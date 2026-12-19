@@ -407,8 +407,8 @@ RSpec.describe 'API V1 Transactions', type: :request do
         let(:id) do
           owner = family.users.create!(
             email: 'api-transfer-owner@example.com',
-            password: 'password123',
-            password_confirmation: 'password123'
+            password: 'Password123!',
+            password_confirmation: 'Password123!'
           )
           shared_account = Account.create!(
             family: family, owner: owner, name: 'Shared Checking', balance: 1000,
