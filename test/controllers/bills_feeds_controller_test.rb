@@ -64,6 +64,21 @@ class BillsFeedsControllerTest < ActionDispatch::IntegrationTest
     assert_match "Private Brokerage Fee", response.body
   end
 
+  test "a member's feed does not name an account the member cannot open in a bill's name" do
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    create_series_from_transfer_fee_to_hidden_account
+
+    get bills_feed_url(token: @family.bills_feed_token_for(member))
+
+    assert_match "Transfer fee — Transfer to another account", response.body
+    assert_no_match "Hidden Savings", response.body
+
+    get bills_feed_url(token: @family.bills_feed_token_for(@user))
+
+    assert_match "Transfer fee — Transfer to Hidden Savings", response.body
+  end
+
   test "resetting the token revokes every member URL and freshly minted ones work" do
     old_token = @family.bills_feed_token_for(@user)
     @family.reset_bills_feed_token!

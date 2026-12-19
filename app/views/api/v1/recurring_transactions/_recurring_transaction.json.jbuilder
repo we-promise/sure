@@ -12,7 +12,7 @@ json.last_occurrence_date recurring_transaction.last_occurrence_date
 json.next_expected_date recurring_transaction.next_expected_date
 json.status recurring_transaction.status
 json.occurrence_count recurring_transaction.occurrence_count
-json.name recurring_transaction.name
+json.name recurring_transaction.name_as_read(recurring_transaction.name, api_accessible_account_ids)
 json.manual recurring_transaction.manual
 json.payment_url recurring_transaction.payment_url
 json.autopay recurring_transaction.autopay

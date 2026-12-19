@@ -20,7 +20,7 @@
         <% else %>
           <%= render DS::FilledIcon.new(
             variant: :text,
-            text: recurring_transaction.name,
+            text: recurring_transaction.display_name,
             size: "lg",
             rounded: true
           ) %>

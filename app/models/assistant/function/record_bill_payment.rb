@@ -79,7 +79,7 @@ class Assistant::Function::RecordBillPayment < Assistant::Function
       allocator.allocate!(amount: amount, paid_on: paid_on, source: "user_created", cap_at_remaining: true)
     end
 
-    { recorded: true, bill: series.display_name, occurrence: serialize_occurrence(occurrence.reload).merge(status: occurrence.status) }
+    { recorded: true, bill: series_name(series), occurrence: serialize_occurrence(occurrence.reload).merge(status: occurrence.status) }
   rescue RecurringTransaction::Allocator::OverAllocationError, ActiveRecord::RecordInvalid, ArgumentError => e
     {
       error: e.message,
@@ -104,7 +104,7 @@ class Assistant::Function::RecordBillPayment < Assistant::Function
         return [ occurrence, nil ] if occurrence
 
         [ nil, {
-          error: "No open occurrence of #{series.display_name} is due on #{date.iso8601}",
+          error: "No open occurrence of #{series_name(series)} is due on #{date.iso8601}",
           hint: "Open due dates: #{open_due_dates(series)}. Retry once with one of them, or omit occurrence_due_on."
         } ]
       else
@@ -120,7 +120,7 @@ class Assistant::Function::RecordBillPayment < Assistant::Function
         # is exactly what a blind retry of a settle does not carry.
         if settling && occurrence&.scheduled? && occurrence.derived_state == :upcoming
           return [ nil, {
-            error: "#{series.display_name} has nothing owed right now",
+            error: "#{series_name(series)} has nothing owed right now",
             hint: "Its next cycle is due #{occurrence.due_on.iso8601} and is not owed yet. " \
                   "If you really mean to pay ahead, retry with occurrence_due_on set to that date."
           } ]
@@ -129,7 +129,7 @@ class Assistant::Function::RecordBillPayment < Assistant::Function
         return [ occurrence, nil ] if occurrence&.scheduled?
 
         [ nil, {
-          error: "#{series.display_name} has no open occurrence to pay",
+          error: "#{series_name(series)} has no open occurrence to pay",
           hint: "Nothing is currently owed on this bill. Use get_bill_details to see its state."
         } ]
       end

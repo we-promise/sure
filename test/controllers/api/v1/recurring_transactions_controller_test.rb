@@ -69,6 +69,28 @@ class Api::V1::RecurringTransactionsControllerTest < ActionDispatch::Integration
     assert_equal @merchant.id, response_data["merchant"]["id"]
   end
 
+  test "does not name an account the member cannot open in a recurring transaction's name" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    member_api_key = ApiKey.create!(user: member, name: "Member Read Key", scopes: [ "read" ], source: "web",
+                                    display_key: "test_member_r_#{SecureRandom.hex(8)}")
+    series = create_series_from_transfer_fee_to_hidden_account
+
+    get api_v1_recurring_transaction_url(series), headers: api_headers(member_api_key)
+
+    assert_response :success
+    assert_equal "Transfer fee — Transfer to another account", JSON.parse(response.body)["name"]
+
+    get api_v1_recurring_transactions_url, headers: api_headers(member_api_key)
+
+    assert_response :success
+    assert_no_match "Hidden Savings", response.body
+
+    get api_v1_recurring_transaction_url(series), headers: api_headers(@api_key)
+
+    assert_equal "Transfer fee — Transfer to Hidden Savings", JSON.parse(response.body)["name"]
+  end
+
   test "should not mutate recurring transaction on read only shared account" do
     member = users(:family_member)
     member.api_keys.active.destroy_all

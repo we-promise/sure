@@ -3,7 +3,7 @@
 <% category = entry.transaction.category %>
 <% rule_href = new_rule_path({
   resource_type: "transaction",
-  name: merchant&.name || entry.name,
+  name: merchant&.name || entry_display_name(entry),
   merchant_id: merchant&.id,
   action_type: ("set_transaction_category" if category),
   action_value: category&.id

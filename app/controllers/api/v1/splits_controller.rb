@@ -119,7 +119,7 @@ class Api::V1::SplitsController < Api::V1::BaseController
         .joins(:entry)
         .where(entries: { parent_entry_id: @entry.id })
         .preload(
-          { entry: :account },
+          { entry: :account }, Transaction::NAME_PRELOAD,
           :category, :merchant, :tags,
           transfer_as_outflow: { inflow_transaction: { entry: :account } },
           transfer_as_inflow: { outflow_transaction: { entry: :account } }
@@ -150,7 +150,9 @@ class Api::V1::SplitsController < Api::V1::BaseController
       raw = params.dig(:split, :splits)
       raw = raw.values if raw.respond_to?(:values)
 
-      Entry::SplitParts.parse(raw, entry: @entry, references: split_references)
+      splits = Entry::SplitParts.parse(raw, entry: @entry, references: split_references)
+      # A client may send back the names this endpoint showed it, which can stand in for a hidden account.
+      @entry.unredact_split_names(splits, api_accessible_account_ids)
     rescue Entry::SplitParts::Invalid => e
       render_unprocessable(e.message)
       nil
