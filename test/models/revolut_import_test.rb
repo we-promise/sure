@@ -193,7 +193,7 @@ class RevolutImportTest < ActiveSupport::TestCase
     assert_equal "EUR", import.send(:effective_row_currency, row, account)
   end
 
-  test "publish preserves existing notes on a duplicate bank transaction" do
+  test "publish preserves existing notes and lock state on a duplicate bank transaction" do
     account = accounts(:depository)
     account.update!(currency: "EUR")
 
@@ -218,6 +218,38 @@ class RevolutImportTest < ActiveSupport::TestCase
 
     assert_no_difference("Entry.count") { import.import! }
     assert_equal "keep me", entry.reload.notes
+    assert_equal false, entry.reload.import_locked
+  end
+
+  test "publish currency honors a Clean edit when the statement has no Currency header" do
+    account = accounts(:depository)
+    account.update!(currency: "EUR")
+
+    import = revolut_import(<<~CSV)
+      Type,Product,Completed Date,Description,Amount,State
+      Card,Current,2026-08-01,Coffee,-10.00,COMPLETED
+    CSV
+    import.generate_rows_from_csv
+    row = import.rows.first
+
+    assert_equal "EUR", import.send(:effective_row_currency, row, account)
+
+    row.update_and_sync(currency: "GBP")
+    assert_equal "GBP", import.send(:effective_row_currency, row, account)
+  end
+
+  test "not publishable without a target account or account mappings" do
+    import = revolut_import(<<~CSV)
+      Type,Product,Completed Date,Description,Amount,Currency,State
+      Card,Current,2026-08-01,Coffee,-3.50,EUR,COMPLETED
+    CSV
+    import.generate_rows_from_csv
+
+    assert_not import.publishable?
+    assert_not import.publishable_from_validation_stats?(invalid_rows_count: 0)
+
+    import.update!(account: accounts(:depository))
+    assert import.publishable?
   end
 
   test "imports rows with blank state when State column is present" do

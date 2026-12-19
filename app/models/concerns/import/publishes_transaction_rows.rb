@@ -5,7 +5,7 @@ module Import::PublishesTransactionRows
   extend ActiveSupport::Concern
 
   private
-    def publish_transaction_rows!(include_tags: false, preserve_existing_notes: false)
+    def publish_transaction_rows!(include_tags: false, preserve_existing_metadata: false)
       transaction do
         mappings.each(&:create_mappable!)
 
@@ -43,12 +43,21 @@ module Import::PublishesTransactionRows
 
           if duplicate_entry
             # Keep the entry's original import: reverting this one must not destroy it.
-            duplicate_entry.transaction.category = category if category.present?
-            duplicate_entry.transaction.tags = tags if tags.any?
-            if row.notes.present? && (!preserve_existing_notes || duplicate_entry.notes.blank?)
-              duplicate_entry.notes = row.notes
+            # Bank imports match on statement descriptions, so filling only blank
+            # metadata (and never relocking a foreign entry) leaves the matched
+            # transaction exactly as revert will find it.
+            if preserve_existing_metadata
+              if category.present? && duplicate_entry.transaction.category.blank?
+                duplicate_entry.transaction.category = category
+              end
+              duplicate_entry.notes = row.notes if row.notes.present? && duplicate_entry.notes.blank?
+              duplicate_entry.import_locked = true if duplicate_entry.import == self
+            else
+              duplicate_entry.transaction.category = category if category.present?
+              duplicate_entry.notes = row.notes if row.notes.present?
+              duplicate_entry.import_locked = true
             end
-            duplicate_entry.import_locked = true
+            duplicate_entry.transaction.tags = tags if tags.any?
             updated_entries << duplicate_entry
             claimed_entry_ids.add(duplicate_entry.id)
           else

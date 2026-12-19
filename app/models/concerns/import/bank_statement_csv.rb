@@ -106,6 +106,16 @@ module Import::BankStatementCsv
     []
   end
 
+  # Bank rows resolve their account through mapping unless one target
+  # account was chosen, so destination-less imports are not publishable.
+  def publishable?
+    super && (account.present? || mappings.accounts.exists?)
+  end
+
+  def publishable_from_validation_stats?(invalid_rows_count:)
+    super(invalid_rows_count: invalid_rows_count) && (account.present? || mappings.accounts.exists?)
+  end
+
   private
     # Prefer the mapped account when the statement has no currency column.
     # Rows may still carry default_currency for Import::Row presence validation.
