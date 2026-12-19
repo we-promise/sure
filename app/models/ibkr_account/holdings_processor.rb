@@ -27,16 +27,32 @@ class IbkrAccount::HoldingsProcessor
   # reason says which flow decided that.
   COMMODITY_OFFLINE_REASON = "ibkr_commodity"
 
+  # Where IbkrAccount#institution_metadata keeps the report date of the newest
+  # statement whose positions were applied in full
+  SNAPSHOT_DATE_KEY = "holdings_snapshot_date".freeze
+
   def initialize(ibkr_account)
     @ibkr_account = ibkr_account
   end
 
   def process
     return unless account.present?
+    return capture_kept_positions("IBKR statement is older than the snapshot already applied, so it was ignored") if superseded_statement?
 
     @skipped_positions = Hash.new(0)
-    grouped_positions.each do |(_, _, report_date), group|
-      process_group(group, report_date)
+    @imported = Set.new
+    @imported_keys = Set.new
+    # All or nothing: a new row left behind by a failed run would hide the
+    # positions still to be closed from the next one
+    Account.transaction do
+      # Read before importing, which adds rows on the report date
+      previous = previous_positions
+
+      grouped_positions.each do |(_, _, report_date), group|
+        process_group(group, report_date)
+      end
+      close_vanished_positions(previous)
+      record_snapshot_date
     end
     capture_skipped_positions
     capture_bond_unit_disagreements
@@ -88,7 +104,7 @@ class IbkrAccount::HoldingsProcessor
       currency = extract_currency(sample, fallback: @ibkr_account.currency)
       external_id = [ "ibkr", @ibkr_account.ibkr_account_id, position_key(sample), report_date, currency ].join("_")
 
-      import_adapter.import_holding(
+      holding = import_adapter.import_holding(
         security: security,
         quantity: aggregate[:quantity],
         amount: aggregate[:amount],
@@ -100,6 +116,196 @@ class IbkrAccount::HoldingsProcessor
         source: "ibkr",
         account_provider_id: @ibkr_account.account_provider&.id,
         delete_future_holdings: false
+      )
+      @imported << [ holding.security_id, holding.currency ]
+      @imported_keys << [ position_key(sample).to_s, currency ]
+    end
+
+    # An older statement says nothing about what a newer one reported: it must not
+    # bring back a position the newer one closed or left out. The newest snapshot
+    # applied is remembered even when it held no position, which leaves no row to
+    # show it.
+    def superseded_statement?
+      date = @ibkr_account.report_date
+      provider = @ibkr_account.account_provider
+      return false unless date && provider
+
+      applied = parse_date(@ibkr_account.institution_metadata.to_h[SNAPSHOT_DATE_KEY])
+      return true if applied && applied > date
+
+      account.holdings.where(account_provider_id: provider.id).where("holdings.date > ?", date).exists?
+    end
+
+    # Only a statement that lists its positions in full moves the date on. One
+    # without an Open Positions section, or with a row that names no position,
+    # does not tell what is held.
+    def record_snapshot_date
+      date = @ibkr_account.report_date
+      return unless date && complete_statement?
+
+      metadata = @ibkr_account.institution_metadata.to_h
+      applied = parse_date(metadata[SNAPSHOT_DATE_KEY])
+      return if applied && applied >= date
+
+      @ibkr_account.update!(institution_metadata: metadata.merge(SNAPSHOT_DATE_KEY => date.iso8601))
+    end
+
+    def complete_statement?
+      payload = @ibkr_account.raw_holdings_payload
+      payload.is_a?(Array) && payload.none? { |row| unidentified?(row.with_indifferent_access) }
+    end
+
+    # The open rows of the latest snapshot at or before this statement's date
+    def previous_positions
+      provider = @ibkr_account.account_provider
+      return [] unless provider && @ibkr_account.report_date && @ibkr_account.ibkr_account_id.present?
+
+      # Bounded by the statement's date, in case a newer import lands after the check for one
+      scope = account.holdings.where(account_provider_id: provider.id).where(date: ..@ibkr_account.report_date)
+      scope.where(date: scope.maximum(:date)).where.not(qty: 0).to_a
+    end
+
+    # IBKR stops listing a position once it is closed. Without a row at zero the
+    # last snapshot that held it would stay the current one.
+    #
+    # A previous position that is not imported again moves to this report date
+    # as it was, unless the report shows it closed. The snapshot at the latest
+    # date is the current one, so a position left behind on an older date would
+    # drop out of it.
+    def close_vanished_positions(previous)
+      return if previous.empty?
+      return capture_kept_positions("IBKR statement has no Open Positions section, so previous positions were kept") if @ibkr_account.raw_holdings_payload.nil?
+
+      rows = Array(@ibkr_account.raw_holdings_payload).map(&:with_indifferent_access)
+      # A row that cannot be identified could be any of the previous positions,
+      # so none of them is closed
+      unidentified = rows.any? { |row| unidentified?(row) }
+      capture_kept_positions("IBKR statement has a position row that cannot be identified, so previous positions were kept") if unidentified
+      held = held_positions(rows)
+
+      previous.each do |holding|
+        key = position_key_of(holding)
+        next if key.nil?
+        # Imported above, possibly under another conid or, after a ticker change,
+        # another security
+        next if @imported.include?([ holding.security_id, holding.currency ])
+        next if @imported_keys.include?([ key, holding.currency ])
+
+        # A held position that could not be imported keeps its last figures
+        still_held = unidentified || held.include?([ key, holding.currency ]) || held.include?([ key, nil ])
+        write_on_report_date(holding, key, still_held ? {} : { qty: 0, amount: 0, price: 0 })
+      end
+    end
+
+    # Without a conid, a category or a symbol, a row names no position: the key
+    # an unlisted position is tracked under comes from its category and symbol.
+    def unidentified?(row)
+      row[:conid].blank? || asset_category(row).blank? || position_key(row).blank?
+    end
+
+    # The [position key, currency] of every row that still reports a long
+    # position of a kind Sure imports, however incomplete the row. A row
+    # without a currency stands for the position in any currency.
+    def held_positions(rows)
+      rows
+        .select { |row| SUPPORTED_ASSET_CATEGORIES.include?(asset_category(row)) && row[:side].to_s != "Short" }
+        .map { |row| [ position_key(row).to_s, row[:currency].present? ? extract_currency(row) : nil ] }
+        .to_set
+    end
+
+    # The position key within an external_id written by #process_group
+    def position_key_of(holding)
+      holding.external_id.to_s[/\Aibkr_#{Regexp.escape(@ibkr_account.ibkr_account_id)}_(.+)_\d{4}-\d{2}-\d{2}_[A-Z]{3}\z/, 1]
+    end
+
+    def write_on_report_date(holding, key, changes)
+      date = @ibkr_account.report_date
+      same_day = account.holdings.find_by(security_id: holding.security_id, currency: holding.currency, date: date)
+      # Another provider's row is left alone
+      return if same_day&.account_provider_id && same_day.account_provider_id != holding.account_provider_id
+
+      # A position still held is restated for any split since it was observed
+      figures = changes.empty? ? split_adjusted_figures(holding, date) : changes
+      # A closed position has no cost left for IBKR's per-share figure to describe, and it would
+      # price a later sale before the closing date. Only the user's own correction outlives it.
+      figures = figures.merge(cost_basis: nil, cost_basis_source: nil) if changes.any? && !holding.cost_basis_locked?
+
+      attributes = {
+        date: date,
+        external_id: [ "ibkr", @ibkr_account.ibkr_account_id, key, date, holding.currency ].join("_"),
+        **figures
+      }
+
+      # A row without a provider is a calculated one. It gives way to this one,
+      # unless the user corrected it, in which case it takes the figures over.
+      if same_day && same_day.account_provider_id.nil?
+        return adopt_corrected_row(same_day, holding, attributes) if user_corrected?(same_day)
+
+        same_day.destroy!
+      end
+
+      row = holding.date == date ? holding : holding.dup
+      # A copy of the user's lock, not a new statement of theirs
+      row.assign_attributes(cost_basis_carried: true, **Holding::RELEASED_LOCK) if row.new_record? && row.cost_basis_locked?
+      row.update!(attributes)
+    end
+
+    def split_adjusted_figures(holding, date)
+      splits = Security::Split.where(security_id: holding.security_id).where("ex_date > ? AND ex_date <= ?", holding.date, date)
+      factor = splits.reduce(Rational(1)) { |product, split| product * split.ratio }
+      return {} if factor == 1
+
+      {
+        qty: Security::Split.scale(holding.qty, factor),
+        price: Security::Split.unscale(holding.price, factor),
+        cost_basis: holding.cost_basis && Security::Split.unscale(holding.cost_basis, factor)
+      }.compact
+    end
+
+    def user_corrected?(row)
+      row.security_locked? || (row.cost_basis_locked? && !row.cost_basis_carried?)
+    end
+
+    def adopt_corrected_row(row, previous, attributes)
+      # A lock the user set, or one carried from theirs, is kept either way
+      if row.cost_basis_locked?
+        attributes = attributes.except(:cost_basis, :cost_basis_source)
+      else
+        row.assign_attributes(
+          cost_basis: previous.cost_basis,
+          cost_basis_source: previous.cost_basis_source,
+          cost_basis_locked: previous.cost_basis_locked,
+          cost_basis_carried: previous.cost_basis_locked,
+          **Holding::RELEASED_LOCK
+        )
+      end
+
+      # The row takes the previous provider security, so it needs the previous
+      # remap lock too, or the next complete report would map it back
+      security_lock = previous.security_locked? && !row.security_locked? ? { security_locked: true } : {}
+
+      row.update!(
+        account_provider_id: previous.account_provider_id,
+        provider_security_id: row.provider_security_id || previous.provider_security_id || previous.security_id,
+        **security_lock,
+        qty: previous.qty,
+        price: previous.price,
+        amount: previous.amount,
+        price_at_parity: false,
+        **attributes
+      )
+    end
+
+    def capture_kept_positions(message)
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "warn",
+        message: message,
+        source: self.class.name,
+        provider_key: "ibkr",
+        account_provider: @ibkr_account.account_provider,
+        family: @ibkr_account.ibkr_item&.family,
+        metadata: { ibkr_account_id: @ibkr_account.id }
       )
     end
 

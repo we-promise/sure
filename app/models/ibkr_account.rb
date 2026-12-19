@@ -58,9 +58,9 @@ class IbkrAccount < ApplicationRecord
         provider_name: "Interactive Brokers",
         statement_from_date: data.dig(:statement, :from_date),
         statement_to_date: data.dig(:statement, :to_date)
-      }.compact.merge(institution_metadata.to_h.slice("history")),
+      }.compact.merge(institution_metadata.to_h.slice("history", IbkrAccount::HoldingsProcessor::SNAPSHOT_DATE_KEY)),
       report_date: data[:report_date],
-      raw_holdings_payload: data[:open_positions] || [],
+      raw_holdings_payload: data[:open_positions],
       raw_activities_payload: {
         trades: data[:trades] || [],
         cash_transactions: data[:cash_transactions] || []

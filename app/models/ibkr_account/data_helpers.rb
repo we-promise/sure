@@ -107,8 +107,10 @@ module IbkrAccount::DataHelpers
       value.present? ? value.to_s.upcase : fallback
     end
 
+    # A savepoint keeps a lost create race from aborting the surrounding
+    # transaction, which would fail the lookup that follows it.
     def create_security_from_row(ticker)
-      Security.create!(ticker: ticker, name: ticker)
+      Security.transaction(requires_new: true) { Security.create!(ticker: ticker, name: ticker) }
     end
 
     def bond?(row)

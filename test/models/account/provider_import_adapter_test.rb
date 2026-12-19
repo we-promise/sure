@@ -1174,6 +1174,30 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal 2, account.holdings.where(security: chosen).count
   end
 
+  # Gap filling can write the remapped security's row for the next day before
+  # the provider's import reaches it. The import then collides on that row, and
+  # the row it adopts is the remapped security's, not the one the provider reports.
+  test "adopts a calculated row of the remapped security on the next day and keeps the remap" do
+    account, adapter, account_provider = provider_holding_setup
+    reported = Security.create!(ticker: "RPTD", name: "Reported Fund")
+    chosen = Security.create!(ticker: "CHSN", name: "Chosen Fund")
+    first_day = 20.days.ago.to_date
+
+    import_daily_holding(adapter, account_provider, reported, first_day).remap_security!(chosen)
+    calculated = account.holdings.create!(security: chosen, date: first_day + 1, qty: 1, price: 1, amount: 1, currency: "USD")
+    calculated.set_manual_cost_basis!(42)
+
+    next_day = import_daily_holding(adapter, account_provider, reported, first_day + 1)
+
+    assert_equal calculated.id, next_day.id
+    assert_equal chosen.id, next_day.security_id
+    assert_equal reported.id, next_day.provider_security_id
+    assert next_day.security_locked?
+    assert_equal account_provider.id, next_day.account_provider_id
+    assert_equal 42, next_day.cost_basis
+    assert_equal 1, account.holdings.where(date: first_day + 1).count
+  end
+
   test "carries a locked cost basis forward to the next day's holding" do
     _account, adapter, account_provider = provider_holding_setup
     security = Security.create!(ticker: "LCKD", name: "Locked Basis Fund")
