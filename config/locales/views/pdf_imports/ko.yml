@@ -1,0 +1,7 @@
+---
+ko:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: 중지했습니다. 모델이 이 요청을 끝낼 수도 있습니다.
+        not_processing: 이 가져오기는 더 이상 처리 중이 아닙니다.

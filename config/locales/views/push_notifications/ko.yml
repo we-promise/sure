@@ -1,0 +1,7 @@
+---
+ko:
+  push_notifications:
+    budget_description: 예산 카테고리가 한도에 가까워질 때도 알립니다. 예산 초과 알림은 항상 보냅니다. 기본값은 꺼짐입니다.
+    budget_title: 예산 경고
+    description: 알림을 켠 모든 기기(브라우저와 iOS)에 적용됩니다.
+    title: 푸시 알림

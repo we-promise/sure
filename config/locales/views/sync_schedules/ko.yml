@@ -1,0 +1,20 @@
+---
+ko:
+  sync_schedules:
+    menu_item: 동기화 주기
+    intervals:
+      minutes: "%{count}분마다"
+      hours:
+        one: 1시간마다
+        other: "%{count}시간마다"
+    edit:
+      title: 동기화 주기
+      description: 모든 연결은 가족 동기화와 함께 동기화되며, 대부분의 제공업체는 하루 한 번입니다. 주기를 고르면 %{name}을(를)
+        하루 중에도 따로 동기화합니다.
+      interval_label: 동기화
+      no_schedule: 기본 동기화만
+      hint: 자주 동기화하면 제공업체의 요청 한도에 포함되며, 일부 제공업체는 요청마다 요금을 부과합니다.
+      save: 저장
+    update:
+      updated: 동기화 주기를 저장했습니다.
+      cleared: 동기화 주기를 제거했습니다. 이 연결은 기본 동기화로 돌아갑니다.

@@ -1,0 +1,23 @@
+---
+ko:
+  rule_groups:
+    new:
+      title: 새 규칙 그룹
+    edit:
+      title: '"%{name}" 그룹 이름 바꾸기'
+    form:
+      name_label: 이름
+      name_placeholder: '예: 식료품'
+      hint: 그룹은 규칙 목록을 정리할 뿐입니다. 규칙은 여전히 위에서 아래로 실행됩니다.
+    create:
+      success: 그룹을 만들었습니다
+    update:
+      success: 그룹 이름을 바꿨습니다
+    destroy:
+      success: 그룹을 삭제했습니다. 규칙은 그룹 없이 그대로 남습니다.
+    activation:
+      activated: '"%{name}"의 모든 규칙을 켰습니다'
+      deactivated: '"%{name}"의 모든 규칙을 껐습니다'
+      partially_switched:
+        one: 규칙 1개를 전환하지 못했습니다. 열어서 이유를 확인하세요.
+        other: 규칙 %{count}개를 전환하지 못했습니다. 열어서 이유를 확인하세요.
