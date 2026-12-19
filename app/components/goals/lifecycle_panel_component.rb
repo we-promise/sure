@@ -100,6 +100,11 @@ class Goals::LifecyclePanelComponent < ApplicationComponent
 
   def show_catch_up? = goal.status == :behind && goal.monthly_target_amount.present?
 
+  # The gap is shown to the whole unit, rounded half up as Money#format
+  # rounds it, so only one that reads as more than zero is asked for. Open
+  # pledges can cover it all.
+  def show_catch_up_gap? = goal.catch_up_delta_money.amount.round(0, :half_up).positive?
+
   # The return the figures above assume, when there is one and a target date
   # to compound it to.
   def assumed_return

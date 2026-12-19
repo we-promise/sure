@@ -128,9 +128,8 @@
             <%= t("goals.show.catch_up.body", avg: goal.pace_money.format(precision: 0), required: Money.new(goal.monthly_target_amount, goal.currency).format(precision: 0)) %>
           </p>
           <%# The gap, from the unfloored amount: growth can cover an outflow, so
-              it can be less than required minus pace. Open pledges can cover
-              it all, which leaves nothing more to ask for. %>
-          <% if goal.catch_up_delta_money.amount.positive? %>
+              it can be less than required minus pace. %>
+          <% if show_catch_up_gap? %>
             <p class="text-xs text-secondary mt-0.5 tabular-nums privacy-sensitive">
               <%= t("goals.show.catch_up.title", amount: goal.catch_up_delta_money.format(precision: 0)) %>
             </p>

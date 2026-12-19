@@ -229,6 +229,31 @@ class Goals::LifecyclePanelComponentTest < ViewComponent::TestCase
                                                    required: Money.new(goal.monthly_target_amount, goal.currency).format(precision: 0))
   end
 
+  # The amount is shown to the whole unit, rounding half up as Money#format
+  # does: a gap under half a unit reads as $0, so it asks for nothing.
+  test "a catch-up gap shows only when it rounds to a whole unit" do
+    { BigDecimal("99.70") => false, BigDecimal("99.50") => true }.each do |pledged, shown|
+      account = pot(balance: 1_000)
+      goal = dated_goal(account)
+      goal.goal_pledges.create!(account: account, amount: pledged, kind: "manual_save")
+      goal = Goal.find(goal.id)
+      goal.stubs(:status).returns(:behind)
+      goal.stubs(:monthly_target_amount).returns(500.to_d)
+      goal.stubs(:required_monthly).returns(500.to_d)
+      goal.stubs(:pace).returns(400.to_d)
+      gap = goal.catch_up_delta_money
+      assert_equal 100 - pledged, gap.amount, "premise: the gap left after #{pledged} pledged"
+
+      render_inline(component_for(goal))
+      if shown
+        assert_text I18n.t("goals.show.catch_up.title", amount: gap.format(precision: 0))
+        assert_equal "$1", gap.format(precision: 0), "premise: half a unit rounds up"
+      else
+        assert_no_text "more to catch up"
+      end
+    end
+  end
+
   private
     def pot(balance:, name: "Pot #{SecureRandom.hex(3)}")
       Account.create!(family: @family, accountable: Depository.new, name: name,
