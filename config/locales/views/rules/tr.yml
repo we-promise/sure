@@ -12,6 +12,9 @@ tr:
       condition:
         value_placeholder: Bir değer girin
   rules:
+    value_picker:
+      unavailable: Kullanılamıyor
+      merchant_prompt: Bir satıcı seçin
     actions:
       value_placeholder: Bir değer girin
       to_label: değer

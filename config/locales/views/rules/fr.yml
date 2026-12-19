@@ -12,6 +12,9 @@ fr:
         match: correspondre
         of_the_following_conditions: des conditions suivantes
   rules:
+    value_picker:
+      unavailable: Indisponible
+      merchant_prompt: Sélectionnez un marchand
     actions:
       split:
         add_split: Ajouter une division

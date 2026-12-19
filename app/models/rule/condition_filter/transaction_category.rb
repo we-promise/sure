@@ -7,6 +7,14 @@ class Rule::ConditionFilter::TransactionCategory < Rule::ConditionFilter
     Category::Group.select_options(family.categories, indent: false)
   end
 
+  def picker
+    :category
+  end
+
+  def picker_records
+    family.categories.alphabetically.to_a
+  end
+
   def prepare(scope)
     scope.left_joins(:category)
   end

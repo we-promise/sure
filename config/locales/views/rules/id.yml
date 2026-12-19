@@ -1,6 +1,9 @@
 ---
 id:
   rules:
+    value_picker:
+      unavailable: Tidak tersedia
+      merchant_prompt: Pilih merchant
     no_action: Tidak Ada Tindakan
     no_condition: Tanpa kondisi
     notification_baseline_timed_out: Aturan ini masih nonaktif. Memeriksa transaksi mana yang sudah cocok memakan waktu terlalu lama, dan tanpa pemeriksaan tersebut, email akan terkirim untuk semua transaksi. Sederhanakan kondisinya, lalu aktifkan kembali.
