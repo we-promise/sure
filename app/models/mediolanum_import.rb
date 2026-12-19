@@ -75,7 +75,7 @@ class MediolanumImport < Import
   end
 
   def import!
-    publish_transaction_rows!
+    publish_transaction_rows!(preserve_existing_notes: true)
   end
 
   def mapping_steps

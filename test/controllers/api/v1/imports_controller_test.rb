@@ -1801,6 +1801,32 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, import.rows.count
   end
 
+  test "should not overwrite explicit settings with the Sure-export preset on API create" do
+    csv_content = [
+      Family::DataExporter::TRANSACTIONS_CSV_HEADERS.join(","),
+      "2024-05-15,Checking,42.5,Grocery,,,,USD"
+    ].join("\n")
+
+    assert_difference("Import.count", 1) do
+      post api_v1_imports_url,
+           params: {
+             type: "TransactionImport",
+             signage_convention: "inflows_positive",
+             amount_type_strategy: "signed_amount",
+             date_format: "%Y-%m-%d",
+             number_format: "1,234.56",
+             raw_file_content: csv_content,
+             account_id: @account.id
+           },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :created
+    import = Import.order(:created_at).last
+    assert_equal "inflows_positive", import.signage_convention
+    assert_equal 1, import.rows.count
+  end
+
   private
 
     def build_ndjson(records)

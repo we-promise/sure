@@ -11,6 +11,10 @@ class RevolutImport < Import
   CURRENCY_HEADERS = [ "Currency", "Valuta" ].freeze
   TYPE_HEADERS = [ "Type", "Tipo" ].freeze
   PRODUCT_HEADERS = [ "Product", "Prodotto" ].freeze
+  # Stored on Import::Row#entity_type (unused by Revolut rows) when the user
+  # edits the currency in Clean, so publish can tell an explicit correction
+  # apart from the generation-time default_currency placeholder.
+  CURRENCY_EDITED_MARKER = "currency_edited".freeze
 
   DEFAULT_COLUMN_MAPPINGS = {
     signage_convention: "inflows_positive",
@@ -97,7 +101,7 @@ class RevolutImport < Import
   end
 
   def import!
-    publish_transaction_rows!
+    publish_transaction_rows!(preserve_existing_notes: true)
   end
 
   def mapping_steps
@@ -152,7 +156,7 @@ class RevolutImport < Import
     # blank Currency cell is indistinguishable from an explicit cell carrying
     # the same code. Re-derive per-row explicitness from the statement:
     # explicit cells win (unless edited in Clean), blank cells defer to the
-    # mapped account.
+    # mapped account unless Clean explicitly edited the currency (marker).
     def effective_row_currency(row, mapped_account)
       currencies = statement_currencies_by_source_row
       return super(row, mapped_account) if currencies.nil?
@@ -162,8 +166,8 @@ class RevolutImport < Import
 
       if explicit.present?
         stored.present? && stored != explicit ? stored : explicit
-      elsif statement_provides_currency?
-        stored.present? && stored != default_currency ? stored : mapped_account.currency.presence || family.currency
+      elsif stored.present? && row.entity_type == CURRENCY_EDITED_MARKER
+        stored
       else
         mapped_account.currency.presence || family.currency
       end

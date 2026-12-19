@@ -131,7 +131,9 @@ class Api::V1::ImportsController < Api::V1::BaseController
       # Generate rows if file content was provided
       if @import.uploaded?
         begin
-          @import.preset_for_uploaded_csv
+          # Only bank imports preset via API (separator detection); generic
+          # presets must not overwrite settings the API caller supplied.
+          @import.preset_for_uploaded_csv if @import.respond_to?(:lock_explicit_col_sep!)
           @import.save! if @import.changed?
           @import.generate_rows_from_csv
           @import.reload

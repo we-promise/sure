@@ -5,7 +5,7 @@ module Import::PublishesTransactionRows
   extend ActiveSupport::Concern
 
   private
-    def publish_transaction_rows!(include_tags: false)
+    def publish_transaction_rows!(include_tags: false, preserve_existing_notes: false)
       transaction do
         mappings.each(&:create_mappable!)
 
@@ -45,7 +45,9 @@ module Import::PublishesTransactionRows
             # Keep the entry's original import: reverting this one must not destroy it.
             duplicate_entry.transaction.category = category if category.present?
             duplicate_entry.transaction.tags = tags if tags.any?
-            duplicate_entry.notes = row.notes if row.notes.present?
+            if row.notes.present? && (!preserve_existing_notes || duplicate_entry.notes.blank?)
+              duplicate_entry.notes = row.notes
+            end
             duplicate_entry.import_locked = true
             updated_entries << duplicate_entry
             claimed_entry_ids.add(duplicate_entry.id)

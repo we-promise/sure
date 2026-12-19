@@ -825,7 +825,7 @@ class Import < ApplicationRecord
     end
 
     def normalize_header(header)
-      header.to_s.strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
+      header.to_s.delete_prefix("\uFEFF").strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
     end
 
     def parsed_csv
