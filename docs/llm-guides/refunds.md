@@ -25,6 +25,13 @@ for suggestions the user turned down. The transaction side lives in
   purchase. `Transaction#refund?` reads the kind, `#linked_refund?` the
   confirmed link. While linked the kind is kept, without an error, against a
   change to another non-transfer kind.
+- Of a split, only the parts can be refunds (`Transaction#refund_is_not_split`):
+  they are what reports count. A part switches between a plain transaction and
+  a refund by hand, and keeps its mark when the split is edited
+  (`Entry#splits_keeping_refund_kinds`).
+- A linked refund's category is never replaced by a sync, rule or categorizer
+  (`ignored_enrichable_attributes`).
+- A rule that sets transfers skips every refund.
 - One refund links to one purchase; a purchase can have many refunds. A credit
   that covers several purchases is split first, and each part is linked.
 - Both sides belong to the same family; they may be in different accounts and
@@ -44,9 +51,10 @@ for suggestions the user turned down. The transaction side lives in
 - `Refund.link!` and `#confirm!` lock both transactions first
   (`Refund.lock_legs`), so two links to one purchase can't both pass the cap
   and a split can't land between the check and the insert.
-- A confirmed link copies the purchase's category to the refund unless the
-  refund's category is locked: `Refund.link!` when it creates one, `#confirm!`
-  when a suggestion is confirmed. Creating a pending suggestion copies nothing.
+- A confirmed link copies the purchase's category to the refund, even over a
+  locked one (see Category below): `Refund.link!` when it creates one,
+  `#confirm!` when a suggestion is confirmed. Creating a pending suggestion
+  copies nothing.
 
 ## When the rules run
 
@@ -117,6 +125,85 @@ changes what they see.
   `ReportsController#report_row_amount` and `#move_refund_surplus_to_income`.
 - `IncomeStatement::Totals#currencies` includes the currencies of refunds that
   lower a purchase, so a check for missing rates sees a refund's currency.
+
+## Category
+
+A confirmed refund carries its purchase's category, the way a transfer's
+inflow leg shows its outflow's. `Refund#copy_purchase_category` copies it on
+link, over a locked category and including none, read afresh under the link's
+lock. The purchase copies any later change to its confirmed refunds
+(`Transaction::Refundable`). Before the purchase's own update it locks the
+purchase and its refunds in id order, as `Refund.lock_legs` does, so the
+copy can't wait in a cycle with a refund's edit; it then locks the links, so
+a refund unlinked meanwhile is left alone. While
+linked, `Transaction#category_set_on_refunded_purchase?` makes the category
+read-only: `category_editable?` is false, the category endpoint, the
+drawer's update, bulk edits and the API update leave it alone, and the list and drawer show the
+purchase's category greyed with a note. A linked refund is never
+Uncategorized: `Refund::NOT_CONFIRMED_REFUND_SQL` or
+`excluding_confirmed_refunds` sits next to `UNCATEGORIZED_EXCLUDED_KINDS`
+in the Uncategorized filter, `Entry.uncategorized_transactions`, the Bayes
+and AI categorizers and the category rule action. After an unlink the
+refund keeps the copy and is editable again. When the purchase's category changes from the
+category menu or the drawer, `RefundsHelper#refund_category_streams` also
+replaces its refunds' category cells, so a refund on the same page updates
+without a reload.
+
+## Marking and linking by hand
+
+Marking incoming money as a refund and linking it to a purchase are behind
+Preview features. Taking the mark off and unlinking are not, so both stay
+removable after the preview is turned off.
+
+- The drawer's "Refund" toggle sets the kind on a refund with no purchase,
+  next to the one-time toggle it replaces (`RefundsHelper#transaction_kind_toggles`).
+  A linked refund has no toggle: it is unlinked first, and stays a refund.
+  In the list such a refund shows its own amount with the "Refund" label
+  (`RefundsHelper#refund_row_links`), as does one whose purchase the user
+  can't see.
+
+- `RefundsController` is nested under the refund's entry
+  (`/transactions/:transaction_id/refund`): `new` searches or, with
+  `purchase_id`, previews the link with `Refund#summary`; `create` calls
+  `Refund.link!`; `destroy` removes the link, and with `refund_id` only that
+  link, so an Unlink pressed on a link replaced meanwhile does nothing. The
+  user needs write access to both accounts.
+- `Refund::PurchaseSearch` lists outflows on or before the refund's date in
+  accounts the user can write to, through `Transaction::Search`. With no query,
+  likely matches (same merchant, or the same name after
+  `Transaction::LabelNormalizer`) come first. Purchases that can't take the
+  refund, split parents included, are shown with the reason, not hidden.
+- `RefundsHelper` holds the drawer and list logic: the link offer, the refund
+  section on either side, the exclude note, the delete confirmation and the
+  list row's label. The transactions list and an account's activity load the
+  page's confirmed links with both sides (`Refund.for_page`), so the rows
+  don't query one by one. A refunded purchase's row shows its net cost and a
+  refund's row zero, each with its own amount struck through under the label
+  (`RefundsHelper#entry_list_amount`, which the day totals sum too), and each
+  row's tooltip names the other side. The row's cache key carries what the
+  label shows (`refund_row_cache_key`), so an edit on the other side, a rate
+  that arrives or a share that changes redraws it. A drawer edit also
+  replaces the other side's rows and the drawer's refund section. The compact
+  list shows no refund label: its rows and day totals use each entry's own
+  amount, and a drawer edit leaves the other side's compact row alone.
+- A link shows only to a user who can see both accounts. To anyone else each
+  side shows as if unlinked, as in their reports, so nothing from the other
+  account's transaction reaches them, its amount included. That covers the
+  exclude note, the delete confirmation and the category streams after a
+  purchase's category changes (whose targets name the refund).
+- The link views share `refunds/_entry_row` (name, date and account, amount),
+  `refunds/_amount_label` (the receipt label with a struck amount) and
+  `RefundsHelper#refund_entry_details`.
+- The net cost the list, drawer and confirm step show counts only refunds
+  that give money back now (`Refund#gives_back?`: not excluded, posted, dated
+  by today), as reports do; `Transaction#net_cost` takes the links to count.
+  The confirm step's preview leaves the net cost as is for a refund that
+  gives nothing back yet.
+  The refund cap still counts every confirmed refund
+  (`refundable_remaining`). When refunds in another currency come to more
+  than the purchase, the drawer and the confirm step say so.
+- The category picker offers "Match refund to purchase" on the same terms as
+  the drawer (`offer_refund_link?`).
 
 ## Neighbouring features
 

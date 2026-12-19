@@ -1,0 +1,32 @@
+<%# The refund link of a transaction, from either side. Linking itself is
+    offered in the drawer's settings (RefundsHelper#offer_refund_link?). %>
+<% refund_link = confirmed_refund_link(entry) %>
+<% purchase_refunds = refund_link ? [] : confirmed_purchase_refunds(entry) %>
+<% if refund_link %>
+  <div class="px-3 py-2 space-y-3" id="<%= dom_id(entry, :refund) %>">
+    <p class="text-sm text-secondary"><%= t(".refund_description") %></p>
+    <%= render "transactions/refund_link", entry: refund_link.purchase_entry, unlink_entry: entry, refund_link: refund_link %>
+  </div>
+<% elsif purchase_refunds.any? %>
+  <% purchase = entry.transaction %>
+  <div class="px-3 py-2 space-y-3" id="<%= dom_id(entry, :refund) %>">
+    <% counted = purchase_refunds.select(&:gives_back?) %>
+    <% refunded = purchase.given_back(counted) %>
+    <p class="text-sm text-primary privacy-sensitive">
+      <% if refunded %>
+        <%= t(".refunded_summary",
+              refunded: format_money(refunded),
+              amount: format_money(entry.amount_money),
+              net_cost: format_money(purchase.net_cost(counted))) %>
+      <% else %>
+        <%= t(".refunded_no_rate") %>
+      <% end %>
+    </p>
+    <% if refunded && refunded > entry.amount_money %>
+      <%= render DS::Alert.new(message: t(".over_refunded"), variant: :warning) %>
+    <% end %>
+    <% purchase_refunds.each do |link| %>
+      <%= render "transactions/refund_link", entry: link.refund_entry, unlink_entry: link.refund_entry, refund_link: link %>
+    <% end %>
+  </div>
+<% end %>

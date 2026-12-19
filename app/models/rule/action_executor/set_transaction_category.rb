@@ -19,7 +19,8 @@ class Rule::ActionExecutor::SetTransactionCategory < Rule::ActionExecutor
     category = find_category(value)
     return 0 unless category
 
-    scope = transaction_scope
+    # A linked refund's category is its purchase's.
+    scope = transaction_scope.excluding_confirmed_refunds
 
     unless ignore_attribute_locks
       scope = scope.enrichable(:category_id)

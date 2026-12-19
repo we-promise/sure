@@ -142,6 +142,16 @@
           <% end %>
         <% end %>
 
+        <% if offer_refund_link?(@transaction.entry) %>
+          <%= link_to new_transaction_refund_path(@transaction.entry),
+                  class: "flex text-sm font-medium items-center gap-2 text-secondary w-full rounded-lg p-2 hover:bg-container-inset-hover",
+                  data: { turbo_frame: "modal" } do %>
+            <%= icon("receipt") %>
+
+            <p><%= t(".match_refund") %></p>
+          <% end %>
+        <% end %>
+
         <% if @transaction.splittable? %>
           <%= link_to new_transaction_split_path(@transaction.entry),
                   class: "flex text-sm font-medium items-center gap-2 text-secondary w-full rounded-lg p-2 hover:bg-container-inset-hover",

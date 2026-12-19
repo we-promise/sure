@@ -1,0 +1,41 @@
+<% results = search.results %>
+<% if results.empty? %>
+  <p class="text-sm text-secondary py-4 text-center"><%= search.query ? t(".no_results") : t(".no_purchases") %></p>
+<% else %>
+  <div class="divide-y divide-subdued border border-secondary rounded-lg max-h-96 overflow-y-auto">
+    <% results.each do |result| %>
+      <% purchase = result.entry %>
+      <%= render DS::ReviewRow.new do |row| %>
+        <% row.with_actions do %>
+          <span class="text-sm text-primary privacy-sensitive"><%= format_money(-purchase.amount_money) %></span>
+          <% if result.linkable? %>
+            <%= render DS::Link.new(
+                  text: t(".choose"),
+                  variant: "outline",
+                  size: :sm,
+                  href: new_transaction_refund_path(entry, purchase_id: purchase.id),
+                  frame: :modal
+                ) %>
+          <% end %>
+        <% end %>
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-2">
+            <p class="<%= class_names("text-sm font-medium", result.linkable? ? "text-primary" : "text-secondary") %>"><%= purchase.name %></p>
+            <% if result.likely && result.linkable? %>
+              <%= render DS::Pill.new(label: t(".likely_match"), tone: :info, marker: false, size: :sm) %>
+            <% end %>
+          </div>
+          <p class="text-xs text-secondary">
+            <%= refund_entry_details(purchase, category: purchase.transaction.category) %>
+          </p>
+          <% unless result.linkable? %>
+            <p class="text-xs text-warning"><%= t(".blocked.#{result.blocker}") %></p>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+  <% if search.truncated? %>
+    <p class="text-xs text-secondary"><%= t(".truncated", count: Refund::PurchaseSearch::LIMIT) %></p>
+  <% end %>
+<% end %>

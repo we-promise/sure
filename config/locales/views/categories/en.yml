@@ -70,6 +70,7 @@ en:
         bootstrap: Generate default categories
         empty: No categories found
         match_transfer: "Match transfer/payment"
+        match_refund: "Match refund to purchase"
         one_time: "One-time %{type}"
         income: "income"
         expense: "expense"

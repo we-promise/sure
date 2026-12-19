@@ -20,7 +20,14 @@
 
     <% if totals %>
       <div id="entry-group-<%= date %>-totals" class="privacy-sensitive">
-        <%= totals_by_currency(collection: entries, money_method: :amount_money, negate: true) %>
+        <%# The amounts the rows show: in the classic list a linked refund adds
+            zero and a refunded purchase its net cost; compact rows show each
+            entry's own amount. %>
+        <% if compact %>
+          <%= totals_by_currency(collection: entries, money_method: :amount_money, negate: true) %>
+        <% else %>
+          <%= totals_by_currency(collection: entries, money_method: ->(entry) { entry_list_amount(entry) }) %>
+        <% end %>
       </div>
     <% end %>
   </div>

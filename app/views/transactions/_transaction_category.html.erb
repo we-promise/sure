@@ -6,12 +6,15 @@
   <% else %>
     <% category = read_only_category(transaction) %>
     <% set_on_outflow = transaction.category_set_on_transfer_outflow? %>
+    <% set_on_purchase = transaction.category_set_on_refunded_purchase? %>
     <% if variant.to_s == "desktop" %>
       <div class="hidden lg:flex items-center gap-1 min-w-0">
-        <div class="<%= "opacity-60 cursor-not-allowed" if set_on_outflow %>">
+        <div class="<%= "opacity-60 cursor-not-allowed" if set_on_outflow || set_on_purchase %>">
           <%= render "categories/badge", category: category %>
         </div>
-        <% if set_on_outflow %>
+        <% if set_on_purchase %>
+          <%= render DS::Tooltip.new(text: t("transactions.transaction_category.set_on_purchase")) %>
+        <% elsif set_on_outflow %>
           <%= render DS::Tooltip.new(text: t("transactions.transaction_category.set_on_outflow")) %>
         <% end %>
       </div>

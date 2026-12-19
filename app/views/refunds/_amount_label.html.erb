@@ -1,0 +1,7 @@
+<%# The refund label's content under an amount: a receipt icon, the text,
+    and the transaction's own amount struck through when `struck` is given. %>
+<%= icon "receipt", size: "xs", color: "current" %>
+<span><%= text %></span>
+<% if local_assigns[:struck] %>
+  <s><%= format_money(struck) %></s>
+<% end %>

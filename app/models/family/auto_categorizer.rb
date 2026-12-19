@@ -188,13 +188,15 @@ class Family::AutoCategorizer
     # (Transaction::UNCATEGORIZED_EXCLUDED_KINDS), so they are left out too, as
     # Family#bayes_categorize_uncategorized leaves them out. Otherwise the AI
     # could put back a category Transaction.drop_stale_contribution_categories!
-    # removed.
+    # removed. A linked refund carries its purchase's category, so it is left
+    # out as well.
     # Callers `preload`, not `includes`: the entries condition would turn `includes` into
     # outer joins, and Postgres refuses the apply step's FOR UPDATE on those.
     def scope_for(ids)
       family.transactions.with_entry
                          .where(id: ids, category_id: nil, entries: { excluded: false })
                          .where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS)
+                         .excluding_confirmed_refunds
                          .enrichable(:category_id)
     end
 end
