@@ -120,6 +120,59 @@ class RevolutImportTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1000.0"), salary.amount.to_d
   end
 
+  test "keeps malformed Fee rows invalid for clean validation" do
+    import = revolut_import(<<~CSV)
+      Type,Product,Completed Date,Description,Amount,Fee,Currency,State
+      Card,Current,2026-08-01,Bad Fee,-100.00,abc,EUR,COMPLETED
+      Card,Current,2026-08-02,Good,-10.00,0,EUR,COMPLETED
+    CSV
+    import.generate_rows_from_csv
+
+    rows = import.rows.order(:source_row_number)
+    assert_equal 2, rows.size
+    assert_includes rows.first.amount, "abc"
+    assert_not rows.first.valid?
+    assert rows.second.valid?
+    assert_equal BigDecimal("-10.0"), rows.second.amount.to_d
+  end
+
+  test "generates rows for hyphenated Completed-Date header" do
+    import = revolut_import(<<~CSV)
+      Type,Product,Completed-Date,Description,Amount,Currency,State
+      Card,Current,2026-08-01,Coffee,-3.50,EUR,COMPLETED
+    CSV
+    import.generate_rows_from_csv
+
+    assert_equal 1, import.rows.count
+    assert_equal "Coffee", import.rows.first.name
+  end
+
+  test "publish currency defers blank cells to the mapped account and keeps explicit cells" do
+    account = accounts(:depository)
+    account.update!(currency: "EUR")
+    assert_equal "USD", @family.currency
+
+    import = revolut_import(<<~CSV)
+      Type,Product,Completed Date,Description,Amount,Currency,State
+      Card,Current,2026-08-01,Blank,-10.00,,COMPLETED
+      Card,Current,2026-08-02,Explicit USD,-20.00,USD,COMPLETED
+      Card,Current,2026-08-03,Explicit EUR,-30.00,EUR,COMPLETED
+    CSV
+    import.generate_rows_from_csv
+
+    rows = import.rows.order(:source_row_number).to_a
+    assert_equal 3, rows.size
+    assert rows.all?(&:valid?)
+
+    blank, explicit_usd, explicit_eur = rows
+    assert_equal "EUR", import.send(:effective_row_currency, blank, account)
+    assert_equal "USD", import.send(:effective_row_currency, explicit_usd, account)
+    assert_equal "EUR", import.send(:effective_row_currency, explicit_eur, account)
+
+    blank.update!(currency: "GBP")
+    assert_equal "GBP", import.send(:effective_row_currency, blank, account)
+  end
+
   test "imports rows with blank state when State column is present" do
     import = revolut_import(<<~CSV)
       Type,Product,Completed Date,Description,Amount,Currency,State

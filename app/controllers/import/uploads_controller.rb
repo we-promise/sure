@@ -34,6 +34,9 @@ class Import::UploadsController < ApplicationController
     elsif csv_valid?(csv_str)
       @import.account = import_account_id.present? ? accessible_accounts.find(import_account_id) : nil
       @import.assign_attributes(raw_file_str: csv_str, col_sep: upload_params[:col_sep])
+      if @import.respond_to?(:lock_explicit_col_sep!) && upload_params[:col_sep].present?
+        @import.lock_explicit_col_sep!(upload_params[:col_sep])
+      end
       @import.preset_for_uploaded_csv
       @import.save!(validate: false)
 

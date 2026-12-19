@@ -340,7 +340,7 @@ class Import::Preflight
     end
 
     def normalized_header(header)
-      Import::BankStatementCsv.strip_bom(header.to_s).strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
+      Import::BankStatementCsv.normalize_header(header)
     end
 
     def missing_csv_content_response
