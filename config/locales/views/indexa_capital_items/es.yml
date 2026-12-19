@@ -105,6 +105,7 @@ es:
       setup_description: "%{linked} de %{total} cuentas vinculadas. Elige los tipos de cuenta para tus cuentas de Indexa Capital recién importadas."
       setup_needed: "Nuevas cuentas listas para configurar"
       status: "Sincronizado hace %{timestamp} — %{summary}"
+      status_without_summary: "Sincronizado hace %{timestamp}"
       status_never: "Nunca sincronizado"
       syncing: "Sincronizando..."
       total: "Total"

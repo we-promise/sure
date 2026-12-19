@@ -65,6 +65,19 @@ class InvestmentStatement
     investment_accounts.to_a.count { |a| !convertible?(a.currency) }
   end
 
+  # The currencies with no rate into the family currency in which the
+  # allocation drops value: those of the investment accounts with a positive
+  # balance or a positive current holding, and those of the positive
+  # holdings themselves. An empty or negative account with no holdings, or a
+  # closed position, drops nothing, so its currency is not named.
+  def unconvertible_currencies
+    positive_holdings = current_holdings.select { |h| h.amount.positive? }
+    holding_account_ids = positive_holdings.map(&:account_id).to_set
+    accounts = investment_accounts.select { |a| (a.balance || 0).positive? || holding_account_ids.include?(a.id) }
+    currencies = accounts.map(&:currency) + positive_holdings.map(&:currency)
+    currencies.compact.uniq.reject { |currency| convertible?(currency) }.sort
+  end
+
   # Total cash in investment accounts
   def cash_balance
     investment_accounts.sum { |a| convert_to_family_currency(a.cash_balance, a.currency) }
