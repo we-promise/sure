@@ -196,8 +196,9 @@ export default class extends Controller {
     const monthsToTarget = target ? Math.max(0, this._monthsBetween(today, target, msPerMonth)) : 0;
     // A point a month from today to the target date, so a compounding line
     // is drawn as the curve it is; spaced wider on a long horizon, so a
-    // distant date keeps the point count bounded.
-    const curveStep = Math.max(1, Math.ceil(monthsToTarget / MAX_CURVE_POINTS));
+    // distant date keeps the point count within MAX_CURVE_POINTS. The target
+    // adds a point after the last step, so the steps get one fewer.
+    const curveStep = Math.max(1, Math.ceil(monthsToTarget / (MAX_CURVE_POINTS - 1)));
     const curveSeries = (valueAt) => {
       const points = [{ date: today, value: valueAt(0) }];
       for (let month = curveStep; month < monthsToTarget; month += curveStep) {

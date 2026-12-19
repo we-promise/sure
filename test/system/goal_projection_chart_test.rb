@@ -266,18 +266,29 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
   test "a distant target date draws a bounded number of points" do
     travel_to TODAY do
       visit_goal(target: 10_000_000, saved: 50_000, pace: 100, target_date: TODAY + 99.years, annual_return: 0.05)
+      projection_point_counts.each { |count| assert_operator count, :<=, 240 }
 
+      # Both sides of the cap, in the 30-day months a return counts: 239
+      # months still gets a point a month, 240 is thinned to stay within it.
+      visit_goal(target: 10_000_000, saved: 50_000, pace: 100, target_date: TODAY + 239 * 30, annual_return: 0.05)
+      assert_equal [ 240, 240 ], projection_point_counts
+      visit_goal(target: 10_000_000, saved: 50_000, pace: 100, target_date: TODAY + 240 * 30, annual_return: 0.05)
+      projection_point_counts.each { |count| assert_operator count, :<=, 240 }
+    end
+  end
+
+  private
+    # Points drawn on the projection and required lines, read from each path.
+    def projection_point_counts
       counts = page.evaluate_script(<<~JS)
         Array.from(document.querySelectorAll("[data-controller='goal-projection-chart'] svg path"))
           .filter((p) => ["4 4", "2 4"].includes(p.getAttribute("stroke-dasharray")))
           .map((p) => (p.getAttribute("d").match(/[MLC]/g) || []).length)
       JS
       assert_equal 2, counts.size, "premise: the projection and required lines are drawn"
-      counts.each { |count| assert_operator count, :<=, 250, "points per line: #{counts.inspect}" }
+      counts
     end
-  end
 
-  private
     # Moves the pointer `fraction` of the way across the plot and returns the
     # tooltip's date and projected amount.
     def hover_projection_at(fraction)
