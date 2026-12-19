@@ -33,9 +33,17 @@ fr:
       above_max: Saisissez un montant inférieur ou égal à %{max}.
       below_min: Saisissez un montant supérieur ou égal à %{min}.
       invalid_amount: Saisissez un montant ou une expression valide.
+      hint_rejected_character: "Chiffres, + − × ÷ et ( ) uniquement"
+      hint_second_separator: "Un seul séparateur décimal par nombre"
+      hint_invalid_expression: "Montant non valide"
+      hint_close_group: "Fermez la parenthèse"
+      hint_finish_expression: "Terminez l'expression"
+      hint_reenter_amount: "Saisissez à nouveau le montant pour cette devise"
       label: Montant
       operator_add: Additionner
       operator_divide: Diviser
+      operator_open_group: "Parenthèse ouvrante"
+      operator_close_group: "Parenthèse fermante"
       operator_equals: Calculer
       calculator_show: Afficher la calculatrice
       calculator_hide: Masquer la calculatrice

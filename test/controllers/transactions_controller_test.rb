@@ -119,8 +119,8 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "input[data-money-field-target=amount][disabled]", count: 1
     assert_select "button[data-money-field-target=toggle][disabled]", count: 1
-    # "+", "−", "×", "÷" and "=": none may change the disabled amount.
-    assert_select "[data-money-field-target=operators] button", count: 5
+    # "+", "−", "×", "÷", "(", ")" and "=": none may change the disabled amount.
+    assert_select "[data-money-field-target=operators] button", count: 7
     assert_select "[data-money-field-target=operators] button:not([disabled])", count: 0
   end
 

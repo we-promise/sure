@@ -37,11 +37,19 @@ en:
       above_max: Enter an amount of at most %{max}.
       below_min: Enter an amount of at least %{min}.
       invalid_amount: Enter a valid amount or expression.
+      hint_rejected_character: Numbers, + − × ÷ and ( ) only
+      hint_second_separator: One decimal point per number
+      hint_invalid_expression: Not a valid amount
+      hint_close_group: "Close the bracket"
+      hint_finish_expression: "Finish the expression"
+      hint_reenter_amount: "Re-enter the amount for this currency"
       label: Amount
       operator_add: Add
       operator_subtract: Subtract
       operator_multiply: Multiply
       operator_divide: Divide
+      operator_open_group: "Open bracket"
+      operator_close_group: "Close bracket"
       operator_equals: Calculate
       calculator_show: Show calculator
       calculator_hide: Hide calculator
