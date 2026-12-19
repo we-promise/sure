@@ -11,6 +11,21 @@ class PeriodableTest < ActionDispatch::IntegrationTest
     @custom_label = Period.custom(start_date: @start_date, end_date: @end_date).label_range
   end
 
+  test "MTD net worth stops today with a custom month start" do
+    @user.family.update!(month_start_day: 15)
+
+    travel_to Date.new(2026, 12, 17) do
+      get root_path, params: { period: "current_month" }
+
+      assert_response :success
+      assert_select "button[aria-label='Time period: MTD']"
+      chart = JSON.parse(css_select("#netWorthChart").first["data-time-series-chart-data-value"])
+      assert_equal "2026-12-15", chart.fetch("start_date")
+      assert_equal "2026-12-17", chart.fetch("end_date")
+      assert_equal %w[2026-12-15 2026-12-16 2026-12-17], chart.fetch("values").map { |value| value.fetch("date") }
+    end
+  end
+
   test "start_date and end_date params build a custom period" do
     get root_path, params: { start_date: @start_date.to_s, end_date: @end_date.to_s }
 
