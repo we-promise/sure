@@ -44,14 +44,36 @@ fr:
       title: Saisir les détails de la carte de crédit
     tabs:
       overview:
+        apr_summary: "%{rate} TAEG"
+        credit_left: "%{amount} disponible"
+        forecast_amount: "Environ %{amount}"
+        forecast_includes_interest: "Dont environ %{amount} d'intérêts"
+        interest_and_rates: "Intérêts et taux"
+        interest_to_close_label: "Intérêts jusqu'au %{date} (estimation)"
+        last_statement: "Dernier relevé"
+        last_statement_closed: "Dernier relevé, clôturé le %{date}"
+        next_statement: "Prochain relevé"
+        nothing_to_pay: "Rien à payer"
+        of_limit: "sur une limite de %{limit}"
+        paid_since_close: "Payé depuis la clôture"
+        residual_alert: "Des intérêts sont facturés sur ce cycle. Le relevé clôturé le %{date} n'a pas été payé en totalité avant son échéance, donc les achats depuis le dernier relevé portent intérêts : environ %{so_far} à ce jour et %{by_close} d'ici le %{close}. Payer chaque relevé en totalité avant son échéance rétablit les jours sans intérêts."
+        statement_to_pay: "Relevé à payer"
+        still_owed: "Reste dû"
+        this_cycle: "Ce cycle"
+        this_cycle_dates: "Ce cycle, du %{from} au %{to}"
+        timeline_closes: "Clôture du relevé"
+        timeline_due: "Échéance du paiement"
+        timeline_owed: "Dû %{amount}"
+        timeline_statement: "Relevé %{amount}"
+        timeline_today: "Aujourd'hui"
+        balance_updates_tooltip: "Lorsque le solde indiqué par la banque diffère des transactions enregistrées"
         above_minimum: Ce relevé s'élevait à %{balance}, au-dessus du minimum de %{minimum}. Ne payer que le minimum laisse le solde sur la carte à ce TAEG.
         unpaid_after_due_date: "%{remaining} de ce relevé reste impayé et porte intérêt à ce TAEG."
         earlier_unpaid_after_due_date: "%{remaining} du relevé antérieur, échu le %{date}, reste impayé et porte intérêt à ce TAEG."
         unpaid_after_payment: "%{remaining} de ce relevé reste impayé. S'il n'est pas réglé intégralement au plus tard à la date d'échéance, il porte intérêt à ce TAEG."
         annual_percentage_rate: Taux annuel effectif global
         apr: TAEG
-        balance_carried_label: Solde reporté
-        balance_updates: Mises à jour du solde
+        balance_updates: Corrections du solde
         charges: Dépenses
         closes_on: Prochain relevé arrêté le %{date}
         closes_on_days:

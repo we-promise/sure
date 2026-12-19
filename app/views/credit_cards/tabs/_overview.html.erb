@@ -5,191 +5,275 @@
     different cycles on two tabs. %>
 <% today = as_of %>
 <% card = account.credit_card %>
+<%# The one figure that does not follow as_of: utilization reads the live balance. %>
+<% utilization = card.utilization_percent %>
+<% summary = card.statement_summary(as_of: today, viewer: Current.user) %>
 
-<%# The limit stands apart from the statement cycle: how much of it the
-    balance uses is known whether or not the cycle is set. The one figure that
-    does not follow as_of: utilization reads the live balance. %>
-<% if (utilization = card.utilization_percent) %>
-  <div class="mb-2">
-    <%= summary_card title: t(".credit_limit") do %>
-      <span class="privacy-sensitive"><%= format_money(card.credit_limit_money) %></span>
-      <span class="mt-2 block text-sm text-secondary privacy-sensitive">
-        <%= t(".utilization", percent: number_to_percentage(utilization, precision: 1, strip_insignificant_zeros: true)) %>
-      </span>
-    <% end %>
-  </div>
-<% end %>
+<% if summary %>
+  <%# What is owed now on closed bills: the last statement's remainder, or an
+      earlier statement's when that is more (a printed statement can show
+      less than an older one still unpaid). %>
+  <% owed_now = [ summary.remaining, summary.earlier_bill_remaining ].compact.max %>
+  <%# While a closed bill is still owed, paying it is the next thing to do, so
+      it leads the tab, with its due date when the card has a due rule. Once
+      it is settled, the statement building now does. An earlier bill whose
+      amount left is unknown still sets the deadline, so it leads too. %>
+  <% bill_due = (owed_now&.positive? || summary.earlier_bill_unknown?) && (summary.due_date.nil? || summary.due_for_closed_bill?) %>
+  <% in_credit = summary.accrued&.negative? %>
+  <%# A credit left on the closed statement can cover the new charges, so the
+      forecast, when known, says whether the next statement brings a bill. %>
+  <% nothing_due = summary.forecast ? !summary.forecast.positive? : in_credit %>
+  <%# The forecast leads once the bill is settled; its due date needs a due rule. %>
+  <% forecast_due = summary.forecast&.positive? %>
+  <% show_forecast = forecast_due && summary.next_due_date %>
+  <% last_close = card.last_statement_close_date(as_of: today) %>
 
-<% if (summary = card.statement_summary(as_of: today, viewer: Current.user)) %>
-  <% show_apr = card.apr.present? %>
-  <% summary_grid_class = show_apr ? "grid grid-cols-1 gap-2 sm:grid-cols-2 @3xl:grid-cols-3" : "grid grid-cols-1 gap-2 sm:grid-cols-2" %>
-
-  <div class="@container">
-    <div class="<%= summary_grid_class %>" data-testid="credit-card-summary-grid">
-      <%# The bill. This card shows what is still owed on the statement that
-          closed, after any payments made since it closed. The next card shows
-          what has been charged or adjusted since then. Together they add back up
-          to the current debt in the header, less the statement gap: the part of
-          an uploaded statement's printed balance that the account's records do
-          not hold, or plus the part of the records the statement does not hold.
-          Either is shown on its own line, as a positive amount. When the closed
-          bill is a credit, this card shows that credit as a negative amount. %>
-      <%= summary_card title: t(".statement_balance") do %>
-        <%# An earlier bill sets the deadline, so an unknown amount left on it
-            leaves what is due by then unknown too. %>
-        <%= summary.remaining && !summary.earlier_bill_unknown? ? format_money(summary.remaining) : t(".unknown") %>
-        <span class="mt-2 block space-y-1 text-sm text-secondary">
-          <% if summary.due_date && summary.due_for_closed_bill? %>
-            <% days_to_due = (summary.due_date - today).to_i %>
-            <span class="block <%= summary.status == :overdue ? "text-destructive" : "" %>">
-              <% if days_to_due.negative? %>
-                <%= t(".due_overdue_days", date: l(summary.due_date, format: :long), count: days_to_due.abs) %>
-              <% else %>
-                <%= t(".due_on_days", date: l(summary.due_date, format: :long), count: days_to_due) %>
+  <div class="@container space-y-2">
+    <%= render DS::Card.new(class: "gap-4", data: { testid: "credit-card-hero" }) do %>
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+          <% if bill_due %>
+            <h4 class="text-sm text-secondary"><%= t(".statement_to_pay") %></h4>
+            <p class="text-2xl font-medium text-primary tabular-nums privacy-sensitive"><%= summary.earlier_bill_unknown? ? t(".unknown") : format_money(owed_now) %></p>
+            <div class="mt-1 space-y-1 text-sm text-secondary">
+              <% if summary.due_date %>
+                <% days_to_due = (summary.due_date - today).to_i %>
+                <p class="<%= summary.status == :overdue ? "text-destructive" : "" %>">
+                  <% if days_to_due.negative? %>
+                    <%= t(".due_overdue_days", date: l(summary.due_date, format: :long), count: days_to_due.abs) %>
+                  <% else %>
+                    <%= t(".due_on_days", date: l(summary.due_date, format: :long), count: days_to_due) %>
+                  <% end %>
+                </p>
               <% end %>
-            </span>
-            <% if summary.earlier_bill_remaining %>
-              <span class="block privacy-sensitive" data-testid="earlier-bill-remaining">
-                <%= t(".earlier_bill_remaining", amount: format_money(summary.earlier_bill_remaining)) %>
-              </span>
-            <% elsif summary.earlier_bill_unknown? %>
-              <span class="block" data-testid="earlier-bill-unknown"><%= t(".earlier_bill_unknown") %></span>
+              <% if summary.earlier_bill_remaining %>
+                <p class="privacy-sensitive" data-testid="earlier-bill-remaining">
+                  <%= t(".earlier_bill_remaining", amount: format_money(summary.earlier_bill_remaining)) %>
+                </p>
+              <% elsif summary.earlier_bill_unknown? %>
+                <p data-testid="earlier-bill-unknown"><%= t(".earlier_bill_unknown") %></p>
+              <% end %>
+              <% if card.grace_applies?(summary, as_of: today) %>
+                <p data-testid="grace-line">
+                  <%= t(".grace_line", amount: format_money(summary.remaining), date: l(summary.due_date, format: :long)) %>
+                </p>
+              <% end %>
+              <% if summary.scheduled_payment %>
+                <%= render "credit_cards/tabs/scheduled_payment", scheduled_payment: summary.scheduled_payment %>
+              <% end %>
+            </div>
+          <% else %>
+            <h4 class="text-sm text-secondary"><%= t(".next_statement") %></h4>
+            <%= tag.p class: "text-2xl font-medium text-primary tabular-nums privacy-sensitive", data: { testid: ("next-statement" if forecast_due) } do %>
+              <% if forecast_due %>
+                <%= t(".forecast_amount", amount: format_money(summary.forecast)) %>
+              <% elsif nothing_due %>
+                <%= t(".nothing_to_pay") %>
+              <% else %>
+                <%= t(".unknown") %>
+              <% end %>
             <% end %>
+            <div class="mt-1 space-y-1 text-sm text-secondary">
+              <%# The credit is checked before the due and close lines: a due date
+                  that has rolled past the last statement belongs to the statement
+                  still building, and a credit may mean it brings no bill at all. %>
+              <% if !nothing_due || show_forecast %>
+                <% if summary.next_close %>
+                  <p><%= t(".closes_on_days", date: l(summary.next_close, format: :long), count: (summary.next_close - today).to_i) %></p>
+                <% end %>
+                <% if show_forecast %>
+                  <p><%= t(".due_on_days", date: l(summary.next_due_date, format: :long), count: (summary.next_due_date - today).to_i) %></p>
+                <% end %>
+              <% end %>
+              <% if forecast_due && summary.interest_to_close&.positive? %>
+                <p class="privacy-sensitive" data-testid="forecast-interest">
+                  <%= t(".forecast_includes_interest", amount: format_money(summary.interest_to_close)) %>
+                </p>
+              <% end %>
+              <% if summary.scheduled_payment %>
+                <%= render "credit_cards/tabs/scheduled_payment", scheduled_payment: summary.scheduled_payment %>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+
+        <% if utilization %>
+          <div class="flex items-center gap-3" data-testid="credit-limit-use">
+            <div class="privacy-sensitive" data-testid="credit-limit-ring">
+              <%= render DS::ProgressRing.new(percent: utilization.round, tone: :neutral, label: t(".utilization", percent: number_to_percentage(utilization, precision: 1, strip_insignificant_zeros: true))) %>
+            </div>
+            <div class="text-sm">
+              <p class="font-medium text-primary privacy-sensitive"><%= t(".credit_left", amount: format_money(card.credit_left_money)) %></p>
+              <p class="text-secondary privacy-sensitive"><%= t(".of_limit", limit: format_money(card.credit_limit_money)) %></p>
+              <%# The ring stops at 100%, so a balance over the limit says by how much. %>
+              <% if utilization > 100 %>
+                <p class="text-destructive privacy-sensitive"><%= t(".utilization", percent: number_to_percentage(utilization, precision: 1, strip_insignificant_zeros: true)) %></p>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+
+      <%# The cycle at a glance, once the last bill is settled: the statement
+          that closed, today, the coming close and its due date. %>
+      <% if !bill_due && show_forecast && summary.next_close && summary.balance %>
+        <ol class="grid grid-cols-4 gap-2 border-t border-secondary pt-4 text-center text-xs text-secondary" data-testid="cycle-timeline">
+          <% [
+               [ last_close, t(".timeline_statement", amount: format_money(summary.balance)), "bg-success" ],
+               [ nil, t(".timeline_owed", amount: format_money(summary.accrued)), "bg-inverse" ],
+               [ summary.next_close, t(".timeline_closes"), "border border-secondary bg-container" ],
+               [ summary.next_due_date, t(".timeline_due"), "border border-secondary bg-container" ]
+             ].each do |date, label, dot_class| %>
+            <li class="flex flex-col items-center gap-1">
+              <span class="size-3 rounded-full <%= dot_class %>" aria-hidden="true"></span>
+              <span class="font-medium text-primary"><%= date ? l(date, format: :short) : t(".timeline_today") %></span>
+              <span class="privacy-sensitive"><%= label %></span>
+            </li>
+          <% end %>
+        </ol>
+      <% end %>
+    <% end %>
+
+    <%# Interest that accrues however the coming statement is paid is the one
+        cost the cardholder cannot avoid this cycle, so it is said up front
+        rather than left in the rates below. %>
+    <% if summary.residual_interest && summary.estimated_interest&.positive? %>
+      <%= render DS::Alert.new(variant: :warning) do %>
+        <span class="privacy-sensitive" data-testid="residual-interest-alert">
+          <%= t(".residual_alert",
+                date: l(summary.residual_from, format: :long),
+                so_far: format_money(summary.estimated_interest),
+                by_close: format_money(summary.interest_to_close || summary.estimated_interest),
+                close: l(summary.next_close, format: :long)) %>
+        </span>
+      <% end %>
+    <% end %>
+
+    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="credit-card-summary-grid">
+      <%# The bill. "Still owed" is what is left of the statement that closed
+          after any payments since; the next card shows what has been charged
+          or adjusted since then. Together they add back up to the current debt
+          in the header, less the statement gap: the part of an uploaded
+          statement's printed balance that the account's records do not hold,
+          or plus the part of the records the statement does not hold. Either is
+          shown on its own line, as a positive amount. When the closed bill is
+          a credit, it shows as a negative amount. %>
+      <%= render DS::Card.new(class: "gap-3") do %>
+        <div class="flex items-center justify-between gap-2">
+          <h4 class="text-sm text-secondary">
+            <%= last_close ? t(".last_statement_closed", date: l(last_close, format: :long)) : t(".last_statement") %>
+          </h4>
+          <% if summary.status == :paid %>
+            <%= render DS::Pill.new(label: t(".status_paid"), tone: :success, marker: false, icon: "check") %>
+          <% elsif summary.status == :partial %>
+            <%= render DS::Pill.new(label: t(".status_partial"), tone: :warning, marker: false) %>
+          <% end %>
+        </div>
+        <%# A settled bill keeps its due date here until it passes; an unpaid one
+            shows it in the hero above. %>
+        <% if summary.due_for_closed_bill? && !bill_due %>
+          <p class="text-sm text-secondary"><%= t(".due_on_days", date: l(summary.due_date, format: :long), count: (summary.due_date - today).to_i) %></p>
+        <% end %>
+        <dl class="space-y-2 text-sm">
+          <%= render DS::DetailRow.new(label: t(".statement_balance"), value: summary.balance ? format_money(summary.balance) : t(".unknown"), value_class: "font-medium text-primary privacy-sensitive") %>
+          <% if summary.balance&.positive? && summary.remaining %>
+            <%= render DS::DetailRow.new(label: t(".paid_since_close"), value: format_money(summary.balance - summary.remaining), value_class: "font-medium text-primary privacy-sensitive") %>
           <% end %>
           <%# A computed minimum is read against this statement, so it sits on it.
               A fixed one only means something as the comparison further down.
               One Plaid reported is the bank's figure, and says so; when it is
               zero, no minimum is due, so none is shown. %>
           <% if card.minimum_payment_percent && summary.minimum %>
-            <span class="flex items-center justify-between gap-4" data-testid="statement-minimum">
-              <span><%= card.provider_reported_minimum?(as_of: today) ? t(".bank_minimum_label") : t(".minimum_label") %></span>
-              <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.minimum) %></span>
-            </span>
+            <%= render DS::DetailRow.new(label: card.provider_reported_minimum?(as_of: today) ? t(".bank_minimum_label") : t(".minimum_label"), value: format_money(summary.minimum), value_class: "font-medium text-primary privacy-sensitive", data: { testid: "statement-minimum" }) %>
           <% elsif summary.balance.nil? && card.percentage_minimum? && !card.provider_reported_minimum?(as_of: today) %>
-            <span class="flex items-center justify-between gap-4" data-testid="statement-minimum">
-              <span><%= t(".minimum_label") %></span>
-              <span class="font-medium text-primary"><%= t(".unknown") %></span>
-            </span>
-          <% end %>
-          <% if card.grace_applies?(summary, as_of: today) %>
-            <span class="block" data-testid="grace-line">
-              <%= t(".grace_line", amount: format_money(summary.remaining), date: l(summary.due_date, format: :long)) %>
-            </span>
-          <% end %>
-          <% if summary.status == :paid %>
-            <span class="block text-success"><%= t(".status_paid") %></span>
-          <% elsif summary.status == :partial %>
-            <span class="block"><%= t(".status_partial") %></span>
-          <% end %>
-          <% if summary.scheduled_payment %>
-            <span class="block privacy-sensitive">
-              <%= t(".scheduled_payment",
-                    amount: format_money(summary.scheduled_payment.payment.amount_money),
-                    date: l(summary.scheduled_payment.due_date, format: :long)) %>
-            </span>
+            <%= render DS::DetailRow.new(label: t(".minimum_label"), value: t(".unknown"), value_class: "font-medium text-primary", data: { testid: "statement-minimum" }) %>
           <% end %>
           <% if summary.statement_gap && !summary.statement_gap.zero? %>
-            <span class="flex items-center justify-between gap-4" data-testid="statement-gap">
-              <span><%= t(summary.statement_gap.negative? ? ".statement_gap_on_records" : ".statement_gap") %></span>
-              <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.statement_gap.abs) %></span>
-            </span>
+            <%= render DS::DetailRow.new(label: t(summary.statement_gap.negative? ? ".statement_gap_on_records" : ".statement_gap"), value: format_money(summary.statement_gap.abs), value_class: "font-medium text-primary privacy-sensitive", data: { testid: "statement-gap" }) %>
           <% end %>
-        </span>
+          <%= render DS::DetailRow.new(label: t(".still_owed"), value: summary.remaining ? format_money(summary.remaining) : t(".unknown"), class: "border-t border-secondary pt-2 font-medium text-primary", value_class: "privacy-sensitive") %>
+        </dl>
       <% end %>
 
       <%# A negative figure here is not a nonsense balance: paying the card down
           by more than has been charged since the close leaves a credit that
           reduces the next statement. Labelling it as such keeps the two cards
-          summing to the debt in the header instead of appearing to contradict it.
-
-          The credit is checked before the due and close lines rather than
-          after them. A due date that has already rolled past the last statement
-          belongs to the statement still building, and when the cardholder holds
-          a credit that statement may not produce a bill at all, so those lines
-          are left out. The next-statement forecast still shows, with its due
-          date, when what is still owed outweighs the credit: then a bill is
-          coming. %>
-      <%= summary_card title: t(".since_last_statement") do %>
-        <%= summary.accrued ? format_money(summary.accrued) : t(".unknown") %>
-        <span class="mt-2 block space-y-1 text-sm text-secondary">
-          <% if summary.accrued&.negative? %>
-            <span class="block"><%= t(".credit_toward_next") %></span>
-          <% else %>
-            <% if summary.due_date && !summary.due_for_closed_bill? %>
-              <span class="block">
-                <%= t(".due_on_days", date: l(summary.due_date, format: :long), count: (summary.due_date - today).to_i) %>
-              </span>
-            <% end %>
-            <% if summary.next_close %>
-              <span class="block">
-                <%= t(".closes_on_days", date: l(summary.next_close, format: :long), count: (summary.next_close - today).to_i) %>
-              </span>
-            <% end %>
-          <% end %>
-          <% if summary.forecast&.positive? && summary.next_due_date %>
-            <span class="block privacy-sensitive" data-testid="next-statement">
-              <%= t(".next_statement_forecast", amount: format_money(summary.forecast), date: l(summary.next_due_date, format: :long)) %>
-            </span>
-          <% end %>
+          summing to the debt in the header instead of appearing to contradict
+          it. While a bill is still owed the hero shows that bill, so the
+          forecast for the statement after it sits here. %>
+      <%= render DS::Card.new(class: "gap-3") do %>
+        <h4 class="text-sm text-secondary">
+          <%= last_close && summary.next_close ? t(".this_cycle_dates", from: l(last_close + 1, format: :short), to: l(summary.next_close, format: :short)) : t(".this_cycle") %>
+        </h4>
+        <dl class="space-y-2 text-sm">
           <% if summary.charges && summary.payments_applied %>
-            <span class="flex items-center justify-between gap-4">
-              <span><%= t(".charges") %></span>
-              <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.charges) %></span>
-            </span>
+            <%= render DS::DetailRow.new(label: t(".charges"), value: format_money(summary.charges), value_class: "font-medium text-primary privacy-sensitive") %>
             <%# Only the payments that reduced these charges appear here. The part
                 used to settle the closed bill is already on the card before this,
-                so the lines above add up to the total. %>
+                so the lines here add up to the total. %>
             <% if summary.payments_applied.positive? %>
-              <span class="flex items-center justify-between gap-4">
-                <span><%= t(".payments_applied") %></span>
-                <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.payments_applied) %></span>
-              </span>
+              <%= render DS::DetailRow.new(label: t(".payments_applied"), value: format_money(-summary.payments_applied), value_class: "font-medium text-primary privacy-sensitive") %>
             <% end %>
             <% if summary.adjustments && !summary.adjustments.zero? %>
-              <span class="flex items-center justify-between gap-4">
-                <span><%= t(".balance_updates") %></span>
-                <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.adjustments) %></span>
-              </span>
+              <%= render DS::DetailRow.new(label: t(".balance_updates"), align: :center) do |row| %>
+                <% row.with_value do %>
+                  <span class="inline-flex items-center gap-1">
+                    <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.adjustments) %></span>
+                    <%= render DS::Tooltip.new(text: t(".balance_updates_tooltip"), as: :span) %>
+                  </span>
+                <% end %>
+              <% end %>
             <% end %>
           <% end %>
-        </span>
-      <% end %>
-
-      <% if show_apr %>
-        <div class="col-span-full @3xl:col-span-1">
-          <%= summary_card title: t(".annual_percentage_rate") do %>
-            <span data-testid="apr-value"><%= number_to_percentage(card.effective_apr(on: today), precision: 3) %></span>
-            <span class="mt-2 block space-y-1 text-sm text-secondary">
-              <% if card.intro_apr_expires_on && today < card.intro_apr_expires_on %>
-                <span class="block" data-testid="intro-apr">
-                  <%= t(".intro_apr_until",
-                        date: l(card.intro_apr_expires_on, format: :long),
-                        rate: number_to_percentage(card.after_intro_apr, precision: 3),
-                        count: (card.intro_apr_expires_on - today).to_i) %>
-                </span>
-              <% end %>
-              <span class="flex items-center justify-between gap-4">
-                <span><%= t(".daily_rate_label") %></span>
-                <span class="font-medium text-primary"><%= number_to_percentage(summary.daily_rate, precision: 5) %></span>
-              </span>
-              <span class="flex items-center justify-between gap-4">
-                <span><%= t(".estimated_interest_label") %></span>
-                <span class="font-medium text-primary">
-                  <%= credit_card_interest_if_unpaid(summary.estimated_interest, due_date: summary.last_due_date, today: today, residual: summary.residual_interest) %>
-                </span>
-              </span>
-              <% if summary.interest_awaiting_sync %>
-                <span class="block text-xs" data-testid="interest-awaiting-sync"><%= t(".interest_awaiting_sync") %></span>
-              <% end %>
-              <span class="flex items-center justify-between gap-4">
-                <span><%= t(".balance_carried_label") %></span>
-                <span class="font-medium text-primary"><%= summary.remaining ? format_money(summary.remaining) : t(".unknown") %></span>
-              </span>
-            </span>
-          <% end %>
-        </div>
+          <%= render DS::DetailRow.new(label: t(".since_last_statement"), value: summary.accrued ? format_money(summary.accrued) : t(".unknown"), class: "border-t border-secondary pt-2 font-medium text-primary", value_class: "privacy-sensitive") %>
+        </dl>
+        <% if in_credit %>
+          <p class="text-sm text-secondary"><%= t(".credit_toward_next") %></p>
+        <% end %>
+        <% if bill_due && show_forecast %>
+          <p class="text-sm text-secondary privacy-sensitive" data-testid="next-statement">
+            <%= t(".next_statement_forecast", amount: format_money(summary.forecast), date: l(summary.next_due_date, format: :long)) %>
+          </p>
+        <% end %>
       <% end %>
     </div>
+
+    <% if card.apr.present? %>
+      <%= render DS::Disclosure.new(variant: :card, data: { testid: "credit-card-rates" }) do |disclosure| %>
+        <% disclosure.with_summary_content do %>
+          <div class="flex items-center justify-between gap-2 text-sm">
+            <span class="font-medium text-primary"><%= t(".interest_and_rates") %></span>
+            <span class="flex items-center gap-1 text-secondary">
+              <%= t(".apr_summary", rate: number_to_percentage(card.effective_apr(on: today), precision: 3)) %>
+              <%= icon "chevron-down", size: "sm", class: "[details[open]>summary_&]:rotate-180 motion-safe:transition-transform motion-safe:duration-150" %>
+            </span>
+          </div>
+        <% end %>
+        <dl class="space-y-2 text-sm">
+          <%= render DS::DetailRow.new(label: t(".annual_percentage_rate"), value_class: "font-medium text-primary") do |row| %>
+            <% row.with_value do %>
+              <span data-testid="apr-value"><%= number_to_percentage(card.effective_apr(on: today), precision: 3) %></span>
+            <% end %>
+          <% end %>
+          <% if card.intro_apr_expires_on && today < card.intro_apr_expires_on %>
+            <p class="text-secondary" data-testid="intro-apr">
+              <%= t(".intro_apr_until",
+                    date: l(card.intro_apr_expires_on, format: :long),
+                    rate: number_to_percentage(card.after_intro_apr, precision: 3),
+                    count: (card.intro_apr_expires_on - today).to_i) %>
+            </p>
+          <% end %>
+          <%= render DS::DetailRow.new(label: t(".daily_rate_label"), value: number_to_percentage(summary.daily_rate, precision: 5), value_class: "font-medium text-primary") %>
+          <%= render DS::DetailRow.new(label: t(".estimated_interest_label"), value: credit_card_interest_if_unpaid(summary.estimated_interest, due_date: summary.last_due_date, today: today, residual: summary.residual_interest), value_class: "font-medium text-primary privacy-sensitive") %>
+          <% if summary.interest_to_close&.positive? && summary.next_close %>
+            <%= render DS::DetailRow.new(label: t(".interest_to_close_label", date: l(summary.next_close, format: :long)), value: format_money(summary.interest_to_close), value_class: "font-medium text-primary privacy-sensitive") %>
+          <% end %>
+        </dl>
+        <% if summary.interest_awaiting_sync %>
+          <p class="mt-2 text-sm text-secondary" data-testid="interest-awaiting-sync"><%= t(".interest_awaiting_sync") %></p>
+        <% end %>
+      <% end %>
+    <% end %>
   </div>
 
   <%# The minimum payment earns its place here only as this comparison. On its
@@ -240,6 +324,19 @@
     ) %>
   </div>
 <% else %>
+  <%# The limit stands apart from the statement cycle: how much of it the
+      balance uses is known whether or not the cycle is set. %>
+  <% if utilization %>
+    <div class="mb-2">
+      <%= summary_card title: t(".credit_limit") do %>
+        <span class="privacy-sensitive"><%= format_money(card.credit_limit_money) %></span>
+        <span class="mt-2 block text-sm text-secondary privacy-sensitive">
+          <%= t(".utilization", percent: number_to_percentage(utilization, precision: 1, strip_insignificant_zeros: true)) %>
+        </span>
+      <% end %>
+    </div>
+  <% end %>
+
   <%= render DS::EmptyState.new(
     icon: "calendar",
     title: t(".no_cycle_title"),

@@ -222,6 +222,35 @@ class I18nTest < ActiveSupport::TestCase
     assert_empty offenses, offenses.join("\n")
   end
 
+  # The card Overview's layout: its hero, cards, alert and rates disclosure.
+  # Fallbacks would show English beside the translated statement balance, so
+  # each locale that translates it carries every key, with English's
+  # placeholders.
+  def test_card_overview_layout_keys_exist_beside_the_statement_balance
+    keys = %w[
+      apr_summary credit_left forecast_amount forecast_includes_interest interest_and_rates interest_to_close_label
+      last_statement last_statement_closed next_statement nothing_to_pay of_limit paid_since_close residual_alert
+      statement_to_pay still_owed this_cycle this_cycle_dates timeline_closes timeline_due timeline_owed
+      timeline_statement timeline_today balance_updates balance_updates_tooltip
+    ].map { |key| "credit_cards.tabs.overview.#{key}" }
+    locales = I18n.available_locales.select do |locale|
+      I18n.t("credit_cards.tabs.overview.statement_balance", locale: locale, fallback: false, default: nil)
+    end
+    assert_includes locales, :de
+
+    offenses = locales.flat_map do |locale|
+      keys.filter_map do |key|
+        value = I18n.t(key, locale: locale, fallback: false, default: nil)
+        next "#{locale}: #{key} is missing" if value.nil?
+
+        english = I18n.t(key, locale: :en, fallback: false, default: nil).to_s
+        "#{locale}: #{key} placeholders differ" if value.scan(/%\{\w+\}/).sort != english.scan(/%\{\w+\}/).sort
+      end
+    end
+
+    assert_empty offenses, offenses.join("\n")
+  end
+
   # The card's credit limit and its usage. Fallbacks would show English beside
   # the translated neighbouring field, toggle and Overview cards, so each
   # locale that translates the neighbour carries these, with English's

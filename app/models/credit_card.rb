@@ -10,8 +10,8 @@ class CreditCard < ApplicationRecord
   StatementSummary = Data.define(
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments, :statement_gap,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
-    :estimated_interest, :residual_interest, :daily_rate, :minimum, :next_due_date, :forecast, :earlier_bill,
-    :earlier_bill_remaining, :interest_awaiting_sync
+    :estimated_interest, :residual_interest, :residual_from, :interest_to_close, :daily_rate, :minimum, :next_due_date, :forecast,
+    :earlier_bill, :earlier_bill_remaining, :interest_awaiting_sync
   ) do
     # A payment since the close has cleared part, not all, of the statement.
     def partly_paid?
@@ -117,6 +117,15 @@ class CreditCard < ApplicationRecord
 
   def credit_limit_money
     credit_limit ? Money.new(credit_limit, account.currency) : nil
+  end
+
+  # How much of the credit limit the balance leaves unused: none once the
+  # limit is reached, all of it on an overpaid card. nil without a limit.
+  def credit_left_money
+    return nil unless credit_limit && account&.balance
+
+    owed = [ account.balance, 0 ].max
+    Money.new([ credit_limit - owed, 0 ].max, account.currency)
   end
 
   # The share of the credit limit the balance uses, in percent to one decimal
@@ -294,12 +303,13 @@ class CreditCard < ApplicationRecord
 
   # The interest the cycle that opened after `last_close` has accrued through
   # `as_of`, what it will have accrued by `accrue_to` (each capped at the
-  # cycle's own close, see cycle_close_by), and the cycle's grace (see
-  # cycle_grace; nil for a cycle with no days yet). Each day charges its
-  # balance at the daily rate of the card's basis: a charge counts from the
-  # day it posts, a payment or other credit from the day after, and a day in
-  # credit charges nothing. Each day is charged at the APR in force on it, so
-  # an intro rate's expiry splits the cycle. The days are summed and rounded
+  # cycle's own close, see cycle_close_by), the cycle's grace (see
+  # cycle_grace; nil for a cycle with no days yet) and, for a residual
+  # cycle, the carried statement's close. Each day charges its balance at
+  # the daily rate of the card's basis: a charge counts from the day it
+  # posts, a payment or other credit from the day after, and a day in credit
+  # charges nothing. Each day is charged at the APR in force on it, so an
+  # intro rate's expiry splits the cycle. The days are summed and rounded
   # once.
   #
   # Nothing accrues when the statement that closed on `last_close`, the one
@@ -341,7 +351,7 @@ class CreditCard < ApplicationRecord
     scoped = account.entries.excluding_pending.excluding_split_parents
     return nil if cycle_records_unreadable(scoped, last_day)
 
-    grace = cycle_grace(scoped, last_close, last_day)
+    grace, carried_close = cycle_grace(scoped, last_close, last_day)
     return nil if grace.nil?
     return [ zero, zero, grace ] if grace == :grace
 
@@ -355,7 +365,7 @@ class CreditCard < ApplicationRecord
     precision = Money::Currency.new(currency).default_precision || 2
     rated_balance_days.map do |days|
       Money.new((days / 100 / DAY_COUNT_BASES.fetch(day_count_convention)).round(precision), currency)
-    end + [ grace ]
+    end + [ grace, carried_close ]
   end
 
   # One read of the statement cycle for the Overview tab. The view needs the
@@ -378,7 +388,7 @@ class CreditCard < ApplicationRecord
     accrued = accrued_after_bill_settlement(ledger)
     next_close = next_statement_close_date(as_of: as_of)
     interest = cycle_interest(last_close: last_close, as_of: as_of, accrue_to: next_close)
-    residual = interest&.last == :residual
+    residual = interest&.third == :residual
     earlier_bill = earlier_unpaid_bill(last_close, as_of)
     # The bill whose deadline the cardholder has to meet first decides the status.
     status_bill = earlier_bill || { balance: balance, remaining: remaining, due: last_due_date }
@@ -399,6 +409,8 @@ class CreditCard < ApplicationRecord
       scheduled_payment: next_scheduled_payment(as_of: as_of, viewer: viewer),
       estimated_interest: interest&.first,
       residual_interest: residual,
+      residual_from: interest&.fourth,
+      interest_to_close: interest&.second,
       daily_rate: daily_rate(on: as_of),
       minimum: minimum_payment_for(balance, as_of: as_of),
       next_due_date: payment_due_date_for(next_close),
@@ -677,22 +689,31 @@ class CreditCard < ApplicationRecord
 
     # Whether the cycle after `last_close` has grace (:grace), accrues however
     # that statement is paid because the one before it was carried
-    # (:residual), or accrues because that statement is not yet paid in full
-    # (:accruing). nil when the statement that closed on `last_close` cannot
-    # be read.
+    # (:residual, returned with the carried statement's close), or accrues
+    # because that statement is not yet paid in full (:accruing). nil when the
+    # statement that closed on `last_close` cannot be read.
     def cycle_grace(scoped, last_close, as_of)
       paid = statement_paid_by_due_date?(scoped, last_close, as_of)
       return nil if paid.nil?
 
+      carried_close = residual_close(scoped, last_close, as_of)
+      return [ :residual, carried_close ] if carried_close
+
+      paid ? :grace : :accruing
+    end
+
+    # The close of the earlier statement that was carried past its due date,
+    # which makes the cycle after `last_close` accrue however that statement
+    # is paid; nil when none was.
+    def residual_close(scoped, last_close, as_of)
       earlier_close = previous_statement_close_date(as_of: last_close)
       earlier = statement_paid_by_due_date?(scoped, earlier_close, as_of, cycle_end: last_close)
       # An earlier bill still inside its own grace period is not carried yet.
       earlier_due = payment_due_date_for(earlier_close)
-      return :residual if earlier == false && (earlier_due.nil? || earlier_due < as_of)
-      # An older statement still open after the last close counts the same way.
-      return :residual if open_earlier_closes(last_close, as_of).any? { |close, due| due < as_of && statement_paid_by_due_date?(scoped, close, as_of) == false }
+      return earlier_close if earlier == false && (earlier_due.nil? || earlier_due < as_of)
 
-      paid ? :grace : :accruing
+      # An older statement still open after the last close counts the same way.
+      open_earlier_closes(last_close, as_of).find { |close, due| due < as_of && statement_paid_by_due_date?(scoped, close, as_of) == false }&.first
     end
 
     # A due offset as long as the cycle or longer leaves statements before the

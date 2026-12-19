@@ -42,14 +42,36 @@ pt-BR:
       treat_balance_as_available_credit_lunchflow_limit_note: "Digite o limite total do cartão no campo Crédito disponível: a dívida é calculada a partir dele. O campo Limite de crédito não altera a dívida; ele só define quanto do limite aparece como usado."
     tabs:
       overview:
+        apr_summary: "%{rate} de juros ao ano"
+        credit_left: "%{amount} disponível"
+        forecast_amount: "Cerca de %{amount}"
+        forecast_includes_interest: "Inclui cerca de %{amount} de juros"
+        interest_and_rates: "Juros e taxas"
+        interest_to_close_label: "Juros até %{date} (estimativa)"
+        last_statement: "Última fatura"
+        last_statement_closed: "Última fatura, fechada em %{date}"
+        next_statement: "Próxima fatura"
+        nothing_to_pay: "Nada a pagar"
+        of_limit: "de %{limit} de limite"
+        paid_since_close: "Pago desde o fechamento"
+        residual_alert: "Há juros neste ciclo. A fatura fechada em %{date} não foi paga integralmente até o vencimento, então as compras desde a última fatura geram juros: cerca de %{so_far} até agora e %{by_close} até %{close}. Pagar cada fatura integralmente até o vencimento traz de volta os dias sem juros."
+        statement_to_pay: "Fatura a pagar"
+        still_owed: "Ainda devido"
+        this_cycle: "Este ciclo"
+        this_cycle_dates: "Este ciclo, de %{from} a %{to}"
+        timeline_closes: "Fechamento da fatura"
+        timeline_due: "Vencimento"
+        timeline_owed: "Devido %{amount}"
+        timeline_statement: "Fatura %{amount}"
+        timeline_today: "Hoje"
+        balance_updates_tooltip: "Quando o saldo informado pelo banco difere das transações registradas"
         above_minimum: Esta fatura fechou em %{balance}, acima do mínimo de %{minimum}. Se você pagar só o mínimo, o restante continua no cartão com esta taxa de juros anual.
         unpaid_after_due_date: "%{remaining} desta fatura ainda está em aberto e gera juros com esta taxa de juros anual."
         earlier_unpaid_after_due_date: "%{remaining} da fatura anterior, com vencimento em %{date}, ainda está em aberto e gera juros com esta taxa de juros anual."
         unpaid_after_payment: "%{remaining} desta fatura ainda está em aberto. Se não for pago integralmente até a data de vencimento, gera juros com esta taxa de juros anual."
         annual_percentage_rate: Taxa de juros anual
         apr: Taxa anual
-        balance_carried_label: Saldo remanescente
-        balance_updates: Atualizações de saldo
+        balance_updates: Correções de saldo
         charges: Compras
         estimated_interest_label: Juros estimados
         interest_awaiting_sync: "Os juros ficam desconhecidos até que seus saldos sejam atualizados."

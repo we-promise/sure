@@ -39,6 +39,27 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("110"), account.reload.credit_card.utilization_percent
   end
 
+  test "the credit left is the limit less what is owed, and none once the limit is used up" do
+    account = accounts(:credit_card)
+    account.credit_card.update!(credit_limit: 6000)
+
+    account.update!(balance: 533.10)
+    assert_equal Money.new(BigDecimal("5466.90"), "USD"), account.reload.credit_card.credit_left_money
+
+    account.update!(balance: 6000)
+    assert_equal Money.new(0, "USD"), account.reload.credit_card.credit_left_money
+
+    account.update!(balance: 6600)
+    assert_equal Money.new(0, "USD"), account.reload.credit_card.credit_left_money
+
+    # An overpaid card owes nothing, so the whole limit is left
+    account.update!(balance: -100)
+    assert_equal Money.new(6000, "USD"), account.reload.credit_card.credit_left_money
+
+    account.credit_card.update!(credit_limit: nil)
+    assert_nil account.reload.credit_card.credit_left_money
+  end
+
   test "an overpaid card uses none of its limit" do
     account = accounts(:credit_card)
     account.update!(balance: -100)
@@ -829,8 +850,9 @@ class CreditCardTest < ActiveSupport::TestCase
     stored_statement(card, period_end_on: Date.new(2026, 6, 15), closing_balance: 1000)
     stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 1000)
 
-    assert_equal :residual, card.cycle_interest(last_close: Date.new(2026, 6, 15), as_of: Date.new(2026, 7, 20)).last,
-                 "the 15 May bill was still unpaid after its 14 Jul due date, inside the cycle"
+    interest = card.cycle_interest(last_close: Date.new(2026, 6, 15), as_of: Date.new(2026, 7, 20))
+    assert_equal :residual, interest.third, "the 15 May bill was still unpaid after its 14 Jul due date, inside the cycle"
+    assert_equal Date.new(2026, 5, 15), interest.fourth
 
     card.account.sync_later(window_start_date: Date.new(2026, 7, 14))
     assert card.send(:interest_awaiting_sync?, Date.new(2026, 6, 15), Date.new(2026, 7, 20)),
@@ -943,6 +965,47 @@ class CreditCardTest < ActiveSupport::TestCase
     summary = card.statement_summary(as_of: Date.new(2026, 10, 10), viewer: users(:family_admin))
     assert summary.estimated_interest.positive?
     assert summary.residual_interest
+  end
+
+  test "the statement summary names the carried statement behind residual interest and the interest by the close" do
+    card = interest_card(close_day: 31, due_day: 25)
+    charge(card.account, Date.new(2026, 8, 15), 1000)
+    charge(card.account, Date.new(2026, 9, 20), -400)
+    charge(card.account, Date.new(2026, 10, 20), -600)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 30), viewer: users(:family_admin))
+    assert summary.residual_interest
+    assert_equal Date.new(2026, 8, 31), summary.residual_from
+    # The balance is 0 from the 20 Oct payment to the 31 Oct close, so the
+    # close adds nothing to the 5.92 already accrued
+    assert_equal Money.new(BigDecimal("5.92"), "USD"), summary.interest_to_close
+  end
+
+  test "the statement summary names no carried statement for a cycle in grace or still accruing" do
+    card = interest_card(close_day: 31, due_day: 25)
+    charge(card.account, Date.new(2026, 8, 15), 1000)
+    charge(card.account, Date.new(2026, 9, 20), -1000)
+    charge(card.account, Date.new(2026, 9, 22), 600)
+
+    # September is not yet paid: the cycle accrues, but no earlier statement was carried
+    accruing = card.statement_summary(as_of: Date.new(2026, 10, 10), viewer: users(:family_admin))
+    assert accruing.interest_to_close.positive?
+    assert_nil accruing.residual_from
+
+    charge(card.account, Date.new(2026, 10, 20), -600)
+    grace = card.statement_summary(as_of: Date.new(2026, 10, 30), viewer: users(:family_admin))
+    assert_equal 0, grace.interest_to_close.amount
+    assert_nil grace.residual_from
+  end
+
+  test "the statement summary names an older open statement unpaid past its deadline as the carried one" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 26), viewer: users(:family_admin))
+    assert summary.residual_interest
+    assert_equal Date.new(2026, 9, 10), summary.residual_from
   end
 
   test "the statement summary does not flag a cycle in grace" do
@@ -3593,7 +3656,8 @@ class CreditCardTest < ActiveSupport::TestCase
         payments_applied: nil, accrued: nil, adjustments: nil, statement_gap: nil,
         due_date: Date.new(2026, 10, 26), last_due_date: Date.new(2026, 10, 26), next_close: Date.new(2026, 11, 10),
         status: :unpaid, scheduled_payment: nil, estimated_interest: Money.new(5, "USD"), residual_interest: false,
-        daily_rate: nil, minimum: nil, next_due_date: nil, forecast: nil, earlier_bill: false, earlier_bill_remaining: nil,
+        residual_from: nil, interest_to_close: nil, daily_rate: nil, minimum: nil, next_due_date: nil, forecast: nil,
+        earlier_bill: false, earlier_bill_remaining: nil,
         interest_awaiting_sync: false
       }.merge(overrides))
     end
