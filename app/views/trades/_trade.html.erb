@@ -1,7 +1,7 @@
 <%# locals: (entry:, balance_trend: nil, **) %>
 
 <% trade = entry.entryable %>
-<% trade_logo_url = trade.security&.display_logo_url %>
+<% trade_logo_url = security_logo_url(trade.security, account: entry.account) %>
 
 <%= turbo_frame_tag dom_id(entry) do %>
   <%= turbo_frame_tag dom_id(trade) do %>

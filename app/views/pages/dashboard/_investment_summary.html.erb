@@ -30,8 +30,8 @@
       <%= render DS::Table.new(rows: holdings, inset: true, label: t(".top_holdings_label"), class: "@container mx-4") do |table| %>
         <% table.with_column(t(".holding"), row_header: true) do |holding| %>
           <div class="flex items-center gap-3">
-            <% if holding.security.logo_url.present? %>
-              <img src="<%= holding.security.logo_url %>" alt="<%= holding.ticker %>" class="w-8 h-8 shrink-0 rounded-full border border-secondary">
+            <% if (logo = holding.security.display_logo_url).present? %>
+              <img src="<%= Setting.transform_brand_fetch_url(logo) %>" alt="<%= holding.ticker %>" class="w-8 h-8 shrink-0 rounded-full border border-secondary">
             <% else %>
               <div class="w-8 h-8 shrink-0 rounded-full bg-container-inset flex items-center justify-center text-xs font-medium text-secondary">
                 <%= holding.ticker.to_s.first(2).presence || "—" %>
