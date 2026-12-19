@@ -31,17 +31,18 @@ class Balance::ReverseCalculator < Balance::BaseCalculator
           start_cash_balance = end_cash_balance
           start_non_cash_balance = end_non_cash_balance
           market_value_change = 0
-        elsif valuation && valuation.entryable.reconciliation? && !stuck_price_dates.include?(date)
+        elsif valuation && valuation.entryable.reconciliation?
           # Reconciliation waypoint: hard-reset the END-of-day balance to the
           # API-reported value, neutralizing any drift accumulated from missing
           # transactions between here and the next anchor. The START is still
           # derived from this day's own flows, so a same-day transaction is
           # attributed exactly once (and not added on top of the waypoint).
+          reconciled_total = valuation.amount + repricing_delta(date)
           end_cash_balance = derive_cash_balance_on_date_from_total(
-            total_balance: valuation.amount,
+            total_balance: reconciled_total,
             date: date
           )
-          end_non_cash_balance = valuation.amount - end_cash_balance
+          end_non_cash_balance = reconciled_total - end_cash_balance
 
           start_cash_balance = derive_start_cash_balance(end_cash_balance: end_cash_balance, date: date)
           start_non_cash_balance = derive_start_non_cash_balance(end_non_cash_balance: end_non_cash_balance, date: date)
@@ -91,13 +92,22 @@ class Balance::ReverseCalculator < Balance::BaseCalculator
 
   private
 
-    # A reconciliation on a day whose provider price was stuck carries the
-    # provider's frozen total, so that day's balance is derived from cash and
-    # the repriced holdings instead (see Holding::StuckProviderPrices). A row
-    # unlinked from its provider no longer speaks for the provider's feed.
-    def stuck_price_dates
-      @stuck_price_dates ||= account.holdings.where.not(provider_price: nil).where.not(account_provider_id: nil)
-        .distinct.pluck(:date).to_set
+    # A reconciliation on a day whose provider price was stuck counts those
+    # holdings at the frozen price. The difference the repricing made that day
+    # is added to it, so everything else it records still stands (see
+    # Holding::StuckProviderPrices). A row unlinked from its provider no longer
+    # speaks for the provider's feed.
+    def repricing_delta(date)
+      @repricing_deltas ||= account.holdings.where.not(provider_price: nil).where.not(account_provider_id: nil)
+        .each_with_object(Hash.new(0)) do |holding, deltas|
+          delta = (holding.price - holding.provider_price) * holding.qty
+          deltas[holding.date] += begin
+            Money.new(delta, holding.currency).exchange_to(account.currency, date: holding.date).amount
+          rescue Money::ConversionError
+            delta
+          end
+        end
+      @repricing_deltas[date]
     end
 
     # Negative entries amount on an "asset" account means, "account value has increased"

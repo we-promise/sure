@@ -1,7 +1,8 @@
 # Finds the days a provider's price feed stalled for a security: the provider
 # reported one price for at least MIN_TRADING_DAYS trading days in a row while
-# the security's stored market price, in the same currency, moved. Those days
-# are valued at the stored market price; the provider's quantity stands.
+# the security's stored market price, in the same currency, moved, having
+# started within MAX_START_GAP of the provider's. Those days are valued at the
+# stored market price; the provider's quantity stands.
 #
 # The latest provider snapshot is the current position and is never judged,
 # whatever its date. A row Sure has already repriced keeps the provider's
@@ -9,6 +10,9 @@
 # reported it.
 class Holding::StuckProviderPrices
   MIN_TRADING_DAYS = 3
+  # Where the run starts, the provider's price was still live, so a market
+  # price further from it than this is likely another listing or security.
+  MAX_START_GAP = BigDecimal("0.05")
 
   Row = Data.define(:id, :security_id, :currency, :date, :qty, :reported_price, :provider_price, :account_provider_id)
   Run = Data.define(:rows, :market_prices)
@@ -47,10 +51,17 @@ class Holding::StuckProviderPrices
           market = run_rows.filter_map { |row| (price = market_price(security_id, currency, row.date)) && [ row.date, price ] }.to_h
           trading_days = run_rows.count { |row| quoted?(security_id, currency, row.date) }
           next if trading_days < MIN_TRADING_DAYS || market.values.uniq.size < 2
+          next unless close_at_start?(run_rows, market)
 
           Run.new(rows: run_rows, market_prices: market)
         end
       end
+    end
+
+    def close_at_start?(run_rows, market)
+      # A provider price of zero gives an infinite or NaN gap, never a close one.
+      start = run_rows.find { |row| market[row.date] }
+      ((market[start.date] - start.reported_price).abs / start.reported_price) <= MAX_START_GAP
     end
 
     def provider_rows

@@ -261,6 +261,68 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_equal 1500, balance.balance
   end
 
+  test "a stuck day's reconciliation keeps the cash change it records" do
+    build_stuck_feed
+    # The provider's total that day also carried 50 more cash.
+    @account.entries.find_by!(date: 1.day.ago.to_date).update!(amount: 1550)
+
+    sync
+
+    # Only the repricing's difference, (92 - 100) x 10, comes off the 1550.
+    assert_equal(-80, balance_on(1) - 1550)
+    assert_equal 1470, balance_on(1)
+  end
+
+  test "a manual reconciliation on a stuck day still applies" do
+    build_stuck_feed
+    @account.entries.find_by!(date: 2.days.ago.to_date).destroy!
+    valuation(2.days.ago.to_date, 1800, "reconciliation")
+
+    sync
+
+    assert_equal 1740, balance_on(2) # 1800 less (94 - 100) x 10
+  end
+
+  test "a run whose market price starts within the tolerance is repriced" do
+    build_stuck_feed(market_prices: { 6 => 100, 5 => 95.1, 4 => 94, 3 => 93, 2 => 92, 1 => 91, 0 => 90 })
+
+    sync
+
+    assert_equal 91, holding_on(1).price
+    assert_equal BigDecimal("95.1"), holding_on(5).price
+  end
+
+  test "a run whose market price starts beyond the tolerance keeps the provider price" do
+    build_stuck_feed(market_prices: { 6 => 100, 5 => 94.9, 4 => 94, 3 => 93, 2 => 92, 1 => 91, 0 => 90 })
+
+    sync
+
+    assert_equal 100, holding_on(1).price
+    assert_nil holding_on(1).provider_price
+    assert_equal 1500, balance_on(1)
+  end
+
+  test "a market price for what is likely another security is not used" do
+    build_stuck_feed(
+      provider_prices: { 5 => 10, 4 => 10, 3 => 10, 2 => 10, 1 => 10, 0 => 10 },
+      market_prices: { 6 => 45, 5 => 45, 4 => 46, 3 => 47, 2 => 48, 1 => 49, 0 => 50 }
+    )
+
+    sync
+
+    assert_equal 10, holding_on(1).price
+    assert_nil holding_on(1).provider_price
+  end
+
+  test "a provider price of zero is not judged" do
+    build_stuck_feed(provider_prices: { 5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0, 0 => 90 })
+
+    sync
+
+    assert_equal 0, holding_on(1).price
+    assert_nil holding_on(1).provider_price
+  end
+
   test "a row is given back its provider price once the market prices no longer show a stuck feed" do
     build_stuck_feed
     sync
