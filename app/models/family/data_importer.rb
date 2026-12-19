@@ -31,7 +31,7 @@ class Family::DataImporter
     end
   end
 
-  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Trade Holding Valuation Budget BudgetCategory Rule].freeze
+  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Trade AssetTransferLink Holding Valuation Budget BudgetCategory Rule].freeze
   PROPERTY_DETAIL_ATTRIBUTES = %w[year_built area_value area_unit].freeze
   PROPERTY_ADDRESS_ATTRIBUTES = %w[line1 line2 locality region county postal_code country].freeze
   VEHICLE_DETAIL_ATTRIBUTES = %w[make model year mileage_value mileage_unit].freeze
@@ -89,6 +89,7 @@ class Family::DataImporter
     "Transfer" => "transfers",
     "RejectedTransfer" => "rejected_transfers",
     "Trade" => "trades",
+    "AssetTransferLink" => "asset_transfer_links",
     "Holding" => "holdings",
     "Valuation" => "valuations",
     "Budget" => "budgets",
@@ -150,7 +151,8 @@ class Family::DataImporter
       import_recurring_match_rejections(records["RecurringMatchRejection"] || [])
       import_transfers(records["Transfer"] || [])
       import_rejected_transfers(records["RejectedTransfer"] || [])
-      import_trades(records["Trade"] || [])
+      imported_trades = import_trades(records["Trade"] || [])
+      import_asset_transfer_links(records["AssetTransferLink"] || [], imported_trades)
       import_holdings(records["Holding"] || [])
       import_valuations(records["Valuation"] || [])
       import_budgets(records["Budget"] || [])
@@ -1440,6 +1442,29 @@ class Family::DataImporter
       end
 
       import_lot_sources(records, imported)
+      imported
+    end
+
+    def import_asset_transfer_links(records, imported)
+      records.each do |record|
+        data = record.fetch("data")
+        entries = %w[outgoing incoming].map do |side|
+          account_id = mapped_id(:accounts, data["#{side}_account_id"], record_type: "AssetTransferLink")
+          account = @family.accounts.find_by(id: account_id)
+          trade_id = data["#{side}_trade_id"]
+          entry = imported[trade_id] || (account && session_imported_entry(account, "Trade", trade_id))
+          unless entry && account && entry.account_id == account.id
+            raise MissingReferenceError.new(record_type: "AssetTransferLink", source_type: "Trade", source_id: trade_id.presence || "(blank)")
+          end
+          entry
+        end
+        stale = data["stale"]
+        unless stale == true || stale == false
+          raise InvalidRecordError.new(record_type: "AssetTransferLink", field: "stale", value: stale)
+        end
+        link = AssetTransferLink.restore!(outgoing_entry: entries[0], incoming_entry: entries[1], family: @family, stale: stale)
+        increment_summary("AssetTransferLink", link.previously_new_record? ? :created : :updated)
+      end
     end
 
     # The fee and exchange rate feed the cost basis and cash balance along with

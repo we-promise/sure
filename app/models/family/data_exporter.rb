@@ -44,6 +44,12 @@ class Family::DataExporter
       zipfile.put_next_entry("attachments.json")
       zipfile.write generate_attachments_manifest
 
+      warnings = asset_transfer_link_export_warnings
+      if warnings.any?
+        zipfile.put_next_entry("export_warnings.txt")
+        zipfile.write warnings.join("\n")
+      end
+
       # Add all.ndjson
       zipfile.put_next_entry("all.ndjson")
       zipfile.write generate_ndjson
@@ -55,6 +61,25 @@ class Family::DataExporter
   end
 
   private
+    def asset_transfer_links_for_export
+      entries = @family.entries.select(:id)
+      AssetTransferLink.where(outgoing_entry_id: entries).or(AssetTransferLink.where(incoming_entry_id: entries))
+        .includes(outgoing_entry: :account, incoming_entry: :account)
+    end
+
+    def exportable_asset_transfer_link?(link)
+      link.outgoing_entry.account.family_id == @family.id && link.incoming_entry.account.family_id == @family.id &&
+        link.outgoing_entry.entryable_type == "Trade" && link.incoming_entry.entryable_type == "Trade"
+    end
+
+    def asset_transfer_link_export_warnings
+      omitted = asset_transfer_links_for_export.filter_map { |link| link.id unless exportable_asset_transfer_link?(link) }
+      return [] if omitted.empty?
+
+      [ "#{omitted.size} asset transfer link(s) were omitted because their movements no longer belong to this family or are no longer trades.",
+        "Review these decisions before restoring: #{omitted.join(', ')}" ]
+    end
+
     def trade_export_batch_size
       1000
     end
@@ -558,6 +583,18 @@ class Family::DataExporter
             }
           }.to_json
         end
+      end
+
+      # Trade records precede links so both legs can be remapped during import.
+      asset_transfer_links_for_export.find_each do |link|
+        next unless exportable_asset_transfer_link?(link)
+        outgoing = link.outgoing_entry
+        incoming = link.incoming_entry
+        lines << { type: "AssetTransferLink", data: {
+          outgoing_account_id: outgoing.account_id, outgoing_trade_id: outgoing.entryable_id,
+          incoming_account_id: incoming.account_id, incoming_trade_id: incoming.entryable_id,
+          stale: link.needs_review?
+        } }.to_json
       end
 
       # Export holding snapshots for backup and portfolio verification.

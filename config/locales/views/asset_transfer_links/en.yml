@@ -1,0 +1,21 @@
+en:
+  asset_transfer_links:
+    new:
+      title: Review asset transfer
+      preview: Preview
+      description: Choose the matching movement between your accounts. Linking does not carry cost basis.
+      choose: Matching movement
+      candidate: "%{account} — %{date} — %{quantity} units"
+      confirm: Confirm link
+      linked: This movement is linked to another account.
+      unknown_date: unknown date
+      from: "From %{account} on %{date}"
+      to: "To %{account} on %{date}"
+      changed: A movement changed after confirmation. Unlink it and review it again.
+      unlink: Unlink movements
+      none: No matching movements found.
+    create:
+      success: Asset movements linked.
+      failed: The movements could not be linked. Please review them again.
+    destroy:
+      success: Asset movements unlinked.
