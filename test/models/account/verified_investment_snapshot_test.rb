@@ -104,6 +104,18 @@ class Account::VerifiedInvestmentSnapshotTest < ActiveSupport::TestCase
     assert_equal 2, @account.holdings.count
   end
 
+  test "gains stop at an all-cash close and do not carry a prior basis into an unknown one" do
+    publish(date: Date.current - 6)
+    @publisher.publish!(date: Date.current - 5, total: 100, cash: 100, positions: [])
+    publish(date: Date.current - 3)
+    publish(date: Date.current - 2, position: @position.merge(cost_basis: nil))
+    publish(position: @position.merge(cost_basis: 0))
+
+    chart = Balance::ChartSeriesBuilder.new(account_ids: [ @account.id ], currency: "USD",
+      period: Period.custom(start_date: Date.current - 6, end_date: Date.current), interval: "1 day")
+    assert_equal [ 30, 0, 0, 30, 0, 0, 90 ], chart.gains_series.map { |point| point.value.amount }
+  end
+
   test "does not apply the override to an unverified SimpleFIN investment" do
     SimplefinAccount::Processor.new(@provider).process
     assert_equal 900.to_d, @account.reload.balance

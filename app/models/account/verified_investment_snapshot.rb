@@ -80,7 +80,7 @@ class Account::VerifiedInvestmentSnapshot
 
       # A dated close, not a transaction or a statement about that day's flows.
       @account.balances.create!(date: date, currency: @account.currency, balance: total, cash_balance: cash,
-        start_cash_balance: cash, start_non_cash_balance: total - cash)
+        start_cash_balance: cash, start_non_cash_balance: total - cash, verified_investment_snapshot: true)
       @account.update!(verified_investment_snapshot_date: date, balance: total, cash_balance: cash)
     end
   end
