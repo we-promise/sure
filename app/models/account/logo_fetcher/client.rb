@@ -35,6 +35,11 @@ class Account::LogoFetcher::Client
     nil
   end
 
+  # A page body as UTF-8 text; get returns raw bytes, which image downloads need.
+  def text(url)
+    get(url)&.force_encoding(Encoding::UTF_8)&.scrub
+  end
+
   def json(url)
     body = get(url)
     JSON.parse(body) if body
