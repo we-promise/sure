@@ -21,6 +21,23 @@ export default class extends Controller {
     event.formData.set("entry[name]", this.nameTarget.value)
   }
 
+  commitFreeText(event) {
+    // The description combobox only writes a typed free-text name into its hidden
+    // field once the async suggestions round-trip returns. Closing the picker
+    // before that — tapping out on mobile, where the picker is a modal dialog —
+    // makes the combobox treat the query as unjustifiably blank and wipe it, so
+    // the typed description never reaches the form. Commit the typed value
+    // synchronously on every keystroke instead; picking a real suggestion still
+    // overwrites it with the option's value.
+    if (event.target.getAttribute("role") !== "combobox") return
+
+    const combobox = event.target.closest("[data-controller~='hw-combobox']")
+    const hiddenField = combobox?.querySelector("input[type='hidden']")
+    if (!hiddenField) return
+
+    hiddenField.value = event.target.value
+  }
+
   onCategorySelected(event) {
     if (this.applyingSuggestion) return
     if (!event.target.matches('[data-category-select-target="hiddenInput"]')) return
@@ -35,7 +52,12 @@ export default class extends Controller {
     if (!value || value !== display) return
 
     const option = event.target.querySelector(`[role="option"][data-value="${CSS.escape(value)}"]`)
-    const categoryId = option?.querySelector("[data-category-id]")?.dataset.categoryId
+
+    // Free text matching no suggestion is not a picked name, so it must not
+    // clear a category that was already applied.
+    if (!option) return
+
+    const categoryId = option.querySelector("[data-category-id]")?.dataset.categoryId
 
     // A name with no usual category (categoryId undefined) still needs to clear a category
     // that was auto-applied for a previously selected name — otherwise it stays attached to
