@@ -33,6 +33,24 @@ class Assistant::Function::RecordValuationTest < ActiveSupport::TestCase
     assert result[:replaced_existing]
   end
 
+  test "replaces reconciliation notes without touching a same-day cash anchor" do
+    anchor = @account.entries.create!(date: Date.new(2024, 6, 30), name: "Cash", amount: 10,
+      currency: @account.currency, notes: "Cash baseline", entryable: Valuation.new(kind: :cash_anchor))
+
+    first = @function.call(params(replace_notes: nil))
+    assert first[:success]
+    assert_not first[:replaced_existing]
+    assert_not_equal anchor.id, first[:entry_id]
+
+    result = @function.call(params(source: revised_source, replace_notes: @source))
+    assert result[:success]
+    assert result[:replaced_existing]
+    assert_equal first[:entry_id], result[:entry_id]
+    assert_equal revised_source, result[:notes]
+    assert_equal "Cash baseline", anchor.reload.notes
+    assert_equal 10.to_d, anchor.amount
+  end
+
   test "preserves a human note when replacing a valuation" do
     first = @function.call(params)
     Entry.find(first[:entry_id]).update!(notes: "Appraiser said the roof needs work")
