@@ -1,0 +1,4 @@
+<%# locals: (purchase:) %>
+<% status = purchase_status(purchase) %>
+<%= render DS::Pill.new(label: t("purchases.statuses.#{status}"), tone: purchase_status_tone(purchase), size: :sm, marker: false,
+                        icon: ("check" if status == "matched")) %>

@@ -95,8 +95,8 @@ class Purchase < ApplicationRecord
     Purchase::Linker.new(self).link!(entry, manual:)
   end
 
-  def unlink!
-    Purchase::Linker.new(self).unlink!
+  def unlink!(by: nil)
+    Purchase::Linker.new(self).unlink!(by:)
   end
 
   # The receipt's files the user may open: a scan's follow its account, an email's the linked
@@ -145,7 +145,7 @@ class Purchase < ApplicationRecord
   # it did.
   def dismiss!
     ReceiptLocks.hold(purchase: self) do
-      next false unless status.in?(OPEN_STATUSES)
+      next false unless open?
 
       update!(status: :dismissed, match_candidate_entry_ids: [])
       true
@@ -184,11 +184,31 @@ class Purchase < ApplicationRecord
     result.kind
   end
 
+  # A failed order email whose original was stored, so it can be read again.
+  def reprocessable? = failed? && email? && original_email.attached?
+
+  # Still waiting for its payment, so it can be marked as never paid.
+  def open? = status.in?(OPEN_STATUSES)
+
+  # An order email's payment can be linked by hand while one is awaited, and to one marked as
+  # never paid.
+  def linkable? = email? && (open? || dismissed?)
+
+  # A receipt whose scan is still being read, so its total and items aren't known yet.
+  def being_read? = receipt_scan&.processing? || false
+
+  # The order email may hold a delivery address or phone number, so only its sender gets it.
+  def original_email_downloadable_by?(user) = sent_by?(user) && email? && original_email.attached?
+
+  # The AI metadata keeps the email subject and attachment names, so only the sender sees it.
+  def ai_metadata_visible_to?(user) = sent_by?(user) && ai_metadata.present?
+
+  def sent_by?(user) = user_id.present? && user_id == user.id
+
   # Starts reading a failed order email again. Returns whether it started a run.
   def reprocess!
     ReceiptLocks.hold(purchase: self) do
-      # A purchase whose original email was never stored has nothing to read.
-      next false unless failed? && email? && original_email.attached?
+      next false unless reprocessable?
 
       update!(status: :processing, error: nil)
       Ai::GenerationRun.enqueue(:extract_purchase, family:, ids: [ id ])

@@ -3,3 +3,4 @@
   <p><%= t(".subject_line", subject: @purchase.ai_metadata["subject"]) %></p>
 <% end %>
 <p><%= t(".body") %></p>
+<%= link_to t("purchase_mailer.view_purchase"), @purchase_url, class: "button" %>

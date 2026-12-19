@@ -1,0 +1,8 @@
+<div class="flex flex-wrap items-center gap-2">
+  <%= render DS::SearchInput.new(name: "q", placeholder: "Search", class: "grow basis-56") %>
+  <div class="flex items-center gap-2">
+    <%= render DS::DateInput.new(name: "start_date", aria_label: "From", class: "min-w-0 flex-1 sm:flex-none sm:w-40") %>
+    <span class="text-secondary text-sm" aria-hidden="true">–</span>
+    <%= render DS::DateInput.new(name: "end_date", aria_label: "To", class: "min-w-0 flex-1 sm:flex-none sm:w-40") %>
+  </div>
+</div>
