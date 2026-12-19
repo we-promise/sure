@@ -6,7 +6,8 @@ module Ai::Requesters
     bill_setup: "RecurringTransaction::Suggestion",
     categorize: "Family::AutoCategorizer",
     detect_merchants: "Family::AutoMerchantDetector",
-    enhance_merchants: "ProviderMerchant::Enhancer"
+    enhance_merchants: "ProviderMerchant::Enhancer",
+    scan_receipt: "ReceiptScan::Processor"
   }.freeze
 
   module_function

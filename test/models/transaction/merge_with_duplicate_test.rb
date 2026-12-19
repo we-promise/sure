@@ -52,6 +52,15 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     )
   end
 
+  test "a receipt still being read is not a merge target and isn't offered as one" do
+    attach_receipt(@posted_entry, status: "processing")
+
+    assert_no_difference "Entry.count" do
+      assert_not @pending_entry.transaction.merge_with_duplicate!
+    end
+    assert_not_includes @pending_entry.transaction.pending_duplicate_candidates, @posted_entry
+  end
+
   test "destroys the pending entry on successful merge" do
     pending_id = @pending_entry.id
     assert_difference "Entry.count", -1 do
@@ -226,13 +235,31 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_nil merge_meta
   end
 
+  test "locks both transactions before their entries, in ReceiptLocks' order" do
+    statements = []
+    callback = ->(*, payload) { statements << payload[:sql] if payload[:sql].include?("FOR UPDATE") }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { @pending_entry.transaction.merge_with_duplicate! }
+
+    tables = statements.map { _1[/FROM "(\w+)"/, 1] }
+    assert_equal %w[transactions transactions entries entries], tables.first(4)
+  end
+
+  test "does not merge a pending entry a sync booked after it was loaded" do
+    pending_tx = @pending_entry.transaction
+    Transaction.where(id: pending_tx.id).update_all(extra: pending_tx.extra.merge("enable_banking" => { "pending" => false }))
+
+    assert_no_difference "Entry.count" do
+      assert_not pending_tx.merge_with_duplicate!
+    end
+  end
+
   # --- C-1: concurrent deletion of posted entry ---
 
   test "returns false when posted entry is deleted between check and lock" do
     # Simulate the race: posted_entry exists at find_by time but is gone at lock! time.
-    # Use a stub rather than dup so id and account_id are real values — dup gives id: nil.
-    ghost = stub(account_id: @posted_entry.account_id, id: @posted_entry.id)
-    ghost.stubs(:lock!).raises(ActiveRecord::RecordNotFound)
+    ghost = Entry.find(@posted_entry.id)
+    ghost.entryable
+    Entry.where(id: ghost.id).delete_all
     @pending_entry.transaction.stubs(:potential_duplicate_entry).returns(ghost)
 
     result = nil

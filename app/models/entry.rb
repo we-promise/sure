@@ -208,6 +208,13 @@ class Entry < ApplicationRecord
     pending.where("entries.date < ?", days.days.ago.to_date)
   }
 
+  # Leaves out transaction entries holding a scanned receipt; `purchases` narrows which receipts count.
+  scope :without_receipt, ->(purchases = Purchase.all) {
+    where.not(entryable_id: purchases.receipt_transaction_ids)
+  }
+  # Leaves out receipts still being read, whose amount is a placeholder.
+  scope :without_unread_receipt, -> { without_receipt(Purchase.being_read) }
+
   # Ids among `entry_ids` that have split children, as a Set, in one query that
   # loads no child rows. Shared by the web and API list views to avoid N+1.
   def self.split_parent_ids_among(entry_ids)
@@ -712,7 +719,7 @@ class Entry < ApplicationRecord
   # when it split.
   def split_once!(splits, lock_attributes: false)
     with_split_lock do |txn|
-      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending?
+      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending? || txn&.receipt_processing?
 
       split!(splits, lock_attributes: lock_attributes)
       true

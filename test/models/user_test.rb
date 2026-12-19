@@ -1248,6 +1248,64 @@ class UserTest < ActiveSupport::TestCase
     assert_equal user, plaid_item.owner
   end
 
+  test "transfer_to_family! moves the receipt scans of the accounts and their purchases, whoever uploaded them" do
+    user = users(:family_member)
+    source_family = user.family
+    new_family = Family.create!(name: "Transferred Receipts Family")
+    account = Account.create!(family: source_family, owner: user, name: "Receipts Checking", balance: 100, currency: "USD", accountable: Depository.new)
+    scan = ReceiptScan.create!(family: source_family, user: users(:family_admin), account:)
+    purchase = scan.create_purchase!(family: source_family, user: users(:family_admin), source: :receipt)
+    other = ReceiptScan.create!(family: source_family, user:, account: accounts(:depository))
+    other_purchase = other.create_purchase!(family: source_family, user:, source: :receipt)
+
+    user.transfer_to_family!(new_family, role: "admin")
+
+    assert_equal new_family, scan.reload.family
+    assert_equal new_family, purchase.reload.family
+    assert_equal source_family, other.reload.family
+    assert_equal source_family, other_purchase.reload.family
+  end
+
+  test "transfer_to_family! gives a scan still waiting to be read a run in its new family" do
+    user = users(:family_member)
+    source_family = user.family
+    new_family = Family.create!(name: "Transferred Receipts Family")
+    account = Account.create!(family: source_family, owner: user, name: "Receipts Checking", balance: 100, currency: "USD", accountable: Depository.new)
+    scan = ReceiptScan.create!(family: source_family, user:, account:, status: :processing)
+    Ai::GenerationRun.enqueue(:scan_receipt, family: source_family, ids: [ scan.id ])
+    old_run = Ai::GenerationRun.find_by!(family: source_family, feature: "scan_receipt")
+
+    assert_enqueued_jobs 1, only: Ai::GenerationJob do
+      user.transfer_to_family!(new_family, role: "admin")
+    end
+
+    assert_not Ai::GenerationRun.exists?(old_run.id), "its queued job finds no run and stops"
+    assert_equal [ scan.id ], Ai::GenerationRun.find_by!(family: new_family, feature: "scan_receipt").items.pluck(:item_id)
+  end
+
+  test "transfer_to_family! locks a waiting scan's run before the user, as a finishing scan does" do
+    user = users(:family_member)
+    source_family = user.family
+    new_family = Family.create!(name: "Transferred Receipts Family")
+    account = Account.create!(family: source_family, owner: user, name: "Receipts Checking", balance: 100, currency: "USD", accountable: Depository.new)
+    scan = ReceiptScan.create!(family: source_family, user:, account:, status: :processing)
+    Ai::GenerationRun.enqueue(:scan_receipt, family: source_family, ids: [ scan.id ])
+
+    locks = []
+    subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") do |*, payload|
+      table = payload[:sql][/\ASELECT .*?FROM "(\w+)".* FOR UPDATE\z/m, 1]
+      locks << table if table
+    end
+    begin
+      user.transfer_to_family!(new_family, role: "admin")
+    ensure
+      ActiveSupport::Notifications.unsubscribe(subscriber)
+    end
+
+    assert_includes locks, "ai_generation_runs"
+    assert_operator locks.index("ai_generation_runs"), :<, locks.index("users"), locks.inspect
+  end
+
   test "transfer_to_family! moves unmapped FinanceKit items owned by the user" do
     user = users(:family_member)
     source_family = user.family

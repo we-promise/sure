@@ -3,6 +3,87 @@ require "test_helper"
 class TransactionTest < ActiveSupport::TestCase
   include EntriesTestHelper
 
+  test "a receipt's file stays with its scan when deleting it from the transaction fails" do
+    transaction = create_transaction(name: "Shop").transaction
+    transaction.attachments.attach(io: StringIO.new("receipt"), filename: "receipt.pdf", content_type: "application/pdf")
+    attachment = transaction.attachments.first
+    account = transaction.entry.account
+    scan = attach_receipt(transaction)
+    scan.file.attach(attachment.blob)
+    attachment.stubs(:delete).raises(ActiveRecord::StatementInvalid, "connection lost")
+
+    assert_raises(ActiveRecord::StatementInvalid) { transaction.reload.purge_attachment(attachment) }
+
+    assert scan.reload.file.attached?
+    assert ActiveStorage::Blob.exists?(attachment.blob_id)
+  end
+
+  test "a category the user sets back after a rule's stays the user's" do
+    food = categories(:food_and_drink)
+    other = families(:dylan_family).categories.create!(name: "Household", color: "#000000")
+    transaction = create_transaction(name: "Shop").transaction
+    transaction.enrich_attribute(:category_id, food.id, source: "rule")
+    assert_not transaction.reload.category_set_by_user?
+
+    [ other, food ].each do |category|
+      transaction.update!(category: category)
+      transaction.lock_attr!(:category_id)
+    end
+
+    assert transaction.reload.category_set_by_user?
+  end
+
+  test "a category the user sets back after a bulk reassignment stays the user's" do
+    food = categories(:food_and_drink)
+    other = families(:dylan_family).categories.create!(name: "Household", color: "#000000")
+    transaction = create_transaction(name: "Shop").transaction
+    transaction.enrich_attribute(:category_id, food.id, source: "rule")
+
+    Transaction.reassign_category!(Transaction.where(id: transaction.id), other.id)
+    transaction.reload.update!(category: food)
+    transaction.lock_attr!(:category_id)
+
+    assert transaction.reload.category_set_by_user?
+  end
+
+  test "picking the category an automatic source set makes it the user's" do
+    food = categories(:food_and_drink)
+    transaction = create_transaction(name: "Shop").transaction
+    transaction.enrich_attribute(:category_id, food.id, source: "ai")
+    transaction.lock_attr!(:category_id)
+    assert_not transaction.reload.category_set_by_user?
+
+    transaction.claim_category_for_user!(food.id)
+
+    assert transaction.reload.category_set_by_user?
+  end
+
+  test "claiming keeps the category the user picked when another source changed it first" do
+    food = categories(:food_and_drink)
+    other = families(:dylan_family).categories.create!(name: "Household", color: "#000000")
+    transaction = create_transaction(name: "Shop").transaction
+    transaction.enrich_attribute(:category_id, food.id, source: "ai")
+    Transaction.where(id: transaction.id).update_all(category_id: other.id)
+
+    transaction.claim_category_for_user!(food.id)
+
+    transaction.reload
+    assert_equal food, transaction.category
+    assert transaction.category_set_by_user?
+  end
+
+  test "a rule that sets the category again claims it again" do
+    food = categories(:food_and_drink)
+    other = families(:dylan_family).categories.create!(name: "Household", color: "#000000")
+    transaction = create_transaction(name: "Shop").transaction
+    transaction.enrich_attribute(:category_id, food.id, source: "rule")
+    transaction.update!(category: other)
+    transaction.enrich_attribute(:category_id, food.id, source: "rule")
+    transaction.lock_attr!(:category_id)
+
+    assert_not transaction.reload.category_set_by_user?
+  end
+
   test "with_any_tag returns transactions carrying any of the tags, each once" do
     travel = families(:dylan_family).tags.create!(name: "Travel")
     work = families(:dylan_family).tags.create!(name: "Work")
