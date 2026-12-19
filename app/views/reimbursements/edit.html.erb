@@ -1,0 +1,27 @@
+<%= render DS::Dialog.new(variant: "modal") do |dialog| %>
+  <% dialog.with_header(title: t(".title"), subtitle: t(".description")) %>
+  <% dialog.with_body do %>
+    <div data-controller="reimbursement-draft">
+      <%= render "reimbursements/search", url: edit_transaction_reimbursement_path(@entry) %>
+
+      <%= styled_form_with url: transaction_reimbursement_path(@entry), method: :patch, scope: :reimbursement, class: "space-y-4", data: { turbo_frame: :_top, reimbursement_draft_target: "draft" } do |f| %>
+        <p class="text-xs text-secondary"><%= t(".shares_hint") %></p>
+
+        <%= render DS::Section.new(title: t(".members"), count: @members.size) do %>
+          <% @members.each do |member| %>
+            <%= render "reimbursements/candidate",
+                       entry: member.entry,
+                       checked: @checked_ids.nil? || @checked_ids.include?(member.entry_id),
+                       share: member.outflow?,
+                       share_value: reimbursement_member_share_value(member, @draft_shares),
+                       share_placeholder: (format_money(Money.new(member.share || 0, member.entry.currency)) if member.outflow?) %>
+          <% end %>
+        <% end %>
+
+        <%= render "reimbursements/candidates", candidates: @candidates, share: true, checked_ids: @checked_ids, share_values: @draft_shares, more: @more_candidates %>
+
+        <%= f.submit t(".submit") %>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>

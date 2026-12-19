@@ -5,6 +5,7 @@ class Account < ApplicationRecord
 
   before_destroy :capture_account_statement_ids_to_move
   before_destroy :cleanup_transfers
+  before_destroy :release_reimbursements
 
   after_destroy_commit :move_account_statements_to_inbox
 
@@ -781,6 +782,19 @@ class Account < ApplicationRecord
     balance.to_d - goal_earmarked_total
   end
 
+  # True when deleting this account can't ungroup one of its reimbursements: an expense of
+  # the group in another account has a part that is a leg of a confirmed transfer this
+  # deletion leaves in place, and the expense can't be unsplit until it is removed.
+  def reimbursement_blocked_by_transfer?
+    outflow_ids = ReimbursementEntry.outflow.where(reimbursement_id: reimbursements_with_entries_here.select(:id)).select(:entry_id)
+    part_ids = Entry.where(parent_entry_id: outflow_ids, entryable_type: "Transaction").where.not(account_id: id).select(:entryable_id)
+    own_ids = entries.where(entryable_type: "Transaction").select(:entryable_id)
+
+    Transfer.confirmed.where(outflow_transaction_id: part_ids).or(Transfer.confirmed.where(inflow_transaction_id: part_ids))
+      .where.not(outflow_transaction_id: own_ids).where.not(inflow_transaction_id: own_ids)
+      .exists?
+  end
+
   # Marks the account pending_deletion and enqueues DestroyJob. If the enqueue
   # fails, the account goes back to the status it had, so it is not left hidden
   # from every list with no job coming to delete it. Mirrors DestroyableLater,
@@ -1169,5 +1183,17 @@ class Account < ApplicationRecord
                          .includes(inflow_transaction: { entry: { account: :family } }, outflow_transaction: { entry: { account: :family } })
 
       transfers.find_each(&:destroy!)
+    end
+
+    # Ungroups every reimbursement with an entry here first: deleting the entries would drop
+    # their memberships and leave the group's members in other accounts still netted. The row
+    # lock waits out a group being formed with these entries, which shares it.
+    def release_reimbursements
+      lock!
+      reimbursements_with_entries_here.find_each(&:ungroup!)
+    end
+
+    def reimbursements_with_entries_here
+      Reimbursement.where(id: ReimbursementEntry.joins(:entry).where(entries: { account_id: id }).select(:reimbursement_id))
     end
 end

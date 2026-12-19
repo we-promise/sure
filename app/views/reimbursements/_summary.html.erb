@@ -1,0 +1,50 @@
+<%# locals: (entry:, reimbursement:) %>
+<% members = reimbursement.members_in(Current.accessible_entries) %>
+<% hidden_count = reimbursement.reimbursement_entries.count - members.size %>
+<div class="px-3 py-2 space-y-2">
+  <p class="text-xs text-secondary"><%= t("reimbursements.summary.description") %></p>
+  <% members.each do |member| %>
+    <div class="flex items-center justify-between gap-3 p-2 rounded-lg border border-primary">
+      <div class="min-w-0">
+        <p class="text-sm font-medium text-primary truncate"><%= member.entry.name %></p>
+        <p class="text-xs text-secondary">
+          <% if member.outflow? %>
+            <%= t("reimbursements.summary.outflow_html", share: tag.span(format_money(Money.new(member.share || 0, member.entry.currency)), class: "privacy-sensitive")) %>
+          <% else %>
+            <%= t("reimbursements.summary.inflow") %>
+          <% end %>
+          · <%= l(member.entry.date, format: :long) %>
+        </p>
+      </div>
+      <p class="text-sm font-medium tabular-nums privacy-sensitive shrink-0 <%= member.inflow? ? "text-success" : "text-primary" %>">
+        <%= format_money(-member.entry.amount_money) %>
+      </p>
+    </div>
+  <% end %>
+  <% if hidden_count.positive? %>
+    <p class="text-xs text-secondary"><%= t("reimbursements.summary.hidden", count: hidden_count) %></p>
+  <% end %>
+  <div class="flex items-center gap-3 pt-2">
+    <% if preview_features_enabled? && hidden_count.zero? %>
+      <%= render DS::Link.new(
+        text: t("reimbursements.summary.edit"),
+        icon: "pencil",
+        variant: "ghost",
+        size: :sm,
+        href: edit_transaction_reimbursement_path(entry),
+        frame: :modal
+      ) %>
+    <% end %>
+    <%= render DS::Button.new(
+      text: t("reimbursements.summary.ungroup"),
+      icon: "undo-2",
+      variant: "ghost",
+      size: :sm,
+      class: "text-destructive",
+      href: transaction_reimbursement_path(entry),
+      method: :delete,
+      confirm: CustomConfirm.new(title: t("reimbursements.summary.ungroup_title"), body: t("reimbursements.summary.ungroup_confirm"), btn_text: t("reimbursements.summary.ungroup"), destructive: true),
+      frame: "_top"
+    ) %>
+  </div>
+</div>

@@ -70,7 +70,7 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
   # post-delete account sync (best-effort), and returns a result hash. Returns
   # { success: true, deleted: true, transaction: } on success (with an optional
   # :warning if the sync could not be enqueued), or an error hash for
-  # not_found / split_child / split_part_transferred / delete_aborted.
+  # not_found / split_child / split_part_transferred / reimbursed / delete_aborted.
   def call(params = {})
     transaction = find_transaction(params["id"], params["account_id"])
     return error("not_found", "No transaction with id '#{params["id"]}' in an account you can write to.") unless transaction
@@ -91,6 +91,8 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
       entry.destroy_unless_split_part_transferred!
     rescue Entry::SplitPartTransferredError
       return error("split_part_transferred", "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction.")
+    rescue Entry::ReimbursedError
+      return error("reimbursed", "This transaction is grouped in a reimbursement. Ask the user to ungroup it first.")
     rescue ActiveRecord::RecordNotDestroyed
       # A before_destroy guard aborted the destroy (e.g. a split child that
       # slipped past the pre-check, or another constraint). `throw :abort` in

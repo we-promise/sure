@@ -8,3 +8,8 @@ en:
             base:
               invalid_sell_quantity: cannot sell %{sell_qty} shares of %{ticker} because
                 you only own %{current_qty} shares
+              split_owned_by_reimbursement: This split belongs to a reimbursement.
+                Ungroup the reimbursement to change it
+            excluded:
+              reimbursed: can't be turned off while the transaction is part of a
+                reimbursement
