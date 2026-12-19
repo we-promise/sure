@@ -64,6 +64,12 @@ class Family::SyncerTest < ActiveSupport::TestCase
 
   # Issue #2925: merchants whose website arrived before Brandfetch was
   # configured get their logo on the next sync.
+  test "refreshes the accounts it did not rebuild for exchange rates stored since their last sync" do
+    ExchangeRate::BalanceRefresh.expects(:schedule_since_last_sync).with { |accounts| accounts.to_a.sort_by(&:id) == @family.accounts.to_a.sort_by(&:id) }
+
+    Family::Syncer.new(@family).perform_post_sync
+  end
+
   test "backfills provider merchant logos after sync" do
     @family.expects(:backfill_provider_merchant_logos).once
 

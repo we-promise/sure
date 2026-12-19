@@ -207,6 +207,22 @@ class ExchangeRateTest < ActiveSupport::TestCase
     ExchangeRate.find_or_fetch_rate(from: "USD", to: "EUR", date: Date.current, cache: true)
   end
 
+  # Syncing accounts is a write; a read keeps the rate and leaves the rebuild
+  # to the next full sync.
+  test "a rate fetched during a read is stored without a balance refresh" do
+    ExchangeRate.delete_all
+    @provider.expects(:fetch_exchange_rate).returns(provider_success_response(
+      OpenStruct.new(from: "USD", to: "EUR", date: Date.current, rate: 1.2)
+    ))
+    ExchangeRateBalanceRefreshJob.expects(:perform_later).never
+
+    Current.set(read_only_request: true) do
+      ExchangeRate.find_or_fetch_rate(from: "USD", to: "EUR", date: Date.current, cache: true)
+    end
+
+    assert ExchangeRate.exists?(from_currency: "USD", to_currency: "EUR", date: Date.current)
+  end
+
   # The rate is stored before the refresh is queued, so a queue that cannot
   # take the job must not cost the caller the rate it fetched; support sees
   # the balance it left unrepaired in the debug log.

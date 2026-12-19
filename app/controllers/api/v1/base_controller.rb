@@ -52,6 +52,7 @@ class Api::V1::BaseController < ApplicationController
   localize_after_authentication
   before_action :check_api_key_rate_limit
   before_action :log_api_access
+  before_action :set_read_only_request
 
   # Override Doorkeeper's default behavior to return JSON instead of redirecting
   def doorkeeper_unauthorized_render_options(error: nil)
@@ -66,6 +67,9 @@ class Api::V1::BaseController < ApplicationController
   rescue_from QueryError, with: :handle_query_error
 
   private
+    def set_read_only_request
+      Current.read_only_request = request.get? || request.head?
+    end
 
     # Force JSON format for all API requests
     def force_json_format
