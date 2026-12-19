@@ -1467,6 +1467,29 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Principal", transfer.reload.notes
   end
 
+  test "confirming a transfer a resplit unbalanced shows an alert" do
+    parent = create_transaction(account: accounts(:depository), amount: 100, name: "Mortgage")
+    part, other = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ])
+    transfer = link_split_part_to_loan(part, status: "pending")
+    assert parent.resplit!([ { id: part.id, name: "Principal", amount: 50 }, { id: other.id, name: "Interest", amount: 50 } ])
+    alert = I18n.t("activerecord.errors.models.transfer.opposite_amounts")
+
+    patch transfer_url(transfer), params: { transfer: { status: "confirmed", notes: "Principal" } }, headers: { "Referer" => transactions_url }
+
+    assert_redirected_to transactions_url
+    assert_equal alert, flash[:alert]
+    assert transfer.reload.pending?
+    assert_nil transfer.notes
+    assert_equal "standard", part.transaction.reload.kind
+
+    patch transfer_url(transfer), params: { transfer: { status: "confirmed" } }, as: :turbo_stream, headers: { "Referer" => transactions_url }
+
+    assert_response :success
+    assert_match %(<turbo-stream action="redirect"), response.body
+    assert_equal alert, flash[:alert]
+    assert transfer.reload.pending?
+  end
+
   private
     def create_dated_transfer(date:, amount: 2000)
       outflow_entry = create_transaction(date: date, account: accounts(:depository), amount: amount)
