@@ -137,13 +137,15 @@ class Ai::Generation
 
   # answered_before: an earlier call in the same run answered a batch (Ai::GenerationJob's chain).
   # shadow: false when the caller samples the shadow itself, once its answer is applied.
+  # fail_on_output_cut: true for diagnostics that must report truncation instead of skipping a slice.
   # down_marks: false for a diagnostic, which must neither skip a route production marked down nor
   # mark one down for production.
   #
   # In the interactive lane someone waits for the answer (a click, or a job they wait on): when
   # every route is marked down, the routes are tried anyway, as a click always tried the provider.
   # In the prompt and background lanes a job fails at once, and waits the mark out.
-  def call(batches: nil, cancelled: nil, plan: nil, answered_before: false, shadow: true, down_marks: true)
+  def call(batches: nil, cancelled: nil, plan: nil, answered_before: false, shadow: true, down_marks: true, fail_on_output_cut: false)
+    @fail_on_output_cut = fail_on_output_cut
     @down_marks = down_marks ? Ai::DownMarks : Ai::DownMarks::Ignored
     @waiting = Ai::Sequencer.lane == :interactive
     plan ||= Ai::Router.new(family:, user:).resolve(feature_key)
@@ -218,8 +220,11 @@ class Ai::Generation
           on_routes(routes, slice)
         rescue Ai::Error::ContextTooLong, Ai::Error::InvalidOutput, Ai::Error::UnsupportedInput => error
           # A slice no route can use is skipped, so it doesn't end the run for the items after it.
-          # Unusable or output-truncated answers before any success still fail with their cause.
-          raise if [ Ai::Error::InvalidOutput, Ai::Error::UnsupportedInput, Ai::Error::OutputCut ].any? { error.is_a?(_1) } &&
+          # Diagnostics need the exact cause; production continues with later slices.
+          raise if @fail_on_output_cut && error.is_a?(Ai::Error::OutputCut)
+
+          # Unusable answers before anything in the run worked still fail: the model may be the problem.
+          raise if [ Ai::Error::InvalidOutput, Ai::Error::UnsupportedInput ].any? { error.is_a?(_1) } &&
                    values.empty? && !answered_before
 
           log_unanswered(slice)

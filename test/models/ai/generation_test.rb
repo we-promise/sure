@@ -13,6 +13,20 @@ class Ai::GenerationTest < ActiveSupport::TestCase
 
   def answered_ids(result) = result.value[:merchants].map { _1[:transaction_id] }
 
+  test "production skips an output-truncated first slice and answers later items" do
+    use_ai_model_settings(batch_size: 1)
+    stub_ai(:detect_merchants) do |request|
+      raise Ai::Error::OutputCut, "output limit" if request.input.include?("t0")
+
+      AiTestGeneration.answer(request)
+    end
+
+    result = generation(2).call
+
+    assert result.success?
+    assert_equal %w[t1], answered_ids(result)
+  end
+
   test "renders the route's prompt, sends the schema and the route's settings, and coerces the answer" do
     requests = stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
 

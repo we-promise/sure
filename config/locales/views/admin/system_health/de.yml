@@ -402,7 +402,7 @@ de:
             tools_refused: Der Dienst hat dieselbe Anfrage ohne Werkzeuge beantwortet, sie mit Werkzeugen jedoch abgelehnt
             images_refused: Das Modell nimmt keine Bilder an. PDFs mit Textebene werden weiterhin importiert.
             invalid_response: Der Dienst hat eine unerwartete Antwort zurückgegeben
-            output_limit: Die Antwort wurde am Ausgabe-Tokenlimit abgeschnitten. Erhöhen Sie die maximalen Antwort-Tokens des Modells in den KI-Einstellungen oder der Anbieterkonfiguration und führen Sie die Prüfungen erneut aus. Anfrage- und Prüfzeitlimits ändern dieses Limit nicht.
+            output_limit: Die Antwort wurde am Ausgabe-Tokenlimit abgeschnitten. Erhöhe die maximalen Antwort-Tokens des Modells in den KI-Einstellungen oder der Anbieterkonfiguration und führe die Prüfungen erneut aus. Anfrage- und Prüfzeitlimits ändern dieses Limit nicht.
             dimensions_mismatch: Die Dimensionen des Embedding-Vektors stimmen nicht mit den konfigurierten Dimensionen überein
             extension_not_enabled: Die PostgreSQL-Erweiterung vector ist nicht aktiviert
             table_not_found: Die Tabelle vector_store_chunks wurde nicht gefunden

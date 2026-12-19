@@ -15,7 +15,7 @@ class AiHealth
   # settings, headers, proxy and error mapping as production calls, and can't
   # drift from them. The probe builds no client of its own.
   class Probe
-    CACHE_NAMESPACE = "ai_health/probes/v2"
+    CACHE_NAMESPACE = "ai_health/probes/v3"
     DEFAULT_CACHE_TTL = 60.seconds
     DEFAULT_TIMEOUT = 5
     # 4xx statuses that mean "not now" or "not you" rather than "not this
@@ -192,18 +192,19 @@ class AiHealth
       # its text layer, or for the vision check the page as an image (the PDF itself on Anthropic,
       # which reads PDFs natively).
       def pdf_processing(provider:, endpoint:, access_token:, model:, component:, verification:, processing_mode:)
+        output_tokens = production_pdf_output_tokens(provider:, endpoint:, model:)
         run(
           component: component,
           provider_key: provider,
           endpoint: endpoint,
           model: model,
           credential: access_token,
-          verification: verification
+          verification: "#{verification}/output_tokens=#{output_tokens.inspect}"
         ) do
           raise_unsupported_provider!(provider)
           config = config_endpoint(provider:, base_url: endpoint, api_key: access_token)
           route_model = Ai::Config::Model.new(endpoint: config, name: model, capabilities: %i[structured_output vision documents],
-                                              max_output_tokens: production_pdf_output_tokens(provider:, endpoint:, model:))
+                                              max_output_tokens: output_tokens)
           plan = Ai::Plan.new(feature: :extract_pdf, lane: :prompt, routes: [ Ai::Route.new(feature: :extract_pdf, model: route_model) ])
           units =
             if processing_mode == :text then [ Ai::PdfReading::Unit.text(DocumentFile::TextLayer.pages(SyntheticPdf.bytes).join("\n"), page: 1) ]
@@ -212,7 +213,7 @@ class AiHealth
             end
 
           value = Timeout.timeout(timeout) do
-            Ai::Generations::ReadPdf.new(units:, file: DocumentFile.new(SyntheticPdf.bytes), family: nil).call(batches: 1, plan:, down_marks: false).value!
+            Ai::Generations::ReadPdf.new(units:, file: DocumentFile.new(SyntheticPdf.bytes), family: nil).call(batches: 1, plan:, down_marks: false, fail_on_output_cut: true).value!
           rescue Ai::Error::UnsupportedInput
             raise Failure, :images_refused
           rescue DocumentFile::Error => error
@@ -232,10 +233,18 @@ class AiHealth
         return unless plan.is_a?(Ai::Plan)
 
         configured = configured_endpoint(provider.to_sym)
-        return if configured.nil? || (endpoint.present? && !Ai::Transport::Http.same_url?(endpoint, configured.base_url))
+        return if configured.nil? || !matching_pdf_endpoint?(configured, endpoint)
 
         route = plan.routes.find { _1.model.endpoint.name == configured.name && _1.model.name == model }
         route&.model&.max_output_tokens
+      end
+
+      def matching_pdf_endpoint?(configured, endpoint)
+        if configured.protocol == :compatible
+          Ai::Transport::Http.same_url?(Ai::Transport::Http.compatible_base(endpoint), Ai::Transport::Http.openai_base(configured))
+        else
+          Ai::Transport::Http.same_url?(endpoint.presence || "https://api.anthropic.com", configured.base_url.presence || "https://api.anthropic.com")
+        end
       end
 
       def run(component:, provider_key:, endpoint: nil, model: nil, credential: nil, dimensions: nil, verification: nil)

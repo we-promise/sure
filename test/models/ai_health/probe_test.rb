@@ -189,6 +189,41 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
     assert_equal 8192, requests.sole.model.max_output_tokens
   end
 
+  test "PDF probes honor production budgets when the provider URL uses its default" do
+    { openai: [ :compatible, "https://api.openai.com/v1" ], anthropic: [ :anthropic, "https://api.anthropic.com" ] }.each do |provider, (protocol, url)|
+      endpoint = Ai::Config::Endpoint.new(name: provider, protocol:, api_key: "token")
+      model = Ai::Config::Model.new(endpoint:, name: "default-url-model", capabilities: %i[structured_output vision documents], max_output_tokens: 8192)
+      config = AiTestHelper.build_ai_config([ model ], { extract_pdf: [ "#{provider}/default-url-model" ] }, vector_store_backend: :pgvector)
+      requests = stub_ai(:extract_pdf, returns: probe_answer(AiHealth::Probe::SyntheticPdf::INSTITUTION))
+
+      result = Ai::Config.with(config) do
+        @probe.pdf_text_extraction(provider:, endpoint: url, access_token: "token", model: model.name)
+      end
+
+      assert result.passing?
+      assert_equal 8192, requests.sole.model.max_output_tokens
+    end
+  end
+
+  test "stored PDF results are specific to the production output budget" do
+    endpoint = Ai::Config::Endpoint.new(name: :openai, protocol: :compatible, base_url: "https://limit.example.test/v1", api_key: "token")
+    model = Ai::Config::Model.new(endpoint:, name: "budget-model", capabilities: %i[structured_output vision documents])
+    arguments = { provider: :openai, endpoint: endpoint.base_url, access_token: "token", model: model.name }
+    stub_ai(:extract_pdf, returns: probe_answer(AiHealth::Probe::SyntheticPdf::INSTITUTION))
+
+    [ nil, 512 ].each do |limit|
+      configured_model = model.with(max_output_tokens: limit)
+      config = AiTestHelper.build_ai_config([ configured_model ], { extract_pdf: [ "openai/budget-model" ] }, vector_store_backend: :pgvector)
+      Ai::Config.with(config) do
+        assert AiHealth::Probe.new.pdf_text_extraction(**arguments).not_checked?
+        worker = AiHealth::Probe.new(run: true)
+        assert worker.pdf_text_extraction(**arguments).passing?
+        worker.store!
+        assert AiHealth::Probe.new.pdf_text_extraction(**arguments).passing?
+      end
+    end
+  end
+
   test "a configured PDF route without an output cap keeps the provider default" do
     endpoint = Ai::Config::Endpoint.new(name: :openai, protocol: :compatible, base_url: "https://limit.example.test/v1", api_key: "token")
     model = Ai::Config::Model.new(endpoint:, name: "uncapped-model", capabilities: %i[structured_output vision documents])
