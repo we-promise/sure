@@ -70,7 +70,6 @@ en:
           available_suffix: available
           over_limit_suffix: over limit
           percent_of_limit_used: "%{percent} of %{limit} limit used"
-          under_one_percent: "<1%"
         loan:
           actual: Recorded balance
           scheduled: Original schedule

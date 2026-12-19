@@ -820,9 +820,9 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_includes dots[1][:style], "background-color: var(--color-gray-400)"
   end
 
-  test "credit card floors a share just under the limit and keeps exactly 100 percent at the limit" do
+  test "credit card floors a share to one decimal and keeps exactly 100 percent at the limit" do
     render_credit_limit(limit: 100_000, used: 99_600)
-    assert_text "99% of ₹1,00,000.00 limit used"
+    assert_text "99.6% of ₹1,00,000.00 limit used"
     assert_includes page.text.squish, "₹400.00 available"
     assert_equal "99", page.find("[role='meter']")[:"aria-valuenow"]
     assert_match(/width:\s*99\.6%/, page.find("[data-testid='progress-bar-fill']")[:style])
@@ -833,6 +833,13 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_equal "100", page.find("[role='meter']")[:"aria-valuenow"]
     assert_match(/width:\s*100%/, page.find("[data-testid='progress-bar-fill']")[:style])
     assert_no_text "over limit"
+  end
+
+  test "credit card utilization floors to one decimal like the overview" do
+    render_credit_limit(limit: 100_000, used: 2_970)
+
+    assert_text "2.9% of ₹1,00,000.00 limit used"
+    assert_includes page.text.squish, "₹97,030.00 available"
   end
 
   test "credit card shows the true over-limit share and fills the bar at 100.01 percent" do

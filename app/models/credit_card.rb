@@ -140,7 +140,7 @@ class CreditCard < ApplicationRecord
   # place. A balance over the limit shows its true share; an overpaid card
   # uses none of it. nil without a positive limit.
   def utilization_percent
-    utilization_percent_precise&.round(1)
+    utilization_percent_precise&.floor(1)
   end
 
   # The same share at full precision for bars and labels that must not round a

@@ -1,5 +1,6 @@
 class UI::Account::Chart < ApplicationComponent
   include UI::Account::HiddenParamFields
+  include CreditCardsHelper
 
   attr_reader :account, :loan_chart
 
@@ -230,19 +231,7 @@ class UI::Account::Chart < ApplicationComponent
   end
 
   def credit_limit_percent_label
-    percent = credit_limit_percent
-    if percent.positive? && percent < 1
-      I18n.t("UI.account.chart.credit_limit.under_one_percent")
-    elsif percent > 100
-      ActiveSupport::NumberHelper.number_to_percentage(
-        percent.ceil(2),
-        precision: 2,
-        strip_insignificant_zeros: true,
-        locale: I18n.locale
-      )
-    else
-      "#{percent.floor}%"
-    end
+    credit_card_utilization_label(account.credit_card)
   end
 
   def credit_limit_tone
