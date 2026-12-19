@@ -39,12 +39,12 @@ class IncomeStatement::CategoryStats
 
     def query_sql
       <<~SQL
-        WITH period_totals AS (
+        WITH nets AS (
           SELECT
             c.id as category_id,
             date_trunc(:interval, ae.date) as period,
-            #{classification_sql("t")} as classification,
-            SUM(#{converted_amount_sql("t")}) as total
+            #{netted_classification_sql("t")} as classification,
+            ABS(SUM(#{converted_amount_sql("t")})) as total
           FROM transactions t
           #{entries_join_sql("t")}
           #{accounts_join_sql}
@@ -53,11 +53,19 @@ class IncomeStatement::CategoryStats
             AND t.kind NOT IN (#{budget_excluded_kinds_sql})
             AND ae.excluded = false
             AND a.exclude_from_reports = false
+            #{refund_through_purchase_excluded_sql("t")}
             #{pending_providers_sql}
             #{exclude_tax_advantaged_sql}
             #{scope_to_account_ids_sql}
             #{excluding_scheduled_sql}
           GROUP BY c.id, period, #{classification_sql("t")}
+        ),
+        -- Refunds beyond a period's spending are income there, so they join
+        -- the period's own income before the averages are taken.
+        period_totals AS (
+          SELECT category_id, period, classification, SUM(total) as total
+          FROM nets
+          GROUP BY category_id, period, classification
         ),
         bounds AS (
           SELECT COALESCE(MAX(period), date_trunc(:interval, CAST(:today AS date)) - CAST('1 ' || :interval AS interval)) AS last_p
@@ -95,5 +103,10 @@ class IncomeStatement::CategoryStats
         FROM windowed
         GROUP BY category_id, classification;
       SQL
+    end
+
+    # Like their own rows, the stats count a linked account of any status.
+    def linked_account_status_sql(_acc)
+      ""
     end
 end

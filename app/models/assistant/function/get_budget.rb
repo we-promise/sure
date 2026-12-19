@@ -124,7 +124,7 @@ class Assistant::Function::GetBudget < Assistant::Function
           remaining_expected_income: (format_money(budget.expected_income - budget.actual_income) if budget.expects_income?)
         },
         categories: groups.map { |group| serialize_group(group, include_daily_suggestion: budget.current?) }
-      }.merge(missing_exchange_rates(budget.reportable_transactions.joins(:entry).where.not(entries: { amount: 0 }).distinct.pluck("entries.currency")))
+      }.merge(missing_exchange_rates(budget.reportable_currencies))
     end
 
     def serialize_group(group, include_daily_suggestion:)

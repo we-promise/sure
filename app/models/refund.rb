@@ -46,6 +46,64 @@ class Refund < ApplicationRecord
       Current.user.accessible_accounts.where(id: account_ids).pluck(:id).uniq.size == account_ids.size
     end
 
+    # The confirmed links a report counts, as SQL from FROM on, for a subquery.
+    # This is the one place that says when a refund gives money back: it is
+    # not excluded, pending or future-dated (as Refund#gives_back?), and the
+    # report covers both accounts. `covered` builds that account condition
+    # for an alias. Aliases: rf the link, rft/rfe/rfa the refund's
+    # transaction, entry and account, rpe/rpa the purchase's entry and account.
+    def counted_links_sql(covered:)
+      <<~SQL.squish
+        FROM refunds rf
+        JOIN transactions rft ON rft.id = rf.inflow_transaction_id
+        JOIN entries rfe ON rfe.entryable_type = 'Transaction' AND rfe.entryable_id = rf.inflow_transaction_id
+        JOIN accounts rfa ON rfa.id = rfe.account_id
+        JOIN entries rpe ON rpe.entryable_type = 'Transaction' AND rpe.entryable_id = rf.outflow_transaction_id
+        JOIN accounts rpa ON rpa.id = rpe.account_id
+        WHERE rf.status = 'confirmed'
+          AND rfe.excluded = false
+          AND rfe.date <= #{connection.quote(Date.current)}
+          AND #{Transaction.not_pending_sql("rft")}
+          AND #{covered.call("rfa")} AND #{covered.call("rpa")}
+      SQL
+    end
+
+    # What the counted refunds of the purchase `purchase` (an SQL expression
+    # for its transaction id) gave back, in `currency` (SQL too), each at its
+    # own date. A refund with no rate is left out, as other amounts are.
+    def given_back_sql(purchase:, currency:, covered:)
+      rate = ExchangeRate.rate_sql(from: "rfe.currency", to: currency, on: "rfe.date")
+      "COALESCE((SELECT SUM(ABS(rfe.amount) * #{rate}) #{counted_links_sql(covered:)} AND rf.outflow_transaction_id = #{purchase}), 0)"
+    end
+
+    # True for the refund `refund` (an SQL expression for its transaction id)
+    # when a report counts it through its purchase, not on its own row.
+    def counted_through_purchase_sql(refund:, covered:)
+      "EXISTS (SELECT 1 #{counted_links_sql(covered:)} AND rf.inflow_transaction_id = #{refund})"
+    end
+
+    # The `covered` condition for a plain list of account ids.
+    def covered_by(account_ids)
+      ->(account) { sanitize_sql([ "#{account}.id IN (?)", Array(account_ids).presence || [ nil ] ]) }
+    end
+
+    # What counted refunds gave back to each purchase in `purchase_ids`, in
+    # `currency`, for a report that covers `account_ids`.
+    #
+    # @return [Hash{String => BigDecimal}] purchase transaction id => amount
+    def refunded_totals(purchase_ids, currency:, account_ids:)
+      ids = Array(purchase_ids).compact
+      return {} if ids.empty?
+
+      given_back = given_back_sql(purchase: "purchases.id", currency: connection.quote(currency), covered: covered_by(account_ids))
+      sql = sanitize_sql_array([ "SELECT purchases.id, #{given_back} FROM transactions purchases WHERE purchases.id IN (?)", ids ])
+
+      connection.select_rows(sql).each_with_object({}) do |(purchase_id, refunded), totals|
+        refunded = BigDecimal(refunded.to_s)
+        totals[purchase_id] = refunded if refunded.positive?
+      end
+    end
+
     # Links `refund` to `purchase` as a confirmed refund and gives the refund
     # the purchase's category.
     #

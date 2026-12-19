@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   setup do
     @user = users(:family_admin)
     @family = @user.family
@@ -36,6 +38,25 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
     assert month[:is_current]
     assert_equal Date.current.beginning_of_month, month[:period][:start_date]
     assert_equal Date.current.end_of_month, month[:period][:end_date]
+  end
+
+  test "names the currency of a later refund with no rate in its purchase's month" do
+    november = Date.current.prev_month.beginning_of_month
+    purchase = create_transaction(account: accounts(:depository), name: "Shoes", amount: 100, date: november + 5.days)
+    refund = create_transaction(account: accounts(:depository), name: "Shoes refund", amount: -30, currency: "CHF", date: Date.current)
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+    currencies = -> { @function.call("month" => november.strftime("%Y-%m"))[:months].sole.dig(:missing_exchange_rates, :currencies) }
+
+    assert_equal [ "CHF" ], currencies.call
+
+    refund.update!(account: accounts(:investment))
+    accounts(:investment).update!(exclude_from_reports: true)
+    assert_nil currencies.call, "a refund the budget doesn't count needs no rate"
+
+    accounts(:investment).update!(exclude_from_reports: false)
+    ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: refund.date, rate: 1.25)
+    assert_nil currencies.call
   end
 
   test "returns N+1 months sorted oldest first when prior_months is set" do

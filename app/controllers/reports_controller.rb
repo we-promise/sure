@@ -657,10 +657,13 @@ class ReportsController < ApplicationController
     # old, as IncomeStatement::ScopedTransactionsQuery reads it. Nil when there
     # is none, so the entry is left out, as the summary leaves it out, rather
     # than counted at 1. No provider is called.
-    def report_amount_converter(family_currency)
+    # `refunded` maps a purchase's transaction id to what its counted refunds
+    # gave back (Refund.refunded_totals), so the purchase counts at its amount
+    # less that, as in the income statement.
+    def report_amount_converter(family_currency, refunded: {})
       rates = {}
       rate_query = "SELECT #{ExchangeRate.rate_sql(from: ':from', to: ':to', on: 'CAST(:on AS date)')}"
-      lambda do |entry|
+      convert = lambda do |entry|
         amount = entry.amount.abs
         next amount if entry.currency == family_currency
 
@@ -671,6 +674,32 @@ class ReportsController < ApplicationController
           rates[key] = value && BigDecimal(value.to_s)
         end
         rates[key] && amount * rates[key]
+      end
+
+      lambda do |entry|
+        amount = convert.call(entry)
+        given_back = refunded[entry.entryable_id] if entry.amount.positive?
+        amount && given_back ? amount - given_back : amount
+      end
+    end
+
+    # What a row adds to a breakdown: its type and amount, or nil with no
+    # rate. A refund lowers expenses, as in the income statement.
+    def report_row_amount(convert, entry, refund: false)
+      amount = convert.call(entry)
+      return if amount.nil?
+
+      refund ? [ "expense", -amount ] : [ entry.amount > 0 ? "expense" : "income", amount ]
+    end
+
+    # Refunds can take a category's expenses below zero. The surplus is then
+    # income in that category, as in the income statement. `groups` is keyed
+    # by [ category key, type ]; the block adds the surplus group to the
+    # category's income group.
+    def move_refund_surplus_to_income(groups)
+      groups.select { |(_, type), group| type == "expense" && group[:total].negative? }.each do |(key, _), surplus|
+        groups.delete([ key, "expense" ])
+        groups[[ key, "income" ]] = yield(groups[[ key, "income" ]], surplus)
       end
     end
 
@@ -684,6 +713,7 @@ class ReportsController < ApplicationController
         .merge(Account.included_in_reports)
         .where(entries: { entryable_type: "Transaction", excluded: false, date: @period.date_range })
         .where.not(kind: excluded_kinds)
+        .excluding_refunds_given_back(purchase_account_ids: report_account_ids)
         .includes(entry: :account, category: :parent)
       transactions = exclude_tax_advantaged_accounts(transactions)
 
@@ -710,13 +740,18 @@ class ReportsController < ApplicationController
 
       # The overall top `limit` is always among the top `limit` in the family
       # currency plus the foreign-currency rows, so only those get loaded.
-      candidates = expenses.where(entries: { currency: family_currency }).order(expense_amount_sql).limit(limit).to_a +
+      # Refunded purchases are loaded apart and ranked at their net cost, so a
+      # mostly refunded one can't take a place from a real top expense.
+      refunded_ids = Refund.confirmed.where(outflow_transaction_id: expenses.reselect(:id)).distinct.pluck(:outflow_transaction_id)
+      refunded = Refund.refunded_totals(refunded_ids, currency: family_currency, account_ids: report_account_ids)
+      candidates = expenses.where(entries: { currency: family_currency }).where.not(id: refunded_ids).order(expense_amount_sql).limit(limit).to_a +
+        expenses.where(entries: { currency: family_currency }, id: refunded_ids).to_a +
         expenses.where.not(entries: { currency: family_currency }).to_a
 
-      convert = report_amount_converter(family_currency)
-      candidates.filter_map do |transaction|
+      convert = report_amount_converter(family_currency, refunded: refunded)
+      candidates.uniq.filter_map do |transaction|
         amount = convert.call(transaction.entry)
-        { transaction: transaction, entry: transaction.entry, amount: Money.new(amount, family_currency) } if amount
+        { transaction: transaction, entry: transaction.entry, amount: Money.new(amount, family_currency) } if amount&.positive?
       end.sort_by { |expense| -expense[:amount].amount }.first(limit)
     end
 
@@ -786,55 +821,56 @@ class ReportsController < ApplicationController
         }
       end
 
-      # Helper to process an entry (transaction or trade)
-      convert = report_amount_converter(family_currency)
-      process_entry = ->(category, entry, is_trade) do
+      transactions = transactions.to_a
+
+      # Net each category on its own before grouping it under its parent, as the
+      # income statement does: a refund in one subcategory then never lowers
+      # another's spending.
+      # Structure: { [category key, type] => { category, total, count, has_transactions } }
+      category_nets = {}
+      convert = report_amount_converter(family_currency, refunded: Refund.refunded_totals(transactions.map(&:id), currency: family_currency, account_ids: report_account_ids))
+      add_entry = ->(category, entry, is_trade, refund: false) do
         # No money moved (e.g. a 0.00 card authorisation): neither income nor expense
         next if entry.amount.zero?
 
-        type = entry.amount > 0 ? "expense" : "income"
-        converted_amount = convert.call(entry)
+        type, converted_amount = report_row_amount(convert, entry, refund: refund)
         next if converted_amount.nil?
 
-        if category.nil?
-          # Uncategorized or Other Investments (for trades)
-          if is_trade
-            parent_key = [ :other_investments, type ]
-            grouped_data[parent_key] ||= init_category_group.call(:other_investments, Category.other_investments.name, Category.other_investments.color, Category.other_investments.lucide_icon, type, Category.other_investments.name)
-          else
-            parent_key = [ :uncategorized, type ]
-            grouped_data[parent_key] ||= init_category_group.call(:uncategorized, Category.uncategorized.name, Category.uncategorized.color, Category.uncategorized.lucide_icon, type, Category.uncategorized.filter_value)
-          end
-        elsif category.parent_id.present?
-          # This is a subcategory - group under parent
-          parent = category.parent
-          parent_key = [ parent.id, type ]
-          grouped_data[parent_key] ||= init_category_group.call(parent.id, parent.name, parent.color || Category::UNCATEGORIZED_COLOR, parent.lucide_icon, type, parent.filter_value)
+        key = category&.id || (is_trade ? :other_investments : :uncategorized)
+        net = category_nets[[ key, type ]] ||= { category: category, total: 0, count: 0, has_transactions: false }
+        net[:total] += converted_amount
+        net[:count] += 1
+        net[:has_transactions] = true unless is_trade
+      end
 
-          # Add to subcategory
-          grouped_data[parent_key][:subcategories][category.id] ||= init_subcategory.call(category)
-          grouped_data[parent_key][:subcategories][category.id][:count] += 1
-          grouped_data[parent_key][:subcategories][category.id][:total] += converted_amount
-          grouped_data[parent_key][:subcategories][category.id][:has_transactions] = true unless is_trade
-        else
-          # This is a root category (no parent)
-          parent_key = [ category.id, type ]
-          grouped_data[parent_key] ||= init_category_group.call(category.id, category.name, category.color || Category::UNCATEGORIZED_COLOR, category.lucide_icon, type, category.filter_value)
+      transactions.each { |transaction| add_entry.call(transaction.category, transaction.entry, false, refund: transaction.refund?) }
+      trades.each { |trade| add_entry.call(trade.category, trade.entry, true) }
+
+      move_refund_surplus_to_income(category_nets) do |income, surplus|
+        surplus.merge(
+          total: (income&.fetch(:total) || 0) - surplus[:total],
+          count: (income&.fetch(:count) || 0) + surplus[:count],
+          has_transactions: surplus[:has_transactions] || income&.fetch(:has_transactions) || false
+        )
+      end
+
+      category_nets.each do |(key, type), net|
+        category = net[:category] || (key == :other_investments ? Category.other_investments : Category.uncategorized)
+        parent = category.parent if category.parent_id.present?
+        root = parent || category
+        root_key = parent&.id || key
+
+        group = grouped_data[[ root_key, type ]] ||= init_category_group.call(
+          root_key, root.name, root.color || Category::UNCATEGORIZED_COLOR, root.lucide_icon, type,
+          key == :other_investments ? root.name : root.filter_value
+        )
+        rows = [ group ]
+        rows << (group[:subcategories][category.id] = init_subcategory.call(category)) if parent
+        rows.each do |row|
+          row[:total] += net[:total]
+          row[:count] += net[:count]
+          row[:has_transactions] ||= net[:has_transactions]
         end
-
-        grouped_data[parent_key][:count] += 1
-        grouped_data[parent_key][:total] += converted_amount
-        grouped_data[parent_key][:has_transactions] = true unless is_trade
-      end
-
-      # Process transactions
-      transactions.each do |transaction|
-        process_entry.call(transaction.category, transaction.entry, false)
-      end
-
-      # Process trades
-      trades.each do |trade|
-        process_entry.call(trade.category, trade.entry, true)
       end
 
       # Convert to array and sort subcategories
@@ -1139,6 +1175,21 @@ class ReportsController < ApplicationController
       @filter_tags ||= filter_tag_ids.any? ? Current.family.tags.where(id: filter_tag_ids).alphabetically.to_a : []
     end
 
+    # The accounts a refund link may count across in this report: the
+    # member's finance accounts that reports include, narrowed by the account
+    # filter. A refund in any other account, or of a purchase in one, counts
+    # as it would unlinked.
+    def report_account_ids
+      @report_account_ids ||= begin
+        finance_account_ids = Current.user&.finance_accounts&.pluck(:id) || []
+        accounts = Current.family.accounts.where(id: finance_account_ids, status: %w[draft active])
+          .merge(Account.included_in_reports)
+          .where.not(id: Current.family.tax_advantaged_account_ids)
+        accounts = accounts.where(id: params[:filter_account_id]) if params[:filter_account_id].present?
+        accounts.pluck(:id)
+      end
+    end
+
     def exclude_tax_advantaged_accounts(scope)
       tax_advantaged_account_ids = Current.family.tax_advantaged_account_ids
       return scope if tax_advantaged_account_ids.blank?
@@ -1215,27 +1266,26 @@ class ReportsController < ApplicationController
         .merge(Account.included_in_reports)
         .where(entries: { entryable_type: "Transaction", excluded: false, date: @period.date_range })
         .where.not(kind: Current.family.analytics_excluded_kinds)
+        .excluding_refunds_given_back(purchase_account_ids: report_account_ids)
         .includes(entry: :account, category: [])
       transactions = exclude_tax_advantaged_accounts(transactions)
 
-      transactions = apply_transaction_filters(transactions)
+      transactions = apply_transaction_filters(transactions).to_a
 
       # Group by category, type, and month
       breakdown = {}
       family_currency = Current.family.currency
-      convert = report_amount_converter(family_currency)
+      convert = report_amount_converter(family_currency, refunded: Refund.refunded_totals(transactions.map(&:id), currency: family_currency, account_ids: report_account_ids))
 
       # Process transactions
       transactions.each do |transaction|
         entry = transaction.entry
         next if entry.amount.zero? # neither income nor expense
-        is_expense = entry.amount > 0
-        type = is_expense ? "expense" : "income"
         category_name = transaction.category&.name || "Uncategorized"
         month_key = entry.date.beginning_of_month
 
         # Convert to family currency, leaving out what has no rate
-        converted_amount = convert.call(entry)
+        type, converted_amount = report_row_amount(convert, entry, refund: transaction.refund?)
         next if converted_amount.nil?
 
         key = [ category_name, type ]
@@ -1243,6 +1293,13 @@ class ReportsController < ApplicationController
         breakdown[key][:months][month_key] ||= 0
         breakdown[key][:months][month_key] += converted_amount
         breakdown[key][:total] += converted_amount
+      end
+
+      move_refund_surplus_to_income(breakdown) do |income, surplus|
+        surplus = surplus.merge(type: "income", total: -surplus[:total], months: surplus[:months].transform_values(&:-@))
+        next surplus unless income
+
+        income.merge(total: income[:total] + surplus[:total], months: income[:months].merge(surplus[:months]) { |_, a, b| a + b })
       end
 
       # Convert to array and sort by type and total (descending)
