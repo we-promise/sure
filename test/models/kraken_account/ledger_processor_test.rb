@@ -681,6 +681,184 @@ class KrakenAccount::LedgerProcessorTest < ActiveSupport::TestCase
   end
 
   # ---------------------------------------------------------------------------
+  # instant buys and sells: a fiat spend and a crypto receive sharing a refid
+  # ---------------------------------------------------------------------------
+
+  # The two halves are one purchase. Written apart they were a cash outflow and
+  # a zero-amount trade with no link between them, so the units arrived with
+  # no cost and the day's market change absorbed the whole purchase.
+  test "an instant buy becomes one Buy trade carrying its cash" do
+    set_ledgers(instant_pair("LIB01", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+
+    assert_difference "@account.entries.count", 1 do
+      process
+    end
+
+    assert_nil @account.entries.find_by(external_id: "kraken_ledger_LIB01F"), "the cash half gets no entry of its own"
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LIB01C", source: "kraken")
+    trade = entry.entryable
+    assert_equal "Trade", entry.entryable_type
+    assert_equal 6000, entry.amount, "a buy is cash out"
+    assert_equal "USD", entry.currency
+    assert_equal "Buy 0.12 BTC", entry.name
+    assert_equal "Buy", trade.investment_activity_label
+    assert_in_delta 0.12, trade.qty.to_f, 1e-9
+    assert_in_delta 50_000.0, trade.price.to_f, 1e-6
+    assert_equal 0, trade.fee
+    assert_equal "CRYPTO:BTC", trade.security.ticker
+    assert_equal %w[LIB01F LIB01C], trade.extra.dig("kraken", "ledger_ids")
+    assert_equal "LIB01C", trade.extra.dig("kraken", "ledger_id")
+    assert_not trade.extra.dig("kraken", "price_missing")
+  end
+
+  test "an instant buy's fee is charged on top of the price" do
+    set_ledgers(instant_pair("LIB02", fiat: [ "ZUSD", "-6000.00", "90.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+
+    process
+
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LIB02C")
+    trade = entry.entryable
+    assert_equal 6090, entry.amount, "the cash that left, fee included"
+    assert_equal 90, trade.fee
+    assert_in_delta 50_000.0, trade.price.to_f, 1e-6, "the price is the cash before fees over the units"
+  end
+
+  test "an instant sell becomes one Sell trade" do
+    set_ledgers({
+      "LIS01C" => ledger_entry(type: "spend", asset: "XXBT", amount: "-0.10000000", fee: "0.00000000", time: 1_700_000_000).merge("refid" => "RIS01"),
+      "LIS01F" => ledger_entry(type: "receive", asset: "ZUSD", amount: "5000.00", fee: "50.00", time: 1_700_000_000).merge("refid" => "RIS01")
+    })
+
+    assert_difference "@account.entries.count", 1 do
+      process
+    end
+
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LIS01C")
+    trade = entry.entryable
+    assert_equal(-4950, entry.amount, "a sell is cash in, net of the fee")
+    assert_equal "Sell 0.1 BTC", entry.name
+    assert_equal "Sell", trade.investment_activity_label
+    assert_in_delta(-0.1, trade.qty.to_f, 1e-9)
+    assert_in_delta 50_000.0, trade.price.to_f, 1e-6
+    assert_equal 50, trade.fee
+  end
+
+  # Accounts synced before pairing hold the cash half as a Transaction and the
+  # coin half as a zero-amount trade. The next sync folds them into one trade.
+  test "an instant buy written in two entries is repaired, and a second pass changes nothing" do
+    set_ledgers(instant_pair("LIB03", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    converted, received = legacy_instant_entries("LIB03", cash: 6000, qty: "0.12")
+
+    assert_difference "@account.entries.count", -1 do
+      process
+    end
+
+    assert_not Entry.exists?(converted.id), "the cash half goes"
+    received.reload
+    assert_equal 6000, received.amount
+    assert_equal "Buy 0.12 BTC", received.name
+    assert_equal "Buy", received.entryable.investment_activity_label
+    assert_in_delta 50_000.0, received.entryable.price.to_f, 1e-6
+
+    assert_no_changes -> { received.reload.updated_at } do
+      assert_no_difference "@account.entries.count" do
+        process
+      end
+    end
+  end
+
+  test "an instant buy is left as it is when either half was edited" do
+    set_ledgers(
+      instant_pair("LIB04", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]).merge(
+        instant_pair("LIB05", fiat: [ "ZUSD", "-3000.00", "0.00" ], crypto: [ "XXBT", "0.06000000", "0.00000000" ])
+      )
+    )
+    edited_cash, untouched_trade = legacy_instant_entries("LIB04", cash: 6000, qty: "0.12")
+    edited_cash.update!(user_modified: true)
+    untouched_cash, edited_trade = legacy_instant_entries("LIB05", cash: 3000, qty: "0.06")
+    edited_trade.update!(import_locked: true)
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    [ edited_cash, untouched_cash ].each { |entry| assert_equal "Transaction", entry.reload.entryable_type }
+    [ untouched_trade, edited_trade ].each do |entry|
+      assert_equal 0, entry.reload.amount
+      assert_equal "Sweep In", entry.entryable.investment_activity_label
+    end
+  end
+
+  test "an instant buy whose cash half is in a transfer is left as it is" do
+    set_ledgers(instant_pair("LIB06", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    converted, received = legacy_instant_entries("LIB06", cash: 6000, qty: "0.12")
+    wallet = @family.accounts.create!(name: "Bank", balance: 0, currency: "USD", accountable: Depository.new)
+    inflow = wallet.entries.create!(date: converted.date, name: "From Kraken", amount: -6000, currency: "USD",
+                                    entryable: Transaction.new(kind: "funds_movement"))
+    Transfer.create!(inflow_transaction: inflow.entryable, outflow_transaction: converted.entryable)
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    assert Entry.exists?(converted.id)
+    assert_equal 0, received.reload.amount
+  end
+
+  test "an instant buy missing a half keeps the per-row treatment" do
+    set_ledgers(
+      "LIB07C" => ledger_entry(type: "receive", asset: "XXBT", amount: "0.12000000", fee: "0.00000000", time: 1_700_000_000).merge("refid" => "RIB07")
+    )
+
+    process
+
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LIB07C")
+    assert_equal 0, entry.amount
+    assert_equal "Sweep In", entry.entryable.investment_activity_label
+  end
+
+  # Crypto paid for with crypto has no cash leg to carry: both halves stay
+  # units-only movements.
+  test "a crypto-to-crypto conversion is not paired" do
+    @kraken_account.update!(raw_payload: @kraken_account.raw_payload.deep_merge("asset_metadata" => { "XETH" => { "altname" => "ETH" } }))
+    set_ledgers({
+      "LCC01S" => ledger_entry(type: "spend", asset: "XXBT", amount: "-0.10000000", fee: "0.00000000", time: 1_700_000_000).merge("refid" => "RCC01"),
+      "LCC01R" => ledger_entry(type: "receive", asset: "XETH", amount: "2.00000000", fee: "0.00000000", time: 1_700_000_000).merge("refid" => "RCC01")
+    })
+
+    assert_difference "@account.entries.count", 2 do
+      process
+    end
+
+    %w[LCC01S LCC01R].each do |id|
+      entry = @account.entries.find_by!(external_id: "kraken_ledger_#{id}")
+      assert_equal 0, entry.amount
+      assert entry.entryable.internal_movement?
+    end
+  end
+
+  # The day of the purchase: cash becomes units at the market price, so the
+  # account's value does not change and neither does its market result.
+  test "an instant buy is not counted as a market gain on its day" do
+    @account.update!(balance: 6000, cash_balance: 0)
+    buy_time = 2.days.ago.beginning_of_day.to_i + 3600
+    set_ledgers(
+      { "LIB08D" => ledger_entry(type: "deposit", asset: "ZUSD", amount: "6000.00", fee: "0.00", time: 3.days.ago.beginning_of_day.to_i + 3600) }
+        .merge(instant_pair("LIB08", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ], time: buy_time))
+    )
+    btc = Security.create!(ticker: "CRYPTO:BTC", name: "BTC")
+    (4.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: btc, date: date, price: 50_000, currency: "USD") }
+    @account.holdings.create!(security: btc, date: Date.current, qty: "0.12", price: 50_000, amount: 6000, currency: "USD")
+
+    process
+    Balance::Materializer.new(@account.reload, strategy: :reverse).materialize_balances
+
+    buy_day = @account.balances.find_by!(date: Time.zone.at(buy_time).to_date, currency: "USD")
+    assert_in_delta 0, buy_day.net_market_flows.to_f, 0.01
+    assert_in_delta 6000, buy_day.balance.to_f, 0.01
+  end
+
+  # ---------------------------------------------------------------------------
   # skipped types
   # ---------------------------------------------------------------------------
 
@@ -801,6 +979,32 @@ class KrakenAccount::LedgerProcessorTest < ActiveSupport::TestCase
       @kraken_account.update!(
         raw_payload: @kraken_account.raw_payload.merge("assets" => assets)
       )
+    end
+
+    # An instant buy: "<prefix>F" spends the fiat, "<prefix>C" receives the coin.
+    def instant_pair(prefix, fiat:, crypto:, time: 1_700_000_000)
+      refid = "R#{prefix}"
+      {
+        "#{prefix}F" => ledger_entry(type: "spend", asset: fiat[0], amount: fiat[1], fee: fiat[2], time: time).merge("refid" => refid),
+        "#{prefix}C" => ledger_entry(type: "receive", asset: crypto[0], amount: crypto[1], fee: crypto[2], time: time).merge("refid" => refid)
+      }
+    end
+
+    # The two entries a sync wrote for an instant buy before the halves were paired.
+    def legacy_instant_entries(prefix, cash:, qty:)
+      date = Time.zone.at(1_700_000_000).to_date
+      converted = @account.entries.create!(
+        date: date, name: "Converted #{cash} USD", amount: cash, currency: "USD",
+        external_id: "kraken_ledger_#{prefix}F", source: "kraken",
+        entryable: Transaction.new(kind: "standard", investment_activity_label: "Sweep Out")
+      )
+      received = @account.entries.create!(
+        date: date, name: "Received #{qty} BTC", amount: 0, currency: "USD",
+        external_id: "kraken_ledger_#{prefix}C", source: "kraken",
+        entryable: Trade.new(security: KrakenAccount::SecurityResolver.resolve("BTC"), qty: qty, price: 50_000,
+                             currency: "USD", investment_activity_label: "Sweep In")
+      )
+      [ converted, received ]
     end
 
     def ledger_entry(type:, asset:, amount:, fee:, time:, subtype: "")

@@ -15,6 +15,12 @@
 # Crypto entries are not cash. They move units, so they become Trades carrying a
 # quantity and the price on the day, with a zero amount -- see
 # process_crypto_ledger_entry.
+#
+# The exception is an instant buy or sell: Kraken books it as a `spend` and a
+# `receive` sharing a refid, one fiat and one crypto. The pair is one trade --
+# cash out, units in -- and is imported as a single Buy or Sell carrying the
+# cash, so the purchase is not mistaken for a market gain and the units keep
+# their cost basis. See process_instant_trade.
 class KrakenAccount::LedgerProcessor
   include KrakenAccount::UsdConverter
 
@@ -60,6 +66,7 @@ class KrakenAccount::LedgerProcessor
                                       "WHERE entries.entryable_type = 'Trade' AND trades.id = entries.entryable_id)"))
     @existing_external_ids = existing.map(&:first).to_set
     @existing_principals = existing.to_h { |external_id, *rest| [ external_id, rest ] }
+    @instant_trades = build_instant_trades
 
     warm_crypto_prices
 
@@ -107,6 +114,13 @@ class KrakenAccount::LedgerProcessor
 
       # Skip Earn allocation/deallocation — these are internal fund movements, not income.
       return if type == "earn" && EARN_INTERNAL_SUBTYPES.include?(subtype)
+
+      # The fiat half of an instant buy or sell is the trade's cash, carried by
+      # the trade written for its crypto half; it never gets an entry of its own.
+      if (instant = @instant_trades[ledger_id.to_s])
+        return if instant[:fiat_id] == ledger_id.to_s
+        return unless process_instant_trade(instant) == :blocked
+      end
 
       external_id = "kraken_ledger_#{ledger_id}"
       raw_asset  = ledger["asset"].to_s
@@ -195,6 +209,123 @@ class KrakenAccount::LedgerProcessor
       @existing_external_ids << external_id
 
       process_ledger_fee(external_id, ledger_id, ledger, raw_fee, symbol, date) if split_fee
+    end
+
+    # Instant buys and sells, keyed by both ledger ids. A refid qualifies when it
+    # has exactly two ledger rows, a spend and a receive, one fiat and one
+    # crypto, moving in opposite directions. Anything else -- a crypto-to-crypto
+    # conversion, a pair missing a half, a small-balance sweep spanning several
+    # assets -- keeps the per-row treatment.
+    def build_instant_trades
+      raw_ledgers.group_by { |_id, ledger| ledger["refid"].to_s }.each_with_object({}) do |(refid, rows), pairs|
+        next if refid.blank? || rows.size != 2
+        next unless rows.map { |_id, ledger| ledger["type"].to_s.downcase }.sort == %w[receive spend]
+
+        fiat_rows, crypto_rows = rows.partition { |_id, ledger| fiat?(normalizer.normalize(ledger["asset"].to_s)[:price_symbol]) }
+        next unless fiat_rows.size == 1 && crypto_rows.size == 1
+
+        fiat_id, fiat = fiat_rows.first
+        crypto_id, crypto = crypto_rows.first
+        fiat_amount = fiat["amount"].to_d
+        crypto_amount = crypto["amount"].to_d
+        next if fiat_amount.zero? || crypto_amount.zero?
+        next unless fiat_amount.negative? != crypto_amount.negative?
+        next if (crypto_amount - crypto["fee"].to_d).abs.round(8).zero?
+
+        pair = { fiat_id: fiat_id.to_s, fiat: fiat, crypto_id: crypto_id.to_s, crypto: crypto }
+        pairs[fiat_id.to_s] = pair
+        pairs[crypto_id.to_s] = pair
+      end
+    end
+
+    # One trade for both halves of an instant buy or sell, following the
+    # conventions of KrakenAccount::Processor#process_trade: the amount is the
+    # cash that moved, fee included; the fee is the fiat row's; the price is the
+    # cash before fees over the units that moved, so price * qty + fee is the
+    # cost basis.
+    #
+    # Earlier syncs wrote the halves as a cash Transaction and a zero-amount
+    # trade. Those are replaced here -- the trade updated, the Transaction
+    # removed -- unless either was edited, locked or matched into a transfer,
+    # in which case both stay as they are. Returns :blocked when the crypto half
+    # must keep the per-row treatment.
+    def process_instant_trade(instant)
+      crypto_external_id = "kraken_ledger_#{instant[:crypto_id]}"
+      fiat_external_id = "kraken_ledger_#{instant[:fiat_id]}"
+      crypto_exists = @existing_external_ids.include?(crypto_external_id)
+      fiat_exists = @existing_external_ids.include?(fiat_external_id)
+
+      # Written as one trade already, or the cash half was deleted by hand:
+      # either way there is nothing left to pair, and the per-row path has
+      # nothing to do for the first and may still price the second.
+      return :blocked if crypto_exists && !fiat_exists
+
+      crypto_entry = crypto_exists ? find_entry(crypto_external_id) : nil
+      fiat_entry = fiat_exists ? find_entry(fiat_external_id) : nil
+      return :blocked if [ crypto_entry, fiat_entry ].compact.any? { |entry| entry_kept_by_user?(entry) }
+
+      fiat, crypto = instant.values_at(:fiat, :crypto)
+      fiat_symbol = normalizer.normalize(fiat["asset"].to_s)[:symbol]
+      normalized = normalizer.normalize(crypto["asset"].to_s)
+      security = resolve_security(normalized[:price_symbol])
+      return unless security
+
+      date = Time.zone.at(crypto["time"].to_d).to_date
+      fiat_net = fiat["amount"].to_d - fiat["fee"].to_d
+      cash, stale = resolve_amount(fiat_net.abs, fiat_symbol, date)
+      gross, = resolve_amount(fiat["amount"].to_d.abs, fiat_symbol, date)
+      fee, = fiat["fee"].to_d.zero? ? [ 0.to_d ] : resolve_amount(fiat["fee"].to_d.abs, fiat_symbol, date)
+      # Pricing is retried on the next sync; nothing is written until the
+      # cash is known, so the halves are never left half converted.
+      return if cash.nil? || gross.nil? || fee.nil?
+
+      qty = (crypto["amount"].to_d - crypto["fee"].to_d).abs
+      buy = crypto["amount"].to_d.positive?
+      label = buy ? "Buy" : "Sell"
+
+      extra = build_extra(instant[:crypto_id], crypto, crypto["asset"].to_s, false)
+      extra["kraken"]["instant_trade"] = true
+      extra["kraken"]["fiat_ledger_id"] = instant[:fiat_id]
+      extra["kraken"]["ledger_ids"] = [ instant[:fiat_id], instant[:crypto_id] ]
+      extra["kraken"]["stale_rate"] = true if stale
+
+      attributes = {
+        name: build_name(label.downcase, qty, normalized[:symbol]),
+        amount: buy ? cash.abs : -cash.abs,
+        currency: target_currency
+      }
+      trade_attributes = {
+        security: security,
+        qty: buy ? qty : -qty,
+        price: gross.abs / qty,
+        fee: fee.abs,
+        currency: target_currency,
+        investment_activity_label: label,
+        extra: extra
+      }
+
+      Entry.transaction do
+        fiat_entry&.destroy!
+        if crypto_entry&.entryable.is_a?(Trade)
+          crypto_entry.entryable.update!(trade_attributes)
+          crypto_entry.update!(attributes)
+        else
+          crypto_entry&.destroy!
+          account.entries.create!(
+            attributes.merge(date: date, external_id: crypto_external_id, source: "kraken", entryable: Trade.new(trade_attributes))
+          )
+        end
+      end
+
+      @existing_external_ids.delete(fiat_external_id)
+      @existing_external_ids << crypto_external_id
+      @existing_principals.delete(fiat_external_id)
+      @existing_principals[crypto_external_id] = [ attributes[:name], false, "Trade" ]
+      nil
+    end
+
+    def entry_kept_by_user?(entry)
+      entry.protected_from_sync? || (entry.entryable.is_a?(Transaction) && in_transfer?(entry.entryable))
     end
 
     # Crypto moves units, not cash. A staking reward does not put euros in the
@@ -564,6 +695,8 @@ class KrakenAccount::LedgerProcessor
       when "fee"        then "Fee #{qty} #{symbol}"
       when "spend"      then "Converted #{qty} #{symbol}"
       when "receive"    then "Received #{qty} #{symbol}"
+      when "buy"        then "Buy #{qty} #{symbol}"
+      when "sell"       then "Sell #{qty} #{symbol}"
       else "#{type.capitalize} #{qty} #{symbol}"
       end
     end
