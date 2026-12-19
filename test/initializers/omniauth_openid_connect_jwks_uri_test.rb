@@ -23,6 +23,25 @@ class OmniauthOpenidConnectJwksUriTest < ActiveSupport::TestCase
     assert_equal [ "rsa-1" ], strategy.public_key.map { |key| key[:kid] }
   end
 
+  test "fails the sign-in when the configured JWKS answers with an error" do
+    stub_request(:get, PQ_JWKS_URI).to_return(status: 503, body: "busy")
+    strategy = strategy_for(jwks_uri: PQ_JWKS_URI)
+
+    error = assert_raises(OmniauthOpenidConnectJwksUri::FetchError) { strategy.public_key }
+    assert_includes error.message, "HTTP 503"
+  end
+
+  test "fetches the configured JWKS with the provider's TLS settings" do
+    ssl_config = ActiveSupport::OrderedOptions.new
+    ssl_config.verify = false
+    ssl_config.ca_file = "/etc/ssl/custom-ca.pem"
+    strategy = strategy_for(ssl_config: ssl_config, jwks_uri: PQ_JWKS_URI)
+
+    ssl = strategy.send(:configured_jwks_client).ssl
+    assert_equal false, ssl.verify
+    assert_equal "/etc/ssl/custom-ca.pem", ssl.ca_file
+  end
+
   test "keeps the discovered JWKS when no jwks_uri is configured" do
     discovered = JSON::JWK::Set.new(JSON::JWK.new(@rsa_key.public_key, kid: "rsa-1"))
     strategy = strategy_for
@@ -76,7 +95,7 @@ class OmniauthOpenidConnectJwksUriTest < ActiveSupport::TestCase
   end
 
   private
-    def strategy_for(**config)
+    def strategy_for(ssl_config: Rails.configuration.x.ssl, **config)
       options = Oidc::ProviderOptionsBuilder.call(
         {
           name: "openid_connect",
@@ -85,7 +104,8 @@ class OmniauthOpenidConnectJwksUriTest < ActiveSupport::TestCase
           client_id: "client-id",
           client_secret: "client-secret",
           redirect_uri: "https://sure.example.com/auth/openid_connect/callback"
-        }.merge(config)
+        }.merge(config),
+        ssl_config: ssl_config
       )
       OmniAuth::Strategies::OpenIDConnect.new(->(_env) { [ 200, {}, [] ] }, options)
     end

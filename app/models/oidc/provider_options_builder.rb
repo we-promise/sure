@@ -5,8 +5,10 @@ module Oidc
     DEFAULT_SCOPES = %i[openid email profile].freeze
 
     # JWS algorithms a provider can require for its ID tokens (id_token_signing_alg).
+    # Only asymmetric ones: an HS* token is checked with the client secret, which
+    # Sure holds itself, so pinning one would not prove that the IdP signed it.
     ID_TOKEN_SIGNING_ALGS = %w[
-      RS256 RS384 RS512 PS256 PS384 PS512 ES256 ES384 ES512 ES256K HS256 HS384 HS512
+      RS256 RS384 RS512 PS256 PS384 PS512 ES256 ES384 ES512 ES256K
       ML-DSA-44 ML-DSA-65 ML-DSA-87
     ].freeze
 
@@ -29,7 +31,7 @@ module Oidc
 
         signing_alg = cfg[:id_token_signing_alg].to_s.strip.presence
         jwks_uri = cfg[:jwks_uri].to_s.strip.presence
-        return nil unless valid_signing_alg?(cfg, signing_alg) && valid_jwks_uri?(cfg, jwks_uri)
+        return nil unless valid_signing_alg?(cfg, signing_alg) && valid_jwks_uri?(cfg, jwks_uri, issuer)
 
         scopes = oidc_scopes(cfg)
         options = {
@@ -109,18 +111,30 @@ module Oidc
           false
         end
 
-        def valid_jwks_uri?(cfg, uri)
-          return true if uri.nil? || http_url?(uri)
+        # The JWKS holds the keys every ID token is checked against, so it has to
+        # come over https. Plain http is accepted only for an http:// issuer,
+        # whose discovery document already comes without TLS.
+        def valid_jwks_uri?(cfg, uri, issuer)
+          return true if uri.nil? || https_url?(uri)
+          return true if plain_http_url?(uri) && plain_http_url?(issuer)
 
-          Rails.logger.error("[OIDC] Provider #{provider_name(cfg)}: jwks_uri must be an http(s) URL")
+          Rails.logger.error("[OIDC] Provider #{provider_name(cfg)}: jwks_uri must be an https URL")
           false
         end
 
-        def http_url?(value)
-          uri = URI.parse(value)
-          uri.is_a?(URI::HTTP) && uri.host.present?
+        def https_url?(value)
+          parse_url(value).is_a?(URI::HTTPS)
+        end
+
+        def plain_http_url?(value)
+          parse_url(value).instance_of?(URI::HTTP)
+        end
+
+        def parse_url(value)
+          uri = URI.parse(value.to_s.strip)
+          uri if uri.host.present?
         rescue URI::InvalidURIError
-          false
+          nil
         end
 
         def ssl_options(ssl_config)
