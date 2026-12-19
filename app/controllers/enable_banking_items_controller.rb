@@ -421,6 +421,7 @@ class EnableBankingItemsController < ApplicationController
 
   def select_existing_account
     @account = Current.family.accounts.find(params[:account_id])
+    return unless require_linkable_account!(@account)
 
     # Filter out Enable Banking accounts that are already linked to any account
     # (either via account_provider or legacy account association)
@@ -437,6 +438,8 @@ class EnableBankingItemsController < ApplicationController
 
   def link_existing_account
     @account = Current.family.accounts.find(params[:account_id])
+    return unless require_linkable_account!(@account)
+
     enable_banking_account = EnableBankingAccount.find(params[:enable_banking_account_id])
 
     # Guard: only manual accounts can be linked (no existing provider links or legacy IDs)
@@ -461,11 +464,14 @@ class EnableBankingItemsController < ApplicationController
       return
     end
 
-    # Relink behavior: detach any legacy link and point provider link at the chosen account
-    orphaned_account = nil
-    Account.transaction do
-      enable_banking_account.lock!
+    # Relinking below moves the link off its current account and may queue
+    # that account for deletion.
+    return unless require_relinkable_provider_account!(enable_banking_account, @account)
 
+    orphaned_account = nil
+
+    # Relink behavior: detach any legacy link and point provider link at the chosen account
+    relinked = relinking(enable_banking_account, @account) do
       # Upsert the AccountProvider mapping deterministically
       ap = AccountProvider.find_or_initialize_by(provider: enable_banking_account)
       previous_account = ap.account
@@ -481,12 +487,13 @@ class EnableBankingItemsController < ApplicationController
           # Disabled accounts still appear (greyed-out) in the manual list after a full refresh.
           # Use the app's standard deletion path (async) so the duplicate disappears and the
           # "pending_deletion" state remains truthful in the UI.
-          orphaned_account = previous_account if previous_account.may_mark_for_deletion?
+          orphaned_account = previous_account if previous_account.may_mark_for_deletion? && deletable_by_current_user?(previous_account)
         rescue => e
           Rails.logger.warn("Failed to cleanup orphaned account #{previous_account.id}: #{e.class} - #{e.message}")
         end
       end
     end
+    return unless relinked
 
     # Queue the orphan for deletion only after the relink commits. destroy_later
     # pushes DestroyJob only once every open transaction commits, so called in
