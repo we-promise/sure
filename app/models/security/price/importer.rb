@@ -13,19 +13,22 @@ class Security::Price::Importer
 
   # With missing_only, the dates that have a stored price are left exactly as
   # they are, also the provisional and carried-forward ones a sync recomputes.
-  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false, missing_only: false)
+  # With full_range, the provider is asked for every date from start_date,
+  # also those with a stored price, which is kept as without it.
+  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false, missing_only: false, full_range: false)
     @security          = security
     @security_provider = security_provider
     @start_date        = start_date
     @end_date          = normalize_end_date(end_date)
     @clear_cache       = clear_cache
     @missing_only      = missing_only
+    @full_range        = full_range
   end
 
   # Constructs a daily series of prices for a single security over the date range.
   # Returns the number of rows upserted.
   def import_provider_prices
-    if !clear_cache && all_prices_exist?
+    if !clear_cache && !full_range && all_prices_exist?
       Rails.logger.info("No new prices to sync for #{security.ticker} between #{start_date} and #{end_date}, skipping")
       return 0
     end
@@ -52,10 +55,6 @@ class Security::Price::Importer
     # single listing-day / halt-day row with a nil or zero price would
     # cause us to fall through to the MissingStartPriceError bail even
     # when plenty of valid prices exist later in the window.
-    earliest_provider_price = provider_prices.values
-      .select { |p| p.price.present? && p.price.to_f > 0 }
-      .min_by(&:date)
-
     if prev_price_value.blank?
       if earliest_provider_price
         Rails.logger.info(
@@ -154,8 +153,25 @@ class Security::Price::Importer
     0
   end
 
+  # The first date the import stores a quote for, or would have but for a
+  # stored close it keeps, which hides the quote on its date. Quotes before
+  # the dates it fills only anchor them. Nil when nothing was fetched.
+  def first_quote_on
+    return if provider_prices.empty?
+
+    provider_prices.values
+      .select { |p| p.price.present? && p.price.to_f > 0 && p.date >= fill_start_date }
+      .min_by(&:date)&.date
+  end
+
   private
-    attr_reader :security, :security_provider, :start_date, :end_date, :clear_cache, :missing_only
+    attr_reader :security, :security_provider, :start_date, :end_date, :clear_cache, :missing_only, :full_range
+
+    def earliest_provider_price
+      @earliest_provider_price ||= provider_prices.values
+        .select { |p| p.price.present? && p.price.to_f > 0 }
+        .min_by(&:date)
+    end
 
     def provider_key
       security_provider.class.name.demodulize.underscore
@@ -307,7 +323,7 @@ class Security::Price::Importer
     # post-listing range. clear_cache bypasses the clamp so a user-triggered
     # refresh can rediscover earlier provider history.
     def effective_start_date
-      return start_date if clear_cache
+      return start_date if clear_cache || full_range
 
       (clamped_start_date..end_date).detect do |d|
         !db_prices.key?(d) || refetchable_dates.include?(d)
