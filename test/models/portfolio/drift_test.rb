@@ -166,6 +166,33 @@ class Portfolio::DriftTest < ActiveSupport::TestCase
     assert_equal [ 0 ], rows.map(&:target).uniq
   end
 
+  # The band still applies with no weights, so one that fails validation has
+  # nothing to compare a gap against.
+  test "with no targets set and an invalid band, there are no rows rather than raising" do
+    hold equity: 60_000, fixed_income: 40_000
+
+    [ "wide", -1, 50.01 ].each do |band|
+      assert_empty Portfolio::Drift.new(@statement, Portfolio::AllocationTargets.new(weights: {}, band: band)).rows, "band #{band.inspect}"
+    end
+  end
+
+  test "a stored nil band with no weights gives no rows rather than raising" do
+    hold equity: 60_000, fixed_income: 40_000
+    user = users(:family_admin)
+    user.update_columns(preferences: { "portfolio_allocation_targets" => { "band" => nil } })
+
+    assert_empty Portfolio::Drift.new(@statement, Portfolio::AllocationTargets.for(user.reload)).rows
+  end
+
+  test "with no targets set, a band at either limit still gives the held rows" do
+    hold equity: 60_000, fixed_income: 40_000
+
+    [ 0, 50 ].each do |band|
+      rows = Portfolio::Drift.new(@statement, Portfolio::AllocationTargets.new(weights: {}, band: band)).rows
+      assert_equal %w[equity fixed_income], rows.map(&:bucket).sort, "band #{band}"
+    end
+  end
+
   test "invalid targets give no rows rather than raising" do
     hold equity: 60_000, fixed_income: 40_000
 
