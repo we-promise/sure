@@ -59,6 +59,24 @@ Restart the application after saving the variables.
 
 When OIDC is correctly configured, users can sign in from the login page using the **Sign in with OpenID Connect** button (label can be customized, see below). The IdP must report the user's email as verified, and it must match an existing user or be allowed for JIT creation.
 
+### 2.1 Post-quantum ID token signatures (ML-DSA)
+
+Sure verifies ID tokens signed with ML-DSA-44, ML-DSA-65 or ML-DSA-87 ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)) in the JOSE form of [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964): `"alg": "ML-DSA-65"` in the token header and a `"kty": "AKP"` key in the IdP's JWKS. This needs Ruby linked against OpenSSL 3.5 or later, as in the Sure Docker image (Debian trixie). Nothing needs to be configured when the IdP lists its AKP key in the JWKS named by discovery.
+
+Two optional variables make the check strict:
+
+```bash
+# Only accept ID tokens signed with this algorithm.
+OIDC_ID_TOKEN_SIGNING_ALG="ML-DSA-65"
+# Read the signing keys from this JWKS instead of the jwks_uri from discovery,
+# for IdPs that publish their post-quantum keys separately.
+OIDC_JWKS_URI="https://idp.example.com/jwks-pq.json"
+```
+
+Without `OIDC_ID_TOKEN_SIGNING_ALG`, Sure accepts any algorithm the IdP's keys support (never `none`), so a token signed with a classical key in the same JWKS is still accepted. Pin the algorithm once the IdP signs your client's tokens with ML-DSA. If the pinned algorithm is unknown, or this Ruby's OpenSSL can't verify it, the provider is left out and the reason is logged.
+
+These settings are read from `config/auth.yml`, so they apply to YAML providers; database-backed providers don't have them yet.
+
 ---
 
 ## 3. Auth configuration (`config/auth.yml`)

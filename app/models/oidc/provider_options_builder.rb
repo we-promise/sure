@@ -4,6 +4,12 @@ module Oidc
   class ProviderOptionsBuilder
     DEFAULT_SCOPES = %i[openid email profile].freeze
 
+    # JWS algorithms a provider can require for its ID tokens (id_token_signing_alg).
+    ID_TOKEN_SIGNING_ALGS = %w[
+      RS256 RS384 RS512 PS256 PS384 PS512 ES256 ES384 ES512 ES256K HS256 HS384 HS512
+      ML-DSA-44 ML-DSA-65 ML-DSA-87
+    ].freeze
+
     class << self
       def call(raw_cfg, env: ENV, rails_env: Rails.env, ssl_config: Rails.configuration.x.ssl)
         cfg = raw_cfg.deep_symbolize_keys
@@ -21,6 +27,10 @@ module Oidc
 
         return nil unless issuer.present? && client_id.present? && client_secret.present? && redirect_uri.present?
 
+        signing_alg = cfg[:id_token_signing_alg].to_s.strip.presence
+        jwks_uri = cfg[:jwks_uri].to_s.strip.presence
+        return nil unless valid_signing_alg?(cfg, signing_alg) && valid_jwks_uri?(cfg, jwks_uri)
+
         scopes = oidc_scopes(cfg)
         options = {
           name: provider_name(cfg).to_sym,
@@ -36,6 +46,10 @@ module Oidc
             ssl: ssl_options(ssl_config)
           }
         }
+
+        # omniauth_openid_connect rejects an ID token signed with any other algorithm.
+        options[:client_signing_alg] = signing_alg if signing_alg
+        options[:jwks_uri] = jwks_uri if jwks_uri
 
         prompt = cfg.dig(:settings, :prompt).presence
         options[:prompt] = prompt if prompt.present?
@@ -77,6 +91,36 @@ module Oidc
 
         def role_mapping(cfg)
           cfg.dig(:settings, :role_mapping).presence
+        end
+
+        # A provider pinned to an algorithm this app can't verify is left out,
+        # rather than accepting whatever its tokens are signed with.
+        def valid_signing_alg?(cfg, alg)
+          return true if alg.nil?
+
+          problem = if ID_TOKEN_SIGNING_ALGS.exclude?(alg)
+            "is not a supported JWS algorithm"
+          elsif JsonJwtMlDsa.algorithm?(alg) && !JsonJwtMlDsa.supported?(alg)
+            "needs Ruby linked against OpenSSL 3.5 or later"
+          end
+          return true unless problem
+
+          Rails.logger.error("[OIDC] Provider #{provider_name(cfg)}: id_token_signing_alg #{alg} #{problem}")
+          false
+        end
+
+        def valid_jwks_uri?(cfg, uri)
+          return true if uri.nil? || http_url?(uri)
+
+          Rails.logger.error("[OIDC] Provider #{provider_name(cfg)}: jwks_uri must be an http(s) URL")
+          false
+        end
+
+        def http_url?(value)
+          uri = URI.parse(value)
+          uri.is_a?(URI::HTTP) && uri.host.present?
+        rescue URI::InvalidURIError
+          false
         end
 
         def ssl_options(ssl_config)
