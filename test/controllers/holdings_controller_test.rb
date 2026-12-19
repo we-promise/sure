@@ -429,6 +429,54 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("holdings.sync_prices.success"), flash[:notice]
   end
 
+  # A remap re-materializes only the new security. Done the day after the last
+  # full sync, the other holdings have no row for the new day, and the account
+  # total must still count them.
+  test "remap_security the day after a full sync keeps the other holdings in the account balance" do
+    travel_to Time.zone.local(2026, 12, 10, 12)
+    account = @account.family.accounts.create!(name: "Remap total", balance: 20_000, cash_balance: 20_000, currency: "USD",
+                                               accountable: Investment.new)
+    account.entries.create!(name: "Opening", date: 4.days.ago.to_date, amount: 10_000, currency: "USD",
+                            entryable: Valuation.new(kind: "opening_anchor"))
+    kept = Security.create!(ticker: "KEPTX", name: "Kept")
+    remapped = Security.create!(ticker: "OLDX", name: "Old")
+    target = Security.create!(ticker: "NEWX", name: "New", exchange_operating_mic: "XNAS")
+    [ kept, remapped, target ].each do |security|
+      (4.days.ago.to_date..2.days.from_now.to_date).each { |date| Security::Price.create!(security: security, date: date, price: 100) }
+    end
+    [ kept, remapped ].each { |security| create_trade(security, account: account, qty: 10, date: 3.days.ago.to_date, price: 100) }
+    Balance::Materializer.new(account, strategy: :forward).materialize_balances
+    holding = account.holdings.find_by!(security: remapped, date: Date.current)
+    assert_equal 10_000, account.reload.balance, "precondition: both holdings count"
+
+    travel 1.day
+    patch remap_security_holding_path(holding), params: { security_id: "NEWX|XNAS" }
+
+    assert_equal 10_000, account.reload.balance, "the untouched holding is still in the total"
+  end
+
+  test "sync_prices the day after a full sync works on a holding that has no trades" do
+    travel_to Time.zone.local(2026, 12, 10, 12)
+    account = @account.family.accounts.create!(name: "No trades", balance: 10_000, cash_balance: 10_000, currency: "USD",
+                                               accountable: Investment.new)
+    account.entries.create!(name: "Opening", date: 4.days.ago.to_date, amount: 10_000, currency: "USD",
+                            entryable: Valuation.new(kind: "opening_anchor"))
+    traded, untraded = %w[TRADEDX NOTRADEX].map { |ticker| Security.create!(ticker: ticker, name: ticker) }
+    (3.days.ago.to_date..1.day.from_now.to_date).each { |date| Security::Price.create!(security: traded, date: date, price: 100) }
+    create_trade(traded, account: account, qty: 10, date: 3.days.ago.to_date, price: 100)
+    Balance::Materializer.new(account, strategy: :forward).materialize_balances
+    holding = account.holdings.create!(security: untraded, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+    Security.any_instance.stubs(:import_provider_prices).returns([ 1, nil ])
+    Security.any_instance.stubs(:import_provider_details)
+
+    travel 1.day
+    post sync_prices_holding_path(holding)
+
+    assert_redirected_to account_path(account, tab: "holdings")
+    assert Holding.exists?(holding.id)
+    assert_equal 10_050, account.reload.balance, "the holding with no trades is still in the total"
+  end
+
   # A caller of import_provider_details that must not ask for a
   # classification: a manual price refresh is not a classification sync.
   test "sync_prices does not ask for a classification" do

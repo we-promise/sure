@@ -82,6 +82,78 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal expected, parity.call, "re-materializing another security keeps the mark"
   end
 
+  # A holding edit that re-materializes one security the day after the last full
+  # sync writes that security's row for the new day only. The other security has
+  # no row that day, so the day's total must still count it.
+  test "a scoped run the day after a full sync still counts the other holdings in the total" do
+    first, _second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    day_one = @account.balances.find_by!(date: Date.current)
+    assert_equal 2_000, day_one.end_balance - day_one.end_cash_balance, "precondition: both holdings are worth 2000 on day 1"
+
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    day_two = @account.balances.find_by!(date: Date.current)
+    assert_equal 2_000, day_two.end_balance - day_two.end_cash_balance,
+      "holdings value on day 2 counts both securities"
+  end
+
+  test "a scoped run on the day of a full sync rebuilds only its own security" do
+    first, second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    second_row = @account.holdings.find_by!(security: second, date: Date.current)
+    second_row.update_columns(price: 7, amount: 70)
+
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    assert_equal 70, second_row.reload.amount, "the other security's row was left alone"
+    assert_equal 1_000, @account.holdings.find_by!(security: first, date: Date.current).amount
+  end
+
+  test "a fully sold position in another security does not break the total after a scoped run" do
+    first, second = two_priced_securities
+    create_trade(second, account: @account, qty: -10, date: 2.days.ago.to_date, price: 100)
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    day_two = @account.balances.find_by!(date: Date.current)
+    assert_equal 1_000, day_two.end_balance - day_two.end_cash_balance
+  end
+
+  test "a locked cost basis on another holding survives a scoped run the next day" do
+    first, second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    locked = @account.holdings.find_by!(security: second, date: Date.current)
+    locked.update_columns(cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true)
+
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    assert_equal 42, locked.reload.cost_basis
+    assert locked.cost_basis_locked?
+    assert_equal "manual", locked.cost_basis_source
+  end
+
+  # Clearing holdings that no trade explains is a full sync's job. A scoped run
+  # that reaches further than its own security must still leave them alone.
+  test "a scoped run the next day keeps a holding that has no trades" do
+    first, _second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    untraded = Security.create!(ticker: "NOTRADEX", name: "No trades")
+    entered = @account.holdings.create!(security: untraded, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD",
+                                        cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true)
+
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    assert_equal 42, Holding.find_by(id: entered.id)&.cost_basis
+    day_two = @account.balances.find_by!(date: Date.current)
+    assert_equal 2_000, day_two.end_balance - day_two.end_cash_balance
+  end
+
   # A sold-out security stays in the calculator's portfolio at qty 0, so a
   # later EUR price with no rate is still kept at 1:1. Nothing is valued at
   # that price, so no balance is wrong and none is marked.
@@ -782,5 +854,17 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
       create_trade(security, account: account, qty: 2, date: 5.days.ago.to_date, price: 200)
       create_valuation(account: account, amount: 10_000, date: 1.day.ago.to_date, kind: "current_anchor")
       [ account, security ]
+    end
+
+    def two_priced_securities
+      travel_to Time.zone.local(2026, 12, 10, 12)
+      @account.entries.create!(name: "Opening", date: 4.days.ago.to_date, amount: 10_000, currency: "USD",
+                               entryable: Valuation.new(kind: "opening_anchor"))
+      securities = [ Security.create!(ticker: "FIRSTX", name: "First"), Security.create!(ticker: "SECONDX", name: "Second") ]
+      securities.each do |security|
+        (4.days.ago.to_date..2.days.from_now.to_date).each { |date| Security::Price.create!(security: security, date: date, price: 100) }
+        create_trade(security, account: @account, qty: 10, date: 3.days.ago.to_date, price: 100)
+      end
+      securities
     end
 end

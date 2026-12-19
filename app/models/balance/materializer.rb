@@ -20,6 +20,7 @@ class Balance::Materializer
       # them serialise in one lock order rather than deadlocking on each other's
       # holding rows.
       account.lock!
+      @security_ids |= security_ids_behind_today if strategy == :forward && security_ids
       @had_derived_position = derived_position?
       @had_calculated_position = calculated_position?
       clear_derived_holdings
@@ -42,6 +43,22 @@ class Balance::Materializer
   end
 
   private
+    # A forward run scoped to some securities writes rows through today for
+    # those only, and balances sum every row on a date. If another security's
+    # rows stop before today (the last full sync was an earlier day), the total
+    # would drop it, so the run takes those securities in too. It stays a scoped
+    # run: purging stale holdings is left to a full one.
+    # With no trades in scope the run writes no row for today, so there is no gap.
+    def security_ids_behind_today
+      return [] unless account.trades.where(security_id: security_ids).exists?
+
+      account.holdings
+        .where.not(security_id: security_ids)
+        .group(:security_id)
+        .having("MAX(holdings.date) < ?", Date.current)
+        .pluck(:security_id)
+    end
+
     # The reverse holdings calculator works back from a provider's holdings
     # snapshot. A linked account whose provider sends balances but no positions
     # has none, so its recorded trades would never become holdings. Those come
