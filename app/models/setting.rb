@@ -142,6 +142,7 @@ class Setting < RailsSettings::Base
   field :realie_api_key, type: :string, default: ENV["REALIE_API_KEY"]
   field :chimnie_api_key, type: :string, default: ENV["CHIMNIE_API_KEY"]
   field :terrascoutx_api_key, type: :string, default: ENV["TERRASCOUTX_API_KEY"]
+  field :tapline_api_key, type: :string, default: ENV["TAPLINE_API_KEY"]
 
   # Browser push (VAPID). WebPush::Client prefers the environment variables and
   # falls back to these, so self-hosters can configure push without a console.
@@ -172,6 +173,7 @@ class Setting < RailsSettings::Base
       realie_api_key
       chimnie_api_key
       terrascoutx_api_key
+      tapline_api_key
       openai_access_token
       anthropic_access_token
       jev_api_key

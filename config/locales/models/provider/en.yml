@@ -33,3 +33,11 @@ en:
         no_valuation: TerraScoutX did not return a value for this property.
         location_mismatch: TerraScoutX matched a property with a different house number or ZIP code. Please double-check the address.
         insecure_url: TERRASCOUTX_URL must use https://.
+    tapline:
+      errors:
+        no_property: Tapline could not find a Zillow home matching this address.
+        location_mismatch: Tapline matched a Zillow home with a different house number, unit or ZIP code. Please double-check the address, including any unit number.
+        no_valuation: Zillow has no Zestimate for this home. For a unit in a building, add the unit number to the street address (e.g. "1426 Taylor St #2").
+        unauthorized: Tapline rejected the API key. Check the key in Settings → Self-Hosting.
+        insufficient_credits: Your Tapline account has too few credits for this request.
+        insecure_url: TAPLINE_URL must use https://.

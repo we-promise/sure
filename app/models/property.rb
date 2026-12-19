@@ -14,6 +14,10 @@ class Property < ApplicationRecord
     "agri_land" => { short: "Agri Land", long: "Agricultural Land" }
   }.freeze
 
+  # Entry source of past values a valuation provider imported when the
+  # property was added. They chart the value but are never its purchase value.
+  AVM_HISTORY_SOURCE = "avm_history"
+
   has_one :address, as: :addressable, dependent: :destroy
   # Transactions with this tag count as the property's purchase costs. The
   # tag must be one of the family's own. A property not yet attached to a
@@ -254,7 +258,9 @@ class Property < ApplicationRecord
     def first_valuation_entry
       return @first_valuation_entry if defined?(@first_valuation_entry)
 
-      @first_valuation_entry = account.entries.valuations.order(:date).first
+      @first_valuation_entry = account.entries.valuations
+                                      .where("entries.source IS DISTINCT FROM ?", AVM_HISTORY_SOURCE)
+                                      .order(:date).first
     end
 
     def first_valuation_amount
