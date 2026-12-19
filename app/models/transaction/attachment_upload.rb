@@ -59,12 +59,15 @@ class Transaction::AttachmentUpload
       # Store bytes before committing the rows. A failed write must never look
       # like a successful retry, and a rollback cannot remove storage objects.
       blobs = uploads.map do |upload|
-        blob = ActiveStorage::Blob.new(filename: upload.file.original_filename,
-          content_type: upload.content_type, metadata: { "sha256" => upload.digest })
-        Transaction.current_transaction.after_rollback { blob.delete }
         upload.file.rewind
-        blob.upload(upload.file.tempfile, identify: false)
-        blob.save!
+        # Split Active Storage's create_and_upload! so cleanup starts after
+        # the database reserves the key and before storage receives bytes.
+        blob = ActiveStorage::Blob.create_after_unfurling!(
+          io: upload.file.tempfile, filename: upload.file.original_filename,
+          content_type: upload.content_type, identify: false, metadata: { "sha256" => upload.digest }
+        )
+        Transaction.current_transaction.after_rollback { blob.delete }
+        blob.upload_without_unfurling(upload.file.tempfile)
         blob
       end
 

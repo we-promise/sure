@@ -33,6 +33,7 @@ class Api::V1::TransactionAttachmentsControllerTest < ActionDispatch::Integratio
     service = ActiveStorage::Blob.service
     stored_keys = []
     service.expects(:upload).twice.with do |key, *_|
+      assert ActiveStorage::Blob.exists?(key: key), "Reserve the blob key before writing bytes"
       stored_keys << key
       true
     end.returns(nil).then.raises(ActiveStorage::IntegrityError)
