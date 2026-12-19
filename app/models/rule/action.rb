@@ -47,6 +47,13 @@ class Rule::Action < ApplicationRecord
     action_type == "set_transaction_merchant" && Current.user && value.present? &&
       (new_record? || will_save_change_to_value? || will_save_change_to_action_type?)
   }
+  # Only for a target the user picks; one another member saved and that is
+  # resubmitted unchanged stays, and imports without a user are not affected.
+  validate :transfer_target_writable_by_user, if: -> {
+    action_type == "set_as_transfer_or_payment" && Current.user && value.present? &&
+      (new_record? || will_save_change_to_value? || will_save_change_to_action_type?) &&
+      !replaces_saved_action_unchanged?
+  }
 
   # Pre-seed (watermark): when an EMAIL_NOTIFICATION action is created — on a
   # new rule OR added to an existing one — record all currently-matching
@@ -157,6 +164,21 @@ class Rule::Action < ApplicationRecord
       return if UuidFormat.valid?(value) && rule&.family&.assignable_merchants_for(Current.user)&.exists?(id: value)
 
       errors.add(:value, :invalid)
+    end
+
+    # The assistant replaces a rule's actions with new records; one that
+    # resubmits a saved action as it was is not a new pick.
+    def replaces_saved_action_unchanged?
+      new_record? && rule.present? && rule.actions.any? do |action|
+        action.persisted? && action.marked_for_destruction? &&
+          action.action_type_was == action_type && action.value_was.to_s == value.to_s
+      end
+    end
+
+    def transfer_target_writable_by_user
+      return if UuidFormat.valid?(value) && executor.target_accounts_for(Current.user).exists?(id: value)
+
+      errors.add(:value, :transfer_target_not_writable)
     end
 
     def execution_value

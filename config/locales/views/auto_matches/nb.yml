@@ -16,6 +16,9 @@ nb:
       bulk_rejected:
         one: "Avviste %{count} overføring"
         other: "Avviste %{count} overføringer"
+      other_account_not_writable:
+        one: "1 overføring ble ikke avvist: å avvise den endrer en konto du ikke kan redigere."
+        other: "%{count} overføringer ble ikke avvist: å avvise dem endrer en konto du ikke kan redigere."
     empty:
       title: "Ingen ventende forslag til automatisk kobling"
       description: "Når en synkronisering finner en sannsynlig overføring mellom to av kontoene dine, vises den her slik at du kan se gjennom den."

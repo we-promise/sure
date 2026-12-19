@@ -105,11 +105,12 @@ class TransfersController < ApplicationController
     begin
       # The transfer row before any leg, the order unlinking, confirm! and
       # Entry#unsplit! take them in, so an edit racing an unlink cannot deadlock.
-      @transfer.with_edit_lock do
+      amounts_changed = @transfer.with_edit_lock do
         update_transfer_status
-        update_transfer_fees_and_amount
+        changed = update_transfer_fees_and_amount
         update_transfer_details
         update_investment_contribution
+        changed
       end
     rescue Transfer::Removed
       return redirect_after_unsaved_update(t(".removed"))
@@ -117,6 +118,8 @@ class TransfersController < ApplicationController
       Rails.logger.error("Failed to update transfer #{@transfer.id}: #{e.message}")
       return redirect_after_unsaved_update(t(".busy"))
     end
+    # Rewriting the legs and fees changes the balances of every account involved.
+    [ outflow_account, inflow_account ].uniq.each(&:sync_later) if amounts_changed
 
     @view_ctx = view_ctx_from_referer
     respond_to do |format|
@@ -156,7 +159,14 @@ class TransfersController < ApplicationController
     # Records a rejection, so neither the next sync's auto-match nor a
     # provider's linker pairs the same two transactions again. Locked first, in
     # Reject's order, so the two cannot deadlock on the row and the rejection.
-    @transfer.with_lock { @transfer.reject! }
+    unlinked = @transfer.with_lock do
+      next false unless unlink_permitted?
+
+      @transfer.reject!
+      true
+    end
+    return render_account_not_authorized(transactions_url) unless unlinked
+
     redirect_back_or_to transactions_url, notice: t(".success")
   end
 
@@ -260,6 +270,8 @@ class TransfersController < ApplicationController
       # rejection undoes after the response was chosen.
       begin
         in_place = @transfer.with_edit_lock do
+          next :denied unless unlink_permitted?
+
           rejection_redraws_in_place?.tap { @transfer.reject! }
         end
       rescue Transfer::Removed
@@ -268,6 +280,7 @@ class TransfersController < ApplicationController
         Rails.logger.error("Failed to reject transfer #{@transfer.id}: #{e.message}")
         return redirect_after_unsaved_update(t(".busy"))
       end
+      return render_account_not_authorized(transactions_url) if in_place == :denied
 
       respond_to do |format|
         format.html { redirect_back_or_to transactions_url, notice: t(".success") }
@@ -342,19 +355,29 @@ class TransfersController < ApplicationController
 
     # Unlinking (reject/destroy) needs write access to one endpoint, plus every
     # account holding a fee transaction, since destroying the transfer deletes
-    # those fees. Returns the account to run the permission check against: the
-    # first one the user cannot write to, or a writable endpoint.
+    # those fees, plus an endpoint whose balance counts confirmed transfers,
+    # since unlinking moves its balance. Returns the account to run the
+    # permission check against: the first one the user cannot write to, or a
+    # writable endpoint.
     def unlink_permission_account
       endpoints = [ @transfer.from_account, @transfer.to_account ].compact
-      fee_accounts = Account.where(id: @transfer.fee_transactions.joins(:entry).select("entries.account_id")).to_a
+      changed_accounts = @transfer.accounts_changed_by_removal
       writable_ids = Current.family.accounts.writable_by(Current.user)
-                       .where(id: (endpoints + fee_accounts).map(&:id))
+                       .where(id: (endpoints + changed_accounts).map(&:id))
                        .pluck(:id).to_set
 
       writable_endpoint = endpoints.find { |account| writable_ids.include?(account.id) }
       return endpoints.first unless writable_endpoint
 
-      fee_accounts.find { |account| !writable_ids.include?(account.id) } || writable_endpoint
+      changed_accounts.find { |account| !writable_ids.include?(account.id) } || writable_endpoint
+    end
+
+    # Checked again under the row lock: a confirm or a fee that landed since
+    # the first check changes which accounts unlinking moves. The split fees
+    # are locked first, so a confirm on one of their parts waits as well.
+    def unlink_permitted?
+      @transfer.lock_split_fees!
+      Current.family.accounts.writable_by(Current.user).exists?(id: unlink_permission_account.id)
     end
 
     def transfer_params
@@ -442,13 +465,14 @@ class TransfersController < ApplicationController
 
       current_source_fee = @transfer.derived_source_fee_amount
       current_destination_fee = @transfer.derived_destination_fee_amount
-      source_fee_changed = new_source_fee.present? && new_source_fee.to_d != current_source_fee
-      dest_fee_changed = new_destination_fee.present? && new_destination_fee.to_d != current_destination_fee
+      # A split fee's amount belongs to its split, like a split part's below.
+      source_fee_changed = new_source_fee.present? && new_source_fee.to_d != current_source_fee && !split_fee?(@transfer.from_account)
+      dest_fee_changed = new_destination_fee.present? && new_destination_fee.to_d != current_destination_fee && !split_fee?(@transfer.to_account)
       # A split part's amount belongs to the split: changing it here would make
       # the parts stop adding up to the parent.
       amount_changed = new_amount.present? && new_amount.to_d != @transfer.amount.to_d && !split_part_leg?
 
-      return unless amount_changed || source_fee_changed || dest_fee_changed
+      return false unless amount_changed || source_fee_changed || dest_fee_changed
 
       @transfer.amount = new_amount.to_d if amount_changed
 
@@ -483,6 +507,11 @@ class TransfersController < ApplicationController
       end
 
       @transfer.save!
+      true
+    end
+
+    def split_fee?(account)
+      @transfer.fee_transactions.any? { |fee| fee.entry.account_id == account.id && fee.entry.split_parent? }
     end
 
     def split_part_leg?

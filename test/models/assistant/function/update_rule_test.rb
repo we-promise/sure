@@ -35,6 +35,34 @@ class Assistant::Function::UpdateRuleTest < ActiveSupport::TestCase
     assert_equal hidden.id, @rule.reload.actions.find_by!(action_type: "set_transaction_merchant").value
   end
 
+  test "keeps a saved transfer target the user can't edit when replacing actions" do
+    target = accounts(:other_asset)
+    @rule.actions.create!(action_type: "set_as_transfer_or_payment", value: target.id)
+    member = users(:family_member)
+    assert_not_includes @family.accounts.writable_by(member).ids, target.id
+    # MCP and the API set Current.user, so the action validation runs too.
+    Current.stubs(:user).returns(member)
+    fn = Assistant::Function::UpdateRule.new(member)
+
+    result = fn.call("rule_id" => @rule.id, "actions" => [
+      { "action_type" => "set_transaction_category", "value" => @category.id },
+      { "action_type" => "set_as_transfer_or_payment", "value" => target.id }
+    ])
+
+    assert result[:success], result.inspect
+    assert_equal target.id, @rule.reload.actions.find_by!(action_type: "set_as_transfer_or_payment").value
+  end
+
+  test "rejects a new transfer target the user can't edit" do
+    target = accounts(:other_asset)
+    Current.stubs(:user).returns(users(:family_member))
+    fn = Assistant::Function::UpdateRule.new(users(:family_member))
+
+    result = fn.call("rule_id" => @rule.id, "actions" => [ { "action_type" => "set_as_transfer_or_payment", "value" => target.id } ])
+
+    assert_not result[:success], result.inspect
+  end
+
   test "renaming keeps an active rule active" do
     result = @fn.call("rule_id" => @rule.id, "name" => "Morning coffee")
 

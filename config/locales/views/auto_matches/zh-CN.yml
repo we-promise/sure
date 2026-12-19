@@ -16,6 +16,9 @@ zh-CN:
       bulk_rejected:
         one: 已拒绝 1 笔转账
         other: 已拒绝 %{count} 笔转账
+      other_account_not_writable:
+        one: "1 笔转账未被拒绝：拒绝它会更改你无权编辑的账户。"
+        other: "%{count} 笔转账未被拒绝：拒绝它们会更改你无权编辑的账户。"
     empty:
       title: 暂无待处理的自动匹配建议
       description: 当同步检测到您的两个账户之间可能存在转账时，它将显示在此处供您审核。
