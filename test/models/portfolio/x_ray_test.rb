@@ -135,6 +135,7 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
   # --- Unrated currencies ----------------------------------------------------
 
   test "an account in an unrated currency is not enough data" do
+    ExchangeRate.stubs(:provider).returns(nil)
     @family.update!(currency: "ZAR")
     create_account(balance: 100, currency: "ZAR")
     create_account(balance: 100, currency: "EUR")
@@ -154,6 +155,7 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
   end
 
   test "an empty account in an unrated currency does not stop the rules" do
+    ExchangeRate.stubs(:provider).returns(nil)
     create_account(balance: 10_000)
     create_account(balance: 0, currency: "EUR")
 
@@ -162,6 +164,7 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
   end
 
   test "a currency used only by a sold position, with no rate, does not stop the rules" do
+    ExchangeRate.stubs(:provider).returns(nil)
     account = create_account(balance: 1000)
     security = Security.create!(ticker: "SOLD#{SecureRandom.hex(3)}", name: "Sold")
     account.entries.create!(name: "Buy", date: 10.days.ago.to_date, amount: 100, currency: "EUR",
