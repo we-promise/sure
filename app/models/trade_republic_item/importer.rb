@@ -16,11 +16,12 @@ class TradeRepublicItem::Importer
   end
 
   def import
+    session_before = trade_republic_item.session_blob
     stored_events = trade_republic_item.trade_republic_accounts.any? { |account| Array(account.raw_timeline_payload).any? }
     full_fetch = force_full_timeline_fetch?
     # Without a newest known event the first fetch already reads it all.
     whole_timeline = full_fetch || trade_republic_item.newest_event_id.blank?
-    result = fetch_from_provider(full_timeline: full_fetch, session_txt: trade_republic_item.session_blob)
+    result = fetch_from_provider(full_timeline: full_fetch, session_txt: session_before)
 
     # Until a PEA has been through one complete timeline read, past PEA
     # trades may still sit on the primary account without the cash account
@@ -33,7 +34,7 @@ class TradeRepublicItem::Importer
       whole_timeline = true
       result = fetch_from_provider(
         full_timeline: true,
-        session_txt: result.data["session_txt"].presence || trade_republic_item.session_blob
+        session_txt: result.data["session_txt"].presence || session_before
       )
     end
 
@@ -42,21 +43,29 @@ class TradeRepublicItem::Importer
     @pea_backfill_reading = whole_timeline || pea_backfill_running
 
     if data["status"] == "session_expired"
-      trade_republic_item.update!(status: :requires_update)
+      # A login that replaced the session meanwhile is not the one that expired.
+      trade_republic_item.update!(status: :requires_update) if session_unchanged_since?(session_before)
       raise Provider::TradeRepublicClient::AuthenticationRequired,
         "Trade Republic session expired. Re-authentication required."
     end
 
     capped_topics = []
-    ActiveRecord::Base.transaction do
+    # The row is locked and reloaded so that a login confirmed during the
+    # provider call is seen; its session stays, the refreshed cookies belong
+    # to the session this sync started with.
+    trade_republic_item.with_lock do
+      replaced = !session_unchanged_since?(session_before, reload: false)
       capped_topics = upsert_account(data, domain_statuses: domain_statuses)
-      trade_republic_item.update!(
-        status: :good,
+      attributes = {
         currency: trade_republic_item.currency,
         newest_event_id: timeline_cursor_for(data, domain_statuses),
-        timeline_cursors: timeline_cursors_for(data, domain_statuses, capped_topics: capped_topics),
-        session_blob: data["session_txt"].presence || trade_republic_item.session_blob
-      )
+        timeline_cursors: timeline_cursors_for(data, domain_statuses, capped_topics: capped_topics)
+      }
+      unless replaced
+        attributes[:status] = :good
+        attributes[:session_blob] = data["session_txt"].presence || trade_republic_item.session_blob
+      end
+      trade_republic_item.update!(attributes)
       finish_pea_backfill!(data, domain_statuses)
     end
 
@@ -108,6 +117,11 @@ class TradeRepublicItem::Importer
         symbol_lookup_isins: isins_needing_symbol_lookup,
         known_instrument_symbols: stored_instrument_symbols
       )
+    end
+
+    def session_unchanged_since?(session_before, reload: true)
+      current = reload ? trade_republic_item.class.where(id: trade_republic_item.id).pick(:session_blob) : trade_republic_item.session_blob
+      current == session_before
     end
 
     # Returns the topics whose fetched events the size cap of the stored

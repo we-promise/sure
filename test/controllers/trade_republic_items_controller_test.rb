@@ -1,6 +1,8 @@
 require "test_helper"
 
 class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
+  include TradeRepublicSessionTestHelper
+
   setup do
     sign_in users(:family_admin)
   end
@@ -514,6 +516,76 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("settings.providers.trade_republic_panel.connection_success.close")
   end
 
+  test "update changes the auto login time and keeps the stored PIN when the PIN field is blank" do
+    item = trade_republic_items(:configured_item)
+    item.update!(pin: "1234", auto_login_time: "06:00")
+    TradeRepublicItem.any_instance.expects(:trade_republic_provider).never
+
+    patch trade_republic_item_url(item), params: { trade_republic_item: { phone_number: "", pin: "", auto_login_time: "07:30" } },
+          headers: { "ACCEPT" => "text/vnd.turbo-stream.html" }
+
+    assert_response :success
+    item.reload
+    assert_equal "07:30", item.auto_login_time
+    assert_equal "1234", item.pin
+    assert_predicate item, :session_configured?
+  end
+
+  test "update turns auto login off with a blank time" do
+    item = trade_republic_items(:configured_item)
+    item.update!(pin: "1234", auto_login_time: "07:30")
+
+    patch trade_republic_item_url(item), params: { trade_republic_item: { phone_number: "", pin: "", auto_login_time: "" } },
+          headers: { "ACCEPT" => "text/vnd.turbo-stream.html" }
+
+    assert_response :success
+    assert_nil item.reload.auto_login_time
+    assert_nil item.auto_login_token
+    assert_nil item.pin
+  end
+
+  test "update refuses an auto login time without a stored PIN" do
+    item = trade_republic_items(:configured_item)
+    item.update!(pin: nil)
+
+    patch trade_republic_item_url(item), params: { trade_republic_item: { phone_number: "", pin: "", auto_login_time: "07:30" } },
+          headers: { "ACCEPT" => "text/vnd.turbo-stream.html" }
+
+    assert_nil item.reload.auto_login_time
+  end
+
+  test "a scheduled login pending beside a good session shows one approval poller and finishes through the browser poll" do
+    item = trade_republic_items(:configured_item)
+    old_session = trade_republic_session_blob(expires_at: 40.minutes.from_now)
+    item.update!(session_blob: old_session, pending_login_state: "pending-login")
+    new_session = trade_republic_session_blob(expires_at: 24.hours.from_now)
+    provider = mock
+    provider.stubs(:login_stage).returns("waiting_for_approval")
+    provider.stubs(:login_method).returns("push")
+    provider.stubs(:qr_login?).returns(false)
+    TradeRepublicItem.any_instance.stubs(:trade_republic_provider).returns(provider)
+
+    get settings_providers_url
+    assert_response :success
+    assert_equal 1, response.body.scan("data-controller=\"trade-republic-login\"").size
+    assert_predicate item.reload, :ready_for_sync?
+
+    provider.expects(:complete_login).with(pending_login_b64: "pending-login").returns(
+      Provider::TradeRepublicClient::Result.new(
+        data: { "status" => "ok", "session_txt" => new_session, "account" => { "brokerage_account_id" => "DE1234" } }
+      )
+    )
+    TradeRepublicItem.any_instance.stubs(:syncing?).returns(true)
+
+    post poll_login_trade_republic_item_url(item), headers: { "ACCEPT" => "text/vnd.turbo-stream.html" }
+
+    assert_response :success
+    item.reload
+    assert_equal new_session, item.session_blob
+    assert_nil item.pending_login_state
+    assert_predicate item, :good?
+  end
+
   test "pending push login poll stores the new state without re-rendering the card" do
     item = trade_republic_items(:requires_update_item)
     item.update!(pending_login_state: "pending-login")
@@ -771,7 +843,7 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     # Force the early check to miss it, as a genuinely concurrent request
     # would (the winner's row exists, but not yet at the moment this request
     # checked) -- only the unique index catches it from here.
-    TradeRepublicItemsController.any_instance.stubs(:duplicate_connection?).returns(false)
+    TradeRepublicItem.any_instance.stubs(:duplicate_connection?).returns(false)
 
     post poll_login_trade_republic_item_url(item), headers: { "ACCEPT" => "text/vnd.turbo-stream.html" }
 
@@ -803,6 +875,77 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert_not item.scheduled_for_deletion?
   end
 
+  test "a push login of another account is refused and drops the stored credentials" do
+    item = item_awaiting_login
+    stub_login(:complete_login, account_id: "DE9999")
+
+    post poll_login_trade_republic_item_url(item), headers: { "ACCEPT" => "text/vnd.turbo-stream.html" }
+
+    assert_response :success
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("trade_republic_items.other_account.credentials"))
+    assert_other_account_refused(item)
+    assert_nil item.phone_number
+    assert_nil item.pin
+    assert_nil item.auto_login_time
+  end
+
+  test "a code login of another account is refused and drops the stored credentials" do
+    item = item_awaiting_login
+    stub_login(:complete_login, account_id: "DE9999")
+
+    post complete_login_trade_republic_item_url(item), params: { trade_republic_login: { code: "123456" } }
+
+    assert_equal I18n.t("trade_republic_items.other_account.credentials"), flash[:alert]
+    assert_other_account_refused(item)
+    assert_nil item.phone_number
+    assert_nil item.pin
+    assert_nil item.auto_login_time
+  end
+
+  test "a QR login of another account is refused and keeps the stored credentials" do
+    item = item_awaiting_login
+    stub_login(:poll_qr_login, account_id: "DE9999")
+
+    post poll_qr_login_trade_republic_item_url(item), headers: { "ACCEPT" => "application/json" }
+
+    assert_response :success
+    assert_equal "other_account", JSON.parse(response.body).fetch("status")
+    assert_equal I18n.t("trade_republic_items.other_account.qr"), flash[:alert]
+    assert_other_account_refused(item)
+    assert_equal "+491701234567", item.phone_number
+    assert_equal "1234", item.pin
+    assert_equal "07:30", item.auto_login_time
+  end
+
+  test "a successful push login lifts the pause of a rejected automatic login" do
+    item = item_awaiting_login(auto_login_rejected_at: 1.hour.ago)
+    stub_login(:complete_login, account_id: "DE1234")
+
+    post poll_login_trade_republic_item_url(item), headers: { "ACCEPT" => "text/vnd.turbo-stream.html" }
+
+    assert_nil item.reload.auto_login_rejected_at
+    assert_equal "07:30", item.auto_login_time
+  end
+
+  test "a successful code login lifts the pause of a rejected automatic login" do
+    item = item_awaiting_login(auto_login_rejected_at: 1.hour.ago)
+    stub_login(:complete_login, account_id: "DE1234")
+
+    post complete_login_trade_republic_item_url(item), params: { trade_republic_login: { code: "123456" } }
+
+    assert_nil item.reload.auto_login_rejected_at
+  end
+
+  test "a successful QR login does not prove the stored PIN and keeps the pause" do
+    item = item_awaiting_login(auto_login_rejected_at: 1.hour.ago)
+    stub_login(:poll_qr_login, account_id: "DE1234")
+
+    post poll_qr_login_trade_republic_item_url(item), headers: { "ACCEPT" => "application/json" }
+
+    assert_predicate item.reload, :good?
+    assert item.auto_login_rejected_at
+  end
+
   test "select accounts leaves the Add Account modal for Settings at the top level" do
     families(:dylan_family).trade_republic_items.update_all(scheduled_for_deletion: true)
 
@@ -815,6 +958,37 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+    def item_awaiting_login(auto_login_rejected_at: nil)
+      item = trade_republic_items(:configured_item)
+      item.update!(pin: "1234", auto_login_time: "07:30")
+      item.update!(session_blob: nil, pending_login_state: "pending-login", status: :requires_update)
+      item.update_columns(auto_login_rejected_at: auto_login_rejected_at)
+      item
+    end
+
+    def stub_login(method, account_id:)
+      provider = mock
+      provider.stubs(method).returns(
+        Provider::TradeRepublicClient::Result.new(
+          data: { "status" => "ok", "session_txt" => "new-session", "account" => { "brokerage_account_id" => account_id } }
+        )
+      )
+      provider.stubs(:login_stage).returns(nil)
+      provider.stubs(:login_method).returns(nil)
+      provider.stubs(:qr_login?).returns(false)
+      TradeRepublicItem.any_instance.stubs(:trade_republic_provider).returns(provider)
+      TradeRepublicItem.any_instance.stubs(:syncing?).returns(true)
+    end
+
+    def assert_other_account_refused(item)
+      item.reload
+      assert_not item.session_configured?
+      assert_nil item.pending_login_state
+      assert_nil item.brokerage_account_id
+      assert_predicate item, :requires_update?
+      assert_not_predicate item, :scheduled_for_deletion?
+    end
 
     def login_poller_headers
       { "ACCEPT" => "text/vnd.turbo-stream.html", "X-Requested-With" => "XMLHttpRequest" }
