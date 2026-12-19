@@ -233,15 +233,18 @@ module Family::AutoTransferMatchable
   # for the family's auto-match lock first, so a run that already selected its
   # candidates can't re-create a suggestion after the cleanup. Every lock wait is
   # bounded by Transfer.edit_lock_timeout and raises
-  # ActiveRecord::LockWaitTimeout past it, leaving the flag unchanged.
+  # ActiveRecord::LockWaitTimeout past it, leaving the flag unchanged. Returns
+  # false, doing nothing, when the flag read under the lock already matches.
   def update_auto_match_exclusion!(account, excluded:, user:)
     Transfer.transaction do
       Transfer.connection.select_value(
         Transfer.sanitize_sql_array([ "SELECT set_config('lock_timeout', ?, true)", Transfer.edit_lock_timeout ])
       )
       lock_auto_match_transfers!(wait: true)
+      next false if account.reload.exclude_from_auto_match? == excluded
+
       account.update!(exclude_from_auto_match: excluded)
-      next unless excluded
+      next true unless excluded
 
       # Each one is checked again under its row lock: a confirm, note or fee
       # committed since the selection keeps it.
@@ -251,6 +254,7 @@ module Family::AutoTransferMatchable
 
         transfer.destroy!
       end
+      true
     end
   end
 

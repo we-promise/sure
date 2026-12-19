@@ -274,17 +274,22 @@ class AccountsController < ApplicationController
     redirect_to accounts_path
   end
 
+  # Sets the state the menu offered, so a stale menu can't flip it back.
   # Excluding an account removes its pending auto-match suggestions; including
   # it again queues a match run so they come back without waiting for a sync.
   def toggle_exclude_from_auto_match
-    excluding = !@account.exclude_from_auto_match?
+    excluding = case params.require(:exclude_from_auto_match)
+    when true, "true" then true
+    when false, "false" then false
+    end
+    return head :bad_request if excluding.nil?
 
     begin
-      @account.family.update_auto_match_exclusion!(@account, excluded: excluding, user: Current.user)
+      changed = @account.family.update_auto_match_exclusion!(@account, excluded: excluding, user: Current.user)
     rescue ActiveRecord::LockWaitTimeout
       return redirect_to accounts_path, alert: t(".busy")
     end
-    AutoMatchTransfersJob.perform_later(@account.family) unless excluding
+    AutoMatchTransfersJob.perform_later(@account.family) if changed && !excluding
 
     redirect_to accounts_path
   end

@@ -3283,7 +3283,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     elsewhere = pending_transfer(from: accounts(:other_asset), to: accounts(:credit_card), amount: 550)
 
     assert_no_enqueued_jobs(only: AutoMatchTransfersJob) do
-      patch toggle_exclude_from_auto_match_account_url(@account)
+      patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
     end
 
     assert_redirected_to accounts_path
@@ -3302,7 +3302,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     with_note = pending_transfer(from: @account, to: accounts(:credit_card), amount: 530).tap { |transfer| transfer.update!(notes: "Rent share") }
     with_blank_note = pending_transfer(from: @account, to: accounts(:credit_card), amount: 540).tap { |transfer| transfer.update!(notes: "  ") }
 
-    patch toggle_exclude_from_auto_match_account_url(@account)
+    patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
 
     assert_not Transfer.exists?(plain.id)
     assert Transfer.exists?(with_fee.id), "destroying it would destroy the fee"
@@ -3319,7 +3319,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     read_only_inflow = pending_transfer(from: account, to: accounts(:credit_card), amount: 520)
     read_only_outflow = pending_transfer(from: accounts(:credit_card), to: account, amount: 530)
 
-    patch toggle_exclude_from_auto_match_account_url(account)
+    patch toggle_exclude_from_auto_match_account_url(account), params: { exclude_from_auto_match: true }
 
     assert account.reload.exclude_from_auto_match?
     assert_not Transfer.exists?(writable.id)
@@ -3334,7 +3334,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       options == { wait: true }
     }.returns(true)
 
-    patch toggle_exclude_from_auto_match_account_url(@account)
+    patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
 
     assert @account.reload.exclude_from_auto_match?
     assert_equal Transfer.edit_lock_timeout, lock_timeout
@@ -3345,7 +3345,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     Family.any_instance.stubs(:lock_auto_match_transfers!).raises(ActiveRecord::LockWaitTimeout)
 
     assert_no_enqueued_jobs(only: AutoMatchTransfersJob) do
-      patch toggle_exclude_from_auto_match_account_url(@account)
+      patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
     end
 
     assert_redirected_to accounts_path
@@ -3365,7 +3365,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     noted.update_columns(notes: "Rent share")
     create_transaction(account: @account, amount: 5).entryable.update_columns(transfer_id: with_fee.id)
 
-    patch toggle_exclude_from_auto_match_account_url(@account)
+    patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
 
     assert_not Transfer.exists?(plain.id)
     assert Transfer.exists?(confirmed.id)
@@ -3377,18 +3377,70 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     @account.update!(exclude_from_auto_match: true)
 
     assert_enqueued_with(job: AutoMatchTransfersJob, args: [ @account.family ]) do
-      patch toggle_exclude_from_auto_match_account_url(@account)
+      patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: false }
     end
 
     assert_redirected_to accounts_path
     assert_not @account.reload.exclude_from_auto_match?
   end
 
+  test "toggle_exclude_from_auto_match leaves an already excluded account excluded when a stale menu says exclude" do
+    @account.update!(exclude_from_auto_match: true)
+    suggestion = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+
+    assert_no_enqueued_jobs(only: AutoMatchTransfersJob) do
+      patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
+    end
+
+    assert_redirected_to accounts_path
+    assert @account.reload.exclude_from_auto_match?, "clicked Exclude but account is now included"
+    assert Transfer.exists?(suggestion.id)
+  end
+
+  test "toggle_exclude_from_auto_match leaves an included account included when a stale menu says include" do
+    suggestion = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+
+    assert_no_enqueued_jobs(only: AutoMatchTransfersJob) do
+      patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: false }
+    end
+
+    assert_redirected_to accounts_path
+    assert_not @account.reload.exclude_from_auto_match?, "clicked Include but account is now excluded"
+    assert Transfer.exists?(suggestion.id), "an included account's suggestions are left alone"
+  end
+
+  [ nil, "", "yes" ].each do |value|
+    test "toggle_exclude_from_auto_match rejects a desired state of #{value.inspect}" do
+      suggestion = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+
+      patch toggle_exclude_from_auto_match_account_url(@account), params: value.nil? ? {} : { exclude_from_auto_match: value }
+
+      assert_response :bad_request
+      assert_not @account.reload.exclude_from_auto_match?
+      assert Transfer.exists?(suggestion.id)
+    end
+  end
+
+  test "account menus send the auto-match state they offer" do
+    excluded = accounts(:credit_card)
+    excluded.update!(exclude_from_auto_match: true)
+
+    get accounts_url
+    assert_select "form[action='#{toggle_exclude_from_auto_match_account_path(@account, exclude_from_auto_match: true)}'] span", text: I18n.t("accounts.account.exclude_from_auto_match")
+    assert_select "form[action='#{toggle_exclude_from_auto_match_account_path(excluded, exclude_from_auto_match: false)}'] span", text: I18n.t("accounts.account.include_in_auto_match")
+
+    get account_url(@account)
+    assert_select "form[action='#{toggle_exclude_from_auto_match_account_path(@account, exclude_from_auto_match: true)}'] span", text: I18n.t("accounts.show.menu.exclude_from_auto_match")
+
+    get account_url(excluded)
+    assert_select "form[action='#{toggle_exclude_from_auto_match_account_path(excluded, exclude_from_auto_match: false)}'] span", text: I18n.t("accounts.show.menu.include_in_auto_match")
+  end
+
   test "toggle_exclude_from_auto_match requires write permission" do
     sign_in users(:family_member)
     account = accounts(:credit_card)
 
-    patch toggle_exclude_from_auto_match_account_url(account)
+    patch toggle_exclude_from_auto_match_account_url(account), params: { exclude_from_auto_match: true }
 
     assert_redirected_to account_url(account)
     assert_not account.reload.exclude_from_auto_match?

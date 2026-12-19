@@ -59,6 +59,22 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     end
   end
 
+  test "update_auto_match_exclusion! decides from the flag read under the lock, not a stale copy" do
+    stale = Account.find(@depository.id)
+    outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+    suggestion = Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction)
+    @depository.update!(exclude_from_auto_match: true) # another member excluded it first
+
+    changed = @family.update_auto_match_exclusion!(stale, excluded: true, user: users(:family_admin))
+
+    assert_equal false, changed
+    assert @depository.reload.exclude_from_auto_match?
+    assert Transfer.exists?(suggestion.id), "a no-op exclusion destroys no suggestions"
+    assert_equal true, @family.update_auto_match_exclusion!(stale, excluded: false, user: users(:family_admin))
+    assert_not @depository.reload.exclude_from_auto_match?
+  end
+
   test "manual matching still offers and accepts an account excluded from auto-match" do
     @credit_card.update!(exclude_from_auto_match: true)
     outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
