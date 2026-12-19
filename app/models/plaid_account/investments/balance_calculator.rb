@@ -4,6 +4,9 @@ class PlaidAccount::Investments::BalanceCalculator
   NegativeCashBalanceError = Class.new(StandardError)
   NegativeTotalValueError = Class.new(StandardError)
 
+  # Holdings values arrive as JSON floats, so compare to the cent instead of exactly.
+  CASH_ONLY_TOLERANCE = BigDecimal("0.01")
+
   def initialize(plaid_account, security_resolver:)
     @plaid_account = plaid_account
     @security_resolver = security_resolver
@@ -54,18 +57,37 @@ class PlaidAccount::Investments::BalanceCalculator
     # This is our source of truth.  We assume Plaid's `current_balance` reporting is 100% accurate
     # Plaid guarantees `current_balance` AND/OR `available_balance` is always present, and based on the docs,
     # `current_balance` should represent "total account value".
+    #
+    # Some institutions report only the uninvested cash there. The tell is a reported balance equal to
+    # the `CUR:USD` brokerage cash holding while other holdings have value: a real total would include
+    # those holdings too. In that case the total is the reported cash plus the true holdings value.
     def total_investment_account_value
-      plaid_account.current_balance || plaid_account.available_balance
+      reported = plaid_account.current_balance || plaid_account.available_balance
+      return reported unless cash_only_balance?(reported)
+
+      reported + true_holdings_value
+    end
+
+    def cash_only_balance?(reported)
+      return false if reported.nil?
+
+      cash = brokerage_cash_holdings_value
+      cash.positive? && true_holdings_value.positive? && (reported.to_d - cash).abs <= CASH_ONLY_TOLERANCE
+    end
+
+    def brokerage_cash_holdings_value
+      partitioned_holdings.first.sum { |h| h["quantity"].to_d * h["institution_price"].to_d }
     end
 
     # Plaid holdings summed up, LESS "brokerage cash" holdings (that we've manually identified)
     def true_holdings_value
       # True holdings are holdings *less* Plaid's "pseudo-securities" (e.g. `CUR:USD` brokerage cash "holding")
-      true_holdings = holdings.reject do |h|
-        security = security_resolver.resolve(plaid_security_id: h["security_id"])
-        security.brokerage_cash?
-      end
+      partitioned_holdings.last.sum { |h| h["quantity"] * h["institution_price"] }
+    end
 
-      true_holdings.sum { |h| h["quantity"] * h["institution_price"] }
+    def partitioned_holdings
+      @partitioned_holdings ||= holdings.partition do |h|
+        security_resolver.resolve(plaid_security_id: h["security_id"]).brokerage_cash?
+      end
     end
 end
