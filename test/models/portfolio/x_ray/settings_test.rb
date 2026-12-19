@@ -31,6 +31,34 @@ class Portfolio::XRay::SettingsTest < ActiveSupport::TestCase
     assert_equal({ "max_share" => 50 }, @settings.thresholds_for(@rule))
   end
 
+  # A threshold is a share in percent. "1e400" is a finite BigDecimal but
+  # serialises as Infinity, which JSON stores as null.
+  test "an out-of-range threshold keeps the stored value" do
+    @settings.update!("account_concentration" => { "max_share" => "62.5" })
+
+    [ "1e400", "150", "100.01", "-1", "-0.01", "NaN" ].each do |value|
+      @settings.update!("account_concentration" => { "max_share" => value })
+
+      assert_equal 62.5, @user.reload.preferences.dig("portfolio_x_ray", "account_concentration", "max_share"), value
+      assert_equal 62.5, Portfolio::XRay::Settings.new(@user).thresholds_for(@rule)["max_share"], value
+    end
+  end
+
+  test "a threshold of 0 or 100 is kept" do
+    [ "0", "100" ].each do |value|
+      @settings.update!("account_concentration" => { "max_share" => value })
+
+      assert_equal value.to_f, @user.reload.preferences.dig("portfolio_x_ray", "account_concentration", "max_share"), value
+      assert_equal value.to_f, Portfolio::XRay::Settings.new(@user).thresholds_for(@rule)["max_share"], value
+    end
+  end
+
+  test "a stored out-of-range threshold falls back to the default" do
+    @user.update_columns(preferences: { "portfolio_x_ray" => { "account_concentration" => { "max_share" => 150 } } })
+
+    assert_equal({ "max_share" => 50 }, @settings.thresholds_for(@rule))
+  end
+
   test "a malformed stored value falls back to the default" do
     @user.update_columns(preferences: { "portfolio_x_ray" => { "account_concentration" => { "enabled" => false, "max_share" => "x" } } })
 

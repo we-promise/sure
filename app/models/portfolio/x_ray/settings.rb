@@ -2,8 +2,9 @@
 # as { rule_key => { "enabled" => bool, threshold_name => number } }.
 #
 # Each rule's DEFAULTS are merged under what is stored, and only known rule
-# keys, known threshold names and numeric values are read or written, so a
-# stored value of any other shape falls back to the default.
+# keys, known threshold names and numbers from 0 to 100 are read or written,
+# so a stored value of any other shape falls back to the default and an
+# update with one leaves the stored value as it was.
 class Portfolio::XRay::Settings
   attr_reader :user
 
@@ -59,7 +60,7 @@ class Portfolio::XRay::Settings
     def numeric_thresholds(rule, values)
       values.slice(*rule::DEFAULTS.keys).filter_map do |name, value|
         number = BigDecimal(value.to_s, exception: false)
-        [ name, number ] if number&.finite?
+        [ name, number ] if number&.finite? && number.between?(0, 100)
       end.to_h
     end
 end
