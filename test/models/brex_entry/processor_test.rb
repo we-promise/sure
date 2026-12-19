@@ -55,8 +55,18 @@ class BrexEntry::ProcessorTest < ActiveSupport::TestCase
 
     entry = BrexEntry::Processor.new(card_transaction(id: "tx_collection_cash", amount: -50_00, type: "COLLECTION"), brex_account: @brex_account).process
 
-    assert_equal BigDecimal("-50.0"), entry.amount
+    assert_equal BigDecimal("50.0"), entry.amount
     assert_equal "standard", entry.transaction.kind
+  end
+
+  test "imports cash deposits as income and cash payments as spending" do
+    @brex_account.update!(account_kind: "cash")
+
+    dividend = BrexEntry::Processor.new(card_transaction(id: "tx_dividend", amount: 12_50, type: "DIVIDEND"), brex_account: @brex_account).process
+    payment = BrexEntry::Processor.new(card_transaction(id: "tx_payment_out", amount: -300_00, type: "PAYMENT"), brex_account: @brex_account).process
+
+    assert_equal BigDecimal("-12.5"), dividend.amount
+    assert_equal BigDecimal("300.0"), payment.amount
   end
 
   test "is idempotent by external id and source" do
