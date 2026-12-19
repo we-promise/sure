@@ -176,27 +176,20 @@
                       <% end %>
                     </span>
                   <% else %>
-                    <% if transaction.merchant&.present? %>
-                      <span class="hidden lg:inline truncate">
-                        <%= transaction.merchant.name %><%= link_to merchant_path(transaction.merchant),
-                              data: { turbo_frame: "_top" },
-                              class: "opacity-0 group-hover/transaction:opacity-100 focus-visible:opacity-100 transition-opacity inline-flex align-middle hover:text-primary",
-                              title: t("transactions.transaction.view_merchant") do %>
-                          <%= icon "arrow-up-right", size: "xs", color: "current" %>
-                        <% end %> •
-                      </span>
-                    <% end %>
-                    <span class="text-secondary hidden lg:inline">
-                      <%= link_to entry.account.name,
-                          account_path(entry.account, tab: "transactions"),
-                          data: { turbo_frame: "_top" },
-                          class: "hover:underline" %>
-                    </span>
                     <div class="flex min-w-0 items-center gap-1">
-                      <%= render "categories/category_name_mobile", transaction: transaction %>
-                        <% if transaction.merchant&.present? %>
-                        <span class="lg:hidden min-w-0 truncate">• <%= transaction.merchant.name %></span>
+                      <% if transaction.merchant&.present? %>
+                        <span class="text-secondary min-w-0 truncate"><%= link_to transaction.merchant.name,
+                              merchant_path(transaction.merchant),
+                              data: { turbo_frame: "_top" },
+                              class: "hover:underline" %> • </span>
                       <% end %>
+                      <%= render "categories/category_name_mobile", transaction: transaction %>
+                      <span class="text-secondary hidden lg:inline">
+                        <%= link_to entry.account.name,
+                            account_path(entry.account, tab: "transactions"),
+                            data: { turbo_frame: "_top" },
+                            class: "hover:underline" %>
+                      </span>
                     </div>
                   <% end %>
                 </div>
