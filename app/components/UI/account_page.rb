@@ -1,5 +1,5 @@
 class UI::AccountPage < ApplicationComponent
-  attr_reader :account, :chart_view, :chart_period, :loan_chart, :as_of, :statement_coverage, :statements,
+  attr_reader :account, :chart_view, :balance_view, :chart_period, :loan_chart, :as_of, :statement_coverage, :statements,
               :reconciliation_statuses, :reconciliation_indicator, :can_manage_statements
 
   renders_one :activity_feed, ->(feed_data:, pagy:, q:) { UI::Account::ActivityFeed.new(feed_data: feed_data, pagy: pagy, q: q) }
@@ -15,10 +15,11 @@ class UI::AccountPage < ApplicationComponent
   def initialize(account:, chart_view: nil, chart_period: nil, loan_chart: nil, as_of: Date.current, active_tab: nil,
                  statement_coverage: nil, statements: [], reconciliation_statuses: {}, reconciliation_indicator: nil,
                  can_manage_statements: false, loan_projection: nil, loan_extra_projection: nil, extra_repayment: nil,
-                 chart_card_requested: true)
+                 chart_card_requested: true, balance_view: nil)
     @account = account
     @chart_card_requested = chart_card_requested
     @chart_view = chart_view
+    @balance_view = balance_view
     @chart_period = chart_period
     @loan_chart = loan_chart
     @loan_projection = loan_projection
