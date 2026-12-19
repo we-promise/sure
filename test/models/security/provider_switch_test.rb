@@ -356,6 +356,40 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
     assert_equal 200, by_date[5.days.ago.to_date]
   end
 
+  test "a failed fetch does not let hand-entered closes stand in for the provider's history" do
+    @security.prices.create!(date: 20.days.ago.to_date, price: 700, currency: "USD")
+    @security.prices.create!(date: 10.days.ago.to_date, price: 150, currency: "USD", manual: true)
+    failing = FakeProvider.new({})
+    failing.stubs(:fetch_security_prices).returns(Provider::Response.new(success?: false, data: nil, error: StandardError.new("timeout")))
+    Security.stubs(:provider_for).with("eodhd").returns(failing)
+
+    switch = switch_to("AAPL", "XNAS")
+
+    assert_not switch.save
+    assert_equal :no_prices, switch.error
+    assert_equal 700, @security.prices.find_by!(date: 20.days.ago.to_date).price.to_i, "the switch rolled back"
+    assert_equal "yahoo_finance", @security.reload.price_provider
+  end
+
+  test "prices before a capped provider history are kept even when it sends earlier quotes" do
+    @security.prices.delete_all
+    @security.prices.create!(date: 8.days.ago.to_date, price: 700, currency: "USD")
+    @security.prices.create!(date: Date.current, price: 150, currency: "USD", manual: true)
+    capped = FakeProvider.new((10.days.ago.to_date..Date.current).index_with { 200 })
+    capped.define_singleton_method(:max_history_days) { 5 }
+    # Answers with all it has, whatever start it is asked for.
+    all_quotes = (10.days.ago.to_date..Date.current).map { |date| OpenStruct.new(date: date, price: 200, currency: "USD") }
+    capped.define_singleton_method(:fetch_security_prices) { |**| Provider::Response.new(success?: true, data: all_quotes, error: nil) }
+    Security.stubs(:provider_for).with("eodhd").returns(capped)
+
+    switch = switch_to("AAPL", "XNAS")
+
+    assert switch.save, switch.error.inspect
+    assert_equal 700, @security.prices.find_by!(date: 8.days.ago.to_date).price.to_i,
+      "a date the import does not store keeps its old price"
+    assert_equal 150, @security.prices.find_by!(date: Date.current).price.to_i
+  end
+
   test "an account that takes up the listing before the locks is switched with the rest" do
     switch = switch_to("AAPL.EUFUND", "EUFUND")
     assert_equal [ @account ], switch.moving_accounts
