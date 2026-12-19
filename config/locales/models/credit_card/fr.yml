@@ -1,0 +1,18 @@
+---
+fr:
+  activerecord:
+    attributes:
+      account/accountable:
+        after_intro_apr: Taux après la période promotionnelle
+        apr: TAEG
+        intro_apr_expires_on: Date de fin du taux promotionnel
+    errors:
+      models:
+        credit_card:
+          attributes:
+            after_intro_apr:
+              required_with_expiry: est requis lorsque le taux promotionnel a une date de fin
+            apr:
+              required_with_intro: est requis lorsqu'il y a un taux promotionnel
+            intro_apr_expires_on:
+              required_with_rate: est requise lorsqu'il y a un taux après le taux promotionnel

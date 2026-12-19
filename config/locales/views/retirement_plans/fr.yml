@@ -1,0 +1,164 @@
+---
+fr:
+  retirement_plans:
+    edit:
+      heading: Paramètres d'indépendance financière
+    form:
+      safe_withdrawal_rate: Taux de retrait sûr (%)
+      safe_withdrawal_rate_hint: La part de votre portefeuille dont vous prévoyez de vivre chaque année. 4 % est la règle empirique courante.
+      expected_annual_return: Rendement annuel attendu (%)
+      savings_rate: Taux d'épargne (%)
+      savings_rate_placeholder: Calculé à partir de vos revenus et dépenses
+      savings_rate_hint: Laissez vide pour utiliser ce que vous épargnez réellement, d'après vos revenus et dépenses mensuels médians sur les 12 derniers mois complets. Le taux s'applique à vos revenus suivis de %{income} par an.
+      savings_rate_zero: "Vos dépenses suivies sont égales ou supérieures à vos revenus suivis : le taux d'épargne calculé est donc de 0 % et le plan n'ajoute rien à partir de vos revenus. Définissez un taux d'épargne pour en tenir compte dans le plan."
+      no_tracked_income: "Aucun revenu n'est suivi sur les 12 derniers mois complets : le plan n'ajoute donc rien à partir de vos revenus, quel que soit le taux d'épargne. Il prend en compte les revenus versés sur vos comptes."
+      retirement_date: Date de départ à la retraite
+      retirement_date_hint: "Le plan fonctionne par années civiles : vous êtes donc considéré comme retraité à partir du 1er janvier de l'année de cette date."
+      save: Enregistrer
+      planner_heading: Planificateur année par année
+      mode: Objectif du plan
+      modes:
+        traditional: Partir à la retraite à ma date de retraite
+        fire: Partir à la retraite dès que l'argent le permet
+      birth_year: Année de naissance
+      end_age: Planifier jusqu'à l'âge de
+      inflation_rate: Inflation (%)
+      returns_hint: Le rendement attendu est votre rendement annuel composé avant inflation. Les montants sont avant impôts.
+      return_volatility: Volatilité du rendement (%)
+      return_volatility_hint: L'écart habituel entre le rendement d'une année et le rendement attendu. 12 % correspond à peu près à un portefeuille équilibré ; des actions seules varient davantage.
+      funding_accounts: Financer le plan depuis
+      funding_accounts_hint: Cochez les comptes sur lesquels votre plan puise. Si aucun n'est coché, il utilise tous vos comptes de liquidités, d'investissement et de cryptomonnaies.
+      success_target: Objectif de confiance (%)
+    update:
+      success: Paramètres d'indépendance financière enregistrés
+    summary:
+      fi_number: Montant d'indépendance financière
+      fi_number_explainer: "%{expenses} de dépenses courantes par an avec un taux de retrait de %{rate}"
+      assets: "%{amount} en liquidités et investissements"
+      progress: "%{percent} % du chemin parcouru"
+      independent: Financièrement indépendant · %{percent} %
+      progress_aria: Progression vers votre montant d'indépendance financière
+      savings_rate: Taux d'épargne
+      of_income: de %{income} par an
+      derived: calculé à partir de vos revenus et dépenses
+      savings_rate_zero: "Vos dépenses suivies sont égales ou supérieures à vos revenus suivis : le plan n'ajoute donc rien à partir de vos revenus. Définissez un taux d'épargne dans les paramètres pour en tenir compte dans le plan."
+      no_tracked_income: "Aucun revenu n'est suivi sur les 12 derniers mois complets : le plan n'ajoute donc rien à partir de vos revenus, quel que soit le taux d'épargne. Il prend en compte les revenus versés sur vos comptes."
+      no_expenses: Ajoutez des dépenses pour voir votre montant d'indépendance financière. Il est calculé à partir de vos dépenses mensuelles médianes sur les 12 derniers mois complets, hors remboursements de prêts et sommes investies.
+      unconverted:
+        one: 1 compte n'est pas pris en compte, car il n'a pas de taux de change pour aujourd'hui.
+        other: "%{count} comptes ne sont pas pris en compte, car ils n'ont pas de taux de change pour aujourd'hui."
+      edit: Paramètres
+      planner: Planificateur année par année
+    show:
+      title: Planificateur de retraite
+      subtitle: Votre portefeuille année par année, jusqu'à l'âge que vous avez prévu.
+      settings: Paramètres
+      unconverted_streams:
+        one: 1 ligne de dépenses ou de revenus est exclue du plan, car elle n'a pas de taux de change pour aujourd'hui.
+        other: "%{count} lignes de dépenses ou de revenus sont exclues du plan, car elles n'ont pas de taux de change pour aujourd'hui."
+      unconverted_accounts:
+        one: 1 compte est exclu du plan, car il n'a pas de taux de change pour aujourd'hui.
+        other: "%{count} comptes sont exclus du plan, car ils n'ont pas de taux de change pour aujourd'hui."
+      monte_carlo: Probabilité de réussite
+      monte_carlo_loading: Exécution de %{paths} simulations de votre plan.
+      streams: Dépenses et revenus
+      add_stream: Ajouter
+      streams_explainer: "Ces lignes alimentent votre plan année par année. Votre montant d'indépendance financière est calculé à partir de vos dépenses des 12 derniers mois : modifier une ligne ici change donc le plan, mais pas ce montant."
+      no_streams: Rien n'a encore été ajouté. Vos dépenses courantes et vos remboursements de prêts sont ajoutés la première fois que vous enregistrez vos paramètres.
+      columns:
+        name: Nom
+        kind: Type
+        years: Années
+        amount: Montant
+      stream_kinds:
+        expense: Dépense
+        income: Revenu
+        one_off: Ponctuel
+      stream_years: chaque année, de %{from} à %{to}
+      stream_once: une fois, en %{year}
+      now: maintenant
+      end_age: fin du plan
+      fixed: montant fixe
+      edit: Modifier
+      delete: Supprimer
+      confirm_delete: Supprimer %{name} ?
+    planner:
+      add_spending: Ajouter une dépense
+      settings: Paramètres
+      needs:
+        birth_year: Ajoutez votre année de naissance dans les paramètres pour voir votre plan année par année.
+        retirement_date: Ajoutez une date de départ à la retraite dans les paramètres, ou choisissez de partir à la retraite dès que l'argent le permet.
+        retirement_spending: Ajoutez les dépenses que votre retraite doit financer pour voir jusqu'à quand l'argent tient. Sans rien à dépenser, n'importe quelle année conviendrait.
+        spending_unconverted: "Vos dépenses de retraite attendent un taux de change vers votre devise : il n'y a donc encore rien à planifier."
+        years: Vos paramètres ne laissent aucune année à planifier. Vérifiez votre année de naissance, l'âge prévu et votre date de départ à la retraite.
+      outcome:
+        fire: Avec les rendements attendus, vous pourriez partir à la retraite en %{year}, à %{age} ans, et l'argent tient jusqu'à la fin du plan.
+        fire_unreachable: Avec les rendements attendus, aucune année de départ ne permet de tenir jusqu'à %{end_age} ans. En partant la dernière année où des dépenses sont à financer, l'argent est épuisé à %{age} ans.
+        lasts: Avec les rendements attendus, l'argent tient jusqu'à %{end_age} ans.
+        runs_out: Avec les rendements attendus, l'argent est épuisé à %{age} ans.
+      assumptions: Rendements attendus, et non une prévision. Avant impôts. La croissance est un taux annuel unique pour tous vos comptes de financement.
+      chart: Portefeuille à la fin de chaque année, en valeur d'aujourd'hui
+      table_label: Votre plan année par année
+      columns:
+        year: Année
+        age: Âge
+        contribution: Versé
+        withdrawal: Retiré
+        growth: Croissance
+        end_value: Fin d'année
+        end_value_real: En valeur d'aujourd'hui
+      milestones:
+        title: Étapes, en valeur d'aujourd'hui
+        names:
+          fi_25: 25 % de votre montant d'IF
+          fi_50: 50 % de votre montant d'IF
+          fi_75: 75 % de votre montant d'IF
+          fi_100: Indépendance financière
+          coast: Coast FI
+        reached: Atteint
+        in_year: "%{year}, à %{age} ans"
+        not_reached: Pas atteint dans le cadre du plan
+        coast_hint: Le Coast FI est atteint lorsque votre épargne seule, sans aucun ajout, suffirait à atteindre votre montant d'IF d'ici %{year}.
+        fire_before_fi_number: "Votre montant d'IF correspond à %{multiple} fois une année de dépenses, selon la règle des %{rate}. Partir à la retraite en %{year} exige seulement que l'argent tienne jusqu'à %{end_age} ans, en comptant des revenus comme une pension : ce départ peut donc avoir lieu avant d'atteindre ce montant."
+    streams:
+      seeded:
+        living_costs: Dépenses courantes
+      form:
+        kind: Type
+        kinds:
+          expense: Dépense
+          income: Revenu, comme une pension
+          one_off: Montant ponctuel
+        name: Nom
+        annual_amount: Montant
+        annual_amount_hint: Par an pour une dépense ou un revenu. Un montant ponctuel est versé une seule fois, l'année de début.
+        start_year: Année de début
+        start_year_placeholder: Maintenant
+        end_year: Année de fin
+        end_year_placeholder: Fin du plan
+        end_year_hint: Laissez vide pour un montant ponctuel.
+        indexed: Suit l'inflation
+        indexed_hint: Désactivez pour les montants fixes, comme un remboursement de prêt.
+        save: Enregistrer
+      new:
+        heading: Ajouter une dépense ou un revenu
+      edit:
+        heading: Modifier une dépense ou un revenu
+      create:
+        success: Ajouté
+      update:
+        success: Enregistré
+      destroy:
+        success: Supprimé
+    monte_carlo:
+      unavailable: Ce plan ne peut pas être simulé. Vérifiez votre année de naissance, l'âge prévu et votre date de départ à la retraite.
+      success_rate: Probabilité que l'argent tienne
+      success_rate_hint: Part des %{paths} marchés simulés dans lesquels l'argent tient jusqu'à la fin du plan, avec un départ à la retraite en %{year}.
+      stress: Si les pires années arrivent en premier
+      stress_hint: Les mêmes rendements, avec les pires années de chaque simulation placées au début de la retraite.
+      confident_year: Départ à la retraite le plus tôt avec %{target} de confiance
+      at_age: à %{age} ans
+      no_confident_year: Aucune année de départ n'atteint l'objectif avant %{end_age} ans.
+      heatmap: Probabilité de réussite selon le rendement attendu (lignes) et le taux d'épargne (colonnes)
+      heatmap_axes: Rendement / épargne
+      assumptions: Les rendements annuels varient autour du rendement attendu avec une volatilité de %{volatility}, indépendamment chaque année. Avant impôts.
