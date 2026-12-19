@@ -234,14 +234,14 @@ query per goal. That method reads the linked account ids once
 `Goal.market_flows_for`.
 
 `Goal#monthly_target_amount` is `(remaining_amount / months_remaining).ceil(2)`.
-`months_remaining` uses day precision: `(target_date - Date.current) /
-Goal::DAYS_PER_MONTH` (30.44, the average calendar month), clamped at zero.
-The projection and the chart count months the same way. Calendar-month math
-is wrong here — it produces a cliff in the last 30 days where the required
-monthly rate spikes.
+`months_remaining` uses day precision: `(target_date - Date.current) / 30.0`,
+clamped at zero. Calendar-month math is wrong here — it produces a cliff
+in the last 30 days where the required monthly rate spikes.
 
 A goal may carry an `expected_annual_return` (a fraction, -0.5 to 0.5; blank
-assumes none). With one, the balance compounds monthly at the rate / 12:
+assumes none). With one, the balance compounds monthly at the rate / 12, over
+the same 30-day months (without one, the projection stays a straight line over
+30.44-day months, as the chart draws it):
 `projection_end_amount`, the required monthly, the on-track date and the
 chart's projection, required line and hover all read it. `required_monthly` is
 the solved amount, negative when growth alone would overshoot; status and the
@@ -251,7 +251,10 @@ gap beside it from the catch-up. Blank or 0% keeps the
 linear figures. `return_assumed?` decides where a return applies: a target
 date, not a reserve, and the balance basis (on the contributions basis growth
 is not progress). Where it applies, a balance-measured pace leaves market
-movement out so growth is not counted twice.
+movement out so growth is not counted twice. A return is refused when a
+linked account is measured from its balance updates with no market flows to
+take out (`balance_trend_includes_growth?`): its trend already holds its
+growth.
 
 `Goal#catch_up_delta_money` returns `max(0, required_monthly - pace -
 sum_of_open_pledges)`. The show-page catch-up alert hides when this is

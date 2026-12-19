@@ -111,6 +111,9 @@
                          step: "0.1", min: "-50", max: "50",
                          placeholder: t("goals.form.fields.expected_annual_return_placeholder") %>
       <p class="mt-1 text-xs text-secondary"><%= t("goals.form.fields.expected_annual_return_hint") %></p>
+      <% if goal.persisted? && goal.balance_trend_includes_growth? %>
+        <p class="mt-1 text-xs text-secondary"><%= t("goals.form.fields.expected_annual_return_balance_trend") %></p>
+      <% end %>
       <% (goal.errors.messages_for(:expected_annual_return) + goal.errors.messages_for(:expected_annual_return_percent)).each do |message| %>
         <p class="mt-1.5 text-xs text-destructive"><%= message %></p>
       <% end %>

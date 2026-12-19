@@ -1518,11 +1518,10 @@ class GoalTest < ActiveSupport::TestCase
 
   test "a valuation-tracked goal whose required pace is below its balance pace is on track" do
     account = valuation_tracked_account(balance: 112_000, year_ago: 100_000)
-    # 9,600 to find over 360 days, 11.83 months of 30.44 days: 811.74/mo
-    # required against a 1,000/mo pace.
+    # 9,600 to find over 12 months: 800/mo required against a 1,000/mo pace.
     goal = goal_on(account, target_amount: 121_600, target_date: 360.days.from_now.to_date)
 
-    assert_equal BigDecimal("811.74"), goal.monthly_target_amount.to_d
+    assert_equal 800, goal.monthly_target_amount.to_d
     assert_equal :on_track, goal.status
   end
 
@@ -1810,19 +1809,20 @@ class GoalTest < ActiveSupport::TestCase
 
   # --- an expected annual return ---------------------------------------------
 
+  # Compounding counts 30-day months, as the required amount does; the
+  # straight line keeps its 30.44-day months.
   test "an expected return compounds the projection monthly" do
-    months = 365 / 30.44
     with_return = return_goal(rate: 0.06)
     without = return_goal(rate: nil)
 
-    assert_in_delta compounded(10_000, 100, 0.06, months), with_return.projection_end_amount.to_f, 0.01
-    assert_in_delta 10_000 + 100 * months, without.projection_end_amount.to_f, 0.01
-    # About 11,849 against 11,199: the balance earns for a year.
+    assert_in_delta compounded(10_000, 100, 0.06, 365 / 30.0), with_return.projection_end_amount.to_f, 0.01
+    assert_in_delta 10_000 + 100 * 365 / 30.44, without.projection_end_amount.to_f, 0.01
+    # About 11,877 against 11,199: the balance earns for a year.
     assert_operator with_return.projection_end_amount - without.projection_end_amount, :>, 600
   end
 
   test "a negative return compounds downward and the projection still never ends below today's balance" do
-    months = 365 / 30.44
+    months = 365 / 30.0
     shrinking = return_goal(rate: -0.06)
     assert_in_delta compounded(10_000, 100, -0.06, months), shrinking.projection_end_amount.to_f, 0.01
 
@@ -1879,13 +1879,14 @@ class GoalTest < ActiveSupport::TestCase
     assert_equal I18n.t("goals.show.status_callout.on_track", date: I18n.l(Date.current >> 20, format: "%b %Y")), without.status_callout_context
   end
 
+  # Exactly the expressions main used: required over 30-day months, the
+  # projection over 30.44-day months.
   test "a blank or zero return keeps the figures linear" do
-    months = 365 / 30.44
     blank = return_goal(rate: nil)
     zero = return_goal(rate: 0)
 
-    assert_equal 10_000.to_d + 100.to_d * months, blank.projection_end_amount
-    assert_equal (20_000.to_d / months.to_d).ceil(2), blank.monthly_target_amount
+    assert_equal 10_000.to_d + 100.to_d * (365 / 30.44), blank.projection_end_amount
+    assert_equal (20_000.to_d / (365 / 30.0).to_d).ceil(2), blank.monthly_target_amount
     assert_equal blank.projection_end_amount, zero.projection_end_amount
     assert_equal blank.monthly_target_amount, zero.monthly_target_amount
     assert_equal blank.projection_summary, zero.projection_summary
@@ -1900,12 +1901,15 @@ class GoalTest < ActiveSupport::TestCase
     assert_equal 10_000, goal.projection_end_amount
   end
 
-  test "the required monthly counts months of 30.44 days, as the projection does" do
-    # 3,000 over 300 days: 9.86 months, not 10.
+  test "the required monthly counts 30-day months, with a return or without" do
+    # 3,000 over 300 days: 10 months.
     goal = return_goal(rate: nil, saved: 0, target: 3_000, days: 300)
+    assert_equal 10, goal.months_remaining
+    assert_equal 300, goal.monthly_target_amount
 
-    assert_in_delta 300 / 30.44, goal.months_remaining, 1e-9
-    assert_equal 304.4, goal.monthly_target_amount
+    with_return = return_goal(rate: 0.06, saved: 0, target: 3_000, days: 300)
+    assert_equal 10, with_return.months_remaining
+    assert_in_delta 3_000 * 0.005 / (1.005**10 - 1), with_return.monthly_target_amount.to_f, 0.01
   end
 
   test "an expected return lies between -50% and 50%" do
@@ -1961,6 +1965,40 @@ class GoalTest < ActiveSupport::TestCase
     assert_equal 1000, without.pace.to_d
     # (12,000 change − 2,400 market gain) / 12.
     assert_equal 800, with_return.pace.to_d
+  end
+
+  # Measured from balance updates with no market flows to take out, an
+  # account's trend already holds its growth: a return would count it twice.
+  test "a return is refused on a goal whose account is tracked only by balance updates" do
+    account = valuation_tracked_account(balance: 112_000, year_ago: 100_000)
+    goal = goal_on(account, target_amount: 200_000, target_date: 5.years.from_now.to_date)
+
+    assert goal.balance_trend_includes_growth?
+    assert goal.valid?, goal.errors.full_messages.to_sentence
+    goal.expected_annual_return = 0.06
+    assert_not goal.valid?
+    assert goal.errors.of_kind?(:expected_annual_return, :growth_in_balance_trend)
+
+    # Refused on create too, before the goal has any saved links.
+    fresh = @family.goals.new(name: "Fresh", target_amount: 200_000, currency: "USD",
+                              target_date: 5.years.from_now.to_date, expected_annual_return: 0.06)
+    fresh.goal_accounts.build(account: account)
+    assert_not fresh.valid?
+    assert fresh.errors.of_kind?(:expected_annual_return, :growth_in_balance_trend)
+  end
+
+  test "a return is allowed where growth can be told apart from the trend" do
+    with_holdings = valuation_tracked_account(balance: 112_000, year_ago: 100_000)
+    with_holdings.balances.create!(date: 100.days.ago.to_date, balance: 105_000, currency: "USD", net_market_flows: 2_400)
+    with_transactions = valuation_tracked_account(balance: 112_000, year_ago: 100_000, accountable: Depository.new)
+    create_transaction(account: with_transactions, amount: -300, date: 10.days.ago.to_date)
+
+    [ with_holdings, with_transactions ].each do |account|
+      goal = goal_on(account, target_amount: 200_000, target_date: 5.years.from_now.to_date)
+      goal.expected_annual_return = 0.06
+      assert_not goal.balance_trend_includes_growth?
+      assert goal.valid?, "#{account.name}: #{goal.errors.full_messages.to_sentence}"
+    end
   end
 
   # Progress on the contributions basis leaves market gains out, so growth can

@@ -235,9 +235,9 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       goal = visit_goal(target: 100_000, saved: 50_000, pace: 0, annual_return: 0.2)
 
       date, value = hover_projection_at(0.75)
-      months = (date - TODAY) / 30.44
+      months = (date - TODAY) / 30.0
       compounded = 50_000 * (1 + 0.2 / 12)**months
-      straight = 50_000 + (goal.projection_end_amount.to_f - 50_000) * months / ((TARGET_DATE - TODAY) / 30.44)
+      straight = 50_000 + (goal.projection_end_amount.to_f - 50_000) * months / ((TARGET_DATE - TODAY) / 30.0)
       assert_in_delta compounded, value, 1, "the hover is off the compounded curve on #{date}"
       assert_operator straight - compounded, :>, 500, "premise: a straight line reads differently here"
 
@@ -245,8 +245,19 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       # the target date: still on the curve that ends at the server's figure.
       date, value = hover_projection_at(1.0)
       assert_operator TARGET_DATE - date, :<, 7
-      assert_in_delta 50_000 * (1 + 0.2 / 12)**((date - TODAY) / 30.44), value, 1, "the hover is off the compounded curve on #{date}"
-      assert_in_delta 50_000 * (1 + 0.2 / 12)**((TARGET_DATE - TODAY) / 30.44), goal.projection_end_amount.to_f, 0.01
+      assert_in_delta 50_000 * (1 + 0.2 / 12)**((date - TODAY) / 30.0), value, 1, "the hover is off the compounded curve on #{date}"
+      assert_in_delta 50_000 * (1 + 0.2 / 12)**((TARGET_DATE - TODAY) / 30.0), goal.projection_end_amount.to_f, 0.01
+    end
+  end
+
+  # With no return the line stays straight over 30.44-day months, the months
+  # Goal#projection_end_amount counts for it.
+  test "without a return the hover reads the straight projection" do
+    travel_to TODAY do
+      visit_goal(target: 10_000, saved: 3_000, pace: 200)
+
+      date, value = hover_projection_at(0.75)
+      assert_in_delta 3_000 + 200 * (date - TODAY) / 30.44, value, 1, "the hover is off the straight line on #{date}"
     end
   end
 

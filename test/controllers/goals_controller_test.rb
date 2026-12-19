@@ -331,6 +331,39 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p.text-destructive", text: "must be 50% or less"
   end
 
+  test "the edit form notes a balance trend that already includes growth" do
+    note = I18n.t("goals.form.fields.expected_annual_return_balance_trend")
+    account = unclaimed_account("Trend Pot")
+    goal = @user.family.goals.create!(
+      name: "Trend goal", target_amount: 5_000, target_date: 2.years.from_now.to_date, currency: "USD"
+    ) { |g| g.goal_accounts.build(account: account) }
+
+    get edit_goal_url(goal)
+    assert_select "p", text: note, count: 0
+
+    # A year of balance history and a recorded value: now measured from its trend.
+    account.balances.create!(date: 400.days.ago.to_date, balance: 900, start_cash_balance: 900, currency: "USD")
+    create_valuation(account: account, amount: 1_000, date: 30.days.ago.to_date)
+
+    get edit_goal_url(goal)
+    assert_select "p", text: note
+  end
+
+  test "update refuses a return on an account tracked only by balance updates" do
+    account = unclaimed_account("Trend Refusal Pot")
+    account.balances.create!(date: 400.days.ago.to_date, balance: 900, start_cash_balance: 900, currency: "USD")
+    create_valuation(account: account, amount: 1_000, date: 30.days.ago.to_date)
+    goal = @user.family.goals.create!(
+      name: "Trend refusal", target_amount: 5_000, target_date: 2.years.from_now.to_date, currency: "USD"
+    ) { |g| g.goal_accounts.build(account: account) }
+
+    patch goal_url(goal), params: { goal: { expected_annual_return_percent: "5" } }
+
+    assert_response :unprocessable_entity
+    assert_nil goal.reload.expected_annual_return
+    assert_select "p.text-destructive", text: I18n.t("activerecord.errors.models.goal.attributes.expected_annual_return.growth_in_balance_trend")
+  end
+
   test "update refuses an unknown progress basis" do
     patch goal_url(@goal), params: { goal: { progress_basis: "speculative" } }
 

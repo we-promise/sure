@@ -27,8 +27,7 @@ import {
 // shows in full.
 const SAVED_HEADROOM_FACTOR = 2;
 
-// The average calendar month, as Goal::DAYS_PER_MONTH counts it.
-const MS_PER_MONTH = 1000 * 60 * 60 * 24 * 30.44;
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
 // The most points a projection or required line is drawn with.
 const MAX_CURVE_POINTS = 240;
 
@@ -185,12 +184,16 @@ export default class extends Controller {
     // at the expected return: Goal#grown_balance, so the lines end where the
     // server's figures do. Without a return it is a straight line.
     const monthlyReturn = (data.annual_return || 0) / 12;
+    // A straight line counts 30.44-day months, as before; a compounding one
+    // the 30-day months of Goal::DAYS_PER_MONTH, so it ends on the server's
+    // figures.
+    const msPerMonth = MS_PER_DAY * (monthlyReturn === 0 ? 30.44 : 30);
     const grownBalance = (monthly, months) => {
       if (monthlyReturn === 0) return currentAmount + monthly * months;
       const factor = (1 + monthlyReturn) ** months;
       return currentAmount * factor + (monthly * (factor - 1)) / monthlyReturn;
     };
-    const monthsToTarget = target ? Math.max(0, this._monthsBetween(today, target)) : 0;
+    const monthsToTarget = target ? Math.max(0, this._monthsBetween(today, target, msPerMonth)) : 0;
     // A point a month from today to the target date, so a compounding line
     // is drawn as the curve it is; spaced wider on a long horizon, so a
     // distant date keeps the point count bounded.
@@ -198,7 +201,7 @@ export default class extends Controller {
     const curveSeries = (valueAt) => {
       const points = [{ date: today, value: valueAt(0) }];
       for (let month = curveStep; month < monthsToTarget; month += curveStep) {
-        points.push({ date: new Date(today.getTime() + month * MS_PER_MONTH), value: valueAt(month) });
+        points.push({ date: new Date(today.getTime() + month * msPerMonth), value: valueAt(month) });
       }
       points.push({ date: target, value: valueAt(monthsToTarget) });
       return points;
@@ -706,7 +709,7 @@ export default class extends Controller {
       if (future) {
         // Projection segment: read the projection at the hovered date; saved
         // dot stays hidden (no saved value in the future).
-        const projValue = projectedAt(this._monthsBetween(today, hoverDate));
+        const projValue = projectedAt(this._monthsBetween(today, hoverDate, msPerMonth));
         hoverProjDot.attr("cx", hoverX).attr("cy", y(projValue)).style("display", null);
         hoverSavedDot.style("display", "none");
         tooltipValue.textContent = this.projectedTemplateValue.replace("{amount}", this._fmtMoney(projValue, data.currency));
@@ -744,8 +747,8 @@ export default class extends Controller {
     overlay.on("pointerleave", hide);
   }
 
-  _monthsBetween(a, b) {
-    return (b - a) / MS_PER_MONTH;
+  _monthsBetween(a, b, msPerMonth) {
+    return (b - a) / msPerMonth;
   }
 
   _fmtMoney(amount, currency) {

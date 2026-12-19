@@ -163,6 +163,24 @@ class Goal < ApplicationRecord
   # database check.
   validates :expected_annual_return, numericality: { greater_than_or_equal_to: -0.5, less_than_or_equal_to: 0.5 }, allow_nil: true
   validate { errors.add(:expected_annual_return_percent, :not_a_number) if @expected_annual_return_percent_invalid }
+  validate do
+    if expected_annual_return.to_d.nonzero? && balance_trend_includes_growth?
+      errors.add(:expected_annual_return, :growth_in_balance_trend)
+    end
+  end
+
+  # True when a linked account's pace is measured from its balance updates
+  # (Goal.balance_pace_for) and that year carries no market flows to take out:
+  # they come from holdings (balances.net_market_flows), so an account with
+  # none has its growth inside its trend, and a return would count it twice.
+  def balance_trend_includes_growth?
+    ids = goal_accounts.reject(&:marked_for_destruction?).map(&:account_id).compact.uniq
+    return false if ids.empty?
+
+    evidence = self.class.balance_pace_for(family, self.class.pace_for(family, account_ids: ids), account_ids: ids)
+    evidence[:balance].values.any? { |account| account[:market_flows].zero? }
+  end
+
   # Compounded over centuries the balance overflows a float.
   RETURN_HORIZON = 100.years
   validate do
@@ -188,9 +206,9 @@ class Goal < ApplicationRecord
     end
   end
 
-  # The average calendar month. Every count of months to the target date uses
-  # it, as the chart does, so the required amount and the projection agree.
-  DAYS_PER_MONTH = 30.44
+  # The month the required amount counts, and a compounding projection with it,
+  # so the two agree.
+  DAYS_PER_MONTH = 30.0
 
   # Display order for active (non-completed/non-archived) goals: whatever
   # needs money first, then on-track, then open-ended, then the reserves that
@@ -1071,7 +1089,10 @@ class Goal < ApplicationRecord
   # without re-rendering after each Stimulus draw.
   def projection_end_amount
     return current_balance.to_d if target_date.nil? || !pace_measurable?
-    months = ((target_date - Date.current).to_f / DAYS_PER_MONTH).clamp(0.0, Float::INFINITY)
+    # Without a return, a straight line over months of 30.44 days, as the
+    # chart draws it.
+    days_per_month = return_assumed? ? DAYS_PER_MONTH : 30.44
+    months = ((target_date - Date.current).to_f / days_per_month).clamp(0.0, Float::INFINITY)
     projected = grown_balance(months, pace.to_d)
     [ current_balance.to_d, projected ].max
   end
