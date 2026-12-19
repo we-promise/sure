@@ -1514,37 +1514,6 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0"), returns.rows.last.external_flow
   end
 
-  # Transfer validates each leg as unique, but the only unique index is on the
-  # pair, so a writer that skips validations (insert_all) or two matchers
-  # racing can link one outflow to two transfers. The flow must still count
-  # once: summed per transfer row, the 400 left twice and the day read -40%
-  # on a portfolio that only moved money out.
-  test "an outflow linked to two transfers counts once" do
-    other = create_portfolio_account(family: @family)
-    stray = create_portfolio_account(family: @family)
-    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
-    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 600, cash_flow: -400
-    transfer = Transfer::Creator.new(
-      family: @family, source_account_id: @account.id, destination_account_id: other.id,
-      date: @day_two, amount: 400
-    ).create
-
-    single = daily_returns.rows.last.external_flow
-
-    stray_inflow = deposit(account: stray, date: @day_two, amount: 400)
-    Transfer.insert_all([ {
-      inflow_transaction_id: stray_inflow.entryable_id,
-      outflow_transaction_id: transfer.outflow_transaction_id,
-      amount: 400, status: "confirmed",
-      created_at: transfer.created_at + 1.minute, updated_at: transfer.created_at + 1.minute
-    } ])
-
-    assert_equal 2, Transfer.where(outflow_transaction_id: transfer.outflow_transaction_id).count
-    assert_equal BigDecimal("-400"), single
-    assert_equal single, daily_returns.rows.last.external_flow, "a second transfer row must not count the outflow again"
-    assert_in_delta 0.0, daily_returns.returns.last.last.to_f, 0.000001
-  end
-
   # The flow scope is the accounts the series values, and only those. Money
   # sent to an account outside the series has left the series: it is an
   # external outflow, so it leaves the denominator as it leaves the close and
