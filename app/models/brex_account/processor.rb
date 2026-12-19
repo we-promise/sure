@@ -53,8 +53,27 @@ class BrexAccount::Processor
         currency: currency
       )
 
-      if account.accountable_type == "CreditCard" && brex_account.available_balance.present?
-        account.accountable.update!(available_credit: brex_account.available_balance)
+      if account.accountable_type == "CreditCard"
+        attributes = {}
+        if brex_account.available_balance.present?
+          attributes[:available_credit] = brex_account.available_balance
+          attributes[:available_credit_meaning] = "remaining" if account.accountable.respond_to?(:available_credit_meaning=)
+        end
+        credit_limit = brex_account.account_limit&.to_d
+        if credit_limit&.positive? && credit_limit < CreditCard::CREDIT_LIMIT_CEILING
+          attributes[:credit_limit] = credit_limit
+        end
+
+        if attributes.any?
+          card = account.accountable
+          # Reload the card under its row lock before enriching: a manual edit
+          # committed since the card was loaded must stay authoritative for
+          # the fields it locked, while unlocked fields still enrich.
+          card.with_lock do
+            card.enrich_attributes(attributes, source: "brex")
+          end
+          raise ActiveRecord::RecordInvalid.new(card) if card.errors.any?
+        end
       end
     end
 

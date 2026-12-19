@@ -36,4 +36,19 @@ class CreditCardsHelperTest < ActionView::TestCase
     assert_equal "$0.00", credit_card_interest_if_unpaid(Money.new(0, "USD"), due_date: @due, today: @due)
     assert_equal I18n.t("credit_cards.tabs.overview.unknown"), credit_card_interest_if_unpaid(nil, due_date: @due, today: @due)
   end
+
+  test "utilization floors to one decimal and keeps edge cases" do
+    card = Struct.new(:utilization_percent_precise)
+
+    assert_equal "2.9%", credit_card_utilization_label(card.new(BigDecimal("2.97")))
+    assert_equal "8.8%", credit_card_utilization_label(card.new(BigDecimal("8.885")))
+    assert_equal "6%", credit_card_utilization_label(card.new(BigDecimal("6.00547")))
+    assert_equal "80%", credit_card_utilization_label(card.new(BigDecimal("80")))
+    assert_equal "99.9%", credit_card_utilization_label(card.new(BigDecimal("99.999")))
+    assert_equal "1%", credit_card_utilization_label(card.new(BigDecimal("1")))
+    assert_equal "<1%", credit_card_utilization_label(card.new(BigDecimal("0.05")))
+    assert_equal "100.01%", credit_card_utilization_label(card.new(BigDecimal("100.01")))
+    assert_equal "120%", credit_card_utilization_label(card.new(BigDecimal("120")))
+    assert_nil credit_card_utilization_label(card.new(nil))
+  end
 end

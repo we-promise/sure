@@ -130,7 +130,31 @@ class EnableBankingAccount::Processor
       # Wrap both writes in a transaction so a failure on either rolls back both.
       ActiveRecord::Base.transaction do
         if account.accountable.present? && account.accountable.respond_to?(:available_credit=)
-          account.accountable.update!(available_credit: available_credit)
+          attributes = {}
+          # A nil here means the value could not be stored (a provider limit
+          # outside the card's range), so leave the stored value untouched
+          # rather than clearing it.
+          attributes[:available_credit] = available_credit unless available_credit.nil?
+
+          if account.accountable.respond_to?(:available_credit_meaning=)
+            attributes[:available_credit_meaning] = enable_banking_account.treat_balance_as_available_credit? ? "limit" : "remaining"
+          end
+
+          if account.accountable.respond_to?(:credit_limit=)
+            explicit_limit = supported_credit_limit(enable_banking_account.credit_limit)
+            # In available-credit mode available_credit already holds the total
+            # limit, so keep the retained capacity in sync with it instead of
+            # letting an older cached value take precedence.
+            explicit_limit ||= supported_credit_limit(available_credit) if enable_banking_account.treat_balance_as_available_credit?
+            attributes[:credit_limit] = explicit_limit if explicit_limit
+          end
+
+          # Reload the card under its row lock before enriching: a manual edit
+          # committed since the card was loaded must stay authoritative for
+          # the fields it locked, while unlocked fields still enrich.
+          account.accountable.with_lock do
+            account.accountable.enrich_attributes(attributes, source: "enable_banking")
+          end
         end
 
         if skip_balance_update
@@ -152,7 +176,10 @@ class EnableBankingAccount::Processor
         # limit: the API-provided one, or a user-entered value when the API
         # omits it. Writing the limit back (never the reported balance) keeps
         # the field stable across syncs so a manual limit is never clobbered.
-        credit_limit = positive_credit_limit(enable_banking_account.credit_limit) ||
+        # The debt is derived from any positive limit, even one too large to
+        # store on the card; the range check applies only to the write below.
+        provider_limit = positive_credit_limit(enable_banking_account.credit_limit)
+        credit_limit = provider_limit ||
                        positive_credit_limit(account.accountable&.available_credit)
 
         unless account.accountable.present?
@@ -167,7 +194,11 @@ class EnableBankingAccount::Processor
             credit_limit: credit_limit, available_credit: reported_balance, clamp_overpayment: true
           )
 
-          [ outstanding_debt, credit_limit, false ]
+          # In this mode the write-back holds the limit, so an out-of-range
+          # provider limit is omitted (nil) instead of blocking the sync.
+          writable_limit = provider_limit ? supported_credit_limit(provider_limit) : supported_credit_limit(credit_limit)
+
+          [ outstanding_debt, writable_limit, false ]
         else
           # No credit limit from the API or the card's available credit field.
           # The reported balance is available credit, so the outstanding debt is
@@ -181,7 +212,8 @@ class EnableBankingAccount::Processor
         # Default behavior: API returns outstanding debt
         provider_credit_limit = positive_credit_limit(enable_banking_account.credit_limit)
         available_credit = if provider_credit_limit
-          [ provider_credit_limit - reported_balance, 0 ].max
+          remaining = [ provider_credit_limit - reported_balance, 0 ].max
+          remaining < CreditCard::CREDIT_LIMIT_CEILING ? remaining : account.accountable&.available_credit
         else
           # In this mode available_credit is the actual remaining credit, not a
           # limit, so zero is valid and must be preserved intentionally.
@@ -196,6 +228,12 @@ class EnableBankingAccount::Processor
     # mean that no usable limit is known.
     def positive_credit_limit(value)
       value if value&.positive?
+    end
+
+    # The card's stored credit_limit column is decimal(10, 2); a provider limit
+    # outside its validation range is omitted rather than blocking the sync.
+    def supported_credit_limit(value)
+      value if value&.positive? && value < CreditCard::CREDIT_LIMIT_CEILING
     end
 
     def capture_debug_log(message, account)

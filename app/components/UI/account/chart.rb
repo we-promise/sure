@@ -1,5 +1,6 @@
 class UI::Account::Chart < ApplicationComponent
   include UI::Account::HiddenParamFields
+  include CreditCardsHelper
 
   attr_reader :account, :loan_chart
 
@@ -213,6 +214,49 @@ class UI::Account::Chart < ApplicationComponent
   # same way as the main indicator. Nil when no conversion applies.
   def converted_balance_display
     converted_balance_money&.then { |money| signed_format(money) }
+  end
+
+  def credit_limit?
+    credit_limit_money&.positive? || false
+  end
+
+  def credit_limit_money
+    return nil unless account.credit_card?
+
+    @credit_limit_money ||= account.credit_card.credit_limit_money
+  end
+
+  def credit_limit_percent
+    account.credit_card.utilization_percent_precise || BigDecimal("0")
+  end
+
+  def credit_limit_percent_label
+    credit_card_utilization_label(account.credit_card)
+  end
+
+  def credit_limit_tone
+    account.credit_card.utilization_tone || :neutral
+  end
+
+  def credit_limit_tone_color
+    DS::ProgressBar::TONES.fetch(credit_limit_tone)
+  end
+
+  def credit_limit_available_color
+    DS::ProgressBar::TONES.fetch(:neutral)
+  end
+
+  def credit_limit_available_money
+    account.credit_card.available
+  end
+
+  def credit_limit_over_limit?
+    credit_limit_available_money&.negative? || false
+  end
+
+  def credit_limit_over_limit_money
+    available = credit_limit_available_money
+    Money.new(-available.amount, available.currency) if available&.negative?
   end
 
   # Label displayed above the main indicator, based on account type and chart view.

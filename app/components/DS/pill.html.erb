@@ -1,12 +1,12 @@
 <% if dot_only %>
   <%# Compact dot — no label, no border, just the colored marker. Used on the
       collapsed sidebar nav. Keeps tone semantics without taking up label
-      width. %>
-  <span role="img"
-        class="inline-block shrink-0 align-middle rounded-full"
-        style="width: <%= dot_size_px %>px; height: <%= dot_size_px %>px; background-color: <%= dot_color %>;"
-        aria-label="<%= title || t("ds.pill.aria_label", label: label) %>"
-        title="<%= title || t("ds.pill.aria_label", label: label) %>"></span>
+      width. Decorative dots are aria-hidden because nearby text labels them. %>
+  <% dot_style = "width: #{dot_size_px}px; height: #{dot_size_px}px; background-color: #{dot_color};" %>
+  <% dot_label = title || t("ds.pill.aria_label", label: label) %>
+  <%= tag.span class: "inline-block shrink-0 align-middle rounded-full",
+               style: dot_style,
+               **(decorative ? { aria: { hidden: true } } : { role: "img", aria: { label: dot_label }, title: dot_label }) %>
 <% else %>
   <span class="<%= container_classes %>" style="<%= container_styles %>" title="<%= title || label %>">
     <% if icon %>

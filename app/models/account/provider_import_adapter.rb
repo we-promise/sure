@@ -811,7 +811,12 @@ class Account::ProviderImportAdapter
 
     return false if valid_attributes.empty?
 
-    account.accountable.update!(valid_attributes)
+    accountable = account.accountable
+    accountable.enrich_attributes(valid_attributes, source: source)
+    if accountable.errors.any?
+      Rails.logger.error("Failed to update #{account.accountable_type} attributes from #{source}: #{accountable.errors.full_messages.join(', ')}")
+      return false
+    end
     true
   rescue => e
     Rails.logger.error("Failed to update #{account.accountable_type} attributes from #{source}: #{e.message}")
