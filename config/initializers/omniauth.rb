@@ -30,8 +30,9 @@ end
 Rails.application.config.middleware.use OmniAuth::Builder do
   OmniauthProviderRegistry.register_dynamic_database_oidc_provider(self)
 
-  # Load providers from either YAML or DB via ProviderLoader
-  providers = ProviderLoader.load_providers
+  # Load providers from either YAML or DB via ProviderLoader, not from a cache
+  # written before this deploy: these options stay for the life of the process.
+  providers = ProviderLoader.load_providers(refresh: true)
 
   providers.each do |raw_cfg|
     config = OmniauthProviderRegistry.register(self, raw_cfg)
