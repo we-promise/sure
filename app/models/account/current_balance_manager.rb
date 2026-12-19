@@ -159,7 +159,8 @@ class Account::CurrentBalanceManager
       result = reconciliation_manager.reconcile_balance(
         balance: balance,
         date: date,
-        existing_valuation_entry: account.entries.valuations.find_by(date: date)
+        existing_valuation_entry: account.entries.valuations.find_by(date: date),
+        origin: "provider"
       )
 
       Result.new(success?: result.success?, changes_made?: result.success?, error: result.error_message)
@@ -181,7 +182,7 @@ class Account::CurrentBalanceManager
       entry = current_anchor_valuation.entry
       return if entry.date == date # Same-day update — nothing to preserve
 
-      current_anchor_valuation.update!(kind: "reconciliation")
+      current_anchor_valuation.update!(kind: "reconciliation", origin: "provider")
       entry.update!(name: Valuation.build_reconciliation_name(account.accountable_type))
       Rails.logger.info("[AnchorRotation] Converted current_anchor to reconciliation for account #{account.id}, date=#{entry.date}, entry_id=#{entry.id}")
 

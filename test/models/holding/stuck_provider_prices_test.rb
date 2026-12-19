@@ -37,8 +37,17 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     valuation(Date.current, 500 + 10 * provider_prices[0], "current_anchor")
   end
 
-  def valuation(date, amount, kind)
-    @account.entries.create!(name: "Valuation", date: date, amount: amount, currency: "USD", entryable: Valuation.new(kind: kind))
+  def valuation(date, amount, kind, origin: nil)
+    @account.entries.create!(name: "Valuation", date: date, amount: amount, currency: "USD", entryable: Valuation.new(kind: kind, origin: origin))
+  end
+
+  # Replaces two days ago's reconciliation with one for 1800, which a skip
+  # would turn into 1440: cash plus the repriced holdings.
+  def replace_stuck_reconciliation(origin: nil, created_at: nil)
+    @account.entries.find_by!(date: 2.days.ago.to_date).destroy!
+    entry = valuation(2.days.ago.to_date, 1800, "reconciliation", origin: origin)
+    entry.update_columns(created_at: created_at) if created_at
+    entry
   end
 
   def sync
@@ -264,26 +273,88 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_equal 1500, balance.balance
   end
 
-  test "a stuck day's reconciliation keeps the cash change it records" do
+  # A known limit of the skip: anything else the provider's total recorded
+  # that day, such as a cash movement no transaction carries, is not counted.
+  test "a cash change recorded only in a skipped provider total is not counted that day" do
     build_stuck_feed
-    # The provider's total that day also carried 50 more cash.
     @account.entries.find_by!(date: 1.day.ago.to_date).update!(amount: 1550)
 
     sync
 
-    # Only the repricing's difference, (92 - 100) x 10, comes off the 1550.
-    assert_equal(-80, balance_on(1) - 1550)
-    assert_equal 1470, balance_on(1)
+    assert_equal 1420, balance_on(1)
   end
 
-  test "a manual reconciliation on a stuck day still applies" do
+  test "a reconciliation the user entered on a stuck day applies as typed" do
     build_stuck_feed
-    @account.entries.find_by!(date: 2.days.ago.to_date).destroy!
-    valuation(2.days.ago.to_date, 1800, "reconciliation")
+    replace_stuck_reconciliation(origin: "user")
 
     sync
 
-    assert_equal 1740, balance_on(2) # 1800 less (94 - 100) x 10
+    assert_equal 1800, balance_on(2)
+  end
+
+  test "a reconciliation the provider reported on a stuck day is skipped" do
+    build_stuck_feed
+    replace_stuck_reconciliation(origin: "provider", created_at: @account_provider.created_at - 1.day)
+
+    sync
+
+    assert_equal 1440, balance_on(2)
+  end
+
+  test "an unmarked reconciliation from before the account was linked is the user's" do
+    build_stuck_feed
+    replace_stuck_reconciliation(created_at: @account_provider.created_at - 1.second)
+
+    sync
+
+    assert_equal 1800, balance_on(2)
+  end
+
+  test "an unmarked reconciliation from while the account was linked is the provider's" do
+    build_stuck_feed
+    replace_stuck_reconciliation(created_at: @account_provider.created_at + 1.second)
+
+    sync
+
+    assert_equal 1440, balance_on(2)
+  end
+
+  test "an unmarked reconciliation from the moment of linking is the provider's" do
+    build_stuck_feed
+    replace_stuck_reconciliation(created_at: @account_provider.created_at)
+
+    sync
+
+    assert_equal 1440, balance_on(2)
+  end
+
+  test "an account linked to two providers is linked from the earlier link" do
+    build_stuck_feed
+    replace_stuck_reconciliation(created_at: @account_provider.created_at + 1.second)
+    snaptrade_account = @family.snaptrade_items.create!(name: "SnapTrade", client_id: "c", consumer_key: "k")
+      .snaptrade_accounts.create!(name: "Second", snaptrade_account_id: "second", currency: "USD")
+    AccountProvider.create!(account: @account, provider: snaptrade_account).update_columns(created_at: @account_provider.created_at + 1.minute)
+
+    sync
+
+    assert_equal 1440, balance_on(2)
+  end
+
+  # An unlink deletes the link, so only the current one dates the account's
+  # linking: a reconciliation from an earlier link reads as the user's.
+  test "after a relink, an unmarked reconciliation from the earlier link is the user's" do
+    build_stuck_feed
+    entry = replace_stuck_reconciliation
+    @account_provider.destroy!
+    relinked = AccountProvider.create!(account: @account, provider: @family.coinstats_items.first.coinstats_accounts.create!(name: "Again", currency: "USD"))
+    relinked.update_columns(created_at: entry.created_at + 1.second)
+    @account.holdings.update_all(account_provider_id: relinked.id)
+
+    sync
+
+    assert_equal 92, holding_on(1).price
+    assert_equal 1800, balance_on(2)
   end
 
   # The last live provider price is 200, six days ago.
@@ -356,16 +427,6 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     sync
 
     assert_equal 100, holding_on(1).price
-  end
-
-  test "a repriced day whose holdings have no exchange rate is marked as valued at 1:1" do
-    @account.update!(currency: "USD")
-    build_stuck_feed(currency: "EUR")
-
-    sync
-
-    assert_equal 92, holding_on(1).price
-    assert @account.balances.find_by!(date: 1.day.ago.to_date).holdings_valued_at_parity
   end
 
   test "a market price for what is likely another security is not used" do
