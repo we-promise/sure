@@ -14,23 +14,26 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     @security = Security.create!(ticker: "STUK", name: "Stuck Feed")
   end
 
-  # 10 units and 500 cash. The provider reports 100 a unit from 5 days ago to
-  # yesterday, then 90 today; the market fell 2 a day over the same days.
-  def build_stuck_feed(provider_prices: { 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 90 },
-                       market_prices: { 6 => 100, 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 92, 0 => 90 })
+  # 10 units and 500 cash. The provider's price was live at 101 six days ago,
+  # then reported 100 from 5 days ago to yesterday, and 90 today; the market
+  # fell 2 a day over the same days.
+  def build_stuck_feed(provider_prices: { 6 => 101, 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 90 },
+                       market_prices: { 6 => 100, 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 92, 0 => 90 },
+                       currency: "USD")
     market_prices.each do |days_ago, price|
-      Security::Price.create!(security: @security, date: days_ago.days.ago.to_date, price: price, currency: "USD")
+      Security::Price.create!(security: @security, date: days_ago.days.ago.to_date, price: price, currency: currency)
     end
     provider_prices.each do |days_ago, price|
       @account.holdings.create!(
         security: @security, date: days_ago.days.ago.to_date, qty: 10, price: price, amount: 10 * price,
-        currency: "USD", account_provider: @account_provider
+        currency: currency, account_provider: @account_provider
       )
     end
 
     valuation(6.days.ago.to_date, 1500, "opening_anchor")
     # Each sync leaves the previous day's provider total as a reconciliation.
-    provider_prices.except(0).each { |days_ago, price| valuation(days_ago.days.ago.to_date, 500 + 10 * price, "reconciliation") }
+    provider_prices.select { |days_ago, _| (1..5).cover?(days_ago) }
+      .each { |days_ago, price| valuation(days_ago.days.ago.to_date, 500 + 10 * price, "reconciliation") }
     valuation(Date.current, 500 + 10 * provider_prices[0], "current_anchor")
   end
 
@@ -201,7 +204,7 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
   end
 
   test "today's provider row is never replaced" do
-    build_stuck_feed(provider_prices: { 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 100 })
+    build_stuck_feed(provider_prices: { 6 => 101, 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 100 })
 
     sync
 
@@ -283,28 +286,91 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_equal 1740, balance_on(2) # 1800 less (94 - 100) x 10
   end
 
-  test "a run whose market price starts within the tolerance is repriced" do
-    build_stuck_feed(market_prices: { 6 => 100, 5 => 95.1, 4 => 94, 3 => 93, 2 => 92, 1 => 91, 0 => 90 })
+  # The last live provider price is 200, six days ago.
+  TOLERANCE_FEED = { 6 => 200, 5 => 199, 4 => 199, 3 => 199, 2 => 199, 1 => 199, 0 => 180 }.freeze
+
+  test "a run whose market price was within the tolerance of the last live price is repriced" do
+    build_stuck_feed(provider_prices: TOLERANCE_FEED, market_prices: { 6 => 190.2, 5 => 191, 4 => 190, 3 => 189, 2 => 188, 1 => 187, 0 => 180 })
 
     sync
 
-    assert_equal 91, holding_on(1).price
-    assert_equal BigDecimal("95.1"), holding_on(5).price
+    assert_equal 187, holding_on(1).price
+    assert_equal 191, holding_on(5).price
   end
 
-  test "a run whose market price starts beyond the tolerance keeps the provider price" do
-    build_stuck_feed(market_prices: { 6 => 100, 5 => 94.9, 4 => 94, 3 => 93, 2 => 92, 1 => 91, 0 => 90 })
+  test "a run whose market price was beyond the tolerance of the last live price keeps the provider price" do
+    build_stuck_feed(provider_prices: TOLERANCE_FEED, market_prices: { 6 => 189.8, 5 => 191, 4 => 190, 3 => 189, 2 => 188, 1 => 187, 0 => 180 })
+
+    sync
+
+    assert_equal 199, holding_on(1).price
+    assert_nil holding_on(1).provider_price
+    assert_equal 2490, balance_on(1)
+  end
+
+  test "the gap is measured at the last live provider price, not where the run starts" do
+    # The feed jumped to 106 and froze there, 6% from the market on its first day.
+    build_stuck_feed(provider_prices: { 6 => 100, 5 => 106, 4 => 106, 3 => 106, 2 => 106, 1 => 106, 0 => 90 })
+
+    sync
+
+    assert_equal 92, holding_on(1).price
+  end
+
+  test "a run with no earlier provider price is not repriced" do
+    build_stuck_feed(provider_prices: { 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 90 })
 
     sync
 
     assert_equal 100, holding_on(1).price
     assert_nil holding_on(1).provider_price
-    assert_equal 1500, balance_on(1)
+  end
+
+  test "the last live price is measured against a quoted market price, not a carried-forward one" do
+    build_stuck_feed(
+      provider_prices: { 7 => 101, 6 => 101, 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 90 },
+      market_prices: { 7 => 100, 6 => 80, 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 92, 0 => 90 }
+    )
+    Security::Price.find_by!(security: @security, date: 6.days.ago.to_date).update!(carried_forward: true)
+
+    sync
+
+    assert_equal 92, holding_on(1).price
+  end
+
+  test "the latest day of the earlier price is the one measured" do
+    build_stuck_feed(
+      provider_prices: { 7 => 101, 6 => 101, 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 90 },
+      market_prices: { 7 => 80, 6 => 100, 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 92, 0 => 90 }
+    )
+
+    sync
+
+    assert_equal 92, holding_on(1).price
+  end
+
+  test "an earlier price with no quoted market day is no anchor" do
+    build_stuck_feed
+    Security::Price.find_by!(security: @security, date: 6.days.ago.to_date).update!(carried_forward: true)
+
+    sync
+
+    assert_equal 100, holding_on(1).price
+  end
+
+  test "a repriced day whose holdings have no exchange rate is marked as valued at 1:1" do
+    @account.update!(currency: "USD")
+    build_stuck_feed(currency: "EUR")
+
+    sync
+
+    assert_equal 92, holding_on(1).price
+    assert @account.balances.find_by!(date: 1.day.ago.to_date).holdings_valued_at_parity
   end
 
   test "a market price for what is likely another security is not used" do
     build_stuck_feed(
-      provider_prices: { 5 => 10, 4 => 10, 3 => 10, 2 => 10, 1 => 10, 0 => 10 },
+      provider_prices: { 6 => 11, 5 => 10, 4 => 10, 3 => 10, 2 => 10, 1 => 10, 0 => 10 },
       market_prices: { 6 => 45, 5 => 45, 4 => 46, 3 => 47, 2 => 48, 1 => 49, 0 => 50 }
     )
 
@@ -314,12 +380,12 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_nil holding_on(1).provider_price
   end
 
-  test "a provider price of zero is not judged" do
-    build_stuck_feed(provider_prices: { 5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0, 0 => 90 })
+  test "a last live price of zero is no anchor" do
+    build_stuck_feed(provider_prices: { 6 => 0, 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 90 })
 
     sync
 
-    assert_equal 0, holding_on(1).price
+    assert_equal 100, holding_on(1).price
     assert_nil holding_on(1).provider_price
   end
 
