@@ -2052,6 +2052,60 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
   assert response_data.key?("message")
 end
 
+  test "should reject destroying a vest's tax on its own" do
+    form = Trade::VestForm.new(account: accounts(:investment), date: Date.current, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+    tax = Trade::VestForm.parts_of(form.entry).second.first
+
+    assert_no_difference "Entry.count" do
+      delete api_v1_transaction_url(tax.transaction), headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    assert_match "vest", JSON.parse(response.body)["message"]
+  end
+
+  test "a vest's income and tax name the vest they belong to" do
+    form = Trade::VestForm.new(account: accounts(:investment), date: Date.current, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+    income, taxes = Trade::VestForm.parts_of(form.entry)
+
+    [ income, taxes.first ].each do |part|
+      get api_v1_transaction_url(part.transaction), headers: api_headers(@api_key)
+      assert_response :success
+      assert_equal form.entry.id, JSON.parse(response.body)["vest_entry_id"]
+    end
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@api_key)
+    assert_nil JSON.parse(response.body)["vest_entry_id"]
+  end
+
+  test "should reject changing a vest's tax amount, and keep the tax as it was" do
+    form = Trade::VestForm.new(account: accounts(:investment), date: Date.current, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+    tax = Trade::VestForm.parts_of(form.entry).second.first
+
+    assert_no_changes -> { tax.reload.amount } do
+      patch api_v1_transaction_url(tax.transaction), params: { transaction: { amount: 999 } }, headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    body = JSON.parse(response.body)
+    assert_equal "validation_failed", body["error"]
+    assert_includes body["errors"], I18n.t("activerecord.errors.models.entry.attributes.base.vest_part_edited_with_vest")
+  end
+
+  test "a vest's tax can still be renamed" do
+    form = Trade::VestForm.new(account: accounts(:investment), date: Date.current, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+    tax = Trade::VestForm.parts_of(form.entry).second.first
+
+    patch api_v1_transaction_url(tax.transaction), params: { transaction: { name: "Federal withholding" } }, headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal "Federal withholding", tax.reload.name
+  end
+
   test "should reject destroying a split whose part is linked as a transfer" do
     parent = create_transaction(account: accounts(:depository), amount: 100, name: "Mortgage")
     part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first

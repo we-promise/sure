@@ -604,6 +604,9 @@ Rails.application.routes.draw do
       post :unlock, on: :member
     end
   end
+  resources :vests, only: %i[show new create update destroy] do
+    get :close, on: :collection
+  end
   resources :trades, only: %i[show new create update destroy] do
     member do
       post :unlock
