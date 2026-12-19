@@ -805,6 +805,460 @@ class KrakenAccount::LedgerProcessorTest < ActiveSupport::TestCase
     assert_equal 0, received.reload.amount
   end
 
+  # A partial ledger response can deliver the coin half one sync before the cash.
+  test "an instant buy whose cash half arrives a sync later is merged" do
+    pair = instant_pair("LIB09", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ])
+    set_ledgers(pair.slice("LIB09C"))
+    process
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LIB09C")
+    assert_equal 0, entry.amount
+
+    set_ledgers(pair)
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    assert_equal 6000, entry.reload.amount
+    assert_equal "Buy", entry.entryable.investment_activity_label
+    assert_in_delta 50_000.0, entry.entryable.price.to_f, 1e-6
+
+    assert_no_changes -> { entry.reload.updated_at } do
+      assert_no_difference("@account.entries.count") { process }
+    end
+  end
+
+  test "an edited coin half stays, and the cash half arriving later gets its own entry once" do
+    pair = instant_pair("LIB10", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ])
+    set_ledgers(pair.slice("LIB10C"))
+    process
+    coin = @account.entries.find_by!(external_id: "kraken_ledger_LIB10C")
+    coin.update!(user_modified: true)
+
+    set_ledgers(pair)
+    assert_difference("@account.entries.count", 1) { process }
+
+    assert_equal 0, coin.reload.amount
+    assert_equal 6000, @account.entries.find_by!(external_id: "kraken_ledger_LIB10F").amount
+    assert_no_difference("@account.entries.count") { process }
+  end
+
+  test "a merged instant buy edited afterwards does not get its cash half back" do
+    set_ledgers(instant_pair("LIB11", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    process
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LIB11C")
+    entry.update!(name: "My purchase", user_modified: true)
+
+    assert_no_difference("@account.entries.count") { process }
+
+    assert_nil @account.entries.find_by(external_id: "kraken_ledger_LIB11F")
+    assert_equal "My purchase", entry.reload.name
+    assert_equal 6000, entry.amount
+  end
+
+  test "an instant buy whose cash half carries a receipt is left as it is" do
+    set_ledgers(instant_pair("LIB09", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    converted, received = legacy_instant_entries("LIB09", cash: 6000, qty: "0.12")
+    converted.entryable.attachments.attach(io: StringIO.new("receipt"), filename: "receipt.pdf", content_type: "application/pdf")
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    assert converted.reload.entryable.attachments.attached?
+    assert_equal 0, received.reload.amount
+  end
+
+  # An edit saved between the first protection check and the writes wins.
+  test "an instant buy edited while it is being merged is left as it is" do
+    set_ledgers(instant_pair("LIB10", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    converted, received = legacy_instant_entries("LIB10", cash: 6000, qty: "0.12")
+    KrakenAccount::LedgerProcessor.any_instance.stubs(:entry_kept_by_user?).returns(false, false, true)
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    assert Entry.exists?(converted.id)
+    assert_equal 0, received.reload.amount
+    assert_equal "Sweep In", received.entryable.investment_activity_label
+  end
+
+  # The start date or the page cap can leave the fiat row of a merged pair in
+  # a later payload without its crypto half. Its cash is already on the trade.
+  test "the fiat row of a merged instant buy does not come back on its own" do
+    pair = instant_pair("LIB11", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ])
+    set_ledgers(pair)
+    process
+
+    set_ledgers(pair.slice("LIB11F"))
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+    assert_nil @account.entries.find_by(external_id: "kraken_ledger_LIB11F")
+  end
+
+  # With no USD rate, convert_from_usd hands the USD figure back unchanged.
+  # The cash waits for the rate instead of being written in the wrong
+  # currency; the units come in at once, so nothing is lost if the pair falls
+  # out of the fetched ledger before the rate exists.
+  test "an instant buy in USD waits for a rate to the family currency" do
+    @family.update!(currency: "EUR")
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    set_ledgers(instant_pair("LIB12", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+
+    assert_difference "@account.entries.count", 1 do
+      process
+    end
+    assert_nil @account.entries.find_by(external_id: "kraken_ledger_LIB12F"), "the cash waits for the rate"
+    units = @account.entries.find_by!(external_id: "kraken_ledger_LIB12C")
+    assert_equal 0, units.amount
+    assert_in_delta 0.12, units.entryable.qty.to_f, 1e-9
+
+    ExchangeRate.unstub(:find_or_fetch_rate)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Time.zone.at(1_700_000_000).to_date, rate: 0.9)
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LIB12C")
+    assert_equal "EUR", entry.currency
+    assert_in_delta 5400.0, entry.amount.to_f, 0.01
+    assert_in_delta 45_000.0, entry.entryable.price.to_f, 0.01
+  end
+
+  # Both rows can leave the fetched ledger -- the start date or the page cap
+  # moving past them -- before a rate exists. The rows kept on the trade still
+  # let the cash be merged once it does.
+  test "a waiting instant buy is merged from its kept rows once the ledger no longer holds it" do
+    @family.update!(currency: "EUR")
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    set_ledgers(instant_pair("LIB30", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    process
+    units = @account.entries.find_by!(external_id: "kraken_ledger_LIB30C")
+    assert_equal "LIB30F", units.entryable.extra.dig("kraken", "pending_fiat", "fiat_id")
+
+    ExchangeRate.unstub(:find_or_fetch_rate)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Time.zone.at(1_700_000_000).to_date, rate: 0.9)
+    set_ledgers({})
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    units.reload
+    assert_in_delta 5400.0, units.amount.to_f, 0.01
+    assert_equal "Buy", units.entryable.investment_activity_label
+    assert_nil units.entryable.extra.dig("kraken", "pending_fiat")
+
+    assert_no_changes -> { units.reload.updated_at } do
+      process
+    end
+  end
+
+  # Only the fiat row is fetched again: it is not booked on its own and then
+  # merged away; the kept rows carry the merge.
+  test "a waiting instant buy's fiat row fetched alone is merged, not booked" do
+    @family.update!(currency: "EUR")
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    pair = instant_pair("LIB31", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ])
+    set_ledgers(pair)
+    process
+
+    ExchangeRate.unstub(:find_or_fetch_rate)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Time.zone.at(1_700_000_000).to_date, rate: 0.9)
+    set_ledgers(pair.slice("LIB31F"))
+    Entry.any_instance.expects(:destroy!).never
+
+    process
+
+    assert_nil @account.entries.find_by(external_id: "kraken_ledger_LIB31F")
+    assert_in_delta 5400.0, @account.entries.find_by!(external_id: "kraken_ledger_LIB31C").amount.to_f, 0.01
+  end
+
+  test "a locked legacy crypto half is neither replaced nor repriced" do
+    set_raw_payload_assets([])
+    set_ledgers(
+      "LBTC30" => ledger_entry(type: "deposit", asset: "XXBT", amount: "0.10000000", fee: "0.00000000", time: 1_700_000_000),
+      "LBTC31" => ledger_entry(type: "deposit", asset: "XXBT", amount: "0.20000000", fee: "0.00000000", time: 1_700_000_000)
+    )
+    legacy = @account.entries.create!(
+      date: Time.zone.at(1_700_000_000).to_date, name: "Deposit 0.1 BTC", amount: -4_000, currency: "USD",
+      external_id: "kraken_ledger_LBTC30", source: "kraken", import_locked: true,
+      entryable: Transaction.new(kind: "funds_movement")
+    )
+    process
+    unpriced = @account.entries.find_by!(external_id: "kraken_ledger_LBTC31")
+    assert unpriced.entryable.extra.dig("kraken", "price_missing")
+    unpriced.update!(import_locked: true)
+    Security::Price.create!(security: unpriced.entryable.security, date: unpriced.date, price: 40_000, currency: "USD")
+
+    process
+
+    assert_equal "Transaction", legacy.reload.entryable_type
+    assert_equal 0, unpriced.reload.entryable.price
+  end
+
+  # The fiat row is visited first, while the crypto half is still free; the
+  # crypto half is then locked before the merge writes. The cash still leaves.
+  test "the cash of an instant buy is booked when its crypto half is kept during the merge" do
+    pair = instant_pair("LIB13", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ])
+    set_ledgers(pair.slice("LIB13C"))
+    process
+    received = @account.entries.find_by!(external_id: "kraken_ledger_LIB13C")
+
+    set_ledgers(pair.slice("LIB13F").merge(pair.slice("LIB13C")))
+    KrakenAccount::LedgerProcessor.any_instance.stubs(:entry_kept_by_user?).returns(false, false, true)
+
+    assert_difference "@account.entries.count", 1 do
+      process
+    end
+
+    cash = @account.entries.find_by!(external_id: "kraken_ledger_LIB13F")
+    assert_equal 6000, cash.amount
+    assert_equal 0, received.reload.amount
+  end
+
+  test "a protected cash half leaves its crypto half untouched, unpriced or not" do
+    set_ledgers(instant_pair("LIB14", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    converted, received = legacy_instant_entries("LIB14", cash: 6000, qty: "0.12")
+    converted.update!(import_locked: true)
+    received.entryable.update!(price: 0, extra: { "kraken" => { "price_missing" => true } })
+    Security::Price.create!(security: received.entryable.security, date: received.date, price: 40_000, currency: "USD")
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    assert_equal 0, received.reload.entryable.price
+    assert received.entryable.extra.dig("kraken", "price_missing")
+  end
+
+  test "the cash of an instant buy booked on its own waits for a rate too" do
+    @family.update!(currency: "EUR")
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    set_ledgers(instant_pair("LIB15", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+    _converted, received = legacy_instant_entries("LIB15", cash: 6000, qty: "0.12")
+    @account.entries.where(external_id: "kraken_ledger_LIB15F").destroy_all
+    received.update!(user_modified: true)
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    ExchangeRate.unstub(:find_or_fetch_rate)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Time.zone.at(1_700_000_000).to_date, rate: 0.9)
+
+    process
+
+    cash = @account.entries.find_by!(external_id: "kraken_ledger_LIB15F")
+    assert_equal "EUR", cash.currency
+    assert_in_delta 5400.0, cash.amount.to_f, 0.01
+  end
+
+  test "a malformed pair candidate does not stop the rest of the ledger" do
+    pair = instant_pair("LIB16", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ])
+    pair["LIB16F"]["amount"] = { "unexpected" => "object" }
+    set_ledgers(pair.merge("LDEP16" => ledger_entry(type: "deposit", asset: "ZUSD", amount: "100.00", fee: "0.00", time: 1_700_000_000)))
+
+    process
+
+    assert @account.entries.exists?(external_id: "kraken_ledger_LDEP16")
+  end
+
+  # Bridged through USD, the cash is as stale as the older of the two quotes.
+  test "an instant buy converted with an older bridge quote is flagged stale" do
+    date = Time.zone.at(1_700_000_000).to_date
+    ExchangeRate.stubs(:find_or_fetch_rate).with(from: "EUR", to: "USD", date: date)
+                .returns(ExchangeRate.new(from_currency: "EUR", to_currency: "USD", date: date - 1, rate: 1.1))
+    set_ledgers(instant_pair("LIB17", fiat: [ "ZEUR", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+
+    process
+
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LIB17C")
+    assert_in_delta 6600.0, entry.amount.to_f, 0.01
+    assert entry.entryable.extra.dig("kraken", "stale_rate")
+  end
+
+  # A fiat conversion row whose crypto half is not in this payload converts
+  # only at a real rate too.
+  test "a fiat conversion row on its own waits for a rate" do
+    @family.update!(currency: "EUR")
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    set_ledgers(instant_pair("LIB18", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]).slice("LIB18F"))
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+
+    ExchangeRate.unstub(:find_or_fetch_rate)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Time.zone.at(1_700_000_000).to_date, rate: 0.9)
+
+    process
+
+    assert_in_delta 5400.0, @account.entries.find_by!(external_id: "kraken_ledger_LIB18F").amount.to_f, 0.01
+  end
+
+  # Nothing can carry the units, but the cash still left the account.
+  test "an instant buy whose asset resolves to no security still books its cash" do
+    KrakenAccount::SecurityResolver.stubs(:resolve).returns(nil)
+    set_ledgers(instant_pair("LIB19", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+
+    assert_difference "@account.entries.count", 1 do
+      process
+    end
+    assert_equal 6000, @account.entries.find_by!(external_id: "kraken_ledger_LIB19F").amount
+    assert_nil @account.entries.find_by(external_id: "kraken_ledger_LIB19C")
+
+    assert_no_difference "@account.entries.count" do
+      process
+    end
+  end
+
+  test "an instant buy waiting for a rate says so in the debug log" do
+    @family.update!(currency: "EUR")
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    set_ledgers(instant_pair("LIB20", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+
+    process
+
+    assert DebugLogEntry.where("message LIKE ?", "No USD/EUR rate on % deferred%").exists?
+  end
+
+  test "an instant buy with an unreadable fiat fee is left to the per-row path" do
+    pair = instant_pair("LIB21", fiat: [ "ZUSD", "-6000.00", "0.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ])
+    pair["LIB21F"]["fee"] = { "unexpected" => "object" }
+    set_ledgers(pair)
+
+    process
+
+    received = @account.entries.find_by!(external_id: "kraken_ledger_LIB21C")
+    assert_equal "Sweep In", received.entryable.investment_activity_label
+  end
+
+  test "an instant buy reads one quote for its cash, price and fee" do
+    @family.update!(currency: "EUR")
+    date = Time.zone.at(1_700_000_000).to_date
+    ExchangeRate.expects(:find_or_fetch_rate).with(from: "USD", to: "EUR", date: date).once
+                .returns(ExchangeRate.new(from_currency: "USD", to_currency: "EUR", date: date, rate: 0.9))
+    set_ledgers(instant_pair("LIB22", fiat: [ "ZUSD", "-6000.00", "90.00" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ]))
+
+    process
+
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LIB22C")
+    assert_in_delta 5481.0, entry.amount.to_f, 0.01
+    assert_in_delta 81.0, entry.entryable.fee.to_f, 0.01
+    assert_in_delta 45_000.0, entry.entryable.price.to_f, 0.01
+  end
+
+  test "an instant buy uses a direct quote to the family currency when the USD leg is missing" do
+    @family.update!(currency: "EUR")
+    date = Time.zone.at(1_700_000_000).to_date
+    ExchangeRate.stubs(:find_or_fetch_rate).with(from: "GBP", to: "USD", date: date).returns(nil)
+    ExchangeRate.stubs(:find_or_fetch_rate).with(from: "GBP", to: "EUR", date: date)
+                .returns(ExchangeRate.new(from_currency: "GBP", to_currency: "EUR", date: date, rate: 1.15))
+    set_ledgers(instant_pair("LIB23", fiat: [ "ZGBP", "-1000.00", "0.00" ], crypto: [ "XXBT", "0.02000000", "0.00000000" ]))
+
+    process
+
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LIB23C")
+    assert_in_delta 1150.0, entry.amount.to_f, 0.01
+    assert_not entry.entryable.extra.dig("kraken", "stale_rate")
+  end
+
+  # An older bridge quote is the merged trade's concern; an ordinary deposit
+  # converted with it is not marked unpriced.
+  test "an older bridge quote does not mark a deposit unpriced" do
+    date = Time.zone.at(1_700_000_000).to_date
+    ExchangeRate.stubs(:find_or_fetch_rate).with(from: "GBP", to: "USD", date: date)
+                .returns(ExchangeRate.new(from_currency: "GBP", to_currency: "USD", date: date - 1, rate: 1.25))
+    set_ledgers("LDEP24" => ledger_entry(type: "deposit", asset: "ZGBP", amount: "100.00", fee: "0.00", time: 1_700_000_000))
+
+    process
+
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LDEP24")
+    assert_in_delta(-125.0, entry.amount.to_f, 0.01)
+    assert_not entry.entryable.extra.dig("kraken", "price_missing")
+  end
+
+  # The merge found the crypto half kept and left the cash to be booked on its
+  # own; a later look at the same half in this pass must not undo that.
+  test "the cash of an instant buy is booked once the merge has left it to stand alone" do
+    # jsonb orders keys shortest first, so the crypto row is visited first.
+    crypto = ledger_entry(type: "receive", asset: "XXBT", amount: "0.12000000", fee: "0.00000000", time: 1_700_000_000).merge("refid" => "RIB25")
+    fiat = ledger_entry(type: "spend", asset: "ZUSD", amount: "-6000.00", fee: "0.00", time: 1_700_000_000).merge("refid" => "RIB25")
+    set_ledgers("LIB25C" => crypto)
+    process
+    received = @account.entries.find_by!(external_id: "kraken_ledger_LIB25C")
+
+    set_ledgers("LIB25C" => crypto, "LIB25FIAT" => fiat)
+    KrakenAccount::LedgerProcessor.any_instance.stubs(:entry_kept_by_user?).returns(true, false)
+
+    assert_difference "@account.entries.count", 1 do
+      process
+    end
+
+    assert_equal 6000, @account.entries.find_by!(external_id: "kraken_ledger_LIB25FIAT").amount
+    assert_equal 0, received.reload.amount
+  end
+
+  test "an instant buy with a figure that is not a number is left to the per-row path" do
+    pair = instant_pair("LIB26", fiat: [ "ZUSD", "-6000.00", "unreadable" ], crypto: [ "XXBT", "0.12000000", "0.00000000" ])
+    set_ledgers(pair)
+
+    process
+
+    received = @account.entries.find_by!(external_id: "kraken_ledger_LIB26C")
+    assert_equal "Sweep In", received.entryable.investment_activity_label
+    assert_equal 0, received.amount
+  end
+
+  # In a USD family the direct quote and the bridge are the same GBP/USD
+  # lookup; a missing one is asked for once, not twice.
+  test "an instant buy in a USD family asks for a missing USD quote once" do
+    date = Time.zone.at(1_700_000_000).to_date
+    ExchangeRate.expects(:find_or_fetch_rate).with(from: "GBP", to: "USD", date: date).once.returns(nil)
+    set_ledgers(instant_pair("LIB27", fiat: [ "ZGBP", "-1000.00", "0.00" ], crypto: [ "XXBT", "0.02000000", "0.00000000" ]))
+
+    process
+
+    assert_nil @account.entries.find_by(external_id: "kraken_ledger_LIB27F")
+  end
+
+  test "an instant buy prefers the day's USD bridge to an older direct quote" do
+    @family.update!(currency: "EUR")
+    date = Time.zone.at(1_700_000_000).to_date
+    ExchangeRate.stubs(:find_or_fetch_rate).with(from: "GBP", to: "EUR", date: date)
+                .returns(ExchangeRate.new(from_currency: "GBP", to_currency: "EUR", date: date - 3, rate: 1.10))
+    ExchangeRate.stubs(:find_or_fetch_rate).with(from: "GBP", to: "USD", date: date)
+                .returns(ExchangeRate.new(from_currency: "GBP", to_currency: "USD", date: date, rate: 1.25))
+    ExchangeRate.stubs(:find_or_fetch_rate).with(from: "USD", to: "EUR", date: date)
+                .returns(ExchangeRate.new(from_currency: "USD", to_currency: "EUR", date: date, rate: 0.92))
+    set_ledgers(instant_pair("LIB28", fiat: [ "ZGBP", "-1000.00", "0.00" ], crypto: [ "XXBT", "0.02000000", "0.00000000" ]))
+
+    process
+
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LIB28C")
+    assert_in_delta 1150.0, entry.amount.to_f, 0.01, "1000 GBP at the day's 1.25 then 0.92"
+    assert_not entry.entryable.extra.dig("kraken", "stale_rate")
+  end
+
+  test "an older direct quote still values an instant buy when the USD bridge is missing" do
+    @family.update!(currency: "EUR")
+    date = Time.zone.at(1_700_000_000).to_date
+    ExchangeRate.stubs(:find_or_fetch_rate).with(from: "GBP", to: "EUR", date: date)
+                .returns(ExchangeRate.new(from_currency: "GBP", to_currency: "EUR", date: date - 3, rate: 1.10))
+    ExchangeRate.stubs(:find_or_fetch_rate).with(from: "GBP", to: "USD", date: date).returns(nil)
+    set_ledgers(instant_pair("LIB29", fiat: [ "ZGBP", "-1000.00", "0.00" ], crypto: [ "XXBT", "0.02000000", "0.00000000" ]))
+
+    process
+
+    entry = @account.entries.find_by!(external_id: "kraken_ledger_LIB29C")
+    assert_in_delta 1100.0, entry.amount.to_f, 0.01
+    assert entry.entryable.extra.dig("kraken", "stale_rate")
+  end
+
   test "an instant buy missing a half keeps the per-row treatment" do
     set_ledgers(
       "LIB07C" => ledger_entry(type: "receive", asset: "XXBT", amount: "0.12000000", fee: "0.00000000", time: 1_700_000_000).merge("refid" => "RIB07")

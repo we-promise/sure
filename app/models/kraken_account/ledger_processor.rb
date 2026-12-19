@@ -63,10 +63,28 @@ class KrakenAccount::LedgerProcessor
                       .where("external_id LIKE 'kraken_ledger_%'")
                       .pluck(:external_id, :name, :user_modified, :entryable_type,
                              Arel.sql("(SELECT trades.extra -> 'kraken' ->> 'price_missing' FROM trades " \
+                                      "WHERE entries.entryable_type = 'Trade' AND trades.id = entries.entryable_id)"),
+                             Arel.sql("(SELECT trades.extra -> 'kraken' ->> 'fiat_ledger_id' FROM trades " \
+                                      "WHERE entries.entryable_type = 'Trade' AND trades.id = entries.entryable_id " \
+                                      "AND trades.extra -> 'kraken' ->> 'instant_trade' = 'true')"),
+                             Arel.sql("(SELECT trades.extra -> 'kraken' ->> 'pending_fiat' FROM trades " \
                                       "WHERE entries.entryable_type = 'Trade' AND trades.id = entries.entryable_id)"))
     @existing_external_ids = existing.map(&:first).to_set
     @existing_principals = existing.to_h { |external_id, *rest| [ external_id, rest ] }
+    # Fiat rows whose cash an instant trade already carries. Kept from the
+    # trades rather than from this payload: a later sync can hold the fiat row
+    # without its crypto half -- the start date or the page cap falling between
+    # them -- and the cash must not come back as an entry of its own.
+    @consumed_fiat_ids = existing.filter_map { |row| row[5] }.to_set
     @instant_trades = build_instant_trades
+    @pending_pairs = pending_pairs(existing)
+    @pending_fiat_ids = @pending_pairs.values.to_set { |pair| pair[:fiat_id] }
+    # Fiat rows of pairs whose merge decided, in this pass, that the cash is
+    # booked on its own. Kept so that decision is not taken twice.
+    @cash_alone = Set.new
+    # Pairs waiting for a rate whose crypto half is written in this pass;
+    # create_crypto_trade keeps their rows on the trade.
+    @deferred_cash = {}
 
     warm_crypto_prices
 
@@ -83,6 +101,8 @@ class KrakenAccount::LedgerProcessor
         metadata: { ledger_id: ledger_id, error_class: e.class.name }
       )
     end
+
+    retry_pending_pairs
   end
 
   private
@@ -116,10 +136,23 @@ class KrakenAccount::LedgerProcessor
       return if type == "earn" && EARN_INTERNAL_SUBTYPES.include?(subtype)
 
       # The fiat half of an instant buy or sell is the trade's cash, carried by
-      # the trade written for its crypto half; it never gets an entry of its own.
+      # the trade written for its crypto half. It only gets an entry of its own
+      # when that trade is the user's and cannot take the cash.
+      return if @consumed_fiat_ids.include?(ledger_id.to_s)
+      # A waiting pair's cash is merged by retry_pending_pairs, from the rows
+      # kept on its trade, unless the merge leaves it to stand alone.
+      return if @pending_fiat_ids.include?(ledger_id.to_s) && !@cash_alone.include?(ledger_id.to_s) && !@instant_trades.key?(ledger_id.to_s)
+
       if (instant = @instant_trades[ledger_id.to_s])
-        return if instant[:fiat_id] == ledger_id.to_s
-        return unless process_instant_trade(instant) == :blocked
+        if instant[:fiat_id] == ledger_id.to_s
+          return unless @cash_alone.include?(instant[:fiat_id]) || fiat_half_stands_alone?(instant)
+        else
+          return unless process_instant_trade(instant) == :per_row
+
+          # Whichever of the two rows came first: when the merge found that
+          # the crypto half cannot take the cash, the cash is booked on its own.
+          process_ledger_entry(instant[:fiat_id], instant[:fiat]) if @cash_alone.include?(instant[:fiat_id])
+        end
       end
 
       external_id = "kraken_ledger_#{ledger_id}"
@@ -181,7 +214,11 @@ class KrakenAccount::LedgerProcessor
         return
       end
 
-      entry_amount, price_missing = resolve_amount(abs_impact, symbol, date)
+      # The fiat side of a conversion -- a pair's cash booked on its own, or a
+      # fiat row whose crypto half is not in this payload -- waits for a rate
+      # like the pair would, rather than store a USD figure as the family
+      # currency.
+      entry_amount, price_missing = resolve_amount(abs_impact, symbol, date, require_rate: instant.present? || %w[spend receive].include?(type))
       return if entry_amount.nil?
 
       # Sure sign convention: inflow = negative, outflow = positive.
@@ -219,23 +256,45 @@ class KrakenAccount::LedgerProcessor
     def build_instant_trades
       raw_ledgers.group_by { |_id, ledger| ledger["refid"].to_s }.each_with_object({}) do |(refid, rows), pairs|
         next if refid.blank? || rows.size != 2
-        next unless rows.map { |_id, ledger| ledger["type"].to_s.downcase }.sort == %w[receive spend]
 
-        fiat_rows, crypto_rows = rows.partition { |_id, ledger| fiat?(normalizer.normalize(ledger["asset"].to_s)[:price_symbol]) }
-        next unless fiat_rows.size == 1 && crypto_rows.size == 1
+        pair = instant_pair(rows)
+        next unless pair
 
-        fiat_id, fiat = fiat_rows.first
-        crypto_id, crypto = crypto_rows.first
-        fiat_amount = fiat["amount"].to_d
-        crypto_amount = crypto["amount"].to_d
-        next if fiat_amount.zero? || crypto_amount.zero?
-        next unless fiat_amount.negative? != crypto_amount.negative?
-        next if (crypto_amount - crypto["fee"].to_d).abs.round(8).zero?
-
-        pair = { fiat_id: fiat_id.to_s, fiat: fiat, crypto_id: crypto_id.to_s, crypto: crypto }
-        pairs[fiat_id.to_s] = pair
-        pairs[crypto_id.to_s] = pair
+        pairs[pair[:fiat_id]] = pair
+        pairs[pair[:crypto_id]] = pair
       end
+    end
+
+    # A row this cannot read leaves its refid unpaired, so it reaches the
+    # per-row error handling like any other malformed row instead of stopping
+    # the whole ledger before it starts.
+    def instant_pair(rows)
+      return unless rows.map { |_id, ledger| ledger["type"].to_s.downcase }.sort == %w[receive spend]
+
+      fiat_rows, crypto_rows = rows.partition { |_id, ledger| fiat?(normalizer.normalize(ledger["asset"].to_s)[:price_symbol]) }
+      return unless fiat_rows.size == 1 && crypto_rows.size == 1
+
+      fiat_id, fiat = fiat_rows.first
+      crypto_id, crypto = crypto_rows.first
+      # Every figure the merge reads is parsed here, strictly: a row it could
+      # not read -- or a string that `to_d` would quietly turn into zero --
+      # leaves the pair unpaired rather than merged on a wrong figure.
+      figures = [ fiat["amount"], fiat["fee"], crypto["amount"], crypto["fee"] ].map { |value| strict_decimal(value) }
+      return if figures.any?(&:nil?)
+
+      fiat_amount, _fiat_fee, crypto_amount, crypto_fee = figures
+      return if fiat_amount.zero? || crypto_amount.zero?
+      return unless fiat_amount.negative? != crypto_amount.negative?
+      return if (crypto_amount - crypto_fee).abs.round(8).zero?
+
+      { fiat_id: fiat_id.to_s, fiat: fiat, crypto_id: crypto_id.to_s, crypto: crypto }
+    rescue StandardError
+      nil
+    end
+
+    def strict_decimal(value)
+      decimal = value.is_a?(Numeric) ? value.to_d : BigDecimal(value.to_s.strip, exception: false)
+      decimal if decimal&.finite?
     end
 
     # One trade for both halves of an instant buy or sell, following the
@@ -247,37 +306,56 @@ class KrakenAccount::LedgerProcessor
     # Earlier syncs wrote the halves as a cash Transaction and a zero-amount
     # trade. Those are replaced here -- the trade updated, the Transaction
     # removed -- unless either was edited, locked or matched into a transfer,
-    # in which case both stay as they are. Returns :blocked when the crypto half
-    # must keep the per-row treatment.
+    # in which case both stay as they are. Returns :per_row when the crypto half
+    # must keep the per-row treatment, and :leave when both halves exist and
+    # neither may be written.
     def process_instant_trade(instant)
       crypto_external_id = "kraken_ledger_#{instant[:crypto_id]}"
       fiat_external_id = "kraken_ledger_#{instant[:fiat_id]}"
       crypto_exists = @existing_external_ids.include?(crypto_external_id)
       fiat_exists = @existing_external_ids.include?(fiat_external_id)
 
-      # Written as one trade already, or the cash half was deleted by hand:
-      # either way there is nothing left to pair, and the per-row path has
-      # nothing to do for the first and may still price the second.
-      return :blocked if crypto_exists && !fiat_exists
+      # Written as one trade already. A crypto half without the marker and
+      # without its fiat half is not that: it was imported before the fiat row
+      # reached the ledger, and still has to take the cash.
+      return :per_row if merged_instant_trade?(crypto_external_id) && !fiat_exists
 
       crypto_entry = crypto_exists ? find_entry(crypto_external_id) : nil
       fiat_entry = fiat_exists ? find_entry(fiat_external_id) : nil
-      return :blocked if [ crypto_entry, fiat_entry ].compact.any? { |entry| entry_kept_by_user?(entry) }
+      return kept_outcome(crypto_entry, fiat_entry, instant) if [ crypto_entry, fiat_entry ].compact.any? { |entry| entry_kept_by_user?(entry) }
 
       fiat, crypto = instant.values_at(:fiat, :crypto)
       fiat_symbol = normalizer.normalize(fiat["asset"].to_s)[:symbol]
       normalized = normalizer.normalize(crypto["asset"].to_s)
-      security = resolve_security(normalized[:price_symbol])
-      return unless security
+      # Nothing can carry the units: the crypto half cannot be written at all,
+      # and the cash is booked on its own instead (see fiat_half_stands_alone?).
+      security = instant_security(instant)
+      unless security
+        @cash_alone << instant[:fiat_id] unless fiat_exists
+        return :per_row
+      end
 
       date = Time.zone.at(crypto["time"].to_d).to_date
-      fiat_net = fiat["amount"].to_d - fiat["fee"].to_d
-      cash, stale = resolve_amount(fiat_net.abs, fiat_symbol, date)
-      gross, = resolve_amount(fiat["amount"].to_d.abs, fiat_symbol, date)
-      fee, = fiat["fee"].to_d.zero? ? [ 0.to_d ] : resolve_amount(fiat["fee"].to_d.abs, fiat_symbol, date)
+      # One quote for the cash, the price and the fee, so the three agree.
       # Pricing is retried on the next sync; nothing is written until the
-      # cash is known, so the halves are never left half converted.
-      return if cash.nil? || gross.nil? || fee.nil?
+      # cash is known in the family's currency, so the halves are never left
+      # half converted, nor converted at no rate at all.
+      rate, stale, quote_stale = resolve_amount(1.to_d, fiat_symbol, date, require_rate: true)
+      # Without a rate the units are still imported, as a crypto half on its
+      # own, and the cash is merged into that trade once a rate is found --
+      # the same path as a fiat row that reaches the ledger late. Nothing is
+      # lost if the pair later falls out of the fetched ledger.
+      if rate.nil?
+        defer_cash(instant, crypto_entry)
+        return :per_row
+      end
+
+      stale ||= quote_stale
+      fiat_amount = fiat["amount"].to_d
+      fiat_fee = fiat["fee"].to_d
+      cash = (fiat_amount - fiat_fee).abs * rate
+      gross = fiat_amount.abs * rate
+      fee = fiat_fee.abs * rate
 
       qty = (crypto["amount"].to_d - crypto["fee"].to_d).abs
       buy = crypto["amount"].to_d.positive?
@@ -304,7 +382,16 @@ class KrakenAccount::LedgerProcessor
         extra: extra
       }
 
+      kept = false
       Entry.transaction do
+        # Checked again under the row locks: an edit saved since the check
+        # above must win over the merge.
+        lock_entries([ crypto_entry, fiat_entry ].compact)
+        if [ crypto_entry, fiat_entry ].compact.any? { |entry| entry_kept_by_user?(entry) }
+          kept = true
+          raise ActiveRecord::Rollback
+        end
+
         fiat_entry&.destroy!
         if crypto_entry&.entryable.is_a?(Trade)
           crypto_entry.entryable.update!(trade_attributes)
@@ -316,16 +403,126 @@ class KrakenAccount::LedgerProcessor
           )
         end
       end
+      return kept_outcome(crypto_entry, fiat_entry, instant) if kept
 
       @existing_external_ids.delete(fiat_external_id)
       @existing_external_ids << crypto_external_id
       @existing_principals.delete(fiat_external_id)
-      @existing_principals[crypto_external_id] = [ attributes[:name], false, "Trade" ]
+      @existing_principals[crypto_external_id] = [ attributes[:name], false, "Trade", nil, instant[:fiat_id] ]
+      @consumed_fiat_ids << instant[:fiat_id]
       nil
     end
 
+    # A repair the user blocked leaves both halves as they are. With one half
+    # missing, the other is the user's and the missing one is imported on its
+    # own.
+    def kept_outcome(crypto_entry, fiat_entry, instant)
+      return :leave if crypto_entry && fiat_entry
+
+      @cash_alone << instant[:fiat_id] if crypto_entry
+      :per_row
+    end
+
+    # Transactions before entries, each by id, as Transfer::Matcher locks
+    # them, so a match running at the same time cannot deadlock with the
+    # merge. Reloaded under the locks for the protection check.
+    def lock_entries(entries)
+      transaction_ids = entries.select { |entry| entry.entryable_type == "Transaction" }.map(&:entryable_id).sort
+      Transaction.where(id: transaction_ids).order(:id).lock.pluck(:id) if transaction_ids.any?
+      Entry.where(id: entries.map(&:id)).order(:id).lock.pluck(:id)
+      entries.each(&:reload)
+    end
+
+    # Answered from the preload, so a trade already merged costs no query.
+    def merged_instant_trade?(external_id)
+      @existing_principals[external_id]&.at(4).present?
+    end
+
+    # The crypto half cannot be written -- no security resolves for it -- or
+    # was imported before the fiat row reached the ledger and has since been
+    # edited, locked or matched into a transfer. It stays as it
+    # is, so the cash needs its own entry or it would never leave the account.
+    def fiat_half_stands_alone?(instant)
+      crypto_external_id = "kraken_ledger_#{instant[:crypto_id]}"
+      return false if @existing_external_ids.include?("kraken_ledger_#{instant[:fiat_id]}")
+      return true if instant_security(instant).nil?
+      return false unless @existing_external_ids.include?(crypto_external_id)
+      return false if merged_instant_trade?(crypto_external_id)
+
+      entry = find_entry(crypto_external_id)
+      entry.present? && entry_kept_by_user?(entry)
+    end
+
+    # Edited, locked, matched into a transfer, or carrying a receipt the user
+    # attached -- attaching one does not mark the entry as modified.
+    # A pair waiting for a rate keeps both its ledger rows on the crypto
+    # trade, so the cash can still be merged once a rate exists even if the
+    # ledger fetched then no longer holds them (the start date or the page cap
+    # having moved past). The merge rewrites the trade's extra, which drops
+    # them.
+    def defer_cash(instant, crypto_entry)
+      pending = { "fiat_id" => instant[:fiat_id], "fiat" => instant[:fiat], "crypto" => instant[:crypto] }
+      trade = crypto_entry&.entryable
+      unless trade.is_a?(Trade)
+        @deferred_cash[instant[:crypto_id]] = pending
+        return
+      end
+      return if trade.extra.dig("kraken", "pending_fiat") == pending
+
+      extra = trade.extra.deep_dup
+      (extra["kraken"] ||= {})["pending_fiat"] = pending
+      trade.update!(extra: extra)
+    end
+
+    # Waiting pairs read back from their trades, by crypto ledger id.
+    def pending_pairs(existing)
+      existing.each_with_object({}) do |row, pairs|
+        next if row[6].blank?
+
+        pending = JSON.parse(row[6])
+        crypto_id = row[0].delete_prefix("kraken_ledger_")
+        pairs[crypto_id] = { fiat_id: pending["fiat_id"].to_s, fiat: pending["fiat"], crypto_id: crypto_id, crypto: pending["crypto"] }
+      rescue JSON::ParserError
+        next
+      end
+    end
+
+    # Pairs this payload no longer holds are merged from their kept rows;
+    # those it holds went through the ledger loop already.
+    def retry_pending_pairs
+      @pending_pairs.each_value do |instant|
+        next if @instant_trades.key?(instant[:crypto_id]) || @consumed_fiat_ids.include?(instant[:fiat_id])
+
+        if process_instant_trade(instant) == :per_row && @cash_alone.include?(instant[:fiat_id])
+          process_ledger_entry(instant[:fiat_id], instant[:fiat])
+        end
+      rescue StandardError => e
+        DebugLogEntry.capture(
+          category: "provider_sync_error",
+          level: "error",
+          message: "Failed to merge waiting Kraken pair #{instant[:crypto_id]}: #{e.message}",
+          source: self.class.name,
+          provider_key: "kraken",
+          family: kraken_account.kraken_item&.family,
+          metadata: { ledger_id: instant[:crypto_id], error_class: e.class.name }
+        )
+      end
+    end
+
+    # Resolved once per asset for this pass, whichever half asks first.
+    def instant_security(instant)
+      symbol = normalizer.normalize(instant[:crypto]["asset"].to_s)[:price_symbol]
+      @instant_securities ||= {}
+      return @instant_securities[symbol] if @instant_securities.key?(symbol)
+
+      @instant_securities[symbol] = resolve_security(symbol)
+    end
+
     def entry_kept_by_user?(entry)
-      entry.protected_from_sync? || (entry.entryable.is_a?(Transaction) && in_transfer?(entry.entryable))
+      return true if entry.protected_from_sync?
+      return false unless entry.entryable.is_a?(Transaction)
+
+      in_transfer?(entry.entryable) || entry.entryable.attachments.attached?
     end
 
     # Crypto moves units, not cash. A staking reward does not put euros in the
@@ -398,7 +595,10 @@ class KrakenAccount::LedgerProcessor
           price: price,
           currency: target_currency,
           investment_activity_label: crypto_activity_label(type),
-          extra: build_extra(ledger_id, ledger, raw_asset, price_missing)
+          extra: build_extra(ledger_id, ledger, raw_asset, price_missing).tap do |extra|
+            pending = @deferred_cash[ledger_id.to_s]
+            extra["kraken"]["pending_fiat"] = pending if pending
+          end
         )
       )
     end
@@ -406,15 +606,16 @@ class KrakenAccount::LedgerProcessor
     # An account synced before crypto rows became trades holds this row as a
     # Transaction: a cash movement that never happened, carrying a quantity the
     # holdings never saw. Replaced on the next sync, so an install does not have
-    # to re-import to be right -- unless somebody has edited the row or matched
-    # it into a transfer, in which case it is theirs and stays. Only a legacy
+    # to re-import to be right -- unless somebody has edited, locked or matched
+    # it into a transfer, or attached a file to it, in which case it is theirs
+    # and stays. Only a legacy
     # row costs a query; a Trade is already the new shape and answers from the
     # preload.
     def legacy_crypto_transaction(external_id)
       return nil unless legacy_crypto_candidate?(external_id)
 
       entry = find_entry(external_id)
-      return nil if entry.nil? || in_transfer?(entry.entryable)
+      return nil if entry.nil? || entry_kept_by_user?(entry)
 
       entry
     end
@@ -443,7 +644,7 @@ class KrakenAccount::LedgerProcessor
     # again here and the trade is completed once a price is found.
     def reprice_crypto_trade(external_id, base_symbol, date)
       entry = find_entry(external_id)
-      return if entry.nil?
+      return if entry.nil? || entry.protected_from_sync?
 
       price, price_missing = unit_price_on(entry.entryable.security, base_symbol, date)
       return if price_missing
@@ -596,29 +797,57 @@ class KrakenAccount::LedgerProcessor
     end
 
     # Returns [family_currency_amount, price_missing_bool] or [nil, nil] on hard failure.
-    def resolve_amount(abs_impact, symbol, date)
+    # With require_rate, a fiat amount with no rate to the family currency is a
+    # hard failure too, rather than the USD figure passed through as is. A fiat
+    # conversion can add a third element: true when it used a quote from an
+    # earlier day that the second element does not report.
+    def resolve_amount(abs_impact, symbol, date, require_rate: false)
       return [ abs_impact, false ] if symbol == target_currency
 
       if KrakenAccount::FIAT_CURRENCIES.include?(symbol)
-        resolve_fiat_amount(abs_impact, symbol, date)
+        resolve_fiat_amount(abs_impact, symbol, date, require_rate: require_rate)
       else
         resolve_crypto_amount(abs_impact, symbol, date)
       end
     end
 
-    def resolve_fiat_amount(abs_impact, symbol, date)
-      if symbol == "USD"
-        converted, stale, = convert_from_usd(abs_impact, date: date)
-        return [ converted, stale ]
+    def resolve_fiat_amount(abs_impact, symbol, date, require_rate: false)
+      # Where a rate is required, a direct quote to the family currency is
+      # tried too, so a missing USD leg does not hold back a pair that can be
+      # valued without it. A quote for the day itself is used at once; one
+      # from an earlier day only when the USD bridge has nothing. With USD as
+      # the family currency the bridge is that same quote, so it is not asked
+      # for twice.
+      direct = nil
+      if require_rate && symbol != "USD" && target_currency != "USD"
+        direct = ExchangeRate.find_or_fetch_rate(from: symbol, to: target_currency, date: date)
+        return direct_conversion(abs_impact, direct, date) if direct && direct.date == date
       end
 
-      # Non-USD fiat: bridge through USD
-      rate_to_usd = ExchangeRate.find_or_fetch_rate(from: symbol, to: "USD", date: date)
-      return [ nil, nil ] unless rate_to_usd
+      usd_amount = abs_impact
+      bridge_stale = false
+      unless symbol == "USD"
+        # Non-USD fiat: bridge through USD
+        rate_to_usd = ExchangeRate.find_or_fetch_rate(from: symbol, to: "USD", date: date)
+        unless rate_to_usd
+          return direct_conversion(abs_impact, direct, date) if direct
 
-      usd_amount = abs_impact * rate_to_usd.rate.to_d
-      converted, stale, = convert_from_usd(usd_amount, date: date)
-      [ converted, stale ]
+          return missing_rate(symbol, date, require_rate)
+        end
+
+        usd_amount = abs_impact * rate_to_usd.rate.to_d
+        bridge_stale = rate_to_usd.date.present? && rate_to_usd.date != date
+      end
+
+      converted, stale, rate_date = convert_from_usd(usd_amount, date: date)
+      # convert_from_usd reports a missing rate as stale with no rate date.
+      if require_rate && stale && rate_date.nil?
+        return direct_conversion(abs_impact, direct, date) if direct
+
+        return missing_rate(symbol, date, require_rate)
+      end
+
+      [ converted, stale, bridge_stale ]
     rescue StandardError => e
       DebugLogEntry.capture(
         category: "provider_sync_error",
@@ -629,6 +858,27 @@ class KrakenAccount::LedgerProcessor
         family: kraken_account.kraken_item&.family,
         metadata: { symbol: symbol, date: date.to_s, error_class: e.class.name }
       )
+      [ nil, nil ]
+    end
+
+    def direct_conversion(abs_impact, quote, date)
+      [ abs_impact * quote.rate.to_d, false, quote.date != date ]
+    end
+
+    # A required rate that is missing holds the row back until a later sync
+    # finds one; recorded so the wait can be told from a lost row.
+    def missing_rate(symbol, date, require_rate)
+      if require_rate
+        DebugLogEntry.capture(
+          category: "provider_sync_error",
+          level: "warn",
+          message: "No #{symbol}/#{target_currency} rate on #{date}; Kraken conversion deferred to a later sync",
+          source: self.class.name,
+          provider_key: "kraken",
+          family: kraken_account.kraken_item&.family,
+          metadata: { symbol: symbol, target_currency: target_currency, date: date.to_s }
+        )
+      end
       [ nil, nil ]
     end
 
