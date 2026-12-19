@@ -390,6 +390,19 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
     assert_equal 150, @security.prices.find_by!(date: Date.current).price.to_i
   end
 
+  test "a provider whose only quote comes just before the requested dates still takes over" do
+    # A Saturday window, priced from Friday's close.
+    window_start = 3.days.ago.to_date
+    Security.stubs(:provider_for).with("eodhd").returns(FakeProvider.new({ 5.days.ago.to_date => 200 }))
+    switch = switch_to("AAPL", "XNAS")
+    switch.stubs(:price_window_start).returns(window_start)
+
+    assert switch.save, switch.error.inspect
+    assert_equal [ 200 ], @security.prices.where(date: window_start..).distinct.pluck(:price).map(&:to_i),
+      "the dates are filled from the earlier quote, not the old provider's"
+    assert_equal "eodhd", @security.reload.price_provider
+  end
+
   test "an account that takes up the listing before the locks is switched with the rest" do
     switch = switch_to("AAPL.EUFUND", "EUFUND")
     assert_equal [ @account ], switch.moving_accounts
