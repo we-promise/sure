@@ -65,6 +65,21 @@ class ContributionLimitTest < ActiveSupport::TestCase
     end
   end
 
+  test "the database refuses a year start no year has" do
+    [ [ 4, 31 ], [ 2, 29 ], [ 2, 30 ] ].each do |month, day|
+      assert_raises(ActiveRecord::StatementInvalid, "#{month}/#{day} should be refused") do
+        ContributionLimit.transaction(requires_new: true) do
+          @limit.update_columns(year_start_month: month, year_start_day: day)
+        end
+      end
+    end
+
+    [ [ 4, 30 ], [ 2, 28 ], [ 12, 31 ], [ 1, 31 ] ].each do |month, day|
+      @limit.update_columns(year_start_month: month, year_start_day: day)
+      assert_equal [ month, day ], @limit.reload.values_at(:year_start_month, :year_start_day)
+    end
+  end
+
   test "an investment account of the family can be attached" do
     @limit.accounts << @tfsa
 

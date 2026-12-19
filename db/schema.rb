@@ -599,7 +599,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_120000) do
     t.integer "year_start_month", default: 1, null: false
     t.index ["family_id"], name: "index_contribution_limits_on_family_id"
     t.check_constraint "amount >= 0::numeric", name: "chk_contribution_limits_amount_non_negative"
-    t.check_constraint "year_start_day >= 1 AND year_start_day <= 31", name: "chk_contribution_limits_year_start_day"
+    t.check_constraint "year_start_day >= 1 AND year_start_day <=\nCASE\n    WHEN year_start_month = 2 THEN 28\n    WHEN year_start_month = ANY (ARRAY[4, 6, 9, 11]) THEN 30\n    ELSE 31\nEND", name: "chk_contribution_limits_year_start_day"
     t.check_constraint "year_start_month >= 1 AND year_start_month <= 12", name: "chk_contribution_limits_year_start_month"
   end
 
