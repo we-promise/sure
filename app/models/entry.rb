@@ -868,14 +868,26 @@ class Entry < ApplicationRecord
     # groups must lock the full selection here first: per-group locks use
     # different orders across concurrent requests.
     #
+    # A new date moves a selected split part's whole split, so its parent and
+    # siblings are locked too, parent transactions first: the split lifecycle
+    # (with_split_lock) takes the parent transaction before the parts. Every
+    # caller locks the same set in the same order, and only the selected
+    # entries are returned.
+    #
     # The ids must already be authorized by the caller.
     def lock_for_bulk_update!(entry_ids)
       ids = Array.wrap(entry_ids).compact.uniq
       return [] if ids.empty?
 
-      transaction_ids = unscoped.where(id: ids, entryable_type: "Transaction").distinct.pluck(:entryable_id)
-      Transaction.where(id: transaction_ids).order(:id).lock.pluck(:id)
-      unscoped.where(id: ids).reorder(:id).lock("FOR UPDATE OF entries").to_a
+      parent_ids = unscoped.where(id: ids).where.not(parent_entry_id: nil).distinct.pluck(:parent_entry_id)
+      split_ids = parent_ids.any? ? parent_ids + unscoped.where(parent_entry_id: parent_ids).pluck(:id) : []
+      all_ids = (ids + split_ids).uniq
+
+      parent_transaction_ids = unscoped.where(id: parent_ids, entryable_type: "Transaction").pluck(:entryable_id)
+      Transaction.where(id: parent_transaction_ids).order(:id).lock.pluck(:id) if parent_transaction_ids.any?
+      transaction_ids = unscoped.where(id: all_ids, entryable_type: "Transaction").distinct.pluck(:entryable_id)
+      Transaction.where(id: transaction_ids - parent_transaction_ids).order(:id).lock.pluck(:id)
+      unscoped.where(id: all_ids).reorder(:id).lock("FOR UPDATE OF entries").to_a.select { |entry| ids.include?(entry.id) }
     end
 
     # Sets the manual reconciliation status for every transaction on the
@@ -999,7 +1011,6 @@ class Entry < ApplicationRecord
           # Update standard attributes
           if bulk_attributes.present?
             attrs = bulk_attributes.dup
-            attrs.delete(:date) if entry.split_child?
             attrs.delete(:entryable_attributes) unless entry.transaction?
             # reconciled_status is a manual-accounts-only concept — synced accounts
             # already have duplicate-matching + statement-level reconciliation.
@@ -1026,6 +1037,30 @@ class Entry < ApplicationRecord
               end
             end
 
+            note_date_move = lambda do |moved|
+              window_start = moved.saved_change_to_date.compact.min
+              sync_windows[moved.account] = [ sync_windows[moved.account], window_start ].compact.min
+              rescheduled_ids << moved.id
+            end
+
+            # Split parts must keep their parent's date, so a new date moves the
+            # parent and every part with it, parent first. A confirmed transfer
+            # leg keeps its date, so a split with one keeps its date too.
+            parent = entry.parent_entry if entry.split_child? && attrs[:date].present?
+            attrs.delete(:date) if parent&.split_part_transferred?
+
+            if parent && attrs[:date].present?
+              [ parent, *parent.child_entries.where.not(id: entry.id) ].each do |part|
+                part.update!(date: attrs[:date])
+                next unless part.saved_change_to_date?
+
+                # Before the follow-up saves, which reset saved_change_to_date.
+                note_date_move.call(part)
+                part.lock_saved_attributes!
+                part.mark_user_modified!
+              end
+            end
+
             if attrs.present?
               attrs[:entryable_attributes] = attrs[:entryable_attributes].dup if attrs[:entryable_attributes].present?
               attrs[:entryable_attributes][:id] = entry.entryable_id if attrs[:entryable_attributes].present?
@@ -1034,11 +1069,7 @@ class Entry < ApplicationRecord
               changed = true
               lockable_change = attrs.except(:reconciled_status).present?
 
-              if entry.saved_change_to_date?
-                window_start = entry.saved_change_to_date.compact.min
-                sync_windows[entry.account] = [ sync_windows[entry.account], window_start ].compact.min
-                rescheduled_ids << entry.id
-              end
+              note_date_move.call(entry) if entry.saved_change_to_date?
             end
           end
 
