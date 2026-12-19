@@ -94,6 +94,26 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
       assert_operator part_left, :>=, left - 1, "the last #{part} starts outside the scroller: #{edges.inspect}"
       assert_operator part_right, :<=, right + 1, "the last #{part} ends outside the scroller: #{edges.inspect}"
     end
+
+    # The holding column keeps the width its text needs, so the table scrolls
+    # rather than letting the text run under the VALUE column. Read from the
+    # start, before the sticky holding column scrolls over VALUE.
+    overlap = page.evaluate_script(<<~JS)
+      (() => {
+        #{clipping_ancestor_js}.scrollLeft = 0;
+        const row = [...document.querySelectorAll("#{REGION} tbody tr")].find((tr) => tr.textContent.includes("VDHG"));
+        const cell = row.querySelector("th");
+        const text = cell.querySelector(".flex-1");
+        return {
+          cell_right: cell.getBoundingClientRect().right,
+          text_right: text.getBoundingClientRect().right,
+          weight_right: row.querySelector("th p > span:last-child").getBoundingClientRect().right,
+          value_left: [...row.querySelectorAll("td")].find((td) => td.offsetParent !== null).getBoundingClientRect().left
+        };
+      })()
+    JS
+    assert_operator overlap["text_right"], :<=, overlap["cell_right"] + 1, "the holding text overflows its cell: #{overlap.inspect}"
+    assert_operator overlap["weight_right"], :<=, overlap["value_left"] + 1, "the weight runs under VALUE: #{overlap.inspect}"
   end
 
   test "the holdings region scrolls from the keyboard" do
@@ -209,7 +229,7 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
           const region = arguments[0];
           const box = region.getBoundingClientRect();
           const row = [...region.querySelectorAll("tbody tr")].find((tr) => tr.textContent.includes("VDHG"));
-          const parts = [row.querySelector("th span"), row.querySelector("td p span:last-child")].map((el) => el.getBoundingClientRect());
+          const parts = [row.querySelector("th p > span:last-child"), row.querySelector("td p span:last-child")].map((el) => el.getBoundingClientRect());
           return {
             avatar_width: row.querySelector("th .rounded-full").getBoundingClientRect().width,
             scroll_width: region.scrollWidth,
@@ -226,5 +246,7 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
         assert_operator part_left, :>=, left - 1, "a phone line starts outside the card: #{sizes.inspect}"
         assert_operator part_right, :<=, right + 1, "a phone line ends outside the card: #{sizes.inspect}"
       end
+      weight, return_line = sizes["parts"]
+      assert_operator weight[1], :<=, return_line[0], "the weight runs into the return: #{sizes.inspect}"
     end
 end
