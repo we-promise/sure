@@ -40,7 +40,7 @@
 <div class="mt-4 space-y-4">
 <div class="flex items-center gap-2">
 <form class="button_to" method="post" action="/mercury_items/UUID/sync?source=panel">
-<button class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm text-primary border border-secondary bg-transparent hover:bg-surface-hover" type="submit">
+<button class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm text-primary border border-secondary bg-transparent hover:bg-surface-hover active:bg-surface-hover" type="submit">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-4 h-4 text-secondary">
 <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8">
 </path>
@@ -56,7 +56,7 @@
 </form>
 <form class="button_to" method="post" action="/mercury_items/UUID">
 <input type="hidden" name="_method" value="delete" />
-<button aria-label="Disconnect Test Mercury Connection" class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm text-destructive border border-secondary bg-transparent hover:bg-container-inset-hover" data-turbo-confirm="Disconnect Test Mercury Connection?" type="submit">
+<button aria-label="Disconnect Test Mercury Connection" class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm text-destructive border border-secondary bg-transparent hover:bg-container-inset-hover active:bg-container-inset-hover" data-turbo-confirm="Disconnect Test Mercury Connection?" type="submit">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-4 h-4 text-destructive text-secondary">
 <path d="M10 11v6">
 </path>
@@ -94,14 +94,14 @@
 </div>
 </div>
 <div class="flex flex-wrap justify-end gap-2">
-<a class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-primary bg-gray-200 theme-dark:bg-gray-700 hover:bg-gray-300 theme-dark:hover:bg-gray-600 disabled:bg-gray-200 theme-dark:disabled:bg-gray-600" data-turbo-frame="modal" href="/mercury_items/UUID/setup_accounts">
+<a class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-primary bg-gray-200 theme-dark:bg-gray-700 hover:button-bg-secondary-strong-hover active:button-bg-secondary-strong-hover disabled:bg-gray-200 theme-dark:disabled:bg-gray-600" data-turbo-frame="modal" href="/mercury_items/UUID/setup_accounts">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915">
 </path>
 <circle cx="12" cy="12" r="3">
 </circle>
 </svg>Set up accounts</a>
-<button type="submit" class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg w-full justify-center px-3 py-2 text-sm text-inverse bg-inverse hover:bg-inverse-hover disabled:bg-gray-500 theme-dark:disabled:bg-gray-400" data-turbo-submits-with="Submitting...">
+<button type="submit" class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg w-full justify-center px-3 py-2 text-sm text-inverse bg-inverse hover:bg-inverse-hover active:bg-inverse-hover disabled:bg-gray-500 theme-dark:disabled:bg-gray-400" data-turbo-submits-with="Submitting...">
 <span class="min-w-0 truncate">Update connection</span>
 </button>
 </div>
@@ -138,7 +138,7 @@
 </div>
 <p class="text-xs text-secondary px-1 -mt-1">Use a separate named connection for each Mercury login/API token you want to sync. For sandbox testing, use<code>https://api-sandbox.mercury.com/api/v1</code>as the Base URL. Mercury requires IP whitelisting - make sure to add your IP in the Mercury dashboard.</p>
 <div class="flex justify-end">
-<button type="submit" class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg w-full justify-center px-3 py-2 text-sm text-inverse bg-inverse hover:bg-inverse-hover disabled:bg-gray-500 theme-dark:disabled:bg-gray-400" data-turbo-submits-with="Submitting...">
+<button type="submit" class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg w-full justify-center px-3 py-2 text-sm text-inverse bg-inverse hover:bg-inverse-hover active:bg-inverse-hover disabled:bg-gray-500 theme-dark:disabled:bg-gray-400" data-turbo-submits-with="Submitting...">
 <span class="min-w-0 truncate">Add Mercury connection</span>
 </button>
 </div>
