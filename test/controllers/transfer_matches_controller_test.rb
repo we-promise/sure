@@ -1,6 +1,7 @@
 require "test_helper"
 
 class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
+  include BondPositionsTestHelper
   include EntriesTestHelper
   include GoalPledgeTestHelper
 
@@ -23,6 +24,34 @@ class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "[role=option][data-value=?]", visible_inflow.id
     assert_select "[role=option][data-value=?]", hidden_inflow.id, count: 0
+  end
+
+  test "create refuses to match a bond purchase" do
+    purchase = create_bond_position(account: accounts(:investment), purchased_on: Date.current, amount: 100).entry
+    inflow = create_transaction(amount: -100, account: accounts(:depository))
+
+    assert_no_difference "Transfer.count" do
+      post transaction_transfer_match_path(purchase), params: {
+        transfer_match: { method: "existing", matched_entry_id: inflow.id }
+      }
+    end
+
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("transfer_matches.create.bond_position_movement"), flash[:alert]
+  end
+
+  test "create refuses a bond purchase as the matched entry" do
+    purchase = create_bond_position(account: accounts(:investment), purchased_on: Date.current, amount: 100).entry
+    inflow = create_transaction(amount: -100, account: accounts(:depository))
+
+    assert_no_difference "Transfer.count" do
+      post transaction_transfer_match_path(inflow), params: {
+        transfer_match: { method: "existing", matched_entry_id: purchase.id }
+      }
+    end
+
+    assert_redirected_to transactions_url
+    assert_equal "A bond purchase can't be part of a transfer", flash[:alert]
   end
 
   test "new shows account logos and preselects the closest candidate and first account" do

@@ -157,7 +157,18 @@ class Balance::ForwardCalculator < Balance::BaseCalculator
       # otherwise their flows would materialize a balance dated in the future,
       # and Balance::Materializer#update_account_info would surface that as the
       # account's *current* balance. See Entry#scheduled? and Balance::SyncCache.
-      [ account.entries.excluding_pending.where(date: ..Date.current).maximum(:date), account.holdings.maximum(:date) ].compact.max || Date.current
+      [
+        account.entries.excluding_pending.where(date: ..Date.current).maximum(:date),
+        account.holdings.maximum(:date),
+        bond_accrual_end_date
+      ].compact.max || Date.current
+    end
+
+    # A bond's value changes every day until it matures, so balances run
+    # through the last maturity date, or today if that is earlier.
+    def bond_accrual_end_date
+      last_maturity = account.bond_positions.maximum(:maturity_date)
+      [ last_maturity, Date.current ].min if last_maturity
     end
 
     # Negative entries amount on an "asset" account means, "account value has increased"

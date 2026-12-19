@@ -15,6 +15,7 @@ class Transfer < ApplicationRecord
   validate :transfer_has_opposite_amounts
   validate :transfer_within_date_range
   validate :transfer_has_same_family
+  validate :legs_are_not_bond_purchases
 
   # Runs on every destroy, including the cascade when one leg's transaction
   # (or its entry) is deleted, so the surviving leg never keeps a transfer kind
@@ -353,6 +354,14 @@ class Transfer < ApplicationRecord
     def transfer_has_different_accounts
       return unless inflow_transaction&.entry && outflow_transaction&.entry
       errors.add(:base, :different_accounts) if to_account == from_account
+    end
+
+    # A bond purchase moves value between an account's cash and its bond, so
+    # pairing it with another account's entry would count the money twice.
+    def legs_are_not_bond_purchases
+      return unless [ inflow_transaction, outflow_transaction ].compact.any?(&:bond_position_movement?)
+
+      errors.add(:base, :bond_position_movement)
     end
 
     def transfer_has_same_family

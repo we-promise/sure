@@ -1,0 +1,76 @@
+---
+en:
+  bond_positions:
+    unsupported_account: Bonds can only be added to manual investment accounts.
+    products:
+      us_t_bill_4w: US T-Bill (4 weeks)
+      us_t_bill_52w: US T-Bill (52 weeks)
+      us_t_note_2y: US T-Note (2 years)
+      us_t_note_10y: US T-Note (10 years)
+      es_letra_3m: ES Letra del Tesoro (3 months)
+      es_letra_6m: ES Letra del Tesoro (6 months)
+      es_letra_12m: ES Letra del Tesoro (12 months)
+    subtypes:
+      zero_coupon: Zero-Coupon Bill
+      fixed_coupon: Fixed Coupon Bond
+    new:
+      title: Add bond to %{account}
+    edit:
+      title: Edit bond in %{account}
+    create:
+      success: Bond added
+    update:
+      success: Bond updated
+    destroy:
+      success: Bond removed
+    holding_row:
+      matures: Matures %{date}
+      matured: Matured %{date}
+      principal: Principal
+      no_return: No interest yet
+    show:
+      purchased: Purchased %{date}
+      overview: Overview
+      principal: Principal
+      current_value: Current book value
+      rate: Interest rate
+      maturity: Maturity date
+      book_value_hint: Value accrues from the bond's rate. It is not a market price.
+      matured_hint: This bond has matured. Its value stays at its maturity value until you remove it.
+      details: Details
+      history: History
+      no_history: No interest has accrued yet.
+      history_period: "Period %{period}: %{start} - %{end}"
+      history_value: "Value %{opening} -> %{closing}"
+      history_interest: Interest %{interest}
+      history_capitalized: Capitalized
+      history_partial: Partial period
+      history_coupon: Coupon accrued
+      settings: Settings
+      delete_title: Delete bond
+      delete_subtitle: Remove this bond and its purchase entry.
+      delete: Delete
+      delete_confirm: Remove this bond?
+    form:
+      purchased_on: Purchase date
+      amount: Amount paid
+      product_code: Product
+      product_code_blank: Custom / no preset
+      product_hint: The product sets the bond type, term and coupon frequency.
+      cusip: CUSIP
+      isin: ISIN
+      term_months: Term (months)
+      subtype: Bond type
+      coupon_frequency: Coupon frequency
+      interest_rate: Interest rate (%)
+      interest_rate_placeholder: "4.25"
+      coupon_frequencies:
+        monthly: Monthly
+        quarterly: Quarterly
+        semi_annual: Semi-annual
+        annual: Annual
+        at_maturity: At maturity
+      submit: Add bond
+      update: Update bond
+    activity:
+      purchase_name: "Bond purchase: %{name}"
