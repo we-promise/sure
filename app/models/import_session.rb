@@ -286,6 +286,19 @@ class ImportSession < ApplicationRecord
     Rails.logger.error("ImportSession publish failed import_session_id=#{id} exception=#{error.class}")
   end
 
+  # The Holding records of every chunk, in chunk order. A trade's chunk
+  # reads them for the cost basis locks its entry time must not be lifted
+  # across (Family::DataImporter#legacy_lock_times), which an export writes
+  # after every trade, so often in a later chunk. Read once per session
+  # object, as publish processes every chunk through the same one.
+  def holding_records
+    @holding_records ||= imports.ordered_by_sequence.flat_map do |chunk|
+      next [] unless chunk.ndjson_file.attached?
+
+      Family::DataImporter.holding_records_in(chunk.ndjson_file.download.force_encoding(Encoding::UTF_8))
+    end
+  end
+
   def aggregate_chunk_summaries
     imports.reload.each_with_object({}) do |import, totals|
       merge_summary!(totals, import.summary || {})

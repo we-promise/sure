@@ -60,6 +60,22 @@ class Family::DataImporter
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]
   end
 
+  # The Holding records of an NDJSON file, in file order. Only a line that
+  # names the type, or spells something with a \u escape (as JSON may spell
+  # the type), is parsed.
+  def self.holding_records_in(content)
+    content.each_line.filter_map do |line|
+      next unless line.include?("Holding") || line.include?("\\u")
+
+      record = begin
+        JSON.parse(line)
+      rescue JSON::ParserError
+        nil
+      end
+      record if record.is_a?(Hash) && record["type"] == "Holding"
+    end
+  end
+
   MAPPING_TYPES = {
     accounts: "Account",
     categories: "Category",
@@ -118,6 +134,7 @@ class Family::DataImporter
     }
     account_targets.each { |source_id, account| @id_mappings[:accounts][source_id] = account.id }
     @security_cache = {}
+    @file_lock_times = {}
     @pending_replacements = {}
     @created_account_ids = []
     @created_entry_ids = []
@@ -127,6 +144,7 @@ class Family::DataImporter
 
   def import!
     records = parse_ndjson
+    @file_lock_times = file_lock_times(lock_holding_records(records["Holding"] || []))
     @oldest_import_entry_dates_by_account = oldest_import_entry_dates_by_account(records)
     @imported_opening_anchor_account_ids = imported_opening_anchor_account_ids(records["Valuation"] || [])
 
@@ -1376,6 +1394,10 @@ class Family::DataImporter
 
     def import_trades(records)
       imported = {}
+      entry_time_floors = {}
+      db_entry_time_floors_loaded = {}
+      lock_time_cache = {}
+      chunk_external_ids = records.filter_map { |record| session_entry_external_id("Trade", record.dig("data", "id")) }
 
       records.each do |record|
         data = record["data"]
@@ -1417,7 +1439,7 @@ class Family::DataImporter
         import_trade_fee(trade, data)
         import_exchange_rate(trade, data, "Trade")
 
-        entry ||= Entry.new(entryable: trade)
+        entry ||= Entry.new(id: next_trade_entry_id, entryable: trade)
         entry.assign_attributes(
           account: account,
           date: Date.parse(data["date"].to_s),
@@ -1431,8 +1453,38 @@ class Family::DataImporter
           entry.external_id = session_entry_external_id("Trade", old_id)
           entry.source = session_entry_source
         end
+        # The floor is per security: a lock's coverage is decided per
+        # security (Holding::Materializer#entered_since_lock?), so lifting
+        # one security's trades past another's would move the other across
+        # its locks. The two paths agree because the saved entry's time is
+        # a floor candidate here just as it is in the database floor a
+        # later chunk reads, and the floor only ever rises: an explicit
+        # entry time earlier than the floor is kept as that entry's time
+        # but does not lower the floor for the trades after it.
+        floor_key = [ account.id, entry.date, security.id ]
+        floor = entry_time_floors[floor_key]
+        # The database floor is only read when a legacy record will use it:
+        # explicit entry times never lift, so a file that carries them pays
+        # no query per security. It is merged once per key, at that first
+        # legacy record, over whatever this chunk has already floored.
+        if missing_import_value?(data["entry_created_at"]) && !db_entry_time_floors_loaded[floor_key]
+          db_entry_time_floors_loaded[floor_key] = true
+          db_floor = session_trade_entry_time_floor(account, entry.date, security, entry, chunk_external_ids)
+          floor = entry_time_floors[floor_key] = [ floor, db_floor ].compact.max
+        end
+        lock_times = if floor && missing_import_value?(data["entry_created_at"])
+          legacy_lock_times(account, security, data, entry.date, lock_time_cache)
+        else
+          []
+        end
+        import_trade_created_at(entry, trade, data, floor, lock_times)
 
         entry.save!
+        # A qty 0 trade moves no units (see Holding::Materializer), so its
+        # entry time floors nothing, here or in the database floor above.
+        if trade.qty.nonzero? && entry.created_at && (floor.nil? || entry.created_at > floor)
+          entry_time_floors[floor_key] = entry.created_at
+        end
         imported[old_id] = entry
         import_lot_total_cost(entry, data["lot_total_cost"])
         @created_entry_ids << entry.id if created
@@ -1458,6 +1510,303 @@ class Family::DataImporter
       return invalid_record!("Trade", "fee", raw) unless parsed&.finite? && !parsed.negative? && fee < TRADE_FEE_LIMIT
 
       trade.fee = fee
+    end
+
+    # When a trade was entered decides whether a cost basis lock set before
+    # it covers it (Holding::Materializer#entered_since_lock?,
+    # Holding::TradeCalculatorHelpers#restate_at_manual_cost_basis), and
+    # orders a day's trades on replay. Both read the entry's time, which can
+    # differ from the trade's (see Family::DataExporter), so each is restored
+    # to its own record. A restored lock keeps the time it was set, so a
+    # trade keeps the time it was entered, on every import as for the fee:
+    # stamped with the import's time, every trade would read as entered after
+    # every restored lock. A file written before the entry's time was added
+    # carries the trade's only, which then stands for both. A null or blank
+    # value is missing like an absent key, so it falls back the same way. A
+    # file without one, such as one written by hand, leaves the import's
+    # time. A value that is not a time is dropped and counted; the record
+    # still imports.
+    #
+    # The fallback stands unless it contradicts the file's order. An older
+    # export lists a day's trades as entered (see Family::DataExporter) but
+    # carries no entry time, so the order is the only record of it: a
+    # replacement buy's trade can carry a later time than the sale that
+    # names it, the buy's entry having been moved back when the buy was
+    # stored. Falling back blindly would replay the sale before the buy
+    # and refuse the named lot, so a legacy entry time not after the
+    # previous same-day, same-security trade's is lifted just past it. Not
+    # after, not only before: at an equal time the file order is the only
+    # order there is, so a sale listed first still replays first.
+    # Explicit entry times are never moved; their order, not the file's,
+    # governs. (They also never lower the floor for later trades: see
+    # import_trades.)
+    # A trade with neither time is stamped at import, and that stamp is
+    # lifted past the floor like a trade time: the file order it arrived
+    # in is the only order a legacy trade has, so a buy carrying only a
+    # (later) trade time must not be overtaken by the sale after it just
+    # because the sale's stamp is the restore clock. The lift moves only
+    # the entry's time; the trade keeps the import time it was stamped
+    # with. A record already in the database keeps the times it has.
+    #
+    # The lift also stops at a lock it would cross. A lock covers the
+    # trades entered no later than it, so lifting a legacy entry time
+    # from at or before a lock to after it would take the trade out of
+    # the lock's coverage on replay (Holding::Materializer#entered_since_lock?,
+    # Holding::TradeCalculatorHelpers#restate_at_manual_cost_basis). The
+    # entry then stays at the lock's time, where it is not entered after
+    # it, even though that may leave it at or before the floor and so
+    # out of file order: one time cannot honour both, and the lock's
+    # coverage is the user's own record while the legacy order is only
+    # the file's. Explicit entry times are never lifted, so they never
+    # meet this. A sale is excepted from the cap only below the floor:
+    # its lot's entry had to be entered no later than it, a hard ordering
+    # dependency, and the floor stands at or after that entry. Capping
+    # the sale at a lock below the floor could leave it entered before
+    # the lot it names -- the lot link is dropped in one file, and
+    # refused in a chunk holding both -- while crossing such a lock
+    # only loses the lock's coverage of the sale, a soft outcome. A lock
+    # at or after the floor needs no exception: capping the sale there
+    # keeps it at or after the lot's entry, and lot_source_for? accepts
+    # an equal time ([source.date, source.created_at] <=> [sale.date,
+    # sale.created_at] <= 0), so even a lot entered exactly at the lock
+    # still links. Only a lock below the floor is ignored for a sale
+    # (qty < 0); every other crossed lock caps the lift.
+    def import_trade_created_at(entry, trade, data, entry_time_floor = nil, lock_times = [])
+      created_at = import_entered_time(data, "created_at")
+      legacy_entry_time = missing_import_value?(data["entry_created_at"])
+      entry_created_at = legacy_entry_time ? created_at : import_entered_time(data, "entry_created_at")
+      if legacy_entry_time && entry_created_at.nil? && !entry.persisted?
+        created_at = entry_created_at = Time.current
+      end
+      if legacy_entry_time && entry_created_at && entry_time_floor && entry_created_at <= entry_time_floor
+        # ActiveSupport 8.1.4.1 (see Gemfile.lock) defines no singular
+        # Integer#microsecond, so + 1.microsecond raises NoMethodError.
+        # A Rational is core Ruby: Time#+ accepts it exactly, with no
+        # dependence on which singular or plural duration a given
+        # ActiveSupport version defines for Integer.
+        lifted = entry_time_floor + Rational(1, 1_000_000)
+        crossed = lock_times.select { |locked_at| entry_created_at <= locked_at && locked_at < lifted }
+        crossed.select! { |locked_at| locked_at >= entry_time_floor } if trade.qty&.negative?
+        entry_created_at = crossed.min || lifted
+      end
+
+      trade.created_at = created_at if created_at
+      entry.created_at = entry_created_at if entry_created_at
+      entry.created_at
+    end
+
+    # The times at which this account's locks on this security were set,
+    # for locks dated on or after the trade's date: those are the locks
+    # that can cover the trade (Holding::Materializer#entered_since_lock?).
+    # A lock already in the database (an earlier import, or an earlier
+    # chunk of this session) is read from there; the holdings being
+    # imported are read from the records, since holdings import after
+    # trades: the file's own, or in a session every chunk's (see
+    # lock_holding_records), so a lock in a later chunk caps a lift as it
+    # does in one file. Only the locks the import leaves count: a holding
+    # in the records replaces the one in the database with the same date
+    # and currency, and of several such records the last one is what is
+    # saved (upsert_imported_holding!), so a lock it replaces, or that a
+    # later record of the same holding does, never caps a trade.
+    def legacy_lock_times(account, security, data, date, cache)
+      # A trade naming a security takes that security's locks and, when
+      # it carries a ticker, the same ticker's locks too: a holding may
+      # be defined by ticker and MIC alone, and the holdings import
+      # accepts and binds such a row, so its lock must not be missed
+      # just because the trade also names the security. The ticker key
+      # carries the trade's exchange MIC, so it matches only a holding
+      # with the same MIC (or none, when the trade has none): the same
+      # ticker on another exchange is another security, and its lock
+      # never caps this trade. Without a security id, the ticker key
+      # is the only one. Two trades resolved to the same security can
+      # name it by different keys, so the keys are part of the cache key:
+      # each trade gets the locks its own keys find.
+      keys = []
+      keys << [ data["account_id"], data["security_id"] ] if data["security_id"].present?
+      keys << [ data["account_id"], data["ticker"].to_s.upcase, data["exchange_operating_mic"].to_s.upcase ] if data["ticker"].present?
+
+      cache[[ account.id, security.id, date, keys ]] ||= begin
+        # The holding a record saves is the account's, security's, date's
+        # and currency's; the last record found for one wins, as in the
+        # holdings import.
+        snapshots = {}
+        keys.each do |key|
+          (@file_lock_times[key] || {}).each do |(holding_date, currency), snapshot|
+            holding = [ holding_date, currency || account.currency ]
+            current = snapshots[holding]
+            snapshots[holding] = snapshot if current.nil? || snapshot[:position] > current[:position]
+          end
+        end
+
+        db_times = account.holdings.where(security: security, cost_basis_locked: true)
+          .where.not(cost_basis_locked_at: nil).where("holdings.date >= ?", date)
+          .pluck(:date, :currency, :cost_basis_locked_at)
+          .reject { |holding_date, currency, _| snapshots.key?([ holding_date, currency ]) }
+          .map(&:last)
+        file_times = snapshots.filter_map { |(holding_date, _), snapshot| snapshot[:locked_at] if holding_date >= date }
+        (db_times + file_times).uniq
+      end
+    end
+
+    # A session imports its chunks one at a time, and an export writes the
+    # holdings after every trade, so the chunk with a trade often runs
+    # before the chunk with the holding that locks it. The locks a trade's
+    # lift must not cross are therefore read from the holdings of every
+    # chunk of the session, in chunk order, the order they are saved in.
+    # An import that is not one of its session's stored chunks reads its
+    # own.
+    def lock_holding_records(own_records)
+      return own_records unless @import_session && @import && @import.import_session_id == @import_session.id
+
+      @import_session.holding_records
+    end
+
+    # The last record for a holding (account, security, date, currency) is
+    # the one the holdings import saves, so each is kept by its position:
+    # a lock it replaces, by an unlocked snapshot or a later lock, is gone.
+    # A record the holdings import skips (no ticker, no usable date) saves
+    # nothing and replaces nothing.
+    def file_lock_times(records)
+      records.each_with_index.each_with_object(Hash.new { |hash, key| hash[key] = {} }) do |(record, position), times|
+        data = record["data"]
+        next unless data.is_a?(Hash) && data["account_id"].present? && data["ticker"].present?
+
+        date = begin
+          Date.parse(data["date"].to_s)
+        rescue Date::Error
+          nil
+        end
+        next unless date
+
+        # Read as the holdings import reads it, so the lock compared here
+        # is the lock it saves; a value it cannot read leaves no time.
+        locked_at = begin
+          imported_holding_locked_at(data) if truthy?(data["cost_basis_locked"])
+        rescue ArgumentError
+          nil
+        end
+        snapshot = { position: position, locked_at: locked_at }
+        holding = [ date, data["currency"] ]
+        # Keyed by the file's own ids, as the trade records naming the same
+        # account and security are, with the ticker as a fallback for a
+        # record that carries no security id. The fallback key carries
+        # the holding's exchange MIC (blank when it has none), matching
+        # the trade side's key, so a lock on the same ticker at another
+        # exchange never caps an unrelated trade.
+        times[[ data["account_id"], data["security_id"] ]][holding] = snapshot if data["security_id"].present?
+        times[[ data["account_id"], data["ticker"].to_s.upcase, data["exchange_operating_mic"].to_s.upcase ]][holding] = snapshot
+      end
+    end
+
+    def imported_holding_locked_at(data)
+      Time.zone.parse(data["cost_basis_locked_at"].to_s) if data["cost_basis_locked_at"].present?
+    end
+
+    # The latest entry time already imported for the account, day and
+    # security in this session. Chunks arrive in file order, so a trade in
+    # a later chunk follows every same-day trade of the same security an
+    # earlier chunk brought in, and the floor above must reach back across
+    # the chunk boundary. Entries carry no security, so the trades join
+    # (as in Holding::Materializer#entered_since_lock?) does the filtering.
+    def session_trade_entry_time_floor(account, date, security, entry, chunk_external_ids = [])
+      return unless @import_session
+
+      scope = account.entries.trades
+        .joins("INNER JOIN trades ON trades.id = entries.entryable_id")
+        .where(date: date, source: session_entry_source, trades: { security_id: security.id })
+        .where.not(trades: { qty: 0 })
+      scope = scope.where.not(id: entry.id) if entry.persisted?
+      # This chunk's own trades are floored by the hash above in file order;
+      # on a replay they are already in the database and must not floor
+      # each other a second time.
+      scope = scope.where.not(external_id: chunk_external_ids) if chunk_external_ids.present?
+      scope.maximum("entries.created_at")
+    end
+
+    # A supplied time must be a complete timestamp string. Parsing a partial
+    # one fills the missing parts from the current date (a time-only "09:00"
+    # becomes today at 09:00, a numeric 12 the 12th of this month), so the
+    # same file would cover different trades by a lock depending on when it
+    # is restored. Anything else supplied is dropped and counted, like any
+    # other value a record cannot hold (invalid_record!); a session import,
+    # strict about every field, fails the chunk on it instead.
+    def import_entered_time(data, field)
+      raw = data[field]
+      return if missing_import_value?(raw)
+
+      time = complete_import_timestamp(raw)
+      time || invalid_record!("Trade", field, raw)
+    end
+
+    def complete_import_timestamp(raw)
+      return unless raw.is_a?(String)
+
+      value = raw.strip
+      match = value.match(/\A(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|([+-])(\d{2}):?(\d{2}))?\z/i)
+      return unless match
+
+      year, month, day, hour, minute = match.captures.first(5).map(&:to_i)
+      return unless Date.valid_date?(year, month, day)
+
+      # An out-of-range offset component (+0060, +2400) parses by carrying
+      # into the next unit, which would read back as the file's own time
+      # and pass the component check below, so refuse it here.
+      if match[7] && !match[7].match?(/\Az\z/i)
+        return unless match[9].to_i <= 23 && match[10].to_i <= 59
+      end
+
+      time = Time.zone.parse(value)
+      return unless time
+
+      # Parsing normalizes an impossible time (2026-02-30 becomes March 2,
+      # a spring-forward hour becomes the next valid one) instead of
+      # failing, so the parsed components, read at the offset the file
+      # states, must still be the ones the file gave. Without a stated
+      # offset the parse reads in the zone, so its own offset is used.
+      designator = match[7]
+      offset = if designator.nil?
+        time.utc_offset
+      elsif designator.match?(/\Az\z/i)
+        0
+      else
+        sign = match[8] == "-" ? -1 : 1
+        sign * ((match[9].to_i * 3600) + (match[10].to_i * 60))
+      end
+      local = time.getlocal(offset)
+      return unless [ local.year, local.month, local.day, local.hour, local.min ] == [ year, month, day, hour, minute ]
+      return if match[6] && local.sec != match[6].to_i
+
+      time
+    rescue ArgumentError
+      nil
+    end
+
+    # A day's trades entered together, as a batch import enters them, share
+    # a time, and replay then orders them by entry id (Entry.chronological,
+    # Holding::AVG_COST_REPLAY_ORDER), which is how the export lists them.
+    # Restoring the times alone would leave that order to the new ids, drawn
+    # at random, so a sale could take a different lot. A new trade's entry
+    # instead takes an id that sorts after every one this import gave before
+    # it, so the file's order stays the replay order, and the times are
+    # never moved to break a tie, which could carry a trade across a lock.
+    # Across chunks that guarantee does not extend automatically: each chunk
+    # runs through its own importer instance, so @last_trade_entry_id does
+    # not carry over. A later chunk's ids (UUID v7) sort after an earlier
+    # chunk's only when their times separate in the UUIDv7 timestamp bits;
+    # if those bits are equal, the random bits can reverse the order. The
+    # increment below orders ids only within one instance (one chunk).
+    def next_trade_entry_id
+      id = SecureRandom.uuid_v7(extra_timestamp_bits: 12)
+      if @last_trade_entry_id && id <= @last_trade_entry_id
+        # .last(32) keeps the id at 128 bits instead of widening it on a
+        # carry past 128 bits. If @last_trade_entry_id were all ones, the
+        # increment would wrap to zero; that is unreachable in practice, and
+        # with no id above 128 bits for it to sort after, order cannot be
+        # preserved there. The cap makes no ordering claim at overflow.
+        following = (@last_trade_entry_id.delete("-").to_i(16) + 1).to_s(16).rjust(32, "0").last(32)
+        id = following.unpack("a8a4a4a4a12").join("-")
+      end
+      @last_trade_entry_id = id
     end
 
     # A blank rate clears one: the export writes none when the record had no
@@ -1516,9 +1865,12 @@ class Family::DataImporter
     # an average account keeps but ignores it (Trade#lot_choices); it must
     # still be a sale, not a transfer out, naming an acquisition of its
     # security, in its account, that replays before it: an earlier date, or
-    # the same date and entered no later. Entries are stamped in file order,
-    # so a same-day lot listed after its sale is refused. A file without one
-    # clears an earlier import's choice.
+    # the same date and entered no later. Entries keep the time the file says
+    # they were entered, or are stamped in file order when it says none, so
+    # a same-day lot entered after its sale is refused. The one exception is a
+    # legacy entry time lifted to the file's order (see
+    # import_trade_created_at), where the file itself puts the lot first.
+    # A file without a named lot clears an earlier import's choice.
     def import_lot_sources(records, imported)
       unnamed = []
 
@@ -1597,7 +1949,7 @@ class Family::DataImporter
           cost_basis_carried: truthy?(data["cost_basis_carried"]) || false,
           cost_basis_locked_qty: data["cost_basis_locked_qty"]&.to_d,
           cost_basis_locked_unit_cost: data["cost_basis_locked_unit_cost"]&.to_d,
-          cost_basis_locked_at: (Time.zone.parse(data["cost_basis_locked_at"].to_s) if data["cost_basis_locked_at"].present?),
+          cost_basis_locked_at: imported_holding_locked_at(data),
           security_locked: truthy?(data["security_locked"]) || false
         }
 
