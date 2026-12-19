@@ -93,4 +93,32 @@ class ProviderImportTombstoneTest < ActiveSupport::TestCase
     assert_equal Set["plaid_gone"], ProviderImportTombstone.external_ids_for(@account, source: "plaid")
     assert_equal 2, ProviderImportTombstone.external_ids_for(@account).size
   end
+
+  # Provider cleanup (for example Sharesight removing dividend entries
+  # while its skip-dividends setting is on) destroys entries directly.
+  # Those rows are still in the provider payload, so they must not be
+  # tombstoned: turning the setting back off has to restore them.
+  test "a plain destroy does not tombstone, so the row can be imported again" do
+    entry = @adapter.import_transaction(
+      external_id: "sharesight_payout_1",
+      amount: -25.00,
+      currency: "USD",
+      date: Date.today,
+      name: "Payout",
+      source: "sharesight"
+    )
+
+    entry.destroy!
+
+    assert_not ProviderImportTombstone.tombstoned?(account: @account, source: "sharesight", external_id: "sharesight_payout_1")
+    reimported = @adapter.import_transaction(
+      external_id: "sharesight_payout_1",
+      amount: -25.00,
+      currency: "USD",
+      date: Date.today,
+      name: "Payout",
+      source: "sharesight"
+    )
+    assert reimported.present?
+  end
 end

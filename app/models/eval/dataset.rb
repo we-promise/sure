@@ -5,12 +5,13 @@ class Eval::Dataset < ApplicationRecord
   has_many :runs, class_name: "Eval::Run", foreign_key: :eval_dataset_id, dependent: :destroy
 
   validates :name, presence: true, uniqueness: true
-  validates :eval_type, presence: true, inclusion: { in: %w[categorization merchant_detection chat] }
+  validates :eval_type, presence: true, inclusion: { in: %w[categorization merchant_detection merchant_enhancement chat] }
   validates :version, presence: true
 
   scope :active, -> { where(active: true) }
   scope :for_categorization, -> { where(eval_type: "categorization") }
   scope :for_merchant_detection, -> { where(eval_type: "merchant_detection") }
+  scope :for_merchant_enhancement, -> { where(eval_type: "merchant_enhancement") }
   scope :for_chat, -> { where(eval_type: "chat") }
 
   # Import dataset from a YAML file
@@ -99,6 +100,8 @@ class Eval::Dataset < ApplicationRecord
       Eval::Runners::CategorizationRunner
     when "merchant_detection"
       Eval::Runners::MerchantDetectionRunner
+    when "merchant_enhancement"
+      Eval::Runners::MerchantEnhancementRunner
     when "chat"
       Eval::Runners::ChatRunner
     else
@@ -113,6 +116,8 @@ class Eval::Dataset < ApplicationRecord
       Eval::Metrics::CategorizationMetrics
     when "merchant_detection"
       Eval::Metrics::MerchantDetectionMetrics
+    when "merchant_enhancement"
+      Eval::Metrics::MerchantEnhancementMetrics
     when "chat"
       Eval::Metrics::ChatMetrics
     else

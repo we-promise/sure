@@ -91,6 +91,22 @@ class PlaidAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal @plaid_account.current_balance, @plaid_account.current_account.balance # Overriden by processor
   end
 
+  test "keeps a rename committed after the sync loaded the account" do
+    expect_default_subprocessor_calls
+
+    account_provider = AccountProvider.create!(account: @plaid_account.current_account, provider: @plaid_account)
+    stale = account_provider.account
+    renamed = Account.find(stale.id)
+    renamed.update!(name: "User updated name")
+    renamed.lock_attr!(:name)
+    AccountProvider.stubs(:find_by).with(provider: @plaid_account).returns(account_provider)
+    @plaid_account.update!(name: "Plaid renamed")
+
+    PlaidAccount::Processor.new(@plaid_account).process
+
+    assert_equal "User updated name", renamed.reload.name
+  end
+
   test "account processing failure halts further processing" do
     Account.any_instance.stubs(:save!).raises(StandardError.new("Test error"))
 
