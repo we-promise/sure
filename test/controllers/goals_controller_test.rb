@@ -322,6 +322,18 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @goal.reload.expected_annual_return
   end
 
+  # The column keeps hundredths of a percent. A stored value off the field's
+  # step would fail the browser's validation and block every later submit.
+  test "the edit form steps the expected return in the stored precision" do
+    @goal.update_column(:expected_annual_return, BigDecimal("0.0655"))
+
+    get edit_goal_url(@goal)
+    field = css_select("input[name='goal[expected_annual_return_percent]']").first
+    assert_equal BigDecimal("6.55"), BigDecimal(field["value"])
+    assert_equal 0, BigDecimal(field["value"]) % BigDecimal(field["step"]),
+                 "#{field['value']} is off the field's step of #{field['step']}"
+  end
+
   test "update refuses an expected return past 50%" do
     patch goal_url(@goal), params: { goal: { expected_annual_return_percent: "51" } }
 
