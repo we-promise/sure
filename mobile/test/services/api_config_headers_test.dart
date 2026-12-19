@@ -5,6 +5,8 @@ import 'package:sure_mobile/models/custom_proxy_header.dart';
 import 'package:sure_mobile/services/api_config.dart';
 
 void main() {
+  const androidCategory = kIsWeb ? 'other' : 'flutter_android';
+
   tearDown(() {
     debugDefaultTargetPlatformOverride = null;
   });
@@ -27,7 +29,7 @@ void main() {
       'X-Auth-Id': 'id',
       'X-Auth-Secret': 'secret',
       'Authorization': 'Bearer token',
-      'X-Sure-Client': 'flutter_android',
+      'X-Sure-Client': androidCategory,
       'Accept': 'application/json',
     });
   });
@@ -40,7 +42,7 @@ void main() {
     expect(ApiConfig.jsonHeaders(), {
       'X-Mobile-Bypass': 'pass',
       'Content-Type': 'application/json',
-      'X-Sure-Client': 'flutter_android',
+      'X-Sure-Client': androidCategory,
       'Accept': 'application/json',
     });
   });
@@ -81,14 +83,15 @@ void main() {
 
     expect(ApiConfig.htmlHeaders(), {
       'X-Auth-Id': 'id',
-      'X-Sure-Client': 'flutter_android',
+      'X-Sure-Client': androidCategory,
       'Accept': 'text/html',
     });
   });
+
   test('client category follows platform for both authentication modes', () {
     for (final entry in {
-      TargetPlatform.android: 'flutter_android',
-      TargetPlatform.iOS: 'flutter_ios',
+      TargetPlatform.android: androidCategory,
+      TargetPlatform.iOS: kIsWeb ? 'other' : 'flutter_ios',
       TargetPlatform.linux: 'other',
     }.entries) {
       debugDefaultTargetPlatformOverride = entry.key;
