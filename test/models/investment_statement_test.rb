@@ -2753,6 +2753,7 @@ class InvestmentStatementTest < ActiveSupport::TestCase
   # ---------------------------------------------- unconvertible currencies
 
   test "unconvertible_currencies names an account currency with no rate" do
+    ExchangeRate.stubs(:provider).returns(nil)
     create_investment_account(balance: 1000, currency: "USD")
     create_investment_account(balance: 1000, currency: "EUR")
     create_investment_account(balance: 1000, currency: "ZAR")
@@ -2764,6 +2765,7 @@ class InvestmentStatementTest < ActiveSupport::TestCase
   # An unrated account counts only when the allocation would have taken value
   # from it: a positive balance, or positive holdings, as positive_account_cash.
   test "unconvertible_currencies names an unrated account only when it adds value" do
+    ExchangeRate.stubs(:provider).returns(nil)
     create_investment_account(balance: 0, currency: "ZAR")
     create_investment_account(balance: -50, currency: "GBP")
     assert_empty @statement.unconvertible_currencies, "an empty or negative account with no holdings leaves nothing out"
@@ -2775,6 +2777,7 @@ class InvestmentStatementTest < ActiveSupport::TestCase
   # A provider position in a rated currency, in an account whose own currency
   # has no rate: the position counts, but the account's balance cannot convert.
   test "unconvertible_currencies names an unrated account that holds a positive position" do
+    ExchangeRate.stubs(:provider).returns(nil)
     account = create_investment_account(balance: 0, currency: "ZAR")
     provider = synced_provider_for(account)
     Holding.create!(account: account, security: create_classified_security(asset_class: "equity"),
@@ -2786,6 +2789,7 @@ class InvestmentStatementTest < ActiveSupport::TestCase
 
   # A provider can report a position in a currency other than its account's.
   test "unconvertible_currencies names a held position's currency with no rate" do
+    ExchangeRate.stubs(:provider).returns(nil)
     account = create_investment_account(balance: 1000, currency: "USD")
     provider = synced_provider_for(account)
     holding = Holding.create!(account: account, security: create_classified_security(asset_class: "equity"),
