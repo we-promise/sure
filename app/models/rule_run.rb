@@ -51,13 +51,25 @@ class RuleRun < ApplicationRecord
   # so a job that finishes at once finds itself counted.
   def await_ai!(count) = self.class.update_counters(id, pending_jobs_count: 1, transactions_awaiting_ai: count)
 
+  # Synchronous actions seed these rows before the first AI job can start.
+  # Every AI batch then counts only the keys its own insert added. Duplicate
+  # ids in one call are dropped first: Postgres refuses the same row twice
+  # in a single INSERT ... ON CONFLICT statement.
+  def record_modified_ids(ids)
+    ids.to_a.compact.uniq.each_slice(1_000).sum do |slice|
+      rows = slice.map { |transaction_id| { rule_run_id: id, transaction_id: } }
+      RuleRun::Modification.insert_all(rows, returning: %w[transaction_id]).rows.size
+    end
+  end
+
   # An AI job is done with `handled` of its transactions (applied, skipped or given up on), and
-  # `modified` of them changed. Called per batch, so a client can watch the run count down.
-  # Capped as in complete_job!; job_transactions_modified keeps the AI's own changes.
-  def ai_handled!(handled:, modified: 0)
-    return if handled.zero? && modified.zero?
+  # `modified_ids` identifies the ones that changed. Called per batch, so a client can watch the run count down.
+  # Capped as in complete_job!; job_transactions_modified keeps the new transactions the AI jobs changed.
+  def ai_handled!(handled:, modified_ids: [])
+    return if handled.zero? && modified_ids.empty?
 
     save_locked do
+      modified = record_modified_ids(modified_ids)
       self.job_transactions_modified += modified
       self.transactions_modified = [ transactions_modified + modified, transactions_queued ].min
       self.transactions_awaiting_ai = [ transactions_awaiting_ai - handled, 0 ].max
@@ -85,9 +97,9 @@ class RuleRun < ApplicationRecord
   end
 
   # Thread-safe method to complete a job and update the run.
-  # transactions_modified also holds the rule's other actions' changes and is
-  # counted per change, so it is capped at the matched transactions;
-  # job_transactions_modified is what the AI jobs changed.
+  # transactions_modified also holds the rule's other actions' changes and
+  # counts each transaction once, so it is capped at the matched transactions;
+  # job_transactions_modified is the new transactions the AI jobs changed.
   def complete_job!(modified_count: 0)
     drained = false
 
@@ -99,6 +111,7 @@ class RuleRun < ApplicationRecord
 
       # Preserve a previously recorded failure while still draining pending jobs.
       self.status = "success" if pending_jobs_count <= 0 && !failed?
+      clear_modified_ids if pending_jobs_count.zero?
     end
 
     # A Sidekiq retry of a job that failed before finds nothing left to
@@ -118,6 +131,7 @@ class RuleRun < ApplicationRecord
       self.status = "failed"
       existing_error_messages = error_message.to_s.split("\n").reject(&:blank?)
       self.error_message = (existing_error_messages + [ current_error_message ]).uniq.join("\n")
+      clear_modified_ids if pending_jobs_count.zero?
     end
 
     capture_failure_debug_log(error:, source:, transaction_ids:) if should_log
@@ -127,6 +141,12 @@ class RuleRun < ApplicationRecord
   end
 
   private
+    # The modification rows dedupe AI batches against each other and against
+    # the synchronous actions, so they're only needed while jobs are pending.
+    def clear_modified_ids
+      RuleRun::Modification.where(rule_run_id: id).delete_all
+    end
+
     # Changes the run under its row lock and saves it. A failed save, or a save whose enclosing
     # transaction rolled back, leaves its changes on the record, and Rails refuses to lock a record
     # with unsaved changes, so they're discarded: the next update (often the failure's own) can

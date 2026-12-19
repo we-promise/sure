@@ -27,7 +27,7 @@ class Api::V1::RuleRuns::ProgressesControllerTest < ActionDispatch::IntegrationT
                    "transactions_awaiting_ai" => 50, "transactions_modified" => 0, "finished" => false },
                  JSON.parse(response.body)["data"].except("updated_at"))
 
-    @rule_run.ai_handled!(handled: 25, modified: 20)
+    @rule_run.ai_handled!(handled: 25, modified_ids: Array.new(20) { SecureRandom.uuid })
 
     get api_v1_rule_run_progress_url(@rule_run), headers: { "X-Api-Key" => @api_key.display_key }
     progress = JSON.parse(response.body)["data"]
@@ -35,7 +35,7 @@ class Api::V1::RuleRuns::ProgressesControllerTest < ActionDispatch::IntegrationT
   end
 
   test "a finished run reports nothing awaiting" do
-    @rule_run.ai_handled!(handled: 50, modified: 30)
+    @rule_run.ai_handled!(handled: 50, modified_ids: Array.new(30) { SecureRandom.uuid })
     @rule_run.complete_job!
 
     get api_v1_rule_run_progress_url(@rule_run), headers: { "X-Api-Key" => @api_key.display_key }

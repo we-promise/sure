@@ -352,22 +352,24 @@ class Rule::RunnerTest < ActiveSupport::TestCase
 
     assert_equal 0, run.transactions_blocked
 
-    # The AI's changes cannot take modified past the matched count.
-    run.ai_handled!(handled: 2, modified: 2)
+    # The job changed both matches, including the one just tagged.
+    run.ai_handled!(handled: 2, modified_ids: [ @whole_foods.id, @other.id ])
     run.complete_job!
 
     assert_equal "success", run.reload.status
     assert_equal 2, run.transactions_modified
+    assert_equal 1, run.job_transactions_modified
     assert_equal 0, run.transactions_blocked
   end
 
   test "an AI job that reports before the run records its own changes keeps them" do
-    # The job finishes inside rule.apply, before the runner writes its counts.
+    extra = [ "Coffee shop", "Bookstore", "Toy outlet" ].map { |name| create_transaction(account: @account, name: name).transaction }
+    # Report before the runner writes its own count. Both the tag action and
+    # the AI job change the hardware store transaction, and neither changes Coffee shop.
     Family.any_instance.stubs(:auto_categorize_transactions_later).with do |_transactions, rule_run_id:|
-      RuleRun.find(rule_run_id).ai_handled!(handled: 4, modified: 4)
+      RuleRun.find(rule_run_id).ai_handled!(handled: 5, modified_ids: [ @whole_foods.id, @other.id, extra.second.id ])
       true
     end.returns(true)
-    extra = [ "Coffee shop", "Bookstore", "Toy outlet" ].map { |name| create_transaction(account: @account, name: name).transaction }
     [ @whole_foods, extra.first, extra.second ].each { |transaction| transaction.tags << @tag_a }
     rule = create_rule("Mixed", "o", tags: [ @tag_a ])
     rule.actions.create!(action_type: "auto_categorize")
@@ -375,9 +377,8 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.first   # as returned, not reloaded
 
     assert_equal 5, run.transactions_queued
-    assert_equal 4, run.job_transactions_modified
-    # The tag changed 2 and the job 4; the sum is capped at the 5 matched.
-    assert_equal 5, run.transactions_modified
+    assert_equal 2, run.job_transactions_modified
+    assert_equal 4, run.transactions_modified
   end
 
   test "a rule with only an AI action records nothing modified until its job reports" do
