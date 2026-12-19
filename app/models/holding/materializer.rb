@@ -28,6 +28,7 @@ class Holding::Materializer
     Rails.logger.info("Persisting #{@holdings.size} holdings")
     persist_holdings
     persist_lots
+    Holding::StuckProviderPrices.new(account, security_ids: security_ids).apply!
 
     if strategy == :forward && security_ids.nil?
       purge_stale_holdings

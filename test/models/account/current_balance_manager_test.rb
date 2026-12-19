@@ -247,6 +247,30 @@ class Account::CurrentBalanceManagerTest < ActiveSupport::TestCase
     assert_equal 1000, older.amount
   end
 
+  test "a stale anchor preserved as a reconciliation is marked as the provider's" do
+    Rails.configuration.x.balance.stubs(:reuse_explained_anchor).returns(false)
+    manager = Account::CurrentBalanceManager.new(@linked_account)
+    manager.set_current_balance(1000)
+    anchor = @linked_account.valuations.current_anchor.first
+    assert_nil anchor.origin
+
+    travel_to Date.current + 1.day do
+      Account::CurrentBalanceManager.new(@linked_account).set_current_balance(1200)
+    end
+
+    assert_equal "reconciliation", anchor.reload.kind
+    assert_equal "provider", anchor.origin
+  end
+
+  test "a statement older than the anchor is marked as the provider's" do
+    manager = Account::CurrentBalanceManager.new(@linked_account)
+    manager.set_current_balance(2000)
+
+    manager.set_current_balance(1000, date: Date.current - 1.day)
+
+    assert_equal "provider", @linked_account.entries.valuations.find_by!(date: Date.current - 1.day).entryable.origin
+  end
+
   # Two statements carrying the same date are one anchor, not an anchor and a
   # reconciliation sitting on the same day.
   test "a repeated statement date updates the anchor in place" do

@@ -1,0 +1,119 @@
+# Finds the days a provider's price feed stalled for a security: the provider
+# reported one price for at least MIN_TRADING_DAYS trading days in a row while
+# the security's stored market price, in the same currency, moved. Those days
+# are valued at the stored market price; the provider's quantity stands.
+#
+# The latest provider snapshot is the current position and is never judged,
+# whatever its date. A row Sure has already repriced keeps the provider's
+# figure in provider_price, so each sync judges the feed as the provider
+# reported it.
+class Holding::StuckProviderPrices
+  MIN_TRADING_DAYS = 3
+  # On the last day before the run, the provider's price was still live, so a
+  # quoted market price further from it than this is likely another listing
+  # or security.
+  MAX_START_GAP = BigDecimal("0.05")
+
+  Row = Data.define(:id, :security_id, :currency, :date, :qty, :reported_price, :provider_price, :account_provider_id)
+  Run = Data.define(:rows, :market_prices)
+
+  def initialize(account, security_ids: nil)
+    @account = account
+    @security_ids = security_ids
+  end
+
+  # Writes the market price onto each stuck row, and gives a row repriced on
+  # an earlier sync back its provider price once it is no longer stuck.
+  def apply!
+    stuck = runs.flat_map { |run| run.rows.filter_map { |row| [ row, run.market_prices[row.date] ] if run.market_prices[row.date] } }
+    stuck_ids = stuck.map { |row, _| row.id }.to_set
+
+    stuck.each do |row, price|
+      Holding.where(id: row.id).update_all(price: price, amount: row.qty * price, provider_price: row.reported_price)
+    end
+
+    provider_rows.each do |row|
+      next if row.provider_price.nil? || stuck_ids.include?(row.id)
+
+      Holding.where(id: row.id).update_all(price: row.provider_price, amount: row.qty * row.provider_price, provider_price: nil)
+    end
+
+    # Logged when a run first shows up or grows, not on every sync after.
+    runs.each { |run| capture(run) if run.rows.any? { |row| row.provider_price.nil? && run.market_prices[row.date] } }
+  end
+
+  private
+    attr_reader :account
+
+    def runs
+      @runs ||= provider_rows.group_by { |row| [ row.security_id, row.currency ] }.flat_map do |(security_id, currency), rows|
+        rows.chunk_while { |a, b| a.reported_price == b.reported_price }.each_cons(2).filter_map do |earlier_rows, run_rows|
+          market = run_rows.filter_map { |row| (price = market_price(security_id, currency, row.date)) && [ row.date, price ] }.to_h
+          trading_days = run_rows.count { |row| quoted?(security_id, currency, row.date) }
+          next if trading_days < MIN_TRADING_DAYS || market.values.uniq.size < 2
+          next unless close_to_live_price?(earlier_rows, security_id, currency)
+
+          Run.new(rows: run_rows, market_prices: market)
+        end
+      end
+    end
+
+    # The last day of the earlier price with a quoted market price is where the
+    # feed was last seen live. A run that starts a security's history has no
+    # such day, so nothing shows the market price is this security's at all,
+    # and it is left as reported. A live price of zero gives an infinite gap,
+    # never a close one.
+    def close_to_live_price?(earlier_rows, security_id, currency)
+      live = earlier_rows.reverse_each.find { |row| quoted?(security_id, currency, row.date) }
+      return false unless live
+
+      ((market_price(security_id, currency, live.date) - live.reported_price).abs / live.reported_price) <= MAX_START_GAP
+    end
+
+    def provider_rows
+      @provider_rows ||= begin
+        scope = account.holdings.where.not(account_provider_id: nil).where.not(qty: 0)
+        scope = scope.where(date: ...account.latest_provider_holdings_snapshot_date)
+        scope = scope.where(security_id: @security_ids) if @security_ids
+        scope.order(:date)
+          .pluck(:id, :security_id, :currency, :date, :qty, Arel.sql("COALESCE(provider_price, price)"), :provider_price, :account_provider_id)
+          .map { |values| Row.new(*values) }
+      end
+    end
+
+    def market_price(security_id, currency, date)
+      market_prices[[ security_id, currency, date ]]&.price
+    end
+
+    def quoted?(security_id, currency, date)
+      market_prices[[ security_id, currency, date ]]&.carried_forward == false
+    end
+
+    def market_prices
+      @market_prices ||= Security::Price
+        .where(security_id: provider_rows.map(&:security_id).uniq, date: provider_rows.map(&:date).uniq)
+        .index_by { |price| [ price.security_id, price.currency, price.date ] }
+    end
+
+    def capture(run)
+      first = run.rows.find { |row| run.market_prices[row.date] }
+      account_provider = AccountProvider.find_by(id: first.account_provider_id)
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "warn",
+        message: "Provider price unchanged for #{run.market_prices.size} days while the market price moved; valued at the market price",
+        source: self.class.name,
+        account: account,
+        account_provider: account_provider,
+        provider_key: account_provider&.provider_name,
+        metadata: {
+          security_id: first.security_id,
+          currency: first.currency,
+          first_stuck_date: first.date.iso8601,
+          last_stuck_date: run.rows.last.date.iso8601,
+          provider_price: first.reported_price.to_s,
+          market_price: run.market_prices[first.date].to_s
+        }
+      )
+    end
+end
