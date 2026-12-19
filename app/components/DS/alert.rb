@@ -2,15 +2,19 @@ class DS::Alert < DesignSystemComponent
   VARIANTS = %i[info success warning error destructive].freeze
   LIVE_MODES = %i[none status alert].freeze
 
-  def initialize(message: nil, title: nil, variant: :info, live: :none)
+  # @param compact [Boolean] Renders the alert as a single line of colored text
+  #   with its icon, without the boxed container, for status lines such as a
+  #   card header. A title, when given, leads the line.
+  def initialize(message: nil, title: nil, variant: :info, live: :none, compact: false)
     @message = message
     @title = title
     @variant = normalize_variant(variant)
     @live = normalize_live(live)
+    @compact = compact
   end
 
   private
-    attr_reader :message, :title, :variant, :live
+    attr_reader :message, :title, :variant, :live, :compact
 
     def normalize_variant(raw)
       sym = raw.respond_to?(:to_sym) ? raw.to_sym : nil
@@ -42,6 +46,21 @@ class DS::Alert < DesignSystemComponent
       end
 
       "#{base_classes} #{variant_classes}"
+    end
+
+    def compact_classes
+      text_class = case variant
+      when :success
+        "text-success"
+      when :warning
+        "text-warning"
+      when :error, :destructive
+        "text-destructive"
+      else
+        "text-info"
+      end
+
+      "flex items-center gap-1 #{text_class}"
     end
 
     def icon_name

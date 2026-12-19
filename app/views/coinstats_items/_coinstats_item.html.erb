@@ -49,10 +49,7 @@
               </p>
               <%# Balances or DeFi positions the sync could not refresh were kept, so the sync is not shown as a full success. %>
               <% if stats["total_errors"].to_i.positive? %>
-                <div class="text-warning flex items-center gap-1">
-                  <%= icon "alert-triangle", size: "sm", color: "warning" %>
-                  <%= tag.span t(".partial_sync_warning") %>
-                </div>
+                <%= render DS::Alert.new(message: t(".partial_sync_warning"), variant: :warning, compact: true) %>
               <% end %>
             <% end %>
           </div>
