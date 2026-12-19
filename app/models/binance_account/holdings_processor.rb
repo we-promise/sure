@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 # Creates/updates Holdings for each asset in the combined BinanceAccount.
-# One Holding per (symbol, source) pair.
+# One Holding per symbol: an asset held in several wallets shares one security,
+# and holdings are unique per security and day.
 class BinanceAccount::HoldingsProcessor
   include BinanceAccount::UsdConverter
 
@@ -26,8 +27,9 @@ class BinanceAccount::HoldingsProcessor
       return
     end
 
-    assets.each { |asset| process_asset(asset) }
-    cleanup_stale_holdings!(assets)
+    positions = aggregate_positions(assets)
+    positions.each { |position| process_position(position) }
+    cleanup_stale_holdings!(positions)
   rescue StandardError => e
     Rails.logger.error "BinanceAccount::HoldingsProcessor - error: #{e.message}"
     nil
@@ -56,42 +58,54 @@ class BinanceAccount::HoldingsProcessor
     # Nothing removed them before, and the account page reads exactly today's
     # rows — so a coin sold hours ago was still in the portfolio.
     #
-    # Keyed on what the PAYLOAD contains, not on what was successfully
-    # imported: an asset whose security could not be resolved is skipped above,
-    # and deleting it would turn that failure into a disappeared holding.
-    def cleanup_stale_holdings!(assets)
+    # Keyed on the symbols the PAYLOAD contains, not on what was successfully
+    # imported nor on their wallets: an asset whose security could not be
+    # resolved is skipped above, and its row still carries the previous
+    # sources' id when those sources changed. Deleting it would turn that
+    # failure into a disappeared holding.
+    def cleanup_stale_holdings!(positions)
       provider_id = binance_account.account_provider&.id
       return if provider_id.nil?
 
-      keep = assets.filter_map { |asset| external_id_for(asset) }
       scope = account.holdings.where(account_provider_id: provider_id, date: Date.current)
-      scope = scope.where.not(external_id: keep) if keep.any?
+      if positions.any?
+        keep = positions.map { |position| holding_external_id_pattern(position[:symbol]) }
+        scope = scope.where.not("holdings.external_id LIKE ANY (ARRAY[?])", keep)
+      end
 
       removed = scope.delete_all
       Rails.logger.info "BinanceAccount::HoldingsProcessor - removed #{removed} holding(s) no longer in the wallet" if removed.positive?
     end
 
-    def external_id_for(asset)
-      symbol = asset["symbol"] || asset[:symbol]
-      source = asset["source"] || asset[:source]
-      return if symbol.blank?
-      return if (asset["total"] || asset[:total]).to_d.zero?
-
-      holding_external_id(symbol, source)
+    # A single wallet keeps its historical id, so existing rows still match.
+    def holding_external_id(symbol, sources)
+      "binance_#{symbol}_#{Array(sources).join('+')}_#{Date.current}"
     end
 
-    def holding_external_id(symbol, source)
-      "binance_#{symbol}_#{source}_#{Date.current}"
+    # Matches today's id of a symbol whatever its wallets.
+    def holding_external_id_pattern(symbol)
+      "#{Holding.sanitize_sql_like("binance_#{symbol}_")}%#{Holding.sanitize_sql_like("_#{Date.current}")}"
     end
 
-    def process_asset(asset)
-      symbol = asset["symbol"] || asset[:symbol]
-      return if symbol.blank?
+    # Only what is held: a margin debt arrives as a negative net balance, and
+    # adding it would leave a negative quantity that a Holding rejects, losing
+    # the asset altogether. Debts stay in the account balance, which nets them.
+    def aggregate_positions(assets)
+      assets.each_with_object({}) do |asset, positions|
+        symbol = asset["symbol"] || asset[:symbol]
+        total = (asset["total"] || asset[:total]).to_d
+        next if symbol.blank? || !total.positive?
 
-      total  = (asset["total"] || asset[:total]).to_d
-      source = asset["source"] || asset[:source]
+        position = positions[symbol] ||= { symbol: symbol, total: 0.to_d, sources: [] }
+        position[:total] += total
+        position[:sources] |= [ (asset["source"] || asset[:source]).to_s ]
+      end.values.each { |position| position[:sources].sort! }
+    end
 
-      return if total.zero?
+    def process_position(position)
+      symbol = position[:symbol]
+      total = position[:total]
+      source = position[:sources].join("+")
 
       ticker   = symbol.include?(":") ? symbol : "CRYPTO:#{symbol}"
       security = resolve_security(ticker, symbol)
@@ -120,7 +134,7 @@ class BinanceAccount::HoldingsProcessor
         date:                   Date.current,
         price:                  price,
         cost_basis:             nil,
-        external_id:            holding_external_id(symbol, source),
+        external_id:            holding_external_id(symbol, position[:sources]),
         account_provider_id:    binance_account.account_provider&.id,
         source:                 "binance",
         delete_future_holdings: false
@@ -128,7 +142,7 @@ class BinanceAccount::HoldingsProcessor
 
       Rails.logger.info "BinanceAccount::HoldingsProcessor - imported #{total} #{symbol} (#{source}) @ #{price_usd} USD → #{amount} #{target_currency}"
     rescue StandardError => e
-      Rails.logger.error "BinanceAccount::HoldingsProcessor - failed asset #{asset}: #{e.message}"
+      Rails.logger.error "BinanceAccount::HoldingsProcessor - failed asset #{position}: #{e.message}"
     end
 
     # Reported once a day per symbol: an asset nobody quotes any more would
