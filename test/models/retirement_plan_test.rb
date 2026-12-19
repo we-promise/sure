@@ -298,6 +298,270 @@ class RetirementPlanTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0.3"), projection.effective_savings_rate
   end
 
+  # Interest charged on a loan the user pays from their own accounts is paid
+  # by that loan payment, which the savings rate counts and the loan's own
+  # planner stream covers, so it is neither living costs nor a second expense.
+  test "interest on a loan paid from the user's accounts counts in neither living costs nor spending" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transfer(from_account: mine, to_account: loan, amount: 1_500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("24000"), projection.annual_living_costs
+    assert_equal BigDecimal("42000"), projection.annual_expenses
+  end
+
+  # Paid from an account outside the user's finances, the loan's charges are
+  # the only record of what it costs, so they stay.
+  test "interest on a loan paid from elsewhere still counts" do
+    mine = own_account(owner: @member, amount: 1_000)
+    theirs = own_account(owner: @admin, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transfer(from_account: theirs, to_account: loan, amount: 1_500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("31200"), projection.annual_living_costs
+    assert_equal BigDecimal("31200"), projection.annual_expenses
+  end
+
+  # The exclusion rests on a loan payment the plan counts: one dated in the
+  # window, of the loan_payment kind and not excluded.
+  test "a loan payment the plan does not count leaves the loan's interest in" do
+    {
+      "before the window" => ->(transfer) { transfer.outflow_transaction.update!(kind: "loan_payment") },
+      "a plain transfer" => ->(transfer) { },
+      "excluded" => ->(transfer) {
+        transfer.outflow_transaction.update!(kind: "loan_payment")
+        transfer.outflow_transaction.entry.update!(excluded: true)
+      }
+    }.each do |label, setup|
+      mine = own_account(owner: @member, amount: 1_000)
+      loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+      create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+      paid_on = label == "before the window" ? Date.new(2025, 2, 28) : AS_OF - 1.month
+      setup.call(create_transfer(from_account: mine, to_account: loan, amount: 1_500, date: paid_on))
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+      projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+      assert_equal BigDecimal("31200"), projection.annual_living_costs, label
+      [ mine, loan ].each(&:destroy!)
+    end
+  end
+
+  # The income statement leaves out a provider-pending payment and one from a
+  # tax-advantaged account, so neither pays the loan's interest in the plan.
+  test "a loan payment the income statement leaves out leaves the loan's interest in" do
+    {
+      "pending" => [ Depository.new, { "simplefin" => { "pending" => true } } ],
+      "from a tax-advantaged account" => [ Investment.new(subtype: "401k"), {} ]
+    }.each do |label, (source, extra)|
+      mine = own_account(owner: @member, amount: 1_000)
+      from = own_account(owner: @member, amount: 1_000, accountable: source)
+      loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+      create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+      create_transfer(from_account: from, to_account: loan, amount: 1_500, date: AS_OF - 1.month)
+        .outflow_transaction.update!(kind: "loan_payment", extra: extra)
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+      # A fresh family: it memoizes its tax-advantaged account ids.
+      projection = RetirementPlan.for(@member.reload).projection(as_of: AS_OF)
+
+      assert_equal BigDecimal("31200"), projection.annual_living_costs, label
+      [ mine, from, loan ].each(&:destroy!)
+    end
+  end
+
+  test "a card paid from the user's accounts keeps its charges" do
+    mine = own_account(owner: @member, amount: 1_000)
+    card = own_account(owner: @member, amount: 500, accountable: CreditCard.new)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transfer(from_account: mine, to_account: card, amount: 400, date: AS_OF - 1.month).outflow_transaction.update!(kind: "cc_payment")
+    create_transaction(account: card, date: AS_OF - 1.month, amount: 600)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("31200"), projection.annual_living_costs
+    assert_equal BigDecimal("31200"), projection.annual_expenses
+  end
+
+  # A repayment the provider records on the loan, with no matching entry in
+  # another account, is a loan_payment the income statement counts. One
+  # matched month must not take the other eleven repayments with it.
+  test "repayments recorded on the loan still count when one month's payment is matched" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    12.times do |i|
+      date = Date.new(2025, 3, 15) + i.months
+      create_transaction(account: mine, date: date, amount: 2_000)
+      if i < 11
+        create_transaction(account: loan, date: date, amount: -1_500, kind: "loan_payment")
+      else
+        create_transfer(from_account: mine, to_account: loan, amount: 1_500, date: date).outflow_transaction.update!(kind: "loan_payment")
+      end
+    end
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("42000"), projection.annual_expenses
+    assert_equal BigDecimal("24000"), projection.annual_living_costs
+  end
+
+  test "a repayment recorded on the loan pays that month's interest" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: -1_500, kind: "loan_payment")
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("24000"), projection.annual_living_costs
+    assert_equal BigDecimal("42000"), projection.annual_expenses
+  end
+
+  # A loan_payment recorded on the loan going out of it (positive), with no
+  # match, pays some other loan: it is spending, but none of this loan's
+  # interest.
+  test "a payment out of the loan pays none of its interest" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: 1_000, kind: "loan_payment")
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("31200"), projection.annual_living_costs
+    assert_equal BigDecimal("43200"), projection.annual_expenses
+  end
+
+  # Paid in February only: January's interest has no payment to cover it.
+  # January is 2,600 and February 2,000 (3,500 with the payment), so the
+  # medians are 2,300 and 3,050 a month.
+  test "interest in a month with no counted payment stays" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    [ Date.new(2026, 1, 15), Date.new(2026, 2, 15) ].each do |date|
+      create_transaction(account: mine, date: date, amount: 2_000)
+      create_transaction(account: loan, date: date, amount: 600)
+    end
+    create_transfer(from_account: mine, to_account: loan, amount: 1_500, date: Date.new(2026, 2, 15)).outflow_transaction.update!(kind: "loan_payment")
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("27600"), projection.annual_living_costs
+    assert_equal BigDecimal("36600"), projection.annual_expenses
+  end
+
+  # Checking pays Loan A and Loan A pays Loan B. Both payments are spending;
+  # only the two loans' interest goes.
+  test "a loan's payment to another loan still counts" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan_a = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    loan_b = own_account(owner: @member, amount: 50_000, accountable: amortising_loan)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transfer(from_account: mine, to_account: loan_a, amount: 1_500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
+    create_transfer(from_account: loan_a, to_account: loan_b, amount: 1_000, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
+    create_transaction(account: loan_a, date: AS_OF - 1.month, amount: 600)
+    create_transaction(account: loan_b, date: AS_OF - 1.month, amount: 300)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("54000"), projection.annual_expenses
+    assert_equal BigDecimal("24000"), projection.annual_living_costs
+  end
+
+  # A GBP payment into a USD loan with no GBP to USD rate is left out of the
+  # income statement, so it pays none of the loan's interest. With a rate,
+  # the same payment counts and the interest goes.
+  test "a payment with no rate into the family's currency leaves the interest in" do
+    pounds = own_account(owner: @member, amount: 1_000, currency: "GBP")
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transfer(from_account: pounds, to_account: loan, amount: 1_000, date: AS_OF - 1.month, currency: "GBP")
+      .outflow_transaction.update!(kind: "loan_payment")
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+    without_rate = RetirementPlan.for(@member).projection(as_of: AS_OF)
+    ExchangeRate.create!(from_currency: "GBP", to_currency: "USD", date: AS_OF - 1.month, rate: 1.5)
+    with_rate = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal [ BigDecimal("31200"), BigDecimal("31200") ], [ without_rate.annual_living_costs, without_rate.annual_expenses ]
+    assert_equal [ BigDecimal("24000"), BigDecimal("42000") ], [ with_rate.annual_living_costs, with_rate.annual_expenses ]
+  end
+
+  # Spending on a line of credit is drawn on the loan itself, so its rows are
+  # not only interest. They all stay, paid or not.
+  test "a line of credit keeps its charges" do
+    mine = own_account(owner: @member, amount: 1_000)
+    line = own_account(owner: @member, amount: 5_000, accountable: amortising_loan(subtype: "line_of_credit"))
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transfer(from_account: mine, to_account: line, amount: 500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
+    create_transaction(account: line, date: AS_OF - 1.month, amount: 600)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("31200"), projection.annual_living_costs
+    assert_equal BigDecimal("37200"), projection.annual_expenses
+  end
+
+  # A home-equity loan is often drawn on like a line of credit, so it is
+  # spared the same way: a draw on it stays spending in a month it is paid.
+  test "a home-equity loan keeps its charges" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 50_000, accountable: amortising_loan(subtype: "home_equity"))
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transfer(from_account: mine, to_account: loan, amount: 500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("31200"), projection.annual_living_costs
+    assert_equal BigDecimal("37200"), projection.annual_expenses
+  end
+
+  # A loan with no repayment terms has no stream of its own, and may be a
+  # line of credit linked as a Loan with no subtype, so its rows stay
+  # spending in a month it is repaid.
+  test "a loan with no repayment terms keeps its charges" do
+    mine = own_account(owner: @member, amount: 1_000)
+    line = own_account(owner: @member, amount: 5_000, accountable: Loan.new)
+    12.times do |i|
+      date = Date.new(2025, 3, 15) + i.months
+      create_transaction(account: mine, date: date, amount: 2_000)
+      create_transaction(account: line, date: date, amount: -300, kind: "loan_payment")
+      create_transaction(account: line, date: date, amount: 40)
+    end
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("24480"), projection.annual_living_costs
+    assert_equal BigDecimal("28080"), projection.annual_expenses
+  end
+
+  test "beside a loan with repayment terms, a loan without them keeps its charges" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    line = own_account(owner: @member, amount: 5_000, accountable: Loan.new)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    [ loan, line ].each { |account| create_transaction(account: account, date: AS_OF - 1.month, amount: -300, kind: "loan_payment") }
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+    create_transaction(account: line, date: AS_OF - 1.month, amount: 40)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("24480"), projection.annual_living_costs
+    assert_equal BigDecimal("31680"), projection.annual_expenses
+  end
+
   # AS_OF is 15 March 2026, so the window is 1 March 2025 to 28 February 2026.
   test "the FI number reads the 12 whole months before the reference month" do
     mine = own_account(owner: @member, amount: 1_000)
@@ -369,6 +633,11 @@ class RetirementPlanTest < ActiveSupport::TestCase
   end
 
   private
+    # Rate, term and principal: enough for Loan#amortizable?.
+    def amortising_loan(subtype: nil)
+      Loan.new(subtype: subtype, rate_type: "fixed", interest_rate: 6, term_months: 300, initial_balance: 200_000)
+    end
+
     def own_account(owner:, amount:, currency: "USD", accountable: Depository.new, date: AS_OF)
       account = Account.create!(
         family: @family, owner: owner, accountable: accountable,
