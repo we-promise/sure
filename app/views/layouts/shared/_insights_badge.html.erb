@@ -4,5 +4,6 @@
     still positions against the lightbulb link. Targeted by attribute because
     the layout renders the lightbulb twice (desktop header, mobile top nav).
     Unread count stays a hand-rolled inverse chip — DS::Pill's filled neutral
-    tone is not theme-swapped and disappears on dark nav surfaces. %>
-<span data-insights-badge class="contents"><% if count.positive? %><span class="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-inverse text-inverse text-[10px] font-medium flex items-center justify-center pointer-events-none"><%= count > 9 ? "9+" : count %></span><% end %></span>
+    tone is not theme-swapped and disappears on dark nav surfaces. The
+    app-badge controller copies the count onto the installed app's icon. %>
+<span data-insights-badge data-controller="app-badge" data-app-badge-count-value="<%= count %>" class="contents"><% if count.positive? %><span class="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-inverse text-inverse text-[10px] font-medium flex items-center justify-center pointer-events-none"><%= count > 9 ? "9+" : count %></span><% end %></span>

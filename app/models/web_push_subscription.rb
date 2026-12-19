@@ -128,6 +128,8 @@ class WebPushSubscription < ApplicationRecord
   end
 
   # The browser adapter for PushDelivery. Lock-screen text stays generic.
+  # An insight push also carries the lightbulb's unread count, which the service
+  # worker shows on the installed app's icon; a test send leaves the icon alone.
   def deliver(delivery)
     payload = I18n.with_locale(user.family.locale) do
       {
@@ -137,6 +139,7 @@ class WebPushSubscription < ApplicationRecord
         data: { path: delivery.insight ? "/insights#insight_#{delivery.insight_id}" : "/insights" }
       }
     end
+    payload[:badge] = user.family.insights.unread.count if delivery.insight
     WebPush::Client.new.deliver(subscription: self, payload: payload)
   rescue WebPush::Client::TransientError => e
     raise PushDelivery::TransientError, e.message
