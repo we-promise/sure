@@ -1,7 +1,7 @@
 require "test_helper"
 
 class Transactions::TransactionRowCacheTest < ActionView::TestCase
-  include TransactionsHelper
+  include TransactionsHelper, EntriesHelper
 
   setup do
     Current.session = Session.create!(user: users(:family_admin))
@@ -140,6 +140,14 @@ class Transactions::TransactionRowCacheTest < ActionView::TestCase
 
     @transfer_hint_transaction_ids = Set.new
     assert_not_includes render_row, dom_id(@transaction, :transfer_hint)
+  end
+
+  test "a row cached with the unread dot is drawn without it once the row is read" do
+    @unread_entry_ids = Set[@entry.id]
+    assert_includes render_row, I18n.t("transactions.transaction.unread")
+
+    @unread_entry_ids = Set.new
+    assert_not_includes render_row, I18n.t("transactions.transaction.unread")
   end
 
   test "the key changes with the BUILD_COMMIT_SHA of the deployed image" do
