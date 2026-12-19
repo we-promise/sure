@@ -6,6 +6,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
   NATURES = %w[income expense inflow outflow].freeze
   INVALID_NATURE_MESSAGE = "nature must be one of: #{NATURES.join(", ")}".freeze
+  INVALID_ACTIVITY_LABEL_MESSAGE = "investment_activity_label must be null or one of: #{Transaction::ACTIVITY_LABELS.join(", ")}".freeze
   # The index `type` filter, as Transaction::Search natures.
   TYPE_FILTER_NATURES = { "income" => "inflow", "expense" => "outflow" }.freeze
 
@@ -160,6 +161,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     return render_validation_error("Unknown tag id") if tags_provided? && unknown_tag_ids?
     return render_validation_error("Unknown category id") if unknown_category_id?
     return render_validation_error("Unknown merchant id") if unknown_merchant_id?
+    return render_validation_error(INVALID_ACTIVITY_LABEL_MESSAGE) if invalid_activity_label?
 
     rule_input = @entry.rule_input_snapshot
     updated = false
@@ -178,6 +180,9 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
         @entry.sync_account_later if sync_needed
         @entry.lock_saved_attributes!
+        # Lock the label explicitly: a tag save above resets saved_changes, and
+        # a null sent over a nil label is no change, yet both are user choices.
+        @entry.transaction.lock_attr!(:investment_activity_label) if activity_label_provided?
         @entry.mark_user_modified! if @user_modified
 
         @transaction = @entry.transaction
@@ -314,8 +319,33 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     def transaction_params
       params.require(:transaction).permit(
         :date, :amount, :name, :description, :notes, :currency,
-        :category_id, :merchant_id, :nature, :user_modified, tag_ids: []
+        :category_id, :merchant_id, :nature, :user_modified, :investment_activity_label, tag_ids: []
       )
+    end
+
+    # investment_activity_label changes only when the request names it: an
+    # explicit JSON null clears it, and "" keeps it, matching category_id.
+    # Read the raw param, since strong parameters drops non-scalars and a
+    # false would read as blank.
+    def raw_activity_label
+      params[:transaction][:investment_activity_label]
+    end
+
+    def activity_label_provided?
+      params[:transaction].key?(:investment_activity_label) &&
+        (raw_activity_label.nil? || (raw_activity_label.is_a?(String) && raw_activity_label.present?))
+    end
+
+    def requested_activity_label
+      raw_activity_label.presence
+    end
+
+    def invalid_activity_label?
+      return false unless params[:transaction].key?(:investment_activity_label)
+      return false if raw_activity_label.nil?
+
+      !(raw_activity_label.is_a?(String) &&
+        (raw_activity_label.blank? || Transaction::ACTIVITY_LABELS.include?(raw_activity_label)))
     end
 
     # An API client can opt a transaction it creates or updates into the
@@ -367,6 +397,9 @@ class Api::V1::TransactionsController < Api::V1::BaseController
           # "not provided" from "explicitly set to empty"
         }.compact_blank
       }
+      if activity_label_provided?
+        entry_params[:entryable_attributes][:investment_activity_label] = requested_activity_label
+      end
 
       # A nature without an amount applies to the stored amount.
       if transaction_params[:amount].present?
