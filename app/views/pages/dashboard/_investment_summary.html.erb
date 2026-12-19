@@ -28,7 +28,9 @@
     <% holdings = investment_statement.top_holdings(limit: 5) %>
     <% if holdings.any? %>
       <%= render DS::Table.new(rows: holdings, inset: true, label: t(".top_holdings_label"), class: "@container mx-4") do |table| %>
-        <% table.with_column(t(".holding"), row_header: true) do |holding| %>
+        <%# w-full max-w-0 lets the column take the table's spare width and truncate
+            within it; the min-w-32 below keeps it from collapsing on a narrow card. %>
+        <% table.with_column(t(".holding"), row_header: true, class: "w-full max-w-0") do |holding| %>
           <div class="flex items-center gap-3">
             <% if holding.security.logo_url.present? %>
               <img src="<%= holding.security.logo_url %>" alt="<%= holding.ticker %>" class="w-8 h-8 shrink-0 rounded-full border border-secondary">
@@ -37,11 +39,11 @@
                 <%= holding.ticker.to_s.first(2).presence || "—" %>
               </div>
             <% end %>
-            <div class="max-w-32">
+            <div class="min-w-32 flex-1">
               <p class="font-medium truncate"><%= holding.ticker %></p>
-              <p class="text-xs text-secondary">
-                <%= truncate(holding.name, length: 20) %>
-                <span class="@md:hidden whitespace-nowrap privacy-sensitive">· <span class="sr-only"><%= t(".weight") %></span> <%= holding.weight ? number_to_percentage(holding.weight, precision: 1) : t("shared.holding_value.unavailable") %></span>
+              <p class="flex gap-1 text-xs text-secondary">
+                <span class="truncate" title="<%= holding.name %>"><%= holding.name %></span>
+                <span class="@md:hidden shrink-0 whitespace-nowrap privacy-sensitive">· <span class="sr-only"><%= t(".weight") %></span> <%= holding.weight ? number_to_percentage(holding.weight, precision: 1) : t("shared.holding_value.unavailable") %></span>
               </p>
             </div>
           </div>

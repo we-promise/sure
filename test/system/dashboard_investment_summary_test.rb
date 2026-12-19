@@ -6,9 +6,9 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
   setup do
     @user = users(:family_admin)
 
-    # The widest row the widget renders: a name that fills the truncated
-    # 20-character cell, a seven-figure value, and a cost basis so RETURN
-    # shows a percentage rather than "-".
+    # The widest row the widget renders: a name too long for a phone-width
+    # cell, a seven-figure value, and a cost basis so RETURN shows a
+    # percentage rather than "-".
     @vdhg = Holding.create!(
       account: accounts(:investment),
       security: Security.create!(ticker: "VDHG", name: "Vanguard Diversified High Growth Index ETF"),
@@ -56,7 +56,7 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
   end
 
   test "the holdings table scrolls sideways when even two columns do not fit" do
-    page.current_window.resize_to(320, 700)
+    page.current_window.resize_to(280, 700)
     sign_in @user
 
     find("#investment-summary table")
@@ -97,7 +97,7 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
   end
 
   test "the holdings region scrolls from the keyboard" do
-    page.current_window.resize_to(320, 700)
+    page.current_window.resize_to(280, 700)
     sign_in @user
 
     region = find(REGION)
@@ -121,6 +121,7 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
       assert_no_selector "tbody tr th", text: "·"
       assert_no_selector "tbody td:nth-child(3) p", visible: true
       row = find("tbody tr", text: "VDHG")
+      assert_selector "tbody tr th span", exact_text: @vdhg.name, visible: true
       assert_equal [ expected_weight, expected_value, expected_return ], row.all("td", visible: true).map { |td| td.text.strip },
         "the VDHG row's WEIGHT, VALUE and RETURN cells"
     end
@@ -148,6 +149,15 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
     assert_equal "right", styles["value_align"]
     assert_equal "right", styles["return_align"]
     assert_equal "nowrap", styles["value_white_space"]
+  end
+
+  test "the holding name uses the width a wide card leaves it" do
+    page.current_window.resize_to(1920, 1200)
+    sign_in @user
+
+    name = find("#{REGION} tbody tr th span", exact_text: @vdhg.name, visible: true)
+    sizes = page.evaluate_script("({ scroll: arguments[0].scrollWidth, client: arguments[0].clientWidth })", name)
+    assert_equal sizes["client"], sizes["scroll"], "the name is cut short despite the spare width: #{sizes.inspect}"
   end
 
   private
