@@ -27,6 +27,10 @@ class Assistant::Function::GetRecurringTransactions < Assistant::Function
         Income is never netted against spend.
       INSTRUCTIONS
     end
+
+    def read_only?
+      true
+    end
   end
 
   def strict_mode?
