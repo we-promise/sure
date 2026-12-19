@@ -471,6 +471,8 @@ class User < ApplicationRecord
       end
 
       AccountStatement.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current) if accounts_to_move.any?
+      # A contribution limit belongs to the old family, so moved accounts leave it.
+      ContributionLimitAccount.where(account: accounts_to_move).delete_all
 
       provider_items_to_move.each do |provider_item|
         if provider_item.is_a?(FinancekitItem)
