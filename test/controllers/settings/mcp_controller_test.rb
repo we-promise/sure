@@ -2,6 +2,7 @@ require "test_helper"
 
 class Settings::McpControllerTest < ActionDispatch::IntegrationTest
   setup do
+    ensure_tailwind_build
     @user = users(:family_admin)
     sign_in @user
     MobileDevice.instance_variable_set(:@shared_oauth_application, nil)

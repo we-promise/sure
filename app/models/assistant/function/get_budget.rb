@@ -98,6 +98,7 @@ class Assistant::Function::GetBudget < Assistant::Function
         Budget.find_existing(family, start_date: start_date, user: user)
       end
       return nil unless budget
+      budget.current_user = user
 
       groups = BudgetCategory::Group.for(budget.budget_categories)
 
@@ -141,6 +142,7 @@ class Assistant::Function::GetBudget < Assistant::Function
 
     def serialize_category(bc, include_daily_suggestion:)
       payload = {
+        category_id: bc.category_id,
         name: bc.name,
         budgeted: format_money(bc.display_budgeted_spending),
         actual: format_money(bc.actual_spending),
