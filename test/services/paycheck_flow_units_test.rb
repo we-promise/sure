@@ -1,0 +1,69 @@
+require "test_helper"
+
+# Direct unit tests for the paycheck-flow pipeline units extracted from
+# PaycheckFlowPlanner (seams i/ii/iv). The end-to-end behavior is covered by
+# the controller + request specs; these exercise the units in isolation, with
+# particular attention to the budgets-linked recommendation section (c).
+class PaycheckFlowUnitsTest < ActiveSupport::TestCase
+  setup do
+    @family = families(:dylan_family)
+    @budget = @family.budgets.where.not(budgeted_spending: nil).order(start_date: :desc).first
+  end
+
+  # Seam (iv), section (c): a budget category the diagram does not fund
+  # surfaces as a savings suggestion row.
+  test "RecommendationBuilder surfaces an unfunded budget category" do
+    category = @family.categories.create!(name: "Pet Savings", color: "#0d9488")
+    @budget.budget_categories.create!(category: category, budgeted_spending: 120, currency: "USD")
+
+    rows = PaycheckFlow::RecommendationBuilder.build(@family)
+    row = rows.find { |r| r[:type] == "budget_category" && r[:name] == "Pet Savings" }
+
+    assert_not_nil row, "an unfunded budget category should produce a budget_category row"
+    assert_equal "savings", row[:kind]
+    assert_equal category.id, row[:category_id]
+    assert_nil row[:amount_cents]
+  end
+
+  # Seam (iv), section (c): a budget category an allocation already names is
+  # excluded (the match is case-insensitive against allocation names).
+  test "RecommendationBuilder excludes a budget category an allocation already names" do
+    category = @family.categories.create!(name: "Emergency Fund", color: "#0d9488")
+    @budget.budget_categories.create!(category: category, budgeted_spending: 120, currency: "USD")
+    @family.plan_allocations.create!(
+      name: "emergency fund", kind: "fun_money", mode: "specific",
+      value_cents: 5_000, cadence: "monthly", auto_transfer: false,
+      account: accounts(:depository)
+    )
+
+    rows = PaycheckFlow::RecommendationBuilder.build(@family)
+    names = rows.select { |r| r[:type] == "budget_category" }.map { |r| r[:name].to_s.downcase }
+
+    refute_includes names, "emergency fund"
+  end
+
+  # Seam (i): income-series construction returns the declared per-paycheck
+  # series for the month (occurrences landing in the window).
+  test "IncomeSeriesBuilder.for_month returns the declared income series" do
+    month = Date.new(2026, 11, 1)
+    series = @family.recurring_transactions.create!(
+      name: "Unit Test Payroll", account: accounts(:depository), amount: 1000,
+      currency: "USD", expected_day_of_month: 6,
+      last_occurrence_date: Date.new(2026, 9, 6),
+      next_expected_date: Date.new(2026, 12, 20),
+      status: "active", bill_type: "income", manual: true
+    )
+    due = Date.new(2026, 11, 6)
+    series.recurring_occurrences.create!(
+      family: @family, due_on: due, original_due_on: due, currency: "USD",
+      expected_amount: 1000, status: "scheduled"
+    )
+
+    incomes = PaycheckFlow::IncomeSeriesBuilder.for_month(family: @family, month: month)
+    entry = incomes.find { |i| i[:id] == series.id }
+
+    assert_not_nil entry, "the declared income series should appear in the month"
+    assert_equal [ due ], entry[:occurrences].map { |o| o[:date] }
+    assert_operator entry[:occurrences].first[:amount_cents], :>, 0
+  end
+end
