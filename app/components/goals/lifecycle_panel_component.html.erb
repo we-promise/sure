@@ -120,9 +120,17 @@
       <div class="min-w-0">
         <h2 class="text-sm font-medium text-primary"><%= t("goals.show.projection.heading") %></h2>
         <p class="text-xs text-secondary mt-0.5"><%= helpers.sanitize goal.projection_summary %></p>
+        <% if assumed_return %>
+          <p class="text-xs text-secondary mt-0.5"><%= t("goals.show.projection.assumed_return", rate: assumed_return) %></p>
+        <% end %>
         <% if show_catch_up? %>
           <p class="text-xs text-secondary mt-0.5 tabular-nums privacy-sensitive">
             <%= t("goals.show.catch_up.body", avg: goal.pace_money.format(precision: 0), required: Money.new(goal.monthly_target_amount, goal.currency).format(precision: 0)) %>
+          </p>
+          <%# The gap, from the unfloored amount: growth can cover an outflow, so
+              it can be less than required minus pace. %>
+          <p class="text-xs text-secondary mt-0.5 tabular-nums privacy-sensitive">
+            <%= t("goals.show.catch_up.title", amount: goal.catch_up_delta_money.format(precision: 0)) %>
           </p>
         <% end %>
       </div>

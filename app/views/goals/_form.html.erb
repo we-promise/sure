@@ -103,6 +103,22 @@
 
     <p class="text-xs text-secondary italic tabular-nums privacy-sensitive hidden" data-goal-form-target="suggested"></p>
 
+    <%# Hidden and cleared with the date for a reserve: with no deadline there
+        is nothing to project the return over. %>
+    <div data-goal-kind-target="dateField">
+      <%= f.number_field :expected_annual_return_percent,
+                         label: t("goals.form.fields.expected_annual_return"),
+                         step: "0.1", min: "-50", max: "50",
+                         placeholder: t("goals.form.fields.expected_annual_return_placeholder") %>
+      <p class="mt-1 text-xs text-secondary"><%= t("goals.form.fields.expected_annual_return_hint") %></p>
+      <% if goal.persisted? && goal.balance_trend_includes_growth? %>
+        <p class="mt-1 text-xs text-secondary"><%= t("goals.form.fields.expected_annual_return_balance_trend") %></p>
+      <% end %>
+      <% (goal.errors.messages_for(:expected_annual_return) + goal.errors.messages_for(:expected_annual_return_percent)).each do |message| %>
+        <p class="mt-1.5 text-xs text-destructive"><%= message %></p>
+      <% end %>
+    </div>
+
     <div>
       <div class="mb-2">
         <span class="block text-sm font-medium text-primary"><%= t("goals.form.fields.funding_accounts") %></span>

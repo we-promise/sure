@@ -159,6 +159,48 @@ class Goals::LifecyclePanelComponentTest < ViewComponent::TestCase
     assert_no_selector "span", exact_text: I18n.t("goals.show.projection.legend_projection"), normalize_ws: true
   end
 
+  test "the projection card names the return its figures assume" do
+    assumed = I18n.t("goals.show.projection.assumed_return", rate: "6.0%")
+    goal = dated_goal(pot(balance: 1_000))
+
+    render_inline(component_for(goal))
+    assert_no_text assumed
+
+    goal.update!(expected_annual_return: 0.06)
+    render_inline(component_for(goal))
+    assert_text assumed
+
+    goal.update!(expected_annual_return: 0)
+    assert_nil component_for(goal).assumed_return, "0% is no assumption"
+
+    goal.update!(expected_annual_return: 0.06, progress_basis: "contributions")
+    assert_nil component_for(goal).assumed_return, "growth does not count on the contributions basis"
+  end
+
+  # Growth covers 40/mo of outflow and 60/mo flows out. The required figure is
+  # the floored 0 the chart and the on-track copy use; the gap beside it is
+  # the 20/mo the goal is actually short.
+  test "a goal growth mostly covers shows the floored requirement and its real gap" do
+    goal = @family.goals.create!(
+      name: "Growing", target_amount: 10_500, target_date: 731.days.from_now.to_date, currency: @family.currency
+    ) { |g| g.goal_accounts.build(account: pot(balance: 10_000)) }
+    goal.update_column(:expected_annual_return, 0.07)
+    goal = Goal.find(goal.id)
+    goal.stubs(:pace).returns(-60.to_d)
+    goal.stubs(:pace_measurable?).returns(true)
+    assert_operator goal.required_monthly, :<, 0, "premise: growth alone overshoots"
+    zero = Money.new(0, goal.currency).format(precision: 0)
+    gap = goal.catch_up_delta_money
+    assert_in_delta 21, gap.amount, 1
+
+    render_inline(component_for(goal))
+
+    assert_text I18n.t("goals.show.catch_up.body", avg: goal.pace_money.format(precision: 0), required: zero)
+    assert_text I18n.t("goals.show.catch_up.title", amount: gap.format(precision: 0))
+    assert_equal I18n.t("goals.goal_card.pace_with_target", avg: goal.pace_money.format(precision: 0), target: zero),
+                 Goals::CardComponent.new(goal: goal).pace_line
+  end
+
   private
     def pot(balance:, name: "Pot #{SecureRandom.hex(3)}")
       Account.create!(family: @family, accountable: Depository.new, name: name,

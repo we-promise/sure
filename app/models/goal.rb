@@ -159,6 +159,69 @@ class Goal < ApplicationRecord
   validates :target_months, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validate :months_target_requires_a_reserve
 
+  # A fraction, as on retirement plans; blank assumes no return. Mirrors the
+  # database check.
+  validates :expected_annual_return, numericality: { greater_than_or_equal_to: -0.5, less_than_or_equal_to: 0.5 }, allow_nil: true
+  validate { errors.add(:expected_annual_return_percent, :not_a_number) if @expected_annual_return_percent_invalid }
+  # Checked only when the return, what decides whether it is assumed, or the
+  # links change: an account's transactions age out of the pace window, and a
+  # goal saved earlier must still be consumed, renamed or refreshed.
+  validate do
+    if return_assumed? && return_inputs_changing? && balance_trend_includes_growth?
+      errors.add(:expected_annual_return, :growth_in_balance_trend)
+    end
+  end
+
+  # True when a linked account's pace is measured from its balance updates
+  # (Goal.balance_pace_for) and that year carries no market flows to take out:
+  # they come from holdings (balances.net_market_flows), so an account with
+  # none has its growth inside its trend, and a return would count it twice.
+  def balance_trend_includes_growth?
+    ids = goal_accounts.reject(&:marked_for_destruction?).map(&:account_id).compact.uniq
+    return false if ids.empty?
+
+    evidence = self.class.balance_pace_for(family, self.class.pace_for(family, account_ids: ids), account_ids: ids)
+    evidence[:balance].values.any? { |account| account[:market_flows].zero? }
+  end
+
+  def return_inputs_changing?
+    # A reserve has no target date (clear_target_date_for_maintained), so
+    # leaving one changes the date and needs no check of its own on kind.
+    will_save_change_to_expected_annual_return? || will_save_change_to_target_date? ||
+      will_save_change_to_progress_basis? ||
+      goal_accounts.any?(&:will_save_change_to_account_id?)
+  end
+  private :return_inputs_changing?
+
+  # Compounded over centuries the balance overflows a float.
+  RETURN_HORIZON = 100.years
+  validate do
+    if expected_annual_return.to_d.nonzero? && target_date && target_date > Date.current + RETURN_HORIZON
+      errors.add(:expected_annual_return, :horizon_too_long)
+    end
+  end
+
+  # The form speaks in percent. Text is refused rather than read as 0%, and
+  # leaves the stored return as it was.
+  def expected_annual_return_percent
+    expected_annual_return && expected_annual_return * 100
+  end
+
+  def expected_annual_return_percent=(percent)
+    @expected_annual_return_percent_invalid = false
+    if percent.blank?
+      self.expected_annual_return = nil
+    elsif (parsed = BigDecimal(percent.to_s.strip, exception: false))
+      self.expected_annual_return = parsed / 100
+    else
+      @expected_annual_return_percent_invalid = true
+    end
+  end
+
+  # The month the required amount counts, and a compounding projection with it,
+  # so the two agree.
+  DAYS_PER_MONTH = 30.0
+
   # Display order for active (non-completed/non-archived) goals: whatever
   # needs money first, then on-track, then open-ended, then the reserves that
   # are already whole. Paused sorts after all of these.
@@ -861,18 +924,32 @@ class Goal < ApplicationRecord
     return nil unless target_date
 
     days = (target_date - Date.current).to_i
-    [ (days / 30.0), 0.0 ].max
+    [ (days / DAYS_PER_MONTH), 0.0 ].max
   end
 
+  # What has to go in each month to reach the target on time, never below
+  # zero. Status compares the pace with required_monthly instead, which goes
+  # negative when growth alone covers the target with room to spare.
   def monthly_target_amount
     return @monthly_target_amount if defined?(@monthly_target_amount)
 
-    @monthly_target_amount = if target_date.nil?
+    @monthly_target_amount = required_monthly && [ required_monthly, 0 ].max
+  end
+
+  # The monthly amount that ends on the target: grown_balance solved for it.
+  # Negative when growth alone would overshoot.
+  def required_monthly
+    return @required_monthly if defined?(@required_monthly)
+
+    @required_monthly = if target_date.nil?
       nil
     elsif months_remaining.zero?
       remaining_amount
-    else
+    elsif monthly_return.zero?
       (remaining_amount.to_d / months_remaining.to_d).ceil(2)
+    else
+      factor = growth_factor(months_remaining)
+      (remaining_amount.to_d * monthly_return / (factor - 1) - current_balance.to_d * monthly_return).ceil(2)
     end
   end
 
@@ -1014,7 +1091,8 @@ class Goal < ApplicationRecord
       status: status.to_s,
       projection_end_value: proj_end.to_f,
       projection_end_label: Money.new(proj_end, currency).format(precision: 0),
-      projection_shortfall_label: (pace_measurable? && target_amt > proj_end ? Money.new(target_amt - proj_end, currency).format(precision: 0) : nil)
+      projection_shortfall_label: (pace_measurable? && target_amt > proj_end ? Money.new(target_amt - proj_end, currency).format(precision: 0) : nil),
+      annual_return: (return_assumed? ? expected_annual_return.to_f : 0.0)
     }
   end
 
@@ -1023,8 +1101,11 @@ class Goal < ApplicationRecord
   # without re-rendering after each Stimulus draw.
   def projection_end_amount
     return current_balance.to_d if target_date.nil? || !pace_measurable?
-    months = ((target_date - Date.current).to_f / 30.44).clamp(0.0, Float::INFINITY)
-    projected = current_balance.to_d + (pace.to_d * months)
+    # Without a return, a straight line over months of 30.44 days, as the
+    # chart draws it.
+    days_per_month = return_assumed? ? DAYS_PER_MONTH : 30.44
+    months = ((target_date - Date.current).to_f / days_per_month).clamp(0.0, Float::INFINITY)
+    projected = grown_balance(months, pace.to_d)
     [ current_balance.to_d, projected ].max
   end
 
@@ -1060,7 +1141,7 @@ class Goal < ApplicationRecord
       :no_target_date
     elsif !pace_measurable?
       :pace_unknown
-    elsif monthly_target_amount.to_d <= pace.to_d
+    elsif required_monthly.to_d <= pace.to_d
       :on_track
     else
       :behind
@@ -1172,8 +1253,7 @@ class Goal < ApplicationRecord
         I18n.t("goals.show.status_callout.behind_covered")
       end
     when :on_track
-      if target_date && pace.to_d.positive?
-        months = (remaining_amount.to_d / pace.to_d).ceil
+      if target_date && (months = months_to_target)
         I18n.t("goals.show.status_callout.on_track",
                date: I18n.l(Date.current >> months.to_i, format: "%b %Y"))
       end
@@ -1248,10 +1328,9 @@ class Goal < ApplicationRecord
       elsif !pace_measurable?
         # Ahead of `behind`: an unmeasured pace is not a pace of zero.
         I18n.t("goals.show.projection.pace_unknown")
-      elsif monthly_target_amount && pace.to_d < monthly_target_amount.to_d
+      elsif required_monthly && pace.to_d < required_monthly.to_d
         I18n.t("goals.show.projection.behind")
-      elsif pace.positive?
-        months = (remaining_amount.to_d / pace.to_d).ceil
+      elsif (months = months_to_target)
         I18n.t(
           "goals.show.projection.on_track_html",
           date: I18n.l(Date.current >> months.to_i, format: "%b %Y")
@@ -1271,11 +1350,57 @@ class Goal < ApplicationRecord
     return Money.new(0, currency) if monthly_target_amount.nil?
 
     pending = open_pledges.sum(:amount).to_d
-    delta = [ monthly_target_amount.to_d - pace.to_d - pending, 0 ].max
+    delta = [ required_monthly.to_d - pace.to_d - pending, 0 ].max
     Money.new(delta, currency)
   end
 
+  # A return is assumed only where it is projected: toward a target date, and
+  # where growth counts as progress. On the contributions basis market gains
+  # are left out, so growth cannot move it; a reserve has no date.
+  def return_assumed?
+    expected_annual_return.present? && expected_annual_return.nonzero? &&
+      target_date.present? && !maintained? && !contributions_basis?
+  end
+
   private
+    def monthly_return
+      return_assumed? ? expected_annual_return.to_d / 12 : 0.to_d
+    end
+
+
+    def growth_factor(months)
+      ((1 + monthly_return.to_f)**months.to_f).to_d
+    end
+
+    # Today's balance after `months` of saving `monthly`, compounding monthly
+    # at the expected return.
+    def grown_balance(months, monthly)
+      return current_balance.to_d + (monthly * months) if monthly_return.zero?
+
+      factor = growth_factor(months)
+      current_balance.to_d * factor + monthly * (factor - 1) / monthly_return
+    end
+
+    # Whole months until grown_balance at the current pace covers what is
+    # left, or nil when it never does.
+    def months_to_target
+      monthly = pace.to_d
+      if monthly_return.zero?
+        return (remaining_amount.to_d / monthly).ceil if monthly.positive?
+        return nil
+      end
+
+      # Solves grown_balance(n, monthly) = balance + remaining for (1 + r)^n.
+      level = current_balance.to_d + monthly / monthly_return
+      return nil if level.zero?
+
+      factor = (level + remaining_amount.to_d) / level
+      return nil unless factor.positive?
+
+      months = Math.log(factor.to_f) / Math.log(1 + monthly_return.to_f)
+      months.ceil if months.positive? && months.finite?
+    end
+
     # This goal's amount from one linked account under the active progress
     # basis: net contributions (market-gain-excluded, floored at 0) on the
     # contributions basis, or the allocation-aware backing balance otherwise.
@@ -1363,7 +1488,9 @@ class Goal < ApplicationRecord
       # An entry's amount is negative for an inflow, so adding the excluded sum
       # takes those flows back out of the change.
       change = account.balance.to_d - evidence[:start] + evidence[:excluded_flows]
-      change -= evidence[:market_flows] if contributions_basis?
+      # With a return assumed the growth is projected on its own, so it is
+      # left out of the pace on either basis rather than counted twice.
+      change -= evidence[:market_flows] if contributions_basis? || return_assumed?
       change / 12
     end
 
@@ -1492,7 +1619,7 @@ class Goal < ApplicationRecord
         @display_status @projection_summary
         @current_balance @current_balance_money
         @remaining_amount @remaining_amount_money
-        @progress_percent @monthly_target_amount
+        @progress_percent @monthly_target_amount @required_monthly
         @progress_amount_money @consumed_amount_money
         @pace @pace_money @pace_measurable @status @pooled_allocations @missing_exchange_rate_currencies
       ].each do |ivar|
