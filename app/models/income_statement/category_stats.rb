@@ -53,6 +53,7 @@ class IncomeStatement::CategoryStats
             AND t.kind NOT IN (#{budget_excluded_kinds_sql})
             AND ae.excluded = false
             AND a.exclude_from_reports = false
+            #{confirmed_refund_excluded_sql("t")}
             #{pending_providers_sql}
             #{exclude_tax_advantaged_sql}
             #{scope_to_account_ids_sql}
@@ -95,5 +96,10 @@ class IncomeStatement::CategoryStats
         FROM windowed
         GROUP BY category_id, classification;
       SQL
+    end
+
+    # Like their own rows, the stats count a linked account of any status.
+    def linked_account_status_sql(_acc)
+      ""
     end
 end
