@@ -33,6 +33,9 @@ gem "lookbook", "2.3.11"
 
 gem "hotwire_combobox"
 
+# Standards-based browser push encryption and VAPID signing
+gem "web-push", "~> 3.1", require: "web_push"
+
 # Background Jobs
 gem "connection_pool", "~> 2.5" # pin to 2.x; 3.0 breaks sidekiq 8.x
 gem "sidekiq"
@@ -56,7 +59,9 @@ end
 # Active Storage
 gem "aws-sdk-s3", "~> 1.208.0", require: false
 gem "google-cloud-storage", "~> 1.59", require: false
-gem "image_processing", ">= 1.2"
+gem "image_processing", ">= 2.2.1"
+# ImageProcessing 2 makes its backends optional; Active Storage uses Vips.
+gem "ruby-vips", "~> 2.2"
 
 # Other
 gem "ostruct"
@@ -89,7 +94,7 @@ gem "httparty"
 gem "rotp", "~> 6.3"
 gem "rqrcode", "~> 3.0"
 gem "webauthn", "~> 3.4"
-gem "websocket-driver", "~> 0.8"
+gem "websocket-driver", "~> 0.9"
 gem "activerecord-import"
 gem "rubyzip", "~> 3.4"
 gem "pdf-reader", "~> 2.12"
@@ -109,12 +114,16 @@ gem "after_commit_everywhere", "~> 1.0"
 # AI
 gem "ruby-openai"
 gem "anthropic", "~> 1.0"
+# AI transports (app/models/ai/transport). RubyLLM's API changes between minor releases, so
+# Gemfile.lock holds the version the AI tests run against; a contract test checks the API Sure uses.
+gem "ruby_llm", "~> 2.2", ">= 2.2.3"
 gem "opentelemetry-sdk", "~> 1.13"
 gem "opentelemetry-exporter-otlp", "~> 0.36"
 
 group :development, :test do
   gem "debug", platforms: %i[mri mswin mswin64 mingw x64_mingw]
   gem "brakeman", require: false
+  gem "bundler-audit", "~> 0.9", require: false
   gem "rubocop-rails-omakase", require: false
   gem "i18n-tasks"
   gem "erb_lint"

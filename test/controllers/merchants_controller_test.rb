@@ -61,6 +61,20 @@ class MerchantsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "averages spending over non-excluded purchases only" do
+    create_transaction(account: accounts(:depository), name: "Netflix plan", merchant: @merchant, amount: 100)
+    create_transaction(account: accounts(:depository), name: "Netflix plan", merchant: @merchant, amount: 100, excluded: true)
+
+    get merchant_url(@merchant)
+
+    assert_response :success
+    # The excluded charge is out of the $100 total, so it must be out of the
+    # average too: one purchase at $100, not two at an average of $50.
+    assert_select "dt", text: "Average transaction" do |dt|
+      assert_equal "$100.00", dt.first.next_element.text.strip
+    end
+  end
+
   test "does not show a provider merchant used only on accounts the user cannot access" do
     provider = ProviderMerchant.create!(name: "Private Co", source: "plaid")
     create_transaction(account: accounts(:investment), name: "Private purchase", merchant: provider)
@@ -75,6 +89,72 @@ class MerchantsControllerTest < ActionDispatch::IntegrationTest
     other = families(:empty).merchants.create!(name: "Elsewhere")
 
     get merchant_url(other)
+
+    assert_response :not_found
+  end
+
+  test "filters the list and summary by the search" do
+    create_transaction(account: accounts(:depository), name: "Netflix basic", merchant: @merchant, amount: 10)
+    create_transaction(account: accounts(:depository), name: "Netflix premium", merchant: @merchant, amount: 20)
+
+    get merchant_url(@merchant, q: { search: "premium" })
+
+    assert_response :success
+    assert_match "Netflix premium", response.body
+    assert_no_match "Netflix basic", response.body
+    assert_select "dt", text: "Total spending" do |dt|
+      assert_equal "$20.00", dt.first.next_element.text.strip
+    end
+    assert_select "#merchant-transaction-filters form[action^=?]", clear_filter_merchant_path(@merchant)
+  end
+
+  test "leaves spending out of the summary when the type filter excludes expenses" do
+    create_transaction(account: accounts(:depository), name: "Netflix plan", merchant: @merchant, amount: 10)
+    create_transaction(account: accounts(:depository), name: "Netflix refund", merchant: @merchant, amount: -10)
+
+    get merchant_url(@merchant, q: { types: [ "income" ] })
+
+    assert_response :success
+    assert_select "dt", text: "Total spending", count: 0
+    assert_select "dt", text: "Average transaction", count: 0
+  end
+
+  test "keeps the page size when filtering" do
+    get merchant_url(@merchant, per_page: 10, q: { search: "plan" })
+
+    assert_select "#merchant-transactions-search input[type=hidden][name=per_page][value='10']"
+    assert_select "a[href=?]", merchant_path(@merchant, per_page: 10), text: "Clear filters"
+  end
+
+  test "filter menu carries no account_ids or active_accounts_only field, which the merchant page does not accept" do
+    get merchant_url(@merchant, q: { account_ids: [ accounts(:depository).id ], active_accounts_only: "false" })
+
+    assert_response :success
+    assert_select "input[name='q[account_ids][]']", count: 0
+    assert_select "input[name='q[active_accounts_only]']", count: 0
+  end
+
+  test "keeps the page's merchant when another one is passed in the filters" do
+    create_transaction(account: accounts(:depository), name: "Netflix plan", merchant: @merchant)
+    create_transaction(account: accounts(:depository), name: "Amazon order", merchant: merchants(:amazon))
+
+    get merchant_url(@merchant, q: { merchants: [ merchants(:amazon).name ] })
+
+    assert_response :success
+    assert_match "Netflix plan", response.body
+    assert_no_match "Amazon order", response.body
+  end
+
+  test "clearing a filter keeps the others" do
+    delete clear_filter_merchant_url(@merchant, param_key: "categories", param_value: "Food", q: { search: "plan", categories: [ "Food", "Income" ] })
+
+    assert_redirected_to merchant_path(@merchant, q: { search: "plan", categories: [ "Income" ] })
+  end
+
+  test "does not clear filters on another family's merchant" do
+    other = families(:empty).merchants.create!(name: "Elsewhere")
+
+    delete clear_filter_merchant_url(other, param_key: "search")
 
     assert_response :not_found
   end

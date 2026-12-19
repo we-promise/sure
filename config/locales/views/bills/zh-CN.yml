@@ -17,12 +17,20 @@ zh-CN:
       monthly_subscriptions: 我每月在订阅上花费多少？
       safe_to_spend: 本期可以安全支出的金额是多少？
     smart_configurations:
+      create:
+        title: "%{name} 的 AI 建议"
+        waiting: 正在读取此账单的付款历史以检查其配置。
+        worker_unhealthy: 运行 AI 任务的后台工作进程可能已停止或发生积压。
+        failed: 无法启动分析。此账单的配置未作变动。
       show:
         trigger: 由 AI 进行配置
         title: "%{name} 的 AI 建议"
         intro: 勾选要应用的更改。未勾选的项将保持原样。
         no_changes: 此账单已与其付款历史匹配。无需更改。
         failed: 当前无法分析此账单。其配置未作变动。
+        stop: 停止
+        stopped: 已停止。模型可能仍会完成此请求；此处不会有任何更改。
+        back: 返回账单
         field_name: 名称
         field_amount: 金额
         field_schedule: 周期安排
@@ -44,6 +52,9 @@ zh-CN:
       rule_aliases: "同时匹配 %{names}"
       rule_detected: "匹配名为 %{name} 的交易"
       rule_learned_tolerance: "金额与常规金额相差在 %{percent} 以内的交易将匹配此账单"
+      once_kind_hint: 将此交易标记为“一次性”以避免计入您的平均值。
+      rule_reference: "无论金额或日期如何，备注中包含“%{reference}”的付款均匹配此账单"
+      rule_reference_only: "无论金额或日期如何，仅备注中包含“%{reference}”的付款匹配此账单"
       history_title: 最近 12 个月
       history_aria: 最近 12 个月的付款记录
       key_metrics: 每年
@@ -97,6 +108,7 @@ zh-CN:
     match:
       same_merchant: 相同商户
       name_matches: 名称匹配
+      reference: "付款备注包含“%{reference}”"
       same_transfer: 转入同一账户
       exact_amount: 金额完全一致
       amount_off: "相差 %{amount}"
