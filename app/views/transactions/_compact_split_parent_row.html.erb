@@ -17,7 +17,7 @@
               <span class="@3xl/compact-table:hidden shrink-0 text-secondary text-xs"><%= format_date(entry.date) %> • </span>
             <% end %>
             <div class="truncate flex-shrink">
-              <%= link_to entry.name,
+              <%= link_to entry_display_name(entry),
                   entry_path(entry, view_ctx: view_ctx, is_filtered: is_filtered),
                   data: { turbo_frame: "drawer", turbo_prefetch: false, clickable_row_target: "link" },
                   class: "hover:underline" %>

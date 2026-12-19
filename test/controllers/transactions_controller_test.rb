@@ -858,6 +858,41 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Hidden Savings", response.body
   end
 
+  test "compact lists do not name an account the viewer cannot open in a transfer's, fee's or split parent's name" do
+    transfer = create_transfer_to_hidden_account(source_fee_amount: 2)
+    split_fee = create_transfer_fee_to_hidden_account
+    split_fee.split!([ { name: "Part 1", amount: 1 }, { name: "Part 2", amount: 1 } ])
+    member = users(:family_member)
+    sign_in member
+
+    [ true, false ].each do |group_by_date|
+      member.update!(preferences: (member.preferences || {}).merge(
+        "preview_features_enabled" => true, "transactions_compact" => true,
+        "transactions_group_by_date" => group_by_date, "show_split_grouped" => true
+      ))
+
+      get transactions_url
+
+      assert_response :success
+      assert_select "##{dom_id(transfer.outflow_transaction.entry)}", text: /Transfer to another account/
+      assert_select "##{dom_id(transfer.fee_transactions.sole.entry)}", text: /Transfer fee — Transfer to another account/
+      assert_select ".split-group a[href^='#{entry_path(split_fee)}']", text: "Transfer fee — Transfer to another account"
+      assert_no_match "Hidden Savings", response.body
+    end
+  end
+
+  test "create rule link does not name an account the viewer cannot open" do
+    fee = create_transfer_fee_to_hidden_account
+    sign_in users(:family_member)
+
+    get transaction_url(fee), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    link = css_select("a[href^='#{new_rule_path}']").sole
+    assert_equal "Transfer fee — Transfer to another account", Rack::Utils.parse_nested_query(URI.parse(link["href"]).query)["name"]
+    assert_no_match(/Hidden(\+|%20| )Savings/, response.body)
+  end
+
   test "index names the other account in a transfer's name for a viewer who can open it" do
     transfer = create_transfer_to_hidden_account
 
@@ -907,7 +942,7 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     get transactions_url
 
     assert_response :success
-    assert_select "a[href=?]", entry_path(fee), text: "Transfer fee — Transfer to another account"
+    assert_select "a[href^='#{entry_path(fee)}']", text: "Transfer fee — Transfer to another account"
     assert_no_match "Hidden Savings", response.body
   end
 

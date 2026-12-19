@@ -5,7 +5,7 @@ module TransactionsHelper
     accounts = entry.account.name
     if transaction.transfer.present?
       outflow = transaction.transfer_as_outflow.present?
-      counterpart = outflow ? transaction.transfer.to_account : transaction.transfer.from_account
+      counterpart = transaction.counterpart_account
       accounts = "#{accounts} #{outflow ? '→' : '←'} #{counterpart.name}" if counterpart && @accessible_account_ids&.include?(counterpart.id)
     end
     "#{label} • #{accounts}"
