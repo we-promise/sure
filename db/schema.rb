@@ -2132,10 +2132,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.decimal "shipping_cost", precision: 19, scale: 4
     t.string "merchant_domain"
     t.text "error"
+    t.date "match_deadline_on"
+    t.datetime "unmatched_notified_at"
+    t.string "pending_notification"
     t.index "family_id, lower((merchant)::text), lower((order_number)::text)", name: "index_purchases_on_family_merchant_order_number"
     t.index ["family_id", "ordered_on"], name: "index_purchases_on_family_id_and_ordered_on"
     t.index ["family_id", "status"], name: "index_purchases_on_family_id_and_status"
     t.index ["family_id"], name: "index_purchases_on_family_id"
+    t.index ["pending_notification"], name: "index_purchases_on_pending_notification", where: "(pending_notification IS NOT NULL)"
     t.index ["receipt_scan_id"], name: "index_purchases_on_receipt_scan_id", unique: true
     t.index ["transaction_id"], name: "index_purchases_on_transaction_id", unique: true
     t.index ["user_id", "inbound_email_message_id"], name: "index_purchases_on_user_id_and_inbound_email_message_id", unique: true, where: "(inbound_email_message_id IS NOT NULL)"

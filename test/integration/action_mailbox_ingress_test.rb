@@ -1,7 +1,7 @@
 require "test_helper"
 
-# The order mailbox takes no mail over HTTP. Action Mailbox's HTTP ingresses must not accept mail,
-# or anyone could inject inbound emails.
+# The order mailbox is read over IMAP only. Action Mailbox's HTTP ingresses must not accept mail,
+# or anyone could inject inbound emails past the IMAP sender checks.
 class ActionMailboxIngressTest < ActionDispatch::IntegrationTest
   RAW_EMAIL = "From: someone@example.com\r\nTo: shop@example.com\r\nSubject: hi\r\n\r\nhello".freeze
 

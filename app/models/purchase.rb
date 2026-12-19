@@ -5,6 +5,8 @@ class Purchase < ApplicationRecord
   MATCH_WINDOW_DAYS = 3
   # Cash on delivery is paid when the parcel arrives and recorded by hand.
   COD_MATCH_WINDOW_DAYS = 14
+  # After this many days without a payment the user is told the purchase is unmatched.
+  DEADLINE_DAYS = 14
   # Matching keeps trying this long after the order date, for statements imported monthly.
   MATCH_HORIZON_DAYS = 90
   OPEN_STATUSES = %w[awaiting_payment needs_matching unmatched].freeze

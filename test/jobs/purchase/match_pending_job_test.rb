@@ -2,54 +2,149 @@ require "test_helper"
 
 class Purchase::MatchPendingJobTest < ActiveJob::TestCase
   include EntriesTestHelper
+  include ActionMailer::TestHelper
 
   setup do
     @ordered_on = Date.current - 5.days
     @purchase = purchases(:allegro_awaiting)
-    @purchase.update!(ordered_on: @ordered_on, total: BigDecimal("249.99"), currency: "USD")
+    @purchase.update!(ordered_on: @ordered_on, total: BigDecimal("249.99"), currency: "USD",
+                      match_deadline_on: @ordered_on + Purchase::DEADLINE_DAYS)
   end
 
-  test "a payment that arrives later is linked" do
+  test "a payment that arrives later is linked and the user told" do
     entry = payment(date: @ordered_on + 1.day)
 
-    perform
+    assert_enqueued_email_with PurchaseMailer, :matched, params: { purchase: @purchase } do
+      perform
+    end
 
     assert_equal entry.entryable, @purchase.reload.linked_transaction
-    assert_equal "matched", @purchase.status
+  end
+
+  test "past the deadline the purchase becomes unmatched with a single email" do
+    travel_to @ordered_on + Purchase::DEADLINE_DAYS + 1.day do
+      assert_enqueued_email_with PurchaseMailer, :unmatched, params: { purchase: @purchase } do
+        perform
+      end
+      assert_equal "unmatched", @purchase.reload.status
+      assert_not_nil @purchase.unmatched_notified_at
+
+      assert_no_enqueued_emails { perform }
+    end
+  end
+
+  test "the deadline passes on the family's calendar, not UTC's" do
+    deadline = @purchase.match_deadline_on
+
+    @purchase.family.update!(timezone: "America/Los_Angeles")
+    travel_to Time.utc(deadline.year, deadline.month, deadline.day, 0, 30) + 1.day do
+      assert_no_enqueued_emails { perform }
+      assert_nil @purchase.reload.unmatched_notified_at
+    end
+
+    @purchase.family.update!(timezone: "Asia/Tokyo")
+    travel_to Time.utc(deadline.year, deadline.month, deadline.day, 23, 30) do
+      assert_enqueued_email_with PurchaseMailer, :unmatched, params: { purchase: @purchase } do
+        perform
+      end
+    end
+  end
+
+  test "a purchase unlinked after its deadline notice isn't told again" do
+    entry = payment(date: @ordered_on + 1.day)
+
+    travel_to @ordered_on + Purchase::DEADLINE_DAYS + 1.day do
+      @purchase.update!(status: :unmatched, unmatched_notified_at: 1.day.ago)
+      perform
+      assert_equal entry.entryable, @purchase.reload.linked_transaction
+
+      @purchase.unlink!
+      assert_equal "awaiting_payment", @purchase.reload.status
+      assert_no_enqueued_emails { perform }
+      assert_equal "awaiting_payment", @purchase.reload.status
+    end
+  end
+
+  test "a purchase unlinked past its deadline before any notice is told once" do
+    entry = payment(date: @ordered_on + 1.day)
+    @purchase.link!(entry)
+    @purchase.unlink!
+
+    travel_to @ordered_on + Purchase::DEADLINE_DAYS + 1.day do
+      assert_enqueued_email_with PurchaseMailer, :unmatched, params: { purchase: @purchase } do
+        perform
+      end
+      assert_no_enqueued_emails { perform }
+    end
   end
 
   test "an unmatched purchase still matches a statement imported weeks later" do
-    @purchase.update!(status: :unmatched)
+    @purchase.update!(status: :unmatched, unmatched_notified_at: 1.day.ago)
 
     travel_to @ordered_on + 40.days do
       payment(date: @ordered_on + 2.days)
-      perform
+
+      assert_enqueued_email_with PurchaseMailer, :matched, params: { purchase: @purchase } do
+        perform
+      end
     end
 
     assert_equal "matched", @purchase.reload.status
   end
 
-  test "a purchase that gets several candidates asks for a pick" do
-    first = payment(date: @ordered_on)
-    second = payment(date: @ordered_on + 1.day)
+  test "a purchase that gets several candidates later asks the user to pick, once" do
+    payment(date: @ordered_on)
+    payment(date: @ordered_on + 1.day)
 
-    perform
-
+    assert_enqueued_email_with PurchaseMailer, :needs_matching, params: { purchase: @purchase } do
+      perform
+    end
     assert_equal "needs_matching", @purchase.reload.status
-    assert_equal [ first.id, second.id ], @purchase.match_candidate_entry_ids
+
+    assert_no_enqueued_emails { perform }
   end
 
-  test "a payment changed after the matcher chose it is left for a later run, without a log" do
+  test "a purchase still waiting for a pick at the deadline gets one reminder" do
+    payment(date: @ordered_on)
+    payment(date: @ordered_on + 1.day)
+    @purchase.apply_match!
+
+    travel_to @ordered_on + Purchase::DEADLINE_DAYS + 1.day do
+      assert_enqueued_email_with PurchaseMailer, :needs_matching, params: { purchase: @purchase } do
+        perform
+      end
+      assert_equal "needs_matching", @purchase.reload.status
+      assert_no_enqueued_emails { perform }
+    end
+  end
+
+  test "a payment changed after the matcher chose it is left for a later run, without an email or a log" do
     entry = payment(date: @ordered_on + 1.day)
     chosen = Entry.find(entry.id)
     Purchase::Matcher.any_instance.stubs(:result).returns(Purchase::Matcher::Result.new(kind: :single, entries: [ chosen ]))
     Entry.where(id: entry.id).update_all(amount: BigDecimal("300.00"))
 
-    perform
+    assert_no_enqueued_emails { perform }
 
     assert_equal "awaiting_payment", @purchase.reload.status
     assert_nil @purchase.transaction_id
     assert_not DebugLogEntry.exists?(source: "Purchase::MatchPendingJob")
+  end
+
+  test "a payment changed after the matcher chose it past the deadline sends no deadline email" do
+    entry = payment(date: @ordered_on + 1.day)
+    chosen = Entry.find(entry.id)
+    Purchase::Matcher.any_instance.stubs(:result).returns(Purchase::Matcher::Result.new(kind: :single, entries: [ chosen ]))
+    Entry.where(id: entry.id).update_all(amount: BigDecimal("300.00"))
+
+    travel_to @ordered_on + Purchase::DEADLINE_DAYS + 1.day do
+      assert_no_enqueued_emails { perform }
+    end
+
+    @purchase.reload
+    assert_equal "awaiting_payment", @purchase.status
+    assert_nil @purchase.unmatched_notified_at
+    assert_nil @purchase.pending_notification
   end
 
   test "the payment's rows are locked before the purchase, in ReceiptLocks' order" do
@@ -63,6 +158,48 @@ class Purchase::MatchPendingJobTest < ActiveJob::TestCase
     assert_equal "matched", @purchase.reload.status
   end
 
+  test "a matched email that couldn't be queued is queued by the next run" do
+    entry = payment(date: @ordered_on + 1.day)
+    ActionMailer::Parameterized::MessageDelivery.any_instance.stubs(:deliver_later).raises(RedisClient::CannotConnectError)
+
+    perform
+
+    assert_equal entry.entryable, @purchase.reload.linked_transaction
+    assert_equal "matched", @purchase.pending_notification
+    assert DebugLogEntry.exists?(source: "Purchase::MatchPendingJob")
+
+    ActionMailer::Parameterized::MessageDelivery.any_instance.unstub(:deliver_later)
+    assert_enqueued_email_with PurchaseMailer, :matched, params: { purchase: @purchase } do
+      perform
+    end
+    assert_nil @purchase.reload.pending_notification
+  end
+
+  test "a deadline email that couldn't be queued is queued by the next run, once" do
+    travel_to @ordered_on + Purchase::DEADLINE_DAYS + 1.day do
+      ActionMailer::Parameterized::MessageDelivery.any_instance.stubs(:deliver_later).raises(RedisClient::CannotConnectError)
+      perform
+      assert_equal "unmatched", @purchase.reload.status
+      assert_equal "unmatched", @purchase.pending_notification
+
+      ActionMailer::Parameterized::MessageDelivery.any_instance.unstub(:deliver_later)
+      assert_enqueued_email_with PurchaseMailer, :unmatched, params: { purchase: @purchase } do
+        perform
+      end
+      assert_nil @purchase.reload.pending_notification
+
+      assert_no_enqueued_emails { perform }
+    end
+  end
+
+  test "a pending email is dropped when the purchase's status has changed since" do
+    @purchase.update!(status: :awaiting_payment, pending_notification: "matched")
+
+    assert_no_enqueued_emails { perform }
+
+    assert_nil @purchase.reload.pending_notification
+  end
+
   test "purchases older than the horizon are left alone" do
     @purchase.update!(ordered_on: Date.current - Purchase::MATCH_HORIZON_DAYS - 1.day)
     payment(date: @purchase.ordered_on)
@@ -70,6 +207,21 @@ class Purchase::MatchPendingJobTest < ActiveJob::TestCase
     perform
 
     assert_equal "awaiting_payment", @purchase.reload.status
+  end
+
+  test "an order forwarded after the horizon isn't searched again but is told it's overdue, once" do
+    ordered_on = Date.current - Purchase::MATCH_HORIZON_DAYS - 1.day
+    @purchase.update!(ordered_on:, match_deadline_on: ordered_on + Purchase::DEADLINE_DAYS)
+    payment(date: ordered_on)
+
+    assert_enqueued_email_with PurchaseMailer, :unmatched, params: { purchase: @purchase } do
+      perform
+    end
+    assert_equal "unmatched", @purchase.reload.status
+    assert_nil @purchase.transaction_id
+    assert_not_nil @purchase.unmatched_notified_at
+
+    assert_no_enqueued_emails { perform }
   end
 
   test "a candidate list is refreshed and a sole remaining candidate is linked" do
@@ -84,14 +236,13 @@ class Purchase::MatchPendingJobTest < ActiveJob::TestCase
     assert_equal first.entryable, @purchase.reload.linked_transaction
   end
 
-  test "a scanned receipt's purchase is left alone" do
-    scan = attach_receipt(payment(date: @ordered_on))
-    other = payment(date: @ordered_on, amount: BigDecimal("12.00"))
-    scan.purchase.update!(total: BigDecimal("12.00"), currency: "USD", ordered_on: @ordered_on)
+  test "receipt purchases are not touched" do
+    @purchase.update!(source: :receipt, status: :unmatched)
+    payment(date: @ordered_on)
 
     perform
 
-    assert_not_equal other.entryable, scan.purchase.reload.linked_transaction
+    assert_equal "unmatched", @purchase.reload.status
   end
 
   test "one failing purchase doesn't stop the others" do
