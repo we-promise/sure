@@ -17,6 +17,7 @@ en:
       requires_update: Credentials need attention
       error: Error
       synced: Synced %{time} ago. %{summary}.
+      synced_without_summary: Synced %{time} ago.
       never_synced: Never synced.
       setup_accounts: Set up accounts
       delete: Delete
