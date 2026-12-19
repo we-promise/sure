@@ -106,6 +106,7 @@ class MerchantsControllerTest < ActionDispatch::IntegrationTest
       assert_equal "$20.00", dt.first.next_element.text.strip
     end
     assert_select "#merchant-transaction-filters form[action^=?]", clear_filter_merchant_path(@merchant)
+    assert_select "#merchant-transactions-search button[data-id='activity_type_filter']", count: 0
   end
 
   test "leaves spending out of the summary when the type filter excludes expenses" do
