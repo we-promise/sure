@@ -565,6 +565,62 @@ class ExchangeRate::ImporterTest < ActiveSupport::TestCase
     assert_equal 5.days.ago.to_date, pair.first_provider_rate_on
   end
 
+  # A date the provider had a rate for says nothing about where its history
+  # starts, so it must not stop a later import from asking for earlier dates.
+  test "an account with older history gets its rates after a shorter import" do
+    ExchangeRate.delete_all
+    ExchangeRatePair.delete_all
+
+    @provider.stubs(:fetch_exchange_rates).with { |start_date:, **| @fetched_from = start_date }.returns(
+      provider_success_response(daily_rates(15.days.ago.to_date..Date.current)),
+      provider_success_response(daily_rates(65.days.ago.to_date..Date.current))
+    )
+
+    import_usd_eur(start_date: 10.days.ago.to_date)
+    assert_nil ExchangeRatePair.find_by!(from_currency: "USD", to_currency: "EUR").first_provider_rate_on
+
+    import_usd_eur(start_date: 60.days.ago.to_date)
+
+    assert_equal get_provider_fetch_start_date(60.days.ago.to_date), @fetched_from
+    assert_equal 61, ExchangeRate.where(from_currency: "USD", to_currency: "EUR", date: 60.days.ago.to_date..).count
+  end
+
+  test "a late answer for a gap after stored rates does not move the start of the provider's history" do
+    ExchangeRate.delete_all
+    ExchangeRatePair.delete_all
+    (10.days.ago.to_date..3.days.ago.to_date).each { |date| ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: date, rate: 1.1) }
+    @provider.stubs(:fetch_exchange_rates).returns(provider_success_response(daily_rates(Date.current..Date.current)))
+
+    import_usd_eur(start_date: 10.days.ago.to_date)
+
+    assert_nil ExchangeRatePair.find_by!(from_currency: "USD", to_currency: "EUR").first_provider_rate_on
+  end
+
+  test "the provider's history limit is recorded even when the first date already has a rate" do
+    ExchangeRate.delete_all
+    ExchangeRatePair.delete_all
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: 30.days.ago.to_date, rate: 1.1)
+    @provider.stubs(:max_history_days).returns(10)
+    @provider.expects(:fetch_exchange_rates).once.returns(provider_success_response(daily_rates(10.days.ago.to_date..Date.current)))
+
+    2.times { import_usd_eur(start_date: 30.days.ago.to_date) }
+
+    assert_equal 10.days.ago.to_date, ExchangeRatePair.find_by!(from_currency: "USD", to_currency: "EUR").first_provider_rate_on
+  end
+
+  test "older rates than the recorded start of the provider's history clear it" do
+    ExchangeRate.delete_all
+    ExchangeRatePair.delete_all
+    ExchangeRatePair.create!(from_currency: "USD", to_currency: "EUR", first_provider_rate_on: 3.days.ago.to_date, provider_name: ExchangeRate.provider_name)
+    @provider.stubs(:fetch_exchange_rates).returns(provider_success_response(daily_rates(15.days.ago.to_date..Date.current)))
+
+    ExchangeRate::Importer.new(
+      exchange_rate_provider: @provider, from: "USD", to: "EUR", start_date: 10.days.ago.to_date, end_date: Date.current, clear_cache: true
+    ).import_provider_rates
+
+    assert_nil ExchangeRatePair.find_by!(from_currency: "USD", to_currency: "EUR").first_provider_rate_on
+  end
+
   test "pre-coverage fallback picks earliest valid provider row, skipping zero leaders" do
     ExchangeRate.delete_all
     ExchangeRatePair.delete_all
@@ -802,6 +858,16 @@ class ExchangeRate::ImporterTest < ActiveSupport::TestCase
   end
 
   private
+    def import_usd_eur(start_date:)
+      ExchangeRate::Importer.new(
+        exchange_rate_provider: @provider, from: "USD", to: "EUR", start_date: start_date, end_date: Date.current
+      ).import_provider_rates
+    end
+
+    def daily_rates(dates)
+      dates.map { |date| OpenStruct.new(from: "USD", to: "EUR", date: date, rate: 1.1) }
+    end
+
     def get_provider_fetch_start_date(start_date)
       start_date - ExchangeRate::Importer::PROVISIONAL_LOOKBACK_DAYS.days
     end
