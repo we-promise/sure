@@ -59,6 +59,7 @@ class RecurringTransaction < ApplicationRecord
   validate :anchor_required_for_intervals
   validate :end_mode_fields_consistent
   validate :bill_type_matches_shape
+  validate :started_on_within_schedule
 
   normalizes :payment_url, with: ->(url) { normalize_payment_url(url) }
 
@@ -88,6 +89,7 @@ class RecurringTransaction < ApplicationRecord
   before_create :record_declaration_day, if: :declared_active?
   after_commit :reconstruct_history_on_declaration, on: :create, if: :declared_active?
   after_commit :generate_occurrences, on: :create
+  after_commit :backfill_history_from_started_on, if: :should_backfill_history?
   # Ahead of regeneration: activation changes status, so both run, and with
   # load_defaults 7.1+ these run in the order defined. An exception in one
   # stops the rest, so a failed regeneration must not cost the bill its
@@ -103,7 +105,8 @@ class RecurringTransaction < ApplicationRecord
   # FrequencyPreset and the controller translate these on save. Not persisted.
   attr_accessor :frequency_preset, :frequency_day_of_month, :frequency_second_day_of_month,
                 :frequency_weekday, :frequency_month_of_year, :frequency_interval, :frequency_interval_unit,
-                :frequency_once_on, :first_due_on, :is_income
+                :frequency_once_on, :first_due_on, :is_income, :skip_started_on_bound_validation,
+                :skip_started_on_backfill
 
   # A scheme, followed by either "//" or by something that is not a port number.
   # "example.com:8080" is a host and port, not a scheme, so it does not match.
@@ -303,11 +306,24 @@ class RecurringTransaction < ApplicationRecord
   # family-wide on purpose (exact-tier, idempotent, and scoping it would need
   # a parallel Matcher entry point). Returns false only when another pipeline
   # holds the family lock.
-  def reconstruct_history!(as_of: Date.current)
+  #
+  # A manually declared bill may carry started_on. That date bounds the
+  # historical window, so the backfill generates up to 12 past cycles and keeps
+  # them as history instead of pruning them as fabricated debt.
+  def reconstruct_history!(as_of: Date.current, from: nil)
     return true if family.recurring_transactions_disabled?
 
     Pipeline.with_family_lock(family_id) do
+      # Read the latest start date under the lock without reloading self:
+      # after_commit callbacks later in the chain still need this record's
+      # saved changes (regeneration checks them).
+      latest = self.class.find_by(id: id)
+      return true unless latest
+
+      from ||= latest.started_on
       series_scope = family.recurring_transactions.where(id: id)
+
+      latest.trim_unallocated_history_before_started_on!
 
       # The current cycle and the upcoming occurrences first, as Pipeline#run!
       # does, so the history pass can match an early payment to the occurrence
@@ -319,28 +335,72 @@ class RecurringTransaction < ApplicationRecord
       HistoryBackfiller.new(
         family,
         months: Pipeline::FIRST_RUN_BACKFILL_MONTHS,
+        from: from,
         series_scope: series_scope,
-        as_of: as_of
+        as_of: as_of,
+        keep_history: latest.started_on.present?
       ).run!
     end
+  end
+
+  # The cycle the bill is currently living in. Anything before it belongs to
+  # history when started_on asks for backdated cycles.
+  def current_cycle_start
+    schedule.cycle_for(Date.current)&.begin
+  end
+
+  # Moving started_on later, or clearing it, should not leave generated open
+  # months the user has explicitly excluded. Rows with a real payment stay put,
+  # and so does a closed row the user acted on; an open historical row with no
+  # confirmed payment is safe to remove because it represented no money.
+  def trim_unallocated_history_before_started_on!
+    scope = recurring_occurrences
+            .where(historical: true)
+            .open_status
+            .where.not(id: RecurringAllocation.confirmed.select(:recurring_occurrence_id))
+    scope = scope.where("due_on < ?", started_on) if started_on.present?
+
+    scope.delete_all
   end
 
   # Read from the saved change rather than the current status: update_bill
   # assigns every field and saves once, so by now the series reads active
   # whichever route it took.
   def activated_from_suggestion?
-    saved_change_to_status?(from: "suggested", to: "active") && !restoring_from_export
+    saved_change_to_status?(from: "suggested", to: "active") && !restoring_from_export && !skip_started_on_backfill
   end
 
   # A declared bill paused before its history job ran was skipped by the job,
   # and nothing else rebuilds it. Resuming queues it again; the backfill is
   # re-runnable, so a bill that already has its history is unchanged.
   def resumed_declared_bill?
-    saved_change_to_status?(from: "paused", to: "active") && declared_on.present? && !restoring_from_export
+    return false if restoring_from_export || skip_started_on_backfill
+
+    saved_change_to_status?(from: "paused", to: "active") && (declared_on.present? || started_on.present?)
   end
 
   def declared_active?
     active? && !restoring_from_export
+  end
+
+  # A create with a start date is already queued by the declaration callback;
+  # later start-date edits still need the pass so generated history outside the
+  # new bound is reconciled, even while paused. An activation has its own path,
+  # which must not enqueue a second job.
+  def should_backfill_history?
+    return false if skip_started_on_backfill || restoring_from_export
+    return false if saved_change_to_id?
+
+    return false unless saved_change_to_started_on?
+    return true unless saved_change_to_status?
+
+    !active?
+  end
+
+  def backfill_history_from_started_on
+    BackfillRecurringHistoryJob.perform_later(id, Date.current)
+  rescue StandardError => e
+    Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
   end
 
   # Skipping under a held lock used to leave the bill without history for
@@ -412,7 +472,7 @@ class RecurringTransaction < ApplicationRecord
     return if was.blank?
 
     recurring_occurrences
-      .open_status
+      .current_open
       .where(expected_amount: nil)
       .where("due_on <= ?", Date.current)
       .find_each do |occurrence|
@@ -499,6 +559,45 @@ class RecurringTransaction < ApplicationRecord
         errors.add(:end_after_count, :blank)
       end
     end
+  end
+
+  # Backdating history is not a schedule rewrite. It may only reach back from
+  # the current schedule, and a finite plan counts its occurrences from the
+  # anchor, so a date before that anchor would either create nothing or change
+  # what the plan means.
+  def schedule_shape_changing?
+    rules_rewritten || SCHEDULE_SHAPING_ATTRIBUTES.any? { |attribute| will_save_change_to_attribute?(attribute) }
+  end
+
+  def started_on_within_schedule
+    return if started_on.blank?
+    return if expected_day_of_month.blank?
+    # A start date accepted by an earlier edit stays valid on a later save that
+    # leaves both the start date and the schedule alone.
+    return if persisted? && !will_save_change_to_started_on? && !schedule_shape_changing?
+
+    # A new record (including a data import) validates before its recurrence
+    # rules have landed, so it reads the stored next expected date. A persisted
+    # record reads the live schedule instead: next_expected_date is only a
+    # cached hint and can freeze in the past after a settlement.
+    unless skip_started_on_bound_validation
+      boundary =
+        if new_record?
+          next_expected_date
+        elsif schedule_shape_changing?
+          schedule.first_occurrence_after(Date.current)
+        else
+          next_open_occurrence&.effective_due_on || schedule.first_occurrence_after(Date.current)
+        end
+
+      errors.add(:started_on, :after_next_due) if boundary.present? && started_on > boundary
+    end
+
+    return if anchor_date.blank?
+    return unless ends_after_count?
+    return unless started_on < anchor_date
+
+    errors.add(:started_on, :before_anchor)
   end
 
   def amount_variance_consistency
@@ -591,15 +690,15 @@ class RecurringTransaction < ApplicationRecord
   # this runs once per row.
   def next_open_occurrence
     if recurring_occurrences.loaded?
-      recurring_occurrences.select(&:scheduled?).min_by(&:due_on)
+      recurring_occurrences.select { |occurrence| occurrence.scheduled? && !occurrence.historical? }.min_by(&:due_on)
     else
-      recurring_occurrences.open_status.order(:due_on).first
+      recurring_occurrences.current_open.order(:due_on).first
     end
   end
 
   def current_occurrence
-    recurring_occurrences.open_status.order(:due_on).first ||
-      recurring_occurrences.order(due_on: :desc).first
+    recurring_occurrences.current_open.order(:due_on).first ||
+      recurring_occurrences.where(historical: false).order(due_on: :desc).first
   end
 
   # The occurrences are the schedule. They are what the app materializes,
