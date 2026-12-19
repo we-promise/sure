@@ -553,6 +553,9 @@ class Family::DataExporter
               amount_currency: trade.entry.currency,
               lot_total_cost: lot_total_costs[trade.entry.id],
               lot_source_trade_id: trade.lot_source_entry&.entryable_id,
+              # A stored date later than an entry moved back since has no
+              # effect (Trade#lot_acquired_on) and would not import.
+              acquired_on: (trade.acquired_on if trade.acquired_on && trade.acquired_on <= trade.entry.date),
               created_at: trade.created_at,
               updated_at: trade.updated_at
             }

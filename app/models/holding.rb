@@ -127,17 +127,17 @@ class Holding < ApplicationRecord
 
   # What an open lot cost, in `currency`. A provider can report a holding in
   # another currency than its lots, and a cost basis is what was paid then, so
-  # the lot converts at the rate stored for the day it was acquired, as a
-  # costed lot does in .avg_cost_lot_joins_sql, and is unknown without one: a
-  # neighbouring day's rate is not used, nor is the provider, since costs are
-  # read while a page renders.
+  # the lot converts at the rate stored for the day its trade was entered
+  # (HoldingLot#rate_date), as a costed lot does in .avg_cost_lot_joins_sql,
+  # and is unknown without one: a neighbouring day's rate is not used, nor is
+  # the provider, since costs are read while a page renders.
   def self.lot_cost_in(lot, currency, rates)
     cost = lot.qty * lot.unit_cost
     from = Money::Currency.new(lot.currency).iso_code
     to = Money::Currency.new(currency).iso_code
     return cost if from == to
 
-    rate = rates[[ from, to, lot.acquired_on ]]
+    rate = rates[[ from, to, lot.rate_date ]]
     cost * rate if rate
   end
   private_class_method :lot_cost_in
@@ -146,7 +146,7 @@ class Holding < ApplicationRecord
   # [from, to, date], in one query.
   def self.lot_rates(open_by_holding)
     wanted = open_by_holding.flat_map do |holding, open|
-      Array(open).map { |lot| [ Money::Currency.new(lot.currency).iso_code, Money::Currency.new(holding.currency).iso_code, lot.acquired_on ] }
+      Array(open).map { |lot| [ Money::Currency.new(lot.currency).iso_code, Money::Currency.new(holding.currency).iso_code, lot.rate_date ] }
     end.uniq.reject { |from, to, _| from == to }
 
     ExchangeRate.where(from_currency: wanted.map(&:first).uniq, to_currency: wanted.map(&:second).uniq, date: wanted.map(&:third).uniq)
@@ -167,7 +167,7 @@ class Holding < ApplicationRecord
     readable = HoldingLot.in_partition(account_ids, security_ids)
     latest = Holding.where(account_id: account_ids, security_id: security_ids).group(:account_id, :security_id).maximum(:date)
     lots = HoldingLot.where(account_id: account_ids, security_id: security_ids).where("holding_lots.qty > 0")
-      .left_joins(:source_entry).select("holding_lots.*, entries.entryable_id AS trade_id")
+      .left_joins(:source_entry).select("holding_lots.*, entries.entryable_id AS trade_id, entries.date AS entry_date")
       .order(Arel.sql("holding_lots.acquired_on ASC NULLS FIRST"), "holding_lots.created_at")
       .group_by { |lot| [ lot.account_id, lot.security_id ] }
 

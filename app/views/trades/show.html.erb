@@ -88,6 +88,19 @@
             <% end %>
           <% end %>
         <% end %>
+        <% if trade.inbound_transfer? %>
+          <%= styled_form_with model: @entry,
+                url: trade_path(@entry),
+                class: "mt-2",
+                data: { controller: "auto-submit-form" } do |f| %>
+            <%= f.fields_for :entryable do |ef| %>
+              <%= ef.date_field :acquired_on,
+                    label: t(".acquired_on_label"),
+                    "data-auto-submit-form-target": "auto" %>
+            <% end %>
+            <p class="text-xs text-secondary mt-1"><%= t(".acquired_on_hint") %></p>
+          <% end %>
+        <% end %>
       </div>
     <% end %>
     <% dialog.with_section(title: t(".additional")) do %>

@@ -22,6 +22,14 @@ class HoldingLot < ApplicationRecord
     source_entry_id.nil?
   end
 
+  # The day a cost basis converts at: the day the acquiring trade was entered,
+  # not #acquired_on, which a transfer-in can date years earlier, when a rate
+  # is often missing. Reads `entry_date` where the query selected it
+  # (Holding.open_lots_for).
+  def rate_date
+    (self[:entry_date] if has_attribute?(:entry_date)) || source_entry&.date || acquired_on
+  end
+
   # What the user says the parcel cost when it was acquired, in the account's
   # currency. The calculators spread it over the acquiring trade's quantity,
   # so it holds through later splits and sales.
