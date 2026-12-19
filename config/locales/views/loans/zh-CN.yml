@@ -82,6 +82,9 @@ zh-CN:
         total_cost_not_cleared: "在原始到期日无法结清"
         total_cost_saved: "比不追加额外还款少 %{amount}"
         variable_rate_notice: "此贷款的利率随时间变化。这些数值采用了已记录的利率变更；尚未记录的变更将影响这些数据。"
+        extra: "额外还款"
+        revised_schedule: "调整后的还款计划"
+        revised_schedule_intro: "包含额外还款在内的每期还款，直至贷款结清。还款额为计划还款；额外还款为您在该期追加的金额。"
       repayment_progress:
         instalment: "第 %{number} 期还款 · %{date}"
         insurance: 保险
@@ -90,6 +93,10 @@ zh-CN:
         principal: 本金
         repaid: 已还款
         total: 总计
+        estimated_interest: "利息根据还款计划估算。"
+        incomplete_data: "部分付款无法换算为贷款货币，因此这些总计可能不完整。"
+        paid_so_far: "截至 %{date} 已付"
+        principal_and_interest: "本金 + 利息"
       schedule:
         date: 日期
         description: "根据原始余额、利率和期限预测，自 %{start_date} 开始。额外还款未反映在内。"
