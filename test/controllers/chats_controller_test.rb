@@ -213,6 +213,18 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form textarea", count: 0
   end
 
+  test "the chat list, a chat and a new chat keep pull-to-refresh out of their own gestures" do
+    get chats_url
+    assert_select "[data-controller~=chat][data-pull-to-refresh-ignore]"
+
+    get chat_url(chats(:one))
+    assert_select "[data-controller~=chat][data-pull-to-refresh-ignore]"
+
+    # Opened directly, a new chat is the whole page too.
+    get new_chat_url
+    assert_select "turbo-frame#sidebar_chat[data-pull-to-refresh-ignore]"
+  end
+
   test "shows chat" do
     chat = chats(:one)
     @user.update!(last_viewed_chat: nil)
