@@ -16,6 +16,7 @@ class TradeRepublicItem::Importer
   end
 
   def import
+    started_session = trade_republic_item.session_blob
     stored_events = trade_republic_item.trade_republic_accounts.any? { |account| Array(account.raw_timeline_payload).any? }
     full_fetch = force_full_timeline_fetch?
     # Without a newest known event the first fetch already reads it all.
@@ -42,7 +43,7 @@ class TradeRepublicItem::Importer
     @pea_backfill_reading = whole_timeline || pea_backfill_running
 
     if data["status"] == "session_expired"
-      trade_republic_item.update!(status: :requires_update)
+      trade_republic_item.update!(status: :requires_update) unless trade_republic_item.session_replaced?(started_session)
       raise Provider::TradeRepublicClient::AuthenticationRequired,
         "Trade Republic session expired. Re-authentication required."
     end
@@ -50,13 +51,14 @@ class TradeRepublicItem::Importer
     capped_topics = []
     ActiveRecord::Base.transaction do
       capped_topics = upsert_account(data, domain_statuses: domain_statuses)
-      trade_republic_item.update!(
+      attrs = {
         status: :good,
         currency: trade_republic_item.currency,
         newest_event_id: timeline_cursor_for(data, domain_statuses),
-        timeline_cursors: timeline_cursors_for(data, domain_statuses, capped_topics: capped_topics),
-        session_blob: data["session_txt"].presence || trade_republic_item.session_blob
-      )
+        timeline_cursors: timeline_cursors_for(data, domain_statuses, capped_topics: capped_topics)
+      }
+      attrs[:session_blob] = data["session_txt"].presence || started_session unless trade_republic_item.session_replaced?(started_session)
+      trade_republic_item.update!(attrs)
       finish_pea_backfill!(data, domain_statuses)
     end
 
