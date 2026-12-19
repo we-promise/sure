@@ -411,13 +411,16 @@ class Account::ProviderImportAdapter
 
     # Create new merchant
     begin
-      merchant = ProviderMerchant.create!(
-        source: source,
-        name: name,
-        provider_merchant_id: provider_merchant_id,
-        website_url: website_url,
-        logo_url: logo_url
-      )
+      # Roll back a losing insert before querying the winner inside a batch.
+      merchant = ProviderMerchant.transaction(requires_new: true) do
+        ProviderMerchant.create!(
+          source: source,
+          name: name,
+          provider_merchant_id: provider_merchant_id,
+          website_url: website_url,
+          logo_url: logo_url
+        )
+      end
     rescue ActiveRecord::RecordNotUnique
       # Race condition - another process created the record
       merchant = ProviderMerchant.find_by(provider_merchant_id: provider_merchant_id, source: source) ||

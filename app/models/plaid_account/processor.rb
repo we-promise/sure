@@ -3,6 +3,9 @@ class PlaidAccount::Processor
 
   BalanceError = Class.new(StandardError)
 
+  LinkChanged = Class.new(StandardError)
+  Result = Data.define(:transactions_applied, :ledger_id)
+
   attr_reader :plaid_account, :as_of
 
   # `as_of` is the sync's date. Only the loan liability processors read it, to
@@ -16,9 +19,9 @@ class PlaidAccount::Processor
   #
   # Processing the account is the first step and if it fails, we halt the entire processor
   # Each subsequent step can fail independently, but we continue processing the rest of the steps
-  def process
+  def process(defer_transactions: false)
     account, balance_info = process_account!
-    transactions_ok = process_transactions
+    transactions_ok = !defer_transactions && process_transactions(account)
     investments_ok = process_investments
     process_liabilities
 
@@ -27,6 +30,7 @@ class PlaidAccount::Processor
       balance_info,
       reuse_explained_anchor: transactions_ok && investments_ok
     )
+    Result.new(transactions_ok, account.id)
   end
 
   private
@@ -150,12 +154,50 @@ class PlaidAccount::Processor
       raise
     end
 
-    def process_transactions
-      PlaidAccount::Transactions::Processor.new(plaid_account).process
+    def process_transactions(account)
+      snapshot = plaid_account.raw_transactions_payload
+      payload = plaid_account.transactions_for_ledger(account.id)
+      processor = PlaidAccount::Transactions::Processor.new(plaid_account, payload: payload, account: account)
+      processor.process do |written|
+        written.each do |row|
+          row.delete("_pending_for")
+          row["_applied_to"] = account.id
+        end
+        plaid_account.update!(raw_transactions_payload: snapshot.merge("_cursor" => plaid_account.plaid_item.next_cursor))
+        # Commit exclusions with the writes, before unrelated replay can fail.
+        pending = plaid_account.transaction_retries.lock.find_by(account: account)
+        pending&.exclude_ids!(written.pluck("transaction_id").to_set)
+      end
+      replay_transactions(account)
       true
     rescue => e
+      unless e.is_a?(LinkChanged)
+        removal = e.is_a?(ActiveRecord::RecordNotDestroyed) && e.record.is_a?(Entry)
+        transaction_id = removal ? (e.record.plaid_id.presence || e.record.external_id) : processor&.failed_transaction_id
+        DebugLogEntry.capture(
+          category: "provider_sync", level: "error", source: self.class.name, provider_key: "plaid",
+          message: removal ? "Plaid transaction removal refused" : "Plaid transaction import failed",
+          family: family, account: account, account_provider: plaid_account.account_provider,
+          metadata: { plaid_item_id: plaid_account.plaid_item_id, plaid_account_id: plaid_account.id,
+                      transaction_id: transaction_id, error_class: e.class.name }
+        )
+      end
       report_exception(e)
       false
+    end
+
+    def replay_transactions(account)
+      pending = plaid_account.transaction_retries.find_by(account: account)
+      pending&.replay!(plaid_account)
+    rescue => e
+      # The current delta succeeded. An older failure has its own durable copy.
+      report_exception(e)
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+        message: "Retained Plaid transactions could not be applied", family: family,
+        account: account, account_provider: plaid_account.account_provider,
+        metadata: { error_class: e.class.name }
+      )
     end
 
     def process_investments

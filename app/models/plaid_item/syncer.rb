@@ -15,14 +15,16 @@ class PlaidItem::Syncer
 
     # Phase 1: Import data from Plaid API
     sync.update!(status_text: "Importing accounts from Plaid...") if sync.respond_to?(:status_text)
-    plaid_item.import_latest_plaid_data
+    batch = plaid_item.import_latest_plaid_data
 
     # Phase 2: Process the raw Plaid data and create/update internal domain objects
     # This must happen before the linked/unlinked check because process_accounts
     # is what creates Account and AccountProvider records for new PlaidAccounts.
     sync.update!(status_text: "Processing accounts...") if sync.respond_to?(:status_text)
     mark_import_started(sync)
-    plaid_item.process_accounts(as_of: as_of)
+    outcomes = plaid_item.process_accounts(as_of: as_of, batch: batch)
+    acknowledge_transactions(batch, outcomes) if batch&.cursor.present?
+    results = outcomes.values
 
     # Phase 3: Collect setup statistics (now that accounts have been processed)
     sync.update!(status_text: "Checking account configuration...") if sync.respond_to?(:status_text)
@@ -54,8 +56,11 @@ class PlaidItem::Syncer
       collect_holdings_stats(sync, holdings_count: count_holdings(linked_accounts), label: "processed")
     end
 
-    # Mark sync health
-    collect_health_stats(sync, errors: nil)
+    errors = []
+    if results.any? { |result| !result.transactions_applied } || PlaidTransactionRetry.exists?(plaid_account_id: outcomes.keys.map(&:id))
+      errors << { category: "transactions", message: "Plaid transaction changes are pending retry" }
+    end
+    collect_health_stats(sync, errors: errors)
   rescue => e
     collect_health_stats(sync, errors: [ { message: e.message, category: "sync_error" } ])
     raise
@@ -66,6 +71,55 @@ class PlaidItem::Syncer
   end
 
   private
+
+    def acknowledge_transactions(batch, outcomes)
+      # Omitted accounts still retry cached work, but it isn't part of the
+      # new cursor. Retain failed work before advancing the other accounts.
+      failed = outcomes.reject { |feed, result| result.transactions_applied || batch.unreadable_ids.include?(feed.plaid_id) }
+      current, omitted = failed.partition { |account, _| batch.returned_ids.include?(account.plaid_id) }
+
+      refused = nil
+      PlaidItem.transaction do
+        plaid_item.verify_transaction_batch!(batch.start_cursor, batch.id)
+        refused = changed_ledger(outcomes)
+        next if refused
+
+        advance = current.empty? && batch.routable
+        omitted.each do |account, result|
+          PlaidTransactionRetry.retain!(account, result.ledger_id, clear_cache: advance)
+        end
+        cursor = advance ? batch.cursor : plaid_item.next_cursor
+        # Older workers process cached rows even for omitted feeds and ignore
+        # replay receipts. Retire the batch atomically with acknowledgement.
+        if advance
+          outcomes.each do |feed, result|
+            feed.retire_applied_transactions!(result.ledger_id) if result.transactions_applied
+          end
+        end
+        pending = PlaidTransactionRetry.exists?(plaid_account_id: outcomes.keys.map(&:id))
+        # A failed gap read leaves the older checkpoint in place. Fresh
+        # changes may advance independently, but replay must still wait.
+        checkpoint = plaid_item.retry_history_required? ? plaid_item.retry_cursor : cursor.to_s
+        plaid_item.update!(next_cursor: cursor, retry_cursor: pending ? checkpoint : nil)
+      end
+
+      return unless refused
+
+      # Record the refusal outside the acknowledgement transaction.
+      feed, mismatch = refused
+      feed.report_ledger_change!(mismatch, source: self.class.name)
+    end
+
+    # An earlier account can be relinked while later accounts are processed.
+    def changed_ledger(outcomes)
+      outcomes.each do |feed, result|
+        next unless result.ledger_id
+
+        mismatch = feed.ledger_mismatch(result.ledger_id)
+        return [ feed, mismatch ] if mismatch
+      end
+      nil
+    end
 
     def count_holdings(plaid_accounts)
       plaid_accounts.sum do |pa|
