@@ -305,8 +305,10 @@ class ReceiptScan::Processor
         return placeholder
       end
 
-      if bank_transaction.purchase
-        scan.flag!(:duplicate_receipt, entry_id: bank_entry.id)
+      # A transaction pays for one purchase. One an order email holds may still be this receipt's
+      # payment, so the user decides.
+      if (other = bank_transaction.purchase)
+        other.receipt? ? scan.flag!(:duplicate_receipt, entry_id: bank_entry.id) : scan.flag!(:possible_duplicates, entry_ids: [ bank_entry.id ])
         return placeholder
       end
 

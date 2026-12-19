@@ -116,6 +116,40 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_equal parts.map(&:id).sort, @pending_entry.reload.child_entries.pluck(:id).sort
   end
 
+  test "a purchase linked to the pending transaction moves to the posted one" do
+    purchase = purchases(:allegro_awaiting)
+    purchase.update!(linked_transaction: @pending_entry.transaction, status: :matched)
+
+    @pending_entry.transaction.merge_with_duplicate!
+
+    assert_equal @posted_entry.transaction, purchase.reload.linked_transaction
+    assert purchase.matched?
+  end
+
+  test "a pending and a posted transaction that both pay for a purchase are not merged" do
+    kept = purchases(:allegro_awaiting)
+    kept.update!(linked_transaction: @posted_entry.transaction, status: :matched)
+    other = purchases(:allegro_matched)
+    other.update!(linked_transaction: @pending_entry.transaction, status: :matched)
+
+    assert_no_difference "Entry.count" do
+      assert_not @pending_entry.transaction.merge_with_duplicate!
+    end
+    assert_equal @posted_entry.transaction, kept.reload.linked_transaction
+    assert_equal @pending_entry.transaction, other.reload.linked_transaction
+  end
+
+  test "a receipt on the pending transaction is not merged into one an order email paid" do
+    pending_tx = @pending_entry.transaction
+    scan = attach_receipt(pending_tx, merchant: "Pending receipt")
+    purchases(:allegro_awaiting).update!(linked_transaction: @posted_entry.transaction, status: :matched)
+
+    assert_no_difference [ "Entry.count", "ReceiptScan.count" ] do
+      assert_not pending_tx.merge_with_duplicate!
+    end
+    assert_equal pending_tx, scan.reload.linked_transaction
+  end
+
   test "a pending and a posted transaction that both have a receipt are not merged" do
     pending_tx = @pending_entry.transaction
     pending_scan = attach_receipt(pending_tx, merchant: "Pending receipt")

@@ -1,8 +1,16 @@
-# Something a family member bought, as read from a scanned receipt, with its line items and the
-# transaction that paid for it.
+# Something a family member bought, with its line items and, once known, the transaction that paid
+# for it.
 class Purchase < ApplicationRecord
+  # Days after the order date in which a bank transaction counts as its payment.
+  MATCH_WINDOW_DAYS = 3
+  # Cash on delivery is paid when the parcel arrives and recorded by hand.
+  COD_MATCH_WINDOW_DAYS = 14
+  # Matching keeps trying this long after the order date, for statements imported monthly.
+  MATCH_HORIZON_DAYS = 90
+  OPEN_STATUSES = %w[awaiting_payment needs_matching unmatched].freeze
+
   belongs_to :family
-  # Who uploaded it; nil once that member is removed.
+  # Who recorded it. A receipt stays when that member is removed; any other purchase goes.
   belongs_to :user, optional: true
   # Not `:transaction`: that name would shadow ActiveRecord::Base#transaction.
   belongs_to :linked_transaction, class_name: "Transaction", foreign_key: :transaction_id, optional: true, inverse_of: :purchase
@@ -11,13 +19,30 @@ class Purchase < ApplicationRecord
 
   has_many :items, -> { order(:position) }, class_name: "PurchaseItem", dependent: :delete_all, inverse_of: :purchase
 
-  enum :source, { receipt: "receipt" }, validate: true
+  # A receipt purchase is created on its transaction and stays matched; it is never matched again.
+  enum :source, { receipt: "receipt", email: "email" }, validate: true
+  enum :status, {
+    awaiting_payment: "awaiting_payment",
+    needs_matching: "needs_matching",
+    matched: "matched",
+    unmatched: "unmatched",
+    dismissed: "dismissed"
+  }, validate: true
   enum :payment_method, {
     card: "card",
+    blik: "blik",
+    transfer: "transfer",
+    cash_on_delivery: "cash_on_delivery",
     cash: "cash",
     mixed: "mixed",
+    installments: "installments",
+    other: "other",
     unknown: "unknown"
   }, prefix: :paid_by, validate: true
+
+  validates :user_id, presence: true, unless: :receipt?
+
+  LinkError = Class.new(StandardError)
 
   # Read from a receipt scan and linked to a transaction.
   scope :scanned, -> { where.not(receipt_scan_id: nil).where.not(transaction_id: nil) }
@@ -27,13 +52,122 @@ class Purchase < ApplicationRecord
   scope :paid_in_cash, -> { where(payment_method: ReceiptScan::NOT_ONE_BANK_CHARGE) }
   # An invoice or another document, paid by its due date rather than on the day it is dated.
   scope :not_receipt_documents, -> { where.not(document_kind: [ nil, "receipt" ]) }
+  scope :to_match, -> { where(status: OPEN_STATUSES) }
+
+  # Purchases a user may see: their own, and others' that are linked to a transaction on an
+  # account the user can access.
+  scope :visible_to, ->(user) {
+    where(user_id: user.id).or(
+      where(transaction_id: Transaction.joins(:entry).where(entries: { account_id: Account.accessible_by(user).select(:id) }).select(:id))
+    )
+  }
 
   # The transactions holding these purchases' receipts, as a subquery without NULLs.
   def self.receipt_transaction_ids = scanned.select(:transaction_id)
 
-  # An amount read by the AI, or nil when it is too large to store (a misread barcode number).
-  # Checked as rounded to the column's scale, as it is saved.
+  # An amount read by the AI, or nil when it is too large to store (a misread order or barcode
+  # number). Checked as rounded to the column's scale, as it is saved.
   def self.storable_amount(value)
     value if value && ReceiptScan::Processor.storable_amount?(value.round(Entry.columns_hash["amount"].scale))
+  end
+
+  # Its own user, or someone who may change the transaction it is linked to.
+  def changeable_by?(user)
+    return true if user_id == user.id
+    return false unless linked_transaction
+
+    Account.annotatable_by(user).where(id: linked_transaction.entry.account_id).exists?
+  end
+
+  def match_window_days
+    paid_by_cash_on_delivery? ? COD_MATCH_WINDOW_DAYS : MATCH_WINDOW_DAYS
+  end
+
+  def link!(entry, manual: false)
+    Purchase::Linker.new(self).link!(entry, manual:)
+  end
+
+  def unlink!
+    Purchase::Linker.new(self).unlink!
+  end
+
+  # One of this purchase's amounts as Money, or nil when there's no amount or its currency is one
+  # Money doesn't know.
+  def money(amount)
+    return if amount.nil?
+
+    Money.new(amount, currency.presence || family.currency)
+  rescue Money::Currency::UnknownCurrencyError
+    nil
+  end
+
+  # The amount formatted in the purchase's currency, or as read ("12.5 ZL") when Money can't.
+  def amount_text(amount, formatter: :format.to_proc)
+    return "—" if amount.nil?
+
+    (money = money(amount)) ? formatter.call(money) : "#{amount.to_d.to_s("F")} #{currency}"
+  end
+
+  def categories_held_back?
+    Purchase::Linker.new(self).categories_held_back?
+  end
+
+  def apply_categories!(user)
+    Purchase::Linker.new(self).apply_categories!(user)
+  end
+
+  # Marks a purchase still waiting for its payment as never paid ("No payment"). Returns whether
+  # it did.
+  def dismiss!
+    ReceiptLocks.hold(purchase: self) do
+      next false unless status.in?(OPEN_STATUSES)
+
+      update!(status: :dismissed, match_candidate_entry_ids: [])
+      true
+    end
+  end
+
+  # Looks for the payment and yields what was found under the locks linking it needs. Nothing is
+  # yielded when a family transfer moved the purchase meanwhile.
+  def with_match_lock
+    searched_family_id = family_id
+    result = Purchase::Matcher.new(self).result
+    entry = result.entries.first if result.kind == :single
+    ReceiptLocks.hold(user: user_id, accounts: entry&.account_id, transactions: entry&.entryable_id, entries: entry&.id, purchase: self) do
+      yield result if family_id == searched_family_id
+    end
+  end
+
+  # Records what the matcher found, linking a single payment. Returns the match kind, or :stale
+  # when that payment changed before it could be linked.
+  def apply_match!(result = Purchase::Matcher.new(self).result)
+    case result.kind
+    when :single
+      begin
+        link!(result.entries.first)
+      rescue Purchase::LinkError => e
+        Rails.logger.info("Purchase #{id} not linked to entry #{result.entries.first.id}: #{e.message}")
+        return :stale
+      end
+    when :ambiguous
+      update!(status: :needs_matching, match_candidate_entry_ids: result.entries.map(&:id))
+    when :none
+      update!(status: :awaiting_payment, match_candidate_entry_ids: []) unless unmatched?
+    when :skipped
+      update!(status: :unmatched, match_candidate_entry_ids: [])
+    end
+    result.kind
+  end
+
+  def flag!(reason_key, **details)
+    update!(review_reasons: review_reasons + [ { "reason" => reason_key.to_s, **details.deep_stringify_keys } ])
+  end
+
+  # Before the linked transaction is deleted: a receipt goes with it, any other purchase waits for
+  # its payment again.
+  def release_transaction!
+    return destroy! if receipt?
+
+    update!(transaction_id: nil, matched_at: nil, status: :awaiting_payment)
   end
 end

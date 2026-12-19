@@ -21,9 +21,11 @@ class Transaction < ApplicationRecord
     attachable.variant :thumbnail, resize_to_limit: [ 150, 150 ]
   end
 
-  # A receipt goes with its transaction, its reading and files and all.
-  has_one :purchase, foreign_key: :transaction_id, dependent: :destroy, inverse_of: :linked_transaction
+  # A receipt goes with its transaction, its reading and files and all; an order waits for its
+  # payment again (Purchase#release_transaction!).
+  has_one :purchase, foreign_key: :transaction_id, inverse_of: :linked_transaction
   has_one :receipt_scan, through: :purchase
+  before_destroy :release_purchase
 
   # Attachment validation constants
   MAX_ATTACHMENTS_PER_TRANSACTION = 10
@@ -813,10 +815,10 @@ class Transaction < ApplicationRecord
         raise ActiveRecord::Rollback
       end
 
-      # A transaction keeps one receipt, and the pending one's scan would be destroyed with its
-      # entry, so two receipts are two purchases until the user says otherwise.
-      if posted_tx.is_a?(Transaction) && posted_tx.from_receipt? && pending_entry.entryable.try(:from_receipt?)
-        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} and posted entry #{posted_entry.id} both have a receipt")
+      # A transaction pays for one purchase, and the pending one's would be released or destroyed
+      # with its entry, so two purchases stay two until the user says otherwise.
+      if posted_tx.is_a?(Transaction) && posted_tx.purchase && pending_entry.entryable.try(:purchase)
+        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} and posted entry #{posted_entry.id} both pay for a purchase")
         raise ActiveRecord::Rollback
       end
 
@@ -943,10 +945,14 @@ class Transaction < ApplicationRecord
       .where(currency: entry.currency)
       .where(Transaction.not_pending_sql)
       .without_unread_receipt
-    from_receipt? ? candidates.without_receipt.where(parent_entry_id: nil) : candidates
+    purchase ? candidates.where.not(entryable_id: Purchase.where.not(transaction_id: nil).select(:transaction_id)).where(parent_entry_id: nil) : candidates
   end
 
   private
+    def release_purchase
+      purchase&.release_transaction!
+    end
+
     # The ids tag_ids= stores: blanks dropped, as Rails drops them, and each
     # uuid once whatever its case. The original values are kept: a malformed
     # id cast to nil would otherwise be discarded silently instead of raising

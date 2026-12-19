@@ -1,0 +1,23 @@
+allegro_awaiting:
+  family: dylan_family
+  user: family_admin
+  source: email
+  status: awaiting_payment
+  merchant: Allegro
+  ordered_on: <%= 2.days.ago.to_date %>
+  total: 249.99
+  currency: USD
+  payment_method: card
+
+# Linked to its payment by linked_fixture_purchase, so receipt tests have transactions(:one) to
+# themselves.
+allegro_matched:
+  family: dylan_family
+  user: family_admin
+  source: email
+  status: matched
+  merchant: Allegro
+  ordered_on: <%= 1.day.ago.to_date %>
+  total: 10
+  currency: USD
+  payment_method: card

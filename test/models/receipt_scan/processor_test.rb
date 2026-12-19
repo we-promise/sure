@@ -884,6 +884,33 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_nil bank_transaction.purchase
   end
 
+  test "a receipt's purchase is matched from the upload on, so payment matching passes it by" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    assert scan.purchase.matched?
+
+    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
+    process(scan)
+
+    assert scan.reload.purchase.matched?
+    assert_not_includes Purchase.to_match, scan.purchase
+  end
+
+  test "a receipt for a payment an order email holds stays on its own transaction for the user to check" do
+    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date, currency: "USD",
+                         amount: BigDecimal("50.00"), entryable: Transaction.new)
+    order = purchases(:allegro_awaiting)
+    order.update!(linked_transaction: bank.entryable, status: :matched)
+    scan = upload("rotated.jpg", "image/jpeg")
+    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
+
+    process(scan)
+
+    assert_not scan.reload.processing?
+    assert_not_equal bank.entryable, scan.linked_transaction
+    assert_equal bank.entryable, order.reload.linked_transaction
+    assert_includes scan.review_reasons, { "reason" => "possible_duplicates", "entry_ids" => [ bank.id ] }
+  end
+
   test "an unreadable currency keeps the account currency" do
     scan = upload("rotated.jpg", "image/jpeg")
     stub_extraction(currency: "ZL")
