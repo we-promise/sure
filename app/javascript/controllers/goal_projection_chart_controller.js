@@ -748,8 +748,11 @@ export default class extends Controller {
     overlay.on("pointerleave", hide);
   }
 
+  // Counted in calendar days, as Goal#months_remaining counts them: across a
+  // daylight-saving change two local midnights are an hour more or less apart.
   _monthsBetween(a, b, msPerMonth) {
-    return (b - a) / msPerMonth;
+    const day = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+    return (day(b) - day(a)) / msPerMonth;
   }
 
   _fmtMoney(amount, currency) {
