@@ -169,4 +169,43 @@ class MercuryItem::AccountFlowTest < ActiveSupport::TestCase
     assert_equal 0, result.created_count
     assert_equal 1, result.skipped_count
   end
+
+  test "import_accounts_with_user_facing_error surfaces retry message when /credit fails with 500" do
+    provider = mock("mercury_provider")
+    provider.stubs(:get_accounts).returns({ accounts: [] })
+    provider.stubs(:last_credit_error).returns({ error_type: :fetch_failed, message: "500 Internal Server Error" })
+    @mercury_item.stubs(:mercury_provider).returns(provider)
+
+    flow = MercuryItem::AccountFlow.new(family: @family, item: @mercury_item)
+    error = flow.import_accounts_with_user_facing_error
+
+    assert_equal I18n.t("mercury_items.setup_accounts.credit_accounts_temporarily_unavailable"), error
+  end
+
+  test "setup_accounts keeps unlinked checking selectable on /credit 500 and reveals card on recovery" do
+    checking_payload = { id: "chk_1", name: "Operating Checking", status: "active", kind: "checking", type: "checking", currentBalance: 1000.0 }
+    card_payload = { id: "cred_1", name: "Mercury Credit", status: "active", kind: "credit", type: "credit", currentBalance: -150.0 }
+
+    provider = mock("mercury_provider")
+    provider.stubs(:get_accounts).returns(
+      { accounts: [ checking_payload ] },
+      { accounts: [ checking_payload, card_payload ] }
+    )
+    provider.stubs(:last_credit_error).returns(
+      { error_type: :fetch_failed, message: "500 Internal Server Error" },
+      nil
+    )
+    @mercury_item.stubs(:mercury_provider).returns(provider)
+
+    flow = MercuryItem::AccountFlow.new(family: @family, item: @mercury_item)
+    error = flow.import_accounts_with_user_facing_error
+    assert_equal I18n.t("mercury_items.setup_accounts.credit_accounts_temporarily_unavailable"), error
+
+    # Checking account is already imported/selectable, and transient error is not cached
+    assert_includes flow.unlinked_provider_accounts.map(&:account_id), "chk_1"
+
+    # On retry after /credit recovers, the credit card is revealed
+    assert_nil flow.import_accounts_with_user_facing_error
+    assert_includes flow.unlinked_provider_accounts.map(&:account_id), "cred_1"
+  end
 end

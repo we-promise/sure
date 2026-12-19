@@ -166,7 +166,7 @@ class MercuryItem::Importer
     end
 
     def unrefreshed_linked_credit_accounts_count(updated_account_ids)
-      credit_error = transient_credit_error
+      credit_error = credit_fetch_error
       return 0 unless credit_error
 
       affected_count = mercury_item.mercury_accounts
@@ -177,15 +177,20 @@ class MercuryItem::Importer
 
       if affected_count.positive?
         Rails.logger.error "MercuryItem::Importer - Failed to refresh balance for #{affected_count} linked credit account(s) because GET /credit failed (#{credit_error[:error_type]})"
+        record_credit_fetch_diagnostic(credit_error) if credit_error[:error_type].in?(%i[access_forbidden not_found])
       end
 
       affected_count
     end
 
-    def transient_credit_error
+    def credit_fetch_error
       return nil unless mercury_provider.respond_to?(:last_credit_error)
 
-      credit_error = mercury_provider.last_credit_error
+      mercury_provider.last_credit_error.presence
+    end
+
+    def transient_credit_error
+      credit_error = credit_fetch_error
       return nil if credit_error.blank? || credit_error[:error_type].in?(%i[access_forbidden not_found])
 
       credit_error
@@ -214,6 +219,10 @@ class MercuryItem::Importer
         return
       end
 
+      record_credit_fetch_diagnostic(credit_error)
+    end
+
+    def record_credit_fetch_diagnostic(credit_error)
       DebugLogEntry.capture(
         category: "provider_sync",
         level: "warn",
