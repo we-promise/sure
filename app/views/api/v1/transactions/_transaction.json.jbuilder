@@ -158,7 +158,7 @@ else
   json.receipt nil
 end
 
-# The purchase this transaction paid for, such as a scanned receipt, or null.
+# The purchase (order email or receipt) this transaction paid for, or null.
 json.purchase_id transaction.purchase&.id
 
 json.attachments transaction.attachments do |attachment|

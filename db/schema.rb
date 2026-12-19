@@ -135,6 +135,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.check_constraint "cost_basis_method::text = ANY (ARRAY['average'::character varying::text, 'fifo'::character varying::text])", name: "accounts_cost_basis_method_known"
   end
 
+  create_table "action_mailbox_inbound_emails", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.string "message_checksum", null: false
+    t.string "message_id", null: false
+    t.integer "status", default: 0, null: false
+    t.datetime "updated_at", null: false
+    t.index ["message_id", "message_checksum"], name: "index_action_mailbox_inbound_emails_uniqueness", unique: true
+  end
+
   create_table "active_storage_attachments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "blob_id", null: false
     t.datetime "created_at", null: false
@@ -2070,6 +2079,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.index ["provider_key", "period"], name: "index_provider_request_counts_on_provider_key_and_period", unique: true
   end
 
+  create_table "purchase_inbox_routes", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.string "kind", null: false
+    t.string "value", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "kind, lower((value)::text)", name: "index_purchase_inbox_routes_on_kind_and_value", unique: true
+    t.index ["user_id"], name: "index_purchase_inbox_routes_on_user_id"
+  end
+
   create_table "purchase_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "purchase_id", null: false
     t.uuid "category_id"
@@ -2081,6 +2100,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.integer "position", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "seller"
     t.index ["category_id"], name: "index_purchase_items_on_category_id"
     t.index ["purchase_id", "position"], name: "index_purchase_items_on_purchase_id_and_position"
   end
@@ -2107,11 +2127,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.uuid "match_candidate_entry_ids", default: [], null: false, array: true
     t.uuid "rejected_entry_ids", default: [], null: false, array: true
     t.datetime "matched_at"
+    t.string "inbound_email_message_id"
+    t.string "order_number"
+    t.decimal "shipping_cost", precision: 19, scale: 4
+    t.string "merchant_domain"
+    t.text "error"
+    t.index "family_id, lower((merchant)::text), lower((order_number)::text)", name: "index_purchases_on_family_merchant_order_number"
     t.index ["family_id", "ordered_on"], name: "index_purchases_on_family_id_and_ordered_on"
     t.index ["family_id", "status"], name: "index_purchases_on_family_id_and_status"
     t.index ["family_id"], name: "index_purchases_on_family_id"
     t.index ["receipt_scan_id"], name: "index_purchases_on_receipt_scan_id", unique: true
     t.index ["transaction_id"], name: "index_purchases_on_transaction_id", unique: true
+    t.index ["user_id", "inbound_email_message_id"], name: "index_purchases_on_user_id_and_inbound_email_message_id", unique: true, where: "(inbound_email_message_id IS NOT NULL)"
     t.index ["user_id"], name: "index_purchases_on_user_id"
   end
 
@@ -3556,6 +3583,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "plaid_items", "families"
   add_foreign_key "plaid_items", "users", column: "owner_id", on_delete: :nullify
   add_foreign_key "properties", "tags", column: "cost_tag_id", on_delete: :nullify
+  add_foreign_key "purchase_inbox_routes", "users", on_delete: :cascade
   add_foreign_key "purchase_items", "categories", on_delete: :nullify
   add_foreign_key "purchase_items", "purchases", on_delete: :cascade
   add_foreign_key "purchases", "families"

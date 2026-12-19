@@ -34,6 +34,7 @@ class Purchase::Linker
         match_candidate_entry_ids: []
       )
       forget_candidate_elsewhere(entry)
+      attach_receipt_files(transaction)
 
       if reason
         purchase.flag!(reason, entry_id: entry.id)
@@ -76,6 +77,7 @@ class Purchase::Linker
     with_linked_locks do |transaction|
       next false unless transaction
 
+      detach_receipt_files(transaction)
       purchase.update!(
         linked_transaction: nil,
         matched_at: nil,
@@ -98,6 +100,23 @@ class Purchase::Linker
         transaction = Transaction.find_by(id: transaction_id) if transaction_id && purchase.transaction_id == transaction_id
         yield(transaction&.entry ? transaction : nil)
       end
+    end
+
+    # The receipt goes along with the payment, unless the transaction has no room left for it.
+    def attach_receipt_files(transaction)
+      blobs = purchase.receipt_files.blobs.where.not(id: transaction.attachments_attachments.select(:blob_id)).to_a
+      return if blobs.empty?
+
+      if transaction.attachments.count + blobs.size > Transaction::MAX_ATTACHMENTS_PER_TRANSACTION
+        purchase.flag!(:too_many_attachments, entry_id: transaction.entry.id)
+      else
+        transaction.attachments.attach(blobs)
+      end
+    end
+
+    # Removes only the attachment records: the files stay on the purchase.
+    def detach_receipt_files(transaction)
+      transaction.attachments_attachments.where(blob_id: purchase.receipt_files.blobs.select(:id)).delete_all
     end
 
     # Other purchases waiting for a pick (e.g. an identical order) no longer offer this entry.

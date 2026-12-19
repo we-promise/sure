@@ -1,7 +1,7 @@
 # This month's spending, what waits for a payment and the top shop. Amounts aren't converted:
 # other currencies are reported beside the family's own.
 class Purchase::Summary
-  NOT_SPENDING = %w[dismissed].freeze
+  NOT_SPENDING = %w[processing rejected failed dismissed].freeze
 
   Result = Data.define(:spent, :other_spent, :purchases_count, :items_count, :to_match_count, :top_merchant, :top_merchant_count)
 
