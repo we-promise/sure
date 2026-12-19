@@ -13,8 +13,8 @@ class ContributionLimit < ApplicationRecord
   validates :year_start_day, inclusion: { in: 1..31 }
   validate :year_start_must_fall_in_every_year
 
-  # Limits whose every account +user+ can access, as /accounts lists them, so
-  # a limit never names an account or its deposits to a member who cannot see it.
+  # Limits whose every account +user+ can access (Account.accessible_by), so a
+  # limit never names an account or its deposits to a member who cannot see it.
   scope :visible_to, ->(user) {
     hidden = ContributionLimitAccount
       .where.not(account_id: Account.accessible_by(user).select(:id))
