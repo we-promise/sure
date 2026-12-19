@@ -51,6 +51,9 @@ en:
         amount: Amount
         edit: Edit
         title: Categories
+      left_out_categories:
+        short_title: Left Out
+        title: Left out of this budget
       on_track_categories:
         short_title: On Track
         title: On Track
@@ -87,6 +90,9 @@ en:
     budget_category:
       rolled_over: "+%{amount} rolled over"
     budget_category_form:
+      left_out_label: Leave out
+      left_out_note: Not counted in this budget
+      left_out_title: Leave this category out of this budget's totals. Reports and the income statement still count it.
       monthly_average: "%{amount}/m avg"
       rollover_label: Rollover
       rollover_title: Keep this category's unspent money from one month to the next
@@ -108,6 +114,7 @@ en:
       errors:
         different_budgets: Both categories must belong to the same budget.
         insufficient_funds: That is more than this category has allocated.
+        left_out: A category left out of this budget has no money to move.
         non_positive_amount: Enter an amount greater than zero.
         parent_child: Money cannot move between a category and its own subcategory — adjust the subcategory directly.
         same_category: Pick a different category to move the money to.

@@ -12,7 +12,8 @@ import { Controller } from "@hotwired/stimulus"
 //
 // Options that the server would refuse anyway are disabled rather than left
 // selectable — a category cannot send money to itself, nor to its own parent
-// or child, because the parent's allocation is derived from its children's.
+// or child, because the parent's allocation is derived from its children's,
+// nor to a line the server marks as not movable (left out of the budget).
 export default class extends Controller {
   static targets = [
     "dialog",
@@ -25,15 +26,35 @@ export default class extends Controller {
     "noDestination",
   ]
 
+  #source = null
+  #chosen = null
+
   open({ params }) {
     this.fromIdTarget.value = params.fromId
     this.fromNameTarget.textContent = params.fromName
     this.availableTarget.textContent = params.available
     this.amountTarget.value = ""
 
-    this.#refreshOptions(String(params.fromId), String(params.categoryId), String(params.parentId || ""))
+    this.#source = {
+      fromId: String(params.fromId),
+      categoryId: String(params.categoryId),
+      parentId: String(params.parentId || ""),
+    }
+    this.#refreshOptions({ pickFirst: true })
     this.dialogTarget.showModal()
     this.amountTarget.focus()
+  }
+
+  // The update stream replaces the destination list when a line is left out
+  // or back in, which can land while the dialog is open: filter the new list
+  // for the dialog's source, keeping the destination already chosen.
+  toSelectTargetConnected() {
+    if (this.#source) this.#refreshOptions()
+  }
+
+  choose() {
+    this.#chosen = this.toSelectTarget.value || null
+    this.submitTarget.disabled = this.#chosen === null
   }
 
   close() {
@@ -46,8 +67,10 @@ export default class extends Controller {
     if (event.detail?.success) this.close()
   }
 
-  #refreshOptions(fromId, categoryId, parentId) {
+  #refreshOptions({ pickFirst = false } = {}) {
+    const { fromId, categoryId, parentId } = this.#source
     let firstEnabled = null
+    let chosenEnabled = false
 
     for (const option of this.toSelectTarget.options) {
       const optionCategoryId = option.dataset.categoryId
@@ -56,18 +79,26 @@ export default class extends Controller {
       option.disabled =
         option.value === fromId ||
         optionCategoryId === parentId ||
-        optionParentId === categoryId
+        optionParentId === categoryId ||
+        option.dataset.movable === "false"
 
-      if (!option.disabled && firstEnabled === null) firstEnabled = option
+      if (option.disabled) continue
+      firstEnabled ??= option
+      if (option.value === this.#chosen) chosenEnabled = true
     }
 
-    if (firstEnabled) this.toSelectTarget.value = firstEnabled.value
+    // Opening picks the first destination. A redraw keeps the one chosen, or
+    // leaves none chosen once it is no longer allowed, so Move never sends the
+    // money somewhere the user did not pick.
+    if (pickFirst) this.#chosen = firstEnabled?.value ?? null
+    else if (!chosenEnabled) this.#chosen = null
+    this.toSelectTarget.value = this.#chosen ?? ""
 
     // A lone envelope, or one whose only peers are its own parent and
     // children, has nowhere to send money. Leaving submit enabled offers a
     // button whose only outcome is a server error.
     const hasDestination = firstEnabled !== null
-    this.submitTarget.disabled = !hasDestination
+    this.submitTarget.disabled = this.#chosen === null
     this.toSelectTarget.disabled = !hasDestination
     this.amountTarget.disabled = !hasDestination
     this.noDestinationTarget.classList.toggle("hidden", hasDestination)

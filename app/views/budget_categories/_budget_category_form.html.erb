@@ -1,6 +1,7 @@
 <%# locals: (budget_category:) %>
 
 <% currency = Money::Currency.new(budget_category.budget.currency) %>
+<% left_out = budget_category.left_out? %>
 
 <div id="<%= dom_id(budget_category, :form) %>" class="w-full flex gap-3">
   <div class="w-1 h-3 rounded-xl mt-1" style="background-color: <%= budget_category.category.color %>"></div>
@@ -9,13 +10,16 @@
     <p class="text-primary font-medium mb-0.5"><%= budget_category.category.display_name %></p>
 
     <p class="text-secondary privacy-sensitive"><%= t("budget_categories.budget_category_form.monthly_average", amount: budget_category.median_monthly_expense_money.format(precision: 0)) %></p>
+    <% if left_out %>
+      <p class="text-subdued"><%= t("budget_categories.budget_category_form.left_out_note") %></p>
+    <% end %>
   </div>
 
   <div class="ml-auto flex items-center gap-1.5">
     <%# Outside the allocation form on purpose: a button inside it would
         submit the amount field on click. Hidden for an envelope with nothing
         to give — an inheriting subcategory, or one left at zero. %>
-    <% if budget_category[:budgeted_spending].to_d.positive? %>
+    <% if budget_category[:budgeted_spending].to_d.positive? && !left_out %>
       <button type="button"
               class="text-subdued hover:text-primary p-1 rounded-md focus-ring"
               title="<%= t("budget_categories.move.button_title") %>"
@@ -30,33 +34,40 @@
       </button>
     <% end %>
 
-    <%= form_with model: [budget_category.budget, budget_category], url: budget_budget_category_path(budget_category.budget, budget_category, **budget_owner_query), data: { controller: "auto-submit-form preserve-focus" } do |f| %>
+    <%# A subcategory line follows its parent, so it has nothing to set. %>
+    <% unless left_out && budget_category.subcategory? %>
       <div class="flex items-center gap-3">
-        <div class="flex items-center gap-1.5" title="<%= t("budget_categories.budget_category_form.rollover_title") %>">
-          <%= label_tag dom_id(budget_category, :rollover_enabled),
-                        t("budget_categories.budget_category_form.rollover_label"),
-                        class: "text-xs text-secondary cursor-pointer" %>
-          <%= render DS::Toggle.new(
-                id: dom_id(budget_category, :rollover_enabled),
-                name: "budget_category[rollover_enabled]",
-                checked: budget_category.rollover_enabled?,
-                data: { auto_submit_form_target: "auto" }
-              ) %>
+        <%# Stacked, so a parent line's second switch takes no width from its name. %>
+        <div class="flex flex-col items-end gap-1">
+          <% unless budget_category.subcategory? %>
+            <%= render "budget_categories/line_switch", budget_category: budget_category, attribute: :left_out, checked: left_out,
+                  label: t("budget_categories.budget_category_form.left_out_label"),
+                  title: t("budget_categories.budget_category_form.left_out_title") %>
+          <% end %>
+          <% unless left_out %>
+            <%= render "budget_categories/line_switch", budget_category: budget_category, attribute: :rollover_enabled, checked: budget_category.rollover_enabled?,
+                  label: t("budget_categories.budget_category_form.rollover_label"),
+                  title: t("budget_categories.budget_category_form.rollover_title") %>
+          <% end %>
         </div>
 
-        <div class="form-field w-[120px]">
-          <div class="flex items-center privacy-sensitive privacy-sensitive-interactive">
-            <span class="text-secondary text-sm mr-2"><%= currency.symbol %></span>
-            <%= f.number_field :budgeted_spending,
-                              class: "form-field__input text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-                              placeholder: budget_category.subcategory? ? t("budget_categories.budget_category_form.shared_placeholder") : "0",
-                              step: currency.step,
-                              id: dom_id(budget_category, :budgeted_spending),
-                              min: 0,
-                              data: { auto_submit_form_target: "auto" },
-                              title: budget_category.subcategory? ? t("budget_categories.budget_category_form.shared_title") : nil %>
-          </div>
-        </div>
+        <% unless left_out %>
+          <%= form_with model: [budget_category.budget, budget_category], url: budget_budget_category_path(budget_category.budget, budget_category, **budget_owner_query) do |f| %>
+            <div class="form-field w-[120px]">
+              <div class="flex items-center privacy-sensitive privacy-sensitive-interactive">
+                <span class="text-secondary text-sm mr-2"><%= currency.symbol %></span>
+                <%= f.number_field :budgeted_spending,
+                                  class: "form-field__input text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+                                  placeholder: budget_category.subcategory? ? t("budget_categories.budget_category_form.shared_placeholder") : "0",
+                                  step: currency.step,
+                                  id: dom_id(budget_category, :budgeted_spending),
+                                  min: 0,
+                                  data: { budget_saves_target: "control" },
+                                  title: budget_category.subcategory? ? t("budget_categories.budget_category_form.shared_title") : nil %>
+              </div>
+            </div>
+          <% end %>
+        <% end %>
       </div>
     <% end %>
   </div>

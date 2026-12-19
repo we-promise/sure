@@ -543,8 +543,8 @@ class Family < ApplicationRecord
     @balance_sheets[user&.id] ||= BalanceSheet.new(self, user: user)
   end
 
-  def income_statement(user: Current.user, accounts: nil)
-    IncomeStatement.new(self, user: user, accounts: accounts)
+  def income_statement(user: Current.user, accounts: nil, excluding_category_ids: nil)
+    IncomeStatement.new(self, user: user, accounts: accounts, excluding_category_ids: excluding_category_ids)
   end
 
   # Returns the Investment Contributions category for this family, creating it if it doesn't exist.
