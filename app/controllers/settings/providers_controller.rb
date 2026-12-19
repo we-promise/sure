@@ -98,7 +98,9 @@ class Settings::ProvidersController < ApplicationController
 
   def sync
     provider_key  = params[:provider_key]
-    syncable_type = PANEL_SYNCABLE_TYPES[provider_key]
+    # Not PANEL_SYNCABLE_TYPES[provider_key]: Brakeman reads that as the param
+    # choosing the class to constantize.
+    _key, syncable_type = PANEL_SYNCABLE_TYPES.find { |key, _type| key == provider_key }
     return redirect_to settings_providers_path unless syncable_type
 
     items = syncable_type.constantize.where(family: Current.family).syncable
@@ -170,8 +172,11 @@ class Settings::ProvidersController < ApplicationController
     end
 
     def set_encryption_warning_context
-      @provider_setup_encryption_warning = Rails.configuration.app_mode.self_hosted? &&
-        !ActiveRecordEncryptionConfig.explicitly_configured?
+      self_hosted = Rails.configuration.app_mode.self_hosted?
+      @provider_setup_encryption_warning = self_hosted && !ActiveRecordEncryptionConfig.ready?
+      @provider_setup_compromised_secret_warning = self_hosted && !@provider_setup_encryption_warning &&
+        !ActiveRecordEncryptionConfig.explicitly_configured? &&
+        ActiveRecordEncryptionConfig.using_known_compromised_secret_key_base?
     end
 
     # Reload provider configurations after settings update
@@ -197,128 +202,34 @@ class Settings::ProvidersController < ApplicationController
       end
     end
 
-    # Hardcoded family-scoped panels — provider connections are managed through
-    # their own models (SimplefinItem, LunchflowItem, etc.) rather than global
-    # settings, so they need custom UI per-provider for connection management,
-    # status display, and sync actions. The configuration registry excludes
-    # them (see prepare_show_context).
-    FAMILY_PANELS = [
-      { key: "akahu",          title: "Akahu",           turbo_id: "akahu",          partial: "akahu_panel" },
-      { key: "up",             title: "Up",              turbo_id: "up",             partial: "up_panel" },
-      { key: "monobank",       title: "Monobank",        turbo_id: "monobank",       partial: "monobank_panel" },
-      { key: "fio",            title: "Fio banka",       turbo_id: "fio",            partial: "fio_panel" },
-      { key: "lunchflow",      title: "Lunch Flow",      turbo_id: "lunchflow",      partial: "lunchflow_panel" },
-      { key: "redbark",        title: "Redbark",         turbo_id: "redbark",        partial: "redbark_panel" },
-      { key: "simplefin",      title: "SimpleFIN",       turbo_id: "simplefin",      partial: "simplefin_panel" },
-      { key: "enable_banking", title: "Enable Banking",  turbo_id: "enable_banking", partial: "enable_banking_panel" },
-      { key: "truelayer",      title: "TrueLayer",       turbo_id: "truelayer",      partial: "truelayer_panel" },
-      { key: "coinstats",      title: "CoinStats",       turbo_id: "coinstats",      partial: "coinstats_panel" },
-      { key: "wise",           title: "Wise",            turbo_id: "wise",           partial: "wise_panel" },
-      { key: "mercury",        title: "Mercury",         turbo_id: "mercury",        partial: "mercury_panel" },
-      { key: "brex",           title: "Brex",            turbo_id: "brex",           partial: "brex_panel" },
-      { key: "coinbase",       title: "Coinbase",        turbo_id: "coinbase",       partial: "coinbase_panel" },
-      { key: "binance",        title: "Binance",         turbo_id: "binance",        partial: "binance_panel" },
-      { key: "kraken",         title: "Kraken",          turbo_id: "kraken",         partial: "kraken_panel" },
-      { key: "coinspot",       title: "CoinSpot",        turbo_id: "coinspot",       partial: "coinspot_panel" },
-      { key: "onchain_wallet", title: "On-chain wallets", turbo_id: "onchain_wallet", partial: "onchain_wallet_panel" },
-      { key: "snaptrade",      title: "SnapTrade",       turbo_id: "snaptrade",      partial: "snaptrade_panel", auto_open: "manage" },
-      { key: "ibkr",           title: "Interactive Brokers", turbo_id: "ibkr",      partial: "ibkr_panel" },
-      { key: "trading212",     title: "Trading 212",     turbo_id: "trading212", partial: "trading212_panel" },
-      { key: "trade_republic", title: "Trade Republic",  turbo_id: "trade-republic", partial: "trade_republic_panel" },
-      { key: "indexa_capital", title: "Indexa Capital",  turbo_id: "indexa_capital", partial: "indexa_capital_panel" },
-      { key: "sophtron",       title: "Sophtron",        turbo_id: "sophtron",       partial: "sophtron_panel" },
-      { key: "questrade",      title: "Questrade",       turbo_id: "questrade",      partial: "questrade_panel" },
-      { key: "sharesight",     title: "Sharesight",      turbo_id: "sharesight",     partial: "sharesight_panel" }
-    ].freeze
+    # Family-scoped panels — provider connections are managed through their own
+    # models (SimplefinItem, LunchflowItem, etc.) rather than global settings, so
+    # they need custom UI per-provider for connection management, status display,
+    # and sync actions. Each comes from its adapter's declares_connection panel:.
+    # The configuration registry excludes them (see prepare_show_context).
+    FAMILY_PANELS = Provider::Factory.panel_declarations.freeze
 
     FAMILY_PANEL_KEYS = FAMILY_PANELS.map { |p| p[:key] }.freeze
     FAMILY_PANELS_BY_KEY = FAMILY_PANELS.index_by { |p| p[:key] }.freeze
 
-    # Maps panel key → ActiveRecord model name for sync health queries
-    PANEL_SYNCABLE_TYPES = {
-      "akahu"          => "AkahuItem",
-      "up"             => "UpItem",
-      "monobank"       => "MonobankItem",
-      "fio"            => "FioItem",
-      "simplefin"      => "SimplefinItem",
-      "lunchflow"      => "LunchflowItem",
-      "redbark"        => "RedbarkItem",
-      "enable_banking" => "EnableBankingItem",
-      "truelayer"      => "TruelayerItem",
-      "coinstats"      => "CoinstatsItem",
-      "wise"           => "WiseItem",
-      "mercury"        => "MercuryItem",
-      "brex"           => "BrexItem",
-      "coinbase"       => "CoinbaseItem",
-      "binance"        => "BinanceItem",
-      "kraken"         => "KrakenItem",
-      "coinspot"       => "CoinspotItem",
-      "onchain_wallet" => "OnchainWalletItem",
-      "snaptrade"      => "SnaptradeItem",
-      "questrade"      => "QuestradeItem",
-      "sharesight"     => "SharesightItem",
-      "ibkr"           => "IbkrItem",
-      "trading212"     => "Trading212Item",
-      "trade_republic" => "TradeRepublicItem",
-      "indexa_capital" => "IndexaCapitalItem",
-      "sophtron"       => "SophtronItem"
-    }.freeze
+    # The connection each panel's adapter declares.
+    PANEL_CONNECTIONS = Provider::Factory.connection_declarations
+      .select { |declaration| FAMILY_PANEL_KEYS.include?(declaration[:key]) }
+      .freeze
+
+    # Maps panel key → ActiveRecord model name for sync health queries.
+    PANEL_SYNCABLE_TYPES = PANEL_CONNECTIONS.to_h { |declaration| [ declaration[:key], declaration[:type] ] }.freeze
 
     def load_provider_items(provider_key)
-      case provider_key
-      when "akahu"
-        @akahu_items = Current.family.akahu_items.active.ordered
-      when "up"
-        @up_items = Current.family.up_items.active.ordered
-      when "monobank"
-        @monobank_items = Current.family.monobank_items.active.ordered
-      when "fio"
-        @fio_items = Current.family.fio_items.active.ordered
-      when "simplefin"
-        @simplefin_items = Current.family.simplefin_items.ordered
-      when "lunchflow"
-        @lunchflow_items = Current.family.lunchflow_items.ordered
-      when "redbark"
-        @redbark_items = Current.family.redbark_items.ordered
-      when "enable_banking"
-        @enable_banking_items = Current.family.enable_banking_items.ordered
-      when "truelayer"
-        @truelayer_items = Current.family.truelayer_items.active.ordered
-      when "coinstats"
-        @coinstats_items = Current.family.coinstats_items.ordered
-      when "wise"
-        @wise_items = Current.family.wise_items.active.ordered.includes(:syncs, :wise_accounts)
-      when "mercury"
-        @mercury_items = Current.family.mercury_items.active.ordered.includes(:syncs, :mercury_accounts)
-      when "brex"
-        @brex_items = Current.family.brex_items.active.ordered.includes(:syncs, :brex_accounts)
-      when "coinbase"
-        @coinbase_items = Current.family.coinbase_items.ordered
-      when "binance"
-        @binance_items = Current.family.binance_items.active.ordered
-      when "kraken"
-        @kraken_items = Current.family.kraken_items.active.ordered
-      when "coinspot"
-        @coinspot_items = Current.family.coinspot_items.active.ordered
-      when "onchain_wallet"
-        @onchain_wallet_items = Current.family.onchain_wallet_items.active.ordered
-      when "snaptrade"
-        @snaptrade_items = Current.family.snaptrade_items.includes(:snaptrade_accounts).ordered
-      when "ibkr"
-        @ibkr_items = Current.family.ibkr_items.ordered
-      when "trading212"
-        @trading212_items = Current.family.trading212_items.ordered
-      when "trade_republic"
-        @trade_republic_items = Current.family.trade_republic_items.active.ordered.includes(:trade_republic_accounts)
-      when "indexa_capital"
-        @indexa_capital_items = Current.family.indexa_capital_items.ordered
-      when "sophtron"
-        @sophtron_items = Current.family.sophtron_items.ordered
-      when "questrade"
-        @questrade_items = Current.family.questrade_items.active.ordered
-      when "sharesight"
-        @sharesight_items = Current.family.sharesight_items.active.ordered
-      end
+      connection = PANEL_CONNECTIONS.find { |declaration| declaration[:key] == provider_key }
+      load_items(connection, :settings_panel) if connection
+    end
+
+    # Sets @<key>_items to the family's items, loaded with the connection's query
+    # for `list`.
+    def load_items(connection, list)
+      items = Current.family.public_send(connection[:association])
+      instance_variable_set(:"@#{connection[:key]}_items", connection[:lists].fetch(list).call(items))
     end
 
     # Prepares instance vars needed by the show view and partials
@@ -331,34 +242,7 @@ class Settings::ProvidersController < ApplicationController
       end
       @provider_configurations = [] unless Current.user.manages_instance_settings?
 
-      @akahu_items = Current.family.akahu_items.active.ordered
-      @up_items = Current.family.up_items.active.ordered
-      @monobank_items = Current.family.monobank_items.active.ordered
-      # Providers page only needs to know whether any SimpleFin/Lunchflow connections exist with valid credentials
-      @simplefin_items = Current.family.simplefin_items.where.not(access_url: [ nil, "" ]).ordered.select(:id)
-      @lunchflow_items = Current.family.lunchflow_items.where.not(api_key: [ nil, "" ]).ordered.select(:id)
-      @redbark_items = Current.family.redbark_items.where.not(api_key: [ nil, "" ]).ordered.select(:id)
-      @enable_banking_items = Current.family.enable_banking_items.ordered # Enable Banking panel needs session info for status display
-      @truelayer_items = Current.family.truelayer_items.active.ordered
-      # Providers page only needs to know whether any Sophtron connections exist with valid credentials
-      @sophtron_items = Current.family.sophtron_items.where.not(user_id: [ nil, "" ], access_key: [ nil, "" ]).ordered.select(:id)
-      @coinstats_items = Current.family.coinstats_items.ordered # CoinStats panel needs account info for status display
-      @wise_items = Current.family.wise_items.active.ordered
-      @mercury_items = Current.family.mercury_items.active.ordered
-      @brex_items = Current.family.brex_items.active.ordered
-      @coinbase_items = Current.family.coinbase_items.ordered # Coinbase panel needs name and sync info for status display
-      @snaptrade_items = Current.family.snaptrade_items.ordered
-      @ibkr_items = Current.family.ibkr_items.ordered.select(:id)
-      @trading212_items = Current.family.trading212_items.ordered
-      @trade_republic_items = Current.family.trade_republic_items.active.ordered.includes(:trade_republic_accounts)
-      @indexa_capital_items = Current.family.indexa_capital_items.ordered.select(:id)
-      @binance_items = Current.family.binance_items.active.ordered
-      @kraken_items = Current.family.kraken_items.active.ordered
-      @coinspot_items = Current.family.coinspot_items.active.ordered
-      @onchain_wallet_items = Current.family.onchain_wallet_items.active.ordered
-      @questrade_items = Current.family.questrade_items.active.ordered.select(:id)
-      @sharesight_items = Current.family.sharesight_items.active.ordered
-      @fio_items = Current.family.fio_items.active.ordered
+      PANEL_CONNECTIONS.each { |connection| load_items(connection, :settings_page) }
 
       # Wallet uploads are managed on iOS. Only expose linked accounts the
       # current admin can access, including connections that need repair.
@@ -381,38 +265,10 @@ class Settings::ProvidersController < ApplicationController
       @health = view_context.provider_health_strip(connected: @connected, needs_attention: @needs_attention)
     end
 
-    # Maps each family panel key to the loaded item collection. Used by
-    # compute_provider_sync_health and build_provider_entries to avoid relying
-    # on instance_variable_get for control flow.
+    # Maps each declared family panel key to the items prepare_show_context loaded
+    # for it, for compute_provider_sync_health.
     def family_panel_items
-      {
-        "akahu"          => @akahu_items,
-        "up"             => @up_items,
-        "monobank"       => @monobank_items,
-        "fio"            => @fio_items,
-        "simplefin"      => @simplefin_items,
-        "lunchflow"      => @lunchflow_items,
-        "redbark"        => @redbark_items,
-        "enable_banking" => @enable_banking_items,
-        "truelayer"      => @truelayer_items,
-        "coinstats"      => @coinstats_items,
-        "wise"           => @wise_items,
-        "mercury"        => @mercury_items,
-        "brex"           => @brex_items,
-        "coinbase"       => @coinbase_items,
-        "binance"        => @binance_items,
-        "kraken"         => @kraken_items,
-        "coinspot"       => @coinspot_items,
-        "onchain_wallet" => @onchain_wallet_items,
-        "snaptrade"      => @snaptrade_items,
-        "questrade"      => @questrade_items,
-        "sharesight"     => @sharesight_items,
-        "ibkr"           => @ibkr_items,
-        "trading212"     => @trading212_items,
-        "trade_republic" => @trade_republic_items,
-        "indexa_capital" => @indexa_capital_items,
-        "sophtron"       => @sophtron_items
-      }
+      FAMILY_PANEL_KEYS.index_with { |key| instance_variable_get(:"@#{key}_items") }
     end
 
     # Returns a hash mapping provider key → { error:, last_synced_at:, stale: }
