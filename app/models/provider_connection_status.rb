@@ -3,13 +3,25 @@
 class ProviderConnectionStatus
   PROVIDERS = Provider::Factory.connection_declarations.freeze
 
+  # Providers that only users with Preview features enabled may see or use.
+  PREVIEW_PROVIDER_KEYS = %w[saxo].freeze
+
+  # Providers whose connections are listed only to a user who may see every
+  # account linked to them, as the provider panel does.
+  ACCOUNT_VISIBILITY_PROVIDER_KEYS = %w[saxo].freeze
+
   class << self
-    def for_family(family, user: nil)
+    def hidden_provider_keys(preview_enabled:)
+      preview_enabled ? [] : PREVIEW_PROVIDER_KEYS
+    end
+
+    def for_family(family, except: [], user: nil)
       accessible_account_ids = user ? family.accounts.accessible_by(user).pluck(:id).to_set : Set.new
 
-      PROVIDERS.flat_map do |provider|
+      PROVIDERS.reject { |provider| except.include?(provider[:key]) }.flat_map do |provider|
         relation = family.public_send(provider[:association])
         items = relation.includes(association_includes_for(relation, provider)).ordered.to_a
+        items = items.select { |item| whole_connection_visible?(item, user, accessible_account_ids) } if user && ACCOUNT_VISIBILITY_PROVIDER_KEYS.include?(provider[:key])
         sync_contexts = sync_contexts_for(provider[:type], items)
 
         items.map do |item|
@@ -19,6 +31,15 @@ class ProviderConnectionStatus
     end
 
     private
+
+      # Every linked account is the user's to see; before any is linked, only
+      # an admin, who sets them up, sees the connection.
+      def whole_connection_visible?(item, user, accessible_account_ids)
+        linked_ids = item.accounts.map(&:id)
+        return user.admin? if linked_ids.empty?
+
+        linked_ids.all? { |id| accessible_account_ids.include?(id) }
+      end
 
       def association_includes_for(relation, provider)
         account_includes = [ :account_provider ]
