@@ -111,6 +111,26 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_empty pending_entries, "it is no longer held, so the pending flag is gone"
   end
 
+  test "keeps a receipt matched to a hold that vanished, as an entry no later booking takes by amount" do
+    receipt = create_pending_entry("monobank_hold", true)
+    attach_receipt(receipt)
+
+    result = MonobankAccount::Transactions::Processor.new(@monobank_account).send(:prune_stale_pending_entries, [])
+
+    assert_equal({ pruned: 0, protected: 0 }, result)
+    receipt.reload
+    assert receipt.transaction.from_receipt?
+    assert_equal [ nil, nil ], [ receipt.external_id, receipt.source ]
+    assert_not receipt.transaction.pending?
+
+    booking = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "monobank_bookshop", amount: 10, currency: "UAH", date: 8.days.ago.to_date, name: "Bookshop", source: "monobank"
+    )
+
+    assert_not_equal receipt.id, booking.id
+    assert_equal [ "monobank_hold", 10.days.ago.to_date ], [ receipt.reload.name, receipt.date ]
+  end
+
   # The prune decides pending the way Transaction#pending? does. A flag PostgreSQL
   # cannot cast to boolean ("maybe") must neither abort the prune nor survive it,
   # and a false value ActiveModel recognises ("off") must not be pruned as pending.

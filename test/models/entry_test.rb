@@ -624,6 +624,29 @@ class EntryTest < ActiveSupport::TestCase
     assert entry.saved_changes_affect_balances?
   end
 
+  test "payment candidates are the counted, top-level, non-transfer entries of the amount, receipts read" do
+    account = accounts(:depository)
+    dates = (Date.current - 3.days)..Date.current
+    payment = create_transaction(account:, amount: 41.5, date: Date.current - 1.day)
+    split = create_transaction(account:, amount: 41.5, date: Date.current - 1.day)
+    part = split.split!([ { name: "A", amount: 41.5, category_id: nil } ]).first
+    excluded = create_transaction(account:, amount: 41.5, excluded: true)
+    transfer = create_transaction(account:, amount: 41.5, kind: "funds_movement")
+    unread = create_transaction(account:, amount: 41.5)
+    attach_receipt(unread, status: "processing")
+    read = create_transaction(account:, amount: 41.5)
+    attach_receipt(read)
+    outside = create_transaction(account:, amount: 41.5, date: Date.current - 5.days)
+    other_amount = create_transaction(account:, amount: 41.49)
+
+    found = account.entries.payment_candidates(amount: 41.5, currency: "USD", dates:)
+
+    assert_includes found, payment
+    assert_includes found, split, "a split parent is still the payment"
+    assert_includes found, read
+    [ part, excluded, transfer, unread, outside, other_amount ].each { assert_not_includes found, _1 }
+  end
+
   test "reconcile_pending_duplicates excludes a pending with one unambiguous booked match" do
     account = accounts(:depository)
     pending = create_pending(account, date: 3.days.ago.to_date, amount: 25)

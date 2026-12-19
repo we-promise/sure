@@ -64,6 +64,29 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_nil account.entries.find_by(external_id: retracted_id)
   end
 
+  test "keeps a receipt matched to a transaction Plaid removed" do
+    account = @plaid_account.current_account
+    receipt = account.entries.create!(
+      name: "Corner Grocer", date: 3.days.ago.to_date, amount: 50, currency: "USD",
+      external_id: "removed_by_plaid", source: PlaidEntry::Processor::SOURCE,
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => true } })
+    )
+    attach_receipt(receipt)
+    @plaid_account.update!(raw_transactions_payload: { added: [], modified: [], removed: [ { "transaction_id" => "removed_by_plaid" } ] })
+
+    assert_no_difference [ "Entry.count", "Purchase.count", "ReceiptScan.count" ] do
+      PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    end
+    receipt.reload
+    assert_equal [ nil, nil ], [ receipt.external_id, receipt.source ]
+    assert_not receipt.transaction.pending?
+
+    booking = Account::ProviderImportAdapter.new(account).import_transaction(
+      external_id: "plaid_bookshop", amount: 50, currency: "USD", date: Date.current, name: "Bookshop", source: PlaidEntry::Processor::SOURCE
+    )
+    assert_not_equal receipt.id, booking.id
+  end
+
   test "leaves another provider's entry with the same external id alone" do
     account = @plaid_account.current_account
     shared_id = "shared_external_id"

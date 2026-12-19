@@ -137,14 +137,26 @@ class ReceiptScanTest < ActiveSupport::TestCase
     assert_not ReceiptScan.exists?(scan.id)
   end
 
-  test "receipt_processing? reads the transaction's receipt scan" do
+  test "from_receipt? and receipt_processing? read the transaction's receipt scan" do
     transaction = transactions(:one)
+    assert_not transaction.from_receipt?
     assert_not transaction.receipt_processing?
 
     attach_receipt(transaction, status: "processing")
 
+    assert transaction.from_receipt?
     assert transaction.receipt_processing?
     assert_not Transaction.find(transaction.id).tap { attach_receipt(_1) }.receipt_processing?
+  end
+
+  test "a scan is matchable unless a reason it won't be matched on is flagged" do
+    scan = upload
+
+    assert scan.matchable?
+    scan.flag!(:items_total_mismatch)
+    assert scan.reload.matchable?
+    scan.flag!(:missing_date)
+    assert_not scan.reload.matchable?
   end
 
   private

@@ -52,6 +52,37 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     )
   end
 
+  test "a receipt on the pending transaction moves to the posted one with its scan" do
+    pending_tx = @pending_entry.transaction
+    scan = attach_receipt(pending_tx, merchant: "Starbucks")
+
+    assert_no_difference [ "ReceiptScan.count", "Purchase.count" ] do
+      pending_tx.merge_with_duplicate!
+    end
+
+    posted_tx = @posted_entry.transaction.reload
+    assert_equal "Starbucks", posted_tx.purchase.merchant
+    assert_equal posted_tx, scan.reload.linked_transaction
+  end
+
+  test "the receipt, the merge record and the category reach the posted transaction in one save" do
+    pending_tx = @pending_entry.transaction
+    attach_receipt(pending_tx, merchant: "Starbucks")
+    posted_tx = @posted_entry.transaction
+    updates = []
+    callback = ->(*, payload) { updates << payload[:sql] if payload[:sql].start_with?('UPDATE "transactions"') }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      assert pending_tx.merge_with_duplicate!
+    end
+
+    assert_equal 1, updates.size, "the posted transaction should be saved once"
+    posted_tx.reload
+    assert_equal "Starbucks", posted_tx.purchase.merchant
+    assert_equal "enable_banking_PDNG123", posted_tx.extra["manual_merge"].last["merged_from_external_id"]
+    assert_equal @category_a, posted_tx.category
+  end
+
   test "a receipt still being read is not a merge target and isn't offered as one" do
     attach_receipt(@posted_entry, status: "processing")
 
@@ -59,6 +90,35 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
       assert_not @pending_entry.transaction.merge_with_duplicate!
     end
     assert_not_includes @pending_entry.transaction.pending_duplicate_candidates, @posted_entry
+  end
+
+  test "a pending and a posted transaction that both have a receipt are not merged" do
+    pending_tx = @pending_entry.transaction
+    pending_scan = attach_receipt(pending_tx, merchant: "Pending receipt")
+    posted_tx = @posted_entry.transaction
+    attach_receipt(posted_tx, merchant: "Posted receipt")
+
+    assert_no_difference [ "Entry.count", "ReceiptScan.count" ] do
+      assert_not pending_tx.merge_with_duplicate!
+    end
+
+    assert_equal pending_tx, pending_scan.reload.linked_transaction
+    assert_equal "Posted receipt", posted_tx.reload.purchase.merchant
+  end
+
+  test "a pending receipt is not merged into a split part, which a change to the split would destroy" do
+    parent = create_transaction(account: @account, name: "Groceries", date: @pending_entry.date, amount: 25, currency: "USD")
+    parent.split!([ { name: "Food", amount: 10, category_id: nil }, { name: "Other", amount: 15, category_id: nil } ])
+    part = parent.child_entries.find_by!(amount: 10)
+    pending_tx = @pending_entry.transaction
+    pending_tx.update!(extra: pending_tx.extra.deep_merge("potential_posted_match" => { "entry_id" => part.id }))
+    scan = attach_receipt(pending_tx)
+
+    assert_not_includes pending_tx.pending_duplicate_candidates, part
+    assert_no_difference [ "Entry.count", "Purchase.count" ] do
+      assert_not pending_tx.merge_with_duplicate!
+    end
+    assert_equal pending_tx, scan.reload.linked_transaction
   end
 
   test "destroys the pending entry on successful merge" do
@@ -251,6 +311,18 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_no_difference "Entry.count" do
       assert_not pending_tx.merge_with_duplicate!
     end
+  end
+
+  test "offers no posted entry with a receipt to a pending receipt" do
+    receipt_posted = create_transaction(account: @account, name: "Receipt", date: 1.day.ago.to_date, amount: 10, currency: "USD",
+                                        entryable: Transaction.new)
+    attach_receipt(receipt_posted)
+    pending_tx = @pending_entry.transaction
+    attach_receipt(pending_tx)
+
+    candidates = pending_tx.pending_duplicate_candidates
+    assert_includes candidates, @posted_entry
+    assert_not_includes candidates, receipt_posted
   end
 
   # --- C-1: concurrent deletion of posted entry ---

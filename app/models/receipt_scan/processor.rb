@@ -1,13 +1,17 @@
 # The requester of :scan_receipt: reads a processing ReceiptScan's file with the routed AI model
 # (ai_generation, outside any database transaction), checks the reading and applies it under the
-# scan's locks (apply_ai): onto the placeholder transaction, split by category. Reading starts
-# from the way that last worked for the account and model; an answer with a blocking problem moves on to the next way.
+# scan's locks (apply_ai): onto the bank's entry for the payment when one is already here,
+# otherwise onto the placeholder, split by category. Reading starts from the way that last
+# worked for the account and model; an answer with a blocking problem moves on to the next way.
 class ReceiptScan::Processor
   include Ai::Requester
   ai_feature :scan_receipt
 
-  # Problems that make the extracted payment unreliable: a reading with one tries the next way.
+  # Problems that make the extracted payment unreliable enough not to merge into a bank entry.
   BLOCKING_PROBLEMS = %w[missing_total zero_total missing_date currency_mismatch unknown_currency].freeze
+  # Review reasons that keep a read receipt from being matched to a bank entry from either side:
+  # the blocking problems, and a reading no way passed, which may hold only part of the receipt.
+  UNMATCHABLE_REASONS = (BLOCKING_PROBLEMS + %w[incomplete_reading]).freeze
   # Why Ai::PdfReading gave up when a model answered every way it tried and no answer was usable:
   # the receipt was read and failed, unlike a file no route could read.
   UNUSABLE_ANSWERS = %w[InvalidOutput Refused ContextTooLong].freeze
@@ -87,6 +91,7 @@ class ReceiptScan::Processor
 
     @route = result.route
     @extraction = self.class.with_stored_total(ReceiptScan::Extraction.from_ai(result.value), account: scan.account)
+    @candidate_id = bank_candidate_id
 
     outcome = with_completion_locks do
       next unless scan.processing?
@@ -154,9 +159,11 @@ class ReceiptScan::Processor
     def today = family.local_date
 
     # The uploader is locked by id: they may have been removed meanwhile. The placeholder is read
-    # again under its lock: the user may have edited it while the receipt was read.
+    # again under its lock: the user may have edited it while the receipt was read. The bank
+    # transaction the receipt may merge into is locked with it, in id order as a bulk edit locks
+    # them, so neither waits for the other in the reverse order.
     def with_completion_locks
-      with_scan_locks(user: scan.user_id, accounts: scan.account) do |transaction|
+      with_scan_locks(user: scan.user_id, accounts: scan.account, bank_transaction_id: @candidate_id) do |transaction|
         @placeholder = transaction
         yield
       end
@@ -164,12 +171,20 @@ class ReceiptScan::Processor
 
     attr_reader :placeholder
 
-    # Locks the scan with its transaction and entry, and yields the transaction read again, or nil
-    # when it was deleted.
-    def with_scan_locks(**locks)
+    # The bank transaction a match would merge into, picked before any lock is taken. The match is
+    # made again under the locks, and merge_into checks the payment again.
+    def bank_candidate_id
+      match = ReceiptScan::Matcher.new(scan, extraction).result
+      match.entries.first.entryable_id if match.kind == :single
+    end
+
+    # Locks the scan with its transaction and entry, and those of `bank_transaction_id`, and
+    # yields the scan's transaction read again, or nil when it was deleted.
+    def with_scan_locks(bank_transaction_id: nil, **locks)
       transaction_id = Purchase.where(receipt_scan_id: scan.id).pick(:transaction_id)
-      entries = Entry.where(entryable_type: "Transaction", entryable_id: transaction_id) if transaction_id
-      ReceiptLocks.hold(**locks, transactions: transaction_id, entries:, scan:) do
+      transaction_ids = [ transaction_id, bank_transaction_id ].compact
+      entries = Entry.where(entryable_type: "Transaction", entryable_id: transaction_ids) if transaction_ids.any?
+      ReceiptLocks.hold(**locks, transactions: transaction_ids, entries:, scan:) do
         transaction = Transaction.find_by(id: transaction_id) if transaction_id && scan.purchase&.transaction_id == transaction_id
         yield(transaction&.entry ? transaction : nil)
       end
@@ -189,15 +204,16 @@ class ReceiptScan::Processor
       problems.each { |problem| scan.flag!(problem["reason"], **problem.except("reason").symbolize_keys) }
       # No way of reading gave an answer that passed (a page went unread, or every answer had a
       # blocking problem): the first answer is applied, for the user to check. Flagged unless a
-      # blocking problem already explains it.
+      # blocking problem already explains it, so it isn't taken for the payment's whole receipt.
       scan.flag!(:incomplete_reading) if @generation&.outcome&.passed? == false && !blocked?
 
-      fill(placeholder)
+      transaction = resolve_transaction
+      fill(transaction) if transaction == placeholder
       # Recorded as read before the split: a receipt still being read can't be split.
       scan.update!(status: :completed) if scan.processing?
       record_reading
 
-      categorize(placeholder.entry)
+      categorize(transaction.entry)
     end
 
     def blocked? = (problems.map { _1["reason"] } & BLOCKING_PROBLEMS).any?
@@ -244,6 +260,81 @@ class ReceiptScan::Processor
       entry.update!(name: I18n.t("receipt_scans.failed_name")) unless entry.locked?(:name)
     end
 
+    # The transaction this receipt ends up on: the bank's, when exactly one bank entry is this
+    # payment, otherwise the placeholder. A reading no way passed (a page went unread) may hold
+    # only part of the receipt, such as one page's subtotal, so it is not matched to a payment.
+    def resolve_transaction
+      return placeholder if blocked?
+      return placeholder if @generation&.outcome&.passed? == false
+
+      match = ReceiptScan::Matcher.new(scan, extraction).result
+      case match.kind
+      when :single
+        bank_entry = match.entries.first
+        if bank_entry.entryable_id == @candidate_id
+          merge_into(bank_entry.entryable)
+        else
+          # Another payment than the one locked with the placeholder: the user decides.
+          scan.flag!(:possible_duplicates, entry_ids: [ bank_entry.id ])
+          placeholder
+        end
+      when :ambiguous
+        scan.flag!(:possible_duplicates, entry_ids: match.entries.map(&:id))
+        placeholder
+      when :duplicate_receipt
+        scan.flag!(:duplicate_receipt, entry_id: match.entries.first.id)
+        placeholder
+      else
+        placeholder
+      end
+    end
+
+    # What the user added to the placeholder meanwhile (tags, notes, files) moves with the receipt.
+    # The bank transaction and entry are already locked (with_completion_locks); they are read
+    # again here.
+    def merge_into(bank_transaction)
+      bank_transaction = Transaction.lock.find_by(id: bank_transaction.id)
+      bank_entry = bank_transaction && Entry.lock.find_by(id: bank_transaction.entry&.id)
+      return placeholder unless bank_entry
+
+      # Checked again: the entry may no longer be this payment since the matcher picked it.
+      window = ReceiptScan::MATCH_DATE_WINDOW.days
+      unless bank_entry.amount == extraction.total && bank_entry.currency == extraction.currency &&
+             (extraction.date - window..extraction.date + window).cover?(bank_entry.date) &&
+             (!bank_entry.excluded? || bank_entry.split_parent?) && Transaction::TRANSFER_KINDS.exclude?(bank_transaction.kind)
+        return placeholder
+      end
+
+      if bank_transaction.purchase
+        scan.flag!(:duplicate_receipt, entry_id: bank_entry.id)
+        return placeholder
+      end
+
+      # The user set something on the placeholder while the receipt was read: merging would drop
+      # it. The user decides which one to keep.
+      if placeholder.entry.locked_field_names.any?
+        scan.flag!(:possible_duplicates, entry_ids: [ bank_entry.id ])
+        return placeholder
+      end
+
+      blobs = placeholder.attachments.blobs.to_a
+      if bank_transaction.attachments.count + blobs.size > Transaction::MAX_ATTACHMENTS_PER_TRANSACTION
+        scan.flag!(:too_many_attachments, entry_id: bank_entry.id)
+        return placeholder
+      end
+
+      bank_transaction.attachments.attach(blobs)
+      bank_transaction.update!(tag_ids: (bank_transaction.tag_ids + placeholder.tag_ids).uniq)
+      notes = [ bank_entry.notes, placeholder.entry.notes ].compact_blank.uniq.join("\n\n")
+      bank_entry.update!(notes:) if notes != bank_entry.notes.to_s
+      scan.purchase.update!(linked_transaction: bank_transaction)
+      scan.reset_linked_transaction
+      placeholder.attachments.detach
+      # Read again, so the moved purchase isn't destroyed with the placeholder.
+      placeholder.reload.entry.destroy!
+      bank_transaction
+    end
+
     # Fills in what the user hasn't set themselves while the receipt was read. An amount and its
     # currency go together: unless both were read and the user set neither, the placeholder keeps
     # its own pair (a total with no known currency stays in the receipt's details). A date Entry
@@ -266,21 +357,29 @@ class ReceiptScan::Processor
       self.class.precision_for(ReceiptScan.known_currency?(extraction.currency) ? extraction.currency : scan.account.currency)
     end
 
-    # A category the user chose is kept. A reading with a negative discount isn't split: its
-    # lines can add up to the total only because the discount was added to them.
+    # A payment the user already split keeps their parts. An unmatchable reading is flagged rather
+    # than split: a split counts as the user's edit, after which the reading is relied on. A reading
+    # with a negative discount isn't split: its lines can add up only because of that discount.
     def categorize(entry)
       return if extraction.total.nil? || entry.amount != extraction.total || entry.currency != extraction.currency
       return if problems.any? { _1["reason"] == "negative_discount" }
-      return if entry.entryable.category_set_by_user?
+      return if entry.split_parent? || entry.entryable.category_set_by_user?
 
       groups = Purchase::CategoryAllocator.new(total: extraction.total, items: extraction.line_items, categories: family.categories, precision:).groups
       if groups.one?
         entry.entryable.update!(category: groups.first[:category]) if groups.first[:category]
+      elsif groups.many? && entry.entryable.pending?
+        # A pending transaction can't be split; the user splits it once the bank books it.
+        scan.flag!(:split_after_booking)
+      elsif groups.many? && unmatchable?
+        scan.flag!(:split_after_review)
       elsif groups.many? && groups.all? { self.class.storable_amount?(_1[:amount]) }
         tag_ids = entry.entryable.tag_ids
         entry.split_once!(groups.map { |group| split_for(group, tag_ids:) }, lock_attributes: true)
       end
     end
+
+    def unmatchable? = scan.review_reasons.any? { UNMATCHABLE_REASONS.include?(_1["reason"]) }
 
     def split_for(group, tag_ids:)
       label = group[:category]&.name || I18n.t("receipt_scans.uncategorized_split_name")
