@@ -27,6 +27,20 @@ class AuthConfig
       local_login_enabled? || local_admin_override_enabled?
     end
 
+    def sso_auto_redirect_enabled?
+      !!Rails.configuration.x.auth.sso_auto_redirect_enabled
+    end
+
+    # The provider the sign-in page starts by itself, or nil. Only when
+    # AUTH_SSO_AUTO_REDIRECT is on, the page has no local login form, and
+    # there is exactly one provider to choose.
+    def sso_auto_redirect_provider(providers)
+      return unless sso_auto_redirect_enabled?
+      return if local_login_form_visible?
+
+      providers.first if providers.size == 1
+    end
+
     # When password-related features (e.g., password reset link) should be
     # visible. These are disabled whenever local login is turned off, even if
     # an admin override is configured.
