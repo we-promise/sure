@@ -8,6 +8,14 @@ class AssetTransferLink < ApplicationRecord
   validate :movements_not_already_linked
   before_validation :capture_confirmation, on: :create
 
+  def self.writable_for_entry(entry, user:)
+    writable = user.family.accounts.writable_by(user).select(:id)
+    where(outgoing_entry_id: entry.id).or(where(incoming_entry_id: entry.id))
+      .joins("INNER JOIN entries AS outgoing_entries ON outgoing_entries.id = asset_transfer_links.outgoing_entry_id")
+      .joins("INNER JOIN entries AS incoming_entries ON incoming_entries.id = asset_transfer_links.incoming_entry_id")
+      .where(outgoing_entries: { account_id: writable }, incoming_entries: { account_id: writable })
+  end
+
   # Candidates are suggestions, never evidence sufficient to link automatically.
   def self.candidates_for(entry, user:, window: 4.days)
     accounts = user.family.accounts.writable_by(user)

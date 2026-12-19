@@ -6,11 +6,7 @@ class TradesController < ApplicationController
   def show
     return unless preview_features_enabled?
 
-    writable = Current.family.accounts.writable_by(Current.user).select(:id)
-    link_exists = AssetTransferLink.where(outgoing_entry_id: @entry.id).or(AssetTransferLink.where(incoming_entry_id: @entry.id))
-      .joins("INNER JOIN entries AS outgoing_entries ON outgoing_entries.id = asset_transfer_links.outgoing_entry_id")
-      .joins("INNER JOIN entries AS incoming_entries ON incoming_entries.id = asset_transfer_links.incoming_entry_id")
-      .where(outgoing_entries: { account_id: writable }, incoming_entries: { account_id: writable }).exists?
+    link_exists = AssetTransferLink.writable_for_entry(@entry, user: Current.user).exists?
     @asset_transfer_available = can_edit_entry? && (AssetTransferLink.movement?(@entry) || link_exists)
   end
 

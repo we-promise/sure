@@ -39,7 +39,18 @@ class AssetTransferLinksControllerTest < ActionDispatch::IntegrationTest
   test "does not accept an inaccessible account as counterpart" do
     @in.account.update!(owner: users(:family_member))
     post trade_asset_transfer_link_path(@out), params: { candidate_id: @in.id }
-    assert_response :not_found
+    assert_redirected_to account_path(@out.account)
+    assert_equal I18n.t("asset_transfer_links.create.failed"), flash[:alert]
+    assert_equal 0, AssetTransferLink.count
+  end
+
+  test "explains when a previously suggested movement is no longer available" do
+    get new_trade_asset_transfer_link_path(@out)
+    assert_select "option[value=?]", @in.id
+    @in.entryable.update!(qty: 1)
+    post trade_asset_transfer_link_path(@out), params: { candidate_id: @in.id }
+    assert_redirected_to account_path(@out.account)
+    assert_equal I18n.t("asset_transfer_links.create.failed"), flash[:alert]
     assert_equal 0, AssetTransferLink.count
   end
 
