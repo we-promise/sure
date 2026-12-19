@@ -351,6 +351,8 @@ pl:
         tooltip_projected: 'Prognoza: %{amount}'
         tooltip_saved: 'Zaoszczędzono: %{amount}'
         tooltip_target_relation: "%{percent}% z celu %{target}"
+        target_label: "Cel · %{amount}"
+        shortfall_label: "Brakuje %{amount}"
       record_pledge_cta: Zapisz zobowiązanie
       reopen: Otwórz ponownie
       reserve_shortfall:
