@@ -254,7 +254,9 @@ is not progress). Where it applies, a balance-measured pace leaves market
 movement out so growth is not counted twice. A return is refused when a
 linked account is measured from its balance updates with no market flows to
 take out (`balance_trend_includes_growth?`): its trend already holds its
-growth.
+growth. It is checked only where the return applies, and only when a save
+changes the return, the target date, the basis or the links, so a goal whose
+account has since become balance-measured can still be consumed or renamed.
 
 `Goal#catch_up_delta_money` returns `max(0, required_monthly - pace -
 sum_of_open_pledges)`. The show-page catch-up alert hides when this is

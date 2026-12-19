@@ -1987,6 +1987,75 @@ class GoalTest < ActiveSupport::TestCase
     assert fresh.errors.of_kind?(:expected_annual_return, :growth_in_balance_trend)
   end
 
+  # An account's transactions age out of the pace window, so a goal saved with
+  # a return can later sit on a balance-trend account. Saves that leave the
+  # return and the links alone (consuming, renaming) must still go through.
+  test "a saved return on an account that became balance-trend blocks only changes to it" do
+    account = valuation_tracked_account(balance: 112_000, year_ago: 100_000, accountable: Depository.new)
+    goal = goal_on(account, target_amount: 200_000, target_date: 5.years.from_now.to_date, allocated: 112_000)
+    goal.update_column(:expected_annual_return, 0.06)
+    goal = Goal.find(goal.id)
+    assert goal.balance_trend_includes_growth?
+
+    goal.consume!(1_000)
+    assert_equal 1_000, goal.reload.consumed_amount.to_d
+    goal.update!(name: "Renamed")
+    assert_equal "Renamed", goal.reload.name
+
+    goal.expected_annual_return = 0.05
+    assert_not goal.valid?
+    assert goal.errors.of_kind?(:expected_annual_return, :growth_in_balance_trend)
+
+    goal.reload
+    other = valuation_tracked_account(balance: 50_000, year_ago: 45_000)
+    goal.goal_accounts.build(account: other)
+    assert_not goal.valid?, "a new link is checked too"
+    assert goal.errors.of_kind?(:expected_annual_return, :growth_in_balance_trend)
+
+    goal.reload
+    goal.goal_accounts.to_a.first.account = valuation_tracked_account(balance: 150_000, year_ago: 140_000)
+    assert_not goal.valid?, "so is a link moved to another account"
+    assert goal.errors.of_kind?(:expected_annual_return, :growth_in_balance_trend)
+  end
+
+  # Only a goal that assumes the return is refused: without a target date, as
+  # a reserve or on the contributions basis the return is ignored.
+  test "a return the goal does not assume is not refused on a balance-trend account" do
+    balance_trend = -> { valuation_tracked_account(balance: 112_000, year_ago: 100_000) }
+    due = 5.years.from_now.to_date
+
+    refused = goal_on(balance_trend.call, target_amount: 200_000, target_date: due)
+    refused.expected_annual_return = 0.06
+    assert_not refused.valid?
+
+    goals = {
+      "no target date" => goal_on(balance_trend.call, target_amount: 200_000),
+      "contributions basis" => goal_on(balance_trend.call, target_amount: 200_000, target_date: due, basis: "contributions"),
+      "reserve" => goal_on(balance_trend.call, target_amount: 200_000).tap { |g| g.update_column(:kind, "maintained") }.then { |g| Goal.find(g.id) }
+    }
+    goals.each do |label, goal|
+      assert goal.balance_trend_includes_growth?, label
+      goal.expected_annual_return = 0.06
+      assert_not goal.return_assumed?, label
+      assert goal.valid?, "#{label}: #{goal.errors.full_messages.to_sentence}"
+      goal.save!
+    end
+
+    # Once saved, a change that makes the goal assume its return is refused.
+    no_date = Goal.find(goals["no target date"].id)
+    no_date.target_date = due
+    assert_not no_date.valid?, "adding a target date"
+    assert no_date.errors.of_kind?(:expected_annual_return, :growth_in_balance_trend), "adding a target date: #{no_date.errors.full_messages.to_sentence}"
+    on_contributions = Goal.find(goals["contributions basis"].id)
+    on_contributions.progress_basis = "balance"
+    assert_not on_contributions.valid?, "switching to the balance basis"
+    assert on_contributions.errors.of_kind?(:expected_annual_return, :growth_in_balance_trend), "switching to the balance basis: #{on_contributions.errors.full_messages.to_sentence}"
+    reserve = Goal.find(goals["reserve"].id)
+    reserve.assign_attributes(kind: "one_off", target_date: due)
+    assert_not reserve.valid?, "turning a reserve into a dated goal"
+    assert reserve.errors.of_kind?(:expected_annual_return, :growth_in_balance_trend), "turning a reserve into a dated goal: #{reserve.errors.full_messages.to_sentence}"
+  end
+
   test "a return is allowed where growth can be told apart from the trend" do
     with_holdings = valuation_tracked_account(balance: 112_000, year_ago: 100_000)
     with_holdings.balances.create!(date: 100.days.ago.to_date, balance: 105_000, currency: "USD", net_market_flows: 2_400)

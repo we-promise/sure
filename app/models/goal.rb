@@ -163,8 +163,11 @@ class Goal < ApplicationRecord
   # database check.
   validates :expected_annual_return, numericality: { greater_than_or_equal_to: -0.5, less_than_or_equal_to: 0.5 }, allow_nil: true
   validate { errors.add(:expected_annual_return_percent, :not_a_number) if @expected_annual_return_percent_invalid }
+  # Checked only when the return, what decides whether it is assumed, or the
+  # links change: an account's transactions age out of the pace window, and a
+  # goal saved earlier must still be consumed, renamed or refreshed.
   validate do
-    if expected_annual_return.to_d.nonzero? && balance_trend_includes_growth?
+    if return_assumed? && return_inputs_changing? && balance_trend_includes_growth?
       errors.add(:expected_annual_return, :growth_in_balance_trend)
     end
   end
@@ -180,6 +183,15 @@ class Goal < ApplicationRecord
     evidence = self.class.balance_pace_for(family, self.class.pace_for(family, account_ids: ids), account_ids: ids)
     evidence[:balance].values.any? { |account| account[:market_flows].zero? }
   end
+
+  def return_inputs_changing?
+    # A reserve has no target date (clear_target_date_for_maintained), so
+    # leaving one changes the date and needs no check of its own on kind.
+    will_save_change_to_expected_annual_return? || will_save_change_to_target_date? ||
+      will_save_change_to_progress_basis? ||
+      goal_accounts.any?(&:will_save_change_to_account_id?)
+  end
+  private :return_inputs_changing?
 
   # Compounded over centuries the balance overflows a float.
   RETURN_HORIZON = 100.years
