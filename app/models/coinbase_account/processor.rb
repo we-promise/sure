@@ -118,6 +118,18 @@ class CoinbaseAccount::Processor
     def process_account!
       account = coinbase_account.current_account
 
+      # The quantity is unknown when Coinbase has never reported this wallet's
+      # balance (nil) or this payload left balance.amount out (a preserved
+      # last-known value). Only a positive native value is trustworthy then; a
+      # blank or zero one would zero the account or price a stale quantity. A
+      # reported zero is known and still clears the account.
+      native_amount = coinbase_account.raw_payload&.dig("native_balance", "amount")
+      quantity_unknown = coinbase_account.current_balance.nil? || !coinbase_account.balance_reported?
+      if quantity_unknown && native_amount.to_d <= 0
+        Rails.logger.info "CoinbaseAccount::Processor - Balance unknown for #{coinbase_account.id}, keeping account balance"
+        return
+      end
+
       # Calculate balance from holdings value or native_balance
       native_value = calculate_native_balance
 

@@ -22,6 +22,15 @@ class CoinbaseAccount < ApplicationRecord
     account
   end
 
+  # False when the latest wallet payload came back without balance.amount, in
+  # which case current_balance is only the last known value. A payload without
+  # an "id" is not a fetched wallet, so it says nothing either way.
+  def balance_reported?
+    return true unless raw_payload.is_a?(Hash) && raw_payload["id"].present?
+
+    raw_payload.dig("balance", "amount").present?
+  end
+
   # Create or update the AccountProvider link for this coinbase_account
   def ensure_account_provider!(linked_account = nil)
     acct = linked_account || current_account

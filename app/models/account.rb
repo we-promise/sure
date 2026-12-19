@@ -862,9 +862,7 @@ class Account < ApplicationRecord
         link.id if link.provider.raw_holdings_payload == []
       end
 
-      eligible_holdings = holdings.where.not(account_provider_id: [ nil, *closed_provider_ids ])
-      eligible_holdings
-        .where(date: eligible_holdings.maximum(:date))
+      latest_provider_holdings(holdings.where.not(account_provider_id: [ nil, *closed_provider_ids ]))
         .where.not(qty: 0)
         .order(amount: :desc)
     else
@@ -882,6 +880,12 @@ class Account < ApplicationRecord
 
   def latest_provider_holdings_snapshot_date
     holdings.where.not(account_provider_id: nil).maximum(:date)
+  end
+
+  # Each provider's holdings on that provider's own latest snapshot date;
+  # see Holding.latest_provider_snapshots.
+  def latest_provider_holdings(provider_holdings = holdings.where.not(account_provider_id: nil))
+    holdings.where(id: provider_holdings.latest_provider_snapshots)
   end
 
   def start_date
