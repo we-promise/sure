@@ -39,6 +39,12 @@ module Security::Provided
         !Setting.enabled_securities_providers.include?(KEYLESS_FALLBACK_PROVIDER)
     end
 
+    # Registry keys of the enabled providers that can be built, which a
+    # security can be switched onto.
+    def switchable_price_providers
+      Setting.enabled_securities_providers.select { |name| provider_for(name).present? }
+    end
+
     # Backward compat: first enabled provider
     def provider
       providers.first
@@ -71,10 +77,12 @@ module Security::Provided
     # "no such security" — can pass a callback here instead of us changing
     # the return type for all callers (e.g. SecuritiesController just wants
     # the plain result array).
-    def search_provider(symbol, country_code: nil, exchange_operating_mic: nil, technical_failure: nil)
+    # With `provider`, a registry key, only that provider is searched, and
+    # only when it is enabled.
+    def search_provider(symbol, country_code: nil, exchange_operating_mic: nil, provider: nil, technical_failure: nil)
       return [] if symbol.blank?
 
-      active_providers = providers.compact
+      active_providers = provider.present? ? [ provider_for(provider) ].compact : providers.compact
       return [] if active_providers.empty?
 
       params = {
@@ -276,6 +284,12 @@ module Security::Provided
 
   # Returns the health status of this security's provider link.
   # Delegates to price_data_provider to avoid duplicating provider lookup logic.
+  # The registry key of the provider pricing this security: the one assigned,
+  # or the default it falls back to without one.
+  def pricing_provider_key
+    price_provider.presence || price_data_provider&.then { |provider| self.class.provider_key_for(provider) }
+  end
+
   def provider_status
     resolved = price_data_provider
 
@@ -318,12 +332,29 @@ module Security::Provided
     end
 
     price = response.data
-    Security::Price.find_or_create_by!(
-      security_id: self.id,
-      date: price.date,
-      currency: price.currency
-    ) { |record| record.price = price.price } if cache
-    price
+    return price unless cache
+
+    stored = with_unchanged_price_provider(lock: "FOR SHARE") do
+      Security::Price.find_or_create_by!(
+        security_id: self.id,
+        date: price.date,
+        currency: price.currency
+      ) { |record| record.price = price.price }
+    end
+    # Moved to another provider during the request: this quote is the old
+    # one's, so only what the new provider has stored counts.
+    stored ? price : prices.find_by(date: date)
+  end
+
+  # Yields with the row locked, unless the security was assigned another price
+  # provider since it was loaded; prices fetched from the old one must not be
+  # stored then. Returns nil without yielding in that case. The lock waits for
+  # a provider switch in progress and holds off the next one.
+  def with_unchanged_price_provider(lock: "FOR NO KEY UPDATE")
+    Security::Price.transaction do
+      assigned = Security.where(id: id).lock(lock).pick(:price_provider)
+      yield if assigned.presence == price_provider.presence
+    end
   end
 
   # Throttled so a page with many holdings missing today's price doesn't
@@ -535,7 +566,7 @@ module Security::Provided
     nil
   end
 
-  def import_provider_prices(start_date:, end_date:, clear_cache: false)
+  def import_provider_prices(start_date:, end_date:, clear_cache: false, missing_only: false)
     unless price_data_provider.present?
       Rails.logger.warn("No provider configured for Security.import_provider_prices")
       return 0
@@ -546,7 +577,8 @@ module Security::Provided
       security_provider: price_data_provider,
       start_date: start_date,
       end_date: end_date,
-      clear_cache: clear_cache
+      clear_cache: clear_cache,
+      missing_only: missing_only
     )
     [ importer.import_provider_prices, importer.provider_error ]
   end

@@ -7,6 +7,8 @@
 # straight away, as a price sync is, and the two commit together or not at
 # all.
 class HoldingLotsController < ApplicationController
+  include HoldingScoped
+
   before_action :set_holding
   before_action :require_holding_write_permission!
   before_action :refuse_provider_cost!, only: :update
@@ -36,17 +38,6 @@ class HoldingLotsController < ApplicationController
   end
 
   private
-    def set_holding
-      @holding = Current.family.holdings
-                   .joins(:account)
-                   .merge(Account.accessible_by(Current.user))
-                   .find(params[:holding_id])
-    end
-
-    def require_holding_write_permission!
-      require_account_permission!(@holding.account)
-    end
-
     def refuse_provider_cost!
       return unless @holding.provider_cost_position?
 
