@@ -45,6 +45,9 @@ class User < ApplicationRecord
   accepts_nested_attributes_for :family, update_only: true
 
   MFA_BACKUP_CODE_COUNT = 8
+  MFA_PASSWORD_ATTEMPTS = 10
+  MFA_PASSWORD_WINDOW = 15.minutes
+  MfaPasswordWindow = Data.define(:id, :retry_after)
 
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
   validate :ensure_valid_profile_image
@@ -596,6 +599,64 @@ class User < ApplicationRecord
   end
 
   # MFA
+  # Rack can report the current wait without reserving another attempt.
+  # Password checks read the same window under the account lock.
+  def self.mfa_password_window(user_id)
+    since = MFA_PASSWORD_WINDOW.ago
+    window_id, failures, oldest_at = SecurityAuditLog.mfa_password_window(user_id: user_id, since: since)
+    retry_after = (oldest_at - since).ceil if failures >= MFA_PASSWORD_ATTEMPTS
+    MfaPasswordWindow.new(window_id, retry_after)
+  rescue ActiveRecord::ActiveRecordError => e
+    Rails.logger.error("[Mfa] Could not read password confirmations for user #{user_id}: #{e.class}")
+    MfaPasswordWindow.new(nil, 1.minute.to_i)
+  end
+
+  def confirm_mfa_password(password, request:, actor:)
+    with_lock(requires_new: true) do
+      window = self.class.mfa_password_window(id)
+      next window if window.retry_after
+
+      # Reserve the audit entry before checking the password. Only a failed
+      # check commits it as a failure, and no committed history is removed.
+      attempt = SecurityAuditLog.log_mfa_password_failed!(user: self, request: request, actor: actor, window_id: window.id)
+      next :invalid unless authenticate(password)
+
+      if window.id
+        attempt.update!(event_type: "mfa_password_failures_cleared")
+      else
+        attempt.destroy!
+      end
+      :accepted
+    end
+  rescue ActiveRecord::ActiveRecordError => e
+    Rails.logger.error("[Mfa] Could not record password confirmation for user #{id}: #{e.class}")
+    # The store may recover before the password window expires.
+    MfaPasswordWindow.new(nil, 1.minute.to_i)
+  end
+
+  # Identify the setup shown on a form without sending the secret back
+  # with the password. This is a concurrency check, not authentication.
+  def otp_fingerprint
+    Digest::SHA256.hexdigest(otp_secret) if otp_secret.present?
+  end
+
+  def complete_mfa_enrollment(code, fingerprint:, request:, actor:)
+    with_lock do
+      next :already_enabled if otp_required?
+      next :setup_changed if otp_secret.blank? || otp_fingerprint != fingerprint
+
+      result = verify_otp(code)
+      case result
+      when :accepted
+        backup_codes = enable_mfa!
+        SecurityAuditLog.log_mfa_enabled!(user: self, request: request, actor: actor)
+      when :invalid
+        disable_mfa!
+      end
+      [ result, backup_codes ]
+    end
+  end
+
   def setup_mfa!
     update!(
       otp_secret: ROTP::Base32.random(32),
@@ -617,6 +678,15 @@ class User < ApplicationRecord
     )
 
     backup_codes
+  end
+
+  def disable_mfa_if_current(fingerprint)
+    with_lock do
+      next false unless otp_required? && otp_secret.present? && otp_fingerprint == fingerprint
+
+      disable_mfa!
+      true
+    end
   end
 
   def disable_mfa!

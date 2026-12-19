@@ -31,7 +31,7 @@ class DemoMfaRestrictionTest < ActionDispatch::IntegrationTest
     code = ROTP::TOTP.new(@demo_user.otp_secret).now
 
     assert_no_difference "SecurityAuditLog.count" do
-      post mfa_path, params: { code: code, password: user_password_test }
+      post mfa_path, params: { code: code, password: user_password_test, otp_fingerprint: @demo_user.otp_fingerprint }
     end
 
     assert_redirected_to settings_security_path
@@ -50,7 +50,7 @@ class DemoMfaRestrictionTest < ActionDispatch::IntegrationTest
 
     @member.setup_mfa!
     code = ROTP::TOTP.new(@member.otp_secret).now
-    post mfa_path, params: { code: code, password: user_password_test }
+    post mfa_path, params: { code: code, password: user_password_test, otp_fingerprint: @member.otp_fingerprint }
     assert_redirected_to settings_security_path
     assert_not @member.reload.otp_required?
 
@@ -71,7 +71,7 @@ class DemoMfaRestrictionTest < ActionDispatch::IntegrationTest
 
     @member.setup_mfa!
     code = ROTP::TOTP.new(@member.otp_secret).now
-    post mfa_path, params: { code: code, password: user_password_test }
+    post mfa_path, params: { code: code, password: user_password_test, otp_fingerprint: @member.otp_fingerprint }
     assert_redirected_to settings_security_path
     assert_not @member.reload.otp_required?
   end
@@ -104,7 +104,7 @@ class DemoMfaRestrictionTest < ActionDispatch::IntegrationTest
         get new_mfa_path
         assert_response :success
         code = ROTP::TOTP.new(@member.reload.otp_secret).now
-        post mfa_path, params: { code: code, password: user_password_test }
+        post mfa_path, params: { code: code, password: user_password_test, otp_fingerprint: @member.otp_fingerprint }
         assert_response :success
         assert @member.reload.otp_required?
       end
@@ -119,7 +119,7 @@ class DemoMfaRestrictionTest < ActionDispatch::IntegrationTest
     get new_mfa_path
     assert_response :success
     code = ROTP::TOTP.new(user.reload.otp_secret).now
-    post mfa_path, params: { code: code, password: user_password_test }
+    post mfa_path, params: { code: code, password: user_password_test, otp_fingerprint: user.otp_fingerprint }
     assert_response :success
     assert user.reload.otp_required?
   end
@@ -181,7 +181,7 @@ class DemoMfaRestrictionTest < ActionDispatch::IntegrationTest
     delete settings_webauthn_credential_path(credential)
     assert_redirected_to settings_security_path
     assert_not WebauthnCredential.exists?(credential.id)
-    delete disable_mfa_path, params: { password: user_password_test }
+    delete disable_mfa_path, params: { password: user_password_test, otp_fingerprint: @member.otp_fingerprint }
     assert_redirected_to settings_security_path
     assert_not @member.reload.otp_required?
   end
