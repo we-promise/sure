@@ -4,7 +4,8 @@ class McpController < ApplicationController
   PROTOCOL_VERSION = "2025-06-18"
   SUPPORTED_PROTOCOL_VERSIONS = [ "2025-03-26", PROTOCOL_VERSION ].freeze
   MCP_SESSION_TTL = 1.day
-  REQUIRED_SCOPE = "read_write"
+  REQUIRED_SCOPE = "mcp:read_write"
+  LEGACY_READ_WRITE_SCOPE_DEADLINE = Time.utc(2027, 1, 20).freeze
 
   # Skip session-based auth and CSRF — this is a token-authenticated API
   skip_authentication
@@ -151,27 +152,38 @@ class McpController < ApplicationController
       auth_header = request.authorization.to_s
       token = auth_header[/\ABearer\s+(.+)\z/i, 1]&.strip&.presence # pipelock:ignore
 
-      return if token.present? && authenticate_via_doorkeeper(token)
+      oauth_result = authenticate_via_doorkeeper(token) if token.present?
+      return if oauth_result == :authorized
       return if token.present? && authenticate_via_env_token(token)
 
-      render_mcp_unauthorized
+      if oauth_result == :insufficient_scope
+        render_mcp_insufficient_scope
+      else
+        render_mcp_unauthorized
+      end
     end
 
     def authenticate_via_doorkeeper(token)
       access_token = Doorkeeper::AccessToken.by_token(token)
-      # Presenting a refreshed token proves the client received it, so the
-      # refresh token it replaced is retired, as doorkeeper_authorize! would.
+      # Presenting a refreshed token proves the client received it, so retire
+      # the refresh token it replaced, as doorkeeper_authorize! would.
       access_token&.revoke_previous_refresh_token!
-      return false unless access_token&.accessible?
-      return false unless access_token.scopes.include?(REQUIRED_SCOPE)
-      # The mobile app uses /api/v1 only, and Settings > MCP leaves its tokens out.
-      return false if MobileDevice.oauth_access_tokens.exists?(access_token.id)
+      return :unauthorized unless access_token&.accessible?
+      # Mobile tokens are API-only, even if their scopes permit MCP.
+      return :unauthorized if MobileDevice.oauth_access_tokens.exists?(access_token.id)
 
       user = User.find_by(id: access_token.resource_owner_id)
-      return false unless user&.active?
+      return :unauthorized unless user&.active?
+      return :insufficient_scope unless mcp_scope_allowed?(access_token)
 
       setup_mcp_session(user)
-      true
+      :authorized
+    end
+
+    def mcp_scope_allowed?(access_token)
+      return true if access_token.scopes.include?(REQUIRED_SCOPE)
+
+      access_token.scopes.include?("read_write") && Time.current < LEGACY_READ_WRITE_SCOPE_DEADLINE
     end
 
     def authenticate_via_env_token(token)
@@ -260,6 +272,18 @@ class McpController < ApplicationController
         "Bearer resource_metadata=\"#{configured_base_url}/.well-known/oauth-protected-resource/mcp\", scope=\"#{REQUIRED_SCOPE}\""
       )
       render json: { error: "unauthorized" }, status: :unauthorized
+    end
+
+    def render_mcp_insufficient_scope
+      response.set_header(
+        "WWW-Authenticate",
+        "Bearer resource_metadata=\"#{configured_base_url}/.well-known/oauth-protected-resource/mcp\", error=\"insufficient_scope\", scope=\"#{REQUIRED_SCOPE}\""
+      )
+      render json: {
+        error: "insufficient_scope",
+        error_description: t("mcp.errors.insufficient_scope"),
+        scope: REQUIRED_SCOPE
+      }, status: :forbidden
     end
 
     def render_jsonrpc_error(id, code, message, status: :ok, data: nil)

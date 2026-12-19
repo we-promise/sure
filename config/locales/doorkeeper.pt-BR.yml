@@ -19,6 +19,8 @@ pt-BR:
             scopes:
               not_match_configured: não corresponde aos escopos configurados no servidor.
   doorkeeper:
+    scopes:
+      "mcp:read_write": "Ler e modificar seus dados financeiros pelo MCP"
     applications:
       confirmations:
         destroy: Tem certeza?
