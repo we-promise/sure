@@ -814,6 +814,10 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_text "80% of ₹1,00,000.00 limit used"
     assert_includes page.text.squish, "₹20,000.00 available"
     assert_includes page.find("[data-testid='progress-bar-fill']")[:style], "background-color: var(--color-warning)"
+    dots = page.all("[data-testid='credit-limit'] span[aria-hidden='true']")
+    assert_equal 2, dots.size
+    assert_includes dots[0][:style], "background-color: var(--color-warning)"
+    assert_includes dots[1][:style], "background-color: var(--color-gray-400)"
   end
 
   test "credit card floors a share just under the limit and keeps exactly 100 percent at the limit" do

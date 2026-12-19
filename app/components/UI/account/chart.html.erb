@@ -71,9 +71,12 @@
 
           <div class="flex items-center justify-between gap-3 text-sm text-secondary">
             <span class="inline-flex min-w-0 items-center gap-1.5">
-              <span class="h-1.5 w-1.5 shrink-0 rounded-full"
-                    style="background-color: <%= credit_limit_tone_color %>;"
-                    aria-hidden="true"></span>
+              <%= render DS::Pill.new(
+                dot_only: true,
+                size: :md,
+                custom_color: credit_limit_tone_color,
+                decorative: true
+              ) %>
               <span>
                 <%= t("UI.account.chart.credit_limit.percent_of_limit_used",
                       percent: credit_limit_percent_label,
@@ -82,7 +85,12 @@
             </span>
 
             <span class="inline-flex shrink-0 items-center gap-1.5">
-              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-subdued" aria-hidden="true"></span>
+              <%= render DS::Pill.new(
+                dot_only: true,
+                size: :md,
+                custom_color: credit_limit_available_color,
+                decorative: true
+              ) %>
               <span>
                 <% if credit_limit_over_limit? %>
                   <span class="font-medium text-primary">

@@ -17,7 +17,7 @@ class DS::Pill < DesignSystemComponent
   }.freeze
 
   attr_reader :label, :tone, :style, :size, :show_dot, :dot_only, :title, :icon, :marker, :custom_color,
-              :truncate, :label_testid, :icon_size, :mono
+              :truncate, :label_testid, :icon_size, :mono, :decorative
 
   # Generic inline pill primitive. Two modes:
   #
@@ -42,6 +42,8 @@ class DS::Pill < DesignSystemComponent
   #   sparse pill where the dot anchors it as a discrete element.
   # - `dot_only: true` renders only the colored dot (no label, no border).
   #   Use on the collapsed sidebar nav, where there's no room for the label.
+  #   Pass `decorative: true` when surrounding text already labels the dot,
+  #   such as a chart legend, so it is aria-hidden with no role or tooltip.
   # - `icon:` overrides the dot with a Lucide icon (sized xs, current color).
   #   Useful for status pills that benefit from a glyph (circle-check,
   #   triangle-alert, pause, etc.) rather than the generic dot.
@@ -63,7 +65,7 @@ class DS::Pill < DesignSystemComponent
   # - `mono: true` applies `font-mono` for technical labels (queue names,
   #   IDs, latencies) where tabular alignment aids scanning.
   def initialize(label: nil, tone: :violet, style: :soft, size: :sm, show_dot: nil, dot_only: false, title: nil, icon: nil, marker: true, custom_color: nil,
-                 truncate: false, label_testid: nil, icon_size: "xs", mono: false)
+                 truncate: false, label_testid: nil, icon_size: "xs", mono: false, decorative: false)
     resolved_tone = SEMANTIC_TONE_ALIASES.fetch(tone.to_sym, tone.to_sym)
     @label = label || I18n.t("ds.pill.default_label", default: "Beta")
     @tone = TONES.include?(resolved_tone) ? resolved_tone : :violet
@@ -81,6 +83,7 @@ class DS::Pill < DesignSystemComponent
     @label_testid = label_testid
     @icon_size = icon_size
     @mono = mono
+    @decorative = decorative
   end
 
   def palette

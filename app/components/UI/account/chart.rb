@@ -253,6 +253,10 @@ class UI::Account::Chart < ApplicationComponent
     DS::ProgressBar::TONES.fetch(credit_limit_tone)
   end
 
+  def credit_limit_available_color
+    DS::ProgressBar::TONES.fetch(:neutral)
+  end
+
   def credit_limit_available_money
     account.credit_card.available
   end
