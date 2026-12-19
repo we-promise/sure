@@ -261,7 +261,6 @@ class TradeRepublicAccount::ActivitiesProcessor
       end
     rescue => e
       DebugLogEntry.capture(
-      DebugLogEntry.capture(
         category: "sync",
         level: "error",
         message: "TradeRepublicAccount::ActivitiesProcessor - Failed to process event #{event[:id]}: #{e.message}",
