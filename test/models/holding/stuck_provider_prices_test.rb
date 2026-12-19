@@ -461,4 +461,14 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_equal 1000, holding_on(1).amount
     assert_nil holding_on(1).provider_price
   end
+
+  test "a repriced day whose holdings have no exchange rate is marked as valued at 1:1" do
+    @account.update!(currency: "USD")
+    build_stuck_feed(currency: "EUR")
+
+    sync
+
+    assert_equal 92, holding_on(1).price
+    assert @account.balances.find_by!(date: 1.day.ago.to_date).holdings_valued_at_parity
+  end
 end
