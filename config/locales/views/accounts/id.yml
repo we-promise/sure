@@ -214,7 +214,11 @@ id:
       uk: Inggris Raya
       ca: Kanada
       au: Australia
-      eu: Eropa
+      fr: Prancis
+      de: Jerman
+      ch: Swiss
+      se: Swedia
+      pl: Polandia
       in: India
       generic: Umum
     confirm_unlink:
