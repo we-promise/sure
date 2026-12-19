@@ -88,7 +88,7 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
     #    This is the exact record and the same refusal as the native destroy
     #    action: a split whose part is a transfer leg is not deleted.
     begin
-      entry.destroy_unless_split_part_transferred!
+      entry.destroy_by_user!
     rescue Entry::SplitPartTransferredError
       return error("split_part_transferred", "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction.")
     rescue ActiveRecord::RecordNotDestroyed
