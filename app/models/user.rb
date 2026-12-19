@@ -990,6 +990,21 @@ class User < ApplicationRecord
     end
   end
 
+  # The portfolio X-ray's settings, as Portfolio::XRay::Settings stores them.
+  def portfolio_x_ray_preferences
+    stored = preferences&.[]("portfolio_x_ray")
+    stored.is_a?(Hash) ? stored : {}
+  end
+
+  # Yields the stored settings, re-read under the row lock, and saves what
+  # the block returns, so a save from a stale user keeps another's change.
+  def update_portfolio_x_ray_preferences
+    with_locked_preferences do |prefs|
+      stored = prefs["portfolio_x_ray"]
+      prefs["portfolio_x_ray"] = yield(stored.is_a?(Hash) ? stored : {})
+    end
+  end
+
   # Reports preferences management
   def reports_section_collapsed?(section_key)
     section_collapsed?("reports", section_key)
