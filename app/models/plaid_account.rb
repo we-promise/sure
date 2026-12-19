@@ -14,11 +14,12 @@ class PlaidAccount < ApplicationRecord
 
   belongs_to :plaid_item
 
-  # Legacy association via foreign key (will be removed after migration)
-  has_one :account, dependent: :nullify, foreign_key: :plaid_account_id
-  # New association through account_providers
+  # Match publication's lock order before dependent callbacks touch holdings
+  # or clear the legacy account foreign key.
+  before_destroy { AccountProvider.lock.find_by(provider: self) }
   has_one :account_provider, as: :provider, dependent: :destroy
   has_one :linked_account, through: :account_provider, source: :account
+  has_one :account, dependent: :nullify, foreign_key: :plaid_account_id
 
   validates :name, :plaid_type, :currency, presence: true
   validates :plaid_id, uniqueness: { scope: :plaid_item_id }
@@ -27,6 +28,28 @@ class PlaidAccount < ApplicationRecord
   # Helper to get account using new system first, falling back to legacy
   def current_account
     linked_account || account
+  end
+
+  # Pin the destination at the first write, not at the initial link lookup.
+  # Later writes must never split a batch across two ledgers.
+  def with_activity_ledger(ledger)
+    return yield unless ledger
+
+    transaction do
+      link = AccountProvider.lock.find_by(provider: self)
+      destination = link ? link.account_id : Account.lock.find_by(plaid_account_id: id)&.id
+      unless ledger.account
+        reset_account_provider
+        reset_linked_account
+        reset_account
+        ledger.account = self.class.uncached { current_account }
+      end
+      unless destination && destination == ledger.account&.id
+        raise Processor::LinkChanged, "Plaid ledger changed during import"
+      end
+
+      yield
+    end
   end
 
   def upsert_plaid_snapshot!(account_snapshot)
@@ -53,11 +76,40 @@ class PlaidAccount < ApplicationRecord
   end
 
   def upsert_plaid_holdings_snapshot!(holdings_snapshot)
+    # A fetch alone does not supersede the last verified cash-only date.
+    state = raw_holdings_payload&.slice("_cash_coverage", "_provisional_ledger")
+    if state.present?
+      holdings_snapshot = (holdings_snapshot.as_json || {}).merge(state)
+    end
     assign_attributes(
       raw_holdings_payload: holdings_snapshot
     )
 
     save!
+  end
+
+  def provisional_ledger?(link = account_provider)
+    marker = raw_holdings_payload&.dig("_provisional_ledger")
+    marker.present? && link && marker == [ link.account_id, link.id ]
+  end
+
+  def mark_provisional_ledger!(account)
+    update!(raw_holdings_payload: raw_holdings_payload.merge("_provisional_ledger" => [ account.id, account_provider.id ]))
+  end
+
+  def record_verified_snapshot!(account, date, cash_only:)
+    payload = raw_holdings_payload.except("_provisional_ledger")
+    if cash_only
+      payload["_cash_coverage"] = { "account_id" => account.id, "link_id" => account_provider.id, "date" => date.iso8601 }
+    end
+    update!(raw_holdings_payload: payload) if payload != raw_holdings_payload
+  end
+
+  def cash_coverage_date(link)
+    coverage = raw_holdings_payload&.dig("_cash_coverage")
+    return unless coverage && coverage["account_id"] == link.account_id && coverage["link_id"] == link.id
+
+    Date.iso8601(coverage.fetch("date"))
   end
 
   def upsert_plaid_liabilities_snapshot!(liabilities_snapshot)

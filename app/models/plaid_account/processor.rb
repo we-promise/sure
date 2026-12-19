@@ -2,6 +2,9 @@ class PlaidAccount::Processor
   include PlaidAccount::TypeMappable
 
   BalanceError = Class.new(StandardError)
+  LinkChanged = Class.new(StandardError)
+  ActivityLedger = Struct.new(:account)
+  Result = Data.define(:transactions_applied, :investments_applied, :holdings_processed, :snapshot_rejected, :ledger)
 
   attr_reader :plaid_account, :as_of
 
@@ -16,10 +19,18 @@ class PlaidAccount::Processor
   #
   # Processing the account is the first step and if it fails, we halt the entire processor
   # Each subsequent step can fail independently, but we continue processing the rest of the steps
-  def process
+  def process(schedule_sync: true, &on_activity)
+    if plaid_account.plaid_type == "investment"
+      snapshot = PlaidAccount::Investments::HoldingsSnapshot.new(plaid_account, security_resolver: security_resolver)
+      if snapshot.split_positions? || snapshot.single_cash_row? || plaid_account.provisional_ledger?
+        return process_split_holdings(snapshot, schedule_sync: schedule_sync, &on_activity)
+      end
+    end
+
     account, balance_info = process_account!
     transactions_ok = process_transactions
-    investments_ok = process_investments
+    investments_ok, holdings_processed = process_investments
+    on_activity&.call(account)
     process_liabilities
 
     anchor_account!(
@@ -27,9 +38,100 @@ class PlaidAccount::Processor
       balance_info,
       reuse_explained_anchor: transactions_ok && investments_ok
     )
+    account.sync_later if schedule_sync
+    Result.new(transactions_ok, investments_ok, holdings_processed, false, account)
   end
 
   private
+    def process_split_holdings(snapshot, schedule_sync:)
+      # Investments activity comes from a rolling window, not the Transactions
+      # cursor. Apply both feeds before any snapshot failure can strand them.
+      account = plaid_account.current_account
+      if !account && (transactions_processor.needs_ledger? || investment_transactions_processor.needs_ledger?)
+        # A ledger needs a starting balance, but only a verified snapshot may
+        # supply the provider's figures or create a balance anchor.
+        account, = process_account!(balance: 0, cash_balance: 0, provisional: true)
+      end
+
+      if account
+        activity = ActivityLedger.new
+        # Resolve securities first, then keep both feeds on one destination
+        # from the first write through the final Investments savepoint.
+        transactions_ok = nil
+        if plaid_account.raw_holdings_payload["transactions"].present? && (transactions_processor.needs_ledger? || transactions_processor.removals?)
+          investments_ok, = process_investments(ledger: activity) { transactions_ok = process_transactions }
+          transactions_ok = apply_split_transactions(activity) if transactions_ok.nil?
+        else
+          transactions_ok = apply_split_transactions(activity)
+          investments_ok, = process_investments(ledger: activity)
+        end
+        account = activity.account || account
+        yield activity.account if block_given? && activity.account
+      else
+        transactions_ok = investments_ok = true
+      end
+
+      # A link can appear during security resolution. Removals alone would
+      # not have justified creating an unanchored ledger before publication.
+      late_removals = !activity && transactions_processor.removals?
+      account, published = publish_snapshot(snapshot, ledger: account) do
+        transactions_ok = process_transactions if late_removals
+      end
+      if late_removals && account && !published
+        transactions_ok = false
+        transactions_ok = apply_split_transactions(ActivityLedger.new(account))
+      end
+      account.sync_later if schedule_sync && account && !account.defer_plaid_materialization?
+      Result.new(transactions_ok, investments_ok, published ? snapshot.positions.size : 0, !published, account)
+    rescue LinkChanged => error
+      # The Item cursor is already saved. Other accounts still need their deltas.
+      # The Item no longer schedules the ledger that received earlier writes.
+      original_id = (activity&.account || account)&.id
+      PlaidAccount.transaction do
+        link = AccountProvider.lock.find_by(provider: plaid_account)
+        original = family.accounts.lock.find_by(id: original_id)
+        DebugLogEntry.capture(
+          category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+          message: error.message, family: family, account: original, account_provider: link,
+          metadata: { plaid_account_id: plaid_account.id, original_account_id: original_id }
+        )
+        original.sync_later if activity&.account && original && !original.defer_plaid_materialization?
+      end
+      Result.new(transactions_ok || false, investments_ok || false, 0, true, nil)
+    end
+
+    def apply_split_transactions(activity)
+      return true unless transactions_processor.needs_ledger? || transactions_processor.removals?
+
+      # The cursor already covers the whole delta. Keep unlink from cutting it in two.
+      plaid_account.with_activity_ledger(activity) { process_transactions }
+    end
+
+    def publish_snapshot(snapshot, ledger:)
+      # Resolve securities before locking the account. Always date the anchor
+      # to the verified positions, even if the ledger explains the change.
+      cash = snapshot.cash_balance
+      PlaidAccount.uncached do
+        PlaidAccount.transaction(requires_new: true) do
+          account, balance_info = process_account!(cash_balance: cash, ledger: ledger, publishing: true)
+          anchor_account!(account, balance_info, reuse_explained_anchor: false, split_snapshot: snapshot)
+          yield
+          [ account, true ]
+        end
+      end
+    rescue PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, ActiveRecord::RangeError, ActiveRecord::RecordInvalid => error
+      account = plaid_account.reload.current_account
+      raise LinkChanged, "Plaid ledger changed during import" if ledger && account != ledger
+      reason = error.is_a?(PlaidAccount::Investments::HoldingsSnapshot::Unreconciled) ? error.message : error.class.name
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+        message: "Could not reconcile a Plaid split holdings snapshot; retained existing holdings and balance",
+        family: family, account: account, account_provider: plaid_account.account_provider,
+        metadata: { reason: reason }
+      )
+      [ account, false ]
+    end
+
     def family
       plaid_account.plaid_item.family
     end
@@ -39,16 +141,15 @@ class PlaidAccount::Processor
       @security_resolver ||= PlaidAccount::Investments::SecurityResolver.new(plaid_account)
     end
 
-    def process_account!
+    def process_account!(balance: balance_calculator.balance, cash_balance: balance_calculator.cash_balance, ledger: nil, publishing: false, provisional: false)
       # Read from Plaid's data alone, before the account row is locked: an
       # investment's cash balance can wait on security lookups.
-      balance = balance_calculator.balance
-      cash_balance = balance_calculator.cash_balance
       balance_date = self.balance_date
 
       PlaidAccount.transaction do
         # Find existing account through account_provider or legacy plaid_account_id
-        account_provider = AccountProvider.find_by(provider: plaid_account)
+        links = publishing ? AccountProvider.lock : AccountProvider
+        account_provider = links.find_by(provider: plaid_account)
         account = if account_provider
           account_provider.account
         else
@@ -59,6 +160,12 @@ class PlaidAccount::Processor
         # Reloaded under a row lock, so a user edit that commits while this
         # sync runs is seen with its field locks before the enrichment below.
         account&.lock!
+        if ledger
+          # Never publish to a different account after a relink.
+          unless account == ledger && (account_provider || account.plaid_account_id == plaid_account.id)
+            raise LinkChanged, "Plaid ledger changed during import"
+          end
+        end
 
         # Initialize new account if not found
         if account.nil?
@@ -96,8 +203,6 @@ class PlaidAccount::Processor
 
         new_account = account.new_record?
         if new_account
-          # A new account is saved with what Plaid reports; the anchor below
-          # is made in the same figures, under the lock.
           account.assign_attributes(
             currency: plaid_account.currency,
             balance: balance,
@@ -116,12 +221,17 @@ class PlaidAccount::Processor
             provider_type: "PlaidAccount"
           )
         end
+        if publishing || !account_provider
+          plaid_account.reset_account_provider
+          plaid_account.reset_linked_account
+        end
 
+        plaid_account.mark_provisional_ledger!(account) if provisional && new_account
         [ account, { balance: balance, cash_balance: cash_balance, balance_date: balance_date } ]
       end
     end
 
-    def anchor_account!(account, balance_info, reuse_explained_anchor:)
+    def anchor_account!(account, balance_info, reuse_explained_anchor:, split_snapshot: nil)
       balance = balance_info[:balance]
       cash_balance = balance_info[:cash_balance]
       balance_date = balance_info[:balance_date]
@@ -129,6 +239,24 @@ class PlaidAccount::Processor
       account.with_lock do
         manager = Account::CurrentBalanceManager.new(account)
         behind_anchor = manager.has_current_anchor? && manager.current_date > balance_date
+        if split_snapshot
+          if plaid_account.provisional_ledger? && account.valuations.reconciliation.joins(:entry).exists?(entries: { date: balance_date })
+            raise PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, "existing_reconciliation"
+          end
+          newer_holding = account.holdings.where(account_provider: plaid_account.account_provider).where("date > ?", balance_date).exists?
+          if behind_anchor || newer_holding
+            raise PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, "stale_snapshot"
+          end
+
+          if split_snapshot.positions.empty?
+            # Cash alone has no dated position to displace an older snapshot.
+            if account.current_holdings.exists?
+              raise PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, "no_security_positions"
+            end
+          else
+            holdings_processor.import_reconciled_snapshot(split_snapshot, date: balance_date)
+          end
+        end
 
         if !behind_anchor && account.currency != plaid_account.currency
           account.update!(currency: plaid_account.currency)
@@ -141,34 +269,46 @@ class PlaidAccount::Processor
         )
         raise BalanceError, "Failed to set current balance: #{result.error}" unless result.success?
 
+        plaid_account.record_verified_snapshot!(account, balance_date, cash_only: split_snapshot.positions.empty?) if split_snapshot
         account.update!(cash_balance: cash_balance) unless result.historical?
       end
-
-      account.sync_later
     rescue BalanceError => e
       report_exception(e)
       raise
     end
 
+    def transactions_processor
+      @transactions_processor ||= PlaidAccount::Transactions::Processor.new(plaid_account)
+    end
+
+    def investment_transactions_processor
+      @investment_transactions_processor ||= PlaidAccount::Investments::TransactionsProcessor.new(plaid_account, security_resolver: security_resolver)
+    end
+
     def process_transactions
-      PlaidAccount::Transactions::Processor.new(plaid_account).process
+      transactions_processor.process
       true
     rescue => e
       report_exception(e)
       false
     end
 
-    def process_investments
-      PlaidAccount::Investments::TransactionsProcessor.new(plaid_account, security_resolver: security_resolver).process
-      PlaidAccount::Investments::HoldingsProcessor.new(
-        plaid_account,
-        security_resolver: security_resolver,
-        currency: plaid_account.currency
-      ).process
-      true
+    def process_investments(**options, &before_writes)
+      # Ordinary positions commit individually, so a later failure does not
+      # undo the rows already written.
+      written = Set.new
+      complete = investment_transactions_processor.process(**options, &before_writes)
+      holdings_processor.process { |id| written << id } unless options[:ledger]
+      [ complete, written.size ]
+    rescue LinkChanged
+      raise
     rescue => e
       report_exception(e)
-      false
+      [ false, written.size ]
+    end
+
+    def holdings_processor
+      PlaidAccount::Investments::HoldingsProcessor.new(plaid_account, security_resolver: security_resolver, currency: plaid_account.currency)
     end
 
     def process_liabilities

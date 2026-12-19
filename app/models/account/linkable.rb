@@ -2,6 +2,10 @@ module Account::Linkable
   extend ActiveSupport::Concern
 
   included do
+    # Publication locks the link before touching holdings. Take the same
+    # order before dependent destruction nullifies their provider IDs.
+    before_destroy(prepend: true) { account_providers.order(:id).lock.load }
+
     # New generic provider association
     has_many :account_providers, dependent: :destroy
 
@@ -74,6 +78,37 @@ module Account::Linkable
   # (e.g. /accounts) don't issue one EXISTS query per rendered account.
   def linked_to?(provider_type)
     linked_to_any_provider_type?(provider_type)
+  end
+
+  # Plaid can deliver trades before its first usable investment snapshot.
+  # A manual reconciliation after unlink is an explicit total, even at zero.
+  def awaiting_plaid_investment_anchor?
+    return false unless accountable_type == "Investment"
+    return false if holdings.exists?
+
+    link = account_providers.find_by(provider_type: "PlaidAccount")
+    return true if link && link.provider.provisional_ledger?(link)
+
+    balance.zero? && !entries.valuations.excluding_scheduled.exists? && !balances.exists? &&
+      (linked_to?("PlaidAccount") || (unlinked? && entries.exists?(source: "plaid")))
+  end
+
+  # Reverse calculation assumes the provider quantities already include
+  # every trade. A rejected snapshot can leave newer trades on the ledger.
+  def defer_plaid_materialization?
+    return false unless accountable_type == "Investment"
+    return true if awaiting_plaid_investment_anchor?
+
+    link = account_providers.find_by(provider_type: "PlaidAccount")
+    return false unless link
+
+    positions = holdings.where(account_provider: link)
+    observed = positions.maximum(:date)
+    # A verified cash-only snapshot advances the anchor without adding rows.
+    if observed && !positions.where(date: observed).where.not(qty: 0).exists?
+      observed = [ observed, link.provider.cash_coverage_date(link) ].compact.max
+    end
+    observed && entries.where(entryable_type: "Trade", source: "plaid", date: (observed.next_day)..Date.current).exists?
   end
 
   # Whether this account's provider applies the category matcher to imported

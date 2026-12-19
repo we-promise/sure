@@ -6,10 +6,12 @@ class PlaidItem::Importer
 
   def import
     fetch_and_import_item_data
-    fetch_and_import_accounts_data
+    returned_ids = fetch_and_import_accounts_data
     plaid_item.good! if plaid_item.requires_update?
+    returned_ids
   rescue Plaid::ApiError => e
     handle_plaid_error(e)
+    Set.new
   end
 
   private
@@ -70,6 +72,7 @@ class PlaidItem::Importer
         # Once we know all data has been imported, save the cursor to avoid re-fetching the same data next time
         plaid_item.update!(next_cursor: transactions_cursor)
       end
+      returned_ids.to_set
     end
 
     def plaid_account_for(raw_account, returned_ids:)

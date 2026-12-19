@@ -337,8 +337,8 @@ class AccountsController < ApplicationController
       Account.transaction do
         @account.provider_account_for("FinancekitAccountLineage")&.disconnect!
 
-        # Detach holdings from provider links before destroying them
-        provider_link_ids = @account.account_providers.pluck(:id)
+        # Match Plaid snapshot publication: lock links before touching holdings.
+        provider_link_ids = @account.account_providers.lock.pluck(:id)
         if provider_link_ids.any?
           Holding.where(account_provider_id: provider_link_ids).update_all(account_provider_id: nil)
         end

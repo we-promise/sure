@@ -6,7 +6,7 @@ class Balance::Materializer
 
   attr_reader :account, :strategy, :security_ids
 
-  def initialize(account, strategy:, security_ids: nil, window_start_date: nil)
+  def initialize(account, strategy: nil, security_ids: nil, window_start_date: nil)
     @account = account
     @strategy = strategy
     @security_ids = security_ids
@@ -20,6 +20,12 @@ class Balance::Materializer
       # them serialise in one lock order rather than deadlocking on each other's
       # holding rows.
       account.lock!
+      # An unlink may have committed since the job loaded its account.
+      @strategy ||= account.linked? ? :reverse : :forward
+      Rails.logger.info("Processing balances (#{strategy})")
+      # An independent job may already be queued when the first snapshot fails.
+      next if account.defer_plaid_materialization?
+
       @had_derived_position = derived_position?
       @had_calculated_position = calculated_position?
       clear_derived_holdings
