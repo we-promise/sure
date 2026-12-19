@@ -24,11 +24,19 @@ class Rule::ActionExecutor::SetAsTransferOrPayment < Rule::ActionExecutor
 
     count_modified_resources(scope) do |txn|
       entry = txn.entry
-      unless txn.transfer?
+      # A refund link makes the transaction spending; it can't become a transfer.
+      unless txn.transfer? || txn.refund_linked?
         transfer = build_transfer(target_account, entry)
-        Transfer.transaction do
-          transfer.save!
-          transfer.confirm!
+        begin
+          Transfer.transaction do
+            transfer.save!
+            transfer.confirm!
+          end
+        rescue ActiveRecord::RecordInvalid => e
+          # Linked as a refund after the check above: skip it, not the rest of the rule.
+          next false if e.record.is_a?(Transfer) && e.record.errors.of_kind?(:base, :refund_linked)
+
+          raise
         end
 
         transfer.sync_account_later
