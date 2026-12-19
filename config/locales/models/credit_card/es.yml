@@ -13,6 +13,6 @@ es:
             after_intro_apr:
               required_with_expiry: es obligatorio cuando el tipo promocional tiene fecha de finalización
             apr:
-              required_with_intro: es obligatorio cuando hay un tipo promocional
+              required_with_intro: es obligatoria cuando hay un tipo promocional
             intro_apr_expires_on:
               required_with_rate: es obligatoria cuando hay un tipo posterior al promocional
