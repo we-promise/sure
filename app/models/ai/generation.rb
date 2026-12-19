@@ -218,8 +218,8 @@ class Ai::Generation
           on_routes(routes, slice)
         rescue Ai::Error::ContextTooLong, Ai::Error::InvalidOutput, Ai::Error::UnsupportedInput => error
           # A slice no route can use is skipped, so it doesn't end the run for the items after it.
-          # Unusable answers before anything in the run worked still fail: the model may be the problem.
-          raise if [ Ai::Error::InvalidOutput, Ai::Error::UnsupportedInput ].any? { error.is_a?(_1) } &&
+          # Unusable or output-truncated answers before any success still fail with their cause.
+          raise if [ Ai::Error::InvalidOutput, Ai::Error::UnsupportedInput, Ai::Error::OutputCut ].any? { error.is_a?(_1) } &&
                    values.empty? && !answered_before
 
           log_unanswered(slice)
@@ -436,11 +436,14 @@ class Ai::Generation
     end
 
     def answer_pieces(route, pieces, offset = 0, offsets: nil)
+      overflow = nil
       values, unfit = each_piece(pieces, offset, offsets:) do |piece, at|
         split_on(route, piece, at)
-      rescue Ai::Error::ContextTooLong
+      rescue Ai::Error::ContextTooLong => error
+        overflow ||= error
         [ [], piece ]   # a single item that can't fit here
       end
+      raise overflow if values.empty? && overflow
       raise Ai::Error::ContextTooLong, "no item of the batch fits #{route.model.name}" if values.empty?
 
       [ values, unfit ]

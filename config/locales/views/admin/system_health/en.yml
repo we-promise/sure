@@ -402,6 +402,7 @@ en:
             tools_refused: The service served the same request without tools and refused it with them
             images_refused: The model doesn't take images. PDFs with a text layer still import.
             invalid_response: The service returned an unexpected response
+            output_limit: The answer was truncated at the output token limit. Increase the model’s maximum response tokens in AI settings or its provider configuration, then run checks again. Request and probe timeouts do not change this limit.
             dimensions_mismatch: The embedding vector dimensions do not match the configured dimensions
             extension_not_enabled: The PostgreSQL vector extension is not enabled
             table_not_found: The vector_store_chunks table was not found

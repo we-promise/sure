@@ -168,6 +168,7 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
     assert_not_includes request.instructions, AiHealth::Probe::SyntheticPdf::INSTITUTION
     assert_includes request.input, AiHealth::Probe::SyntheticPdf::INSTITUTION
     assert_equal "text-model", request.model.name
+    assert_equal 2048, request.model.max_output_tokens
   end
 
   test "a PDF probe asks for the output limit of the production extract_pdf route" do
@@ -186,6 +187,55 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
     # The transport reads the limit from the model; Request#max_tokens is only for callers
     # that override it, so the probe's synthetic model must carry the production limit.
     assert_equal 2048, requests.sole.model.max_output_tokens
+  end
+
+  test "a configured PDF route without an output cap keeps the provider default" do
+    endpoint = Ai::Config::Endpoint.new(name: :openai, protocol: :compatible, base_url: "https://limit.example.test/v1", api_key: "token")
+    model = Ai::Config::Model.new(endpoint:, name: "uncapped-model", capabilities: %i[structured_output vision documents])
+    config = AiTestHelper.build_ai_config([ model ], { extract_pdf: [ "openai/uncapped-model" ] }, vector_store_backend: :pgvector)
+    requests = stub_ai(:extract_pdf, returns: probe_answer(AiHealth::Probe::SyntheticPdf::INSTITUTION))
+
+    result = Ai::Config.with(config) do
+      @probe.pdf_text_extraction(provider: :openai, endpoint: endpoint.base_url, access_token: "token", model: model.name)
+    end
+
+    assert result.passing?
+    assert_nil requests.sole.model.max_output_tokens
+  end
+
+  test "PDF probes explain exhausted output budgets instead of reporting invalid JSON" do
+    stub_ai(:extract_pdf, raises: Ai::Error::OutputCut.new("the answer stopped at the output limit"))
+    DocumentFile::PageImages.stubs(:render).returns([ "png" ])
+    Rails.logger.stubs(:error)
+    DebugLogEntry.stubs(:capture)
+
+    %i[pdf_text_extraction pdf_vision_processing].each do |check|
+      result = @probe.public_send(check, provider: :openai, endpoint: "https://limit.example.test/v1", access_token: "token", model: "gemma")
+
+      assert result.failing?
+      assert_equal :output_limit, result.failure_code
+      %i[en de].each do |locale|
+        assert I18n.exists?("admin.system_health.show.ai.failure_codes.output_limit", locale, fallback: false)
+      end
+    end
+  end
+
+  test "a truncated PDF HTTP response reports the output limit even when its JSON parses" do
+    endpoint = "https://truncated.example.test/v1"
+    Rails.logger.stubs(:error)
+    DebugLogEntry.stubs(:capture)
+
+    [ '{"document_type":', probe_answer(AiHealth::Probe::SyntheticPdf::INSTITUTION).to_json ].each do |content|
+      stub_request(:post, "#{endpoint}/chat/completions").to_return(
+        status: 200, headers: { "Content-Type" => "application/json" },
+        body: { id: "c1", model: "gemma", choices: [ { index: 0, finish_reason: "length",
+                message: { role: "assistant", content: } } ], usage: { prompt_tokens: 100, completion_tokens: 2048 } }.to_json
+      )
+
+      result = @probe.pdf_text_extraction(provider: :openai, endpoint:, access_token: "token", model: "gemma")
+
+      assert_equal :output_limit, result.failure_code
+    end
   end
 
   test "a PDF probe of another server with the same model name keeps the fallback output limit" do
