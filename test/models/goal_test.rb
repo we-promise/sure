@@ -2163,6 +2163,22 @@ class GoalTest < ActiveSupport::TestCase
     assert goal.valid?, goal.errors.full_messages.to_sentence
   end
 
+  # On the contributions basis a stored rate compounds nothing, so it does not
+  # cap the date; moving to the balance basis assumes it, and the cap applies.
+  test "a stored return caps the date only where it is assumed" do
+    goal = return_goal(rate: 0.06)
+    goal.progress_basis = "contributions"
+    goal.target_date = Date.current + 101.years
+
+    assert_not goal.return_assumed?, "premise: no growth on the contributions basis"
+    assert goal.valid?, goal.errors.full_messages.to_sentence
+
+    goal.progress_basis = "balance"
+    assert goal.return_assumed?
+    assert_not goal.valid?
+    assert goal.errors.of_kind?(:expected_annual_return, :horizon_too_long)
+  end
+
   test "a reserve ignores any return" do
     reserve = reserve_goal(balance: 3_000, target: 6_000)
     reserve.update!(expected_annual_return: 0.06)

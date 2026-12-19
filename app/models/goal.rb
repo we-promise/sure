@@ -193,10 +193,11 @@ class Goal < ApplicationRecord
   end
   private :return_inputs_changing?
 
-  # Compounded over centuries the balance overflows a float.
+  # Compounded over centuries the balance overflows a float. Only an assumed
+  # return compounds, so a stored one that is not assumed caps nothing.
   RETURN_HORIZON = 100.years
   validate do
-    if expected_annual_return.to_d.nonzero? && target_date && target_date > Date.current + RETURN_HORIZON
+    if return_assumed? && target_date > Date.current + RETURN_HORIZON
       errors.add(:expected_annual_return, :horizon_too_long)
     end
   end
