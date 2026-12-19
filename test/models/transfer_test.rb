@@ -208,6 +208,21 @@ class TransferTest < ActiveSupport::TestCase
     assert_equal families(:dylan_family).investment_contributions_category, outflow.category
   end
 
+  test "confirm! preserves a category cleared and locked after the outflow was loaded" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
+    outflow = transfer.outflow_transaction
+    assert_nil outflow.category_id
+    assert outflow.enrichable?(:category_id)
+    Transaction.find(outflow.id).lock_attr!(:category_id)
+
+    transfer.confirm!
+
+    assert transfer.reload.confirmed?
+    assert_equal "investment_contribution", outflow.reload.kind
+    assert_nil outflow.category_id
+    assert outflow.locked?(:category_id)
+  end
+
   test "confirm! keeps an outflow category the user already set" do
     transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
     transfer.outflow_transaction.update!(category: categories(:income))

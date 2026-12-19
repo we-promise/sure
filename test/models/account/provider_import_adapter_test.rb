@@ -152,6 +152,41 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_nil broker_entry.transaction.category
   end
 
+  test "re-importing an unmatched investment contribution respects a cleared and locked category" do
+    broker = Account::ProviderImportAdapter.new(accounts(:investment))
+    deposit = { external_id: "broker_deposit_category_lock", amount: -250.00, currency: "USD", date: Date.current,
+                name: "Deposit", source: "plaid", investment_activity_label: "Contribution" }
+    entry = broker.import_transaction(**deposit)
+    assert_equal @family.investment_contributions_category, entry.transaction.category
+
+    entry.transaction.update!(category: nil)
+    entry.transaction.lock_attr!(:category_id)
+    broker.import_transaction(**deposit)
+
+    assert_nil entry.transaction.reload.category
+  end
+
+  test "re-importing an investment contribution respects a category lock added after loading the transaction" do
+    broker = Account::ProviderImportAdapter.new(accounts(:investment))
+    deposit = { external_id: "broker_deposit_concurrent_clear", amount: -250.00, currency: "USD",
+                date: Date.current, name: "Deposit", source: "plaid" }
+    entry = broker.import_transaction(**deposit)
+
+    broker.expects(:determine_skip_reason).with do |loaded_entry|
+      assert_nil loaded_entry.transaction.category_id
+      assert loaded_entry.transaction.enrichable?(:category_id)
+      Transaction.find(entry.transaction.id).lock_attr!(:category_id)
+      true
+    end.returns(nil)
+
+    broker.import_transaction(**deposit.merge(name: "Posted Deposit", investment_activity_label: "Contribution"))
+
+    assert_equal "Posted Deposit", entry.reload.name
+    assert_equal "investment_contribution", entry.transaction.kind
+    assert_nil entry.transaction.category_id
+    assert entry.transaction.locked?(:category_id)
+  end
+
   test "a deposit labelled as a contribution on a bank account stays a standard inflow" do
     entry = @adapter.import_transaction(
       external_id: "snaptrade_chequing_deposit_1",

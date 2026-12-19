@@ -237,12 +237,17 @@ class Transfer < ApplicationRecord
       outflow_kind = Transfer.kind_for_account(to_account, from_account: from_account)
       outflow_attrs = { kind: outflow_kind }
 
+      inflow_transaction.update!(kind: "funds_movement")
+
       if outflow_kind == "investment_contribution" && outflow_transaction.category_id.blank?
-        category = to_account.family.investment_contributions_category
-        outflow_attrs[:category] = category if category.present?
+        # The API may have cleared and locked the category since this leg loaded.
+        current_outflow = Transaction.lock.find(outflow_transaction_id)
+        if current_outflow.category_id.blank? && current_outflow.enrichable?(:category_id)
+          category = to_account.family.investment_contributions_category
+          outflow_attrs[:category] = category if category.present?
+        end
       end
 
-      inflow_transaction.update!(kind: "funds_movement")
       outflow_transaction.update!(outflow_attrs)
     end
 
