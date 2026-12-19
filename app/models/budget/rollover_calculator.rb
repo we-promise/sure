@@ -12,6 +12,12 @@ class Budget::RolloverCalculator
   # other pg_advisory_lock user in the application.
   LOCK_NAMESPACE = 1_920_231_276
 
+  # Bump when rollover semantics change without modifying any stored input row
+  # (v2: historical budgets compute spending in their own currency rather than
+  # the family's current currency), so fingerprints cached under the previous
+  # behavior cannot skip recomputation.
+  INPUTS_CACHE_VERSION = "v2"
+
   def initialize(family:, user:)
     @family = family
     @user = user
@@ -131,15 +137,18 @@ class Budget::RolloverCalculator
     def inputs_fingerprint
       budgets = family.budgets.where(user_id: user&.id)
       accounts = user ? family.accounts.where(owner_id: user.id) : family.accounts
+      budget_currencies = initialized_budgets.select(:currency)
 
       [
+        INPUTS_CACHE_VERSION,
+        ExchangeRate::CONVERSION_CACHE_VERSION,
         digest_of(budgets),
         digest_of(BudgetCategory.where(budget_id: budgets.select(:id))),
         digest_of(accounts.select(:id, :owner_id, :status, :exclude_from_reports)),
         digest_of(AccountShare.where(account_id: accounts.select(:id)).select(:id, :account_id, :user_id, :include_in_finances)),
         family.tax_advantaged_account_ids.sort.join(","),
         family.entries_cache_version,
-        ExchangeRate.where(to_currency: family.currency).updated_at_version,
+        ExchangeRate.where(to_currency: budget_currencies).updated_at_version,
         family.updated_at.to_f
       ].join("|")
     end
