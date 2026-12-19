@@ -360,10 +360,13 @@ class MonobankItem::Importer
       fresh_transactions = fresh_transactions.map { |tx| settle_aged_hold(tx, aged_before: aged_before) }
       fresh_transactions = fresh_transactions.reject { |tx| MonobankEntry::Processor.pending?(tx) } unless include_pending?
 
+      # Drop holds the statement covered and left out before aging the rest: a hold can
+      # cross the age cutoff between the forward fetch and this point, and a confirmed
+      # absence must still win over its age.
       existing = monobank_account.raw_transactions_payload.to_a
       retained = existing
-        .map { |tx| settle_aged_hold(tx, aged_before: aged_before) }
         .reject { |tx| stale_pending?(tx, covered_from: pending_covered_from) }
+        .map { |tx| settle_aged_hold(tx, aged_before: aged_before) }
 
       by_id = {}
       retained.each do |tx|
@@ -414,8 +417,8 @@ class MonobankItem::Importer
     # #merge_transactions pairs the same two checks): below that point Monobank was never
     # asked, and dropping the hold would delete a pre-authorization that is still
     # blocking funds — a hotel or car hire hold outlives the pending lookback easily.
-    # A hold older than one statement window never reaches this check as pending: it
-    # was already stored as posted by #settle_aged_hold.
+    # A hold kept here because it lies below that point and is older than one
+    # statement window is then stored as posted by #settle_aged_hold.
     def stale_pending?(transaction, covered_from:)
       return false unless transaction.is_a?(Hash)
       return false unless MonobankEntry::Processor.pending?(transaction)

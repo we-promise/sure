@@ -477,6 +477,33 @@ class MonobankItem::ImporterTest < ActiveSupport::TestCase
     assert_equal false, stored.first["hold"]
   end
 
+  # The age cutoff is taken after the fetches, which the statement throttle can stretch
+  # past a minute, so a hold can cross it while the response that covered it and left
+  # it out is in flight. It was cancelled, and must not survive as a posted charge.
+  test "drops a covered hold missing from the statement even if it ages out mid-sync" do
+    freeze_time
+    hold = held_transaction(id: "tx_cancelled", at: Time.current - Provider::Monobank::MAX_STATEMENT_WINDOW + 30.seconds)
+    @monobank_account.update!(
+      raw_transactions_payload: [ hold ],
+      statement_synced_through: 1.hour.ago,
+      history_synced_from: 31.days.ago.to_date
+    )
+    @monobank_item.update!(sync_start_date: 31.days.ago.to_date)
+    provider = FakeMonobankProvider.new(statements: [])
+    test_case = self
+    provider.define_singleton_method(:get_statement) do |**kwargs|
+      test_case.travel 2.minutes
+      super(**kwargs)
+    end
+
+    MonobankItem::Importer.new(@monobank_item, monobank_provider: provider).import
+
+    assert_operator provider.statement_calls.first[:from], :<=, Time.at(hold["time"]),
+                    "the forward window covered the hold"
+    assert_empty @monobank_account.reload.raw_transactions_payload.to_a,
+                 "the statement left the hold out, so it went away"
+  end
+
   # A response at the item cap only accounts for its newest part, so a hold below that
   # point was not reported on because Monobank was never asked, not because it settled.
   test "keeps a hold the truncated response never reached" do
