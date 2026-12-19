@@ -75,6 +75,8 @@ OIDC_JWKS_URI="https://idp.example.com/jwks-pq.json"
 
 Without `OIDC_ID_TOKEN_SIGNING_ALG`, Sure accepts any algorithm the IdP's keys support (never `none`), so a token signed with a classical key in the same JWKS is still accepted. Pin the algorithm once the IdP signs your client's tokens with ML-DSA. If the pinned algorithm is unknown, or this Ruby's OpenSSL can't verify it, the provider is left out and the reason is logged.
 
+An ML-DSA-65 ID token is about 4.5 KB, more than the 4 KB session cookie holds. Sure keeps an ID token as the `id_token_hint` for RP-initiated logout only up to 1800 bytes; with a larger token, signing out ends the Sure session but not the IdP session.
+
 These settings are read from `config/auth.yml`, so they apply to YAML providers; database-backed providers don't have them yet.
 
 ---

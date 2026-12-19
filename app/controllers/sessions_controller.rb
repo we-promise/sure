@@ -1,6 +1,12 @@
 class SessionsController < ApplicationController
   extend SslConfigurable
 
+  # The Rails session is a 4 KB cookie, and an ID token of about 2 KB already
+  # fills it. A larger token (an ML-DSA signature alone is 3.3 KB) is not kept
+  # as the logout hint, so it can't raise CookieOverflow; that sign-out stays
+  # local.
+  MAX_ID_TOKEN_HINT_BYTES = 1800
+
   before_action :set_session, only: :destroy
   skip_authentication only: %i[index new create openid_connect failure post_logout mobile_sso_start desktop_sso_start desktop_exchange]
   # The desktop exchange is a cross-context POST from the app's webview that
@@ -340,8 +346,7 @@ class SessionsController < ApplicationController
       # previous one. Updating the provider while keeping a stale hint makes
       # #destroy send the token minted by an earlier provider to this
       # provider's end-session endpoint (CWE-200).
-      id_token = auth.credentials&.id_token
-      session[:id_token_hint] = id_token.presence
+      session[:id_token_hint] = id_token_hint_for_session(auth.credentials&.id_token)
       session[:sso_login_provider] = auth.provider
 
       # MFA check: If user has MFA enabled, require verification
@@ -422,6 +427,15 @@ class SessionsController < ApplicationController
   end
 
   private
+    # Keep the ID token for the logout hint only while it fits in the session cookie.
+    def id_token_hint_for_session(id_token)
+      return if id_token.blank?
+      return id_token if id_token.bytesize <= MAX_ID_TOKEN_HINT_BYTES
+
+      Rails.logger.info("[SSO] ID token of #{id_token.bytesize} bytes is too large to keep for RP-initiated logout")
+      nil
+    end
+
     # Store the provider identity and trusted issuer for deferred account linking.
     def pending_oidc_auth(auth, issuer)
       {
