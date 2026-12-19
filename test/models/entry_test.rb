@@ -48,6 +48,59 @@ class EntryTest < ActiveSupport::TestCase
     entry.sync_account_later
   end
 
+  # Flagging a running sync locks its row. Inside a caller's transaction that
+  # lock would be held with the caller's own (a bulk update's entries, a
+  # finalizing sync's row) and taken in no fixed order, so it waits for the
+  # commit.
+  test "sync_account_from flags a running sync only once the caller's transaction commits" do
+    account = accounts(:depository)
+    running = account.sync_later
+    running.start!
+
+    Entry.transaction do
+      Entry.sync_account_from(account, 3.days.ago.to_date)
+      assert_not running.reload.full_resync_requested, "the running sync is not locked inside the transaction"
+    end
+
+    assert running.reload.full_resync_requested
+  end
+
+  # By the time the sync is queued the caller's changes have committed, so a
+  # failure to queue is reported, not raised into that commit.
+  test "sync_account_from reports a failure to queue the sync after the commit" do
+    account = accounts(:depository)
+    Account.any_instance.stubs(:sync_later).raises(ActiveRecord::LockWaitTimeout)
+    Sentry.expects(:capture_exception).with(instance_of(ActiveRecord::LockWaitTimeout))
+
+    assert_nothing_raised do
+      Entry.transaction { Entry.sync_account_from(account, 3.days.ago.to_date) }
+    end
+  end
+
+  # The other side: with no transaction open nothing has been deferred, so a
+  # failure raises to the caller, whose job can retry.
+  test "sync_account_from raises a failure to queue when no transaction is open" do
+    account = accounts(:depository)
+    Account.any_instance.stubs(:sync_later).raises(ActiveRecord::Deadlocked)
+    Sentry.expects(:capture_exception).never
+
+    assert_raises(ActiveRecord::Deadlocked) { Entry.sync_account_from(account, 3.days.ago.to_date) }
+  end
+
+  test "bulk_update! flags each running sync after the bulk transaction commits" do
+    account = accounts(:depository)
+    entry = create_transaction(account: account, date: 5.days.ago.to_date)
+    running = account.sync_later
+    running.start!
+
+    Entry.transaction do
+      Entry.where(id: entry.id).bulk_update!({ date: 10.days.ago.to_date })
+      assert_not running.reload.full_resync_requested
+    end
+
+    assert running.reload.full_resync_requested
+  end
+
   test "bulk_update! touches the assigned category's last_used_at" do
     entry = create_transaction(account: accounts(:depository))
     category = categories(:income)
