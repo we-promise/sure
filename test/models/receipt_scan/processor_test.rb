@@ -1057,7 +1057,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal %w[incomplete_reading items_total_mismatch], scan.reload.review_reasons.map { _1["reason"] }.sort
   end
 
-  test "a reading with a page left unread isn't split, which would count as the user's edit" do
+  test "a reading with a page left unread isn't split, so a bank import can't claim it" do
     use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])   # reads text only, no OCR
     DocumentFile::TextLayer.stubs(:pages).returns([ "CORNER GROCER\nSUMA 50.00", "" ])   # page 2 is a scan
     DocumentFile::PageImages.stubs(:page_count).returns(2)
@@ -1072,7 +1072,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("50.00"), entry.amount
     assert_equal %w[incomplete_reading split_after_review], scan.review_reasons.map { _1["reason"] }
     assert_equal %w[incomplete_reading split_after_review], entry.entryable.receipt_scan.review_reasons.map { _1["reason"] },
-                 "the transaction carries the reason a later scan reads"
+                 "the transaction carries the reason a bank import reads before claiming it"
   end
 
   test "a receipt with no date that reads as several categories says why it isn't split" do

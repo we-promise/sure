@@ -316,6 +316,20 @@ class Transaction < ApplicationRecord
     false
   end
 
+  # A copy of the metadata with every provider's pending flag removed, dropping a provider
+  # namespace that held nothing else.
+  def self.without_pending_flags(extra)
+    ex = (extra || {}).deep_dup
+    ex = {} unless ex.is_a?(Hash)
+    PENDING_PROVIDERS.each do |provider|
+      next unless ex[provider].is_a?(Hash)
+
+      ex[provider].delete("pending")
+      ex.delete(provider) if ex[provider].empty?
+    end
+    ex
+  end
+
   # Pending transaction scopes - filter based on provider pending flags in extra JSONB
   # Works with any provider that stores pending status in extra["provider_name"]["pending"]
   scope :pending, -> { where(Transaction.pending_sql) }
@@ -773,6 +787,14 @@ class Transaction < ApplicationRecord
       # A sync may have booked the pending entry since it was loaded.
       raise ActiveRecord::Rollback unless pending?
 
+      # Destroying a split parent destroys its parts, and they can't simply move to the posted
+      # entry, whose amount may differ (a tip). The user unsplits first. A part is pending only
+      # because its parent is, and is not a payment of its own to merge.
+      if pending_entry.split_parent? || pending_entry.split_child?
+        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} is split or a split part")
+        raise ActiveRecord::Rollback
+      end
+
       # Capture after lock! (which reloads) to guarantee DB-fresh values and avoid
       # stale in-memory cached associations (e.g., loaded via touch: true).
       external_id        = pending_entry.external_id
@@ -913,6 +935,7 @@ class Transaction < ApplicationRecord
   # check on a merge request: none of what merge_with_duplicate! would refuse.
   def mergeable_posted_entries
     return Entry.none unless pending? && entry.present?
+    return Entry.none if entry.split_parent? || entry.split_child?
 
     candidates = entry.account.entries
       .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
