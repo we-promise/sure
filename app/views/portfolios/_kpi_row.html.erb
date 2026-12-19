@@ -1,4 +1,4 @@
-<%# locals: (statement:, period:, as_of:, kpis:) %>
+<%# locals: (statement:, period:, as_of:, kpis:, zen:) %>
 
 <%# The six numbers that answer "how is the portfolio doing" without scrolling.
     The registry reads them from the statement for the one period and the one
@@ -10,12 +10,14 @@
         money: kpis[:value],
         hint: kpi_hint(t("portfolios.kpi_row.as_of", date: l(as_of, format: :long)), kpis[:value_unconvertible]) %>
 
-  <%= render "portfolios/kpi_card",
-        icon: "activity",
-        label: t("portfolios.kpi_row.day_change"),
-        money: nil,
-        trend: kpis[:day_change],
-        hint: kpi_day_change_hint(kpis[:day_change_coverage]) %>
+  <% unless zen %>
+    <%= render "portfolios/kpi_card",
+          icon: "activity",
+          label: t("portfolios.kpi_row.day_change"),
+          money: nil,
+          trend: kpis[:day_change],
+          hint: kpi_day_change_hint(kpis[:day_change_coverage]) %>
+  <% end %>
 
   <%= render "portfolios/kpi_card",
         icon: "trending-up",
