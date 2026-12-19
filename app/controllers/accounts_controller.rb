@@ -152,6 +152,8 @@ class AccountsController < ApplicationController
 
     # Preload transfer associations only for Transaction entries
     txn_entryables = @entries.filter_map { |e| e.entryable if e.entryable_type == "Transaction" }
+    # Confirmed refund links for the rows' refund labels and their cache keys.
+    @refund_links_by_inflow, @refund_links_by_outflow = Refund.for_page(txn_entryables.map(&:id))
     ActiveRecord::Associations::Preloader.new(
       records: txn_entryables,
       associations: {

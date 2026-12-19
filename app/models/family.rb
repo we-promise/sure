@@ -447,7 +447,7 @@ class Family < ApplicationRecord
   # modified count.
   def bayes_categorize_uncategorized(scope = categorizable_transactions)
     scope = scope.with_entry.where(entries: { excluded: false }, category_id: nil)
-                 .where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS).enrichable(:category_id)
+                 .where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS).excluding_confirmed_refunds.enrichable(:category_id)
     requested = scope.count
     return 0 if requested.zero?
 

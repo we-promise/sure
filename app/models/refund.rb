@@ -8,6 +8,11 @@
 # later save: a bank sync that edits either side afterwards must never leave
 # the link unsavable. See docs/llm-guides/refunds.md.
 class Refund < ApplicationRecord
+  # SQL: the `transactions` row is not a confirmed refund. A linked refund
+  # carries its purchase's category, so it never counts as Uncategorized and
+  # categorizers leave it alone.
+  NOT_CONFIRMED_REFUND_SQL = "NOT EXISTS (SELECT 1 FROM refunds WHERE refunds.inflow_transaction_id = transactions.id AND refunds.status = 'confirmed')".freeze
+
   belongs_to :inflow_transaction, class_name: "Transaction", inverse_of: :refund_as_inflow
   belongs_to :outflow_transaction, class_name: "Transaction", inverse_of: :refunds_as_outflow
 
@@ -76,6 +81,16 @@ class Refund < ApplicationRecord
       end
     end
 
+    # The confirmed links touching `transaction_ids`, with both sides loaded,
+    # keyed by refund and by purchase, for a page of list rows
+    # (RefundsHelper#refund_row_links).
+    def for_page(transaction_ids)
+      links = confirmed.where(inflow_transaction_id: transaction_ids)
+        .or(confirmed.where(outflow_transaction_id: transaction_ids))
+        .includes(inflow_transaction: { entry: :account }, outflow_transaction: { entry: :account }).to_a
+      [ links.index_by(&:inflow_transaction_id), links.group_by(&:outflow_transaction_id) ]
+    end
+
     # Links `refund` to `purchase` as a confirmed refund and gives the refund
     # the purchase's category.
     #
@@ -131,12 +146,50 @@ class Refund < ApplicationRecord
     nil
   end
 
-  # Gives the refund the purchase's category, unless the refund's category is
-  # locked by the user or the purchase has none.
-  def copy_purchase_category
-    category_id = outflow_transaction.category_id
-    return if category_id.nil? || inflow_transaction.locked?(:category_id)
+  # Whether this refund gives money back now, by the reports' rules: its entry
+  # is not excluded, it has posted and its date has come. The link stays while
+  # it doesn't.
+  def gives_back?
+    entry = refund_entry
+    entry.present? && !entry.excluded? && !inflow_transaction.pending? && entry.date <= Date.current
+  end
 
+  # What the link would do, for the dialog's preview: what the refund gives
+  # back in the purchase's currency, the purchase's net cost afterwards, and
+  # whether the refunds would then come to more than the purchase, which only
+  # exchange rates allow (Transaction#over_refunded?). Nil when a rate is
+  # missing.
+  Summary = Data.define(:given_back, :purchase_amount, :net_cost, :over_refunded)
+
+  # Only the purchase's other refunds that give money back now count, and with
+  # `visible_account_ids` only those in one of them, so the preview reveals
+  # nothing from an account the user can't see.
+  def summary(visible_account_ids: nil)
+    return unless outflow_transaction
+
+    given_back = amount_in_purchase_currency
+    others = outflow_transaction.counted_refund_links(visible_account_ids:).reject { |link| link.id == id }
+    already = outflow_transaction.given_back(others)
+    return if given_back.nil? || already.nil?
+
+    purchase_amount = purchase_entry.amount_money
+    # A refund that gives nothing back yet (excluded, pending, dated after
+    # today) leaves the net cost as it is, as the list shows it once linked.
+    net_cost = purchase_amount - already - (gives_back? ? given_back : Money.new(0, purchase_amount.currency))
+    over_refunded = net_cost.negative?
+    net_cost = Money.new(0, purchase_amount.currency) if over_refunded
+    Summary.new(given_back:, purchase_amount:, net_cost:, over_refunded:)
+  end
+
+  # Gives the refund the purchase's category, none included. A linked
+  # refund's category is the purchase's and can't be edited
+  # (Transaction#category_set_on_refunded_purchase?), so even a category
+  # the user locked on it is replaced. It stays after an unlink.
+  def copy_purchase_category
+    # Read afresh: link! and confirm! hold the purchase's row lock, so a
+    # category change that committed after the purchase was loaded is the
+    # one copied.
+    category_id = Transaction.where(id: outflow_transaction_id).pick(:category_id)
     inflow_transaction.update!(category_id: category_id) unless inflow_transaction.category_id == category_id
   end
 

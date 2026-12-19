@@ -23,7 +23,7 @@ class RefundTest < ActiveSupport::TestCase
     assert_equal @clothing, refund.category
   end
 
-  test "keeps a category the user locked on the refund" do
+  test "replaces a category the user locked on the refund, since a linked refund takes its purchase's" do
     returns = @family.categories.create!(name: "Returns")
     refund = refund_entry(80).transaction
     refund.update!(category: returns)
@@ -31,7 +31,76 @@ class RefundTest < ActiveSupport::TestCase
 
     Refund.link!(refund: refund, purchase: @purchase)
 
-    assert_equal returns, refund.reload.category
+    assert_equal @purchase.category, refund.reload.category
+    assert refund.category_set_on_refunded_purchase?
+    assert_not refund.category_editable?
+  end
+
+  test "a linked refund follows its purchase's category, and is editable again once unlinked" do
+    refund = refund_entry(80).transaction
+    link = Refund.link!(refund: refund, purchase: @purchase)
+    home = @family.categories.create!(name: "Home")
+
+    @purchase.update!(category: home)
+    assert_equal home, refund.reload.category
+
+    @purchase.update!(category: nil)
+    assert_nil refund.reload.category
+
+    link.destroy!
+    refund.reload
+    assert_not refund.category_set_on_refunded_purchase?
+    assert refund.category_editable?
+  end
+
+  test "a bulk category edit leaves a linked refund on its purchase's category" do
+    refund = refund_entry(80)
+    Refund.link!(refund: refund.transaction, purchase: @purchase)
+    other = refund_entry(10)
+    home = @family.categories.create!(name: "Home")
+
+    Entry.where(id: [ refund.id, other.id ]).bulk_update!({ category_id: home.id, notes: "bulk" })
+
+    assert_equal @clothing, refund.reload.transaction.category
+    assert_equal "bulk", refund.notes
+    assert_equal home, other.reload.transaction.category
+  end
+
+  test "linking copies the purchase's category as it is now, not as loaded" do
+    home = @family.categories.create!(name: "Home")
+    purchase = Transaction.find(@purchase.id)
+    purchase.category # loaded as Clothing
+    Transaction.where(id: @purchase.id).update_all(category_id: home.id)
+
+    refund = refund_entry(80).transaction
+    Refund.link!(refund: refund, purchase: purchase)
+
+    assert_equal home, refund.reload.category
+  end
+
+  test "the net cost shown counts only refunds that give money back now" do
+    Refund.link!(refund: refund_entry(80).transaction, purchase: @purchase)
+    excluded = refund_entry(30)
+    Refund.link!(refund: excluded.transaction, purchase: @purchase)
+    excluded.update!(excluded: true)
+
+    travel_to Date.new(2026, 12, 20) do
+      Refund.link!(refund: refund_entry(20, date: Date.new(2026, 12, 25)).transaction, purchase: @purchase)
+
+      assert_equal Money.new(120, "USD"), @purchase.reload.net_cost
+      assert_equal Money.new(70, "USD"), @purchase.refundable_remaining
+    end
+  end
+
+  test "a linked refund is never uncategorized" do
+    @purchase.update!(category: nil)
+    refund = refund_entry(80)
+    Refund.link!(refund: refund.transaction, purchase: @purchase)
+
+    assert_not_includes Entry.uncategorized_transactions, refund
+    search = Transaction::Search.new(@family, filters: { categories: [ Category::UNCATEGORIZED_FILTER_VALUE ] })
+    assert_not_includes search.transactions_scope, refund.transaction
+    assert_includes search.transactions_scope, @purchase
   end
 
   test "a purchase takes several partial refunds and reports its net cost" do
@@ -481,6 +550,21 @@ class RefundTest < ActiveSupport::TestCase
 
     assert_equal Date.new(2026, 10, 1), @purchase.entry.reload.date
     assert_equal Date.new(2026, 10, 1), refund.reload.date
+  end
+
+  test "a purchase category change locks the purchase and its refunds before its own update" do
+    refund = refund_entry(80)
+    Refund.link!(refund: refund.transaction, purchase: @purchase)
+    queries = []
+    callback = ->(*, payload) { queries << payload[:sql] if payload[:sql].match?(/FOR UPDATE|\AUPDATE "transactions"/) }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      @purchase.reload.update!(category: @family.categories.create!(name: "Shoes"))
+    end
+
+    lock = queries.index { |sql| sql.include?("FOR UPDATE") && sql.include?(%("transactions")) }
+    update = queries.index { |sql| sql.start_with?(%(UPDATE "transactions")) }
+    assert lock && update && lock < update, "expected the legs locked before the purchase update"
   end
 
   private

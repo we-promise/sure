@@ -1347,6 +1347,20 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 200, purchase.reload.amount
   end
 
+  test "update leaves a linked refund on its purchase's category" do
+    category = @account.family.categories.create!(name: "Purchase category")
+    other = @account.family.categories.create!(name: "Other category")
+    purchase = create_transaction(account: @account, amount: 200, name: "Refunded purchase", category: category)
+    refund = create_transaction(account: @account, amount: -80, name: "Its refund")
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    put api_v1_transaction_url(refund.transaction), params: { transaction: { category_id: other.id, notes: "API note" } }, headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal category, refund.reload.transaction.category
+    assert_equal "API note", refund.notes
+  end
+
   test "create and update refuse a nature outside the documented values" do
     entry = create_transaction(account: @account, amount: 40, name: "Bad nature")
 

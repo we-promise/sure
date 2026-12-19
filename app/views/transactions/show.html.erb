@@ -6,6 +6,15 @@
     </div>
   <% end %>
   <% dialog.with_body do %>
+    <%# A rejected edit re-renders the drawer with its errors; a later
+        successful edit empties this target. %>
+    <div id="<%= dom_id(@entry, :errors) %>">
+      <% if @entry.errors.any? %>
+        <div class="px-3 pt-3">
+          <%= render DS::Alert.new(message: @entry.errors.full_messages.to_sentence, variant: :error, live: :alert) %>
+        </div>
+      <% end %>
+    </div>
     <%# Potential duplicate alert %>
     <% if @entry.transaction.has_potential_duplicate? %>
       <% potential_match = @entry.transaction.potential_duplicate_entry %>
@@ -97,7 +106,7 @@
             </div>
           <% end %>
         <% end %>
-        <% if @entry.transaction.category_editable? || @entry.transaction.category_set_on_transfer_outflow? %>
+        <% if @entry.transaction.category_editable? || @entry.transaction.category_set_on_transfer_outflow? || @entry.transaction.category_set_on_refunded_purchase? %>
           <%= styled_form_with model: @entry,
                 url: transaction_path(@entry),
                 data: { controller: "auto-submit-form" } do |f| %>
@@ -115,6 +124,20 @@
                       locked: Current.family.categories_locked?
                     ) %>
               <% end %>
+            <% elsif @entry.transaction.category_set_on_refunded_purchase? %>
+              <div class="space-y-1">
+                <div class="opacity-60 cursor-not-allowed">
+                  <%= f.fields_for :entryable do |ef| %>
+                    <%= render DS::CategorySelect.new(
+                          form: ef,
+                          categories: [],
+                          selected_category: refunded_purchase_category(@entry.transaction),
+                          disabled: true
+                        ) %>
+                  <% end %>
+                </div>
+                <p class="text-xs text-secondary"><%= t(".category_set_on_purchase") %></p>
+              </div>
             <% elsif @entry.transaction.category_set_on_transfer_outflow? %>
               <% outflow_category = transfer_outflow_category(@entry.transaction) %>
               <div class="space-y-1">
@@ -317,6 +340,14 @@
       <% end %>
     <% end %>
 
+    <% if (refund_title = refund_section_title(@entry)) %>
+      <% dialog.with_section(title: refund_title, open: true) do %>
+        <div id="<%= dom_id(@entry, :refund) %>">
+          <%= render "transactions/refund", entry: @entry %>
+        </div>
+      <% end %>
+    <% end %>
+
     <% if can_edit_entry? %>
       <% dialog.with_section(title: t(".settings")) do %>
         <% unless @entry.split_parent? %>
@@ -331,6 +362,9 @@
                 <div class="text-sm space-y-1">
                   <h4 class="text-primary"><%= t(".exclude") %></h4>
                   <p class="text-secondary"><%= t(".exclude_description") %></p>
+                  <% if (refund_note = refund_exclude_note(@entry)) %>
+                    <p class="text-secondary"><%= refund_note %></p>
+                  <% end %>
                 </div>
                 <%= f.toggle :excluded, { data: { auto_submit_form_target: "auto" } } %>
               </div>
@@ -399,6 +433,24 @@
               icon: "split",
               variant: "outline",
               href: new_transaction_split_path(@entry),
+              frame: :modal
+            ) %>
+          </div>
+        <% end %>
+        <% if offer_refund_link?(@entry) %>
+          <div class="flex items-center justify-between gap-4 p-3">
+            <div class="text-sm space-y-1">
+              <h4 class="text-primary flex items-center gap-2">
+                <%= t(".refund_link_title") %>
+                <%= render DS::Pill.new(label: t(".refund_link_preview")) %>
+              </h4>
+              <p class="text-secondary"><%= t(".refund_link_description") %></p>
+            </div>
+            <%= render DS::Link.new(
+              text: t(".refund_link_button"),
+              icon: "receipt",
+              variant: "outline",
+              href: new_transaction_refund_path(@entry),
               frame: :modal
             ) %>
           </div>
@@ -499,7 +551,7 @@
               variant: "outline-destructive",
               href: entry_path(@entry),
               method: :delete,
-              confirm: CustomConfirm.for_noun_deletion("transaction"),
+              confirm: delete_transaction_confirm(@entry),
               frame: "_top"
             ) %>
           </div>

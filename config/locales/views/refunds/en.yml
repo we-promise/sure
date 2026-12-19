@@ -1,0 +1,55 @@
+---
+en:
+  refunds:
+    create:
+      success: Refund linked to its purchase
+    destroy:
+      success: Refund unlinked
+    new:
+      title: Link refund to a purchase
+      subtitle: The refund won't count as income, and the purchase will only count what it cost after the refund.
+      refund_heading: Refund
+      purchase_heading: Purchase
+      search_placeholder: Search purchases by name, merchant or notes
+      blocked:
+        already_linked: This transaction is already linked to a purchase.
+        excluded: An excluded transaction can't be linked as a refund. Include it first.
+        missing_entry: This transaction can't be linked as a refund.
+        not_an_inflow: Only money coming in can be a refund.
+        pending: This transaction is still pending. Link it once it has posted.
+        split_parent: This transaction is split. Link one of its parts instead.
+        transfer: A transfer between your accounts can't be a refund.
+    purchases:
+      choose: Choose
+      likely_match: Likely match
+      no_purchases: No purchases on or before this refund's date.
+      no_results: No purchases match your search.
+      truncated: Showing the %{count} most recent matches. Search for more.
+      blocked:
+        excluded: Excluded
+        missing_entry: Can't be linked
+        pending: Still pending
+        smaller_than_refund: Smaller than this refund
+        split_parent: Split, choose one of its parts
+        transfer: A transfer between your accounts
+    confirm:
+      back: Back
+      submit: Link refund
+      refund_heading: Refund
+      purchase_heading: Purchase
+      no_rate: There's no exchange rate for the refund's date, so the amount left to refund can't be checked. Linking still works.
+      over_refunded: At the exchange rate, the refunds would come to more than the purchase. It will count as 0, and the difference won't count as income.
+  transactions:
+    refund:
+      refund_title: Refund
+      purchase_title: Refunds
+      refund_description: This money refunds the purchase below, so it isn't counted as income.
+      refunded_summary: Refunded %{refunded} of %{amount} · net cost %{net_cost}
+      refunded_no_rate: Refunded in part. There's no exchange rate to work out the net cost yet.
+      over_refunded: At the exchange rate, the refunds come to more than the purchase. It counts as 0, and the difference isn't counted as income.
+      unlink: Unlink
+      unlink_title: Unlink refund?
+      unlink_body: This refund counts as income again and no longer lowers the purchase's cost.
+      exclude_refund_note: An excluded refund gives nothing back to its purchase.
+      exclude_purchase_note: Excluding this purchase also leaves its refunds out of reports.
+      delete_body: This transaction is linked to a refund. Deleting it removes the link too, and the other transaction stays as it is. This cannot be undone.
