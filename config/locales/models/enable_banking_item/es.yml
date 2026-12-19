@@ -1,0 +1,6 @@
+---
+es:
+  activerecord:
+    attributes:
+      enable_banking_item:
+        client_certificate: Clave privada
