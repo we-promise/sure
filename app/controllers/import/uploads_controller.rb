@@ -38,7 +38,10 @@ class Import::UploadsController < ApplicationController
         @import.lock_explicit_col_sep!(upload_params[:col_sep])
       end
       @import.preset_for_uploaded_csv
+      replaced_file = @import.will_save_change_to_raw_file_str?
       @import.save!(validate: false)
+      # Staged rows belong to the replaced file; configuration regenerates them.
+      @import.rows.destroy_all if replaced_file && @import.rows.exists?
 
       redirect_to import_configuration_path(@import, template_hint: true), notice: t("imports.create.csv_uploaded")
     else

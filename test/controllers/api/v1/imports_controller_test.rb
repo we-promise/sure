@@ -1801,6 +1801,29 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, import.rows.count
   end
 
+  test "should not auto-publish a Revolut import without a destination account" do
+    csv_content = [
+      "Type,Product,Completed Date,Description,Amount,Currency,State",
+      "Card,Current,2026-08-01,Coffee,-3.50,EUR,COMPLETED"
+    ].join("\n")
+
+    assert_no_enqueued_jobs(only: ImportJob) do
+      post api_v1_imports_url,
+           params: {
+             type: "RevolutImport",
+             raw_file_content: csv_content,
+             publish: "true"
+           },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :created
+    import = Import.order(:created_at).last
+    assert_equal 1, import.rows.count
+    assert_not_equal "importing", import.status
+    assert_not import.publishable?
+  end
+
   test "should not overwrite explicit settings with the Sure-export preset on API create" do
     csv_content = [
       Family::DataExporter::TRANSACTIONS_CSV_HEADERS.join(","),

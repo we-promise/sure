@@ -69,6 +69,25 @@ class Import::UploadsControllerTest < ActionDispatch::IntegrationTest
     assert_equal ",", import.reload.col_sep
   end
 
+  test "replacing the uploaded CSV discards rows staged from the previous file" do
+    import = RevolutImport.create!(
+      family: @user.family,
+      raw_file_str: "Completed Date,Description,Amount\n2026-08-01,Coffee,-3.50\n"
+    )
+    import.generate_rows_from_csv
+    assert_equal 1, import.rows.count
+
+    patch import_upload_url(import), params: {
+      import: {
+        raw_file_str: "Completed Date,Description,Amount\n2026-08-02,Tea,-2.50\n",
+        col_sep: ","
+      }
+    }
+
+    assert_redirected_to import_configuration_url(import, template_hint: true)
+    assert_equal 0, import.reload.rows.count
+  end
+
   test "re-importing a Sure transactions.csv export keeps transfer directions" do
     family = @user.family
     source = family.accounts.create!(name: "Export Source", accountable: Depository.new, balance: 1000, currency: "USD")
