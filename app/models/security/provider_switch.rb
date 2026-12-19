@@ -220,18 +220,24 @@ class Security::ProviderSwitch
       # The importer keeps the hand-entered closes still stored and fills the
       # dates around them. A row already on this provider is shared as it is,
       # so it only gains dates: accounts this switch does not recalculate are
-      # valued at the prices it has.
-      _, @provider_error = security.import_provider_prices(
+      # valued at the prices it has. Otherwise the provider is asked for every
+      # date, so its first quote shows even where a hand-entered close stands.
+      importer = Security::Price::Importer.new(
+        security: security,
+        security_provider: security.price_data_provider,
         start_date: start_date,
         end_date: Date.current,
-        missing_only: already_on_provider
+        missing_only: already_on_provider,
+        full_range: !already_on_provider
       )
+      importer.import_provider_prices
+      @provider_error = importer.provider_error
 
       if already_on_provider
         fail_with(:no_prices) unless security.prices.exists?
       else
-        first_quote_on = first_quote_on(security, start_date)
-        fail_with(:no_prices) unless first_quote_on || priced_without_quotes?(security)
+        first_quote_on = importer.first_quote_on
+        fail_with(:no_prices) unless first_quote_on
 
         restore_earlier_prices(security, replaced_prices, first_quote_on)
       end
@@ -247,25 +253,6 @@ class Security::ProviderSwitch
       rows
     end
 
-    # The first date the new provider quoted. Every price not entered by hand
-    # was written by its import, so the stored ones show it, unless a
-    # hand-entered close kept its date over the quote. With hand-entered
-    # closes stored, the provider is asked directly.
-    def first_quote_on(security, start_date)
-      stored = security.prices.where(manual: false, carried_forward: false).minimum(:date)
-      return stored unless security.prices.where(manual: true).exists?
-
-      lookback_start = start_date - Security::Price::Importer::PROVISIONAL_LOOKBACK_DAYS.days
-      provider_first_quote_on(security, lookback_start) || stored
-    end
-
-    # A provider whose quotes all come before the requested dates leaves only
-    # carried-forward prices. With hand-entered closes stored, those may only
-    # repeat a close, so they do not show that the provider quoted anything.
-    def priced_without_quotes?(security)
-      !security.prices.where(manual: true).exists? && security.prices.exists?
-    end
-
     # Puts back the prices from before the new provider's first quote, in
     # place of any hand-entered close carried over those dates. A provider may
     # serve only recent months, and a sync on it could never recover the rest.
@@ -275,20 +262,6 @@ class Security::ProviderSwitch
 
       security.prices.where(manual: false, date: earlier.map { |row| row["date"] }).delete_all
       Security::Price.insert_all!(earlier)
-    end
-
-    # Asks the provider directly, without storing anything, for the first
-    # date it quotes the security on.
-    def provider_first_quote_on(security, start_date)
-      response = security.price_data_provider&.fetch_security_prices(
-        symbol: security.ticker,
-        exchange_operating_mic: security.exchange_operating_mic,
-        start_date: start_date,
-        end_date: Date.current
-      )
-      return unless response&.success?
-
-      Array(response.data).select { |price| price.price.to_f.positive? }.map(&:date).min
     end
 
     # Moves an account's positions as a holding remap does. An account with
