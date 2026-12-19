@@ -331,7 +331,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final accessToken = await authProvider.getValidAccessToken();
       if (accessToken == null) {
-        await authProvider.logout();
+        await authProvider.invalidateAuthentication();
         return;
       }
 
@@ -405,18 +405,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final accessToken = await authProvider.getValidAccessToken();
       if (accessToken == null) {
-        await authProvider.logout();
+        await authProvider.invalidateAuthentication();
         return;
       }
+      final sessionMarker = authProvider.sessionMarker;
+      final sessionOwnerId = authProvider.sessionOwnerId;
 
       final result =
           await UserService().deleteAccount(accessToken: accessToken);
 
-      if (!context.mounted) return;
-
       if (result['success'] == true) {
-        await authProvider.logout();
+        // Always erase the local session after the server accepts deletion,
+        // even if navigation disposed this settings screen meanwhile. If the
+        // user authenticated again, leave that replacement session intact.
+        if (sessionMarker != null) {
+          await authProvider.logoutIfCurrentSession(
+            marker: sessionMarker,
+            userId: sessionOwnerId,
+          );
+        }
       } else {
+        if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(result['error'] ?? l.settingsDeleteAccountFailed),

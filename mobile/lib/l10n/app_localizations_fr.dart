@@ -1429,4 +1429,63 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get transactionsListSplitStatusUnknown =>
       'Impossible de vérifier si cette transaction est fractionnée. Réessayez.';
+
+  @override
+  String get accountTypeDepository => 'Compte bancaire';
+
+  @override
+  String get accountTypeCreditCard => 'Carte de crédit';
+
+  @override
+  String get accountTypeInvestment => 'Placements';
+
+  @override
+  String get accountTypeLoan => 'Prêt';
+
+  @override
+  String get accountTypeProperty => 'Bien immobilier';
+
+  @override
+  String get accountTypeVehicle => 'Véhicule';
+
+  @override
+  String get accountTypeCrypto => 'Crypto';
+
+  @override
+  String get accountTypeOtherAsset => 'Autre actif';
+
+  @override
+  String get accountTypeOtherLiability => 'Autre passif';
+
+  @override
+  String get netWorthTitle => 'Patrimoine net';
+
+  @override
+  String get netWorthOutdated => 'Pas à jour';
+
+  @override
+  String get netWorthAssets => 'Actifs';
+
+  @override
+  String get netWorthLiabilities => 'Passifs';
+
+  @override
+  String get syncStatusPending => 'En attente';
+
+  @override
+  String get syncStatusPendingSemantics =>
+      'Transaction en attente de synchronisation';
+
+  @override
+  String get syncStatusDeleting => 'Suppression en cours';
+
+  @override
+  String get syncStatusDeletingSemantics =>
+      'Transaction en attente de suppression';
+
+  @override
+  String get syncStatusFailed => 'Échec';
+
+  @override
+  String get syncStatusFailedSemantics => 'Échec de la synchronisation';
 }
