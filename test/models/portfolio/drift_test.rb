@@ -124,6 +124,7 @@ class Portfolio::DriftTest < ActiveSupport::TestCase
   # A position with no rate converts to 0 and drops out of allocation_by, so
   # drift over what is left would call its class underweight.
   test "a holding in a currency with no stored rate is named and no rows are returned" do
+    ExchangeRate.stubs(:provider).returns(nil)
     hold equity: 60_000, fixed_income: 40_000
     hold_foreign "ZAR", equity: 10_000
 
@@ -146,6 +147,7 @@ class Portfolio::DriftTest < ActiveSupport::TestCase
 
   # An empty account in a currency with no rate leaves nothing out.
   test "an empty account in a currency with no rate does not stop drift" do
+    ExchangeRate.stubs(:provider).returns(nil)
     hold equity: 60_000, fixed_income: 40_000
     create_account("ZAR", 0)
 
@@ -166,6 +168,33 @@ class Portfolio::DriftTest < ActiveSupport::TestCase
     assert_equal [ 0 ], rows.map(&:target).uniq
   end
 
+  # The band still applies with no weights, so one that fails validation has
+  # nothing to compare a gap against.
+  test "with no targets set and an invalid band, there are no rows rather than raising" do
+    hold equity: 60_000, fixed_income: 40_000
+
+    [ "wide", -1, 50.01 ].each do |band|
+      assert_empty Portfolio::Drift.new(@statement, Portfolio::AllocationTargets.new(weights: {}, band: band)).rows, "band #{band.inspect}"
+    end
+  end
+
+  test "a stored nil band with no weights gives no rows rather than raising" do
+    hold equity: 60_000, fixed_income: 40_000
+    user = users(:family_admin)
+    user.update_columns(preferences: { "portfolio_allocation_targets" => { "band" => nil } })
+
+    assert_empty Portfolio::Drift.new(@statement, Portfolio::AllocationTargets.for(user.reload)).rows
+  end
+
+  test "with no targets set, a band at either limit still gives the held rows" do
+    hold equity: 60_000, fixed_income: 40_000
+
+    [ 0, 50 ].each do |band|
+      rows = Portfolio::Drift.new(@statement, Portfolio::AllocationTargets.new(weights: {}, band: band)).rows
+      assert_equal %w[equity fixed_income], rows.map(&:bucket).sort, "band #{band}"
+    end
+  end
+
   test "invalid targets give no rows rather than raising" do
     hold equity: 60_000, fixed_income: 40_000
 
@@ -176,6 +205,7 @@ class Portfolio::DriftTest < ActiveSupport::TestCase
   # Family#currencies_without_exchange_rate counts every currency a past entry
   # used, so reading it would blank drift for good over one sold position.
   test "a currency only a sold position used, with no rate, does not stop drift" do
+    ExchangeRate.stubs(:provider).returns(nil)
     account = hold equity: 60_000, fixed_income: 40_000
     account.entries.create!(
       name: "Sell", date: 30.days.ago.to_date, amount: -1_000, currency: "EUR",
