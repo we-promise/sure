@@ -1,8 +1,9 @@
 # A static check over one InvestmentStatement: each enabled rule reads the
 # statement's figures and returns a verdict against the user's threshold.
 #
-# Nothing is cached: settings and figures are read on every #results call, so
-# a changed threshold shows on the next render.
+# Settings are read again on every #results call, so a changed threshold
+# shows on the next render. The figures are memoized by the InvestmentStatement
+# passed in.
 class Portfolio::XRay
   RULES = [
     Portfolio::XRay::Rules::AccountConcentration,

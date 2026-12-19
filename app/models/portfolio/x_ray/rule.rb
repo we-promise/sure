@@ -5,8 +5,9 @@
 # partial answers :no_data, never :pass.
 class Portfolio::XRay::Rule
   # `figure` is the measured share in percent, `threshold` the limit it was
-  # held to, and `detail` the segment the verdict is about (an account name,
-  # a currency, an asset class).
+  # held to (a [min, max] pair for a range rule such as AssetClassRange), and
+  # `detail` the segment the verdict is about (an account name, a currency,
+  # an asset class).
   Result = Data.define(:key, :verdict, :figure, :threshold, :detail)
 
   def self.key
