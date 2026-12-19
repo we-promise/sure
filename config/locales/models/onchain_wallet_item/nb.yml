@@ -18,6 +18,7 @@ nb:
       solana: Solana
       cosmos: "Cosmos Hub"
       polkadot: "Polkadot"
+      ultra: "Ultra"
     institution_name: Egenforvaltede lommebøker
   onchain_wallet_item:
     movement:

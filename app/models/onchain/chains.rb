@@ -34,9 +34,11 @@ module Onchain
     NativeAsset = Data.define(:symbol, :name, :decimals)
 
     # `price_chain` is the network's name at the historical token price source;
-    # a chain without one has no contract-based price history.
-    Definition = Data.define(:key, :native, :token_kind, :adapter_class_name, :adapter_options, :price_chain) do
-      def initialize(price_chain: nil, **attributes)
+    # a chain without one has no contract-based price history. `native_price_id`
+    # is the native coin's id at that source, for a coin the market data provider
+    # does not list.
+    Definition = Data.define(:key, :native, :token_kind, :adapter_class_name, :adapter_options, :price_chain, :native_price_id) do
+      def initialize(price_chain: nil, native_price_id: nil, **attributes)
         super
       end
 
@@ -56,12 +58,13 @@ module Onchain
         [ NATIVE_KIND, token_kind ].compact
       end
 
-      def native_asset(quantity:)
+      def native_asset(quantity:, usd_price: nil)
         Onchain::Asset.native(
           symbol: native.symbol,
           name: native.name,
           decimals: native.decimals,
-          quantity: quantity
+          quantity: quantity,
+          usd_price: usd_price
         )
       end
 
@@ -125,6 +128,8 @@ module Onchain
 
     POLKADOT = "polkadot"
 
+    ULTRA = "ultra"
+
     BUILTIN = [
       Definition.new(
         key: BITCOIN,
@@ -169,6 +174,14 @@ module Onchain
         native: NativeAsset.new(symbol: "DOT", name: "Polkadot", decimals: 10),
         token_kind: nil,
         adapter_class_name: "Onchain::PolkadotAdapter",
+        adapter_options: {}
+      ),
+      Definition.new(
+        key: ULTRA,
+        native: NativeAsset.new(symbol: "UOS", name: "Ultra", decimals: 8),
+        token_kind: nil,
+        native_price_id: "coingecko:ultra",
+        adapter_class_name: "Onchain::UltraAdapter",
         adapter_options: {}
       )
     ].freeze
