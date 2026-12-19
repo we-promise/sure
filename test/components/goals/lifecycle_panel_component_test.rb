@@ -201,6 +201,34 @@ class Goals::LifecyclePanelComponentTest < ViewComponent::TestCase
                  Goals::CardComponent.new(goal: goal).pace_line
   end
 
+  # Behind on pace, but an open pledge covers the gap: there is nothing more
+  # to ask for, so no "Save $0/mo more" line, while the pace line stays.
+  test "a behind goal whose pledges cover the gap asks for nothing more" do
+    account = pot(balance: 1_000)
+    goal = dated_goal(account)
+    goal.stubs(:pace).returns(100.to_d)
+    goal.stubs(:pace_measurable?).returns(true)
+    assert_equal :behind, goal.status, "premise: the pace alone falls short"
+    shortfall = goal.catch_up_delta_money.amount
+    assert_operator shortfall, :>, 0, "premise: there is a gap before the pledge"
+    catch_up_line = I18n.t("goals.show.catch_up.title", amount: goal.catch_up_delta_money.format(precision: 0))
+
+    render_inline(component_for(goal))
+    assert_text catch_up_line
+
+    goal.goal_pledges.create!(account: account, amount: shortfall + 1, kind: "manual_save")
+    goal = Goal.find(goal.id)
+    goal.stubs(:pace).returns(100.to_d)
+    goal.stubs(:pace_measurable?).returns(true)
+    assert_equal :behind, goal.status
+    assert_equal 0, goal.catch_up_delta_money.amount
+
+    render_inline(component_for(goal))
+    assert_no_text "more to catch up"
+    assert_text I18n.t("goals.show.catch_up.body", avg: goal.pace_money.format(precision: 0),
+                                                   required: Money.new(goal.monthly_target_amount, goal.currency).format(precision: 0))
+  end
+
   private
     def pot(balance:, name: "Pot #{SecureRandom.hex(3)}")
       Account.create!(family: @family, accountable: Depository.new, name: name,
