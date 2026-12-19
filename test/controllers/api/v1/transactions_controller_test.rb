@@ -1354,6 +1354,49 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "should create a transaction with a location and return it" do
+    post api_v1_transactions_url,
+         params: { transaction: { account_id: @account.id, name: "Coffee", amount: 3.5, date: Date.current, nature: "expense",
+                                  location_lat: 45.4642, location_lng: 9.19, location_name: "Milano" } },
+         headers: api_headers(@api_key), as: :json
+
+    assert_response :created
+    body = JSON.parse(response.body)
+    assert_equal [ 45.4642, 9.19, "Milano" ], body.values_at("location_lat", "location_lng", "location_name")
+    entry = Entry.find(body["entry_id"])
+    assert_equal [ 45.4642, 9.19 ], [ entry.location_lat.to_f, entry.location_lng.to_f ]
+  end
+
+  test "should set, keep and clear a transaction's location on update" do
+    entry = @transaction.entry
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { location_lat: 41.9, location_lng: 12.5, location_name: "Roma" } },
+        headers: api_headers(@api_key), as: :json
+    assert_response :success
+    assert_equal "Roma", entry.reload.location_name
+
+    put api_v1_transaction_url(@transaction), params: { transaction: { notes: "kept" } }, headers: api_headers(@api_key), as: :json
+    assert_response :success
+    assert_equal "Roma", entry.reload.location_name
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { location_lat: "", location_lng: "", location_name: "" } },
+        headers: api_headers(@api_key), as: :json
+    assert_response :success
+    assert_not entry.reload.located?
+    assert_nil entry.location_name
+  end
+
+  test "should refuse a location without both coordinates" do
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { location_lat: 41.9 } },
+        headers: api_headers(@api_key), as: :json
+
+    assert_response :unprocessable_entity
+    assert_not @transaction.entry.reload.located?
+  end
+
   test "should not sync the account when only notes change" do
     assert_no_enqueued_jobs only: SyncJob do
       put api_v1_transaction_url(@transaction),

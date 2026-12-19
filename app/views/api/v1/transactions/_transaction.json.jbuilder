@@ -28,6 +28,9 @@ json.amount_decimal transaction.entry.amount.to_s("F")
 json.currency transaction.entry.currency
 json.name transaction.entry.name
 json.notes transaction.entry.notes
+json.location_lat transaction.entry.location_lat&.to_f
+json.location_lng transaction.entry.location_lng&.to_f
+json.location_name transaction.entry.location_name
 json.external_id transaction.entry.external_id
 json.source transaction.entry.source
 json.user_modified transaction.entry.user_modified
