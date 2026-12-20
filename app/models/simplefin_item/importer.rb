@@ -589,7 +589,11 @@ class SimplefinItem::Importer
         accounts_data = fetch_accounts_data(start_date: window_start, end_date: window_end)
         return if accounts_data.nil? # Error already handled
 
-        # Store raw payload (windows run oldest first, so the newest one is kept)
+        # Store raw payload (windows run oldest first, so the newest one is kept).
+        # Reset the association first: a skipped account can leave an invalid
+        # unsaved SimplefinAccount in it, and the snapshot save would then
+        # fail validation and abort the remaining windows.
+        simplefin_item.simplefin_accounts.reset
         simplefin_item.upsert_simplefin_snapshot!(accounts_data)
 
         # Tally accounts for stats
