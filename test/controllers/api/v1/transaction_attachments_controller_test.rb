@@ -100,6 +100,24 @@ class Api::V1::TransactionAttachmentsControllerTest < ActionDispatch::Integratio
     end
   end
 
+  test "a later web copy does not change the attachment returned on API retry" do
+    post_files([ pdf ])
+    assert_response :ok
+    original = response.parsed_body.fetch("attachments")
+
+    sign_in users(:family_admin)
+    travel 1.second do
+      post transaction_attachments_path(@transaction), params: { attachment: pdf("receipt", "web.pdf") }
+      assert_redirected_to transaction_path(@transaction)
+    end
+    assert_equal 2, @transaction.attachments.count
+
+    post_files([ pdf ])
+    assert_response :ok
+    assert_equal original, response.parsed_body.fetch("attachments")
+    assert_equal 2, @transaction.attachments.count
+  end
+
   test "retries reuse the attachment even when renamed or mixed with new files" do
     post_files([ pdf ])
     assert_response :ok

@@ -22,8 +22,10 @@ class Transaction::AttachmentUpload
       loop do
         missing = []
         result = @transaction.with_lock do
-          existing = @transaction.attachments_attachments.includes(:blob).to_a
-          by_digest = deduplicate ? existing.index_by { |item| item.blob.metadata["sha256"] } : {}
+          existing = @transaction.attachments_attachments.includes(:blob).order(:created_at, :id).to_a
+          # Web uploads can add identical files. Keep the first match for API retries.
+          by_digest = {}
+          existing.each { |item| by_digest[item.blob.metadata["sha256"]] ||= item } if deduplicate
           fresh = uploads.reject { |upload| by_digest.key?(upload.digest) }
           check_count!(existing.size + fresh.size)
           missing = fresh.reject { |upload| staged.key?(upload) }
