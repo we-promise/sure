@@ -260,6 +260,7 @@ class TradeRepublicAccount::ActivitiesProcessor
         import_labeled_cash_movement(event, detail, external_id, date, "dividend", sign: cash_sign)
       end
     rescue => e
+      @failed_count += 1
       DebugLogEntry.capture(
         category: "sync",
         level: "error",

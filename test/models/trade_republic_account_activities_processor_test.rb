@@ -381,6 +381,23 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-5.00"), zero.amount
   end
 
+  test "an event that fails to process counts toward the failed result" do
+    Account::ProviderImportAdapter.any_instance.stubs(:import_transaction)
+      .raises(StandardError, "import failed")
+
+    result = import_event({
+      id: "evt_tax_correction_failed",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_TAX_CORRECTION",
+      category: "PAYMENT_RECEIVED",
+      title: "Tax correction",
+      detail: { amount: "0.74", signed_amount: "-0.74", currency: "EUR" }
+    })
+
+    assert_equal 1, result[:failed]
+    assert_nil Entry.find_by(external_id: "trade_republic_event_evt_tax_correction_failed")
+  end
+
   test "order executions carry canonical activity labels under a non-English locale" do
     I18n.with_locale(:de) do
       import_event({
