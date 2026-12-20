@@ -1,0 +1,7 @@
+---
+zh-TW:
+  admin:
+    system_health:
+      show:
+        labels:
+          undelivered_ai_runs: 等待重新傳送的 AI 作業
