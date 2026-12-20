@@ -16,6 +16,8 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
                     id: 1,
                     accountable_type: "Depository",
                     currency: "USD",
+                    update!: true,
+                    entries: Entry.none,
                     assign_attributes: true,
                     save!: true,
                     set_current_balance: true,
@@ -120,7 +122,7 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
   # out of today's balance, so the anchor is the balance less them.
   test "a card is anchored at its balance less the snapshot's upcoming rows" do
     travel_to Time.zone.local(2026, 6, 15, 12) do
-      card_account = stub("Account", id: 2, accountable_type: "CreditCard", currency: "BRL", broadcast_sync_complete: true)
+      card_account = stub("Account", id: 2, accountable_type: "CreditCard", currency: "BRL", entries: Entry.none, broadcast_sync_complete: true)
       card_account.expects(:assign_attributes).with(has_entries(balance: 1140, cash_balance: 1140))
       card_account.stubs(:save!).returns(true)
       card_account.expects(:set_current_balance).with(1140, date: Date.new(2026, 6, 15), schedule_sync: false, reuse_explained_anchor: true)
@@ -189,6 +191,17 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     PluggyAccount::Transactions::Processor.any_instance.stubs(:process).returns(success: true, total: 1, imported: 1, failed: 0, errors: [])
 
     Entry.expects(:auto_exclude_stale_pending).never
+
+    PluggyAccount::Processor.new(@pluggy_account).process
+  end
+
+  # An account linked by hand keeps its own currency until the first sync.
+  test "the account takes Pluggy's currency before its rows are booked" do
+    @pluggy_account.stubs(:raw_transactions_payload).returns([])
+    booking = sequence("booking")
+    @account.expects(:update!).with(currency: "BRL").in_sequence(booking)
+    PluggyAccount::Transactions::Processor.any_instance.expects(:process).in_sequence(booking)
+      .returns(success: true, total: 0, imported: 0, failed: 0, errors: [])
 
     PluggyAccount::Processor.new(@pluggy_account).process
   end
