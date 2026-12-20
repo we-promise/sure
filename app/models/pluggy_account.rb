@@ -93,22 +93,23 @@ class PluggyAccount < ProviderAccount
   # Finds or initializes the account by its Pluggy id within this connection
   # only: the same upstream account under another connection (a reconnect) is
   # a different row, so one connection never takes over another's account.
-  def self.upsert_from_pluggy!(account_data, pluggy_item:)
+  def self.upsert_from_pluggy!(account_data, pluggy_item:, name: nil)
     data = new.send(:sdk_object_to_hash, account_data).with_indifferent_access
     account_id = (data[:id] || data[:account_id])&.to_s
 
     pluggy_item.pluggy_accounts.find_or_initialize_by(account_id: account_id).tap do |account|
       account.pluggy_item = pluggy_item
-      account.upsert_from_pluggy!(account_data)
+      account.upsert_from_pluggy!(account_data, name: name)
     end
   end
 
-  def upsert_from_pluggy!(account_data)
+  # `name` replaces the one Pluggy reports, which stays in the raw payload.
+  def upsert_from_pluggy!(account_data, name: nil)
     data = sdk_object_to_hash(account_data).with_indifferent_access
 
     update!(
       account_id: (data[:id] || data[:account_id])&.to_s,
-      name: data[:name] || data[:account_name],
+      name: name.presence || data[:name] || data[:account_name],
       account_number: data[:number] || data[:account_number],
       current_balance: parse_decimal(data[:balance] || data[:current_balance]),
       # Pluggy exposes currency on `currencyCode`; fall back to extract_currency

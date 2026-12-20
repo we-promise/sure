@@ -9,102 +9,95 @@
 > Adding a Pluggy connection in Sure is an **admin** action. If you're not an admin, ask your Sure administrator to add it with your Pluggy details (see [Household](#each-person-uses-their-own-pluggy-accounts)).
 
 > [!WARNING]
-> The steps on Pluggy's side below were last checked on **9 December 2026**, against Pluggy's dashboard and documentation. Pluggy may have changed its dashboard, plans or connectors since. If a step no longer matches, follow [Pluggy's own guide](https://docs.pluggy.ai/pt/docs/guides/meu-pluggy-personal-use) and tell us so we can update this page.
+> The steps on Pluggy's side below were last checked on **20 December 2026**, on Pluggy Passport itself. Pluggy replaced Meu Pluggy and the Dashboard steps with Passport that month, and may change it again. If a step no longer matches, follow [Pluggy's own guide](https://passport.pluggy.ai/api-guide) and tell us so we can update this page.
 
-## Before you start: two Pluggy sites
+## Before you start: Pluggy Passport
 
-Pluggy has two sites with different jobs, and the setup uses both. Use the **same account (the same email)** on both.
-
-| Site | What it is | What you do there |
-| --- | --- | --- |
-| **[Meu Pluggy](https://meu.pluggy.ai)** | Your personal Pluggy account, for your own data. Free. | Connect your banks, each through Open Finance in the bank's app. |
-| **[Pluggy Dashboard](https://dashboard.pluggy.ai)** | Pluggy's site for developers. An *application* there holds the **Client ID** and **Client Secret** that Sure signs in with. | Link Meu Pluggy to an application, and copy its credentials and each bank's **Item ID**. |
-
-How the pieces fit:
+[Pluggy Passport](https://passport.pluggy.ai) is your personal Pluggy account, for your own data. It used to be called Meu Pluggy, and `meu.pluggy.ai` now leads to it. Everything the setup needs is there: you connect your banks, and you get the **Client ID**, the **Client Secret** and each bank's **Item ID** that Sure reads them with.
 
 ```
-your banks ──Open Finance──▶ Meu Pluggy ──MeuPluggy connector──▶ your application in the Dashboard
-                                                                  └─ one Item (Item ID) per bank ──▶ one Sure connection per bank
+your banks ──Open Finance──▶ Pluggy Passport ──Acesso via API──▶ one Item (Item ID) per bank ──▶ one Sure connection per bank
 ```
 
-Personal use is free, for up to 5 banks of the same person, and keeps working after the Dashboard's trial ends. You don't need a paid plan, production access or due diligence: the Dashboard shows notices for all three (**Seu trial expirou**, **Fazer Upgrade Agora**, **Solicitar Acesso à Produção**, **Testar com dados reais**). Ignore them. They are for companies that read other people's data.
+Personal use is free, for up to 5 banks of the same person. You don't need a paid plan, and you don't need to open Pluggy's Dashboard: Passport keeps your credentials in a team it creates there for you.
 
-The Dashboard is in Portuguese; the steps below use its labels.
+If you set Pluggy up before December 2026, through the Dashboard's Demo, your connections in Sure keep working as they are. Your banks are already in Passport's Carteira.
 
-## Option A: Meu Pluggy (free, for personal use)
+Passport is in Portuguese; the steps below use its labels.
 
-### 1. Connect your banks in Meu Pluggy
+## Option A: Pluggy Passport (free, for personal use)
 
-Create an account at [meu.pluggy.ai](https://meu.pluggy.ai) and connect each bank. Each one is authorized on its own, in the bank's app (CPF, then the approval in the app). A bank you add later needs its own authorization, and step 3 again.
+### 1. Connect your banks in the Carteira
 
-### 2. Get the Client ID and Client Secret in the Dashboard
+Sign in at [passport.pluggy.ai](https://passport.pluggy.ai) and connect each bank in the **Carteira** (**Adicionar conexão**). Each one is authorized on its own, in the bank's app (CPF, then the approval in the app). The Carteira shows each bank's state: **Atualizado**, **Precisa reconectar** or **Falha ao atualizar**.
 
-1. Sign in to [dashboard.pluggy.ai](https://dashboard.pluggy.ai) with the **same account** as Meu Pluggy. If you have no account there yet, create it with the same email.
-2. Open **Aplicações**. Use the application that comes ready (**Pluggy Demo App**), or create one with **Novo** (named "Sure", say). Either works; what matters is that you use the same one in steps 3 and 4.
-3. Copy the **Client ID** from the application's row.
-4. The **Client Secret** is shown only once, when it is generated. If you didn't keep it, open the application (the ⚙ on its row) and click **Gerar novo secret**. Keep it somewhere safe, such as a password manager. That page also shows when the secret expires (**Vence em …**).
+### 2. Verify your account with your CPF
 
-### 3. Authorize MeuPluggy in the application's Demo
+Until the account is verified, Passport shares nothing: **Acesso via API** only says that it is for verified accounts. Click **Verificar agora**. The quickest way is **Usar uma conexão existente**: choose a bank you already connected, that is up to date and in your own name, and click **Verificar com esta conexão**. The other two options connect a bank to confirm who you are.
 
-1. On the application's row in **Aplicações**, click ▷ to open its **Demo**.
-2. Click **Conectar Conta**.
-3. Choose **MeuPluggy**: not your bank, and not the Sandbox (Pluggy Bank).
-4. Sign in with your Meu Pluggy account and allow access. Each bank connected in Meu Pluggy becomes an item of this application.
+Pluggy ties each account to one CPF, and each CPF to one account.
 
-If Pluggy asks for your CPF and an approval in the bank's app, you chose the bank itself instead of MeuPluggy: go back and choose **MeuPluggy**. If MeuPluggy isn't in the list, turn it on in **Customização → Conectores** (tab **Conectores Diretos**, group **Pessoal**).
+### 3. Create the API access
 
-### 4. Copy each bank's Item ID
+When the verification ends, Pluggy's screen highlights AI assistants (**Abrir no Claude** and the like). That is another way to use your data, not the one Sure needs. Click the small link **Criar credenciais de API** below it, or open **Acesso via API** in the top menu.
 
-Still in the Demo, the left column, **Itens Conectados**, lists one item per bank. They are all named **MeuPluggy**, so click each one to tell them apart: its **Contas** tab shows the bank and its accounts, and the **Item ID** is the code above the name, with a copy button next to it.
+1. Keep **Criar um time novo** selected. (**Usar um time existente** is for someone who already owns a team in Pluggy's Dashboard.)
+2. Under **Quais conexões estes apps podem ler?**, tick each bank Sure should read. They come unticked, and an access created with none ticked reads nothing.
+3. Click **Criar acesso**.
 
-Keep the Item IDs: Pluggy offers no way to list Meu Pluggy items later other than this page.
+### 4. Copy the Client ID and Client Secret
 
-> [!CAUTION]
-> The trash icon next to each item deletes it from the application. Don't click it unless you mean to: Sure would stop reading that bank until you authorize MeuPluggy again.
+A window, **Suas credenciais**, shows both, each with a **Copiar** button. The **Client Secret is shown only this once**: keep it somewhere safe, such as a password manager, before clicking **Já copiei, fechar**. If you lose it, **Gerar novo secret** on the same page makes another.
 
-### 5. Add the connections in Sure
+### 5. Copy each bank's Item ID
+
+The page now shows **Acesso via API ativo** and, below it, **Conexões na API**. Each bank you shared is marked **Disponível na API**, with its **itemId** underneath and a **Copiar** button.
+
+A bank you connect later is not shared on its own ("Conexões novas não entram automaticamente"): select it here, then copy its Item ID.
+
+### 6. Add the connections in Sure
 
 Open **Settings → Bank sync → Pluggy**. For **each bank**, add a connection:
 
-- **Connection name**: the bank (Sure renames a connection left at its default name after the bank, when it can tell which bank it is).
-- **Credentials**: the Client ID and Client Secret from step 2. From the second bank on, pick **Same as …** one of your connections instead of typing them again.
-- **Item ID**: that bank's, from step 4.
+- **Connection name**: the bank and, in a household, whose it is ("Nubank · Maria"). Left empty, the connection is named after the bank once Sure can tell which bank it is.
+- **Credentials**: the Client ID and Client Secret from step 4. From the second bank on, pick **Same as …** one of your connections instead of typing them again.
+- **Item ID**: that bank's, from step 5.
 
 Sure checks the Item ID with Pluggy before saving. Click **Add Pluggy connection**, and the first sync starts.
 
-### 6. Set up the accounts
+### 7. Set up the accounts
 
-After the first sync, the connection's card shows **Set Up New Accounts**: confirm which of the bank's accounts to add, and their types. See [After the first sync](#after-the-first-sync).
+Nothing is created on its own. When the first sync finishes, the connection's card shows **Set Up New Accounts**: confirm which of the bank's accounts to add, and their types. See [After the first sync](#after-the-first-sync).
 
 ### Each person uses their own Pluggy accounts
 
-A Meu Pluggy account holds one person's banks (Open Finance only shares a person's own accounts). In a household, **each person** does steps 1 to 4 with their own Meu Pluggy and Dashboard accounts, so each has their own application, Client ID and Client Secret.
+A Passport account holds one person's banks: it is tied to that person's CPF, and Open Finance only shares a person's own accounts. In a household, **each person** does steps 1 to 5 with their own Passport account, so each has their own Client ID and Client Secret.
 
 In Sure, connections are added by an admin:
 
 - If that person is an admin in Sure, they sign in as themselves and add their banks.
-- Otherwise an admin adds them, typing **that person's** Client ID and Client Secret. Don't pick **Same as …** one of your own connections for someone else's bank: your application can't read their items, and Sure refuses the Item ID. Name the connection after the bank and the person ("Nubank · Ana"), since a connection added by you is otherwise named after you.
+- Otherwise an admin adds them, typing **that person's** Client ID and Client Secret. Don't pick **Same as …** one of your own connections for someone else's bank: your credentials can't read their items, and Sure refuses the Item ID. Name the connection after the bank and the person ("Nubank · Ana").
 
 ### Keeping it working
 
-- **Updates**: Pluggy updates Meu Pluggy data once a day. **Sync** in Sure reads what Pluggy has; it can't make Pluggy read the bank sooner.
-- **The authorization lasts a year.** MeuPluggy's access to your application expires one year after you granted it (step 3). Sure then shows the connection as **Needs attention**. Renew it by doing step 3 again. The bank may come back under a **new Item ID**: check the Demo (step 4), and if it changed, paste the new one into that connection's **Item ID** field in Sure.
-- **Each bank's consent in Meu Pluggy** has its own expiry, set when you authorized the bank in step 1. When it expires, renew it in Meu Pluggy.
-- **The Client Secret expires** on the date the application shows. Before then, generate a new one (**Gerar novo secret**, leaving the option to keep the old one checked, so it still works for 24 hours) and paste it into one of the connections that use it: Sure updates your other connections that used the old one.
-- Deleting your Meu Pluggy account ends the access at once.
+- **Updates**: Pluggy updates the data about once a day. **Sync** in Sure reads what Pluggy has; it can't make Pluggy read the bank sooner.
+- **The Client Secret is valid for 180 days.** Before then, generate a new one (**Gerar novo secret**, under **Acesso via API**) and paste it into one of the connections that use it: Sure updates your other connections that used the old one.
+- **Each bank's consent** has its own expiry, set when you authorized the bank. When the Carteira shows **Precisa reconectar**, reconnect the bank there. If Sure then shows the connection as **Needs attention**, check under **Conexões na API** that the bank is still selected and whether its Item ID changed; if it did, paste the new one into that connection's **Item ID** field in Sure.
+- **Revogar acesso**, under **Acesso via API**, ends Sure's access to every bank at once. So does deleting your Passport account.
 
 ### Common problems
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| Pluggy asks for CPF and the bank's approval in step 3 | You chose the bank, not **MeuPluggy** | Go back and choose **MeuPluggy** |
-| "Contas de teste só podem conectar conectores sandbox" | MeuPluggy isn't on for the application | Turn it on in **Customização → Conectores** (Conectores Diretos, Pessoal); don't request production access |
-| "Pluggy has no item with this ID for these credentials" in Sure | The Item ID is from another application, or another person's | Use the Item ID from the Demo of the application whose Client ID you entered |
+| **Acesso via API** only says "O acesso via API só pode ser criado por contas verificadas" | The account isn't verified | Do step 2 |
+| After verifying, you only see **Abrir no Claude** | Pluggy's screen leads with AI assistants | Click **Criar credenciais de API**, the small link below |
+| A bank shows "Titular diferente do CPF verificado" and can't be selected | Pluggy shares only connections in the name of the verified CPF. It also shows for a bank that never finished updating | Reconnect the bank in the Carteira; if it stays, the account is in someone else's name and belongs in that person's Passport |
+| The access exists but no bank says **Disponível na API** | No bank was ticked when the access was created | Select the bank under **Conexões na API** |
+| "Pluggy has no item with this ID for these credentials" in Sure | The Item ID is another person's, or was copied from somewhere else in Passport | Use the **itemId** shown under **Conexões na API** of the account whose Client ID you entered |
 | "Pluggy did not accept the client ID and secret" | Typo, or the secret expired or was replaced | Generate a new secret and paste it |
-| A connection shows **Needs attention** | The yearly authorization, or the bank's consent in Meu Pluggy, expired | See [Keeping it working](#keeping-it-working) |
-| You can't tell the MeuPluggy items apart | They are all named MeuPluggy | Click each one and read its **Contas** tab |
+| A connection shows **Needs attention** | The bank's consent expired, or the bank is no longer shared | See [Keeping it working](#keeping-it-working) |
 
-For problems on Pluggy's side, write to meu-suporte@pluggy.ai from your Meu Pluggy email, or ask in Pluggy's Discord.
+For problems on Pluggy's side, ask in Pluggy's Discord or open an issue at [pluggyai/meu-pluggy](https://github.com/pluggyai/meu-pluggy/issues). Don't share credentials, IDs or financial data there.
 
 ## Option B: Pluggy Connect (commercial Pluggy plan)
 
@@ -117,8 +110,8 @@ When such a connection's login fails or its consent expires, open it in **Settin
 
 ## After the first sync
 
-- **Accounts wait for you to set them up.** After a connection's first sync, its card shows **Set Up New Accounts**: each account Pluggy reports is listed with its type already chosen from Pluggy's (checking or savings account, credit card, or an **Investments** account for the bank's investments), and you confirm, change or skip it. Accounts Pluggy reports later show up the same way.
-- **Money a bank sets aside** (a Mercado Pago "Cofrinho", for example) is reported by Pluggy apart from the account's balance. Sure lists it under **Set Up New Accounts** as a savings account of its own, named after the connection. When the bank no longer reports it, its balance goes to zero, or it leaves the list if you never set it up.
+- **Accounts wait for you to set them up.** After a connection's first sync, its card shows **Set Up New Accounts**: each account Pluggy reports is listed with its type already chosen from Pluggy's (checking or savings account, credit card), and you confirm, change or skip it. Accounts Pluggy reports later show up the same way.
+- **Money a bank sets aside** (a Mercado Pago "Cofrinho", for example) is reported by Pluggy apart from the account's balance. Sure lists it under **Set Up New Accounts** as a savings account of its own, named after the connection and the name the bank gives it ("Mercado Pago · Cofrinho da virada"), or "Reserve" when the bank gives none. When the bank no longer reports it, its balance goes to zero, or it leaves the list if you never set it up.
 - **Transactions** are read in full on the first sync, then from 60 days before the last time the account's transactions were all read and imported, so card purchases that stay pending until their bill closes are updated. A card purchase already on a bill counts as posted. Pending transactions follow the instance's "include pending transactions" setting (`PLUGGY_INCLUDE_PENDING=0` or `1` overrides it).
 - **Transactions Pluggy stops reporting** inside the period it just read (some, like a card bill payment or a refund, come back under a new id, and a card authorization that never posts goes away) are removed, so they are not counted twice. One you edited (category, notes, tags, a confirmed transfer, a split) is kept instead. Either way the debug log names its Pluggy id. One sync removes at most 5 of them, or 10% of the account's Pluggy transactions when that is more; the rest go on the next syncs. A transaction dated on the first day of the period read is left alone, since the read may have started partway through that day.
 - **A credit card's balance** is Pluggy's (the limit in use) less the installments of the coming bills, which are imported as scheduled transactions on their bill's month. Each enters the balance on its date, and the account's projected balance is Pluggy's figure.
