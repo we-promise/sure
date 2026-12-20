@@ -241,11 +241,46 @@ class RecurringTransaction::AutoPosterTest < ActiveSupport::TestCase
     travel_to(@today) { assert_equal 1, poster.post_due!(matched_at: Time.current) }
   end
 
-  test "posts nothing while a restore is still importing" do
-    travel_to(@today) { declare_series }
-    @family.import_sessions.create!(import_type: "SureImport", status: "importing")
+  test "leaves a series restored by a session that has not completed, a failed one included" do
+    restored = travel_to(@today) { declare_series(name: "Restored") }
+    travel_to(@today) { declare_series(name: "Unrelated") }
+    session = @family.import_sessions.create!(import_type: "SureImport", status: "importing")
+    ImportSourceMapping.create!(import_session: session, family: @family, source_type: "RecurringTransaction",
+                                source_id: "source-series", target: restored)
 
-    travel_to(@today) { assert_equal 0, poster.post_due! }
+    travel_to @today do
+      assert_equal 1, poster.post_due!
+      assert_not @account.entries.exists?(name: "Restored")
+
+      session.update!(status: "failed")
+      assert_equal 0, poster.post_due!
+
+      session.update!(status: "complete")
+      assert_equal 1, poster.post_due!
+    end
+  end
+
+  test "rechecks an unfinished restore under the lock, after the due occurrences were read" do
+    series = travel_to(@today) { declare_series }
+    picked = series.recurring_occurrences.where(due_on: @today).to_a
+    session = @family.import_sessions.create!(import_type: "SureImport", status: "importing")
+    ImportSourceMapping.create!(import_session: session, family: @family, source_type: "RecurringTransaction",
+                                source_id: "source-series", target: series)
+
+    travel_to @today do
+      stale_read = poster
+      stale_read.stubs(:due_occurrences).returns(picked)
+      assert_equal 0, stale_read.post_due!
+    end
+  end
+
+  test "leaves an occurrence when a transaction was edited into the payment after matching began" do
+    travel_to(@today) { declare_series }
+    edited = travel_to(@today - 1.day) { create_transaction(account: @account, date: @today, amount: 15, name: "Typo") }
+    matched_at = travel_to(@today) { Time.current }
+    travel_to(@today + 1.minute) { edited.update!(amount: 1200) }
+
+    travel_to(@today) { assert_equal 0, poster.post_due!(matched_at: matched_at) }
   end
 
   test "rechecks the account under the lock, after the due occurrences were read" do

@@ -24,12 +24,10 @@ class RecurringTransaction
     # previous evening for a family in the Americas.
     #
     # matched_at is when the caller's Matcher pass began. A transaction
-    # entered on the same account after it, for the same amount, was not
-    # seen by that pass; it is taken to be this payment, so nothing is
+    # entered or edited on the same account after it, for the same amount,
+    # was not seen by that pass; it is taken to be this payment, so nothing is
     # posted and the next pipeline run links it.
     def post_due!(as_of: family.local_date, matched_at: nil)
-      return 0 if restore_in_progress?
-
       due_occurrences(as_of).to_a.count { |occurrence| post(occurrence, as_of, matched_at) }
     end
 
@@ -48,6 +46,7 @@ class RecurringTransaction
                            .where("#{RecurringOccurrence::EFFECTIVE_DUE_ON_SQL} <= ?", as_of)
                            .where("recurring_occurrences.due_on >= recurring_transactions.auto_post_from")
                            .where.not(id: RecurringAllocation.select(:recurring_occurrence_id))
+                           .where.not(recurring_transaction_id: unfinished_restore_series_ids)
                            .order(:due_on)
       end
 
@@ -90,7 +89,8 @@ class RecurringTransaction
           occurrence.scheduled? &&
           occurrence.allocations.none? &&
           occurrence.effective_due_on <= as_of &&
-          series.auto_post_from.present? && occurrence.due_on >= series.auto_post_from
+          series.auto_post_from.present? && occurrence.due_on >= series.auto_post_from &&
+          !unfinished_restore_series_ids.where(target_id: series.id).exists?
       end
 
       def entered_since?(series, occurrence, matched_at)
@@ -98,16 +98,22 @@ class RecurringTransaction
 
         series.account.entries
               .where(amount: signed_amount(series, occurrence), currency: occurrence.currency)
-              .where(created_at: matched_at..)
+              .where("entries.created_at >= :since OR entries.updated_at >= :since", since: matched_at)
               .where.not(id: RecurringAllocation.where.not(entry_id: nil).select(:entry_id))
               .exists?
       end
 
-      # A family restore arrives in chunks, and an allocation that blocks a
-      # posting can land in a later chunk than its occurrence. Nothing is
-      # posted until the restore has finished.
-      def restore_in_progress?
-        family.import_sessions.importing.exists? || family.imports.where(status: :importing).exists?
+      # A session restore arrives in chunks, and an allocation that blocks a
+      # posting can land in a later chunk than its occurrence. A series such a
+      # restore wrote is left alone until the session completes, a failed one
+      # included: publishing it again finishes it. Each chunk commits its
+      # mappings with its records, so a restored series is never visible
+      # without one. A single-file import commits in one transaction.
+      def unfinished_restore_series_ids
+        ImportSourceMapping.joins(:import_session)
+                           .where(family_id: family.id, target_type: "RecurringTransaction")
+                           .where.not(import_sessions: { status: "complete" })
+                           .select(:target_id)
       end
 
       # The transaction is committed and paid by now, and a later run will not

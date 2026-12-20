@@ -33,12 +33,13 @@ class GenerateRecurringOccurrencesJob < ApplicationJob
     def post_due_transactions(family)
       return unless family.recurring_transactions.auto_posting.exists?
 
-      poster = RecurringTransaction::AutoPoster.new(family)
-      return unless poster.due?
-
       matched_at = Time.current
+      as_of = family.local_date(matched_at)
+      poster = RecurringTransaction::AutoPoster.new(family)
+      return unless poster.due?(as_of: as_of)
+
       RecurringTransaction::Matcher.new(family).run!
-      poster.post_due!(matched_at: matched_at)
+      poster.post_due!(as_of: as_of, matched_at: matched_at)
     end
 
     def generate_for_family(family_id)
