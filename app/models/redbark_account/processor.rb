@@ -50,6 +50,7 @@ class RedbarkAccount::Processor
     RedbarkAccount::LoanDetailsProcessor.new(redbark_account, as_of: as_of).process
     # A card's APR, filled only where blank.
     RedbarkAccount::CreditCardDetailsProcessor.new(redbark_account, as_of: as_of).process
+    update_credit_limit(account, anchor_balance)
 
     # Trigger immediate UI refresh so entries appear in the activity feed
     account.broadcast_sync_complete
@@ -59,6 +60,66 @@ class RedbarkAccount::Processor
   end
 
   private
+
+    # A Fiskil card's limit is what it owes plus what it can still spend, as
+    # Fiskil reports them. CDR defines currentBalance as the balance owing at
+    # this time and availableBalance as the funds available for transfer, and
+    # does not say whether availableBalance nets pending charges, so the sum
+    # is unverified while a charge is pending. Plaid documents a credit
+    # account's available balance as the limit less the current balance and
+    # any pending outflows, so its sum falls short while a charge is pending.
+    # A blank or unrecognised provider's sign convention is unconfirmed.
+    # Neither gets a limit, and a limit Redbark wrote on such a card is
+    # cleared. `owed` is the balance update_account_balance already
+    # normalised, positive when owing and negative when in credit. The sum is
+    # rounded to the column's cents, so the stored limit and its enrichment
+    # row agree. Written through enrich_attribute, so a limit the user set by
+    # hand is kept; an unlocked one follows every sync. A refused save is
+    # logged once per window and undone in memory.
+    def update_credit_limit(account, owed)
+      return unless account.accountable_type == "CreditCard"
+
+      card = account.accountable
+      return unless card
+
+      if redbark_account.provider.presence&.downcase == "fiskil"
+        available = redbark_account.available_balance
+        # With nothing available the sum is only the debt: a card at, over or
+        # frozen below its limit all report 0, so the stored limit is kept.
+        return if owed.nil? || available.nil? || available.zero?
+
+        limit = (owed + available).round(2)
+        return unless limit.positive?
+      else
+        return unless redbark_wrote_limit?(card)
+
+        limit = nil
+      end
+
+      return if card.enrich_attribute(:credit_limit, limit, source: "redbark")
+      # Unchanged after a false return means no save was attempted.
+      return unless card.credit_limit_changed?
+
+      RedbarkAccount::CreditCardDetailsProcessor.warn_once(
+        "Redbark credit limit not saved: the card failed validation",
+        source: self.class.name,
+        family: redbark_account.redbark_item&.family,
+        key: { redbark_account_id: redbark_account.id },
+        account_provider: redbark_account.account_provider,
+        credit_limit: limit,
+        errors: card.errors.full_messages
+      )
+      card.restore_attributes([ "credit_limit" ])
+      card.errors.clear
+    end
+
+    # The card's limit is still the value Redbark last wrote, compared in cents.
+    def redbark_wrote_limit?(card)
+      return false if card.credit_limit.nil?
+
+      written = card.data_enrichments.find_by(attribute_name: "credit_limit", source: "redbark")&.value
+      written.present? && BigDecimal(written.to_s).round(2) == card.credit_limit
+    end
 
     def update_account_balance(account)
       balance = redbark_account.current_balance
