@@ -9,8 +9,8 @@ zh-TW:
           feature: 功能
           model: 端點 / 模型
           calls: 呼叫次數
-          input: 輸入權杖數
-          output: 輸出權杖數
+          input: 輸入 token 數
+          output: 輸出 token 數
           cost: 費用
           cost_per_call: 每次呼叫
           unpriced:
@@ -38,8 +38,8 @@ zh-TW:
           no_usage_data: 所選期間內查無使用資料
           cost_estimates_title: 關於費用預估
           this_month: 本月
-          limits_note: 每月限額從每月 1 日起以 UTC 計算。
-          cost_by_key: "%{server} 使用此伺服器的金鑰，%{own} 使用我們的金鑰"
+          limits_note: 每月上限從每月 1 日起以 UTC 計算。
+          cost_by_key: "此伺服器的金鑰 %{server}，我們的金鑰 %{own}"
           our_key: 我們的金鑰
           col_feature: 功能
           cancelled: 已取消
@@ -47,14 +47,14 @@ zh-TW:
           requests_in_calls:
             one: "%{count} 個請求，包含重試"
             other: "%{count} 個請求，包含重試"
-          cost_estimates_prices: 費用是根據每次呼叫時 RubyLLM 發佈的模型價格或模型上設定的價格估算的。實際費用可能有所不同。沒有已知價格的模型會顯示「不適用」，且不計入費用總額。
+          cost_estimates_prices: 費用是根據每次呼叫時 RubyLLM 發布的模型價格或模型上設定的價格估算的。實際費用可能有所不同。沒有已知價格的模型會顯示「不適用」，且不計入費用總額。
         requests:
           summary:
             one: "%{count} 個請求"
             other: "%{count} 個請求"
           request: 請求 %{number}
           http_status: HTTP %{code}
-          tokens: "%{prompt}/%{completion} 權杖"
+          tokens: "%{prompt}/%{completion} token"
           status:
             succeeded: 成功
             failed: 失敗

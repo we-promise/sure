@@ -10,7 +10,7 @@ zh-TW:
           save: 儲存
           subtitle: 每個家庭本月使用伺服器金鑰的 AI 支出，以及其上限。
           usage: 支出明細
-          endpoint_at_limit: "%{endpoint} 已達到其自身的每月限額，因此該端點的付費呼叫已對所有家庭停止。"
+          endpoint_at_limit: "%{endpoint} 已達到它本身的每月上限，因此所有家庭在該端點的付費呼叫都已停止。"
           title: 家庭
         update:
           invalid: 上限必須是零或以上的金額，留空表示無上限。
@@ -420,7 +420,7 @@ zh-TW:
           subtitle: 查看每項 AI 功能在此執行個體上能否運作，以及其背後的伺服器和工作程序狀態。
           run_checks: 執行檢查
           worker_down: AI 工作程序似乎已停止或落後，因此檢查可能不會執行，需要 AI 的功能也可能會等待。
-          cost_note: 檢查會向每個正在使用的模型傳送少量虛構請求，付費供應商可能會為此收費。不會傳送你的資料。
+          cost_note: 檢查會向每個正在使用的模型傳送少量虛構請求，付費供應商會為此收費。不會傳送您的資料。
         features:
           all_working: 此執行個體上的所有 AI 功能都可以運作。
           title:
@@ -432,14 +432,14 @@ zh-TW:
           empty: 還沒有 AI 功能設定模型。
         model:
           not_checked: 從未檢查
-          used_by: "使用方：%{features}"
-          latency: "通過，用時 %{milliseconds} 毫秒"
+          used_by: "用於：%{features}"
+          latency: "通過，耗時 %{milliseconds} 毫秒"
           declared_only: "已宣告，未檢查：%{capabilities}"
-          context_too_large: "此模型的內容視窗設定為 %{declared} 個 token，但其伺服器以 %{served} 執行。較長的請求可能會失敗：請降低模型的內容視窗，或提高伺服器的設定。"
+          context_too_large: "此模型的上下文視窗設定為 %{declared} 個 token，但其伺服器以 %{served} 執行。較長的請求可能會失敗：請降低模型的上下文視窗，或提高伺服器的設定。"
           marked_down: "暫時略過：伺服器%{problem}。"
         checks:
           models: 在伺服器的模型清單中
-          chat: 回覆一次聊天
+          chat: 能回覆對話
         states:
           up: 正常
           down: 故障
@@ -458,13 +458,13 @@ zh-TW:
           render_failed: pdftoppm（poppler-utils）無法轉譯測試頁面。請檢查工作程序的記憶體限制和日誌。
           request_failed: 伺服器拒絕了請求
           timeout: "在端點的逾時時間內沒有回應"
-          tools_refused: 伺服器拒絕為此模型提供工具
+          tools_refused: 伺服器不接受此模型使用工具
           unauthorized: 伺服器拒絕了該金鑰
           unreachable: 無法連線到伺服器
         document_store:
           title: 文件儲存
           subtitle: 已儲存文件用於搜尋時的索引位置。
-          store: 儲存
+          store: 儲存庫
           none: 無
           extension: 向量擴充功能
           available: 可用
@@ -482,8 +482,8 @@ zh-TW:
           calls: 呼叫次數
           unusable: 無法使用
           escalated: 已升級
-          failed_over: 已故障轉移
-          help: "無法使用：它的回覆無法使用。已升級：在另一個模型給出無法使用的回覆後接管了呼叫。已故障轉移：因為另一個模型故障而接管了呼叫。"
+          failed_over: 已容錯移轉
+          help: "無法使用：它的回覆無法使用。已升級：在另一個模型給出無法使用的回覆後接管了呼叫。已容錯移轉：因為另一個模型故障而接管了呼叫。"
         agreement:
           title: 與第二個模型的比較
           subtitle: 過去 30 天裡，比較模型與所用模型依信心程度的一致情形。統計涵蓋所有開啟比較的家庭。
@@ -499,7 +499,7 @@ zh-TW:
         workers:
           title: 通道與工作程序
           subtitle: 執行 AI 工作的工作程序，以及正在等待它們的任務。
-          share_local_host: 在「本機聊天優先」開啟時，有多個 AI 工作程序在執行。每個程序都會單獨計算發往本機主機的請求，因此加起來可能超過主機能處理的數量。請只執行一個 AI 工作程序，或在 AI 路由中關閉該選項。
+          share_local_host: 在「本機對話優先」開啟時，有多個 AI 工作程序在執行。每個程序都會單獨計算發往本機主機的請求，因此加起來可能超過主機能處理的數量。請只執行一個 AI 工作程序，或在「AI 路由」中關閉該選項。
           disagree_title: AI 工作程序的 AI 設定不同
           disagree: "它們是用不同的 AI 設定檔或變數啟動的，因此實際使用的設定取決於最後啟動的是哪一個。請讓它們使用相同的設定並重新啟動。"
           worker_config: "%{worker}：%{source}，%{digest}"
@@ -512,11 +512,11 @@ zh-TW:
           lanes: 通道
           lane: 通道
           queues:
-            ai_interactive: 聊天和其他互動工作
+            ai_interactive: 對話和其他互動工作
             ai_prompt: PDF 匯入和文件
             ai_background: 背景工作
           waiting: 等待中
-          oldest: 最早等待
+          oldest: 最長等待時間
           seconds:
             one: 1 秒
             other: "%{count} 秒"
@@ -547,7 +547,7 @@ zh-TW:
           "off": 關閉
         diagnostics:
           title: 診斷資訊
-          subtitle: 將此內容貼到錯誤回報中。它不包含金鑰、網址、家庭名稱、提示詞或交易，你自己的伺服器名稱也會被替換。
+          subtitle: 將此內容貼到錯誤回報中。它不包含金鑰、網址、家庭名稱、提示詞或交易，您自己的伺服器名稱也會被替換。
           copy: 複製診斷資訊
           copied: 已複製
       features:
@@ -572,7 +572,7 @@ zh-TW:
             'off': 已關閉
             outdated: 需要檢查
             unavailable: 無法使用
-            down: 已停止
+            down: 已停止運作
           sends: 傳送內容：
           may_use: 可能使用：
           no_endpoints: 尚未為此功能設定 AI 模型。
