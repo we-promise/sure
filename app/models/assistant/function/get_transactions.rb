@@ -179,6 +179,12 @@ class Assistant::Function::GetTransactions < Assistant::Function
     unknown = params.keys - params_schema[:properties].keys.map(&:to_s)
     raise ArgumentError, "Unknown arguments: #{unknown.join(", ")}" if unknown.any?
 
+    # Reject invalid dates before they reach PostgreSQL. A database date error
+    # aborts the current transaction even when the tool caller rescues it.
+    %w[start_date end_date].each do |key|
+      Date.iso8601(params[key]) if params[key].present?
+    end
+
     search_params = params.except("order", "page", "page_size", "sort_by")
     search_params["status"] = search_params.delete("statuses") if search_params.key?("statuses")
 

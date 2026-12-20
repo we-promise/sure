@@ -7,6 +7,13 @@ class Assistant::Function::GetTransactionsTest < ActiveSupport::TestCase
     @function = Assistant::Function::GetTransactions.new(@user)
   end
 
+  test "invalid date filters are rejected without aborting the transaction" do
+    %w[start_date end_date].each do |key|
+      assert_raises(Date::Error) { @function.call(key => "2026-02-30") }
+      assert @user.reload.persisted?
+    end
+  end
+
   test "returns transaction ids and notes" do
     @transaction.entry.update!(notes: "Visible note")
 
