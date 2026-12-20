@@ -7,7 +7,7 @@
 
 <%= turbo_frame_tag dom_id(entry) do %>
   <%= turbo_frame_tag dom_id(trade) do %>
-    <%= render DS::CompactRow.new(show_date: show_date, show_balance: show_balance, show_notes: show_notes, indent: in_split_group, muted: entry.excluded, data: { controller: "clickable-row", action: "click->clickable-row#open" }) do |row| %>
+    <%= render DS::CompactRow.new(show_activity_type: view_ctx == "account" && entry.account.supports_trades?, show_date: show_date, show_balance: show_balance, show_notes: show_notes, indent: in_split_group, muted: entry.excluded, data: { controller: "clickable-row", action: "click->clickable-row#open" }) do |row| %>
       <% row.with_checkbox do %>
         <%= check_box_tag dom_id(entry, "selection"),
             class: "checkbox checkbox--light hidden @3xl/compact-table:block",
@@ -49,8 +49,14 @@
         <% end %>
       <% end %>
 
-      <% row.with_category do %>
-        <%= render "investment_activity/quick_edit_badge", entry: entry, entryable: trade, view_ctx: view_ctx, is_filtered: is_filtered %>
+      <% if view_ctx == "account" %>
+        <% row.with_activity_type do %>
+          <%= render "investment_activity/quick_edit_badge", entry: entry, entryable: trade, view_ctx: view_ctx, is_filtered: is_filtered %>
+        <% end %>
+      <% else %>
+        <% row.with_category do %>
+          <%= render "investment_activity/quick_edit_badge", entry: entry, entryable: trade, view_ctx: view_ctx, is_filtered: is_filtered %>
+        <% end %>
       <% end %>
 
       <% row.with_amount do %>

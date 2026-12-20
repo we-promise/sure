@@ -95,6 +95,59 @@ class InvestmentActivityTest < ApplicationSystemTestCase
     end
   end
 
+  test "classic and compact filters work on desktop and mobile" do
+    user = users(:family_admin)
+    [ false, true ].each do |compact|
+      user.update!(preferences: user.preferences.merge(
+        "preview_features_enabled" => true,
+        "transactions_compact" => compact
+      ))
+
+      [ 2400, 390 ].each do |width|
+        page.current_window.resize_to(width, 1200)
+        visit account_url(@account, tab: "activity")
+        if width == 2400
+          within "##{dom_id(@sale)}" do
+            assert_button "Sell"
+            assert_text @category.name
+          end
+        end
+        apply_activity_filter("Sell", button: "#activity-filters-button")
+        assert_selector "##{dom_id(@sale)}"
+        assert_selector "##{dom_id(@trade)}"
+        assert_no_selector "##{dom_id(@dividend)}"
+
+        visit transactions_url(clear_filters: true)
+        apply_activity_filter("Sell", button: "#transaction-filters-button")
+        assert_selector "##{dom_id(@sale)}"
+        assert_no_selector "##{dom_id(@dividend)}"
+      end
+    end
+  end
+
+  test "compact grouped and flat activity aligns activity type and category columns" do
+    user = users(:family_admin)
+    page.current_window.resize_to(2400, 1200)
+    [ true, false ].each do |grouped|
+      user.update!(preferences: user.preferences.merge(
+        "preview_features_enabled" => true,
+        "transactions_compact" => true,
+        "transactions_group_by_date" => grouped
+      ))
+      visit account_url(@account, tab: "activity")
+      within "##{dom_id(@account, 'entries')}" do
+        activity_header = find("[role='columnheader']", text: "ACTIVITY TYPE")
+        category_header = find("[role='columnheader']", text: "CATEGORY")
+        within "##{dom_id(@sale)}" do
+          activity_cell = find("[role='cell']", text: "Sell", exact_text: true)
+          category_cell = find("[role='cell']", text: @category.name, exact_text: true)
+          assert_in_delta activity_header.evaluate_script("this.getBoundingClientRect().left"), activity_cell.evaluate_script("this.getBoundingClientRect().left"), 1
+          assert_in_delta category_header.evaluate_script("this.getBoundingClientRect().left"), category_cell.evaluate_script("this.getBoundingClientRect().left"), 1
+        end
+      end
+    end
+  end
+
   private
     def apply_activity_filter(label, button:)
       find(button).click

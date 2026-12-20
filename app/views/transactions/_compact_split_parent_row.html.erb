@@ -5,7 +5,7 @@
 <% show_notes = Current.user.transactions_show_notes? %>
 
 <div data-controller="clickable-row" data-action="click->clickable-row#open">
-  <%= render DS::CompactRow.new(show_date: show_date, show_balance: show_balance, show_notes: show_notes, muted: true, density: density) do |row| %>
+  <%= render DS::CompactRow.new(show_activity_type: view_ctx == "account" && entry.account.supports_trades?, show_date: show_date, show_balance: show_balance, show_notes: show_notes, muted: true, density: density) do |row| %>
     <% if show_date %>
       <% row.with_date { format_date(entry.date) } %>
     <% end %>
