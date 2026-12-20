@@ -45,6 +45,27 @@ class PluggyAccount::CardBalanceTest < ActiveSupport::TestCase
     end
   end
 
+  # A later read starts after the day Pluggy dates such an installment on, so
+  # it is in no snapshot, while Pluggy's balance still counts it.
+  test "an installment moved ahead that a later read does not cover stays off the anchor and in the ledger" do
+    travel_to Time.zone.local(2026, 6, 15, 12) do
+      old_installment = row("old-installment", 30, "2026-03-22", installmentNumber: 5, purchaseDate: "2026-03-20", billId: "b-jul")
+      @pluggy_account.update!(current_balance: 130, raw_transactions_payload: [
+        row("march-purchase", 10, "2026-03-25"), row("open-bill", 100, "2026-06-10"), row("july", 5, "2026-07-01", billId: "b-jul"), old_installment
+      ])
+      PluggyAccount::Processor.new(@pluggy_account).process
+      moved = @account.entries.find_by!(external_id: "old-installment")
+      assert_equal Date.new(2026, 7, 20), moved.date
+      assert_equal "2026-03-22", moved.entryable.extra["pluggy"]["date"]
+
+      @pluggy_account.update!(raw_transactions_payload: [ row("open-bill", 100, "2026-06-10"), row("july", 5, "2026-07-01", billId: "b-jul") ])
+      PluggyAccount::Processor.new(@pluggy_account).process
+
+      assert Entry.exists?(moved.id)
+      assert_equal BigDecimal("95"), Account.find(@account.id).balance
+    end
+  end
+
   private
 
     def balance_on(account, date)

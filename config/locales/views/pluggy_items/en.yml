@@ -58,6 +58,7 @@ en:
       success: Pluggy connection added. Its first sync is running; when it finishes, click Set up accounts on the connection to choose which accounts to bring in.
     default_connection_name: Pluggy connection
     destroy:
+      item_changed: This connection was given another Item ID while it was being removed, so it was kept. Check it and remove it again.
       pluggy_unreachable: "Pluggy could not be reached to remove this connection's bank login. Nothing was changed: try again in a few minutes."
       success: Pluggy connection removed
     errors:

@@ -138,6 +138,7 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "pending transactions follow the instance's setting, which PLUGGY_INCLUDE_PENDING overrides" do
+    configured = Rails.configuration.x.pluggy.include_pending
     imported = ->(setting:, env: nil) do
       recorded = []
       fake_adapter = Object.new
@@ -156,7 +157,7 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
       end
       recorded
     ensure
-      Rails.configuration.x.pluggy.include_pending = true
+      Rails.configuration.x.pluggy.include_pending = configured
     end
 
     assert_equal %w[posted pending], imported.call(setting: true)
@@ -349,7 +350,7 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
   test "scheduled_total adds up the rows booked after today, as their entries are signed" do
     card = pluggy_accounts(:one)
     card.account_type = "CREDIT"
-    card.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", id: 1))
+    card.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", id: 1, entries: Entry.none))
     bill = { "creditCardMetadata" => { "billPostDate" => "2026-07-10", "billId" => "b-jul" } }
     card.stubs(:raw_transactions_payload).returns([
       { "id" => "today", "amount" => 500, "date" => "2026-06-15", "status" => "POSTED" },
