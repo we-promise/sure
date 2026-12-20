@@ -45,7 +45,7 @@ class Eval::AnswerCheck
   FIRST_PERSON_ONLY = /\A(?:(?:re)?categori.*|set|moved|paid|sent|imported)\z/
   # prepare_trade_import stores an import for the user to publish, so it created that and nothing else.
   # "A draft, and it is ready" only describes it. "A draft and the trades", or a later "and recorded
-  # them", claims more.
+  # them", claims more. It excuses only the claim it starts at, not others in the same sentence.
   PENDING_IMPORT = /
     \b(?:created|added|recorded|logged)\ (?:(?:the|a|an|your|new|pending|draft|trade|trades)\ )*(?:import|draft)\b
     (?!,?\ (?:and|plus|with)\b(?!\ (?:it|this|you)\b))
@@ -224,9 +224,8 @@ class Eval::AnswerCheck
       claims = ACTIONS.filter_map do |verbs, tools|
         done = @calls.select { |call| succeeded?(call) }.pluck("name")
         next if done.any? { |name| name.match?(tools) }
-        claims = claimed(verbs)
-        claims = claims.grep_v(PENDING_IMPORT) if verbs.include?("created") && done.include?("prepare_trade_import")
-        next unless (claim = claims.first)
+        excused = PENDING_IMPORT if verbs.include?("created") && done.include?("prepare_trade_import")
+        next unless (claim = claimed(verbs, excused:).first)
         Problem.new("unperformed_action", "\"#{claim.strip}\", but no tool call did it")
       end
       changes = @calls.pluck("name").grep_v(READ_ONLY_TOOL)
@@ -236,15 +235,22 @@ class Eval::AnswerCheck
     end
 
     # The sentences, from their start up to the next full stop, that say "I've just deleted", "has been
-    # deleted" or "Deleted the".
-    def claimed(verbs)
+    # deleted" or "Deleted the". A claim where `excused` starts is left out.
+    def claimed(verbs, excused: nil)
       adverbs = "(?: (?:just|now|also|already|successfully|went ahead and|gone ahead and))*"
       impersonal = verbs.split("|").grep_v(FIRST_PERSON_ONLY).join("|")
       patterns = [ /\bI(?:'ve| have)?#{adverbs} (?:#{verbs})\b(?! up\b|[^.!?]*\btogether\b)/i,
         /\b(?:has|have) been#{adverbs} (?:#{impersonal})\b/i,
         /(?:^|[.!?] )(?:Done[.!,:]? )?(?:#{impersonal}) (?:the|your|it|that)\b/i ]
       patterns = patterns.first(1) if impersonal.empty?
-      patterns.flat_map { |pattern| @answer.to_enum(:scan, pattern).map { claim_at($~.begin(0)) } }.uniq
+      patterns.flat_map do |pattern|
+        @answer.to_enum(:scan, pattern).map { $~ }.reject { |match| excused_at?(match, excused) }.map { |match| claim_at(match.begin(0)) }
+      end.uniq
+    end
+
+    def excused_at?(match, excused)
+      return false unless excused && (excuse = excused.match(@answer, match.begin(0)))
+      excuse.begin(0) < match.end(0)
     end
 
     def claim_at(position)
