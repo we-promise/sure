@@ -48,3 +48,7 @@ zh-TW:
         theme_subtitle: 選擇您偏好的應用程式主題
         theme_system: 系統設定
         theme_title: 主題
+        ai_title: AI
+        ai_subtitle: 您自己的 AI 設定，不會改變其他人的設定。
+        ai_enabled: 使用 AI
+        ai_enabled_hint: 用於對話、帳單和文件搜尋。這些功能會把您的訊息、交易和文件傳送給這個伺服器的 AI 供應商，且不會匿名化。家庭管理員為家庭開啟的 AI 功能會繼續執行。

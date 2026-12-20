@@ -31,6 +31,10 @@ zh-TW:
           title: 清除資料快取？
           body: "您確定要清除資料快取嗎？您家庭帳戶的餘額與持倉將重新計算，並重新載入它們使用的匯率與證券價格。只會刪除您家庭的餘額與持倉；匯率與證券價格由此執行個體上的所有家庭共用，也會為他們更新。此操作無法復原。"
           body_without_provider: "您確定要清除資料快取嗎？您家庭帳戶的餘額與持倉將重新計算。由於未設定匯率或證券價格提供者，已儲存的匯率與證券價格將保持不變。此操作無法復原。"
+        ai: AI
+        ai_moved: 端點、模型，以及每項 AI 功能使用的模型，都在「設定 → AI」中設定。
+        ai_link: 開啟 AI 設定
+        instance_settings_restricted: 供應商憑證和同步設定會套用到這個執行個體上的所有家庭，因此只有超級管理員可以變更。您的家庭使用哪個助手，在「設定 → AI 功能」中設定。能存取伺服器的人可以把使用者升級為超級管理員；Docker 自行代管指南的升級說明中有這個指令。
       provider_selection:
         exchange_rate_title: 匯率資料供應商
         exchange_rate_description: 選擇單一供應商來取得貨幣匯率。
@@ -166,6 +170,7 @@ zh-TW:
         invalid_onboarding_state: 註冊狀態無效
         invalid_sync_time: 同步時間格式無效，請使用 HH:MM 格式（例如 02:30）。
         scheduler_sync_failed: 設定已儲存，但同步排程更新失敗。請再試一次，或查看伺服器紀錄檔。
+        invalid_chat_retention_days: 刪除閒置對話的天數必須是 0 到 %{maximum} 的整數。
       clear_cache:
         cache_cleared: 資料快取已清除。這可能需要一點時間才會完成。
       not_authorized: 您沒有權限執行此操作
@@ -183,3 +188,6 @@ zh-TW:
         include_pending_label: 納入待處理交易
         include_pending_description: 啟用後，待處理（尚未清算）的交易會被匯入，並在入帳時自動核對。如果您的銀行提供的待處理資料不可靠，請關閉這個選項。
         env_configured_message: 這項設定已停用，因為系統設定了供應商的環境變數（SIMPLEFIN_INCLUDE_PENDING 或 PLAID_INCLUDE_PENDING）。移除它才能啟用這項設定。
+      chat_retention_settings:
+        title: 刪除閒置對話（天數）
+        description: 每天晚上，超過這個天數都沒有人發言的對話，會連同訊息一起刪除。AI 使用量和費用仍會保留在使用紀錄中。設為 0 會保留所有對話。

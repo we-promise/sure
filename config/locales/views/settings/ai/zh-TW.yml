@@ -6,7 +6,7 @@ zh-TW:
         index:
           limit: 每月限額（美元）
           no_limit: 無限制
-          privacy: 此處未顯示家庭本身的鑰匙、型號及其花費。
+          privacy: 這裡不會顯示家庭自己的金鑰、模型及其支出。
           save: 節省
           subtitle: 每個家庭的人工智慧本月在伺服器金鑰上的支出及其限額。
           title: 家庭
@@ -282,6 +282,9 @@ zh-TW:
           error: 無法載入代理模型：%{error}
           empty: 代理商沒有列出型號。
           add: 添加
+        family_routes_off:
+          one: 某個家庭設定的 1 個路由沒有其他模型，因此該家庭的這項功能會關閉。
+          other: 家庭設定的路由中有 %{count} 個沒有其他模型，因此這些家庭的相關功能會關閉。
       models:
         new:
           title: 新增型號
@@ -362,6 +365,7 @@ zh-TW:
           shadow_rate: 比較執行比例
           shadow_rate_help: 每次執行是一批交易。0 表示不進行比較；每次比較的費用與執行本身相同。
           save_rate: 儲存
+          chat_note: 每則回覆（無論在新對話或既有對話中）都會使用這裡第一個可用的模型。每則訊息都會記錄回答它的模型。
         update:
           saved: "%{feature} 已儲存。"
         copy_chat:
@@ -506,6 +510,13 @@ zh-TW:
           unavailable: 請先開啟「文件」並設定嵌入模型，才能重新索引。
         delete_older_documents:
           queued: 正在刪除較舊的文件副本。
+        members:
+          title: 成員
+          subtitle: 誰可以使用對話、帳單建議、PDF 匯入和文件搜尋。在背景執行的功能（例如分類）仍會處理所有人的交易。
+          state:
+            on: 開啟
+            blocked: 關閉
+            not_turned_on: 已允許，但尚未開啟 AI
       categorizations:
         show:
           title: 分類
@@ -528,3 +539,7 @@ zh-TW:
           shadow_disagreement_row: "%{applied_provider} 選擇 %{applied_category}；%{shadow_provider} 選擇 %{shadow_category}。"
           shadow_no_category: 沒有類別
           shadow_no_disagreements: 這兩個模型對每筆抽樣交易都達成了一致。
+      members:
+        update:
+          allowed: '%{name} 可以再次使用 AI。'
+          blocked: 已為 %{name} 關閉 AI。
