@@ -14,6 +14,9 @@ class Entry < ApplicationRecord
   # Key in transactions.extra marking a stale pending the sync excluded on its own.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
 
+  # Joins each transaction entry to its own transaction row, for conditions on transactions.*.
+  TRANSACTIONS_JOIN = "INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'".freeze
+
   # Raised when a split would be replaced or removed while one of its parts is
   # a leg of a confirmed transfer. Destroying that part destroys the transfer
   # and leaves the other leg behind as a standalone entry, so the transfer has
@@ -176,6 +179,16 @@ class Entry < ApplicationRecord
   # pending entries, pending duplicates of a posted transaction).
   scope :not_excluded_or_split_parent, -> { where("entries.excluded = FALSE OR #{SPLIT_PARENT_SQL}") }
 
+  # Top-level transaction entries that could be one payment of this amount: counted (or split),
+  # not a transfer, and not a receipt still being read.
+  scope :payment_candidates, ->(amount:, currency:, dates:) {
+    joins(TRANSACTIONS_JOIN)
+      .where(amount:, currency:, parent_entry_id: nil, date: dates)
+      .not_excluded_or_split_parent
+      .merge(Transaction.not_transfer)
+      .without_unread_receipt
+  }
+
   # Balance updates: reconciliation valuations. On linked accounts most of them
   # are the provider's daily balance, kept as a waypoint by
   # Account::CurrentBalanceManager#preserve_anchor_as_reconciliation_if_stale.
@@ -208,6 +221,10 @@ class Entry < ApplicationRecord
     pending.where("entries.date < ?", days.days.ago.to_date)
   }
 
+  # Transaction entries holding a scanned receipt; `purchases` narrows which receipts count.
+  scope :with_receipt, ->(purchases = Purchase.all) {
+    where(entryable_type: "Transaction", entryable_id: purchases.receipt_transaction_ids)
+  }
   # Leaves out transaction entries holding a scanned receipt; `purchases` narrows which receipts count.
   scope :without_receipt, ->(purchases = Purchase.all) {
     where.not(entryable_id: purchases.receipt_transaction_ids)
@@ -624,6 +641,42 @@ class Entry < ApplicationRecord
   # @return [Boolean] true if entry should be skipped during provider sync
   def protected_from_sync?
     excluded? || user_modified? || import_locked?
+  end
+
+  # Whether a provider's pending hold claimed this receipt (Account::ProviderImportAdapter).
+  def claimed_receipt?
+    transaction? && entryable.from_receipt? && external_id.present?
+  end
+
+  # A receipt whose provider entry disappeared stays, without the provider's id or metadata: it is
+  # no longer that provider's pending hold, so no later booking of the same amount takes it, and
+  # its receipt, by amount alone. Returns true when it released the entry.
+  def release_receipt_claim!(provider)
+    provider = provider.to_s
+    claimed_id = external_id
+    with_split_lock do |txn|
+      next false unless txn&.from_receipt? && source == provider && external_id == claimed_id
+
+      txn.update!(extra: (txn.extra || {}).except(provider))
+      update!(external_id: nil, source: nil)
+      update!(excluded: false) if auto_excluded_pending? && !txn.pending? # also drops the mark
+      true
+    end
+  end
+
+  # Yields the transaction of a pending hold the provider no longer reports, locked and read
+  # again, while it is still that provider's hold under the id it was loaded with: a scan may have
+  # attached its receipt since. Returns the block's value, or nil when the hold changed or is gone.
+  def with_stale_hold_lock(provider)
+    provider = provider.to_s
+    loaded_id = external_id
+    with_split_lock do |txn|
+      next unless txn && source == provider && external_id == loaded_id && Transaction.pending_extra?(txn.extra.slice(provider))
+
+      yield txn
+    end
+  rescue ActiveRecord::RecordNotFound
+    nil
   end
 
   # Bulk-marks the entries of the given transactions as user-modified so a

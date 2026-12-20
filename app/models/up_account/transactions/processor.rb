@@ -101,8 +101,19 @@ class UpAccount::Transactions::Processor
         .where(Transaction.pending_sql("transactions", providers: [ "up" ]))
       stale_pending_entries = stale_pending_entries.where.not(external_id: current_pending_external_ids) if current_pending_external_ids.any?
 
-      count = stale_pending_entries.count
-      stale_pending_entries.find_each(&:destroy!) if count.positive?
-      count
+      # A receipt matched to a hold outlives it, as an entry of its own. Decided under the hold's
+      # locks, since a scan can attach its receipt after the batch was loaded.
+      pruned = 0
+      stale_pending_entries.includes(:entryable).find_each do |entry|
+        entry.with_stale_hold_lock("up") do
+          if entry.claimed_receipt?
+            entry.release_receipt_claim!("up")
+          else
+            entry.destroy!
+            pruned += 1
+          end
+        end
+      end
+      pruned
     end
 end
