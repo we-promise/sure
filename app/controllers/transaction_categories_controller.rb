@@ -8,24 +8,33 @@ class TransactionCategoriesController < ApplicationController
     # read-only (Transaction#category_set_on_transfer_outflow?).
     return head(:unprocessable_entity) if @entry.transaction.category_set_on_transfer_outflow?
 
-    rule_input = @entry.rule_input_snapshot
-    @entry.update!(entry_params)
-
     transaction = @entry.transaction
+    rule_input = nil
+    # The category is read again under the row lock, so a selection is compared with what
+    # another request saved meanwhile: picking the category that request replaced is a change.
+    transaction.with_lock do
+      rule_input = @entry.rule_input_snapshot
+      @entry.update!(entry_params)
 
-    transaction.record_category_usage!
+      chosen_category_id = entry_params[:entryable_attributes]&.key?(:category_id) && transaction.category_id
+      category_changed = transaction.saved_change_to_category_id?
 
-    if needs_rule_notification?(transaction)
-      flash[:cta] = {
-        type: "category_rule",
-        category_id: transaction.category_id,
-        category_name: transaction.category.name,
-        merchant_name: @entry.name
-      }
+      transaction.record_category_usage!
+
+      if needs_rule_notification?(transaction)
+        flash[:cta] = {
+          type: "category_rule",
+          category_id: transaction.category_id,
+          category_name: transaction.category.name,
+          merchant_name: @entry.name
+        }
+      end
+
+      transaction.lock_saved_attributes!
+      # Only a category the request named: one that left it out chose nothing.
+      transaction.claim_category_for_user!(chosen_category_id) if chosen_category_id && !category_changed
+      @entry.lock_saved_attributes!
     end
-
-    transaction.lock_saved_attributes!
-    @entry.lock_saved_attributes!
     @entry.apply_immediate_rules_later(changed_from: rule_input)
 
     in_split_group = helpers.in_split_group?(@entry, params[:grouped])

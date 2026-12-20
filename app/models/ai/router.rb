@@ -23,7 +23,8 @@ class Ai::Router
 
     capable = listed.select { |route| route.agent? || route.model_capable?(Ai::Routes.needs_for(feature)) }
     return Ai::Availability.unavailable(feature, :capability_missing) if capable.empty?
-    if (part = spec[:requires]) && capable.none? { _1.model_capable?(Ai::Routes.needs_for(feature)[part]) }
+    # A feature routed as another (`route_of:`) needs what that one requires, as it needs its needs.
+    if (part = Ai::Routes.fetch(Ai::Routes.source_of(feature))[:requires]) && capable.none? { _1.model_capable?(Ai::Routes.needs_for(feature)[part]) }
       return Ai::Availability.unavailable(feature, :capability_missing)
     end
 

@@ -1,0 +1,1 @@
+Read the attached receipt (page 1, the whole document). Assign each line item to one of these categories, or null when none fits: Groceries, Household.

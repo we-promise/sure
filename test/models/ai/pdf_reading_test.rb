@@ -256,6 +256,35 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
     end
   end
 
+  test "an outage on a later way is raised from an answer, so the job reads the file again" do
+    skip_without_pdftoppm
+    stub_ai(:extract_pdf) do |request|
+      raise Ai::Error::Upstream, "server error" if request.attachments.any?
+
+      { document_type: "other", summary: "A receipt", extracted_data: nil }
+    end
+
+    with_reading_routes(vision_model) do
+      assert_raises(Ai::Error::Upstream) { reading(@bac).answer(Ai::Generations::ReadPdf, accept: ->(_value) { false }) }
+    end
+  end
+
+  test "an answer no later way can improve on is kept, flagged" do
+    skip_without_pdftoppm
+    stub_ai(:extract_pdf) do |request|
+      raise Ai::Error::InvalidOutput, "not JSON" if request.attachments.any?
+
+      { document_type: "other", summary: "A receipt", extracted_data: nil }
+    end
+
+    with_reading_routes(vision_model) do
+      outcome = reading(@bac).answer(Ai::Generations::ReadPdf, accept: ->(_value) { false })
+
+      assert_not outcome.passed?
+      assert_equal :text, outcome.way
+    end
+  end
+
   test "OCR transcribes each page on its route entry, then the text model reads the transcription" do
     skip_without_pdftoppm
     transcription = "1 February Cardpayment 24.50\n4 February Payment 2,575.00"
@@ -399,6 +428,18 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
 
     assert_match "(page 1, part of the document)", requests.sole.input, "with no total, since page 2 isn't among the units"
     assert_no_match "the whole document", requests.sole.input
+  end
+
+  test "an answer from a text layer missing a page isn't accepted, and isn't labelled the whole document" do
+    requests = stub_ai(:extract_pdf, returns: { document_type: "other", summary: "A receipt", extracted_data: nil })
+    reader = reading(@bac)
+    reader.stubs(:units_for).returns([ [ Ai::PdfReading::Unit.text("TOTAL 1.20", page: 1) ], "TOTAL 1.20", [ 2 ] ])   # page 2 is a scan
+
+    outcome = with_reading_routes(text_model) { reader.answer(Ai::Generations::ReadPdf) }
+
+    assert_equal :text, outcome.way
+    assert_not outcome.passed?
+    assert_match "(page 1, part of the document)", requests.first.input
   end
 
   test "read keeps the first answer when a lookahead batch cannot render" do
@@ -546,6 +587,59 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
 
     assert_equal [ [ "unlimited-ocr-2", "page-1.png" ], [ "parse-v5.0", "page-1.png" ],
                    [ "parse-v5.0", "page-2.png" ] ], calls
+  end
+
+  test "an answer missing a page lost to an OCR timeout raises the timeout, so the job reads it again" do
+    skip_without_pdftoppm
+    stub_ai(:extract_pdf) do |request|
+      if request.is_a?(Ai::Transport::Base::OcrRequest)
+        raise Ai::Error::Timeout, "slow" if request.pages.first.filename == "page-2.png"
+
+        "PARAGON FISKALNY"
+      else
+        { document_type: "other", summary: "A receipt", extracted_data: nil }
+      end
+    end
+
+    with_reading_routes(text_model, ocr_model) do
+      error = assert_raises(Ai::Error::Timeout) { reading(blank_pdf(pages: 2)).answer(Ai::Generations::ReadPdf) }
+      assert_match "pages 2", error.message
+    end
+  end
+
+  test "a page whose rendering timed out isn't an OCR timeout: the answer is kept, flagged" do
+    file = blank_pdf(pages: 2)
+    DocumentFile::PageImages.stubs(:render).with(anything, pages: [ 1 ]).returns([ "\x89PNG page 1".b ])
+    DocumentFile::PageImages.stubs(:render).with(anything, pages: [ 2 ]).raises(DocumentFile::Error.new("pdftoppm took longer than 30s", code: :timeout))
+    stub_ai(:extract_pdf) do |request|
+      next "PARAGON FISKALNY" if request.is_a?(Ai::Transport::Base::OcrRequest)
+
+      { document_type: "other", summary: "A receipt", extracted_data: nil }
+    end
+
+    outcome = with_reading_routes(text_model, ocr_model) { reading(file).answer(Ai::Generations::ReadPdf) }
+
+    assert_equal [ :ocr, false ], [ outcome.way, outcome.passed? ]
+  end
+
+  test "an answer whose timed-out OCR page a backup route read finishes normally" do
+    skip_without_pdftoppm
+    stub_ai(:extract_pdf) do |request|
+      if request.is_a?(Ai::Transport::Base::OcrRequest)
+        raise Ai::Error::Timeout, "slow" if request.model.name == "unlimited-ocr-2" && request.pages.first.filename == "page-2.png"
+
+        "PARAGON FISKALNY"
+      else
+        { document_type: "other", summary: "A receipt", extracted_data: nil }
+      end
+    end
+
+    with_reading_routes(text_model, ocr_model, backup_ocr_model) do
+      outcome = reading(blank_pdf(pages: 2)).answer(Ai::Generations::ReadPdf)
+
+      assert_equal :ocr, outcome.way
+      assert outcome.passed?
+    end
   end
 
   test "an OCR failover logs the class and status, never the provider's message" do

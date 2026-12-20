@@ -2489,6 +2489,81 @@ end
     assert_nil JSON.parse(response.body)["exchange_rate"]
   end
 
+  test "transaction JSON includes receipt and attachments" do
+    scan = attach_receipt(@transaction, status: "needs_review", review_reasons: [ { "reason" => "items_total_mismatch" } ],
+                                        merchant: "Corner Grocer", currency: "EUR")
+    @transaction.purchase.items.create!(name: "Cheese", quantity: 2, amount: BigDecimal("27.5"), discount: BigDecimal("2.5"),
+                                        category: categories(:food_and_drink), position: 0)
+    @transaction.attachments.attach(io: file_fixture("receipts/rotated.jpg").open, filename: "r.jpg", content_type: "image/jpeg")
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
+
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal scan.id, body.dig("receipt", "scan_id")
+    assert_equal "needs_review", body.dig("receipt", "status")
+    assert_equal "Corner Grocer", body.dig("receipt", "merchant")
+    assert_equal "EUR", body.dig("receipt", "currency")
+    assert_equal [ "items_total_mismatch" ], body.dig("receipt", "review_reasons").map { _1["reason"] }
+    assert_equal(
+      [ { "name" => "Cheese", "quantity" => 2, "amount" => 30, "discount" => 2.5, "category_name" => categories(:food_and_drink).name } ],
+      body.dig("receipt", "line_items"),
+      "the amount is the line's total before its discount, as the receipt prints it"
+    )
+    attachment = body["attachments"].first
+    assert_equal "r.jpg", attachment["filename"]
+    assert_equal "image/jpeg", attachment["content_type"]
+    assert attachment["url"].present?
+  end
+
+  test "transaction JSON gives a refund line's amount before its discount" do
+    attach_receipt(@transaction)
+    @transaction.purchase.items.create!(name: "Return", amount: BigDecimal("-8"), discount: BigDecimal("2"), position: 0)
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
+
+    assert_response :success
+    assert_equal [ { "name" => "Return", "quantity" => nil, "amount" => -10, "discount" => 2, "category_name" => nil } ],
+                 JSON.parse(response.body).dig("receipt", "line_items")
+  end
+
+  test "transaction JSON has a null receipt currency when the one read is unknown" do
+    attach_receipt(@transaction, currency: "ZZZ")
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
+
+    assert_response :success
+    receipt = JSON.parse(response.body)["receipt"]
+    assert receipt.key?("currency")
+    assert_nil receipt["currency"]
+  end
+
+  test "transaction JSON has null receipt when only the metadata names one" do
+    @transaction.update!(extra: { "receipt" => { "status" => "completed", "merchant" => "Corner Grocer" } })
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
+
+    assert_response :success
+    assert_nil JSON.parse(response.body)["receipt"]
+  end
+
+  test "transaction JSON keeps only objects in a receipt's reasons" do
+    attach_receipt(@transaction, review_reasons: [ "old_date", { "reason" => "missing_date" } ])
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
+
+    assert_response :success
+    assert_equal [ { "reason" => "missing_date" } ], JSON.parse(response.body).dig("receipt", "review_reasons")
+  end
+
+  test "transaction JSON has null receipt and empty attachments by default" do
+    get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
+
+    body = JSON.parse(response.body)
+    assert_nil body["receipt"]
+    assert_equal [], body["attachments"]
+  end
+
   private
 
     def foreign_category

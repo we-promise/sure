@@ -9,11 +9,11 @@ class Ai::RouterTest < ActiveSupport::TestCase
 
   test "chat, bills and document search need the person's own AI switch" do
     use_ai_routes
-    assert_equal %i[chat bill_setup extract_pdf embed search_documents],
+    assert_equal %i[chat bill_setup extract_pdf scan_receipt embed search_documents],
                  Ai::Routes.features.select { Ai::Routes.fetch(_1)[:consent] == :user }
 
     @user.update!(ai_enabled: false)
-    %i[chat bill_setup embed search_documents].each do |feature|
+    %i[chat bill_setup scan_receipt embed search_documents].each do |feature|
       assert_equal :user_disabled, Ai.availability(feature, family: @family, user: @user).reason, feature
     end
     assert_equal :user_disabled, Ai.availability(:bill_setup, family: @family).reason
@@ -107,6 +107,7 @@ class Ai::RouterTest < ActiveSupport::TestCase
     Ai::Config.override = AiTestHelper.build_ai_config([ ocr ], { extract_pdf: [ "mistral/mistral-ocr-latest" ] })
 
     assert_equal :capability_missing, Ai.availability(:extract_pdf, family: @family, user: @user).reason
+    assert_equal :capability_missing, Ai.availability(:scan_receipt, family: @family, user: @user).reason, "routed as PDF import"
   end
 
   test "a family feature asked with no family, as an eval does, needs no family's consent" do

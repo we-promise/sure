@@ -27,6 +27,9 @@ class User < ApplicationRecord
   belongs_to :default_account, class_name: "Account", optional: true
   has_many :sessions, dependent: :destroy
   has_many :chats, dependent: :destroy
+  # A scan belongs to its account; it stays there when the member who uploaded it is removed.
+  has_many :receipt_scans, dependent: :nullify
+  has_many :purchases, dependent: :nullify
   has_many :api_keys, dependent: :destroy
   has_many :push_subscriptions, dependent: :destroy
   has_many :web_push_subscriptions, dependent: :destroy
@@ -452,15 +455,14 @@ class User < ApplicationRecord
   end
 
   def transfer_to_family!(new_family, role: self.role)
-    transaction do
-      lock!
-
+    # The runs of scans waiting on the accounts come first: Ai::GenerationJob holds a scan's run
+    # while ReceiptScan::Processor locks the uploader and the account, and the transfer deletes it.
+    ReceiptLocks.hold(runs: waiting_receipt_runs, user: self) do
       accounts_to_move = owned_accounts.order(:id).to_a
       provider_items_to_move = provider_items_for_transfer(accounts_to_move)
       moving_default_account = accounts_to_move.any? { |account| account.id == default_account_id }
 
-      provider_items_to_move.sort_by(&:id).each(&:lock!)
-      accounts_to_move.each(&:lock!)
+      ReceiptLocks.hold(provider_items: provider_items_to_move, accounts: accounts_to_move)
 
       account_shares.delete_all
 
@@ -470,7 +472,13 @@ class User < ApplicationRecord
         account.update!(family: new_family)
       end
 
-      AccountStatement.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current) if accounts_to_move.any?
+      if accounts_to_move.any?
+        AccountStatement.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current)
+        # Scans follow their account, whichever member uploaded them.
+        ReceiptScan.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current)
+        Purchase.where(receipt_scan_id: ReceiptScan.where(account: accounts_to_move).select(:id)).update_all(family_id: new_family.id, updated_at: Time.current)
+        requeue_waiting_receipt_scans(accounts_to_move, new_family)
+      end
 
       provider_items_to_move.each do |provider_item|
         if provider_item.is_a?(FinancekitItem)
@@ -1114,6 +1122,25 @@ class User < ApplicationRecord
   end
 
   private
+    # A scan still waiting to be read gets a run in its new family: the old family's run is deleted
+    # with that family, which would leave the scan processing. The old run's queued job then finds
+    # no run and stops, so the scan is read once.
+    def requeue_waiting_receipt_scans(accounts, new_family)
+      waiting = ReceiptScan.processing.where(account: accounts).pluck(:id)
+      return if waiting.empty?
+
+      receipt_runs_for(waiting).delete_all
+      waiting.each { Ai::GenerationRun.enqueue(:scan_receipt, family: new_family, ids: [ _1 ]) }
+    end
+
+    def waiting_receipt_runs
+      receipt_runs_for(ReceiptScan.processing.where(account: owned_accounts).select(:id))
+    end
+
+    def receipt_runs_for(scan_ids)
+      Ai::GenerationRun.where(feature: "scan_receipt", id: Ai::GenerationRun::Item.where(item_id: scan_ids).select(:run_id))
+    end
+
     def apply_ui_layout_defaults
       self.ui_layout = (ui_layout.presence || self.class.default_ui_layout)
     end

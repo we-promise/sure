@@ -133,3 +133,36 @@ end
 # Additional metadata
 json.created_at transaction.created_at.iso8601
 json.updated_at transaction.updated_at.iso8601
+
+# Receipt the transaction was created from (see ReceiptScan), or null.
+purchase = transaction.purchase
+if (scan = purchase&.receipt_scan)
+  # Whole numbers as integers, as the reading gave them.
+  number = ->(value) { value && (value.frac.zero? ? value.to_i : value.to_f) }
+  json.receipt do
+    json.scan_id scan.id
+    json.status scan.status
+    json.merchant purchase.merchant
+    # The currency the line items are in; null when none known was read, and the transaction's applies.
+    json.currency(ReceiptScan.known_currency?(purchase.currency) ? purchase.currency : nil)
+    json.review_reasons(scan.review_reasons.grep(Hash).select { _1["reason"].is_a?(String) })
+    json.line_items purchase.items do |item|
+      json.name item.name
+      json.quantity number.call(item.quantity)
+      json.amount number.call(item.gross_amount)
+      json.discount number.call(item.discount)
+      json.category_name item.category&.name
+    end
+  end
+else
+  json.receipt nil
+end
+
+json.attachments transaction.attachments do |attachment|
+  json.id attachment.id
+  json.filename attachment.filename.to_s
+  json.content_type attachment.content_type
+  # Served by Api::V1::TransactionAttachmentsController with the caller's API credentials.
+  json.url api_v1_transaction_attachment_url(transaction, attachment)
+  json.thumbnail_url(attachment.variable? ? api_v1_transaction_attachment_url(transaction, attachment, variant: "thumbnail") : nil)
+end

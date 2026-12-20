@@ -21,6 +21,10 @@ class Transaction < ApplicationRecord
     attachable.variant :thumbnail, resize_to_limit: [ 150, 150 ]
   end
 
+  # A receipt goes with its transaction, its reading and files and all.
+  has_one :purchase, foreign_key: :transaction_id, dependent: :destroy, inverse_of: :linked_transaction
+  has_one :receipt_scan, through: :purchase
+
   # Attachment validation constants
   MAX_ATTACHMENTS_PER_TRANSACTION = 10
   MAX_ATTACHMENT_SIZE = 10.megabytes
@@ -367,6 +371,28 @@ class Transaction < ApplicationRecord
     sanitize_sql_array([ "#{sql})", { attribute: attribute, sources: sources.flatten.map(&:to_s), since: since, metadata: metadata&.to_json } ])
   end
 
+  # The category is one the user chose: locked, and not still the value an automatic source
+  # (AI, Bayes, a rule, a receipt or purchase) recorded for it. AI and some categorizers lock
+  # what they set, so the lock alone doesn't mean the user chose it.
+  def category_set_by_user?
+    return false unless locked?(:category_id)
+
+    data_enrichments.where(attribute_name: "category_id").none? do |enrichment|
+      enrichment.value.to_s == category_id.to_s && enrichment.metadata&.dig("superseded") != true
+    end
+  end
+
+  # Makes the user's pick theirs, as a change would: locked, and no longer the value any automatic
+  # source holds a claim on. Their pick wins over one a finishing receipt set meanwhile.
+  def claim_category_for_user!(chosen_category_id)
+    with_lock do
+      update!(category_id: chosen_category_id) if category_id != chosen_category_id
+      DataEnrichment.where(enrichable_type: self.class.name, enrichable_id: id, attribute_name: "category_id")
+                    .update_all(Arel.sql(%(metadata = COALESCE(metadata, '{}'::jsonb) || '{"superseded": true}'::jsonb)))
+      lock_attr!(:category_id)
+    end
+  end
+
   # Marks the AI's and Bayes' category enrichments of the given transactions
   # superseded: their category changed, so it is no longer the value they
   # recorded as theirs, even where it later equals it again. Callers hold the
@@ -374,6 +400,15 @@ class Transaction < ApplicationRecord
   # save followed by Enrichable#log_enrichment locks them.
   def self.supersede_automatic_category_claims!(transaction_ids)
     DataEnrichment.where(enrichable_type: name, enrichable_id: transaction_ids, attribute_name: "category_id", source: AUTO_CATEGORY_SOURCES)
+                  .update_all(Arel.sql(%(metadata = COALESCE(metadata, '{}'::jsonb) || '{"superseded": true}'::jsonb)))
+  end
+
+  # Ends the claims of other sources (rules, receipts, purchases) whose recorded category is no
+  # longer the transactions' category, so the user setting it back later makes it theirs.
+  def self.supersede_other_category_claims!(transaction_ids, category_id)
+    DataEnrichment.where(enrichable_type: name, enrichable_id: transaction_ids, attribute_name: "category_id")
+                  .where.not(source: AUTO_CATEGORY_SOURCES)
+                  .where.not(value: category_id&.to_s)
                   .update_all(Arel.sql(%(metadata = COALESCE(metadata, '{}'::jsonb) || '{"superseded": true}'::jsonb)))
   end
 
@@ -417,6 +452,7 @@ class Transaction < ApplicationRecord
         # The UPDATE skips the after_save that ends the automatic
         # categorizers' claims, so end them here for the rows reassigned.
         supersede_automatic_category_claims!(batch)
+        supersede_other_category_claims!(batch, category_id)
         Entry.where(entryable_type: "Transaction", entryable_id: batch).touch_all
       end
 
@@ -594,6 +630,23 @@ class Transaction < ApplicationRecord
     category.touch(:last_used_at) if saved_change_to_category_id? && category.present?
   end
 
+  # Deletes an attached file. A receipt's file is also its scan's, which lets go of it in the
+  # same database transaction, so the file itself can be deleted and a failure leaves the scan
+  # its file. The stored file is deleted last, as ActiveStorage::Attachment#purge does.
+  def purge_attachment(attachment)
+    self.class.transaction do
+      receipt_scan&.file_attachment&.then { _1.delete if _1.blob_id == attachment.blob_id }
+      attachment.delete
+      touch if persisted?
+    end
+    attachment.blob&.purge
+  end
+
+  # A receipt still being read: its amount is a placeholder until the reading fills it in.
+  def receipt_processing?
+    receipt_scan&.processing? || false
+  end
+
   def pending?
     self.class.pending_extra?(extra)
   end
@@ -694,22 +747,24 @@ class Transaction < ApplicationRecord
     merge_succeeded = false
 
     ApplicationRecord.transaction(requires_new: true) do
-      # Row-level locks prevent concurrent merges on the same pair of entries.
-      # If a concurrent request already destroyed the pending entry, lock! raises
-      # RecordNotFound — treat that as an idempotent success.
+      # Row-level locks prevent concurrent merges on the same pair of entries. If a
+      # concurrent request already destroyed the pending entry, treat that as an
+      # idempotent success.
       begin
-        pending_entry.lock!
+        posted_transaction = posted_entry.entryable if posted_entry.entryable.is_a?(Transaction)
+        ReceiptLocks.hold(transactions: [ self, posted_transaction ], entries: [ pending_entry, posted_entry ])
       rescue ActiveRecord::RecordNotFound
-        Rails.logger.info("Pending entry #{pending_entry_id} already destroyed (concurrent merge), skipping")
-        return true
-      end
+        unless Entry.exists?(pending_entry_id)
+          Rails.logger.info("Pending entry #{pending_entry_id} already destroyed (concurrent merge), skipping")
+          return true
+        end
 
-      begin
-        posted_entry.lock!
-      rescue ActiveRecord::RecordNotFound
         Rails.logger.info("Posted entry #{posted_entry.id} deleted concurrently; aborting merge")
         raise ActiveRecord::Rollback
       end
+
+      # A sync may have booked the pending entry since it was loaded.
+      raise ActiveRecord::Rollback unless pending?
 
       # Capture after lock! (which reloads) to guarantee DB-fresh values and avoid
       # stale in-memory cached associations (e.g., loaded via touch: true).
@@ -717,11 +772,17 @@ class Transaction < ApplicationRecord
       pending_entry_date = pending_entry.date
 
       # Batch all changes to the surviving posted Transaction into a single update!
-      # to avoid firing after_save callbacks twice on the same row.
-      # Lock the Transaction row so concurrent merges into the same posted entry
-      # cannot race on reading/writing extra (e.g., the manual_merge array).
+      # to avoid firing after_save callbacks twice on the same row. Its row lock, taken
+      # above, keeps concurrent merges into the same posted entry from racing on
+      # reading/writing extra (e.g., the manual_merge array).
       posted_tx = posted_entry.entryable
-      posted_tx.lock! if posted_tx.is_a?(Transaction)
+
+      # A receipt still being read has no amount yet; the reading fills it in later and would
+      # not see the bank's.
+      if posted_tx.is_a?(Transaction) && posted_tx.receipt_processing?
+        Rails.logger.info("merge_with_duplicate! rejected: posted entry #{posted_entry.id} is a receipt still being read")
+        raise ActiveRecord::Rollback
+      end
 
       # Moving the attachments bypasses validation, so refuse a merge that would
       # leave the posted transaction over the limit instead of dropping files.
@@ -821,20 +882,23 @@ class Transaction < ApplicationRecord
   # Returns entries (not transactions) for UI consistency with transfer matcher
   # Lists recent posted transactions from the same account for manual merging
   def pending_duplicate_candidates(limit: 20, offset: 0)
-    return Entry.none unless pending? && entry.present?
-
-    account = entry.account
-    currency = entry.currency
-
-    # Find recent posted transactions from the same account
-    account.entries
-      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
-      .where.not(id: entry.id)
-      .where(currency: currency)
-      .where(Transaction.not_pending_sql)
+    mergeable_posted_entries
       .order(date: :desc, created_at: :desc)
       .limit(limit)
       .offset(offset)
+  end
+
+  # The posted entries this pending transaction may be merged into, for the picker and for the
+  # check on a merge request: none of what merge_with_duplicate! would refuse.
+  def mergeable_posted_entries
+    return Entry.none unless pending? && entry.present?
+
+    entry.account.entries
+      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+      .where.not(id: entry.id)
+      .where(currency: entry.currency)
+      .where(Transaction.not_pending_sql)
+      .without_unread_receipt
   end
 
   private
@@ -946,7 +1010,12 @@ class Transaction < ApplicationRecord
     # as history (the "AI history" filter). A change the source makes itself
     # rewrites its record's metadata right after the save
     # (Enrichable#log_enrichment), so only someone else's change ends a claim.
+    #
+    # Other sources (rules, receipts, purchases) lose their claim once the
+    # category moves away from the value they recorded, so a category the user
+    # later sets back to that value is the user's (see #category_set_by_user?).
     def supersede_automatic_category_claims
       self.class.supersede_automatic_category_claims!([ id ])
+      self.class.supersede_other_category_claims!([ id ], category_id)
     end
 end
