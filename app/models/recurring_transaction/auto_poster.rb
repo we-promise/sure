@@ -22,8 +22,21 @@ class RecurringTransaction
     # Returns the number of transactions posted. "Due" is judged on the
     # family's own calendar: the nightly job runs in UTC, which is still the
     # previous evening for a family in the Americas.
-    def post_due!(as_of: family.local_date)
-      due_occurrences(as_of).to_a.count { |occurrence| post(occurrence, as_of) }
+    #
+    # matched_at is when the caller's Matcher pass began. A transaction
+    # entered on the same account after it, for the same amount, was not
+    # seen by that pass; it is taken to be this payment, so nothing is
+    # posted and the next pipeline run links it.
+    def post_due!(as_of: family.local_date, matched_at: nil)
+      return 0 if restore_in_progress?
+
+      due_occurrences(as_of).to_a.count { |occurrence| post(occurrence, as_of, matched_at) }
+    end
+
+    # Whether anything is waiting to be posted, so callers can skip the
+    # family-wide Matcher pass when nothing is.
+    def due?(as_of: family.local_date)
+      due_occurrences(as_of).exists?
     end
 
     private
@@ -40,16 +53,19 @@ class RecurringTransaction
 
       # One occurrence failing (a deleted category, an invalid entry) must not
       # keep the family's other series from posting.
-      def post(occurrence, as_of)
+      def post(occurrence, as_of, matched_at)
         entry = nil
         occurrence.with_lock do
           # with_lock reloaded the occurrence, and lock! reloads the series and
           # drops its cached account: a payment linked, a snooze, or the switch
           # turned off since the query is seen here. Holding the series row
-          # also makes an edit that turns it off wait until this commits.
+          # also makes an edit that turns it off wait until this commits, and
+          # holding the account row does the same for linking it to a provider.
           series = occurrence.recurring_transaction
           series.lock!
+          series.account&.lock!
           next unless postable?(occurrence, series, as_of)
+          next if entered_since?(series, occurrence, matched_at)
 
           entry = series.account.entries.create!(
             date: occurrence.effective_due_on,
@@ -75,6 +91,23 @@ class RecurringTransaction
           occurrence.allocations.none? &&
           occurrence.effective_due_on <= as_of &&
           series.auto_post_from.present? && occurrence.due_on >= series.auto_post_from
+      end
+
+      def entered_since?(series, occurrence, matched_at)
+        return false unless matched_at
+
+        series.account.entries
+              .where(amount: signed_amount(series, occurrence), currency: occurrence.currency)
+              .where(created_at: matched_at..)
+              .where.not(id: RecurringAllocation.where.not(entry_id: nil).select(:entry_id))
+              .exists?
+      end
+
+      # A family restore arrives in chunks, and an allocation that blocks a
+      # posting can land in a later chunk than its occurrence. Nothing is
+      # posted until the restore has finished.
+      def restore_in_progress?
+        family.import_sessions.importing.exists? || family.imports.where(status: :importing).exists?
       end
 
       # The transaction is committed and paid by now, and a later run will not

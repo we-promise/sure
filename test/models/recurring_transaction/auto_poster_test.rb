@@ -208,6 +208,58 @@ class RecurringTransaction::AutoPosterTest < ActiveSupport::TestCase
     end
   end
 
+  test "an enabled series replayed without a start date starts today" do
+    travel_to @today do
+      series = declare_series(name: "Replayed", auto_post: false)
+      series.assign_attributes(auto_post: true, auto_post_from: nil)
+      series.restoring_from_export = true
+      series.save!
+      assert_equal @today, series.reload.auto_post_from
+
+      series.update_column(:auto_post_from, nil)
+      series.reload.update!(notes: "saved again")
+      assert_equal @today, series.reload.auto_post_from
+    end
+  end
+
+  test "leaves an occurrence when a matching transaction was entered after matching began" do
+    travel_to(@today) { declare_series }
+    matched_at = travel_to(@today) { Time.current }
+    travel_to(@today + 1.minute) { create_transaction(account: @account, date: @today, amount: 1200, name: "Rent paid") }
+
+    travel_to @today do
+      assert_no_difference -> { @account.entries.count } do
+        assert_equal 0, poster.post_due!(matched_at: matched_at)
+      end
+    end
+  end
+
+  test "posts when nothing like the payment was entered after matching began" do
+    travel_to(@today) { declare_series }
+    travel_to(@today - 1.day) { create_transaction(account: @account, date: @today - 1.day, amount: 1200, name: "Rent paid early") }
+
+    travel_to(@today) { assert_equal 1, poster.post_due!(matched_at: Time.current) }
+  end
+
+  test "posts nothing while a restore is still importing" do
+    travel_to(@today) { declare_series }
+    @family.import_sessions.create!(import_type: "SureImport", status: "importing")
+
+    travel_to(@today) { assert_equal 0, poster.post_due! }
+  end
+
+  test "rechecks the account under the lock, after the due occurrences were read" do
+    series = travel_to(@today) { declare_series }
+    picked = series.recurring_occurrences.where(due_on: @today).includes(recurring_transaction: :account).to_a
+    Account.where(id: @account.id).update_all(plaid_account_id: plaid_accounts(:one).id)
+
+    travel_to @today do
+      stale_read = poster
+      stale_read.stubs(:due_occurrences).returns(picked)
+      assert_equal 0, stale_read.post_due!
+    end
+  end
+
   test "enabling requires a manual account that is not a transfer" do
     travel_to @today do
       series = declare_series(auto_post: false)
