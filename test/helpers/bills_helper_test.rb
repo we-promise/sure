@@ -29,6 +29,17 @@ class BillsHelperTest < ActionView::TestCase
     assert_equal "text-secondary", bills_series_amount_tone(ended)
   end
 
+  test "the auto-post label shows only while the bill can still post" do
+    Current.stubs(:family).returns(families(:dylan_family))
+    manual = RecurringTransaction.new(status: "active", auto_post: true, account: accounts(:depository))
+    linked = RecurringTransaction.new(status: "active", auto_post: true, account: accounts(:connected))
+    paused = RecurringTransaction.new(status: "paused", auto_post: true, account: accounts(:depository))
+
+    assert_equal I18n.t("bills.auto_post"), bills_auto_post_label(manual)
+    assert_nil bills_auto_post_label(linked)
+    assert_nil bills_auto_post_label(paused)
+  end
+
   # The matcher has always stored WHY it matched something, in match_signals.
   # Nothing rendered it, so the app showed a bare percentage instead of the
   # facts the percentage is made of.

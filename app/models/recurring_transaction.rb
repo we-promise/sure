@@ -474,10 +474,14 @@ class RecurringTransaction < ApplicationRecord
     auto_post? && active? && !transfer? && account.present? && account.manual?
   end
 
-  # Auto-posting starts the day it is switched on. Dates that were already due
-  # stay as they were, so enabling it never books a backlog.
+  # Auto-posting starts the day it is switched on, on the family's calendar.
+  # Dates that were already due stay as they were, so enabling it never books
+  # a backlog. A restore keeps the day it was switched on at the source, so
+  # what was due there is still posted here.
   def stamp_auto_post_from
-    self.auto_post_from = auto_post? ? Date.current : nil
+    return if restoring_from_export && auto_post? && auto_post_from.present?
+
+    self.auto_post_from = auto_post? ? family.local_date : nil
   end
 
   # A destination account is the definition of a transfer, so the type derives
