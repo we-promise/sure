@@ -72,6 +72,38 @@ class Portfolio::XRay::SettingsTest < ActiveSupport::TestCase
     assert_equal({ "account_concentration" => { "max_share" => 55.0 } }, @user.reload.preferences["portfolio_x_ray"])
   end
 
+  test "invalid enabled values preserve the stored choice" do
+    [ false, true ].each do |enabled|
+      @settings.update!("account_concentration" => { "enabled" => enabled })
+
+      [ nil, "", " ", "unknown", 2, 0.0, 1.0, [], {} ].each do |value|
+        @settings.update!("account_concentration" => { "enabled" => value, "max_share" => 65 })
+
+        assert_equal enabled, @user.reload.preferences.dig("portfolio_x_ray", "account_concentration", "enabled"), value.inspect
+        assert_equal enabled, @settings.enabled?(@rule), value.inspect
+        assert_equal 65, @settings.thresholds_for(@rule)["max_share"]
+      end
+    end
+  end
+
+  test "explicit boolean values can enable and disable a rule" do
+    { true => true, false => false, 1 => true, 0 => false,
+      "true" => true, "false" => false, "1" => true, "0" => false }.each do |value, expected|
+      @settings.update!("account_concentration" => { "enabled" => !expected })
+      @settings.update!("account_concentration" => { "enabled" => value })
+
+      assert_equal expected, @user.reload.preferences.dig("portfolio_x_ray", "account_concentration", "enabled")
+      assert_equal expected, @settings.enabled?(@rule)
+    end
+  end
+
+  test "a missing enabled value preserves a disabled rule" do
+    @settings.update!("account_concentration" => { "enabled" => false })
+    @settings.update!("account_concentration" => { "max_share" => 65 })
+
+    assert_not Portfolio::XRay::Settings.new(@user.reload).enabled?(@rule)
+  end
+
   test "an update keeps the other rules' stored settings" do
     @settings.update!("liquidity" => { "enabled" => "false" })
     @settings.update!("account_concentration" => { "max_share" => 60 })

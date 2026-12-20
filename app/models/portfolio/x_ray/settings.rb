@@ -6,6 +6,11 @@
 # so a stored value of any other shape falls back to the default and an
 # update with one leaves the stored value as it was.
 class Portfolio::XRay::Settings
+  ENABLED_VALUES = {
+    true => true, false => false, 1 => true, 0 => false,
+    "true" => true, "false" => false, "1" => true, "0" => false
+  }.freeze
+
   attr_reader :user
 
   def initialize(user)
@@ -34,7 +39,8 @@ class Portfolio::XRay::Settings
         stored = previous.slice("enabled").merge(numeric_thresholds(rule, previous))
         change = changes[rule.key]
         if change.is_a?(Hash)
-          stored["enabled"] = ActiveModel::Type::Boolean.new.cast(change["enabled"]) != false if change.key?("enabled")
+          enabled = change["enabled"]
+          stored["enabled"] = ENABLED_VALUES[enabled] if ENABLED_VALUES.key?(enabled)
           stored.merge!(numeric_thresholds(rule, change))
         end
         stored.transform_values! { |value| value.is_a?(BigDecimal) ? value.to_f : value }
