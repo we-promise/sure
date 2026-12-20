@@ -185,14 +185,14 @@ class PluggyItem < ProviderItem
     end
   end
 
-  # A connection still under a default name takes its bank's, followed by its
-  # owner's first name so a household tells its members' banks apart:
-  # "Itaú · Diogo". A name the user typed is kept.
+  # A connection still under a default name takes its bank's. Whose bank it
+  # is cannot be told from who added it (an admin adds a household member's),
+  # so the person's name is left to the form. A name the user typed is kept.
   def name_after_institution!
     return if institution_name.blank?
     return unless name.in?(self.class.default_names)
 
-    update!(name: [ institution_name, owner&.first_name.presence ].compact.join(" · "))
+    update!(name: institution_name)
   end
 
   def self.default_names
