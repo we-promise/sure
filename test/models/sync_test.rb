@@ -207,6 +207,19 @@ class SyncTest < ActiveSupport::TestCase
     end
   end
 
+  test "a standalone provider sync still broadcasts completion when the rules fail to schedule" do
+    sync = Sync.create!(syncable: plaid_items(:one))
+    Sync.create!(syncable: accounts(:depository), parent: sync, status: :completed)
+    sync.syncable.expects(:perform_sync).with(sync).once
+    PlaidItem.any_instance.stubs(:perform_post_sync)
+    PlaidItem.any_instance.expects(:broadcast_sync_complete).once
+    Rule.stubs(:apply_immediately_later).raises(StandardError.new("queue down"))
+
+    sync.perform
+
+    assert sync.reload.completed?
+  end
+
   test "a provider sync inside a family sync leaves the rules to the family" do
     family = families(:dylan_family)
     family.rules.first.update!(active: true, apply_immediately: true)

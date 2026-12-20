@@ -636,6 +636,11 @@ class Sync < ApplicationRecord
       return unless family
 
       Rule.apply_immediately_later(family, transaction_ids_changed_by_child_account_syncs(family))
+    rescue => e
+      # The sync itself is done: a failure here must not skip the completion
+      # broadcast. The nightly run still applies the rules.
+      Rails.logger.error("Error applying rules after sync for #{syncable_type} (#{syncable_id}): #{e.message}")
+      report_error(e)
     end
 
     def transaction_ids_changed_by_child_account_syncs(family)
