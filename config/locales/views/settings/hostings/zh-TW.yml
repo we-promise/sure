@@ -33,7 +33,7 @@ zh-TW:
         invites: 邀請碼
         title: 自行代管 (Self-Hosting)
         danger_zone: 危險區域
-        instance_settings_restricted: 供應商憑證、共用的 AI 連線與同步設定適用於此執行個體上的每個家庭，因此只有超級管理員能變更它們。您的家庭使用哪個助手仍按家庭設定。能存取伺服器的人可以將使用者提升為超級管理員；Docker 自行代管指南的升級說明中有該指令。
+        instance_settings_restricted: 供應商憑證和同步設定會套用到這個執行個體上的所有家庭，因此只有超級管理員可以變更。您的家庭使用哪個助手，在「設定 → AI 功能」中設定。能存取伺服器的人可以把使用者升級為超級管理員；Docker 自行代管指南的升級說明中有這個指令。
         clear_cache: 清除資料快取
         clear_cache_warning: 清除資料快取會重新計算您家庭帳戶的餘額與持股，並重新載入它們使用的匯率與證券價格。只會刪除您家庭的餘額與持股；匯率與證券價格由此執行個體上的所有家庭共用，也會為他們更新。您自己的帳戶、交易紀錄、分類等資料都不會被刪除。
         clear_cache_warning_without_provider: 清除資料快取會重新計算您家庭帳戶的餘額與持股。由於未設定匯率或證券價格供應商，已儲存的匯率與證券價格將保持不變。您自己的帳戶、交易紀錄、分類等資料都不會被刪除。
@@ -41,8 +41,9 @@ zh-TW:
           title: 清除資料快取？
           body: 您確定要清除資料快取嗎？您家庭帳戶的餘額與持股將重新計算，並重新載入它們使用的匯率與證券價格。只會刪除您家庭的餘額與持股；匯率與證券價格由此執行個體上的所有家庭共用，也會為他們更新。此操作無法復原。
           body_without_provider: 您確定要清除資料快取嗎？您家庭帳戶的餘額與持股將重新計算。由於未設定匯率或證券價格供應商，已儲存的匯率與證券價格將保持不變。此操作無法復原。
-        ai_moved: AI 供應商以及各功能使用的模型，都在伺服器 AI 上設定。
-        ai_link: 伺服器 AI
+        ai: AI
+        ai_moved: 端點、模型，以及每項 AI 功能使用的模型，都在「設定 → AI」中設定。
+        ai_link: 開啟 AI 設定
         reset_market_data: 重設所有家庭的市場資料
         reset_market_data_warning: 刪除您的供應商可重新載入的匯率與證券價格，重新匯入它們，然後同步每個帳戶。匯入完成前，外幣總額可能顯示為未換算。
         confirm_reset_market_data:
@@ -238,6 +239,7 @@ zh-TW:
         web_push_private_key_invalid: 瀏覽器推播私密金鑰無效。請貼上 VAPID 金鑰對中 URL 安全的 Base64 私密金鑰。
         web_push_subject_invalid: '瀏覽器推播聯絡 URI 必須是 mailto: 電子郵件地址或 https:// 網址。'
         scheduler_sync_failed: 設定已儲存，但同步排程更新失敗。請再試一次，或查看伺服器紀錄檔。
+        invalid_chat_retention_days: 刪除閒置對話的天數必須是 0 到 %{maximum} 的整數。
       generate_web_push_keys:
         success: 瀏覽器通知金鑰已產生。開啟「偏好設定」，如有需要啟用預覽功能，並選擇「啟用這部裝置」以開啟通知。
         env_configured: 瀏覽器通知金鑰已透過環境變數設定。移除它們才能在此產生金鑰。
@@ -279,3 +281,6 @@ zh-TW:
           manual: 僅手動同步
           all: 手動與自動同步
         plaid_refresh_mode_env_configured_message: 此設定已停用，因為已設定 PLAID_TRANSACTIONS_REFRESH_MODE 環境變數。移除它才能在此管理此設定。
+      chat_retention_settings:
+        title: 刪除閒置對話（天數）
+        description: 每天晚上，超過這個天數都沒有人發言的對話，會連同訊息一起刪除。AI 使用量和費用仍會保留在使用紀錄中。設為 0 會保留所有對話。

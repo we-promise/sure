@@ -46,3 +46,5 @@ zh-TW:
       description: 「%{feature}」功能會使用 AI，但您目前已關閉 AI。
     ai_suggestion_failure:
       generation_failed: 無法完成分析。您輸入的內容沒有變更。
+    ai_served_by:
+      switched: '%{answered}（由 %{from} 切換）'

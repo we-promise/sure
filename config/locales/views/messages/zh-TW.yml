@@ -3,8 +3,10 @@ zh-TW:
   messages:
     assistant:
       reasoning: "助手的推理過程"
+      used_tools: 已使用 %{tools}
     create:
       chat_not_found: 此對話已不存在。
+      blank: 請先輸入訊息。
     chat_form:
       placeholder: 什麼都可以問...
       disclaimer: AI 的回覆僅供參考，並非財務建議！
