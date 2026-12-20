@@ -175,6 +175,9 @@ class SettingsHelperTest < ActionView::TestCase
     assert_equal :warn, summary[:status]
     assert_equal I18n.t("settings.providers.meta.reconsent_needed", count: 3), summary[:meta]
 
+    @pluggy_items = [ PluggyItem.new(consent_expires_at: 10.days.from_now), PluggyItem.new(consent_expires_at: 2.days.from_now) ]
+    assert_equal I18n.t("settings.providers.meta.reconsent_needed", count: 2), provider_summary("pluggy")[:meta]
+
     @pluggy_items = [ PluggyItem.new(upstream_updated_at: 4.days.ago) ]
     assert_equal I18n.t("settings.providers.meta.no_recent_bank_update", count: 4), provider_summary("pluggy")[:meta]
 

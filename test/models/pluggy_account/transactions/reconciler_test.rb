@@ -103,6 +103,24 @@ class PluggyAccount::Transactions::ReconcilerTest < ActiveSupport::TestCase
     assert Entry.exists?(entry.id)
   end
 
+  test "an installment booked inside the window that Pluggy dates before it is kept" do
+    moved = pluggy_entry("installment-6", Date.new(2026, 12, 5), provider_date: Date.new(2026, 7, 5))
+    undated = pluggy_entry("no-date", Date.new(2026, 12, 6), provider_date: nil)
+
+    assert_equal 0, reconcile
+    assert [ moved, undated ].all? { |e| Entry.exists?(e.id) }
+  end
+
+  test "an entry a statement reconciled is kept and logged" do
+    reconciled = pluggy_entry("old-id", Date.new(2026, 12, 6))
+    reconciled.update_columns(reconciled_at: Time.current)
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "pluggy", level: "warn").count }, +1 do
+      assert_equal 0, reconcile
+    end
+    assert Entry.exists?(reconciled.id)
+  end
+
   test "nothing outside the window, from another source or with an empty snapshot is removed" do
     before_window = pluggy_entry("older", Date.new(2026, 10, 1))
     on_first_day = pluggy_entry("same-day", Date.new(2026, 11, 1))
@@ -122,8 +140,11 @@ class PluggyAccount::Transactions::ReconcilerTest < ActiveSupport::TestCase
       PluggyAccount::Transactions::Reconciler.new(@pluggy_account.reload).reconcile
     end
 
-    def pluggy_entry(external_id, date)
+    # `provider_date` is the day Pluggy dates the row on, which the processor
+    # records; nil leaves it out.
+    def pluggy_entry(external_id, date, provider_date: date)
+      extra = { "pluggy" => { "id" => external_id, "date" => provider_date&.iso8601 }.compact }
       @account.entries.create!(name: "Pagamento recebido", date: date, amount: -50, currency: "USD", source: "pluggy",
-                               external_id: external_id, entryable: Transaction.new)
+                               external_id: external_id, entryable: Transaction.new(extra: extra))
     end
 end
