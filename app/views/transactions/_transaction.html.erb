@@ -156,8 +156,11 @@
             <%# A Pluggy card payment waiting for its debit, in the amount column
                 so it stacks like the pending pill when the row is narrow. The
                 "Transfer?" hint, when shown, already offers the match. %>
-            <% unless @transfer_hint_transaction_ids&.include?(transaction.id) %>
-              <% if (card_payment_status = PluggyAccount::CardPayment.status_for(entry)) %>
+            <% if (card_payment_status = PluggyAccount::CardPayment.status_for(entry)) %>
+              <% if @transfer_hint_transaction_ids&.include?(transaction.id) %>
+                <%# Where the mark goes when the hint is dismissed (TransferMatchesController#destroy). %>
+                <span id="<%= dom_id(transaction, :card_payment_status) %>" class="hidden"></span>
+              <% else %>
                 <%= render "transactions/card_payment_status", entry: entry, status: card_payment_status %>
               <% end %>
             <% end %>

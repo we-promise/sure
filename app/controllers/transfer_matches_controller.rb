@@ -39,7 +39,16 @@ class TransferMatchesController < ApplicationController
     Current.family.dismiss_transfer_hint!(@entry.transaction, user: Current.user)
 
     respond_to do |format|
-      format.turbo_stream { render turbo_stream: turbo_stream.remove(helpers.dom_id(@entry.transaction, :transfer_hint)) }
+      format.turbo_stream do
+        streams = [ turbo_stream.remove(helpers.dom_id(@entry.transaction, :transfer_hint)) ]
+        # A Pluggy card payment's mark gave way to the hint; without it the
+        # row would say nothing until it is loaded again.
+        if (status = PluggyAccount::CardPayment.status_for(@entry))
+          streams << turbo_stream.replace(helpers.dom_id(@entry.transaction, :card_payment_status),
+                                          partial: "transactions/card_payment_status", locals: { entry: @entry, status: status })
+        end
+        render turbo_stream: streams
+      end
       format.html { redirect_back_or_to transactions_path }
     end
   end

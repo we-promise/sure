@@ -24,6 +24,34 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("transactions.card_payment_status.awaiting_debit_title")
   end
 
+  test "compact rows mark a Pluggy card payment too" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+    waiting = pluggy_card_payment(date: Date.current - 1)
+    unmatched = pluggy_card_payment(date: Date.current - PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS - 1)
+
+    get transactions_url
+    assert_response :success
+    assert_select "##{dom_id(waiting.transaction, :card_payment_status)}", text: /#{I18n.t("transactions.card_payment_status.awaiting_debit")}/
+    assert_select "##{dom_id(unmatched.transaction, :card_payment_status)} a[href=?]", new_transaction_transfer_match_path(unmatched)
+  end
+
+  test "a card payment with a transfer hint keeps a place for its mark, filled when the hint is dismissed" do
+    families(:dylan_family).update!(auto_match_transfers_disabled: true)
+    entry = pluggy_card_payment(date: Date.current - 1)
+    accounts(:depository).entries.create!(name: "Pagamento de fatura", date: entry.date, amount: -entry.amount, currency: entry.currency, entryable: Transaction.new)
+
+    get transactions_url
+    assert_response :success
+    assert_select "##{dom_id(entry.transaction, :transfer_hint)}"
+    assert_select "span.hidden##{dom_id(entry.transaction, :card_payment_status)}"
+
+    delete transaction_transfer_match_path(entry), as: :turbo_stream
+    assert_turbo_stream action: "remove", target: dom_id(entry.transaction, :transfer_hint)
+    assert_turbo_stream action: "replace", target: dom_id(entry.transaction, :card_payment_status) do
+      assert_select "a[href=?]", new_transaction_transfer_match_path(entry)
+    end
+  end
+
   test "past the wait a Pluggy card payment links to the manual match" do
     entry = pluggy_card_payment(date: Date.current - PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS - 1)
 
