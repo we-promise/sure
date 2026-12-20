@@ -76,4 +76,54 @@ class Assistant::Function::GetRecurringTransactionsTest < ActiveSupport::TestCas
 
     assert_empty result[:recurring_transactions]
   end
+
+  test "income is reported apart from spend and never netted against it" do
+    checking = @family.accounts.visible.first
+
+    @family.recurring_transactions.create!(
+      name: "Salary",
+      account: checking,
+      amount: -3000,
+      currency: "USD",
+      bill_type: "income",
+      expected_day_of_month: 25,
+      last_occurrence_date: 1.month.ago.to_date,
+      next_expected_date: 1.month.from_now.to_date,
+      status: "active",
+      occurrence_count: 6
+    )
+
+    result = @fn.call
+
+    assert_equal "$15.99", result[:totals_by_currency]["USD"]
+    assert_equal "$3,000.00", result[:income_totals_by_currency]["USD"]
+
+    salary = result[:recurring_transactions].find { |rt| rt[:name] == "Salary" }
+    netflix = result[:recurring_transactions].find { |rt| rt[:name] == "Netflix" }
+    assert_equal "income", salary[:classification]
+    assert_equal "expense", netflix[:classification]
+  end
+
+  test "income totals are empty when no income is recurring" do
+    assert_equal({}, @fn.call[:income_totals_by_currency])
+  end
+
+  test "totals are kept per currency, never converted into one figure" do
+    @family.recurring_transactions.create!(
+      name: "Streaming EU",
+      account: @family.accounts.visible.first,
+      amount: 9.99,
+      currency: "EUR",
+      expected_day_of_month: 10,
+      last_occurrence_date: 1.month.ago.to_date,
+      next_expected_date: 1.month.from_now.to_date,
+      status: "active",
+      occurrence_count: 3
+    )
+
+    totals = @fn.call[:totals_by_currency]
+
+    assert_equal "$15.99", totals["USD"]
+    assert_equal "€9.99", totals["EUR"]
+  end
 end
