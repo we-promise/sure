@@ -29,13 +29,13 @@ class Holding::StuckProviderPrices
     stuck_ids = stuck.map { |row, _| row.id }.to_set
 
     stuck.each do |row, price|
-      Holding.where(id: row.id).update_all(price: price, amount: row.qty * price, provider_price: row.reported_price)
+      unchanged(row).update_all(price: price, amount: row.qty * price, provider_price: row.reported_price)
     end
 
     provider_rows.each do |row|
       next if row.provider_price.nil? || stuck_ids.include?(row.id)
 
-      Holding.where(id: row.id).update_all(price: row.provider_price, amount: row.qty * row.provider_price, provider_price: nil)
+      unchanged(row).update_all(price: row.provider_price, amount: row.qty * row.provider_price, provider_price: nil)
     end
 
     # Logged when a run first shows up or grows, not on every sync after.
@@ -79,6 +79,12 @@ class Holding::StuckProviderPrices
           .pluck(:id, :security_id, :currency, :date, :qty, Arel.sql("COALESCE(provider_price, price)"), :provider_price, :account_provider_id)
           .map { |values| Row.new(*values) }
       end
+    end
+
+    # A provider write since the read changed the row; the next sync judges it.
+    def unchanged(row)
+      Holding.where(id: row.id, qty: row.qty, provider_price: row.provider_price)
+        .where("COALESCE(provider_price, price) = ?", row.reported_price)
     end
 
     def market_price(security_id, currency, date)

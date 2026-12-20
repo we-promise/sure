@@ -471,4 +471,53 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_equal 92, holding_on(1).price
     assert @account.balances.find_by!(date: 1.day.ago.to_date).holdings_valued_at_parity
   end
+
+  def import_provider_holding(days_ago, qty:, price:)
+    Account::ProviderImportAdapter.new(@account).import_holding(
+      security: @security, quantity: qty, amount: qty * price, currency: "USD", date: days_ago.days.ago.to_date, price: price,
+      account_provider_id: @account_provider.id, source: "coinstats"
+    )
+  end
+
+  # A provider import that lands after the rows were read and before they are
+  # written; the provider leaves provider_price nil, so only the price shows it.
+  test "a provider price change between the read and the repricing is kept" do
+    build_stuck_feed
+    stuck_prices = Holding::StuckProviderPrices.new(@account)
+    stuck_prices.send(:runs)
+    import_provider_holding(1, qty: 10, price: 93)
+
+    stuck_prices.apply!
+
+    assert_equal 93, holding_on(1).price
+    assert_equal 930, holding_on(1).amount
+    assert_nil holding_on(1).provider_price
+  end
+
+  test "a provider quantity change between the read and the repricing is kept" do
+    build_stuck_feed
+    stuck_prices = Holding::StuckProviderPrices.new(@account)
+    stuck_prices.send(:runs)
+    import_provider_holding(1, qty: 12, price: 100)
+
+    stuck_prices.apply!
+
+    assert_equal 1200, holding_on(1).amount
+    assert_equal 100, holding_on(1).price
+    assert_nil holding_on(1).provider_price
+  end
+
+  test "a provider write between the read and a restore is kept" do
+    build_stuck_feed
+    sync
+    Security::Price.where(security: @security).update_all(price: 100)
+    stuck_prices = Holding::StuckProviderPrices.new(@account)
+    stuck_prices.send(:runs)
+    import_provider_holding(1, qty: 10, price: 93)
+
+    stuck_prices.apply!
+
+    assert_equal 93, holding_on(1).price
+    assert_equal 930, holding_on(1).amount
+  end
 end
