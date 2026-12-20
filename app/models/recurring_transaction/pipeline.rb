@@ -30,13 +30,14 @@ class RecurringTransaction
         OccurrenceGenerator.new(series).generate!
       end
 
+      matched_at = Time.current
       matcher = Matcher.new(family)
       matcher.repair_orphans!
       matcher.run!
       PriceChangeDetector.new(family).detect!
       # After matching, so a transaction already entered is linked rather
       # than posted a second time.
-      AutoPoster.new(family).post_due!
+      AutoPoster.new(family).post_due!(matched_at: matched_at)
 
       # Unconditional when asked: the backfiller is idempotent, so re-running
       # it reconstructs nothing twice.

@@ -28,12 +28,17 @@ class GenerateRecurringOccurrencesJob < ApplicationJob
     # books its auto-post series on their due dates. Matching runs first, as
     # in Pipeline#run!: a payment the user entered since the last pipeline
     # run is linked rather than booked a second time. Families with nothing
-    # to post skip both.
+    # due skip both, so opting in does not turn on nightly matching across
+    # the family.
     def post_due_transactions(family)
       return unless family.recurring_transactions.auto_posting.exists?
 
+      poster = RecurringTransaction::AutoPoster.new(family)
+      return unless poster.due?
+
+      matched_at = Time.current
       RecurringTransaction::Matcher.new(family).run!
-      RecurringTransaction::AutoPoster.new(family).post_due!
+      poster.post_due!(matched_at: matched_at)
     end
 
     def generate_for_family(family_id)
@@ -42,13 +47,19 @@ class GenerateRecurringOccurrencesJob < ApplicationJob
       return if family.recurring_transactions_disabled?
 
       # Shares the pipeline's per-family lock so the nightly sweep and the
-      # sync-triggered pipeline serialize against each other.
+      # sync-triggered pipeline serialize against each other. Runs in the
+      # family's zone: the Matcher caps payment dates at Date.current, and a
+      # payment dated the family's today must be matched before posting.
       RecurringTransaction::Pipeline.with_family_lock(family_id) do
-        family.recurring_transactions.active.includes(:recurrence_rules).find_each do |series|
-          RecurringTransaction::OccurrenceGenerator.new(series).generate!
-        end
-
-        post_due_transactions(family)
+        Time.use_zone(family.resolved_time_zone) { generate_and_post(family) }
       end
+    end
+
+    def generate_and_post(family)
+      family.recurring_transactions.active.includes(:recurrence_rules).find_each do |series|
+        RecurringTransaction::OccurrenceGenerator.new(series).generate!
+      end
+
+      post_due_transactions(family)
     end
 end

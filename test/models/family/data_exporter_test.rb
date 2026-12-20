@@ -946,6 +946,28 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "exports auto-posting off for a series whose account is linked to a provider" do
+    manual = @family.recurring_transactions.create!(
+      account: @account, name: "Cash rent", amount: 900, currency: "USD", expected_day_of_month: 1,
+      last_occurrence_date: Date.current, next_expected_date: Date.current, status: "active",
+      occurrence_count: 0, manual: true, auto_post: true
+    )
+    linked = @family.recurring_transactions.create!(
+      account: accounts(:connected), name: "Gym", amount: 40, currency: "USD", expected_day_of_month: 1,
+      last_occurrence_date: Date.current, next_expected_date: Date.current, status: "active",
+      occurrence_count: 0, manual: true
+    )
+    linked.update_columns(auto_post: true, auto_post_from: Date.current)
+
+    Zip::File.open_buffer(@exporter.generate_export) do |zip|
+      rows = zip.read("all.ndjson").split("\n").map { |line| JSON.parse(line) }
+                .select { |line| line["type"] == "RecurringTransaction" }.index_by { |line| line.dig("data", "id") }
+
+      assert_equal true, rows[manual.id]["data"]["auto_post"]
+      assert_equal false, rows[linked.id]["data"]["auto_post"]
+    end
+  end
+
   test "exports recurring transactions in NDJSON" do
     merchant = @family.merchants.create!(name: "Internet Provider")
     recurring_transaction = @family.recurring_transactions.create!(

@@ -22,9 +22,10 @@ class IdentifyRecurringTransactionsJob < ApplicationJob
     # Use advisory lock as final safety net against concurrent execution. A
     # run already holding it may have read the data before the change that
     # scheduled this one (a transfer confirmed mid-run), so retry rather than
-    # drop it.
+    # drop it. Runs in the family's zone, as the nightly sweep does, so
+    # matching and auto-posting agree on what today is.
     acquired = RecurringTransaction::Pipeline.with_family_lock(family_id) do
-      RecurringTransaction::Pipeline.new(family).run!
+      Time.use_zone(family.resolved_time_zone) { RecurringTransaction::Pipeline.new(family).run! }
     end
     retry_job(wait: DEBOUNCE_DELAY) unless acquired
   end

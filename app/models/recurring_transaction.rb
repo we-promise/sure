@@ -69,7 +69,7 @@ class RecurringTransaction < ApplicationRecord
   before_validation :derive_transfer_bill_type
   validate :transfer_day_not_taken, on: :update, if: :transfer_day_changing?
   before_save :sync_transfer_dedup_scope, if: :transfer_day_changing?
-  before_save :stamp_auto_post_from, if: :will_save_change_to_auto_post?
+  before_save :stamp_auto_post_from, if: -> { will_save_change_to_auto_post? || (auto_post? && auto_post_from.nil?) }
 
   # Columns whose change reshapes the occurrence stream. Amount is absent on
   # purpose: open occurrences inherit it at read time.
