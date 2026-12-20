@@ -8,9 +8,39 @@ zh-TW:
           main_system_prompt:
             title: 主系統提示詞 (System Prompt)
             subtitle: 核心指令，決定 AI 助手在每一段對話中的行為
+            label: 對話系統提示詞
           transaction_categorizer:
             title: 交易分類器
             subtitle: AI 會根據您定義的分類自動為交易分類
+            label: 分類提示詞
           merchant_detector:
             title: 商家偵測器
             subtitle: AI 會辨識交易資料並自動補全商家資訊
+            label: 商家偵測提示詞
+          save: 儲存提示詞
+          save_confirm:
+            title: 要儲存自訂 AI 提示詞嗎？
+            body: 自訂的覆寫提示詞會取代您家庭的內建系統指示與安全防護（例如理財建議的限制）。
+            dont_show_again: 不再顯示此警告
+            cancel: 取消
+            confirm: 確認
+          dropped:
+            title: 有一項提示詞覆寫未被採用
+            body: 現在無論由哪個供應商執行，分類和商家偵測都各只保留一項覆寫。您原本設定了兩項不同的覆寫，因此保留了此執行個體所用供應商的那一項。另一項會顯示在下方，直到您儲存此頁面為止。
+            categorize_transactions: 您的另一項分類覆寫
+            detect_merchants: 您的另一項商家偵測覆寫
+          insight_dig_in:
+            title: 深入分析洞察
+            subtitle: 使用 AI 深入分析洞察時的第一則對話訊息
+            label: 深入分析訊息
+        prompt_field:
+          provider_openai: OpenAI
+          reset: 重設為預設值
+          reset_confirm_title: 要重設為預設提示詞嗎？
+          reset_confirm_body: 這會捨棄您的自訂提示詞，並恢復內建的預設指示。
+          status_custom: 正在使用您的自訂提示詞
+          status_default: 正在使用內建預設值
+          format_risk: '您的 %{provider} 提示詞少了 {"%{key}": ...} 範例。每個請求仍會要求這種格式，因此通常仍能正常解析；但若覆寫的提示詞要求不同的輸出格式，解析就會失敗。'
+        update:
+          success: AI 提示詞已更新
+          multiple_errors: 多個提示詞過長（上限為 %{count} 個字元）
