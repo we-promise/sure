@@ -204,7 +204,7 @@ class ReceiptScan::Processor
       problems.each { |problem| scan.flag!(problem["reason"], **problem.except("reason").symbolize_keys) }
       # No way of reading gave an answer that passed (a page went unread, or every answer had a
       # blocking problem): the first answer is applied, for the user to check. Flagged unless a
-      # blocking problem already explains it, so it isn't taken for the payment's whole receipt.
+      # blocking problem already explains it, so a bank import doesn't claim part of a receipt.
       scan.flag!(:incomplete_reading) if @generation&.outcome&.passed? == false && !blocked?
 
       transaction = resolve_transaction
@@ -358,7 +358,7 @@ class ReceiptScan::Processor
     end
 
     # A payment the user already split keeps their parts. An unmatchable reading is flagged rather
-    # than split: a split counts as the user's edit, after which the reading is relied on. A reading
+    # than split: a split counts as the user's edit, which would let a bank import claim it. A reading
     # with a negative discount isn't split: its lines can add up only because of that discount.
     def categorize(entry)
       return if extraction.total.nil? || entry.amount != extraction.total || entry.currency != extraction.currency

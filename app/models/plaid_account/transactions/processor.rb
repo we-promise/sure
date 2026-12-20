@@ -44,17 +44,37 @@ class PlaidAccount::Transactions::Processor
 
     # Entries are imported through Account::ProviderImportAdapter, which keys them
     # on external_id + source and leaves plaid_id empty. Only entries that predate
-    # the adapter carry plaid_id, so a removal has to look in both places. A receipt matched to the
-    # removed transaction is the user's and stays, as an entry of its own.
+    # the adapter carry plaid_id, so a removal has to look in both places. A receipt outlives the
+    # Plaid transaction, pending or booked, that it was matched to: it waits for a booking instead.
+    # Decided under the locks a scan attaches its receipt under, since one can attach after the
+    # batch was loaded.
     def remove_plaid_transaction(raw_transaction)
       transaction_id = raw_transaction["transaction_id"]
       return if transaction_id.blank?
 
-      removed = account.entries
-        .where(external_id: transaction_id, source: PlaidEntry::Processor::SOURCE)
-        .or(account.entries.where(plaid_id: transaction_id))
-      removed.with_receipt.find_each { |entry| entry.release_receipt_claim!(PlaidEntry::Processor::SOURCE) }
-      removed.without_receipt.destroy_all
+      account.entries
+             .where(external_id: transaction_id, source: PlaidEntry::Processor::SOURCE)
+             .or(account.entries.where(plaid_id: transaction_id))
+             .find_each do |entry|
+               transaction = entry.entryable if entry.entryable.is_a?(Transaction)
+               ReceiptLocks.hold(transactions: transaction, entries: entry) do
+                 next unless removed_transaction?(entry, transaction_id)
+
+                 if entry.entryable.try(:from_receipt?)
+                   entry.release_receipt_claim!(PlaidEntry::Processor::SOURCE, booked: true)
+                 else
+                   entry.destroy!
+                 end
+               end
+             rescue ActiveRecord::RecordNotFound
+               nil # deleted meanwhile
+             end
+    end
+
+    # Whether the entry, read again under its locks, is still the transaction Plaid removed: a sync
+    # may have booked it under another id while the removal waited.
+    def removed_transaction?(entry, transaction_id)
+      (entry.external_id == transaction_id && entry.source == PlaidEntry::Processor::SOURCE) || entry.plaid_id == transaction_id
     end
 
     # Since we find_or_create_by transactions, we don't need a distinction between added/modified

@@ -357,6 +357,18 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert @entry.excluded?
   end
 
+  test "resplit! gives the new parts a pending parent's flags" do
+    @entry.split!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
+    @entry.transaction.update!(extra: { "up" => { "pending" => true } })
+    @entry.sync_split_parts_pending!
+
+    assert @entry.resplit!([ { name: "C", amount: 30 }, { name: "D", amount: 70 } ])
+
+    parts = @entry.reload.child_entries.includes(:entryable).to_a
+    assert_equal 2, parts.size
+    assert parts.all? { _1.transaction.pending? }, "the new parts should be pending with their parent"
+  end
+
   test "resplit! does not resurrect a split another caller removed" do
     @entry.split!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
     stale = Entry.find(@entry.id)

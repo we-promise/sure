@@ -14,6 +14,9 @@ class Account::ProviderImportAdapter
     @skipped_entries = []
   end
 
+  # How this import treats receipts, read again for each row.
+  def receipt_claim = ReceiptClaim.for(self)
+
   # Imports a transaction from a provider
   #
   # @param external_id [String] Unique identifier from the provider (e.g., "plaid_12345", "simplefin_abc")
@@ -41,6 +44,8 @@ class Account::ProviderImportAdapter
     raise ArgumentError, "source is required" if source.blank?
 
     Account.transaction do
+      receipts = receipt_claim
+
       # Find or initialize by both external_id AND source
       # This allows multiple providers to sync same account with separate entries
       entry = account.entries.find_or_initialize_by(external_id: external_id, source: source) do |e|
@@ -62,9 +67,10 @@ class Account::ProviderImportAdapter
       # that the provider now delivers as booked under the same id becomes a normal
       # entry again. Entries the user excluded are never touched. An import_locked
       # entry that is not user_modified keeps its pending flag below, so it stays
-      # excluded rather than being re-excluded on every sync.
+      # excluded rather than being re-excluded on every sync. An import_locked receipt
+      # is the exception: the booking clears its pending flag below.
       if entry.persisted? && !incoming_pending && entry.auto_excluded_pending? &&
-          (entry.user_modified? || !entry.import_locked?)
+          (entry.user_modified? || !entry.import_locked? || receipts.receipt?(entry))
         entry.update!(excluded: false) # also drops the mark (Entry callback)
       end
 
@@ -80,15 +86,21 @@ class Account::ProviderImportAdapter
           # for pending and booked, so the entry is found by external_id rather than going
           # through the auto-claim path. Without this, a user who categorised a pending entry
           # (setting user_modified=true) would see the pending badge stuck forever.
-          # Excluded and import_locked entries are intentionally left untouched.
+          # Excluded and import_locked entries are intentionally left untouched, except a split
+          # parent (excluded for its parts, not by the user) and an import-locked receipt, whose
+          # pending flag only the receipt claim below wrote.
           #
           # Load-bearing even though the namespace refresh below usually rewrites the
           # same branch: an entry that is both user_modified and import_locked reaches
           # here (determine_skip_reason reports user_modified first) but is excluded
           # from that refresh, so this is the only thing that clears its pending flag.
-          if skip_reason == "user_modified" && !incoming_pending && entry.entryable.is_a?(Transaction)
+          clears_pending = skip_reason == "user_modified" ||
+            (skip_reason == "excluded" && entry.split_parent?) ||
+            (skip_reason == "import_locked" && receipts.receipt?(entry))
+          if clears_pending && !incoming_pending && entry.entryable.is_a?(Transaction)
             if entry.transaction.pending?
               entry.transaction.update!(extra: clear_pending_flags_from_extra(entry.transaction.extra))
+              entry.sync_split_parts_pending!
             end
           end
           # Refresh the provider's own namespaces on a protected entry. Without this
@@ -121,9 +133,15 @@ class Account::ProviderImportAdapter
       # This handles the case where a user manually created or CSV imported a transaction
       # before linking their account to a provider
       # Note: We don't pass name here to allow matching even when provider formats names differently
+      transfer_like = Transaction::TRANSFER_KINDS.include?(kind.to_s) || Transaction::INTERNAL_MOVEMENT_LABELS.include?(investment_activity_label)
+
       if entry.new_record? && allow_heuristic_matching
-        scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency)
-        duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency) unless scheduled
+        scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency, candidates: receipts.candidates)
+        unless scheduled
+          claimed = receipts.claim(date:, amount:, currency:, source:, pending: incoming_pending, pending_transaction_id:, transfer: transfer_like)
+          receipt = claimed if claimed.is_a?(Entry)
+          duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency, candidates: receipts.candidates) unless claimed
+        end
 
         if scheduled
           # A bill or paycheck the user entered ahead of time has now been
@@ -134,6 +152,21 @@ class Account::ProviderImportAdapter
           # be recognized when the booked version arrives under a new id.
           entry = scheduled
           entry.assign_attributes(external_id: external_id, source: source, date: date)
+        elsif receipt&.import_locked?
+          # An import owns this entry: link the provider's id and change nothing else but the
+          # pending flag, by which a booking under a new id finds it.
+          receipt.update!(external_id: external_id, source: source)
+          if incoming_pending
+            apply_provider_extra(receipt, pending_flags_from(extra), [])
+            receipt.sync_split_parts_pending!
+          end
+          record_skip(receipt, "import_locked")
+          return receipt
+        elsif receipt
+          # A receipt is claimed the same way, but it already carries the day of
+          # the purchase, which the financial-attribute guard below keeps.
+          entry = receipt
+          entry.assign_attributes(external_id: external_id, source: source)
         elsif duplicate
           # Check if duplicate is protected - if so, link but don't modify
           if duplicate.protected_from_sync?
@@ -163,18 +196,24 @@ class Account::ProviderImportAdapter
 
         # PRIORITY 2: Fallback to EXACT amount match (for SimpleFIN and providers without linking IDs)
         # Only searches backward in time - pending date must be <= posted date
-        if pending_match.nil? && allow_heuristic_matching
-          pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source)
+        heuristic_pending_match = pending_match.nil? && allow_heuristic_matching
+        if heuristic_pending_match
+          pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source) do |candidates, dates|
+            receipts.pending_candidates(candidates, dates, transfer: transfer_like)
+          end
           if pending_match
             Rails.logger.info("Reconciling pending→posted via exact amount match: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
           end
         end
+        pending_match = receipts.settled(pending_match, transfer: heuristic_pending_match && transfer_like) if pending_match
 
         if pending_match
           old_pending_external_id = pending_match.external_id
           pending_entry_date      = pending_match.date
           entry = pending_match
           entry.assign_attributes(external_id: external_id)
+          # A receipt the stale-pending cleanup excluded counts again once its booking arrives.
+          entry.excluded = false if entry.auto_excluded_pending? && !entry.split_parent?
 
           # Clear the pending flag so this entry no longer shows as pending after being claimed
           # by a booked transaction. Also record the old external_id so the sync engine can
@@ -205,6 +244,7 @@ class Account::ProviderImportAdapter
 
       # Track if this is a new posted transaction (for fuzzy suggestion after save)
       is_new_posted = entry.new_record? && !incoming_pending
+      stored_as_pending = entry.persisted? && Transaction.pending_extra?(entry.transaction.attribute_in_database("extra"))
 
       # Preserve the original pending date across all syncs:
       # - First claim: pending_entry_date is captured from the pending match above
@@ -227,7 +267,8 @@ class Account::ProviderImportAdapter
       # Amount and currency only make sense together, so a lock on either keeps both.
       financial_attributes = { amount: amount, currency: currency, date: effective_date }
       if entry.persisted?
-        financial_attributes.delete(:date) if entry.locked?(:date)
+        # A receipt's date is the day of the purchase; the bank books it days later.
+        financial_attributes.delete(:date) if entry.locked?(:date) || receipts.receipt?(entry)
         financial_attributes.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
       end
       entry.assign_attributes(financial_attributes)
@@ -307,6 +348,7 @@ class Account::ProviderImportAdapter
 
       entry.save!
       entry.transaction.save! if entry.transaction.changed?
+      entry.sync_split_parts_pending! if stored_as_pending != entry.transaction.pending?
 
       # Auto-resolve any open Goal pledges on this account whose tolerance
       # window matches the posted transaction. Idempotent via the partial-unique
@@ -837,7 +879,9 @@ class Account::ProviderImportAdapter
   #   provider sync: a provider must not claim another provider's entry. A
   #   statement import passes true, because the whole question it is asking is
   #   whether this transaction already arrived via sync.
-  def find_duplicate_transaction(date:, amount:, currency:, name: nil, exclude_entry_ids: nil, date_window: 0, include_provider_entries: false)
+  # @param candidates [ActiveRecord::Relation] the entries that may be the duplicate.
+  #   By default a receipt counts only where it stands for one payment of its amount.
+  def find_duplicate_transaction(date:, amount:, currency:, name: nil, exclude_entry_ids: nil, date_window: 0, include_provider_entries: false, candidates: Entry.statement_duplicate_candidates)
     # Convert date to Date object if it's a string
     date = Date.parse(date.to_s) unless date.is_a?(Date)
 
@@ -857,6 +901,7 @@ class Account::ProviderImportAdapter
                    .where(amount: amount)
                    .where(currency: currency)
                    .where(parent_entry_id: nil)
+                   .merge(candidates)
 
     query = if date_window.to_i.zero?
       query.where(date: date)
@@ -890,14 +935,16 @@ class Account::ProviderImportAdapter
   # and currency. Only entries created before their own date qualify, so
   # ordinary manual entries keep find_duplicate_transaction's exact-date rule.
   #
+  # @param candidates [ActiveRecord::Relation] the entries that may be the scheduled one
   # @return [Entry, nil] the closest-dated match, or nil
-  def find_scheduled_transaction(date:, amount:, currency:, date_window: SCHEDULED_MATCH_WINDOW_DAYS)
+  def find_scheduled_transaction(date:, amount:, currency:, date_window: SCHEDULED_MATCH_WINDOW_DAYS, candidates: Entry.all)
     date = Date.parse(date.to_s) unless date.is_a?(Date)
 
     account.entries
       .where(entryable_type: "Transaction", external_id: nil, amount: amount, currency: currency)
       .where(date: (date - date_window.days)..(date + date_window.days))
       .where("entries.created_at < entries.date")
+      .merge(candidates)
       .to_a
       .min_by { |entry| [ (entry.date - date).abs, entry.created_at ] }
   end
@@ -910,9 +957,12 @@ class Account::ProviderImportAdapter
   # @param currency [String] Currency code
   # @param source [String] Provider name (e.g., "simplefin")
   # @param date_window [Integer] Days to search around the posted date (default: 8)
+  # @yield [candidates, dates] optionally narrows or widens the candidates, given the posted
+  #   dates they were searched in, and returns the ones to consider
   # @return [Entry, nil] The pending entry, or nil when none or several match
   def find_pending_transaction(date:, amount:, currency:, source:, date_window: 8)
     date = Date.parse(date.to_s) unless date.is_a?(Date)
+    dates = (date - date_window.days)..date # Pending must be ON or BEFORE posted date
 
     # Look for entries that:
     # 1. Same account (implicit via account.entries)
@@ -928,11 +978,11 @@ class Account::ProviderImportAdapter
       .where(source: source)
       .where(amount: amount)
       .where(currency: currency)
-      .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
+      .where(date: dates)
       .where(Transaction.pending_sql("transactions"))
       .where(excluded: false)
-      .limit(2)
-      .to_a
+    candidates = yield(candidates, dates) if block_given?
+    candidates = candidates.limit(2).to_a
 
     # Amount, currency and date alone cannot tell two same-amount pendings apart,
     # so only claim when the match is unambiguous (#2013). Otherwise the posted
@@ -978,6 +1028,8 @@ class Account::ProviderImportAdapter
       .where(date: (date - date_window.days)..date) # Pending ON or BEFORE posted
       .where("ABS(entries.amount) BETWEEN ? AND ?", min_pending_abs, max_pending_abs)
       .where(Transaction.pending_sql("transactions"))
+      # merge_with_duplicate! refuses a split pending entry, so it is never suggested.
+      .excluding_split_parents
 
     # If merchant_id is provided, prioritize matching by merchant
     if merchant_id.present?
@@ -1043,6 +1095,7 @@ class Account::ProviderImportAdapter
       .where(date: (date - date_window.days)..date)
       .where("ABS(entries.amount) BETWEEN ? AND ?", min_pending_abs, max_pending_abs)
       .where(Transaction.pending_sql("transactions"))
+      .excluding_split_parents
 
     # For low confidence, require BOTH merchant AND name match (stronger signal needed)
     if merchant_id.present? && name.present?
@@ -1343,6 +1396,16 @@ class Account::ProviderImportAdapter
       owned
     end
 
+    # Only the pending flags out of a provider payload, for an entry that takes nothing else.
+    #
+    # @param extra [Hash] the incoming provider metadata
+    # @return [Hash] each pending provider namespace with just its pending flag
+    def pending_flags_from(extra)
+      extra.deep_stringify_keys.slice(*Transaction::PENDING_PROVIDERS).filter_map do |provider, data|
+        [ provider, { "pending" => data["pending"] } ] if data.is_a?(Hash) && data.key?("pending")
+      end.to_h
+    end
+
     # Removes the pending flag every provider writes under its own namespace,
     # dropping a namespace that held nothing else. Used when a booked version of
     # a transaction arrives and the stale flag would otherwise stick forever.
@@ -1350,14 +1413,6 @@ class Account::ProviderImportAdapter
     # @param extra [Hash, nil] the transaction's current extra
     # @return [Hash] a copy with the pending flags removed
     def clear_pending_flags_from_extra(extra)
-      ex = (extra || {}).deep_dup
-      ex = {} unless ex.is_a?(Hash)
-      Transaction::PENDING_PROVIDERS.each do |provider|
-        next unless ex.key?(provider)
-        next unless ex[provider].is_a?(Hash)
-        ex[provider].delete("pending")
-        ex.delete(provider) if ex[provider].empty?
-      end
-      ex
+      Transaction.without_pending_flags(extra)
     end
 end

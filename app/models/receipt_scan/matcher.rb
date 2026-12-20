@@ -52,7 +52,7 @@ class ReceiptScan::Matcher
     end
 
     # Another read, matchable receipt on this account for the same amount and receipt date (its
-    # read date: a receipt merged into a bank entry carries the bank's). One paid another way, or by another seller
+    # read date: a claimed receipt carries the bank's). One paid another way, or by another seller
     # when both readings name theirs, is another purchase.
     def earlier_receipt_entry
       return if extraction.total.nil? || extraction.date.nil? || extraction.currency.blank?

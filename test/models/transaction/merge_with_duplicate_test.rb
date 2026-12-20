@@ -83,6 +83,20 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_equal @category_a, posted_tx.category
   end
 
+  test "a pending split part is not offered a posted entry nor merged into one" do
+    @pending_entry.split!([ { name: "Coffee", amount: 6, category_id: nil }, { name: "Cake", amount: 4, category_id: nil } ])
+    @pending_entry.sync_split_parts_pending!
+    part = @pending_entry.child_entries.find_by!(name: "Coffee")
+    part_tx = part.transaction
+    assert part_tx.pending?
+    part_tx.update!(extra: part_tx.extra.merge("potential_posted_match" => { "entry_id" => @posted_entry.id, "dismissed" => false }))
+
+    assert_empty part_tx.pending_duplicate_candidates
+    assert_no_difference "Entry.count" do
+      assert_not part_tx.merge_with_duplicate!
+    end
+  end
+
   test "a receipt still being read is not a merge target and isn't offered as one" do
     attach_receipt(@posted_entry, status: "processing")
 
@@ -90,6 +104,16 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
       assert_not @pending_entry.transaction.merge_with_duplicate!
     end
     assert_not_includes @pending_entry.transaction.pending_duplicate_candidates, @posted_entry
+  end
+
+  test "a split pending entry is not merged, so its parts are kept" do
+    parts = @pending_entry.split!([ { name: "Coffee", amount: 6, category_id: nil }, { name: "Cake", amount: 4, category_id: nil } ])
+
+    assert_no_difference "Entry.count" do
+      assert_not @pending_entry.transaction.merge_with_duplicate!
+    end
+
+    assert_equal parts.map(&:id).sort, @pending_entry.reload.child_entries.pluck(:id).sort
   end
 
   test "a pending and a posted transaction that both have a receipt are not merged" do
@@ -313,7 +337,7 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     end
   end
 
-  test "offers no posted entry with a receipt to a pending receipt" do
+  test "offers no posted entry to a split pending entry, nor one with a receipt to a pending receipt" do
     receipt_posted = create_transaction(account: @account, name: "Receipt", date: 1.day.ago.to_date, amount: 10, currency: "USD",
                                         entryable: Transaction.new)
     attach_receipt(receipt_posted)
@@ -323,6 +347,10 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     candidates = pending_tx.pending_duplicate_candidates
     assert_includes candidates, @posted_entry
     assert_not_includes candidates, receipt_posted
+
+    @pending_entry.split!([ { name: "Coffee", amount: 6, category_id: nil }, { name: "Cake", amount: 4, category_id: nil } ])
+
+    assert_empty pending_tx.reload.pending_duplicate_candidates
   end
 
   # --- C-1: concurrent deletion of posted entry ---

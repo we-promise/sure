@@ -64,27 +64,112 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_nil account.entries.find_by(external_id: retracted_id)
   end
 
-  test "keeps a receipt matched to a transaction Plaid removed" do
+  test "a receipt a retracted pending transaction claimed stays, waiting for its booking" do
     account = @plaid_account.current_account
     receipt = account.entries.create!(
-      name: "Corner Grocer", date: 3.days.ago.to_date, amount: 50, currency: "USD",
-      external_id: "removed_by_plaid", source: PlaidEntry::Processor::SOURCE,
+      name: "Corner Grocer", date: Date.current, amount: 50, currency: "USD",
+      external_id: "retracted_hold", source: PlaidEntry::Processor::SOURCE,
       entryable: Transaction.new(extra: { "plaid" => { "pending" => true } })
     )
     attach_receipt(receipt)
-    @plaid_account.update!(raw_transactions_payload: { added: [], modified: [], removed: [ { "transaction_id" => "removed_by_plaid" } ] })
+    @plaid_account.update!(raw_transactions_payload: { added: [], modified: [], removed: [ { "transaction_id" => "retracted_hold" } ] })
 
     assert_no_difference [ "Entry.count", "Purchase.count", "ReceiptScan.count" ] do
       PlaidAccount::Transactions::Processor.new(@plaid_account).process
     end
+
     receipt.reload
     assert_equal [ nil, nil ], [ receipt.external_id, receipt.source ]
     assert_not receipt.transaction.pending?
+  end
 
-    booking = Account::ProviderImportAdapter.new(account).import_transaction(
-      external_id: "plaid_bookshop", amount: 50, currency: "USD", date: Date.current, name: "Bookshop", source: PlaidEntry::Processor::SOURCE
+  test "a receipt matched to a booked transaction Plaid removed stays, without Plaid's id" do
+    account = @plaid_account.current_account
+    receipt = account.entries.create!(
+      name: "Corner Grocer", date: Date.current, amount: 50, currency: "USD",
+      external_id: "removed_booking", source: PlaidEntry::Processor::SOURCE,
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => false } })
     )
-    assert_not_equal receipt.id, booking.id
+    attach_receipt(receipt)
+    @plaid_account.update!(raw_transactions_payload: { added: [], modified: [], removed: [ { "transaction_id" => "removed_booking" } ] })
+
+    assert_no_difference [ "Entry.count", "Purchase.count", "ReceiptScan.count" ] do
+      PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    end
+
+    receipt.reload
+    assert_equal [ nil, nil ], [ receipt.external_id, receipt.source ]
+    assert_nil receipt.transaction.extra["plaid"]
+  end
+
+  test "a receipt a scan attached while the removal waited for its locks stays" do
+    account = @plaid_account.current_account
+    entry = account.entries.create!(
+      name: "Corner Grocer", date: Date.current, amount: 50, currency: "USD",
+      external_id: "removed_hold", source: PlaidEntry::Processor::SOURCE,
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => true } })
+    )
+    @plaid_account.update!(raw_transactions_payload: { added: [], modified: [], removed: [ { "transaction_id" => "removed_hold" } ] })
+    written = false
+    callback = lambda do |*, payload|
+      next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id" = .* FOR UPDATE/)
+
+      written = true
+      attach_receipt(Transaction.find(entry.entryable_id))
+    end
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    end
+
+    assert written
+    entry.reload
+    assert_nil entry.external_id
+    assert entry.transaction.from_receipt?
+  end
+
+  test "an entry booked under another id while the removal waited for its locks is left alone" do
+    account = @plaid_account.current_account
+    receipt = account.entries.create!(
+      name: "Corner Grocer", date: Date.current, amount: 50, currency: "USD",
+      external_id: "removed_hold", source: PlaidEntry::Processor::SOURCE,
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => true } })
+    )
+    attach_receipt(receipt)
+    provider_only = account.entries.create!(
+      name: "Bookshop", date: Date.current, amount: 20, currency: "USD",
+      external_id: "removed_other", source: PlaidEntry::Processor::SOURCE,
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => true } })
+    )
+    legacy = account.entries.create!(
+      name: "Legacy", date: Date.current, amount: 30, currency: "USD", plaid_id: "removed_legacy", entryable: Transaction.new
+    )
+    rebooked = { receipt.entryable_id => receipt, provider_only.entryable_id => provider_only, legacy.entryable_id => legacy }
+    @plaid_account.update!(raw_transactions_payload: {
+      added: [], modified: [],
+      removed: %w[removed_hold removed_other removed_legacy].map { { "transaction_id" => _1 } }
+    })
+    callback = lambda do |*, payload|
+      next unless payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id" = .* FOR UPDATE/)
+
+      binds = payload[:type_casted_binds]
+      entry = rebooked.delete((binds.respond_to?(:call) ? binds.call : binds).first)
+      next unless entry
+
+      Entry.where(id: entry.id).update_all(entry.plaid_id ? { plaid_id: "posted_legacy" } : { external_id: "posted_#{entry.name.parameterize}" })
+    end
+
+    assert_no_difference [ "Entry.count", "Purchase.count" ] do
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+        PlaidAccount::Transactions::Processor.new(@plaid_account).process
+      end
+    end
+
+    assert_empty rebooked
+    assert_equal [ "posted_corner-grocer", PlaidEntry::Processor::SOURCE ], [ receipt.reload.external_id, receipt.source ]
+    assert receipt.transaction.pending?
+    assert_equal "posted_bookshop", provider_only.reload.external_id
+    assert_equal "posted_legacy", legacy.reload.plaid_id
   end
 
   test "leaves another provider's entry with the same external id alone" do
