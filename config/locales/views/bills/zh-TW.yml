@@ -1,4 +1,3 @@
----
 zh-TW:
   bills:
     smart_configurations:
@@ -11,3 +10,7 @@ zh-TW:
         stop: 停止
         stopped: 已停止。模型可能仍會完成這次請求，但這裡不會有任何變更。
         back: 返回帳單
+    index:
+      notices_heading: 異動
+    all:
+      current_bills: 目前的帳單
