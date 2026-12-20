@@ -46,11 +46,21 @@ class Provider::Pluggy
   class AuthenticationError < Error; end
 
   # Guards the /auth call so concurrent first-time callers don't each re-auth.
+  LOOPBACK_HOSTS = %w[localhost 127.0.0.1 ::1 [::1]].freeze
+
   @api_key_mutex = Mutex.new
 
   class << self
+    # Every request carries the client secret or the API key, so a base URL
+    # that is not HTTPS is refused unless it is on this machine.
     def base_url
-      Rails.configuration.x.pluggy&.base_url || DEFAULT_BASE_URL
+      url = Rails.configuration.x.pluggy&.base_url || DEFAULT_BASE_URL
+      uri = URI.parse(url)
+      return url if uri.scheme == "https" || uri.host.in?(LOOPBACK_HOSTS)
+
+      raise ConfigurationError.new("PLUGGY_API_BASE_URL must use HTTPS", :configuration)
+    rescue URI::InvalidURIError
+      raise ConfigurationError.new("PLUGGY_API_BASE_URL is not a URL", :configuration)
     end
 
     # Pluggy authenticates with an `X-API-KEY` header (not Bearer).

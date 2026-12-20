@@ -58,6 +58,7 @@ pt-BR:
       success: Conexão da Pluggy adicionada. A primeira sincronização está em andamento; quando terminar, clique em Configurar contas na conexão para escolher quais contas trazer.
     default_connection_name: Conexão Pluggy
     destroy:
+      item_changed: Esta conexão recebeu outro Item ID enquanto era removida, por isso foi mantida. Confira e remova de novo.
       pluggy_unreachable: "Não foi possível falar com a Pluggy para remover o login do banco desta conexão. Nada foi alterado: tente de novo em alguns minutos."
       success: Conexão da Pluggy removida
     errors:
