@@ -907,7 +907,10 @@ class SimplefinItem::Importer
     # survives a failed sync: last_synced_at is derived from the latest
     # completed sync, so it does not move when a run fails partway through.
     def persist_regular_sync_resume_at(resume_at)
-      simplefin_item.update!(
+      # update_columns, not update!: a skipped account can leave an invalid
+      # SimplefinAccount in the association, and writing the marker must not
+      # fail validation because of the very window it is recording.
+      simplefin_item.update_columns(
         regular_sync_resume_at: resume_at,
         regular_sync_resume_account_ids: linked_simplefin_account_ids
       )
@@ -916,7 +919,7 @@ class SimplefinItem::Importer
     def clear_regular_sync_resume_at
       return unless simplefin_item.regular_sync_resume_at
 
-      simplefin_item.update!(regular_sync_resume_at: nil, regular_sync_resume_account_ids: [])
+      simplefin_item.update_columns(regular_sync_resume_at: nil, regular_sync_resume_account_ids: [])
     end
 
     def regular_sync_resume_accounts_match?
