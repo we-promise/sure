@@ -9,13 +9,13 @@ zh-TW:
       ai_documents_label: 文件
       ai_endpoints_label: 端點
       ai_families_label: 家庭
-      ai_family_routes_label: 我們的路線
-      ai_features_label: 人工智慧特點
-      ai_household_section_title: 家庭人工智慧
-      ai_instance_section_title: 實例人工智慧
-      ai_keys_label: 鑰匙和支出
+      ai_family_routes_label: 我們的路由
+      ai_features_label: AI 功能
+      ai_household_section_title: 家庭 AI
+      ai_instance_section_title: 執行個體 AI
+      ai_keys_label: 金鑰與支出
       ai_prompts_label: AI 提示詞
-      ai_routes_label: 路線
+      ai_routes_label: 路由
       auto_matches_label: 自動配對
       background_jobs_label: 背景工作
       api_key_label: API 金鑰
