@@ -547,4 +547,51 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_equal 92, holding_on(1).price
     assert_equal 100, holding_on(1).provider_price
   end
+
+  # The replay clears the marker on a day that is still stuck.
+  test "a provider replaying a stuck day does not log the run again" do
+    build_stuck_feed
+    sync
+    import_provider_holding(2, qty: 10, price: 100)
+
+    assert_no_difference -> { DebugLogEntry.where(source: "Holding::StuckProviderPrices").count } do
+      sync
+    end
+  end
+
+  test "a stuck run that grows is logged again" do
+    build_stuck_feed
+    holding_on(0).destroy!
+    sync
+    import_provider_holding(0, qty: 10, price: 90)
+
+    assert_difference -> { DebugLogEntry.where(source: "Holding::StuckProviderPrices").count }, 1 do
+      sync
+    end
+    assert_equal 1.day.ago.to_date.iso8601, DebugLogEntry.where(source: "Holding::StuckProviderPrices").order(:created_at).last.metadata["last_stuck_date"]
+  end
+
+  test "a stuck run that gains an earlier market day is logged again" do
+    build_stuck_feed(market_prices: { 6 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 92, 0 => 90 })
+    sync
+    Security::Price.create!(security: @security, date: 5.days.ago.to_date, price: 100, currency: "USD")
+
+    assert_difference -> { DebugLogEntry.where(source: "Holding::StuckProviderPrices").count }, 1 do
+      sync
+    end
+    assert_equal 5.days.ago.to_date.iso8601, DebugLogEntry.where(source: "Holding::StuckProviderPrices").order(:created_at).last.metadata["first_stuck_date"]
+  end
+
+  test "the same run logged for another account still logs for this one" do
+    build_stuck_feed
+    other = @family.accounts.create!(name: "Other", balance: 0, currency: "USD", accountable: Investment.new)
+    DebugLogEntry.create!(
+      category: "provider_sync", level: "warn", message: "Stuck", source: "Holding::StuckProviderPrices", account: other,
+      metadata: { security_id: @security.id, currency: "USD", first_stuck_date: 5.days.ago.to_date.iso8601, last_stuck_date: 1.day.ago.to_date.iso8601 }
+    )
+
+    assert_difference -> { DebugLogEntry.where(source: "Holding::StuckProviderPrices", account: @account).count }, 1 do
+      sync
+    end
+  end
 end

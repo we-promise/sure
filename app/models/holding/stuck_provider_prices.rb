@@ -39,7 +39,7 @@ class Holding::StuckProviderPrices
     end
 
     # Logged when a run first shows up or grows, not on every sync after.
-    runs.each { |run| capture(run) if run.rows.any? { |row| row.provider_price.nil? && run.market_prices[row.date] } }
+    runs.each { |run| capture(run) unless logged?(run) }
   end
 
   private
@@ -112,6 +112,12 @@ class Holding::StuckProviderPrices
         .index_by { |price| [ price.security_id, price.currency, price.date ] }
     end
 
+    def logged?(run)
+      DebugLogEntry.where(account: account, source: self.class.name)
+        .where("metadata @> ?", run_key(run).to_json)
+        .exists?
+    end
+
     def capture(run)
       first = run.rows.find { |row| run.market_prices[row.date] }
       account_provider = AccountProvider.find_by(id: first.account_provider_id)
@@ -123,14 +129,20 @@ class Holding::StuckProviderPrices
         account: account,
         account_provider: account_provider,
         provider_key: account_provider&.provider_name,
-        metadata: {
-          security_id: first.security_id,
-          currency: first.currency,
-          first_stuck_date: first.date.iso8601,
-          last_stuck_date: run.rows.last.date.iso8601,
+        metadata: run_key(run).merge(
           provider_price: first.reported_price.to_s,
           market_price: run.market_prices[first.date].to_s
-        }
+        )
       )
+    end
+
+    def run_key(run)
+      first = run.rows.find { |row| run.market_prices[row.date] }
+      {
+        security_id: first.security_id,
+        currency: first.currency,
+        first_stuck_date: first.date.iso8601,
+        last_stuck_date: run.rows.last.date.iso8601
+      }
     end
 end
