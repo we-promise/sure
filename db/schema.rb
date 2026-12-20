@@ -2331,6 +2331,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
     t.date "anchor_date"
     t.boolean "auto_post", default: false, null: false
     t.date "auto_post_from"
+    t.datetime "auto_post_enabled_at"
     t.boolean "autopay", default: false, null: false
     t.string "bill_type", default: "bill", null: false
     t.date "cancelled_on"

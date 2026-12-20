@@ -2,6 +2,7 @@ class AddAutoPostToRecurringTransactions < ActiveRecord::Migration[8.1]
   def change
     add_column :recurring_transactions, :auto_post, :boolean, default: false, null: false
     add_column :recurring_transactions, :auto_post_from, :date
+    add_column :recurring_transactions, :auto_post_enabled_at, :datetime
 
     reversible do |direction|
       direction.up do

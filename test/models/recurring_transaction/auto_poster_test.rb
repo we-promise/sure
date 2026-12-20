@@ -260,6 +260,43 @@ class RecurringTransaction::AutoPosterTest < ActiveSupport::TestCase
     end
   end
 
+  test "switching posting off and on again releases a series a failed restore holds" do
+    series = travel_to(@today - 2.days) { declare_series(name: "Restored", first_due: @today) }
+    session = travel_to(@today - 1.day) do
+      @family.import_sessions.create!(import_type: "SureImport", status: "failed").tap do |failed|
+        series.restoring_from_export = true
+        series.update!(notes: "replayed")
+        ImportSourceMapping.create!(import_session: failed, family: @family, source_type: "RecurringTransaction",
+                                    source_id: "source-series", target: series)
+      end
+    end
+
+    travel_to @today do
+      assert_equal 0, poster.post_due!
+
+      edited = RecurringTransaction.find(series.id)
+      edited.update!(auto_post: false)
+      edited.update!(auto_post: true)
+      assert_equal 1, poster.post_due!
+    end
+    assert session.reload.failed?
+  end
+
+  test "a restore switching posting on does not release the series it holds" do
+    series = travel_to(@today - 2.days) { declare_series(name: "Restored", auto_post: false, first_due: @today) }
+    travel_to(@today - 1.day) do
+      session = @family.import_sessions.create!(import_type: "SureImport", status: "importing")
+      series.assign_attributes(auto_post: true, auto_post_from: @today - 1.month)
+      series.restoring_from_export = true
+      series.save!
+      ImportSourceMapping.create!(import_session: session, family: @family, source_type: "RecurringTransaction",
+                                  source_id: "source-series", target: series)
+    end
+
+    assert_nil series.reload.auto_post_enabled_at
+    travel_to(@today) { assert_equal 0, poster.post_due! }
+  end
+
   test "rechecks an unfinished restore under the lock, after the due occurrences were read" do
     series = travel_to(@today) { declare_series }
     picked = series.recurring_occurrences.where(due_on: @today).to_a

@@ -106,13 +106,18 @@ class RecurringTransaction
       # A session restore arrives in chunks, and an allocation that blocks a
       # posting can land in a later chunk than its occurrence. A series such a
       # restore wrote is left alone until the session completes, a failed one
-      # included: publishing it again finishes it. Each chunk commits its
-      # mappings with its records, so a restored series is never visible
-      # without one. A single-file import commits in one transaction.
+      # included: publishing it again finishes it. Switching posting off and
+      # on again after the restore wrote the series abandons the restore for
+      # that series. Each chunk commits its mappings with its records, so a
+      # restored series is never visible without one. A single-file import
+      # commits in one transaction.
       def unfinished_restore_series_ids
         ImportSourceMapping.joins(:import_session)
+                           .joins("JOIN recurring_transactions ON recurring_transactions.id = import_source_mappings.target_id")
                            .where(family_id: family.id, target_type: "RecurringTransaction")
                            .where.not(import_sessions: { status: "complete" })
+                           .where("recurring_transactions.auto_post_enabled_at IS NULL OR " \
+                                  "recurring_transactions.auto_post_enabled_at < import_source_mappings.updated_at")
                            .select(:target_id)
       end
 

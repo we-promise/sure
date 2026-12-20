@@ -478,10 +478,14 @@ class RecurringTransaction < ApplicationRecord
   # Dates that were already due stay as they were, so enabling it never books
   # a backlog. A restore keeps the day it was switched on at the source, so
   # what was due there is still posted here.
+  # auto_post_enabled_at is only ever set by a person switching posting on,
+  # never by a restore: it is what releases a series an unfinished restore
+  # is holding (see AutoPoster).
   def stamp_auto_post_from
     return if restoring_from_export && auto_post? && auto_post_from.present?
 
     self.auto_post_from = auto_post? ? family.local_date : nil
+    self.auto_post_enabled_at = auto_post? && !restoring_from_export ? Time.current : nil
   end
 
   # A destination account is the definition of a transfer, so the type derives
