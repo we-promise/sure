@@ -243,6 +243,46 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "brex-providers-panel"
   end
 
+  test "shows configured Pluggy connections in bank sync settings" do
+    get settings_providers_url
+
+    assert_response :success
+    assert_includes response.body, "Pluggy"
+    assert_includes response.body, "Test Pluggy"
+    assert_includes response.body, "pluggy-providers-panel"
+  end
+
+  test "the Pluggy panel tells the widget whether to list sandbox banks" do
+    get settings_providers_url
+
+    assert_includes response.body, %(data-pluggy-include-sandbox-value="true")
+  end
+
+  test "only a connection Pluggy Connect created offers to reconnect" do
+    item = pluggy_items(:one)
+    reconnect_button = %(data-action="pluggy#reconnect")
+
+    item.update!(raw_institution_payload: { "id" => PluggyItem::MEU_PLUGGY_CONNECTOR_ID, "name" => "MeuPluggy" })
+    get settings_providers_url
+    assert_not_includes response.body, reconnect_button
+
+    item.update!(raw_institution_payload: { "id" => 201, "name" => "Itaú" })
+    get settings_providers_url
+    assert_includes response.body, reconnect_button
+    assert_includes response.body, %(data-pluggy-reconnect-id-value="#{item.id}")
+    assert_includes response.body, sync_pluggy_item_path(item, source: "panel")
+  end
+
+  test "a plain GET of the providers page never asks Pluggy for a connect token" do
+    Provider::Pluggy.expects(:connect_token).never
+
+    get settings_providers_url
+    get connect_form_settings_providers_url(provider_key: "pluggy")
+
+    assert_response :success
+    assert_includes response.body, connect_token_pluggy_items_path
+  end
+
   test "shows Brex as available when family has no Brex connections" do
     sign_in users(:empty)
 
@@ -708,6 +748,7 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Fio banka", panels.fetch("fio")[:title]
     assert_equal "trade-republic", panels.fetch("trade_republic")[:turbo_id]
     assert_equal "manage", panels.fetch("snaptrade")[:auto_open]
+    assert_equal "pluggy", panels.fetch("pluggy")[:auto_open]
     assert_equal Provider::Factory.panel_declarations, Settings::ProvidersController::FAMILY_PANELS
   end
 
