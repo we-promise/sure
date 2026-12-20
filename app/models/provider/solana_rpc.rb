@@ -37,6 +37,11 @@ class Provider::SolanaRpc
   STAKE_ACCOUNT_SIZE = 200
   STAKE_WITHDRAWER_OFFSET = 44
 
+  # The newest transaction format this client reads. The node refuses to return
+  # a transaction newer than what the caller declares, so this has to follow
+  # the network; versions 0 and 1 share the jsonParsed shape the adapter reads.
+  MAX_TRANSACTION_VERSION = 1
+
   MIN_REQUEST_INTERVAL = 0.2
   MAX_RETRIES = 3
   RETRY_BASE_DELAY = 0.5
@@ -110,7 +115,7 @@ class Provider::SolanaRpc
   end
 
   def get_transaction(signature)
-    rpc("getTransaction", [ signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 } ])
+    rpc("getTransaction", [ signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: MAX_TRANSACTION_VERSION } ])
   end
 
   private

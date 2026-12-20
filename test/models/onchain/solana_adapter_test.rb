@@ -573,6 +573,67 @@ class Onchain::SolanaAdapterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1"), @adapter.fetch_snapshot(ADDRESS).movements.sole.amount
   end
 
+  test "a version 1 transaction is read like the others" do
+    lookups = stub_snapshot(
+      lamports: 2_000_000_000,
+      token_accounts: [],
+      signatures: [ { "signature" => "sig1", "blockTime" => Time.utc(2026, 2, 3).to_i } ],
+      transaction: {
+        "version" => 1,
+        "blockTime" => Time.utc(2026, 2, 3).to_i,
+        "meta" => { "err" => nil, "preBalances" => [ 1_000_000_000 ], "postBalances" => [ 2_000_000_000 ] },
+        "transaction" => { "message" => { "accountKeys" => [ { "pubkey" => ADDRESS, "signer" => false, "source" => "transaction" } ] } }
+      }
+    )
+
+    snapshot = @adapter.fetch_snapshot(ADDRESS)
+
+    assert_equal BigDecimal("1"), snapshot.movements.sole.amount
+    # The node refuses a transaction newer than the version the request declares.
+    assert_requested lookups.with { |request|
+      payload = JSON.parse(request.body)
+      payload["method"] == "getTransaction" && payload.dig("params", 1, "maxSupportedTransactionVersion") == 1
+    }, times: 1
+  end
+
+  test "a transaction the node will not return leaves the history incomplete" do
+    stub_request(:post, Provider::SolanaRpc.url).to_return do |request|
+      result = case JSON.parse(request.body)["method"]
+      when "getBalance" then { "value" => 1_000_000_000 }
+      when "getTokenAccountsByOwner" then { "value" => [] }
+      when "getProgramAccounts" then []
+      when "getSignaturesForAddress" then [ { "signature" => "sig1", "blockTime" => Time.utc(2026, 2, 3).to_i } ]
+      end
+      body = if result
+        { "result" => result }
+      else
+        { "error" => { "code" => -32015, "message" => "Transaction version (2) is not supported by the requesting client." } }
+      end
+      { status: 200, body: body.to_json, headers: json_headers }
+    end
+
+    snapshot = @adapter.fetch_snapshot(ADDRESS)
+
+    assert_empty snapshot.movements
+    # Skipped, not empty: reporting this history as complete would hide the gap.
+    assert snapshot.history_truncated?
+  end
+
+  test "a listed transaction the node returns nothing for leaves the history incomplete" do
+    stub_snapshot(
+      lamports: 1_000_000_000,
+      token_accounts: [],
+      signatures: [ { "signature" => "pruned", "blockTime" => Time.utc(2026, 2, 3).to_i } ],
+      transaction: nil
+    )
+
+    snapshot = @adapter.fetch_snapshot(ADDRESS)
+
+    # A node that pruned its ledger answers null: the transfer is unknown, not absent.
+    assert_empty snapshot.movements
+    assert snapshot.history_truncated?
+  end
+
   private
     def with_asset_budget(tokens)
       previous = ENV["ONCHAIN_MAX_TOKENS_PER_ADDRESS"]

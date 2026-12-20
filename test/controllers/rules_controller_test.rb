@@ -30,6 +30,37 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name*='[value]'] option[selected][value='#{category.id}']"
   end
 
+  test "should get new with merchant_id prefilling a merchant condition" do
+    merchant = merchants(:netflix)
+    get new_rule_url(resource_type: "transaction", name: merchant.name, merchant_id: merchant.id)
+    assert_response :success
+
+    assert_select "input[name='rule[name]'][value=?]", merchant.name
+    assert_select "select[name*='[condition_type]'] option[selected][value='transaction_merchant']"
+    assert_select "select[name*='[value]'] option[selected][value=?]", merchant.id
+  end
+
+  test "should get new with another family's merchant_id falling back to name-only prefill" do
+    foreign_merchant = FamilyMerchant.create!(family: families(:empty), name: "Foreign Shop")
+    get new_rule_url(resource_type: "transaction", name: "Starbucks", merchant_id: foreign_merchant.id)
+    assert_response :success
+
+    assert_select "select[name*='[condition_type]'] option[selected][value='transaction_name']"
+    assert_select "select[name*='[condition_type]'] option[selected][value='transaction_merchant']", false
+    assert_select "option[value=?]", foreign_merchant.id, false
+  end
+
+  test "should get new with malformed merchant_id falling back to name-only prefill" do
+    get new_rule_url(
+      resource_type: "transaction",
+      name: "Starbucks",
+      merchant_id: "not-a-uuid"
+    )
+    assert_response :success
+
+    assert_select "select[name*='[condition_type]'] option[selected][value='transaction_name']"
+  end
+
   test "should get edit" do
     get edit_rule_url(rules(:one))
     assert_response :success
@@ -775,6 +806,45 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
   test "should get confirm_all" do
     get confirm_all_rules_url
     assert_response :success
+  end
+
+  test "update destroys a condition group marked for destruction with its sub-conditions" do
+    rule = @user.family.rules.create!(
+      name: "Grouped rule",
+      resource_type: "transaction",
+      conditions: [
+        Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Groceries"),
+        Rule::Condition.new(
+          condition_type: "compound", operator: "or",
+          sub_conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Coffee") ]
+        )
+      ],
+      actions: [ Rule::Action.new(action_type: "exclude_transaction") ]
+    )
+    plain = rule.conditions.find_by!(condition_type: "transaction_name")
+    group = rule.conditions.find_by!(condition_type: "compound")
+    sub = group.sub_conditions.sole
+
+    assert_difference -> { Rule::Condition.count }, -2 do
+      patch rule_url(rule), params: {
+        rule: {
+          conditions_attributes: {
+            "0" => { id: plain.id, condition_type: "transaction_name", operator: "like", value: "Groceries", _destroy: "false" },
+            "1" => {
+              id: group.id, condition_type: "compound", operator: "or", _destroy: "1",
+              sub_conditions_attributes: {
+                "0" => { id: sub.id, condition_type: "transaction_name", operator: "like", value: "Coffee", _destroy: "false" }
+              }
+            }
+          }
+        }
+      }
+    end
+
+    assert_redirected_to rules_url
+    assert_not Rule::Condition.exists?(group.id)
+    assert_not Rule::Condition.exists?(sub.id)
+    assert_equal [ plain.id ], rule.reload.conditions.pluck(:id)
   end
 
   test "update saves apply immediately" do

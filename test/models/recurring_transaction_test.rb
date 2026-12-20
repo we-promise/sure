@@ -2220,6 +2220,16 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     end
   end
 
+  test "a bill declared under the merchant's name links past payments whose bank text differs" do
+    payments = past_payments("NETFLIX.COM 866-579-7172 CA", 3)
+    payments.each { |entry| entry.transaction.update!(merchant: merchants(:netflix)) }
+
+    series = declare_bill(merchants(:netflix).name)
+
+    assert_equal 3, confirmed_allocations_for(series),
+      "the add-bill dialog names a bill after the merchant, not the bank text"
+  end
+
   test "a bill marked recurring from a transaction links its earlier payments" do
     entries = past_payments("CITY WATER", 3)
     latest = entries.max_by(&:date)

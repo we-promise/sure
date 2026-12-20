@@ -1,0 +1,28 @@
+<%# locals: (accounts:, selected:, frame:) %>
+
+<%# Narrows every section to one account. Built like UI::PeriodPicker: a flat
+    list of links that re-render the sections frame and advance the address bar,
+    so a refresh or a shared link keeps the filter. %>
+<% selected_label = selected&.name || t(".all") %>
+<%= render DS::Menu.new(variant: :button, placement: "bottom-end", max_height: "18rem") do |menu| %>
+  <% menu.with_button(
+       type: "button",
+       class: "inline-flex items-center gap-1.5 bg-container border border-secondary font-medium rounded-lg pl-3 pr-2 py-2 text-sm cursor-pointer text-primary hover:bg-container-inset-hover focus:outline-hidden focus:ring-0",
+       aria: { label: t(".aria_label", account: selected_label) }
+     ) do %>
+    <span class="whitespace-nowrap truncate max-w-48"><%= selected_label %></span>
+    <%= icon("chevron-down", size: "sm") %>
+  <% end %>
+
+  <% [ nil, *accounts ].each do |account| %>
+    <% item_selected = account == selected %>
+    <% menu.with_item(
+         variant: :link,
+         text: account&.name || t(".all"),
+         href: portfolio_account_filter_path(account),
+         frame: frame,
+         selected: item_selected,
+         data: { turbo_action: item_selected ? "replace" : "advance" }
+       ) %>
+  <% end %>
+<% end %>

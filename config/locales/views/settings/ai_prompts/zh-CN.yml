@@ -27,13 +27,20 @@ zh-CN:
         transaction_categorizer:
           title: 交易分类器
           subtitle: AI 根据您定义的分类自动对交易进行分类
+          label: 分类提示词
         merchant_detector:
           title: 商户识别器
           subtitle: AI 识别交易并通过商户信息丰富数据
+          label: 商户识别提示词
         insight_dig_in:
           title: 洞察深入分析
           subtitle: 使用 AI 深入分析洞察时的第一条对话消息
           label: 深入分析消息
+        dropped:
+          title: 一项提示词覆盖已被暂存
+          body: 分类和商户识别现在无论由哪个提供商运行，各自都只保留一项提示词覆盖。由于您此前设置了两项不同的覆盖，系统已保留当前实例所用提供商对应的覆盖。另一项列在下方，直到您保存此页面为止。
+          categorize_transactions: 您的另一项分类提示词覆盖
+          detect_merchants: 您的另一项商户识别提示词覆盖
       update:
         success: AI 提示词已更新
         multiple_errors: 多个提示词过长（最大限制为 %{count} 个字符）
