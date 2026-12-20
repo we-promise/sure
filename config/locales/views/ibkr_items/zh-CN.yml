@@ -17,6 +17,7 @@ zh-CN:
       requires_update: 凭据需要注意
       error: 错误
       synced: "%{time} 前已同步。%{summary}。"
+      synced_without_summary: "%{time} 前已同步。"
       never_synced: 从未同步。
       setup_accounts: 设置账户
       delete: 删除

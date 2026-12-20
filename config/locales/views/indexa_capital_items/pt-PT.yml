@@ -105,6 +105,7 @@ pt-PT:
       setup_description: "%{linked} de %{total} contas associadas. Escolha os tipos de conta para as suas contas IndexaCapital recém-importadas."
       setup_needed: "Novas contas prontas a configurar"
       status: "Sincronizada há %{timestamp} — %{summary}"
+      status_without_summary: "Sincronizada há %{timestamp}"
       status_never: "Nunca sincronizada"
       syncing: "A sincronizar..."
       total: "Total"
