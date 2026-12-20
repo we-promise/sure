@@ -1,5 +1,6 @@
 class User < ApplicationRecord
   has_many :financekit_items, dependent: :destroy
+  has_one :retirement_plan, dependent: :destroy
 
   include Encryptable
 
@@ -28,6 +29,7 @@ class User < ApplicationRecord
   has_many :chats, dependent: :destroy
   has_many :api_keys, dependent: :destroy
   has_many :push_subscriptions, dependent: :destroy
+  has_many :web_push_subscriptions, dependent: :destroy
   has_many :webauthn_credentials, dependent: :destroy
   has_many :mobile_devices, dependent: :destroy
   has_many :invitations, foreign_key: :inviter_id, dependent: :destroy
@@ -53,11 +55,13 @@ class User < ApplicationRecord
   # Password is required on create unless the user is being created via SSO JIT.
   # SSO JIT users have password_digest = nil and authenticate via OIDC only.
   validates :password, presence: true, on: :create, unless: :skip_password_validation?
-  validates :password, length: { minimum: 8 }, allow_nil: true
+  validates :password, length: { minimum: PasswordPolicy::MIN_LENGTH }, allow_nil: true
   # `validations: false` above also drops Rails' confirmation and current-password
   # (password_challenge) checks, so restore both here.
   validates :password, confirmation: true, allow_blank: true
   validate :password_challenge_matches, unless: -> { password_challenge.nil? }
+  validate :password_within_byte_limit
+  validate :password_meets_complexity_requirements
   normalizes :email, with: ->(email) { email.strip.downcase }
   normalizes :unconfirmed_email, with: ->(email) { email&.strip&.downcase }
   normalizes :locale, with: ->(locale) { locale.presence }
@@ -314,12 +318,12 @@ class User < ApplicationRecord
 
   after_update_commit :purge_later, if: -> { saved_change_to_active?(from: true, to: false) }
   after_update_commit :revoke_all_access_tokens, if: -> { saved_change_to_active?(from: true, to: false) }
-  # Runs inside the update's transaction: the user row stays locked until commit,
-  # so a concurrent /api/v1/auth/refresh (which takes the same lock) cannot mint
-  # a token the revocation misses. Doorkeeper's own /oauth/token refresh locks
-  # only the old token, so a refresh already holding it can still commit a new
-  # token the in-transaction sweep does not see; the second sweep after commit
-  # revokes it, and any later refresh finds the old token revoked.
+  # Runs inside the update's transaction, so the user row stays locked until
+  # commit. Every endpoint that issues a token from an existing credential
+  # (/api/v1/auth/refresh and Oauth::TokensController) takes the same lock
+  # first, so none can mint a token this sweep misses. The sweep after commit
+  # catches grants issued without that lock, such as an authorization code
+  # created by /oauth/authorize while the change was in flight.
   after_update :revoke_oauth_access, if: :saved_change_to_password_digest?
   after_update_commit :revoke_oauth_access, if: :saved_change_to_password_digest?
 
@@ -704,6 +708,60 @@ class User < ApplicationRecord
     AccountOrder.find(default_account_order) || AccountOrder.default
   end
 
+  # Answers to onboarding's Tools/AI step: where the user is coming from and
+  # how they want AI. They don't import anything or configure a provider.
+  ONBOARDING_TOOLS = %w[
+    actual_budget banktivity copilot_money firefly_iii gnucash lunch_money maybe
+    monarch_money money_manager_ex moneywiz pocketsmith quicken_classic quicken_simplifi ynab other
+  ].freeze
+  ONBOARDING_NO_TOOLS = "nothing_yet".freeze
+  ONBOARDING_AI_MODES = %w[none builtin external].freeze
+  ONBOARDING_OTHER_TOOL_MAX_LENGTH = 80
+
+  def onboarding_tools
+    tools = preferences&.dig("onboarding_tools")
+    tools.is_a?(Array) ? tools : []
+  end
+
+  def onboarding_other_tool
+    preferences&.dig("onboarding_other_tool").presence
+  end
+
+  # The saved answer, unless the AI switch has changed since: then the switch wins, so
+  # resubmitting the step without touching it never turns AI (or household consent) on or off.
+  def onboarding_ai_mode
+    mode = preferences&.dig("onboarding_ai_mode")
+    current = ai_enabled ? "builtin" : "none"
+    return current unless ONBOARDING_AI_MODES.include?(mode)
+
+    (mode != "none") == ai_enabled ? mode : current
+  end
+
+  # "Nothing yet" excludes every other tool and unknown values are dropped.
+  # Built-in and external AI enable this user's AI features; only no AI turns them off.
+  # The household's assistant settings still select the conversation backend.
+  # For an admin that switch is also the household's AI consent (Family#ai_consented?).
+  # Guests always have AI on, so they aren't asked.
+  # rendered_ai_mode is the choice the page showed: when the user left it as it was,
+  # the AI switch stays as it is now, even if it changed after the page rendered.
+  def save_onboarding_tools_and_ai(tools:, other_tool:, ai_mode:, rendered_ai_mode: nil)
+    chosen = Array(tools).map(&:to_s)
+    chosen = chosen.include?(ONBOARDING_NO_TOOLS) ? [ ONBOARDING_NO_TOOLS ] : chosen & ONBOARDING_TOOLS
+    other = other_tool.to_s.strip.first(ONBOARDING_OTHER_TOOL_MAX_LENGTH).presence if chosen.include?("other")
+    mode = ONBOARDING_AI_MODES.include?(ai_mode.to_s) ? ai_mode.to_s : "none"
+
+    transaction do
+      with_locked_preferences do |prefs|
+        prefs["onboarding_tools"] = chosen
+        prefs["onboarding_ai_mode"] = mode unless guest?
+        other ? prefs["onboarding_other_tool"] = other : prefs.delete("onboarding_other_tool")
+      end
+      attributes = { set_onboarding_goals_at: Time.current, onboarded_at: Time.current }
+      attributes[:ai_enabled] = mode != "none" unless guest? || mode == rendered_ai_mode.to_s
+      update!(attributes)
+    end
+  end
+
   # Whether the activity feed of a linked account always lists the balance
   # updates its syncs leave behind (see Account#hides_balance_updates_by_default?).
   # Off until turned on in Settings > Preferences. The activity Filter menu can
@@ -716,6 +774,17 @@ class User < ApplicationRecord
   def update_show_balance_updates(value)
     shown = ActiveModel::Type::Boolean.new.cast(value) == true
     with_locked_preferences { |prefs| prefs["show_balance_updates"] = shown }
+  end
+
+  # The stored hash Portfolio::AllocationTargets reads, or nil when none is set.
+  def portfolio_allocation_targets
+    stored = preferences&.dig("portfolio_allocation_targets")
+    stored.is_a?(Hash) ? stored : nil
+  end
+
+  # Called by Portfolio::AllocationTargets#save_for once the targets are valid.
+  def update_portfolio_allocation_targets(targets)
+    with_locked_preferences { |prefs| prefs["portfolio_allocation_targets"] = targets }
   end
 
   MANUAL_ACCOUNT_ORDER_LIMIT = 500
@@ -921,6 +990,8 @@ class User < ApplicationRecord
     end
   end
 
+  TRANSACTIONS_PER_PAGE_OPTIONS = [ 10, 20, 30, 50, 100 ].freeze
+
   # Reports preferences management
   def reports_section_collapsed?(section_key)
     section_collapsed?("reports", section_key)
@@ -957,6 +1028,34 @@ class User < ApplicationRecord
     preferences&.dig("show_split_grouped") != false
   end
 
+  def transactions_compact?
+    preferences&.dig("transactions_compact") == true
+  end
+
+  def transactions_group_by_date?
+    preferences&.dig("transactions_group_by_date") != false
+  end
+
+  def transactions_show_notes?
+    preferences&.dig("transactions_show_notes") == true
+  end
+
+  def transactions_per_page
+    value = preferences&.dig("transactions_per_page").to_i
+    TRANSACTIONS_PER_PAGE_OPTIONS.include?(value) ? value : nil
+  end
+
+  def update_transaction_preferences(prefs)
+    transaction do
+      lock!
+      updated_prefs = (preferences || {}).deep_dup
+      prefs.each do |key, value|
+        updated_prefs[key.to_s] = value
+      end
+      update!(preferences: updated_prefs)
+    end
+  end
+
   # Returns whether the user has enabled the two-column dashboard layout.
   def dashboard_two_column?
     preferences&.dig("dashboard_two_column") == true
@@ -980,6 +1079,10 @@ class User < ApplicationRecord
     preferences&.dig("disable_modal_click_outside") == true
   end
 
+  def push_budget_warnings_enabled?
+    preferences&.dig("push_budget_warnings_enabled") == true
+  end
+
   def preview_features_enabled?
     preferences&.dig("preview_features_enabled") == true
   end
@@ -989,6 +1092,10 @@ class User < ApplicationRecord
   # enabled without a second chart rendering underneath the cash flow widget.
   def cashflow_preview_enabled?
     preferences&.dig("cashflow_preview_enabled") == true
+  end
+
+  def net_cash_account_ids
+    preferences&.dig("net_cash_account_ids")
   end
 
   private
@@ -1038,6 +1145,26 @@ class User < ApplicationRecord
       return if digest_was.present? && BCrypt::Password.new(digest_was).is_password?(password_challenge)
 
       errors.add(:password_challenge)
+    end
+
+    # has_secure_password validations: false also drops its 72-byte check, so
+    # every path that sets a password relies on this one.
+    def password_within_byte_limit
+      return unless PasswordPolicy.too_long?(password)
+
+      errors.add(:password, :too_long, count: PasswordPolicy::MAX_BYTES)
+    end
+
+    # Runs on every password assignment, so each path that sets one (sign-up,
+    # admin reset, API signup, password change and reset) gets the same rules.
+    # Stored passwords are not re-checked: password is only set on assignment.
+    def password_meets_complexity_requirements
+      return if password.nil?
+
+      # Length is covered by the length and byte-limit validations above.
+      (PasswordPolicy.unmet_requirements(password) - %i[too_short too_long]).each do |requirement|
+        errors.add(:password, requirement)
+      end
     end
 
     # The dashboard only sends the order of the widgets it rendered, so put

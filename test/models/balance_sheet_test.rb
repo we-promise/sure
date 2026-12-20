@@ -236,6 +236,33 @@ class BalanceSheetTest < ActiveSupport::TestCase
     assert_equal %w[apple Banana cherry], names
   end
 
+  # The sidebar reads names through NameSortKey, so an accented or spelled-out
+  # letter sits with its letter rather than after "z".
+  test "sorts an accented name with its letter" do
+    user = users(:empty)
+    user.update!(default_account_order: "name_asc")
+    %w[Zulu écu Æble Bravo].each do |name|
+      create_account(name: name, balance: 0, accountable: Depository.new, owner: user)
+    end
+
+    names = BalanceSheet.new(@family, user: user).assets.account_groups.first.accounts.map(&:name)
+
+    assert_equal %w[Æble Bravo écu Zulu], names
+  end
+
+  # The column allows NULL although the model validates presence; such a
+  # balance sorts as 0 rather than failing the page.
+  test "sorts an account with no balance as zero" do
+    user = users(:empty)
+    user.update!(default_account_order: "balance_asc")
+    create_account(name: "Small", balance: 1, accountable: Depository.new, owner: user)
+    create_account(name: "Empty", balance: 100, accountable: Depository.new, owner: user).update_column(:balance, nil)
+
+    names = BalanceSheet.new(@family, user: user).assets.account_groups.first.accounts.map(&:name)
+
+    assert_equal %w[Empty Small], names
+  end
+
   test "sorts accounts by balance converted to the family currency" do
     user = users(:empty)
     user.update!(default_account_order: "balance_desc")
@@ -300,6 +327,24 @@ class BalanceSheetTest < ActiveSupport::TestCase
 
     assert_equal %w[Savings Checking Another Brokerage], balance_sheet.assets.account_groups.first.accounts.map(&:name)
     assert_equal %w[Card], balance_sheet.liabilities.account_groups.first.accounts.map(&:name)
+  end
+
+  test "net cash defaults to spendable deposits minus credit cards, or uses the chosen deposits and cards" do
+    checking = create_account(name: "Checking", balance: 3000, accountable: Depository.new(subtype: "checking"))
+    create_account(name: "Unset", balance: 200, accountable: Depository.new(subtype: ""))
+    cd = create_account(name: "CD", balance: 9000, accountable: Depository.new(subtype: "cd"))
+    create_account(name: "Card", balance: 500, accountable: CreditCard.new)
+    loan = create_account(name: "Loan", balance: 100_000, accountable: Loan.new)
+
+    balance_sheet = BalanceSheet.new(@family)
+    default_accounts = balance_sheet.net_cash_accounts
+    assert_equal %w[Checking Unset Card], default_accounts.map(&:name)
+    assert_equal Money.new(2700, "USD"), balance_sheet.net_cash(default_accounts)
+
+    chosen_accounts = balance_sheet.net_cash_accounts(account_ids: [ checking.id, cd.id, loan.id ])
+    assert_equal %w[CD Checking], chosen_accounts.map(&:name)
+    assert_equal Money.new(12_000, "USD"), balance_sheet.net_cash(chosen_accounts)
+    assert_empty balance_sheet.net_cash_accounts(account_ids: [])
   end
 
   private
