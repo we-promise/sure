@@ -130,13 +130,13 @@ class PluggyItemTest < ActiveSupport::TestCase
     assert_nil PluggyItem.new(pluggy_item_id: "   ").pluggy_item_id
   end
 
-  test "a default-named connection takes its bank's name and its owner's first name" do
+  test "a default-named connection takes its bank's name, whoever added it" do
     item = pluggy_items(:one)
     item.update!(name: I18n.t("pluggy_items.default_connection_name", locale: :"pt-BR"), owner: users(:family_admin), institution_name: "Itaú")
 
     item.name_after_institution!
 
-    assert_equal "Itaú · #{users(:family_admin).first_name}", item.reload.name
+    assert_equal "Itaú", item.reload.name
   end
 
   test "a connection without an owner takes only its bank's name" do
