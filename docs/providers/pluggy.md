@@ -104,7 +104,7 @@ For problems on Pluggy's side, ask in Pluggy's Discord or open an issue at [plug
 With a commercial plan, you can connect a bank without copying Item IDs:
 
 1. In **Settings → Bank sync → Pluggy**, enter your client ID and secret.
-2. Click **Open Pluggy Connect**, choose your bank and log in. The connection is created when the widget finishes.
+2. Click **Open Pluggy Connect**, choose your bank and log in. The connection is created when the widget finishes. If Sure cannot save it then (Pluggy did not answer, say), the form comes back with the new **Item ID** filled in: click **Add Pluggy connection** again instead of opening the widget, which would create a second item.
 
 When such a connection's login fails or its consent expires, open it in **Settings → Bank sync → Pluggy** and click **Reconnect**: you log in again through Pluggy Connect on the same connection, and it syncs. Deleting a Pluggy Connect connection first asks Pluggy to delete its item, which wipes the stored bank login and revokes the consent. When Pluggy cannot be reached, or is busy, nothing is removed: the connection and its accounts stay as they were, and you can delete it again later. When Pluggy refuses the delete for good (it no longer accepts the client ID and secret, say), the connection is removed in Sure anyway, with the reason in the debug log; and a connection deleted before its first sync was never read as a Pluggy Connect item, so nothing is sent. In both cases check the Pluggy dashboard, and delete the item there if it is still listed. Meu Pluggy items are never deleted at Pluggy.
 
@@ -154,7 +154,7 @@ If something here is out of date, or you've used a bank or account type not list
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `PLUGGY_API_BASE_URL` | `https://api.pluggy.ai` | Pluggy's API. |
+| `PLUGGY_API_BASE_URL` | `https://api.pluggy.ai` | Pluggy's API. Must be HTTPS, unless it is on `localhost`. |
 | `PLUGGY_INCLUDE_PENDING` | _(the instance setting)_ | `0` leaves pending transactions out, `1` imports them. |
 | `PLUGGY_INCLUDE_SANDBOX` | on in development and test | `1` lists Pluggy's sandbox banks in Pluggy Connect. |
 | `PLUGGY_REDIRECT_URL` | `sureapp://oauth/callback` | Where Pluggy Connect returns after a bank's OAuth login. |

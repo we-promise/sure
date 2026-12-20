@@ -99,25 +99,26 @@ class PluggyItem::Importer
   # item it had before.
   class ItemChanged < StandardError; end
 
-  private
+  # Pluggy names an account after the bank's legal entity or a product code
+  # ("Nu Pagamentos S.A. - Instituição de Pagamento", "ultraviolet-black"),
+  # which says little in a list of accounts. It is offered under its
+  # connection and kind instead ("Nubank · Conta"), and one of several of the
+  # same kind also carries the end of its number. A kind Pluggy does not name
+  # keeps Pluggy's own name. Setup names an account it reads between syncs
+  # the same way.
+  def account_name(acc, accounts_data)
+    kind = account_kind(acc)
+    return if kind.nil? || @pluggy_item.name.blank?
 
-    # Pluggy names an account after the bank's legal entity or a product code
-    # ("Nu Pagamentos S.A. - Instituição de Pagamento", "ultraviolet-black"),
-    # which says little in a list of accounts. It is offered under its
-    # connection and kind instead ("Nubank · Conta"), and one of several of the
-    # same kind also carries the end of its number. A kind Pluggy does not name
-    # keeps Pluggy's own name.
-    def account_name(acc, accounts_data)
-      kind = account_kind(acc)
-      return if kind.nil? || @pluggy_item.name.blank?
-
-      label = family_t("pluggy_items.account_names.#{kind}")
-      if accounts_data.count { |other| account_kind(other) == kind } > 1
-        ending = acc["number"].to_s.gsub(/\D/, "").last(4)
-        label = "#{label} #{ending}" if ending.present?
-      end
-      "#{@pluggy_item.name} · #{label}"
+    label = family_t("pluggy_items.account_names.#{kind}")
+    if accounts_data.count { |other| account_kind(other) == kind } > 1
+      ending = acc["number"].to_s.gsub(/\D/, "").last(4)
+      label = "#{label} #{ending}" if ending.present?
     end
+    "#{@pluggy_item.name} · #{label}"
+  end
+
+  private
 
     def account_kind(acc)
       case acc["type"].to_s.upcase

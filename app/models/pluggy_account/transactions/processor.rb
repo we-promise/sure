@@ -76,7 +76,24 @@ class PluggyAccount::Transactions::Processor
       next 0 if booking.nil? || pending?(data) || booking[:date] <= today || booking[:currency] != account.currency
 
       booking[:amount]
-    end
+    end + uncovered_scheduled_total(today)
+  end
+
+  # The day Pluggy dates an entry's row on, recorded when it is booked: an
+  # installment can be booked months after it (#installment_date), and what a
+  # read covers is known in Pluggy's dates.
+  def self.provider_date(entry)
+    pluggy = entry.entryable.try(:extra).to_h["pluggy"]
+    Date.iso8601(pluggy["date"]) if pluggy.is_a?(Hash) && pluggy["date"].present?
+  rescue Date::Error
+    nil
+  end
+
+  # The earliest day the snapshot has a row on; nil when it has none. A read
+  # from a given day returns nothing dated before it.
+  def self.snapshot_from(pluggy_account)
+    helper = new(pluggy_account)
+    Array(pluggy_account.raw_transactions_payload).filter_map { |row| helper.send(:parse_date, row["date"]) if row.is_a?(Hash) }.min
   end
 
   private
@@ -87,6 +104,21 @@ class PluggyAccount::Transactions::Processor
 
     def import_adapter
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
+    end
+
+    # An installment moved past today whose own date is before the read is in
+    # no later snapshot, and Pluggy's balance still counts it.
+    def uncovered_scheduled_total(today)
+      window_from = self.class.snapshot_from(pluggy_account)
+      return 0 if window_from.nil?
+
+      reported_ids = Array(pluggy_account.raw_transactions_payload).filter_map { |row| row["id"].to_s if row.is_a?(Hash) }
+      account.entries.where(source: "pluggy", entryable_type: "Transaction", currency: account.currency)
+        .where("entries.date > ?", today).where.not(external_id: reported_ids).includes(:entryable)
+        .sum(BigDecimal("0")) do |entry|
+          provider_date = self.class.provider_date(entry)
+          provider_date.present? && provider_date < window_from ? entry.amount : 0
+        end
     end
 
     def process_transaction(transaction_data)
@@ -101,13 +133,14 @@ class PluggyAccount::Transactions::Processor
       booking = booking(data)
       return nil if booking.nil?
 
-      amount, currency, date, fx = booking.values_at(:amount, :currency, :date, :fx)
+      amount, currency, date, provider_date, fx = booking.values_at(:amount, :currency, :date, :provider_date, :fx)
 
       # Pluggy sends some rows with an empty description.
       name = data[:description].presence || merchant_name(data).presence || I18n.t("pluggy_items.transaction_default_name")
 
       # Build provider-specific metadata for transaction.extra
       extra = build_extra_metadata(data)
+      extra["pluggy"]["date"] = provider_date.iso8601
       extra["pluggy"].merge!("fx_from" => fx[:currency], "fx_amount" => fx[:amount].to_s) if fx
 
       # debug (not info): this fires per-transaction on every sync, so info-level
@@ -157,7 +190,7 @@ class PluggyAccount::Transactions::Processor
 
       currency = fx ? account.currency : extract_currency(data, fallback: account.currency)
       fx = fx.merge(amount: round_money(fx[:amount], fx[:currency])) if fx
-      { amount: round_money(amount, currency), currency:, date: installment_date(data, date), fx: }
+      { amount: round_money(amount, currency), currency:, date: installment_date(data, date), provider_date: date, fx: }
     end
 
     def parse_transaction_amount(data)

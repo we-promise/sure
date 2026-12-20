@@ -33,12 +33,15 @@ class PluggyItemsController < ProviderItemsController
   def update
     attributes = item_params
     @item.assign_attributes(attributes)
-    siblings = credential_siblings(@item)
+    replaced_credentials = [ @item.client_id_was, @item.client_secret_was ] if @item.client_id_changed? || @item.client_secret_changed?
     verified = verify_upstream_item(@item)
     @item.restore_attributes
     return render_provider_panel(provider_key, alert: @item.errors.full_messages.join(", ")) unless verified
 
+    # The siblings are read, and locked, once Pluggy has answered: one added
+    # or given other credentials meanwhile is seen as it is now.
     updated = PluggyItem.transaction do
+      siblings = credential_siblings(@item, *replaced_credentials)
       saved = account_flow_class.update_item_with_cache_expiration(@item, family: Current.family, attributes: attributes) &&
         siblings.all? { |sibling| sibling.update(client_id: @item.client_id, client_secret: @item.client_secret) }
       saved || raise(ActiveRecord::Rollback)
@@ -54,11 +57,15 @@ class PluggyItemsController < ProviderItemsController
 
   # A connection the widget created is deleted at Pluggy first, before its
   # accounts are unlinked: when Pluggy cannot be reached, nothing has changed
-  # and the user can delete it again.
+  # and the user can delete it again. The same when an edit gave the
+  # connection another Item ID while Pluggy was answering: the item deleted
+  # there is no longer this connection's.
   def destroy
-    return super if @item.delete_upstream_item
+    upstream_item_id = @item.pluggy_item_id
+    return redirect_to accounts_path, alert: t(".pluggy_unreachable"), status: :see_other unless @item.delete_upstream_item
+    return redirect_to accounts_path, alert: t(".item_changed"), status: :see_other if family_items.where(id: @item.id).pick(:pluggy_item_id) != upstream_item_id
 
-    redirect_to accounts_path, alert: t(".pluggy_unreachable"), status: :see_other
+    super
   end
 
   # A Pluggy Connect token for the widget, from the posted credentials or from
@@ -111,14 +118,14 @@ class PluggyItemsController < ProviderItemsController
       item.client_secret = source.client_secret
     end
 
-    # The owner's other connections that use this connection's stored
-    # credentials, when an edit changes them.
-    def credential_siblings(item)
-      return [] unless item.client_id_changed? || item.client_secret_changed?
+    # The owner's other connections that use the credentials an edit
+    # replaces, locked; none when it replaces neither.
+    def credential_siblings(item, client_id = nil, client_secret = nil)
+      return [] if client_id.nil? && client_secret.nil?
 
       Current.family.pluggy_items.active.where(owner_id: item.owner_id)
-             .where(client_id: item.client_id_was, client_secret: item.client_secret_was)
-             .where.not(id: item.id).to_a
+             .where(client_id: client_id, client_secret: client_secret)
+             .where.not(id: item.id).lock.to_a
     end
 
     # Adds an error saying why, when the Item ID cannot be used with these

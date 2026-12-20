@@ -205,6 +205,33 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_not @own_item.reload.scheduled_for_deletion
   end
 
+  test "destroy keeps a connection given another Item ID while Pluggy was deleting its item" do
+    @own_item.update!(raw_institution_payload: { "id" => 201 })
+    pluggy_account = @own_item.pluggy_accounts.create!(account_id: "acc-1", name: "Conta", currency: "BRL", account_type: "BANK")
+    pluggy_account.ensure_account_provider!(accounts(:depository))
+    Provider::Pluggy.expects(:delete_item).with { PluggyItem.where(id: @own_item.id).update_all(pluggy_item_id: "item-outro") }.returns(true)
+
+    assert_no_difference "AccountProvider.count" do
+      delete pluggy_item_url(@own_item)
+    end
+
+    assert_equal I18n.t("pluggy_items.destroy.item_changed"), flash[:alert]
+    assert_not @own_item.reload.scheduled_for_deletion
+  end
+
+  test "a new secret reaches a connection added with the old one while Pluggy was answering" do
+    added = nil
+    Provider::Pluggy.stubs(:get_item).with do
+      added ||= PluggyItem.create!(family: @family, owner: users(:family_admin), name: "Itaú",
+                                   client_id: "own_client", client_secret: "own_secret", pluggy_item_id: "item-itau")
+    end.returns({ id: "item-nubank", connector: { id: 201 }, clientUserId: "pluggy_#{@family.id}" }.with_indifferent_access)
+
+    patch pluggy_item_url(@own_item), params: { pluggy_item: { client_secret: "rotated_secret" } }, as: :turbo_stream
+
+    assert_equal "rotated_secret", @own_item.reload.client_secret
+    assert_equal "rotated_secret", added.reload.client_secret
+  end
+
   test "destroy deletes the item at Pluggy, then unlinks and removes the connection" do
     @own_item.update!(raw_institution_payload: { "id" => 201 })
     pluggy_account = @own_item.pluggy_accounts.create!(account_id: "acc-1", name: "Conta", currency: "BRL", account_type: "BANK")
@@ -314,6 +341,8 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "turbo-frame#modal a[href=?][data-turbo=false]", settings_providers_path(pluggy: 1)
     assert_includes response.body, I18n.t("pluggy_items.connect_in_settings.heading")
+    assert_select "turbo-frame#modal", 1
+    assert_select "turbo-frame#modal div.bg-warning\\/10"
   end
 
   test "select accounts outside the modal redirects to the Pluggy panel" do
@@ -383,6 +412,8 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to accounts_path
     assert_equal 1, @own_item.pluggy_accounts.where(account_id: "acc-nu").count
     assert_equal 0, newer.pluggy_accounts.count
+    # Read here before any sync, it is still named as a sync would name it.
+    assert_equal "Nubank · Account", @own_item.pluggy_accounts.find_by!(account_id: "acc-nu").name
   end
 
   private
