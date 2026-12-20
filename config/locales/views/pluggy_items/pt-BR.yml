@@ -1,19 +1,23 @@
 pt-BR:
   pluggy_items:
+    account_names:
+      card: Cartão
+      checking: Conta
+      savings: Poupança
     account_types:
       bank: Banco
       credit: Cartão de crédito
       investment: Investimentos
     api_error:
       common_issues: 'Problemas comuns:'
-      expired_credentials: Autorize o MeuPluggy de novo na Demo da sua aplicação no Dashboard da Pluggy (ou renove o consentimento do banco no Meu Pluggy) e cole o Item ID do banco se ele mudou.
+      expired_credentials: "Reconecte o banco no Pluggy Passport (passport.pluggy.ai), confira se ele continua selecionado em Acesso via API e cole o Item ID do banco se ele mudou."
       expired_credentials_label: 'Consentimento expirado:'
       heading: Não é possível conectar à Pluggy
       invalid_token: Verifique o client ID e o secret nas Configurações do provedor.
       invalid_token_label: 'Credenciais inválidas:'
       network: Verifique sua conexão com a internet.
       network_label: 'Problema de rede:'
-      permissions: Verifique se a sua aplicação Pluggy lista o conector MeuPluggy.
+      permissions: "Confira se o banco está selecionado em Acesso via API, no Pluggy Passport."
       permissions_label: 'Conector não habilitado:'
       service: A API da Pluggy pode estar temporariamente indisponível.
       service_label: 'Serviço indisponível:'
@@ -22,7 +26,7 @@ pt-BR:
     api_errors:
       access_forbidden: "A Pluggy recusou o acesso a esta conexão."
       bad_request: "A Pluggy não entendeu o pedido."
-      client_secret_expired: "O secret da Pluggy venceu. Gere um novo no painel da Pluggy e informe-o aqui."
+      client_secret_expired: "O secret da Pluggy venceu. Gere um novo no Pluggy Passport, em Acesso via API, e informe-o aqui."
       fetch_failed: "A Pluggy não respondeu (erro %{status}). Tente de novo mais tarde."
       not_found: "A Pluggy não encontrou esta conexão ou conta."
       rate_limited: "A Pluggy está recebendo pedidos demais. Tente de novo em um minuto."
@@ -51,19 +55,19 @@ pt-BR:
       credentials_required: Informe o client ID e o secret, ou escolha uma conexão para copiá-los.
       failed: A Pluggy não aceitou essas credenciais. Verifique o client ID e o secret.
     create:
-      success: Conexão da Pluggy criada com sucesso
+      success: Conexão da Pluggy adicionada. A primeira sincronização está em andamento; quando terminar, clique em Configurar contas na conexão para escolher quais contas trazer.
     default_connection_name: Conexão Pluggy
     destroy:
       pluggy_unreachable: "Não foi possível falar com a Pluggy para remover o login do banco desta conexão. Nada foi alterado: tente de novo em alguns minutos."
       success: Conexão da Pluggy removida
     errors:
-      client_secret_expired: O secret da Pluggy venceu. Gere um novo no painel da Pluggy e informe-o aqui.
+      client_secret_expired: O secret da Pluggy venceu. Gere um novo no Pluggy Passport, em Acesso via API, e informe-o aqui.
       credentials_required: Informe o client ID e o secret, ou escolha uma conexão para copiá-los.
       invalid_credentials: A Pluggy não aceitou o client ID e o secret.
       item_already_connected: Este Item ID já está conectado.
       item_changed_during_sync: O Item ID mudou enquanto esta conexão sincronizava. Sincronize de novo para ler o novo item.
       item_id_required: Informe o Item ID ou abra o Pluggy Connect.
-      item_not_found: A Pluggy não tem um item com este ID para estas credenciais. Verifique o Item ID, e se ele está na Demo da mesma aplicação deste client ID.
+      item_not_found: "A Pluggy não tem um item com este ID para estas credenciais. Copie o Item ID de novo em Acesso via API → Conexões na API, no Pluggy Passport, e confira se o banco aparece como Disponível na API."
       item_not_owned: Este Item ID pertence a outra aplicação Pluggy.
       item_syncing: "Esta conexão está sincronizando. Espere terminar e então troque o Item ID."
       pluggy_unreachable: Não foi possível falar com a Pluggy. Tente novamente.
@@ -116,7 +120,7 @@ pt-BR:
       no_accounts_description: Esta conexão ainda não tem contas vinculadas.
       no_accounts_title: Sem contas
       requires_update: Precisa de atenção
-      requires_update_description: "A Pluggy não consegue mais atualizar este banco: o login falhou, o consentimento expirou ou a Pluggy não aceita mais o client ID e o secret da conexão. Reconecte em Configurações → Sincronização bancária → Pluggy ou, com o Meu Pluggy, autorize o MeuPluggy de novo na Demo da aplicação no Dashboard da Pluggy, ou renove o consentimento do banco em meu.pluggy.ai, e cole o Item ID se ele mudou; se as credenciais mudaram, informe as novas nas configurações da conexão. Depois sincronize de novo."
+      requires_update_description: "A Pluggy não consegue mais atualizar este banco: o login falhou, o consentimento expirou ou a Pluggy não aceita mais o client ID e o secret da conexão. Reconecte em Configurações → Sincronização bancária → Pluggy ou, no acesso pessoal, reconecte o banco no Pluggy Passport (passport.pluggy.ai), confira se ele continua selecionado em Acesso via API e cole o Item ID se ele mudou; se as credenciais mudaram, informe as novas nas configurações da conexão. Depois sincronize de novo."
       setup_action: Configurar novas contas
       setup_description: "%{linked} de %{total} contas vinculadas. Escolha os tipos de conta para suas contas da Pluggy recém-importadas."
       setup_needed: Novas contas prontas para configurar
@@ -128,10 +132,10 @@ pt-BR:
       unlinked: Não vinculada
       warnings:
         consent_expiring:
-          description: "A Pluggy consegue ler este banco até %{date}; depois disso, não devolve mais dados. Antes, renove o consentimento do banco em meu.pluggy.ai (Meu Pluggy) ou reconecte em Configurações → Sincronização bancária → Pluggy."
+          description: "A Pluggy consegue ler este banco até %{date}; depois disso, não devolve mais dados. Antes, renove o consentimento do banco no Pluggy Passport (passport.pluggy.ai) ou reconecte em Configurações → Sincronização bancária → Pluggy."
           title: O consentimento do banco vence em %{date}
         upstream_stale:
-          description: "A Pluggy não lê dados novos deste banco há %{count} dias, então o Sure continua mostrando o que leu por último, e o Sure não consegue forçar a atualização. Atualize o banco em meu.pluggy.ai (Meu Pluggy) ou reconecte em Configurações → Sincronização bancária → Pluggy."
+          description: "A Pluggy não lê dados novos deste banco há %{count} dias, então o Sure continua mostrando o que leu por último, e o Sure não consegue forçar a atualização. Atualize o banco no Pluggy Passport (passport.pluggy.ai) ou reconecte em Configurações → Sincronização bancária → Pluggy."
           title:
             one: O banco não atualiza há %{count} dia
             other: O banco não atualiza há %{count} dias
@@ -147,8 +151,8 @@ pt-BR:
       client_secret_label: Client secret
       client_secret_placeholder: O client secret da sua aplicação Pluggy
       connection_name_label: Nome da conexão
-      connection_name_placeholder: Nubank
-      credentials_from_help: Cada banco é uma conexão. Os bancos de uma pessoa vêm da mesma aplicação Pluggy e usam o mesmo client ID e secret. Para os bancos de outra pessoa, informe o client ID e o secret da aplicação dela.
+      connection_name_placeholder: "Nubank · Maria"
+      credentials_from_help: "Cada banco é uma conexão. Os bancos de uma pessoa vêm da mesma conta do Pluggy Passport e usam o mesmo client ID e secret. Para os bancos de outra pessoa, informe o client ID e o secret do Pluggy Passport dela."
       credentials_from_label: Credenciais
       credentials_from_new: Informar client ID e secret
       credentials_from_option: As mesmas de %{name}
@@ -161,20 +165,19 @@ pt-BR:
         title: A criptografia do banco de dados não está configurada
       instructions:
         add_connection: Abaixo, adicione uma conexão por banco, com o Client ID, o Client Secret e o Item ID dele.
-        authorize_meu_pluggy_html: Clique em ▷ na linha da aplicação para abrir a <strong>Demo</strong> e depois em <strong>Conectar Conta</strong>. Escolha <strong>MeuPluggy</strong>, não o seu banco nem o Sandbox, e entre com a conta do Meu Pluggy. Se a Pluggy pedir CPF e aprovação no app do banco, você escolheu o banco direto; volte e escolha MeuPluggy. Se o MeuPluggy não estiver na lista, ative-o em <strong>Customização → Conectores</strong> (aba Conectores Diretos, grupo Pessoal).
-        connect_banks_html: No %{link}, crie sua conta e conecte cada banco. A autorização é feita no app do banco, pelo Open Finance.
-        copy_credentials_html: Em <strong>Aplicações</strong>, use a aplicação que já vem criada (Pluggy Demo App) ou crie uma em <strong>Novo</strong>. Copie o <strong>Client ID</strong> da linha dela. O <strong>Client Secret</strong> só é mostrado quando é gerado; se você não o guardou, abra a aplicação pela engrenagem e clique em <strong>Gerar novo secret</strong>.
-        copy_item_id_html: Em <strong>Itens Conectados</strong>, cada banco é um item chamado MeuPluggy. Clique em um item; a aba <strong>Contas</strong> mostra de qual banco ele é, e o <strong>Item ID</strong> fica acima do nome, com um botão de copiar.
-        dashboard: Dashboard da Pluggy
-        eyebrow: Grátis para uso pessoal, com o Meu Pluggy
+        connect_banks_html: "No %{link}, entre e conecte cada banco na <strong>Carteira</strong>. A autorização é feita no app do banco, pelo Open Finance."
+        copy_credentials_html: "Copie o <strong>Client ID</strong> e o <strong>Client Secret</strong> na hora: o secret só aparece uma vez. Se você o perder, <strong>Gerar novo secret</strong>, na mesma página, cria outro."
+        copy_item_id_html: "Em <strong>Conexões na API</strong>, cada banco marcado como <strong>Disponível na API</strong> mostra o seu <strong>itemId</strong>, com um botão de copiar. Um banco conectado depois precisa ser selecionado ali primeiro."
+        create_access_html: "Abra <strong>Acesso via API</strong>. Depois da verificação, a tela da Pluggy destaca os assistentes de IA; o caminho é o link pequeno <strong>Criar credenciais de API</strong>. Deixe em <strong>Criar um time novo</strong>, marque cada banco em “Quais conexões estes apps podem ler?” (eles vêm desmarcados) e clique em <strong>Criar acesso</strong>."
+        eyebrow: "Grátis para uso pessoal, com o Pluggy Passport"
         help_text: Guia de configuração da Pluggy
-        intro_html: A Pluggy tem dois sites. No %{meu_pluggy} você conecta os seus bancos; no %{dashboard} você pega as credenciais que o Sure usa para ler esses bancos. Use a mesma conta (o mesmo e-mail) nos dois. Cada pessoa da família faz isso com a própria conta.
-        limits: O uso pessoal é gratuito, para até 5 bancos da mesma pessoa. A Pluggy atualiza os dados do Meu Pluggy uma vez por dia. A autorização do MeuPluggy na aplicação vale um ano, e o Client Secret também vence (a data aparece na aplicação). Ignore os avisos de trial, de upgrade e de acesso à produção no Dashboard; o uso pessoal não precisa deles.
-        sign_in_dashboard_html: Entre no %{link} com a mesma conta do Meu Pluggy.
-      item_id_help: Um Item ID por banco, em Aplicações → Demo → Itens Conectados, no Dashboard da Pluggy.
+        intro_html: "O %{passport} (antigo Meu Pluggy) é onde você conecta os seus bancos e pega as credenciais que o Sure usa para ler esses bancos. Cada pessoa da família faz isso com a própria conta: a Pluggy liga cada conta a um único CPF."
+        limits: "O uso pessoal é gratuito, para até 5 bancos da mesma pessoa. A Pluggy atualiza os dados cerca de uma vez por dia. Um Client Secret vale 180 dias: gere um novo antes disso e informe-o nas configurações da conexão. Um banco que a Pluggy lista como “Titular diferente do CPF verificado” não pode ser compartilhado."
+        verify_html: "Verifique a sua conta com o CPF (<strong>Verificar agora</strong>). O jeito mais rápido é <strong>Usar uma conexão existente</strong>, com um banco que você já conectou e que esteja atualizado."
+      item_id_help: "Um Item ID por banco, em Acesso via API → Conexões na API, no Pluggy Passport."
       item_id_label: Item ID
-      item_id_placeholder: Cole o Item ID da Demo da aplicação
-      item_id_renewal_help: Ao autorizar o MeuPluggy de novo na Demo da aplicação (a autorização vale um ano), o banco pode voltar com outro Item ID. Cole-o aqui.
+      item_id_placeholder: "Cole o itemId do banco"
+      item_id_renewal_help: "Um banco reconectado ou compartilhado de novo no Pluggy Passport pode voltar com outro Item ID. Cole-o aqui."
       keep_credential_placeholder: Deixe em branco para manter o valor atual
       reconnect_button: Reconectar
       reconnect_help: Entre de novo neste banco pelo Pluggy Connect quando o login falhar ou o consentimento expirar.
@@ -183,8 +186,9 @@ pt-BR:
       update_connection: Atualizar conexão
       widget_button: Abrir Pluggy Connect
       widget_error: Não foi possível abrir o Pluggy Connect
-      widget_help: Com um plano comercial da Pluggy, você pode conectar um banco pelo Pluggy Connect.
-    reserved_balance_name: "%{account} · reservado"
+      widget_help: "Com um plano comercial da Pluggy, você pode conectar um banco pelo Pluggy Connect, sem copiar Item ID."
+      widget_title: "Tem um plano comercial da Pluggy?"
+    reserved_balance_name: Reserva
     select_accounts:
       accounts_selected: contas selecionadas
       api_error: 'Erro da API: %{message}'
@@ -316,7 +320,7 @@ pt-BR:
         other: "%{count} contas precisam de configuração..."
       calculating_balances: Calculando saldos...
       checking_account_configuration: Verificando a configuração da conta...
-      client_secret_expired: "O secret da Pluggy venceu: gere um novo no painel da Pluggy"
+      client_secret_expired: "O secret da Pluggy venceu: gere um novo no Pluggy Passport, em Acesso via API"
       credentials_invalid: A Pluggy não aceitou o client ID e o secret
       failed: A sincronização falhou. Tente novamente ou entre em contato com o suporte.
       import_failed: A importação da Pluggy falhou.

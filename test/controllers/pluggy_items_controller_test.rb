@@ -25,8 +25,9 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
       post pluggy_items_url, params: { pluggy_item: new_item_params }
     end
 
-    assert_redirected_to accounts_path
     item = @family.pluggy_items.find_by!(pluggy_item_id: "item-itau")
+    # The accounts page opens on the new connection, where its setup shows up.
+    assert_redirected_to accounts_path(anchor: ActionView::RecordIdentifier.dom_id(item))
     assert_equal users(:family_admin), item.owner
     assert_equal "client", item.client_id
   end

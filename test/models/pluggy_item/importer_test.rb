@@ -38,6 +38,50 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     assert @pluggy_item.reconnectable?, "the connector is kept to tell widget items from Meu Pluggy ones"
   end
 
+  test "an account is offered under its connection and kind, not the bank's own label for it" do
+    @pluggy_item.update!(name: "Nubank · Maria")
+    @pluggy_item.family.update!(locale: "pt-BR")
+    @provider.stubs(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.stubs(:get_account_transactions).returns([])
+    @provider.stubs(:get_accounts).returns([
+      { "id" => "acc-conta", "name" => "Nu Pagamentos S.A. - Instituição de Pagamento", "type" => "BANK", "subtype" => "CHECKING_ACCOUNT", "currencyCode" => "BRL", "balance" => 1.0 },
+      { "id" => "acc-poupanca", "name" => "Nu Pagamentos S.A.", "type" => "BANK", "subtype" => "SAVINGS_ACCOUNT", "currencyCode" => "BRL", "balance" => 1.0 },
+      { "id" => "acc-cartao", "name" => "ultraviolet-black", "type" => "CREDIT", "subtype" => "CREDIT_CARD", "number" => "1234", "currencyCode" => "BRL", "balance" => 1.0 }
+    ])
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    names = @pluggy_item.pluggy_accounts.where(account_id: %w[acc-conta acc-poupanca acc-cartao]).pluck(:account_id, :name).to_h
+    assert_equal "Nubank · Maria · Conta", names["acc-conta"]
+    assert_equal "Nubank · Maria · Poupança", names["acc-poupanca"]
+    assert_equal "Nubank · Maria · Cartão", names["acc-cartao"]
+    assert_equal "ultraviolet-black", @pluggy_item.pluggy_accounts.find_by!(account_id: "acc-cartao").raw_payload["name"]
+  end
+
+  test "two accounts of one kind are told apart by the end of their numbers" do
+    @pluggy_item.update!(name: "C6")
+    @provider.stubs(:get_item).returns("connector" => { "name" => "C6 Bank" })
+    @provider.stubs(:get_account_transactions).returns([])
+    @provider.stubs(:get_accounts).returns([
+      { "id" => "card-a", "name" => "BANDEIRADO", "type" => "CREDIT", "number" => "xxxx 1111", "currencyCode" => "BRL", "balance" => 1.0 },
+      { "id" => "card-b", "name" => "BANDEIRADO", "type" => "CREDIT", "number" => "2222", "currencyCode" => "BRL", "balance" => 1.0 }
+    ])
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert_equal [ "C6 · Card 1111", "C6 · Card 2222" ], @pluggy_item.pluggy_accounts.where(account_id: %w[card-a card-b]).order(:account_id).pluck(:name)
+  end
+
+  test "an account of a kind Pluggy does not name keeps Pluggy's name" do
+    @provider.stubs(:get_item).returns("connector" => { "name" => "Example Bank" })
+    @provider.stubs(:get_account_transactions).returns([])
+    @provider.stubs(:get_accounts).returns([ { "id" => "acc-x", "name" => "Conta Corrente", "type" => "checking", "currencyCode" => "BRL", "balance" => 1.0 } ])
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert_equal "Conta Corrente", @pluggy_item.pluggy_accounts.find_by!(account_id: "acc-x").name
+  end
+
   test "import flips status to requires_update on AuthenticationError" do
     @provider.expects(:get_item).raises(Provider::Pluggy::AuthenticationError.new("401"))
 
@@ -190,7 +234,7 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
 
     I18n.with_locale(:en) { PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import }
 
-    assert_equal "#{@pluggy_item.name} · Conta · reservado", @pluggy_item.pluggy_accounts.find_by!(account_id: "reserved-res-1").name
+    assert_equal "#{@pluggy_item.name} · Reserva", @pluggy_item.pluggy_accounts.find_by!(account_id: "reserved-res-1").name
   end
 
   test "a Meu Pluggy connection names no institution: Meu Pluggy is not the bank" do
@@ -282,7 +326,7 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     broken_hash = { "id" => "acc-broken", "name" => "Conta", "type" => "BANK", "currencyCode" => "BRL", "balance" => 1.0 }
     @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
     @provider.expects(:get_accounts).returns([ broken_hash ])
-    PluggyAccount.expects(:upsert_from_pluggy!).with(broken_hash, pluggy_item: @pluggy_item).raises(ActiveRecord::RecordInvalid)
+    PluggyAccount.expects(:upsert_from_pluggy!).with(broken_hash, has_entries(pluggy_item: @pluggy_item)).raises(ActiveRecord::RecordInvalid)
     @provider.expects(:get_account_transactions).never
 
     PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
