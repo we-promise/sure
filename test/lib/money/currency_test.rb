@@ -64,23 +64,19 @@ class Money::CurrencyTest < ActiveSupport::TestCase
   # API serializers (balance_cents, amount_cents, etc.) multiply by it
   # directly, so a wrong factor misreports a balance by orders of magnitude.
   # Values follow each asset's chain docs (ADA/SOL/ZEC/FIL's native units) or
-  # its contract's decimals (every ERC-20/EVM entry). baby and boden stay at
-  # an 8-decimal placeholder: several distinct tokens share each ticker
-  # across chains, so no single contract's decimals apply.
-  test "the 32 added crypto currencies use their correct precision and conversion" do
+  # its contract's decimals (every ERC-20/EVM entry).
+  test "the added crypto currencies use their correct precision and conversion" do
     expected_conversion = {
       "ada" => 1_000_000,             # lovelace
       "sol" => 1_000_000_000,         # lamport
       "zec" => 100_000_000,           # zatoshi
       "storj" => 100_000_000,         # confirmed 8-decimal ERC-20, not the 18-decimal default
-      "nos" => 1_000_000,             # confirmed 6-decimal SPL mint (nosXBVoaCTtYdLvKY6Csb4AC8JCdQKKAaWYtx2ZMoo7)
-      "baby" => 100_000_000,          # unverified -- see note above
-      "boden" => 100_000_000          # unverified -- see note above
+      "nos" => 1_000_000              # confirmed 6-decimal SPL mint (nosXBVoaCTtYdLvKY6Csb4AC8JCdQKKAaWYtx2ZMoo7)
     }
     default_conversion = 1_000_000_000_000_000_000 # wei -- confirmed on Etherscan for every other entry here
 
     %w[
-      ada amp avax baby bal band bat boden bond cgld clv comp enj fet fil
+      ada amp avax bal band bat bond cgld clv comp enj fet fil
       forth grt knc nkn nos nu ogn pol ren skl sky snx sol storj sushi uni zec
     ].each do |code|
       currency = Money::Currency.new(code)

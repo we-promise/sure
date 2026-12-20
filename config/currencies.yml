@@ -2595,20 +2595,6 @@ avax:
   delimiter: ","
   default_format: "%u%n"
   default_precision: 8
-baby:
-  name: Baby
-  priority: 100
-  iso_code: BABY
-  iso_numeric: ""
-  html_code: ""
-  symbol: BABY
-  minor_unit: Unit
-  minor_unit_conversion: 100000000
-  smallest_denomination: 1
-  separator: "."
-  delimiter: ","
-  default_format: "%u%n"
-  default_precision: 8
 bal:
   name: Balancer
   priority: 100
@@ -2646,20 +2632,6 @@ bat:
   symbol: BAT
   minor_unit: Wei
   minor_unit_conversion: 1000000000000000000
-  smallest_denomination: 1
-  separator: "."
-  delimiter: ","
-  default_format: "%u%n"
-  default_precision: 8
-boden:
-  name: Boden
-  priority: 100
-  iso_code: BODEN
-  iso_numeric: ""
-  html_code: ""
-  symbol: BODEN
-  minor_unit: Unit
-  minor_unit_conversion: 100000000
   smallest_denomination: 1
   separator: "."
   delimiter: ","
