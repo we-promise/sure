@@ -246,11 +246,14 @@ module Family::AutoTransferMatchable
       account.update!(exclude_from_auto_match: excluded)
       next true unless excluded
 
-      # Each one is checked again under its row lock: a confirm, note or fee
-      # committed since the selection keeps it.
+      # Each one is checked again under its row lock: a confirm, note, fee or
+      # leg kind change committed since the selection keeps it.
       pending_auto_match_suggestion_ids(account, user).each do |transfer_id|
         transfer = Transfer.lock.find_by(id: transfer_id)
-        next unless transfer && Transfer.pending.where(id: transfer_id).where(untouched_transfer_sql("transfers")).exists?
+        next unless transfer && Transfer.pending.where(id: transfer_id)
+          .joins(:inflow_transaction, :outflow_transaction)
+          .where(inflow_transaction: { kind: "standard" }, outflow_transaction: { kind: "standard" })
+          .where(untouched_transfer_sql("transfers")).exists?
 
         transfer.destroy!
       end

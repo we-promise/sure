@@ -3660,6 +3660,22 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert Transfer.exists?(with_fee.id)
   end
 
+  test "toggle_exclude_from_auto_match keeps a suggestion whose leg kind changed after it was selected" do
+    plain = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+    outflow_kind_changed = pending_transfer(from: @account, to: accounts(:credit_card), amount: 520)
+    inflow_kind_changed = pending_transfer(from: @account, to: accounts(:credit_card), amount: 530)
+    # Selected while all three legs were "standard"; then, before each is destroyed:
+    Family.any_instance.stubs(:pending_auto_match_suggestion_ids).returns([ plain.id, outflow_kind_changed.id, inflow_kind_changed.id ])
+    outflow_kind_changed.outflow_transaction.update_columns(kind: "one_time")
+    inflow_kind_changed.inflow_transaction.update_columns(kind: "one_time")
+
+    patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
+
+    assert_not Transfer.exists?(plain.id)
+    assert Transfer.exists?(outflow_kind_changed.id)
+    assert Transfer.exists?(inflow_kind_changed.id)
+  end
+
   test "toggle_exclude_from_auto_match turned off again queues a match run" do
     @account.update!(exclude_from_auto_match: true)
 
