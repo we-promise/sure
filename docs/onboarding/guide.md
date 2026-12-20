@@ -40,6 +40,7 @@ When you arrive at the main dashboard, showing **No accounts yet**, you're all s
 > - [**Enable Banking**](https://enablebanking.com/) (beta)
 > - [**TrueLayer**](../providers/truelayer.md) (UK banks and cards, alpha)
 > - [**Monobank**](../providers/monobank.md) (Ukrainian cards and jars)
+> - [**Pluggy**](../providers/pluggy.md) (Brazil and Latin America)
 > - [**Fio banka**](../providers/fio.md) (Czech bank)
 > - [**Redbark**](../providers/redbark.md) (Australian banks)
 > - [**Up**](https://up.com.au/) (Australian bank)
