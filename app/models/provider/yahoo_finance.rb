@@ -693,8 +693,10 @@ class Provider::YahooFinance < Provider
     # Appends the Yahoo Finance symbol suffix for exchanges that require one
     # (e.g. XNSE → ".NS", XBOM → ".BO").  Already-suffixed symbols keep a
     # single suffix.  Where the exchange sets a share_class_separator, a dot
-    # in the ticker becomes that separator (XTSE: CSH.UN → CSH-UN.TO).
+    # in the ticker becomes that separator (XTSE: CSH.UN → CSH-UN.TO).  A
+    # space, as IBKR writes share classes ("BRK B"), becomes Yahoo's dash.
     def normalize_symbol(symbol, exchange_operating_mic)
+      symbol = symbol.gsub(/\s+/, "-") if symbol
       config = EXCHANGE_CONFIG[exchange_operating_mic]
       suffix = config&.dig(:yahoo_suffix)
       return symbol if suffix.nil?

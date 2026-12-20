@@ -18,6 +18,7 @@ zh-TW:
       session_expires_in: "登入將在 %{time}後過期（%{at}）。"
       error: "錯誤"
       synced: "%{time}前同步。%{summary}。"
+      synced_without_summary: "%{time}前同步。"
       setup_accounts: "設定帳戶"
       delete: "刪除"
       accounts_need_setup: "帳戶需要設定"
