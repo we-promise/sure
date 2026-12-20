@@ -187,19 +187,16 @@ class Provider::Simplefin
         resolver: method(:resolve_addresses),
         allow_address: ->(address) { !disallowed_address?(address) }
       )
-    rescue PinnedHttp::InvalidUrlError
-      uri = begin
-        URI.parse(url.to_s)
-      rescue URI::InvalidURIError
-        nil
-      end
-      if uri.nil?
-        raise SimplefinError.new("SimpleFIN URL is invalid", :invalid_url)
-      elsif managed_mode? && uri.is_a?(URI::HTTP) && uri.host.present? && uri.scheme != "https"
-        raise SimplefinError.new("SimpleFIN URL must use https", :invalid_url)
+    rescue PinnedHttp::InvalidUrlError => e
+      message = case e.reason
+      when :scheme
+        "SimpleFIN URL must use https"
+      when :invalid_scheme
+        "SimpleFIN URL must use http or https"
       else
-        raise SimplefinError.new("SimpleFIN URL must use http or https", :invalid_url)
+        "SimpleFIN URL is invalid"
       end
+      raise SimplefinError.new(message, :invalid_url)
     rescue PinnedHttp::DisallowedAddressError
       raise SimplefinError.new("SimpleFIN URL points to a disallowed network address", :invalid_url)
     rescue PinnedHttp::UnresolvableHostError => e

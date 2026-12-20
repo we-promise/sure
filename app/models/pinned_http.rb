@@ -7,14 +7,27 @@
 # between the check and the connect.
 #
 # Proxy behavior:
-# - HTTPS requests keep any configured HTTPS_PROXY (Net::HTTP sends
-#   `CONNECT <pinned_ip>:<port>` through the proxy while still validating TLS
-#   against the original hostname).
+# - PinnedHttp only pins the address; proxy selection belongs to the underlying
+#   HTTP adapter (HTTPS requests stay pinned via `CONNECT <pinned_ip>:<port>`).
 # - Plain HTTP requests set `http_proxyaddr: nil` because an HTTP proxy would
 #   re-resolve the hostname itself.
+#
+# Retry strategies:
+# - PinnedHttp.get walks checked addresses on connection errors.
+# - Callers with their own backoff or 5xx retry loop (e.g. Provider::Simplefin)
+#   call checked_addresses and request_options directly.
 module PinnedHttp
   class Error < StandardError; end
-  class InvalidUrlError < Error; end
+
+  class InvalidUrlError < Error
+    attr_reader :reason
+
+    def initialize(message, reason: :invalid)
+      super(message)
+      @reason = reason
+    end
+  end
+
   class DisallowedAddressError < Error; end
   class UnresolvableHostError < Error; end
   class ResponseTooLargeError < Error; end
@@ -81,8 +94,11 @@ module PinnedHttp
   # - +allow_address+: callable(address) -> Boolean (defaults to NetworkAddress.public?)
   def checked_addresses(url, schemes: %w[https], resolve: true, resolver: nil, allow_address: nil)
     uri = URI.parse(url.to_s)
-    unless uri.is_a?(URI::HTTP) && uri.host.present? && schemes.include?(uri.scheme)
-      raise InvalidUrlError, "URL must use #{schemes.join(' or ')}"
+    unless uri.is_a?(URI::HTTP) && uri.host.present?
+      raise InvalidUrlError.new("URL must use http or https", reason: :invalid_scheme)
+    end
+    unless schemes.include?(uri.scheme)
+      raise InvalidUrlError.new("URL must use #{schemes.join(' or ')}", reason: :scheme)
     end
 
     addresses = if resolve
@@ -102,31 +118,19 @@ module PinnedHttp
     addresses.map { |address| normalize_address(address) }.uniq
       .sort_by.with_index { |address, index| [ IPAddr.new(address).ipv4? ? 0 : 1, index ] }
   rescue URI::InvalidURIError
-    raise InvalidUrlError, "URL is invalid"
+    raise InvalidUrlError.new("URL is invalid", reason: :invalid)
   rescue SocketError => e
     raise UnresolvableHostError, e.message
   end
 
   # Builds HTTParty request options pinned to a single checked +address+.
   def request_options(url, address:, **extra)
-    uri = URI.parse(url.to_s)
     options = {
       follow_redirects: false,
       connection_adapter: ConnectionAdapter,
       connection_adapter_options: { ipaddr: address }
     }.merge(extra)
-
-    if uri.scheme == "http"
-      options[:http_proxyaddr] = nil
-    elsif uri.scheme == "https" && !options.key?(:http_proxyaddr) && (proxy = uri.find_proxy)
-      # Net::HTTP's :ENV proxy lookup builds a URI::HTTP and ignores HTTPS_PROXY,
-      # so resolve HTTPS_PROXY (and NO_PROXY) explicitly via URI::HTTPS#find_proxy.
-      options[:http_proxyaddr] = proxy.hostname
-      options[:http_proxyport] = proxy.port
-      options[:http_proxyuser] = URI.decode_uri_component(proxy.user) if proxy.user
-      options[:http_proxypass] = URI.decode_uri_component(proxy.password) if proxy.password
-    end
-
+    options[:http_proxyaddr] = nil if URI.parse(url.to_s).scheme == "http"
     options
   end
 
