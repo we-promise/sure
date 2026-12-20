@@ -534,9 +534,9 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
       end
 
       # The first window imported one account but skipped another, so it was
-      # not fully imported: the resume point must stay at the start of the gap.
+      # not fully imported: the resume point stays at the start of the gap.
       assert_equal 2, ranges.size
-      assert_nil @item.reload.regular_sync_resume_at
+      assert_equal 130.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
       assert_equal [ "tx_#{(130.days.ago).to_i}" ],
         simplefin_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
 
@@ -564,9 +564,10 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
       end
 
       # The first window came back with a provider error alongside its
-      # accounts, so it was not fully imported: the resume point must stay put.
+      # accounts, so it was not fully imported: the resume point stays at
+      # the start of that window.
       assert_equal 2, ranges.size
-      assert_nil @item.reload.regular_sync_resume_at
+      assert_equal 130.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
       assert_equal [ "tx_#{(130.days.ago).to_i}" ],
         simplefin_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
 
@@ -580,7 +581,58 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     end
   end
 
-  test "a regular sync ignores a resume point older than the sync start" do
+  test "a regular sync retries an incomplete window after the sync succeeds" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      link_simplefin_account("sf_partial_1")
+      provider, ranges = partial_then_failing_provider(fail_on_request: 99, account_id: "sf_partial_1")
+
+      # The first window skips an account, the rest import cleanly, and the
+      # sync itself succeeds. The marker must stay at the incomplete
+      # window's start instead of being cleared.
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      assert_equal 3, ranges.size
+      assert_equal 130.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+
+      # Freshness has now advanced, so the buffer start alone would skip
+      # the incomplete window. The next sync still starts from the marker.
+      @item.stubs(:last_synced_at).returns(Time.current)
+      healthy_provider, healthy_ranges = recording_provider(account_id: "sf_partial_1")
+      SimplefinItem::Importer.new(@item, simplefin_provider: healthy_provider).send(:import_regular_sync)
+
+      assert_equal 3, healthy_ranges.size
+      assert_equal 130.days.ago, healthy_ranges.first.first
+      assert_nil @item.reload.regular_sync_resume_at
+    end
+  end
+
+  test "a regular sync re-requests the gap when an account was linked after the marker" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      link_simplefin_account("sf_resume_1")
+      provider, = failing_provider(fail_on_request: 2, account_id: "sf_resume_1")
+
+      assert_raises(Provider::Simplefin::SimplefinError) do
+        SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+      end
+      assert_equal 85.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+
+      # A second account is linked before the retry. It was absent from the
+      # window the marker skips, so the retry re-requests the whole gap.
+      second = create_simplefin_account("sf_resume_2", "Savings", "checking", 50)
+      accounts(:investment).update!(simplefin_account_id: second.id)
+
+      healthy_provider, healthy_ranges = recording_provider(account_id: "sf_resume_1")
+      SimplefinItem::Importer.new(@item, simplefin_provider: healthy_provider).send(:import_regular_sync)
+
+      assert_equal 3, healthy_ranges.size
+      assert_equal 130.days.ago, healthy_ranges.first.first
+      assert_nil @item.reload.regular_sync_resume_at
+    end
+  end
+
+  test "a regular sync starts from a resume point older than the buffer start" do
     travel_to Time.zone.parse("2026-11-07 12:00") do
       @item.stubs(:last_synced_at).returns(100.days.ago)
       @item.update!(regular_sync_resume_at: 200.days.ago)
@@ -588,8 +640,23 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
 
       SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
 
-      assert_equal 3, ranges.size
-      assert_equal 130.days.ago, ranges.first.first
+      # The marker is an incomplete window waiting for a retry, so the
+      # 30-day buffer start (130 days ago) must not skip past it.
+      assert_equal 5, ranges.size
+      assert_equal 200.days.ago, ranges.first.first
+      assert_nil @item.reload.regular_sync_resume_at
+    end
+  end
+
+  test "a regular sync bounds the resume point by the one-year lookback" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      @item.update!(regular_sync_resume_at: 500.days.ago)
+      provider, ranges = recording_provider
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      assert_equal 1.year.ago.beginning_of_day, ranges.first.first
       assert_nil @item.reload.regular_sync_resume_at
     end
   end
@@ -732,12 +799,13 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
 
         transactions = [ { id: "tx_#{start_date.to_i}", posted: (start_date + 1.day).to_i,
                            amount: "-5.00", description: "Coffee", payee: "Coffee" } ]
-        { accounts: [
-          { id: account_id, name: "Checking", currency: "USD", balance: "100.00",
-            "balance-date": Time.current.to_i, transactions: transactions },
-          { id: "sf_partial_bad", currency: "USD", balance: "0.00",
-            "balance-date": Time.current.to_i }
-        ] }
+        accounts = [ { id: account_id, name: "Checking", currency: "USD", balance: "100.00",
+                       "balance-date": Time.current.to_i, transactions: transactions } ]
+        if count == 1
+          accounts << { id: "sf_partial_bad", currency: "USD", balance: "0.00",
+                        "balance-date": Time.current.to_i }
+        end
+        { accounts: accounts }
       end
       [ provider, ranges ]
     end

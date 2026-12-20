@@ -558,11 +558,22 @@ class SimplefinItem::Importer
       # connection keeps failing. Split it into ranges the Bridge accepts, and
       # stop at the same one-year lookback as the chunked history import.
       start_date = [ determine_sync_start_date, 1.year.ago.beginning_of_day ].max
-      # A previous attempt may have imported the oldest windows before failing.
-      # Resume from the end of the last fully imported one instead of
-      # re-requesting the whole gap.
+      # A previous attempt may have imported the oldest windows before failing,
+      # or finished with an incomplete window. The marker is the earliest date
+      # that still needs a dated request, so it wins over the buffer start:
+      # after a partial sync last_synced_at moves, and the buffer alone would
+      # skip past the incomplete window. It is still bounded by the one-year
+      # lookback. If the linked accounts changed since the marker was earned,
+      # a newly linked account was absent from the skipped windows, so start
+      # from the earlier of the two instead and re-request the whole gap.
       resume_at = simplefin_item.regular_sync_resume_at
-      start_date = [ start_date, resume_at ].max if resume_at
+      if resume_at
+        start_date = if regular_sync_resume_accounts_match?
+          [ resume_at, 1.year.ago.beginning_of_day ].max
+        else
+          [ [ start_date, resume_at ].min, 1.year.ago.beginning_of_day ].max
+        end
+      end
       windows = request_windows(start_date, Time.current)
       log_sync_event("info", "SimpleFIN regular sync from #{start_date.to_date} in #{windows.size} request(s)",
         last_synced_at: simplefin_item.last_synced_at, start_date: start_date.to_date, requests: windows.size,
@@ -571,8 +582,8 @@ class SimplefinItem::Importer
       # The resume point only moves past windows that were fully imported:
       # a complete provider response with every account imported. A window
       # that skipped an account, or came back with provider errors, leaves
-      # data behind, so a failure in a later window must retry from before
-      # it instead of resuming past it.
+      # data behind, so the marker stays at that window's start and a later
+      # sync retries it instead of resuming past it.
       complete = true
       windows.each do |window_start, window_end|
         accounts_data = fetch_accounts_data(start_date: window_start, end_date: window_end)
@@ -606,16 +617,21 @@ class SimplefinItem::Importer
           end
         end
 
-        complete &&= !partial_provider_response?(accounts_data) &&
+        window_complete = !partial_provider_response?(accounts_data) &&
           stats.fetch("accounts_skipped", 0) == skipped_before
-        # Only a fully imported window moves the resume point; a partial one
-        # leaves the marker where it was, so a later failure retries it.
-        persist_regular_sync_resume_at(window_end) if complete
+        if complete
+          # A fully imported window moves the resume point past it. The first
+          # incomplete window pins it to that window's start; later windows
+          # do not move it, even when they import cleanly.
+          persist_regular_sync_resume_at(window_complete ? window_end : window_start)
+        end
+        complete &&= window_complete
       end
 
-      # Every window is in. Nothing left to resume, and last_synced_at moves
-      # once the sync completes.
-      clear_regular_sync_resume_at
+      # Clear the marker only once every window is in. After an incomplete
+      # window it stays at that window's start, so the next sync retries it
+      # even though last_synced_at moves when this sync completes.
+      clear_regular_sync_resume_at if complete
     end
 
     # Splits start_date..end_date into consecutive ranges of at most
@@ -886,16 +902,32 @@ class SimplefinItem::Importer
       simplefin_item.last_synced_at - sync_buffer_period.days
     end
 
-    # Records the end of a fully imported regular-sync window on the item, so
-    # a later failure resumes from there. The marker survives the failed sync:
-    # last_synced_at is derived from the latest completed sync, so it does
-    # not move when a run fails partway through.
-    def persist_regular_sync_resume_at(window_end)
-      simplefin_item.update!(regular_sync_resume_at: window_end)
+    # Records the earliest date a later regular sync still has to request,
+    # together with the linked accounts that date was earned for. The marker
+    # survives a failed sync: last_synced_at is derived from the latest
+    # completed sync, so it does not move when a run fails partway through.
+    def persist_regular_sync_resume_at(resume_at)
+      simplefin_item.update!(
+        regular_sync_resume_at: resume_at,
+        regular_sync_resume_account_ids: linked_simplefin_account_ids
+      )
     end
 
     def clear_regular_sync_resume_at
-      simplefin_item.update!(regular_sync_resume_at: nil) if simplefin_item.regular_sync_resume_at
+      return unless simplefin_item.regular_sync_resume_at
+
+      simplefin_item.update!(regular_sync_resume_at: nil, regular_sync_resume_account_ids: [])
+    end
+
+    def regular_sync_resume_accounts_match?
+      Array(simplefin_item.regular_sync_resume_account_ids).map(&:to_s).sort == linked_simplefin_account_ids
+    end
+
+    def linked_simplefin_account_ids
+      simplefin_item.simplefin_accounts.includes(:account, :linked_account)
+        .select { |sfa| sfa.current_account.present? }
+        .map { |sfa| sfa.id.to_s }
+        .sort
     end
 
     def normalize_balance_date(value)
