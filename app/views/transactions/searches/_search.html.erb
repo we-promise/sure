@@ -6,8 +6,7 @@
     the legacy rendering below untouched. %>
 <% renderable_badges = @q.reject { |key| key == "amount_operator" }.flat_map { |param_key, param_value| Array(param_value).reject(&:blank?).map { |value| [ param_key, value ] } } %>
 
-<%# Above the tabs (no selection toggle) an empty badge list would only add a gap. %>
-<% if renderable_badges.any? || (!@compact_view && selection_toggle) %>
+<% if !@compact_view || renderable_badges.any? %>
 <ul id="transaction-search-filters" class="flex items-center flex-wrap gap-2 <%= @compact_view ? "mb-2" : "mb-4" %>">
   <% @q.reject { |key| key == "amount_operator" }.each do |param_key, param_value| %>
     <% unless param_value.blank? %>

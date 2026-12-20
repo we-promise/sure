@@ -415,6 +415,10 @@ class CompactTransactionsMobileTest < ApplicationSystemTestCase
     # No filtered visits in this test: the transactions page restores the
     # last search from the session (store_params!), so any q visit would
     # leak badges into the "no filter" measurements below.
+    # These measure the single-list layout, where the search bar sits in the
+    # table card. With recurring transactions on, the bar sits above the
+    # Transactions / Upcoming tabs and serves both (see transactions/index).
+    @user.family.update!(recurring_transactions_disabled: true)
     @user.update!(preferences: @user.preferences.merge("transactions_group_by_date" => false))
 
     [ true, false ].each do |compact|
@@ -457,6 +461,10 @@ class CompactTransactionsMobileTest < ApplicationSystemTestCase
   test "badge gaps follow the mode rhythm" do
     # Separate test (fresh session): filtered visits persist via
     # store_params!, so they must not precede no-filter measurements.
+    # These measure the single-list layout, where the search bar sits in the
+    # table card. With recurring transactions on, the bar sits above the
+    # Transactions / Upcoming tabs and serves both (see transactions/index).
+    @user.family.update!(recurring_transactions_disabled: true)
     @user.update!(preferences: @user.preferences.merge("transactions_group_by_date" => false))
 
     [ true, false ].each do |compact|

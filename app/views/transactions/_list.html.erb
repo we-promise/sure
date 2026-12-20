@@ -23,6 +23,7 @@
       <%= render DS::Button.new(
         variant: :outline,
         icon: "list-todo",
+        id: "toggle-checkboxes-button",
         aria: { label: t("transactions.searches.form.toggle_selection_checkboxes") },
         data: { action: "click->checkbox-toggle#toggle", checkbox_toggle_target: "toggleButton" }
       ) %>
