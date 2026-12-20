@@ -72,7 +72,7 @@ class DatabaseHelper {
 
       return await openDatabase(
         path,
-        version: 5,
+        version: 6,
         onCreate: _createDB,
         onUpgrade: _upgradeDB,
       );
@@ -122,6 +122,7 @@ class DatabaseHelper {
           kind TEXT,
           excluded INTEGER,
           split_parent INTEGER,
+          receipt_json TEXT,
           sync_status TEXT NOT NULL,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
@@ -242,6 +243,14 @@ class DatabaseHelper {
         UPDATE transactions SET sync_status = 'pending'
         WHERE sync_status = 'failed' AND server_id IS NULL
       """);
+    }
+    if (oldVersion < 6) {
+      // The receipt a scan filled the transaction from.
+      final columns = await db.rawQuery('PRAGMA table_info(transactions)');
+      final columnNames = columns.map((c) => c['name'] as String).toSet();
+      if (!columnNames.contains('receipt_json')) {
+        await db.execute('ALTER TABLE transactions ADD COLUMN receipt_json TEXT');
+      }
     }
   }
 

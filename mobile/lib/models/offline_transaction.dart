@@ -38,6 +38,7 @@ class OfflineTransaction extends Transaction {
     super.kind,
     super.excluded,
     super.splitParent,
+    super.receipt,
     this.syncStatus = SyncStatus.pending,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -72,6 +73,7 @@ class OfflineTransaction extends Transaction {
       kind: transaction.kind,
       excluded: transaction.excluded,
       splitParent: transaction.splitParent,
+      receipt: transaction.receipt,
       syncStatus: syncStatus,
     );
   }
@@ -103,6 +105,7 @@ class OfflineTransaction extends Transaction {
       kind: map['kind'] as String?,
       excluded: _decodeBool(map['excluded']),
       splitParent: _decodeBool(map['split_parent']),
+      receipt: _decodeReceipt(map['receipt_json'] as String?),
       syncStatus: _parseSyncStatus(map['sync_status'] as String),
       createdAt: DateTime.parse(map['created_at'] as String),
       updatedAt: DateTime.parse(map['updated_at'] as String),
@@ -130,6 +133,7 @@ class OfflineTransaction extends Transaction {
       'kind': kind,
       'excluded': _encodeBool(excluded),
       'split_parent': _encodeBool(splitParent),
+      'receipt_json': receipt == null ? null : jsonEncode(receipt!.toJson()),
       'sync_status': _syncStatusToString(syncStatus),
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
@@ -159,6 +163,37 @@ class OfflineTransaction extends Transaction {
       kind: kind,
       excluded: excluded,
       splitParent: splitParent,
+      receipt: receipt,
+    );
+  }
+
+  /// This row with the fields an edit saved, as the server answered them
+  /// ([saved]). The rest stays as cached, which can be newer than that
+  /// answer: a receipt read after the save, say.
+  Transaction withSavedEdit(Transaction saved, {required bool nameEdited}) {
+    return Transaction(
+      id: id,
+      accountId: accountId,
+      name: nameEdited ? saved.name : name,
+      date: date,
+      amount: amount,
+      currency: currency,
+      nature: nature,
+      notes: saved.notes,
+      categoryId: saved.categoryProvided ? saved.categoryId : categoryId,
+      categoryName: saved.categoryProvided ? saved.categoryName : categoryName,
+      categoryProvided: saved.categoryProvided || categoryProvided,
+      merchantId: saved.merchantProvided ? saved.merchantId : merchantId,
+      merchantName: saved.merchantProvided ? saved.merchantName : merchantName,
+      merchantProvided: saved.merchantProvided || merchantProvided,
+      tagIds: saved.tagsProvided ? saved.tagIds : tagIds,
+      tagNames: saved.tagsProvided ? saved.tagNames : tagNames,
+      tagsProvided: saved.tagsProvided || tagsProvided,
+      amountDecimal: amountDecimal,
+      kind: kind,
+      excluded: excluded,
+      splitParent: splitParent,
+      receipt: receipt,
     );
   }
 
@@ -200,6 +235,7 @@ class OfflineTransaction extends Transaction {
       kind: kind,
       excluded: excluded,
       splitParent: splitParent,
+      receipt: receipt,
     );
   }
 
@@ -236,6 +272,7 @@ class OfflineTransaction extends Transaction {
       kind: transaction.kind ?? kind,
       excluded: transaction.excluded ?? excluded,
       splitParent: transaction.splitParent ?? splitParent,
+      receipt: transaction.receipt,
       syncStatus: SyncStatus.synced,
       createdAt: createdAt,
       updatedAt: DateTime.now(),
@@ -296,6 +333,7 @@ class OfflineTransaction extends Transaction {
       kind: kind ?? this.kind,
       excluded: excluded ?? this.excluded,
       splitParent: splitParent ?? this.splitParent,
+      receipt: receipt,
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -360,6 +398,16 @@ class OfflineTransaction extends Transaction {
         return 'failed';
       case SyncStatus.pendingDelete:
         return 'pending_delete';
+    }
+  }
+
+  static TransactionReceipt? _decodeReceipt(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map ? TransactionReceipt.fromJson(Map<String, dynamic>.from(decoded)) : null;
+    } catch (_) {
+      return null;
     }
   }
 }

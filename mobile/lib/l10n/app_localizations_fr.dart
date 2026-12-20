@@ -1429,4 +1429,219 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get transactionsListSplitStatusUnknown =>
       'Impossible de vérifier si cette transaction est fractionnée. Réessayez.';
+
+  @override
+  String get accountTypeDepository => 'Bank Account';
+
+  @override
+  String get accountTypeCreditCard => 'Credit Card';
+
+  @override
+  String get accountTypeInvestment => 'Investment';
+
+  @override
+  String get accountTypeLoan => 'Loan';
+
+  @override
+  String get accountTypeProperty => 'Property';
+
+  @override
+  String get accountTypeVehicle => 'Vehicle';
+
+  @override
+  String get accountTypeCrypto => 'Crypto';
+
+  @override
+  String get accountTypeOtherAsset => 'Other Asset';
+
+  @override
+  String get accountTypeOtherLiability => 'Other Liability';
+
+  @override
+  String get netWorthTitle => 'Net Worth';
+
+  @override
+  String get netWorthOutdated => 'Outdated';
+
+  @override
+  String get netWorthAssets => 'Assets';
+
+  @override
+  String get netWorthLiabilities => 'Liabilities';
+
+  @override
+  String get syncStatusPending => 'Pending';
+
+  @override
+  String get syncStatusPendingSemantics => 'Transaction pending sync';
+
+  @override
+  String get syncStatusDeleting => 'Deleting';
+
+  @override
+  String get syncStatusDeletingSemantics => 'Transaction pending deletion';
+
+  @override
+  String get syncStatusFailed => 'Failed';
+
+  @override
+  String get syncStatusFailedSemantics => 'Sync failed';
+
+  @override
+  String get receiptScanTitle => 'Scan receipt';
+
+  @override
+  String get receiptTakePhoto => 'Take photo';
+
+  @override
+  String get receiptChooseFromGallery => 'Choose from gallery';
+
+  @override
+  String receiptMaxPhotos(int count) {
+    return 'Up to $count photos of one receipt. The first one is read; the others are attached to the transaction.';
+  }
+
+  @override
+  String get receiptAccountLabel => 'Paid from';
+
+  @override
+  String get receiptNoAccounts =>
+      'There are no accounts to add this receipt to yet.';
+
+  @override
+  String get receiptUpload => 'Upload receipt';
+
+  @override
+  String get receiptUploaded =>
+      'Receipt uploaded. Its transaction will be filled in shortly.';
+
+  @override
+  String receiptScannerFailed(String message) {
+    return 'Couldn\'t open the scanner: $message';
+  }
+
+  @override
+  String receiptGalleryFailed(String message) {
+    return 'Couldn\'t open your photos: $message';
+  }
+
+  @override
+  String receiptUploadFailed(String message) {
+    return 'Couldn\'t upload the receipt: $message';
+  }
+
+  @override
+  String get receiptUploadTimedOut =>
+      'The upload is taking too long and may still finish. Trying again now with the same photos and account is safe: the receipt won\'t be added twice. If you leave this screen, check the account before uploading the receipt again.';
+
+  @override
+  String get receiptUploadInterrupted =>
+      'The upload was interrupted, so the receipt may or may not have arrived. Trying again now with the same photos and account is safe: the receipt won\'t be added twice. If you leave this screen, check the account before uploading the receipt again.';
+
+  @override
+  String get receiptRemovePhoto => 'Remove photo';
+
+  @override
+  String get addTransactionOption => 'Transaction';
+
+  @override
+  String get receiptProcessing => 'Processing receipt…';
+
+  @override
+  String get receiptNeedsReview => 'Needs review';
+
+  @override
+  String get receiptFailed => 'Couldn\'t read the receipt';
+
+  @override
+  String get receiptSectionTitle => 'Receipt';
+
+  @override
+  String get receiptReasonAccessLost =>
+      'You can no longer add transactions to this account, so the receipt wasn\'t read.';
+
+  @override
+  String get receiptReasonAiUnavailable =>
+      'None of the AI models set up could read this receipt. Fill in the transaction yourself.';
+
+  @override
+  String get receiptReasonCurrencyMismatch =>
+      'The receipt is in a different currency than the account, so it was not matched to a bank transaction.';
+
+  @override
+  String get receiptReasonDuplicateReceipt =>
+      'Another receipt on this account already records this payment.';
+
+  @override
+  String get receiptReasonFileDeleted =>
+      'The receipt\'s file was deleted before it could be read.';
+
+  @override
+  String get receiptReasonFutureDate =>
+      'The date read from the receipt is in the future.';
+
+  @override
+  String get receiptReasonIncompleteReading =>
+      'Part of the receipt couldn\'t be read, for example a scanned page. Check the amounts.';
+
+  @override
+  String get receiptReasonInvalidNip =>
+      'The tax ID read from the receipt is not valid.';
+
+  @override
+  String get receiptReasonItemsTotalMismatch =>
+      'The receipt items don\'t add up to the total.';
+
+  @override
+  String get receiptReasonNegativeDiscount =>
+      'A line on the receipt has a negative discount, so it wasn\'t split by category. Check the items.';
+
+  @override
+  String get receiptReasonMissingDate => 'The date could not be read.';
+
+  @override
+  String get receiptReasonMissingTotal => 'The total could not be read.';
+
+  @override
+  String get receiptReasonOldDate =>
+      'The date read from the receipt is more than two years ago.';
+
+  @override
+  String get receiptReasonPossibleDuplicates =>
+      'This receipt couldn\'t be matched to a bank transaction automatically, so it was added as a transaction of its own. If the bank already has this payment, check which transaction is the extra one before deleting it.';
+
+  @override
+  String get receiptReasonReadFailed =>
+      'Something went wrong while the receipt was read. Upload it again, or fill in the transaction yourself.';
+
+  @override
+  String get receiptReasonSplitAfterBooking =>
+      'Split this receipt by category once the bank has booked the payment.';
+
+  @override
+  String get receiptReasonSplitAfterReview =>
+      'This receipt has items in several categories. Check what was read, then split it by category.';
+
+  @override
+  String get receiptReasonTooManyAttachments =>
+      'The matching bank transaction already has too many attachments.';
+
+  @override
+  String get receiptReasonTransactionDeleted =>
+      'The receipt\'s transaction was deleted before the receipt was read.';
+
+  @override
+  String get receiptReasonUnknownCurrency => 'The currency could not be read.';
+
+  @override
+  String get receiptReasonUnusableAnswer =>
+      'The AI model couldn\'t make sense of this receipt. Fill in the transaction yourself.';
+
+  @override
+  String get receiptReasonVatTotalMismatch =>
+      'The VAT summary doesn\'t add up to the total.';
+
+  @override
+  String get receiptReasonZeroTotal =>
+      'The total read from the receipt is zero.';
 }

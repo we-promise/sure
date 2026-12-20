@@ -12,16 +12,21 @@ class TransactionsProvider with ChangeNotifier {
   TransactionsProvider({
     OfflineStorageService? offlineStorage,
     SyncService? syncService,
+    TransactionsService? transactionsService,
   })  : _offlineStorage = offlineStorage ?? OfflineStorageService(),
-        _syncService = syncService ?? SyncService();
+        _syncService = syncService ?? SyncService(),
+        _transactionsService = transactionsService ?? TransactionsService();
 
-  final TransactionsService _transactionsService = TransactionsService();
+  final TransactionsService _transactionsService;
   final OfflineStorageService _offlineStorage;
   final SyncService _syncService;
   final LogService _log = LogService.instance;
 
   List<OfflineTransaction> _transactions = [];
   bool _isLoading = false;
+  // Foreground fetches still running. Loading ends with the last of them,
+  // whichever account each was for.
+  int _foregroundFetches = 0;
   String? _error;
   ConnectivityService? _connectivityService;
   String? _lastAccessToken;
@@ -36,9 +41,20 @@ class TransactionsProvider with ChangeNotifier {
   /// every sync. Server ids are never reused, so keeping them is safe.
   final Set<String> _destroyedSplitChildIds = {};
 
-  /// Accounts whose post-split refresh has not completed (offline or failed);
-  /// the next fetch for them syncs even when not forced.
-  final Set<String> _accountsNeedingResync = {};
+  /// Accounts whose post-split refresh has not completed (offline or failed),
+  /// or that changed away from their list; the next fetch for them syncs even
+  /// when not forced. Each mark holds the order it was made in, so a sync only
+  /// clears the marks that existed when it started: a later change may be
+  /// missing from that sync's results.
+  final Map<String, int> _accountsNeedingResync = {};
+  int _resyncMarkCount = 0;
+
+  /// Syncs from the server still running, and the edits saved while one ran.
+  /// A sync writes what it fetched when it ends, which can be older than a
+  /// save made meanwhile, so the saved fields are written again after it.
+  int _syncsInFlight = 0;
+  final Map<String, ({Transaction transaction, bool nameEdited})>
+      _savedDuringSync = {};
 
   /// Tail of the post-split refresh chain, so refreshes run one at a time.
   Future<void> _splitRefreshTail = Future<void>.value();
@@ -106,15 +122,29 @@ class TransactionsProvider with ChangeNotifier {
   // Helper to check if object is still valid
   bool get mounted => !_isDisposed;
 
+  /// Makes the next fetch of [accountId] sync from the server even when its
+  /// transactions are cached, after a change made away from its list, such as
+  /// a receipt uploaded to it.
+  void markAccountStale(String accountId) {
+    _accountsNeedingResync[accountId] = ++_resyncMarkCount;
+  }
+
   /// Fetch transactions (offline-first approach)
+  ///
+  /// A [background] fetch leaves [isLoading] alone, so a list that refreshes
+  /// itself keeps showing its rows while the sync runs.
   Future<void> fetchTransactions({
     required String accessToken,
     String? accountId,
     bool forceSync = false,
+    bool background = false,
   }) async {
     _lastAccessToken = accessToken; // Store for auto-sync
     _currentAccountId = accountId; // Track current account
-    _isLoading = true;
+    if (!background) {
+      _foregroundFetches++;
+      _isLoading = true;
+    }
     _error = null;
     notifyListeners();
 
@@ -129,6 +159,9 @@ class TransactionsProvider with ChangeNotifier {
         'Loaded ${localTransactions.length} transactions from local storage${accountId != null ? " with account filter" : ""}',
       );
 
+      // The list is shared: a fetch for an account the user has since left
+      // mustn't replace the current account's transactions.
+      if (accountId != _currentAccountId) return;
       _transactions = localTransactions;
       notifyListeners();
 
@@ -137,40 +170,50 @@ class TransactionsProvider with ChangeNotifier {
       _log.debug('TransactionsProvider',
           'Online: $isOnline, ForceSync: $forceSync, LocalEmpty: ${localTransactions.isEmpty}');
 
-      final needsResync = accountId == null
-          ? _accountsNeedingResync.isNotEmpty
-          : _accountsNeedingResync.contains(accountId);
+      final resyncMarks = Map.of(_accountsNeedingResync)
+        ..removeWhere((id, _) => accountId != null && id != accountId);
+      final needsResync = resyncMarks.isNotEmpty;
       if (isOnline &&
           (forceSync || needsResync || localTransactions.isEmpty)) {
         _log.debug(
           'TransactionsProvider',
           'Syncing transactions from server${accountId != null ? " with account filter" : ""}',
         );
-        final result = await _syncService.syncFromServer(
-          accessToken: accessToken,
-          accountId: accountId,
-        );
+        final SyncResult result;
+        _syncsInFlight++;
+        try {
+          result = await _syncService.syncFromServer(
+            accessToken: accessToken,
+            accountId: accountId,
+          );
+        } finally {
+          _syncsInFlight--;
+          await _reapplySavesMadeDuringSync();
+        }
 
         if (result.success) {
           _log.info('TransactionsProvider',
               'Sync successful, synced ${result.syncedCount} transactions');
           await _dropDestroyedSplitChildren();
-          if (accountId == null) {
-            _accountsNeedingResync.clear();
-          } else {
-            _accountsNeedingResync.remove(accountId);
-          }
+          if (accountId != null) await _dropMergedReceiptPlaceholders(accountId);
+          resyncMarks.forEach((id, mark) {
+            if (_accountsNeedingResync[id] == mark) {
+              _accountsNeedingResync.remove(id);
+            }
+          });
           // Reload from local storage after sync
           final updatedTransactions = await _offlineStorage.getTransactions(
             accountId: accountId,
           );
           _log.debug('TransactionsProvider',
               'After sync, loaded ${updatedTransactions.length} transactions from local storage');
+          if (accountId != _currentAccountId) return;
           _transactions = updatedTransactions;
           _error = null;
         } else {
           _log.error('TransactionsProvider', 'Sync failed: ${result.error}');
-          _error = result.error;
+          _reportFetchError(result.error,
+              accountId: accountId, background: background);
         }
       }
     } catch (e) {
@@ -178,11 +221,26 @@ class TransactionsProvider with ChangeNotifier {
         'TransactionsProvider',
         'fetchTransactions failed with ${e.runtimeType}',
       );
-      _error = 'Something went wrong. Please try again.';
+      _reportFetchError('Something went wrong. Please try again.',
+          accountId: accountId, background: background);
     } finally {
-      _isLoading = false;
+      if (!background) {
+        _foregroundFetches--;
+        if (_foregroundFetches == 0) _isLoading = false;
+      }
       notifyListeners();
     }
+  }
+
+  // A background fetch refreshes rows the user is already looking at, so
+  // when it fails they stay on screen; only a list with nothing to show
+  // reports the error. A fetch for an account the user has since left
+  // reports nothing: the list now shows another account.
+  void _reportFetchError(String? message,
+      {required String? accountId, required bool background}) {
+    if (accountId != _currentAccountId) return;
+    if (background && _transactions.isNotEmpty) return;
+    _error = message;
   }
 
   /// Create a new transaction (offline-first)
@@ -367,6 +425,12 @@ class TransactionsProvider with ChangeNotifier {
           transactionToCache,
           accountId: transaction.accountId,
         );
+        if (_syncsInFlight > 0) {
+          _savedDuringSync[transactionId] = (
+            transaction: transactionToCache,
+            nameEdited: name != null,
+          );
+        }
         final updatedTransactions = await _offlineStorage.getTransactions(
           accountId: transaction.accountId,
         );
@@ -401,7 +465,7 @@ class TransactionsProvider with ChangeNotifier {
     List<String> removedChildIds = const [],
   }) {
     _destroyedSplitChildIds.addAll(removedChildIds);
-    _accountsNeedingResync.add(accountId);
+    markAccountStale(accountId);
     final run = _splitRefreshTail.catchError((Object _) {}).then(
           (_) => _refreshAfterSplitChange(
             accessToken: accessToken,
@@ -437,6 +501,57 @@ class TransactionsProvider with ChangeNotifier {
           'Failed to drop a removed split child with ${e.runtimeType}',
         );
       }
+    }
+  }
+
+  Future<void> _reapplySavesMadeDuringSync() async {
+    final saved = _savedDuringSync.entries.toList();
+    if (_syncsInFlight == 0) _savedDuringSync.clear();
+    for (final save in saved) {
+      try {
+        // Only the edited fields go back over the row the sync wrote; the
+        // sync's other fields, the receipt among them, may be newer. A row
+        // deleted meanwhile isn't written again.
+        final current = await _offlineStorage.getTransactionByServerId(save.key);
+        if (current == null) continue;
+        await _offlineStorage.updateTransactionFromServer(
+          current.withSavedEdit(save.value.transaction,
+              nameEdited: save.value.nameEdited),
+        );
+      } catch (e) {
+        _log.error(
+          'TransactionsProvider',
+          'Failed to keep a transaction saved during a sync with ${e.runtimeType}',
+        );
+      }
+    }
+  }
+
+  /// Removes cached receipt placeholders the server merged into a bank
+  /// transaction and destroyed. An account-scoped sync only upserts, so the
+  /// placeholder would stay listed as processing; the merged transaction
+  /// gives it away by carrying the placeholder's scan.
+  Future<void> _dropMergedReceiptPlaceholders(String accountId) async {
+    try {
+      final rows = await _offlineStorage.getTransactions(accountId: accountId);
+      final mergedScanIds = {
+        for (final row in rows)
+          if (!row.receiptProcessing && row.receipt?.scanId != null)
+            row.receipt!.scanId!,
+      };
+      for (final row in rows) {
+        final id = row.id;
+        if (id != null &&
+            row.receiptProcessing &&
+            mergedScanIds.contains(row.receipt?.scanId)) {
+          await _offlineStorage.deleteTransactionByServerId(id);
+        }
+      }
+    } catch (e) {
+      _log.error(
+        'TransactionsProvider',
+        'Failed to drop merged receipt placeholders with ${e.runtimeType}',
+      );
     }
   }
 
