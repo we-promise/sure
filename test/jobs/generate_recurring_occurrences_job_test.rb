@@ -94,6 +94,17 @@ class GenerateRecurringOccurrencesJobTest < ActiveJob::TestCase
     assert_equal entered, occurrence.allocations.sole.entry
   end
 
+  test "posts against the date matching ran on" do
+    @family.update!(timezone: "Asia/Tokyo")
+    series = recurring_transactions(:netflix_subscription)
+    series.recurring_occurrences.delete_all
+    travel_to(Date.new(2026, 8, 3)) { series.update!(auto_post: true) }
+
+    RecurringTransaction::AutoPoster.any_instance.expects(:post_due!).with(has_entry(as_of: Date.new(2026, 8, 5))).returns(0)
+    # 20:00 UTC on the 4th is already the 5th in Tokyo.
+    travel_to(Time.utc(2026, 8, 4, 20)) { GenerateRecurringOccurrencesJob.perform_now(@family.id) }
+  end
+
   test "does not issue one recurrence_rules query per active series (no N+1)" do
     # Ensure we have at least two active series so an N+1 would be observable.
     series1 = recurring_transactions(:netflix_subscription)

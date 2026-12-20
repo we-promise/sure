@@ -41,6 +41,17 @@ class RecurringTransaction::PipelineTest < ActiveSupport::TestCase
     end
   end
 
+  test "run! posts against the date matching ran on, even if the pass crosses midnight" do
+    travel_to Time.utc(2026, 8, 25, 23, 59, 59) do
+      declare_auto_post_rent
+      RecurringTransaction::Matcher.any_instance.stubs(:run!).with { travel(5.seconds) || true }
+
+      RecurringTransaction::AutoPoster.any_instance.expects(:post_due!)
+        .with(has_entries(as_of: Date.new(2026, 8, 25))).returns(0)
+      Pipeline.new(@family).run!
+    end
+  end
+
   test "run! links a transaction already entered instead of posting a second one" do
     travel_to Date.new(2026, 8, 25) do
       series = declare_auto_post_rent
