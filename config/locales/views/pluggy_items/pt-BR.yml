@@ -1,5 +1,9 @@
 pt-BR:
   pluggy_items:
+    account_names:
+      card: Cartão
+      checking: Conta
+      savings: Poupança
     account_types:
       bank: Banco
       credit: Cartão de crédito

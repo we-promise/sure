@@ -1,5 +1,9 @@
 en:
   pluggy_items:
+    account_names:
+      card: Card
+      checking: Account
+      savings: Savings
     account_types:
       bank: Bank
       credit: Credit card
