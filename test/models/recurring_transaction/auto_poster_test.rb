@@ -1,0 +1,194 @@
+require "test_helper"
+
+class RecurringTransaction::AutoPosterTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
+  setup do
+    @family = families(:dylan_family)
+    @account = accounts(:depository)
+    @today = Date.new(2026, 8, 25)
+  end
+
+  test "posts a transaction for an occurrence that fell due with nothing linked" do
+    series = travel_to(@today) { declare_series(category: categories(:food_and_drink)) }
+
+    travel_to @today do
+      assert_difference -> { @account.entries.count }, 1 do
+        assert_equal 1, poster.post_due!
+      end
+    end
+
+    entry = @account.entries.find_by!(name: "Rent")
+    assert_equal @today, entry.date
+    assert_equal "Rent", entry.name
+    assert_equal 1200, entry.amount
+    assert_equal "USD", entry.currency
+    assert_equal categories(:food_and_drink), entry.entryable.category
+
+    occurrence = series.recurring_occurrences.find_by!(due_on: @today)
+    assert occurrence.paid?
+    allocation = occurrence.allocations.sole
+    assert_equal entry, allocation.entry
+    assert allocation.from_auto_posted?
+  end
+
+  test "posts income as an inflow" do
+    travel_to(@today) { declare_series(name: "Salary", amount: -3000, bill_type: "income") }
+
+    travel_to(@today) { poster.post_due! }
+
+    assert_equal(-3000, @account.entries.find_by!(name: "Salary").amount)
+  end
+
+  test "posting twice adds one transaction" do
+    travel_to(@today) { declare_series }
+
+    travel_to @today do
+      poster.post_due!
+      assert_no_difference -> { @account.entries.count } do
+        assert_equal 0, poster.post_due!
+      end
+    end
+  end
+
+  test "leaves an occurrence that is not due yet" do
+    travel_to(@today - 3.days) do
+      declare_series(first_due: @today)
+
+      assert_no_difference -> { @account.entries.count } do
+        poster.post_due!
+      end
+    end
+  end
+
+  test "leaves an occurrence a transaction is already linked to" do
+    series = travel_to(@today) { declare_series }
+    occurrence = series.recurring_occurrences.find_by!(due_on: @today)
+    entry = create_transaction(account: @account, date: @today, amount: 1150, name: "Rent")
+    RecurringTransaction::Allocator.new(occurrence).allocate!(entry: entry)
+
+    travel_to @today do
+      assert_no_difference -> { @account.entries.count } do
+        poster.post_due!
+      end
+    end
+  end
+
+  test "leaves an occurrence with a suggested match waiting for review" do
+    series = travel_to(@today) { declare_series }
+    occurrence = series.recurring_occurrences.find_by!(due_on: @today)
+    entry = create_transaction(account: @account, date: @today, amount: 1100, name: "Rent")
+    RecurringTransaction::Allocator.new(occurrence).allocate_matched!(
+      entry: entry, state: "suggested", confidence: 0.7, signals: {}
+    )
+
+    travel_to @today do
+      assert_no_difference -> { @account.entries.count } do
+        poster.post_due!
+      end
+    end
+  end
+
+  test "does not post what was already due when auto-posting was switched on" do
+    series = travel_to(@today) { declare_series(auto_post: false) }
+
+    travel_to @today + 2.days do
+      series.update!(auto_post: true)
+
+      assert_no_difference -> { @account.entries.count } do
+        poster.post_due!
+      end
+    end
+
+    travel_to @today + 1.month do
+      assert_difference -> { @account.entries.count }, 1 do
+        poster.post_due!
+      end
+    end
+  end
+
+  test "does not post again after the posted transaction is deleted" do
+    travel_to(@today) { declare_series }
+
+    travel_to @today do
+      poster.post_due!
+      @account.entries.find_by!(name: "Rent").destroy!
+
+      assert_no_difference -> { @account.entries.count } do
+        poster.post_due!
+      end
+    end
+  end
+
+  test "skips series that are off, paused or on a linked account" do
+    travel_to @today do
+      declare_series(name: "Off", auto_post: false)
+      declare_series(name: "Paused").update!(status: "paused")
+      linked = declare_series(name: "Linked")
+      linked.update_columns(account_id: accounts(:connected).id)
+
+      assert_no_difference -> { Entry.count } do
+        assert_equal 0, poster.post_due!
+      end
+    end
+  end
+
+  test "posts on the snoozed date" do
+    series = travel_to(@today - 1.day) { declare_series(first_due: @today) }
+    series.recurring_occurrences.find_by!(due_on: @today).snooze!(@today + 2.days)
+
+    travel_to(@today) { assert_equal 0, poster.post_due! }
+
+    travel_to(@today + 2.days) { assert_equal 1, poster.post_due! }
+    assert_equal @today + 2.days, @account.entries.find_by!(name: "Rent").date
+  end
+
+  test "one failing occurrence does not stop the others" do
+    travel_to @today do
+      declare_series(name: "Rent")
+      declare_series(name: "Gym", amount: 40)
+      RecurringTransaction::Allocator.any_instance.stubs(:allocate!).raises(StandardError).then.returns(nil)
+
+      # The first occurrence's transaction rolls back with its failed link.
+      assert_difference -> { @account.entries.count }, 1 do
+        assert_equal 1, poster.post_due!
+      end
+    end
+  end
+
+  test "enabling requires a manual account that is not a transfer" do
+    travel_to @today do
+      series = declare_series(auto_post: false)
+
+      series.assign_attributes(auto_post: true, account: nil)
+      assert_not series.valid?
+      assert series.errors.of_kind?(:auto_post, :account_required)
+
+      series.account = accounts(:connected)
+      assert_not series.valid?
+      assert series.errors.of_kind?(:auto_post, :manual_account_required)
+
+      series.account = @account
+      series.destination_account = accounts(:credit_card)
+      assert_not series.valid?
+      assert series.errors.of_kind?(:auto_post, :transfer_unsupported)
+    end
+  end
+
+  private
+    def poster
+      RecurringTransaction::AutoPoster.new(@family)
+    end
+
+    def declare_series(name: "Rent", amount: 1200, bill_type: "bill", auto_post: true, first_due: @today, category: nil)
+      series = @family.recurring_transactions.new(
+        name: name, amount: amount, currency: "USD", account: @account, bill_type: bill_type,
+        category: category, status: "active", manual: true, occurrence_count: 0, auto_post: auto_post,
+        expected_day_of_month: first_due.day, anchor_date: first_due,
+        last_occurrence_date: first_due, next_expected_date: first_due
+      )
+      RecurringTransaction::FrequencyPreset.apply(series, preset: "monthly", day_of_month: first_due.day)
+      series.save!
+      series
+    end
+end

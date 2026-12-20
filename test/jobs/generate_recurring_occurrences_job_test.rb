@@ -28,6 +28,23 @@ class GenerateRecurringOccurrencesJobTest < ActiveJob::TestCase
     end
   end
 
+  test "posts the transaction of an auto-post series that fell due" do
+    series = recurring_transactions(:netflix_subscription)
+    series.recurring_occurrences.delete_all
+
+    travel_to Date.new(2026, 8, 3) do
+      series.update!(auto_post: true)
+    end
+
+    travel_to Date.new(2026, 8, 5) do
+      assert_difference -> { series.account.entries.where(date: Date.new(2026, 8, 5), amount: 15.99).count }, 1 do
+        GenerateRecurringOccurrencesJob.perform_now(@family.id)
+      end
+    end
+
+    assert series.recurring_occurrences.find_by!(due_on: Date.new(2026, 8, 5)).paid?
+  end
+
   test "does not issue one recurrence_rules query per active series (no N+1)" do
     # Ensure we have at least two active series so an N+1 would be observable.
     series1 = recurring_transactions(:netflix_subscription)
