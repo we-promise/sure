@@ -153,6 +153,12 @@ class Setting < RailsSettings::Base
   field :plaid_secret, type: :string
   field :plaid_eu_secret, type: :string
 
+  # Order mailbox that forwarded shop emails arrive at, and whose senders it trusts. See PurchaseInbox.
+  field :purchase_inbox_username, type: :string, default: ENV["PURCHASE_INBOX_IMAP_USERNAME"]
+  field :purchase_inbox_shop_domains, type: :array, default: []
+  field :purchase_inbox_authserv_id, type: :string
+  field :purchase_inbox_require_sender_auth, type: :boolean, default: true
+
   # Transparent encryption for API key fields.  The `field` macro defines the
   # raw getter/setter on the class.  By prepending this module we intercept
   # reads (decrypt) and writes (encrypt) while `super` delegates to the

@@ -8,11 +8,11 @@ class Purchase::SummaryTest < ActiveSupport::TestCase
     @ids = []
   end
 
-  test "sums this month's family-currency totals, leaving out unpaid orders and other currencies" do
+  test "sums this month's family-currency totals, leaving out rejected orders and other currencies" do
     purchase(ordered_on: Date.new(2026, 11, 3), total: 100, items: 2)
     purchase(ordered_on: Date.new(2026, 11, 10), total: 50, status: :awaiting_payment)
     purchase(ordered_on: Date.new(2026, 11, 11), total: 30, currency: "EUR")
-    purchase(ordered_on: Date.new(2026, 11, 12), total: 999, status: :dismissed)
+    purchase(ordered_on: Date.new(2026, 11, 12), total: 999, status: :rejected)
     purchase(ordered_on: Date.new(2026, 10, 30), total: 70)
 
     summary = call
@@ -59,7 +59,7 @@ class Purchase::SummaryTest < ActiveSupport::TestCase
   test "month totals group the whole scope by month, family currency first" do
     purchase(ordered_on: Date.new(2026, 11, 3), total: 100)
     purchase(ordered_on: Date.new(2026, 11, 11), total: 30, currency: "EUR")
-    purchase(ordered_on: Date.new(2026, 11, 12), total: 999, status: :dismissed)
+    purchase(ordered_on: Date.new(2026, 11, 12), total: 999, status: :failed)
     purchase(ordered_on: Date.new(2026, 10, 30), total: 70)
     purchase(ordered_on: nil, total: 5)
 

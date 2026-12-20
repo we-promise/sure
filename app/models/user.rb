@@ -33,6 +33,7 @@ class User < ApplicationRecord
   # and goes with them. Declared first, so it is destroyed before the rest is nullified.
   has_many :own_purchases, -> { where.not(source: :receipt) }, class_name: "Purchase", dependent: :destroy
   has_many :purchases, dependent: :nullify
+  has_many :purchase_inbox_routes, dependent: :destroy
   has_many :api_keys, dependent: :destroy
   has_many :push_subscriptions, dependent: :destroy
   has_many :web_push_subscriptions, dependent: :destroy
@@ -458,9 +459,9 @@ class User < ApplicationRecord
   end
 
   def transfer_to_family!(new_family, role: self.role)
-    # The runs of scans waiting on the accounts come first: Ai::GenerationJob holds a scan's run
-    # while ReceiptScan::Processor locks the uploader and the account, and the transfer deletes it.
-    ReceiptLocks.hold(runs: waiting_receipt_runs, user: self) do
+    # The runs of scans and order emails waiting to be read come first: Ai::GenerationJob holds a
+    # run while its step locks the uploader and the account, and the transfer deletes it.
+    ReceiptLocks.hold(runs: waiting_receipt_runs.or(waiting_purchase_runs), user: self) do
       accounts_to_move = owned_accounts.order(:id).to_a
       provider_items_to_move = provider_items_for_transfer(accounts_to_move)
       moving_default_account = accounts_to_move.any? { |account| account.id == default_account_id }
@@ -1153,6 +1154,21 @@ class User < ApplicationRecord
         rejected_entry_ids = ARRAY(SELECT e FROM unnest(rejected_entry_ids) WITH ORDINALITY AS t(e, n)
           WHERE e IN (SELECT entries.id FROM entries WHERE entries.account_id IN (:accounts)) ORDER BY n)
       SQL
+      requeue_waiting_purchases(new_family)
+    end
+
+    # An order email still waiting to be read gets a run in its new family, as a waiting receipt
+    # scan does. The old run's queued job then finds no run and stops.
+    def waiting_purchase_runs
+      Ai::GenerationRun.where(feature: "extract_purchase", id: Ai::GenerationRun::Item.where(item_id: own_purchases.processing.select(:id)).select(:run_id))
+    end
+
+    def requeue_waiting_purchases(new_family)
+      waiting = own_purchases.processing.pluck(:id)
+      return if waiting.empty?
+
+      Ai::GenerationRun.where(feature: "extract_purchase", id: Ai::GenerationRun::Item.where(item_id: waiting).select(:run_id)).delete_all
+      waiting.each { Ai::GenerationRun.enqueue(:extract_purchase, family: new_family, ids: [ _1 ]) }
     end
 
     # Item categories belong to the old family: each item takes the new family's category of the
