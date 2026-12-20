@@ -23,7 +23,8 @@ zh-TW:
         admin: 「%{feature}」功能已暫停：它現在傳送的資料超出您的家庭同意的範圍。請到「設定 → AI 功能」審核。
         member: 「%{feature}」功能已暫停，直到家庭管理員審核它現在傳送的資料。
       down:
-        admin: "%{feature}無法使用：%{endpoint} %{problem}。請參閱「設定 → 伺服器 AI」。"
+        admin: 無法使用「%{feature}」功能：%{endpoint} %{problem}。請到「設定 → AI 健康狀態」查看。
+        member: 無法使用「%{feature}」功能：%{endpoint} %{problem}。
     consent_rows:
       bill_setup: 帳單
       categorize: 分類
@@ -53,3 +54,11 @@ zh-TW:
       endpoint: 伺服器為 %{name} 設定的上限
       operator_family: 伺服器管理員為這個家庭設定的上限
       own: 您的家庭自己設定的上限
+    down:
+      model_missing: 沒有該模型
+      no_credit: 額度已用完
+      rate_limited: 暫時不再接受請求
+      timeout: 沒有及時回應
+      unauthorized: 拒絕了金鑰
+      unreachable: 無法連線
+      upstream: 發生故障
