@@ -39,7 +39,9 @@ module Assistant
     Function::PrepareTradeImport,
     # Writes proposals that change nothing until a person approves them, and
     # nothing in the app lists or approves them yet. Preview until it does.
-    Function::SuggestSecurityClassification
+    Function::SuggestSecurityClassification,
+    # Purchases, such as scanned receipts: a preview module.
+    Function::GetPurchases
   ].freeze
 
   # Guests may view family configuration (tags, categories, rules) but not

@@ -2102,6 +2102,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.jsonb "ai_metadata", default: {}, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "status", default: "matched", null: false
+    t.jsonb "review_reasons", default: [], null: false
+    t.uuid "match_candidate_entry_ids", default: [], null: false, array: true
+    t.uuid "rejected_entry_ids", default: [], null: false, array: true
+    t.datetime "matched_at"
+    t.index ["family_id", "ordered_on"], name: "index_purchases_on_family_id_and_ordered_on"
+    t.index ["family_id", "status"], name: "index_purchases_on_family_id_and_status"
     t.index ["family_id"], name: "index_purchases_on_family_id"
     t.index ["receipt_scan_id"], name: "index_purchases_on_receipt_scan_id", unique: true
     t.index ["transaction_id"], name: "index_purchases_on_transaction_id", unique: true

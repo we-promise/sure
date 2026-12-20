@@ -144,3 +144,10 @@ backfill_account_logos:
   active_job: true
   queue: "scheduled"
   description: "Fetches icons for accounts with an institution domain and no logo"
+
+match_pending_purchases:
+  cron: "*/30 * * * *"
+  class: "Purchase::MatchPendingJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Links purchases waiting for a payment to payments that arrived since"

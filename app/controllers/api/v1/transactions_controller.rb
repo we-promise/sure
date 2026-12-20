@@ -22,7 +22,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
   def index
     transactions_query = @search.transactions_scope.includes(
       { entry: :account },
-      :category, :tags,
+      :category, :tags, :purchase,
       { attachments_attachments: :blob },
       { purchase: [ :receipt_scan, { items: :category } ] },
       merchant: { logo_attachment: :blob },

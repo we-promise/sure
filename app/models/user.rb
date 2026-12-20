@@ -29,6 +29,9 @@ class User < ApplicationRecord
   has_many :chats, dependent: :destroy
   # A scan belongs to its account; it stays there when the member who uploaded it is removed.
   has_many :receipt_scans, dependent: :nullify
+  # A scanned receipt is its account's, like the scan; every other purchase is the member's own
+  # and goes with them. Declared first, so it is destroyed before the rest is nullified.
+  has_many :own_purchases, -> { where.not(source: :receipt) }, class_name: "Purchase", dependent: :destroy
   has_many :purchases, dependent: :nullify
   has_many :api_keys, dependent: :destroy
   has_many :push_subscriptions, dependent: :destroy
@@ -479,6 +482,7 @@ class User < ApplicationRecord
         Purchase.where(receipt_scan_id: ReceiptScan.where(account: accounts_to_move).select(:id)).update_all(family_id: new_family.id, updated_at: Time.current)
         requeue_waiting_receipt_scans(accounts_to_move, new_family)
       end
+      transfer_purchases!(new_family, accounts_to_move)
 
       provider_items_to_move.each do |provider_item|
         if provider_item.is_a?(FinancekitItem)
@@ -1122,6 +1126,45 @@ class User < ApplicationRecord
   end
 
   private
+    # The user's own purchases follow them and receipts their account; a link that would cross the
+    # families is dropped. The user and the moving accounts are locked, so none is made meanwhile.
+    def transfer_purchases!(new_family, accounts_to_move)
+      moving_account_ids = accounts_to_move.map(&:id)
+      moving_transactions = Transaction.joins(:entry).where(entries: { account_id: moving_account_ids }).select(:id)
+      crossing = Purchase.where.not(source: :receipt).where(transaction_id: moving_transactions).where.not(user_id: id)
+        .or(Purchase.where(user_id: id).where.not(source: :receipt).where.not(transaction_id: nil).where.not(transaction_id: moving_transactions))
+      ReceiptLocks.hold(
+        transactions: Transaction.where(id: crossing.select(:transaction_id)),
+        entries: Entry.where(entryable_type: "Transaction", entryable_id: crossing.select(:transaction_id)),
+        purchase: Purchase.where(user_id: id).or(Purchase.where(transaction_id: moving_transactions))
+      )
+      crossing.find_each(&:unlink!)
+
+      moving_receipts = Purchase.receipt.where(receipt_scan_id: ReceiptScan.where(account_id: moving_account_ids).select(:id))
+      move_purchase_item_categories!([ own_purchases, moving_receipts ], new_family)
+      # Candidate and rejected payments keep only entries that move along; one left with none to
+      # pick waits for its payment again.
+      own_purchases.update_all([ <<~SQL.squish, { family: new_family.id, now: Time.current, accounts: moving_account_ids.presence || [ nil ] } ])
+        family_id = :family, updated_at = :now,
+        status = CASE WHEN status = 'needs_matching' AND NOT EXISTS (SELECT 1 FROM unnest(match_candidate_entry_ids) AS t(e)
+          WHERE e IN (SELECT entries.id FROM entries WHERE entries.account_id IN (:accounts))) THEN 'awaiting_payment' ELSE status END,
+        match_candidate_entry_ids = ARRAY(SELECT e FROM unnest(match_candidate_entry_ids) WITH ORDINALITY AS t(e, n)
+          WHERE e IN (SELECT entries.id FROM entries WHERE entries.account_id IN (:accounts)) ORDER BY n),
+        rejected_entry_ids = ARRAY(SELECT e FROM unnest(rejected_entry_ids) WITH ORDINALITY AS t(e, n)
+          WHERE e IN (SELECT entries.id FROM entries WHERE entries.account_id IN (:accounts)) ORDER BY n)
+      SQL
+    end
+
+    # Item categories belong to the old family: each item takes the new family's category of the
+    # same name, as the linker matches them, or none.
+    def move_purchase_item_categories!(moving, new_family)
+      new_ids = new_family.categories.pluck(:name, :id).to_h { |name, id| [ name.downcase, id ] }
+      items = moving.map { PurchaseItem.where(purchase_id: _1.select(:id)) }.reduce(:or).where.not(category_id: nil).includes(:category)
+      items.group_by { new_ids[_1.category.name.downcase] }.each do |category_id, moved|
+        PurchaseItem.where(id: moved.map(&:id)).update_all(category_id:, updated_at: Time.current)
+      end
+    end
+
     # A scan still waiting to be read gets a run in its new family: the old family's run is deleted
     # with that family, which would leave the scan processing. The old run's queued job then finds
     # no run and stops, so the scan is read once.

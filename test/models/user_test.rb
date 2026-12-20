@@ -1266,6 +1266,118 @@ class UserTest < ActiveSupport::TestCase
     assert_equal source_family, other_purchase.reload.family
   end
 
+  test "transfer_to_family! takes the user's purchases along and drops links across the families" do
+    user = users(:family_member)
+    source_family = user.family
+    new_family = Family.create!(name: "Transferred Purchases Family")
+    moving = Account.create!(family: source_family, owner: user, name: "Moving", balance: 100, currency: "USD", accountable: Depository.new)
+    staying = accounts(:depository)
+    moving_tx = moving.entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new).entryable
+    staying_tx = staying.entries.create!(name: "Shop", date: Date.current, amount: 30, currency: "USD", entryable: Transaction.new).entryable
+    stays_linked = Purchase.create!(family: source_family, user:, source: :email, status: :matched, linked_transaction: moving_tx)
+    loses_link = Purchase.create!(family: source_family, user:, source: :email, status: :matched, linked_transaction: staying_tx)
+    others = Purchase.create!(family: source_family, user: users(:family_admin), source: :email, status: :matched,
+                              linked_transaction: moving.entries.create!(name: "Shop", date: Date.current, amount: 40, currency: "USD", entryable: Transaction.new).entryable)
+
+    others_receipt = attach_receipt(moving.entries.create!(name: "Shop", date: Date.current, amount: 50, currency: "USD", entryable: Transaction.new), user: users(:family_admin)).purchase
+    own_receipt = attach_receipt(staying.entries.create!(name: "Shop", date: Date.current, amount: 60, currency: "USD", entryable: Transaction.new), user:).purchase
+
+    user.transfer_to_family!(new_family, role: "admin")
+
+    # Receipts follow their account, whoever scanned them, and keep their transaction.
+    assert_equal [ new_family, "matched" ], [ others_receipt.reload.family, others_receipt.status ]
+    assert others_receipt.linked_transaction
+    assert_equal [ source_family, "matched" ], [ own_receipt.reload.family, own_receipt.status ]
+    assert own_receipt.linked_transaction
+    assert_equal [ new_family, moving_tx ], [ stays_linked.reload.family, stays_linked.linked_transaction ]
+    assert_equal new_family, loses_link.reload.family
+    assert_nil loses_link.linked_transaction
+    assert_equal source_family, others.reload.family
+    assert_nil others.linked_transaction
+    visible = Purchase.visible_to(user.reload).where(family: new_family)
+    assert_includes visible, stays_linked
+    assert_includes visible, loses_link
+    assert_not_includes Purchase.visible_to(users(:family_admin)), loses_link
+  end
+
+  test "transfer_to_family! gives the user's purchase items the new family's categories of the same name" do
+    user = users(:family_member)
+    new_family = Family.create!(name: "Transferred Purchases Family")
+    new_food = new_family.categories.create!(name: "food & drink", color: "#000000")
+    purchase = Purchase.create!(family: user.family, user:, source: :email, status: :awaiting_payment)
+    same_name = purchase.items.create!(name: "Coffee", amount: 10, category: categories(:food_and_drink), position: 0)
+    no_match = purchase.items.create!(name: "Soap", amount: 5, category: user.family.categories.create!(name: "Household", color: "#000000"), position: 1)
+
+    user.transfer_to_family!(new_family, role: "admin")
+
+    assert_equal new_food, same_name.reload.category
+    assert_nil no_match.reload.category
+  end
+
+  test "transfer_to_family! gives the items of a receipt moving with its account the new family's categories" do
+    user = users(:family_member)
+    new_family = Family.create!(name: "Transferred Receipts Family")
+    new_food = new_family.categories.create!(name: "Food & Drink", color: "#000000")
+    account = Account.create!(family: user.family, owner: user, name: "Receipts Checking", balance: 100, currency: "USD", accountable: Depository.new)
+    receipt = attach_receipt(account.entries.create!(name: "Shop", date: Date.current, amount: 10, currency: "USD", entryable: Transaction.new), user: users(:family_admin)).purchase
+    item = receipt.items.create!(name: "Coffee", amount: 10, category: categories(:food_and_drink), position: 0)
+
+    user.transfer_to_family!(new_family, role: "admin")
+
+    assert_equal new_family, receipt.reload.family
+    assert_equal new_food, item.reload.category
+  end
+
+  test "transfer_to_family! keeps only candidate and rejected payments that move with the purchase" do
+    user = users(:family_member)
+    moving = Account.create!(family: user.family, owner: user, name: "Moving", balance: 100, currency: "USD", accountable: Depository.new)
+    moving_entry = moving.entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new)
+    staying_entry = accounts(:depository).entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new)
+    purchase = Purchase.create!(family: user.family, user:, source: :email, status: :needs_matching,
+                                match_candidate_entry_ids: [ staying_entry.id, moving_entry.id ], rejected_entry_ids: [ moving_entry.id, staying_entry.id ])
+
+    user.transfer_to_family!(Family.create!(name: "Transferred Purchases Family"), role: "admin")
+
+    purchase.reload
+    assert_equal [ moving_entry.id ], purchase.match_candidate_entry_ids
+    assert_equal [ moving_entry.id ], purchase.rejected_entry_ids
+  end
+
+  test "transfer_to_family! puts a purchase left with no payment to pick back to awaiting its payment" do
+    user = users(:family_member)
+    staying_entry = accounts(:depository).entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new)
+    left = Purchase.create!(family: user.family, user:, source: :email, status: :needs_matching,
+                            match_candidate_entry_ids: [ staying_entry.id ])
+    moving = Account.create!(family: user.family, owner: user, name: "Moving", balance: 100, currency: "USD", accountable: Depository.new)
+    moving_entry = moving.entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new)
+    kept = Purchase.create!(family: user.family, user:, source: :email, status: :needs_matching,
+                            match_candidate_entry_ids: [ staying_entry.id, moving_entry.id ])
+
+    user.transfer_to_family!(Family.create!(name: "Transferred Purchases Family"), role: "admin")
+
+    assert_equal [ "awaiting_payment", [] ], [ left.reload.status, left.match_candidate_entry_ids ]
+    assert_equal [ "needs_matching", [ moving_entry.id ] ], [ kept.reload.status, kept.match_candidate_entry_ids ]
+  end
+
+  # The user and the moving accounts are locked first, so no link onto either is made meanwhile.
+  test "transfer_to_family! locks the links' transactions and entries before the purchases" do
+    user = users(:family_member)
+    Purchase.create!(family: user.family, user:, source: :email, status: :awaiting_payment)
+    sql = []
+    callback = ->(*, payload) { sql << payload[:sql] if payload[:sql].include?("FOR UPDATE") }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      user.transfer_to_family!(Family.create!(name: "Transferred Purchases Family"), role: "admin")
+    end
+
+    tables = sql.map { _1[/FROM "(\w+)"/, 1] }
+    %w[users transactions entries purchases].each_cons(2) { |first, last| assert_operator tables.index(first), :<, tables.index(last) }
+    # Other members' purchases on the moving transactions are in the same lock, in id order.
+    purchase_lock = sql[tables.index("purchases")]
+    assert_includes purchase_lock, '"purchases"."transaction_id" IN'
+    assert_includes purchase_lock, 'ORDER BY "purchases"."id"'
+  end
+
   test "transfer_to_family! gives a scan still waiting to be read a run in its new family" do
     user = users(:family_member)
     source_family = user.family
