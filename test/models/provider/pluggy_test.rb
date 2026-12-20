@@ -23,6 +23,17 @@ class Provider::PluggyTest < ActiveSupport::TestCase
     Rails.cache = @original_cache
   end
 
+  test "a base URL that is not HTTPS is refused unless it is on this machine" do
+    configured = Rails.configuration.x.pluggy.base_url
+    Rails.configuration.x.pluggy.base_url = "http://pluggy.example.com"
+    assert_raises(Provider::Pluggy::ConfigurationError) { Provider::Pluggy.base_url }
+
+    Rails.configuration.x.pluggy.base_url = "http://localhost:4010"
+    assert_equal "http://localhost:4010", Provider::Pluggy.base_url
+  ensure
+    Rails.configuration.x.pluggy.base_url = configured
+  end
+
   test "auth_headers uses X-API-KEY not Bearer" do
     h = Provider::Pluggy.auth_headers(api_key: "abc")
     assert_equal "abc", h["X-API-KEY"]
