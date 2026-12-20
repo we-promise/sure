@@ -1,0 +1,13 @@
+<%# locals: (purchase:, entry:) %>
+<%= form_with url: purchase_link_path(purchase), method: :post, data: { turbo_frame: "_top" } do %>
+  <%= hidden_field_tag :entry_id, entry.id, id: nil %>
+  <%= render DS::ActionRow.new(icon: "link", type: "submit") do %>
+    <span class="flex min-w-0 flex-1 items-center justify-between gap-3">
+      <span class="min-w-0">
+        <span class="block text-sm text-primary truncate"><%= entry.name %></span>
+        <span class="block text-xs font-normal text-secondary truncate"><%= l(entry.date, format: :short_with_year) %> &middot; <%= entry.account.name %></span>
+      </span>
+      <span class="text-sm text-primary privacy-sensitive shrink-0"><%= format_money(entry.amount_money.abs) %></span>
+    </span>
+  <% end %>
+<% end %>

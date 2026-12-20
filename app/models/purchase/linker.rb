@@ -14,6 +14,9 @@ class Purchase::Linker
     # The owner and the account are held so a family transfer of either waits and then unlinks
     # the purchase, or has moved it and the checks below refuse.
     ReceiptLocks.hold(user: purchase.user_id, accounts: entry.account_id, transactions: transaction, entries: entry, purchase:) do
+      # By hand only while a payment is awaited or was marked as never paid, so it can't take an
+      # email over from its reading.
+      raise Purchase::LinkError, "The purchase can't be linked by hand now" if manual && !purchase.linkable?
       raise Purchase::LinkError, "The account can't be changed by this user" unless annotatable?(entry)
       existing = Purchase.where(transaction_id: transaction.id).where.not(id: purchase.id)
       raise Purchase::LinkError, "The transaction already belongs to another purchase" if existing.exists?
@@ -65,17 +68,19 @@ class Purchase::Linker
       entry = transaction.entry
       raise Purchase::LinkError, "The account can't be changed by this user" unless annotatable?(entry, user)
       raise Purchase::LinkError, "The transaction doesn't match the order" if mismatch_reason(entry)
+      raise Purchase::LinkError, "The transaction is already split" if entry.split_parent? || entry.split_child?
       raise Purchase::LinkError, "The transaction can't be split" if categorize(entry, user, override_user: true) == false
     end
   end
 
   # Reopens the purchase for matching and remembers the entry as not its payment. Returns false
-  # when nothing is linked.
-  def unlink!
+  # when nothing is linked; raises when `by` can't change the transaction linked under the locks.
+  def unlink!(by: nil)
     return false if purchase.receipt?
 
     with_linked_locks do |transaction|
       next false unless transaction
+      raise Purchase::LinkError, "The account can't be changed by this user" if by && !annotatable?(transaction.entry, by)
 
       detach_receipt_files(transaction)
       purchase.update!(

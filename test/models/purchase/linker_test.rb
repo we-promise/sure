@@ -117,6 +117,21 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_equal "matched", @purchase.reload.status
   end
 
+  test "a manual link is refused while the email is read or after it failed, and kept for a dismissed purchase" do
+    %i[processing failed rejected].each do |status|
+      @purchase.update!(status:)
+
+      assert_raises(Purchase::LinkError) { @purchase.link!(@entry, manual: true) }
+      assert_equal status.to_s, @purchase.reload.status
+      assert_nil @purchase.transaction_id
+    end
+
+    @purchase.update!(status: :dismissed)
+    @purchase.link!(@entry, manual: true)
+
+    assert_equal "matched", @purchase.reload.status
+  end
+
   test "a receipt's purchase is neither linked elsewhere nor unlinked" do
     scan = attach_receipt(create_transaction(account: accounts(:depository), amount: 100, name: "Corner Grocer"))
 
@@ -263,6 +278,16 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_not @entry.reload.split_parent?
     assert_equal @shopping, @entry.entryable.category
     assert_equal "matched", @purchase.reload.status
+  end
+
+  test "applying categories to a payment split since they were offered is refused" do
+    @entry.entryable.update!(category: @shopping)
+    @entry.entryable.lock_attr!(:category_id)
+    @purchase.link!(@entry)
+    @entry.split_once!([ { name: "Part", amount: 70, category_id: @shopping.id }, { name: "Rest", amount: 30, category_id: @shopping.id } ])
+
+    assert_raises(Purchase::LinkError) { @purchase.apply_categories!(users(:family_admin)) }
+    assert_equal [ @shopping ], @entry.reload.child_entries.map { _1.entryable.category }.uniq
   end
 
   test "applying one category replaces the user's and locks it" do
