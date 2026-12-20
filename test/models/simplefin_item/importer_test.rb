@@ -632,6 +632,32 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a regular sync re-requests the gap when discovery finds a new unlinked account" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      link_simplefin_account("sf_resume_1")
+      provider, = failing_provider(fail_on_request: 2, account_id: "sf_resume_1")
+
+      assert_raises(Provider::Simplefin::SimplefinError) do
+        SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+      end
+      assert_equal 85.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+
+      # Discovery on the retry finds a second account that is not linked
+      # yet. It was absent from the window the marker skips, and linking it
+      # later must not lose that history, so the retry re-requests the gap.
+      healthy_provider, healthy_ranges = recording_provider(
+        account_id: "sf_resume_1", discovered_account_id: "sf_resume_2"
+      )
+      SimplefinItem::Importer.new(@item, simplefin_provider: healthy_provider).send(:import_regular_sync)
+
+      assert_equal 3, healthy_ranges.size
+      assert_equal 130.days.ago, healthy_ranges.first.first
+      assert_nil @item.reload.regular_sync_resume_at
+      assert @item.simplefin_accounts.exists?(account_id: "sf_resume_2")
+    end
+  end
+
   test "a regular sync starts from a resume point older than the buffer start" do
     travel_to Time.zone.parse("2026-11-07 12:00") do
       @item.stubs(:last_synced_at).returns(100.days.ago)
@@ -738,12 +764,22 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     # A provider that records each dated request's range. Without an account_id
     # it returns no accounts; with one, it returns that account with one new
     # transaction inside each dated request.
-    def recording_provider(account_id: nil)
+    def recording_provider(account_id: nil, discovered_account_id: nil)
       ranges = []
       provider = Object.new
       provider.define_singleton_method(:get_accounts) do |_access_url, start_date: nil, end_date: nil, pending: nil|
         ranges << [ start_date, end_date ] if start_date
         next { accounts: [] } unless account_id
+
+        unless start_date
+          accounts = [ { id: account_id, name: "Checking", currency: "USD", balance: "100.00",
+                         "balance-date": Time.current.to_i, transactions: [] } ]
+          if discovered_account_id
+            accounts << { id: discovered_account_id, name: "Savings", currency: "USD", balance: "50.00",
+                          "balance-date": Time.current.to_i, transactions: [] }
+          end
+          next { accounts: accounts }
+        end
 
         transactions = []
         if start_date

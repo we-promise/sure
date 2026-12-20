@@ -557,18 +557,23 @@ class SimplefinItem::Importer
       # Failed syncs do not move last_synced_at, so the window grows while a
       # connection keeps failing. Split it into ranges the Bridge accepts, and
       # stop at the same one-year lookback as the chunked history import.
-      start_date = [ determine_sync_start_date, 1.year.ago.beginning_of_day ].max
+      gap_start_date = [ determine_sync_start_date, 1.year.ago.beginning_of_day ].max
+      start_date = gap_start_date
       # A previous attempt may have imported the oldest windows before failing,
       # or finished with an incomplete window. The marker is the earliest date
       # that still needs a dated request, so it wins over the buffer start:
       # after a partial sync last_synced_at moves, and the buffer alone would
       # skip past the incomplete window. It is still bounded by the one-year
-      # lookback. If the linked accounts changed since the marker was earned,
-      # a newly linked account was absent from the skipped windows, so start
+      # lookback. If the account inventory changed since the marker was
+      # earned -- an account linked, or a new one discovered but not yet
+      # linked -- that account was absent from the skipped windows, so start
       # from the earlier of the two instead and re-request the whole gap.
+      # Capture the inventory now, after discovery: progress saved during
+      # this run must not adopt an account that appears while it runs.
+      checkpoint_account_ids = regular_sync_checkpoint_account_ids
       resume_at = simplefin_item.regular_sync_resume_at
       if resume_at
-        start_date = if regular_sync_resume_accounts_match?
+        start_date = if regular_sync_resume_accounts_match?(checkpoint_account_ids)
           [ resume_at, 1.year.ago.beginning_of_day ].max
         else
           [ [ start_date, resume_at ].min, 1.year.ago.beginning_of_day ].max
@@ -627,15 +632,23 @@ class SimplefinItem::Importer
           # A fully imported window moves the resume point past it. The first
           # incomplete window pins it to that window's start; later windows
           # do not move it, even when they import cleanly.
-          persist_regular_sync_resume_at(window_complete ? window_end : window_start)
+          persist_regular_sync_resume_at(window_complete ? window_end : window_start, checkpoint_account_ids)
         end
         complete &&= window_complete
       end
 
-      # Clear the marker only once every window is in. After an incomplete
-      # window it stays at that window's start, so the next sync retries it
-      # even though last_synced_at moves when this sync completes.
-      clear_regular_sync_resume_at if complete
+      if regular_sync_checkpoint_account_ids != checkpoint_account_ids
+        # An account was linked or discovered while this run was in flight,
+        # after the skipped windows were already passed. Pin the marker to
+        # the start of the gap with the inventory this run covered, so the
+        # next sync sees the mismatch and re-requests the whole gap.
+        persist_regular_sync_resume_at(gap_start_date, checkpoint_account_ids)
+      elsif complete
+        # Clear the marker only once every window is in. After an incomplete
+        # window it stays at that window's start, so the next sync retries it
+        # even though last_synced_at moves when this sync completes.
+        clear_regular_sync_resume_at
+      end
     end
 
     # Splits start_date..end_date into consecutive ranges of at most
@@ -907,34 +920,42 @@ class SimplefinItem::Importer
     end
 
     # Records the earliest date a later regular sync still has to request,
-    # together with the linked accounts that date was earned for. The marker
-    # survives a failed sync: last_synced_at is derived from the latest
-    # completed sync, so it does not move when a run fails partway through.
-    def persist_regular_sync_resume_at(resume_at)
+    # together with the account inventory that date was earned for: every
+    # discovered account, linked or not, plus which of them were linked.
+    # The marker survives a failed sync: last_synced_at is derived from the
+    # latest completed sync, so it does not move when a run fails partway.
+    def persist_regular_sync_resume_at(resume_at, checkpoint_account_ids)
       # update_columns, not update!: a skipped account can leave an invalid
       # SimplefinAccount in the association, and writing the marker must not
       # fail validation because of the very window it is recording.
       simplefin_item.update_columns(
         regular_sync_resume_at: resume_at,
-        regular_sync_resume_account_ids: linked_simplefin_account_ids
+        regular_sync_resume_account_ids: checkpoint_account_ids[:linked],
+        regular_sync_resume_discovered_account_ids: checkpoint_account_ids[:discovered]
       )
     end
 
     def clear_regular_sync_resume_at
       return unless simplefin_item.regular_sync_resume_at
 
-      simplefin_item.update_columns(regular_sync_resume_at: nil, regular_sync_resume_account_ids: [])
+      simplefin_item.update_columns(
+        regular_sync_resume_at: nil,
+        regular_sync_resume_account_ids: [],
+        regular_sync_resume_discovered_account_ids: []
+      )
     end
 
-    def regular_sync_resume_accounts_match?
-      Array(simplefin_item.regular_sync_resume_account_ids).map(&:to_s).sort == linked_simplefin_account_ids
+    def regular_sync_resume_accounts_match?(checkpoint_account_ids)
+      Array(simplefin_item.regular_sync_resume_account_ids).map(&:to_s).sort == checkpoint_account_ids[:linked] &&
+        Array(simplefin_item.regular_sync_resume_discovered_account_ids).map(&:to_s).sort == checkpoint_account_ids[:discovered]
     end
 
-    def linked_simplefin_account_ids
-      simplefin_item.simplefin_accounts.includes(:account, :linked_account)
-        .select { |sfa| sfa.current_account.present? }
-        .map { |sfa| sfa.id.to_s }
-        .sort
+    def regular_sync_checkpoint_account_ids
+      accounts = simplefin_item.simplefin_accounts.includes(:account, :linked_account).to_a
+      {
+        linked: accounts.select { |sfa| sfa.current_account.present? }.map { |sfa| sfa.id.to_s }.sort,
+        discovered: accounts.map { |sfa| sfa.id.to_s }.sort
+      }
     end
 
     def normalize_balance_date(value)
