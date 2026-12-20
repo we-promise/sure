@@ -206,6 +206,19 @@ pt-BR:
       edit_merchants: Editar estabelecimentos
       edit_tags: Editar tags
       import: Importar
+    card_payment_status:
+      awaiting_debit: Aguardando débito
+      awaiting_debit_tooltip: A Pluggy trouxe este pagamento do cartão antes do débito na conta que pagou. Quando o débito chegar, o Sure vincula os dois como pagamento de cartão. Deixe sem categoria até lá.
+      awaiting_debit_title: Aguardando o débito da conta que pagou
+      awaiting_debit_description: A Pluggy atualiza cada conta separadamente, então este pagamento do cartão chegou antes do débito na conta que o pagou. Quando esse débito chegar, o Sure vincula os dois como pagamento de cartão de crédito. Até lá ele conta como receita; deixe como está, sem categoria nem vínculo manual.
+      unmatched: Vincular pagamento
+      unmatched_tooltip: Nenhum débito foi vinculado a este pagamento do cartão em %{days} dias. Vincule-o à conta que pagou ou categorize-o se essa conta não estiver no Sure.
+      unmatched_title: Nenhum débito vinculado a este pagamento do cartão
+      unmatched_description: Nenhum débito de outra conta foi vinculado a este pagamento em %{days} dias. Se ele foi pago de uma das suas contas no Sure, vincule à mão. Se foi pago de uma conta que não está no Sure, dê uma categoria a ele, e este aviso some.
+      manual_matching_description: O vínculo automático de transferências está desligado para a sua família, então o Sure não vai vincular este pagamento ao débito da conta que o pagou. Se ele foi pago de uma das suas contas no Sure, vincule à mão. Se foi pago de uma conta que não está no Sure, dê uma categoria a ele, e este aviso some.
+      manual_matching_title: Vincule este pagamento do cartão à mão
+      manual_matching_tooltip: O vínculo automático de transferências está desligado. Vincule este pagamento do cartão à conta que pagou ou categorize-o se essa conta não estiver no Sure.
+      match_by_hand: Vincular à mão
     transaction:
       pending: Pendente
       pending_tooltip: Transação pendente — pode mudar quando for lançada

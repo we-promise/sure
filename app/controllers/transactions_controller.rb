@@ -286,6 +286,11 @@ class TransactionsController < ApplicationController
               partial: "transactions/category_provenance",
               locals: { entry: @entry }
             ),
+            turbo_stream.replace(
+              dom_id(@entry, :card_payment_notice),
+              partial: "transactions/card_payment_notice",
+              locals: { entry: @entry, can_match: can_edit_entry? }
+            ),
             entry_row_stream,
             *flash_notification_stream_items
           ].compact

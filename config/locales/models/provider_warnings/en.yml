@@ -26,3 +26,7 @@ en:
     coinstats_wallet_refresh_failed: "Wallet balances could not be refreshed from CoinStats. Existing balances were kept."
     coinstats_defi_refresh_failed_all: "DeFi positions could not be fully refreshed. Some positions may be out of date."
     coinstats_defi_refresh_failed: "DeFi positions could not be fully refreshed for %{wallet}. Some positions may be out of date."
+    pluggy_consent_expiring: "Pluggy: this bank's consent ends on %{date}. Renew it before then, or Pluggy will stop returning its data"
+    pluggy_upstream_stale:
+      one: "Pluggy has not read new data from this bank for %{count} day"
+      other: "Pluggy has not read new data from this bank for %{count} days"

@@ -1,0 +1,33 @@
+<%# locals: (entry:, status:) %>
+
+<%# A Pluggy card payment whose paying-account debit hasn't been matched
+    (PluggyAccount::CardPayment): first a wait for the debit, then the
+    match-by-hand dialog the "Transfer?" hint also opens, for those who may
+    write to the account; others see the mark alone. With automatic matching
+    off there is no wait. %>
+<span id="<%= dom_id(entry.entryable, :card_payment_status) %>" class="flex shrink-0 items-center">
+  <% unmatched_pill = DS::Pill.new(
+       label: t("transactions.card_payment_status.unmatched"),
+       tone: :info,
+       marker: false,
+       icon: "link",
+       title: status == :manual_matching ? t("transactions.card_payment_status.manual_matching_tooltip") : t("transactions.card_payment_status.unmatched_tooltip", days: PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS)
+     ) %>
+  <% if status == :awaiting_debit %>
+    <%= render DS::Pill.new(
+      label: t("transactions.card_payment_status.awaiting_debit"),
+      tone: :neutral,
+      marker: false,
+      icon: "hourglass",
+      title: t("transactions.card_payment_status.awaiting_debit_tooltip")
+    ) %>
+  <% elsif can_reconcile_account?(entry.account) %>
+    <%= link_to new_transaction_transfer_match_path(entry),
+          class: "hover:opacity-80",
+          data: { turbo_frame: "modal" } do %>
+      <%= render unmatched_pill %>
+    <% end %>
+  <% else %>
+    <%= render unmatched_pill %>
+  <% end %>
+</span>

@@ -1,0 +1,34 @@
+<%# locals: (entry:, can_match:) %>
+
+<%# The drawer's note on a Pluggy card payment whose paying-account debit
+    hasn't been matched (PluggyAccount::CardPayment). Always drawn, empty
+    when there is nothing to say, so TransactionsController#update can
+    replace it once a category takes the payment out of the waiting. %>
+<div id="<%= dom_id(entry, :card_payment_notice) %>">
+  <% if (status = PluggyAccount::CardPayment.status_for(entry)) %>
+    <div class="mx-4 my-3">
+      <% if status == :awaiting_debit %>
+        <%= render DS::Alert.new(title: t("transactions.card_payment_status.awaiting_debit_title"),
+                                 message: t("transactions.card_payment_status.awaiting_debit_description"),
+                                 variant: :info) %>
+      <% else %>
+        <% manual = status == :manual_matching %>
+        <%= render DS::Alert.new(title: t("transactions.card_payment_status.#{manual ? "manual_matching" : "unmatched"}_title"), variant: :info) do %>
+          <p class="text-sm"><%= manual ? t("transactions.card_payment_status.manual_matching_description") : t("transactions.card_payment_status.unmatched_description", days: PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS) %></p>
+          <% if can_match %>
+            <div class="mt-3">
+              <%= render DS::Link.new(
+                text: t("transactions.card_payment_status.match_by_hand"),
+                icon: "link",
+                variant: "secondary",
+                size: :sm,
+                href: new_transaction_transfer_match_path(entry),
+                frame: :modal
+              ) %>
+            </div>
+          <% end %>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

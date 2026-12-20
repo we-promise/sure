@@ -178,6 +178,12 @@
       <% end %>
     <% end %>
 
+    <% if @pluggy_items.any? %>
+      <% @pluggy_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
     <% if @fio_items.any? %>
       <% @fio_items.sort_by(&:created_at).each do |item| %>
         <%= render item, visible_accounts: visible_card_accounts(item) %>
