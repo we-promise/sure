@@ -788,6 +788,7 @@ class Family::DataImporter
           manual: boolean_import_value(data, "manual", default: false),
           payment_url: data["payment_url"],
           autopay: boolean_import_value(data, "autopay", default: false),
+          auto_post: boolean_import_value(data, "auto_post", default: false),
           notes: data["notes"],
           expected_amount_min: data["expected_amount_min"]&.to_d,
           expected_amount_max: data["expected_amount_max"]&.to_d,

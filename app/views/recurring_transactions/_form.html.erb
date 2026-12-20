@@ -203,7 +203,9 @@
           ) %>
     <% end %>
 
-    <%= render DS::Disclosure.new(title: t(".more_options")) do %>
+    <%# Open when auto-posting is on, so a save it refused shows the switch
+        the error is about. %>
+    <%= render DS::Disclosure.new(title: t(".more_options"), open: recurring_transaction.auto_post?) do %>
       <div class="space-y-4 pt-2">
       <% unless income %>
         <div class="space-y-2">
@@ -236,6 +238,13 @@
           </div>
           <%= f.toggle :autopay %>
         </div>
+      <% end %>
+      <%# Offered for income too: a salary paid into a hand-kept account is
+          the same job as rent paid out of one. %>
+      <% unless recurring_transaction.transfer? %>
+        <%= render DS::SettingRow.new(label: t(".auto_post_label"), hint: t(".auto_post_hint")) do |row| %>
+          <%= f.toggle :auto_post, "aria-labelledby": row.label_id, "aria-describedby": row.hint_id %>
+        <% end %>
       <% end %>
       <div class="space-y-2">
         <%= f.text_area :notes,

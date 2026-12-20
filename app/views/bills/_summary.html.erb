@@ -56,6 +56,7 @@
     <% unless series.active? %>&middot; <%= t("recurring_transactions.status.#{series.status}") %><% end %>
     <% if series.account %>&middot; <%= series.account.name %><% end %>
     <% if (autopay = bills_autopay_label(series)) %>&middot; <%= autopay %><% end %>
+    <% if (auto_post = bills_auto_post_label(series)) %>&middot; <%= auto_post %><% end %>
   </p>
 
   <%# Subscription state is state, not depth, so it stays here. %>

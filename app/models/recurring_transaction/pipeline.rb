@@ -1,7 +1,8 @@
 class RecurringTransaction
   # The full detection pipeline -- identify patterns, retire suggestions that
   # became transfers, materialize occurrence windows, repair provider-replaced
-  # entries, match payments, detect price changes -- in one place for its
+  # entries, match payments, detect price changes, post due auto-post
+  # occurrences -- in one place for its
   # three callers: the post-sync job, the Settings "Identify Patterns" button,
   # and the Bills page's detection action.
   #
@@ -33,6 +34,9 @@ class RecurringTransaction
       matcher.repair_orphans!
       matcher.run!
       PriceChangeDetector.new(family).detect!
+      # After matching, so a transaction already entered is linked rather
+      # than posted a second time.
+      AutoPoster.new(family).post_due!
 
       # Unconditional when asked: the backfiller is idempotent, so re-running
       # it reconstructs nothing twice.

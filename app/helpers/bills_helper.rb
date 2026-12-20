@@ -290,6 +290,12 @@ module BillsHelper
     t("recurring_transactions.pay_action.autopay") if bill.autopay? && bill.active?
   end
 
+  # Reads the switch alone, not whether the account is still kept by hand:
+  # that would cost a query per row.
+  def bills_auto_post_label(bill)
+    t("bills.auto_post") if bill.auto_post? && bill.active?
+  end
+
   # Memoized so this costs one query per request rather than one per row.
   def bills_span_multiple_accounts?
     return @bills_span_multiple_accounts if defined?(@bills_span_multiple_accounts)
@@ -386,6 +392,7 @@ module BillsHelper
 
     safe_join([
       bills_autopay_label(series),
+      bills_auto_post_label(series),
       bills_attention_reason(occurrence, suggestion: suggestion),
       bills_installment_progress(series),
       (t("bills.debt_payment") if series.transfer?),

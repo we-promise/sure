@@ -996,6 +996,54 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Account 4821", @recurring_transaction.notes
   end
 
+  test "the add form offers auto-posting for bills and income alike" do
+    get new_recurring_transaction_url
+    assert_match "recurring_transaction[auto_post]", response.body
+
+    get new_recurring_transaction_url(income: 1)
+    assert_match "recurring_transaction[auto_post]", response.body
+  end
+
+  test "create switches auto-posting on from today" do
+    post recurring_transactions_url, params: {
+      recurring_transaction: {
+        name: "Cash rent", amount: "900", account_id: accounts(:depository).id,
+        first_due_on: (Date.current + 5).iso8601, frequency_preset: "monthly", auto_post: "1"
+      }
+    }
+
+    bill = @family.recurring_transactions.find_by!(name: "Cash rent")
+    assert bill.auto_post?
+    assert_equal Date.current, bill.auto_post_from
+  end
+
+  test "create refuses auto-posting into an account synced from a provider" do
+    assert_no_difference "@family.recurring_transactions.count" do
+      post recurring_transactions_url, params: {
+        recurring_transaction: {
+          name: "Cash rent", amount: "900", account_id: accounts(:connected).id,
+          first_due_on: (Date.current + 5).iso8601, frequency_preset: "monthly", auto_post: "1"
+        }
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_match I18n.t("activerecord.errors.models.recurring_transaction.attributes.auto_post.manual_account_required"),
+                 response.body
+  end
+
+  test "update switches auto-posting on and back off" do
+    patch recurring_transaction_url(@recurring_transaction), params: { recurring_transaction: { auto_post: "1" } }
+
+    assert @recurring_transaction.reload.auto_post?
+    assert_equal Date.current, @recurring_transaction.auto_post_from
+
+    patch recurring_transaction_url(@recurring_transaction), params: { recurring_transaction: { auto_post: "0" } }
+
+    assert_not @recurring_transaction.reload.auto_post?
+    assert_nil @recurring_transaction.auto_post_from
+  end
+
   test "update can turn autopay back off" do
     @recurring_transaction.update!(autopay: true)
 
