@@ -75,7 +75,11 @@ Rails.application.configure do
 
   config.action_mailer.perform_caching = false
   config.action_mailer.deliver_later_queue_name = :high_priority
-  config.action_mailer.default_url_options = { host: ENV["APP_DOMAIN"] }
+  # Email is sent outside any request, so its links take their scheme from
+  # APP_PROTOCOL or the SSL settings above. Required explicitly, as
+  # lib/allowed_hosts is below: the autoloader is not set up yet.
+  require_relative "../../lib/mailer_url_options"
+  config.action_mailer.default_url_options = MailerUrlOptions.build(config)
   config.action_mailer.delivery_method = :smtp
   config.action_mailer.smtp_settings = {
     address:             ENV["SMTP_ADDRESS"],

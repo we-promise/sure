@@ -76,6 +76,7 @@ zh-TW:
     enhance:
       success: 已開始增強同步商家。稍後會完成增強並合併重複項目。
       already_running: 增強作業已在進行中，請等它完成。
+      enqueue_failed: 無法開始增強作業，請稍後再試一次。
     update:
       success: 商家資訊已成功更新
       converted_success: 商家轉換並更新成功
