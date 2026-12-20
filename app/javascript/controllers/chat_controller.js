@@ -23,8 +23,8 @@ export default class extends Controller {
     this.#startUndeliveredWatchdog();
   }
 
-  messagesTargetConnected() {
-    this.scheduleScrollToBottom();
+  messagesTargetConnected(element) {
+    if (element !== this.savedScroll?.element) this.scheduleScrollToBottom();
   }
 
   disconnect() {
@@ -98,11 +98,31 @@ export default class extends Controller {
     });
   }
 
-  // Broadcast refreshes (e.g. account sync) re-render via Turbo morph while
-  // the chat DOM keeps its scroll position; only full renders should move it.
-  scrollAfterRender(event) {
-    if (event.detail?.renderMethod === "morph") return;
-    this.scheduleScrollToBottom();
+  // Drive temporarily detaches the permanent sidebar, resetting scrollTop
+  // and reconnecting the same Stimulus target. Morph refreshes keep it in place.
+  rememberScroll(event) {
+    if (event.detail.renderMethod === "morph") return;
+    if (!this.hasMessagesTarget) return;
+
+    const element = this.messagesTarget;
+    const { scrollHeight, scrollTop, clientHeight } = element;
+    this.savedScroll = {
+      element,
+      scrollTop,
+      nearBottom: scrollHeight - scrollTop - clientHeight <= 100,
+    };
+  }
+
+  scrollAfterRender() {
+    const saved = this.savedScroll;
+    this.savedScroll = null;
+    if (!saved || !this.messagesTargets.includes(saved.element)) return;
+
+    if (saved.nearBottom) {
+      this.scheduleScrollToBottom();
+    } else {
+      saved.element.scrollTop = saved.scrollTop;
+    }
   }
 
   scheduleScrollToBottom() {
