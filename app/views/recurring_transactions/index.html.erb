@@ -22,21 +22,22 @@
 
 <div class="space-y-4 flex flex-col">
   <div class="bg-container rounded-xl shadow-border-xs p-4">
-    <div class="flex items-center justify-between">
-      <div>
-        <p class="text-sm font-medium text-primary"><%= t("recurring_transactions.settings.enable_label") %></p>
-        <p class="text-xs text-secondary"><%= t("recurring_transactions.settings.enable_description") %></p>
-      </div>
+    <%= render DS::SettingRow.new(
+      label: t("recurring_transactions.settings.enable_label"),
+      hint: t("recurring_transactions.settings.enable_description")
+    ) do |row| %>
       <%= form_with url: update_settings_recurring_transactions_path, method: :patch, data: { turbo_frame: "_top", controller: "auto-submit-form" } do |f| %>
         <%= f.hidden_field :recurring_transactions_disabled, value: @family.recurring_transactions_disabled? ? "false" : "true" %>
         <%= render DS::Toggle.new(
           id: "recurring_transactions_enabled",
           name: "toggle_display",
           checked: !@family.recurring_transactions_disabled?,
-          data: { auto_submit_form_target: "auto" }
+          data: { auto_submit_form_target: "auto" },
+          "aria-labelledby": row.label_id,
+          "aria-describedby": row.hint_id
         ) %>
       <% end %>
-    </div>
+    <% end %>
   </div>
 
   <% unless @family.recurring_transactions_disabled? %>

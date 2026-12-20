@@ -111,6 +111,7 @@ uk:
       setup_description: "%{linked} з %{total} рахунків прив'язано. Виберіть типи рахунків для ваших щойно імпортованих рахунків IndexaCapital."
       setup_needed: "Нові рахунки готові до налаштування"
       status: "Синхронізовано %{timestamp} тому — %{summary}"
+      status_without_summary: "Синхронізовано %{timestamp} тому"
       status_never: "Ніколи не синхронізовано"
       syncing: "Синхронізація..."
       total: "Всього"
