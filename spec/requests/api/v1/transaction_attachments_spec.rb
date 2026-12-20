@@ -24,8 +24,8 @@ RSpec.describe 'API V1 Transaction Attachments', type: :request do
     post 'Attach files to an existing transaction' do
       tags 'Transactions'
       description 'Requires read_write scope and owner, full_control or read_write account access. ' \
-                  'Repeat attachments[] for up to 10 JPEG, PNG, GIF, WebP or PDF files, each up to 10 MB (10,485,760 bytes). ' \
-                  'A transaction can hold 10 files. An invalid batch adds nothing. ' \
+                  'Repeat attachments[] for up to 20 JPEG, PNG, GIF, WebP or PDF files, each up to 10 MB (10,485,760 bytes). ' \
+                  'A transaction can hold 10 files after the API removes duplicates. An invalid batch adds nothing. ' \
                   'Retries reuse identical contents from this endpoint on the same transaction, even after a filename change. Older files without a stored SHA-256 digest do not match. ' \
                   'The response lists each distinct requested file once in request order.'
       security [ { apiKeyAuth: [] }, { oauth2: %w[read_write] } ]
@@ -35,7 +35,7 @@ RSpec.describe 'API V1 Transaction Attachments', type: :request do
                 schema: {
                   type: :object, required: [ 'attachments[]' ],
                   properties: {
-                    'attachments[]' => { type: :array, minItems: 1, maxItems: 10, items: { type: :string, format: :binary } }
+                    'attachments[]' => { type: :array, minItems: 1, maxItems: 20, items: { type: :string, format: :binary } }
                   }
                 }
 

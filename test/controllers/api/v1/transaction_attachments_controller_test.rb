@@ -53,9 +53,15 @@ class Api::V1::TransactionAttachmentsControllerTest < ActionDispatch::Integratio
   test "a failed cleanup does not hide the upload error or stop other purges" do
     service = ActiveStorage::Blob.service
     service.expects(:upload).twice.returns(nil).then.raises(ActiveStorage::IntegrityError)
-    service.expects(:delete).twice.raises(IOError).then.returns(nil)
+    service.expects(:delete).times(3).raises(IOError).then.returns(nil).then.returns(nil)
 
-    assert_raises(ActiveStorage::IntegrityError) { post_files([ pdf, pdf("other") ]) }
+    existing = ActiveStorage::Blob.pluck(:id)
+    assert_enqueued_with(job: Transaction::DiscardAttachmentJob) do
+      assert_raises(ActiveStorage::IntegrityError) { post_files([ pdf, pdf("other") ]) }
+    end
+    failed = ActiveStorage::Blob.where.not(id: existing).sole
+    perform_enqueued_jobs only: Transaction::DiscardAttachmentJob
+    assert_not ActiveStorage::Blob.exists?(failed.id)
     assert_empty @transaction.attachments
   end
 
@@ -130,6 +136,22 @@ class Api::V1::TransactionAttachmentsControllerTest < ActionDispatch::Integratio
     assert_equal 2, items.size
     assert_equal original, items.last
     assert_equal 2, @transaction.attachments.count
+  end
+
+  test "counts distinct files but bounds raw multipart work" do
+    post_files(10.times.map { |i| pdf(i.to_s) } + [ pdf("0") ])
+    assert_response :ok
+    assert_equal 10, response.parsed_body.fetch("attachments").size
+    assert_equal 10, @transaction.attachments.count
+
+    post_files(Array.new(20) { pdf("0") })
+    assert_response :ok
+    assert_equal 1, response.parsed_body.fetch("attachments").size
+
+    Marcel::MimeType.expects(:for).never
+    post_files(Array.new(21) { pdf("0") })
+    assert_response :unprocessable_entity
+    assert_match "20 files per request", response.parsed_body.fetch("message")
   end
 
   test "checks capacity after matching retries and never partially attaches" do

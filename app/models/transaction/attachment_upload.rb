@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class Transaction::AttachmentUpload
+  # Bound hashing work even if a client repeats every file in a full batch.
+  MAX_UPLOAD_PARTS = 2 * Transaction::MAX_ATTACHMENTS_PER_TRANSACTION
+
   Invalid = Class.new(StandardError)
   InvalidFile = Class.new(Invalid)
   Upload = Data.define(:file, :content_type, :digest)
@@ -11,7 +14,10 @@ class Transaction::AttachmentUpload
 
   def call(files, deduplicate: true)
     raise Invalid, I18n.t("transactions.attachments.no_files_selected") if files.empty?
-    check_count!(files.size)
+    if files.size > MAX_UPLOAD_PARTS && deduplicate
+      raise Invalid, I18n.t("transactions.attachments.too_many_parts", count: MAX_UPLOAD_PARTS)
+    end
+    check_count!(files.size) unless deduplicate
     uploads = files.map.with_index(1) { |file, index| prepare(file, index) }
     uploads = uploads.uniq(&:digest) if deduplicate
 
@@ -90,7 +96,7 @@ class Transaction::AttachmentUpload
     end
 
     def discard(blob)
-      blob.purge
+      Transaction::DiscardAttachmentJob.perform_now(blob.id)
     rescue StandardError => e
       Rails.logger.error "Transaction attachment cleanup failed for blob #{blob.id}: #{e.class}"
     end
