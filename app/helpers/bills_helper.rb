@@ -290,10 +290,20 @@ module BillsHelper
     t("recurring_transactions.pay_action.autopay") if bill.autopay? && bill.active?
   end
 
-  # Reads the switch alone, not whether the account is still kept by hand:
-  # that would cost a query per row.
+  # Only while posting can actually happen: a bill whose account was later
+  # connected to a provider keeps the switch but posts nothing, so it must not
+  # claim to.
   def bills_auto_post_label(bill)
-    t("bills.auto_post") if bill.auto_post? && bill.active?
+    return unless bill.auto_post? && bill.active? && !bill.transfer? && bill.account_id.present?
+    return if bills_linked_account_ids.include?(bill.account_id)
+
+    t("bills.auto_post")
+  end
+
+  # Memoized like bills_span_multiple_accounts?, so the label costs one query
+  # per request rather than one per row.
+  def bills_linked_account_ids
+    @bills_linked_account_ids ||= Current.family.accounts.linked.pluck(:id).to_set
   end
 
   # Memoized so this costs one query per request rather than one per row.

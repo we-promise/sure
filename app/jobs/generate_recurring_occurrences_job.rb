@@ -24,6 +24,18 @@ class GenerateRecurringOccurrencesJob < ApplicationJob
       end
     end
 
+    # A family with only manual accounts never syncs, so this sweep is what
+    # books its auto-post series on their due dates. Matching runs first, as
+    # in Pipeline#run!: a payment the user entered since the last pipeline
+    # run is linked rather than booked a second time. Families with nothing
+    # to post skip both.
+    def post_due_transactions(family)
+      return unless family.recurring_transactions.auto_posting.exists?
+
+      RecurringTransaction::Matcher.new(family).run!
+      RecurringTransaction::AutoPoster.new(family).post_due!
+    end
+
     def generate_for_family(family_id)
       family = Family.find_by(id: family_id)
       return unless family
@@ -36,9 +48,7 @@ class GenerateRecurringOccurrencesJob < ApplicationJob
           RecurringTransaction::OccurrenceGenerator.new(series).generate!
         end
 
-        # A family with only manual accounts never syncs, so this sweep is
-        # what books its auto-post series on their due dates.
-        RecurringTransaction::AutoPoster.new(family).post_due!
+        post_due_transactions(family)
       end
     end
 end

@@ -731,6 +731,7 @@ class Family::DataExporter
         payment_url: recurring_transaction.payment_url,
         autopay: recurring_transaction.autopay,
         auto_post: recurring_transaction.auto_post,
+        auto_post_from: recurring_transaction.auto_post_from,
         notes: recurring_transaction.notes,
         expected_amount_min: recurring_transaction.expected_amount_min,
         expected_amount_max: recurring_transaction.expected_amount_max,

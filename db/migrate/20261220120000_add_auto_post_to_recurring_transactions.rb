@@ -9,7 +9,9 @@ class AddAutoPostToRecurringTransactions < ActiveRecord::Migration[8.1]
       end
 
       direction.down do
-        execute "UPDATE recurring_allocations SET source = 'auto_matched' WHERE source = 'auto_posted'"
+        # user_created, not auto_matched: the Matcher repairs and releases its
+        # own rows, and a posted payment must stay settled as it is.
+        execute "UPDATE recurring_allocations SET source = 'user_created' WHERE source = 'auto_posted'"
         replace_source_constraint("'auto_matched', 'user_confirmed', 'user_created'")
       end
     end

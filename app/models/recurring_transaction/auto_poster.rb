@@ -4,10 +4,10 @@ class RecurringTransaction
   # 25th of every month, entered by nobody. Opt-in per series (auto_post), and
   # only into an account the user keeps by hand.
   #
-  # Runs after matching, so a transaction the user already entered is linked
-  # first and the occurrence is left alone. An occurrence with any allocation,
-  # a suggestion included, is never posted to: the candidate is the payment
-  # until the user says otherwise.
+  # Callers run the Matcher first, so a transaction the user already entered
+  # is linked and the occurrence is left alone. An occurrence with any
+  # allocation, a suggestion included, is never posted to: the candidate is
+  # the payment until the user says otherwise.
   #
   # The posted transaction is an ordinary one. Editing or deleting it is how
   # the user corrects a month that differed; deleting it leaves the occurrence
@@ -19,9 +19,11 @@ class RecurringTransaction
       @family = family
     end
 
-    # Returns the number of transactions posted.
-    def post_due!(as_of: Date.current)
-      due_occurrences(as_of).to_a.count { |occurrence| post(occurrence) }
+    # Returns the number of transactions posted. "Due" is judged on the
+    # family's own calendar: the nightly job runs in UTC, which is still the
+    # previous evening for a family in the Americas.
+    def post_due!(as_of: family.local_date)
+      due_occurrences(as_of).to_a.count { |occurrence| post(occurrence, as_of) }
     end
 
     private
@@ -33,21 +35,21 @@ class RecurringTransaction
                            .where("#{RecurringOccurrence::EFFECTIVE_DUE_ON_SQL} <= ?", as_of)
                            .where("recurring_occurrences.due_on >= recurring_transactions.auto_post_from")
                            .where.not(id: RecurringAllocation.select(:recurring_occurrence_id))
-                           .includes(recurring_transaction: [ :account, :merchant ])
                            .order(:due_on)
       end
 
       # One occurrence failing (a deleted category, an invalid entry) must not
       # keep the family's other series from posting.
-      def post(occurrence)
-        series = occurrence.recurring_transaction
-        return false unless series.auto_postable?
-
+      def post(occurrence, as_of)
         entry = nil
         occurrence.with_lock do
-          # Read again under the lock: a payment may have been linked or the
-          # occurrence closed since the query.
-          next unless occurrence.scheduled? && occurrence.allocations.none?
+          # with_lock reloaded the occurrence, and lock! reloads the series and
+          # drops its cached account: a payment linked, a snooze, or the switch
+          # turned off since the query is seen here. Holding the series row
+          # also makes an edit that turns it off wait until this commits.
+          series = occurrence.recurring_transaction
+          series.lock!
+          next unless postable?(occurrence, series, as_of)
 
           entry = series.account.entries.create!(
             date: occurrence.effective_due_on,
@@ -60,12 +62,31 @@ class RecurringTransaction
         end
         return false unless entry
 
-        entry.sync_account_later
-        entry.apply_immediate_rules_later
+        schedule_follow_ups(entry)
         true
       rescue StandardError => e
         Rails.error.report(e, handled: true, context: { recurring_occurrence_id: occurrence.id })
         false
+      end
+
+      def postable?(occurrence, series, as_of)
+        series.auto_postable? &&
+          occurrence.scheduled? &&
+          occurrence.allocations.none? &&
+          occurrence.effective_due_on <= as_of &&
+          series.auto_post_from.present? && occurrence.due_on >= series.auto_post_from
+      end
+
+      # The transaction is committed and paid by now, and a later run will not
+      # post it again, so a failure here is reported, not counted against the
+      # posting. Each is attempted whatever happened to the other; the account
+      # still syncs on its next sync and rules on their next run.
+      def schedule_follow_ups(entry)
+        [ :sync_account_later, :apply_immediate_rules_later ].each do |follow_up|
+          entry.public_send(follow_up)
+        rescue StandardError => e
+          Rails.error.report(e, handled: true, context: { entry_id: entry.id, follow_up: follow_up })
+        end
       end
 
       # Occurrences hold magnitudes; the series carries the direction (income

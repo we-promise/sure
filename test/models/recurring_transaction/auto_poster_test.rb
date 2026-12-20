@@ -156,6 +156,58 @@ class RecurringTransaction::AutoPosterTest < ActiveSupport::TestCase
     end
   end
 
+  test "judges due on the family's calendar, not the server's" do
+    @family.update!(timezone: "America/Los_Angeles")
+    travel_to(Time.utc(2026, 8, 25, 12)) { declare_series }
+
+    # 05:30 UTC on the 25th is still the evening of the 24th in Los Angeles.
+    travel_to(Time.utc(2026, 8, 25, 5, 30)) { assert_equal 0, poster.post_due! }
+    travel_to(Time.utc(2026, 8, 25, 15)) { assert_equal 1, poster.post_due! }
+  end
+
+  test "rechecks the switch under the lock, after the due occurrences were read" do
+    series = travel_to(@today) { declare_series }
+    picked = series.recurring_occurrences.where(due_on: @today).includes(recurring_transaction: :account).to_a
+    RecurringTransaction.find(series.id).update!(auto_post: false)
+
+    travel_to @today do
+      stale_read = poster
+      stale_read.stubs(:due_occurrences).returns(picked)
+      assert_equal 0, stale_read.post_due!
+    end
+  end
+
+  test "rechecks a snooze under the lock, after the due occurrences were read" do
+    series = travel_to(@today) { declare_series }
+    picked = series.recurring_occurrences.where(due_on: @today).to_a
+    RecurringOccurrence.find(picked.first.id).snooze!(@today + 3.days)
+
+    travel_to @today do
+      stale_read = poster
+      stale_read.stubs(:due_occurrences).returns(picked)
+      assert_equal 0, stale_read.post_due!
+    end
+  end
+
+  test "counts a posting whose follow-up scheduling failed, and still tries the other" do
+    travel_to(@today) { declare_series }
+    Entry.any_instance.stubs(:sync_account_later).raises(StandardError, "queue down")
+    Entry.any_instance.expects(:apply_immediate_rules_later).once
+
+    travel_to(@today) { assert_equal 1, poster.post_due! }
+  end
+
+  test "a restore keeps the day auto-posting was switched on" do
+    travel_to @today do
+      series = declare_series(name: "Restored", auto_post: false)
+      series.assign_attributes(auto_post: true, auto_post_from: @today - 2.months)
+      series.restoring_from_export = true
+      series.save!
+
+      assert_equal @today - 2.months, series.reload.auto_post_from
+    end
+  end
+
   test "enabling requires a manual account that is not a transfer" do
     travel_to @today do
       series = declare_series(auto_post: false)

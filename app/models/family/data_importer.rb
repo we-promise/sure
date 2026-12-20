@@ -789,6 +789,7 @@ class Family::DataImporter
           payment_url: data["payment_url"],
           autopay: boolean_import_value(data, "autopay", default: false),
           auto_post: boolean_import_value(data, "auto_post", default: false),
+          auto_post_from: parse_import_date(data["auto_post_from"]),
           notes: data["notes"],
           expected_amount_min: data["expected_amount_min"]&.to_d,
           expected_amount_max: data["expected_amount_max"]&.to_d,
