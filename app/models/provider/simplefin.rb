@@ -141,9 +141,12 @@ class Provider::Simplefin
     # responses are re-attempted, not just network-layer failures.
     # One redirect deadline for the whole call, so a 5xx or network retry
     # does not start a fresh budget.
+    # The redirect count is shared the same way, so a retry cannot follow
+    # another MAX_REDIRECTS.
     deadline = monotonic_now + REDIRECT_TIME_BUDGET
-    with_retries("GET /accounts") do |attempt|
-      response = get_following_same_origin_redirects(accounts_url, attempt: attempt, deadline: deadline)
+    redirects = { followed: 0 }
+    with_retries("GET /accounts", deadline: deadline) do |attempt|
+      response = get_following_same_origin_redirects(accounts_url, attempt: attempt, deadline: deadline, redirects: redirects)
 
       case response.code
       when 200
@@ -196,28 +199,32 @@ class Provider::Simplefin
     # is re-checked and the connection re-pinned. Only same-origin targets
     # (scheme, host and port unchanged) are followed; anything else fails as
     # before, so a redirect can never move the credentials to another host.
-    def get_following_same_origin_redirects(url, attempt:, deadline:)
+    def get_following_same_origin_redirects(url, attempt:, deadline:, redirects:)
       current_url = url
 
-      (0..MAX_REDIRECTS).each do |hop|
-        # Also stops a 5xx/network retry that would start after the deadline.
-        redirect_budget_spent!(hop, reason: "time_budget") if monotonic_now >= deadline
+      loop do
+        # The address check (and its DNS lookup) runs first, so the deadline
+        # check sits right before the request is sent. It also stops a
+        # 5xx/network retry that would start after the deadline.
+        options = guarded_request_options(current_url, attempt: attempt)
+        redirect_budget_spent!(redirects[:followed], reason: "time_budget") if monotonic_now >= deadline
 
-        response = self.class.get(current_url, **guarded_request_options(current_url, attempt: attempt))
+        response = self.class.get(current_url, **options)
         return response unless REDIRECT_STATUSES.include?(response.code)
 
         next_url = same_origin_redirect_target(current_url, response)
         if next_url.nil?
           Rails.logger.error "SimpleFin API: GET /accounts redirected (#{response.code}) without a usable same-origin Location; not following"
-          capture_redirect_failure("redirect not followed: no usable same-origin Location", status: response.code, redirects: hop, reason: "not_same_origin")
+          capture_redirect_failure("redirect not followed: no usable same-origin Location", status: response.code, redirects: redirects[:followed], reason: "not_same_origin")
           raise SimplefinError.new("Failed to fetch accounts: #{response.code} #{response.message} (redirect not followed)", :fetch_failed)
         end
 
+        redirects[:followed] += 1
         wait = retry_after_seconds(response)
-        redirect_budget_spent!(hop + 1, reason: "max_redirects") if hop == MAX_REDIRECTS
-        redirect_budget_spent!(hop + 1, reason: "time_budget") if monotonic_now + wait >= deadline
+        redirect_budget_spent!(redirects[:followed], reason: "max_redirects") if redirects[:followed] > MAX_REDIRECTS
+        redirect_budget_spent!(redirects[:followed], reason: "time_budget") if monotonic_now + wait >= deadline
 
-        Rails.logger.info "SimpleFin API: GET /accounts not ready yet (#{response.code}); following same-origin redirect (#{hop + 1}/#{MAX_REDIRECTS})"
+        Rails.logger.info "SimpleFin API: GET /accounts not ready yet (#{response.code}); following same-origin redirect (#{redirects[:followed]}/#{MAX_REDIRECTS})"
         sleep(wait) if wait.positive?
         current_url = next_url
       end
@@ -245,9 +252,10 @@ class Provider::Simplefin
     end
 
     # Resolves the Location header against the current URL. Returns nil unless
-    # the result keeps the scheme, host and port. A relative Location keeps
-    # the access URL's credentials; an absolute same-origin one without them
-    # gets them copied over, since HTTParty authenticates from the URL.
+    # the result keeps the scheme, host and port. The request always carries
+    # this connection's own credentials (HTTParty authenticates from the URL):
+    # any userinfo in the Location is replaced, so a redirect can never pick
+    # the credential used for this item's import.
     def same_origin_redirect_target(current_url, response)
       location = response_header(response, "location").to_s.strip
       return nil if location.empty?
@@ -259,7 +267,11 @@ class Provider::Simplefin
         target.host.to_s.casecmp?(current.host.to_s) &&
         target.port == current.port
 
-      target.userinfo = current.userinfo if target.userinfo.nil? && current.userinfo
+      if current.userinfo
+        target.userinfo = current.userinfo
+      elsif target.userinfo
+        return nil # a redirect must not introduce credentials
+      end
       target.to_s
     rescue URI::Error
       nil
@@ -369,7 +381,9 @@ class Provider::Simplefin
     # Execute a block with retry logic and exponential backoff for transient network errors.
     # This helps handle temporary network issues that cause autosync failures while
     # manual sync (with user retry) succeeds.
-    def with_retries(operation_name, max_retries: MAX_RETRIES, backoff: true)
+    # With a deadline (monotonic seconds), a retry whose backoff would end
+    # past it is not attempted; the last error is raised instead.
+    def with_retries(operation_name, max_retries: MAX_RETRIES, backoff: true, deadline: nil)
       retries = 0
       server_error_count = 0
       last_server_error = nil
@@ -388,9 +402,9 @@ class Provider::Simplefin
         result
       rescue *RETRYABLE_ERRORS => e
         retries += 1
+        delay = calculate_retry_delay(retries)
 
-        if retries <= max_retries
-          delay = calculate_retry_delay(retries)
+        if retries <= max_retries && retry_fits_deadline?(deadline, delay)
           Rails.logger.warn(
             "SimpleFin API: #{operation_name} failed (attempt #{retries}/#{max_retries}): " \
             "#{e.class}: #{e.message}. Retrying in #{delay}s..."
@@ -399,11 +413,11 @@ class Provider::Simplefin
           retry
         else
           Rails.logger.error(
-            "SimpleFin API: #{operation_name} failed after #{max_retries} retries: " \
+            "SimpleFin API: #{operation_name} failed after #{retries - 1} retries: " \
             "#{e.class}: #{e.message}"
           )
           raise SimplefinError.new(
-            "Network error after #{max_retries} retries: #{e.message}",
+            "Network error after #{retries - 1} retries: #{e.message}",
             :network_error
           )
         end
@@ -416,11 +430,11 @@ class Provider::Simplefin
           retries += 1
           server_error_count += 1
           last_server_error = e.message
-          if retries <= max_retries
-            # Same 0-25% jitter as calculate_retry_delay so concurrent syncs
-            # don't hammer a recovering bridge in lockstep.
-            base_delay = 30 * (2 ** (retries - 1))
-            delay = [ base_delay + base_delay * rand * 0.25, 180 ].min
+          # Same 0-25% jitter as calculate_retry_delay so concurrent syncs
+          # don't hammer a recovering bridge in lockstep.
+          base_delay = 30 * (2 ** (retries - 1))
+          delay = [ base_delay + base_delay * rand * 0.25, 180 ].min
+          if retries <= max_retries && retry_fits_deadline?(deadline, delay)
             Rails.logger.warn(
               "SimpleFin API: #{operation_name} got '#{e.message}' (attempt #{retries}/#{max_retries}). Retrying in #{delay}s..."
             )
@@ -428,12 +442,12 @@ class Provider::Simplefin
             retry
           end
           Rails.logger.error(
-            "SimpleFin API: #{operation_name} still failing after #{max_retries} retries: #{e.message}"
+            "SimpleFin API: #{operation_name} still failing after #{retries - 1} retries: #{e.message}"
           )
           capture_server_error(
             operation_name,
             level: "error",
-            message: "still failing after #{max_retries} server-error retries: #{e.message}"
+            message: "still failing after #{retries - 1} server-error retries: #{e.message}"
           )
         end
         # Preserve original error type and message.
@@ -443,6 +457,10 @@ class Provider::Simplefin
         Rails.logger.error "SimpleFin API: #{operation_name} failed with non-retryable error: #{e.class}: #{e.message}"
         raise SimplefinError.new("Exception during #{operation_name}: #{e.message}", :request_failed)
       end
+    end
+
+    def retry_fits_deadline?(deadline, delay)
+      deadline.nil? || monotonic_now + delay.to_f < deadline
     end
 
     # Record server-error incidents in the debug log so support can inspect

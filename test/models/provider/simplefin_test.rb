@@ -457,19 +457,63 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
     assert_match(/still redirecting after 2 redirects/, error.message)
   end
 
-  test "get_accounts keeps the time budget across 5xx retries" do
+  test "get_accounts does not back off from a 5xx past the time budget" do
     budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
-    # deadline set, hop 0 sent, redirect checked, hop 1 sent (503), retry would start after the deadline
-    stub_clock(0, 1, 50, 60, budget + 1)
-    @provider.stubs(:sleep)
+    # deadline set, hop 0 sent, redirect checked, hop 1 sent (503), backoff would end after the deadline
+    stub_clock(0, 1, 50, 60, budget - 5)
+    @provider.expects(:sleep).never
     Provider::Simplefin.expects(:get).twice
       .returns(redirect_response("/simplefin/access/accounts?version=2"))
       .then.returns(OpenStruct.new(code: 503, body: "Service Unavailable"))
 
     error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
 
+    assert_equal :server_error, error.error_type
+  end
+
+  test "get_accounts does not back off from a network error past the time budget" do
+    budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
+    # deadline set, request sent and times out, backoff would end after the deadline
+    stub_clock(0, 1, budget - 1)
+    @provider.expects(:sleep).never
+    Provider::Simplefin.expects(:get).once.raises(Net::ReadTimeout)
+
+    error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
+
+    assert_equal :network_error, error.error_type
+  end
+
+  test "get_accounts shares the redirect cap across 5xx retries" do
+    max = Provider::Simplefin::MAX_REDIRECTS
+    @provider.stubs(:sleep)
+    responses = Array.new(max) { redirect_response("/simplefin/access/accounts?version=2") } +
+      [ OpenStruct.new(code: 503, body: "Service Unavailable"), redirect_response("/simplefin/access/accounts?version=2") ]
+    expectation = Provider::Simplefin.expects(:get).times(responses.size)
+    responses.each_with_index { |response, index| index.zero? ? expectation.returns(response) : expectation.then.returns(response) }
+
+    error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
+
     assert_equal :fetch_failed, error.error_type
-    assert_match(/still redirecting/, error.message)
+    assert_match(/still redirecting after #{max + 1} redirects/, error.message)
+  end
+
+  test "get_accounts ignores credentials in a redirect Location" do
+    access_url = "https://user:secret@bridge.example.com/simplefin"
+    Provider::Simplefin.expects(:get).twice
+      .returns(redirect_response("https://other:creds@bridge.example.com/simplefin/accounts?version=2"))
+      .then.returns(OpenStruct.new(code: 200, body: '{"accounts": []}'))
+      .with { |url, _options| url.start_with?("https://user:secret@bridge.example.com/") }
+
+    @provider.get_accounts(access_url)
+  end
+
+  test "get_accounts does not follow a redirect that adds credentials" do
+    Provider::Simplefin.expects(:get).once
+      .returns(redirect_response("https://other:creds@example.com/simplefin/access/accounts?version=2"))
+
+    error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
+
+    assert_equal :fetch_failed, error.error_type
   end
 
   test "get_accounts still uses a 200 that arrives after the time budget" do
