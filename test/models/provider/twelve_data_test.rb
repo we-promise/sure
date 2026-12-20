@@ -176,9 +176,14 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
     assert_equal [ Date.new(2026, 11, 20), "100" ], [ result.data.date, result.data.price ]
   end
 
-  test "fetch_security_price returns the nearest earlier close on a weekend" do
+  test "fetch_security_price uses the last row for the latest eligible date on a weekend" do
     @provider.stubs(:throttle_request)
-    values = [ { datetime: "2026-11-23", close: "101" }, { datetime: "2026-11-20", close: "100" }, { datetime: "2026-11-19", close: "99" } ]
+    values = [
+      { datetime: "2026-11-23", close: "101" },
+      { datetime: "2026-11-20", close: "98" },
+      { datetime: "2026-11-20", close: "100" },
+      { datetime: "2026-11-19", close: "99" }
+    ]
     stub_request(:get, %r{\Ahttps://api\.twelvedata\.com/time_series\?}).to_return(body: { values: values }.to_json)
 
     result = @provider.fetch_security_price(symbol: "VTI", exchange_operating_mic: "ARCX", date: Date.new(2026, 11, 22))
