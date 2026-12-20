@@ -265,8 +265,8 @@ module SettingsHelper
     end
 
     # A Pluggy connection that needs the user comes first: an expired consent
-    # asks for consent again, anything else for a new login. Then a consent
-    # about to end, and a bank Pluggy has stopped updating, which Sure's own
+    # asks for consent again, anything else for a new login. Then the consent
+    # that ends first, and a bank Pluggy has stopped updating, which Sure's own
     # syncs cannot see: they keep succeeding on the data Pluggy read last.
     def pluggy_summary
       summary = sync_based_summary("pluggy")
@@ -277,7 +277,7 @@ module SettingsHelper
       end
       return summary if summary[:status] == :err
 
-      warning = @pluggy_items.filter_map(&:connection_warning).min_by { |w| w[:code] == :consent_expiring ? 0 : 1 }
+      warning = @pluggy_items.filter_map(&:connection_warning).min_by { |w| w[:code] == :consent_expiring ? [ 0, w[:count] ] : [ 1, 0 ] }
       return summary unless warning
 
       key = warning[:code] == :consent_expiring ? "reconsent_needed" : "no_recent_bank_update"

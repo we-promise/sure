@@ -19,7 +19,7 @@ class PluggyItem::AccountFlow < ProviderItem::AccountFlow
       raise NoApiTokenError unless item&.credentials_configured? && item.pluggy_item_id.present?
 
       accounts = item.pluggy_provider.get_accounts.map { |account| account.to_h.with_indifferent_access }
-      accounts + local_investment_containers(accounts)
+      @fetched_accounts = accounts + local_investment_containers(accounts)
     end
 
     # The investment container the importer synthesizes when /accounts lists
@@ -55,7 +55,10 @@ class PluggyItem::AccountFlow < ProviderItem::AccountFlow
       pluggy_account.raw_payload.to_h.deep_stringify_keys != account_data.to_h.deep_stringify_keys
     end
 
+    # Under the name the importer offers it by, not the one Pluggy reports,
+    # which takes the connection's other accounts, as just read.
     def upsert_provider_account!(_account_id, account_data)
-      PluggyAccount.upsert_from_pluggy!(account_data, pluggy_item: item)
+      name = PluggyItem::Importer.new(item, pluggy_provider: item.pluggy_provider).account_name(account_data, @fetched_accounts || accounts)
+      PluggyAccount.upsert_from_pluggy!(account_data, pluggy_item: item, name: name)
     end
 end
