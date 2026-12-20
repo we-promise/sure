@@ -90,6 +90,72 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal 1, lookups, "one preload answers every entry in the window"
   end
 
+  # Providers that key merchants on the raw card descriptor mint a new merchant
+  # when the card is replaced: only the masked card number at the end changes.
+  test "a merchant-bound bill links a charge from the same payee on a replaced card" do
+    old_card = provider_merchant("ACME STREAMING LONDON GBR GBR 4021")
+    new_card = provider_merchant("ACME STREAMING LONDON GBR 7385")
+    series = create_series(name: nil, merchant: old_card, amount: 9.99, day_offset: 0)
+    occurrence = first_occurrence(series)
+    entry = create_entry(amount: 9.99, date: Date.current, name: new_card.name, merchant: new_card)
+
+    assert_equal 1, @matcher.run!
+
+    allocation = occurrence.allocations.sole
+    assert allocation.allocation_confirmed?
+    assert_equal entry.id, allocation.entry_id
+    assert allocation.match_signals.key?("merchant")
+  end
+
+  test "a replaced card does not make another payee's charge the bill's" do
+    series = create_series(name: nil, merchant: provider_merchant("ACME STREAMING LONDON GBR 4021"), amount: 9.99, day_offset: 0)
+    other = provider_merchant("OTHER SHOP LONDON GBR 7385")
+    create_entry(amount: 9.99, date: Date.current, name: other.name, merchant: other)
+
+    assert_equal 0, @matcher.run!
+    assert_empty first_occurrence(series).allocations
+  end
+
+  test "names that only differ in a card suffix from different providers stay apart" do
+    series = create_series(name: nil, merchant: provider_merchant("ACME STREAMING LONDON GBR 4021"), amount: 9.99, day_offset: 0)
+    other_provider = provider_merchant("ACME STREAMING LONDON GBR 7385", source: "plaid")
+    create_entry(amount: 9.99, date: Date.current, name: other_provider.name, merchant: other_provider)
+
+    assert_equal 0, @matcher.run!
+    assert_empty first_occurrence(series).allocations
+  end
+
+  test "a merchant without a card suffix is not treated as a replaced card" do
+    series = create_series(name: nil, merchant: provider_merchant("ACME STREAMING 4021"), amount: 9.99, day_offset: 0)
+    other = provider_merchant("ACME STREAMING 7385")
+    create_entry(amount: 9.99, date: Date.current, name: other.name, merchant: other)
+
+    assert_equal 0, @matcher.run!
+  end
+
+  test "a bank reference on a replaced card's charge still identifies the bill" do
+    series = create_series(name: nil, merchant: provider_merchant("ACME ENERGY LONDON GBR 4021"), amount: 40, day_offset: 0,
+                           hints: { "bank_reference" => "CUST-4417" })
+    occurrence = first_occurrence(series)
+    new_card = provider_merchant("ACME ENERGY LONDON GBR 7385")
+    entry = create_entry(amount: 52.10, date: Date.current - 20, name: new_card.name, merchant: new_card, notes: "CUST-4417")
+
+    @matcher.run!
+
+    assert_equal entry.id, occurrence.allocations.sole.entry_id
+  end
+
+  test "card-suffix matching looks up no merchant per charge" do
+    create_series(name: nil, merchant: provider_merchant("ACME STREAMING LONDON GBR 4021"), amount: 99, day_offset: 0)
+    3.times { |i| create_entry(amount: 15.99, date: Date.current - i, name: "charge #{i}", merchant: provider_merchant("SHOP #{i} LONDON GBR 7385")) }
+
+    lookups = 0
+    count_lookups = ->(*, payload) { lookups += 1 if payload[:sql].match?(/FROM "merchants"/) }
+    ActiveSupport::Notifications.subscribed(count_lookups, "sql.active_record") { @matcher.run! }
+
+    assert_operator lookups, :<=, 2, "the bills' merchants and the charges' merchants are each preloaded once"
+  end
+
   test "a weaker match lands in the review queue, not on the bill" do
     # A week overdue, paid today at the edge of the amount band: plausible,
     # not certain.
@@ -1603,6 +1669,10 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
         name: name,
         entryable: Transaction.new(merchant: merchant, extra: extra)
       )
+    end
+
+    def provider_merchant(name, source: "lunchflow")
+      ProviderMerchant.create!(name: name, source: source, provider_merchant_id: "test_#{SecureRandom.hex(4)}")
     end
 
     def first_occurrence(series)
