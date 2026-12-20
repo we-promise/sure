@@ -64,6 +64,8 @@ export default class extends Controller {
     preferencesUrl: String,
   };
 
+  #warningCount = 0;
+
   connect() {
     // Stimulus parses an Object value's JSON on every read; parse once.
     this.chartData = this.dataValue;
@@ -288,6 +290,19 @@ export default class extends Controller {
       .cloneNode(true);
   }
 
+  // A DS::Tooltip warning marker that says `text`. Its tooltip id is made
+  // unique so each copy's aria-describedby points at its own text.
+  #warning(text) {
+    const el = this.#control("warning");
+    const tooltip = el.querySelector('[role="tooltip"]');
+    this.#warningCount += 1;
+    const id = `${tooltip.id}-${this.#warningCount}`;
+    tooltip.id = id;
+    el.querySelector("[aria-describedby]").setAttribute("aria-describedby", id);
+    tooltip.firstElementChild.textContent = text;
+    return el;
+  }
+
   #icon(name) {
     return (
       this.iconsTarget.content.querySelector(`[data-icon="${name}"]`)
@@ -462,7 +477,9 @@ export default class extends Controller {
       }`;
     const empty = `<span class="text-right">–</span>${withForecast ? '<span class="text-right">–</span><span class="text-right @max-md:hidden">–</span>' : ""}`;
     const warn = (row) =>
-      `<span class="shrink-0 text-secondary" title="${escapeHtml(this.t("goes_negative_on", { date: this.dayLabel(row.date) }))}">${this.#icon("warning")}</span>`;
+      this.#warning(
+        this.t("goes_negative_on", { date: this.dayLabel(row.date) }),
+      ).outerHTML;
     const caret = (open, key, label) =>
       `<button type="button" class="shrink-0 w-5 h-5 inline-flex items-center justify-center rounded text-secondary hover:text-primary" data-caret="${escapeHtml(key)}" data-focus-key="caret-${escapeHtml(key)}" aria-expanded="${open}" aria-label="${escapeHtml(label)}"><span class="inline-flex transition-transform ${open ? "rotate-90" : ""}">${this.#icon("chevron")}</span></button>`;
 

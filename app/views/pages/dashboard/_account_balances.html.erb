@@ -84,6 +84,11 @@
       <span class="text-xs text-secondary" data-zoom-range></span>
       <%= render DS::Button.new(variant: "outline", size: :sm, text: t(".reset_zoom"), data: { zoom_reset: true }) %>
     </div>
+    <%# The "goes below zero" marker on a list row; the controller fills in
+        the date and gives each copy its own tooltip id. %>
+    <span data-control="warning" class="shrink-0 inline-flex">
+      <%= render DS::Tooltip.new(icon: "triangle-alert", size: "xs", color: "warning", text: "") %>
+    </span>
   </template>
 
   <%# Icons the controller clones into the HTML it renders (no raw SVG in JS). %>

@@ -131,6 +131,23 @@ class DashboardAccountBalancesTest < ApplicationSystemTestCase
     end
   end
 
+  test "the goes-below-zero warning is a design-system tooltip that keyboard focus reveals" do
+    create_transaction(account: accounts(:depository), amount: 10_000_000, name: "Big future bill", date: 10.days.from_now.to_date)
+    sign_in @user
+
+    within "section[data-section-key='account_balances']" do
+      find("[data-list-toggle]", match: :first).click
+      within "[data-group='Depository']", match: :first do
+        trigger = find("[data-controller='DS--tooltip'] button[aria-describedby]")
+        tooltip_id = trigger["aria-describedby"]
+        assert_no_selector "[title]"
+
+        page.execute_script("arguments[0].focus()", trigger)
+        assert_selector "##{tooltip_id}[role='tooltip']", text: /Goes below zero on/
+      end
+    end
+  end
+
   test "opens full screen from the widget header" do
     sign_in @user
 
