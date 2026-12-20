@@ -55,7 +55,7 @@ class DocumentFile
     @text_pages = []
   end
 
-  def text_layer? = text_pages.any? { _1.strip.present? }
+  def text_layer? = !text_pages.all? { TextLayer.blank?(_1) }
 
   # The pages as images, in page order (every page by default; numbers past the last page are
   # left out). A PDF's are rendered for the pages asked for only; a photo's one page is its

@@ -18,6 +18,17 @@ class DocumentFileTest < ActiveSupport::TestCase
     assert_not file.text_layer?
   end
 
+  test "a PDF whose text is only zero-width characters has no text layer" do
+    file = DocumentFile.new("%PDF")
+
+    DocumentFile::TextLayer.stubs(:pages).returns([ "\u200B\u2060\uFEFF\n", " \u200B " ])
+    assert_not file.text_layer?
+
+    file = DocumentFile.new("%PDF")
+    DocumentFile::TextLayer.stubs(:pages).returns([ "\u200B", "\uFEFFOpening balance" ])
+    assert file.text_layer?
+  end
+
   test "a photo is one page with no text layer, sent as its cleaned copy" do
     file = DocumentFile.new(photo("rotated.jpg"), content_type: "image/jpeg", filename: "receipt.jpg")
 
