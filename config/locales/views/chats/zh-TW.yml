@@ -23,6 +23,10 @@ zh-TW:
       delete_chat: 刪除對話
     status:
       retry: 重試
+      stop: 停止
+      stopping: 正在停止...
+      queued: 等待傳送
+      withdraw: 收回
     destroy:
       notice: 對話刪除成功
     index:

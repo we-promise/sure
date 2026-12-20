@@ -4,16 +4,23 @@ zh-TW:
     availability:
       capability_missing:
         member: 無法使用「%{feature}」功能：已設定的 AI 模型都不支援。
-        admin: "%{feature}無法使用：已設定的 AI 模型都無法執行此功能。請在「設定 → 伺服器 AI」中檢查模型。"
+        admin: 無法使用「%{feature}」功能：已設定的 AI 模型都不支援。請到「設定 → AI 端點」檢查模型。
       not_configured:
         member: 無法使用「%{feature}」功能：這個執行個體尚未為此功能設定 AI。
-        admin: "%{feature}無法使用：尚未為其設定 AI 模型。請在「設定 → 伺服器 AI」中新增。"
+        admin: 無法使用「%{feature}」功能：尚未為此功能設定 AI 模型。請到「設定 → AI 路由」新增。
       user_disabled:
         member: 「%{feature}」功能需要開啟 AI。您可以從 AI 助手開啟。
       no_family_consent:
-        member: 「%{feature}」功能需要家庭管理員開啟 AI。管理員可以從 AI 助手開啟。
+        member: 您的家庭已關閉「%{feature}」功能。家庭管理員可以開啟它。
+        admin: 您的家庭已關閉「%{feature}」功能。請到「設定 → AI 功能」開啟。
+      blocked_by_admin:
+        member: 家庭管理員已為您關閉 AI。
       cost_cap_reached:
-        without_detail: 已達到 AI 支出上限。%{feature}已暫停，直到重設為止；免費模型會繼續運作。
+        admin: 已達 AI 支出上限：%{limit}（%{cap}）。「%{feature}」功能暫停到 %{resets_on}，屆時付費模型會恢復；免費模型會繼續執行。
+        member: 已達 AI 支出上限：%{limit}（%{cap}）。「%{feature}」功能暫停到 %{resets_on}，屆時付費模型會恢復；免費模型會繼續執行。
+      consent_outdated:
+        admin: 「%{feature}」功能已暫停：它現在傳送的資料超出您的家庭同意的範圍。請到「設定 → AI 功能」審核。
+        member: 「%{feature}」功能已暫停，直到家庭管理員審核它現在傳送的資料。
     consent_rows:
       bill_setup: 帳單
       categorize: 分類
@@ -21,6 +28,7 @@ zh-TW:
       detect_merchants: 商家
       embed: 文件
       extract_pdf: PDF 匯入
+      shadow_categorize: 分類：與第二個模型比對
     prompts_logged: "傳送給 AI 的內容及其回覆（包括財務資料）也可能記錄在 %{host} 的 Langfuse 中。執行此伺服器的人可以在那裡查看。"
     sends:
       bill_configuration: 帳單目前的設定
@@ -34,3 +42,11 @@ zh-TW:
       transaction_dates: 交易日期
       transaction_names: 交易名稱
       uploaded_document: 您上傳的文件
+      document_chunks: 您儲存的文件的文字片段，傳給嵌入模型
+      whole_documents: 您儲存的完整文件檔案，傳給向量資料庫
+      transaction_notes: 交易備註
+      transaction_types: 每筆交易是收入還是支出
+    spend_limits:
+      endpoint: 伺服器為 %{name} 設定的上限
+      operator_family: 伺服器管理員為這個家庭設定的上限
+      own: 您的家庭自己設定的上限
