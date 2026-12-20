@@ -179,7 +179,7 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     assert_equal "Itaú", @pluggy_item.institution_name
     assert_equal "itau.com.br", @pluggy_item.institution_domain
     assert_equal "https://itau.com.br", @pluggy_item.institution_url
-    assert_equal "Itaú · #{users(:family_admin).first_name}", @pluggy_item.name
+    assert_equal "Itaú", @pluggy_item.name
     assert_not @pluggy_item.reconnectable?, "it is still a Meu Pluggy item"
   end
 
