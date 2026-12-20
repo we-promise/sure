@@ -1,0 +1,44 @@
+<%# locals: (scan:, purchase:, currency:, pending: false, split: false) %>
+<% reasons = receipt_review_reasons(scan, pending:, split:) %>
+<% line_items = purchase.items.includes(:category).to_a %>
+<div class="space-y-3">
+  <div class="flex items-center gap-2">
+    <%= render DS::Pill.new(
+          label: t("transactions.receipt.status.#{scan.status}"),
+          tone: receipt_status_tone(scan),
+          marker: false
+        ) %>
+  </div>
+
+  <% if reasons.any? %>
+    <%= render DS::Alert.new(title: t("transactions.receipt.review_title"), variant: :warning) do %>
+      <ul class="list-disc pl-4 space-y-1">
+        <% reasons.each do |reason| %>
+          <li>
+            <%= reason[:message] %>
+            <% reason[:entry_ids].each do |entry_id| %>
+              <%= link_to t("transactions.receipt.open_match"), transaction_path(entry_id), class: "underline", data: { turbo_frame: "drawer" } %>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+
+  <dl>
+    <%= render DS::DetailRow.new(label: t("transactions.receipt.merchant"), value: purchase.merchant) if purchase.merchant.present? %>
+    <%= render DS::DetailRow.new(label: t("transactions.receipt.nip"), value: purchase.nip) if purchase.nip.present? %>
+    <%= render DS::DetailRow.new(label: t("transactions.receipt.due_date"), value: format_date(purchase.due_on)) if purchase.due_on %>
+  </dl>
+
+  <% if line_items.any? %>
+    <div class="space-y-2">
+      <h3 class="text-sm font-medium text-primary"><%= t("transactions.receipt.line_items") %></h3>
+      <%= render DS::Table.new(rows: line_items, inset: true, label: t("transactions.receipt.line_items")) do |table| %>
+        <% table.with_column(t("transactions.receipt.item")) { |item| item.name } %>
+        <% table.with_column(t("transactions.receipt.category")) { |item| item.category&.name || t("transactions.receipt.uncategorized") } %>
+        <% table.with_column(t("transactions.receipt.amount"), numeric: true, class: "privacy-sensitive") { |item| receipt_item_amount(item, purchase:, fallback_currency: currency) } %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

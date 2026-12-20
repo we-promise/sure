@@ -49,6 +49,11 @@
       <% end %>
     <% end %>
     <%= render "entries/protection_indicator", entry: @entry, unlock_path: unlock_transaction_path(@entry.transaction) %>
+    <% if preview_features_enabled? && (receipt_scan = @entry.transaction.receipt_scan) %>
+      <% dialog.with_section(title: t(".receipt"), open: true) do %>
+        <%= render "transactions/receipt", scan: receipt_scan, purchase: @entry.transaction.purchase, currency: @entry.currency, pending: @entry.transaction.pending?, split: @entry.split_parent? || @entry.split_child? %>
+      <% end %>
+    <% end %>
     <% dialog.with_section(title: t(".overview"), open: true) do %>
       <div class="space-y-2">
         <% split_locked = @entry.split_child? || @entry.split_parent? %>
