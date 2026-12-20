@@ -38,6 +38,36 @@ class Property::AvmImportTest < ActiveSupport::TestCase
     end
   end
 
+  test "a repeated confirm schedules a sync for the account it returns" do
+    preview_id = SecureRandom.uuid
+    data = valuation_with_history([ [ 10.years.ago.to_date, 800_000.to_d ] ])
+    account = @import.create_account(data, preview_id: preview_id)
+
+    Account.any_instance.expects(:sync_later).once
+    @import.create_account(data, preview_id: preview_id)
+  end
+
+  test "a repeated confirm refuses an account that is being deleted" do
+    preview_id = SecureRandom.uuid
+    data = valuation_with_history([ [ 10.years.ago.to_date, 800_000.to_d ] ])
+    @import.create_account(data, preview_id: preview_id).update_column(:status, "pending_deletion")
+
+    assert_no_difference -> { Account.count } do
+      assert_raises(Property::AvmImport::Error) { @import.create_account(data, preview_id: preview_id) }
+    end
+  end
+
+  test "default sharing rolls back with the account when it fails" do
+    @family.update!(default_account_sharing: "shared")
+    Account.any_instance.stubs(:auto_share_with_family!).raises(ActiveRecord::StatementInvalid, "share failed")
+
+    assert_no_difference -> { Account.count } do
+      assert_raises(ActiveRecord::StatementInvalid) do
+        @import.create_account(valuation_with_history([]), preview_id: SecureRandom.uuid)
+      end
+    end
+  end
+
   test "a purchase value the user records counts, even after older imported history" do
     account = @import.create_account(valuation_with_history([ [ 10.years.ago.to_date, 800_000.to_d ], [ 3.years.ago.to_date, 950_000.to_d ] ]), preview_id: SecureRandom.uuid)
 

@@ -49,12 +49,12 @@ class Property::AvmImport
 
   # Step 2: creates the active property account from the user-confirmed
   # valuation data. No provider request is made here. A repeated confirm of
-  # the same preview returns the account it already created.
+  # the same preview resumes the account it already created.
   def create_account(data, preview_id:)
     validate_inputs!
 
     previewed_account = find_previewed_account(preview_id)
-    return previewed_account if previewed_account
+    return resume_previewed_account(previewed_account) if previewed_account
 
     account = nil
     Account.transaction do
@@ -86,9 +86,9 @@ class Property::AvmImport
       backfill_valuation_history!(account, data.history, before: valued_on)
 
       account.activate!
+      account.auto_share_with_family! if family.share_all_by_default?
     end
 
-    account.auto_share_with_family! if family.share_all_by_default?
     account
   # Rescued here, after the transaction has rolled back, so the log entry is kept.
   rescue HistoryImportError => e
@@ -105,7 +105,8 @@ class Property::AvmImport
     raise Error.new(e.message)
   # A concurrent confirm of the same preview committed first.
   rescue ActiveRecord::RecordNotUnique
-    find_previewed_account(preview_id) || raise
+    previewed_account = find_previewed_account(preview_id) || raise
+    resume_previewed_account(previewed_account)
   rescue ActiveRecord::RecordInvalid => e
     raise Error.new(e.record.errors.full_messages.to_sentence.presence || e.message)
   end
@@ -135,6 +136,14 @@ class Property::AvmImport
 
     def find_previewed_account(preview_id)
       family.accounts.find_by(accountable_type: "Property", accountable_id: Property.where(avm_preview_id: preview_id).select(:id))
+    end
+
+    # The sync joins the first confirm's sync, or starts one if its job never ran.
+    def resume_previewed_account(account)
+      raise Error.new(I18n.t("providers.property_valuation.preview_expired")) if account.pending_deletion?
+
+      account.sync_later
+      account
     end
 
     def provider_class
