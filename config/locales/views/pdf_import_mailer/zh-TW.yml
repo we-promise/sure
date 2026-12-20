@@ -15,3 +15,5 @@ zh-TW:
       option_delete: 如果不再需要，就刪除這筆匯入
       view_import_button: 查看匯入詳情
       footer_note: 這是一封自動寄送的訊息，請不要直接回覆這封郵件。
+      review_flag_note: 部分擷取出的交易沒有通過檢查，因此有些列可能有誤或遺漏。請在發布前審核。
+      unchecked_note: 找不到對帳單的期初與期末餘額，因此擷取出的交易無法完整核對。請在發布前審核。
