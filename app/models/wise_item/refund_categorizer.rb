@@ -13,20 +13,25 @@
 # Only certain pairs: the refund is uncategorized and not locked; the purchase
 # is in the same account and currency, for exactly the refunded amount, on or
 # up to WINDOW before the refund, and is the same card transaction (same
-# "CARD-<id>") or, when none is and for an activity refund only, has the same
-# merchant name (one may contain the other, as "Vinted" / "Mgp*Vinted
-# Vilnius"); exactly one purchase matches, and it has a category. A partial
-# refund, or one that could be any of several purchases, is left as it is.
+# "CARD-<id>") or, when none is and for an activity refund only, a card
+# purchase with the same merchant name (one may hold the other's whole words,
+# as "Vinted" / "Mgp*Vinted Vilnius", but "Aldi" is not "Rinaldi Bakery");
+# exactly one purchase matches, and it has a category. A partial refund, or
+# one that could be any of several purchases, is left as it is.
 class WiseItem::RefundCategorizer
   WINDOW = 120.days
   # A shorter name inside a longer one is not taken as the same merchant.
   MIN_CONTAINED_LENGTH = 4
   CARD_REFERENCE_PREFIX = "CARD-"
 
-  attr_reader :wise_item
+  attr_reader :wise_item, :accounts
 
-  def initialize(wise_item)
+  # accounts: the Sure accounts whose refunds to categorize; all of the
+  # item's by default. A caller that booked only some balances passes those,
+  # so a balance another run is still booking is left to that run.
+  def initialize(wise_item, accounts: nil)
     @wise_item = wise_item
+    @accounts = accounts
   end
 
   # Returns how many refunds got a category.
@@ -40,7 +45,7 @@ class WiseItem::RefundCategorizer
   private
     def refunds
       Transaction.joins(:entry)
-                 .where(entries: { account_id: wise_item.accounts.select(:id), source: "wise" })
+                 .where(entries: { account_id: account_ids, source: "wise" })
                  .where("entries.amount < 0")
                  .where(category_id: nil)
                  .where(<<~SQL.squish, card_reference: "#{CARD_REFERENCE_PREFIX}%")
@@ -53,11 +58,18 @@ class WiseItem::RefundCategorizer
                  .includes(:entry)
     end
 
+    def account_ids
+      scope = wise_item.accounts
+      scope = scope.where(id: Array(accounts).map { |account| account.try(:id) || account }) unless accounts.nil?
+      scope.select(:id)
+    end
+
     # The single purchase the refund can be of, when it has a category: the
     # purchase of its card transaction, else (an activity refund only, as a
     # statement row's name is Wise's description of the movement, not the
-    # merchant) the purchase from its merchant. Every match counts towards
-    # that, categorized or not.
+    # merchant) the card purchase from its merchant; a direct debit or other
+    # outflow from the same merchant is never the purchase. Every match counts
+    # towards that, categorized or not.
     def purchase_for(refund)
       entry = refund.entry
       candidates = Transaction.joins(:entry)
@@ -70,7 +82,7 @@ class WiseItem::RefundCategorizer
       reference = card_reference(refund)
       matching = reference ? candidates.select { |purchase| card_reference(purchase) == reference } : []
       if matching.empty? && !statement_row?(refund)
-        matching = candidates.select { |purchase| same_merchant?(purchase.entry.name, entry.name) }
+        matching = candidates.select { |purchase| card_purchase?(purchase) && same_merchant?(purchase.entry.name, entry.name) }
       end
       return unless matching.one?
 
@@ -108,6 +120,12 @@ class WiseItem::RefundCategorizer
       "#{CARD_REFERENCE_PREFIX}#{wise['resource_id']}" if wise["activity_type"] == "CARD_PAYMENT" && wise["resource_id"].present?
     end
 
+    # A card transaction: an activity Wise typed CARD_PAYMENT, or a statement
+    # row with a "CARD-<id>" reference.
+    def card_purchase?(transaction)
+      wise_extra(transaction)["activity_type"] == "CARD_PAYMENT" || card_reference(transaction).present?
+    end
+
     def statement_row?(transaction)
       wise_extra(transaction)["statement_type"].present?
     end
@@ -123,8 +141,9 @@ class WiseItem::RefundCategorizer
       return false if a.empty? || b.empty?
       return true if a == b
 
+      # Whole words only: normalize turns "*" and other punctuation into spaces.
       shorter, longer = [ a, b ].sort_by(&:length)
-      shorter.length >= MIN_CONTAINED_LENGTH && longer.include?(shorter)
+      shorter.length >= MIN_CONTAINED_LENGTH && " #{longer} ".include?(" #{shorter} ")
     end
 
     # Letters, marks and digits of any script; accents on Latin letters

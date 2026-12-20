@@ -21,6 +21,42 @@ class WiseItem::RefundCategorizerTest < ActiveSupport::TestCase
     assert_equal @shopping, purchase.reload.category
   end
 
+  test "does not take a direct debit from the same merchant as the purchase" do
+    wise_transaction("Acme", 10, Date.new(2026, 9, 1), category: @shopping, extra: { "activity_type" => "DIRECT_DEBIT" })
+    refund = card_refund("Acme", 10, Date.new(2026, 9, 5))
+
+    assert_equal 0, WiseItem::RefundCategorizer.new(@wise_item).categorize!
+    assert_nil refund.reload.category
+  end
+
+  test "counts an uncategorized card purchase from the merchant, beside a direct debit, as the only match" do
+    wise_transaction("Acme", 10, Date.new(2026, 9, 1), category: @shopping, extra: { "activity_type" => "DIRECT_DEBIT" })
+    card_payment("Acme", 10, Date.new(2026, 9, 2), category: nil)
+    refund = card_refund("Acme", 10, Date.new(2026, 9, 5))
+
+    assert_equal 0, WiseItem::RefundCategorizer.new(@wise_item).categorize!
+    assert_nil refund.reload.category
+  end
+
+  test "matches merchant names on whole words only" do
+    card_payment("Rinaldi Bakery", 12.5, Date.new(2026, 9, 1), category: @shopping)
+    refund = card_refund("Aldi", 12.5, Date.new(2026, 9, 5))
+
+    assert_equal 0, WiseItem::RefundCategorizer.new(@wise_item).categorize!
+    assert_nil refund.reload.category
+  end
+
+  test "categorizes only the refunds of the accounts it is given" do
+    card_payment("Wallapop", 6.74, Date.new(2026, 9, 5), category: @shopping)
+    refund = card_refund("Wallapop", 6.74, Date.new(2026, 9, 6))
+
+    assert_equal 0, WiseItem::RefundCategorizer.new(@wise_item, accounts: []).categorize!
+    assert_nil refund.reload.category
+
+    assert_equal 1, WiseItem::RefundCategorizer.new(@wise_item, accounts: [ @account ]).categorize!
+    assert_equal @shopping, refund.reload.category
+  end
+
   test "leaves a partial refund alone" do
     card_payment("Wallapop", 25.34, Date.new(2026, 9, 15), category: @shopping)
     refund = card_refund("Wallapop", 10, Date.new(2026, 9, 23))

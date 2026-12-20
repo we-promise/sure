@@ -45,7 +45,7 @@ class WiseItem::Syncer
       collect_wise_prune_stats(sync, process_results)
 
       wise_item.link_jar_transfers!
-      wise_item.categorize_card_refunds!
+      categorize_card_refunds(process_results)
 
       # Phase 4: Schedule balance calculations
       update_status(sync, :calculating_balances)
@@ -80,6 +80,14 @@ class WiseItem::Syncer
   end
 
   private
+
+    # Only on the balances that booked every row (WiseItem.fully_booked?);
+    # the others wait for the next sync. Balance calculations run either way.
+    def categorize_card_refunds(process_results)
+      booked_ids = Array(process_results).select { |r| r[:success] && WiseItem.fully_booked?(r[:result]) }.map { |r| r[:wise_account_id] }
+      accounts = wise_item.wise_accounts.where(id: booked_ids).filter_map(&:current_account)
+      wise_item.categorize_card_refunds!(accounts: accounts) if accounts.any?
+    end
 
     def update_status(sync, key, **options)
       return unless sync.respond_to?(:status_text)
