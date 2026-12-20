@@ -1,6 +1,6 @@
 <%= render ProviderItem::PanelComponent.new(
       items: local_assigns[:pluggy_items] || @pluggy_items || Current.family.pluggy_items.active.ordered,
-      new_item: local_assigns[:new_item] || Current.family.pluggy_items.build(name: t("pluggy_items.provider_panel.default_connection_name")),
+      new_item: local_assigns[:new_item] || Current.family.pluggy_items.build,
       error_message: local_assigns[:error_message] || @error_message
     ) do |panel| %>
   <% panel.with_setup_steps do %>
@@ -11,18 +11,17 @@
                                  variant: :warning) %>
       <% end %>
 
-      <% meu_pluggy_link = link_to("Meu Pluggy", "https://meu.pluggy.ai", target: "_blank", rel: "noopener noreferrer", class: "text-link underline") %>
-      <% dashboard_link = link_to(t("pluggy_items.provider_panel.instructions.dashboard"), "https://dashboard.pluggy.ai", target: "_blank", rel: "noopener noreferrer", class: "text-link underline") %>
+      <% passport_link = link_to("Pluggy Passport", "https://passport.pluggy.ai", target: "_blank", rel: "noopener noreferrer", class: "text-link underline") %>
 
-      <p class="text-sm text-secondary px-1"><%= t("pluggy_items.provider_panel.instructions.intro_html", meu_pluggy: meu_pluggy_link, dashboard: dashboard_link) %></p>
+      <p class="text-sm text-secondary px-1"><%= t("pluggy_items.provider_panel.instructions.intro_html", passport: passport_link) %></p>
 
       <%= render "settings/providers/setup_steps",
                  eyebrow: t("pluggy_items.provider_panel.instructions.eyebrow"),
                  steps: [
-                   t("pluggy_items.provider_panel.instructions.connect_banks_html", link: meu_pluggy_link),
-                   t("pluggy_items.provider_panel.instructions.sign_in_dashboard_html", link: dashboard_link),
+                   t("pluggy_items.provider_panel.instructions.connect_banks_html", link: passport_link),
+                   t("pluggy_items.provider_panel.instructions.verify_html"),
+                   t("pluggy_items.provider_panel.instructions.create_access_html"),
                    t("pluggy_items.provider_panel.instructions.copy_credentials_html"),
-                   t("pluggy_items.provider_panel.instructions.authorize_meu_pluggy_html"),
                    t("pluggy_items.provider_panel.instructions.copy_item_id_html"),
                    t("pluggy_items.provider_panel.instructions.add_connection")
                  ],
