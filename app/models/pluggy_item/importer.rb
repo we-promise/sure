@@ -38,7 +38,7 @@ class PluggyItem::Importer
     accounts_data.each do |acc|
       begin
         ensure_same_item!(item_id)
-        pluggy_account = PluggyAccount.upsert_from_pluggy!(acc, pluggy_item: @pluggy_item)
+        pluggy_account = PluggyAccount.upsert_from_pluggy!(acc, pluggy_item: @pluggy_item, name: account_name(acc, accounts_data))
 
         transactions = @pluggy_provider.get_account_transactions(account_id: acc["id"], date_from: transactions_date_from(pluggy_account))
         pluggy_account.upsert_pluggy_transactions_snapshot!(transactions)
@@ -89,6 +89,36 @@ class PluggyItem::Importer
   class ItemChanged < StandardError; end
 
   private
+
+    # Pluggy names an account after the bank's legal entity or a product code
+    # ("Nu Pagamentos S.A. - Instituição de Pagamento", "ultraviolet-black"),
+    # which says little in a list of accounts. It is offered under its
+    # connection and kind instead ("Nubank · Conta"), and one of several of the
+    # same kind also carries the end of its number. A kind Pluggy does not name
+    # keeps Pluggy's own name.
+    def account_name(acc, accounts_data)
+      kind = account_kind(acc)
+      return if kind.nil? || @pluggy_item.name.blank?
+
+      label = family_t("pluggy_items.account_names.#{kind}")
+      if accounts_data.count { |other| account_kind(other) == kind } > 1
+        ending = acc["number"].to_s.gsub(/\D/, "").last(4)
+        label = "#{label} #{ending}" if ending.present?
+      end
+      "#{@pluggy_item.name} · #{label}"
+    end
+
+    def account_kind(acc)
+      case acc["type"].to_s.upcase
+      when "CREDIT" then :card
+      when "BANK" then acc["subtype"].to_s.upcase == "SAVINGS_ACCOUNT" ? :savings : :checking
+      end
+    end
+
+    # Names the sync makes up are in the family's language, not the worker's.
+    def family_t(key, **options)
+      I18n.with_locale(@pluggy_item.family.locale.presence || I18n.default_locale) { I18n.t(key, **options) }
+    end
 
     # The connector tells whether deleting the connection deletes its item at
     # Pluggy (PluggyItem#reconnectable?), so an import that read the item the

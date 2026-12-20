@@ -21,7 +21,7 @@ class PluggyItemsController < ProviderItemsController
 
     if verify_upstream_item(@item) && @item.save
       @item.sync_later
-      redirect_to accounts_path, notice: t(".success"), status: :see_other
+      redirect_to accounts_path(anchor: helpers.dom_id(@item)), notice: t(".success"), status: :see_other
     else
       # The form comes back with what was typed, except the secret.
       render_provider_panel(provider_key, alert: @item.errors.full_messages.join(", "), new_item: @item)
