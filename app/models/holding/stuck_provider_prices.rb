@@ -32,8 +32,8 @@ class Holding::StuckProviderPrices
       unchanged(row).update_all(price: price, amount: row.qty * price, provider_price: row.reported_price)
     end
 
-    provider_rows.each do |row|
-      next if row.provider_price.nil? || stuck_ids.include?(row.id)
+    repriced_rows.each do |row|
+      next if stuck_ids.include?(row.id)
 
       unchanged(row).update_all(price: row.provider_price, amount: row.qty * row.provider_price, provider_price: nil)
     end
@@ -77,6 +77,17 @@ class Holding::StuckProviderPrices
         scope = scope.where(security_id: @security_ids) if @security_ids
         scope.order(:date)
           .pluck(:id, :security_id, :currency, :date, :qty, Arel.sql("COALESCE(provider_price, price)"), :provider_price, :account_provider_id)
+          .map { |values| Row.new(*values) }
+      end
+    end
+
+    # Every row Sure repriced, the latest snapshot included: a repriced row
+    # becomes it when the rows after it are deleted, and is no longer judged.
+    def repriced_rows
+      @repriced_rows ||= begin
+        scope = account.holdings.where.not(account_provider_id: nil).where.not(provider_price: nil)
+        scope = scope.where(security_id: @security_ids) if @security_ids
+        scope.pluck(:id, :security_id, :currency, :date, :qty, :provider_price, :provider_price, :account_provider_id)
           .map { |values| Row.new(*values) }
       end
     end

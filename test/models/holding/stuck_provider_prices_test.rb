@@ -513,11 +513,38 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     Security::Price.where(security: @security).update_all(price: 100)
     stuck_prices = Holding::StuckProviderPrices.new(@account)
     stuck_prices.send(:runs)
+    stuck_prices.send(:repriced_rows)
     import_provider_holding(1, qty: 10, price: 93)
 
     stuck_prices.apply!
 
     assert_equal 93, holding_on(1).price
     assert_equal 930, holding_on(1).amount
+  end
+
+  # Deleting today's row makes yesterday's, repriced on the first sync, the
+  # latest snapshot, which is never judged.
+  test "a repriced row that becomes the latest snapshot gets its provider price back" do
+    build_stuck_feed
+    sync
+    holding_on(0).destroy!
+
+    sync
+
+    assert_equal 100, holding_on(1).price
+    assert_equal 1000, holding_on(1).amount
+    assert_nil holding_on(1).provider_price
+    assert_equal 94, holding_on(2).price
+  end
+
+  test "a run for other securities leaves this security's repriced rows alone" do
+    build_stuck_feed
+    sync
+    other = Security.create!(ticker: "OTHR", name: "Other")
+
+    Holding::StuckProviderPrices.new(@account, security_ids: [ other.id ]).apply!
+
+    assert_equal 92, holding_on(1).price
+    assert_equal 100, holding_on(1).provider_price
   end
 end
