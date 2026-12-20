@@ -10,7 +10,7 @@ zh-TW:
           save: 儲存
           subtitle: 每個家庭本月使用伺服器金鑰的 AI 支出，以及其上限。
           usage: 支出明細
-          endpoint_at_limit: "%{endpoint} 已達到其自身的每月限額，因此該端點的付費呼叫已對所有家庭停止。"
+          endpoint_at_limit: "%{endpoint} 已達到它本身的每月上限，因此所有家庭在該端點的付費呼叫都已停止。"
           title: 家庭
         update:
           invalid: 上限必須是零或以上的金額，留空表示無上限。
@@ -508,6 +508,196 @@ zh-TW:
           model_missing: 請選擇一個嵌入模型。
           invalid_threshold: 相符分數必須是 0 到 1 之間的數字。
           saved: 文件設定已儲存。
+          invalid_threshold: 請使用 0 到 1 之間的分數閾值。
+      health:
+        create:
+          queued: AI 檢查已加入佇列。工作程序完成後，結果會顯示在這裡。
+        show:
+          title: AI 健康狀態
+          subtitle: 查看每項 AI 功能在此執行個體上能否運作，以及其背後的伺服器和工作程序狀態。
+          run_checks: 執行檢查
+          worker_down: AI 工作程序似乎已停止或落後，因此檢查可能不會執行，需要 AI 的功能也可能會等待。
+          cost_note: 檢查會向每個正在使用的模型傳送少量虛構請求，付費供應商會為此收費。不會傳送您的資料。
+        features:
+          all_working: 此執行個體上的所有 AI 功能都可以運作。
+          title:
+            one: 有一項 AI 功能無法運作
+            other: "%{count} 項 AI 功能無法運作"
+        models:
+          title: 模型
+          subtitle: 每項功能使用的模型，以及最近檢查和呼叫時的狀態。
+          empty: 還沒有 AI 功能設定模型。
+        model:
+          not_checked: 從未檢查
+          used_by: "用於：%{features}"
+          latency: "通過，耗時 %{milliseconds} 毫秒"
+          declared_only: "已宣告，未檢查：%{capabilities}"
+          context_too_large: "此模型的上下文視窗設定為 %{declared} 個 token，但其伺服器以 %{served} 執行。較長的請求可能會失敗：請降低模型的上下文視窗，或提高伺服器的設定。"
+          marked_down: "暫時略過：伺服器%{problem}。"
+        checks:
+          models: 在伺服器的模型清單中
+          chat: 能回覆對話
+        states:
+          up: 正常
+          down: 故障
+          unchecked: 未檢查
+        checked: "%{time}前檢查過"
+        checked_stale: "%{checked}（可能已過期）"
+        failures:
+          extension_not_available: PostgreSQL 沒有向量擴充功能
+          images_refused: 伺服器不接受此模型的圖片
+          invalid_response: 無法使用該回覆
+          missing_binary: 工作程序上未安裝 pdftoppm 轉譯器（poppler-utils）
+          model_not_available: 伺服器未列出此模型
+          no_credit: 金鑰餘額已用完
+          no_tool_call: 模型回覆時沒有呼叫工具
+          other_model: "另一個模型做出了回覆，因此未檢查此模型。對於閘道的自動模型，這屬於正常情況；否則表示伺服器沒有此模型。"
+          render_failed: pdftoppm（poppler-utils）無法轉譯測試頁面。請檢查工作程序的記憶體限制和日誌。
+          request_failed: 伺服器拒絕了請求
+          timeout: "在端點的逾時時間內沒有回應"
+          tools_refused: 伺服器不接受此模型使用工具
+          unauthorized: 伺服器拒絕了該金鑰
+          unreachable: 無法連線到伺服器
+        document_store:
+          title: 文件儲存
+          subtitle: 已儲存文件用於搜尋時的索引位置。
+          store: 儲存庫
+          none: 無
+          extension: 向量擴充功能
+          available: 可用
+          not_available: 不可用
+          tables: 已索引的區塊
+          no_tables: 尚無
+          check: 上次檢查
+          qdrant: 尚不支援
+        rates:
+          title: 最近 7 天
+          subtitle: 此執行個體自己的金鑰下，每個模型的呼叫情況。
+          empty: 最近 7 天沒有 AI 呼叫。
+          model: 模型
+          feature: 功能
+          calls: 呼叫次數
+          unusable: 無法使用
+          escalated: 已升級
+          failed_over: 已容錯移轉
+          help: "無法使用：它的回覆無法使用。已升級：在另一個模型給出無法使用的回覆後接管了呼叫。已容錯移轉：因為另一個模型故障而接管了呼叫。"
+        agreement:
+          title: 與第二個模型的比較
+          subtitle: 過去 30 天裡，比較模型與所用模型依信心程度的一致情形。統計涵蓋所有開啟比較的家庭。
+          feature: 功能
+          primary: 使用中
+          shadow: 比較模型
+          confidence: 信心
+          no_confidence: 未提供
+          band: "%{floor} 到 %{ceiling}"
+          band_top: "%{floor} 及以上"
+          count: 項目數
+          agreed: 一致
+        workers:
+          title: 通道與工作程序
+          subtitle: 執行 AI 工作的工作程序，以及正在等待它們的任務。
+          share_local_host: 在「本機對話優先」開啟時，有多個 AI 工作程序在執行。每個程序都會單獨計算發往本機主機的請求，因此加起來可能超過主機能處理的數量。請只執行一個 AI 工作程序，或在「AI 路由」中關閉該選項。
+          disagree_title: AI 工作程序的 AI 設定不同
+          disagree: "它們是用不同的 AI 設定檔或變數啟動的，因此實際使用的設定取決於最後啟動的是哪一個。請讓它們使用相同的設定並重新啟動。"
+          worker_config: "%{worker}：%{source}，%{digest}"
+          no_digest: 無摘要
+          no_workers: 沒有正在執行的 AI 工作程序。
+          workers: AI 工作程序
+          worker: 工作程序
+          threads: AI 執行緒
+          tracing: 追蹤
+          lanes: 通道
+          lane: 通道
+          queues:
+            ai_interactive: 對話和其他互動工作
+            ai_prompt: PDF 匯入和文件
+            ai_background: 背景工作
+          waiting: 等待中
+          oldest: 最長等待時間
+          seconds:
+            one: 1 秒
+            other: "%{count} 秒"
+          hosts: 本機模型主機
+          host: 主機
+          size: 同時請求數
+          not_in_use: 未使用
+          running: 執行中
+          interruptions: 中斷
+        configuration:
+          title: 設定與追蹤
+          source: 設定來源
+          digest: 摘要
+          tracing: 追蹤
+          tracing_host: 傳送到
+          prompts_leave: 提示詞和回覆會離開此伺服器
+          prompts_yes: 是，傳送到追蹤主機
+          prompts_no: 不用於追蹤
+          both_set: Langfuse 金鑰和 OTLP_ENDPOINT 都已設定，因此只會使用 Langfuse，並包含提示詞和回覆。移除 Langfuse 金鑰可在不包含它們的情況下將追蹤傳送到 OTLP_ENDPOINT。
+          tracing_help: 這是 Web 程序的追蹤。每個工作程序的追蹤列在上方。
+        sources:
+          ui: 這些設定頁面
+          config_file: AI 設定檔（AI_CONFIG）
+          legacy_env: 舊的 AI 環境變數
+        tracing_modes:
+          content: "開啟，包含提示詞和回覆"
+          metadata: "開啟，不包含提示詞或回覆"
+          "off": 關閉
+        diagnostics:
+          title: 診斷資訊
+          subtitle: 將此內容貼到錯誤回報中。它不包含金鑰、網址、家庭名稱、提示詞或交易，您自己的伺服器名稱也會被替換。
+          copy: 複製診斷資訊
+          copied: 已複製
+      features:
+        show:
+          title: AI 功能
+          subtitle: 您的家庭使用哪些 AI 功能。每項功能都會將您的部分資料傳送給 AI 模型；只開啟您想要的功能。
+          members_note: 成員也需要開啟自己的 AI 設定，才能自行使用對話、帳單和文件搜尋。
+          traced_to: 同時也會記錄到：%{host}（提示詞與回覆），供執行此伺服器的人查看。
+          turn_on_all: 全部開啟
+          turn_on_all_title: 開啟所有 AI 功能？
+          turn_on_all_body: 每項功能都會傳送其區段列出的內容。分類和商家會在背景處理所有人的交易，因此每位成員都會收到電子郵件通知。
+        row:
+          subtitle:
+            chat: 在應用程式中回答有關您財務的問題。
+            categorize: 在背景為新交易建議分類。
+            detect_merchants: 在背景為新交易辨識商家。
+            bill_setup: 根據您的交易設定並檢查帳單。
+            extract_pdf: 讀取您上傳用於匯入的 PDF。
+            embed: 讓您和助手都能搜尋您儲存的文件。
+          state:
+            'on': 已開啟
+            'off': 已關閉
+            outdated: 需要檢查
+            unavailable: 無法使用
+            down: 已停止運作
+          sends: 傳送內容：
+          may_use: 可能使用：
+          no_endpoints: 尚未為此功能設定 AI 模型。
+          outdated: 已暫停：現在還會傳送 %{additions}。請檢查後重新開啟。
+          documents_off: 已建立索引的副本會保留在原處；不會索引或搜尋任何新內容。
+          agreed: 由 %{name} 於 %{date} 開啟
+          agreed_upgrade: 升級後一直開啟
+          turn_on: 開啟
+          review: 檢查並開啟
+          turn_off: 關閉
+          turn_on_title: 開啟%{feature}？
+          turn_on_body:
+            background: 它會在背景處理所有人的交易，並傳送：%{sends}。每位成員都會收到電子郵件通知。
+            user: 開啟了自己 AI 的成員可以使用它。它會傳送：%{sends}。
+        chat_mode:
+          label: 對話模式
+          builtin: 內建助手
+          external: 外部代理
+          external_help: 對話會傳送到對話路由中列出的代理。
+          external_unavailable: 尚未設定代理，因此無法回答對話。請選擇內建助手。
+        update:
+          saved: 對話模式已儲存。
+          invalid: 該選項無法使用。
+          turned_on:
+            one: "%{feature}已開啟。"
+            other: AI 功能已開啟。
+          turned_off: "%{feature}已關閉。"
+          files_saved: 建立索引後保留檔案的設定已儲存。
         retention:
           saved: 已儲存保留的檔案。
           ai_keep_document_files: 保留上傳的文件
