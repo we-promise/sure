@@ -110,6 +110,7 @@ de:
       setup_description: "%{linked} von %{total} Konten verknüpft. Wähl Kontotypen für deine neu importierten IndexaCapital-Konten."
       setup_needed: "Neue Konten bereit zur Einrichtung"
       status: "Vor %{timestamp} synchronisiert — %{summary}"
+      status_without_summary: "Vor %{timestamp} synchronisiert"
       status_never: "Noch nie synchronisiert"
       syncing: "Synchronisiere..."
       total: "Gesamt"
