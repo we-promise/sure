@@ -12,6 +12,18 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
   # Bills has always linked out to transactions. Until now nothing linked back,
   # so a transaction that settled a bill was a dead end. The link-back is part
   # of the preview-gated bills surface, so the viewer needs the flag.
+  test "a categorized Pluggy card payment keeps a place for its mark in both layouts" do
+    entry = pluggy_card_payment(date: Date.current - 10)
+    entry.transaction.update!(category: categories(:income))
+
+    get transactions_url(q: { start_date: entry.date, end_date: entry.date })
+    assert_select "span.hidden##{dom_id(entry.transaction, :card_payment_status)}"
+
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true))
+    get transactions_url(q: { start_date: entry.date, end_date: entry.date })
+    assert_select "span.hidden##{dom_id(entry.transaction, :card_payment_status)}"
+  end
+
   test "a Pluggy card payment waiting for its debit is marked in the list and the drawer" do
     entry = pluggy_card_payment(date: Date.current - 1)
 

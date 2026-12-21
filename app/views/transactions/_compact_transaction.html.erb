@@ -65,6 +65,9 @@
               <%# A Pluggy card payment waiting for its debit; compact rows show no "Transfer?" hint. %>
               <% if (card_payment_status = PluggyAccount::CardPayment.status_for(entry)) %>
                 <%= render "transactions/card_payment_status", entry: entry, status: card_payment_status %>
+              <% elsif PluggyAccount::CardPayment.payment_row?(transaction) %>
+                <%# Where the mark comes back to when the payment loses its category in the row. %>
+                <span id="<%= dom_id(transaction, :card_payment_status) %>" class="hidden"></span>
               <% end %>
               <% if transaction.transfer.present? %>
                 <%= render "transactions/transfer_match", transaction: transaction %>

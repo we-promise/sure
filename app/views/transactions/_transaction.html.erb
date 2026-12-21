@@ -163,6 +163,9 @@
               <% else %>
                 <%= render "transactions/card_payment_status", entry: entry, status: card_payment_status %>
               <% end %>
+            <% elsif PluggyAccount::CardPayment.payment_row?(transaction) %>
+              <%# Where the mark comes back to when the payment loses its category in the row. %>
+              <span id="<%= dom_id(transaction, :card_payment_status) %>" class="hidden"></span>
             <% end %>
 
             <div class="shrink-0 flex items-center justify-end gap-2">
