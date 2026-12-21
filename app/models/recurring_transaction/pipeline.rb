@@ -39,7 +39,11 @@ class RecurringTransaction
       # than posted a second time.
       # The date matching capped payments at, so a pass that crosses the
       # family's midnight does not post what matching never looked for.
-      AutoPoster.new(family).post_due!(as_of: family.local_date(matched_at), matched_at: matched_at)
+      # Settings detection still runs with the family's recurring switch off;
+      # booking transactions is not part of that reach.
+      unless family.recurring_transactions_disabled?
+        AutoPoster.new(family).post_due!(as_of: family.local_date(matched_at), matched_at: matched_at)
+      end
 
       # Unconditional when asked: the backfiller is idempotent, so re-running
       # it reconstructs nothing twice.
