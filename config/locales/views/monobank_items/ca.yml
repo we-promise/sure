@@ -25,16 +25,6 @@ ca:
       account_processing_failed: No s'ha pogut sincronitzar el compte de Monobank
       account_sync_schedule_failed: No s'ha pogut programar la sincronització del compte de Monobank
       transactions_failed: No s'ha pogut obtenir l'extracte de Monobank
-      sync_failed: No s'ha pogut sincronitzar la connexió de Monobank
-    sync:
-      status:
-        importing: S'estan important comptes de Monobank...
-        checking_setup: S'està comprovant la configuració dels comptes...
-        needs_setup:
-          one: '%{count} compte necessita configuració...'
-          other: '%{count} comptes necessiten configuració...'
-        processing: S'estan processant les transaccions...
-        calculating: S'estan calculant els saldos...
     sync_status:
       no_accounts: No s'han trobat comptes
       all_synced:
@@ -48,6 +38,15 @@ ca:
         one: '%{count} entitat'
         other: '%{count} entitats'
   monobank_items:
+    syncer:
+      failed: No s'ha pogut sincronitzar la connexió de Monobank
+      importing_accounts: S'estan important comptes de Monobank...
+      checking_account_configuration: S'està comprovant la configuració dels comptes...
+      accounts_need_setup:
+        one: '%{count} compte necessita configuració...'
+        other: '%{count} comptes necessiten configuració...'
+      processing_transactions: S'estan processant les transaccions...
+      calculating_balances: S'estan calculant els saldos...
     provider_panel:
       default_connection_name: Connexió de Monobank
       add_connection: Afegeix una connexió de Monobank

@@ -20,7 +20,6 @@ fr:
     errors:
       account_processing_failed: Impossible de synchroniser le compte Monobank
       account_sync_schedule_failed: Impossible de planifier la synchronisation du compte Monobank
-      sync_failed: Impossible de synchroniser la connexion Monobank
       transactions_failed: Impossible de récupérer le relevé Monobank
     institution_summary:
       count:
@@ -28,15 +27,6 @@ fr:
         other: "%{count} institutions"
       none: Aucune institution connectée
       one: 1 institution
-    sync:
-      status:
-        calculating: Calcul des soldes...
-        checking_setup: Vérification de la configuration des comptes...
-        importing: Import des comptes depuis Monobank...
-        needs_setup:
-          one: 1 compte à configurer...
-          other: "%{count} comptes à configurer..."
-        processing: Traitement des transactions...
     sync_status:
       all_synced:
         one: 1 compte synchronisé
@@ -44,6 +34,15 @@ fr:
       no_accounts: Aucun compte trouvé
       partial: "%{linked} synchronisés, %{unlinked} à configurer"
   monobank_items:
+    syncer:
+      failed: Impossible de synchroniser la connexion Monobank
+      calculating_balances: Calcul des soldes...
+      checking_account_configuration: Vérification de la configuration des comptes...
+      importing_accounts: Import des comptes depuis Monobank...
+      accounts_need_setup:
+        one: 1 compte à configurer...
+        other: "%{count} comptes à configurer..."
+      processing_transactions: Traitement des transactions...
     complete_account_setup:
       all_skipped: Aucun compte Monobank n'a été créé.
       creation_failed: Impossible de créer les comptes Monobank.

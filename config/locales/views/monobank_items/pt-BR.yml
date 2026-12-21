@@ -25,16 +25,6 @@ pt-BR:
       account_processing_failed: Não foi possível sincronizar a conta do Monobank
       account_sync_schedule_failed: Não foi possível agendar a sincronização da conta do Monobank
       transactions_failed: Não foi possível obter o extrato do Monobank
-      sync_failed: Não foi possível sincronizar a conexão do Monobank
-    sync:
-      status:
-        importing: Importando contas do Monobank...
-        checking_setup: Verificando a configuração da conta...
-        needs_setup:
-          one: "%{count} conta precisa de configuração..."
-          other: "%{count} contas precisam de configuração..."
-        processing: Processando transações...
-        calculating: Calculando saldos...
     sync_status:
       no_accounts: Nenhuma conta encontrada
       all_synced:
@@ -48,6 +38,15 @@ pt-BR:
         one: "%{count} instituição"
         other: "%{count} instituições"
   monobank_items:
+    syncer:
+      failed: Não foi possível sincronizar a conexão do Monobank
+      importing_accounts: Importando contas do Monobank...
+      checking_account_configuration: Verificando a configuração da conta...
+      accounts_need_setup:
+        one: "%{count} conta precisa de configuração..."
+        other: "%{count} contas precisam de configuração..."
+      processing_transactions: Processando transações...
+      calculating_balances: Calculando saldos...
     provider_panel:
       default_connection_name: Conexão do Monobank
       add_connection: Adicionar conexão do Monobank

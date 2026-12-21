@@ -25,16 +25,6 @@ en:
       account_processing_failed: Could not sync Monobank account
       account_sync_schedule_failed: Could not schedule Monobank account sync
       transactions_failed: Could not fetch Monobank statement
-      sync_failed: Could not sync Monobank connection
-    sync:
-      status:
-        importing: Importing accounts from Monobank...
-        checking_setup: Checking account configuration...
-        needs_setup:
-          one: 1 account needs setup...
-          other: "%{count} accounts need setup..."
-        processing: Processing transactions...
-        calculating: Calculating balances...
     sync_status:
       no_accounts: No accounts found
       all_synced:
@@ -48,6 +38,33 @@ en:
         one: 1 institution
         other: "%{count} institutions"
   monobank_items:
+    errors:
+      unexpected_error: An unexpected error occurred. Please try again later.
+    syncer:
+      failed: Could not sync Monobank connection
+      importing_accounts: Importing accounts from Monobank...
+      checking_account_configuration: Checking account configuration...
+      accounts_need_setup:
+        one: 1 account needs setup...
+        other: "%{count} accounts need setup..."
+      processing_transactions: Processing transactions...
+      calculating_balances: Calculating balances...
+      account_sync_failed:
+        one: "%{count} Monobank account sync could not be scheduled."
+        other: "%{count} Monobank account syncs could not be scheduled."
+      accounts_failed:
+        one: "Monobank import: %{count} account failed to update"
+        other: "Monobank import: %{count} accounts failed to update"
+      balances_failed: "Accounts whose balance could not be refreshed: %{count}"
+      credentials_invalid: Invalid Monobank token. Update it in Provider Settings.
+      import_failed: Monobank import failed.
+      import_failed_with_error: "Monobank import: %{error}"
+      account_processing_failed:
+        one: "%{count} Monobank account failed while processing."
+        other: "%{count} Monobank accounts failed while processing."
+      transactions_failed:
+        one: "Monobank import: transaction fetch failed for %{count} account"
+        other: "Monobank import: transaction fetch failed for %{count} accounts"
     provider_panel:
       default_connection_name: Monobank Connection
       add_connection: Add Monobank connection
@@ -77,6 +94,9 @@ en:
       no_credentials_configured: Configure Monobank in provider settings first.
       cancel: Cancel
       link_accounts: Link accounts
+      no_api_token: Monobank token is not configured. Please configure it in Settings.
+      select_connection: Choose a Monobank connection in Provider Settings.
+      unexpected_error: An unexpected error occurred. Please try again later.
     link_accounts:
       success:
         one: Linked 1 Monobank account.
@@ -85,6 +105,18 @@ en:
       no_credentials_configured: Configure Monobank in provider settings first.
       unsupported_account_type: Monobank does not support that account type.
       link_failed: No accounts were linked.
+      all_already_linked:
+        one: "The selected account (%{names}) is already linked"
+        other: "All %{count} selected accounts are already linked: %{names}"
+      api_error: "API error: %{message}"
+      invalid_account_names:
+        one: Cannot link account with blank name
+        other: "Cannot link %{count} accounts with blank names"
+      invalid_account_type: Monobank does not support that account type.
+      no_api_token: Configure Monobank in provider settings first.
+      partial_invalid: "Successfully linked %{created_count} account(s), %{already_linked_count} were already linked, %{invalid_count} account(s) had invalid names"
+      partial_success: "Successfully linked %{created_count} account(s). %{already_linked_count} account(s) were already linked: %{already_linked_names}"
+      select_connection: Choose a Monobank connection before linking accounts.
     select_existing_account:
       title: "Link Monobank account to %{account_name}"
       description: Choose an unlinked Monobank account to connect to this account.
@@ -93,11 +125,22 @@ en:
       account_already_linked: This account is already linked to a provider.
       cancel: Cancel
       link_account: Link account
+      all_accounts_already_linked: No unlinked Monobank accounts were found.
+      no_api_token: Monobank token is not configured. Please configure it in Settings.
+      select_connection: Choose a Monobank connection in Provider Settings.
+      unexpected_error: An unexpected error occurred. Please try again later.
     link_existing_account:
       success: "Linked Monobank account to %{account_name}."
       account_already_linked: This account is already linked to a provider.
       monobank_account_already_linked: This Monobank account is already linked.
       no_account_selected: Select a Monobank account to link.
+      api_error: "API error: %{message}"
+      invalid_account_name: Cannot link a Monobank account with a blank name.
+      missing_parameters: Select a Monobank account to link.
+      no_api_token: Monobank token not found. Please configure it in Provider Settings.
+      provider_account_already_linked: This Monobank account is already linked.
+      provider_account_not_found: Monobank account not found
+      select_connection: Choose a Monobank connection before linking accounts.
     setup_accounts:
       title: Link Monobank Accounts
       subtitle: Choose how each Monobank card or jar should appear in Sure.
@@ -113,6 +156,7 @@ en:
         depository: Cash
       create_accounts: Create accounts
       cancel: Cancel
+      no_api_token: Configure Monobank credentials first.
     complete_account_setup:
       success:
         one: Created 1 Monobank account.
@@ -120,6 +164,10 @@ en:
       all_skipped: No Monobank accounts were created.
       no_accounts: No Monobank accounts were selected.
       creation_failed: Could not create Monobank accounts.
+      creation_failed_count: "Failed to create %{count} account(s)."
+      partial_skipped: "Successfully created %{created_count} account(s); %{skipped_count} account(s) were skipped."
+      partial_success: "Successfully created %{created_count} account(s), but %{failed_count} account(s) failed."
+      unexpected_error: An unexpected error occurred
     monobank_item:
       deletion_in_progress: Deletion in progress
       syncing: Syncing

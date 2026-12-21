@@ -25,16 +25,6 @@ tr:
       account_processing_failed: Monobank hesabı senkronize edilemedi
       account_sync_schedule_failed: Monobank hesap senkronizasyonu zamanlanamadı
       transactions_failed: Monobank ekstresi alınamadı
-      sync_failed: Monobank bağlantısı senkronize edilemedi
-    sync:
-      status:
-        importing: Monobank'tan hesaplar içe aktarılıyor...
-        checking_setup: Hesap yapılandırması kontrol ediliyor...
-        needs_setup:
-          one: '%{count} hesap kurulum gerektiriyor...'
-          other: '%{count} hesap kurulum gerektiriyor...'
-        processing: İşlemler işleniyor...
-        calculating: Bakiyeler hesaplanıyor...
     sync_status:
       no_accounts: Hesap bulunamadı
       all_synced:
@@ -48,6 +38,15 @@ tr:
         one: '%{count} kurum'
         other: '%{count} kurum'
   monobank_items:
+    syncer:
+      failed: Monobank bağlantısı senkronize edilemedi
+      importing_accounts: Monobank'tan hesaplar içe aktarılıyor...
+      checking_account_configuration: Hesap yapılandırması kontrol ediliyor...
+      accounts_need_setup:
+        one: '%{count} hesap kurulum gerektiriyor...'
+        other: '%{count} hesap kurulum gerektiriyor...'
+      processing_transactions: İşlemler işleniyor...
+      calculating_balances: Bakiyeler hesaplanıyor...
     provider_panel:
       default_connection_name: Monobank Bağlantısı
       add_connection: Monobank bağlantısı ekle

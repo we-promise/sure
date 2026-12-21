@@ -25,16 +25,6 @@ nb:
       account_processing_failed: Kunne ikke synkronisere Monobank-kontoen
       account_sync_schedule_failed: Kunne ikke planlegge synkronisering av Monobank-kontoen
       transactions_failed: Kunne ikke hente kontoutskrift fra Monobank
-      sync_failed: Kunne ikke synkronisere Monobank-tilkoblingen
-    sync:
-      status:
-        importing: Importerer kontoer fra Monobank...
-        checking_setup: Kontrollerer kontooppsettet...
-        needs_setup:
-          one: '%{count} konto må settes opp...'
-          other: '%{count} kontoer må settes opp...'
-        processing: Behandler transaksjoner...
-        calculating: Beregner saldoer...
     sync_status:
       no_accounts: Fant ingen kontoer
       all_synced:
@@ -48,6 +38,15 @@ nb:
         one: '%{count} institusjon'
         other: '%{count} institusjoner'
   monobank_items:
+    syncer:
+      failed: Kunne ikke synkronisere Monobank-tilkoblingen
+      importing_accounts: Importerer kontoer fra Monobank...
+      checking_account_configuration: Kontrollerer kontooppsettet...
+      accounts_need_setup:
+        one: '%{count} konto må settes opp...'
+        other: '%{count} kontoer må settes opp...'
+      processing_transactions: Behandler transaksjoner...
+      calculating_balances: Beregner saldoer...
     provider_panel:
       default_connection_name: Monobank-tilkobling
       add_connection: Legg til Monobank-tilkobling
