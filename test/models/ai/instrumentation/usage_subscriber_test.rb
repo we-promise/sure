@@ -86,17 +86,18 @@ class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
     assert own.family_key
   end
 
-  test "a household's own model is priced at its own prices, which RubyLLM never holds" do
+  test "a household's own model is priced at its own prices" do
     stub_request(:post, URL).to_return(status: 200, body: OK.to_json, headers: json)
     credential = @family.ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:openai), api_key: "family-key")
-    credential.ai_family_models.create!(name: "gpt-4.1", capabilities: %w[structured_output], input_cost_per_mtok: 10, output_cost_per_mtok: 100)
+    own = credential.ai_family_models.create!(name: "gpt-4.1", capabilities: %w[structured_output], input_cost_per_mtok: 10, output_cost_per_mtok: 100)
 
-    @model = @model.with(endpoint: @endpoint.with(api_key: "family-key"))
+    @model = own.to_config.with(endpoint: @endpoint.with(api_key: "family-key"))
     row = @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup))
 
     assert row.family_key
-    # 200 uncached and 1,000 cached input tokens at $10, 30 output tokens at $100, per million.
-    assert_in_delta (1_200 * 10 + 30 * 100) / 1_000_000.0, row.estimated_cost.to_f, 1e-9
+    # Per million: 200 uncached input tokens at $10, 30 output tokens at $100, and 1,000 cached ones at
+    # RubyLLM's $0.50, the rate the household left out.
+    assert_in_delta (200 * 10 + 1_000 * 0.5 + 30 * 100) / 1_000_000.0, row.estimated_cost.to_f, 1e-9
   end
 
   test "a request the provider refused before running records zero — proof it wasn't billed" do
