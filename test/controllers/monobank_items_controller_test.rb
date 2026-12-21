@@ -244,6 +244,26 @@ class MonobankItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("monobank_items.setup_required.heading")
   end
 
+  test "the card asks for a new token when Monobank rejected the old one" do
+    @monobank_item.update!(status: :requires_update)
+
+    get accounts_url
+
+    assert_select "##{ActionView::RecordIdentifier.dom_id(@monobank_item)}" do
+      assert_select "a[href=?]", settings_providers_path, text: /#{I18n.t("monobank_items.monobank_item.update_credentials")}/
+    end
+    assert_includes response.body, I18n.t("monobank_items.monobank_item.requires_update")
+  end
+
+  test "the card shows no token prompt while Monobank accepts the token" do
+    get accounts_url
+
+    assert_select "##{ActionView::RecordIdentifier.dom_id(@monobank_item)}" do
+      assert_select "a", text: /#{I18n.t("monobank_items.monobank_item.update_credentials")}/, count: 0
+    end
+    assert_not_includes response.body, I18n.t("monobank_items.monobank_item.requires_update")
+  end
+
   test "the accounts page shows the connection's card with its linked accounts" do
     account = @family.accounts.create!(name: "Monobank Everyday", balance: 0, currency: "UAH", accountable: Depository.new)
     AccountProvider.create!(account: account, provider: @monobank_account)
