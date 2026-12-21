@@ -11,7 +11,7 @@ en:
       subtitle: The refund won't count as income, and the purchase will only count what it cost after the refund.
       refund_heading: Refund
       purchase_heading: Purchase
-      search_placeholder: Search purchases by name, merchant or notes
+      search_placeholder: Search purchases by name, merchant, notes or tag
       blocked:
         already_linked: This transaction is already linked to a purchase.
         excluded: An excluded transaction can't be linked as a refund. Include it first.
