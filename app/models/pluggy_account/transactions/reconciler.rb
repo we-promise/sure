@@ -41,8 +41,9 @@ class PluggyAccount::Transactions::Reconciler
 
     pluggy_entries = account.entries.where(source: "pluggy", entryable_type: "Transaction")
     reported_ids = snapshot.map { |row| row["id"].to_s }
-    # An entry is never booked before the day Pluggy dates it on, so the
-    # entry's date narrows the candidates.
+    # The entry's date narrows the candidates: an entry is booked on the day
+    # Pluggy dates it on or later, and the rare one booked earlier is only
+    # left alone.
     gone = pluggy_entries.where("entries.date > ?", window_from).where.not(external_id: reported_ids)
       .includes(:entryable).order(:date, :id).select do |entry|
         provider_date = PluggyAccount::Transactions::Processor.provider_date(entry)

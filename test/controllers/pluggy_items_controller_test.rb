@@ -322,6 +322,15 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "item-itau", other.reload.pluggy_item_id
   end
 
+  test "an edit that leaves the Item ID alone is saved even where two connections already share it" do
+    twin = PluggyItem.create!(family: @family, owner: users(:family_admin), name: "Gêmea",
+                              client_id: "own_client", client_secret: "own_secret", pluggy_item_id: @own_item.pluggy_item_id)
+
+    patch pluggy_item_url(twin), params: { pluggy_item: { name: "Outro nome" } }, as: :turbo_stream
+
+    assert_equal "Outro nome", twin.reload.name
+  end
+
   test "a connect token Pluggy refuses is captured for support" do
     Provider::Pluggy.stubs(:connect_token).raises(Provider::Pluggy::Error.new("Too many requests", :rate_limited))
 
