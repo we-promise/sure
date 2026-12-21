@@ -403,7 +403,7 @@ class SimplefinItem::Importer
       # stop after 3 consecutive empty chunks (135 days, at least the 120 days
       # two 60-day chunks used to cross). Max 8 chunks (360 days) for safety.
       chunk_size_days = MAX_REQUEST_DAYS
-      max_requests = 8  # SimpleFIN rarely provides >90 days anyway
+      max_requests = 9  # ceil(366 / MAX_REQUEST_DAYS) — covers the full 1-year cap
       current_end_date = Time.current
 
       # Decide how far back to walk:
@@ -429,16 +429,24 @@ class SimplefinItem::Importer
       # chunked window would otherwise filter out newly added, inactive accounts.
       perform_account_discovery
 
+      # Snapshot uninitialized accounts so we can mark them complete after all
+      # chunks succeed.  Reload after discovery so newly discovered accounts are
+      # included, and remember the cutoff we built windows from so we can detect
+      # a mid-run change (see race guard below).
+      chunked_eligible_ids = simplefin_item.simplefin_accounts.reload
+        .select { |sfa| sfa.current_account.present? && sfa.initial_backfill_complete.nil? }
+        .map(&:account_id).to_set
+      chunked_failed_ids = Set.new
+
       total_accounts_imported = 0
       chunk_count = 0
-      consecutive_empty_chunks = 0
       total_new_transactions = 0
-      stopped_early = false
 
       Rails.logger.info "SimpleFin chunked sync: syncing from #{target_start_date.strftime('%Y-%m-%d')} to #{current_end_date.strftime('%Y-%m-%d')} (max #{max_requests} chunks)"
 
       # Walk backwards from current_end_date in proper chunks
       chunk_end_date = current_end_date
+      covered_to_target = false
 
       while chunk_count < max_requests && chunk_end_date > target_start_date
         chunk_count += 1
@@ -477,11 +485,18 @@ class SimplefinItem::Importer
         # Treat total as max unique accounts seen this run, not per-chunk accumulation
         stats["total_accounts"] = [ stats["total_accounts"].to_i, chunk_accounts ].max
 
+        # Track which eligible accounts appeared in this chunk's response so we
+        # can keep absent ones retryable when the response carries errors.
+        chunk_seen_ids = Set.new
+
         # Import accounts and transactions for this chunk with per-account error skipping
         accounts_data[:accounts]&.each do |account_data|
+          id = account_data[:id].to_s
+          chunk_seen_ids.add(id) if chunked_eligible_ids.include?(id)
           begin
-            import_account(account_data)
+            import_account(account_data, raise_on_save_error: true)
           rescue => e
+            chunked_failed_ids.add(id) if chunked_eligible_ids.include?(id)
             stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
             # Collect lightweight error info for UI stats
             cat = classify_error(e)
@@ -496,30 +511,43 @@ class SimplefinItem::Importer
           end
         end
 
-        # Count new transactions in this chunk (adaptive stopping)
+        # Accounts absent from an error-carrying response may have been omitted
+        # by the provider; keep them retryable instead of treating absence as
+        # a sign that all windows were healthy.
+        chunked_failed_ids.merge(chunked_eligible_ids - chunk_seen_ids) if partial_provider_response?(accounts_data)
+
+        # act.* errlist entries report incomplete transaction history for a
+        # named account.  Keep those accounts retryable even though the
+        # account itself appeared in the response and was imported.
+        Array(accounts_data[:errlist])
+          .select { |e| e.is_a?(Hash) && e[:code].to_s.start_with?("act.") }
+          .filter_map { |e| e[:account_id]&.to_s.presence }
+          .each { |id| chunked_failed_ids.add(id) if chunked_eligible_ids.include?(id) }
+
+        # con.* errlist entries indicate a failed connection; all accounts
+        # from that connection have unreliable history.  Protocol v2 accounts
+        # carry a top-level conn_id linking them to the connection in errlist.
+        con_failed_conn_ids = Array(accounts_data[:errlist])
+          .select { |e| e.is_a?(Hash) && e[:code].to_s.start_with?("con.") }
+          .filter_map { |e| e[:conn_id]&.to_s.presence }
+          .to_set
+        unless con_failed_conn_ids.empty?
+          Array(accounts_data[:accounts])
+            .select { |a| con_failed_conn_ids.include?(a[:conn_id]&.to_s) }
+            .each { |a| chunked_failed_ids.add(a[:id].to_s) if chunked_eligible_ids.include?(a[:id].to_s) }
+        end
+
+        # Count new transactions in this chunk
         post_chunk_tx_count = count_linked_transactions
         new_txns_in_chunk = [ post_chunk_tx_count - pre_chunk_tx_count, 0 ].max
         total_new_transactions += new_txns_in_chunk
 
         Rails.logger.info "SimpleFin chunked sync: chunk #{chunk_count} added #{new_txns_in_chunk} new transactions"
 
-        # Adaptive stopping: if chunk returned no new transactions, increment counter
-        if new_txns_in_chunk.zero?
-          consecutive_empty_chunks += 1
-          # Stop after 3 consecutive empty chunks (allow for gaps in bank data)
-          if consecutive_empty_chunks >= 3
-            log_sync_event("info", "SimpleFIN chunked sync stopped early: #{consecutive_empty_chunks} consecutive empty chunks",
-              chunks_processed: chunk_count, oldest_requested: chunk_start_date.to_date)
-            stopped_early = true
-            break
-          end
-        else
-          consecutive_empty_chunks = 0
-        end
-
         # Stop if we've reached our target start date
         if chunk_start_date <= target_start_date
           Rails.logger.info "SimpleFin chunked sync: reached target start date, stopping"
+          covered_to_target = true
           break
         end
 
@@ -531,12 +559,36 @@ class SimplefinItem::Importer
       stats["chunked_history"] = {
         "chunks_processed" => chunk_count,
         "total_new_transactions" => total_new_transactions,
-        "stopped_early" => stopped_early,
-        "reason" => stopped_early ? "no_new_data" : (chunk_count >= max_requests ? "max_chunks" : "reached_target")
+        "reason" => chunk_count >= max_requests ? "max_chunks" : "reached_target"
       }
       persist_stats!
 
-      Rails.logger.info "SimpleFin chunked sync completed: #{chunk_count} chunks processed, #{total_accounts_imported} account records, #{total_new_transactions} new transactions#{stopped_early ? " (stopped early)" : ""}"
+      Rails.logger.info "SimpleFin chunked sync completed: #{chunk_count} chunks processed, #{total_accounts_imported} account records, #{total_new_transactions} new transactions"
+
+      # Mark initial backfill complete only when the walk reached target_start_date
+      # and no mid-run cutoff expansion occurred.  Hold the item row lock across
+      # the cutoff check and the update so a concurrent controller reset cannot
+      # be overwritten by an earlier observation of an unchanged cutoff.
+      return unless covered_to_target
+
+      simplefin_item.with_lock do
+        # Compare effective bounded targets so a change from nil to an earlier
+        # date is detected even when user_start_date was nil at run start.
+        current_start = simplefin_item.sync_start_date
+        current_effective_target = if current_start
+          [ current_start.beginning_of_day, 1.year.ago.beginning_of_day ].max
+        else
+          [ Time.current - (MAX_REQUEST_SECONDS * max_requests), 1.year.ago.beginning_of_day ].max
+        end
+        next if current_effective_target < target_start_date
+
+        chunked_completed_ids = chunked_eligible_ids - chunked_failed_ids
+        if chunked_completed_ids.any?
+          simplefin_item.simplefin_accounts
+            .where(account_id: chunked_completed_ids.to_a)
+            .update_all(initial_backfill_complete: true)
+        end
+      end
     end
 
     # Count total transactions in linked SimpleFIN accounts (for adaptive chunking)
@@ -548,6 +600,13 @@ class SimplefinItem::Importer
 
     def import_regular_sync
       perform_account_discovery
+
+      # After discovery, any linked account that still has no transaction history needs
+      # a date-bounded initial backfill.  Regular sync only covers last_synced_at − 30 days,
+      # so a 60-day-old transaction on a newly added account would be lost permanently if we
+      # skipped this step.  Accounts that discovery already populated are excluded (their
+      # raw_transactions_payload is non-blank), so this is a one-time cost per new account.
+      backfill_uninitialized_linked_accounts
 
       # Step 2: Fetch transactions/holdings using the regular window.
       # Note: Don't pass explicit `pending:` here - let fetch_accounts_data use the
@@ -608,6 +667,138 @@ class SimplefinItem::Importer
       windows
     end
 
+    # Performs a date-bounded initial sync for linked accounts that have no transaction
+    # history after the discovery pass.  Called from import_regular_sync so that an
+    # account added to an existing SimpleFIN connection gets the same depth of history
+    # as an account present at first setup, independently of item freshness
+    # (last_synced_at / no_txns_yet).
+    #
+    # Uses the same target window as import_with_chunked_history (up to 8 × 45-day
+    # chunks = 360 days, capped at 1 year and sync_start_date).  Only transactions
+    # belonging to the uninitialized accounts are imported; already-active accounts
+    # keep their normal regular-sync window.
+    def backfill_uninitialized_linked_accounts
+      # Use initial_backfill_complete rather than raw_transactions_payload.blank? so that
+      # a partial backfill (some windows saved transactions before the job was interrupted)
+      # remains eligible for retry.  Completion is marked only after every window succeeds.
+      uninitialized_ids = simplefin_item.simplefin_accounts
+        .reload
+        .select { |sfa| sfa.current_account.present? && sfa.initial_backfill_complete.nil? }
+        .map(&:account_id)
+        .to_set
+
+      return if uninitialized_ids.empty?
+
+      user_start   = simplefin_item.sync_start_date
+      default_start = Time.current - (MAX_REQUEST_SECONDS * 9)
+      target_start  = user_start ? user_start.beginning_of_day : default_start
+      target_start  = [ target_start, 1.year.ago.beginning_of_day ].max
+
+      windows = request_windows(target_start, Time.current)
+
+      log_sync_event(
+        "info",
+        "SimpleFIN initial backfill for #{uninitialized_ids.size} uninitialized account(s), #{windows.size} request(s)",
+        account_ids: uninitialized_ids.to_a, backfill_start: target_start.to_date
+      )
+
+      failed_ids = Set.new
+
+      windows.each do |window_start, window_end|
+        accounts_data = begin
+          fetch_accounts_data(start_date: window_start, end_date: window_end)
+        rescue Provider::Simplefin::SimplefinError => e
+          # Propagate errors that require user action; treat transient API
+          # errors as a window-level failure so the regular sync can still run.
+          raise if e.error_type == :access_forbidden || e.error_type == :invalid_url || e.error_type == :gen_auth
+          log_sync_event("warn", "SimpleFIN backfill window error: #{e.message}",
+            window_start: window_start.to_date, window_end: window_end.to_date)
+          register_error(message: e.message, category: classify_error(e))
+          failed_ids.merge(uninitialized_ids)
+          next  # accounts are marked incomplete; try remaining windows
+        end
+
+        # When the provider returns errors alongside accounts, some accounts may
+        # have been omitted from the response rather than simply having no data
+        # for this window. Track which uninitialized accounts appear in the
+        # response so absent ones can be kept retryable.
+        has_partial_error = partial_provider_response?(accounts_data)
+        seen_ids = Set.new
+
+        accounts_data[:accounts]&.each do |account_data|
+          id = account_data[:id].to_s
+          seen_ids.add(id) if uninitialized_ids.include?(id)
+          next unless uninitialized_ids.include?(id)
+
+          begin
+            import_account(account_data, raise_on_save_error: true)
+          rescue => e
+            failed_ids.add(id)
+            stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
+            cat = classify_error(e)
+            begin
+              register_error(message: e.message.to_s, category: cat,
+                             account_id: account_data[:id], name: account_data[:name])
+            rescue
+              # no-op if account_data is missing keys
+            end
+            log_sync_event("warn", "SimpleFIN backfill skipped account: #{e.class} - #{e.message}",
+              account_id: account_data[:id], window_start: window_start.to_date, window_end: window_end.to_date)
+          ensure
+            persist_stats!
+          end
+        end
+
+        # Accounts absent from an error-carrying response may have been omitted
+        # by the provider; keep them retryable instead of treating absence as
+        # a sign that all windows were healthy.
+        failed_ids.merge(uninitialized_ids - seen_ids) if has_partial_error
+
+        # act.* errlist entries report incomplete transaction history for a
+        # named account.  Keep those accounts retryable even though the
+        # account appeared in the response and was imported.
+        Array(accounts_data[:errlist])
+          .select { |e| e.is_a?(Hash) && e[:code].to_s.start_with?("act.") }
+          .filter_map { |e| e[:account_id]&.to_s.presence }
+          .each { |id| failed_ids.add(id) if uninitialized_ids.include?(id) }
+
+        # con.* errlist entries indicate a failed connection; all accounts
+        # from that connection have unreliable history.  Protocol v2 accounts
+        # carry a top-level conn_id linking them to the connection in errlist.
+        con_failed_conn_ids = Array(accounts_data[:errlist])
+          .select { |e| e.is_a?(Hash) && e[:code].to_s.start_with?("con.") }
+          .filter_map { |e| e[:conn_id]&.to_s.presence }
+          .to_set
+        unless con_failed_conn_ids.empty?
+          Array(accounts_data[:accounts])
+            .select { |a| con_failed_conn_ids.include?(a[:conn_id]&.to_s) }
+            .each { |a| failed_ids.add(a[:id].to_s) if uninitialized_ids.include?(a[:id].to_s) }
+        end
+
+      end
+
+      # Mark each account complete only when all its windows succeeded without error.
+      # Hold the item row lock across the cutoff check and the update so a concurrent
+      # controller reset cannot be overwritten by an earlier observation of an unchanged
+      # cutoff.  Accounts that had any failure remain eligible for retry on the next sync.
+      simplefin_item.with_lock do
+        # Compare effective bounded targets so a change from nil to an earlier
+        # date is detected even when user_start was nil at run start.
+        current_start = simplefin_item.sync_start_date
+        current_effective_target = if current_start
+          [ current_start.beginning_of_day, 1.year.ago.beginning_of_day ].max
+        else
+          [ Time.current - (MAX_REQUEST_SECONDS * 9), 1.year.ago.beginning_of_day ].max
+        end
+        completed_ids = current_effective_target < target_start ? Set.new : (uninitialized_ids - failed_ids)
+        if completed_ids.any?
+          simplefin_item.simplefin_accounts
+            .where(account_id: completed_ids.to_a)
+            .update_all(initial_backfill_complete: true)
+        end
+      end
+    end
+
     # Records a sync event in the debug log, where self-hosters can see it.
     def log_sync_event(level, message, **metadata)
       DebugLogEntry.capture(
@@ -652,9 +843,15 @@ class SimplefinItem::Importer
         simplefin_item.upsert_simplefin_snapshot!(discovery_data)
         # Treat total as max unique accounts seen this run, not accumulation
         stats["total_accounts"] = [ stats["total_accounts"].to_i, discovered_count ].max
+
         discovery_data[:accounts]&.each do |account_data|
           begin
-            import_account(account_data)
+            # Strip transactions from the discovery pass. The unbounded fetch (start_date: nil)
+            # returns all-time history; merging it back would re-create entries the user has
+            # deleted or excluded, and would corrupt the consecutive-chunk counter used to
+            # decide how far back import_with_chunked_history walks. Transactions are
+            # populated by the date-bounded fetch that immediately follows this pass.
+            import_account(account_data.merge(transactions: nil))
           rescue => e
             stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
             cat = classify_error(e)
@@ -944,11 +1141,11 @@ class SimplefinItem::Importer
       [ id_rotation, merged_transactions ]
     end
 
-    def import_account(account_data, requested_at: @requested_at || Time.current)
-      simplefin_item.with_lock { import_account_snapshot(account_data, requested_at: requested_at) }
+    def import_account(account_data, requested_at: @requested_at || Time.current, raise_on_save_error: false)
+      simplefin_item.with_lock { import_account_snapshot(account_data, requested_at: requested_at, raise_on_save_error: raise_on_save_error) }
     end
 
-    def import_account_snapshot(account_data, requested_at:)
+    def import_account_snapshot(account_data, requested_at:, raise_on_save_error: false)
       account_id = account_data[:id].to_s
 
       # Validate required account_id to prevent duplicate creation
@@ -1120,7 +1317,9 @@ class SimplefinItem::Importer
           end
         end
       rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid => e
-        # Treat duplicates/validation failures as partial success: count and surface friendly error, then continue
+        # Treat duplicates/validation failures as partial success: count and surface friendly error, then continue.
+        # When raise_on_save_error is true (backfill path) re-raise so the caller can track failure explicitly.
+        raise if raise_on_save_error
         stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
         msg = e.message.to_s
         if msg.downcase.include?("already been taken") || msg.downcase.include?("unique")
@@ -1194,7 +1393,11 @@ class SimplefinItem::Importer
         raise RateLimitedError, "SimpleFin rate limit: data refreshes at most once every 24 hours. Try again later."
       end
 
-      # Fall back to generic SimpleFin error classified as :api_error
+      # Use :gen_auth for item-level authentication failures so callers can
+      # distinguish them from transient :api_error responses.  Transient errors
+      # should not propagate; auth errors must, so the item stays flagged and
+      # maybe_clear_requires_update_status cannot clear a live auth failure.
+      error_type = needs_update ? :gen_auth : :api_error
       Rails.logger.error("SimpleFin fatal API error for item ##{simplefin_item.id}: #{error_messages}")
       ActiveSupport::Notifications.instrument(
         "simplefin.fatal_error",
@@ -1203,7 +1406,7 @@ class SimplefinItem::Importer
       )
       raise Provider::Simplefin::SimplefinError.new(
         "SimpleFin API errors: #{error_messages}",
-        :api_error
+        error_type
       )
     end
 
