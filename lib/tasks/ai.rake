@@ -13,15 +13,16 @@ namespace :ai do
 
   desc "Load AI_CONFIG, else the deprecated AI environment variables and Self-Hosting settings, into the AI tables, as an AI worker does at boot"
   task load_config: :environment do
-    Ai::ConfigFile.boot!
+    Ai::ConfigFile.boot!(strict: true)
   end
 
   # The eval tasks run it first. They use the configuration the AI workers installed, even one
   # with no endpoints: this container may lack their AI_CONFIG, and loading without it would
   # replace theirs. Only a database that never had one loaded (a fresh eval database) gets one,
-  # as ai:load_config does.
+  # as ai:load_config does. Checked under the loader's lock, so a worker's first load can't land
+  # between the check and this load.
   task installed_config: :environment do
-    Setting.stored(:ai_config_digest) ? Ai::ModelRegistry.refresh! : Ai::ConfigFile.boot!
+    Ai::ConfigLoader.with_lock { Setting.stored(:ai_config_digest) ? Ai::ModelRegistry.refresh! : Ai::ConfigFile.boot! }
   end
 
   desc "Print the AI configuration as an AI config file (AI_CONFIG), keys as ${AI_KEY_<ENDPOINT>} placeholders. " \
@@ -29,11 +30,12 @@ namespace :ai do
   task export_config: :environment do
     yaml, secrets = Ai::ConfigExport.call
     puts yaml
-    if ARGV.include?("--with-secrets")
+    flags = ARGV.drop_while { _1 != "--" }.drop(1)
+    if flags.include?("--with-secrets")
       path = Ai::ConfigExport.write_secrets(secrets)
       warn "Wrote #{secrets.size} secret#{"s" unless secrets.size == 1} to #{path} (mode 600). Move it to your secret store."
     end
-    # Rake would run the flags after `--` as tasks.
-    exit
+    # Rake would run the flags after `--` as tasks; without any, the tasks named after it still run.
+    flags.each { |flag| task(flag.to_sym) { } }
   end
 end

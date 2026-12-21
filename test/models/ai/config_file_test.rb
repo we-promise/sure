@@ -129,6 +129,22 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
     assert_equal "endpoint a: unknown location 5", error.message
   end
 
+  test "a flag from a ${VAR} is refused, as \"false\" would read as true; a YAML false is kept" do
+    path = write("endpoints:\n  - name: a\n    protocol: compatible\n    streaming: ${AI_CONFIG_TEST_STREAMING}\n")
+
+    with_env_overrides("AI_CONFIG_TEST_STREAMING" => "false") do
+      error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
+      assert_equal 'endpoint a: streaming must be true or false, got "false"', error.message
+    end
+    config = Ai::Config::Structure.to_config(Ai::ConfigFile.parse(write("endpoints:\n  - name: a\n    protocol: compatible\n    streaming: false\n")))
+    assert_not config.endpoints.sole.streaming
+  end
+
+  test "a file of more than one YAML document is refused, not read to its first" do
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigFile.parse(write("---\n---\nroutes: {}\n")) }
+    assert_match "holds 2 YAML documents", error.message
+  end
+
   test "endpoint names that differ only in case or punctuation are refused: they'd share a RubyLLM provider" do
     path = write("endpoints:\n  - { name: team.a, protocol: compatible }\n  - { name: Team_A, protocol: compatible }\n")
 
@@ -226,6 +242,8 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
       assert_difference -> { DebugLogEntry.where(category: "ai").count } do
         Ai::ConfigFile.boot!(logger: Logger.new(nil))
       end
+      # ai:load_config's: asked to load them, it fails rather than report success.
+      assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigFile.boot!(logger: Logger.new(nil), strict: true) }
     end
     assert_equal before, Ai::Config::Structure.from_config(Ai::Config.from_tables)
   ensure

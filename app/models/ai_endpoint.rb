@@ -12,8 +12,9 @@ class AiEndpoint < ApplicationRecord
   validates :name, presence: true, uniqueness: true
   validates :protocol, inclusion: { in: Ai::Config::Endpoint::PROTOCOLS.map(&:to_s) }
   validates :probe_check, inclusion: { in: Ai::Config::Endpoint::PROBE_CHECKS.map(&:to_s) }
-  validates :timeout_seconds, numericality: { only_integer: true, greater_than: 0 }
-  validates :max_retries, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+  # Capped at what the integer columns hold, so a value too big is refused, not raised on save.
+  validates :timeout_seconds, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 2_147_483_647 }
+  validates :max_retries, numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 2_147_483_647 }
   validates :parallel_requests, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   # Without a URL a transport falls back to the provider's cloud API, which a local server isn't.
   validates :base_url, presence: true, if: :local?

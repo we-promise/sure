@@ -1,7 +1,7 @@
 # The AI configuration in the tables, written as an AI config file (`bin/rails ai:export_config`).
 # Loading the file back gives the same configuration. No secret is written in clear: each key
 # becomes ${AI_KEY_<ENDPOINT>}, each extra header's value ${AI_HEADER_<ENDPOINT>_<HEADER>} and a
-# URL holding a password ${AI_URL_<ENDPOINT>}, and a comment at the top lists the variables to
+# URL holding a password or a query ${AI_URL_<ENDPOINT>}, and a comment at the top lists the variables to
 # set. Fields at what the file would get without them (the defaults, or the endpoint's preset)
 # are left out.
 module Ai::ConfigExport
@@ -51,7 +51,7 @@ module Ai::ConfigExport
     entry = entry.merge("api_key" => placeholder(secrets, "AI_KEY_#{prefix}", entry["api_key"])) if entry["api_key"]
     entry = entry.merge("base_url" => placeholder(secrets, "AI_URL_#{prefix}", entry["base_url"])) if credentials?(entry["base_url"])
     headers = entry["extra_headers"].to_h do |name, value|
-      [ name, value == "{session_id}" ? value : placeholder(secrets, "AI_HEADER_#{prefix}_#{name.upcase.gsub(/[^A-Z0-9]+/, "_")}", value) ]
+      [ name, value.blank? || value == "{session_id}" ? value : placeholder(secrets, "AI_HEADER_#{prefix}_#{name.upcase.gsub(/[^A-Z0-9]+/, "_")}", value) ]
     end
     entry = entry.merge("extra_headers" => headers)
 
@@ -73,8 +73,9 @@ module Ai::ConfigExport
     overrides.empty? ? entry["model"] : { "model" => entry["model"], **overrides }
   end
 
-  # A header that is only {session_id} holds no secret and stays in the file; one with more around
-  # it may, and its variable keeps the template. Header names that differ only in punctuation
+  # A header that is blank or only {session_id} holds no secret and stays in the file (a blank
+  # variable would read as unset); one with more around {session_id} may, and its variable keeps
+  # the template. Header names that differ only in punctuation
   # (X-A, X_A) would name one variable, so that's refused.
   def placeholder(secrets, variable, value)
     raise Ai::Config::Structure::Invalid, "two secrets would both be ${#{variable}}: rename one endpoint" if secrets.key?(variable)
@@ -83,8 +84,10 @@ module Ai::ConfigExport
     "${#{variable}}"
   end
 
+  # A password in the URL, or a query, which can carry a key (`?key=…`).
   def credentials?(url)
-    url.present? && URI.parse(url).userinfo.present?
+    uri = url.presence && URI.parse(url)
+    uri.present? && (uri.userinfo.present? || uri.query.present?)
   rescue URI::InvalidURIError
     false
   end

@@ -20,8 +20,9 @@ module Ai::ConfigFile
 
   # Loads whichever configuration this AI worker owns into the tables: the config file, else the
   # deprecated AI ENV; otherwise the tables are the UI's. Then brings RubyLLM's model registry up to
-  # date. Run once per process, at startup (config/initializers/sidekiq.rb).
-  def boot!(logger: Rails.logger)
+  # date. Run once per process, at startup (config/initializers/sidekiq.rb). `strict` raises when
+  # the saved settings are refused, where a worker would keep its last good configuration.
+  def boot!(logger: Rails.logger, strict: false)
     old_variables = Ai::LegacyEnvConfig.variables_set
     if (dropped = Ai::LegacyEnvConfig.dropped_variables_set).any?
       logger.warn("[Ai::ConfigFile] These AI environment variables are no longer read: #{dropped.join(", ")}. " \
@@ -38,7 +39,7 @@ module Ai::ConfigFile
         logger.warn("[Ai::ConfigFile] AI is configured by deprecated environment variables (#{old_variables.join(", ")}). " \
                     "Run `bin/rails ai:export_config > ai.yml` and mount it as AI_CONFIG, or remove them and set AI up in the UI.")
       end
-      load_settings!(logger:)
+      load_settings!(logger:, strict:)
     end
     Ai::ModelRegistry.refresh!
   end
@@ -46,20 +47,26 @@ module Ai::ConfigFile
   # Loads the hostings page's settings, with this worker's deprecated AI ENV over them, as at boot
   # and after each save (Ai::ConfigReloadJob), so both give one configuration. A saved value the
   # tables refuse (an old release never checked its URLs) leaves them as they were, and says why.
-  def load_settings!(logger: Rails.logger)
+  def load_settings!(logger: Rails.logger, strict: false)
     source = Ai::LegacyEnvConfig.configured_by_env? ? :legacy_env : :ui
     Ai::ConfigLoader.load!(source:) { Ai::LegacyEnvConfig.structure(Ai::LegacyEnvConfig::Inputs.fresh) }
   rescue Ai::Config::Structure::Invalid => e
     logger.warn("[Ai::ConfigFile] The saved AI settings can't be loaded: #{e.message}. Fix them in Settings > Self-Hosting.")
     DebugLogEntry.capture(category: "ai", level: "warn", source: "Ai::ConfigFile",
                           message: "The saved AI settings can't be loaded: #{e.message}")
+    raise if strict
+
     nil
   end
 
   # The structure the file at `file` describes. Raises Ai::Config::Structure::Invalid.
   def parse(file)
     text = File.read(file)
-    check_nodes!(Psych.parse(text))
+    # YAML reads only a file's first document, so the rest of one split by --- would be ignored.
+    stream = Psych.parse_stream(text)
+    raise Ai::Config::Structure::Invalid, "#{file}: the file holds #{stream.children.size} YAML documents; put everything in one" if stream.children.size > 1
+
+    check_nodes!(stream)
     data = interpolate(YAML.safe_load(text, aliases: true))
     raise Ai::Config::Structure::Invalid, "#{file}: the file must be a mapping with endpoints: and routes:" unless data.is_a?(Hash)
 

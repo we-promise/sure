@@ -52,6 +52,17 @@ class Ai::ConfigExportTest < ActiveSupport::TestCase
     assert_equal [ url, header ], [ parsed["endpoints"].sole["base_url"], parsed["endpoints"].sole["extra_headers"]["X-Auth"] ]
   end
 
+  test "a URL with a query goes to a variable, and a blank header stays in the file, and both load back" do
+    url = "https://gw.example.test/v1?key=q-secret"
+    endpoint = ai_endpoint(name: "gw", base_url: url, extra_headers: { "X-Optional" => "" })
+    yaml, secrets = Ai::ConfigExport.call(Ai::Config.new(endpoints: [ endpoint ]))
+
+    assert_not_includes yaml, "q-secret"
+    assert_equal({ "AI_KEY_GW" => "test-key", "AI_URL_GW" => url }, secrets)
+    parsed = with_env_overrides(secrets) { Ai::ConfigFile.parse(Tempfile.new([ "ai", ".yml" ]).tap { _1.write(yaml) && _1.close }.path) }
+    assert_equal [ url, "" ], [ parsed["endpoints"].sole["base_url"], parsed["endpoints"].sole["extra_headers"]["X-Optional"] ]
+  end
+
   test "an API key goes to a variable even when it reads {session_id}" do
     endpoint = ai_endpoint(name: "gw", base_url: "https://gw.example.test/v1", api_key: "{session_id}")
     yaml, secrets = Ai::ConfigExport.call(Ai::Config.new(endpoints: [ endpoint ]))
