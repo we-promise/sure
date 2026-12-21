@@ -42,10 +42,10 @@
               <% end %>
             </div>
             <%= render DS::Disclosure.new(title: t(".advanced")) do %>
-              <%= styled_form_with url: settings_ai_route_path(feature), method: :patch, class: "space-y-3 pt-2" do |form| %>
+              <%= styled_form_with url: settings_ai_route_path(feature), method: :patch, namespace: "#{feature}_#{index}", class: "space-y-3 pt-2" do |form| %>
                 <% route_list_params(entries).each do |position, values| %>
                   <% values.each do |field, value| %>
-                    <%= hidden_field_tag "entries[#{position}][#{field}]", value unless position == index.to_s && field != "ai_model_id" %>
+                    <%= hidden_field_tag "entries[#{position}][#{field}]", value, id: nil unless position == index.to_s && field != "ai_model_id" %>
                   <% end %>
                 <% end %>
                 <fieldset class="grid grid-cols-1 sm:grid-cols-2 gap-3" <%= "disabled" unless editable %>>
@@ -75,7 +75,7 @@
           <%= styled_form_with url: settings_ai_route_path(feature), method: :patch, class: "flex items-end gap-2 grow max-w-md" do |form| %>
             <% route_list_params(entries).each do |position, values| %>
               <% values.each do |field, value| %>
-                <%= hidden_field_tag "entries[#{position}][#{field}]", value %>
+                <%= hidden_field_tag "entries[#{position}][#{field}]", value, id: nil %>
               <% end %>
             <% end %>
             <%= form.select "entries[#{entries.size}][ai_model_id]", candidates.map { [ "#{_1.ai_endpoint.name} / #{_1.name}", _1.id ] },

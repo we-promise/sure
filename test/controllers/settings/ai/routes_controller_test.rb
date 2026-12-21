@@ -30,6 +30,15 @@ class Settings::Ai::RoutesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, response.body.scan(note).size
   end
 
+  test "every field on the page has an id of its own, and the chat-first switch is named by its row" do
+    get settings_ai_routes_url
+
+    ids = css_select("[id]").map { _1["id"] }
+    assert_empty ids.tally.select { |_, count| count > 1 }.keys
+    switch = css_select("input[name='options[ai_local_chat_first]'][role=switch]").sole
+    assert_equal I18n.t("settings.ai.routes.index.local_chat_first"), css_select("##{switch["aria-labelledby"]}").sole.text.strip
+  end
+
   test "a save replaces the feature's list in the submitted order" do
     post_list(:categorize, ai_models(:qwen), ai_models(:gpt_mini))
 
@@ -43,6 +52,16 @@ class Settings::Ai::RoutesControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal %w[qwen3-8b], names_for(:detect_merchants)
     assert_equal %w[qwen3-8b], names_for(:enhance_merchants)
+  end
+
+  test "a merchants save keeps the enhancing prompt of a model it keeps" do
+    AiRoute.where(feature: "enhance_merchants").delete_all
+    AiRoute.create!(feature: "enhance_merchants", position: 0, ai_model: ai_models(:qwen), prompt: "enhance_merchants_simple")
+
+    post_list(:detect_merchants, ai_models(:gpt_mini), ai_models(:qwen))
+
+    assert_equal [ [ "gpt-4.1-mini", nil ], [ "qwen3-8b", "enhance_merchants_simple" ] ],
+                 AiRoute.where(feature: "enhance_merchants").order(:position).map { [ _1.ai_model.name, _1.prompt ] }
   end
 
   test "a model without what the feature needs is refused" do

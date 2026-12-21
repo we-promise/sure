@@ -72,6 +72,13 @@ class Ai::SpendTest < ActiveSupport::TestCase
     assert Ai::Route.new(feature: :embed, model: embedder.with(prices: {})).paid?
   end
 
+  test "a model that also embeds, priced at $0 input with no output price, is paid on a generation route" do
+    both = ai_model(name: "both", endpoint: @cloud, capabilities: %w[embedding structured_output], prices: { input: 0 })
+
+    assert Ai::Route.new(feature: :bill_setup, model: both).paid?
+    assert_not Ai::Route.new(feature: :bill_setup, model: both.with(prices: { input: 0, output: 0 })).paid?
+  end
+
   private
     def spent(amount, at: Time.current)
       LlmUsage.create!(family: @family, provider: "cloud", model: "paid-model", operation: "bill_setup", prompt_tokens: 1,

@@ -11,6 +11,7 @@ en:
       cost_cap_reached:
         admin: "%{feature} is paused: %{limit} reached its %{cap} limit for this month. Free models keep running. It resets on %{resets_on}."
         member: "%{feature} is paused: this month's AI spending limit is reached. It resets on %{resets_on}."
+        without_detail: "%{feature} is paused: this month's AI spending limit is reached."
       no_family_consent:
         member: "%{feature} needs a family admin to turn AI on. They can turn it on from the AI assistant."
       not_configured:

@@ -39,13 +39,14 @@ class Settings::Ai::RoutesController < Settings::Ai::BaseController
     end
 
     # The list for this feature and the features saved with it (Ai::Routes.saved_with), whose
-    # prompts are their own.
+    # prompts are their own: a model they keep keeps its prompt (one a config file set).
     def replace_list(entries)
       Ai::ConfigEdit.call do
         [ @feature, *Ai::Routes.saved_with(@feature).map(&:to_s) ].each do |feature|
+          prompts = AiRoute.where(feature:).where.not(prompt: nil).pluck(:ai_model_id, :prompt).to_h unless feature == @feature
           AiRoute.where(feature:).delete_all
           entries.each_with_index do |entry, position|
-            attributes = feature == @feature ? entry : entry.except(:prompt)
+            attributes = feature == @feature ? entry : { **entry.except(:prompt), prompt: prompts[entry[:ai_model_id]] }.compact
             AiRoute.new(feature:, position:, **attributes).save!(context: :page)
           end
         end

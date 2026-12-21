@@ -21,6 +21,9 @@ Ai::Availability = Data.define(:feature, :reason, :detail) do
   def message_for(user)
     return if available?
 
+    # A reason saved with a failed job keeps no detail: its limit and dates are gone.
+    return I18n.t("ai.availability.#{reason}.without_detail", feature: feature_name) if detail.nil? && I18n.exists?("ai.availability.#{reason}.without_detail")
+
     audience = user&.manages_instance_settings? ? :admin : :member
     values = { feature: feature_name, **detail_values }
     I18n.t("ai.availability.#{reason}.#{audience}", **values, default: I18n.t("ai.availability.#{reason}.member", **values))

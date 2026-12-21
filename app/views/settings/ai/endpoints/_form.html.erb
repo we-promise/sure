@@ -1,5 +1,10 @@
 <%# locals: (endpoint:, editable:) %>
 <% preset = endpoint.preset_config %>
+<%# After a failed save, a key or headers typed in weren't saved: the form asks for them again
+    rather than show them as the saved ones. %>
+<% unsaved_key = endpoint.api_key_changed? && endpoint.api_key.present? %>
+<% unsaved_headers = endpoint.extra_headers_changed? && endpoint.extra_headers.present? %>
+<% saved_headers = endpoint.extra_headers_in_database.to_h %>
 <%= styled_form_with model: endpoint,
                      url: endpoint.persisted? ? settings_ai_endpoint_path(endpoint) : settings_ai_endpoints_path,
                      class: "space-y-4" do |form| %>
@@ -13,8 +18,8 @@
     <% end %>
     <%= form.url_field :base_url, label: t(".base_url"), placeholder: preset&.fields&.dig("base_url") || t(".base_url_placeholder"),
                                   help_text: t(".base_url_help") %>
-    <%= form.password_field :api_key, label: t(".api_key"), value: endpoint.api_key.present? ? "********" : nil,
-                                      autocomplete: "off", help_text: t(".api_key_help") %>
+    <%= form.password_field :api_key, label: t(".api_key"), value: endpoint.api_key_in_database.present? && !unsaved_key ? "********" : nil,
+                                      autocomplete: "off", help_text: unsaved_key ? t(".api_key_not_saved") : t(".api_key_help") %>
     <% if endpoint.persisted? && endpoint.api_key_was.present? %>
       <label class="flex items-center gap-2 text-sm text-secondary">
         <%= check_box_tag "ai_endpoint[remove_api_key]", "1", false %>
@@ -46,9 +51,9 @@
           <%= form.select :probe_check, Ai::Config::Endpoint::PROBE_CHECKS.map { [ t("settings.ai.probe_checks.#{_1}"), _1 ] }, { label: t(".probe_check") } %>
         </div>
         <%= form.text_area :extra_headers, label: t(".extra_headers"), value: nil, rows: 2,
-                                           placeholder: endpoint.extra_headers.present? ? t(".extra_headers_set", count: endpoint.extra_headers.size) : '{"X-Title": "Sure"}',
-                                           help_text: t(".extra_headers_help") %>
-        <% if endpoint.extra_headers.present? %>
+                                           placeholder: saved_headers.present? ? t(".extra_headers_set", count: saved_headers.size) : '{"X-Title": "Sure"}',
+                                           help_text: unsaved_headers ? t(".extra_headers_not_saved") : t(".extra_headers_help") %>
+        <% if saved_headers.present? %>
           <label class="flex items-center gap-2 text-sm text-secondary">
             <%= check_box_tag "ai_endpoint[remove_extra_headers]", "1", false %>
             <%= t(".remove_extra_headers") %>
