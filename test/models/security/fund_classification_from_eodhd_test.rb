@@ -109,13 +109,13 @@ class Security::FundClassificationFromEodhdTest < ActiveSupport::TestCase
   end
 
   # Cash stays at 5% so the allocation's total cannot be what flags the fund.
-  test "a short position in a grouped allocation list marks the fund leveraged or inverse" do
-    holdings = ->(other) { { "Asset_Allocation" => { "Holdings" => [
-      { "Type" => "US Stocks", "Net_%" => "95" }, { "Type" => "Cash", "Net_%" => "5" }, { "Type" => "Other", "Net_%" => other }
-    ] } } }
-    provider = Provider::Eodhd.new("test_api_key")
+  test "a short position in a grouped allocation list leaves the fund unclassified" do
+    fund = ->(ticker, other) { run_eodhd(sec(ticker, "XNAS", "US"), "General" => { "Type" => "FUND", "Name" => ticker },
+      "MutualFund_Data" => { "Asset_Allocation" => { "Holdings" => [
+        { "Type" => "US Stocks", "Net_%" => "95" }, { "Type" => "Cash", "Net_%" => "5" }, { "Type" => "Other", "Net_%" => other }
+      ] } }) }
 
-    assert_equal true, provider.send(:fund_weights_from, holdings.call("-20"))[:leveraged_or_inverse]
-    assert_nil provider.send(:fund_weights_from, holdings.call("+0.5"))[:leveraged_or_inverse]
+    assert_equal [ nil, "mutual_fund" ], fund.call("SHRT", "-20")[0, 2]
+    assert_equal [ "equity", "mutual_fund" ], fund.call("LONG", "+0.5")[0, 2]
   end
 end
