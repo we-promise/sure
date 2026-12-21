@@ -520,10 +520,12 @@ class TradeRepublicAccount::ActivitiesProcessor
       legacy_kind = legacy_cash_kinds[external_id]
       entry = import_adapter.import_transaction(
         external_id: external_id,
-        # The normalized category is the source of truth for direction. TR
-        # payloads use different signs across timeline topics, so forwarding
-        # `detail[:signed_amount]` would turn deposits into withdrawals (and
-        # vice versa) depending on which topic produced the event.
+        # The normalized category is the source of truth for direction,
+        # except for SIGNED_AMOUNT_EVENT_TYPES, where the caller passes the
+        # sign of `detail[:signed_amount]`. TR payloads use different signs
+        # across timeline topics, so forwarding the signed amount for every
+        # type would turn deposits into withdrawals (and vice versa)
+        # depending on which topic produced the event.
         amount: sign * amount.abs,
         currency: detail[:currency].presence || currency,
         date: date,
@@ -549,7 +551,12 @@ class TradeRepublicAccount::ActivitiesProcessor
         }
       )
       clear_status_note!(entry, event) if detail[:note].blank?
-      reset_legacy_cash_kind!(entry, event, legacy_kind) if legacy_kind && kind.nil?
+      # On an unsplit investment account an ordinary deposit is a real
+      # contribution, so only a signed-amount debit gets the legacy reset
+      # there; the cash account resets every legacy row.
+      if legacy_kind && kind.nil? && (@trade_republic_account.cash? || signed_amount_sign(event, detail) == 1)
+        reset_legacy_cash_kind!(entry, event, legacy_kind)
+      end
       link_settlement_counterpart!(entry) if settles_trade
 
       true
@@ -651,7 +658,10 @@ class TradeRepublicAccount::ActivitiesProcessor
     # when the counterpart account is in Sure, whatever the payment type.
     # Earlier syncs stored deposits as investment contributions (with the
     # category and label the adapter assigned with that kind) and payment
-    # events as funds movements. Reset those rows unless the user edited them
+    # events as funds movements. The same contribution classification was
+    # stored for a signed-amount debit on an unsplit investment account,
+    # where the deposit branch used the Contribution label before the
+    # Withdrawal default. Reset those rows unless the user edited them
     # or they belong to a matched transfer. Only rows stored with such a kind
     # are passed in: a family can assign the same category or label through a
     # Rule, which must survive a sync.
@@ -688,15 +698,11 @@ class TradeRepublicAccount::ActivitiesProcessor
     # the kind earlier syncs stored.
     def legacy_cash_kinds
       @legacy_cash_kinds ||=
-        if @trade_republic_account.cash?
-          Transaction.where(kind: %w[investment_contribution funds_movement])
-            .joins(:entry)
-            .where(entries: { account_id: account.id, source: "trade_republic" })
-            .pluck("entries.external_id", :kind)
-            .to_h
-        else
-          {}
-        end
+        Transaction.where(kind: %w[investment_contribution funds_movement])
+          .joins(:entry)
+          .where(entries: { account_id: account.id, source: "trade_republic" })
+          .pluck("entries.external_id", :kind)
+          .to_h
     end
 
     def investment_contribution_category_ids

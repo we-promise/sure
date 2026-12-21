@@ -1895,6 +1895,47 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     assert_nil legacy.transaction.investment_activity_label
   end
 
+  test "repairs a stored contribution for a corporate action debit on an unsplit investment account" do
+    category = @family.investment_contributions_category
+    legacy = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "trade_republic_event_evt_legacy_corp_debit",
+      amount: BigDecimal("-7.55"),
+      currency: "EUR",
+      date: Date.parse("2026-01-15"),
+      name: "Vorabpauschale",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      category_id: category.id,
+      investment_activity_label: "Contribution"
+    )
+    assert_equal "investment_contribution", legacy.transaction.kind
+
+    import_event({
+      id: "evt_legacy_corp_debit",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    legacy.reload
+    assert_equal BigDecimal("7.55"), legacy.amount
+    legacy.transaction.reload
+    assert_equal "standard", legacy.transaction.kind
+    assert_nil legacy.transaction.category_id
+    assert_nil legacy.transaction.investment_activity_label
+  end
+
+  test "keeps an ordinary deposit as an investment contribution on re-sync" do
+    import_event(deposit_event)
+    import_event(deposit_event)
+
+    entry = Entry.find_by!(external_id: "trade_republic_event_evt_dep")
+    assert_equal "investment_contribution", entry.transaction.kind
+    assert_equal "Contribution", entry.transaction.investment_activity_label
+  end
+
   test "keeps a rule-assigned category and label on a deposit that earlier syncs stored as an investment contribution" do
     cash_account, cash_sure = create_linked_cash_account!
     category = @family.investment_contributions_category
