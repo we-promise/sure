@@ -33,10 +33,15 @@ class AiConsentTest < ActiveSupport::TestCase
   end
 
   test "categorization queued before the row was turned off sends nothing when it runs" do
-    transaction = transactions(:one)
-    requests = stub_ai(:categorize) { flunk "sent after the row was turned off" }
+    # Uncategorised, so the categorizer would send it: a categorised one never reaches consent.
+    transaction = transactions(:one).tap { _1.update!(category: nil) }
+    requests = stub_ai(:categorize, returns: { "categorizations" => [] })
     Ai::GenerationRun.enqueue(:categorize, family: @family, ids: [ transaction.id ])
+    ActiveJob::Base.execute(enqueued_jobs.shift.stringify_keys) until enqueued_jobs.empty?
+    assert_not_empty requests, "with the row on, the transaction is sent"
 
+    requests.clear
+    Ai::GenerationRun.enqueue(:categorize, family: @family, ids: [ transaction.id ])
     @family.withdraw_ai_consent!(:categorize)
     ActiveJob::Base.execute(enqueued_jobs.shift.stringify_keys) until enqueued_jobs.empty?
 

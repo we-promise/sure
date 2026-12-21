@@ -15,13 +15,14 @@ module Settings::Ai::FeaturesHelper
   end
 
   # :on, :off, :outdated (it now sends more than the family agreed to), or the Ai::Availability
-  # saying why a row that's on can't run. A family admin's own AI switch doesn't count here.
+  # saying why a row that's on can't run. A family admin's own AI switch doesn't count here, and a
+  # background row is asked about with no user, as its work runs.
   def ai_feature_status(key)
     family = Current.family
     return :off unless family.ai_consented?(key)
     return :outdated unless family.ai_consent_covers?(key, Ai::Routes.sends_for(key))
 
-    availability = Ai.availability(key, family:, user: Current.user)
+    availability = Ai.availability(key, family:, user: (Current.user unless Ai::Routes.background?(key)))
     availability.offered? ? :on : availability
   end
 
@@ -38,14 +39,15 @@ module Settings::Ai::FeaturesHelper
     member.ai_enabled ? :on : :not_turned_on
   end
 
-  # Who turned the row on and when, or that the upgrade did.
+  # Who turned the row on and when, or that the upgrade did. Someone who has since left the
+  # household is a former member.
   def ai_feature_agreed(key)
     entry = Current.family.ai_consents[key.to_s]
     return unless entry
+    return t("settings.ai.features.row.agreed_upgrade") unless entry["by"]
 
-    by = Current.family.users.find_by(id: entry["by"]) if entry["by"]
-    return t("settings.ai.features.row.agreed_upgrade") unless by
-
-    t("settings.ai.features.row.agreed", name: by.display_name, date: l(Time.zone.parse(entry["at"]).to_date, format: :long))
+    by = Current.family.users.find_by(id: entry["by"])
+    date = l(Time.zone.parse(entry["at"]).to_date, format: :long)
+    by ? t("settings.ai.features.row.agreed", name: by.display_name, date:) : t("settings.ai.features.row.agreed_former_member", date:)
   end
 end

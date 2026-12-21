@@ -109,13 +109,14 @@ module Family::AiSettings
   def turn_on_ai_features!(keys, by:)
     keys = Array(keys).map(&:to_sym)
     consent_ai!(keys, by:)
+    # Before the mail, so a mail that fails to queue can't skip the catch-up.
+    index_stored_statements_later if keys.include?(:embed)
     background = keys.select { Ai::Routes.background?(_1) }
     if background.any?
       users.where(active: true).where.not(id: by&.id).find_each do |user|
         AiConsentMailer.with(user:, keys: background, by:).background_turned_on.deliver_later
       end
     end
-    index_stored_statements_later if keys.include?(:embed)
   end
 
   def withdraw_ai_consent!(keys)

@@ -99,7 +99,8 @@
             <% if self_hosted? && @user.family.effective_assistant_type == "builtin" && !chat.family_reason? %>
               <p class="mt-2"><%= t(Ai::Config.current.source == :config_file ? ".ai.panels.builtin.not_configured_config_file" : ".ai.panels.builtin.not_configured") %></p>
             <% else %>
-              <p class="mt-2"><%= t(".ai.panels.builtin.unavailable") %></p>
+              <%# A member waiting on the household's consent is pointed at a family admin. %>
+              <p class="mt-2"><%= chat.family_reason? ? chat.message_for(@user) : t(".ai.panels.builtin.unavailable") %></p>
             <% end %>
           <% end %>
         <% end %>
