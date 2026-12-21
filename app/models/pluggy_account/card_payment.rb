@@ -43,6 +43,12 @@ class PluggyAccount::CardPayment
     end
   end
 
+  # Whether Pluggy calls the transaction a card payment, whatever state it
+  # is in now: the rows a mark can be on.
+  def self.payment_row?(transaction)
+    transaction.extra.is_a?(Hash) && pluggy_card_payment?(transaction.extra["pluggy"])
+  end
+
   def self.card_payment?(entry, transaction)
     entry.amount.negative? &&
       entry.account&.accountable_type == "CreditCard" &&

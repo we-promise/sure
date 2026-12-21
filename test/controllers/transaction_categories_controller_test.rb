@@ -7,6 +7,32 @@ class TransactionCategoriesControllerTest < ActionDispatch::IntegrationTest
     @transaction = transactions(:one)
   end
 
+  test "a Pluggy card payment's mark leaves the row when it is categorized and comes back when it is not" do
+    entry = Entry.create!(account: accounts(:credit_card), name: "Pagamento recebido", date: Date.current - 10, currency: "USD", amount: -500,
+                          entryable: Transaction.new(extra: { "pluggy" => { "id" => SecureRandom.uuid, "category" => "Credit card payment" } }))
+    target = ActionView::RecordIdentifier.dom_id(entry.transaction, :card_payment_status)
+    categorize = ->(category_id) do
+      patch transaction_category_url(entry),
+        params: { entry: { entryable_type: "Transaction", entryable_attributes: { id: entry.transaction.id, category_id: category_id } } },
+        as: :turbo_stream
+    end
+
+    categorize.call(categories(:income).id)
+    assert_turbo_stream action: "replace", target: target do
+      assert_select "template span.hidden##{target}"
+    end
+
+    categorize.call("")
+    assert_turbo_stream action: "replace", target: target do
+      assert_select "template", text: /#{I18n.t("transactions.card_payment_status.unmatched")}/
+    end
+
+    patch transaction_category_url(@entry),
+      params: { entry: { entryable_type: "Transaction", entryable_attributes: { id: @transaction.id, category_id: categories(:income).id } } },
+      as: :turbo_stream
+    assert_no_match(/card_payment_status/, response.body)
+  end
+
   test "changing the category runs rules set to apply immediately" do
     @entry.account.family.rules.create!(
       name: "Immediate", resource_type: "transaction", active: true, apply_immediately: true,

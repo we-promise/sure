@@ -48,6 +48,7 @@ class TransactionCategoriesController < ApplicationController
             partial: "categories/category_name_mobile",
             locals: { transaction: transaction }
           ),
+          *card_payment_status_streams(transaction),
           *flash_notification_stream_items
         ]
       end
@@ -55,6 +56,20 @@ class TransactionCategoriesController < ApplicationController
   end
 
   private
+    # A Pluggy card payment's mark follows its category in the row: it goes
+    # when the payment gets one and comes back when it loses it. An empty
+    # element keeps the place, so the mark has where to come back to.
+    def card_payment_status_streams(transaction)
+      return [] unless PluggyAccount::CardPayment.payment_row?(transaction)
+
+      target = dom_id(transaction, :card_payment_status)
+      if (status = PluggyAccount::CardPayment.status_for(@entry))
+        [ turbo_stream.replace(target, partial: "transactions/card_payment_status", locals: { entry: @entry, status: status }) ]
+      else
+        [ turbo_stream.replace(target, html: helpers.tag.span(id: target, class: "hidden")) ]
+      end
+    end
+
     def entry_params
       params.require(:entry).permit(:entryable_type, entryable_attributes: [ :id, :category_id ])
     end
