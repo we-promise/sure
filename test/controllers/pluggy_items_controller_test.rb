@@ -307,6 +307,21 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "an Item ID another request connected meanwhile is refused by the database" do
+    PluggyItem.any_instance.stubs(:upstream_item_problem).returns(nil)
+
+    assert_no_difference -> { PluggyItem.count } do
+      post pluggy_items_url, params: { pluggy_item: { name: "Outra", client_id: "c", client_secret: "s", pluggy_item_id: @own_item.pluggy_item_id } }, as: :turbo_stream
+    end
+    assert_includes response.body, I18n.t("pluggy_items.errors.item_already_connected")
+
+    other = PluggyItem.create!(family: @family, owner: users(:family_admin), name: "Itaú",
+                               client_id: "own_client", client_secret: "own_secret", pluggy_item_id: "item-itau")
+    patch pluggy_item_url(other), params: { pluggy_item: { pluggy_item_id: @own_item.pluggy_item_id } }, as: :turbo_stream
+    assert_includes response.body, I18n.t("pluggy_items.errors.item_already_connected")
+    assert_equal "item-itau", other.reload.pluggy_item_id
+  end
+
   test "a connect token Pluggy refuses is captured for support" do
     Provider::Pluggy.stubs(:connect_token).raises(Provider::Pluggy::Error.new("Too many requests", :rate_limited))
 
