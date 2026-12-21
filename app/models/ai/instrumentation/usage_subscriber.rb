@@ -33,7 +33,7 @@ class Ai::Instrumentation::UsageSubscriber
       status = STATUSES.fetch(payload[:status], nil)
       return if status.nil?   # :pending entries finish later as another event
 
-      tokens = Ai::Tokens.from_ruby_llm(payload[:tokens], payload[:cost])
+      tokens = Ai::Tokens.from_ruby_llm(payload[:tokens])
       model = call["model"].presence || payload[:model].to_s
 
       family.llm_usages.create!(
@@ -47,9 +47,7 @@ class Ai::Instrumentation::UsageSubscriber
         total_tokens: tokens.total_tokens.to_i,
         cache_read_tokens: tokens.cache_read_tokens,
         cache_creation_tokens: tokens.cache_write_tokens,
-        # The provider's own amount, else RubyLLM's from its registry's prices with each
-        # AiModel's in their place (Ai::Config#apply_prices); nil when no price is known.
-        estimated_cost: price_cleared?(call["endpoint"], model) ? reported_cost(payload[:tokens]) : tokens.cost,
+        estimated_cost: cost_of(payload[:tokens], call["call_id"]),
         metadata: {
           route: { endpoint: call["endpoint"], model: },
           correlation_id: call["correlation_id"],
@@ -59,11 +57,11 @@ class Ai::Instrumentation::UsageSubscriber
       )
     end
 
-    # A price calculated in this process may be one an admin has cleared; a provider's own isn't.
-    def reported_cost(tokens) = Ai::Tokens.valid_cost(tokens.try(:reported_cost))
-
-    def price_cleared?(endpoint_name, model)
-      Ai::PriceOverrides.unknown?(Ai::Config.current.endpoint(endpoint_name)&.ruby_llm_provider, model)
+    # The provider's own amount, else the tokens at the rates of the model the call runs on; nil when
+    # neither is known.
+    def cost_of(tokens, call_id)
+      current = Ai::CallContext.current
+      Ai::Tokens.valid_cost(current&.call_id == call_id ? current.route_model.cost_for(tokens) : tokens.try(:reported_cost))
     end
 
     # The request that just failed is the call's newest failed row without an error.

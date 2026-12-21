@@ -87,12 +87,15 @@ class AiTransportEmbedTest < ActiveSupport::TestCase
                                    .to_return(status: 200, headers: JSON_HEADERS, body: rows([ 0.1, 0.2, 0.3 ]).to_json)
     endpoint = ai_endpoint(name: "embed", base_url: "http://embed.local:8081/v1", location: :local,
                            extra_headers: { "X-Gateway" => "docs", "X-Session" => "{session_id}" })
-    model = ai_model(name: "nomic-embed-text", endpoint:, capabilities: %i[embedding], embedding_dimensions: 3)
+    model = ai_model(name: "nomic-embed-text", endpoint:, capabilities: %i[embedding], embedding_dimensions: 3, prices: { input: 1_000 })
     request = Ai::Transport::Base::EmbedRequest.new(feature: :embed, family: @family, model:, texts: %w[secret])
 
     assert_equal [ [ 0.1, 0.2, 0.3 ] ], Ai::Transport.for(endpoint).embed(request).vectors
     assert_requested(stub)
     assert_requested(:post, URL) { |sent| !sent.headers.key?("X-Session") }
+    row = @family.llm_usages.where(operation: "embed").sole
+    assert_operator row.estimated_cost, :>, 0
+    assert_in_delta row.prompt_tokens / 1_000.0, row.estimated_cost, 1e-9
 
     plain = ai_endpoint(name: "embed2", base_url: "http://embed.local:8081/v1", location: :local)
     WebMock.reset!

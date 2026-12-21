@@ -1154,10 +1154,16 @@ models:
     prices: { input: 0.8, output: 4, cache_read: 0.08, cache_write: 1 }
 ```
 
-A rate left out keeps RubyLLM's. A model with no known price shows N/A and isn't
-counted in cost totals. Clearing a price brings back RubyLLM's; for a model RubyLLM
-doesn't list, its calls show N/A until the AI workers and web restart. Saved costs are not recalculated, and estimates exclude
-regional premiums, other service tiers and tool charges.
+A rate left out keeps RubyLLM's; cached tokens with no rate of their own cost the
+input rate. RubyLLM's prices are the ones its registry lists for the endpoint's
+provider: its preset's, or the one its URL belongs to (`https://api.mistral.ai/v1` is
+Mistral). Any other OpenAI-compatible URL takes OpenAI's prices for models with
+OpenAI's names, so set `prices:` there if the gateway charges differently. The same
+model can cost differently on two endpoints.
+
+A model with no known price shows N/A and isn't counted in cost totals. A changed
+price applies from the next call. Saved costs are not recalculated, and estimates
+exclude regional premiums, other service tiers, tool charges and per-page OCR prices.
 
 **Typical usage:**
 - Chat message: 500-2000 tokens (input) + 100-500 tokens (output)

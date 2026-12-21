@@ -23,11 +23,17 @@ class Ai::RubyLlmInternalsTest < ActiveSupport::TestCase
     assert_equal [ [ queued.id, "And my debts?", true ] ], chat.ruby_llm_queued_messages.pluck(:id, :content, :steer)
   end
 
-  test "a model's registry price is readable, and nil for a model RubyLLM doesn't list" do
-    listed = RubyLLM.models.find("gpt-4.1", provider: :openai).price(:output)
+  test "a priced model takes the given prices, keeps the registry's other rates, and leaves RubyLLM's own model alone" do
+    listed = RubyLLM.models.find("gpt-5.4", provider: :openai)
+    long_prompt = RubyLLM::Tokens.new(input: 900_000, output: 0)
 
-    assert_equal listed, Ai::RubyLlmInternals.registry_price("gpt-4.1", provider: :openai, kind: :output)
-    assert_nil Ai::RubyLlmInternals.registry_price("sure-no-such-model", provider: :openai, kind: :output)
+    assert_equal listed.cost_for(long_prompt).total, Ai::RubyLlmInternals.priced_model("gpt-5.4", provider: :openai).cost_for(long_prompt).total,
+                 "the long-context tier"
+    priced = Ai::RubyLlmInternals.priced_model("gpt-5.4", provider: :openai, prices: { output: 99.0 })
+    assert_equal [ listed.price(:input), 99.0 ], [ priced.price(:input), priced.price(:output) ]
+    assert_not_equal 99.0, RubyLLM.models.find("gpt-5.4", provider: :openai).price(:output)
+    assert_nil Ai::RubyLlmInternals.priced_model("sure-no-such-model", provider: :openai).price(:input)
+    assert_empty RubyLLM.config.prices
   end
 
   test "a chat provider's message filter changes what each request sends" do

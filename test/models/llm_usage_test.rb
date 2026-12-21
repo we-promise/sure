@@ -14,11 +14,11 @@ class LlmUsageTest < ActiveSupport::TestCase
     assert_equal expected, LlmUsage.estimate_auto_categorize_cost(transaction_count: 20, category_count: 10, model:)
   end
 
-  test "a model's own rates replace RubyLLM's, one rate at a time" do
-    model = Ai::Config::Model.new(endpoint: @endpoint, name: "gpt-4.1", prices: { input: 10 })
-    listed_output = RubyLLM.models.find("gpt-4.1", provider: :openai).price(:output)
+  test "a Mistral model has an estimate" do
+    mistral = Ai::Config::Endpoint.new(name: "mistral", protocol: :compatible, preset: :mistral)
+    model = Ai::Config::Model.new(endpoint: mistral, name: "mistral-large-latest")
 
-    assert_equal [ 10, listed_output ], LlmUsage.rates(model)
+    assert_operator LlmUsage.estimate_auto_categorize_cost(transaction_count: 20, category_count: 10, model:), :>, 0
   end
 
   test "a model RubyLLM doesn't list has no estimate unless it carries its own rates" do
@@ -29,18 +29,6 @@ class LlmUsageTest < ActiveSupport::TestCase
     assert_nil LlmUsage.estimate_auto_categorize_cost(transaction_count: 20, category_count: 10, model: unknown)
     assert_equal ((2650 * 1 + 1000 * 2) / 1_000_000.0).round(6),
                  LlmUsage.estimate_auto_categorize_cost(transaction_count: 20, category_count: 10, model: priced)
-  end
-
-  # RubyLLM's prices are global and can't be unset, so this prices a model id nothing else uses.
-  test "a cleared rate for a model RubyLLM doesn't list is unknown, not an error" do
-    local = Ai::Config::Endpoint.new(name: "gpu", protocol: :compatible, base_url: "http://llm:8080/v1", location: :local)
-    model = Ai::Config::Model.new(endpoint: local, name: "sure-llm-usage-test-model")
-    Ai::Config.new(endpoints: [ local ], models: [ model.with(prices: { input: 1, output: 2 }) ]).apply_prices
-    Ai::Config.new(endpoints: [ local ], models: [ model ]).apply_prices
-
-    assert_nil LlmUsage.estimate_auto_categorize_cost(transaction_count: 20, category_count: 10, model:)
-  ensure
-    Ai::PriceOverrides.reset!
   end
 
   test "no transactions cost nothing" do

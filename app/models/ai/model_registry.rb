@@ -7,7 +7,7 @@
 # upserts the gem's models and never touches another row.
 #
 # Costs use the registry's prices with each ai_models row's prices in their place
-# (Ai::Config#apply_prices).
+# (Ai::Config::Model#rate).
 module Ai::ModelRegistry
   module_function
 

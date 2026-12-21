@@ -34,9 +34,19 @@ class Ai::Config::Model < Data.define(:endpoint, :name, :capabilities, :context_
 
   def capable?(*needed) = needed.flatten.all? { capabilities.include?(_1.to_s) }
 
+  # USD per million tokens of `kind` (PRICE_KINDS), or nil when no price is known.
+  def rate(kind) = priced_model.price(kind)
+
+  # What a request's `tokens` (RubyLLM::Tokens) cost in USD: the amount the provider reported, else
+  # the tokens at this model's rates; nil when neither is known.
+  def cost_for(tokens) = priced_model.cost_for(tokens).total
+
   def inspect = "#<Ai::Config::Model #{endpoint&.name}/#{name}>"
   alias_method :to_s, :inspect
 
   # What instrumentation records as the route: endpoint and model, never the key.
   def to_event = { endpoint: endpoint.name, model: name }
+
+  private
+    def priced_model = Ai::RubyLlmInternals.priced_model(name, provider: endpoint.registry_provider, prices:)
 end
