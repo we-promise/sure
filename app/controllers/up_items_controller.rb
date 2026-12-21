@@ -7,4 +7,9 @@ class UpItemsController < ProviderItemsController
       permitted.delete(:access_token) if permitted[:access_token].blank?
       permitted
     end
+
+    # A new token clears a connection Up rejected and syncs it again.
+    def resync_on_new_credentials?
+      true
+    end
 end

@@ -41,6 +41,28 @@ class UpItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "up-personal-token", @up_item.access_token
   end
 
+  test "update with a new token clears requires_update and syncs" do
+    @up_item.update!(status: :requires_update)
+    UpItem.any_instance.stubs(:syncing?).returns(false)
+    UpItem.any_instance.expects(:sync_later).once
+
+    patch up_item_url(@up_item), params: { up_item: { access_token: "up-rotated-token" } }
+
+    @up_item.reload
+    assert_equal "up-rotated-token", @up_item.access_token
+    assert @up_item.good?
+  end
+
+  test "an update without a new token leaves requires_update and starts no sync" do
+    @up_item.update!(status: :requires_update)
+    UpItem.any_instance.expects(:sync_later).never
+
+    patch up_item_url(@up_item), params: { up_item: { name: "Renamed Up", access_token: "" } }
+
+    assert @up_item.reload.requires_update?
+    assert_equal "Renamed Up", @up_item.name
+  end
+
   test "invalid create from the page shows the error in the panel" do
     post up_items_url,
          params: { up_item: { name: "Second Up", access_token: "" } },
