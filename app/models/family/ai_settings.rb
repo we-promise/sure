@@ -47,9 +47,11 @@ module Family::AiSettings
   end
 
   # The models `feature` runs on for this family, in order: its own route when it customised one
-  # (nothing when it's Off), else the instance route. An operator model runs on the family's key
-  # when the family holds one on that endpoint; a family model always does. Embedding and the
-  # shadow routes keep the instance route and its keys.
+  # (nothing when it's Off), else the instance route. A customised chat route keeps the instance's
+  # agents after its own models, since a household route can't list one and external chat runs
+  # only on them. An operator model runs on the family's key when the family holds one on that
+  # endpoint; a family model always does. Embedding and the shadow routes keep the instance route
+  # and its keys.
   def ai_routes_for(feature, config: Ai::Config.current)
     feature = feature.to_s
     return config.routes_for(feature) unless AiFamilyRoute.customisable_features.include?(feature)
@@ -57,7 +59,8 @@ module Family::AiSettings
     family_route = ai_family_routes.includes(entries: [ { ai_model: :ai_endpoint }, { ai_family_model: { ai_endpoint_credential: :ai_endpoint } } ])
                                    .find_by(feature:)
     routes = family_route ? family_route_entries(family_route, config) : config.routes_for(feature)
-    keys = ai_endpoint_credentials.joins(:ai_endpoint).pluck("ai_endpoints.name", :api_key).to_h
+    routes += config.routes_for(feature).select(&:agent?) if feature == "chat" && family_route && !family_route.off?
+    keys = ai_endpoint_credentials.usable.pluck("ai_endpoints.name", :api_key).to_h
     routes.map { |route| on_family_key(route, keys[route.endpoint.name]) }
   end
 
@@ -83,11 +86,14 @@ module Family::AiSettings
       route.with(model: route.model.with(endpoint: route.endpoint.with(api_key: key)))
     end
 
-    # An operator entry whose model the configuration no longer lists is skipped.
+    # An operator entry whose model the configuration no longer lists is skipped, as is a family
+    # model on an endpoint that no longer takes family keys.
     def family_route_entries(family_route, config)
       return [] if family_route.off?
 
       family_route.entries.filter_map do |entry|
+        next if entry.ai_family_model && !entry.ai_family_model.ai_endpoint_credential.usable?
+
         model = entry.ai_family_model&.to_config || config.model(entry.ai_model.ai_endpoint.name, entry.ai_model.name)
         Ai::Route.new(feature: family_route.feature, model:) if model
       end

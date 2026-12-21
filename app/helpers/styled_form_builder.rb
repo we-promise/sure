@@ -167,7 +167,7 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
         return help_text_element ? field_element + help_text_element : field_element
       end
 
-      label_element = build_label(method, options)
+      label_element = build_label(method, options, for_id: html_options[:id])
       field_element = yield({ class: "form-field__input" }.merge(html_options))
 
       container_classes = [ "form-field", options[:container_class] ].compact
@@ -199,7 +199,8 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
       options.merge(required: options[:required] || html_options[:required])
     end
 
-    def build_label(method, options)
+    # `for_id`: the input's own id, when the caller gave one, so the label still names it.
+    def build_label(method, options, for_id: nil)
       return "".html_safe unless options[:label]
 
       label_text = options[:label]
@@ -211,8 +212,9 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
         ])
       end
 
-      return label(method, class: "form-field__label") if label_text == true
-      label(method, label_text, class: "form-field__label")
+      label_options = { class: "form-field__label", for: for_id }.compact
+      return label(method, label_options) if label_text == true
+      label(method, label_text, label_options)
     end
 
     def build_tooltip(text, about:)

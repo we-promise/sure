@@ -43,7 +43,8 @@
     <% end %>
 
     <div class="flex items-end justify-between gap-2 flex-wrap">
-      <% if state == :customised %>
+      <%# An empty instance route has nothing to customise from: the first model added starts the list. %>
+      <% if state == :customised || (state == :default && listed.empty?) %>
         <% candidates = family_route_candidates(feature, listed, models:, own_models:) %>
         <% if candidates.any? %>
           <%= styled_form_with url: settings_ai_family_route_path(feature), method: :patch, class: "flex items-end gap-2 grow max-w-md" do |form| %>
