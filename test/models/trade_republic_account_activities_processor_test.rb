@@ -2006,6 +2006,10 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
       date: Date.parse("2026-01-15"), entryable: Transaction.new(kind: "funds_movement")
     )
     transfer = Transfer.create!(inflow_transaction: legacy.transaction, outflow_transaction: bank_outflow.transaction)
+    fee = bank.entries.create!(
+      name: "Transfer fee", amount: BigDecimal("0.50"), currency: "EUR",
+      date: Date.parse("2026-01-15"), entryable: Transaction.new(transfer: transfer)
+    )
 
     import_event({
       id: "evt_transfer_corp_debit",
@@ -2017,9 +2021,76 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     })
 
     assert_not Transfer.exists?(transfer.id)
+    assert Entry.exists?(fee.id)
     legacy.reload
     assert_equal BigDecimal("7.55"), legacy.amount
     assert_equal "standard", legacy.transaction.reload.kind
+  end
+
+  test "keeps the transfer when importing a reversed leg fails" do
+    legacy = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "trade_republic_event_evt_transfer_fail",
+      amount: BigDecimal("-7.55"),
+      currency: "EUR",
+      date: Date.parse("2026-01-15"),
+      name: "Vorabpauschale",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      investment_activity_label: "Contribution"
+    )
+    bank = @family.accounts.create!(name: "Bank", balance: 0, currency: "EUR", accountable: Depository.new)
+    bank_outflow = bank.entries.create!(
+      name: "To Trade Republic", amount: BigDecimal("7.55"), currency: "EUR",
+      date: Date.parse("2026-01-15"), entryable: Transaction.new(kind: "funds_movement")
+    )
+    transfer = Transfer.create!(inflow_transaction: legacy.transaction, outflow_transaction: bank_outflow.transaction)
+    Account::ProviderImportAdapter.any_instance.stubs(:import_transaction)
+      .raises(StandardError, "import failed")
+
+    result = import_event({
+      id: "evt_transfer_fail",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    assert_equal 1, result[:failed]
+    assert Transfer.exists?(transfer.id)
+    assert_equal BigDecimal("-7.55"), legacy.reload.amount
+  end
+
+  test "keeps the transfer when the stored currency is locked" do
+    legacy = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "trade_republic_event_evt_currency_locked",
+      amount: BigDecimal("-7.55"),
+      currency: "EUR",
+      date: Date.parse("2026-01-15"),
+      name: "Vorabpauschale",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      investment_activity_label: "Contribution"
+    )
+    bank = @family.accounts.create!(name: "Bank", balance: 0, currency: "EUR", accountable: Depository.new)
+    bank_outflow = bank.entries.create!(
+      name: "To Trade Republic", amount: BigDecimal("7.55"), currency: "EUR",
+      date: Date.parse("2026-01-15"), entryable: Transaction.new(kind: "funds_movement")
+    )
+    transfer = Transfer.create!(inflow_transaction: legacy.transaction, outflow_transaction: bank_outflow.transaction)
+    legacy.lock_attr!(:currency)
+
+    import_event({
+      id: "evt_currency_locked",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    assert Transfer.exists?(transfer.id)
+    assert_equal BigDecimal("-7.55"), legacy.reload.amount
   end
 
   test "keeps an ordinary deposit as an investment contribution on re-sync" do

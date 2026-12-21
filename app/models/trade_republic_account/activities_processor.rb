@@ -513,7 +513,15 @@ class TradeRepublicAccount::ActivitiesProcessor
       ) ? :transaction : nil
     end
 
+    # One savepoint per cash movement: unlinking a reversed transfer leg
+    # and importing the corrected amount either both land or neither does.
     def import_cash_movement(event, detail, external_id, date, label:, activity_label:, sign:, kind: nil, settles_trade: false)
+      ActiveRecord::Base.transaction(requires_new: true) do
+        import_cash_movement_in_transaction(event, detail, external_id, date, label: label, activity_label: activity_label, sign: sign, kind: kind, settles_trade: settles_trade)
+      end
+    end
+
+    def import_cash_movement_in_transaction(event, detail, external_id, date, label:, activity_label:, sign:, kind: nil, settles_trade: false)
       amount = parse_decimal(detail[:amount])
       return false unless amount && !amount.zero?
 
@@ -658,17 +666,20 @@ class TradeRepublicAccount::ActivitiesProcessor
     # the other way. If that row is a transfer leg, keeping the link would
     # leave the pair with two legs in the same direction, so the link goes
     # before the corrected amount is imported. A protected row or a locked
-    # amount keeps its stored direction, and its link with it.
+    # amount or currency keeps its stored direction, and its link with it.
+    # Fee entries belong to the household, not the link, so they stay.
     def unlink_transfer_reversed_by_signed_amount!(event, detail, external_id, new_amount)
       return unless signed_amount_sign(event, detail)
 
       existing = account.entries.find_by(external_id: external_id, source: "trade_republic")
       transaction = existing&.entryable
       return unless transaction.is_a?(Transaction) && transaction.transfer.present?
-      return if existing.protected_from_sync? || existing.locked?(:amount)
+      return if existing.protected_from_sync? || existing.locked?(:amount) || existing.locked?(:currency)
       return if existing.amount.zero? || (existing.amount.positive? == new_amount.positive?)
 
-      transaction.transfer.destroy!
+      transfer = transaction.transfer
+      transfer.fee_transactions.each { |fee| fee.update!(transfer: nil) }
+      transfer.destroy!
     end
 
     # Cash-account deposits and withdrawals are imported as standard
