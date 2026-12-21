@@ -638,7 +638,122 @@ class OnchainWalletAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal "Transaction", onchain_entry("tx1").entryable_type
   end
 
+  test "prices an unlisted token's history by contract and turns its deposit into a trade" do
+    token = token_account(quantity: 10, movements: [ [ "deposit", 3.days.ago.to_date, 10 ] ])
+    Provider::DefiLlama.any_instance.expects(:daily_usd_prices).with(
+      chain: "testchain",
+      contract: "0xabc",
+      start_date: Date.current - 3,
+      end_date: Date.current - 1
+    ).returns((1..3).to_h { |days| [ Date.current - days, BigDecimal("100") ] })
+
+    with_price_chain { OnchainWalletAccount::Processor.new(token).process }
+
+    prices = token_security.prices.where(date: (Date.current - 3)..(Date.current - 1))
+    assert_equal 3, prices.count
+    assert prices.all?(&:provisional?), "history must stay replaceable by the provider"
+    assert_equal "Trade", token.current_account.entries.find_by!(external_id: "onchain_#{token.id}_deposit").entryable_type
+  end
+
+  test "does not look up history for a token the provider quotes" do
+    token = token_account(quantity: 10, movements: [ [ "deposit", 3.days.ago.to_date, 10 ] ])
+    Security::Price.create!(security: token_security, date: Date.current - 1, price: 100, currency: "USD")
+    Provider::DefiLlama.any_instance.expects(:daily_usd_prices).never
+
+    with_price_chain { OnchainWalletAccount::Processor.new(token).process }
+  end
+
+  test "a failing price history source does not fail the sync" do
+    token = token_account(quantity: 10, movements: [ [ "deposit", 3.days.ago.to_date, 10 ] ])
+    Provider::DefiLlama.any_instance.stubs(:daily_usd_prices).raises(Provider::DefiLlama::ApiError, "down")
+
+    with_price_chain { OnchainWalletAccount::Processor.new(token).process }
+
+    assert DebugLogEntry.exists?(message: "Could not backfill on-chain token price history: Provider::DefiLlama::ApiError")
+    assert_equal 10, token.reload.quantity
+  end
+
+  test "books rebasing growth today so earlier days hold only what was transferred" do
+    deposit_date = 3.days.ago.to_date
+    token = token_account(quantity: BigDecimal("10.5"), movements: [ [ "deposit", deposit_date, 10 ] ])
+    (deposit_date..Date.current).each { |date| Security::Price.create!(security: token_security, date: date, price: 100, currency: "USD") }
+
+    OnchainWalletAccount::Processor.new(token).process
+
+    account = token.current_account
+    accrual = account.entries.find_by!(external_id: "onchain_#{token.id}_accrual")
+    assert_equal Date.current, accrual.date
+    assert_equal BigDecimal("0.5"), accrual.entryable.qty
+
+    Holding::Materializer.new(account, strategy: :reverse).materialize_holdings
+    quantities = account.holdings.where(security: token_security).pluck(:date, :qty).to_h
+    assert_equal BigDecimal("10.5"), quantities[Date.current]
+    assert_equal 10, quantities[Date.current - 1]
+    assert_equal 0, quantities.fetch(deposit_date - 1, 0)
+  end
+
+  test "books rebasing growth at the indexer's price when nothing else quotes the token" do
+    deposit_date = 3.days.ago.to_date
+    token = token_account(quantity: BigDecimal("10.5"), movements: [ [ "deposit", deposit_date, 10 ] ])
+    (deposit_date...Date.current).each { |date| Security::Price.create!(security: token_security, date: date, price: 100, currency: "USD", provisional: true) }
+    token.update!(raw_payload: {
+      OnchainWalletItem::Importer::INDEXER_PRICE_KEY => "100",
+      OnchainWalletItem::Importer::INDEXER_PRICE_DATE_KEY => Date.current.iso8601
+    })
+
+    OnchainWalletAccount::Processor.new(token).process
+
+    assert token_security.prices.find_by!(date: Date.current).carried_forward?
+    accrual = token.current_account.entries.find_by!(external_id: "onchain_#{token.id}_accrual")
+    assert_equal BigDecimal("0.5"), accrual.entryable.qty
+    assert_equal 100, accrual.entryable.price
+  end
+
+  test "does not read an incomplete history as growth" do
+    token = token_account(quantity: 10, movements: [ [ "deposit", 3.days.ago.to_date, 9 ] ])
+    token.update!(extra: { "onchain_wallet" => { "history_truncated" => true } })
+    Security::Price.create!(security: token_security, date: Date.current, price: 100, currency: "USD")
+
+    OnchainWalletAccount::Processor.new(token).process
+
+    assert_nil token.current_account.entries.find_by(external_id: "onchain_#{token.id}_accrual")
+  end
+
+  test "a repaired movement schedules a sync so the history is rebuilt" do
+    date = 3.days.ago.to_date
+    store_movements(fake_movement(external_id: "tx-repair", amount: 2, timestamp: date))
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+    price_asset_at(date, 100)
+
+    @onchain_account.current_account.expects(:sync_later).once
+    processor = OnchainWalletAccount::Processor.new(@onchain_account)
+    processor.stubs(:account).returns(@onchain_account.current_account)
+
+    assert_equal 1, processor.repair_display_only_movements
+  end
+
   private
+    def token_account(quantity:, movements:)
+      asset = fake_token_asset(symbol: "RBT", contract: "0xabc", quantity: quantity, decimals: 18)
+      token = create_onchain_wallet_account(item: @item, asset: asset)
+      link_onchain_wallet_account!(token)
+      token.update!(raw_movements_payload: {
+        "movements" => movements.map do |id, date, amount|
+          { "external_id" => id, "date" => date.to_s, "amount" => amount.to_s, "symbol" => "RBT", "contract" => "0xabc" }
+        end
+      })
+      token
+    end
+
+    def token_security
+      Onchain::SecurityResolver.resolve(symbol: "RBT", name: "RBT")
+    end
+
+    def with_price_chain
+      Onchain::Chains::Definition.any_instance.stubs(:price_chain).returns("testchain")
+      yield
+    end
+
     def onchain_entry(movement_id)
       @account.entries.find_by!(external_id: "onchain_#{@onchain_account.id}_#{movement_id}")
     end

@@ -199,7 +199,7 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Paystub 2026-11", income.reload.notes
 
     assert_difference -> { income.transaction.attachments.count }, 1 do
-      post transaction_attachments_url(income.transaction), params: { attachment: fixture_file_upload("test.txt", "application/pdf") }
+      post transaction_attachments_url(income.transaction), params: { attachment: fixture_file_upload("profile_image.png", "image/png") }
     end
   end
 

@@ -94,6 +94,7 @@ it:
       setup_description: "%{linked} di %{total} conti collegati."
       setup_needed: "Nuovi conti pronti per la configurazione"
       status: "Sincronizzato %{timestamp} fa — %{summary}"
+      status_without_summary: "Sincronizzato %{timestamp} fa"
       status_never: "Mai sincronizzato"
       status_with_summary: "Ultima sincronizzazione %{timestamp} fa - %{summary}"
       syncing: "Sincronizzazione in corso..."

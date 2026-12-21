@@ -55,3 +55,13 @@ zh-TW:
     transfer_creation_failed: 建立定期轉帳失敗，請檢查轉帳內容後再試一次。
     transfer_feature_disabled: 這個家庭已停用定期交易
     expected_on: 預計於 %{date}
+    smart_fills:
+      stop: 停止
+      create:
+        waiting: 正在讀取這筆扣款的紀錄，以建議帳單的詳細資料。
+        worker_unhealthy: 負責 AI 作業的背景工作可能已停止或積壓。
+      result:
+        failed: 目前無法分析這筆扣款的紀錄。交易本身的值仍保留在這裡。
+        stopped: 已停止。模型可能仍會完成這次請求，但這裡不會有任何變更。
+        no_changes: 分析已完成，沒有對這筆扣款提出任何變更。
+        access_revoked: 這筆交易已無法存取，因此無法顯示它的建議。
