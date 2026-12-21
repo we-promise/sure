@@ -14,15 +14,16 @@ module Family::AiPromptable
 
   # Each key's stock text, lazily: the prompt this install's route sends (the simplified one on a
   # custom OpenAI-compatible server, Anthropic's own on Anthropic), so editing it never swaps a
-  # small local model's terse rules for a prompt written for GPT-4. Chat's instructions get the
-  # family's own locals; the per-person rosters are in its context.
+  # small local model's terse rules for a prompt written for GPT-4. It's in the viewer's language
+  # when the folder has a translation, as chat picks it. Chat's instructions get the family's own
+  # locals; the per-person rosters are in its context.
   DEFAULTS = {
     chat_system: ->(family) {
-      RubyLLM.render_prompt("#{family.ai_prompt_folder(:chat_system)}/instructions",
+      RubyLLM.render_prompt(Ai::Prompt.template(family.ai_prompt_folder(:chat_system), "instructions", I18n.locale),
                             today: Date.current, date_format: family.date_format, currency: Money::Currency.new(family.currency))
     },
-    categorize_transactions: ->(family) { RubyLLM.render_prompt("#{family.ai_prompt_folder(:categorize_transactions)}/instructions") },
-    detect_merchants: ->(family) { RubyLLM.render_prompt("#{family.ai_prompt_folder(:detect_merchants)}/instructions") },
+    categorize_transactions: ->(family) { RubyLLM.render_prompt(Ai::Prompt.template(family.ai_prompt_folder(:categorize_transactions), "instructions", I18n.locale)) },
+    detect_merchants: ->(family) { RubyLLM.render_prompt(Ai::Prompt.template(family.ai_prompt_folder(:detect_merchants), "instructions", I18n.locale)) },
     # The visible first chat message of "Dig in with AI", not instructions.
     insight_dig_in: ->(_family) { I18n.t("insights.dig_in.prompt") }
   }.freeze
