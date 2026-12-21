@@ -187,12 +187,14 @@ pt-BR:
       keep_credential_placeholder: Deixe em branco para manter o valor atual
       reconnect_button: Reconectar
       reconnect_help: Entre de novo neste banco pelo Pluggy Connect quando o login falhar ou o consentimento expirar.
+      reconnect_label: Reconectar este banco
       setup_accounts: Configurar contas
       sync: Sincronizar
       update_connection: Atualizar conexão
       widget_button: Abrir Pluggy Connect
       widget_error: Não foi possível abrir o Pluggy Connect
       widget_help: "Com um plano comercial da Pluggy, você pode conectar um banco pelo Pluggy Connect, sem copiar Item ID."
+      widget_label: Conectar pelo Pluggy Connect
       widget_title: "Tem um plano comercial da Pluggy?"
     reserved_balance_name: Reserva
     select_accounts:

@@ -195,4 +195,17 @@ class PluggyItemTest < ActiveSupport::TestCase
       assert_nil item.connection_warning
     end
   end
+
+  test "an account sync that cannot be scheduled is captured and the others go on" do
+    item = pluggy_items(:one)
+    account = accounts(:depository)
+    AccountProvider.create!(account: account, provider: item.pluggy_accounts.first)
+    Account.any_instance.stubs(:sync_later).raises(StandardError, "queue down")
+
+    results = nil
+    assert_difference -> { DebugLogEntry.where(provider_key: "pluggy", level: "error", account: account).count }, +1 do
+      results = item.reload.schedule_account_syncs
+    end
+    assert_equal [ { account_id: account.id, success: false, error: "queue down" } ], results
+  end
 end
