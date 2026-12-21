@@ -516,4 +516,38 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ "auth-A", "Pão" ], first.reload.values_at(:external_id, :notes)
     assert_nil account.entries.find_by!(external_id: "post-B").notes
   end
+
+  test "a row that books an entry typed by hand takes that entry instead of doubling it" do
+    pluggy_account, account = linked_bank_account
+    manual = account.entries.create!(name: "Padaria", date: Date.new(2026, 12, 10), amount: 80, currency: account.currency, entryable: Transaction.new)
+
+    import(pluggy_account, { "id" => "post-A", "amount" => -80, "status" => "POSTED", "date" => "2026-12-10T12:00:00.000Z", "description" => "PADARIA SA" })
+
+    assert_equal [ "post-A", "pluggy" ], manual.reload.values_at(:external_id, :source)
+    assert_equal 1, account.entries.where(amount: 80, date: Date.new(2026, 12, 10)).count
+  end
+
+  test "a row that books an entry scheduled ahead takes that entry instead of doubling it" do
+    pluggy_account, account = linked_bank_account
+    scheduled = account.entries.create!(name: "Aluguel", date: Date.new(2026, 12, 10), amount: 1500, currency: account.currency,
+                                        entryable: Transaction.new, created_at: Time.zone.local(2026, 12, 1))
+
+    import(pluggy_account, { "id" => "post-rent", "amount" => -1500, "status" => "POSTED", "date" => "2026-12-11T12:00:00.000Z", "description" => "TED ALUGUEL" })
+
+    assert_equal [ "post-rent", Date.new(2026, 12, 11) ], scheduled.reload.values_at(:external_id, :date)
+    assert_equal 1, account.entries.where(amount: 1500).count
+  end
+
+  private
+    def linked_bank_account
+      pluggy_account = pluggy_accounts(:one)
+      account = accounts(:depository)
+      AccountProvider.create!(account: account, provider: pluggy_account)
+      [ pluggy_account.reload, account ]
+    end
+
+    def import(pluggy_account, *rows)
+      pluggy_account.update!(raw_transactions_payload: rows)
+      PluggyAccount::Transactions::Processor.new(pluggy_account.reload).process
+    end
 end
