@@ -404,6 +404,7 @@ en:
           outdated: "Paused: it now also sends %{additions}. Review it to turn it back on."
           documents_off: Copies already indexed stay where they are; nothing new is indexed or searched.
           agreed: Turned on by %{name} on %{date}
+          agreed_former_member: Turned on by a former member on %{date}
           agreed_upgrade: On since the upgrade
           turn_on: Turn on
           review: Review and turn on

@@ -239,13 +239,16 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a member of a household with its Chat row off is told the assistant won't run, even with a provider set" do
-    sign_in users(:family_member)
+  test "a member of a household with its Chat row off is pointed at a family admin, even with a provider set" do
+    member = users(:family_member)
+    sign_in member
     @family.withdraw_ai_consent!(:chat)
 
     with_self_hosting do
       with_ai_configuration(settings: { openai_access_token: "sk-test" }) do
-        assert_builtin_warnings not_configured: false, unavailable: true
+        assert_builtin_warnings not_configured: false, unavailable: false
+        message = Ai.availability(:chat, family: @family, user: member).message_for(member)
+        assert_select "[data-ai-panel=builtin]", text: /#{Regexp.escape(message)}/
       end
     end
   end

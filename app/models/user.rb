@@ -751,7 +751,9 @@ class User < ApplicationRecord
       attributes[:ai_enabled] = mode != "none" unless guest? || mode == rendered_ai_mode.to_s
       update!(attributes)
     end
-    family.turn_on_ai_features!(Ai::Routes::CONSENT_ROWS, by: self) if mode != "none" && turns_on_household_ai?
+    # Only when AI is chosen on this page: resubmitting an earlier choice never turns back on rows
+    # turned off since.
+    family.turn_on_ai_features!(Ai::Routes::CONSENT_ROWS, by: self) if mode != "none" && mode != rendered_ai_mode.to_s && turns_on_household_ai?
   end
 
   # Whether choosing AI at onboarding also turns on the household's AI features: for an admin who

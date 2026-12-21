@@ -110,6 +110,18 @@ class UserTest < ActiveSupport::TestCase
     assert_not user.turns_on_household_ai?, "only while every row is off"
   end
 
+  test "resubmitting AI at onboarding doesn't turn back on the household rows turned off since" do
+    use_ai_routes
+    family = Family.create!(name: "Solo")
+    user = family.users.create!(email: "solo3@example.com", password: "password123!A", first_name: "Solo", last_name: "Admin", role: "admin")
+    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none")
+    family.withdraw_ai_consent!(Ai::Routes::CONSENT_ROWS)
+
+    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "builtin")
+
+    assert_equal({}, family.reload.ai_consents)
+  end
+
   test "choosing AI at onboarding leaves the household alone when it has other members, the answer is No AI, or there's no AI model" do
     use_ai_routes
     family = families(:dylan_family)
