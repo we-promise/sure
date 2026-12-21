@@ -491,12 +491,14 @@ class RefundTest < ActiveSupport::TestCase
     end
   end
 
-  test "a cap error names the amount left only when the user can see every refund" do
+  test "the cap is checked only for a user who can see every refund, and anyone else is refused at any amount" do
     Refund.link!(refund: refund_entry(150, account: accounts(:connected)).transaction, purchase: @purchase)
 
     Current.session = users(:family_member).sessions.create!
-    error = assert_raises(ActiveRecord::RecordInvalid) { Refund.link!(refund: refund_entry(80).transaction, purchase: @purchase) }
-    assert_equal [ I18n.t("activerecord.errors.models.refund.attributes.base.exceeds_purchase_hidden") ], error.record.errors.full_messages
+    [ 1, 80 ].each do |amount| # one that would fit, one that wouldn't
+      error = assert_raises(ActiveRecord::RecordInvalid) { Refund.link!(refund: refund_entry(amount).transaction, purchase: @purchase) }
+      assert_equal [ I18n.t("activerecord.errors.models.refund.attributes.base.has_hidden_refund") ], error.record.errors.full_messages
+    end
 
     Current.session = users(:family_admin).sessions.create!
     error = assert_raises(ActiveRecord::RecordInvalid) { Refund.link!(refund: refund_entry(80).transaction, purchase: @purchase) }

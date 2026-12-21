@@ -87,16 +87,22 @@ module Transaction::Refundable
     nil
   end
 
+  # This purchase's confirmed links with their refunds' entries, read afresh.
+  def confirmed_refunds
+    Refund.confirmed.where(outflow_transaction_id: id).includes(inflow_transaction: :entry)
+  end
+
   # What confirmed refunds gave back, in this purchase's currency, each
   # converted at its own date. Nil when a refund's currency has no rate for
   # its date.
   # Read from the database rather than the association, which can hold an
   # unsaved link (the one being validated) or miss one made elsewhere.
   # `currency` lets an edit that changes the purchase's currency check against
-  # the new one.
-  def refunded_amount(excluding: nil, currency: entry.currency)
-    refunds = Refund.confirmed.where(outflow_transaction_id: id).includes(inflow_transaction: :entry)
-    refunds = refunds.where.not(id: excluding.id) if excluding&.persisted?
+  # the new one. `refunds` gives its confirmed links to a caller that loaded
+  # them for many purchases at once.
+  def refunded_amount(excluding: nil, currency: entry.currency, refunds: nil)
+    refunds ||= confirmed_refunds
+    refunds = refunds.reject { |refund| refund.id == excluding.id } if excluding&.persisted?
 
     refunds.to_a.sum(Money.new(0, currency)) do |refund|
       refund_entry = refund.refund_entry
@@ -118,17 +124,17 @@ module Transaction::Refundable
 
   # Whether the current user can see the account of every confirmed refund of
   # this purchase, `excluding` aside. An error quotes the refunded total only
-  # then. True with no user, as in a sync.
-  def refunds_visible?(excluding: nil)
-    links = Refund.confirmed.where(outflow_transaction_id: id)
-    links = links.where.not(id: excluding.id) if excluding&.persisted?
-    Refund.accounts_visible?(links.joins(inflow_transaction: :entry).pluck("entries.account_id"))
+  # then. True with no user, as in a sync. `refunds` are the links a caller
+  # works the total out from.
+  def refunds_visible?(excluding: nil, refunds: confirmed_refunds)
+    refunds = refunds.reject { |refund| refund.id == excluding.id } if excluding&.persisted?
+    Refund.accounts_visible?(refunds.map { |refund| refund.refund_entry&.account_id })
   end
 
   # How much of this purchase is still open to refund. Nil when the refunded
   # total can't be converted.
-  def refundable_remaining(excluding: nil)
-    refunded = refunded_amount(excluding: excluding)
+  def refundable_remaining(excluding: nil, refunds: nil)
+    refunded = refunded_amount(excluding: excluding, refunds: refunds)
     return if refunded.nil?
 
     remaining = entry.amount_money - refunded

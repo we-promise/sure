@@ -134,6 +134,55 @@ class Refund < ApplicationRecord
       [ links.index_by(&:inflow_transaction_id), links.group_by(&:outflow_transaction_id) ]
     end
 
+    # Splits the refund into the part that fits what is left on the purchase
+    # and the rest, and links the part that fits. The rest stays a refund of
+    # its own, with no purchase until it is linked to another.
+    #
+    # @param amount [Money, nil] the part the user agreed to; refused when
+    #   another part fits by now
+    # @return [Entry] the rest
+    # @raise [ActiveRecord::RecordInvalid] when nothing fits or the refund can't be split
+    def link_fitting_part!(refund:, purchase:, amount: nil)
+      transaction do
+        # A part of a split gets a sibling under the same parent, so the parent
+        # is locked first, the order an edit of its split takes them.
+        parent_id = refund.entry&.parent_entry&.entryable_id
+        lock_legs(parent_id) if parent_id
+        lock_legs(refund.id, purchase.id)
+        [ refund, purchase ].each(&:reload)
+        # Only the new part is linked, so its checks never see what became of
+        # the original meanwhile, such as a transfer it was matched to.
+        reason = refund.refund_link_blocker(as: :refund)
+        # Marked before the split, so the parts are refunds, and so is the
+        # original they are made from again when the split is edited. Also
+        # before the candidate is built: saving the refund would save it too.
+        refund.update!(kind: "refund") unless reason
+        candidate = new(inflow_transaction: refund, outflow_transaction: purchase, status: "confirmed")
+        if reason
+          candidate.errors.add(:inflow_transaction, reason)
+          raise ActiveRecord::RecordInvalid, candidate
+        end
+
+        # With a refund the user can't see, the reason is the same whatever is
+        # left: a different one would reveal whether anything is.
+        fit = candidate.fitting_amount
+        if amount && (fit ? fit != amount : purchase.refunds_visible? && purchase.refundable_remaining&.positive?)
+          candidate.errors.add(:base, :fitting_part_changed)
+          raise ActiveRecord::RecordInvalid, candidate
+        end
+
+        part, rest = refund.entry.split_off_refund_part(-fit.amount) if fit
+
+        unless part
+          candidate.errors.add(:base, :nothing_fits)
+          raise ActiveRecord::RecordInvalid, candidate
+        end
+
+        link!(refund: part.transaction, purchase: purchase)
+        rest
+      end
+    end
+
     # Links `refund` to `purchase` as a confirmed refund and gives the refund
     # the purchase's category.
     #
@@ -148,6 +197,32 @@ class Refund < ApplicationRecord
         create!(inflow_transaction: refund, outflow_transaction: purchase, status: "confirmed").tap(&:copy_purchase_category)
       end
     end
+  end
+
+  # How much of this refund fits what is left on its purchase, in the refund's
+  # currency, when that is more than nothing and less than the whole refund.
+  # Nil otherwise, when a rate is missing, or when the user can't see every
+  # other refund of the purchase (the figure would reveal their total). The
+  # link dialog offers to link just this part (Refund.link_fitting_part!).
+  def fitting_amount
+    return unless refund_entry && purchase_entry
+
+    # Read once for both, so a hidden refund linked in between is never in the figure.
+    refunds = outflow_transaction.confirmed_refunds.to_a
+    return unless outflow_transaction.refunds_visible?(excluding: self, refunds: refunds)
+
+    remaining = outflow_transaction.refundable_remaining(excluding: self, refunds: refunds)
+    amount = amount_in_purchase_currency
+    return if remaining.nil? || amount.nil? || !remaining.positive? || amount <= remaining
+
+    # Scaled by the refund-to-purchase rate the cap itself uses, so the part
+    # converts back to no more than what's left. Rounded down to what the
+    # amount column keeps too, as a cryptocurrency can have more decimals.
+    currency = Money::Currency.new(refund_entry.currency)
+    whole = refund_entry.amount.abs
+    decimals = [ currency.default_precision, Entry.columns_hash["amount"].scale ].min
+    fit = (whole * remaining.amount / amount.amount).floor(decimals)
+    Money.new(fit, currency) if fit.positive? && fit < whole
   end
 
   # Confirms a suggested refund. The rules run again: either side may have
@@ -269,16 +344,21 @@ class Refund < ApplicationRecord
 
       @cap_unverified = false
       amount = amount_in_purchase_currency
-      remaining = outflow_transaction.refundable_remaining(excluding: self)
+      refunds = outflow_transaction.confirmed_refunds.to_a
+      same_currency = refund_entry.currency == purchase_entry.currency
+      # Refused whatever is left: an answer that depended on it would let the
+      # user work out a refund they can't see by trying amounts. One in another
+      # currency is never refused, so its answer gives nothing away.
+      if same_currency && !outflow_transaction.refunds_visible?(excluding: self, refunds: refunds)
+        return errors.add(:base, :has_hidden_refund)
+      end
+
+      remaining = outflow_transaction.refundable_remaining(excluding: self, refunds: refunds)
 
       if amount.nil? || remaining.nil?
         @cap_unverified = true
-      elsif amount > remaining && refund_entry.currency == purchase_entry.currency
-        if outflow_transaction.refunds_visible?(excluding: self)
-          errors.add(:base, :exceeds_purchase, remaining: remaining.format)
-        else
-          errors.add(:base, :exceeds_purchase_hidden)
-        end
+      elsif amount > remaining && same_currency
+        errors.add(:base, :exceeds_purchase, remaining: remaining.format)
       end
     end
 
