@@ -25,7 +25,7 @@ module ProviderItemLifecycleTests
     end
 
     test "lifecycle: selection offers the connection's accounts that are not linked yet" do
-      linked_id = provider_account.account_id.to_s
+      linked_id = provider_account.public_send(external_id_column).to_s
       free_id = "#{linked_id}-free"
       account_flow_class.any_instance.stubs(:fetch_accounts).returns(api_accounts_for([ linked_id, free_id ]))
 
@@ -110,7 +110,7 @@ module ProviderItemLifecycleTests
           account_flow.link_new_accounts_result(account_ids: [ "linked-new-1" ], accountable_type: selectable_accountable_type)
         end
         assert_equal I18n.t("#{provider_item.provider_key}_items.link_accounts.success", count: 1), navigation.message
-        provider_account = provider_item.provider_accounts.find_by!(account_id: "linked-new-1")
+        provider_account = provider_item.provider_accounts.find_by!(external_id_column => "linked-new-1")
         assert_equal selectable_accountable_type, provider_account.account.accountable_type
 
         result = assert_no_difference([ "Account.count", "AccountProvider.count" ]) do
@@ -145,7 +145,7 @@ module ProviderItemLifecycleTests
         end
         # The text names the provider, so a flow reading another provider's scope fails here.
         assert_equal I18n.t("#{provider_item.provider_key}_items.link_existing_account.success", account_name: "Existing"), navigation.message
-        provider_account = provider_item.provider_accounts.find_by!(account_id: "linked-existing-1")
+        provider_account = provider_item.provider_accounts.find_by!(external_id_column => "linked-existing-1")
         assert_equal account, provider_account.reload.account
         assert_equal provider_account.class.name, provider_account.account_provider.provider_type
 
@@ -164,7 +164,7 @@ module ProviderItemLifecycleTests
       assert_difference -> { provider_item.provider_accounts.count }, 3 do
         assert_nil account_flow.import_accounts_with_user_facing_error
       end
-      imported = provider_item.provider_accounts.where(account_id: %w[setup-1 setup-2 setup-3]).index_by(&:account_id)
+      imported = provider_item.provider_accounts.where(external_id_column => %w[setup-1 setup-2 setup-3]).index_by(&external_id_column)
       assert_equal imported.values.map(&:id).sort, (account_flow.unlinked_provider_accounts.map(&:id) & imported.values.map(&:id)).sort
 
       result = assert_difference([ "Account.count", "AccountProvider.count" ], 1) do
@@ -203,7 +203,7 @@ module ProviderItemLifecycleTests
       ids = cases.each_index.map { |index| "subtype-#{index}" }
       account_flow_class.any_instance.stubs(:fetch_accounts).returns(api_accounts_for(ids))
       account_flow.import_accounts_with_user_facing_error
-      imported = provider_item.provider_accounts.where(account_id: ids).index_by(&:account_id)
+      imported = provider_item.provider_accounts.where(external_id_column => ids).index_by(&external_id_column)
 
       account_flow.complete_setup!(
         account_types: ids.zip(cases).to_h { |id, (type, _, _)| [ imported[id].id.to_s, type ] },
@@ -218,7 +218,7 @@ module ProviderItemLifecycleTests
       provider_item.class.any_instance.expects(:sync_later).once
       account_flow_class.any_instance.stubs(:fetch_accounts).returns(api_accounts_for([ "raise-1", "raise-2" ]))
       account_flow.import_accounts_with_user_facing_error
-      first, second = provider_item.provider_accounts.where(account_id: %w[raise-1 raise-2]).order(:account_id).to_a
+      first, second = provider_item.provider_accounts.where(external_id_column => %w[raise-1 raise-2]).order(external_id_column).to_a
       provider_item.provider_accounts.klass.any_instance.stubs(:current_balance).returns(10).then.raises(RuntimeError, "unexpected")
 
       result = assert_difference([ "Account.count", "AccountProvider.count" ], 1) do
@@ -287,6 +287,10 @@ module ProviderItemLifecycleTests
 
     def account_flow
       account_flow_class.new(family: provider_item.family, item: provider_item)
+    end
+
+    def external_id_column
+      provider_item.provider_accounts.klass.external_id_column
     end
 
     def unsupported_accountable_type

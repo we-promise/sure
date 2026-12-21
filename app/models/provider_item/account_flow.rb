@@ -7,7 +7,7 @@
 # subclasses it as `<Key>Item::AccountFlow` and implements the hooks below. The
 # connection model needs `active`, `with_credentials` and `ordered` scopes and
 # `credentials_configured?`; its provider account class stores the provider's
-# id in `account_id` and answers `name_for`, `currency_for` and
+# id in its `external_id_column` and answers `name_for`, `currency_for` and
 # `default_accountable_attributes` for a payload. Setup creates accounts from a
 # provider account's `name`, `current_balance` and `currency` columns and reads
 # its `account_provider` association.
@@ -437,7 +437,7 @@ class ProviderItem::AccountFlow
 
       provider_accounts = item.provider_accounts
       linked_account_ids = provider_accounts.joins(:account_provider)
-                                            .pluck("#{provider_accounts.klass.table_name}.account_id")
+                                            .pluck(provider_accounts.klass.arel_table[provider_accounts.klass.external_id_column])
                                             .map(&:to_s)
       accounts.reject { |account| linked_account_ids.include?(account.with_indifferent_access[:id].to_s) }
     end

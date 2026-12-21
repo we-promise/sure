@@ -8,7 +8,7 @@ class ProviderItem::AccountFlow
       available_accounts = fetch_accounts
       return nil if available_accounts.empty?
 
-      existing_accounts = item.provider_accounts.index_by(&:account_id)
+      existing_accounts = item.provider_accounts.index_by { |provider_account| provider_account.public_send(provider_account_class.external_id_column) }
 
       available_accounts.each do |account_data|
         account_id = account_data.with_indifferent_access[:id].to_s
