@@ -54,8 +54,8 @@ class Family::AiRoutesTest < ActiveSupport::TestCase
   end
 
   test "embedding keeps the instance's one model, on the household's key when it holds one there" do
-    # A local endpoint here; a household's key goes on a cloud one, which works the same way.
-    @family.ai_endpoint_credentials.new(ai_endpoint: ai_endpoints(:embed), api_key: "family-key").save!(validate: false)
+    cloud_embed!
+    @family.ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:embed), api_key: "family-key")
 
     assert_equal [ "embed/nomic-embed-text/family-key" ], described(:embed)
     assert_equal [ "embed/nomic-embed-text/test-key" ], described(:embed, family: families(:empty)), "another household keeps the server's key"
@@ -66,8 +66,9 @@ class Family::AiRoutesTest < ActiveSupport::TestCase
 
   test "on a vector store endpoint, a household's own key is a store of its own" do
     Ai::Config::Endpoint.any_instance.stubs(:vector_store?).returns(true)
+    cloud_embed!
     operator = Ai::Embeddings.identity(@family)
-    @family.ai_endpoint_credentials.new(ai_endpoint: ai_endpoints(:embed), api_key: "family-key").save!(validate: false)
+    @family.ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:embed), api_key: "family-key")
 
     assert_match(/\+\h{12}\z/, Ai::Embeddings.identity(@family))
     assert_not_equal operator, Ai::Embeddings.identity(@family)
@@ -145,6 +146,9 @@ class Family::AiRoutesTest < ActiveSupport::TestCase
   end
 
   private
+    # Households hold keys only on cloud endpoints.
+    def cloud_embed! = ai_endpoints(:embed).update!(location: "cloud", base_url: "https://embed.example.test/v1")
+
     def key! = @family.ai_endpoint_credentials.find_or_create_by!(ai_endpoint: @openai) { _1.api_key = "family-key" }
 
     def own_model(name, capabilities:)
