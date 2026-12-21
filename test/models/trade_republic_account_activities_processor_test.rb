@@ -1927,6 +1927,101 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     assert_nil legacy.transaction.investment_activity_label
   end
 
+  test "keeps a locked category and label when repairing a stored contribution" do
+    category = @family.investment_contributions_category
+    legacy = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "trade_republic_event_evt_locked_corp_debit",
+      amount: BigDecimal("-7.55"),
+      currency: "EUR",
+      date: Date.parse("2026-01-15"),
+      name: "Vorabpauschale",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      category_id: category.id,
+      investment_activity_label: "Contribution"
+    )
+    legacy.transaction.lock_attr!(:category_id)
+    legacy.transaction.lock_attr!(:investment_activity_label)
+
+    import_event({
+      id: "evt_locked_corp_debit",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    legacy.transaction.reload
+    assert_equal "standard", legacy.transaction.kind
+    assert_equal category.id, legacy.transaction.category_id
+    assert_equal "Contribution", legacy.transaction.investment_activity_label
+  end
+
+  test "does not repair a stored contribution whose amount is locked as a credit" do
+    category = @family.investment_contributions_category
+    legacy = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "trade_republic_event_evt_amount_locked",
+      amount: BigDecimal("-7.55"),
+      currency: "EUR",
+      date: Date.parse("2026-01-15"),
+      name: "Vorabpauschale",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      category_id: category.id,
+      investment_activity_label: "Contribution"
+    )
+    legacy.lock_attr!(:amount)
+
+    import_event({
+      id: "evt_amount_locked",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    legacy.reload
+    assert_equal BigDecimal("-7.55"), legacy.amount
+    assert_equal "investment_contribution", legacy.transaction.reload.kind
+  end
+
+  test "unlinks a transfer when a signed amount reverses its leg" do
+    category = @family.investment_contributions_category
+    legacy = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "trade_republic_event_evt_transfer_corp_debit",
+      amount: BigDecimal("-7.55"),
+      currency: "EUR",
+      date: Date.parse("2026-01-15"),
+      name: "Vorabpauschale",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      category_id: category.id,
+      investment_activity_label: "Contribution"
+    )
+    bank = @family.accounts.create!(name: "Bank", balance: 0, currency: "EUR", accountable: Depository.new)
+    bank_outflow = bank.entries.create!(
+      name: "To Trade Republic", amount: BigDecimal("7.55"), currency: "EUR",
+      date: Date.parse("2026-01-15"), entryable: Transaction.new(kind: "funds_movement")
+    )
+    transfer = Transfer.create!(inflow_transaction: legacy.transaction, outflow_transaction: bank_outflow.transaction)
+
+    import_event({
+      id: "evt_transfer_corp_debit",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    assert_not Transfer.exists?(transfer.id)
+    legacy.reload
+    assert_equal BigDecimal("7.55"), legacy.amount
+    assert_equal "standard", legacy.transaction.reload.kind
+  end
+
   test "keeps an ordinary deposit as an investment contribution on re-sync" do
     import_event(deposit_event)
     import_event(deposit_event)

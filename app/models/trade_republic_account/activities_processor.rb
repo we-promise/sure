@@ -518,6 +518,7 @@ class TradeRepublicAccount::ActivitiesProcessor
       return false unless amount && !amount.zero?
 
       legacy_kind = legacy_cash_kinds[external_id]
+      unlink_transfer_reversed_by_signed_amount!(event, detail, external_id, sign * amount.abs)
       entry = import_adapter.import_transaction(
         external_id: external_id,
         # The normalized category is the source of truth for direction,
@@ -554,7 +555,7 @@ class TradeRepublicAccount::ActivitiesProcessor
       # On an unsplit investment account an ordinary deposit is a real
       # contribution, so only a signed-amount debit gets the legacy reset
       # there; the cash account resets every legacy row.
-      if legacy_kind && kind.nil? && (@trade_republic_account.cash? || signed_amount_sign(event, detail) == 1)
+      if legacy_kind && kind.nil? && (@trade_republic_account.cash? || (signed_amount_sign(event, detail) == 1 && entry.amount.positive?))
         reset_legacy_cash_kind!(entry, event, legacy_kind)
       end
       link_settlement_counterpart!(entry) if settles_trade
@@ -653,6 +654,23 @@ class TradeRepublicAccount::ActivitiesProcessor
       ACTIVITY_LABELS_BY_KEY[label_key]
     end
 
+    # A signed-amount correction can reverse a row an earlier sync booked
+    # the other way. If that row is a transfer leg, keeping the link would
+    # leave the pair with two legs in the same direction, so the link goes
+    # before the corrected amount is imported. A protected row or a locked
+    # amount keeps its stored direction, and its link with it.
+    def unlink_transfer_reversed_by_signed_amount!(event, detail, external_id, new_amount)
+      return unless signed_amount_sign(event, detail)
+
+      existing = account.entries.find_by(external_id: external_id, source: "trade_republic")
+      transaction = existing&.entryable
+      return unless transaction.is_a?(Transaction) && transaction.transfer.present?
+      return if existing.protected_from_sync? || existing.locked?(:amount)
+      return if existing.amount.zero? || (existing.amount.positive? == new_amount.positive?)
+
+      transaction.transfer.destroy!
+    end
+
     # Cash-account deposits and withdrawals are imported as standard
     # transactions; automatic transfer matching turns them into a transfer
     # when the counterpart account is in Sure, whatever the payment type.
@@ -679,9 +697,9 @@ class TradeRepublicAccount::ActivitiesProcessor
 
         attrs = { kind: "standard" }
         attrs[:category_id] = nil if investment_contribution_category_ids.include?(transaction.category_id) &&
-          !rule_assigned?(transaction, :category_id)
+          !rule_assigned?(transaction, :category_id) && !transaction.locked?(:category_id)
         attrs[:investment_activity_label] = nil if transaction.investment_activity_label == "Contribution" &&
-          !rule_assigned?(transaction, :investment_activity_label)
+          !rule_assigned?(transaction, :investment_activity_label) && !transaction.locked?(:investment_activity_label)
         transaction.update!(attrs)
       elsif transfer_event?(event)
         transaction.update!(kind: "standard")
