@@ -2,6 +2,7 @@
 en:
   redbark_items:
     default_name: "Redbark Connection"
+    default_connection_name: "Redbark Connection"
     # Model method strings (i18n for item_model.rb)
     sync_status:
       no_accounts: "No accounts found"
@@ -54,8 +55,8 @@ en:
       step_3: "After a successful connection, go to the Accounts tab to set up new accounts"
       optional: "(Optional)"
       optional_with_default: "(optional, defaults to %{default_value})"
-      save_button: "Save Configuration"
-      update_button: "Update Configuration"
+      save_and_connect: "Save Configuration"
+      update_connection: "Update Configuration"
       fields:
         api_key:
           label: "API Key"
@@ -69,9 +70,6 @@ en:
       success: "Redbark connection updated"
     destroy:
       success: "Redbark connection removed"
-      unlink_failed:
-        one: "Could not unlink %{count} account. Please try again."
-        other: "Could not unlink %{count} accounts. Please try again."
     index:
       title: "Redbark Connections"
 
@@ -86,12 +84,8 @@ en:
       delete: "Delete connection"
       deletion_in_progress: "deletion in progress..."
       error: "Error"
-      more_accounts_available:
-        one: "%{count} more account available"
-        other: "%{count} more accounts available"
       no_accounts_description: "This connection has no linked accounts yet."
       no_accounts_title: "No accounts"
-      provider_name: "Redbark"
       requires_update: "Connection needs update"
       setup_action: "Set Up New Accounts"
       setup_description: "%{linked} of %{total} accounts linked. Choose account types for your newly imported Redbark accounts."
@@ -109,11 +103,10 @@ en:
       accounts_selected: "accounts selected"
       api_error: "API error: %{message}"
       cancel: "Cancel"
-      configure_name_in_provider: "Cannot import - please configure account name in Redbark"
+      configure_name_in_redbark: "Cannot import - please configure account name in Redbark"
       description: "Select the accounts you want to link to your %{product_name} account."
       link_accounts: "Link selected accounts"
       no_accounts_found: "No accounts found. Please check your API key configuration."
-      no_api_key: "Redbark API key is not configured. Please configure it in Settings."
       no_api_token: "Redbark API key is not configured. Please configure it in Settings."
       no_credentials_configured: "Please configure your Redbark credentials first in Provider Settings."
       no_name_placeholder: "(No name)"
@@ -146,26 +139,16 @@ en:
       account_already_linked: "This account is already linked to a provider"
       all_accounts_already_linked: "All Redbark accounts are already linked"
       api_error: "API error: %{message}"
-      balance_label: "Balance:"
       cancel: "Cancel"
-      cancel_button: "Cancel"
-      configure_name_in_provider: "Cannot import - please configure account name in Redbark"
-      connect_hint: "Connect a Redbark account to enable automatic syncing."
+      configure_name_in_redbark: "Cannot import - please configure account name in Redbark"
       description: "Select a Redbark account to link with this account. Transactions will be synced and deduplicated automatically."
-      header: "Link with Redbark"
       link_account: "Link account"
-      link_button: "Link this account"
-      linking_to: "Linking to:"
       no_account_specified: "No account specified"
-      no_accounts: "No unlinked Redbark accounts found."
       no_accounts_found: "No Redbark accounts found. Please check your API key configuration."
-      no_api_key: "Redbark API key is not configured. Please configure it in Settings."
       no_api_token: "Redbark API key is not configured. Please configure it in Settings."
       no_credentials_configured: "Please configure your Redbark credentials first in Provider Settings."
       no_name_placeholder: "(No name)"
       select_connection: "Choose a Redbark connection in Provider Settings."
-      settings_link: "Go to Provider Settings"
-      subtitle: "Choose a Redbark account"
       title: "Link %{account_name} with Redbark"
       unexpected_error: "An unexpected error occurred. Please try again later."
 
@@ -177,7 +160,7 @@ en:
       provider_account_already_linked: "This Redbark account is already linked to another account"
       provider_account_not_found: "Redbark account not found"
       missing_parameters: "Missing required parameters"
-      no_api_key: "Redbark API key not found. Please configure it in Provider Settings."
+      no_account_specified: "No account specified"
       no_api_token: "Redbark API key not found. Please configure it in Provider Settings."
       select_connection: "Choose a Redbark connection before linking accounts."
       success: "Successfully linked %{account_name} with Redbark"
@@ -196,7 +179,6 @@ en:
       instructions: "Select the accounts you want to import from Redbark. You can choose multiple accounts."
       no_accounts: "No unlinked accounts found from this Redbark connection."
       no_accounts_to_setup: "No Accounts to Set Up"
-      no_api_key: "Redbark API key is not configured. Please check your connection settings."
       no_api_token: "Redbark API key is not configured. Please check your connection settings."
       select_all: "Select all"
       account_types:
@@ -227,7 +209,6 @@ en:
           other: "Other Loan"
       balance: "Balance"
       cancel: "Cancel"
-      done: "Done"
       choose_account_type: "Choose the correct account type for each Redbark account:"
       create_accounts: "Create Accounts"
       creating_accounts: "Creating Accounts..."
@@ -237,8 +218,34 @@ en:
       sync_start_date_label: "Start syncing transactions from:"
       title: "Set Up Your Redbark Accounts"
 
+    subtype_select:
+      placeholder:
+        subtype: "Select subtype"
+        type: "Select type"
+
+    api_error:
+      title: "Redbark Connection Error"
+      heading: "Unable to connect to Redbark"
+      common_issues: "Common Issues:"
+      invalid_token_label: "Invalid API Key:"
+      invalid_token: "Check your API key in Provider Settings."
+      expired_credentials_label: "Revoked Key:"
+      expired_credentials: "Create a new API key at app.redbark.com."
+      permissions_label: "Bank Connection:"
+      permissions: "Reconnect the bank in Redbark if it needs reauthorisation."
+      network_label: "Network Issue:"
+      network: "Check your internet connection."
+      service_label: "Service Down:"
+      service: "The Redbark API may be temporarily unavailable."
+      settings_link: "Go to Provider Settings"
+
     setup_required:
       title: Connect Redbark first
+      setup_steps: "Setup Steps:"
+      setup_step_1_html: "Go to <strong>Settings → Providers</strong>"
+      setup_step_2_html: "Find the <strong>Redbark</strong> section"
+      setup_step_3: "Enter your Redbark API key"
+      setup_step_4: "Return here to link your accounts"
       not_configured_title: Redbark isn't connected yet
       not_configured_description: Add your Redbark API key under Provider settings, then come back here to link accounts.
       go_to_provider_settings: Go to provider settings
@@ -248,10 +255,8 @@ en:
       all_skipped: "All accounts were skipped. No accounts were created."
       creation_failed: "Failed to create accounts: %{error}"
       creation_failed_count: "Failed to create %{count} account(s)."
-      creation_failed_generic: "Failed to create accounts."
       partial_skipped: "Successfully created %{created_count} account(s); %{skipped_count} account(s) were skipped."
       partial_success: "Successfully created %{created_count} account(s), but %{failed_count} account(s) failed."
-      setup_failed: "%{count} account(s) could not be created. Nothing else was changed - fix the issue and try again."
       no_accounts: "No accounts to set up."
       success: "Successfully created %{count} account(s)."
       unexpected_error: "An unexpected error occurred"

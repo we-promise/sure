@@ -54,8 +54,10 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Renamed Redbark", @redbark_item.reload.name
   end
 
-  test "update rotates the api key and clears requires_update" do
+  test "update rotates the api key, clears requires_update and syncs" do
     @redbark_item.update!(status: :requires_update)
+    RedbarkItem.any_instance.stubs(:syncing?).returns(false)
+    RedbarkItem.any_instance.expects(:sync_later).once
 
     patch redbark_item_url(@redbark_item), params: {
       redbark_item: { api_key: "rbk_live_rotated" }
@@ -66,7 +68,19 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
     assert @redbark_item.good?
   end
 
-  test "blank api key update is rejected and preserves the stored key" do
+  test "an update without a new api key leaves requires_update and starts no sync" do
+    @redbark_item.update!(status: :requires_update)
+    RedbarkItem.any_instance.expects(:sync_later).never
+
+    patch redbark_item_url(@redbark_item), params: {
+      redbark_item: { name: "Renamed Redbark", api_key: "" }
+    }
+
+    assert @redbark_item.reload.requires_update?
+    assert_equal "Renamed Redbark", @redbark_item.name
+  end
+
+  test "blank api key update preserves the stored key" do
     original_key = @redbark_item.api_key
 
     patch redbark_item_url(@redbark_item), params: {
@@ -87,28 +101,35 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
   test "destroy schedules the connection for deletion" do
     delete redbark_item_url(@redbark_item)
 
-    assert_redirected_to settings_providers_path
+    assert_redirected_to accounts_path
     assert @redbark_item.reload.scheduled_for_deletion?
   end
 
   test "select_accounts drops hostless and unroutable return paths" do
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([ { id: "rb_new", name: "Everyday", currency: "AUD" } ])
+
     [ "///evil.example", "/%2fevil.example", "/\\evil.example", "/no-such-route-here" ].each do |return_to|
       get select_accounts_redbark_items_url, params: { return_to: return_to }
 
-      assert_redirected_to setup_accounts_redbark_item_path(@redbark_item, return_to: nil)
+      assert_response :success
+      assert_select "input[type=hidden][name=return_to]" do |inputs|
+        assert_predicate inputs.first["value"].to_s, :blank?, "#{return_to} must not survive"
+      end
     end
   end
 
   test "select_accounts keeps a routable same-site return path" do
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([ { id: "rb_new", name: "Everyday", currency: "AUD" } ])
+
     get select_accounts_redbark_items_url, params: { return_to: "/accounts" }
 
-    assert_redirected_to setup_accounts_redbark_item_path(@redbark_item, return_to: "/accounts")
+    assert_select "input[type=hidden][name=return_to][value=?]", "/accounts"
   end
 
   test "complete_account_setup creates and links an account" do
     assert_difference "Account.count", 1 do
       post complete_account_setup_redbark_item_url(@redbark_item), params: {
-        accounts: { @redbark_account.id => { account_type: "depository" } }
+        account_types: { @redbark_account.id => "Depository" }
       }
     end
 
@@ -121,12 +142,12 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
   test "complete_account_setup skip marks the account ignored" do
     assert_no_difference "Account.count" do
       post complete_account_setup_redbark_item_url(@redbark_item), params: {
-        accounts: { @redbark_account.id => { account_type: "skip" } }
+        account_types: { @redbark_account.id => "skip" }
       }
     end
 
     assert @redbark_account.reload.ignored?
-    assert_not @redbark_item.reload.unlinked_redbark_accounts.exists?(id: @redbark_account.id)
+    assert_not RedbarkItem::AccountFlow.new(family: @family, item: @redbark_item.reload).unlinked_provider_accounts.exists?(id: @redbark_account.id)
   end
 
   test "complete_account_setup persists the chosen sync_start_date on the account" do
@@ -134,7 +155,8 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
 
     assert_difference "Account.count", 1 do
       post complete_account_setup_redbark_item_url(@redbark_item), params: {
-        accounts: { @redbark_account.id => { account_type: "depository", sync_start_date: start_date.to_s } }
+        account_types: { @redbark_account.id => "Depository" },
+        account_extras: { @redbark_account.id => { sync_start_date: start_date.to_s } }
       }
     end
 
@@ -143,7 +165,7 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
 
   test "complete_account_setup without a sync_start_date leaves it blank" do
     post complete_account_setup_redbark_item_url(@redbark_item), params: {
-      accounts: { @redbark_account.id => { account_type: "depository" } }
+      account_types: { @redbark_account.id => "Depository" }
     }
 
     assert_nil @redbark_account.reload.sync_start_date
@@ -154,7 +176,8 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
 
     assert_no_difference "Account.count" do
       post complete_account_setup_redbark_item_url(@redbark_item), params: {
-        accounts: { @redbark_account.id => { account_type: "depository", sync_start_date: out_of_range_date.to_s } }
+        account_types: { @redbark_account.id => "Depository" },
+        account_extras: { @redbark_account.id => { sync_start_date: out_of_range_date.to_s } }
       }
     end
 
@@ -166,8 +189,75 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
     stored_date = 6.months.ago.to_date
     @redbark_account.update!(sync_start_date: stored_date)
 
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([])
+
     get setup_accounts_redbark_item_url(@redbark_item)
 
-    assert_select "input#sync_start_date_#{@redbark_account.id}[value='#{stored_date}']"
+    assert_select "input#sync_start_date_#{@redbark_account.id}[name='account_extras[#{@redbark_account.id}][sync_start_date]'][value='#{stored_date}']"
+  end
+
+  test "setup_accounts pre-fills the default history window when no date is stored" do
+    assert_nil @redbark_account.sync_start_date, "precondition: the account has no stored sync_start_date"
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([])
+
+    get setup_accounts_redbark_item_url(@redbark_item)
+
+    default_date = RedbarkAccount::DEFAULT_INITIAL_HISTORY_DAYS.days.ago.to_date
+    assert_select "input#sync_start_date_#{@redbark_account.id}[value='#{default_date}']"
+  end
+
+  test "setup offers Depository first for each account, and leaves out a skipped one" do
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([])
+    skipped = @redbark_item.redbark_accounts.create!(redbark_account_id: "rb_skipped", name: "Skipped Saver", currency: "AUD", ignored: true)
+
+    get setup_accounts_redbark_item_url(@redbark_item)
+
+    assert_select "input[type=hidden][name='account_types[#{@redbark_account.id}]'][value=Depository]"
+    assert_not_includes response.body, skipped.name
+  end
+
+  test "select_existing_account offers the connection's unlinked accounts for an existing account" do
+    account = @family.accounts.create!(name: "Manual Saver", balance: 0, currency: "AUD", accountable: Depository.new)
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([ { id: "rb_new", name: "Everyday", institutionName: "Bank", currency: "AUD", type: "transaction" } ])
+
+    get select_existing_account_redbark_items_url, params: { account_id: account.id }
+
+    assert_response :success
+    assert_select "input[type=radio][name=redbark_account_id][value=rb_new]"
+    assert_includes response.body, "Bank - Everyday"
+    assert_includes response.body, I18n.t("redbark_items.select_existing_account.title", account_name: "Manual Saver")
+  end
+
+  test "an API failure while listing accounts shows the error dialog" do
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).raises(Provider::Redbark::Error.new("Redbark is down", :server_error))
+
+    get select_accounts_redbark_items_url
+
+    assert_response :success
+    assert_includes response.body, "Redbark is down"
+    assert_includes response.body, I18n.t("redbark_items.api_error.heading")
+  end
+
+  test "linking without a connection asks for one to be set up" do
+    @redbark_item.destroy!
+
+    get select_accounts_redbark_items_url, headers: { "Turbo-Frame" => "modal" }
+
+    assert_response :success
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("redbark_items.setup_required.not_configured_title"))
+    assert_includes response.body, "Return here to link your accounts"
+    assert_not_includes response.body, "Enter your API key below", "the modal has no API key field"
+  end
+
+  test "the card asks for new credentials when the connection needs them" do
+    @redbark_item.update!(status: :requires_update)
+    sign_in users(:family_admin)
+
+    get accounts_path
+
+    assert_select "##{ActionView::RecordIdentifier.dom_id(@redbark_item)}" do
+      assert_select "a[href=?]", settings_providers_path, text: /#{I18n.t("redbark_items.redbark_item.update_credentials")}/
+    end
+    assert_includes response.body, I18n.t("redbark_items.redbark_item.requires_update")
   end
 end
