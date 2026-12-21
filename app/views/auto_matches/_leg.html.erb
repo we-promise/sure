@@ -1,0 +1,11 @@
+<%# locals: (entry:) %>
+<%# One side of a suggested match: its name, account, merchant and amount. %>
+<%= link_to entry_path(entry),
+    data: { turbo_frame: "drawer", turbo_prefetch: false },
+    class: "hover:underline" do %>
+  <div class="font-medium text-primary"><%= entry.name %></div>
+<% end %>
+<div class="text-xs text-secondary">
+  <%= entry.account.name %><%= " • #{entry.transaction.merchant.name}" if entry.transaction.merchant.present? %>
+</div>
+<div class="text-xs text-secondary privacy-sensitive"><%= format_money(entry.amount_money.abs) %></div>

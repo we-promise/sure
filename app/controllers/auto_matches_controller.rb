@@ -7,17 +7,26 @@ class AutoMatchesController < ApplicationController
 
   def index
     @family = Current.family
+    @active_tab = params[:tab] == "refunds" ? "refunds" : "transfers"
     scope = Transfer.pending
       .where(inflow_transaction_id: accessible_transaction_ids)
       .where(outflow_transaction_id: accessible_transaction_ids)
       .includes(inflow_transaction: [ { entry: :account }, :merchant ], outflow_transaction: [ { entry: :account }, :merchant ])
       .order(created_at: :desc)
-    @pagy, @pending_transfers = pagy(scope, limit: safe_per_page)
+    # Page links name their tab: it may have been switched since the render.
+    @pagy, @pending_transfers = pagy(scope, limit: safe_per_page, params: { tab: "transfers" })
     # Confirm/reject write to both legs (TransfersController#update), so a
     # read-only sharer -- accessible but not writable -- would see dead CTAs
     # that just bounce with a flash. Precompute which accounts they can
     # actually write to, mirroring TransfersController#show's writable check.
     @writable_account_ids = Account.writable_by(Current.user).where(family: @family).ids.to_set
+
+    refund_scope = Refund.suggestions_for(Current.user)
+      .where(inflow_transaction_id: @family.transactions.select(:id))
+      .joins(inflow_transaction: :entry)
+      .includes(inflow_transaction: [ { entry: :account }, :merchant ], outflow_transaction: [ { entry: :account }, :merchant ])
+      .order("entries.date DESC, refunds.id")
+    @refunds_pagy, @refund_suggestions = pagy(refund_scope, limit: safe_per_page, page_param: :refunds_page, params: { tab: "refunds" })
   end
 
   def update_settings
@@ -39,7 +48,7 @@ class AutoMatchesController < ApplicationController
     respond_to do |format|
       format.html do
         flash[:notice] = t(".settings_updated")
-        redirect_to auto_matches_path
+        redirect_to auto_matches_path(tab: ("refunds" if params.key?(:refund_suggestions_enabled)))
       end
     end
   end
@@ -95,7 +104,13 @@ class AutoMatchesController < ApplicationController
     end
 
     def auto_match_settings_params
-      { auto_match_transfers_disabled: params[:auto_match_transfers_disabled] == "true" }
+      # Each toggle submits only its own setting.
+      settings = %i[auto_match_transfers_disabled refund_suggestions_enabled]
+        .select { |setting| params.key?(setting) }
+        .index_with { |setting| params[setting] == "true" }
+      # Turning refund suggestions on is a preview feature; turning them off isn't.
+      settings.delete(:refund_suggestions_enabled) if settings[:refund_suggestions_enabled] && !preview_features_enabled?
+      settings
     end
 
     # Turning the toggle off stops future matching but previously suggested

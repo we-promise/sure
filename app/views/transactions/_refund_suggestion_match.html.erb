@@ -1,0 +1,41 @@
+<%# locals: (entry:, suggestion:) %>
+<%# A pending refund suggestion on its refund's row: a pill whose tooltip names
+    the purchase and which opens the refund dialog at it, and "Not a refund"
+    beside it. Linking happens in the dialog, where both sides show.
+    Only drawn for a user who can write to both accounts
+    (Refund.suggestions_for_page), so the purchase may be named. %>
+<% purchase = suggestion.purchase_entry %>
+<div id="<%= dom_id(entry.entryable, :refund_suggestion_match) %>" class="flex flex-wrap items-center justify-end gap-1 min-w-0 max-w-full">
+  <%= render DS::Tooltip.new(placement: "top", html_class: "min-w-0") do |tooltip| %>
+    <% tooltip.with_trigger do %>
+      <%= link_to new_transaction_refund_path(entry, purchase_id: purchase.id),
+            class: "flex items-center rounded-full hover:opacity-80 focus-ring",
+            aria: { describedby: tooltip.tooltip_id },
+            data: { turbo_frame: "modal", turbo_prefetch: false } do %>
+        <%# Empty title: the tooltip replaces the pill's native one. %>
+        <%= render DS::Pill.new(
+          label: t("transactions.refund_suggestion_match.label"),
+          tone: :neutral,
+          marker: false,
+          show_dot: false,
+          title: "",
+          label_testid: "refund-suggestion-pill"
+        ) %>
+      <% end %>
+    <% end %>
+    <%= t("transactions.refund_suggestion_match.tooltip_html",
+          name: purchase.name,
+          amount: tag.span(format_money(purchase.amount_money.abs), class: "privacy-sensitive"),
+          account: purchase.account.name,
+          date: l(purchase.date, format: :long)) %>
+  <% end %>
+
+  <%# The whole page, not just this row: the purchase's row can get a transfer suggestion back. %>
+  <%= render DS::Button.new(
+        variant: :icon, size: :sm, icon: "x", frame: "_top",
+        href: transaction_refund_suggestion_path(entry, refund_id: suggestion.id),
+        method: :delete,
+        title: t("transactions.refund_suggestion_match.reject"),
+        aria: { label: t("transactions.refund_suggestion_match.reject") }
+      ) %>
+</div>

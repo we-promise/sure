@@ -10,7 +10,7 @@ class TransfersTest < ApplicationSystemTestCase
     transfer_date = Date.current
 
     click_on "New transaction"
-    click_on "Transfer"
+    click_on "Transfer", exact: true
     assert_text "New transfer"
 
     # Select accounts using DS::Select
@@ -47,7 +47,7 @@ class TransfersTest < ApplicationSystemTestCase
     transfer_date = Date.current
 
     click_on "New transaction"
-    click_on "Transfer"
+    click_on "Transfer", exact: true
     assert_text "New transfer"
 
     # Initially, exchange rate field should be hidden

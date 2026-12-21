@@ -65,6 +65,8 @@ module Transaction::Transferable
     end
 
     def family_matches_scope(date_window:, **filters)
-      self.entry.account.family.transfer_match_candidates(date_window: date_window, **filters)
+      # The dialog the user opens: a leg with only a refund suggestion is
+      # listed, and matching it removes the suggestion.
+      self.entry.account.family.transfer_match_candidates(date_window: date_window, include_refund_suggestions: true, **filters)
     end
 end

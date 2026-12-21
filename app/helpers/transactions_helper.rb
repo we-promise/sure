@@ -193,6 +193,9 @@ module TransactionsHelper
       split_parent,
       # The "Transfer?" hint is drawn inside the cached row.
       @transfer_hint_transaction_ids&.include?(transaction.id) || false,
+      # A row with a "Refund?" pill isn't cached at all; this keeps it from
+      # reading the copy cached before the suggestion.
+      @refund_suggestions_by_inflow&.key?(transaction.id) || false,
       can_annotate_account?(entry.account),
       Current.family&.manual_reconciliation?,
       can_reconcile_account?(entry.account),

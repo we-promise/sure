@@ -44,11 +44,21 @@ module Entry::RefundedSplit
   # Whether the user can write to the account of every refund of this purchase
   # or of its parts. A split moves or removes their links, which by hand needs
   # write access on both sides (RefundsController). Checked again once the rows
-  # are locked, so a refund linked in the meantime counts too.
+  # are locked, so a refund linked in the meantime counts too. A suggestion has
+  # no say: it goes with its part.
   def split_refunds_writable?
     ids = [ entryable_id, *child_entries.where(entryable_type: "Transaction").pluck(:entryable_id) ]
-    refund_ids = Refund.where(outflow_transaction_id: ids).select(:inflow_transaction_id)
+    refund_ids = Refund.confirmed.where(outflow_transaction_id: ids).select(:inflow_transaction_id)
     Refund.accounts_writable?(Entry.where(entryable_type: "Transaction", entryable_id: refund_ids).pluck(:account_id))
+  end
+
+  # Whether this is what remains of a refund that was split to link a part of
+  # it (Refund.link_fitting_part!), so the rest can be linked too.
+  def rest_of_linked_refund?
+    return false unless split_child? && amount.negative?
+
+    siblings = self.class.where(parent_entry_id: parent_entry_id, entryable_type: "Transaction").where.not(id: id)
+    Refund.confirmed.where(inflow_transaction_id: siblings.select(:entryable_id)).exists?
   end
 
   # The part each refund of this split purchase is on, as an index into
@@ -111,6 +121,7 @@ module Entry::RefundedSplit
         lock!
         return if entryable.refund_linked?
 
+        entryable.drop_refund_suggestions!
         rest = self.amount - amount
         update!(amount: amount)
         sibling = parent.child_entries.create!(

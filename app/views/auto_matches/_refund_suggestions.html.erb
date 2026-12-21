@@ -1,0 +1,30 @@
+<% if @refund_suggestions.empty? %>
+  <%= render DS::EmptyState.new(
+    icon: "receipt",
+    title: t("auto_matches.refunds.empty_title"),
+    description: t("auto_matches.refunds.empty_description")
+  ) %>
+<% else %>
+  <%= render DS::Table.new(
+        rows: @refund_suggestions,
+        inset: true,
+        label: t("auto_matches.refunds.table_label"),
+        row_opts: ->(suggestion) { { id: dom_id(suggestion) } }
+      ) do |table| %>
+    <% table.with_column(t("auto_matches.refunds.refund")) { |suggestion| render "auto_matches/leg", entry: suggestion.refund_entry } %>
+    <% table.with_column(t("auto_matches.refunds.purchase")) { |suggestion| render "auto_matches/leg", entry: suggestion.purchase_entry } %>
+    <% table.with_column(t("auto_matches.table.date"), class: "text-secondary whitespace-nowrap") do |suggestion| %>
+      <div><%= auto_match_date(suggestion.refund_entry.date) %></div>
+      <% if (days_apart = auto_match_days_apart(suggestion)) %>
+        <div class="text-xs"><%= t("auto_matches.table.days_apart", count: days_apart) %></div>
+      <% end %>
+    <% end %>
+    <% table.with_column(t("auto_matches.table.actions"), align: :right) { |suggestion| render "auto_matches/refund_suggestion_actions", suggestion: suggestion } %>
+  <% end %>
+
+  <% if @refunds_pagy.pages > 1 %>
+    <div class="px-2 py-2">
+      <%= render "shared/pagination", pagy: @refunds_pagy %>
+    </div>
+  <% end %>
+<% end %>
