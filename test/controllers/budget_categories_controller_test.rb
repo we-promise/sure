@@ -263,6 +263,19 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     refute @response.body.include?("Synthetic pending bill"), "full list leaves out the pending payment"
   end
 
+  test "a recent transaction in the drawer opens that transaction" do
+    entry = create_transaction(date: @budget.start_date, account: accounts(:depository), amount: 40,
+      category: @parent_category, name: "Synthetic recent bill")
+
+    get budget_budget_category_path(@budget, @parent_budget_category)
+
+    assert_response :success
+    link = css_select("a").find { |a| a.text.strip == "Synthetic recent bill" }
+    assert link, "drawer lists the recent transaction"
+    assert_equal entry_path(entry), link["href"], "recent transaction must not link to the unfiltered transactions list"
+    assert_equal "drawer", link["data-turbo-frame"]
+  end
+
   test "show and update do not leak another member's personal budget category" do
     @family.update!(personal_budgets: true)
 
