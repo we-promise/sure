@@ -282,6 +282,9 @@ zh-CN:
           error: 无法加载该智能体的模型：%{error}
           empty: 该智能体未列出任何模型。
           add: 添加
+        family_routes_off:
+          one: 某个家庭设置的一个路由没有其他模型，因此该家庭的这项功能将关闭。
+          other: 家庭设置的路由中有 %{count} 个没有其他模型，因此这些家庭的相应功能将关闭。
       models:
         new:
           title: 添加模型
@@ -506,6 +509,13 @@ zh-CN:
           unavailable: 请先开启“文档”并设置嵌入模型，才能重新索引。
         delete_older_documents:
           queued: 正在删除较早的文档副本。
+        members:
+          title: 成员
+          subtitle: 谁可以使用聊天、账单建议、PDF 导入和文档搜索。在后台运行的功能（例如分类）仍会处理所有人的交易。
+          state:
+            "on": 已开启
+            blocked: 已关闭
+            not_turned_on: 已允许，但尚未开启 AI
       categorizations:
         show:
           title: 分类
@@ -528,3 +538,7 @@ zh-CN:
           shadow_disagreement_confidence: "（置信度 %{confidence}）"
           shadow_no_disagreements: 两个模型在所有抽样交易上达成一致。
           shadow_no_category: 无分类
+      members:
+        update:
+          allowed: '%{name} 可以再次使用 AI。'
+          blocked: 已为 %{name} 关闭 AI。

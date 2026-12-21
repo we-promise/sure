@@ -3,8 +3,10 @@ zh-CN:
   messages:
     assistant:
       reasoning: "助手推理"
+      used_tools: 已使用 %{tools}
     create:
       chat_not_found: 此对话已不可用。
+      blank: 请先输入消息。
     chat_form:
       coming_soon: 即将推出
       placeholder: 任何问题都可以问……

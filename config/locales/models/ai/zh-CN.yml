@@ -19,6 +19,8 @@ zh-CN:
       consent_outdated:
         admin: "%{feature} 已暂停：它现在发送的数据超出了您家庭已同意的范围。请在设置 → AI 功能中查看。"
         member: "%{feature} 已暂停，需等待家庭管理员查看其现在发送的内容。"
+      blocked_by_admin:
+        member: 家庭管理员已为您关闭 AI。
     consent_rows:
       bill_setup: 账单
       categorize: 分类

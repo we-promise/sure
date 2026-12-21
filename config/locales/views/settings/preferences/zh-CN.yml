@@ -68,3 +68,7 @@ zh-CN:
         manual_reconciliation_hint: 在手动录入的账户中显示核对控件。已启用银行同步的账户请改用对账单核对。
         rule_suggestions: 规则建议
         rule_suggestions_hint: 更改交易分类后提示创建规则
+        ai_title: AI
+        ai_subtitle: 您自己的 AI 设置，不会影响其他人。
+        ai_enabled: 使用 AI
+        ai_enabled_hint: 用于聊天、账单和文档搜索。这些功能会在未经匿名化的情况下，将您的消息、交易和文档发送给此服务器的 AI 提供商。家庭管理员为家庭开启的 AI 功能仍会继续运行。

@@ -29,6 +29,10 @@ zh-CN:
       delete_chat: 删除聊天
     status:
       retry: 重试
+      stop: 停止
+      stopping: 正在停止...
+      queued: 等待发送
+      withdraw: 撤回
     destroy:
       notice: 聊天已成功删除
     index:

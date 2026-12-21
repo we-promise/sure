@@ -91,7 +91,10 @@ zh-CN:
         property_valuation_providers: 房产估值提供商
         title: 自托管配置
         sync_settings: 同步设置
-        instance_settings_restricted: 提供商凭据、共享 AI 连接和同步设置适用于此实例上的每个家庭，因此仅超级管理员可以修改。您家庭使用哪个助手仍按家庭单独设置。拥有服务器访问权限的人可以将用户提升为超级管理员；Docker 自托管指南在其升级说明中展示了该命令。
+        instance_settings_restricted: 提供商凭据和同步设置适用于此实例上的每个家庭，因此仅超级管理员可以修改。您的家庭使用哪个助手，可在设置 → AI 功能中设置。拥有服务器访问权限的人可以将用户提升为超级管理员；Docker 自托管指南在其升级说明中展示了该命令。
+        ai: AI
+        ai_moved: 端点、模型以及各项 AI 功能所用的模型，均在设置 → AI 中配置。
+        ai_link: 打开 AI 设置
       twelve_data_settings:
         api_calls_used: 已使用 %{used} / %{limit} 次每日 API 调用（%{percentage}）
         description: 请输入 Twelve Data 提供的 API 密钥
@@ -119,6 +122,7 @@ zh-CN:
         invalid_page_cache_max_mb: 最大缓存大小必须是 %{minimum} 到 %{maximum} 之间的整兆字节数。
         invalid_page_cache_cooldown_minutes: 重建间隔分钟数必须是 %{minimum} 到 %{maximum} 之间的整数。
         scheduler_sync_failed: 设置已保存，但同步计划更新失败。请重试或检查服务器日志。
+        invalid_chat_retention_days: 闲置对话的删除天数必须是 0 到 %{maximum} 之间的整数。
       yahoo_finance_settings:
         title: Yahoo Finance 设置
         description: Yahoo Finance 提供免费的股票价格、汇率和金融数据访问，无需 API 密钥。
@@ -235,3 +239,6 @@ zh-CN:
         page_cache_cooldown_minutes_description: "当缓存页面背后的数据发生变化时，后台最多每隔此分钟数重建一次新页面，期间仍会显示原有页面。点击页面上的“刷新”可立即重建。设为 0 则每次变化后都立即重建。默认值：%{default_minutes}。PAGE_CACHE_COOLDOWN_MINUTES 会覆盖此字段。"
         page_cache_max_mb_label: 最大缓存大小（MB）
         page_cache_max_mb_description: "缓存页面合计可占用的最大空间。当新页面会超出限制时，将优先移除最久未打开的页面；大于总上限的单个页面仍会显示，但不会保留缓存。已使用 %{used} / %{limit}。默认值：%{default_mb}。PAGE_CACHE_MAX_MB 会覆盖此字段。"
+      chat_retention_settings:
+        title: 删除闲置对话（天）
+        description: 每天夜间，超过此天数无人发言的对话会连同其消息一起删除。AI 使用量及其费用仍保留在使用记录中。设为 0 则保留所有对话。

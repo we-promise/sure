@@ -80,3 +80,5 @@ zh-CN:
       description: "%{feature} 需要使用 AI，而您尚未开启该功能。"
     ai_suggestion_failure:
       generation_failed: 无法完成分析。您的记录未作变动。
+    ai_served_by:
+      switched: '%{answered}（由 %{from} 切换而来）'
