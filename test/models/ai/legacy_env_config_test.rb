@@ -41,6 +41,15 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_equal Ai::LegacyEnvConfig::VECTOR_STORE_MODEL, first_model(config, :embed).name
   end
 
+  test "an Anthropic timeout the tables refuse takes the default, and doesn't keep OpenAI from loading" do
+    env = AI_VARIABLES.index_with { nil }.merge("OPENAI_ACCESS_TOKEN" => "sk-test", "ANTHROPIC_API_KEY" => "sk-ant", "ANTHROPIC_REQUEST_TIMEOUT" => "0")
+
+    with_env_overrides(env) { Ai::ConfigLoader.load!(Ai::LegacyEnvConfig.structure, source: :legacy_env) }
+
+    assert_equal 600, AiEndpoint.find_by!(name: "anthropic").timeout_seconds
+    assert_equal "openai", Ai::Config.from_tables.routes_for(:categorize).first.endpoint.name
+  end
+
   test "documents only on OpenAI's own API and Anthropic, vision as today" do
     openai = first_model(build("OPENAI_ACCESS_TOKEN" => "sk-test"), :extract_pdf)
     assert openai.capable?(:vision, :documents)
