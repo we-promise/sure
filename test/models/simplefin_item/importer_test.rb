@@ -511,7 +511,10 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
       assert_equal 2, healthy_ranges.size
       assert_equal 85.days.ago, healthy_ranges.first.first
       assert_equal Time.current, healthy_ranges.last.last
-      assert_nil @item.reload.regular_sync_resume_at
+      assert @item.regular_sync_windows_complete
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
 
       log = DebugLogEntry.where(provider_key: "simplefin", source: "SimplefinItem::Importer")
         .where.not(id: first_log_ids).sole
@@ -546,7 +549,9 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
 
       assert_equal 3, healthy_ranges.size
       assert_equal 130.days.ago, healthy_ranges.first.first
-      assert_nil @item.reload.regular_sync_resume_at
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
 
       imported = simplefin_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
       assert_equal 3, imported.size
@@ -577,7 +582,9 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
 
       assert_equal 3, healthy_ranges.size
       assert_equal 130.days.ago, healthy_ranges.first.first
-      assert_nil @item.reload.regular_sync_resume_at
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
     end
   end
 
@@ -603,7 +610,9 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
 
       assert_equal 3, healthy_ranges.size
       assert_equal 130.days.ago, healthy_ranges.first.first
-      assert_nil @item.reload.regular_sync_resume_at
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
     end
   end
 
@@ -628,7 +637,9 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
 
       assert_equal 3, healthy_ranges.size
       assert_equal 130.days.ago, healthy_ranges.first.first
-      assert_nil @item.reload.regular_sync_resume_at
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
     end
   end
 
@@ -653,7 +664,9 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
 
       assert_equal 3, healthy_ranges.size
       assert_equal 130.days.ago, healthy_ranges.first.first
-      assert_nil @item.reload.regular_sync_resume_at
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
       assert @item.simplefin_accounts.exists?(account_id: "sf_resume_2")
     end
   end
@@ -670,7 +683,9 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
       # 30-day buffer start (130 days ago) must not skip past it.
       assert_equal 5, ranges.size
       assert_equal 200.days.ago, ranges.first.first
-      assert_nil @item.reload.regular_sync_resume_at
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
     end
   end
 
@@ -683,7 +698,52 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
       SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
 
       assert_equal 1.year.ago.beginning_of_day, ranges.first.first
-      assert_nil @item.reload.regular_sync_resume_at
+      # Every window is in, so the marker sits at the end of the gap; the
+      # syncer clears it with last_synced_at after process_accounts.
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
+    end
+  end
+
+  test "a regular sync gives up on a resume point after too many retries without progress" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      simplefin_account = link_simplefin_account("sf_resume_1")
+      @item.update!(
+        regular_sync_resume_at: 85.days.ago,
+        regular_sync_resume_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_discovered_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_attempts: SimplefinItem::Importer::MAX_REGULAR_SYNC_RESUME_ATTEMPTS
+      )
+      provider, ranges = recording_provider(account_id: "sf_resume_1")
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      # The pinned marker is dropped, so the sync falls back to the normal
+      # buffer window instead of resuming from 85 days ago again.
+      assert_equal 130.days.ago, ranges.first.first
+      assert_equal 0, @item.reload.regular_sync_resume_attempts
+    end
+  end
+
+  test "a regular sync counts a retry that makes no progress past the marker" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(100.days.ago)
+      simplefin_account = link_simplefin_account("sf_partial_1")
+      @item.update!(
+        regular_sync_resume_at: 130.days.ago,
+        regular_sync_resume_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_discovered_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_attempts: 2
+      )
+      provider, = partial_then_failing_provider(fail_on_request: 99, account_id: "sf_partial_1")
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      # The first window is incomplete again, so the marker stays pinned
+      # and the spent retry is recorded.
+      assert_equal 130.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal 3, @item.regular_sync_resume_attempts
+      assert_not @item.regular_sync_windows_complete
     end
   end
 

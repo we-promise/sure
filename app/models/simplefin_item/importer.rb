@@ -9,6 +9,12 @@ class SimplefinItem::Importer
   # The Bridge measures the limit in elapsed time. `n.days` keeps the wall-clock
   # time across a DST change, which makes a window 45 days plus an hour long.
   MAX_REQUEST_SECONDS = MAX_REQUEST_DAYS * 86_400
+  # A window that keeps failing (a permanently broken account, say) pins
+  # the resume marker, and every retry re-requests the whole gap. After
+  # this many retries that make no progress past the marker, give up on
+  # it and fall back to the normal buffer window instead of spending
+  # Bridge requests on the same gap forever.
+  MAX_REGULAR_SYNC_RESUME_ATTEMPTS = 5
 
   attr_reader :simplefin_item, :simplefin_provider, :sync
 
@@ -547,6 +553,7 @@ class SimplefinItem::Importer
     end
 
     def import_regular_sync
+      simplefin_item.regular_sync_windows_complete = false
       perform_account_discovery
 
       # Step 2: Fetch transactions/holdings using the regular window.
@@ -572,6 +579,19 @@ class SimplefinItem::Importer
       # this run must not adopt an account that appears while it runs.
       checkpoint_account_ids = regular_sync_checkpoint_account_ids
       resume_at = simplefin_item.regular_sync_resume_at
+      if resume_at && simplefin_item.regular_sync_resume_attempts >= MAX_REGULAR_SYNC_RESUME_ATTEMPTS
+        log_sync_event("warn", "SimpleFIN regular sync giving up on resume point #{resume_at.to_date} after #{simplefin_item.regular_sync_resume_attempts} retries without progress",
+          resumed_from: resume_at.to_date, resume_attempts: simplefin_item.regular_sync_resume_attempts)
+        clear_regular_sync_resume_at
+        resume_at = nil
+      elsif resume_at
+        # Count this retry up front, so a run that fails before importing
+        # any window still spends one. persist_regular_sync_resume_at
+        # resets the count when the marker actually advances.
+        simplefin_item.update_columns(
+          regular_sync_resume_attempts: simplefin_item.regular_sync_resume_attempts + 1
+        )
+      end
       if resume_at
         start_date = if regular_sync_resume_accounts_match?(checkpoint_account_ids)
           [ resume_at, 1.year.ago.beginning_of_day ].max
@@ -644,10 +664,15 @@ class SimplefinItem::Importer
         # next sync sees the mismatch and re-requests the whole gap.
         persist_regular_sync_resume_at(gap_start_date, checkpoint_account_ids)
       elsif complete
-        # Clear the marker only once every window is in. After an incomplete
-        # window it stays at that window's start, so the next sync retries it
-        # even though last_synced_at moves when this sync completes.
-        clear_regular_sync_resume_at
+        # Every window is in, so the marker now sits at the end of the gap.
+        # Do not clear it here: process_accounts still has to run, and if
+        # that fails the next sync must resume from here instead of
+        # re-requesting windows that already imported. The syncer clears
+        # the marker together with last_synced_at once processing is done.
+        # After an incomplete window the marker stays at that window's
+        # start, so the next sync retries it even though last_synced_at
+        # moves when this sync completes.
+        simplefin_item.regular_sync_windows_complete = true
       end
     end
 
@@ -925,13 +950,22 @@ class SimplefinItem::Importer
     # The marker survives a failed sync: last_synced_at is derived from the
     # latest completed sync, so it does not move when a run fails partway.
     def persist_regular_sync_resume_at(resume_at, checkpoint_account_ids)
+      # Moving the marker forward is progress, so the retry budget starts
+      # over for the new pin point. Pinning it at or before where it was
+      # keeps the count this run already spent.
+      attempts = if simplefin_item.regular_sync_resume_at && resume_at > simplefin_item.regular_sync_resume_at
+        0
+      else
+        simplefin_item.regular_sync_resume_attempts
+      end
       # update_columns, not update!: a skipped account can leave an invalid
       # SimplefinAccount in the association, and writing the marker must not
       # fail validation because of the very window it is recording.
       simplefin_item.update_columns(
         regular_sync_resume_at: resume_at,
         regular_sync_resume_account_ids: checkpoint_account_ids[:linked],
-        regular_sync_resume_discovered_account_ids: checkpoint_account_ids[:discovered]
+        regular_sync_resume_discovered_account_ids: checkpoint_account_ids[:discovered],
+        regular_sync_resume_attempts: attempts
       )
     end
 
@@ -941,7 +975,8 @@ class SimplefinItem::Importer
       simplefin_item.update_columns(
         regular_sync_resume_at: nil,
         regular_sync_resume_account_ids: [],
-        regular_sync_resume_discovered_account_ids: []
+        regular_sync_resume_discovered_account_ids: [],
+        regular_sync_resume_attempts: 0
       )
     end
 
