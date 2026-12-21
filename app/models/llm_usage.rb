@@ -93,18 +93,9 @@ class LlmUsage < ApplicationRecord
     # Completion tokens: roughly one category name per transaction
     estimated_completion_tokens = transaction_count * 50
 
-    input, output = rates(model)
+    input, output = model.rate(:input), model.rate(:output)
     return unless input && output
 
     ((estimated_prompt_tokens * input + estimated_completion_tokens * output) / 1_000_000.0).round(6)
-  end
-
-  # [input, output] USD per million tokens for `model`, nil where unknown.
-  def self.rates(model)
-    provider = model.endpoint.ruby_llm_provider
-    listed = RubyLLM.models.find(model.name, provider:) if provider && !Ai::PriceOverrides.unknown?(provider, model.name)
-    %i[input output].map { model.prices[_1] || listed&.price(_1) }
-  rescue RubyLLM::ModelNotFoundError
-    %i[input output].map { model.prices[_1] }
   end
 end

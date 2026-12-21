@@ -33,27 +33,46 @@ class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
     assert_in_delta 0.00114, succeeded.estimated_cost, 1e-9, "RubyLLM's price for the model, cache reads at the cached rate"
   end
 
-  # RubyLLM's prices are global and can't be unset, so this prices a model id nothing else uses.
-  test "a model's own prices replace RubyLLM's, and a model with none records no cost" do
-    @model = ai_model(name: "sure-usage-test-model", endpoint: @endpoint)
-    stub_request(:post, URL).to_return(status: 200, body: OK.merge(model: @model.name).to_json, headers: json)
+  test "a model's own prices replace RubyLLM's, and clearing them takes effect on the next call" do
+    unlisted = ai_model(name: "sure-usage-test-model", endpoint: @endpoint)
 
-    unpriced = @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup))
-    assert_nil unpriced.estimated_cost, "RubyLLM lists no price for it"
+    assert_nil cost_on(unlisted), "RubyLLM lists no price for it"
+    assert_in_delta (200 * 10.0 + 1_000 * 1.0 + 30 * 100.0) / 1_000_000,
+                    cost_on(unlisted.with(prices: { input: 10.0, output: 100.0, cache_read: 1.0 })), 1e-9
+    assert_nil cost_on(unlisted)
+  end
 
-    priced_config = Ai::Config.new(endpoints: [ @endpoint ], models: [ @model.with(prices: { input: 10.0, output: 100.0, cache_read: 1.0 }) ])
-    Ai::Config.override = priced_config
-    priced_config.apply_prices
-    priced = @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup))
-    assert_in_delta (200 * 10.0 + 1_000 * 1.0 + 30 * 100.0) / 1_000_000, priced.estimated_cost, 1e-9
+  test "one model on two endpoints costs what each endpoint charges" do
+    dear = ai_model(name: "shared-model", endpoint: ai_endpoint(name: "dear"), prices: { input: 10, output: 0 })
+    cheap = ai_model(name: "shared-model", endpoint: ai_endpoint(name: "cheap"), prices: { input: 1, output: 0 })
 
-    cleared = Ai::Config.new(endpoints: [ @endpoint ], models: [ @model ])
-    Ai::Config.override = cleared
-    cleared.apply_prices
-    assert_nil @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup)).estimated_cost,
-               "a cleared price RubyLLM can't take back records N/A, not the old price"
-  ensure
-    Ai::PriceOverrides.reset!
+    assert_in_delta 0.012, cost_on(dear), 1e-9
+    assert_in_delta 0.0012, cost_on(cheap), 1e-9
+  end
+
+  test "a model priced without a cache rate bills cached tokens at its input rate, not as unknown" do
+    model = ai_model(name: "sure-usage-test-model", endpoint: @endpoint, prices: { input: 10, output: 100 })
+
+    assert_in_delta (1_200 * 10 + 30 * 100) / 1_000_000.0, cost_on(model), 1e-9
+  end
+
+  test "Mistral and Gemini models cost what their own provider lists, with a preset or only its URL" do
+    { mistral: "mistral-medium-latest", gemini: "gemini-2.5-flash" }.each do |provider, name|
+      expected = RubyLLM.models.find(name, provider:).cost_for(RubyLLM::Tokens.new(input: 200, cache_read: 1_000, output: 30)).total
+      assert_operator expected, :>, 0
+      base_url = Ai::Preset.fetch(provider).fields["base_url"]
+
+      [ provider, nil ].each do |preset|
+        assert_in_delta expected, cost_on(ai_model(name:, endpoint: ai_endpoint(name: "eu", preset:, base_url:))), 1e-9, "#{name}, preset #{preset.inspect}"
+      end
+    end
+  end
+
+  test "the amount a provider reports wins over the model's prices" do
+    endpoint = ai_endpoint(name: "router", preset: :openrouter, base_url: "https://openrouter.ai/api/v1")
+    model = ai_model(name: "some/model", endpoint:, prices: { input: 10, output: 100 })
+
+    assert_in_delta 0.42, cost_on(model, reply: OK.merge(usage: OK[:usage].merge(cost: 0.42))), 1e-9
   end
 
   test "a request the provider refused before running records zero — proof it wasn't billed" do
@@ -185,6 +204,14 @@ class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
 
   private
     def json = { "Content-Type" => "application/json" }
+
+    # The cost recorded for one call on `model`.
+    def cost_on(model, reply: OK)
+      url = "#{model.endpoint.base_url}/chat/completions"
+      stub_request(:post, url).to_return(status: 200, body: reply.merge(model: model.name).to_json, headers: json)
+      @model, @transport = model, Ai::Transport.for(model.endpoint)
+      @family.llm_usages.find_by!(call_id: run_call(feature: :bill_setup)).estimated_cost
+    end
 
     # A call as a generation makes it: a call context with the family, the transport's
     # retries, one .ai event.

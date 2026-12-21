@@ -14,6 +14,12 @@ class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :
 
     def find(key) = key && all[key.to_sym]
 
+    # The OpenAI-compatible preset whose own URL is on the same host as `url`.
+    def compatible_at(url)
+      host = host_of(url) or return
+      all.values.find { _1.fields["protocol"] == "compatible" && host_of(_1.fields["base_url"]) == host }
+    end
+
     def fetch(key) = find(key) || raise(KeyError, "no preset #{key} in config/ai/presets")
 
     def load_file(path)
@@ -28,6 +34,13 @@ class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :
           default_routes: data["default_routes"].to_h.freeze, schema_dialect: dialect&.to_sym,
           pdf_limits: data["pdf_limits"]&.symbolize_keys&.freeze)
     end
+
+    private
+      def host_of(url)
+        URI.parse(url.to_s).host&.downcase
+      rescue URI::InvalidURIError
+        nil
+      end
   end
 
   # The models the preset lists, each with model_defaults for what it leaves out.

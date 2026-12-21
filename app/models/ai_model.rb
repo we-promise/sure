@@ -19,7 +19,7 @@ class AiModel < ApplicationRecord
 
   def capable?(*needed) = needed.flatten.all? { capabilities.include?(_1.to_s) }
 
-  # The prices set for this model, as RubyLLM's Configuration#price takes them.
+  # The prices set for this model, by kind (Ai::Config::Model::PRICE_KINDS).
   def prices = PRICES.filter_map { |kind, column| [ kind, public_send(column).to_f ] unless public_send(column).nil? }.to_h
 
   def to_config(endpoint)

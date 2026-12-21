@@ -23,15 +23,31 @@ module Ai::RubyLlmInternals
     RubyLLM::ActiveRecord::ChatQueue.new(chat).push(content:, attachments: nil, steer: true, sender: nil)
   end
 
-  # The registry's own price for a model (USD per million tokens of `kind`: input, output,
-  # cache_read or cache_write), before Configuration#price replaced it; nil when it has none.
-  # Configuration#price can't be undone, so Ai::PriceOverrides sets this back instead.
-  def registry_price(model_name, provider:, kind:)
-    column = { input: :input, output: :output, cache_read: :cache_read_input, cache_write: :cache_write_input }.fetch(kind)
-    RubyLLM.models.find(model_name, provider:).registry_pricing.text_tokens.public_send(column)
-  rescue RubyLLM::ModelNotFoundError
-    nil
+  # A RubyLLM::Model with the registry's prices for `model_name` under `provider`, and `prices`
+  # (Ai::Config::Model::PRICE_KINDS) in their place. RubyLLM's public way to set a price,
+  # Configuration#price, is one global table by provider and name, so it can't tell two endpoints or
+  # two families apart.
+  #
+  # Without a cache rate cached tokens bill at the input rate: RubyLLM would otherwise call the
+  # whole request's cost unknown, and spending limits wouldn't count it.
+  def priced_model(model_name, provider:, prices: {})
+    data = registry_data(model_name, provider)
+    pricing = RubyLLM::Model::Pricing
+    model = RubyLLM::Model.new(prices.any? ? data.merge(pricing: pricing.overridden(data[:pricing], prices)) : data)
+    input = model.price(:input) or return model
+
+    missing = %i[cache_read cache_write].reject { model.price(_1) }
+    missing.empty? ? model : RubyLLM::Model.new(model.to_h.merge(pricing: pricing.overridden(model.to_h[:pricing], missing.index_with(input))))
   end
+
+  def registry_data(model_name, provider)
+    raise RubyLLM::ModelNotFoundError, model_name if provider.nil?
+
+    RubyLLM.models.find(model_name, provider:).to_h
+  rescue RubyLLM::ModelNotFoundError
+    { id: model_name, name: model_name, provider: provider.to_s, pricing: {} }
+  end
+  private_class_method :registry_data
 
   # Has a chat provider class send each request's messages through `filter` (given the messages
   # and the provider's slug). Provider#complete is the one place a turn's every request passes,
