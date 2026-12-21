@@ -7,6 +7,14 @@ class Assistant::Function
     def description
       raise NotImplementedError, "Subclasses must implement the description class method"
     end
+
+    # Whether #call can run under MCP's read-only mode (see McpController).
+    # False by default — a new Function is a write tool until its author reads
+    # its own #call and opts it in. Only flip this after confirming #call
+    # performs no INSERT, UPDATE, DELETE, file write, or other mutation.
+    def read_only?
+      false
+    end
   end
 
   # The AI feature (a key in Ai::Routes::MATRIX) a tool calls a model for, if any. A tool that
