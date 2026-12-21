@@ -28,7 +28,7 @@ zh-TW:
     marked_inactive: 定期交易已標記為停用
     marked_active: 定期交易已標記為啟用
     deleted: 定期交易已刪除
-    confirm_delete: 您確定要刪除此定期交易嗎？
+    confirm_delete: "要將 %{name} 從帳單中移除嗎？您的交易會完全保持原樣，這只會移除這筆帳單和它的付款排程。"
     marked_as_recurring: 交易已標記為定期交易
     already_exists: 此規律已存在手動建立的定期交易
     creation_failed: 建立定期交易失敗。請檢查交易詳情並再試一次。
