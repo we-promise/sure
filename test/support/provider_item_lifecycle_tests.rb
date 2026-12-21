@@ -90,8 +90,9 @@ module ProviderItemLifecycleTests
         assert account_flow_class.update_item_with_cache_expiration(provider_item, family: provider_item.family, attributes: { name: "Renamed" })
         assert_equal [ "cached" ], Rails.cache.read(key)
 
-        # Every kit provider takes a base URL, so it is checked even if a provider's list drops it.
-        (account_flow_class.cache_sensitive_params | [ :base_url ]).each do |param|
+        # A provider with a base URL must list it, so it is checked even if the list drops it.
+        base_url = provider_item.has_attribute?(:base_url) ? [ :base_url ] : []
+        (account_flow_class.cache_sensitive_params | base_url).each do |param|
           Rails.cache.write(key, [ "cached" ])
           value = provider_item.public_send(param).presence || "rotated-#{param}"
 
