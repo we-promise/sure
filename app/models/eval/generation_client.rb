@@ -27,6 +27,9 @@ class Eval::GenerationClient
   # endpoint: the Ai::Config::Endpoint the run measures; model: its model name; budget: the
   # installed model whose context window, output limit and batch size the run keeps.
   def initialize(endpoint:, model:, budget: nil)
+    # Jev's judgement answers without a prompt, so a candidate prompt would score as Jev's own.
+    raise ArgumentError, "EVAL_PROMPT doesn't apply to Jev, which uses no prompt" if endpoint.protocol == :jev && ENV["EVAL_PROMPT"].present?
+
     @endpoint, @model_name, @budget = endpoint, model, budget
   end
 
