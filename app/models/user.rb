@@ -274,6 +274,8 @@ class User < ApplicationRecord
     when "external"
       Assistant::External.available_for?(self)
     else
+      return Provider::OllamaCloud.configured? if Setting.llm_provider == "ollama_cloud"
+
       openai_configured? || anthropic_configured?
     end
   end

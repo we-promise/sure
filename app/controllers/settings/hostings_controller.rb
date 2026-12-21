@@ -16,8 +16,8 @@ class Settings::HostingsController < ApplicationController
 
   guard_feature unless: -> { self_hosted? }
 
-  before_action :ensure_admin, only: [ :update, :clear_cache, :disconnect_external_assistant, :generate_web_push_keys ]
-  before_action :ensure_instance_settings_manager, only: [ :update, :disconnect_external_assistant, :generate_web_push_keys ]
+  before_action :ensure_admin, only: [ :ollama_models, :update, :clear_cache, :disconnect_external_assistant, :generate_web_push_keys ]
+  before_action :ensure_instance_settings_manager, only: [ :ollama_models, :update, :disconnect_external_assistant, :generate_web_push_keys ]
   before_action :ensure_super_admin_for_onboarding, only: :update
   before_action :ensure_super_admin, only: :reset_market_data
 
@@ -64,6 +64,12 @@ class Settings::HostingsController < ApplicationController
     @terrascoutx_usage = Provider::Registry.get_provider(:terrascoutx)&.usage
 
     load_external_assistant_models
+  end
+
+  def ollama_models
+    @models = Provider::OllamaCloud.available_models
+    @selected_model = Provider::OllamaCloud.effective_model
+    render layout: false
   end
 
   def update
@@ -225,6 +231,11 @@ class Settings::HostingsController < ApplicationController
       sync_market_data_scheduler!
     end
 
+    update_encrypted_setting(:ollama_api_key)
+    if hosting_params.key?(:ollama_model)
+      Setting.ollama_model = hosting_params[:ollama_model].to_s.strip.presence
+    end
+
     update_encrypted_setting(:openai_access_token)
 
     # Validate OpenAI configuration before updating
@@ -280,7 +291,7 @@ class Settings::HostingsController < ApplicationController
 
     if hosting_params.key?(:llm_provider)
       provider = hosting_params[:llm_provider].to_s
-      if %w[openai anthropic].include?(provider)
+      if Provider::Registry::LLM_PROVIDERS.key?(provider)
         Setting.llm_provider = provider
       end
     end
@@ -426,7 +437,7 @@ class Settings::HostingsController < ApplicationController
     # Strong parameters for the self-hosting settings form.
     def hosting_params
       return ActionController::Parameters.new unless params.key?(:setting)
-      params.require(:setting).permit(:onboarding_state, :require_email_confirmation, :invite_only_default_family_id, :demo_family_refresh_enabled, :demo_family_refresh_family_id, :brand_fetch_client_id, :brand_fetch_high_res_logos, :web_push_vapid_public_key, :web_push_vapid_public_key_rendered, :web_push_vapid_private_key, :web_push_vapid_private_key_rendered, :web_push_vapid_subject, :web_push_vapid_subject_rendered, :twelve_data_api_key, :tiingo_api_key, :eodhd_api_key, :alpha_vantage_api_key, :tinkoff_invest_api_key, :mansa_api_key, :rentcast_api_key, :realie_api_key, :chimnie_api_key, :terrascoutx_api_key, :openai_access_token, :openai_uri_base, :openai_model, :openai_json_mode, :anthropic_access_token, :anthropic_base_url, :anthropic_model, :jev_api_key, :jev_endpoint, :jev_model, :categorization_provider, :llm_provider, :llm_context_window, :llm_max_response_tokens, :llm_max_items_per_call, :openai_request_timeout, :ai_response_timeout, :ai_health_probe_timeout, :ai_local_chat_first, :exchange_rate_provider, :securities_provider, :syncs_include_pending, :plaid_transactions_refresh_mode, :auto_sync_enabled, :auto_sync_time, :market_data_sync_enabled, :market_data_sync_time, :page_cache_days, :page_cache_max_mb, :page_cache_cooldown_minutes, :external_assistant_url, :external_assistant_token, :external_assistant_model, securities_providers: [])
+      params.require(:setting).permit(:onboarding_state, :require_email_confirmation, :invite_only_default_family_id, :demo_family_refresh_enabled, :demo_family_refresh_family_id, :brand_fetch_client_id, :brand_fetch_high_res_logos, :web_push_vapid_public_key, :web_push_vapid_public_key_rendered, :web_push_vapid_private_key, :web_push_vapid_private_key_rendered, :web_push_vapid_subject, :web_push_vapid_subject_rendered, :twelve_data_api_key, :tiingo_api_key, :eodhd_api_key, :alpha_vantage_api_key, :tinkoff_invest_api_key, :mansa_api_key, :rentcast_api_key, :realie_api_key, :chimnie_api_key, :terrascoutx_api_key, :ollama_api_key, :ollama_model, :openai_access_token, :openai_uri_base, :openai_model, :openai_json_mode, :anthropic_access_token, :anthropic_base_url, :anthropic_model, :jev_api_key, :jev_endpoint, :jev_model, :categorization_provider, :llm_provider, :llm_context_window, :llm_max_response_tokens, :llm_max_items_per_call, :openai_request_timeout, :ai_response_timeout, :ai_health_probe_timeout, :ai_local_chat_first, :exchange_rate_provider, :securities_provider, :syncs_include_pending, :plaid_transactions_refresh_mode, :auto_sync_enabled, :auto_sync_time, :market_data_sync_enabled, :market_data_sync_time, :page_cache_days, :page_cache_max_mb, :page_cache_cooldown_minutes, :external_assistant_url, :external_assistant_token, :external_assistant_model, securities_providers: [])
     end
 
     def load_external_assistant_models
@@ -584,7 +595,7 @@ class Settings::HostingsController < ApplicationController
     # Everything under params[:setting] is stored in the global Setting and
     # applies to every family; params[:family] only touches Current.family.
     def ensure_instance_settings_manager
-      return unless action_name.in?(%w[disconnect_external_assistant generate_web_push_keys]) || params.key?(:setting)
+      return unless action_name.in?(%w[ollama_models disconnect_external_assistant generate_web_push_keys]) || params.key?(:setting)
       redirect_to settings_hosting_path, alert: t(".not_authorized") unless Current.user.manages_instance_settings?
     end
 

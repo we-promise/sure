@@ -288,14 +288,14 @@ class AiHealth
       def configured_endpoint(provider)
         config = Ai::Config.current
         case provider
-        when :anthropic then config.endpoint(:anthropic)
+        when :anthropic, :ollama_cloud then config.endpoint(provider)
         when :openai then config.endpoint(:openai) || config.endpoint(:openai_compatible)
         when :openai_compatible then config.embedding_model&.endpoint
         end
       end
 
       def raise_unsupported_provider!(provider)
-        raise Failure, :unsupported_provider unless provider.to_sym.in?(%i[openai anthropic])
+        raise Failure, :unsupported_provider unless provider.to_sym.in?(%i[openai anthropic ollama_cloud])
       end
 
       # A client error can mean "your tools payload" or "your request, tools or

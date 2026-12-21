@@ -58,6 +58,8 @@ class Chat < ApplicationRecord
     # provider's classes would later raise "no LLM provider supports model …"
     # even when the other provider is configured.
     def default_model
+      return Provider::OllamaCloud.effective_model if Setting.llm_provider == "ollama_cloud"
+
       prefers_anthropic = Setting.llm_provider == "anthropic"
 
       if prefers_anthropic && Provider::Anthropic.configured?

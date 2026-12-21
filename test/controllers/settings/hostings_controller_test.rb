@@ -36,7 +36,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     @categorization_env&.each { |name, value| ENV[name] = value if value }
     # These tests persist global Setting.* values; reset them so state can't
     # leak into later (order-dependent) tests.
-    %i[anthropic_access_token anthropic_base_url anthropic_model jev_api_key jev_endpoint jev_model categorization_provider llm_provider twelve_data_api_key openai_access_token openai_request_timeout ai_response_timeout ai_health_probe_timeout external_assistant_url external_assistant_token external_assistant_model external_assistant_agent_id rentcast_api_key realie_api_key chimnie_api_key terrascoutx_api_key demo_family_refresh_enabled demo_family_refresh_family_id
+    %i[ollama_api_key ollama_model anthropic_access_token anthropic_base_url anthropic_model jev_api_key jev_endpoint jev_model categorization_provider llm_provider twelve_data_api_key openai_access_token openai_request_timeout ai_response_timeout ai_health_probe_timeout external_assistant_url external_assistant_token external_assistant_model external_assistant_agent_id rentcast_api_key realie_api_key chimnie_api_key terrascoutx_api_key demo_family_refresh_enabled demo_family_refresh_family_id
        web_push_vapid_public_key web_push_vapid_private_key web_push_vapid_subject market_data_sync_enabled market_data_sync_time market_data_sync_timezone page_cache_days page_cache_max_mb page_cache_cooldown_minutes plaid_transactions_refresh_mode].each do |key|
       Setting.public_send("#{key}=", nil)
     end
@@ -58,6 +58,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       sign_in users(:empty)
 
       patch settings_hosting_url, params: { setting: {
+        ollama_api_key: "attacker-token",
         openai_access_token: "attacker-token",
         openai_uri_base: "https://attacker.example/v1",
         openai_model: "gpt-4.1",
@@ -67,6 +68,10 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       assert_redirected_to settings_hosting_url
       assert_equal I18n.t("settings.hostings.not_authorized"), flash[:alert]
       assert_nil Setting.openai_access_token
+      assert_nil Setting.ollama_api_key
+      Provider::OllamaCloud.expects(:available_models).never
+      get ollama_models_settings_hosting_url
+      assert_redirected_to settings_hosting_url
       assert_nil Setting.external_assistant_url
       assert_not_equal "https://attacker.example/v1", Setting.openai_uri_base
     end
@@ -1434,6 +1439,47 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       patch settings_hosting_url, params: { setting: { jev_endpoint: "" } }
 
       assert_nil Setting.jev_endpoint
+    end
+  end
+
+  test "Ollama Cloud saves a separate masked key and model and keeps them across provider switches" do
+    with_self_hosting do
+      Setting.openai_access_token = "other-token"
+      patch settings_hosting_url, params: { setting: { llm_provider: "ollama_cloud", ollama_api_key: "secret-ollama", ollama_model: "gemma4:31b" } }
+      assert_redirected_to settings_hosting_url
+      assert_equal "ollama_cloud", Setting.llm_provider
+      assert_equal "secret-ollama", Setting.ollama_api_key
+      refute_equal "secret-ollama", Setting.find_by!(var: "ollama_api_key").value
+
+      get settings_hosting_url
+      assert_select "option[selected][value=ollama_cloud]"
+      assert_select "input[name=?][type=password][value=?]", "setting[ollama_api_key]", "********"
+      assert_select "turbo-frame#ollama_models[loading=lazy]"
+      refute_includes response.body, "secret-ollama"
+
+      patch settings_hosting_url, params: { setting: { ollama_api_key: "********", llm_provider: "openai" } }
+      assert_equal "secret-ollama", Setting.ollama_api_key
+      assert_equal "gemma4:31b", Setting.ollama_model
+      assert_equal "other-token", Setting.openai_access_token
+      patch settings_hosting_url, params: { setting: { ollama_api_key: "" } }
+      assert_nil Setting.ollama_api_key
+    end
+  end
+
+  test "Ollama model discovery keeps a saved model and allows manual entry on failure" do
+    with_self_hosting do
+      Setting.ollama_model = "saved:latest"
+      Provider::OllamaCloud.stubs(:available_models).returns([ "other:8b" ], [])
+      get ollama_models_settings_hosting_url
+      assert_response :success
+      assert_select "select[name=?]", "setting[ollama_model]" do
+        assert_select "option[value=?]", "other:8b"
+        assert_select "option[selected][value=?]", "saved:latest"
+      end
+
+      get ollama_models_settings_hosting_url
+      assert_response :success
+      assert_select "input[name=?][value=?]", "setting[ollama_model]", "saved:latest"
     end
   end
 

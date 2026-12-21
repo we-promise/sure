@@ -1,0 +1,20 @@
+<%= turbo_frame_tag "ollama_models" do %>
+  <%= styled_form_with model: Setting.new, url: settings_hosting_path, method: :patch,
+                       data: { controller: "auto-submit-form" } do |form| %>
+    <% if @models.any? %>
+      <%= form.select :ollama_model, options_for_select(@models | [ @selected_model ], @selected_model),
+                      { label: t(".model") }, { data: { "auto-submit-form-target": "auto" } } %>
+    <% else %>
+      <%= form.text_field :ollama_model, label: t(".model"), value: @selected_model,
+                          autocomplete: "off", autocapitalize: "none", spellcheck: "false",
+                          data: { "auto-submit-form-target": "auto" } %>
+      <p role="status" class="text-xs text-warning mt-1"><%= t(".unavailable") %></p>
+    <% end %>
+    <p class="text-xs text-secondary mt-1">
+      <%= t("settings.hostings.openai_settings.model_function_calling_help") %>
+      <% if Current.user.super_admin? %>
+        <%= link_to t("settings.hostings.openai_settings.model_function_calling_link"), admin_system_health_path(tab: "ai"), class: "underline" %>
+      <% end %>
+    </p>
+  <% end %>
+<% end %>

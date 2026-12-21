@@ -20,6 +20,8 @@ class Setting < RailsSettings::Base
   field :anthropic_access_token, type: :string, default: ENV["ANTHROPIC_ACCESS_TOKEN"].presence || ENV["ANTHROPIC_API_KEY"].presence
   field :anthropic_model, type: :string, default: ENV["ANTHROPIC_MODEL"]
   field :anthropic_base_url, type: :string, default: ENV["ANTHROPIC_BASE_URL"]
+  field :ollama_api_key, type: :string
+  field :ollama_model, type: :string
   field :llm_provider, type: :string, default: ENV.fetch("LLM_PROVIDER", "openai")
 
   # Jev (TypeSafe), a decision model, not an LLM: TypeSafe's own endpoint or a
@@ -174,6 +176,7 @@ class Setting < RailsSettings::Base
       terrascoutx_api_key
       openai_access_token
       anthropic_access_token
+      ollama_api_key
       jev_api_key
       external_assistant_token
       plaid_secret

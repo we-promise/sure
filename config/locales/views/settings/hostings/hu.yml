@@ -95,8 +95,17 @@ hu:
         high_res_label: Nagy felbontású logók engedélyezése
         high_res_description: Ha engedélyezve van, a logók 120x120 felbontásban kerülnek lekérésre 40x40 helyett. Ez élesebb képeket biztosít nagy felbontású kijelzőkön.
       llm_provider_selector:
+        provider_ollama_cloud: Ollama Cloud
         max_items_per_call_label: Maximális elemek kötegenként (nem kötelező)
         max_items_per_call_help: "Felső korlát az automatikus kategorizálási / kereskedő-felismerési kötegeknél. Alapértelmezett: 25. OpenAI-kompatibilis szolgáltatóknál a nagyobb kötegek automatikusan felosztódnak a kontextusablakba féréshez."
+      ollama_cloud_settings:
+        description: "Az Ollama Cloud feldolgozza a kéréseket és a bennük szereplő pénzügyi adatokat."
+        api_key: "API-kulcs"
+        get_key: "Ollama API-kulcs igénylése"
+        loading: "Modellek betöltése…"
+      ollama_models:
+        model: "Modell"
+        unavailable: "Nem sikerült betölteni a modelleket. Adja meg a modell nevét."
       openai_settings:
         description: Add meg a hozzáférési tokent, és opcionálisan konfigurálj egy egyéni OpenAI-kompatibilis szolgáltatót
         env_configured_message: Sikeresen konfigurálva környezeti változókon keresztül.

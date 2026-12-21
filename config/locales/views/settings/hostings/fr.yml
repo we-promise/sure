@@ -162,6 +162,7 @@ fr:
         model_label: Modèle (Optionnel)
         model_placeholder: jev-latest (par défaut)
       llm_provider_selector:
+        provider_ollama_cloud: Ollama Cloud
         data_retention: Les entrées de l'API ne sont pas utilisées pour entraîner les modèles par défaut ; les API hébergées des fournisseurs conservent les données pendant environ 30 jours pour des raisons de confiance et de sécurité. Les terminaux personnalisés ou auto-hébergés suivent votre propre politique.
         data_retention_heading: Traitement des données
         description: Choisissez quel LLM alimente le chat IA. Les opérations par lots (catégorisation des transactions, détection des commerçants et traitement des PDF) utilisent actuellement toujours OpenAI.
@@ -185,6 +186,14 @@ fr:
         step_2: Copiez votre clé API et collez-la ci-dessous.
         title: Mansa
       not_authorized: Vous n'êtes pas autorisé(e) à effectuer cette action
+      ollama_cloud_settings:
+        description: "Ollama Cloud traite vos demandes et les données financières qu’elles contiennent."
+        api_key: "Clé API"
+        get_key: "Obtenir une clé API Ollama"
+        loading: "Chargement des modèles…"
+      ollama_models:
+        model: "Modèle"
+        unavailable: "Impossible de charger les modèles. Saisissez un nom de modèle."
       openai_settings:
         access_token_label: Jeton d'accès
         access_token_placeholder: Entrez votre jeton d'accès ici

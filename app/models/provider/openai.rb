@@ -623,6 +623,8 @@ class Provider::Openai < Provider
       ]
     end
 
+    def usage_provider(model) = LlmUsage.infer_provider(model)
+
     def record_llm_usage(family:, model:, operation:, usage: nil, error: nil)
       return unless family
 
@@ -639,7 +641,7 @@ class Provider::Openai < Provider
           LlmUsage.calculate_cost(model: model, prompt_tokens: prompt_tokens, completion_tokens: completion_tokens)
         end
 
-        inferred_provider = LlmUsage.infer_provider(model)
+        inferred_provider = usage_provider(model)
         family.llm_usages.create!(
           provider: inferred_provider,
           model: model,
@@ -680,7 +682,7 @@ class Provider::Openai < Provider
         Rails.logger.info("Recording LLM usage without cost estimate for unknown model: #{model} (custom provider: #{custom_provider?})")
       end
 
-      inferred_provider = LlmUsage.infer_provider(model)
+      inferred_provider = usage_provider(model)
       family.llm_usages.create!(
         provider: inferred_provider,
         model: model,

@@ -31,6 +31,16 @@ ro:
         label: ID Client
         placeholder: Introdu ID-ul tău de Client aici
         title: Setări Brandfetch
+      llm_provider_selector:
+        provider_ollama_cloud: Ollama Cloud
+      ollama_cloud_settings:
+        description: "Ollama Cloud procesează solicitările tale și datele financiare incluse în ele."
+        api_key: "Cheie API"
+        get_key: "Obține o cheie API Ollama"
+        loading: "Se încarcă modelele…"
+      ollama_models:
+        model: "Model"
+        unavailable: "Modelele nu au putut fi încărcate. Introdu numele modelului."
       openai_settings:
         description: Introdu tokenul de acces și configurează opțional un furnizor personalizat compatibil cu OpenAI
         env_configured_message: Configurat cu succes prin variabile de mediu.

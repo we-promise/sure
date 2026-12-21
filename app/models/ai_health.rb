@@ -40,6 +40,8 @@ class AiHealth
     @anthropic_credentials_configured
   end
 
+  def ollama_cloud_credentials_configured? = @ollama_cloud_credentials_configured
+
   def llm_configured?
     @llm_provider.present?
   end
@@ -140,6 +142,7 @@ class AiHealth
       @openai_custom_endpoint = openai_uri_base.present? && !hosted_openai_endpoint?(openai_uri_base)
       @selected_llm_provider = selected_provider_name(@selected_llm_protocol)
       @openai_credentials_configured = safely(false) { Provider::Openai.configured? }
+      @ollama_cloud_credentials_configured = safely(false) { Provider::OllamaCloud.configured? }
       @anthropic_credentials_configured = safely(false) { Provider::Anthropic.configured? }
       @llm_provider = safely(nil) { Assistant.builtin_provider }
       @effective_llm_protocol = protocol_name(@llm_provider)
@@ -266,11 +269,14 @@ class AiHealth
     end
 
     def normalized_llm_provider(value)
+      return :ollama_cloud if value.to_s == "ollama_cloud"
+
       value.to_s == "anthropic" ? :anthropic : :openai
     end
 
     def protocol_name(provider)
       case provider
+      when Provider::OllamaCloud then :ollama_cloud
       when Provider::Openai then :openai
       when Provider::Anthropic then :anthropic
       end
@@ -308,6 +314,7 @@ class AiHealth
 
     def effective_model(provider)
       case provider
+      when :ollama_cloud then Provider::OllamaCloud.effective_model
       when :anthropic then Provider::Anthropic.effective_model
       else Provider::Openai.effective_model
       end
@@ -323,10 +330,14 @@ class AiHealth
     end
 
     def raw_endpoint(provider)
+      return Provider::OllamaCloud::BASE_URL if provider == :ollama_cloud
+
       provider == :anthropic ? anthropic_base_url : openai_uri_base
     end
 
     def access_token(provider)
+      return Provider::OllamaCloud.api_key if provider == :ollama_cloud
+
       if provider == :anthropic
         ENV["ANTHROPIC_ACCESS_TOKEN"].presence ||
           ENV["ANTHROPIC_API_KEY"].presence ||

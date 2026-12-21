@@ -155,6 +155,7 @@ nb:
             openai_credentials: OpenAI-legitimasjon
             openai_compatible_credentials: Legitimasjon for OpenAI-kompatibelt API
             anthropic_credentials: Anthropic-legitimasjon
+            ollama_cloud_credentials: Ollama Cloud-legitimasjon
             adapter: Adapter
             adapter_available: Adapter tilgjengelig
             pgvector_extension: Vektorutvidelse i PostgreSQL
@@ -172,6 +173,7 @@ nb:
             openai: OpenAI
             openai_compatible: OpenAI-kompatibel
             anthropic: Anthropic
+            ollama_cloud: Ollama Cloud
             ollama: Ollama
             openrouter: OpenRouter
             together: Together

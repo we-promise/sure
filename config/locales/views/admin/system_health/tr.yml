@@ -150,6 +150,7 @@ tr:
             openai_credentials: OpenAI kimlik bilgileri
             openai_compatible_credentials: OpenAI uyumlu API kimlik bilgileri
             anthropic_credentials: Anthropic kimlik bilgileri
+            ollama_cloud_credentials: Ollama Cloud kimlik bilgileri
             adapter: Adaptör
             adapter_available: Adaptör kullanılabilir
             pgvector_extension: PostgreSQL vector uzantısı
@@ -167,6 +168,7 @@ tr:
             openai: OpenAI
             openai_compatible: OpenAI uyumlu
             anthropic: Anthropic
+            ollama_cloud: Ollama Cloud
             ollama: Ollama
             openrouter: OpenRouter
             together: Together

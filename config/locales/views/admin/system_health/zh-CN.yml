@@ -332,6 +332,7 @@ zh-CN:
             openai_credentials: OpenAI 凭据
             openai_compatible_credentials: OpenAI 兼容 API 凭据
             anthropic_credentials: Anthropic 凭据
+            ollama_cloud_credentials: Ollama Cloud 凭据
             adapter: 适配器
             adapter_available: 适配器可用
             pgvector_extension: PostgreSQL vector 扩展
@@ -349,6 +350,7 @@ zh-CN:
             openai: OpenAI
             openai_compatible: OpenAI 兼容
             anthropic: Anthropic
+            ollama_cloud: Ollama Cloud
             ollama: Ollama
             openrouter: OpenRouter
             together: Together

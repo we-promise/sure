@@ -1,0 +1,21 @@
+<div class="space-y-4">
+  <div>
+    <h2 class="font-medium mb-1"><%= t("settings.hostings.llm_provider_selector.provider_ollama_cloud") %></h2>
+    <p class="text-sm text-secondary"><%= t(".description") %></p>
+  </div>
+
+  <%= styled_form_with model: Setting.new, url: settings_hosting_path, method: :patch,
+                       data: { controller: "auto-submit-form" } do |form| %>
+    <%= form.password_field :ollama_api_key,
+                            label: t(".api_key"),
+                            value: ("********" if Provider::OllamaCloud.configured?),
+                            autocomplete: "new-password", autocapitalize: "none", spellcheck: "false",
+                            data: { "auto-submit-form-target": "auto" } %>
+    <%= link_to t(".get_key"), "https://ollama.com/settings/keys", target: "_blank",
+                rel: "noopener noreferrer", class: "text-xs text-secondary underline" %>
+  <% end %>
+
+  <%= turbo_frame_tag "ollama_models", src: ollama_models_settings_hosting_path, loading: :lazy, target: "_top", class: "block" do %>
+    <p role="status" class="text-sm text-secondary"><%= t(".loading") %></p>
+  <% end %>
+</div>

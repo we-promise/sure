@@ -150,6 +150,7 @@ uk:
             openai_credentials: Облікові дані OpenAI
             openai_compatible_credentials: Облікові дані OpenAI-сумісного API
             anthropic_credentials: Облікові дані Anthropic
+            ollama_cloud_credentials: Облікові дані Ollama Cloud
             adapter: Адаптер
             adapter_available: Адаптер доступний
             pgvector_extension: Розширення vector для PostgreSQL
@@ -167,6 +168,7 @@ uk:
             openai: OpenAI
             openai_compatible: OpenAI-сумісний
             anthropic: Anthropic
+            ollama_cloud: Ollama Cloud
             ollama: Ollama
             openrouter: OpenRouter
             together: Together

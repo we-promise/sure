@@ -181,6 +181,7 @@ pt-PT:
             openai_credentials: Credenciais OpenAI
             openai_compatible_credentials: Credenciais de API compatíveis com OpenAI
             anthropic_credentials: Credenciais Anthropic
+            ollama_cloud_credentials: Credenciais Ollama Cloud
             adapter: Adaptador
             adapter_available: Adaptador disponível
             pgvector_extension: Extensão vector do PostgreSQL
@@ -197,6 +198,7 @@ pt-PT:
             openai: OpenAI
             openai_compatible: Compatível com OpenAI
             anthropic: Anthropic
+            ollama_cloud: Ollama Cloud
             ollama: Ollama
             openrouter: OpenRouter
             together: Together

@@ -40,6 +40,26 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_equal Ai::LegacyEnvConfig::VECTOR_STORE_MODEL, first_model(config, :embed).name
   end
 
+  test "Ollama Cloud uses its own credentials and chat completions even with OpenAI configured" do
+    Setting.stubs(:ollama_api_key).returns("ollama-secret")
+    Setting.stubs(:ollama_model).returns("my-model:70b")
+    config = build("LLM_PROVIDER" => "ollama_cloud", "OPENAI_ACCESS_TOKEN" => "openai-secret",
+                   "OPENAI_SUPPORTS_RESPONSES_ENDPOINT" => "true", "OPENAI_EXTRA_HEADERS" => '{"X-Team":"private"}')
+
+    assert_equal [ "ollama_cloud" ], config.routes_for(:chat).map { _1.endpoint.name }
+    model = first_model(config, :chat)
+    assert_equal "my-model:70b", model.name
+    assert_equal "https://ollama.com/v1", model.endpoint.base_url
+    assert_equal "ollama-secret", model.endpoint.api_key
+    assert_empty model.endpoint.extra_headers
+    refute model.endpoint.responses_api
+    assert_equal model, first_model(config, :detect_merchants)
+    assert_nil config.vector_store_backend
+
+    Setting.stubs(:ollama_api_key).returns(nil)
+    assert_empty build("LLM_PROVIDER" => "ollama_cloud", "OPENAI_ACCESS_TOKEN" => "openai-secret").routes_for(:chat)
+  end
+
   test "documents only on OpenAI's own API and Anthropic, vision as today" do
     openai = first_model(build("OPENAI_ACCESS_TOKEN" => "sk-test"), :extract_pdf)
     assert openai.capable?(:vision, :documents)

@@ -131,6 +131,7 @@ pt-BR:
         high_res_label: Ativar logotipos em alta resolução
         high_res_description: Quando ativado, os logotipos serão obtidos na resolução 120x120 em vez de 40x40. Isso gera imagens mais nítidas em telas de alta densidade (high-DPI).
       llm_provider_selector:
+        provider_ollama_cloud: Ollama Cloud
         title: Provedor de IA
         description: Escolha qual LLM alimenta o chat de IA, a detecção de estabelecimentos e o processamento de PDFs. A categorização de transações é configurada separadamente abaixo.
         env_configured_message: Configurado com sucesso através da variável de ambiente LLM_PROVIDER.
@@ -192,6 +193,14 @@ pt-BR:
         model_label: Modelo (opcional)
         model_placeholder: jev-latest (padrão)
         model_help: Por padrão, conecta direto à TypeSafe. Para acessar o Jev pelo OpenRouter, defina o endpoint como https://openrouter.ai/api/alpha/decisions e o modelo como ~typesafe/jev-latest.
+      ollama_cloud_settings:
+        description: "O Ollama Cloud processa suas solicitações e os dados financeiros nelas incluídos."
+        api_key: "Chave de API"
+        get_key: "Obter uma chave de API do Ollama"
+        loading: "Carregando modelos…"
+      ollama_models:
+        model: "Modelo"
+        unavailable: "Não foi possível carregar os modelos. Digite o nome do modelo."
       openai_settings:
         description: Insira o token de acesso e configure opcionalmente um provedor compatível com OpenAI personalizado
         env_configured_message: Configurado com sucesso através de variáveis de ambiente.
