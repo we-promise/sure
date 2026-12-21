@@ -44,6 +44,13 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "the holding drawer lazy-loads its price chart frame" do
+    get holding_path(@holding)
+
+    assert_select "turbo-frame##{ActionView::RecordIdentifier.dom_id(@holding, :price_chart)}[src=?][loading='lazy']",
+                  holding_price_chart_path(@holding)
+  end
+
   test "shows exact share count without rounding" do
     @holding.update!(qty: 10.374)
 

@@ -333,21 +333,21 @@ class Security < ApplicationRecord
     Money.new(@current_price.price, @current_price.currency)
   end
 
-  # Stored closes over the period (every close for All Time), in the currency
-  # of the latest stored close,
-  # since a security can carry prices in more than one currency. Nil when
-  # fewer than two closes fall in the period, as a line needs two points.
+  # Stored closes over the period (every close for All Time). A security can
+  # carry prices in more than one currency, and a line needs two points, so
+  # the series is in the currency of the latest close among those with at
+  # least two closes in the period (the most recently stored one when the
+  # latest date has several). Nil when no currency has two.
   def price_series(period: Period.last_30_days)
-    currency = prices.order(date: :desc, created_at: :desc).pick(:currency)
-    return nil unless currency
-
-    scope = prices.where(currency: currency)
+    scope = prices
     # All Time is anchored to the family's first activity, which can be later
     # than the security's first close; for a price chart it means every close.
     scope = scope.where(date: period.date_range) unless period.key == "all_time"
-    rows = scope.pluck(:date, :price)
-    return nil if rows.size < 2
+    plottable = scope.group(:currency).having("COUNT(*) >= 2").pluck(:currency)
+    currency = scope.where(currency: plottable).order(date: :desc, created_at: :desc).pick(:currency)
+    return nil unless currency
 
+    rows = scope.where(currency: currency).order(:date).pluck(:date, :price)
     Series.from_raw_values(rows.map { |date, price| { date: date, value: Money.new(price, currency) } })
   end
 

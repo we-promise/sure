@@ -34,4 +34,33 @@ class HoldingPriceChartsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
   end
+
+  test "picking a period does not change the user's default period" do
+    users(:family_admin).update!(default_period: "last_30_days")
+
+    get holding_price_chart_path(@holding), params: { period: "last_365_days" }
+
+    assert_response :success
+    assert_equal "last_30_days", users(:family_admin).reload.default_period
+  end
+
+  test "does not show a holding on an account the member has no share in" do
+    sign_in users(:family_member)
+
+    get holding_price_chart_path(@holding)
+
+    assert_response :not_found
+  end
+
+  test "compares against the available history when the period starts before the first close" do
+    security = Security.create!(ticker: "NEWPX", name: "Recent prices")
+    security.prices.create!(date: 3.days.ago.to_date, price: 8, currency: "USD")
+    security.prices.create!(date: 1.day.ago.to_date, price: 10, currency: "USD")
+    holding = @holding.account.holdings.create!(security: security, date: Date.current, qty: 1, price: 10, amount: 10, currency: "USD")
+
+    get holding_price_chart_path(holding), params: { period: "last_365_days" }
+
+    assert_response :success
+    assert_select "p", text: /#{Regexp.escape(I18n.t("holding_price_charts.show.vs_available_history"))}/
+  end
 end

@@ -464,6 +464,15 @@ class SecurityTest < ActiveSupport::TestCase
     assert_equal [ 10.years.ago.to_date, 1.day.ago.to_date ], security.price_series(period: period).values.map(&:date)
   end
 
+  test "price_series skips a newer currency with a single close in the period" do
+    security = Security.create!(ticker: "PSONE", name: "Price series one new close")
+    security.prices.create!(date: 3.days.ago.to_date, price: 8, currency: "USD")
+    security.prices.create!(date: 2.days.ago.to_date, price: 9, currency: "USD")
+    security.prices.create!(date: 1.day.ago.to_date, price: 7, currency: "EUR")
+
+    assert_equal [ Money.new(8, "USD"), Money.new(9, "USD") ], security.price_series.values.map(&:value)
+  end
+
   test "price_series is nil when the period holds fewer than two closes" do
     security = Security.create!(ticker: "PSNO", name: "Price series none")
     assert_nil security.price_series

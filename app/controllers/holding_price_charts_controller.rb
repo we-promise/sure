@@ -18,6 +18,12 @@ class HoldingPriceChartsController < ApplicationController
   end
 
   private
+    # A period picked on one security's chart is not the user's default for the
+    # Dashboard, the account charts and Reports.
+    def remember_period?
+      false
+    end
+
     def set_holding
       @holding = Current.family.holdings
                    .joins(:account)
