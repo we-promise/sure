@@ -7,7 +7,6 @@ class SimplefinItem::SyncerTest < ActiveSupport::TestCase
       family: @family,
       name: "SimpleFIN Syncer Test",
       access_url: "https://example.com/access",
-      last_synced_at: 100.days.ago,
       regular_sync_resume_at: Time.current,
       regular_sync_resume_account_ids: [ "sf_1" ],
       regular_sync_resume_discovered_account_ids: [ "sf_1" ],
@@ -18,6 +17,11 @@ class SimplefinItem::SyncerTest < ActiveSupport::TestCase
       currency: "USD", current_balance: 100
     )
     accounts(:depository).update!(simplefin_account_id: simplefin_account.id)
+    # last_synced_at is derived from the latest completed sync, not a column.
+    Sync.create!(
+      syncable: @item, status: "completed",
+      created_at: 100.days.ago, completed_at: 100.days.ago
+    )
     # The importer imported every window and left the marker at the end of
     # the gap for the syncer to clear.
     @item.regular_sync_windows_complete = true
