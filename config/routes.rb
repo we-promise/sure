@@ -502,6 +502,13 @@ Rails.application.routes.draw do
   # Hub page fronting budgets + goals under a single "Plan" nav entry.
   resource :plan, only: :show
 
+  # The signed-in user's retirement plan. Singular: a user edits only their
+  # own plan, so no id ever reaches the route.
+  resource :retirement_plan, only: %i[show edit update] do
+    get :monte_carlo
+    resources :streams, only: %i[new create edit update destroy], controller: "retirement_plans/streams"
+  end
+
   # Family-wide investment hub, built on the Reports section framework.
   resource :portfolio, only: :show do
     patch :update_preferences
@@ -867,6 +874,7 @@ Rails.application.routes.draw do
       resources :tags, only: [ :index, :show, :create, :update, :destroy ]
 
       resources :transactions, only: [ :index, :show, :create, :update, :destroy ] do
+        resources :attachments, only: [ :create, :destroy ], controller: "transaction_attachments"
         resource :split, only: [ :show, :create, :update, :destroy ]
       end
       resources :trades, only: [ :index, :show, :create, :update, :destroy ]
