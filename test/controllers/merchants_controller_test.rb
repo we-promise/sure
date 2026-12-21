@@ -61,6 +61,22 @@ class MerchantsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a refund with no purchase lowers the merchant's spending, not its purchase count" do
+    2.times { create_transaction(account: accounts(:depository), name: "Netflix plan", merchant: @merchant, amount: 100) }
+    create_transaction(account: accounts(:depository), name: "Netflix refund", merchant: @merchant, amount: -80, kind: "refund")
+    figure = ->(label) { css_select("dt").find { |dt| dt.text == label }.next_element.text.strip }
+
+    get merchant_url(@merchant)
+    assert_equal [ "$120.00", "$60.00" ], [ figure.call("Total spending"), figure.call("Average transaction") ]
+
+    # The income filter lists the refund as well.
+    get merchant_url(@merchant, q: { types: [ "income", "expense" ] })
+    assert_equal [ "$120.00", "$60.00" ], [ figure.call("Total spending"), figure.call("Average transaction") ]
+
+    get merchant_url(@merchant, q: { types: [ "expense" ] })
+    assert_equal "$200.00", figure.call("Total spending")
+  end
+
   test "averages spending over non-excluded purchases only" do
     create_transaction(account: accounts(:depository), name: "Netflix plan", merchant: @merchant, amount: 100)
     create_transaction(account: accounts(:depository), name: "Netflix plan", merchant: @merchant, amount: 100, excluded: true)

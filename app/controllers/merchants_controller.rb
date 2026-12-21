@@ -14,7 +14,12 @@ class MerchantsController < ApplicationController
     @accessible_account_ids = Current.user.accessible_accounts.pluck(:id)
     @search = merchant_search
     if @q[:types].blank? || @q[:types].include?("expense")
-      @expense_totals = merchant_search(types: [ "expense" ]).totals
+      # Refunds that count on their own rows lower the spending too, unless the
+      # filters leave them out: the income filter lists them too. They are no
+      # purchases, so expense_count skips them.
+      types = %w[expense]
+      types << "refund" if @q[:types].blank? || (@q[:types] & %w[income refund]).any?
+      @expense_totals = merchant_search(types: types).totals
       # expense_count, not count: the sum leaves excluded entries out, and so
       # must the average it derives from.
       @average_expense_money = @expense_totals.expense_money / @expense_totals.expense_count if @expense_totals.expense_count.positive?
