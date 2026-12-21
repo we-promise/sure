@@ -28,6 +28,34 @@ class ChatTest < ActiveSupport::TestCase
     end
   end
 
+  test "a chat whose first message can't be saved isn't left behind empty" do
+    Chat.any_instance.stubs(:ask_assistant_later).raises(ActiveRecord::RecordInvalid)
+
+    assert_no_difference -> { Chat.count } do
+      assert_raises(ActiveRecord::RecordInvalid) { @user.chats.start!("What's my net worth?") }
+    end
+  end
+
+  test "a message sent after a failed turn queues behind the messages that turn left queued" do
+    chat = chats(:one)
+    chat.update!(reply_error: "The reply failed.")
+    left = chat.ruby_llm_queued_messages.create!(content: "And my debts?")
+
+    sent = chat.ask_assistant_later("And my savings?")
+
+    assert_equal [ left.id, sent.id ], chat.ruby_llm_queued_messages.order(:created_at, :id).pluck(:id)
+    assert chat.reload.awaiting_reply?
+  end
+
+  test "messages waiting in the queue with no turn running show the chat waiting" do
+    chat = chats(:one)
+    chat.ruby_llm_queued_messages.create!(content: "And my debts?")
+
+    assert chat.awaiting_reply?
+    chat.update_columns(claim_token: "running", claimed_until: 1.minute.from_now)
+    assert_not chat.reload.awaiting_reply?
+  end
+
   test "a chat awaits a reply until it is answered or fails" do
     chat = @user.chats.start!("Hi")
     assert chat.awaiting_reply?
@@ -170,6 +198,16 @@ class ChatTest < ActiveSupport::TestCase
     assert_not chat.fail_reply!("The reply failed.", asked_before: asked_at)
     assert_nil chat.reload.reply_error
     assert chat.unanswered?
+  end
+
+  test "a turn's failure doesn't show beside the answer to a message sent after it started" do
+    chat = chats(:one)
+    asked_at = 1.minute.ago
+    chat.messages.create!(role: "user", content: "And my debts?")
+    chat.messages.create!(role: "assistant", content: "You owe $1,200.", created_at: 1.second.from_now)
+
+    assert_not chat.fail_reply!("The reply failed.", asked_before: asked_at)
+    assert_nil chat.reload.reply_error
   end
 
   test "a round of tool calls written with text is still unanswered until its results come" do

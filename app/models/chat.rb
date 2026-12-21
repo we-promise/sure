@@ -17,7 +17,7 @@ class Chat < ApplicationRecord
 
   class << self
     def start!(prompt)
-      create!(title: generate_title(prompt)).tap { _1.ask_assistant_later(prompt) }
+      transaction { create!(title: generate_title(prompt)).tap { _1.ask_assistant_later(prompt) } }
     end
 
     def generate_title(prompt)
@@ -27,7 +27,8 @@ class Chat < ApplicationRecord
 
   # Saves the person's message, dropping the last failure's, and asks for a reply in a job.
   # While a turn runs, the message is queued instead and the running turn takes it at its next
-  # step; if that turn ends first, the job answers it. Returns the message or the queued message.
+  # step; if that turn ends first, the job answers it. Messages still queued from a turn that
+  # failed keep their place: a new one queues behind them. Returns the message or the queued message.
   # The row lock holds off a worker's claim until the message is saved, and a worker re-reads the
   # history when it claims, so a message saved as a turn starts is never left out of it.
   # (RubyLLM's ask_later would load the chat on its last endpoint, which only a worker running a
@@ -35,7 +36,8 @@ class Chat < ApplicationRecord
   def ask_assistant_later(content)
     message = with_lock do
       update!(reply_error: nil) if reply_error?
-      running? ? ruby_llm_queued_messages.create!(content:) : messages.create!(role: "user", content:)
+      queue = running? || ruby_llm_queued_messages.exists?
+      queue ? ruby_llm_queued_messages.create!(content:) : messages.create!(role: "user", content:)
     end
     ChatResponseJob.perform_later(self)
     message
@@ -63,13 +65,15 @@ class Chat < ApplicationRecord
   end
 
   # Ends a reply that failed or never came, so the chat offers Retry; an empty reply it left goes.
-  # Under the lock a new message takes. A person's message saved after `asked_before` (when the
-  # failed turn started) isn't the failed turn's, so it keeps its own chance of an answer, and a
-  # run that holds the chat by now is left to answer. Returns whether the reply was failed.
+  # Under the lock a new message takes. Once a person's message is saved after `asked_before` (when
+  # the failed turn started), the chat has moved on to a newer turn, answered or not, so the
+  # failure isn't shown; a run that holds the chat by now is left to answer. Returns whether the
+  # reply was failed.
   def fail_reply!(error = I18n.t("chat.errors.default"), asked_before: nil)
     failed = with_lock do
+      next false if running? || (asked_before && messages.where(role: "user").where("messages.created_at > ?", asked_before).exists?)
+
       last = messages.last
-      next false if running? || (asked_before && last&.role == "user" && last.created_at > asked_before)
 
       last.destroy! if placeholder?(last)
       update!(reply_error: error)
@@ -79,9 +83,9 @@ class Chat < ApplicationRecord
   end
 
   # Whether a reply is on its way and nothing streams yet: the last message is the person's, a
-  # tool's result, or a round of tool calls.
+  # tool's result, or a round of tool calls; or, with no turn running, messages wait in the queue.
   def awaiting_reply?
-    reply_error.blank? && awaiting_reply_after?(messages.last)
+    reply_error.blank? && (awaiting_reply_after?(messages.last) || (!running? && ruby_llm_queued_messages.exists?))
   end
 
   # Whether a turn is left to answer: a reply waits, a worker died while writing a reply and left

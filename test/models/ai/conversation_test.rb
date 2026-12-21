@@ -220,7 +220,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
       next true unless args.last.is_a?(Hash) && args.last[:partial] == "messages/assistant"
 
       streaming << true
-      sleep
+      sleep 10 # bounded: if the shutdown never comes, the turn goes on and the test fails, not hangs
     end
     # What Sidekiq does to a job still running when its shutdown timeout ends.
     shutdown = Thread.new do
