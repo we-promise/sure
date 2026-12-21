@@ -345,13 +345,12 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   end
 
   test "a Stop ends the turn: the text so far stays, and the chat says it was stopped" do
-    # Long enough that the cancel, which RubyLLM looks for about once a second, lands mid-stream;
-    # the Stop comes once the reply has started, however long a loaded run takes to get there.
+    # Long enough that the cancel, which RubyLLM looks for about once a second, lands mid-stream.
+    streaming = stream_started
     stub_replies "one two three four five six seven eight nine #{Array.new(30, "more").join(" ")} the end", interval: 0.1
     stopper = Thread.new do
       Rails.application.executor.wrap do
-        Timeout.timeout(10) { sleep 0.02 until Message.exists?(chat_id: @chat.id, role: "assistant") }
-        sleep 0.35
+        Timeout.timeout(10) { streaming.pop }
         Chat.find(@chat.id).stop!
       end
     end
@@ -362,7 +361,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
 
     answer = @chat.messages.last
     assert_equal "cancelled", answer.finish_reason.to_s
-    assert answer.content.start_with?("one two")
+    assert answer.content.start_with?("one")
     assert_not answer.content.include?("the end")
     assert_equal I18n.t("chat.errors.stopped"), @chat.reply_error
   end
@@ -399,10 +398,11 @@ class Ai::ConversationTest < ActiveSupport::TestCase
 
   test "a message sent after Stop, while the stopped turn is still ending, is answered in that turn" do
     long_reply = "one two three four five six seven eight nine #{Array.new(30, "more").join(" ")} the end"
+    streaming = stream_started
     stub_replies long_reply, "You have no debts.", interval: 0.1
     stopper = Thread.new do
       Rails.application.executor.wrap do
-        Timeout.timeout(10) { sleep 0.02 until Message.exists?(chat_id: @chat.id, role: "assistant") }
+        Timeout.timeout(10) { streaming.pop }
         chat = Chat.find(@chat.id)
         chat.stop!
         chat.ask_assistant_later("And my debts?")
@@ -421,10 +421,11 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   end
 
   test "a message sent as a stopped turn lets go of the chat isn't blocked by that Stop" do
+    streaming = stream_started
     stub_replies "one two three four five six seven eight nine #{Array.new(30, "more").join(" ")} the end", interval: 0.1
     sender = Thread.new do
       Rails.application.executor.wrap do
-        Timeout.timeout(10) { sleep 0.02 until Message.exists?(chat_id: @chat.id, role: "assistant") }
+        Timeout.timeout(10) { streaming.pop }
         Chat.find(@chat.id).stop!
         Timeout.timeout(10) { sleep 0.01 while Chat.find(@chat.id).running? }
         Chat.find(@chat.id).ask_assistant_later("And my debts?")
@@ -629,6 +630,15 @@ class Ai::ConversationTest < ActiveSupport::TestCase
         Chat.find(@chat.id).ask_assistant_later(prompt) unless queued
         queued = true
       end.returns("{}")
+    end
+
+    # A queue that gets an entry at each streamed text the assistant's reply broadcasts, so a test
+    # can act once the reply has started, however long a loaded run takes to get there.
+    def stream_started
+      Message.any_instance.stubs(:broadcast_replace_to)
+      Queue.new.tap do |queue|
+        Message.any_instance.stubs(:broadcast_replace_to).with { |*args| args.last.is_a?(Hash) && args.last[:partial] == "messages/assistant" && queue << true }
+      end
     end
 
     def served_by(message) = message.values_at(:ai_model, :ai_endpoint, :ai_switched_from)
