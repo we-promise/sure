@@ -79,6 +79,17 @@ class Ai::SpendTest < ActiveSupport::TestCase
     assert_not Ai::Route.new(feature: :bill_setup, model: both.with(prices: { input: 0, output: 0 })).paid?
   end
 
+  test "a Mistral model has its provider's price on its route and its settings page" do
+    endpoint = AiEndpoint.create!(name: "mistral", protocol: "compatible", preset: "mistral", base_url: "https://api.mistral.ai/v1", location: "cloud")
+    listed = RubyLLM.models.find("mistral-large-latest", provider: :mistral)
+    model = endpoint.ai_models.new(name: "mistral-large-latest", capabilities: %w[tools])
+
+    assert_equal({ input: listed.price(:input), output: listed.price(:output) },
+                 Ai::Route.new(feature: :chat, model: model.to_config(endpoint.to_config)).price)
+    assert model.priced?
+    assert_not endpoint.ai_models.new(name: "mistral-ocr-latest").priced?
+  end
+
   private
     def spent(amount, at: Time.current)
       LlmUsage.create!(family: @family, provider: "cloud", model: "paid-model", operation: "bill_setup", prompt_tokens: 1,
