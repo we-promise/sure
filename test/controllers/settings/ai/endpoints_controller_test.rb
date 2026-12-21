@@ -89,6 +89,24 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
     assert_nil endpoint.reload.api_key
   end
 
+  test "a failed save asks for the key and headers again, and doesn't show them as saved" do
+    post settings_ai_endpoints_url, params: { preset: "custom", ai_endpoint: { name: ai_endpoints(:openai).name, protocol: "compatible",
+                                                                              base_url: "https://gw.example.test/v1", api_key: "sk-new",
+                                                                              extra_headers: '{"X-Auth":"secret"}' } }
+
+    assert_response :unprocessable_entity
+    assert_select "input[name='ai_endpoint[api_key]'][value]", count: 0
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.endpoints.form.api_key_not_saved"))
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.endpoints.form.extra_headers_not_saved"))
+    assert_not_includes response.body, "sk-new"
+
+    endpoint = ai_endpoints(:openai)
+    patch settings_ai_endpoint_url(endpoint), params: { ai_endpoint: { api_key: "sk-rotated", timeout_seconds: 0 } }
+    assert_response :unprocessable_entity
+    assert_select "input[name='ai_endpoint[api_key]'][value]", count: 0
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.endpoints.form.api_key_not_saved"))
+  end
+
   test "the monthly limit is saved, and a blank removes it" do
     endpoint = ai_endpoints(:openai)
 

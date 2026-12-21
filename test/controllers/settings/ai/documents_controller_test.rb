@@ -20,11 +20,37 @@ class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
   test "documents use one embedding model and the chosen store" do
     model = AiModel.create!(ai_endpoint: ai_endpoints(:gpu), name: "bge-m3", capabilities: %w[embedding])
 
-    patch settings_ai_documents_url, params: { ai_model_id: model.id, vector_store_backend: "qdrant" }
+    patch settings_ai_documents_url, params: { ai_model_id: model.id, vector_store_backend: "pgvector" }
 
     assert_redirected_to settings_ai_documents_url
     assert_equal [ model ], AiRoute.where(feature: "embed").map(&:ai_model)
+    assert_equal :pgvector, Ai::Config.from_tables.vector_store_backend
+  end
+
+  test "Qdrant, which can't index yet, is offered and kept only where it's already the store" do
+    model = AiModel.create!(ai_endpoint: ai_endpoints(:gpu), name: "bge-m3", capabilities: %w[embedding])
+    Setting.vector_store_backend = "pgvector"
+
+    get settings_ai_documents_url
+    assert_select "select[name=vector_store_backend] option[value=qdrant]", count: 0
+    patch settings_ai_documents_url, params: { ai_model_id: model.id, vector_store_backend: "qdrant" }
+    assert_equal :pgvector, Ai::Config.from_tables.vector_store_backend
+
+    Setting.vector_store_backend = "qdrant"
+    get settings_ai_documents_url
+    assert_select "select[name=vector_store_backend] option[value=qdrant][selected]"
+    patch settings_ai_documents_url, params: { ai_model_id: model.id, vector_store_backend: "qdrant" }
     assert_equal :qdrant, Ai::Config.from_tables.vector_store_backend
+  end
+
+  test "a model removed since the form loaded is refused, not taken as None" do
+    route = AiRoute.find_by(feature: "embed")
+
+    patch settings_ai_documents_url, params: { ai_model_id: SecureRandom.uuid }
+
+    assert_redirected_to settings_ai_documents_url
+    assert_equal I18n.t("settings.ai.documents.update.model_gone"), flash[:alert]
+    assert_equal route.ai_model, AiRoute.find_by(feature: "embed").ai_model
   end
 
   test "a model on a vector store endpoint keeps its own vectors" do

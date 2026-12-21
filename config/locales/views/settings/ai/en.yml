@@ -119,6 +119,7 @@ en:
           base_url_help: Blank uses the provider's own URL. A server on your own network may use http.
           api_key: Key
           api_key_help: Never shown again. Leave it as it is to keep the saved key.
+          api_key_not_saved: The key you entered wasn't saved. Enter it again.
           remove_api_key: Remove the saved key
           location: Location
           timeout_seconds: Timeout (seconds)
@@ -145,6 +146,7 @@ en:
             one: 1 header set; enter new ones to replace it
             other: "%{count} headers set; enter new ones to replace them"
           extra_headers_help: Sent with every request. Values are never shown again.
+          extra_headers_not_saved: The headers you entered weren't saved. Enter them again.
           remove_extra_headers: Remove the saved headers
           agent: External agent
           agent_help: An agent answers chat for households that choose the external assistant.
@@ -272,6 +274,7 @@ en:
           not_set: Not set
           qdrant_env_help: Qdrant's URL and key are set with QDRANT_URL and QDRANT_API_KEY on the server.
         update:
+          model_gone: That embedding model was removed. Choose again.
           saved: Documents saved.
       features:
         show:

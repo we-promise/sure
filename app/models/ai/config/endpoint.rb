@@ -96,8 +96,9 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   # The key isn't part of it, since a rotated key reaches the same gateway.
   def chat_provider = :"sure_#{provider_name}_#{base_url_digest}"
 
-  # Eight hex characters of the SHA-256 of the base URL as scheme, host, port and path, without a
-  # trailing slash, so spelling the same URL differently keeps the slug.
+  # Eight hex characters of the SHA-256 of the base URL as scheme, host, port, path (without a
+  # trailing slash) and query, so spelling the same URL differently keeps the slug, and a query that
+  # picks another gateway or tenant changes it.
   def base_url_digest
     Digest::SHA256.hexdigest(normalised_base_url).first(8)
   end
@@ -133,7 +134,7 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
       uri = URI.parse(base_url.to_s)
       return base_url.to_s unless uri.host
 
-      "#{uri.scheme.to_s.downcase}://#{uri.host.downcase}:#{uri.port}#{uri.path.sub(%r{/+\z}, "")}"
+      "#{uri.scheme.to_s.downcase}://#{uri.host.downcase}:#{uri.port}#{uri.path.sub(%r{/+\z}, "")}#{"?#{uri.query}" if uri.query.present?}"
     rescue URI::InvalidURIError
       base_url.to_s
     end

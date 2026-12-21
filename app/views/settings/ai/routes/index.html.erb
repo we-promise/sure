@@ -25,13 +25,9 @@
           <%= form.number_field :ai_response_timeout, label: t(".response_timeout"), value: config.response_timeout,
                                                       min: Ai::Config::MIN_TURN_SECONDS, help_text: t(".response_timeout_help") %>
         </div>
-        <div class="flex items-start justify-between gap-4">
-          <div class="space-y-0.5">
-            <p class="text-sm font-medium text-primary"><%= t(".local_chat_first") %></p>
-            <p class="text-xs text-secondary"><%= t(".local_chat_first_help") %></p>
-          </div>
-          <%= form.toggle :ai_local_chat_first, checked: config.local_chat_first %>
-        </div>
+        <%= render DS::SettingRow.new(label: t(".local_chat_first"), hint: t(".local_chat_first_help")) do |row| %>
+          <%= form.toggle :ai_local_chat_first, checked: config.local_chat_first, "aria-labelledby": row.label_id, "aria-describedby": row.hint_id %>
+        <% end %>
       </fieldset>
       <% if editable %>
         <div class="flex justify-end"><%= form.submit t(".save_options") %></div>

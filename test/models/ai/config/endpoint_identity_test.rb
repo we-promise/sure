@@ -10,6 +10,7 @@ class Ai::Config::EndpointIdentityTest < ActiveSupport::TestCase
     assert_equal endpoint.chat_provider, endpoint.with(base_url: "HTTP://GPU.local:8080/v1/").chat_provider
     assert_not_equal endpoint.chat_provider, endpoint.with(base_url: "http://gpu.local:8081/v1").chat_provider
     assert_not_equal endpoint.chat_provider, endpoint.with(base_url: "http://gpu.local:8080/v2").chat_provider
+    assert_not_equal endpoint.chat_provider, endpoint.with(base_url: "http://gpu.local:8080/v1?tenant=b").chat_provider
     assert_match(/\Asure_gpu_\h{8}\z/, endpoint.with(base_url: "//gpu.local/v1").chat_provider.to_s, "a URL without a scheme")
   end
 
