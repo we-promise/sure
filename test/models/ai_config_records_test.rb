@@ -78,6 +78,15 @@ class AiConfigRecordsTest < ActiveSupport::TestCase
     assert agent.errors.of_kind?(:ai_model, :agent_chat_only)
   end
 
+  test "a list of only an agent, which a config file allows, is no capable model for anything but chat" do
+    AiRoute.where(feature: %w[categorize chat]).delete_all
+    AiRoute.create!(feature: "categorize", position: 0, ai_model: ai_models(:openclaw))
+    AiRoute.create!(feature: "chat", position: 0, ai_model: ai_models(:openclaw))
+
+    assert_equal :no_capable_model, Ai::Config.from_tables.route_status(:categorize)
+    assert_equal :ok, Ai::Config.from_tables.route_status(:chat)
+  end
+
   test "a PDF import entry needs to write or to transcribe, and a list of transcribers alone can't read PDFs" do
     reader = AiModel.create!(ai_endpoint: ai_endpoints(:gpu), name: "ocr-only", capabilities: %w[ocr])
     assert AiRoute.new(feature: "extract_pdf", position: 5, ai_model: reader).valid?(:page)

@@ -5,6 +5,9 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
 
   STORES = %w[pgvector qdrant].freeze
 
+  # Qdrant's adapter can't index yet, so it's offered only to an install that already chose it.
+  def self.selectable_stores = Setting.vector_store_backend.to_s == "qdrant" ? STORES : %w[pgvector]
+
   def show
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_documents"), nil ])
     @embedding_models = AiModel.includes(:ai_endpoint).order(:name).select { _1.capable?(:embedding) }
@@ -17,6 +20,9 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
   # A vector store endpoint keeps its own vectors; any other model's go to the chosen store.
   def update
     model = AiModel.includes(:ai_endpoint).find_by(id: params[:ai_model_id].presence)
+    # A model deleted since the form loaded isn't a choice of None.
+    return redirect_to(settings_ai_documents_path, alert: t(".model_gone")) if model.nil? && params[:ai_model_id].present?
+
     store = params[:vector_store_backend].to_s
     Ai::ConfigEdit.call do
       AiRoute.where(feature: "embed").delete_all
@@ -24,7 +30,7 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
       Setting.vector_store_backend =
         if model.nil? then nil
         elsif model.ai_endpoint.vector_store? then "openai"
-        else STORES.include?(store) ? store : "pgvector"
+        else self.class.selectable_stores.include?(store) ? store : "pgvector"
         end
     end
     redirect_to settings_ai_documents_path, notice: t(".saved")

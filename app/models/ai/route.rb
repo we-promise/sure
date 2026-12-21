@@ -44,12 +44,12 @@ Ai::Route = Data.define(:feature, :model, :prompt, :json_mode, :reasoning_effort
   end
 
   # Whether a spending limit stops this entry. Only a model priced at $0 is free: one with no price
-  # can't have its spend counted, so it stops too. An embedding model has no output price.
+  # can't have its spend counted, so it stops too. An embedding call has no output to price.
   def paid?
     input, output = price.values_at(:input, :output)
     return true unless input&.zero?
 
-    output.nil? ? !model.capable?(:embedding) : !output.zero?
+    output.nil? ? feature.to_sym != :embed : !output.zero?
   end
 
   # A hash of needs (categorize) means a generation and a judgement: either set qualifies.

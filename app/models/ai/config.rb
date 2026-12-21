@@ -139,7 +139,8 @@ class Ai::Config
     return :no_model if list.empty?
 
     needs = Ai::Routes.needs_for(feature)
-    capable = list.select { _1.agent? || _1.model_capable?(needs) }
+    # An agent serves chat only: the router passes it over for anything else.
+    capable = list.select { _1.agent? ? feature.to_sym == :chat : _1.model_capable?(needs) }
     part = Ai::Routes.fetch(feature)[:requires]
     return :no_capable_model if capable.empty? || (part && capable.none? { _1.model_capable?(needs[part]) })
 
