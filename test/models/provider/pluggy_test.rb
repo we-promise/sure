@@ -281,6 +281,15 @@ class Provider::PluggyTest < ActiveSupport::TestCase
     assert_equal %w[t1 t2], txns.map { |t| t[:id] }
   end
 
+  test "get_account_transactions fails on a page that comes without its list" do
+    first = { "results" => [ { "id" => "t1" } ], "next" => "cursor1" }.with_indifferent_access
+    Provider::Pluggy.stubs(:page_transactions).with(account_id: "ac", after: nil, client_id: "c", client_secret: "s", date_from: nil, date_to: nil).returns(first)
+    Provider::Pluggy.stubs(:page_transactions).with(account_id: "ac", after: "cursor1", client_id: "c", client_secret: "s", date_from: nil, date_to: nil).returns({}.with_indifferent_access)
+
+    error = assert_raises(Provider::Pluggy::Error) { Provider::Pluggy.get_account_transactions(account_id: "ac", client_id: "c", client_secret: "s") }
+    assert_equal :incomplete_pagination, error.error_type
+  end
+
   # A stale or mis-normalized cursor that keeps returning the same `next` token
   # would otherwise spin the loop. What was read so far is not the whole
   # history, so the read fails rather than passing for a complete one.

@@ -70,6 +70,8 @@ class PluggyAccount::Transactions::Processor
   # dated in the future out of the balance until its day (Entry#scheduled?),
   # so the anchor is Pluggy's figure less this. Pending rows are left out, as
   # Account#scheduled_entries_total_money leaves them out of the projection.
+  # Installments booked ahead that the read says nothing about are added
+  # from the ledger (#uncovered_scheduled_total).
   def scheduled_total(today: Date.current)
     importable_rows.sum(BigDecimal("0")) do |row|
       next 0 unless row.is_a?(Hash)

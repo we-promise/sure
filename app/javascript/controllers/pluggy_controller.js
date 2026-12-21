@@ -113,6 +113,7 @@ export default class extends Controller {
 
     this._busy = true;
     this._reconnecting = reconnecting;
+    this._saved = false;
     const generation = this._generation || 0;
     const stale = () => generation !== (this._generation || 0);
     this.clearError();
@@ -176,8 +177,10 @@ export default class extends Controller {
   // Pluggy Connect passes `{ item: { id } }` on success.
   handleSuccess = (itemData) => {
     const itemId = itemData?.item?.id;
-    if (!itemId || !this.hasItemIdTarget) return;
+    // Once per launch: the widget can report the same item again.
+    if (!itemId || !this.hasItemIdTarget || this._saved) return;
 
+    this._saved = true;
     this.itemIdTarget.value = itemId;
     this.element.closest("form")?.requestSubmit();
   };
