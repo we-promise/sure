@@ -851,9 +851,16 @@ models:
     prices: { input: 0.1, output: 0.5, cache_read: 0.01, cache_write: 0.125 }
 ```
 
-A rate left out keeps RubyLLM's. A model with no known price shows N/A, isn't counted in cost
-totals, and counts as paid for spending limits. Saved costs are not recalculated, and estimates
-exclude regional premiums, other service tiers and tool charges.
+A rate left out keeps RubyLLM's; cached tokens with no rate of their own cost the input rate.
+RubyLLM's prices are the ones its registry lists for the endpoint's provider: its preset's, or the
+one its URL belongs to (`https://api.mistral.ai/v1` is Mistral). Any other OpenAI-compatible URL
+takes OpenAI's prices for models with OpenAI's names, so set `prices:` there if the gateway charges
+differently. The same model can cost differently on two endpoints, and a household's own models cost
+what the household sets.
+
+A model with no known price shows N/A, isn't counted in cost totals, and counts as paid for
+spending limits. A changed price applies from the next call. Saved costs are not recalculated, and
+estimates exclude regional premiums, other service tiers, tool charges and per-page OCR prices.
 
 **Typical usage:** a chat message is 500–2,000 input tokens and 100–500 output tokens (about
 $0.002–0.008 on GPT-4.1); categorization is 1,000–3,000 tokens per 25 transactions. To spend less,
