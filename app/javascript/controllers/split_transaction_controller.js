@@ -7,7 +7,7 @@ import { Controller } from "@hotwired/stimulus"
 // pick up whatever fields the partial renders (category/merchant/tag selects included)
 // without this controller needing to know about them.
 export default class extends Controller {
-  static targets = ["rowsContainer", "row", "rowTemplate", "amountInput", "remaining", "remainingContainer", "error", "submitButton", "nameInput"]
+  static targets = ["rowsContainer", "row", "rowTemplate", "amountInput", "remaining", "remainingContainer", "error", "submitButton", "nameInput", "refundChoice"]
   static values = { total: Number, currency: String }
 
   connect() {
@@ -34,7 +34,21 @@ export default class extends Controller {
     const row = event.target.closest("[data-split-transaction-target='row']")
     if (row && this.rowCount > 1) {
       row.remove()
+      this.keepRefundsPlaced()
       this.updateRemaining()
+    }
+  }
+
+  // A refund whose part was removed goes to the first part, so every refund
+  // stays in one place.
+  keepRefundsPlaced() {
+    const groups = {}
+    for (const input of this.refundChoiceTargets) {
+      groups[input.name] ??= []
+      groups[input.name].push(input)
+    }
+    for (const inputs of Object.values(groups)) {
+      if (!inputs.some((input) => input.checked)) inputs[0].checked = true
     }
   }
 

@@ -45,7 +45,9 @@
                      tag_ids: child.entryable.try(:tag_ids) || [],
                      categories: @categories,
                      merchants: @merchants,
-                     tags: @tags %>
+                     tags: @tags,
+                     refunds: @refund_entries,
+                     checked_refund_ids: @refund_part_indexes.select { |_, part| part == index }.keys %>
         <% end %>
       </div>
 
@@ -54,8 +56,13 @@
                    index: "ROW_IDX_PLACEHOLDER",
                    categories: @categories,
                    merchants: @merchants,
-                   tags: @tags %>
+                   tags: @tags,
+                   refunds: @refund_entries %>
       </template>
+
+      <% if @refund_entries.any? %>
+        <%= render "splits/refunds", refunds: @refund_entries %>
+      <% end %>
 
       <%# Add split button %>
       <button type="button"

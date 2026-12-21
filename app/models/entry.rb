@@ -1,5 +1,5 @@
 class Entry < ApplicationRecord
-  include Monetizable, Enrichable
+  include Monetizable, Enrichable, RefundedSplit
 
   TRUTHY_VALUES = [ true, "true", "1", 1 ].freeze
   private_constant :TRUTHY_VALUES
@@ -775,13 +775,18 @@ class Entry < ApplicationRecord
   end
 
   # Unsplits under the same lock. Returns false when another caller already did. Raises
-  # SplitPartTransferredError while a part is a leg of a confirmed transfer or a confirmed refund link.
-  def unsplit_once!
-    with_split_lock do
-      next false unless split_parent?
+  # SplitPartTransferredError while a part is a leg of a confirmed transfer or a confirmed refund link,
+  # and RecordInvalid when refunds kept from the parts come to more than the purchase.
+  def unsplit_once!(keep_refunds: false)
+    self.class.transaction do
+      lock_split_refund_legs! if keep_refunds
+      with_split_lock do
+        next false unless split_parent?
 
-      unsplit!
-      true
+        unsplit!(keep_refunds: keep_refunds)
+        refuse_refunds_above_amount! if keep_refunds
+        true
+      end
     end
   end
 
@@ -875,10 +880,15 @@ class Entry < ApplicationRecord
       .exists?
   end
 
-  # Removes split children and restores parent entry.
-  def unsplit!
+  # Removes split children and restores parent entry. With `keep_refunds`, the
+  # refunds of a purchase's parts move back to the parent first, instead of
+  # refusing, when the user can write to all their accounts. A part that is
+  # itself a linked refund still refuses, since the parent can carry only one
+  # link as a refund.
+  def unsplit!(keep_refunds: false)
     self.class.transaction do
-      refuse_while_split_part_transferred!
+      refuse_while_split_part_transferred!(allow_refunded_parts: keep_refunds)
+      move_part_refunds_to_parent! if keep_refunds
 
       child_entries.each do |child|
         child.unsplitting = true
@@ -1208,17 +1218,53 @@ class Entry < ApplicationRecord
     # Locks the parts' transfers and then the parts, the order Transfer#confirm!
     # and Transfer#destroy! take them in, so a transfer created, confirmed or
     # removed on a part at the same time waits and the check sees it.
-    def refuse_while_split_part_transferred!
+    def refuse_while_split_part_transferred!(allow_refunded_parts: false)
       part_ids = split_part_transaction_ids.pluck(:entryable_id)
-      Transfer.where(outflow_transaction_id: part_ids).or(Transfer.where(inflow_transaction_id: part_ids)).order(:id).lock.pluck(:id)
+      lock_transfers_on(part_ids)
       Transaction.where(id: part_ids).order(:id).lock.pluck(:id)
       raise SplitPartTransferredError, "Remove the transfer on a split part before changing the split" if split_part_transferred?
-      raise SplitPartRefundLinkedError, "Unlink the refund on a split part before changing the split" if split_part_refund_linked?
+      raise SplitPartRefundLinkedError, "Unlink the refund on a split part before changing the split" if split_part_refund_linked?(include_purchases: !(allow_refunded_parts && split_refunds_writable?))
     end
 
-    def split_part_refund_linked?
+    def lock_transfers_on(transaction_ids)
+      Transfer.where(outflow_transaction_id: transaction_ids).or(Transfer.where(inflow_transaction_id: transaction_ids)).order(:id).lock.pluck(:id)
+    end
+
+    def split_part_refund_linked?(include_purchases: true)
       part_ids = split_part_transaction_ids
-      Refund.confirmed.where(inflow_transaction_id: part_ids).or(Refund.confirmed.where(outflow_transaction_id: part_ids)).exists?
+      links = Refund.confirmed.where(inflow_transaction_id: part_ids)
+      links = links.or(Refund.confirmed.where(outflow_transaction_id: part_ids)) if include_purchases
+      links.exists?
+    end
+
+    # Moves the parts' confirmed refund links to the parent, without the link
+    # checks: the parent is still excluded and a split parent at this point. The
+    # refunds take the parent's category, as a link does. A pending suggestion
+    # goes with its part, as in every other split change.
+    def move_part_refunds_to_parent!
+      moved = Refund.confirmed.where(outflow_transaction_id: split_part_transaction_ids)
+      ids = moved.pluck(:id)
+      return if ids.empty?
+
+      Refund.where(id: ids).update_all(outflow_transaction_id: entryable_id, updated_at: Time.current)
+      Refund.where(id: ids).includes(:inflow_transaction).find_each(&:copy_purchase_category)
+      Entry.where(entryable_type: "Transaction", entryable_id: Refund.where(id: ids).select(:inflow_transaction_id)).touch_all
+    end
+
+    # The parent fits every refund its parts did, unless one part is negative:
+    # a 200 purchase split into 250 and -50 can carry a 230 refund, and income
+    # split into 100 and -200 can't carry any. Only
+    # refunds in the purchase's currency count, as exchange rates may take the
+    # others above it (Refund#refund_fits_purchase).
+    def refuse_refunds_above_amount!
+      refund_ids = Refund.confirmed.where(outflow_transaction_id: entryable_id).pluck(:inflow_transaction_id)
+      return if refund_ids.empty?
+
+      refunded = Entry.where(entryable_type: "Transaction", entryable_id: refund_ids, currency: currency).sum(:amount).abs
+      return if amount.positive? && refunded <= amount
+
+      errors.add(:base, :refunds_above_purchase)
+      raise ActiveRecord::RecordInvalid, self
     end
 
     def split_part_transaction_ids
@@ -1257,6 +1303,9 @@ class Entry < ApplicationRecord
       # are current, and the link's checks then see this edit.
       purchase_id = Refund.where(inflow_transaction_id: entryable_id).pick(:outflow_transaction_id) if amount.negative?
       Refund.lock_legs(*[ entryable_id, purchase_id ].compact)
+      # A split purchase's refunds are on its parts, which take its date.
+      part_ids = date_changed? && amount.positive? ? split_part_transaction_ids.pluck(:entryable_id) : []
+      Refund.lock_legs(*part_ids) if part_ids.any?
 
       if amount.negative? && (link = Refund.confirmed.find_by(inflow_transaction_id: entryable_id))
         # A link made between the read and the lock above: lock its purchase
@@ -1265,7 +1314,7 @@ class Entry < ApplicationRecord
         Refund.lock_legs(link.outflow_transaction_id) unless link.outflow_transaction_id == purchase_id
         refund_edit_fits_purchase(link)
       elsif amount.positive?
-        purchase_edit_keeps_refunds(Refund.confirmed.where(outflow_transaction_id: entryable_id).includes(inflow_transaction: :entry).to_a)
+        purchase_edit_keeps_refunds(Refund.confirmed.where(outflow_transaction_id: [ entryable_id, *part_ids ]).includes(inflow_transaction: :entry).to_a)
       end
     end
 
