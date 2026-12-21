@@ -30,6 +30,13 @@ class Ai::Prompt
 
   def self.exists?(name) = ROOT.join(name.to_s, "instructions.txt.erb").exist?
 
+  # The template RubyLLM.render_prompt takes for a folder's part: `<part>.<locale>` when the folder
+  # has one for `locale`, else `<part>`.
+  def self.template(name, part, locale)
+    localized = "#{part}.#{locale}" if locale.present?
+    "#{name}/#{localized && ROOT.join(name.to_s, "#{localized}.txt.erb").exist? ? localized : part}"
+  end
+
   def initialize(feature, default:, route:, family:, locale:)
     @feature = feature.to_sym
     @name = (route&.prompt.presence || default).to_s
@@ -52,11 +59,6 @@ class Ai::Prompt
     def part(part, **locals)
       return unless ROOT.join(@name, "#{part}.txt.erb").exist?
 
-      file = localized?(part) ? "#{part}.#{@locale}" : part
-      RubyLLM.render_prompt("#{@name}/#{file}", **locals)
-    end
-
-    def localized?(part)
-      @locale.present? && ROOT.join(@name, "#{part}.#{@locale}.txt.erb").exist?
+      RubyLLM.render_prompt(self.class.template(@name, part, @locale), **locals)
     end
 end
