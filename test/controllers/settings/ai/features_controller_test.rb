@@ -70,9 +70,28 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     get settings_ai_features_url
     assert_select "#bill_setup", text: /#{Regexp.escape(I18n.t("ai.sends.bill_configuration"))}/
     assert_select "#bill_setup button", text: I18n.t("settings.ai.features.row.review")
+    assert_select "#bill_setup button", text: I18n.t("settings.ai.features.row.turn_off")
 
     patch settings_ai_features_url, params: { key: "bill_setup", on: "1" }
     assert @family.reload.ai_consent_covers?(:bill_setup, Ai::Routes.sends_for(:bill_setup))
+  end
+
+  test "a row turned on by someone since gone from the household says a former member did" do
+    @family.update!(ai_consents: @family.ai_consents.merge("chat" => { "sends" => Ai::Routes.sends_for(:chat).map(&:to_s), "at" => "2026-12-01T00:00:00Z",
+                                                                        "by" => SecureRandom.uuid }))
+
+    get settings_ai_features_url
+
+    assert_select "#chat", text: /#{Regexp.escape(I18n.t("settings.ai.features.row.agreed_former_member", date: I18n.l(Date.new(2026, 12, 1), format: :long)))}/
+  end
+
+  test "documents' catch-up is queued even when a member's mail can't be" do
+    @family.update!(ai_consents: {})
+    ActionMailer::MessageDelivery.any_instance.stubs(:deliver_later).raises(StandardError, "mail down")
+
+    assert_enqueued_with(job: IndexStoredStatementsJob) do
+      assert_raises(StandardError) { @family.turn_on_ai_features!(Ai::Routes::CONSENT_ROWS, by: users(:family_admin)) }
+    end
   end
 
   test "an unknown row is refused" do

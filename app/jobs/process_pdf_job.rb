@@ -129,11 +129,17 @@ class ProcessPdfJob < ApplicationJob
     # upload, the family's Documents row decides (Family#embedding_allowed?). Who finds a copy
     # follows its statement (FamilyDocument.readable_by),
     # so an import from before statements existed, which has none, gets no copy.
+    # Documents consent is read again under the lock: one withdrawn while the PDF was read stops
+    # the upload.
     def upload_to_vector_store(pdf_import, family:, document_type:)
       statement = pdf_import.account_statement
-      return if statement.nil? || !family.embedding_allowed?
+      return if statement.nil?
 
-      statement.with_lock { upload_document(pdf_import, family, document_type, statement) }
+      statement.with_lock do
+        next unless family.reload.embedding_allowed?
+
+        upload_document(pdf_import, family, document_type, statement)
+      end
     end
 
     def upload_document(pdf_import, family, document_type, statement)
