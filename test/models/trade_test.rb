@@ -595,6 +595,15 @@ class TradeTest < ActiveSupport::TestCase
     assert_equal entry.date, Trade.new.lot_acquired_on(entry.date)
   end
 
+  test "a lot ignores a stored date once the trade is no longer a transfer-in" do
+    entry = acquisition_date_trade(qty: 10, label: Trade::TRANSFER_LABEL)
+    entry.trade.update!(acquired_on: Date.new(2019, 3, 4))
+    # A concurrent edit can relabel the trade without seeing the date to clear it.
+    entry.trade.update_column(:investment_activity_label, "Buy")
+
+    assert_equal entry.date, entry.trade.reload.lot_acquired_on(entry.date)
+  end
+
   test "build_name generates buy trade name" do
     name = Trade.build_name("buy", 10, "AAPL")
     assert_equal "Buy 10.0 shares of AAPL", name

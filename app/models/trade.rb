@@ -126,11 +126,12 @@ class Trade < ApplicationRecord
   end
 
   # The date the lot this trade opens was acquired: the date the user gave a
-  # transfer-in, or the trade's own. A given date later than the entry's (the
-  # entry moved earlier after it was set) is not used, so a lot never dates
+  # transfer-in, or the trade's own. A given date is not used on a trade that is
+  # no longer a transfer-in (two edits can cross), nor when it is later than the
+  # entry's (the entry moved earlier after it was set), so a lot never dates
   # after it arrived.
   def lot_acquired_on(entry_date)
-    acquired_on && acquired_on < entry_date ? acquired_on : entry_date
+    inbound_transfer? && acquired_on && acquired_on < entry_date ? acquired_on : entry_date
   end
 
   # The acquisitions this sale can name as the lot it sold from: buys and

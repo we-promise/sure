@@ -840,6 +840,7 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_select date_field, count: 1
     # The entry's date can change while the drawer stays open, so the limit is checked on save only.
     assert_select "#{date_field}[max]", count: 0
+    assert_select "form:has(#{date_field}) input[name='is_filtered']", count: 1
 
     patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, acquired_on: "2019-03-04" } } }
 
