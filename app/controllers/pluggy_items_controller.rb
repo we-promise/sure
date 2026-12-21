@@ -19,7 +19,7 @@ class PluggyItemsController < ProviderItemsController
     @item.name = t("pluggy_items.default_connection_name") if @item.name.blank?
     copy_credentials_from_own_connection(@item)
 
-    if verify_upstream_item(@item) && save_unless_connected(@item)
+    if verify_upstream_item(@item) && Current.family.with_lock { !connected_meanwhile?(@item, @item.pluggy_item_id) && @item.save }
       @item.sync_later
       redirect_to accounts_path(anchor: helpers.dom_id(@item)), notice: t(".success"), status: :see_other
     else
@@ -40,10 +40,14 @@ class PluggyItemsController < ProviderItemsController
     return render_provider_panel(provider_key, alert: @item.errors.full_messages.join(", ")) unless verified
 
     # The siblings are read, and locked, once Pluggy has answered: one added
-    # or given other credentials meanwhile is seen as it is now.
-    updated = PluggyItem.transaction do
+    # or given other credentials meanwhile is seen as it is now. The family's
+    # lock comes first, so two edits of sibling connections wait for each
+    # other instead of each holding a row the other needs.
+    new_item_id = attributes[:pluggy_item_id] if attributes[:pluggy_item_id] != @item.pluggy_item_id
+    updated = Current.family.with_lock do
       siblings = credential_siblings(@item, *replaced_credentials)
-      saved = save_unless_connected(@item, item_id: attributes[:pluggy_item_id] || @item.pluggy_item_id) { account_flow_class.update_item_with_cache_expiration(@item, family: Current.family, attributes: attributes) } &&
+      saved = !connected_meanwhile?(@item, new_item_id) &&
+        account_flow_class.update_item_with_cache_expiration(@item, family: Current.family, attributes: attributes) &&
         siblings.all? { |sibling| sibling.update(client_id: @item.client_id, client_secret: @item.client_secret) }
       saved || raise(ActiveRecord::Rollback)
     end
@@ -135,22 +139,19 @@ class PluggyItemsController < ProviderItemsController
 
       Current.family.pluggy_items.active.where(owner_id: item.owner_id)
              .where(client_id: client_id, client_secret: client_secret)
-             .where.not(id: item.id).lock.to_a
+             .where.not(id: item.id).order(:id).lock.to_a
     end
 
-    # Saves the item, or runs the block that does, under the family's row
-    # lock, where the Item ID is checked once more: Pluggy is asked about the
-    # item outside any lock, so two requests can both pass that check. The
-    # second one waits here for the first and then sees its connection.
-    def save_unless_connected(item, item_id: item.pluggy_item_id)
-      Current.family.with_lock do
-        if item.connected_elsewhere?(item_id)
-          item.errors.add(:base, t("pluggy_items.errors.item_already_connected"))
-          next false
-        end
+    # Under the family's row lock: whether another connection took this Item
+    # ID since it was checked, with the error the check gives. Pluggy is
+    # asked about the item outside any lock, so two requests can both pass
+    # that check; the second waits for the lock and then sees the first's
+    # connection. An edit that leaves the Item ID alone gives none to check.
+    def connected_meanwhile?(item, item_id)
+      return false unless item_id.present? && item.connected_elsewhere?(item_id)
 
-        block_given? ? yield : item.save
-      end
+      item.errors.add(:base, t("pluggy_items.errors.item_already_connected"))
+      true
     end
 
     # Adds an error saying why, when the Item ID cannot be used with these
