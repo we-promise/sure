@@ -1,0 +1,12 @@
+---
+ru:
+  activerecord:
+    attributes:
+      property:
+        cost_tag: Метка стоимости
+    errors:
+      models:
+        property:
+          attributes:
+            cost_tag:
+              other_family: должен быть одной из ваших собственных меток

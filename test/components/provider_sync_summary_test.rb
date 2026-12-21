@@ -91,6 +91,35 @@ class ProviderSyncSummaryTest < ActiveSupport::TestCase
     assert_not_equal "", render_summary({}, show_account_counts: false, connection_errors: [ "Bank session 941 expired" ]).strip
   end
 
+  test "Russian rate limit without a timestamp is a complete sentence" do
+    I18n.with_locale(:ru) do
+      html = render_summary({ "rate_limited" => true }, show_account_counts: true)
+
+      assert_includes html, "Недавно достигнут лимит запросов."
+      assert_not_includes html, "недавно назад"
+    end
+  end
+
+  test "Russian rate limit with a timestamp keeps the elapsed-time suffix" do
+    travel_to Time.zone.local(2026, 10, 26, 12) do
+      I18n.with_locale(:ru) do
+        html = render_summary({ "rate_limited_at" => 5.minutes.ago.iso8601 }, show_account_counts: true)
+
+        assert_match(/Достигнут лимит запросов .+ назад\./, html)
+      end
+    end
+  end
+
+  test "a locale without the new sentence keeps its existing translated fallback" do
+    I18n.with_locale(:de) do
+      expected = I18n.t("provider_sync_summary.health.rate_limited",
+        time_ago: I18n.t("provider_sync_summary.health.recently"))
+      html = render_summary({ "rate_limited" => true }, show_account_counts: true)
+
+      assert_includes html, expected
+    end
+  end
+
   private
     def render_summary(stats, show_account_counts:, show_account_details: show_account_counts, activities_pending: false, connection_errors: [])
       item = Struct.new(:last_synced_at).new(1.hour.ago)

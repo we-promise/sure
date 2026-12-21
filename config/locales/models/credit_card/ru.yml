@@ -1,0 +1,13 @@
+---
+ru:
+  activerecord:
+    errors:
+      models:
+        credit_card:
+          attributes:
+            after_intro_apr:
+              required_with_expiry: требуется, когда у льготной ставки есть дата окончания
+            apr:
+              required_with_intro: требуется, когда задана льготная ставка
+            intro_apr_expires_on:
+              required_with_rate: требуется, когда после льготной ставки задана обычная ставка

@@ -26,6 +26,10 @@ ru:
         few: "Успешно создано %{count} счёта."
         many: "Успешно создано %{count} счетов."
         other: "Успешно создано %{count} счёта."
+      creation_failed_count: Не удалось создать %{count} учётных записей.
+      partial_skipped: 'Создано учётных записей: %{created_count}; пропущено: %{skipped_count}.'
+      partial_success: 'Создано учётных записей: %{created_count}; не удалось создать: %{failed_count}.'
+      unexpected_error: Произошла непредвиденная ошибка
     create:
       success: Подключение к Mercury успешно создано
     destroy:
@@ -34,10 +38,10 @@ ru:
       title: Подключения к Mercury
     link_accounts:
       all_already_linked:
-        few: "%{count} выбранных счёта уже связаны: %{names}"
-        many: "%{count} выбранных счетов уже связаны: %{names}"
+        few: 'Все %{count} выбранных счёта уже связаны: %{names}'
+        many: 'Все %{count} выбранных счетов уже связаны: %{names}'
         one: Выбранный счёт (%{names}) уже связан
-        other: 'Все %{count} выбранные счета уже связаны: %{names}'
+        other: 'Все %{count} выбранных счёта уже связаны: %{names}'
       api_error: 'Ошибка API: %{message}'
       invalid_account_names:
         few: Невозможно связать %{count} счёта с пустыми именами
@@ -56,6 +60,7 @@ ru:
         many: Успешно связано %{count} счетов
         one: Успешно связан %{count} счёт
         other: Успешно связаны %{count} счёта
+      invalid_account_type: Неподдерживаемый тип учетной записи Mercury.
     link_existing_account:
       account_already_linked: Этот счёт уже связан с провайдером
       api_error: 'Ошибка API: %{message}'
@@ -67,6 +72,7 @@ ru:
       provider_account_not_found: Счёт Mercury не найден
       select_connection: Выберите подключение к Mercury перед связыванием счетов.
       success: Успешно связан %{account_name} с Mercury
+      no_account_specified: Учётная запись не указана
     loading:
       loading_message: Загрузка счетов Mercury...
       loading_title: Загрузка
@@ -111,11 +117,7 @@ ru:
         whitelist_ip_html: "<strong>Важно:</strong> Добавьте IP-адрес вашего сервера
           в белый список токена"
       keep_token_placeholder: Оставьте пустым, чтобы сохранить текущий токен
-      sandbox_note_html: Используйте отдельное именованное подключение для каждого
-        входа в Mercury/API токена, который вы хотите синхронизировать. Для тестирования
-        в песочнице используйте <code>https://api-sandbox.mercury.com/api/v1</code>
-        в качестве базового URL. Mercury требует добавления IP в белый список - убедитесь,
-        что ваш IP добавлен в панели управления Mercury.
+      sandbox_note_html: 'Используйте отдельное именованное подключение для каждой учётной записи Mercury и каждого API-токена, которые нужно синхронизировать. Для тестирования в песочнице используйте <code>https://api-sandbox.mercury.com/api/v1</code> в качестве базового URL. Mercury требует добавить IP-адрес в белый список — убедитесь, что он добавлен на панели управления Mercury.'
       setup_accounts: Настроить счета
       setup_title: 'Инструкции по настройке:'
       sync: Синхронизировать
@@ -138,6 +140,8 @@ ru:
       no_name_placeholder: "(Без имени)"
       select_connection: Выберите подключение к Mercury в настройках провайдера.
       title: Выберите счета Mercury
+      credit_accounts_temporarily_unavailable: Кредитные счета Mercury временно недоступны. Попробуйте ещё раз.
+      unexpected_error: Произошла непредвиденная ошибка. Пожалуйста, повторите попытку позже.
     select_existing_account:
       account_already_linked: Этот счёт уже связан с провайдером
       all_accounts_already_linked: Все счета Mercury уже связаны
@@ -155,6 +159,7 @@ ru:
       no_name_placeholder: "(Без имени)"
       select_connection: Выберите подключение к Mercury в настройках провайдера.
       title: Связать %{account_name} с Mercury
+      unexpected_error: Произошла непредвиденная ошибка. Пожалуйста, повторите попытку позже.
     setup_accounts:
       account_type_label: 'Тип счёта:'
       account_types:
@@ -198,13 +203,13 @@ ru:
           401k: 401(k)
           403b: 403(b)
           529_plan: План 529
-          angel: Ангел
+          angel: 'Ангельские инвестиции'
           brokerage: Брокерский
           hsa: Счёт медицинских сбережений
           ira: Традиционная IRA
           mutual_fund: Паевой инвестиционный фонд
           pension: Пенсионный
-          retirement: Пенсионный
+          retirement: 'Пенсионные накопления'
           roth_401k: Roth 401(k)
           roth_ira: Roth IRA
           tsp: План сбережений
@@ -232,3 +237,44 @@ ru:
       success: Синхронизация начата
     update:
       success: Подключение к Mercury обновлено
+    default_connection_name: Подключение Mercury
+    errors:
+      unexpected_error: Произошла непредвиденная ошибка. Пожалуйста, повторите попытку позже.
+    subtype_select:
+      placeholder:
+        subtype: Выберите подтип
+        type: Выберите тип
+    syncer:
+      account_processing_failed:
+        one: Не удалось обработать %{count} счёт Mercury.
+        other: Не удалось обработать %{count} счетов Mercury.
+        few: Не удалось обработать %{count} счёта Mercury.
+        many: Не удалось обработать %{count} счетов Mercury.
+      account_sync_failed:
+        one: Не удалось запланировать синхронизацию %{count} счёта Mercury.
+        other: Не удалось запланировать синхронизацию %{count} счетов Mercury.
+        few: Не удалось запланировать синхронизацию %{count} счетов Mercury.
+        many: Не удалось запланировать синхронизацию %{count} счетов Mercury.
+      accounts_failed:
+        one: Не удалось импортировать %{count} счёт Mercury.
+        other: Не удалось импортировать %{count} счетов Mercury.
+        few: Не удалось импортировать %{count} счёта Mercury.
+        many: Не удалось импортировать %{count} счетов Mercury.
+      accounts_need_setup:
+        one: Нужно настроить %{count} счёт…
+        other: Нужно настроить %{count} счетов…
+        few: Нужно настроить %{count} счёта…
+        many: Нужно настроить %{count} счетов…
+      calculating_balances: Рассчитываем остатки…
+      checking_account_configuration: Проверяем настройки учётной записи…
+      credentials_invalid: Неверный токен Mercury API или разрешения учетной записи.
+      failed: Не удалось синхронизировать данные. Попробуйте ещё раз или обратитесь в поддержку.
+      import_failed: Не удалось импортировать данные из Mercury.
+      import_failed_with_error: 'Не удалось импортировать Mercury: %{error}'
+      importing_accounts: Импорт аккаунтов из Mercury...
+      processing_transactions: Обработка транзакций...
+      transactions_failed:
+        one: В %{count} счёте Mercury не удалось импортировать операции.
+        other: В %{count} счетах Mercury не удалось импортировать операции.
+        few: В %{count} счетах Mercury не удалось импортировать операции.
+        many: В %{count} счетах Mercury не удалось импортировать операции.

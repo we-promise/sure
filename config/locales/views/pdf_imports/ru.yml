@@ -1,0 +1,7 @@
+---
+ru:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Остановился. Модель еще может завершить этот запрос.
+        not_processing: Этот импорт больше не обрабатывается.
