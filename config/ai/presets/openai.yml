@@ -11,9 +11,11 @@ models:
   - name: gpt-6.2-sol
     capabilities: [tools, vision, documents, thinking, streaming, structured_output]
     context_window: 1050000
+    max_output_tokens: 128000
   - name: gpt-6-luna
     capabilities: [tools, vision, documents, thinking, streaming, structured_output]
     context_window: 1050000
+    max_output_tokens: 128000
   - name: text-embedding-3-small
     capabilities: [embedding]
     embedding_dimensions: 1536

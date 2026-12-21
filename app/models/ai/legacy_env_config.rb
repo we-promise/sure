@@ -222,7 +222,7 @@ class Ai::LegacyEnvConfig
       base_url = inputs.value("ANTHROPIC_BASE_URL", :anthropic_base_url)
       endpoint = Ai::Config::Endpoint.new(
         name: "anthropic", protocol: :anthropic, preset: (:anthropic if anthropic_native?(base_url)), base_url:, api_key: token,
-        location: Ai::Config::Endpoint.location_for(base_url), timeout_seconds: (env("ANTHROPIC_REQUEST_TIMEOUT") || 600).to_i
+        location: Ai::Config::Endpoint.location_for(base_url), timeout_seconds: inputs.positive("ANTHROPIC_REQUEST_TIMEOUT") || 600
       )
       configured_model = inputs.value("ANTHROPIC_MODEL", :anthropic_model)
       # A custom Anthropic-compatible URL needs a model; without one the old provider couldn't be built.

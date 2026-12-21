@@ -51,6 +51,15 @@ class LoadAiConfigFromSettingsMigrationTest < ActiveSupport::TestCase
     assert_not AiEndpoint.exists?
   end
 
+  test "a saved timeout too big for its column leaves the tables empty rather than stopping the upgrade" do
+    Setting.openai_access_token = "sk-stored"
+    Setting.openai_request_timeout = 3_000_000_000
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }) { migrate }
+
+    assert_not AiEndpoint.exists?
+  end
+
   test "once Ai::LegacyEnvConfig is deleted, it skips and says so" do
     Setting.openai_access_token = "sk-stored"
     migration = LoadAiConfigFromSettings.new

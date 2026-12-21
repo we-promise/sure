@@ -39,10 +39,10 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
 
     super(name: name.to_s, protocol:, preset: preset.presence&.to_s&.to_sym, base_url: base_url.presence, api_key: api_key.presence,
           extra_headers: extra_headers.to_h.transform_keys(&:to_s).freeze, location:, timeout_seconds: Integer(timeout_seconds),
-          max_retries: Integer(max_retries), responses_api: responses_api ? true : false, probe_check:,
-          vector_store: vector_store ? true : false, agent: agent ? true : false,
+          max_retries: Integer(max_retries), responses_api: flag(responses_api, "responses_api"), probe_check:,
+          vector_store: flag(vector_store, "vector_store"), agent: flag(agent, "agent"),
           agent_settings: agent_settings.to_h.transform_keys(&:to_sym).freeze, json_mode:,
-          parallel_requests:, exact_base_url: exact_base_url ? true : false, streaming: streaming ? true : false)
+          parallel_requests:, exact_base_url: flag(exact_base_url, "exact_base_url"), streaming: flag(streaming, "streaming"))
   end
 
   # What the provider takes inline as a PDF ({ bytes:, pages: }), from its preset. A bigger file is
@@ -113,5 +113,12 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
       raise ArgumentError, "unknown #{what} #{value.inspect}" unless allowed.include?(symbol)
 
       symbol
+    end
+
+    # A ${VAR} reaches here as the string it holds, and "false" would read as true.
+    def flag(value, what)
+      raise ArgumentError, "#{what} must be true or false, got #{value.inspect}" unless value.in?([ true, false ])
+
+      value
     end
 end
