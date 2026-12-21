@@ -1,0 +1,17 @@
+---
+zh-TW:
+  bills:
+    smart_configurations:
+      create:
+        title: '%{name} 的 AI 建議'
+        waiting: 正在讀取這筆帳單的付款紀錄，以檢查它的設定。
+        worker_unhealthy: 負責 AI 作業的背景工作可能已停止或積壓。
+        failed: 無法開始分析。這筆帳單的設定沒有變更。
+      show:
+        stop: 停止
+        stopped: 已停止。模型可能仍會完成這次請求，但這裡不會有任何變更。
+        back: 返回帳單
+    index:
+      notices_heading: 異動
+    all:
+      current_bills: 目前的帳單
