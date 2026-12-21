@@ -307,7 +307,7 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
-  test "an Item ID another request connected meanwhile is refused by the database" do
+  test "an Item ID another request connected after the check is refused when saving" do
     PluggyItem.any_instance.stubs(:upstream_item_problem).returns(nil)
 
     assert_no_difference -> { PluggyItem.count } do

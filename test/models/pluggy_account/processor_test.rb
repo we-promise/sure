@@ -89,7 +89,7 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
   # Pluggy reports a credit card's balance as the amount owed (positive), which
   # is already Sure's CreditCard convention.
   test "process keeps a credit card's owed balance positive" do
-    card_account = stub("Account", id: 2, accountable_type: "CreditCard", currency: "BRL", broadcast_sync_complete: true)
+    card_account = stub("Account", id: 2, accountable_type: "CreditCard", currency: "BRL", entries: Entry.none, broadcast_sync_complete: true)
     card_account.expects(:assign_attributes).with(has_entries(balance: 1200.0, cash_balance: 1200.0))
     card_account.stubs(:save!).returns(true)
     card_account.expects(:set_current_balance).with(1200.0, date: Date.current, schedule_sync: false, reuse_explained_anchor: true)
@@ -155,7 +155,7 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "a card's authorizations left pending are excluded after its transactions import" do
-    card_account = stub("Account", id: 2, accountable_type: "CreditCard", currency: "BRL", broadcast_sync_complete: true,
+    card_account = stub("Account", id: 2, accountable_type: "CreditCard", currency: "BRL", entries: Entry.none, broadcast_sync_complete: true,
                                    assign_attributes: true, save!: true, set_current_balance: true)
     @pluggy_account.stubs(:current_account).returns(card_account)
     @pluggy_account.stubs(:account_type).returns("CREDIT")

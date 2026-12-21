@@ -43,7 +43,7 @@ class PluggyItemsController < ProviderItemsController
     # or given other credentials meanwhile is seen as it is now.
     updated = PluggyItem.transaction do
       siblings = credential_siblings(@item, *replaced_credentials)
-      saved = save_unless_connected(@item) { account_flow_class.update_item_with_cache_expiration(@item, family: Current.family, attributes: attributes) } &&
+      saved = save_unless_connected(@item, item_id: attributes[:pluggy_item_id] || @item.pluggy_item_id) { account_flow_class.update_item_with_cache_expiration(@item, family: Current.family, attributes: attributes) } &&
         siblings.all? { |sibling| sibling.update(client_id: @item.client_id, client_secret: @item.client_secret) }
       saved || raise(ActiveRecord::Rollback)
     end
@@ -138,15 +138,19 @@ class PluggyItemsController < ProviderItemsController
              .where.not(id: item.id).lock.to_a
     end
 
-    # Saves the item, or runs the block that does. Another request that
-    # connected the same Item ID after this one checked it is stopped by the
-    # unique index, and reads as the error the check gives. The savepoint
-    # keeps an enclosing transaction usable after the refused write.
-    def save_unless_connected(item)
-      PluggyItem.transaction(requires_new: true) { block_given? ? yield : item.save }
-    rescue ActiveRecord::RecordNotUnique
-      item.errors.add(:base, t("pluggy_items.errors.item_already_connected"))
-      false
+    # Saves the item, or runs the block that does, under the family's row
+    # lock, where the Item ID is checked once more: Pluggy is asked about the
+    # item outside any lock, so two requests can both pass that check. The
+    # second one waits here for the first and then sees its connection.
+    def save_unless_connected(item, item_id: item.pluggy_item_id)
+      Current.family.with_lock do
+        if item.connected_elsewhere?(item_id)
+          item.errors.add(:base, t("pluggy_items.errors.item_already_connected"))
+          next false
+        end
+
+        block_given? ? yield : item.save
+      end
     end
 
     # Adds an error saying why, when the Item ID cannot be used with these
