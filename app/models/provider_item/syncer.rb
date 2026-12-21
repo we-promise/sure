@@ -14,6 +14,9 @@ class ProviderItem::Syncer
     end
   end
 
+  # A whole import failure the provider reported in its result rather than raised.
+  class ImportFailedError < StandardError; end
+
   attr_reader :provider_item
 
   def initialize(provider_item)
@@ -30,6 +33,7 @@ class ProviderItem::Syncer
     update_status(sync, :importing_accounts)
     import_result = provider_item.public_send(:"import_latest_#{provider_key}_data", **import_arguments(sync, synced_at: synced_at))
     sync_errors.concat(import_result_errors(import_result))
+    raise ImportFailedError, sync_errors.first[:message] if import_failed?(import_result)
 
     # Phase 2: Collect setup statistics
     update_status(sync, :checking_account_configuration)
@@ -83,6 +87,18 @@ class ProviderItem::Syncer
 
     # Mark sync health
     collect_health_stats(sync, errors: sync_errors.presence)
+  rescue ImportFailedError => e
+    DebugLogEntry.capture(
+      category: "provider_sync_error",
+      level: "error",
+      message: "Import failed",
+      source: self.class.name,
+      provider_key: provider_key,
+      family: provider_item.family,
+      metadata: { "#{provider_key}_item_id": provider_item.id, error_message: import_result[:error] }
+    )
+    collect_health_stats(sync, errors: sync_errors)
+    raise SafeSyncError.new(e.message), cause: nil
   rescue => e
     safe_message = user_safe_error_message(e)
     Rails.logger.error "#{self.class.name} - sync failed for #{provider_item.class.name} #{provider_item.id}: #{e.class} - #{e.message}"
@@ -166,6 +182,14 @@ class ProviderItem::Syncer
         errors << (result[:error].present? ? sync_error(:import_error, :import_failed_with_error, error: result[:error]) : sync_error(:import_error, :import_failed))
       end
       errors
+    end
+
+    # The provider reported the import failed without naming any account, transaction
+    # or balance that failed (its accounts fetch failed, say): nothing was imported, so
+    # the sync fails rather than completing on stale data.
+    def import_failed?(result)
+      result.is_a?(Hash) && result[:success] == false &&
+        %i[accounts_failed transactions_failed balances_failed].all? { |key| result[key].to_i.zero? }
     end
 
     def result_failure_errors(results, category:, message_key:)
