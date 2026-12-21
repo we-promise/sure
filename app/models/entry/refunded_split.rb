@@ -59,16 +59,62 @@ module Entry::RefundedSplit
       .to_h { |refund_id, part_id| [ refund_id, part_index[part_id] ] }
   end
 
+  # Splits `amount` (with this entry's sign) off this unlinked refund as a part
+  # of its own and returns `[part, rest]`, or nil when it can't be split. The
+  # other part keeps the rest. Both keep the name, category, merchant, tags and notes.
+  # A split part gets a sibling under the same parent instead of being split
+  # again, so splits never nest.
+  def split_off_refund_part(amount)
+    return unless transaction? && amount.abs < self.amount.abs && (amount <=> 0) == (self.amount <=> 0)
+
+    copy = { name: name, notes: notes, category_id: entryable.category_id, merchant_id: entryable.merchant_id, tag_ids: entryable.tag_ids }
+    if split_child?
+      split_off_sibling(amount, copy)
+    elsif split_once!([ copy.merge(amount: amount), copy.merge(amount: self.amount - amount) ])
+      parts = child_entries.to_a
+      part = parts.find { |child| child.amount == amount }
+      [ part, (parts - [ part ]).first ]
+    end
+  end
+
   private
+    # Gives this split part `amount` and a new sibling the rest, under the
+    # parent's split lock (transaction row, then entry, as with_split_lock).
+    # Returns `[self, sibling]`.
+    def split_off_sibling(amount, copy)
+      parent = parent_entry
+      self.class.transaction do
+        parent.entryable.lock!
+        parent.lock!
+        lock!
+        return if entryable.refund_linked?
+
+        rest = self.amount - amount
+        update!(amount: amount)
+        sibling = parent.child_entries.create!(
+          account: account, date: date, name: copy[:name], amount: rest, currency: currency, notes: copy[:notes],
+          import: import, import_locked: import_locked, excluded: excluded,
+          entryable: Transaction.new(
+            **copy.slice(:category_id, :merchant_id, :tag_ids),
+            kind: entryable.kind, investment_activity_label: entryable.investment_activity_label
+          )
+        )
+        [ self, sibling ]
+      end
+    end
+
     # Locks the purchase, its parts and their refunds in one id-ordered pass,
     # before the split lock takes the purchase again, so a split takes rows in
     # the order every other refund path does (Refund.lock_legs). The parts'
-    # transfers go first, as in refuse_while_split_part_transferred!. The links
-    # go last, still before the entries: an unlink holds its link's row while
-    # it touches the entries, so taking the links later could wait in a cycle.
+    # transfers go first, as in refuse_while_split_part_transferred!, and a
+    # parent goes before its parts, as in with_split_lock and
+    # Refund.link_fitting_part!. The links go last, still before the entries: an
+    # unlink holds its link's row while it touches the entries, so taking the
+    # links later could wait in a cycle.
     def lock_split_refund_legs!
       ids = [ entryable_id, *child_entries.where(entryable_type: "Transaction").pluck(:entryable_id) ]
       lock_transfers_on(ids)
+      Refund.lock_legs(entryable_id) if ids.many?
       Refund.lock_legs(*ids, *Refund.where(outflow_transaction_id: ids).pluck(:inflow_transaction_id))
       Refund.where(outflow_transaction_id: ids).order(:id).lock.pluck(:id)
     end

@@ -1,12 +1,12 @@
-# The purchases a user can link a refund to, for the refund dialog. Any
-# outflow in an account the user can write to, dated on or before the refund,
-# is listed; the ones that can't take this refund come back with the reason,
-# so the dialog can show them disabled rather than leave the user wondering
-# where their purchase went.
+# The purchases a user can link a refund to, for the refund dialog: outflows
+# in accounts the user can write to, dated on or before the refund.
 #
-# With no query, likely matches come first: a purchase from the same merchant,
-# or with the same name once bank noise is stripped, that is at least as large
-# as the refund.
+# With no query, only purchases that can take the refund are suggested, likely
+# matches first: a purchase from the same merchant, or with the same name once
+# bank noise is stripped, with at least the refund left on it. A search also
+# finds the ones that can't (a transfer, fully refunded, excluded, ...), with
+# the reason, so the dialog shows them disabled rather than leave the user
+# wondering where their purchase went.
 class Refund::PurchaseSearch
   LIMIT = 25
   # How many recent purchases are ranked for likely matches before a query is typed.
@@ -31,7 +31,11 @@ class Refund::PurchaseSearch
   def results
     @results ||= begin
       transactions = scope.limit(query ? LIMIT : RECENT_POOL).to_a
+      @remaining = remaining_by_purchase(transactions)
       results = transactions.map { |transaction| build_result(transaction) }
+      # Before a query only purchases that can be picked are suggested; a
+      # search still finds the others, with the reason they can't be.
+      results = results.select(&:linkable?) unless query
       ranked = query ? results : results.sort_by.with_index { |result, index| [ result.likely ? 0 : 1, index ] }
       ranked.first(LIMIT)
     end
@@ -63,18 +67,43 @@ class Refund::PurchaseSearch
       Result.new(entry: transaction.entry, likely: likely?(transaction), blocker: blocker_for(transaction))
     end
 
+    # A purchase smaller than the refund can still be chosen: the confirm step
+    # offers to link the part of the refund that fits (Refund#fitting_amount).
+    # One with nothing left under the cap can't take any of it.
     def blocker_for(transaction)
-      transaction.refund_link_blocker(as: :purchase) || (:smaller_than_refund if smaller_than_refund?(transaction.entry))
+      transaction.refund_link_blocker(as: :purchase) || (:fully_refunded if fully_refunded?(transaction))
     end
 
-    # Only compared in one currency; across currencies the link's own rules
-    # convert at the refund's date and say how much is left.
-    def smaller_than_refund?(entry)
-      entry.currency == refund_entry.currency && entry.amount < refund_entry.amount.abs
+    # What's left to refund on each purchase that already has confirmed
+    # refunds, under the cap the link checks (Transaction#refundable_remaining);
+    # nil when a rate is missing. Purchases without refunds aren't looked up,
+    # nor are those with a refund in an account the user can't see: what's left
+    # would reveal it, so they are listed as if not refunded. Those are looked up
+    # last, so a refund linked while the amounts are read is seen as well.
+    def remaining_by_purchase(transactions)
+      refunds = Refund.confirmed.where(outflow_transaction_id: transactions.map(&:id)).joins(inflow_transaction: :entry)
+      refunded_ids = refunds.distinct.pluck(:outflow_transaction_id).to_set
+      remaining = transactions.select { |transaction| refunded_ids.include?(transaction.id) }
+        .to_h { |transaction| [ transaction.id, transaction.refundable_remaining ] }
+      hidden = refunds.where.not(entries: { account_id: user.accessible_accounts.select(:id) })
+      remaining.except(*hidden.distinct.pluck(:outflow_transaction_id))
+    end
+
+    def fully_refunded?(transaction)
+      remaining = @remaining[transaction.id]
+      remaining.present? && !remaining.positive?
+    end
+
+    # Only compared in one currency, against what's left on the purchase. A
+    # smaller purchase is not ranked as a likely match, since the whole refund
+    # can't go to it.
+    def smaller_than_refund?(transaction)
+      left = @remaining.fetch(transaction.id) { transaction.entry.amount_money }
+      left.present? && left.currency.iso_code == refund_entry.currency && left.amount < refund_entry.amount.abs
     end
 
     def likely?(transaction)
-      return false if smaller_than_refund?(transaction.entry)
+      return false if smaller_than_refund?(transaction)
       return true if refund.merchant_id.present? && transaction.merchant_id == refund.merchant_id
 
       name = normalized_name(transaction.entry)

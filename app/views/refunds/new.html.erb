@@ -1,11 +1,19 @@
-<%= render DS::Dialog.new do |dialog| %>
+<%# A split part (the rest of a refund linked in part) refreshes the page on
+    close, so the list behind shows every link made in the dialog. %>
+<%= render DS::Dialog.new(reload_on_close: @entry.split_child?) do |dialog| %>
   <% dialog.with_header(title: t(".title"), subtitle: t(".subtitle")) %>
   <% dialog.with_body do %>
     <div class="space-y-4">
+      <% if flash[:refund_progress] %>
+        <%= render DS::Alert.new(message: flash[:refund_progress], variant: :success, live: :polite) %>
+      <% end %>
+      <% if flash[:refund_alert] %>
+        <%= render DS::Alert.new(message: flash[:refund_alert], variant: :error, live: :polite) %>
+      <% end %>
       <% if @blocker %>
         <%= render DS::Alert.new(message: t(".blocked.#{@blocker}"), variant: :warning) %>
       <% elsif @purchase_entry %>
-        <%= render "refunds/confirm", entry: @entry, purchase_entry: @purchase_entry, refund_link: @refund_link, summary: @summary %>
+        <%= render "refunds/confirm", entry: @entry, purchase_entry: @purchase_entry, refund_link: @refund_link, summary: @summary, fitting_amount: @fitting_amount %>
       <% else %>
         <%= render "refunds/transaction_card", entry: @entry, heading: t(".refund_heading"), label: t("transactions.transaction.refund") %>
 
