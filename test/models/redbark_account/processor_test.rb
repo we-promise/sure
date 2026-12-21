@@ -711,6 +711,37 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal day_one, preserved.entry.date
   end
 
+
+  # The kit creates an account with a zero opening anchor two years back,
+  # before any history arrives. A longer first import must not leave that
+  # anchor inside the imported period.
+  test "a first import older than the default anchor keeps its balance through the anchor date" do
+    deposit_date = 3.years.ago.to_date
+    account, ra = link_through_kit(balance: "100")
+    ra.update!(raw_transactions_payload: [ { id: "deposit_1", date: deposit_date.iso8601, amount: "100.00", description: "Deposit", status: "posted" } ])
+
+    RedbarkAccount::Processor.new(ra.reload).process
+    Balance::Materializer.new(account.reload, strategy: :reverse).materialize_balances
+
+    balance_on = ->(date) { account.balances.find_by!(currency: @currency, date: date).balance }
+    assert_operator account.opening_anchor_date, :<, deposit_date
+    assert_equal 100, balance_on.call(30.months.ago.to_date)
+    assert_equal 100, balance_on.call(Date.current)
+  end
+
+  test "an opening balance the user entered stays where it is" do
+    anchor_date = 2.years.ago.to_date
+    account, ra = link(Depository, provider: "fiskil", balance: "100")
+    assert Account::OpeningBalanceManager.new(account).set_opening_balance(balance: 40, date: anchor_date).success?
+    ra.update!(raw_transactions_payload: [ { id: "deposit_1", date: 3.years.ago.to_date.iso8601, amount: "100.00", description: "Deposit", status: "posted" } ])
+
+    RedbarkAccount::Processor.new(ra.reload).process
+
+    account.reload
+    assert_equal anchor_date, account.opening_anchor_date
+    assert_equal 40, account.opening_anchor_balance
+  end
+
   private
 
     def link(accountable_class, provider:, balance:, available: nil, card_attributes: {})
@@ -732,5 +763,20 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
       redbark_account.ensure_account_provider!(account)
       redbark_account.reload
       [ account, redbark_account ]
+    end
+
+    # As ProviderItem::AccountFlow links a new account: created and anchored
+    # before the first balance arrives.
+    def link_through_kit(balance:)
+      account = Account.create_and_sync(
+        { family: @family, name: "Kit Saver #{SecureRandom.hex(3)}", balance: 0, currency: @currency, accountable_type: "Depository", accountable_attributes: {} },
+        skip_initial_sync: true
+      )
+      redbark_account = @redbark_item.redbark_accounts.create!(
+        redbark_account_id: "rb_kit_#{SecureRandom.hex(4)}", name: account.name, currency: @currency,
+        provider: "fiskil", account_type: "depository", current_balance: BigDecimal(balance)
+      )
+      AccountProvider.create!(account: account, provider: redbark_account)
+      [ account, redbark_account.reload ]
     end
 end

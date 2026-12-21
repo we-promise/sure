@@ -1,12 +1,12 @@
-<%# locals: (redbark_account:) %>
+<%# locals: (field_key:, sync_start_date:) %>
 <div>
   <p class="text-xs font-medium text-secondary mb-1"><%= t("redbark_items.setup_accounts.historical_data_range") %></p>
-  <label class="block text-sm text-secondary mb-1" for="sync_start_date_<%= redbark_account.id %>">
+  <label class="block text-sm text-secondary mb-1" for="sync_start_date_<%= field_key %>">
     <%= t("redbark_items.setup_accounts.sync_start_date_label") %>
   </label>
-  <%= date_field_tag "account_extras[#{redbark_account.id}][sync_start_date]",
-                     redbark_account.sync_start_date || RedbarkAccount::DEFAULT_INITIAL_HISTORY_DAYS.days.ago.to_date,
-                     id: "sync_start_date_#{redbark_account.id}",
+  <%= date_field_tag "account_extras[#{field_key}][sync_start_date]",
+                     sync_start_date || RedbarkAccount::DEFAULT_INITIAL_HISTORY_DAYS.days.ago.to_date,
+                     id: "sync_start_date_#{field_key}",
                      min: RedbarkAccount::MAX_SYNC_START_DATE_LOOKBACK_DAYS.days.ago.to_date,
                      max: Date.current,
                      autocomplete: "off",

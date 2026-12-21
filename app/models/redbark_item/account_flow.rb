@@ -38,6 +38,9 @@ class RedbarkItem::AccountFlow < ProviderItem::AccountFlow
       # fetch fails the listing; the kit records it in the debug log.
       @connections_by_id = provider.list_connections.index_by { |connection| connection[:id].to_s }
       provider.list_accounts.select { |account| transactable_connection?(connection_for(account)) }
+    rescue Provider::Redbark::AuthenticationError
+      item.update!(status: :requires_update)
+      raise
     end
 
     def provider_account_snapshot_changed?(redbark_account, account_data)

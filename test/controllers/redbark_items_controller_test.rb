@@ -260,4 +260,59 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_includes response.body, I18n.t("redbark_items.redbark_item.requires_update")
   end
+
+  test "Add Account offers a history start date for each new account" do
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([ { id: "rb_new", name: "Everyday", currency: "AUD" } ])
+
+    get select_accounts_redbark_items_url, params: { accountable_type: "Depository" }
+
+    default_date = RedbarkAccount::DEFAULT_INITIAL_HISTORY_DAYS.days.ago.to_date
+    assert_select "input[type=date][name='account_extras[rb_new][sync_start_date]'][value='#{default_date}']"
+  end
+
+  test "linking from Add Account saves the chosen history start date before the first sync" do
+    start_date = 4.years.ago.to_date
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([
+      { id: "rb_new", name: "Everyday", currency: "AUD" },
+      { id: "rb_other", name: "Saver", currency: "AUD" }
+    ])
+
+    assert_difference "Account.count", 1 do
+      post link_accounts_redbark_items_url, params: {
+        account_ids: [ "rb_new" ],
+        accountable_type: "Depository",
+        account_extras: {
+          "rb_new" => { sync_start_date: start_date.to_s },
+          "rb_other" => { sync_start_date: start_date.to_s }
+        }
+      }
+    end
+
+    linked = @redbark_item.redbark_accounts.find_by!(redbark_account_id: "rb_new")
+    assert linked.account_provider.present?
+    assert_equal start_date, linked.sync_start_date
+    assert_nil @redbark_item.redbark_accounts.find_by(redbark_account_id: "rb_other")&.sync_start_date, "an account that was not selected keeps no date"
+  end
+
+  test "linking from Add Account without a history date leaves it blank" do
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([ { id: "rb_new", name: "Everyday", currency: "AUD" } ])
+
+    post link_accounts_redbark_items_url, params: { account_ids: [ "rb_new" ], accountable_type: "Depository", account_extras: { "rb_new" => { sync_start_date: "" } } }
+
+    linked = @redbark_item.redbark_accounts.find_by!(redbark_account_id: "rb_new")
+    assert linked.account_provider.present?
+    assert_nil linked.sync_start_date
+  end
+
+  test "linking from Add Account with an out-of-range history date links nothing" do
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([ { id: "rb_new", name: "Everyday", currency: "AUD" } ])
+
+    assert_no_difference [ "Account.count", "AccountProvider.count" ] do
+      post link_accounts_redbark_items_url, params: { account_ids: [ "rb_new" ], accountable_type: "Depository", account_extras: { "rb_new" => { sync_start_date: 8.years.ago.to_date.to_s } } }
+    end
+
+    assert_redirected_to new_account_path
+    assert_match(/sync start date/i, flash[:alert])
+    assert_no_match(/#{Regexp.escape(I18n.t("redbark_items.errors.unexpected_error"))}/, flash[:alert])
+  end
 end
