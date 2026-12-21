@@ -118,6 +118,13 @@ module ActiveSupport
       ClimateControl.modify(**overrides, &block)
     end
 
+    # Fixes the enabled securities providers for the test. Assigning the
+    # setting is not enough: SECURITIES_PROVIDERS in the environment running
+    # the tests takes precedence over it.
+    def stub_securities_providers(*providers)
+      Setting.stubs(:enabled_securities_providers).returns(providers)
+    end
+
     # Self-hosted mode makes ApplicationController run SelfHostable's
     # `verify_self_host_config` prepended before_action, which pings Redis and
     # redirects to the Redis configuration error page when it can't connect.
@@ -139,7 +146,7 @@ module ActiveSupport
     end
 
     def user_password_test
-      "maybetestpassword817983172"
+      "Maybetestpassword817983172!"
     end
 
     # Writes the email column directly, bypassing encryption, to simulate a

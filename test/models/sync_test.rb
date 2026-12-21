@@ -497,6 +497,390 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal new_end,   sync.window_end_date
   end
 
+  # The running sync already calculated from its own window, so a change
+  # dated earlier would otherwise keep stale balances and miss transfer
+  # matching until the next full sync.
+  test "a request reaching before a running sync's window marks it for a full sync" do
+    account = accounts(:depository)
+    running = Sync.create!(syncable: account, status: "syncing", window_start_date: 3.days.ago.to_date)
+
+    assert_no_difference -> { Sync.where(syncable: account).count } do
+      assert_equal running, account.sync_later(window_start_date: 60.days.ago.to_date)
+    end
+
+    assert running.reload.full_resync_requested?
+    assert_equal 3.days.ago.to_date, running.window_start_date
+  end
+
+  test "a request inside a running sync's window does not mark it" do
+    account = accounts(:depository)
+    running = Sync.create!(syncable: account, status: "syncing", window_start_date: 3.days.ago.to_date)
+
+    account.sync_later(window_start_date: 1.day.ago.to_date)
+
+    assert_not running.reload.full_resync_requested?
+  end
+
+  test "a full request marks a running windowed sync" do
+    account = accounts(:depository)
+    running = Sync.create!(syncable: account, status: "syncing", window_start_date: 3.days.ago.to_date)
+
+    account.sync_later
+
+    assert running.reload.full_resync_requested?
+  end
+
+  # A running sync past the visible window is neither joined nor marked: the
+  # request gets its own sync with the window it asked for.
+  test "a request beyond a long-running sync's window gets its own sync" do
+    account = accounts(:depository)
+    running = Sync.create!(syncable: account, status: "syncing", window_start_date: 3.days.ago.to_date,
+                           created_at: Sync::VISIBLE_FOR.ago - 1.minute)
+
+    sync = account.sync_later(window_start_date: 60.days.ago.to_date)
+
+    assert_not_equal running, sync
+    assert_equal 60.days.ago.to_date, sync.window_start_date
+    assert_not running.reload.full_resync_requested?
+  end
+
+  test "does not run while another worker is syncing the same syncable" do
+    syncable = accounts(:depository)
+    running_sync = Sync.create!(syncable: syncable, status: :syncing, created_at: 10.minutes.ago)
+    # A syncing sync past VISIBLE_FOR no longer dedupes, so a second sync is created
+    duplicate_sync = syncable.sync_later
+    refute_equal running_sync, duplicate_sync
+
+    syncable.expects(:perform_sync).never
+
+    with_advisory_lock_held_by_other_session(sync_lock_key(running_sync)) do
+      assert_raises(Sync::ConcurrentSyncError) { duplicate_sync.perform }
+    end
+
+    assert_equal "pending", duplicate_sync.reload.status
+  end
+
+  test "sync_later piggybacks on a pending sync older than VISIBLE_FOR" do
+    syncable = accounts(:depository)
+    waiting_sync = Sync.create!(syncable: syncable, created_at: Sync::VISIBLE_FOR.ago - 10.minutes,
+                                last_attempted_at: 30.seconds.ago,
+                                window_start_date: 2.days.ago.to_date, window_end_date: 2.days.ago.to_date)
+
+    assert_no_difference "Sync.count" do
+      assert_no_enqueued_jobs(only: SyncJob) do
+        assert_equal waiting_sync, syncable.sync_later(window_start_date: 5.days.ago.to_date, window_end_date: Date.current)
+      end
+    end
+
+    assert_equal 5.days.ago.to_date, waiting_sync.reload.window_start_date
+    assert_equal Date.current, waiting_sync.window_end_date
+    refute_includes Sync.visible, waiting_sync, "the UI window is unchanged"
+  end
+
+  test "sync_later does not piggyback on an old pending sync whose job is no longer retrying" do
+    syncable = accounts(:depository)
+    [ nil, Sync::JOINABLE_ATTEMPT_WINDOW.ago - 1.minute ].each do |last_attempted_at|
+      lost_sync = Sync.create!(syncable: syncable, created_at: Sync::VISIBLE_FOR.ago - 10.minutes,
+                               last_attempted_at: last_attempted_at)
+
+      assert_enqueued_with(job: SyncJob) do
+        refute_equal lost_sync, syncable.sync_later
+      end
+
+      Sync.where(syncable: syncable).where.not(id: lost_sync.id).delete_all
+    end
+  end
+
+  test "sync_later does not piggyback on a waiting sync the stale cleaner may sweep before it runs" do
+    syncable = accounts(:depository)
+    old_sync = Sync.create!(syncable: syncable, created_at: Sync::JOINABLE_MAX_AGE.ago - 1.minute,
+                            last_attempted_at: 30.seconds.ago)
+
+    assert_enqueued_with(job: SyncJob) do
+      refute_equal old_sync, syncable.sync_later
+    end
+  end
+
+  test "sync_later never folds a full request into a balances-only sync" do
+    syncable = accounts(:depository)
+    recent = Sync.create!(syncable: syncable, data: { "balances_only" => true })
+    waiting = Sync.create!(syncable: syncable, data: { "balances_only" => true },
+                           created_at: Sync::VISIBLE_FOR.ago - 10.minutes, last_attempted_at: 30.seconds.ago)
+
+    assert_enqueued_with(job: SyncJob) do
+      new_sync = syncable.sync_later
+      refute_includes [ recent, waiting ], new_sync
+    end
+  end
+
+  test "a standalone sync_later does not join a waiting child of another parent" do
+    syncable = accounts(:depository)
+    parent = Sync.create!(syncable: syncable.family, status: :syncing)
+    standalone_waiter = Sync.create!(syncable: syncable, created_at: Sync::VISIBLE_FOR.ago - 20.minutes,
+                                     last_attempted_at: 30.seconds.ago)
+    Sync.create!(syncable: syncable, parent: parent, created_at: Sync::VISIBLE_FOR.ago - 10.minutes,
+                 last_attempted_at: 30.seconds.ago)
+
+    assert_no_enqueued_jobs(only: SyncJob) do
+      assert_equal standalone_waiter, syncable.sync_later
+    end
+  end
+
+  test "sync_later keeps a waiting child with its own parent and queues one for another parent" do
+    syncable = accounts(:depository)
+    first_parent = Sync.create!(syncable: syncable.family, status: :syncing)
+    second_parent = Sync.create!(syncable: syncable.family)
+    waiting_sync = Sync.create!(syncable: syncable, parent: first_parent,
+                                created_at: Sync::VISIBLE_FOR.ago - 10.minutes, last_attempted_at: 30.seconds.ago)
+
+    assert_equal waiting_sync, syncable.sync_later(parent_sync: first_parent)
+
+    assert_enqueued_with(job: SyncJob) { syncable.sync_later(parent_sync: second_parent) }
+    refute_equal waiting_sync, syncable.syncs.ordered.first
+    assert_equal second_parent, syncable.syncs.ordered.first.parent
+    assert_equal first_parent, waiting_sync.reload.parent
+  end
+
+  test "a parent does not adopt a standalone sync waiting past the visible window" do
+    syncable = accounts(:depository)
+    parent = Sync.create!(syncable: syncable.family, status: :syncing)
+    standalone_waiter = Sync.create!(syncable: syncable, created_at: Sync::VISIBLE_FOR.ago - 10.minutes,
+                                     last_attempted_at: 30.seconds.ago)
+
+    child = nil
+    assert_enqueued_with(job: SyncJob) { child = syncable.sync_later(parent_sync: parent) }
+    refute_equal standalone_waiter, child
+    assert_equal parent, child.parent
+    assert_nil standalone_waiter.reload.parent
+
+    # Cancelling the parent must not drop the standalone request
+    parent.request_cancel!
+    assert_equal "pending", standalone_waiter.reload.status
+  end
+
+  test "reports a sync that no longer held the lock when it finished" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable)
+    key = sync_lock_key(sync)
+
+    # Stands in for the session being ended or reconnected while the sync ran
+    synced = []
+    syncable.define_singleton_method(:perform_sync) do |running_sync|
+      synced << running_sync
+      Sync.connection.execute(Sync.sanitize_sql_array([ "SELECT pg_advisory_unlock(?)", key ]))
+    end
+
+    assert_difference -> { DebugLogEntry.where(category: "sync", level: "warn").count }, 1 do
+      sync.perform
+    end
+    assert_equal [ sync ], synced
+    assert_equal sync.id, DebugLogEntry.where(category: "sync").order(:created_at).last.metadata["sync_id"]
+    assert_equal "completed", sync.reload.status
+  end
+
+  test "a standalone request prefers a standalone sync to a parent's visible child" do
+    syncable = accounts(:depository)
+    parent = Sync.create!(syncable: syncable.family, status: :syncing)
+    standalone_waiter = Sync.create!(syncable: syncable, created_at: Sync::VISIBLE_FOR.ago - 10.minutes,
+                                     last_attempted_at: 30.seconds.ago)
+    Sync.create!(syncable: syncable, parent: parent)
+
+    assert_no_enqueued_jobs(only: SyncJob) do
+      assert_equal standalone_waiter, syncable.sync_later
+    end
+  end
+
+  test "runs once the other worker has released the syncable" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable)
+    key = sync_lock_key(sync)
+
+    with_advisory_lock_held_by_other_session(key) do
+      assert_raises(Sync::ConcurrentSyncError) { sync.perform }
+    end
+
+    syncable.expects(:perform_sync).with(sync).once
+    assert_no_difference -> { DebugLogEntry.where(category: "sync").count } do
+      sync.perform
+    end
+
+    assert_equal "completed", sync.reload.status
+    assert advisory_lock_free?(key), "lock must be released after the sync"
+  end
+
+  test "releases the syncable lock when the sync fails" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable)
+
+    syncable.expects(:perform_sync).raises(StandardError.new("boom"))
+    sync.perform
+
+    assert_equal "failed", sync.reload.status
+    assert advisory_lock_free?(sync_lock_key(sync))
+  end
+
+  test "closes the session instead of pooling it when the lock cannot be released" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable)
+    connection = Sync.connection
+    syncable.expects(:perform_sync).with(sync).once
+
+    unlock_error = ActiveRecord::StatementInvalid.new("unlock failed")
+    connection.expects(:execute).with(regexp_matches(/pg_advisory_unlock/)).raises(unlock_error)
+    # Test transactions pin this connection, so only check the call here
+    connection.expects(:throw_away!).once
+
+    begin
+      assert_raises(ActiveRecord::StatementInvalid) { sync.perform }
+    ensure
+      connection.unstub(:execute)
+      connection.execute(Sync.sanitize_sql_array([ "SELECT pg_advisory_unlock(?)", sync_lock_key(sync) ]))
+    end
+  end
+
+  test "syncs of different syncables do not block each other" do
+    sync = Sync.create!(syncable: accounts(:depository))
+    other_sync = Sync.create!(syncable: accounts(:credit_card))
+
+    accounts(:depository).expects(:perform_sync).with(sync).once
+
+    with_advisory_lock_held_by_other_session(sync_lock_key(other_sync)) do
+      sync.perform
+    end
+
+    assert_equal "completed", sync.reload.status
+  end
+
+  test "skips a sync that was finished elsewhere while it waited for the lock" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable)
+    # Cancelled (or run by a duplicate job) after this job loaded the record
+    Sync.where(id: sync.id).update_all(status: "stale")
+
+    syncable.expects(:perform_sync).never
+    assert_nothing_raised { sync.perform }
+
+    assert_equal "stale", sync.reload.status
+    assert advisory_lock_free?(sync_lock_key(sync))
+  end
+
+  test "runs with the window stored when it takes the lock, not the one it was loaded with" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable, window_start_date: 2.days.ago.to_date, window_end_date: Date.current)
+    Sync.where(id: sync.id).update_all(window_start_date: 10.days.ago.to_date)
+
+    syncable.expects(:perform_sync).with { |s| s.window_start_date == 10.days.ago.to_date }.once
+    sync.perform
+
+    assert_equal "completed", sync.reload.status
+  end
+
+  test "clean ends a hung session still holding the lock of a sync it marks stale" do
+    syncable = accounts(:depository)
+    hung_sync = Sync.create!(syncable: syncable, status: :syncing, created_at: Sync::STALE_AFTER.ago - 1.hour)
+    waiting_sync = Sync.create!(syncable: syncable, created_at: 1.hour.ago)
+    key = sync_lock_key(hung_sync)
+
+    with_other_pg_session do |hung_conn|
+      hung_conn.exec_params("SELECT pg_advisory_lock($1)", [ key ])
+      assert_raises(Sync::ConcurrentSyncError) { waiting_sync.perform }
+
+      # The hung session has not run a query since it took the lock
+      travel Sync::HUNG_LOCK_IDLE_AFTER + 1.minute do
+        assert_difference -> { DebugLogEntry.where(category: "sync", level: "warn").count }, 1 do
+          Sync.clean
+        end
+      end
+
+      assert_equal "stale", hung_sync.reload.status
+      assert wait_until { advisory_lock_free?(key) }, "the hung session's lock must be released"
+      assert_raises(PG::Error) { hung_conn.exec("SELECT 1") }
+    end
+
+    syncable.expects(:perform_sync).with(waiting_sync).once
+    waiting_sync.perform
+    assert_equal "completed", waiting_sync.reload.status
+  end
+
+  test "clean leaves a lock holder alone while it is still running queries" do
+    syncable = accounts(:depository)
+    old_sync = Sync.create!(syncable: syncable, status: :syncing, created_at: Sync::STALE_AFTER.ago - 1.hour)
+    key = sync_lock_key(old_sync)
+
+    with_advisory_lock_held_by_other_session(key) do
+      assert_no_difference -> { DebugLogEntry.where(category: "sync").count } do
+        Sync.clean
+      end
+
+      assert_equal "stale", old_sync.reload.status
+      refute advisory_lock_free?(key), "a recently active holder keeps its lock"
+    end
+  end
+
+  test "clean retries a hung lock holder that was not idle long enough when its sync went stale" do
+    syncable = accounts(:depository)
+    hung_sync = Sync.create!(syncable: syncable, status: :syncing, syncing_at: Sync::STALE_AFTER.ago - 1.hour,
+                             created_at: Sync::STALE_AFTER.ago - 1.hour)
+    key = sync_lock_key(hung_sync)
+
+    with_other_pg_session do |hung_conn|
+      hung_conn.exec_params("SELECT pg_advisory_lock($1)", [ key ])
+
+      # First sweep: the holder has been idle for less than HUNG_LOCK_IDLE_AFTER
+      Sync.clean
+      assert_equal "stale", hung_sync.reload.status
+      refute advisory_lock_free?(key)
+
+      # A later sweep finds it idle long enough, although the sync is already stale
+      travel Sync::HUNG_LOCK_IDLE_AFTER + 1.minute do
+        Sync.clean
+      end
+
+      assert wait_until { advisory_lock_free?(key) }, "the hung session's lock must be released on a later sweep"
+    end
+  end
+
+  test "clean does not retry the lock release while a newer sync of the syncable is running" do
+    syncable = accounts(:depository)
+    Sync.create!(syncable: syncable, status: :stale, syncing_at: Sync::STALE_AFTER.ago - 1.hour,
+                 created_at: Sync::STALE_AFTER.ago - 1.hour)
+    Sync.create!(syncable: syncable, status: :syncing, syncing_at: 2.hours.ago, created_at: 2.hours.ago)
+
+    Sync.any_instance.expects(:release_hung_execution_lock).never
+    Sync.clean
+  end
+
+  test "a sync cancelled after the lock check does not start" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable)
+    # Cancelled between the post-lock check and the claim
+    sync.stubs(:refresh_after_lock).with { Sync.where(id: sync.id).update_all(status: "stale"); true }
+
+    syncable.expects(:perform_sync).never
+    sync.perform
+
+    assert_equal "stale", sync.reload.status
+  end
+
+  test "a request for a pending sync its job started in the meantime marks it for a full sync" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable, window_start_date: 2.days.ago.to_date, window_end_date: Date.current)
+    # The job started it after sync_later loaded it as pending
+    Sync.where(id: sync.id).update_all(status: "syncing")
+
+    assert sync.take_request(10.days.ago.to_date, Date.current)
+    assert sync.reload.full_resync_requested?
+    assert_equal 2.days.ago.to_date, sync.window_start_date
+  end
+
+  test "a request taken by a pending sync widens its window" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable, window_start_date: 2.days.ago.to_date, window_end_date: Date.current)
+
+    assert sync.take_request(10.days.ago.to_date, Date.current)
+    assert_equal 10.days.ago.to_date, sync.reload.window_start_date
+  end
+
   test "a completed sync queues a full follow-up when requested" do
     account = accounts(:loan)
     sync = Sync.create!(syncable: account, full_resync_requested: true)
@@ -591,4 +975,53 @@ class SyncTest < ActiveSupport::TestCase
       sync.mark_stale!
     end
   end
+
+  private
+    def wait_until(timeout: 5)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+      until (result = yield)
+        break if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        sleep 0.05
+      end
+      result
+    end
+
+    # Mirrors Sync#syncable_execution_lock_key so the test pins the key contract.
+    def sync_lock_key(sync)
+      Digest::MD5.hexdigest("sync:#{sync.syncable_type}:#{sync.syncable_id}").to_i(16) % (2**62)
+    end
+
+    # Test transactions pin a single connection for every thread, and advisory
+    # locks are re-entrant per session, so a second worker has to be simulated
+    # with a separate raw Postgres session.
+    def with_other_pg_session
+      config = ActiveRecord::Base.connection_db_config.configuration_hash
+      conn = PG.connect(**{
+        host: config[:host], port: config[:port], dbname: config[:database],
+        user: config[:username], password: config[:password]
+      }.compact)
+      yield conn
+    ensure
+      conn&.close
+    end
+
+    def with_advisory_lock_held_by_other_session(key)
+      with_other_pg_session do |conn|
+        conn.exec_params("SELECT pg_advisory_lock($1)", [ key ])
+        begin
+          yield
+        ensure
+          # Explicit: closing the session releases its locks only asynchronously
+          conn.exec_params("SELECT pg_advisory_unlock($1)", [ key ])
+        end
+      end
+    end
+
+    def advisory_lock_free?(key)
+      with_other_pg_session do |conn|
+        acquired = conn.exec_params("SELECT pg_try_advisory_lock($1)", [ key ]).getvalue(0, 0) == "t"
+        conn.exec_params("SELECT pg_advisory_unlock($1)", [ key ]) if acquired
+        acquired
+      end
+    end
 end

@@ -46,4 +46,18 @@ class DataCleanerJobTest < ActiveSupport::TestCase
     assert_not RecurringTransaction::Suggestion.exists?(old.id)
     assert RecurringTransaction::Suggestion.exists?(recent.id)
   end
+
+  test "deletes AI shadow comparisons older than 90 days and keeps recent ones" do
+    create_comparison = ->(**attrs) do
+      families(:dylan_family).ai_comparisons.create!(feature: "categorize", agreed: true, subject_type: "Transaction",
+                                                     subject_id: transactions(:one).id, **attrs)
+    end
+    old = create_comparison.call(created_at: 91.days.ago)
+    recent = create_comparison.call(created_at: 89.days.ago)
+
+    DataCleanerJob.perform_now
+
+    assert_not Ai::Comparison.exists?(old.id)
+    assert Ai::Comparison.exists?(recent.id)
+  end
 end
