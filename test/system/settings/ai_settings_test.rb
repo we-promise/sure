@@ -10,6 +10,7 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
   end
 
   test "an operator adds OpenAI and a local Ollama, routes categorization to both and reorders them" do
+    openai_model = Array(Ai::Preset.fetch("openai").default_routes["categorize"]).first
     visit settings_ai_endpoints_path
     capture "endpoints-empty"
     click_link I18n.t("settings.ai.endpoints.index.add")
@@ -21,7 +22,7 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
     capture "endpoint-new"
     click_button I18n.t("settings.ai.endpoints.form.create")
     assert_text "Endpoint added."
-    assert_text "gpt-4.1-mini"
+    assert_text openai_model
 
     visit new_settings_ai_endpoint_path(preset: "ollama")
     fill_in I18n.t("settings.ai.endpoints.form.name"), with: "ollama"
@@ -43,7 +44,7 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
 
     visit settings_ai_routes_path
     within "#categorize" do
-      assert_text "gpt-4.1-mini"
+      assert_text openai_model
       select "ollama / qwen3-8b", from: "add_categorize"
       click_button I18n.t("settings.ai.routes.feature.add")
     end
@@ -52,7 +53,7 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
     within("#categorize") { assert_selector "ol > li:first-child p.font-medium", text: "qwen3-8b" }
     capture "routes"
 
-    assert_equal %w[qwen3-8b gpt-4.1-mini], AiRoute.where(feature: "categorize").order(:position).map { _1.ai_model.name }
+    assert_equal [ "qwen3-8b", openai_model ], AiRoute.where(feature: "categorize").order(:position).map { _1.ai_model.name }
   end
 
   test "under the AI config file the pages say so and offer no changes" do
