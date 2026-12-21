@@ -45,9 +45,9 @@ class Provider::Pluggy
   class ConfigurationError < Error; end
   class AuthenticationError < Error; end
 
-  # Guards the /auth call so concurrent first-time callers don't each re-auth.
   LOOPBACK_HOSTS = %w[localhost 127.0.0.1 ::1 [::1]].freeze
 
+  # Guards the /auth call so concurrent first-time callers don't each re-auth.
   @api_key_mutex = Mutex.new
 
   class << self
@@ -286,7 +286,11 @@ class Provider::Pluggy
       seen_cursors = Set.new
       MAX_TRANSACTION_PAGES.times do
         page = yield(after)
-        results += (page[:results] || page["results"] || [])
+        rows = page[:results] || page["results"] if page.is_a?(Hash)
+        # A page without its list (an empty body, say) is not the last page.
+        raise Error.new("Pluggy sent a page without results while reading #{description}", :incomplete_pagination) unless rows.is_a?(Array)
+
+        results += rows
         after = normalize_transactions_cursor(page[:next] || page["next"])
         return results if after.blank?
         # Set#add? returns nil when the value was already present.

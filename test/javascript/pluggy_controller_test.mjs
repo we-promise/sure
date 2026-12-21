@@ -142,3 +142,20 @@ test("any other widget error is shown and saves nothing", async () => {
   assert.equal(instance.itemIdTarget.value, "");
   assert.equal(instance.errorTarget.hidden, false);
 });
+
+test("an item the widget reports twice is saved once", async () => {
+  const { instance, widgets, answerToken } = controller();
+  let submitted = 0;
+  instance.hasItemIdTarget = true;
+  instance.itemIdTarget = { value: "" };
+
+  instance.open();
+  await answerToken();
+  instance.element = { closest: () => ({ requestSubmit: () => submitted++ }) };
+  const pending = { code: "USER_AUTHORIZATION_PENDING", data: { item: { id: "item-caixa" } } };
+  widgets[0].options.onError(pending);
+  widgets[0].options.onError(pending);
+  widgets[0].options.onSuccess({ item: { id: "item-caixa" } });
+
+  assert.equal(submitted, 1);
+});
