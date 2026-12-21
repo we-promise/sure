@@ -112,6 +112,16 @@ class PluggyItem < ProviderItem
       { account_id: account.id, success: true }
     rescue => e
       Rails.logger.error "PluggyItem #{id} - Failed to schedule sync for account #{account.id}: #{e.message}"
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "error",
+        message: "Pluggy account sync could not be scheduled",
+        source: self.class.name,
+        provider_key: "pluggy",
+        family: family,
+        account: account,
+        metadata: { pluggy_item_id: id, error_class: e.class.name, error: e.message }
+      )
       { account_id: account.id, success: false, error: e.message }
     end
   end
