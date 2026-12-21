@@ -213,9 +213,9 @@ en:
           history: Bayes history
     card_payment_status:
       awaiting_debit: Awaiting debit
-      awaiting_debit_tooltip: Pluggy brought this card payment before the paying account's debit. When the debit arrives, Sure matches the two as a card payment. Leave it uncategorized until then.
+      awaiting_debit_tooltip: Pluggy brought this card payment before the paying account's debit. When the debit arrives, Sure suggests the two as a card payment for you to confirm. Leave it uncategorized until then.
       awaiting_debit_title: Waiting for the debit from the paying account
-      awaiting_debit_description: Pluggy updates each account on its own, so this card payment arrived before the debit in the account that paid it. When that debit arrives, Sure matches the two as a credit card payment. Until then it counts as income; leave it as it is, without a category or a manual match.
+      awaiting_debit_description: Pluggy updates each account on its own, so this card payment arrived before the debit in the account that paid it. When that debit arrives, Sure suggests the two as a credit card payment. It counts as income until you confirm that match; for now leave it as it is, without a category or a manual match.
       unmatched: Match payment
       unmatched_tooltip: No debit matched this card payment within %{days} days. Match it with the account that paid it, or categorize it if that account isn't in Sure.
       unmatched_title: No debit matched this card payment
