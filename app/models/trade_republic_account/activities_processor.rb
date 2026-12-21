@@ -251,7 +251,10 @@ class TradeRepublicAccount::ActivitiesProcessor
 
         import_order_execution(event, detail, external_id, date) ? :trade : nil
       when CATEGORY_DEPOSIT
-        import_labeled_cash_movement(event, detail, external_id, date, cash_label_key(event, default: "contribution"), sign: cash_sign)
+        # A signed-amount debit in this branch is money leaving the account,
+        # not a contribution: the Contribution label would book it as an
+        # investment contribution and hide it from spending reports.
+        import_labeled_cash_movement(event, detail, external_id, date, cash_label_key(event, default: cash_sign == 1 ? "withdrawal" : "contribution"), sign: cash_sign)
       when CATEGORY_WITHDRAWAL
         import_labeled_cash_movement(event, detail, external_id, date, cash_label_key(event, default: "withdrawal"), sign: 1)
       when CATEGORY_INTEREST

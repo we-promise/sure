@@ -331,6 +331,12 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     entry = Entry.find_by(external_id: "trade_republic_event_evt_corp_action_non_div_debit")
     assert_not_nil entry
     assert_equal BigDecimal("7.55"), entry.amount
+    # First import, not a re-sync: the debit must not carry the Contribution
+    # label, which would book it as an investment contribution and drop it
+    # from spending reports until a later sync repaired the row.
+    assert_equal "Withdrawal", entry.transaction.investment_activity_label
+    assert_not_equal "investment_contribution", entry.transaction.kind
+    assert_not_equal @family.investment_contributions_category&.id, entry.transaction.category_id
   end
 
   test "tax correction and corporate action credits still import as income" do
