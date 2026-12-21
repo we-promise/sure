@@ -28,6 +28,7 @@ tr:
       requires_update: Kimlik bilgileri dikkat gerektiriyor
       setup_accounts: Hesapları kur
       synced: "%{time} önce senkronize edildi. %{summary}."
+      synced_without_summary: "%{time} önce senkronize edildi."
       syncing: Senkronize ediliyor
     link_existing_account:
       already_linked: Bu Interactive Brokers hesabı zaten bağlı.
