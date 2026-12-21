@@ -5,6 +5,8 @@ ru:
       redis_configured: Redis теперь настроен правильно! Вы можете настроить своё
         приложение Sure.
   shared:
+    pagination:
+      per_page: Строк на странице
     dot_separator: "·"
     cancel: Отмена
     confirm_modal:

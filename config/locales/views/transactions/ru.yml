@@ -16,6 +16,7 @@ ru:
       transfer: Перевод
       withdrawal: 'Вывод средств'
     attachments:
+      too_many_parts: Отправляйте не более %{count} файлов за один запрос
       attachment_deleted: Вложение успешно удалено
       browse_to_add: Выберите файлы для добавления
       cannot_exceed: К одной операции можно прикрепить не более %{count} файлов
@@ -334,6 +335,12 @@ ru:
       selected: выбрано
       reconcile: "Сверить"
     show:
+      balance_unavailable: Баланс пока недоступен
+      labels: Теги
+      transfer_tooltip: "%{type}: %{from_account} %{arrow} %{to_account}"
+      transfer_tooltip_account_only: "%{type}: %{account}"
+      account: Счёт
+      notes: Заметки
       account_label: Счёт
       activity_type: Тип активности
       activity_type_description: Тип инвестиционной активности (Покупка, Продажа,
@@ -435,6 +442,8 @@ ru:
         other: "включая %{count} запланированных"
     toggle_recurring_section: Переключить предстоящие регулярные операции
     transaction:
+      one_time_income_tooltip: Разовое поступление (не учитывается при расчёте средних значений)
+      one_time_expense_tooltip: Разовый расход (не учитывается при расчёте средних значений)
       activity_type_tooltip: Тип инвестиционной активности
       linked_with_provider: Связано с %{provider}
       pending: В ожидании

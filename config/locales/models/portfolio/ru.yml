@@ -1,0 +1,11 @@
+---
+ru:
+  activemodel:
+    errors:
+      models:
+        portfolio/allocation_targets:
+          attributes:
+            weights:
+              out_of_range: для класса активов %{class_name} должна быть от 0 до 100
+              total: в сумме должны давать 100, а не %{total}
+              unknown_class: содержат неизвестный класс активов %{class_name}
