@@ -109,3 +109,36 @@ test("a panel removed while its token is on the way opens no widget", async () =
 
   assert.equal(widgets.length, 0);
 });
+
+test("a bank that approves later still gives the new connection its Item ID", async () => {
+  const { instance, widgets, answerToken } = controller();
+  let submitted = 0;
+  instance.hasItemIdTarget = true;
+  instance.itemIdTarget = { value: "" };
+
+  instance.open();
+  await answerToken();
+  instance.element = { closest: () => ({ requestSubmit: () => submitted++ }) };
+  widgets[0].options.onError({
+    message: "The user needs to grant necessary permissions for their account.",
+    code: "USER_AUTHORIZATION_PENDING",
+    data: { item: { id: "item-caixa" } },
+  });
+
+  assert.equal(instance.itemIdTarget.value, "item-caixa");
+  assert.equal(submitted, 1);
+  assert.equal(instance.errorTarget.hidden, true);
+});
+
+test("any other widget error is shown and saves nothing", async () => {
+  const { instance, widgets, answerToken } = controller();
+  instance.hasItemIdTarget = true;
+  instance.itemIdTarget = { value: "" };
+
+  instance.open();
+  await answerToken();
+  widgets[0].options.onError({ message: "Invalid credentials", data: { item: { id: "item-x" } } });
+
+  assert.equal(instance.itemIdTarget.value, "");
+  assert.equal(instance.errorTarget.hidden, false);
+});
