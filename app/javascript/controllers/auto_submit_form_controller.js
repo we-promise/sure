@@ -16,6 +16,7 @@ export default class extends Controller {
   }
 
   disconnect() {
+    clearTimeout(this.timeout);
     this.autoTargets.forEach((element) => {
       const event = this.#getTriggerEvent(element);
       element.removeEventListener(event, this.handleInput);
@@ -24,6 +25,16 @@ export default class extends Controller {
 
   handleInput = (event) => {
     const target = event.target;
+
+    // Password managers can move focus across multiple API keys after
+    // every redirect. Blurring an untouched field must not save it again.
+    if (
+      event.type === "blur" &&
+      target.type === "password" &&
+      target.value === target.defaultValue
+    ) {
+      return;
+    }
 
     clearTimeout(this.timeout);
     this.timeout = setTimeout(() => {
