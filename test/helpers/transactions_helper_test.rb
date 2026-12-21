@@ -3,12 +3,23 @@ require "ostruct"
 
 class TransactionsHelperTest < ActionView::TestCase
   include ApplicationHelper
+  include BondPositionsTestHelper
   include EntriesTestHelper
 
   # build_transaction_extra_details reads `extra` off a Transaction (or anything
   # that responds to :transaction), so a struct is enough to drive it.
   def transaction_with(extra)
     OpenStruct.new(extra: extra)
+  end
+
+  test "transaction_transfer_label names bond purchases, loan payments and transfers" do
+    purchase = create_bond_position(account: accounts(:investment), purchased_on: Date.current, amount: 100).entry
+    loan_payment = create_transaction(account: accounts(:depository), amount: 100, kind: "loan_payment")
+    transfer = create_transaction(account: accounts(:depository), amount: 100, kind: "funds_movement")
+
+    assert_equal I18n.t("transactions.show.bond"), transaction_transfer_label(purchase.transaction)
+    assert_equal I18n.t("transactions.show.loan_payment"), transaction_transfer_label(loan_payment.transaction)
+    assert_equal I18n.t("transactions.show.transfer"), transaction_transfer_label(transfer.transaction)
   end
 
   test "reconcile filter is hidden unless manual reconciliation is enabled" do
