@@ -61,6 +61,10 @@ class PluggyAccount::Processor
         balance -= PluggyAccount::Transactions::Processor.new(pluggy_account).scheduled_total(today: date)
       end
 
+      # A row that claimed an entry typed by hand left the blank entry it
+      # had started in the account's loaded list, and saving the account
+      # would validate it (Account::ProviderImportAdapter#import_transaction).
+      account.entries.reset
       account.assign_attributes(
         balance: balance,
         cash_balance: balance,
