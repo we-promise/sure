@@ -45,6 +45,14 @@ class Eval::GenerationClientTest < ActiveSupport::TestCase
     assert_equal "enhance_merchants_simple", eval_prompt
   end
 
+  test "EVAL_PROMPT is refused on a Jev endpoint, which uses no prompt" do
+    jev = ai_endpoint(name: "jev", protocol: :jev, base_url: "https://jev.example.test", location: :cloud)
+
+    with_env_overrides("EVAL_PROMPT" => "categorize_transactions_simple") do
+      assert_raises(ArgumentError) { Eval::GenerationClient.new(endpoint: jev, model: "jev-1") }
+    end
+  end
+
   test "EVAL_PROMPT names the prompt folder to measure, and must name one" do
     with_env_overrides("EVAL_PROMPT" => "enhance_merchants_anthropic") do
       assert_equal "enhance_merchants_anthropic", eval_prompt

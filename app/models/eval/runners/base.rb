@@ -11,10 +11,13 @@ class Eval::Runners::Base
     begin
       process_samples
       metrics = calculate_metrics
-      eval_run.complete!(metrics)
-      # Kept with its metrics, but failed: an outage is no score, nor a baseline for a later run.
+      # Kept with its metrics, but failed: an outage is no score, nor a baseline for a later run,
+      # so no reader sees it completed.
       outage = Eval::Outage.of(eval_run)
-      eval_run.fail!(outage) if outage
+      eval_run.transaction do
+        eval_run.complete!(metrics)
+        eval_run.fail!(outage) if outage
+      end
     rescue => e
       eval_run.fail!(e)
       raise
