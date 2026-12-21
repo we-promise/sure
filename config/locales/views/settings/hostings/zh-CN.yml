@@ -93,9 +93,10 @@ zh-CN:
         property_valuation_providers: 房产估值提供商
         title: 自托管配置
         sync_settings: 同步设置
-        instance_settings_restricted: 提供商凭据、共享 AI 连接和同步设置适用于此实例上的每个家庭，因此仅超级管理员可以修改。您家庭使用哪个助手仍按家庭单独设置。拥有服务器访问权限的人可以将用户提升为超级管理员；Docker 自托管指南在其升级说明中展示了该命令。
-        ai_moved: AI 提供商以及每项功能使用的模型，都在服务器 AI 中设置。
-        ai_link: 服务器 AI
+        instance_settings_restricted: 提供商凭据和同步设置适用于此实例上的每个家庭，因此仅超级管理员可以修改。您的家庭使用哪个助手，可在设置 → AI 功能中设置。拥有服务器访问权限的人可以将用户提升为超级管理员；Docker 自托管指南在其升级说明中展示了该命令。
+        ai: AI
+        ai_moved: 端点、模型以及各项 AI 功能所用的模型，均在设置 → AI 中配置。
+        ai_link: 打开 AI 设置
       twelve_data_settings:
         api_calls_used: 已使用 %{used} / %{limit} 次每日 API 调用（%{percentage}）
         description: 请输入 Twelve Data 提供的 API 密钥
@@ -127,6 +128,7 @@ zh-CN:
         web_push_private_key_invalid: 浏览器推送私钥无效。请粘贴 VAPID 密钥对中 URL 安全的 Base64 私钥。
         web_push_subject_invalid: "浏览器推送联系 URI 必须是 mailto: 邮箱地址或 https:// URL。"
         scheduler_sync_failed: 设置已保存，但同步计划更新失败。请重试或检查服务器日志。
+        invalid_chat_retention_days: 闲置对话的删除天数必须是 0 到 %{maximum} 之间的整数。
       yahoo_finance_settings:
         title: Yahoo Finance 设置
         description: Yahoo Finance 提供免费的股票价格、汇率和金融数据访问，无需 API 密钥。
@@ -250,6 +252,9 @@ zh-CN:
           manual: 仅手动同步时
           all: 手动和自动同步时
         plaid_refresh_mode_env_configured_message: 此设置已禁用，因为已设置 PLAID_TRANSACTIONS_REFRESH_MODE 环境变量。移除该环境变量后即可在此管理。
+      chat_retention_settings:
+        title: 删除闲置对话（天）
+        description: 每天夜间，超过此天数无人发言的对话会连同其消息一起删除。AI 使用量及其费用仍保留在使用记录中。设为 0 则保留所有对话。
       web_push_settings:
         title: 浏览器通知
         description: 浏览器推送通知需要一对 VAPID 密钥和一个联系 URI。您可以在此处生成，或粘贴您自己的密钥。如果设置了环境变量，则以环境变量为准。
