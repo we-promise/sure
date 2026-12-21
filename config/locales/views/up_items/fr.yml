@@ -14,7 +14,6 @@ fr:
     errors:
       account_processing_failed: Impossible de synchroniser le compte Up
       account_sync_schedule_failed: Impossible de planifier la synchronisation du compte Up
-      sync_failed: Impossible de synchroniser la connexion Up
       transactions_failed: Impossible de récupérer les transactions Up
     institution_summary:
       count:
@@ -29,6 +28,8 @@ fr:
       no_accounts: Aucun compte trouvé
       partial: "%{linked} synchronisés, %{unlinked} à configurer"
   up_items:
+    syncer:
+      failed: Impossible de synchroniser la connexion Up
     complete_account_setup:
       all_skipped: Aucun compte Up n'a été créé.
       creation_failed: Impossible de créer les comptes Up.

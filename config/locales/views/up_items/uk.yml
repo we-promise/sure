@@ -14,7 +14,6 @@ uk:
       account_processing_failed: Не вдалося синхронізувати рахунок Up
       account_sync_schedule_failed: Не вдалося запланувати синхронізацію рахунку Up
       transactions_failed: Не вдалося завантажити транзакції Up
-      sync_failed: Не вдалося синхронізувати з'єднання Up
     sync_status:
       no_accounts: Рахунки не знайдено
       all_synced:
@@ -32,6 +31,8 @@ uk:
         few: '%{count} установи'
         many: '%{count} установ'
   up_items:
+    syncer:
+      failed: Не вдалося синхронізувати з'єднання Up
     provider_panel:
       default_connection_name: З'єднання Up
       add_connection: Додати з'єднання Up

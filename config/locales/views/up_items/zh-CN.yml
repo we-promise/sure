@@ -15,7 +15,6 @@ zh-CN:
       account_processing_failed: 无法同步 Up 账户
       account_sync_schedule_failed: 无法计划 Up 账户同步
       transactions_failed: 无法获取 Up 交易
-      sync_failed: 无法同步 Up 连接
     sync_status:
       no_accounts: 未找到账户
       all_synced:
@@ -29,6 +28,8 @@ zh-CN:
         one: 1 个机构
         other: "%{count} 个机构"
   up_items:
+    syncer:
+      failed: 无法同步 Up 连接
     provider_panel:
       default_connection_name: Up 连接
       add_connection: 添加 Up 连接

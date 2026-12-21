@@ -14,7 +14,6 @@ de:
     errors:
       account_processing_failed: Das Up-Konto ließ sich nicht abgleichen
       account_sync_schedule_failed: Der Abgleich des Up-Kontos ließ sich nicht einplanen
-      sync_failed: Die Up-Verbindung ließ sich nicht abgleichen
       transactions_failed: Die Up-Transaktionen ließen sich nicht abrufen
     institution_summary:
       count:
@@ -29,6 +28,8 @@ de:
       no_accounts: Keine Konten gefunden
       partial: "%{linked} synchronisiert, %{unlinked} müssen eingerichtet werden"
   up_items:
+    syncer:
+      failed: Die Up-Verbindung ließ sich nicht abgleichen
     complete_account_setup:
       all_skipped: Es wurden keine Up-Konten angelegt.
       creation_failed: Die Up-Konten ließen sich nicht anlegen.

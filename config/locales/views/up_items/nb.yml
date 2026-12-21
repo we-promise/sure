@@ -15,7 +15,6 @@ nb:
       account_processing_failed: Kunne ikke synkronisere Up-kontoen
       account_sync_schedule_failed: Kunne ikke planlegge synkronisering av Up-kontoen
       transactions_failed: Kunne ikke hente transaksjoner fra Up
-      sync_failed: Kunne ikke synkronisere Up-tilkoblingen
     sync_status:
       no_accounts: Fant ingen kontoer
       all_synced:
@@ -29,6 +28,8 @@ nb:
         one: '%{count} institusjon'
         other: '%{count} institusjoner'
   up_items:
+    syncer:
+      failed: Kunne ikke synkronisere Up-tilkoblingen
     provider_panel:
       default_connection_name: Up-tilkobling
       add_connection: Legg til Up-tilkobling

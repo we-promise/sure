@@ -14,7 +14,6 @@ ru:
     errors:
       account_processing_failed: Не удалось синхронизировать счёт Up
       account_sync_schedule_failed: Не удалось запланировать синхронизацию счёта Up
-      sync_failed: Не удалось синхронизировать подключение Up
       transactions_failed: Не удалось получить операции Up
     institution_summary:
       count:
@@ -33,6 +32,8 @@ ru:
       no_accounts: Счета не найдены
       partial: 'Синхронизировано: %{linked}, требуют настройки: %{unlinked}'
   up_items:
+    syncer:
+      failed: Не удалось синхронизировать подключение Up
     complete_account_setup:
       all_skipped: Счета Up не были созданы.
       creation_failed: Не удалось создать счета Up.

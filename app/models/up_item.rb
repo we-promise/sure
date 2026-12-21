@@ -1,5 +1,5 @@
-class UpItem < ApplicationRecord
-  include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
+class UpItem < ProviderItem
+  include Provided, Encryptable, DestroyableLater
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -21,6 +21,7 @@ class UpItem < ApplicationRecord
   scope :syncable, -> { active }
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
+  scope :with_credentials, -> { where.not(access_token: [ nil, "" ]) }
 
   # Run the importer to fetch the latest accounts/transactions from Up.
   def import_latest_up_data

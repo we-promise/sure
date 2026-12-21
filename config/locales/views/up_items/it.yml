@@ -15,7 +15,6 @@ it:
       account_processing_failed: Impossibile sincronizzare il conto Up
       account_sync_schedule_failed: Impossibile pianificare la sincronizzazione del conto Up
       transactions_failed: Impossibile recuperare le transazioni Up
-      sync_failed: Impossibile sincronizzare la connessione Up
     sync_status:
       no_accounts: Nessun conto trovato
       all_synced:
@@ -29,6 +28,8 @@ it:
         one: 1 istituzione
         other: "%{count} istituzioni"
   up_items:
+    syncer:
+      failed: Impossibile sincronizzare la connessione Up
     provider_panel:
       default_connection_name: Connessione Up
       add_connection: Aggiungi connessione Up

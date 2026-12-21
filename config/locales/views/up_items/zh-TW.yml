@@ -15,7 +15,6 @@ zh-TW:
       account_processing_failed: 無法同步 Up 帳戶
       account_sync_schedule_failed: 無法排程 Up 帳戶同步
       transactions_failed: 無法取得 Up 交易
-      sync_failed: 無法同步 Up 連線
     sync_status:
       no_accounts: 找不到帳戶
       all_synced:
@@ -29,6 +28,8 @@ zh-TW:
         one: 1 個機構
         other: '%{count} 個機構'
   up_items:
+    syncer:
+      failed: 無法同步 Up 連線
     provider_panel:
       default_connection_name: Up 連線
       add_connection: 新增 Up 連線
