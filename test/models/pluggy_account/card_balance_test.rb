@@ -66,6 +66,32 @@ class PluggyAccount::CardBalanceTest < ActiveSupport::TestCase
     end
   end
 
+  # Whatever a read leaves in the ledger dated ahead is still in Pluggy's
+  # balance, so it stays off the anchor: a read with no rows, and a read
+  # whose first row is on the very day Pluggy dates the installment.
+  test "an installment kept after an empty read, or a read that starts on its day, stays off the anchor" do
+    travel_to Time.zone.local(2026, 6, 15, 12) do
+      old_installment = row("old-installment", 30, "2026-03-22", installmentNumber: 5, purchaseDate: "2026-03-20", billId: "b-jul")
+      july = row("july", 5, "2026-07-01", billId: "b-jul")
+      first_read = [ row("march-purchase", 10, "2026-03-25"), row("open-bill", 100, "2026-06-10"), july, old_installment ]
+
+      [ [], [ row("same-day", 10, "2026-03-22"), row("open-bill", 100, "2026-06-10"), july ] ].each do |later_read|
+        @account.entries.destroy_all
+        @pluggy_account.update!(current_balance: 130, raw_transactions_payload: first_read)
+        PluggyAccount::Processor.new(@pluggy_account.reload).process
+        moved = @account.entries.find_by!(external_id: "old-installment")
+        assert_equal Date.new(2026, 7, 20), moved.date
+
+        @pluggy_account.update!(raw_transactions_payload: later_read)
+        PluggyAccount::Processor.new(@pluggy_account.reload).process
+
+        assert Entry.exists?(moved.id)
+        assert_equal BigDecimal("95"), Account.find(@account.id).balance, "after a read of #{later_read.size} rows"
+        assert_equal Money.new(130, "BRL"), Account.find(@account.id).projected_balance_money
+      end
+    end
+  end
+
   private
 
     def balance_on(account, date)
