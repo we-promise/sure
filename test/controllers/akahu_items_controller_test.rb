@@ -313,6 +313,26 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Renamed Akahu", @akahu_item.name
   end
 
+  test "the card asks for new tokens when Akahu rejected the old ones" do
+    @akahu_item.update!(status: :requires_update)
+
+    get accounts_url
+
+    assert_select "##{ActionView::RecordIdentifier.dom_id(@akahu_item)}" do
+      assert_select "a[href=?]", settings_providers_path, text: /#{I18n.t("akahu_items.akahu_item.update_credentials")}/
+    end
+    assert_includes response.body, I18n.t("akahu_items.akahu_item.requires_update")
+  end
+
+  test "the card shows no token prompt while Akahu accepts the tokens" do
+    get accounts_url
+
+    assert_select "##{ActionView::RecordIdentifier.dom_id(@akahu_item)}" do
+      assert_select "a", text: /#{I18n.t("akahu_items.akahu_item.update_credentials")}/, count: 0
+    end
+    assert_not_includes response.body, I18n.t("akahu_items.akahu_item.requires_update")
+  end
+
   test "the accounts page shows the connection's card with its linked accounts" do
     account = @family.accounts.create!(name: "Akahu Everyday Spending", balance: 0, currency: "NZD", accountable: Depository.new)
     AccountProvider.create!(account: account, provider: @akahu_account)
