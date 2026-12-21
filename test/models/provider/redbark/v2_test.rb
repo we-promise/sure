@@ -1,7 +1,9 @@
 require "test_helper"
 
 # Stubbed responses follow the Redbark v2 OpenAPI spec, https://api.redbark.com/v2/openapi.json,
-# info.version 2026-10-01.wattle, fetched 2026-12-07 (sha256 4695a108a099cd9c...): list
+# info.version 2026-10-01.wattle, fetched 2026-12-07 (sha256 4695a108a099cd9c...) and again
+# 2026-12-21 (sha256 295903331249aea3..., republished under the same version; every field
+# read here is unchanged): list
 # envelopes { object, data, next_page_url, previous_page_url }, the Error envelope
 # { error: { type, code, message, param, doc_url, request_id } } and /me's key.scopes and
 # key.legacy. Every id, name and amount here is synthetic.
@@ -58,6 +60,17 @@ class Provider::Redbark::V2Test < ActiveSupport::TestCase
       .to_return(json(list([ { id: "conn_YQJpYwUy3rd7jMxOt7hQG", provider: "fiskil", category: "brokerage", institution: { id: "inst_fk_test", name: "Test Bank", logo: nil }, status: "active" } ])))
 
     assert_equal [ UUID_B, UUID_A ], @provider.list_connections.map { |c| c[:id] }
+  end
+
+  test "a connection whose id does not decode is dropped with a warning naming it" do
+    stub_request(:get, "#{BASE}/connections?limit=100")
+      .to_return(json(list([
+        { id: CONN_B, provider: "fiskil", category: "banking", institution: { id: "inst_fk_test", name: "Test Bank", logo: nil }, status: "active" },
+        { id: "conn_not-base62", provider: "fiskil", category: "banking", institution: { id: "inst_fk_test", name: "Test Bank", logo: nil }, status: "active" }
+      ])))
+    Rails.logger.expects(:warn).with(regexp_matches(/connection id did not decode: "conn_not-base62"/)).once
+
+    assert_equal [ UUID_B ], @provider.list_connections.map { |c| c[:id] }
   end
 
   test "a repeated page token raises instead of looping" do

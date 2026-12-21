@@ -32,7 +32,11 @@ class Provider::Redbark::V2 < Provider::Redbark
     results, truncated = paginate("list_connections", "/connections")
     raise Error.new("list_connections returned a truncated connection list", :truncated) if truncated
 
-    results.filter_map { |data| Normalizer.connection(data) }
+    results.filter_map do |data|
+      Normalizer.connection(data).tap do |connection|
+        Rails.logger.warn("Redbark v2: dropped a connection whose connection id did not decode: #{data[:id].inspect}") unless connection
+      end
+    end
   end
 
   def get_balances(account_ids:)

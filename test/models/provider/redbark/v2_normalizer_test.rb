@@ -1,7 +1,9 @@
 require "test_helper"
 
 # Payloads follow the Redbark v2 OpenAPI spec, https://api.redbark.com/v2/openapi.json,
-# info.version 2026-10-01.wattle, fetched 2026-12-07 (sha256 4695a108a099cd9c...).
+# info.version 2026-10-01.wattle, fetched 2026-12-07 (sha256 4695a108a099cd9c...) and again
+# 2026-12-21 (sha256 295903331249aea3..., republished under the same version; every field
+# read here is unchanged).
 # Transaction id tags (fk, ak, pl, do, st) are from the v2 overview page. Every id,
 # name and amount here is synthetic.
 class Provider::Redbark::V2NormalizerTest < ActiveSupport::TestCase
