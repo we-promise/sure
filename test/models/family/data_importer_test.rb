@@ -2433,6 +2433,15 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_nil transfer.trade.acquired_on
   end
 
+  test "a stored acquisition date on a trade that is no longer a transfer-in exports as none" do
+    # Two crossed edits can leave the date behind on a relabelled trade.
+    export = transfer_export { |transfer| transfer.trade.update_column(:investment_activity_label, "Buy") }
+    exported = export.split("\n").map { |line| JSON.parse(line) }.find { |record| record["type"] == "Trade" }["data"]
+
+    assert_equal "Buy", exported["investment_activity_label"]
+    assert_nil exported["acquired_on"]
+  end
+
   test "an unusable acquisition date is dropped and counted, and the trade still imports" do
     {
       "not a date" => ->(data) { data["acquired_on"] = "soon" },
