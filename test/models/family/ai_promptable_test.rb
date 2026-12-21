@@ -23,6 +23,20 @@ class Family::AiPromptableTest < ActiveSupport::TestCase
     assert_equal "MERCHANTS", instructions(:detect_merchants, "detect_merchants_anthropic", :anthropic)
   end
 
+  test "the editor's default is the prompt in the viewer's language, as chat picks it" do
+    Ai::Prompt.expects(:template).with(@family.ai_prompt_folder(:detect_merchants), "instructions", :de).returns("detect_merchants/instructions")
+
+    I18n.with_locale(:de) { @family.ai_prompt_default(:detect_merchants) }
+  end
+
+  test "a prompt folder's part is its locale's file when there is one, else the base" do
+    assert_equal "chat_system/instructions", Ai::Prompt.template("chat_system", "instructions", :de)
+    assert_equal "chat_system/instructions", Ai::Prompt.template("chat_system", "instructions", nil)
+
+    Pathname.any_instance.stubs(:exist?).returns(true)
+    assert_equal "chat_system/instructions.de", Ai::Prompt.template("chat_system", "instructions", :de)
+  end
+
   # The editor pre-fills the prompt this install sends. Getting it wrong hands a small local
   # model a prompt written for GPT-4, with no error to trace it back to.
   test "a generation key's default is the prompt the family's route sends" do
