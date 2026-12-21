@@ -182,12 +182,14 @@ en:
       keep_credential_placeholder: Leave blank to keep the current value
       reconnect_button: Reconnect
       reconnect_help: Log in to this bank again through Pluggy Connect when its login fails or its consent expires.
+      reconnect_label: Reconnect this bank
       setup_accounts: Set up accounts
       sync: Sync
       update_connection: Update connection
       widget_button: Open Pluggy Connect
       widget_error: Pluggy Connect could not be opened
       widget_help: "With a commercial Pluggy plan, you can connect a bank through Pluggy Connect, without copying an Item ID."
+      widget_label: Connect with Pluggy Connect
       widget_title: "Have a commercial Pluggy plan?"
     select_accounts:
       accounts_selected: accounts selected

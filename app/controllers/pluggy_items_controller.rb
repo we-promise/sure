@@ -28,12 +28,13 @@ class PluggyItemsController < ProviderItemsController
     end
   end
 
-  # A new client id or secret also goes to the owner's other connections that
-  # used the old one: they share the same Pluggy application.
+  # A new secret also goes to the owner's other connections that used the old
+  # one: they share the same Pluggy application. Another client id is another
+  # application, which cannot read their items, so they keep theirs.
   def update
     attributes = item_params
     @item.assign_attributes(attributes)
-    replaced_credentials = [ @item.client_id_was, @item.client_secret_was ] if @item.client_id_changed? || @item.client_secret_changed?
+    replaced_credentials = [ @item.client_id_was, @item.client_secret_was ] if @item.client_secret_changed? && !@item.client_id_changed?
     verified = verify_upstream_item(@item)
     @item.restore_attributes
     return render_provider_panel(provider_key, alert: @item.errors.full_messages.join(", ")) unless verified
@@ -87,6 +88,15 @@ class PluggyItemsController < ProviderItemsController
     render json: { access_token: token }
   rescue Provider::Pluggy::Error => e
     Rails.logger.warn("Pluggy connect token failed: #{e.class} (#{e.error_type})")
+    DebugLogEntry.capture(
+      category: "provider_sync_error",
+      level: "warn",
+      message: "Pluggy Connect token failed (#{e.error_type})",
+      source: self.class.name,
+      provider_key: "pluggy",
+      family: Current.family,
+      metadata: { pluggy_item_id: reconnecting&.id, error_class: e.class.name, error_type: e.error_type }
+    )
     render json: { error: t(".failed") }, status: :unprocessable_entity
   end
 
