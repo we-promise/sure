@@ -32,6 +32,7 @@ pl:
       no_accounts: Nie znaleziono kont
       partial: "%{linked} zsynchronizowanych, %{unlinked} wymaga konfiguracji"
   up_items:
+    default_connection_name: Połączenie Up
     syncer:
       failed: Nie można zsynchronizować połączenia Up
     complete_account_setup:
@@ -47,29 +48,27 @@ pl:
       success: Połączenie Up zapisane.
     destroy:
       success: Zaplanowano usunięcie połączenia Up.
-      unlink_failed: Nie można rozłączyć połączenia Up
     link_accounts:
       link_failed: Nie połączono żadnych kont.
       no_accounts_selected: Wybierz co najmniej jedno konto.
-      no_credentials_configured: Skonfiguruj Up w ustawieniach dostawcy.
+      no_api_token: Skonfiguruj Up w ustawieniach dostawcy.
       success:
         few: Połączono %{count} konta Up.
         many: Połączono %{count} kont Up.
         one: Połączono 1 konto Up.
         other: Połączono %{count} kont Up.
-      unsupported_account_type: Up nie obsługuje tego typu konta.
+      invalid_account_type: Up nie obsługuje tego typu konta.
     link_existing_account:
       account_already_linked: To konto jest już połączone z dostawcą.
-      no_account_selected: Wybierz konto Up do połączenia.
+      missing_parameters: Wybierz konto Up do połączenia.
       success: Połączono konto Up z %{account_name}.
-      up_account_already_linked: To konto Up jest już połączone.
+      provider_account_already_linked: To konto Up jest już połączone.
     provider_panel:
       access_token_label: Osobisty token dostępowy
       access_token_placeholder: Wklej swój osobisty token dostępowy Up
       add_connection: Dodaj połączenie Up
       connection_name_label: Nazwa połączenia
       connection_name_placeholder: Główne Up
-      default_connection_name: Połączenie Up
       disconnect: Rozłącz
       disconnect_confirm: Czy na pewno chcesz rozłączyć %{name}?
       keep_access_token_placeholder: Pozostaw puste, aby zachować istniejący token
@@ -89,7 +88,7 @@ pl:
       cancel: Anuluj
       description: Wybierz niepołączone konto Up do połączenia z tym kontem.
       link_account: Połącz konto
-      no_accounts_found: Nie znaleziono niepołączonych kont Up.
+      all_accounts_already_linked: Nie znaleziono niepołączonych kont Up.
       no_credentials_configured: Skonfiguruj Up w ustawieniach dostawcy.
       title: Połącz konto Up z %{account_name}
     setup_accounts:
@@ -102,11 +101,10 @@ pl:
       api_error: Nie można pobrać kont Up.
       cancel: Anuluj
       choose_account_type: Wybierz typ konta
-      choose_account_type_description: Pomiń konta, których nie chcesz śledzić.
       create_accounts: Utwórz konta
       fetch_failed: Nie można pobrać kont
       no_accounts_to_setup: Brak kont do skonfigurowania
-      no_credentials: Najpierw skonfiguruj dane uwierzytelniające Up.
+      no_api_token: Najpierw skonfiguruj dane uwierzytelniające Up.
       subtitle: Wybierz, jak każde konto Up ma być wyświetlane w Sure.
       title: Połącz konta Up
     up_item:

@@ -28,6 +28,37 @@ en:
         one: 1 institution
         other: "%{count} institutions"
   up_items:
+    default_connection_name: Up Connection
+    api_error:
+      common_issues: "Common issues:"
+      expired_credentials: Create a new personal access token in the Up app.
+      expired_credentials_label: "Revoked token:"
+      heading: Unable to connect to Up
+      invalid_token: Check your personal access token in Provider Settings.
+      invalid_token_label: "Invalid token:"
+      network: Check your internet connection.
+      network_label: "Network issue:"
+      permissions: Make sure the token belongs to the Up account you want to link.
+      permissions_label: "Wrong account:"
+      service: The Up API may be temporarily unavailable.
+      service_label: "Service down:"
+      settings_link: Check Provider Settings
+      title: Up Connection Error
+    setup_required:
+      description: Before you can link Up accounts, you need to add your Up personal access token.
+      heading: Personal Access Token Not Configured
+      settings_link: Go to Provider Settings
+      setup_steps: "Setup steps:"
+      steps:
+        enter_token: Enter your Up personal access token
+        find_section_html: Find the <strong>Up</strong> section
+        open_settings_html: Go to <strong>Settings > Providers</strong>
+        return_to_link: Return here to link your accounts
+      title: Up Setup Required
+    subtype_select:
+      placeholder:
+        subtype: Select subtype
+        type: Select type
     errors:
       unexpected_error: An unexpected error occurred. Please try again later.
     syncer:
@@ -55,7 +86,6 @@ en:
         one: "Up import: transaction fetch failed for %{count} account"
         other: "Up import: transaction fetch failed for %{count} accounts"
     provider_panel:
-      default_connection_name: Up Connection
       add_connection: Add Up connection
       update_connection: Update connection
       connection_name_label: Connection name
@@ -68,13 +98,13 @@ en:
       sync: Sync
       disconnect: Disconnect
       disconnect_confirm: "Are you sure you want to disconnect %{name}?"
+      disconnect_label: "Disconnect %{name}"
     create:
       success: Up connection saved.
     update:
       success: Up connection updated.
     destroy:
       success: Scheduled Up connection for deletion.
-      unlink_failed: Could not disconnect Up connection
     select_accounts:
       title: Link Up accounts
       description: Choose the Up accounts to add.
@@ -83,6 +113,8 @@ en:
       no_api_token: Up access token is not configured. Please configure it in Settings.
       select_connection: Choose an Up connection in Provider Settings.
       unexpected_error: An unexpected error occurred. Please try again later.
+      no_name_placeholder: (No name)
+      configure_name_in_up: Cannot import - please name this account in the Up app
       cancel: Cancel
       link_accounts: Link accounts
     link_accounts:
@@ -90,8 +122,6 @@ en:
         one: Linked 1 Up account.
         other: "Linked %{count} Up accounts."
       no_accounts_selected: Select at least one account.
-      no_credentials_configured: Configure Up in provider settings first.
-      unsupported_account_type: Up does not support that account type.
       link_failed: No accounts were linked.
       all_already_linked:
         one: "The selected account (%{names}) is already linked"
@@ -108,22 +138,23 @@ en:
     select_existing_account:
       title: "Link Up account to %{account_name}"
       description: Choose an unlinked Up account to connect to this account.
-      no_accounts_found: No unlinked Up accounts were found.
       no_credentials_configured: Configure Up in provider settings first.
       account_already_linked: This account is already linked to a provider.
       all_accounts_already_linked: No unlinked Up accounts were found.
       no_api_token: Up access token is not configured. Please configure it in Settings.
       select_connection: Choose an Up connection in Provider Settings.
       unexpected_error: An unexpected error occurred. Please try again later.
+      no_account_specified: No account specified
+      no_name_placeholder: (No name)
+      configure_name_in_up: Cannot import - please name this account in the Up app
       cancel: Cancel
       link_account: Link account
     link_existing_account:
       success: "Linked Up account to %{account_name}."
       account_already_linked: This account is already linked to a provider.
-      up_account_already_linked: This Up account is already linked.
-      no_account_selected: Select an Up account to link.
       api_error: "API error: %{message}"
       invalid_account_name: Cannot link an Up account with a blank name.
+      no_account_specified: No account specified
       missing_parameters: Select an Up account to link.
       no_api_token: Up access token not found. Please configure it in Provider Settings.
       provider_account_already_linked: This Up account is already linked.
@@ -132,20 +163,22 @@ en:
     setup_accounts:
       title: Link Up Accounts
       subtitle: Choose how each Up account should appear in Sure.
-      no_credentials: Configure Up credentials first.
       no_api_token: Configure Up credentials first.
       api_error: Could not fetch Up accounts.
       fetch_failed: Could not fetch accounts
       no_accounts_to_setup: No accounts to set up
       all_accounts_linked: All Up accounts are already linked.
       choose_account_type: Choose an account type
-      choose_account_type_description: Skip accounts you do not want to track.
       account_type_label: Account type
       account_types:
         skip: Skip
         depository: Cash
         loan: Loan
       create_accounts: Create accounts
+      creating_accounts: Creating accounts...
+      subtype_labels:
+        depository: "Account Subtype:"
+        loan: "Loan Type:"
       cancel: Cancel
     complete_account_setup:
       success:

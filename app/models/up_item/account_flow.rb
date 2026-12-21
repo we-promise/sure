@@ -5,9 +5,9 @@ class UpItem::AccountFlow < ProviderItem::AccountFlow
     %i[access_token]
   end
 
-  # Accounts the user skipped stay out of setup.
+  # Accounts the user skipped stay out of setup, which lists them by name.
   def unlinked_provider_accounts
-    super.where(ignored: false)
+    super.where(ignored: false).order(:name)
   end
 
   private

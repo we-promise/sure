@@ -28,10 +28,10 @@ pt-PT:
         one: 1 instituição
         other: "%{count} instituições"
   up_items:
+    default_connection_name: Ligação Up
     syncer:
       failed: Não foi possível sincronizar a ligação Up
     provider_panel:
-      default_connection_name: Ligação Up
       add_connection: Adicionar ligação Up
       update_connection: Atualizar ligação
       connection_name_label: Nome da ligação
@@ -50,7 +50,6 @@ pt-PT:
       success: Ligação Up atualizada.
     destroy:
       success: Eliminação da ligação Up agendada.
-      unlink_failed: Não foi possível desassociar a ligação Up
     select_accounts:
       title: Associar contas Up
       description: Escolha as contas Up a adicionar.
@@ -63,13 +62,13 @@ pt-PT:
         one: Associada 1 conta Up.
         other: "Associadas %{count} contas Up."
       no_accounts_selected: Selecione pelo menos uma conta.
-      no_credentials_configured: Configure a Up nas definições do serviço primeiro.
-      unsupported_account_type: A Up não suporta esse tipo de conta.
+      no_api_token: Configure a Up nas definições do serviço primeiro.
+      invalid_account_type: A Up não suporta esse tipo de conta.
       link_failed: Não foi associada nenhuma conta.
     select_existing_account:
       title: "Associar conta Up a %{account_name}"
       description: Escolha uma conta Up por associar para ligar a esta conta.
-      no_accounts_found: Não foram encontradas contas Up por associar.
+      all_accounts_already_linked: Não foram encontradas contas Up por associar.
       no_credentials_configured: Configure a Up nas definições do serviço primeiro.
       account_already_linked: Esta conta já está associada a um serviço.
       cancel: Cancelar
@@ -77,18 +76,17 @@ pt-PT:
     link_existing_account:
       success: "Conta Up associada a %{account_name}."
       account_already_linked: Esta conta já está associada a um serviço.
-      up_account_already_linked: Esta conta Up já está associada.
-      no_account_selected: Selecione uma conta Up para associar.
+      provider_account_already_linked: Esta conta Up já está associada.
+      missing_parameters: Selecione uma conta Up para associar.
     setup_accounts:
       title: Associar contas Up
       subtitle: Escolha a forma como cada conta Up deve aparecer na Sure.
-      no_credentials: Configure primeiro as credenciais Up.
+      no_api_token: Configure primeiro as credenciais Up.
       api_error: Não foi possível obter as contas Up.
       fetch_failed: Não foi possível obter as contas
       no_accounts_to_setup: Não existem contas para configurar
       all_accounts_linked: Todas as contas Up já estão associadas.
       choose_account_type: Escolha um tipo de conta
-      choose_account_type_description: Ignore as contas que não pretende acompanhar.
       account_type_label: Tipo de conta
       account_types:
         skip: Ignorar
