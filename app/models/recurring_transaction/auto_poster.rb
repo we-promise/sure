@@ -26,7 +26,12 @@ class RecurringTransaction
     # matched_at is when the caller's Matcher pass began. A transaction
     # entered or edited on the same account after it, for the same amount,
     # was not seen by that pass; it is taken to be this payment, so nothing is
-    # posted and the next pipeline run links it.
+    # posted and the next pipeline run links it. A new entry cannot commit
+    # while the posting holds the account row, since its insert waits on that
+    # lock. An edit to an existing entry takes no such lock, so one committed
+    # between this check and the posting goes unseen. That leaves a duplicate
+    # the user can delete; locking the account on every entry edit to close a
+    # window of milliseconds would cost more than it saves.
     def post_due!(as_of: family.local_date, matched_at: nil)
       due_occurrences(as_of).to_a.count { |occurrence| post(occurrence, as_of, matched_at) }
     end

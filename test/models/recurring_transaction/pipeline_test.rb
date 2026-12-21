@@ -41,6 +41,18 @@ class RecurringTransaction::PipelineTest < ActiveSupport::TestCase
     end
   end
 
+  test "run! posts nothing while the family has recurring transactions turned off" do
+    travel_to Date.new(2026, 8, 25) do
+      series = declare_auto_post_rent
+      @family.update!(recurring_transactions_disabled: true)
+
+      assert_no_difference -> { @account.entries.where(name: "Rent").count } do
+        Pipeline.new(@family).run!
+      end
+      assert_not series.recurring_occurrences.find_by!(due_on: Date.current).paid?
+    end
+  end
+
   test "run! posts against the date matching ran on, even if the pass crosses midnight" do
     travel_to Time.utc(2026, 8, 25, 23, 59, 59) do
       declare_auto_post_rent
