@@ -19,7 +19,7 @@ class PluggyItemsController < ProviderItemsController
     @item.name = t("pluggy_items.default_connection_name") if @item.name.blank?
     copy_credentials_from_own_connection(@item)
 
-    if verify_upstream_item(@item) && @item.save
+    if verify_upstream_item(@item) && save_unless_connected(@item)
       @item.sync_later
       redirect_to accounts_path(anchor: helpers.dom_id(@item)), notice: t(".success"), status: :see_other
     else
@@ -43,7 +43,7 @@ class PluggyItemsController < ProviderItemsController
     # or given other credentials meanwhile is seen as it is now.
     updated = PluggyItem.transaction do
       siblings = credential_siblings(@item, *replaced_credentials)
-      saved = account_flow_class.update_item_with_cache_expiration(@item, family: Current.family, attributes: attributes) &&
+      saved = save_unless_connected(@item) { account_flow_class.update_item_with_cache_expiration(@item, family: Current.family, attributes: attributes) } &&
         siblings.all? { |sibling| sibling.update(client_id: @item.client_id, client_secret: @item.client_secret) }
       saved || raise(ActiveRecord::Rollback)
     end
@@ -136,6 +136,17 @@ class PluggyItemsController < ProviderItemsController
       Current.family.pluggy_items.active.where(owner_id: item.owner_id)
              .where(client_id: client_id, client_secret: client_secret)
              .where.not(id: item.id).lock.to_a
+    end
+
+    # Saves the item, or runs the block that does. Another request that
+    # connected the same Item ID after this one checked it is stopped by the
+    # unique index, and reads as the error the check gives. The savepoint
+    # keeps an enclosing transaction usable after the refused write.
+    def save_unless_connected(item)
+      PluggyItem.transaction(requires_new: true) { block_given? ? yield : item.save }
+    rescue ActiveRecord::RecordNotUnique
+      item.errors.add(:base, t("pluggy_items.errors.item_already_connected"))
+      false
     end
 
     # Adds an error saying why, when the Item ID cannot be used with these

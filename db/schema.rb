@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_120100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2093,6 +2093,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_120100) do
     t.datetime "updated_at", null: false
     t.datetime "upstream_updated_at"
     t.uuid "owner_id"
+    t.index ["family_id", "pluggy_item_id"], name: "index_pluggy_items_on_family_and_active_item", unique: true, where: "((scheduled_for_deletion = false) AND (pluggy_item_id IS NOT NULL) AND ((pluggy_item_id)::text <> ''::text))"
     t.index ["family_id"], name: "index_pluggy_items_on_family_id"
     t.index ["owner_id"], name: "index_pluggy_items_on_owner_id"
     t.index ["pluggy_item_id"], name: "index_pluggy_items_on_pluggy_item_id"
