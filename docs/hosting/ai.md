@@ -80,7 +80,7 @@ That's it! Sure will use OpenAI's with a default model (currently `gpt-4.1`) for
 ## Quickstart: Ollama Cloud
 
 1. Open **Settings → Self-hosting**, choose the built-in assistant and select **Ollama Cloud** under **AI Provider**.
-2. Paste your [Ollama API key](https://ollama.com/settings/keys) in **API key**. Sure stores it encrypted and keeps your OpenAI and Anthropic settings separate.
+2. Paste your [Ollama API key](https://ollama.com/settings/keys) in **API key** and click **Save**. Sure stores it encrypted and keeps your OpenAI and Anthropic settings separate.
 3. Choose a model that supports tool calls. Sure defaults to `gemma4:31b` and loads [Ollama’s public model catalog](https://ollama.com/v1/models) automatically. If the list is unavailable, enter a model name manually. A saved model stays selected even if it disappears from the catalog.
 4. As a super admin, use **Check the configured model** to test tool calling with your key. The public list alone cannot verify access or tool support.
 

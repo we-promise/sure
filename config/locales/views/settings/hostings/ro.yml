@@ -2,6 +2,7 @@
 ro:
   settings:
     hostings:
+      save_credentials: "Salvează"
       invite_code_settings:
         description: Controlează cum se înscriu noii utilizatori pentru instanța ta de %{product}.
         email_confirmation_description: Când este activată, utilizatorii trebuie să își confirme adresa de email atunci când o modifică.

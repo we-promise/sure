@@ -2,6 +2,7 @@
 zh-CN:
   settings:
     hostings:
+      save_credentials: "保存"
       brand_fetch_settings:
         description: 请输入 Brandfetch 提供的 Client ID
         label: Client ID

@@ -1,4 +1,14 @@
 module Settings::HostingsHelper
+  # A password manager may populate several provider keys on page load.
+  # Submit credentials only when the operator explicitly saves this form.
+  def hosting_credentials_form(locked: false, &block)
+    styled_form_with model: Setting.new, url: settings_hosting_path, method: :patch,
+                     class: "space-y-3", autocomplete: "off" do |form|
+      fields = capture(form, &block)
+      locked ? fields : safe_join([ fields, form.submit(t("settings.hostings.save_credentials")) ])
+    end
+  end
+
   # The Self-Hosting page renders what a call would resolve to, from ENV and
   # Setting, so the views read these instead of reaching into the config classes.
 

@@ -2,6 +2,7 @@
 ca:
   settings:
     hostings:
+      save_credentials: "Desa"
       alpha_vantage_settings:
         description: Introdueix la clau API d'Alpha Vantage. Admet ETF europeus a London Stock Exchange, XETRA i altres mercats.
         env_configured_message: Configurat correctament mitjançant la variable d'entorn ALPHA_VANTAGE_API_KEY.

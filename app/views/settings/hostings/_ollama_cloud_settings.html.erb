@@ -4,13 +4,11 @@
     <p class="text-sm text-secondary"><%= t(".description") %></p>
   </div>
 
-  <%= styled_form_with model: Setting.new, url: settings_hosting_path, method: :patch,
-                       data: { controller: "auto-submit-form" } do |form| %>
+  <%= hosting_credentials_form do |form| %>
     <%= form.password_field :ollama_api_key,
                             label: t(".api_key"),
                             value: ("********" if Provider::OllamaCloud.configured?),
-                            autocomplete: "new-password", autocapitalize: "none", spellcheck: "false",
-                            data: { "auto-submit-form-target": "auto" } %>
+                            autocomplete: "new-password", autocapitalize: "none", spellcheck: "false" %>
     <%= link_to t(".get_key"), "https://ollama.com/settings/keys", target: "_blank",
                 rel: "noopener noreferrer", class: "text-xs text-secondary underline" %>
   <% end %>

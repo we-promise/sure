@@ -2,6 +2,7 @@
 hu:
   settings:
     hostings:
+      save_credentials: "Mentés"
       invite_code_settings:
         description: Szabályozd, hogyan regisztrálnak az új felhasználók a(z) %{product} példányodra.
         email_confirmation_description: Ha engedélyezve van, a felhasználóknak meg kell erősíteniük az e-mail
