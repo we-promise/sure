@@ -1,7 +1,8 @@
 # On-chain (self-custody) wallets
 
 Sure can track wallets you hold the keys to — Bitcoin, six EVM networks,
-Solana, Polkadot and the Cosmos Hub — from their **public addresses only**. Nothing is signed, no key or seed
+Solana, Polkadot and six Cosmos SDK chains (Cosmos Hub, Osmosis, Injective,
+Neutron, dYdX and Celestia) — from their **public addresses only**. Nothing is signed, no key or seed
 phrase is ever entered, and no API key is required for any chain.
 
 This document covers where the data comes from, what needs configuring, the
@@ -82,6 +83,11 @@ listed, so the cause is visible without having to reproduce it.
 | Solana | Public JSON-RPC (`api.mainnet-beta.solana.com`) | No | `SOLANA_RPC_URL` |
 | Solana token names | Jupiter token search (`lite-api.jup.ag`) | No | `SOLANA_TOKEN_LIST_URL` |
 | Cosmos Hub | Public REST node (`cosmos-rest.publicnode.com`) | No | `COSMOS_REST_URL` |
+| Osmosis | Public REST node (`osmosis-rest.publicnode.com`) | No | `OSMOSIS_REST_URL` |
+| Injective | Public REST node (`injective-rest.publicnode.com`) | No | `INJECTIVE_REST_URL` |
+| Neutron | Polkachu's public REST node (`neutron-api.polkachu.com`) | No | `NEUTRON_REST_URL` |
+| dYdX | Public REST node (`dydx-rest.publicnode.com`) | No | `DYDX_REST_URL` |
+| Celestia | Public REST node (`celestia-rest.publicnode.com`) | No | `CELESTIA_REST_URL` |
 | Polkadot | Parity's public Asset Hub Sidecar | No | `POLKADOT_SIDECAR_URL` (must be an Asset Hub Sidecar) |
 
 Every override expects the base URL of a compatible instance, without a trailing
@@ -115,7 +121,7 @@ address, the cost is roughly:
 | EVM | 1 summary + up to 10 pages of transfers + up to 10 pages of token transfers |
 | Avalanche C-Chain | 1 balance + up to 10 pages of token balances + up to 10 pages of transfers + up to 10 pages of token transfers |
 | Solana | ~4 + up to 25 transaction reads |
-| Cosmos Hub | 4, plus a page per extra 200 validators staked with |
+| Cosmos SDK chains | 4, plus a page per extra 200 validators staked with |
 | Polkadot | 1 |
 
 History is capped by default at 10 pages per source — 250 transactions for
@@ -175,7 +181,8 @@ whole flow; you can still pick it by hand.
 2. If the address format belongs to several networks — every `0x` address is
    valid on all six EVM networks, and Bitcoin's Base58 shape overlaps Solana's —
    Sure probes each and asks you to choose, marking the ones where it found
-   activity.
+   activity. Cosmos SDK addresses need no probe: their prefix (`cosmos1`,
+   `osmo1`, `inj1`, `neutron1`, `dydx1`, `celestia1`) names the chain.
 3. Pick the assets to track. The native coin and assets the data source treats
    as notable are ticked; everything else is listed unticked. "Notable" means a
    priced holding worth more than a dollar on EVM networks, or a place on
@@ -234,17 +241,22 @@ provider starts listing switches to provider prices on its own, and a token it
 quoted once (even one it has since stopped quoting) keeps its last provider
 price rather than the indexer's. A few caveats:
 
-- only today's price is known, so the value history of such a token starts the
-  day it was first synced (earlier days stay at zero rather than being guessed);
-- while the wallet does not change, the price is read once a day, on the first
-  sync of the day; a sync that sees the wallet change stores the latest price
-  with it; a day the indexer could not be read keeps the last known price
-  instead of restamping it;
-- transfers are still priced only from provider data, so their cost basis stays
-  display-only;
-- the indexer's price is rounded to 4 decimal places, the precision prices are
-  stored at; a token whose price rounds to zero (below 0.00005 USD), or is too
-  large to store (10^15 USD or more), stays unpriced;
+- the indexer only knows today's price, so daily history back to the token's
+  first transfer comes from [DefiLlama](https://defillama.com)'s keyless coins
+  API, looked up by contract (`DEFILLAMA_COINS_URL` overrides it). These prices
+  are provisional too, and a day DefiLlama does not know stays unpriced;
+- while the wallet does not change, the indexer's price is read once a day, on
+  the first sync of the day; a sync that sees the wallet change stores the
+  latest price with it; a day the indexer could not be read keeps the last known
+  price instead of restamping it;
+- transfers are priced only from provider or DefiLlama data, never from the
+  indexer's price: a transfer on a day neither knows stays display-only;
+- growth with no transfer behind it, such as stETH rebasing, is recorded as one
+  received movement dated today, up to 25% of the position and only when the
+  transfer history is complete;
+- prices are rounded to 4 decimal places, the precision prices are stored at; a
+  token whose price rounds to zero (below 0.00005 USD), or is too large to store
+  (10^15 USD or more), stays unpriced;
 - securities are shared by symbol across networks and families, like every
   on-chain asset: two different tokens with the same symbol share one price;
 - Solana mints are not covered: Jupiter's per-mint price is not used yet.
@@ -291,11 +303,14 @@ such. Stake accounts are found with `getProgramAccounts`; on a `SOLANA_RPC_URL`
 node that does not serve it, the SOL at the address is still synced, staked SOL
 is left out, and the gap is written to the debug log.
 
-**Cosmos Hub has no transfer history.** Public nodes do not index
-transactions, so only the ATOM balance is read: spendable, staked, unbonding and
-unclaimed staking rewards (whole uatom only), but not IBC tokens. Past transfers
-are not imported, so claimed rewards and staking changes appear as balance
-changes rather than as entries.
+**Cosmos SDK chains have no transfer history.** Public nodes do not index
+transactions, so only the native coin's balance is read: spendable, staked,
+unbonding and unclaimed staking rewards (whole base units only), but not IBC or
+other tokens — including staking rewards some chains pay in them, such as dYdX's
+USDC. Past transfers are not imported, so claimed rewards and staking changes
+appear as balance changes rather than as entries. Injective and dYdX count their
+coin in 18 decimals rather than 6; Injective addresses are derived from an
+Ethereum key, so the same key's `0x` address is a separate wallet on the EVM side.
 
 **Polkadot has no transfer history.** No keyless source indexes transfers, so
 only the DOT balance on Asset Hub is read, staked DOT included. Other Asset Hub
