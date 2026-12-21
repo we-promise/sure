@@ -414,6 +414,24 @@ class Security < ApplicationRecord
     @current_price_in[currency] = price && convert_quote(price, currency, rates)
   end
 
+  # Stored closes over the period (every close for All Time). A security can
+  # carry prices in more than one currency, and a line needs two points, so
+  # the series is in the currency of the latest close among those with at
+  # least two closes in the period (the most recently stored one when the
+  # latest date has several). Nil when no currency has two.
+  def price_series(period: Period.last_30_days)
+    scope = prices
+    # All Time is anchored to the family's first activity, which can be later
+    # than the security's first close; for a price chart it means every close.
+    scope = scope.where(date: period.date_range) unless period.key == "all_time"
+    plottable = scope.group(:currency).having("COUNT(*) >= 2").pluck(:currency)
+    currency = scope.where(currency: plottable).order(date: :desc, created_at: :desc).pick(:currency)
+    return nil unless currency
+
+    rows = scope.where(currency: currency).order(:date).pluck(:date, :price)
+    Series.from_raw_values(rows.map { |date, price| { date: date, value: Money.new(price, currency) } })
+  end
+
   # Stores user-supplied closes for a security no provider tracks. See Security::ManualPriceImport.
   def import_manual_prices!(rows, accounts:)
     Security::ManualPriceImport.new(security: self, rows: rows, accounts: accounts).import!
