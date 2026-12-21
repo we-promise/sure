@@ -108,7 +108,7 @@ module ProviderItemsControllerTests
       sign_in users(:family_admin)
       provider_item.class::AccountFlow.any_instance.stubs(:fetch_accounts).returns([])
       unlinked = provider_item.provider_accounts.first
-      linked = unlinked.dup.tap { |account| account.update!(account_id: "#{unlinked.account_id}-linked", name: "Already linked account") }
+      linked = unlinked.dup.tap { |account| account.update!(external_id_column => "#{unlinked.public_send(external_id_column)}-linked", name: "Already linked account") }
       AccountProvider.create!(account: provider_item.family.accounts.create!(name: "Manual", balance: 0, currency: "USD", accountable: Depository.new), provider: linked)
 
       get provider_routes.public_send(:"setup_accounts_#{provider_item.provider_key}_item_path", provider_item)
@@ -122,7 +122,7 @@ module ProviderItemsControllerTests
       sign_in users(:family_admin)
       provider_item.class.any_instance.stubs(:sync_later)
       own = provider_item.provider_accounts.first
-      unsupported = own.dup.tap { |account| account.update!(account_id: "#{own.account_id}-unsupported") }
+      unsupported = own.dup.tap { |account| account.update!(external_id_column => "#{own.public_send(external_id_column)}-unsupported") }
       foreign = foreign_provider_account
       supported_types = provider_item.class::AccountFlow.adapter_class.supported_account_types
       supported_type = supported_types.first
@@ -158,8 +158,12 @@ module ProviderItemsControllerTests
       item_association = provider_item.provider_accounts.klass.reflect_on_all_associations(:belongs_to).find { |reflection| reflection.klass == provider_item.class }
       provider_item.provider_accounts.first.dup.tap do |account|
         account.public_send(:"#{item_association.name}=", other_item)
-        account.update!(account_id: "foreign-#{SecureRandom.hex(4)}")
+        account.update!(external_id_column => "foreign-#{SecureRandom.hex(4)}")
       end
+    end
+
+    def external_id_column
+      provider_item.provider_accounts.klass.external_id_column
     end
 
     def provider_routes
