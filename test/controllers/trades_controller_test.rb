@@ -848,6 +848,24 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal Date.new(2019, 3, 4), buy.trade.reload.acquired_on
   end
 
+  test "setting only the acquisition date leaves a linked transfer-in open to sync" do
+    _account, buy, _sale = lot_choice_account
+    buy.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL)
+    buy.update!(external_id: "transfer-in-1", source: "ibkr")
+
+    patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, acquired_on: "2019-03-04" } } }
+
+    buy.reload
+    assert_equal Date.new(2019, 3, 4), buy.trade.acquired_on
+    assert_not buy.user_modified?
+    assert_not buy.protected_from_sync?
+    assert_empty buy.trade.locked_attributes
+
+    patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, qty: 7, acquired_on: "2019-03-05" } } }
+
+    assert buy.reload.protected_from_sync?, "any other change still protects the entry"
+  end
+
   # we-promise/sure#4226: a deposit with no "from" account books a standalone
   # inflow on the investment account, which must resolve its pledge.
   test "an unlinked deposit resolves the account's open transfer pledge" do
