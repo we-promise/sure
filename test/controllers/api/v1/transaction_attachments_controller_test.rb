@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/transaction_attachment_cleanup_helper"
 
 class Api::V1::TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
   include ActiveJob::TestHelper
+  include TransactionAttachmentCleanupHelper
 
   setup do
     @transaction = transactions(:one)
@@ -97,9 +99,9 @@ class Api::V1::TransactionAttachmentsControllerTest < ActionDispatch::Integratio
   test "queues the purge only after the transaction commits" do
     post_files([ pdf ])
     attachment = @transaction.attachments.first
-    assert_enqueued_with(job: ActiveStorage::PurgeJob, args: [ attachment.blob ]) do
+    assert_enqueued_with(job: Transaction::DiscardAttachmentJob, args: [ attachment.blob_id ]) do
       Transaction.transaction(requires_new: true) do
-        assert_no_enqueued_jobs only: ActiveStorage::PurgeJob do
+        assert_no_enqueued_jobs only: Transaction::DiscardAttachmentJob do
           @transaction.purge_attachment(attachment)
         end
       end
@@ -179,6 +181,29 @@ class Api::V1::TransactionAttachmentsControllerTest < ActionDispatch::Integratio
       end
     end
     assert_empty @transaction.attachments
+  end
+
+  test "retries receipt cleanup after a storage failure" do
+    assert_receipt_cleanup_retries(@transaction) do |attachment|
+      delete "#{@url}/#{attachment.id}", headers: api_headers(@key)
+      assert_response :no_content
+    end
+  end
+
+  test "cleanup preserves a receipt attached to another transaction" do
+    post_files([ pdf ])
+    attachment = @transaction.attachments.first
+    blob = attachment.blob
+    other = entries(:transfer_out).entryable
+    other.attachments.attach(blob)
+
+    delete "#{@url}/#{attachment.id}", headers: api_headers(@key)
+    assert_response :no_content
+    perform_enqueued_jobs only: Transaction::DiscardAttachmentJob
+    assert_performed_with(job: Transaction::DiscardAttachmentJob, args: [ blob.id ])
+
+    assert_empty @transaction.reload.attachments
+    assert_equal "%PDF-1.4\nreceipt", other.reload.attachments.find_by!(blob: blob).download
   end
 
   test "deletes only the requested attachment and returns not found on a second delete" do
