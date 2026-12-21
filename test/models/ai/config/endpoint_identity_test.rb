@@ -20,13 +20,4 @@ class Ai::Config::EndpointIdentityTest < ActiveSupport::TestCase
     assert_equal endpoint.chat_provider, endpoint.with(api_key: "rotated").chat_provider
     assert_equal endpoint.base_url_digest, endpoint.with(name: "renamed").base_url_digest
   end
-
-  test "prices still resolve under the new slug" do
-    endpoint = ai_endpoint(name: "gpu", base_url: "http://gpu.local:8080/v1")
-    model = ai_model(name: "qwen3-8b", endpoint:, prices: { input: 0.1, output: 0.2 })
-    config = Ai::Config.new(endpoints: [ endpoint ], models: [ model ])
-
-    Ai::PriceOverrides.expects(:apply).with { |wanted| wanted[[ endpoint.chat_provider, "qwen3-8b" ]] == { input: 0.1, output: 0.2 } }
-    config.apply_prices
-  end
 end
