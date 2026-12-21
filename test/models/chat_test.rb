@@ -13,6 +13,16 @@ class ChatTest < ActiveSupport::TestCase
     assert_equal [ messages(:chat1_user), messages(:chat1_assistant_response) ], chats(:one).messages.visible.to_a
   end
 
+  test "a chat's status is broadcast in the person's language, whatever thread sends it" do
+    chat = chats(:one)
+    chat.user.update!(locale: "de")
+    chat.update!(reply_error: "Fehler.")
+
+    html = capture_turbo_stream_broadcasts(chat) { I18n.with_locale(:en) { chat.broadcast_status } }.sole.to_html
+
+    assert_includes html, I18n.t("chats.status.retry", locale: :de)
+  end
+
   test "each chat streams to targets of its own" do
     assert_not_equal chats(:one).messages_target, chats(:two).messages_target
     assert_not_equal chats(:one).status_target, chats(:two).status_target

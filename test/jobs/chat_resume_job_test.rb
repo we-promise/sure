@@ -29,6 +29,16 @@ class ChatResumeJobTest < ActiveJob::TestCase
     assert_empty status_broadcasts(chat) { ChatResumeJob.perform_now }
   end
 
+  test "tells a German page in German that its stopped turn has stopped" do
+    chat = chat_asked(2.minutes.ago)
+    chat.user.update!(locale: "de")
+    chat.update_columns(claim_token: "dead-worker", claimed_until: 1.minute.ago, cancelled: true, reply_error: I18n.t("chat.errors.stopped", locale: :de))
+
+    statuses = status_broadcasts(chat) { ChatResumeJob.perform_now }
+
+    assert_includes statuses.sole.to_html, I18n.t("chats.status.retry", locale: :de)
+  end
+
   test "a stopped turn still running is left alone" do
     chat = chat_asked(2.minutes.ago)
     chat.update_columns(claim_token: "live-worker", claimed_until: 30.seconds.from_now, cancelled: true, reply_error: I18n.t("chat.errors.stopped"))
