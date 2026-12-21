@@ -47,13 +47,12 @@ class Ai::Config
       return override if override
 
       stamp = Current.stamp ||= version || :unreadable
-      return Current.unstamped_snapshot ||= from_tables.tap(&:apply_prices) if stamp == :unreadable
+      return Current.unstamped_snapshot ||= from_tables if stamp == :unreadable
 
       lock.synchronize do
         unless @snapshot && @snapshot_stamp == stamp
           @snapshot = from_tables
           @snapshot_stamp = stamp
-          @snapshot.apply_prices
         end
         @snapshot
       end
@@ -140,23 +139,6 @@ class Ai::Config
   end
 
   def model(endpoint_name, name) = models.find { _1.endpoint.name == endpoint_name.to_s && _1.name == name.to_s }
-
-  # Gives RubyLLM the prices set on each model, in place of its registry's, so every call's cost
-  # (llm_usages.estimated_cost) uses them; a price cleared since goes back (Ai::PriceOverrides).
-  # A chat, and an embedding sent with static headers, price under the endpoint's own provider,
-  # which the registry doesn't list, so those take the registry's prices too.
-  def apply_prices
-    Ai::PriceOverrides.apply(models.each_with_object({}) do |model, wanted|
-      provider = model.endpoint.ruby_llm_provider or next
-      wanted[[ provider, model.name ]] = model.prices if model.prices.any?
-      own = Ai::Config::Model::PRICE_KINDS.to_h { [ _1, Ai::RubyLlmInternals.registry_price(model.name, provider:, kind: _1) ] }
-                                        .compact.merge(model.prices)
-      next if own.empty?
-
-      wanted[[ model.endpoint.chat_provider, model.name ]] = own
-      wanted[[ model.endpoint.embed_provider, model.name ]] = own if model.capable?(:embedding) && model.endpoint.embed_provider
-    end)
-  end
 
   def inspect = "#<Ai::Config #{source} #{endpoints.map(&:name).join(", ")}; routes: #{routes.keys.join(", ")}>"
   alias_method :to_s, :inspect

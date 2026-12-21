@@ -11,7 +11,9 @@ module Ai::CallContext
   CALL_KEY = :ai_call_context
   CORRELATION_KEY = :ai_correlation_id
 
-  Call = Data.define(:feature, :call_id, :correlation_id, :family_id, :endpoint, :model, :deadline) do
+  # route_model: the Ai::Config::Model the call runs on, which prices it (UsageSubscriber). It holds
+  # the endpoint's key, so it stays out of #metadata.
+  Call = Data.define(:route_model, :feature, :call_id, :correlation_id, :family_id, :endpoint, :model, :deadline) do
     # Seconds left in the attempt budget, or nil when the call has none.
     def remaining = deadline && (deadline - Ai::CallContext.now)
 
@@ -43,7 +45,7 @@ module Ai::CallContext
 
   # Around one transport call. `budget` is the seconds one attempt may take, retries included.
   def call(feature:, model:, family: nil, budget: nil)
-    call = Call.new(feature: feature.to_s, call_id: SecureRandom.uuid, correlation_id:, family_id: family&.id,
+    call = Call.new(route_model: model, feature: feature.to_s, call_id: SecureRandom.uuid, correlation_id:, family_id: family&.id,
                     endpoint: model.endpoint.name, model: model.name, deadline: budget && now + budget)
     previous = Fiber[CALL_KEY]
     Fiber[CALL_KEY] = call

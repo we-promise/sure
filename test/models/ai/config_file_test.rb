@@ -159,15 +159,16 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
     assert_equal "endpoints team and team. differ only in case or punctuation: rename one", error.message
   end
 
-  test "one model priced two ways on endpoints of one provider is refused: RubyLLM keeps one price for it" do
+  test "one model may cost differently on two endpoints" do
     path = write(<<~YAML)
       endpoints:
         - { name: a, protocol: compatible, base_url: "https://a.example.test/v1", models: [ { name: m, prices: { input: 1 } } ] }
         - { name: b, protocol: compatible, base_url: "https://b.example.test/v1", models: [ { name: m } ] }
     YAML
 
-    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
-    assert_match "a/m and b/m are priced differently", error.message
+    config = Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path))
+
+    assert_equal [ 1.0, nil ], %w[a b].map { config.model(_1, "m").rate(:input) }
   end
 
   test "a YAML error names its line, and an unknown key its entry" do

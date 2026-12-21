@@ -185,7 +185,7 @@ flowchart LR
   L --> S["Ai::SharedState stamp"]
   T --> C["Ai::Config.current, per process"]
   S --> C
-  C -->|"ai_models prices"| P["RubyLLM.config.price"]
+  C -->|"the route's model"| P["Ai::Config::Model#cost_for, per request"]
 ```
 
 - **Tests read the fixtures.** `test/fixtures/ai_endpoints.yml`, `ai_models.yml` and
@@ -589,9 +589,14 @@ change to review like Sure's own, Dependabot's included. Before merging a bump:
 - **The model registry.** RubyLLM reads its model list (prices, capabilities) from
   `ruby_llm_models`. An AI worker booting on a new `RubyLLM::VERSION` upserts the gem's list
   into it (`Ai::ModelRegistry.refresh!`) and never unlists or deletes a row, so a local model a
-  chat uses survives. Prices set on an `ai_models` row replace the registry's
-  (`RubyLLM.config.price`). RubyLLM can't unset one, so `Ai::PriceOverrides` sets a cleared rate back to
-  the registry's, or records N/A for a model the registry doesn't list (`Ai::RubyLlmInternals.registry_price`).
+  chat uses survives.
+- **Prices.** `Ai::Config::Model#rate` and `#cost_for` are the only way to read one: the model's own
+  prices over the registry's for `Ai::Config::Endpoint#registry_provider`, whoever bills the
+  endpoint, which isn't always the provider it connects through (`#ruby_llm_provider`: Mistral
+  connects as `:openai`). `UsageSubscriber` prices each request from the model in its call context.
+  Don't use RubyLLM's `config.price`: it's one global table, so two endpoints, or two families, with
+  a model of the same name would share a price. `Ai::RubyLlmInternals.priced_model` builds the priced
+  model from private API; check it on an upgrade.
 - **Tests:** `bin/rails test:prepare && bin/rails test test/models/ai test/architecture test/system/chats_test.rb`, then
   the PR's `ai-live` run, which calls the providers live (`AI_LIVE=1`). Recording the cassettes
   again is a separate run, with `RECORD_CASSETTES=1`, `AI_LIVE` unset and the providers' keys.

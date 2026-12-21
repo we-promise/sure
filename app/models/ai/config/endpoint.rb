@@ -59,10 +59,9 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
     :cloud
   end
 
-  # The RubyLLM provider a call to this endpoint goes through, which is also what prices its
-  # models (Ai::Config#apply_prices). OpenRouter keeps its own provider: only it round-trips
-  # reasoning_details (Gemini's thought signatures). Every other compatible server is :openai. Jev
-  # isn't priced.
+  # The RubyLLM provider a call to this endpoint goes through, which says how to talk to it, not
+  # who bills for it (#registry_provider). OpenRouter keeps its own provider: only it round-trips
+  # reasoning_details (Gemini's thought signatures). Every other compatible server is :openai.
   def ruby_llm_provider
     case protocol
     when :anthropic then :anthropic
@@ -70,12 +69,21 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
     end
   end
 
+  # Whose price list in RubyLLM's registry its models are on: its preset's provider, else the one
+  # its URL belongs to. A gateway Sure doesn't know is read as reselling OpenAI's models. Jev has
+  # no list.
+  def registry_provider
+    case protocol
+    when :anthropic then :anthropic
+    when :compatible then preset || Ai::Preset.compatible_at(base_url)&.key || :openai
+    end
+  end
+
   # The name with case and punctuation folded, which no other endpoint may share
   # (Ai::Config::Structure): the providers below and the export's variables are named from it.
   def key = name.downcase.gsub(/[^a-z0-9]+/, "_")
 
-  # The RubyLLM provider chat registers for this endpoint alone (Ai::Transport::RubyLlmAdapter),
-  # under which RubyLLM also looks up a chat's prices.
+  # The RubyLLM provider chat registers for this endpoint alone (Ai::Transport::RubyLlmAdapter).
   def chat_provider = :"sure_#{provider_name}"
 
   # The RubyLLM provider embeddings go through when the endpoint has static headers, which
