@@ -175,7 +175,7 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
     page.current_window.resize_to(1920, 1200)
     sign_in @user
 
-    name = find("#{REGION} tbody tr th span", exact_text: @vdhg.name, visible: true)
+    name = find("#{REGION} tbody tr th span.truncate", exact_text: @vdhg.name, visible: true)
     sizes = page.evaluate_script("({ scroll: arguments[0].scrollWidth, client: arguments[0].clientWidth })", name)
     assert_equal sizes["client"], sizes["scroll"], "the name is cut short despite the spare width: #{sizes.inspect}"
   end

@@ -43,7 +43,11 @@
             <div class="w-0 min-w-20 flex-1">
               <p class="font-medium truncate"><%= holding.ticker %></p>
               <p class="flex gap-1 text-xs text-secondary">
-                <span class="truncate" title="<%= holding.name %>"><%= holding.name %></span>
+                <%= render DS::Tooltip.new(text: holding.name, as: :span, html_class: "min-w-0") do |tooltip| %>
+                  <% tooltip.with_trigger do %>
+                    <span class="truncate"><%= holding.name %></span>
+                  <% end %>
+                <% end %>
                 <span class="@md:hidden shrink-0 whitespace-nowrap privacy-sensitive">· <span class="sr-only"><%= t(".weight") %></span> <%= holding.weight ? number_to_percentage(holding.weight, precision: 1) : t("shared.holding_value.unavailable") %></span>
               </p>
             </div>
