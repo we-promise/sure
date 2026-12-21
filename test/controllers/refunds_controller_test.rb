@@ -467,6 +467,36 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
     assert_match "Split, choose one of its parts", response.body
   end
 
+  test "the list summary adds up the rows: the purchase at its net cost, the refund in neither" do
+    Refund.link!(refund: @refund.transaction, purchase: @purchase.transaction)
+
+    get transactions_path(q: { search: "Zalando" })
+
+    assert_select "#total-expense", text: "$120.00"
+    assert_select "#total-income", text: "$0.00"
+  end
+
+  test "the Refund type filter lists linked refunds and the summary shows what they gave back" do
+    Refund.link!(refund: @refund.transaction, purchase: @purchase.transaction)
+
+    get transactions_path(q: { search: "Zalando", types: [ "refund" ] })
+
+    assert_select "#total-transactions", text: "1"
+    assert_select "#total-income", text: "$80.00"
+    assert_match "Refunds", css_select("#total-income").first.parent.text
+  end
+
+  test "the Refund type filter is offered only with Preview features" do
+    get filters_transactions_path
+    assert_select "[data-filter-name=refund]"
+
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
+    get filters_transactions_path
+
+    assert_select "[data-filter-name=income]"
+    assert_select "[data-filter-name=refund]", count: 0
+  end
+
   private
     def hover_rows(entry)
       css_select("##{ActionView::RecordIdentifier.dom_id(entry)} [data-testid=refund-hover-row]").map { |node| node.text.squish }

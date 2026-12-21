@@ -135,7 +135,9 @@ class EntrySearch
       query = query.joins("LEFT JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
       query = query.where(entries: { entryable_type: "Transaction" })
       query = Transaction::Search.apply_category_filter(query, categories, family)
-      query = Transaction::Search.apply_type_filter(query, types)
+      # The refund type lists only links whose purchase the user can see.
+      visible_account_ids = Current.user&.accessible_accounts&.pluck(:id) if Array(types).include?("refund")
+      query = Transaction::Search.apply_type_filter(query, types, visible_account_ids: visible_account_ids)
       query = Transaction::Search.apply_reconcile_status_filter(query, reconcile_status, family)
       query = Transaction::Search.apply_merchant_filter(query, merchants)
       query = Transaction::Search.apply_tag_filter(query, tags)

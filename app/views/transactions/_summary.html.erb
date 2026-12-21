@@ -6,6 +6,10 @@
     aren't included in the summary bar in that case, though the transaction list still
     shows both types. %>
 <% show_transfers = totals.count.positive? && totals.transfer_count == totals.count %>
+<%# A linked refund counts through its purchase (net cost), so it adds to
+    neither Income nor Expenses. When the result set is only linked refunds,
+    the Income slot shows what they gave back instead. %>
+<% show_refunds = totals.count.positive? && totals.refund_count == totals.count %>
 <div class="grid grid-cols-1 md:grid-cols-3 bg-container rounded-xl shadow-border-xs md:divide-x divide-y md:divide-y-0 divide-alpha-black-100 theme-dark:divide-alpha-white-200">
   <div class="p-4 space-y-2">
     <p class="text-sm text-secondary"><%= t("transactions.summary.total_transactions") %></p>
@@ -15,7 +19,12 @@
     <% end %>
   </div>
   <div class="p-4 space-y-2">
-    <% if show_transfers %>
+    <% if show_refunds %>
+      <p class="text-sm text-secondary"><%= t("transactions.summary.refunds") %></p>
+      <p class="text-primary font-medium text-xl privacy-sensitive" id="total-income">
+        <%= totals.refund_money.format %>
+      </p>
+    <% elsif show_transfers %>
       <p class="text-sm text-secondary"><%= t("transactions.summary.inflow") %></p>
       <p class="text-primary font-medium text-xl privacy-sensitive" id="total-income">
         <%= (totals.income_money + totals.transfer_inflow_money).format %>
