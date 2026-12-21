@@ -101,9 +101,10 @@ class ProviderItem::AccountFlow
       all_subtype_options.slice(*supported_types)
     end
 
-    def complete_setup!(account_types:, account_subtypes:)
+    def complete_setup!(account_types:, account_subtypes:, account_extras: {})
       created_accounts = []
       skipped_count = 0
+      chosen_skip_count = 0
       valid_types = adapter_class.supported_account_types
       failed_count = 0
 
@@ -113,7 +114,26 @@ class ProviderItem::AccountFlow
                                         .index_by { |provider_account| provider_account.id.to_s }
 
       account_types.each do |provider_account_id, selected_type|
-        if selected_type == "skip" || selected_type.blank?
+        # Only a skip the user chose is remembered; a blank or unsupported
+        # type is skipped this time without being stored.
+        # A skip counts only for one of this connection's unlinked accounts; a
+        # stale one, for an account since linked or not on this connection, is ignored.
+        if selected_type == "skip"
+          skipped_account = submitted_provider_accounts[provider_account_id.to_s]
+          next unless skipped_account && skipped_account.account_provider.blank?
+
+          skipped_count += 1
+          chosen_skip_count += 1
+          begin
+            remember_skipped_account(skipped_account)
+          rescue StandardError => e
+            # Still skipped this time; the account just awaits setup again.
+            capture_setup_failure("Account skip could not be saved", e, provider_account_id: provider_account_id)
+          end
+          next
+        end
+
+        if selected_type.blank?
           skipped_count += 1
           next
         end
@@ -157,6 +177,8 @@ class ProviderItem::AccountFlow
             )
 
             AccountProvider.create!(account: linked_account, provider: provider_account)
+            extras = account_extras[provider_account_id.to_s]
+            provider_account.update!(extras) if extras.present?
             linked_account
           end
           created_accounts << account
@@ -164,12 +186,13 @@ class ProviderItem::AccountFlow
           failed_count += 1
           Rails.logger.error("#{provider_name} account setup failed for #{provider_account_id}: #{e.class} - #{e.message}")
           Rails.logger.error(Array(e.backtrace).first(10).join("\n"))
+          capture_setup_failure("Account setup failed", e, provider_account_id: provider_account_id)
         end
       end
 
       item.sync_later if created_accounts.any?
 
-      SetupResult.new(created_accounts: created_accounts, skipped_count: skipped_count, failed_count: failed_count)
+      SetupResult.new(created_accounts: created_accounts, skipped_count: skipped_count, chosen_skip_count: chosen_skip_count, failed_count: failed_count)
     end
 
     def import_accounts_with_user_facing_error
@@ -178,19 +201,25 @@ class ProviderItem::AccountFlow
       I18n.t("#{i18n_scope}.setup_accounts.no_api_token")
     rescue provider_error_class => e
       Rails.logger.error("#{provider_name} API error: #{e.message}")
+      capture_setup_failure("Inline account fetch failed", e)
       I18n.t("#{i18n_scope}.setup_accounts.api_error", message: e.message)
     rescue StandardError => e
       Rails.logger.error("Unexpected error fetching #{provider_name} accounts: #{e.class}: #{e.message}")
+      capture_setup_failure("Inline account fetch failed", e)
       I18n.t("#{i18n_scope}.setup_accounts.api_error", message: I18n.t("#{i18n_scope}.errors.unexpected_error"))
     end
 
-    def complete_setup_result(account_types:, account_subtypes:)
-      result = complete_setup!(account_types: account_types, account_subtypes: account_subtypes)
+    def complete_setup_result(account_types:, account_subtypes:, account_extras: {})
+      result = complete_setup!(account_types: account_types, account_subtypes: account_subtypes, account_extras: account_extras)
 
-      SetupCompletion.new(success: result.failed_count.zero? && result.created_count.positive?, message: setup_notice(result))
+      # Skipping every account is a completed setup too, when the user chose
+      # the skips; blank or rejected types alone are not.
+      completed = result.failed_count.zero? && (result.created_count.positive? || result.chosen_skip_count.positive?)
+      SetupCompletion.new(success: completed, message: setup_notice(result))
     rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotSaved => e
       Rails.logger.error("#{provider_name} account setup failed: #{e.class} - #{e.message}")
       Rails.logger.error(Array(e.backtrace).first(10).join("\n"))
+      capture_setup_failure("Account setup failed", e)
       SetupCompletion.new(
         success: false,
         message: I18n.t("#{i18n_scope}.complete_account_setup.creation_failed", error: e.message)
@@ -198,6 +227,7 @@ class ProviderItem::AccountFlow
     rescue StandardError => e
       Rails.logger.error("#{provider_name} account setup failed unexpectedly: #{e.class} - #{e.message}")
       Rails.logger.error(Array(e.backtrace).first(10).join("\n"))
+      capture_setup_failure("Account setup failed", e)
       SetupCompletion.new(
         success: false,
         message: I18n.t(
@@ -208,6 +238,23 @@ class ProviderItem::AccountFlow
     end
 
   private
+
+    # Called for each unlinked account the user skips. A provider that
+    # remembers the choice, so the account stops awaiting setup, overrides it.
+    def remember_skipped_account(_provider_account)
+    end
+
+    def capture_setup_failure(message, error, **metadata)
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "error",
+        message: message,
+        source: self.class.name,
+        provider_key: provider_key,
+        family: family,
+        metadata: { "#{provider_key}_item_id": item&.id, error_class: error.class.name, error: error.message }.merge(metadata)
+      )
+    end
 
     def setup_notice(result)
       if result.failed_count.positive? && result.created_count.positive?

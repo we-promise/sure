@@ -31,4 +31,10 @@ class ProviderItem < ApplicationRecord
   def provider_accounts
     public_send(self.class.connection_declaration[:accounts])
   end
+
+  # Whether the connection's card asks for new credentials. A provider that
+  # marks a connection as needing them overrides this.
+  def credentials_update_required?
+    false
+  end
 end
