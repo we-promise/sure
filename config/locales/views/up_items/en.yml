@@ -204,3 +204,5 @@ en:
       setup_action: Setup accounts
       no_accounts_title: No accounts imported yet
       no_accounts_description: Fetch Up accounts and choose which ones to link.
+      requires_update: Connection needs update
+      update_credentials: Update token

@@ -195,6 +195,26 @@ class UpItemsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the card asks for a new token when Up rejected the old one" do
+    @up_item.update!(status: :requires_update)
+
+    get accounts_url
+
+    assert_select "##{ActionView::RecordIdentifier.dom_id(@up_item)}" do
+      assert_select "a[href=?]", settings_providers_path, text: /#{I18n.t("up_items.up_item.update_credentials")}/
+    end
+    assert_includes response.body, I18n.t("up_items.up_item.requires_update")
+  end
+
+  test "the card shows no token prompt while Up accepts the token" do
+    get accounts_url
+
+    assert_select "##{ActionView::RecordIdentifier.dom_id(@up_item)}" do
+      assert_select "a", text: /#{I18n.t("up_items.up_item.update_credentials")}/, count: 0
+    end
+    assert_not_includes response.body, I18n.t("up_items.up_item.requires_update")
+  end
+
   test "completing setup creates the chosen accounts and remembers a skip" do
     UpItem.any_instance.stubs(:sync_later)
     saver = @up_item.up_accounts.create!(account_id: "up_saver", name: "Rainy Day", currency: "AUD", account_type: "SAVER", current_balance: 10)
