@@ -240,6 +240,23 @@ class Provider::PluggyTest < ActiveSupport::TestCase
     assert Provider::Pluggy.delete_item(item_id: "abc", client_id: "c", client_secret: "s")
   end
 
+  test "a delete Pluggy answers with 204 and no body succeeds" do
+    Provider::Pluggy.stubs(:api_key).returns("key")
+    Provider::Pluggy.stubs(:delete).returns(stub(code: 204, parsed_response: nil))
+
+    assert Provider::Pluggy.delete_item(item_id: "abc", client_id: "c", client_secret: "s")
+  end
+
+  test "a success whose body is not JSON fails instead of reading as an empty page" do
+    Provider::Pluggy.stubs(:api_key).returns("key")
+    Provider::Pluggy.stubs(:get).returns(stub(code: 200, parsed_response: "<html>gateway</html>"))
+
+    error = assert_raises(Provider::Pluggy::Error) do
+      Provider::Pluggy.page_transactions(account_id: "ac", after: "cursor1", client_id: "c", client_secret: "s", date_from: nil, date_to: nil)
+    end
+    assert_equal :fetch_failed, error.error_type
+  end
+
   # Task 4: page-based loop. Stubs return indifferent-access pages so nested
   # account hashes mirror the real `parsed` contract (with_indifferent_access
   # recurses into arrays -> result hashes are symbol-accessible).
