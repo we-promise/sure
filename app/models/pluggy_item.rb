@@ -247,12 +247,19 @@ class PluggyItem < ProviderItem
     connector_id.present? && connector_id.to_i != MEU_PLUGGY_CONNECTOR_ID
   end
 
+  # Whether another active connection of the family already has this Item
+  # ID: two would share the item, and deleting either deletes it at Pluggy
+  # for both.
+  def connected_elsewhere?(item_id = pluggy_item_id)
+    item_id.present? && family.pluggy_items.active.where(pluggy_item_id: item_id).where.not(id: id).exists?
+  end
+
   # Why this connection's Item ID cannot be used with its credentials, as an
   # error key under pluggy_items.errors, or nil when it can.
   def upstream_item_problem
     return :item_id_required if pluggy_item_id.blank?
     return :credentials_required unless credentials_configured?
-    return :item_already_connected if family.pluggy_items.active.where(pluggy_item_id: pluggy_item_id).where.not(id: id).exists?
+    return :item_already_connected if connected_elsewhere?
 
     owns_upstream_item?(pluggy_provider.get_item) ? nil : :item_not_owned
   rescue ::Provider::Pluggy::AuthenticationError => e
