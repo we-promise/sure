@@ -24,6 +24,18 @@ class CoinstatsAccount < ApplicationRecord
   # Alias for compatibility with provider adapter pattern
   alias_method :current_account, :account
 
+  # Securities are found by symbol, which different coins can share. A coin that can't share
+  # the security of its symbol is held under this ticker instead.
+  def own_security_ticker(shared_security)
+    "#{shared_security.ticker}:#{account_id}".upcase
+  end
+
+  # Whether the security is one own_security_ticker named for this coin. A coin ID can equal
+  # its symbol, so the shared security's ticker can end the same way.
+  def own_security?(security)
+    security.ticker.count(":") > 1 && security.ticker.upcase.end_with?(":#{account_id}".upcase)
+  end
+
   # Updates account with latest balance data from CoinStats API.
   # @param account_snapshot [Hash] Normalized balance data from API
   def upsert_coinstats_snapshot!(account_snapshot)

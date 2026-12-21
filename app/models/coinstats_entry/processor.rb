@@ -1,4 +1,5 @@
-# Processes a single CoinStats transaction into a local Transaction record.
+# Processes a single CoinStats transaction into a local entry: a Trade when coins were
+# traded on an exchange or moved in or out of a wallet, a Transaction otherwise.
 # Extracts amount, date, and metadata from the CoinStats API format.
 #
 # CoinStats API transaction structure (from /wallet/transactions endpoint):
@@ -15,6 +16,39 @@ class CoinstatsEntry::Processor
   include CoinstatsTransactionIdentifiable
 
   EXCHANGE_TRADE_TYPES = %w[buy sell swap trade convert fill].freeze
+  SWAP_TYPES = %w[swap trade convert].freeze
+  # A security traded for another one, with no cash in between: a sale or a purchase at the
+  # day's price, which brings nothing into the portfolio and takes nothing out of it.
+  SWAP_LABEL = "Exchange".freeze
+
+  # Whether the user has made an imported entry their own, so that a sync must not remove it.
+  # Attaching a receipt, reconciling with a statement and edits made without the
+  # user-modified flag don't mark an entry modified, but such an edit locks what it changed.
+  # Automatic categorization and merchant detection lock what they set too, so of those
+  # only a category or merchant the user chose counts.
+  def self.users_entry?(entry)
+    return true if entry.protected_from_sync? || entry.locked_attributes.present? || entry.reconciled_at.present?
+
+    transaction = entry.entryable
+    return false unless transaction.is_a?(Transaction)
+
+    transaction.transfer&.confirmed? || transaction.attachments.attached? || transaction.locked?(:tag_ids) ||
+      users_category?(transaction) || users_merchant?(transaction, source: entry.source)
+  end
+
+  def self.users_category?(transaction)
+    transaction.locked?(:category_id) && !Transaction.without_user_category_lock.exists?(id: transaction.id)
+  end
+  private_class_method :users_category?
+
+  # The merchant detector locks the merchant it sets, and the one an import gave once it
+  # adds details to it. Filling in a similar transaction's merchant can lock it as well.
+  def self.users_merchant?(transaction, source:)
+    return false unless transaction.locked?(:merchant_id)
+
+    Transaction.where(id: transaction.id).where(Transaction.enriched_from_sql("merchant_id", "ai", "similar", source)).none?
+  end
+  private_class_method :users_merchant?
 
   # @param coinstats_transaction [Hash] Raw transaction data from API
   # @param coinstats_account [CoinstatsAccount] Parent account for context
@@ -24,7 +58,7 @@ class CoinstatsEntry::Processor
   end
 
   # Imports the transaction into the linked account.
-  # @return [Transaction, nil] Created transaction or nil if no linked account
+  # @return [Entry, nil] Imported entry or nil if no linked account
   # @raise [ArgumentError] If transaction data is invalid
   # @raise [StandardError] If import fails
   def process
@@ -33,38 +67,47 @@ class CoinstatsEntry::Processor
       return nil
     end
 
+    return skip_protected_movement if wallet_account? && imported_entry&.trade? && imported_entry.protected_from_sync?
+
     if exchange_trade? && trade_security.present?
-      return legacy_transaction_entry if skip_legacy_transaction_migration?
+      import_security_trade(
+        security: trade_security,
+        quantity: trade_quantity,
+        price: trade_price,
+        amount: trade_amount,
+        currency: currency,
+        name: name,
+        activity_label: trade_activity_label
+      )
+    elsif wallet_account? && wallet_movement.quantity.nonzero? && wallet_security.present?
+      import_wallet_movement
+    else
+      return legacy_transaction_entry if wallet_account? && skip_legacy_transaction_migration?
+      return skip_protected_movement if wallet_account? && imported_entry&.trade? && self.class.users_entry?(imported_entry)
 
       Account.transaction do
-        remove_legacy_transaction_entry!
+        # CoinStats can find out later that a movement failed or was spam. The goal pledge it
+        # paid stays claimed by its listing, which hands the claim back if CoinStats restores it.
+        if wallet_account? && imported_entry&.trade?
+          pledge_id = imported_entry.trade.extra.to_h.dig("goal", "pledge_id")
+          imported_entry.destroy!
+        end
 
-        import_adapter.import_trade(
+        entry = import_adapter.import_transaction(
           external_id: external_id,
-          security: trade_security,
-          quantity: trade_quantity,
-          price: trade_price,
-          amount: trade_amount,
+          amount: amount,
           currency: currency,
           date: date,
           name: name,
           source: "coinstats",
-          activity_label: trade_activity_label
+          merchant: merchant,
+          notes: notes,
+          extra: extra_metadata,
+          investment_activity_label: transaction_activity_label
         )
+        keep_pledge_claim(entry.transaction, pledge_id) if pledge_id.present?
+        entry
       end
-    else
-      import_adapter.import_transaction(
-        external_id: external_id,
-        amount: amount,
-        currency: currency,
-        date: date,
-        name: name,
-        source: "coinstats",
-        merchant: merchant,
-        notes: notes,
-        extra: extra_metadata,
-        investment_activity_label: transaction_activity_label
-      )
     end
   rescue ArgumentError => e
     Rails.logger.error "CoinstatsEntry::Processor - Validation error for transaction #{external_id rescue 'unknown'}: #{e.message}"
@@ -81,6 +124,84 @@ class CoinstatsEntry::Processor
   private
 
     attr_reader :coinstats_transaction, :coinstats_account
+
+    # The activity may already be imported as a cash Transaction. The trade replaces it,
+    # unless the user has made it their own (see .users_entry?).
+    def import_security_trade(**attributes)
+      return legacy_transaction_entry if skip_legacy_transaction_migration?(replacing: true)
+
+      Account.transaction do
+        pledge_id = legacy_transaction_entry&.transaction&.extra&.dig("goal", "pledge_id")
+        remove_legacy_transaction_entry!
+        entry = import_adapter.import_trade(external_id: external_id, date: date, source: "coinstats", **attributes)
+        keep_pledge_claim(entry.trade, pledge_id) if pledge_id.present?
+        entry
+      end
+    end
+
+    # A deposit that has paid a goal pledge would pay another one as a new entry.
+    # @param entryable [Trade, Transaction]
+    def keep_pledge_claim(entryable, pledge_id)
+      extra = entryable.extra.to_h
+      entryable.update!(extra: extra.merge("goal" => (extra["goal"] || {}).merge("pledge_id" => pledge_id)))
+    end
+
+    # Coins moving in or out of a wallet change what it holds, not its cash, which it has
+    # none of. Booked as cash, a deposit would be taken off the balance of every day before it.
+    def import_wallet_movement
+      entry = import_security_trade(
+        security: wallet_security,
+        quantity: wallet_movement.quantity,
+        price: wallet_movement.price,
+        amount: 0,
+        currency: "USD",
+        name: movement_name,
+        activity_label: movement_activity_label
+      )
+      entry.update!(notes: movement_notes) if entry.trade? && entry.notes.blank?
+      entry
+    end
+
+    # A swap trades the coin for another: its side of it is a sale or a purchase at that
+    # day's price, which a transfer to or from the user's own wallets is not. Without a
+    # price what was swapped is worth as little known as what was transferred, and a coin
+    # that only paid the swap's fee wasn't swapped.
+    def movement_activity_label
+      swapped = SWAP_TYPES.include?(normalized_transaction_type) && wallet_movement.transferred.nonzero? && wallet_movement.price.nonzero?
+      swapped ? SWAP_LABEL : Trade::TRANSFER_LABEL
+    end
+
+    def skip_protected_movement
+      import_adapter.send(:record_skip, imported_entry, import_adapter.send(:determine_skip_reason, imported_entry))
+      imported_entry
+    end
+
+    # Says how much moved, since the entry itself has no amount to show. "Sent" already says
+    # which way; a swap needs the sign.
+    def movement_name
+      type, quantity = transaction_type || "Transaction", wallet_movement.transferred
+      type, quantity = "Fee", wallet_movement.fee if quantity.zero?
+      quantity = quantity.abs if outgoing_transaction_type?
+      precision = quantity.abs < BigDecimal("0.00000001") ? 18 : 8
+      formatted = ActiveSupport::NumberHelper.number_to_rounded(quantity, precision: precision, strip_insignificant_zeros: true)
+
+      "#{type} #{formatted} #{wallet_movement.symbol}"
+    end
+
+    def wallet_account?
+      !coinstats_account.exchange_source?
+    end
+
+    def wallet_movement
+      @wallet_movement ||= CoinstatsEntry::WalletMovement.new(data, coinstats_account: coinstats_account)
+    end
+
+    # A wallet account holds one coin, so its movements belong to the security already held,
+    # which may be one the user picked. A coin that is all gone may only be found by symbol.
+    def wallet_security
+      @wallet_security ||= account.holdings.where(account_provider_id: coinstats_account.account_provider&.id)
+        .order(:date).last&.security || resolve_security(wallet_movement.symbol)
+    end
 
     def extra_metadata
       cs = {}
@@ -204,12 +325,10 @@ class CoinstatsEntry::Processor
         return outgoing_transaction_type? ? absolute_amount : -absolute_amount
       end
 
-      raw_value =
-        if coinstats_account.exchange_source?
-          matched_item_total_worth.nonzero? || coin_data[:currentValue] || profit_loss[:currentValue] || 0
-        else
-          coin_data[:currentValue] || profit_loss[:currentValue] || 0
-        end
+      # Not a movement of this coin, or one that can't be recorded as such: list it only.
+      return 0.to_d if wallet_account?
+
+      raw_value = matched_item_total_worth.nonzero? || coin_data[:currentValue] || profit_loss[:currentValue] || 0
 
       parsed_amount = case raw_value
       when String
@@ -239,8 +358,7 @@ class CoinstatsEntry::Processor
     end
 
     def outgoing_transaction_type?
-      tx_type = (transaction_type || "").to_s.downcase
-      %w[sent send sell withdraw transfer_out swap_out].include?(tx_type)
+      CoinstatsEntry::WalletMovement::OUTGOING_TYPES.include?((transaction_type || "").to_s.downcase)
     end
 
     def currency
@@ -306,10 +424,7 @@ class CoinstatsEntry::Processor
         parts << "#{count} #{symbol}"
       end
 
-      # Include fee info
-      if fee_data[:count].present? && fee_data.dig(:coin, :symbol).present?
-        parts << "Fee: #{fee_data[:count]} #{fee_data.dig(:coin, :symbol)}"
-      end
+      parts << fee_note
 
       # Include profit/loss info
       if profit_loss[:profit].present?
@@ -318,12 +433,23 @@ class CoinstatsEntry::Processor
         parts << "P/L: #{formatted_currency_amount(profit_formatted)} (#{percent_formatted}%)"
       end
 
-      # Include explorer URL for reference
-      if hash_data[:explorerUrl].present?
-        parts << "Explorer: #{hash_data[:explorerUrl]}"
-      end
+      parts << explorer_note
 
-      parts.presence&.join(" | ")
+      parts.compact.presence&.join(" | ")
+    end
+
+    def movement_notes
+      [ fee_note, explorer_note ].compact.presence&.join(" | ")
+    end
+
+    def fee_note
+      return unless fee_data[:count].present? && fee_data.dig(:coin, :symbol).present?
+
+      "Fee: #{fee_data[:count]} #{fee_data.dig(:coin, :symbol)}"
+    end
+
+    def explorer_note
+      "Explorer: #{hash_data[:explorerUrl]}" if hash_data[:explorerUrl].present?
     end
 
     def exchange_trade?
@@ -335,7 +461,10 @@ class CoinstatsEntry::Processor
     end
 
     def trade_security
-      symbol = trade_item&.dig(:coin, :symbol) || matched_symbol || coinstats_account.asset_symbol
+      resolve_security(trade_item&.dig(:coin, :symbol) || matched_symbol || coinstats_account.asset_symbol)
+    end
+
+    def resolve_security(symbol)
       return if symbol.blank?
 
       Security::Resolver.new(symbol.start_with?("CRYPTO:") ? symbol : "CRYPTO:#{symbol}").resolve
@@ -369,7 +498,7 @@ class CoinstatsEntry::Processor
       case normalized_transaction_type
       when "buy" then "Buy"
       when "sell" then "Sell"
-      when "swap", "trade", "convert" then "Other"
+      when *SWAP_TYPES then "Other"
       when "received", "receive", "deposit", "transfer_in", "roll_in" then "Transfer"
       when "sent", "send", "withdraw", "transfer_out", "roll_out" then "Transfer"
       when "reward", "interest" then "Interest"
@@ -389,17 +518,23 @@ class CoinstatsEntry::Processor
     end
 
     def legacy_transaction_entry
-      @legacy_transaction_entry ||= account.entries.find_by(
-        external_id: external_id,
-        source: "coinstats",
-        entryable_type: "Transaction"
-      )
+      imported_entry if imported_entry&.transaction?
     end
 
-    def skip_legacy_transaction_migration?
+    def imported_entry
+      return @imported_entry if defined?(@imported_entry)
+
+      @imported_entry = account.entries.find_by(external_id: external_id, source: "coinstats")
+    end
+
+    # @param replacing [Boolean] Whether the transaction would be destroyed for a trade, which
+    #   can't hold what the user gave it, rather than updated
+    def skip_legacy_transaction_migration?(replacing: false)
       return false unless legacy_transaction_entry.present?
 
       skip_reason = import_adapter.send(:determine_skip_reason, legacy_transaction_entry)
+      skip_reason ||= "user_modified" if legacy_transaction_entry.transaction.transfer&.confirmed?
+      skip_reason ||= "user_modified" if replacing && self.class.users_entry?(legacy_transaction_entry)
       return false if skip_reason.blank?
 
       import_adapter.send(:record_skip, legacy_transaction_entry, skip_reason)
