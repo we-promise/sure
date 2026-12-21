@@ -113,11 +113,12 @@ class TradesController < ApplicationController
   end
 
   private
-    # No provider writes the original acquisition date, so setting it alone
-    # leaves a linked entry open to sync.
+    # No provider writes the original acquisition date, so a save that sends
+    # only that date, changed or not, leaves a linked entry open to sync.
     def acquisition_date_only?
-      @entry.saved_changes.except("updated_at").empty? &&
-        @entry.trade.saved_changes.except("updated_at").keys == [ "acquired_on" ]
+      submitted = entry_params
+      submitted.keys == [ "entryable_attributes" ] &&
+        submitted[:entryable_attributes].keys.excluding("id") == [ "acquired_on" ]
     end
 
     def set_entry_for_unlock

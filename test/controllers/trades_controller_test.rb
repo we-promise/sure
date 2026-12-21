@@ -861,6 +861,10 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_not buy.protected_from_sync?
     assert_empty buy.trade.locked_attributes
 
+    patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, acquired_on: "2019-03-04" } } }
+
+    assert_not buy.reload.protected_from_sync?, "saving the same date again changes nothing"
+
     patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, qty: 7, acquired_on: "2019-03-05" } } }
 
     assert buy.reload.protected_from_sync?, "any other change still protects the entry"
