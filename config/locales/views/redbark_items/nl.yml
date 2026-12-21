@@ -15,14 +15,13 @@ nl:
         other: "%{count} instellingen"
     errors:
       provider_not_configured: "Redbark-provider is niet geconfigureerd"
+    syncer:
+      accounts_need_setup: "%{count} accounts moeten worden ingesteld..."
+      calculating_balances: Saldi berekenen...
+      checking_account_configuration: Accountconfiguratie controleren...
+      importing_accounts: Accounts importeren uit Redbark...
+      processing_transactions: Transacties verwerken...
     sync:
-      status:
-        importing: "Accounts importeren uit Redbark..."
-        processing: "Transacties verwerken..."
-        calculating: "Saldi berekenen..."
-        importing_data: "Accountgegevens importeren..."
-        checking_setup: "Accountconfiguratie controleren..."
-        needs_setup: "%{count} accounts moeten worden ingesteld..."
       success: "Synchronisatie gestart"
     panel:
       step_1: "Maak een API-sleutel aan op app.redbark.com onder Settings"

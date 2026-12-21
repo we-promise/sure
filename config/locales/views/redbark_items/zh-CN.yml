@@ -16,14 +16,13 @@ zh-CN:
     errors:
       provider_not_configured: "尚未配置 Redbark 提供商"
 
+    syncer:
+      accounts_need_setup: "%{count} 个账户需要设置..."
+      calculating_balances: 正在计算余额...
+      checking_account_configuration: 正在检查账户配置...
+      importing_accounts: 正在从 Redbark 导入账户...
+      processing_transactions: 正在处理交易...
     sync:
-      status:
-        importing: "正在从 Redbark 导入账户..."
-        processing: "正在处理交易..."
-        calculating: "正在计算余额..."
-        importing_data: "正在导入账户数据..."
-        checking_setup: "正在检查账户配置..."
-        needs_setup: "%{count} 个账户需要设置..."
       success: "同步已开始"
 
     panel:
