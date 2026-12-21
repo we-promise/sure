@@ -121,6 +121,19 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
     assert_includes [ [ "Party Party drinks" ], [ "Party drinks Party" ] ], shown, "both tags, in any order"
   end
 
+  test "the rest of a refund linked in part can be linked with Preview features off" do
+    @refund.split!([ { name: "Linked", amount: -50 }, { name: "Rest", amount: -30 } ])
+    linked, rest = @refund.child_entries.order(:amount).to_a
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
+
+    get new_transaction_refund_path(rest)
+    assert_redirected_to root_path
+
+    Refund.link!(refund: linked.transaction, purchase: @purchase.transaction)
+    get new_transaction_refund_path(rest)
+    assert_response :success
+  end
+
   test "new searches by name" do
     create_transaction(account: accounts(:credit_card), name: "Groceries", amount: 300, date: 5.days.ago.to_date)
 
@@ -232,6 +245,7 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Refund unlinked", flash[:notice]
     assert Entry.exists?(@refund.id)
     assert Entry.exists?(@purchase.id)
+    assert RejectedRefund.exists?(inflow_transaction_id: @refund.entryable_id, outflow_transaction_id: @purchase.entryable_id), "an unlinked pair isn't suggested again"
   end
 
   test "the drawers show both sides of the link" do

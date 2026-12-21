@@ -18,7 +18,9 @@ for suggestions the user turned down. The transaction side lives in
   currencies.
 - The refund is money coming in (negative entry amount) and the purchase money
   going out (positive). Neither may be a transfer leg, a split parent, pending
-  or excluded. A split part can be linked on either side.
+  or excluded. A transfer suggestion nobody acted on
+  (`Transfer#untouched_suggestion?`) is not a transfer yet: it doesn't block,
+  and `Refund.link!` removes it. A split part can be linked on either side.
   `Transaction#refund_link_blocker` returns the reason a transaction can't be
   linked, for both validation and the link dialog.
 - The refund is dated on or after its purchase.
@@ -199,14 +201,81 @@ removable after the preview is turned off.
 - `TransactionsController#update` saves with the `:user_edit` context, and the
   drawer shows a rejected edit's errors.
 
+## Suggestions
+
+`Family::AutoRefundMatchable#auto_match_refunds!` runs after transfer matching
+in `Family::Syncer` and `Account::Syncer`, only when the family turns on
+`refund_suggestions_enabled` (admin setting on the Auto Matches page, Preview
+features; off by default). That page (`AutoMatchesController`) also lists the
+open suggestions in a tab beside the transfers, each with "Review", which
+opens the refund dialog, a check mark that links it at once, and "Not a
+refund"; there is no bulk confirm. Turning it on queues `AutoMatchRefundsJob`
+to look through the last `LOOKBACK` (365 days); turning it off removes the
+open suggestions and keeps confirmed links.
+
+- A suggestion is a **pending** `Refund`: it changes no report, list figure or
+  category until the user links it or turns it down (`Refund#reject!`, which
+  stores a `RejectedRefund` so the pair never comes back).
+- Its refund's list row shows a "Refund?" pill
+  (`transactions/_refund_suggestion_match`, classic and compact) whose tooltip
+  names the purchase. The pill, and the drawer's link button, open the refund
+  dialog at the suggested purchase, so the user sees both sides before
+  linking; the list row has no check mark for that reason. The dialog and the
+  row both offer "Not a refund" (`RefundSuggestionsController`). A row with
+  the pill isn't fragment-cached. Like unlinking, answering isn't behind
+  Preview features, nor is linking the rest of a refund already linked in part
+  (`Entry#rest_of_linked_refund?`).
+- A pair needs the same amount and currency, the purchase dated up to the
+  lookback before the refund, and the same merchant or, within one account,
+  the same name after `Transaction::LabelNormalizer`. Across two accounts a
+  name never counts: banks label both sides of a transfer alike, in any
+  language. It must be unique both ways: an inflow with
+  two such purchases, or a purchase two inflows could refund, gets none.
+  Neither side may be a transfer (or a transfer suggestion with notes or a
+  fee), split parent, excluded or pending, and one
+  member must be able to write to both accounts, so someone can answer it.
+- Each run holds the open suggestions to the same rules (`valid_refund_pairs`)
+  and drops those that wouldn't be made today, also when a second purchase or
+  refund has made one ambiguous, or that the link's rules would now refuse
+  (`Refund#confirmable?`); linking a purchase by hand drops at once the
+  suggestions it leaves no room for. A new pair is checked the same way again
+  once its rows are locked. A sync from a date only suggests inflows from
+  then, and one account's sync only pairs with a side in it, but rivals from
+  before or in other accounts still make a pair ambiguous. A run while the
+  setting is off removes what a run underway at the time left behind.
+- Unlinking a confirmed refund also stores a `RejectedRefund`, so the pair
+  isn't suggested again; unlinking while splitting stores one for each new part too.
+- **A suggestion blocks nothing the user does.** `Transaction#refund_linked?`
+  counts confirmed links only. Splitting either side, matching either side as
+  a transfer by hand, or linking the refund by hand removes the suggestion
+  (`Transaction#drop_refund_suggestions!`, `Transfer#drop_refund_suggestions`,
+  `Refund.link!`).
+- **Refund or transfer: one suggestion per pair.** Transfer suggestions need
+  two accounts, the same amount and dates within 4 days; they compare no
+  names. So the two only overlap for a pair in two accounts, a few days
+  apart, with the same merchant, and there the refund suggestion
+  knows more and wins:
+  - it replaces a pending transfer suggestion nobody touched (no fee, no
+    notes, standard kinds; never a confirmed transfer), without recording a
+    `RejectedTransfer`;
+  - automatic transfer matching and the "Transfer?" hint skip a leg of any
+    refund link, pending included, so the two don't swap between syncs. The
+    dialog to match a transfer by hand still lists such a leg
+    (`include_refund_suggestions`), and matching it removes the suggestion.
+    `find_or_create_transfer!` checks again under the lock;
+  - "Not a refund" runs transfer matching from the purchase's date, so the
+    pair can come back as a transfer suggestion at once.
+- The pill and the dialog's "Not a refund" show only to a user who can see the
+  purchase and write to both accounts.
+
 ## Neighbouring features
 
 - `Transfer` refuses a refund-linked leg, on create and again on confirm, so a
   pending transfer suggestion can't take over a leg linked since. It takes
   `FOR KEY SHARE` on both legs first, which conflicts with `Refund.lock_legs`,
   so a transfer and a refund link can't both pass their checks. Auto transfer
-  matching skips refund-linked legs, and skips just the pair when a link lands
-  mid-run. The "set as transfer" rule action leaves them alone without failing
+  matching skips refund-linked legs (suggested ones too), and skips just the
+  pair when a link lands mid-run. The "set as transfer" rule action leaves them alone without failing
   the run, also when a link lands after its check.
 - `Transaction#splittable?` is false for either side of a link, so rules, the
   API and the assistant never split one. The split dialog

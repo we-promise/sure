@@ -68,6 +68,7 @@ module Family::AutoTransferMatchable
     exclude_same_connection_pairs: false,
     require_compatible_categories: false,
     displace_pending_cross_currency: false,
+    include_refund_suggestions: false,
     on_or_after: nil
   )
     date_window = coerce_transfer_match_date_window!(date_window)
@@ -96,6 +97,7 @@ module Family::AutoTransferMatchable
         exclude_same_connection_pairs:,
         require_compatible_categories:,
         displace_pending_cross_currency:,
+        include_refund_suggestions:,
         lower_exchange_rate_bound: 1 - exchange_rate_tolerance,
         upper_exchange_rate_bound: 1 + exchange_rate_tolerance
       }
@@ -339,6 +341,8 @@ module Family::AutoTransferMatchable
         if match.match_rank.to_i.zero? && !displace_pending_cross_currency_guesses!(match)
           raise ActiveRecord::Rollback
         end
+        # A refund suggested since the candidates were read keeps its legs.
+        raise ActiveRecord::Rollback if refund_suggested_on?(transfer_match_legs(match))
 
         Transfer.find_or_create_by!(
           inflow_transaction_id: match.inflow_transaction_id,
@@ -367,6 +371,15 @@ module Family::AutoTransferMatchable
       # a leg). The savepoint is rolled back, so the guess stays and the pair is
       # tried again on the next run.
       nil
+    end
+
+    # Takes the lock Transfer's own refund check takes, so a suggestion being
+    # made right now is waited for.
+    def refund_suggested_on?(leg_ids)
+      Transaction.where(id: leg_ids).order(:id).lock("FOR KEY SHARE").pluck(:id)
+      Refund.uncached do
+        Refund.pending.where(inflow_transaction_id: leg_ids).or(Refund.pending.where(outflow_transaction_id: leg_ids)).exists?
+      end
     end
 
     # Destroys the pending cross-currency auto-match suggestions holding either leg
@@ -452,8 +465,9 @@ module Family::AutoTransferMatchable
     # AutoMatchesController#cleanup_pending_auto_matches! defines it) that is
     # pending, whose legs are in different currencies and that carries no fee or
     # notes (the user's additions would be destroyed with it), for the transfer at
-    # `transfers_alias`.
-    def displaceable_transfer_sql(transfers_alias)
+    # `transfers_alias`. With `cross_currency: false` a same-currency suggestion
+    # qualifies too, as when a refund suggestion takes its place.
+    def displaceable_transfer_sql(transfers_alias, cross_currency: true)
       <<~SQL.squish
         (
           #{transfers_alias}.status = 'pending' AND
@@ -472,8 +486,8 @@ module Family::AutoTransferMatchable
             WHERE
               displaced_inflows.id = #{transfers_alias}.inflow_transaction_id AND
               displaced_inflows.kind = 'standard' AND
-              displaced_outflows.kind = 'standard' AND
-              displaced_inflow_entries.currency <> displaced_outflow_entries.currency
+              displaced_outflows.kind = 'standard'
+              #{"AND displaced_inflow_entries.currency <> displaced_outflow_entries.currency" if cross_currency}
           ) AND
           NOT EXISTS (
             SELECT 1 FROM transactions displaced_fees
@@ -564,12 +578,19 @@ module Family::AutoTransferMatchable
     end
 
     # A leg of a refund link is spending, so it is never offered as a transfer.
+    # A pending refund suggestion holds its legs too: it is the surer guess
+    # (Family::AutoRefundMatchable), and the pair is offered as a transfer
+    # once the user turns the suggestion down. Only the dialog the user opens
+    # to match by hand lists such a leg (`include_refund_suggestions`);
+    # matching it removes the suggestion.
     def refund_exclusion_condition_sql
       <<~SQL.squish
         NOT EXISTS (
           SELECT 1 FROM refunds
-          WHERE refunds.inflow_transaction_id IN (inflow_candidates.entryable_id, outflow_candidates.entryable_id) OR
+          WHERE (:include_refund_suggestions = FALSE OR refunds.status = 'confirmed') AND (
+            refunds.inflow_transaction_id IN (inflow_candidates.entryable_id, outflow_candidates.entryable_id) OR
             refunds.outflow_transaction_id IN (inflow_candidates.entryable_id, outflow_candidates.entryable_id)
+          )
         )
       SQL
     end

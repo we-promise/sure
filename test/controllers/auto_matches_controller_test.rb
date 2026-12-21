@@ -234,4 +234,124 @@ class AutoMatchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "investment_contribution", imported_outflow.transaction.reload.kind
     assert_equal "funds_movement", imported_inflow.transaction.reload.kind
   end
+
+  test "index lists refund suggestions with review, link and not a refund, and no bulk confirm" do
+    suggestion = create_refund_suggestion
+
+    get auto_matches_url
+
+    assert_select "tr##{ActionView::RecordIdentifier.dom_id(suggestion)}" do
+      assert_select "a[href=?][data-turbo-frame=modal]", new_transaction_refund_path(suggestion.refund_entry, purchase_id: suggestion.purchase_entry.id)
+      assert_select "form[action=?]", transaction_refund_suggestion_path(suggestion.refund_entry, refund_id: suggestion.id), count: 1
+      assert_select "form[action=?]", transaction_refund_path(suggestion.refund_entry, refund: { purchase_entry_id: suggestion.purchase_entry.id }), count: 1
+      assert_select "input[type=checkbox]", count: 0
+    end
+  end
+
+  test "index leaves out a refund suggestion the user can't answer" do
+    suggestion = create_refund_suggestion(purchase_account: accounts(:other_asset))
+
+    sign_in users(:family_member)
+    get auto_matches_url
+
+    assert_response :success
+    assert_select "tr##{ActionView::RecordIdentifier.dom_id(suggestion)}", count: 0
+  end
+
+  test "refunds sit in their own tab, which page links and settings return to" do
+    get auto_matches_url
+    assert_select "[role=tab]", count: 0
+
+    suggestion = create_refund_suggestion
+    refund = create_transaction(date: 1.day.ago.to_date, account: accounts(:depository), amount: -30, name: "Shoes")
+    purchase = create_transaction(date: 5.days.ago.to_date, account: accounts(:depository), amount: 30, name: "Shoes")
+    Refund.create!(inflow_transaction: refund.transaction, outflow_transaction: purchase.transaction, status: "pending")
+
+    get auto_matches_url
+    assert_select "[role=tab][aria-selected=true]", text: /Transfers/
+    assert_select "[role=tab]", text: "Refunds (2)"
+
+    AutoMatchesController.any_instance.stubs(:safe_per_page).returns(1)
+    get auto_matches_url(tab: "transfers")
+    assert_select "[role=tabpanel] a[href*='refunds_page=2'][href*='tab=refunds']"
+
+    get auto_matches_url(tab: "refunds", refunds_page: 2)
+    assert_select "[role=tab][aria-selected=true]", text: "Refunds (2)"
+    assert_select "tr##{ActionView::RecordIdentifier.dom_id(suggestion)}"
+
+    patch update_settings_auto_matches_url, params: { refund_suggestions_enabled: "true" }
+    assert_redirected_to auto_matches_url(tab: "refunds")
+  end
+
+  test "the refund setting shows with preview features, or while it is on" do
+    get auto_matches_url
+    assert_select "input[type=checkbox]#suggest_refunds", count: 0
+
+    @family.update!(refund_suggestions_enabled: true)
+    get auto_matches_url
+    assert_select "input[type=checkbox]#suggest_refunds[checked]"
+
+    @family.update!(refund_suggestions_enabled: false)
+    enable_preview_features
+    get auto_matches_url
+    assert_select "input[type=checkbox]#suggest_refunds"
+  end
+
+  test "each toggle submits its own position" do
+    @family.update!(refund_suggestions_enabled: true)
+
+    get auto_matches_url
+
+    { auto_match_transfers_disabled: %w[true false], refund_suggestions_enabled: %w[false true] }.each do |setting, (off, on)|
+      assert_select "input[type=hidden][name=#{setting}]", count: 1 do |fields|
+        assert_equal off, fields.first["value"]
+      end
+      assert_select "input[type=checkbox][name=#{setting}][value=#{on}][checked]"
+    end
+  end
+
+  test "refund suggestions can only be turned on with preview features, but always off" do
+    assert_no_enqueued_jobs(only: AutoMatchRefundsJob) do
+      patch update_settings_auto_matches_url, params: { refund_suggestions_enabled: "true" }
+    end
+    assert_not @family.reload.refund_suggestions_enabled?
+
+    @family.update!(refund_suggestions_enabled: true)
+    patch update_settings_auto_matches_url, params: { refund_suggestions_enabled: "false" }
+    assert_not @family.reload.refund_suggestions_enabled?
+  end
+
+  test "each setting changes on its own" do
+    enable_preview_features
+    @family.update!(auto_match_transfers_disabled: true)
+
+    assert_enqueued_with(job: AutoMatchRefundsJob) do
+      patch update_settings_auto_matches_url, params: { refund_suggestions_enabled: "true" }
+    end
+    assert @family.reload.refund_suggestions_enabled?
+    assert @family.auto_match_transfers_disabled?
+
+    patch update_settings_auto_matches_url, params: { auto_match_transfers_disabled: "false" }
+    assert @family.reload.refund_suggestions_enabled?
+    assert_not @family.auto_match_transfers_disabled?
+  end
+
+  test "a member can't change the refund setting" do
+    sign_in users(:family_member)
+    patch update_settings_auto_matches_url, params: { refund_suggestions_enabled: "true" }
+
+    assert_not @family.reload.refund_suggestions_enabled?
+  end
+
+  private
+    def enable_preview_features
+      user = users(:family_admin)
+      user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true))
+    end
+
+    def create_refund_suggestion(purchase_account: accounts(:credit_card))
+      purchase = create_transaction(date: 10.days.ago.to_date, account: purchase_account, amount: 80, name: "Zalando")
+      refund = create_transaction(date: 2.days.ago.to_date, account: accounts(:depository), amount: -80, name: "Zalando")
+      Refund.create!(inflow_transaction: refund.transaction, outflow_transaction: purchase.transaction, status: "pending")
+    end
 end
