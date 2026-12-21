@@ -963,6 +963,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get transactionsListEditTooltip => 'Modifier la transaction';
 
   @override
+  String get transactionsCategoryUncategorized => 'Non catégorisé';
+
+  @override
+  String get transactionsCategoryTransfer => 'Virement';
+
+  @override
+  String get transactionsCategoryPayment => 'Paiement';
+
+  @override
   String get connectivitySignInToSync =>
       'Connectez-vous pour synchroniser les transactions';
 

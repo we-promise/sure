@@ -50,7 +50,8 @@ class TransactionAmountDisplay {
         icon: isPositive ? Icons.arrow_upward : Icons.arrow_downward,
       );
     } on FormatException {
-      LogService.instance.error('TransactionListTile', 'Failed to parse transaction amount');
+      LogService.instance
+          .error('TransactionListTile', 'Failed to parse transaction amount');
       return TransactionAmountDisplay(
         displayAmount: amount,
         prefix: '',
@@ -69,7 +70,9 @@ class TransactionListTile extends StatelessWidget {
   final bool flipSign;
   final bool hideAmounts;
 
-  /// The category label to show; null hides the category chip.
+  /// The category label to show. When null or empty the chip falls back to
+  /// what the web app shows for the row: "Transfer" or "Payment" for
+  /// transfer kinds, otherwise "Uncategorized", in a muted style.
   final String? categoryLabel;
 
   /// Shown under the name when the list spans several accounts.
@@ -109,6 +112,22 @@ class TransactionListTile extends StatelessWidget {
     this.onUndo,
   });
 
+  /// Label for a row without a category, mirroring the web app's virtual
+  /// categories: card and loan payments read "Payment", other transfer kinds
+  /// "Transfer", and everything else "Uncategorized".
+  static String uncategorizedLabel(AppLocalizations l, String? kind) {
+    switch (kind) {
+      case 'cc_payment':
+      case 'loan_payment':
+        return l.transactionsCategoryPayment;
+      case 'funds_movement':
+      case 'investment_contribution':
+        return l.transactionsCategoryTransfer;
+      default:
+        return l.transactionsCategoryUncategorized;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -122,6 +141,10 @@ class TransactionListTile extends StatelessWidget {
     final canEdit = onEdit != null &&
         !selectionMode &&
         transaction.syncStatus == SyncStatus.synced;
+
+    final hasCategory = categoryLabel != null && categoryLabel!.isNotEmpty;
+    final chipLabel =
+        hasCategory ? categoryLabel! : uncategorizedLabel(l, transaction.kind);
 
     final display = TransactionAmountDisplay.from(
       context,
@@ -187,30 +210,6 @@ class TransactionListTile extends StatelessWidget {
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ],
-                          if (categoryLabel != null) ...[
-                            const SizedBox(width: 8),
-                            Flexible(
-                              flex: 0,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.primaryContainer.withValues(alpha: 0.5),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: colorScheme.primary.withValues(alpha: 0.3),
-                                  ),
-                                ),
-                                child: Text(
-                                  categoryLabel!,
-                                  style: textTheme.labelSmall?.copyWith(
-                                    color: colorScheme.onPrimaryContainer,
-                                    fontWeight: SureTokens.weightMedium,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                       if (accountName != null) ...[
@@ -259,6 +258,39 @@ class TransactionListTile extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
+                    ConstrainedBox(
+                      // Capped so a long "Parent > Child" label can't
+                      // squeeze the transaction name on the left.
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: hasCategory
+                              ? colorScheme.primaryContainer
+                                  .withValues(alpha: 0.5)
+                              : colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: hasCategory
+                                ? colorScheme.primary.withValues(alpha: 0.3)
+                                : colorScheme.outlineVariant,
+                          ),
+                        ),
+                        child: Text(
+                          chipLabel,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: hasCategory
+                                ? colorScheme.onPrimaryContainer
+                                : colorScheme.onSurfaceVariant,
+                            fontWeight: SureTokens.weightMedium,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -302,7 +334,8 @@ class TransactionListTile extends StatelessWidget {
                       InkWell(
                         onTap: onUndo,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
                             color: Colors.blue.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(8),

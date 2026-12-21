@@ -9,6 +9,7 @@ import 'package:sure_mobile/widgets/transaction_list_tile.dart';
 void main() {
   OfflineTransaction buildTransaction({
     SyncStatus syncStatus = SyncStatus.synced,
+    String? kind,
   }) {
     return OfflineTransaction(
       id: 'txn-1',
@@ -22,6 +23,7 @@ void main() {
       merchantName: 'Blue Bottle',
       tagNames: const ['treats'],
       syncStatus: syncStatus,
+      kind: kind,
     );
   }
 
@@ -60,6 +62,48 @@ void main() {
     expect(find.text('Checking'), findsOneWidget);
     expect(find.text('Blue Bottle'), findsOneWidget);
     expect(find.text('treats'), findsOneWidget);
+  });
+
+  for (final (kind, label) in [
+    (null, 'Uncategorized'),
+    ('standard', 'Uncategorized'),
+    ('funds_movement', 'Transfer'),
+    ('investment_contribution', 'Transfer'),
+    ('cc_payment', 'Payment'),
+    ('loan_payment', 'Payment'),
+  ]) {
+    testWidgets('a row without a category of kind $kind shows "$label"',
+        (tester) async {
+      await pumpTile(
+        tester,
+        TransactionListTile(
+          transaction: buildTransaction(kind: kind),
+          flipSign: false,
+          hideAmounts: false,
+        ),
+      );
+
+      expect(find.text(label), findsOneWidget);
+    });
+  }
+
+  testWidgets('a long category label leaves room for the name', (tester) async {
+    tester.view.physicalSize = const Size(412, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpTile(
+      tester,
+      TransactionListTile(
+        transaction: buildTransaction(),
+        flipSign: false,
+        hideAmounts: false,
+        categoryLabel: 'Food & Dining > Groceries',
+        onEdit: () {},
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.text('Coffee Shop')).width, greaterThan(80));
   });
 
   testWidgets('edit button and row tap both open edit when synced',
