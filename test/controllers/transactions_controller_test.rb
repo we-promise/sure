@@ -110,6 +110,16 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#transactions-search input[name='q[budget_id]']", count: 0
   end
 
+  test "show reloads the page underneath on close only when asked to" do
+    get transaction_url(@entry, reload_on_close: true), headers: { "Turbo-Frame" => "drawer" }
+    assert_response :success
+    assert_match(/data-DS--dialog-reload-on-close-value="true"/i, @response.body)
+
+    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
+    assert_response :success
+    assert_match(/data-DS--dialog-reload-on-close-value="false"/i, @response.body)
+  end
+
   test "show disables the calculator and operator buttons of a locked amount" do
     entry = create_transaction(amount: 100, name: "Linked", account: accounts(:depository))
     entry.update!(external_id: "bank-123", source: "plaid")

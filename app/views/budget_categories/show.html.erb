@@ -115,10 +115,14 @@
                       <p class="text-secondary text-xs uppercase">
                         <%= l(transaction.entry.date, format: :short) %>
                       </p>
-                      <%= link_to transaction.entry.name,
-                                  entry_path(transaction.entry),
-                                  class: "text-primary hover:underline",
-                                  data: { turbo_frame: "drawer", turbo_prefetch: false } %>
+                      <% if @openable_account_ids.include?(transaction.entry.account_id) %>
+                        <%= link_to transaction.entry.name,
+                                    entry_path(transaction.entry, reload_on_close: true),
+                                    class: "text-primary hover:underline",
+                                    data: { turbo_frame: "drawer", turbo_prefetch: false } %>
+                      <% else %>
+                        <p class="text-primary"><%= transaction.entry.name %></p>
+                      <% end %>
                     </div>
                     <p class="text-primary font-medium privacy-sensitive">
                       <%= format_money transaction.entry.amount_money %>

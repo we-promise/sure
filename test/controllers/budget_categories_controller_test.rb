@@ -272,7 +272,7 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     link = css_select("a").find { |a| a.text.strip == "Synthetic recent bill" }
     assert link, "drawer lists the recent transaction"
-    assert_equal entry_path(entry), link["href"], "recent transaction must not link to the unfiltered transactions list"
+    assert_equal entry_path(entry, reload_on_close: true), link["href"], "recent transaction must not link to the unfiltered transactions list"
     assert_equal "drawer", link["data-turbo-frame"]
   end
 
@@ -410,6 +410,8 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
 end
 
 class BudgetCategoriesControllerSharingTest < ActionDispatch::IntegrationTest
+  include EntriesTestHelper
+
   setup do
     @family = families(:empty)
     @family.update!(personal_budgets: true)
@@ -457,5 +459,22 @@ class BudgetCategoriesControllerSharingTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
     assert_equal 200, source.reload.budgeted_spending.to_i
+  end
+
+  test "a viewer sees the owner's recent transaction but gets no link to an account they cannot open" do
+    BudgetShare.create!(owner: @owner, viewer: @viewer, permission: "read_only")
+    groceries = @family.categories.find_by!(name: "Groceries")
+    owner_account = @family.accounts.create!(name: "Owner checking", balance: 0, currency: @owner_budget.currency,
+      owner: @owner, accountable: Depository.new)
+    create_transaction(date: @date, account: owner_account, amount: 30, category: groceries, name: "Owner-only grocery run")
+    budget_category = @owner_budget.budget_categories.find_by!(category: groceries)
+    sign_in @viewer
+
+    get budget_budget_category_path(@owner_budget, budget_category, owner: @owner.id)
+
+    assert_response :success
+    assert_includes @response.body, "Owner-only grocery run"
+    refute css_select("a").any? { |a| a.text.strip == "Owner-only grocery run" },
+      "a transaction on an account the viewer cannot open must not be a link (it would 404)"
   end
 end

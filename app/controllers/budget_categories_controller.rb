@@ -31,6 +31,11 @@ class BudgetCategoriesController < ApplicationController
     end
 
     @recent_transactions = @recent_transactions.order("entries.date DESC, ABS(entries.amount) DESC").take(3)
+    # A shared budget can list the owner's transactions from accounts the
+    # viewer cannot open, so only those on accessible accounts get a link.
+    @openable_account_ids = Current.user.accessible_accounts
+                                        .where(id: @recent_transactions.map { |t| t.entry.account_id })
+                                        .pluck(:id)
   end
 
   def update
