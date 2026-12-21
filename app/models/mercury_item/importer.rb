@@ -109,6 +109,10 @@ class MercuryItem::Importer
       end
     end
 
+    # Listing accounts doesn't prove the token can read transactions, so an earlier
+    # auth failure is cleared only once every transaction fetch has worked.
+    update_item_status(:good) if transactions_failed.zero? && mercury_item.requires_update?
+
     Rails.logger.info "MercuryItem::Importer - Completed import for item #{mercury_item.id}: #{accounts_updated} accounts updated, #{accounts_created} new accounts discovered, #{transactions_imported} transactions"
 
     {
@@ -129,11 +133,7 @@ class MercuryItem::Importer
       rescue Provider::Mercury::MercuryError => e
         # Handle authentication errors by marking item as requiring update
         if e.error_type == :unauthorized || e.error_type == :access_forbidden
-          begin
-            mercury_item.update!(status: :requires_update)
-          rescue => update_error
-            Rails.logger.error "MercuryItem::Importer - Failed to update item status: #{update_error.message}"
-          end
+          update_item_status(:requires_update)
           # Fail the sync instead of completing it with nothing imported
           raise
         end
@@ -291,6 +291,8 @@ class MercuryItem::Importer
 
         { success: true, transactions_count: transactions_count }
       rescue Provider::Mercury::MercuryError => e
+        # A token that can list accounts but not read their transactions still needs updating.
+        update_item_status(:requires_update) if e.error_type == :unauthorized || e.error_type == :access_forbidden
         Rails.logger.error "MercuryItem::Importer - Mercury API error for account #{mercury_account.id}: #{e.message}"
         { success: false, transactions_count: 0, error: e.message }
       rescue JSON::ParserError => e
@@ -453,6 +455,13 @@ class MercuryItem::Importer
       [ account.created_at.to_date - 7.days, 90.days.ago.to_date ].max
     end
 
+    # A failed status write is logged, so it doesn't abort the import.
+    def update_item_status(status)
+      mercury_item.update!(status: status)
+    rescue => e
+      Rails.logger.error "MercuryItem::Importer - Failed to update item status: #{e.message}"
+    end
+
     def handle_error(error_message)
       # Mark item as requiring update for authentication-related errors
       error_msg_lower = error_message.to_s.downcase
@@ -462,11 +471,7 @@ class MercuryItem::Importer
                      error_msg_lower.include?("api token")
 
       if needs_update
-        begin
-          mercury_item.update!(status: :requires_update)
-        rescue => e
-          Rails.logger.error "MercuryItem::Importer - Failed to update item status: #{e.message}"
-        end
+        update_item_status(:requires_update)
       end
 
       Rails.logger.error "MercuryItem::Importer - API error: #{error_message}"

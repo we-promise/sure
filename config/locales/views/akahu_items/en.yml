@@ -117,6 +117,7 @@ en:
       deletion_in_progress: Deletion in progress
       syncing: Syncing
       error: Error
+      status: "Synced %{timestamp} ago"
       status_with_summary: "Synced %{timestamp} ago · %{summary}"
       status_never: Never synced
       delete: Delete
