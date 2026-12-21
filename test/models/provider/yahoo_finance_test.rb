@@ -1402,6 +1402,15 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     assert_equal "CHF", @provider.send(:default_currency_for_exchange, "SWX")
   end
 
+  # IBKR Flex reports write share classes with a space; sent as-is the URL is
+  # invalid and the security never gets a price.
+  test "normalize_symbol writes a space-separated share class with a dash" do
+    assert_equal "BRK-B",     @provider.send(:normalize_symbol, "BRK B", nil)
+    assert_equal "BRK-B",     @provider.send(:normalize_symbol, "BRK B", "XNYS")
+    assert_equal "CSH-UN.TO", @provider.send(:normalize_symbol, "CSH UN", "XTSE")
+    assert_equal "AAPL",      @provider.send(:normalize_symbol, "AAPL", nil)
+  end
+
   test "normalize_symbol appends suffix to dotted symbols that do not already end with the configured suffix" do
     assert_equal "BRK.A.NS", @provider.send(:normalize_symbol, "BRK.A", "XNSE")
     assert_equal "BRK.B.BO", @provider.send(:normalize_symbol, "BRK.B", "XBOM")
