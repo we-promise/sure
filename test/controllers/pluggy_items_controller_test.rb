@@ -173,6 +173,17 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "item-nubank", @own_item.reload.pluggy_item_id
   end
 
+  test "credentials of another application stay on the connection they were typed for" do
+    sibling = PluggyItem.create!(family: @family, owner: users(:family_admin), name: "Itaú",
+                                 client_id: "own_client", client_secret: "own_secret", pluggy_item_id: "item-itau")
+    stub_upstream_item(clientUserId: "pluggy_#{@family.id}")
+
+    patch pluggy_item_url(@own_item), params: { pluggy_item: { client_id: "new_client", client_secret: "new_secret" } }, as: :turbo_stream
+
+    assert_equal "new_client", @own_item.reload.client_id
+    assert_equal %w[own_client own_secret], sibling.reload.values_at(:client_id, :client_secret)
+  end
+
   test "a new secret goes to the owner's other connections on the same application, and nowhere else" do
     sibling = PluggyItem.create!(family: @family, owner: users(:family_admin), name: "Itaú",
                                  client_id: "own_client", client_secret: "own_secret", pluggy_item_id: "item-itau")
@@ -292,6 +303,16 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     Provider::Pluggy.expects(:connect_token).never
 
     post connect_token_pluggy_items_url, params: { pluggy_item: { reconnect: other.id } }, as: :json
+
+    assert_response :unprocessable_entity
+  end
+
+  test "a connect token Pluggy refuses is captured for support" do
+    Provider::Pluggy.stubs(:connect_token).raises(Provider::Pluggy::Error.new("Too many requests", :rate_limited))
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "pluggy", family: @family, level: "warn").count }, +1 do
+      post connect_token_pluggy_items_url, params: { pluggy_item: { client_id: "c", client_secret: "s" } }, as: :json
+    end
 
     assert_response :unprocessable_entity
   end
