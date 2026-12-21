@@ -148,10 +148,9 @@ module Ai::Transport::RubyLlmAdapter
       # Set on every route, none included: a failover reuses the chat the failed route configured.
       llm.with_max_output_tokens(request.model.max_output_tokens)
       budget = request.history_tokens
-      if (window = chat_window(request.model))
-        llm.with_context_budget(window:, per_request: TOOL_RESULT_SHARE)
-        budget ||= window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions)
-      end
+      window = chat_window(request.model)
+      llm.with_context_budget(window && { window:, per_request: TOOL_RESULT_SHARE })
+      budget ||= window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions) if window
       drop_old_turns(llm, budget:) if budget
 
       message = mapping_errors { endpoint.streaming ? chat.complete(&(on_chunk || proc { })) : chat.complete }
