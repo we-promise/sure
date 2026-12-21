@@ -164,8 +164,9 @@ class PluggyAccount::Transactions::Processor
         kind: kind_hint(data),
         # Pluggy keeps a transaction's id when it goes from pending to
         # posted, so a posted row never needs another row's pending entry:
-        # matched by amount, it would take over a different purchase.
-        allow_heuristic_matching: false,
+        # matched by amount, it would take over a different purchase. An
+        # entry typed by hand or scheduled ahead is still claimed.
+        allow_pending_matching: false,
         name_extra_keys: { "pluggy" => [ "merchant" ] },
         # The snapshot is all of Pluggy's metadata, so a field it no longer
         # sends (say, fx_from) is dropped instead of kept from an older sync.
