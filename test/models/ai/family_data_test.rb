@@ -28,6 +28,19 @@ class Ai::FamilyDataTest < ActiveSupport::TestCase
     assert_equal 2, DebugLogEntry.last.metadata["entries"]
   end
 
+  test "a deletion its caller rolls back records nothing and warns of nothing" do
+    endpoints = AiEndpoint.where(id: ai_endpoints(:openai))
+    Rails.logger.expects(:warn).with(regexp_matches(/Ai::FamilyData/)).never
+
+    assert_no_difference -> { DebugLogEntry.count } do
+      ApplicationRecord.transaction do
+        Ai::FamilyData.removing(endpoints:, source: "test") { endpoints.destroy_all }
+        raise ActiveRecord::Rollback
+      end
+    end
+    assert AiEndpointCredential.exists?(@credential.id)
+  end
+
   test "dropping an operator model deletes only its entries and keeps the route" do
     models = AiModel.where(id: ai_models(:gpt_mini))
 

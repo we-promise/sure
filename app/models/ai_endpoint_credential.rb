@@ -12,8 +12,14 @@ class AiEndpointCredential < ApplicationRecord
   validates :ai_endpoint_id, uniqueness: { scope: :family_id }
   validate :endpoint_takes_family_keys
 
+  # Credentials on endpoints that still take family keys: one the operator has since made local or
+  # an agent keeps its key, which no call sends there.
+  scope :usable, -> { joins(:ai_endpoint).merge(AiEndpoint.cloud.where(agent: false)) }
+
   # The instance endpoint as this family's calls see it: the family's key in place of the operator's.
   def endpoint_config = ai_endpoint.to_config.with(api_key:)
+
+  def usable? = ai_endpoint.cloud? && !ai_endpoint.agent?
 
   def checking? = check_result == "checking"
 
@@ -28,6 +34,6 @@ class AiEndpointCredential < ApplicationRecord
     # Families add keys for cloud endpoints the operator created; a local server or an agent is
     # the operator's alone.
     def endpoint_takes_family_keys
-      errors.add(:ai_endpoint, :not_for_family_keys) if ai_endpoint && (ai_endpoint.local? || ai_endpoint.agent?)
+      errors.add(:ai_endpoint, :not_for_family_keys) if ai_endpoint && !usable?
     end
 end
