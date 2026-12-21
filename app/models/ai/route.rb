@@ -34,14 +34,8 @@ Ai::Route = Data.define(:feature, :model, :prompt, :json_mode, :reasoning_effort
 
   def agent? = endpoint.agent?
 
-  # USD per million input and output tokens: the model's own prices, else RubyLLM's registry's
-  # under the endpoint's provider; a kind neither has is nil.
-  def price
-    provider = endpoint.ruby_llm_provider
-    %i[input output].to_h do |kind|
-      [ kind, model.prices[kind] || (Ai::RubyLlmInternals.registry_price(model.name, provider:, kind:) if provider) ]
-    end
-  end
+  # USD per million input and output tokens, nil for a kind with no known price.
+  def price = %i[input output].index_with { model.rate(_1) }
 
   # Whether a spending limit stops this entry. Only a model priced at $0 is free: one with no price
   # can't have its spend counted, so it stops too. An embedding call has no output to price.

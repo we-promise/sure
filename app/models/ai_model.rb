@@ -26,9 +26,9 @@ class AiModel < ApplicationRecord
   # Whether a spending limit can count this model's spend: a price of its own, else RubyLLM's.
   def priced?
     return true if [ input_cost_per_mtok, output_cost_per_mtok ].any?
+    return false unless ai_endpoint
 
-    provider = ai_endpoint&.to_config&.ruby_llm_provider or return false
-    Ai::RubyLlmInternals.registry_price(name, provider:, kind: :input).present?
+    Ai::Config::Model.new(endpoint: ai_endpoint.to_config, name:).rate(:input).present?
   end
 
   def capable?(*needed) = needed.flatten.all? { capabilities.include?(_1.to_s) }
