@@ -109,18 +109,18 @@ class PluggyAccount::Transactions::Processor
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
     end
 
-    # An installment moved past today whose own date is before the read is in
-    # no later snapshot, and Pluggy's balance still counts it.
+    # An installment moved past today that this read says nothing about is in
+    # no later snapshot, and Pluggy's balance still counts it: one Pluggy
+    # dates on or before the read's first day, the entries the reconciler
+    # keeps for the same reason, and every one after a read with no rows.
     def uncovered_scheduled_total(today)
       window_from = self.class.snapshot_from(pluggy_account)
-      return 0 if window_from.nil?
-
       reported_ids = Array(pluggy_account.raw_transactions_payload).filter_map { |row| row["id"].to_s if row.is_a?(Hash) }
       account.entries.where(source: "pluggy", entryable_type: "Transaction", currency: account.currency)
         .where("entries.date > ?", today).where.not(external_id: reported_ids).includes(:entryable)
         .sum(BigDecimal("0")) do |entry|
           provider_date = self.class.provider_date(entry)
-          provider_date.present? && provider_date < window_from ? entry.amount : 0
+          provider_date.present? && (window_from.nil? || provider_date <= window_from) ? entry.amount : 0
         end
     end
 
