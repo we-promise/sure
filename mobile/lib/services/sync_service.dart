@@ -10,13 +10,15 @@ import 'session_guard.dart';
 import 'telemetry_service.dart';
 
 class SyncService with ChangeNotifier {
-  final OfflineStorageService _offlineStorage = OfflineStorageService();
+  final OfflineStorageService _offlineStorage;
   SyncService(
       {TransactionsService? transactionsService,
       AccountsService? accountsService,
+      OfflineStorageService? offlineStorage,
       SessionGuard? sessionGuard})
       : _transactionsService = transactionsService ?? TransactionsService(),
         _accountsService = accountsService ?? AccountsService(),
+        _offlineStorage = offlineStorage ?? OfflineStorageService(),
         _sessionGuard = sessionGuard ?? SessionGuard();
 
   final TransactionsService _transactionsService;
