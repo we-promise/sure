@@ -585,7 +585,7 @@ zh-TW:
           title: 成員
           subtitle: 誰可以使用對話、帳單建議、PDF 匯入和文件搜尋。在背景執行的功能（例如分類）仍會處理所有人的交易。
           state:
-            on: 開啟
+            "on": 開啟
             blocked: 關閉
             not_turned_on: 已允許，但尚未開啟 AI
       categorizations:
