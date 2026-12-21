@@ -63,12 +63,15 @@ class Settings::Ai::BaseController < ApplicationController
       redirect_to settings_ai_features_path, alert: t("settings.ai.not_authorized") unless Current.user.super_admin?
     end
 
-    # A money field: blank is no limit; anything else must be zero or more.
+    # The most a decimal(10, 2) limit column holds.
+    MAX_COST_CAP = BigDecimal("99999999.99")
+
+    # A money field: blank is no limit; anything else must be from zero to what the column holds.
     def cost_cap(value)
       return nil if value.blank?
 
       amount = BigDecimal(value.to_s, exception: false)
-      amount if amount && amount >= 0
+      amount if amount&.finite? && amount.between?(0, MAX_COST_CAP)
     end
 
     def error_message(error)

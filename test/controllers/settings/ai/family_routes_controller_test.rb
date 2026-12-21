@@ -14,6 +14,16 @@ class Settings::Ai::FamilyRoutesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("settings.ai.family_routes.feature.state.default")
   end
 
+  test "an empty instance route offers the first model, which starts the household's list" do
+    AiRoute.where(feature: "bill_setup").delete_all
+
+    get settings_ai_family_routes_url
+    assert_select "#bill_setup select[name='entries[]']"
+    patch settings_ai_family_route_url(:bill_setup), params: { entries: [ "model:#{ai_models(:gpt_mini).id}" ] }
+
+    assert_equal %w[gpt-4.1-mini], route_names(:bill_setup)
+  end
+
   test "Customise starts from the instance route without agents" do
     post customise_settings_ai_family_route_url(:chat)
 

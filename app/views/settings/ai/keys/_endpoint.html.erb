@@ -12,12 +12,15 @@
   <% if needs_own_key && credential.nil? %>
     <%= render DS::Alert.new(message: t(".needs_own_key"), variant: :warning) %>
   <% end %>
-  <% if endpoint.takes_family_key_from?(Current.user) %>
+  <%# A key the household already holds can always be removed, even once the server has its own. %>
+  <% if endpoint.takes_family_key_from?(Current.user) || credential %>
     <div class="flex items-end justify-between gap-2 flex-wrap">
-      <%= styled_form_with scope: :key, url: settings_ai_key_path(endpoint), method: :patch, class: "flex items-end gap-2 grow max-w-md" do |form| %>
-        <%= form.password_field :api_key, label: t(".our_key"), value: (Settings::Ai::BaseController::MASKED_KEY if credential),
-                                          autocomplete: "off", required: true, container_class: "grow", id: "key_api_key_#{endpoint.id}" %>
-        <%= form.submit credential ? t(".replace") : t(".add") %>
+      <% if endpoint.takes_family_key_from?(Current.user) %>
+        <%= styled_form_with scope: :key, url: settings_ai_key_path(endpoint), method: :patch, class: "flex items-end gap-2 grow max-w-md" do |form| %>
+          <%= form.password_field :api_key, label: t(".our_key"), value: (Settings::Ai::BaseController::MASKED_KEY if credential),
+                                            autocomplete: "off", required: true, container_class: "grow", id: "key_api_key_#{endpoint.id}" %>
+          <%= form.submit credential ? t(".replace") : t(".add") %>
+        <% end %>
       <% end %>
       <% if credential %>
         <% models = credential.ai_family_models %>

@@ -37,6 +37,15 @@ class Family::AiRoutesTest < ActiveSupport::TestCase
     assert routes.none? { _1.endpoint.local? }
   end
 
+  test "an endpoint the operator makes local stops getting the household's key and its own models" do
+    key!
+    own = own_model("gpt-5-nano", capabilities: %w[structured_output])
+    customise(:categorize, ai_models(:gpt_mini), own)
+    @openai.update!(location: "local", base_url: "http://openai.local/v1")
+
+    assert_equal [ "openai/gpt-4.1-mini/test-key" ], described(:categorize)
+  end
+
   test "a route turned off has no models, so the feature isn't configured" do
     @family.ai_family_routes.create!(feature: "bill_setup", off: true)
 
@@ -56,6 +65,18 @@ class Family::AiRoutesTest < ActiveSupport::TestCase
     @family.ai_endpoint_credentials.new(ai_endpoint: ai_endpoints(:agent), api_key: "family-key").save!(validate: false)
 
     assert_includes described(:chat), "agent/openclaw/main/test-key"
+  end
+
+  test "external chat keeps the instance agent on a customised chat route, but not on one turned off" do
+    customise(:chat, ai_models(:gpt_mini))
+    @family.update!(assistant_type: "external")
+    user = users(:family_admin).tap { _1.update!(ai_enabled: true) }
+
+    assert Ai.available?(:chat, family: @family, user:)
+    assert_equal [ "agent" ], Ai.plan(:chat, family: @family, user:).routes.map { _1.endpoint.name }
+
+    @family.ai_family_routes.find_by!(feature: "chat").update!(off: true)
+    assert_equal :not_configured, Ai.availability(:chat, family: @family, user:).reason
   end
 
   test "another household's key and route are never used" do

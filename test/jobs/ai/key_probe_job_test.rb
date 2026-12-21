@@ -32,6 +32,18 @@ class Ai::KeyProbeJobTest < ActiveJob::TestCase
     assert_equal "unauthorized", @credential.reload.failure
   end
 
+  test "a check of a key replaced while it ran stores and shows nothing" do
+    AiHealth::Probe.any_instance.stubs(:llm).with do |**|
+      AiEndpointCredential.find(@credential.id).update!(api_key: "replaced", check_result: "checking")
+      true
+    end.returns(AiHealth::Probe::Result.new(status: :failing, checked_at: Time.current, failure_code: :unauthorized, http_status: 401))
+    Turbo::StreamsChannel.expects(:broadcast_replace_to).never
+
+    Ai::KeyProbeJob.perform_now(@credential.id)
+
+    assert @credential.reload.checking?
+  end
+
   test "the queued job carries the credential's id, never the key, and runs on an AI worker" do
     assert_enqueued_with(job: Ai::KeyProbeJob, args: [ @credential.id ], queue: "ai_interactive") { Ai::KeyProbeJob.perform_later(@credential.id) }
     assert_not_includes enqueued_jobs.map { _1[:args] }.flatten.map(&:to_s), "family-key"

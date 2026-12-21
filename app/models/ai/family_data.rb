@@ -21,21 +21,25 @@ module Ai::FamilyData
     Counts.new(families: families.size, keys: credentials.count, models: family_models.count, entries: entries.count, routes_off:)
   end
 
-  # Runs the deletion in a transaction, then turns emptied routes off and logs. `source` names who deleted.
+  # Runs the deletion in a transaction, which may be a caller's, then turns emptied routes off and
+  # records what went. `source` names who deleted.
   def removing(endpoints: AiEndpoint.none, models: AiModel.none, source:)
     lost = counts(endpoints:, models:)
     names = endpoints.pluck(:name) + models.includes(:ai_endpoint).map { "#{_1.ai_endpoint.name}/#{_1.name}" }
     ApplicationRecord.transaction do
       yield
       AiFamilyRoute.turn_off_empty!
+      record(lost, names, source) unless lost.none?
     end
-    record(lost, names, source) unless lost.none?
     lost
   end
 
+  # The entry rolls back with the deletion; the log line waits until it commits.
   def record(lost, names, source)
     message = "AI endpoints or models deleted with household data: #{names.join(", ")}"
-    Rails.logger.warn("[Ai::FamilyData] #{message} (#{lost.to_h.map { "#{_1}=#{_2}" }.join(" ")})")
     DebugLogEntry.capture(category: "ai", level: "warn", message:, source:, metadata: lost.to_h.merge(deleted: names))
+    ActiveRecord.after_all_transactions_commit do
+      Rails.logger.warn("[Ai::FamilyData] #{message} (#{lost.to_h.map { "#{_1}=#{_2}" }.join(" ")})")
+    end
   end
 end
