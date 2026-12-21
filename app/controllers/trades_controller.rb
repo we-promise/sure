@@ -50,8 +50,10 @@ class TradesController < ApplicationController
     return unless require_account_permission!(@entry.account)
 
     if @entry.update(update_entry_params)
-      @entry.lock_saved_attributes!
-      @entry.mark_user_modified!
+      unless acquisition_date_only?
+        @entry.lock_saved_attributes!
+        @entry.mark_user_modified!
+      end
       @entry.sync_account_later
 
       # Reload to ensure fresh state for turbo stream rendering
@@ -111,6 +113,13 @@ class TradesController < ApplicationController
   end
 
   private
+    # No provider writes the original acquisition date, so setting it alone
+    # leaves a linked entry open to sync.
+    def acquisition_date_only?
+      @entry.saved_changes.except("updated_at").empty? &&
+        @entry.trade.saved_changes.except("updated_at").keys == [ "acquired_on" ]
+    end
+
     def set_entry_for_unlock
       trade = Current.family.trades
                 .joins(entry: :account)
