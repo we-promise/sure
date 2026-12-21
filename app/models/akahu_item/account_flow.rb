@@ -11,9 +11,9 @@ class AkahuItem::AccountFlow < ProviderItem::AccountFlow
     data[:_id].present? ? data.merge(id: data[:_id]) : data
   end
 
-  # Accounts the user skipped stay out of setup.
+  # Accounts the user skipped stay out of setup, which lists them by name.
   def unlinked_provider_accounts
-    super.where(ignored: false)
+    super.where(ignored: false).order(:name)
   end
 
   private
