@@ -18,14 +18,13 @@ id:
       provider_not_configured: "Penyedia Redbark belum dikonfigurasi"
 
     # Syncer status messages
+    syncer:
+      accounts_need_setup: "%{count} rekening perlu pengaturan..."
+      calculating_balances: Menghitung saldo...
+      checking_account_configuration: Memeriksa konfigurasi rekening...
+      importing_accounts: Mengimpor rekening dari Redbark...
+      processing_transactions: Memproses transaksi...
     sync:
-      status:
-        importing: "Mengimpor rekening dari Redbark..."
-        processing: "Memproses transaksi..."
-        calculating: "Menghitung saldo..."
-        importing_data: "Mengimpor data rekening..."
-        checking_setup: "Memeriksa konfigurasi rekening..."
-        needs_setup: "%{count} rekening perlu pengaturan..."
       success: "Sinkronisasi dimulai"
 
     # Panel (settings view)

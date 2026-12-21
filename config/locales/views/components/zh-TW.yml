@@ -144,6 +144,7 @@ zh-TW:
       rate_limited: '%{time_ago}前遭到用量限制'
       recently: 不久
       errors: 錯誤：%{count}
+      sync_failed: 上次同步失敗
       pending_reconciled:
         one: 已對帳 %{count} 筆重複的待處理交易
         other: 已對帳 %{count} 筆重複的待處理交易
