@@ -146,6 +146,20 @@ class Ai::ConversationHistoryTest < ActiveSupport::TestCase
     assert_empty spare_body.keys.grep(/max/)
   end
 
+  test "a failover to a route without a known window drops the failed route's context budget" do
+    small = ai_model(name: "qwen3-8b", endpoint: @gpu, capabilities: AiTestHelper::LLM_CAPABILITIES, context_window: 2_048)
+    unknown = ai_model(name: "qwen3-8b", endpoint: @spare, capabilities: AiTestHelper::LLM_CAPABILITIES)
+    Ai::Config.override = AiTestHelper.build_ai_config([ small, unknown ], { chat: [ "gpu/qwen3-8b", "spare/qwen3-8b" ] })
+    stub_request(:post, "http://gpu.local:8080/v1/chat/completions").to_return(status: 503, body: "busy")
+    stub_server("spare.local", sse(content: "One."))
+    budgets = []
+    RubyLLM::Chat.any_instance.stubs(:with_context_budget).with { |budget| budgets << budget }.returns(nil)
+
+    ask("First?")
+
+    assert_equal [ { window: 2_048, per_request: Ai::Transport::RubyLlmAdapter::TOOL_RESULT_SHARE }, nil ], budgets
+  end
+
   test "LLM_MAX_HISTORY_TOKENS caps the history sent, oldest turns first" do
     stub_server("gpu.local", sse(content: "One."), sse(content: "Two."), sse(content: "Three."))
 
