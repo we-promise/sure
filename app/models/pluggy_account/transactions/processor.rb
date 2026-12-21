@@ -3,6 +3,9 @@
 class PluggyAccount::Transactions::Processor
   include PluggyAccount::DataHelpers
 
+  # Between the merchant's name and the bank's description (#transaction_name).
+  NAME_SEPARATOR = " - "
+
   # See #stale_authorization? and #installment_date.
   STALE_AUTHORIZATION_AGE = 30.days
 
@@ -168,8 +171,7 @@ class PluggyAccount::Transactions::Processor
 
       amount, currency, date, provider_date, fx = booking.values_at(:amount, :currency, :date, :provider_date, :fx)
 
-      # Pluggy sends some rows with an empty description.
-      name = data[:description].presence || merchant_name(data).presence || I18n.t("pluggy_items.transaction_default_name")
+      name = transaction_name(data)
 
       # Build provider-specific metadata for transaction.extra
       extra = build_extra_metadata(data)
@@ -193,10 +195,27 @@ class PluggyAccount::Transactions::Processor
         # A hint only: a confirmed transfer, an edited row and an account
         # type's own kind win over it (Account::ProviderImportAdapter).
         kind: kind_hint(data),
+        # Pluggy keeps a transaction's id when it goes from pending to
+        # posted, so a posted row never needs another row's pending entry:
+        # matched by amount, it would take over a different purchase.
+        allow_heuristic_matching: false,
+        name_extra_keys: { "pluggy" => [ "merchant" ] },
         # The snapshot is all of Pluggy's metadata, so a field it no longer
         # sends (say, fx_from) is dropped instead of kept from an older sync.
         replace_extra_namespaces: [ "pluggy" ]
       )
+    end
+
+    # The merchant's name joined to the bank's description when Pluggy sends
+    # both and they differ, as SimplefinEntry::Processor#name does: the
+    # merchant alone gives distinct transactions one name. Pluggy sends some
+    # rows with an empty description.
+    def transaction_name(data)
+      description = data[:description].to_s.strip.presence
+      merchant = merchant_name(data).to_s.strip.presence
+      return "#{merchant}#{NAME_SEPARATOR}#{description}" if merchant && description && !merchant.casecmp?(description)
+
+      description || merchant || I18n.t("pluggy_items.transaction_default_name")
     end
 
     # The rows this import books: pending ones only when they are imported at
