@@ -112,6 +112,7 @@ export default class extends Controller {
     if (this._busy) return;
 
     this._busy = true;
+    this._reconnecting = reconnecting;
     const generation = this._generation || 0;
     const stale = () => generation !== (this._generation || 0);
     this.clearError();
@@ -200,7 +201,20 @@ export default class extends Controller {
     }
   };
 
+  // A bank that approves the connection later (Pluggy's docs name Caixa)
+  // never reaches onSuccess: the widget reports USER_AUTHORIZATION_PENDING
+  // and Pluggy finishes the item on its own. When the error carries the item,
+  // a new connection is saved with its id, so there is something to sync once
+  // the bank approves.
   handleError = (error) => {
+    const item = error?.data?.item;
+    const pending = [error?.code, item?.executionStatus].includes(
+      "USER_AUTHORIZATION_PENDING",
+    );
+    if (pending && item?.id && !this._reconnecting) {
+      this.handleSuccess(error.data);
+      return;
+    }
     this.showError(error);
   };
 
