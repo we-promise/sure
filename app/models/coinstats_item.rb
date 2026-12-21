@@ -3,6 +3,11 @@
 class CoinstatsItem < ApplicationRecord
   include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
 
+  # CoinStats bills credits per request, so by default a connection syncs often enough
+  # to stay current without using up a small plan. Users change it under "Sync frequency".
+  # https://coinstats.app/api-docs/rate-limits#plan-limits
+  DEFAULT_SYNC_INTERVAL_MINUTES = 360
+
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
   # Encrypt sensitive credentials if ActiveRecord encryption is configured
@@ -21,6 +26,8 @@ class CoinstatsItem < ApplicationRecord
 
   has_many :coinstats_accounts, dependent: :destroy
   has_many :accounts, through: :coinstats_accounts
+
+  after_create -> { SyncSchedule.assign(self, DEFAULT_SYNC_INTERVAL_MINUTES) }
 
   scope :active, -> { where(scheduled_for_deletion: false) }
   scope :syncable, -> { active }
