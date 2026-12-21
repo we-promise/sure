@@ -276,6 +276,17 @@ class BondPositionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "transaction lists label a bond purchase as a bond in both layouts" do
+    create_position
+
+    get transactions_path
+    assert_select "span", text: /\A\s*#{I18n.t("transactions.show.bond")} • #{@account.name}\s*\z/
+
+    @user.update!(preferences: @user.preferences.merge("transactions_compact" => true))
+    get transactions_path
+    assert_select "[role=tooltip]", text: /#{I18n.t("transactions.show.bond")}: #{@account.name}/
+  end
+
   test "convert to trade refuses a bond purchase" do
     position = create_position
 
