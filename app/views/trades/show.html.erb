@@ -94,6 +94,7 @@
                 url: trade_path(@entry),
                 class: "mt-2",
                 data: { controller: "auto-submit-form" } do |f| %>
+            <%= compact_row_context_fields %>
             <%= f.fields_for :entryable do |ef| %>
               <%= ef.date_field :acquired_on,
                     label: t(".acquired_on_label"),
