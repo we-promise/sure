@@ -246,6 +246,14 @@ zh-CN:
           allowed_emails: 谁可以使用
           allowed_emails_info: 电子邮件地址，用逗号分隔。留空则允许已开启此项的家庭中的所有人使用。
           save: 保存
+          create: 添加端点
+        agent_models:
+          error: 无法加载该智能体的模型：%{error}
+          empty: 该智能体未列出任何模型。
+          add: 添加
+        family_routes_off:
+          one: 某个家庭设置的一个路由没有其他模型，因此该家庭的这项功能将关闭。
+          other: 家庭设置的路由中有 %{count} 个没有其他模型，因此这些家庭的相应功能将关闭。
       models:
         picker:
           title: 为%{name}添加模型
@@ -530,6 +538,13 @@ zh-CN:
           unavailable: 请先开启“文档”并设置嵌入模型，才能重新索引。
         delete_older_documents:
           queued: 正在删除较早的文档副本。
+        members:
+          title: 成员
+          subtitle: 谁可以使用聊天、账单建议、PDF 导入和文档搜索。在后台运行的功能（例如分类）仍会处理所有人的交易。
+          state:
+            "on": 已开启
+            blocked: 已关闭
+            not_turned_on: 已允许，但尚未开启 AI
       categorizations:
         show:
           title: 分类
@@ -552,102 +567,7 @@ zh-CN:
           shadow_disagreement_confidence: "（置信度 %{confidence}）"
           shadow_no_disagreements: 两个模型在所有抽样交易上达成一致。
           shadow_no_category: 无分类
-      keys:
-        section:
-          title: 我们的上限、密钥和模型
-          only_household: 您的家庭是本服务器上唯一的家庭，因此服务器的密钥归您所有。如果有其他家庭加入，您可以仅为自己的家庭添加密钥和模型。
-          server_ai: 服务器 AI
-          on_server_keys: 使用本服务器的密钥
-          server_limit_info: 运行此服务器的人设定此上限。金额按本日历月（UTC）计算。
-          on_our_keys: 使用我们的密钥
-          own_limit: 每月上限（US$），留空表示不设上限
-          own_limit_info: 达到上限后，收费模型将停止，直到 1 日。免费模型继续运行。
-          save: 保存
-          save_limit: 保存我们的每月上限
-          no_endpoints: 本服务器没有可添加密钥的外部提供商。
-          our_models: 我们自己的模型
-          our_models_info: 它们使用您家庭的密钥运行，从不使用服务器的密钥。
-          models_need_key: 先在上方添加密钥，才能添加你自己的模型。
-          add_model: 从%{name}添加模型
-        endpoint:
-          our_key_set: 我们的密钥支付我们的使用费用
-          server_key: 使用服务器的密钥
-          no_server_key: 服务器没有此提供商的密钥
-          needs_own_key: 请添加您自己的密钥以使用此提供商。
-          our_key: 我们的密钥
-          our_key_for: "%{name}的我们的密钥"
-          add: 添加我们的密钥
-          add_for: 为%{name}添加我们的密钥
-          replace: 替换
-          replace_for: 替换%{name}的我们的密钥
-          remove: 移除
-          remove_for: 移除%{name}的我们的密钥
-          remove_title: 移除您对%{name}的密钥？
-          remove_body: 这也会移除您的 %{models} 个模型，以及它们在列表中的 %{entries} 个位置。失去模型的功能将停止。
-        unused:
-          not_used: 此提供商不再接受家庭自己的密钥，因此您的密钥不会被使用。
-        status:
-          checking: 正在检查
-          working: 正常
-          failures:
-            unauthorized: 密钥被拒绝
-            no_credit: 此密钥已无余额
-            model_not_available: 用于检查的模型不可用
-            unreachable: 无法连接
-            invalid_response: 无法理解回答
-            timeout: 检查超时
-            request_failed: 检查失败
-        price:
-          free: 免费
-          none: 无价格
-          per_million: 每百万 token %{input} / %{output}
-        limit_reached: 已达到 AI 支出上限：%{limit}（%{cap}）。付费模型将于%{resets_on}恢复。免费模型继续运行。
-        family_model:
-          no_abilities: 没有任何功能可以使用此项
-          remove: 移除
-          remove_named: 移除%{name}
-          remove_title: 移除 %{name}？
-          remove_body:
-            one: 它位于您的 1 个列表中。失去模型的功能将停止。
-            other: 它位于您的 %{count} 个列表中。失去模型的功能将停止。
+      members:
         update:
-          saved: 已保存%{name}的密钥，现在正在检查。
-        destroy:
-          removed: 已移除您对%{name}的密钥。
-        limit:
-          saved: 上限已保存。
-          invalid: 上限必须是零或更大的金额，或留空表示不设上限。
-      family_models:
-        new:
-          title: 添加模型
-          price_input: 输入价格（每百万词元 US$）
-          price_output: 输出价格（每百万词元 US$）
-          no_price: 没有价格时，不计算此模型的费用，达到上限时它将停止。
-        create:
-          added: 已添加%{name}。请在功能自己的列表中的“添加模型”下选择它。
-        update:
-          updated: "%{name} 已保存。"
-        destroy:
-          removed: "%{name} 已移除。"
-      family_routes:
-        model_gone: 该模型已被移除，请重新选择。
-        models:
-          our_models: 我们自己的模型
-          our_models_info: 只有您的家庭使用这些模型。第一个不可用时使用第二个。
-          our_models_for: "%{feature}的我们自己的模型"
-          server_models: 本服务器的模型
-          server_models_info: 其他家庭也使用这些模型。第一个不可用时使用第二个。
-          server_models_for: "%{feature}的本服务器模型"
-          no_model: 尚无模型。
-          no_model_left: 没有剩余模型，因此已停止。请添加一个，或使用服务器的模型。
-          add_key: 添加我们自己的密钥…
-          choose_own: 选择我们自己的
-          choose_own_for: 为%{feature}选择我们自己的模型
-          use_server: 使用服务器的模型
-          use_server_for: 为%{feature}使用服务器的模型
-          chat_cannot: 聊天的模型都无法完成此操作。请关闭此项以自行选择。
-          list_cannot: 这些模型都无法完成此操作。
-      families:
-        update:
-          saved: 已保存 %{family} 的上限。
-          invalid: 上限必须是零或更大的金额，或留空表示不设上限。
+          allowed: '%{name} 可以再次使用 AI。'
+          blocked: 已为 %{name} 关闭 AI。
