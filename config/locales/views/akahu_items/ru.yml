@@ -13,7 +13,6 @@ ru:
       account_processing_failed: Не удалось синхронизировать счёт Akahu
       account_sync_schedule_failed: Не удалось запланировать синхронизацию счёта Akahu
       pending_transactions_failed: Не удалось получить ожидающие операции Akahu
-      sync_failed: Не удалось синхронизировать подключение Akahu
       transactions_failed: Не удалось получить операции Akahu
     institution_summary:
       count:
@@ -32,6 +31,8 @@ ru:
       no_accounts: Счета не найдены
       partial: 'Синхронизировано: %{linked}, требуют настройки: %{unlinked}'
   akahu_items:
+    syncer:
+      failed: Не удалось синхронизировать подключение Akahu
     akahu_item:
       delete: Удалить
       deletion_in_progress: Идёт удаление

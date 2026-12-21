@@ -22,7 +22,6 @@ zh-CN:
       account_sync_schedule_failed: 无法安排 Akahu 账户同步
       pending_transactions_failed: 无法获取 Akahu 待处理交易
       transactions_failed: 无法获取 Akahu 交易
-      sync_failed: 无法同步 Akahu 连接
     sync_status:
       no_accounts: 未找到账户
       all_synced:
@@ -36,6 +35,8 @@ zh-CN:
         one: 1 个机构
         other: "%{count} 个机构"
   akahu_items:
+    syncer:
+      failed: 无法同步 Akahu 连接
     provider_panel:
       default_connection_name: Akahu 连接
       add_connection: 添加 Akahu 连接

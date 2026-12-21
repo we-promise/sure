@@ -22,7 +22,6 @@ nl:
       account_sync_schedule_failed: "Kan synchronisatie van Akahu-account niet inplannen"
       pending_transactions_failed: "Kan Akahu-transacties in behandeling niet ophalen"
       transactions_failed: "Kan Akahu-transacties niet ophalen"
-      sync_failed: "Kan Akahu-koppeling niet synchroniseren"
     sync_status:
       no_accounts: "Geen accounts gevonden"
       all_synced:
@@ -36,6 +35,8 @@ nl:
         one: "1 instelling"
         other: "%{count} instellingen"
   akahu_items:
+    syncer:
+      failed: "Kan Akahu-koppeling niet synchroniseren"
     provider_panel:
       default_connection_name: "Akahu-koppeling"
       add_connection: "Akahu-koppeling toevoegen"

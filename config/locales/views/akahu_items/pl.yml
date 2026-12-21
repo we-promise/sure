@@ -13,7 +13,6 @@ pl:
       account_processing_failed: Nie można zsynchronizować konta Akahu
       account_sync_schedule_failed: Nie można zaplanować synchronizacji konta Akahu
       pending_transactions_failed: Nie można pobrać oczekujących transakcji Akahu
-      sync_failed: Nie można zsynchronizować połączenia Akahu
       transactions_failed: Nie można pobrać transakcji Akahu
     institution_summary:
       count:
@@ -32,6 +31,8 @@ pl:
       no_accounts: Nie znaleziono kont
       partial: "%{linked} zsynchronizowanych, %{unlinked} wymaga konfiguracji"
   akahu_items:
+    syncer:
+      failed: Nie można zsynchronizować połączenia Akahu
     akahu_item:
       delete: Usuń
       deletion_in_progress: Trwa usuwanie

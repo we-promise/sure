@@ -22,7 +22,6 @@ id:
       account_sync_schedule_failed: Tidak dapat menjadwalkan sinkronisasi rekening Akahu
       pending_transactions_failed: Tidak dapat mengambil transaksi tertunda Akahu
       transactions_failed: Tidak dapat mengambil transaksi Akahu
-      sync_failed: Tidak dapat menyinkronkan koneksi Akahu
     sync_status:
       no_accounts: Tidak ada rekening ditemukan
       all_synced:
@@ -36,6 +35,8 @@ id:
         one: 1 institusi
         other: "%{count} institusi"
   akahu_items:
+    syncer:
+      failed: Tidak dapat menyinkronkan koneksi Akahu
     provider_panel:
       default_connection_name: Koneksi Akahu
       add_connection: Tambah koneksi Akahu

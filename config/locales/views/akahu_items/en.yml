@@ -22,7 +22,6 @@ en:
       account_sync_schedule_failed: Could not schedule Akahu account sync
       pending_transactions_failed: Could not fetch Akahu pending transactions
       transactions_failed: Could not fetch Akahu transactions
-      sync_failed: Could not sync Akahu connection
     sync_status:
       no_accounts: No accounts found
       all_synced:
@@ -36,6 +35,33 @@ en:
         one: 1 institution
         other: "%{count} institutions"
   akahu_items:
+    errors:
+      unexpected_error: An unexpected error occurred. Please try again later.
+    syncer:
+      account_processing_failed:
+        one: "%{count} Akahu account failed while processing."
+        other: "%{count} Akahu accounts failed while processing."
+      account_sync_failed:
+        one: "%{count} Akahu account sync could not be scheduled."
+        other: "%{count} Akahu account syncs could not be scheduled."
+      accounts_failed:
+        one: "Akahu import: %{count} account failed to update"
+        other: "Akahu import: %{count} accounts failed to update"
+      accounts_need_setup:
+        one: "%{count} account needs setup..."
+        other: "%{count} accounts need setup..."
+      balances_failed: "Accounts whose balance could not be refreshed: %{count}"
+      calculating_balances: Calculating balances...
+      checking_account_configuration: Checking account configuration...
+      credentials_invalid: Invalid Akahu app or user token. Update them in Provider Settings.
+      failed: Could not sync Akahu connection
+      import_failed: Akahu import failed.
+      import_failed_with_error: "Akahu import: %{error}"
+      importing_accounts: Importing accounts from Akahu...
+      processing_transactions: Processing transactions...
+      transactions_failed:
+        one: "Akahu import: transaction fetch failed for %{count} account"
+        other: "Akahu import: transaction fetch failed for %{count} accounts"
     provider_panel:
       default_connection_name: Akahu Connection
       add_connection: Add Akahu connection
@@ -67,6 +93,9 @@ en:
       no_credentials_configured: Configure Akahu in provider settings first.
       cancel: Cancel
       link_accounts: Link accounts
+      no_api_token: Akahu tokens are not configured. Please configure them in Settings.
+      select_connection: Choose an Akahu connection in Provider Settings.
+      unexpected_error: An unexpected error occurred. Please try again later.
     link_accounts:
       success:
         one: Linked 1 Akahu account.
@@ -75,6 +104,18 @@ en:
       no_credentials_configured: Configure Akahu in provider settings first.
       unsupported_account_type: Akahu does not support that account type.
       link_failed: No accounts were linked.
+      all_already_linked:
+        one: "The selected account (%{names}) is already linked"
+        other: "All %{count} selected accounts are already linked: %{names}"
+      api_error: "API error: %{message}"
+      invalid_account_names:
+        one: Cannot link account with blank name
+        other: "Cannot link %{count} accounts with blank names"
+      invalid_account_type: Akahu does not support that account type.
+      no_api_token: Configure Akahu in provider settings first.
+      partial_invalid: "Successfully linked %{created_count} account(s), %{already_linked_count} were already linked, %{invalid_count} account(s) had invalid names"
+      partial_success: "Successfully linked %{created_count} account(s). %{already_linked_count} account(s) were already linked: %{already_linked_names}"
+      select_connection: Choose an Akahu connection before linking accounts.
     select_existing_account:
       title: "Link Akahu account to %{account_name}"
       description: Choose an unlinked Akahu account to connect to this account.
@@ -83,10 +124,21 @@ en:
       account_already_linked: This account is already linked to a provider.
       cancel: Cancel
       link_account: Link account
+      all_accounts_already_linked: No unlinked Akahu accounts were found.
+      no_api_token: Akahu tokens are not configured. Please configure them in Settings.
+      select_connection: Choose an Akahu connection in Provider Settings.
+      unexpected_error: An unexpected error occurred. Please try again later.
     link_existing_account:
       success: "Linked Akahu account to %{account_name}."
       account_already_linked: This account is already linked to a provider.
       akahu_account_already_linked: This Akahu account is already linked.
+      api_error: "API error: %{message}"
+      invalid_account_name: Cannot link an Akahu account with a blank name.
+      missing_parameters: Select an Akahu account to link.
+      no_api_token: Akahu tokens not found. Please configure them in Provider Settings.
+      provider_account_already_linked: This Akahu account is already linked.
+      provider_account_not_found: Akahu account not found
+      select_connection: Choose an Akahu connection before linking accounts.
     setup_accounts:
       title: Set Up Akahu Accounts
       subtitle: Choose how each Akahu account should appear in Sure.
@@ -106,6 +158,7 @@ en:
         loan: Loan
       create_accounts: Create accounts
       cancel: Cancel
+      no_api_token: Configure Akahu credentials first.
     complete_account_setup:
       success:
         one: Created 1 Akahu account.
@@ -113,6 +166,10 @@ en:
       all_skipped: No Akahu accounts were created.
       no_accounts: No Akahu accounts were selected.
       creation_failed: Could not create Akahu accounts.
+      creation_failed_count: "Failed to create %{count} account(s)."
+      partial_skipped: "Successfully created %{created_count} account(s); %{skipped_count} account(s) were skipped."
+      partial_success: "Successfully created %{created_count} account(s), but %{failed_count} account(s) failed."
+      unexpected_error: An unexpected error occurred
     akahu_item:
       deletion_in_progress: Deletion in progress
       syncing: Syncing
