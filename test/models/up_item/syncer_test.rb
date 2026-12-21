@@ -60,10 +60,11 @@ class UpItem::SyncerTest < ActiveSupport::TestCase
     @item.stubs(:process_accounts).returns([])
 
     sync = Sync.create!(syncable: @item)
-    @item.syncer.perform_sync(sync)
+    error = assert_raises(ProviderItem::Syncer::SafeSyncError) { @item.syncer.perform_sync(sync) }
 
-    assert_equal [ I18n.t("up_items.syncer.import_failed_with_error", error: "Failed to fetch accounts data") ],
-                 sync.reload.sync_stats["errors"].map { |error| error["message"] }
+    message = I18n.t("up_items.syncer.import_failed_with_error", error: "Failed to fetch accounts data")
+    assert_equal message, error.message
+    assert_equal [ message ], sync.reload.sync_stats["errors"].map { |error| error["message"] }
   end
 
   # Every locale that translated the old sync failure keeps it under the kit's key.
