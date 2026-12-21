@@ -46,6 +46,19 @@ class PluggyAccount::Transactions::ReconcilerTest < ActiveSupport::TestCase
     assert Entry.exists?(payment.id)
   end
 
+  test "a transfer on the stale leg is locked before the transaction" do
+    stale = pluggy_entry("old-id", Date.new(2026, 12, 6))
+    payment = @account.family.accounts.create!(name: "Conta", balance: 0, currency: "USD", accountable: Depository.new)
+      .entries.create!(name: "Pagamento de fatura", date: Date.new(2026, 12, 6), amount: 50, currency: "USD", entryable: Transaction.new)
+    Transfer.create!(inflow_transaction: stale.entryable, outflow_transaction: payment.entryable, status: "pending")
+
+    locks = []
+    record = ->(*, payload) { locks << payload[:sql][/FROM "(\w+)"/, 1] if payload[:sql].include?("FOR UPDATE") }
+    ActiveSupport::Notifications.subscribed(record, "sql.active_record") { reconcile }
+
+    assert_equal %w[transfers transactions entries], locks.first(3)
+  end
+
   test "an entry the user worked on is kept and logged" do
     edited = [
       pluggy_entry("noted", Date.new(2026, 12, 2)).tap { |e| e.update!(notes: "Reembolso") },

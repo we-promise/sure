@@ -75,11 +75,15 @@ class PluggyAccount::Transactions::Reconciler
 
     # The transaction and its entry are locked, and read again, before the
     # check, so an edit saved since the candidates were listed is seen, and
-    # one saved meanwhile waits for the delete. The transaction is locked
-    # first, the order Entry#with_split_lock and Entry.lock_for_bulk_update!
-    # take, so neither can deadlock with this.
+    # one saved meanwhile waits for the delete. A transfer on the transaction
+    # is locked before it, the order Transfer#confirm! and Transfer#destroy!
+    # take, so a match confirmed at the same moment waits and is then seen
+    # instead of deadlocking with the delete. The transaction is locked before
+    # its entry, the order Entry#with_split_lock and
+    # Entry.lock_for_bulk_update! take.
     def remove_unless_worked_on(entry)
       removed = Entry.transaction do
+        lock_transfers(entry.entryable_id)
         entry.entryable.lock!
         entry.lock!
         next false if worked_on?(entry)
@@ -93,6 +97,11 @@ class PluggyAccount::Transactions::Reconciler
         log(entry, "warn", "Pluggy no longer reports transaction #{entry.external_id} on account #{@pluggy_account.id}; kept because it was edited or reconciled")
       end
       removed
+    end
+
+    def lock_transfers(transaction_id)
+      Transfer.where(inflow_transaction_id: transaction_id).or(Transfer.where(outflow_transaction_id: transaction_id))
+        .order(:id).lock.pluck(:id)
     end
 
     # A suggested transfer match is Sure's, not the user's: only a confirmed
