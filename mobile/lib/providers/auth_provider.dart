@@ -13,7 +13,7 @@ import '../services/log_service.dart';
 import '../services/telemetry_service.dart';
 
 class AuthProvider with ChangeNotifier {
-  final AuthService _authService = AuthService();
+  final AuthService _authService;
   final DeviceService _deviceService = DeviceService();
   final Future<void> Function()? _clearSessionData;
   final Future<void> Function()? _clearSessionMemory;
@@ -73,11 +73,13 @@ class AuthProvider with ChangeNotifier {
   String? get sessionOwnerId => _sessionOwnerId;
 
   AuthProvider({
+    AuthService? authService,
     Future<void> Function()? clearSessionData,
     Future<void> Function()? clearSessionMemory,
     Future<void> Function()? clearCachedAccounts,
     VoidCallback? invalidateSessionWork,
-  })  : _clearSessionData = clearSessionData,
+  })  : _authService = authService ?? AuthService(),
+        _clearSessionData = clearSessionData,
         _clearSessionMemory = clearSessionMemory,
         _clearCachedAccounts = clearCachedAccounts,
         _invalidateSessionWork = invalidateSessionWork {
