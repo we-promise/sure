@@ -679,6 +679,8 @@ class TradeRepublicAccount::ActivitiesProcessor
 
       transfer = transaction.transfer
       transfer.fee_transactions.each { |fee| fee.update!(transfer: nil) }
+      # The loaded association would still cascade to the detached fees.
+      transfer.fee_transactions.reset
       transfer.destroy!
     end
 
