@@ -7,7 +7,7 @@ class ChatResponseJob < ApplicationJob
 
   def perform(chat)
     # The reply's errors, the deadline's included, are written in the person's language.
-    I18n.with_locale(chat.user.locale.presence || chat.user.family.locale) do
+    I18n.with_locale(chat.locale) do
       Ai::CallContext.job(chat.correlation_id) { Ai::Conversation.new(chat).respond }
     end
     retry_job wait: 1.minute if chat.running?

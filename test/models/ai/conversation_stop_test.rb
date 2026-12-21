@@ -87,7 +87,7 @@ class Ai::ConversationStopTest < ActiveSupport::TestCase
     assert_equal I18n.t("chat.errors.stopped"), @chat.reload.reply_error
     assert @chat.stopping?, "the chat says it's stopping while the turn still holds it"
     # RubyLLM polls the chat for a cancel at most once a second.
-    assert_nil turn.join(RubyLLM::ActiveRecord::ChatMethods::CANCELLATION_POLL_INTERVAL + 0.2), "the turn waits for the next chunk"
+    assert_nil turn.join(Ai::RubyLlmInternals.cancellation_poll_interval + 0.2), "the turn waits for the next chunk"
     @agent.speak
     assert turn.join(10)
     assert_not @chat.messages.reload.any? { _1.content.to_s.include?("Late text.") }

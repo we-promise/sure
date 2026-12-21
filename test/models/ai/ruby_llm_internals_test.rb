@@ -48,4 +48,9 @@ class Ai::RubyLlmInternalsTest < ActiveSupport::TestCase
   ensure
     RubyLLM::Provider.providers.delete(:sure_internals_test)
   end
+
+  test "a persisted chat's run looks for a cancel at a set interval" do
+    assert_kind_of Numeric, Ai::RubyLlmInternals.cancellation_poll_interval
+    assert_operator Ai::RubyLlmInternals.cancellation_poll_interval, :>, 0
+  end
 end

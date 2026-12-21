@@ -31,4 +31,9 @@ module Ai::RubyLlmInternals
       define_method(:complete) { |messages, **options, &block| super(filter.call(messages, slug), **options, &block) }
     end)
   end
+
+  # How often a persisted chat's run looks for a cancel, in seconds: a Stop lands within it.
+  def cancellation_poll_interval
+    RubyLLM::ActiveRecord::ChatMethods::CANCELLATION_POLL_INTERVAL
+  end
 end

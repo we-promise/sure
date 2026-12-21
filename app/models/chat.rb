@@ -154,8 +154,14 @@ class Chat < ApplicationRecord
 
   def status_target = ActionView::RecordIdentifier.dom_id(self, :status)
 
+  # The person's language: their replies, errors and status are written in it.
+  def locale = user.locale.presence || user.family.locale
+
+  # In the person's language whatever thread it runs on (a job, the deadline's timer).
   def broadcast_status
-    broadcast_replace_to self, target: status_target, partial: "chats/status", locals: { chat: self }
+    I18n.with_locale(locale) do
+      broadcast_replace_to self, target: status_target, partial: "chats/status", locals: { chat: self }
+    end
   end
 
   private
