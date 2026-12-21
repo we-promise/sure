@@ -6,5 +6,10 @@ en:
         entry:
           attributes:
             base:
+              refund_part_missing: Choose a part for each refund, or unlink it
+              refund_part_not_positive: Each part of a refunded purchase must be an amount spent
+              split_changed: This split has changed since you opened it. Open it again to edit it
+              refunds_on_parts_of_income: Money coming in can't carry the refunds on
+                its parts. Unlink them first
               invalid_sell_quantity: cannot sell %{sell_qty} shares of %{ticker} because
                 you only own %{current_qty} shares

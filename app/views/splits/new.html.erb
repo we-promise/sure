@@ -40,7 +40,9 @@
                    categories: @categories,
                    merchants: @merchants,
                    tags: @tags,
-                   removable: false %>
+                   removable: false,
+                   refunds: @refund_entries,
+                   checked_refund_ids: @refund_entries.map(&:entryable_id) %>
       </div>
 
       <template data-split-transaction-target="rowTemplate">
@@ -48,8 +50,13 @@
                    index: "ROW_IDX_PLACEHOLDER",
                    categories: @categories,
                    merchants: @merchants,
-                   tags: @tags %>
+                   tags: @tags,
+                   refunds: @refund_entries %>
       </template>
+
+      <% if @refund_entries.any? %>
+        <%= render "splits/refunds", refunds: @refund_entries %>
+      <% end %>
 
       <%# Add split button %>
       <button type="button"

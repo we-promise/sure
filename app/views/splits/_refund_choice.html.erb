@@ -1,0 +1,10 @@
+<%# locals: (refund:, value:, label:, checked: false) %>
+<%# One place a refund can go when a refunded purchase is split: a part, or
+    unlinked. A refund's choices share one radio name across the dialog. %>
+<label class="flex items-center gap-2 text-sm text-primary">
+  <%= radio_button_tag "split[refund_parts][#{refund.entryable_id}]", value, checked,
+        id: nil, data: { split_transaction_target: "refundChoice" } %>
+  <span class="truncate"><%= label %></span>
+  <span class="text-secondary shrink-0"><%= l(refund.date, format: :short) %></span>
+  <span class="privacy-sensitive shrink-0 ml-auto"><%= format_money(-refund.amount_money) %></span>
+</label>
