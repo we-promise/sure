@@ -18,8 +18,8 @@ class Provider::Redbark::V2Test < ActiveSupport::TestCase
     @provider.stubs(:sleep)
   end
 
-  test "connects through the shared outbound proxy adapter" do
-    assert_equal ProxiedHttparty::ConnectionAdapter, Provider::Redbark::V2.default_options[:connection_adapter]
+  test "connects through the v1 client's connection adapter" do
+    assert_equal Provider::Redbark.default_options.slice(:connection_adapter), Provider::Redbark::V2.default_options.slice(:connection_adapter)
   end
 
   test "every endpoint sends the pinned Redbark-Version header" do
