@@ -443,6 +443,7 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal "Netflix - PAGO NETFLIX SERV", name.call("description" => "PAGO NETFLIX SERV", "merchant" => { "name" => "Netflix" })
     assert_equal "NETFLIX", name.call("description" => "NETFLIX", "merchant" => { "name" => "Netflix" })
     assert_equal "PIX ENVIADO", name.call("description" => "PIX ENVIADO")
+    assert_equal "PIX ENVIADO ", name.call("description" => "PIX ENVIADO "), "the description is kept as Pluggy sends it"
     assert_equal "Netflix", name.call("description" => "", "merchant" => { "name" => "Netflix" })
     assert_equal I18n.t("pluggy_items.transaction_default_name"), name.call({})
   end

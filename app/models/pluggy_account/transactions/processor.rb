@@ -178,9 +178,9 @@ class PluggyAccount::Transactions::Processor
     # merchant alone gives distinct transactions one name. Pluggy sends some
     # rows with an empty description.
     def transaction_name(data)
-      description = data[:description].to_s.strip.presence
-      merchant = merchant_name(data).to_s.strip.presence
-      return "#{merchant}#{NAME_SEPARATOR}#{description}" if merchant && description && !merchant.casecmp?(description)
+      description = data[:description].presence
+      merchant = merchant_name(data).presence
+      return "#{merchant}#{NAME_SEPARATOR}#{description}" if merchant && description && !merchant.to_s.strip.casecmp?(description.to_s.strip)
 
       description || merchant || I18n.t("pluggy_items.transaction_default_name")
     end
