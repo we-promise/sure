@@ -148,7 +148,7 @@ module ActiveSupport
     end
 
     def user_password_test
-      "maybetestpassword817983172"
+      "Maybetestpassword817983172!"
     end
 
     # Writes the email column directly, bypassing encryption, to simulate a

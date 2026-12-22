@@ -497,6 +497,40 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # -- ping --
+
+  test "ping returns an empty result without a session" do
+    with_mcp_env do
+      post "/mcp", params: { jsonrpc: "2.0", id: 2, method: "ping" }.to_json,
+           headers: mcp_headers(@token).merge("Mcp-Protocol-Version" => "2025-03-26")
+
+      assert_response :ok
+      assert_equal({ "jsonrpc" => "2.0", "id" => 2, "result" => {} }, JSON.parse(response.body))
+      assert_equal "2025-03-26", response.headers["Mcp-Protocol-Version"]
+    end
+  end
+
+  test "ping echoes a valid session id and returns 404 after expiry" do
+    with_mcp_cache do
+      with_mcp_env do
+        session_id = initialize_mcp_session
+        headers = mcp_headers(@token).merge("Mcp-Session-Id" => session_id)
+        ping = jsonrpc_request("ping", id: "probe").to_json
+
+        post "/mcp", params: ping, headers: headers
+
+        assert_response :ok
+        assert_equal session_id, response.headers["Mcp-Session-Id"]
+        assert_equal({ "jsonrpc" => "2.0", "id" => "probe", "result" => {} }, JSON.parse(response.body))
+
+        Rails.cache.delete("mcp:session:#{session_id}")
+        post "/mcp", params: ping, headers: headers
+
+        assert_response :not_found
+      end
+    end
+  end
+
   # -- tools/list --
 
   test "tools/list returns all assistant function tools" do
@@ -1053,7 +1087,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     call = jsonrpc_request("tools/call", { name: "get_balance_sheet", arguments: {} }).to_json
 
     with_mcp_env do
-      [ "initialize", "tools/list" ].each do |method|
+      [ "initialize", "ping", "tools/list" ].each do |method|
         post "/mcp", params: jsonrpc_request(method).to_json, headers: mcp_headers(@token)
         assert_response :ok
       end
