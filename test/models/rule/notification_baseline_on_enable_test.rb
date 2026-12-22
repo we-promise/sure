@@ -140,49 +140,25 @@ class Rule::NotificationBaselineOnEnableTest < ActiveSupport::TestCase
     assert_not rule.reload.active?
   end
 
-  test "a stale baseline failure does not switch off a rule whose pattern a later save corrected" do
-    rule = email_rule
-    rule.update!(active: true)
-    evaluated_criteria = rule.match_criteria
-    Rule.find(rule.id).update!(conditions_attributes: [ { id: rule.conditions.first.id, value: "corrected" } ])
+  # The other save commits before the email action exists, so it takes no
+  # baseline: changed criteria do not mean the rule has one.
+  test "a failed baseline switches the rule off even when another save changed its pattern" do
+    rule = Rule.create!(
+      family: @family, resource_type: "transaction", active: true,
+      conditions: [ name_condition("nothing matches this") ],
+      actions: [ Rule::Action.new(action_type: "exclude_transaction") ]
+    )
+    other = Rule.find(rule.id)
+    other.update!(conditions_attributes: [ { id: other.conditions.first.id, value: "amzn" } ])
 
-    assert_no_difference -> { DebugLogEntry.where(category: "rule_notification").count } do
-      rule.notification_baseline_failed!(invalid_regex_error, source: "test", reason: "rejected", evaluated_criteria: evaluated_criteria)
-    end
-
-    assert_not rule.notification_baseline_timed_out?
-    assert rule.reload.active?, "the later save took its own baseline, so its rule stays on"
-  end
-
-  test "a stale baseline failure still switches off a rule a later save only renamed" do
-    rule = email_rule
-    rule.update!(active: true)
-    evaluated_criteria = rule.match_criteria
-    Rule.find(rule.id).update!(name: "Renamed")
-
-    assert_difference -> { DebugLogEntry.where(category: "rule_notification").count }, 1 do
-      rule.notification_baseline_timed_out!(Rule::SafeRegex::TimeoutError.new, source: "test", evaluated_criteria: evaluated_criteria)
-    end
+    rule.stubs(:matching_transaction_ids).raises(Rule::SafeRegex::TimeoutError)
+    # after_create_commit does not fire under transactional tests.
+    rule.actions.create!(action_type: "send_email_notification").send(:seed_notification_baseline)
 
     assert rule.notification_baseline_timed_out?
-    assert_not rule.active?
-    assert_not rule.reload.active?, "a rename takes no baseline, so the rule would email every past match"
-  end
-
-  test "an action baseline failure is bound to the rule version it evaluated" do
-    rule = email_rule
-    rule.update!(active: true)
-    rule.send(:reset_notification_baseline_taken)
-    action = rule.actions.find(&:email_notification?)
-    rule.stubs(:matching_transaction_ids).raises(invalid_regex_error)
-
-    rule.expects(:notification_baseline_failed!).with(
-      instance_of(ActiveRecord::StatementInvalid),
-      source: "Rule::Action",
-      reason: "rejected",
-      evaluated_criteria: rule.match_criteria
-    )
-    action.send(:seed_notification_baseline)
+    assert_not rule.reload.active?, "a rule without a baseline would email every past match"
+    assert_equal 0, NotificationDelivery.where(rule: rule).count
+    assert_no_enqueued_jobs(only: RuleEmailNotificationJob) { Rule.find(rule.id).apply }
   end
 
   test "a baseline that is recorded does not report a timeout" do
