@@ -1172,7 +1172,121 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_in_delta 0.0, result.twr.to_f, 0.000001
   end
 
+  # An account that opened partway through the period: its first 181 days
+  # hold nothing. The 21% it earned was earned over the 549 days it existed,
+  # and annualising over the period's 730 would understate it.
+  test "annualized twr is measured from the first day the scope held anything" do
+    lead_in_case
+
+    result = performance(start_date: @lead_in_start, end_date: @lead_in_end)
+
+    assert_in_delta 0.21, result.twr.to_f, 0.000001
+    assert_in_delta (1.21**(365.0 / 549)) - 1, result.annualized_twr.to_f, 0.0001
+    refute_in_delta (1.21**(365.0 / 730)) - 1, result.annualized_twr.to_f, 0.001,
+                    "the empty lead-in is not time the money was invested"
+  end
+
+  test "annualized twr is withheld when the scope held something for under a year of a longer period" do
+    start_date = Date.new(2025, 1, 1)
+    arrival = Date.new(2026, 7, 1)
+    end_date = Date.new(2026, 12, 31)
+    lay_balance account: @account, date: start_date, opening: 0, closing: 0
+    lay_balance account: @account, date: arrival, opening: 0, closing: 1_000, cash_flow: 1_000
+    lay_balance account: @account, date: end_date, opening: 1_000, closing: 1_100, market_flow: 100
+    deposit account: @account, date: arrival, amount: 1_000
+
+    result = performance(start_date: start_date, end_date: end_date)
+
+    assert_in_delta 0.10, result.twr.to_f, 0.000001
+    assert_nil result.annualized_twr, "184 days held is under a year, whatever the period's length"
+  end
+
+  test "volatility leaves out the empty lead-in" do
+    arrival = Date.new(2026, 3, 1)
+    lay_balance account: @account, date: Date.new(2026, 1, 1), opening: 0, closing: 0
+    lay_balance account: @account, date: arrival, opening: 0, closing: 1_000, cash_flow: 1_000
+    lay_balance account: @account, date: arrival + 1, opening: 1_000, closing: 1_100, market_flow: 100
+    lay_balance account: @account, date: arrival + 2, opening: 1_100, closing: 990, market_flow: -110
+    deposit account: @account, date: arrival, amount: 1_000
+
+    with_lead_in = performance(start_date: Date.new(2026, 1, 1), end_date: arrival + 2)
+    from_arrival = performance(start_date: arrival, end_date: arrival + 2)
+
+    assert_in_delta from_arrival.volatility.to_f, with_lead_in.volatility.to_f, 1e-9
+  end
+
+  test "the empty lead-in is not reported as days that could not be measured" do
+    lead_in_case
+
+    result = performance(start_date: @lead_in_start, end_date: @lead_in_end)
+
+    assert_empty result.suppressed_dates
+  end
+
+  # A picked period keeps the money-weighted figures over the whole period
+  # (see "money weighted extrapolates capital that arrives mid period"). All
+  # means since the accounts began, so there they start at the first held day.
+  test "under All every figure is measured from the first day the scope held anything" do
+    lead_in_case
+
+    all = Portfolio::Performance.new(
+      family: @family, account_ids: [ @account.id ],
+      period: Period.new(key: "all_time", start_date: @lead_in_start, end_date: @lead_in_end)
+    )
+    since_arrival = performance(start_date: @lead_in_arrival, end_date: @lead_in_end)
+    picked = performance(start_date: @lead_in_start, end_date: @lead_in_end)
+
+    assert_equal @lead_in_arrival, all.period.start_date
+    assert_in_delta since_arrival.mwr.to_f, all.mwr.to_f, 1e-9
+    assert_in_delta since_arrival.annualized_mwr.to_f, all.annualized_mwr.to_f, 1e-9
+    assert_in_delta since_arrival.annualized_twr.to_f, all.annualized_twr.to_f, 1e-9
+    assert_operator picked.mwr.to_f, :>, all.mwr.to_f,
+                    "a picked period still extrapolates over its idle part"
+  end
+
+  test "under All the fee ratio averages only the days the scope held something" do
+    arrival = Date.new(2026, 2, 1)
+    start_date = Date.new(2026, 1, 1)
+    end_date = Date.new(2026, 2, 2)
+    lay_balance account: @account, date: start_date, opening: 0, closing: 0
+    lay_balance account: @account, date: arrival, opening: 0, closing: 1_000, cash_flow: 1_000
+    lay_balance account: @account, date: end_date, opening: 1_000, closing: 990, cash_flow: -10
+    deposit account: @account, date: arrival, amount: 1_000
+    fee_entry account: @account, date: end_date, amount: 10
+
+    all = Portfolio::Performance.new(
+      family: @family, account_ids: [ @account.id ],
+      period: Period.new(key: "all_time", start_date: start_date, end_date: end_date)
+    )
+
+    assert_in_delta 10 / 995.0, all.income[:fee_ratio].to_f, 0.000001
+  end
+
+  test "All is not moved when the scope held something from its first day" do
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_100, market_flow: 100
+
+    all = Portfolio::Performance.new(
+      family: @family, account_ids: [ @account.id ],
+      period: Period.new(key: "all_time", start_date: @day_one, end_date: @day_two)
+    )
+
+    assert_equal @day_one, all.period.start_date
+  end
+
   private
+    # 2025-01-01..2026-12-31 (730 days); the account opens on 2025-07-01 with
+    # 1,000 and ends at 1,210: 549 days held, 21% earned.
+    def lead_in_case
+      @lead_in_start = Date.new(2025, 1, 1)
+      @lead_in_arrival = Date.new(2025, 7, 1)
+      @lead_in_end = Date.new(2026, 12, 31)
+      lay_balance account: @account, date: @lead_in_start, opening: 0, closing: 0
+      lay_balance account: @account, date: @lead_in_arrival, opening: 0, closing: 1_000, cash_flow: 1_000
+      lay_balance account: @account, date: @lead_in_end, opening: 1_000, closing: 1_210, market_flow: 210
+      deposit account: @account, date: @lead_in_arrival, amount: 1_000
+    end
+
     # Day one holds 1,000; day two withdraws 800; day three deposits 500 and
     # gains 10. See "an ambiguous money-weighted series is flagged".
     def build_ambiguous_case(account: @account)

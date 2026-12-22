@@ -18,7 +18,7 @@
 class Portfolio::Performance
   # Bumped whenever the meaning of a cached figure changes, so warm caches stop
   # serving the old interpretation under the same name.
-  CACHE_VERSION = "v19".freeze
+  CACHE_VERSION = "v20".freeze
 
   # The balance rows are calendar daily, so the series includes weekends and
   # holidays as structural zeros. Annualising that by the trading-day convention
@@ -50,7 +50,7 @@ class Portfolio::Performance
   # return is shown to.
   CHAIN_PRECISION = 20
 
-  attr_reader :family, :period, :user, :active_until_dates
+  attr_reader :family, :user, :active_until_dates
 
   def initialize(family:, account_ids:, period:, user: nil, active_until_dates: {})
     @family = family
@@ -58,6 +58,26 @@ class Portfolio::Performance
     @period = period
     @user = user
     @active_until_dates = active_until_dates || {}
+  end
+
+  # The period the figures are measured over. A picked period (1Y, 2025, a
+  # custom range) is measured as asked, empty days included, so the figures
+  # describe the period on the label. All is different: it means "since the
+  # beginning", but Period's All starts a month before the FAMILY's earliest
+  # activity, in any account, so one account viewed under All would be
+  # measured from another account's start. For All the period starts on the
+  # first day an account in the scope held something instead, and every
+  # figure (returns, volatility, fee ratio) reads "since these accounts
+  # began". It never starts earlier than Period's All, nor later than its end.
+  def period
+    @measured_period ||= begin
+      first_held = @period.key == "all_time" ? first_held_date : nil
+      if first_held && first_held > @period.start_date && first_held <= @period.end_date
+        Period.custom(start_date: first_held, end_date: @period.end_date)
+      else
+        @period
+      end
+    end
   end
 
   # The requested ids that belong to the family, and only those. Neither
@@ -272,6 +292,10 @@ class Portfolio::Performance
     def compute
       rows = daily_returns.rows
       returns = daily_returns.returns
+      held = held_rows(rows)
+      held_from = held.first&.date
+      held_returns = held_from ? returns.select { |date, _r| date >= held_from } : []
+      held_days = held_from ? (rows.last.date - held_from).to_i + 1 : 0
       rate_missing = daily_returns.rate_missing?
 
       drivers = Portfolio::Drivers.new(daily_returns)
@@ -290,20 +314,26 @@ class Portfolio::Performance
 
       {
         twr: chained,
-        annualized_twr: annualize(chained),
+        annualized_twr: annualize(chained, days: held_days),
         # Period basis. The annualised form is :annualized_mwr, nil under a year.
         mwr: money_weighted_rate,
-        annualized_mwr: annualize(money_weighted_rate),
+        # Over the whole period, as :mwr is: the money-weighted rate is per
+        # period span by design (capital arriving mid period is extrapolated
+        # over the idle part), so annualising it over the period's own length
+        # gives back the annual rate of the same flows.
+        annualized_mwr: annualize(money_weighted_rate, days: period.days),
         # From the same solve as :mwr, and false whenever :mwr is nil.
         mwr_ambiguous: money_weighted_result.present? && money_weighted_result.fetch(:ambiguous),
-        volatility: withhold_time_weighted ? nil : annualized_volatility(returns),
+        volatility: withhold_time_weighted ? nil : annualized_volatility(held_returns),
         max_drawdown: withhold_time_weighted ? nil : drawdown(returns),
         index_series: withhold_time_weighted ? [] : rebased_index(returns),
         drivers: drivers.to_h,
         # The rule #money_weighted_supported? applies to each account.
         flows_known: return_scopes.values.all? { |scope| scope.balance_days.zero? || scope.supports_money_weighted_return? },
         rate_missing: rate_missing,
-        suppressed_dates: rows.select(&:suppressed).map(&:date),
+        # Not the empty lead-in: those days held nothing, which is not the
+        # same as a day that could not be measured.
+        suppressed_dates: held.select(&:suppressed).map(&:date),
         day_count: rows.size
       }
     end
@@ -341,14 +371,40 @@ class Portfolio::Performance
       returns.reduce(BigDecimal(1)) { |acc, (_date, r)| compound(acc, r) } - 1
     end
 
+    # The first day an account in the scope had a non-zero balance, or nil.
+    def first_held_date
+      return nil if account_ids.empty?
+
+      Balance.where(account_id: account_ids)
+        .where("balance <> 0 OR cash_balance <> 0")
+        .minimum(:date)
+    end
+
+    # The rows from the first day the scope holds anything. A period that
+    # starts before every account in it existed (All starts a month before the
+    # family's earliest activity, in any account) opens with days that hold
+    # nothing: no capital, so no return and no risk. Left in, they count as
+    # time the money was invested, understating the annualised time-weighted
+    # return and the volatility. A day inside the span that cannot be measured
+    # is still counted: only the empty lead-in is dropped. The money-weighted
+    # figures keep the whole period (see :annualized_mwr).
+    def held_rows(rows)
+      first_held = rows.index { |row| row.denominator.positive? || !row.value_close.zero? }
+      first_held ? rows.drop(first_held) : []
+    end
+
+    # Annualised over `days`: the span the scope held something (see
+    # #held_rows) for the time-weighted return, the period for the
+    # money-weighted one.
+    #
     # Float for the fractional root, as Portfolio::Xirr is for its solve:
     # BigDecimal has no non-integer power. The figure is shown to 0.01%, far
     # inside a Float's precision.
-    def annualize(chained)
+    def annualize(chained, days:)
       return nil if chained.nil?
-      return nil if period.days < MIN_DAYS_FOR_ANNUALISATION
+      return nil if days < MIN_DAYS_FOR_ANNUALISATION
 
-      years = period.days / DAYS_PER_YEAR
+      years = days / DAYS_PER_YEAR
       growth = (1 + chained).to_f
       # A total loss (growth 0) annualises to -1. Losing more than everything
       # has no real root, so it has no annualised figure.
