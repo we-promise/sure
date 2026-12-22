@@ -54,6 +54,7 @@ class Family < ApplicationRecord
   has_many :rule_groups, dependent: :destroy
   has_many :trades, through: :accounts
   has_many :holdings, through: :accounts
+  has_many :benchmarks, class_name: "FamilyBenchmark", dependent: :destroy
 
   has_many :tags, dependent: :destroy
   has_many :security_classification_proposals, class_name: "Security::ClassificationProposal", dependent: :delete_all
