@@ -8,12 +8,25 @@ class AiFamilyRouteEntry < ApplicationRecord
   validate :one_model
   validate :model_serves_feature
   validate :own_model_is_the_familys
+  validates :reasoning_effort, format: { with: /\A[a-z]+\z/ }, length: { maximum: 16 }, allow_nil: true
+  validate :reasoning_needs_thinking
 
   def model = ai_model || ai_family_model
+
+  def model=(model)
+    self.ai_model = (model if model.is_a?(AiModel))
+    self.ai_family_model = (model if model.is_a?(AiFamilyModel))
+  end
 
   private
     def one_model
       errors.add(:base, :one_model) unless [ ai_model, ai_family_model ].compact.one?
+    end
+
+    def reasoning_needs_thinking
+      return if reasoning_effort.nil? || model.nil? || model.capable?(:thinking)
+
+      errors.add(:reasoning_effort, :needs_thinking)
     end
 
     # Agents answer chat through the instance route only, so a family route never lists one.

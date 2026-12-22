@@ -5,6 +5,8 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_features"), nil ])
     @agents = agents
     @calibrated = Current.family.ai_routes_for(:categorize).any? { _1.model.capable?(:calibrated_confidence) }
+    load_household_models
+    load_keys if helpers.household_choices_shown?
   end
 
   def update
@@ -16,6 +18,13 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
   end
 
   private
+    def load_keys
+      @key_endpoints = AiEndpoint.cloud.where(agent: false).order(:name).to_a
+      @needs_own_key = @key_endpoints.select { _1.api_key.blank? && Ai::DownMarks.key_down?(_1.to_config) }.map(&:id)
+      @family_spend = Ai::Spend.for_family(Current.family)
+      @limits_reached = Current.family.ai_limits_reached
+    end
+
     def agents = ai_config.routes_for(:chat).select(&:agent?).map { _1.endpoint.name }.uniq
 
     def assistant_updates

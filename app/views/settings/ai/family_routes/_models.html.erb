@@ -1,0 +1,57 @@
+<%# locals: (feature:, focus: nil) %>
+<%# A household's models for one feature: the server's, chat's, or a list of its own. %>
+<% config = Ai::Config.current %>
+<% route = @family_routes[feature.to_s] %>
+<% follows = feature != :chat && (route ? route.follows_chat? : config.follows_chat?(feature)) %>
+<% own_list = route && !route.follows_chat? %>
+<% path = settings_ai_family_route_path(feature) %>
+<div id="models_<%= feature %>" class="space-y-2">
+  <% unless feature == :chat %>
+    <%= render "settings/ai/follow_chat", feature:, follows:, url: follow_chat_settings_ai_family_route_path(feature) %>
+  <% end %>
+  <% if own_list %>
+    <div class="flex items-center gap-1 text-sm font-medium text-primary">
+      <%= t(".our_models") %>
+      <%= render DS::Tooltip.new(text: t(".our_models_info"), size: "sm", about: t(".our_models_for", feature: feature_name(feature))) %>
+    </div>
+    <% if route.off? %>
+      <%= render "settings/ai/problem", text: t(".no_model_left") %>
+    <% end %>
+    <% more = @credentials.values.map { [ t("settings.ai.model_list.more_from", name: _1.ai_endpoint.name), new_settings_ai_family_model_path(endpoint_id: _1.ai_endpoint_id) ] } %>
+    <% more = [ [ t(".add_key"), settings_ai_features_path(anchor: "keys") ] ] if more.empty? %>
+    <%= render "settings/ai/model_list", feature:, rows: route.entries.map { household_model_row(_1) }, focus:, more:,
+                                         candidates: route_candidates(@own_models + @models, feature, route.entries.map(&:model)).map { household_model_row(_1) },
+                                         path:, thinking_path: thinking_settings_ai_family_route_path(feature) %>
+  <% elsif !follows %>
+    <% entries = @routes.fetch(feature.to_s, []).reject(&:agent?) %>
+    <% if entries.any? %>
+      <div class="flex items-center gap-1 text-sm font-medium text-primary">
+        <%= t(".server_models") %>
+        <%= render DS::Tooltip.new(text: t(".server_models_info"), size: "sm", about: t(".server_models_for", feature: feature_name(feature))) %>
+      </div>
+      <ol class="divide-y divide-subdued">
+        <% entries.each_with_index do |entry, index| %>
+          <% row = household_model_row(entry.ai_model) %>
+          <li class="flex items-center gap-3 py-2">
+            <span class="w-4 shrink-0 text-sm text-secondary"><%= index + 1 %></span>
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-primary break-words"><%= row.name %></p>
+              <p class="text-xs text-secondary"><%= row.provider %></p>
+            </div>
+          </li>
+        <% end %>
+      </ol>
+      <%= render DS::Button.new(text: t(".choose_own"), href: customise_settings_ai_family_route_path(feature), method: :post, variant: :outline, size: :sm,
+                                aria: { label: t(".choose_own_for", feature: feature_name(feature)) }) %>
+    <% else %>
+      <p class="text-sm text-secondary"><%= t(".no_model") %></p>
+    <% end %>
+  <% end %>
+  <% if feature != :chat && !route&.off? && Current.family.ai_routes_for(feature).empty? && Current.family.ai_routes_for(:chat).any? { !_1.agent? } %>
+    <%= render "settings/ai/problem", text: t(follows ? ".chat_cannot" : ".list_cannot") %>
+  <% end %>
+  <% if own_list || (route && !config.follows_chat?(feature)) %>
+    <%= render DS::Button.new(text: t(".use_server"), href: path, method: :delete, variant: :ghost, size: :sm,
+                              aria: { label: t(".use_server_for", feature: feature_name(feature)) }) %>
+  <% end %>
+</div>

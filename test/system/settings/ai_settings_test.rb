@@ -179,17 +179,4 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
       sleep 0.1 until yield || Time.current > deadline
       assert yield
     end
-
-    # SCREENSHOTS_DIR=tmp/screenshots/ai-7b keeps each page for the PR.
-    def capture(name)
-      return unless (dir = ENV["SCREENSHOTS_DIR"].presence)
-
-      # The page scrolls inside its frame, so a tall window shows all of it.
-      window = page.driver.browser.manage.window
-      size = window.size
-      window.resize_to(size.width, 2600)
-      FileUtils.mkdir_p(dir)
-      page.save_screenshot(File.join(dir, "#{name}.png"))
-      window.resize_to(size.width, size.height)
-    end
 end

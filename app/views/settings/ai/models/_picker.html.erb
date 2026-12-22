@@ -1,0 +1,20 @@
+<%# locals: (provider:, form_url:, list_url:, hidden: {}) %>
+<%# A provider's models, listed as the page opens. Typing filters them, or names one that isn't there. %>
+<%= ai_page_section do %>
+  <div class="space-y-4" data-controller="list-filter" data-list-filter-focus-value="false" data-list-filter-status-value="<%= t("settings.ai.matches", count: "%{count}") %>">
+    <%= form_with url: form_url, method: :get, class: "space-y-2" do %>
+      <% hidden.compact.each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
+      <div class="flex items-center gap-2">
+        <%= render DS::SearchInput.new(name: "name", placeholder: t("settings.ai.models.picker.search"), autocomplete: "off", class: "grow",
+                                       data: { list_filter_target: "input", action: "input->list-filter#filter" }) %>
+        <%= render DS::Button.new(text: t("settings.ai.models.picker.set_up"), variant: :outline, type: "submit") %>
+      </div>
+      <p class="text-xs text-secondary"><%= t("settings.ai.models.picker.not_listed") %></p>
+    <% end %>
+    <p class="sr-only" role="status" data-list-filter-target="status"></p>
+    <%= turbo_frame_tag "available_models", src: list_url, target: ai_dialog? ? "modal" : "_top" do %>
+      <p class="text-sm text-secondary" role="status"><%= t("settings.ai.models.picker.loading", name: provider) %></p>
+    <% end %>
+    <p class="hidden text-sm text-secondary" data-list-filter-target="emptyMessage"><%= t("settings.ai.models.picker.none_match") %></p>
+  </div>
+<% end %>

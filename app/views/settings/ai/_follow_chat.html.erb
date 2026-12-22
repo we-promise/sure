@@ -1,0 +1,9 @@
+<%# locals: (feature:, follows:, url:) %>
+<% name = feature_name(feature) %>
+<%= styled_form_with url:, method: :patch, data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do |form| %>
+  <%= render DS::SettingRow.new(label: t("settings.ai.follow_chat.label"), info: t("settings.ai.follow_chat.info"),
+                                about: t("settings.ai.follow_chat.for", feature: name), control_id: "follow_chat_#{feature}") do %>
+    <%= render DS::Toggle.new(id: "follow_chat_#{feature}", name: "follow_chat", checked: follows,
+                              "aria-label": t("settings.ai.follow_chat.for", feature: name), data: { "auto-submit-form-target": "auto" }) %>
+  <% end %>
+<% end %>

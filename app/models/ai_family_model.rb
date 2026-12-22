@@ -5,6 +5,7 @@ class AiFamilyModel < ApplicationRecord
 
   belongs_to :ai_endpoint_credential
   has_one :family, through: :ai_endpoint_credential
+  has_one :ai_endpoint, through: :ai_endpoint_credential
   has_many :ai_family_route_entries, dependent: :destroy
 
   validates :name, presence: true, uniqueness: { scope: :ai_endpoint_credential_id }

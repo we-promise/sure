@@ -1,38 +1,11 @@
-<%# locals: (feature:, editable:, focus: nil) %>
-<%# One feature on Server AI: chat's models, or the switch to use them, with a list of its own when
-    it's off. %>
-<% name = feature_name(feature) %>
-<% config = Ai::Config.current %>
-<% follows = config.follows_chat?(feature) %>
-<% entries = @routes.fetch(feature.to_s, []).reject { _1.agent? } %>
-<% status = config.route_status(feature) %>
+<%# locals: (feature:, editable:) %>
+<%# One feature on Server AI: its models, or their names when they can't be changed here. %>
 <section id="<%= feature %>" class="space-y-2 py-4 first:pt-0 last:pb-0" aria-labelledby="<%= feature %>_heading">
-  <h3 id="<%= feature %>_heading" class="text-base font-medium text-primary"><%= name %></h3>
-  <% if !editable %>
-    <p class="text-sm text-secondary">
-      <%= if follows then t(".same_as_chat")
-          elsif entries.any? then entries.map { _1.ai_model.name }.join(", ")
-          else t(".no_model") end %>
-    </p>
+  <h3 id="<%= feature %>_heading" class="text-base font-medium text-primary"><%= feature_name(feature) %></h3>
+  <% if editable %>
+    <%= render "settings/ai/routes/models", feature: %>
   <% else %>
-    <% if feature == :chat %>
-      <p class="text-sm text-secondary"><%= entries.any? ? t(".chat_shared") : t(".chat_empty") %></p>
-    <% else %>
-      <%= styled_form_with url: follow_chat_settings_ai_route_path(feature), method: :patch,
-                           data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do |form| %>
-        <%= render DS::SettingRow.new(label: t(".follow_chat"), info: t(".follow_chat_info"), about: t(".follow_chat_for", feature: name), control_id: "follow_chat_#{feature}") do %>
-          <%= render DS::Toggle.new(id: "follow_chat_#{feature}", name: "follow_chat", checked: follows,
-                                    "aria-label": t(".follow_chat_for", feature: name), data: { "auto-submit-form-target": "auto" }) %>
-        <% end %>
-      <% end %>
-    <% end %>
-    <% unless follows %>
-      <%= render "settings/ai/model_list", feature:, entries:, candidates: route_candidates(@models, feature, entries), editable:,
-                                           path: settings_ai_route_path(feature), thinking_path: thinking_settings_ai_route_path(feature),
-                                           paused: @paused, focus: %>
-    <% end %>
-  <% end %>
-  <% if status != :ok && feature != :chat && config.routes_for(:chat).any? { !_1.agent? } %>
-    <%= render "settings/ai/problem", text: follows ? t(feature == :extract_pdf ? ".chat_cannot_read_pdf" : ".chat_cannot") : (entries.any? ? t(".list_cannot") : t(".no_model")) %>
+    <% names = @routes.fetch(feature.to_s, []).reject(&:agent?).map { _1.ai_model.name } %>
+    <p class="text-sm text-secondary"><%= Ai::Config.current.follows_chat?(feature) ? t(".same_as_chat") : names.join(", ").presence || t(".no_model") %></p>
   <% end %>
 </section>

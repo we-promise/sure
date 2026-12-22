@@ -36,7 +36,7 @@ class Settings::Ai::RoutesController < Settings::Ai::BaseController
   # Saved on its own, so a page left open can't bring back a list someone has changed since.
   def thinking
     Ai::ConfigEdit.call do
-      AiRoute.where(feature: [ @feature, *Ai::Routes.saved_with(@feature) ].map(&:to_s), ai_model_id: params[:ai_model_id])
+      AiRoute.where(feature: [ @feature, *Ai::Routes.saved_with(@feature) ].map(&:to_s), ai_model_id: params[:model])
              .find_each { _1.update!(reasoning_effort: params[:reasoning_effort].presence) }
     end
     respond
@@ -52,7 +52,7 @@ class Settings::Ai::RoutesController < Settings::Ai::BaseController
     # chat's, so a change to chat's replaces them all.
     def respond(alert: nil)
       respond_to do |format|
-        format.html { redirect_to settings_ai_server_path(anchor: @feature), alert: }
+        format.html { redirect_to helpers.server_models_path(@feature), alert: }
         format.turbo_stream do
           flash.now[:alert] = alert if alert
           load_feature_models

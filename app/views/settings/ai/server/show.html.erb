@@ -5,7 +5,8 @@
 
 <%= settings_section do %>
   <p class="text-sm font-medium text-primary"><%= @endpoints.any? ? t(".total", spent: number_to_currency(@spend.values.sum, unit: "$")) : t(".nothing_yet") %></p>
-  <p class="text-sm text-secondary"><%= t(".subtitle") %></p>
+  <p class="text-sm text-secondary"><%= t(household_choices_shown? ? ".subtitle" : ".subtitle_one_household") %>
+    <% unless household_choices_shown? %><%= link_to t(".features_link"), settings_ai_features_path, class: "underline" %><% end %></p>
 <% end %>
 
 <div id="providers">
@@ -39,12 +40,15 @@
 <%= render "settings/ai/server/agents", editable: %>
 
 <% if @endpoints.any? %>
-  <%= settings_section title: t(".models"), subtitle: t(".models_subtitle") do %>
-    <div class="divide-y divide-subdued">
-      <% Ai::Routes::PAGE_FEATURES.each do |feature| %>
-        <%= render "settings/ai/routes/feature", feature:, editable: %>
-      <% end %>
-    </div>
+  <%# With one household, AI features is the one place to choose them. %>
+  <% if household_choices_shown? %>
+    <%= settings_section title: t(".models"), subtitle: t(".models_subtitle") do %>
+      <div class="divide-y divide-subdued">
+        <% Ai::Routes::PAGE_FEATURES.each do |feature| %>
+          <%= render "settings/ai/routes/feature", feature:, editable: %>
+        <% end %>
+      </div>
+    <% end %>
   <% end %>
 
   <div id="chat_options">
@@ -68,3 +72,5 @@
     <% end %>
   </div>
 <% end %>
+
+<%= render "settings/ai/server/households" if household_limits_shown? %>

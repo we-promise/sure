@@ -6,7 +6,7 @@
     <%= hidden_field_tag "#{scope}[capabilities][]", "" %>
     <% Ai::Config::Model::CAPABILITIES.each do |capability| %>
       <label class="flex items-start gap-2 text-sm">
-        <%= check_box_tag "#{scope}[capabilities][]", capability, selected.include?(capability), id: "#{scope}_capability_#{capability}" %>
+        <%= check_box_tag "#{scope}[capabilities][]", capability, selected.include?(capability), class: "checkbox checkbox--light mt-0.5", id: "#{scope}_capability_#{capability}" %>
         <span>
           <span class="text-primary"><%= t("settings.ai.capabilities.#{capability}") %></span>
           <span class="block text-xs text-secondary"><%= t("settings.ai.capability_help.#{capability}") %></span>

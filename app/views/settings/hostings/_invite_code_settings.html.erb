@@ -25,6 +25,10 @@
     <% end %>
   </div>
 
+  <% if Setting.onboarding_state != "closed" && AiEndpoint.where.not(api_key: nil).exists? %>
+    <p class="text-secondary text-sm"><%= t(".ai_shared") %> <%= link_to t(".ai_limit_link"), settings_ai_server_path, class: "underline" %></p>
+  <% end %>
+
   <div class="flex items-center justify-between">
     <div class="space-y-1">
       <p class="text-sm"><%= t(".email_confirmation_title") %></p>

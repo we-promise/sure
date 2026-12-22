@@ -1,0 +1,56 @@
+<%# locals: () %>
+<%# The household's spending limit, its own keys on the server's providers, and the models it added on them. %>
+<div id="keys">
+  <%= settings_section title: t(".title") do %>
+    <% if household_choices_shown? %>
+      <%= turbo_stream_from Current.family, :ai_keys %>
+      <div id="spending" class="space-y-4">
+        <div class="text-sm">
+          <div class="flex items-center gap-1 font-medium text-primary"><%= t(".on_server_keys") %> <%= render DS::Tooltip.new(text: t(".server_limit_info"), size: "sm", about: t(".on_server_keys")) %></div>
+          <p><%= render "settings/ai/spend", spent: @family_spend[:operator], cap: Current.family.ai_operator_cost_cap %></p>
+        </div>
+        <div class="space-y-2 text-sm">
+          <p class="font-medium text-primary"><%= t(".on_our_keys") %></p>
+          <p><%= render "settings/ai/spend", spent: @family_spend[:own], cap: Current.family.ai_own_cost_cap %></p>
+          <%= styled_form_with model: Current.family, url: limit_settings_ai_keys_path, method: :patch, class: "flex items-end gap-2 max-w-md" do |form| %>
+            <%= form.number_field :ai_own_cost_cap, label: t(".own_limit"), label_tooltip: t(".own_limit_info"), min: 0, step: "0.01", container_class: "grow" %>
+            <%= render DS::Button.new(text: t(".save"), variant: :outline, type: "submit", aria: { label: t(".save_limit") }) %>
+          <% end %>
+        </div>
+      </div>
+
+      <% if @key_endpoints.empty? %>
+        <p class="text-sm text-secondary"><%= t(".no_endpoints") %></p>
+      <% else %>
+        <ul class="divide-y divide-subdued">
+          <% @key_endpoints.each do |endpoint| %>
+            <%= render "settings/ai/keys/endpoint", endpoint:, credential: @credentials[endpoint.id], needs_own_key: @needs_own_key.include?(endpoint.id) %>
+          <% end %>
+        </ul>
+      <% end %>
+
+      <div id="models" class="space-y-2">
+        <div class="flex items-center gap-1 text-sm font-medium text-primary"><%= t(".our_models") %> <%= render DS::Tooltip.new(text: t(".our_models_info"), size: "sm", about: t(".our_models")) %></div>
+        <% if @own_models.any? %>
+          <ul class="divide-y divide-subdued">
+            <% @own_models.each do |model| %>
+              <%= render "settings/ai/keys/family_model", model: %>
+            <% end %>
+          </ul>
+        <% end %>
+        <% if @credentials.empty? %>
+          <p class="text-sm text-secondary"><%= t(".models_need_key") %></p>
+        <% else %>
+          <div class="flex flex-wrap gap-2">
+            <% @credentials.each_value do |credential| %>
+              <%= render DS::Link.new(text: t(".add_model", name: credential.ai_endpoint.name), href: new_settings_ai_family_model_path(endpoint_id: credential.ai_endpoint_id), variant: :outline, size: :sm) %>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    <% else %>
+      <p class="text-sm text-secondary"><%= t(".only_household") %></p>
+      <%= render DS::Link.new(text: t(".server_ai"), href: settings_ai_server_path, variant: :outline, size: :sm) %>
+    <% end %>
+  <% end %>
+</div>

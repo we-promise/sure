@@ -1,59 +1,47 @@
-# The household's own list of models per feature, in place of the instance route. A save replaces
-# the feature's whole list (and the lists saved with it, Ai::Routes.saved_with) in one transaction.
-# Each entry is a token: "model:<ai_models id>" for an operator model, "own:<ai_family_models id>"
-# for the household's.
+# The household's own models per feature, in place of the server's: chat's, or a list. A save replaces
+# the feature's whole list. Each entry names its model as "model:<ai_models id>" for one of the
+# server's or "own:<ai_family_models id>" for one of the household's.
 class Settings::Ai::FamilyRoutesController < Settings::Ai::BaseController
-  before_action :set_feature, except: :index
+  before_action :set_feature
 
-  def index
-    @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_family_routes"), nil ])
-    @routes = Current.family.ai_family_routes.includes(entries: [ { ai_model: :ai_endpoint }, { ai_family_model: { ai_endpoint_credential: :ai_endpoint } } ])
-                     .index_by(&:feature)
-    @instance_models = AiRoute.includes(ai_model: :ai_endpoint).order(:position).group_by(&:feature)
-                              .transform_values { |routes| routes.map(&:ai_model).reject { _1.ai_endpoint.agent? } }
-    @models = AiModel.joins(:ai_endpoint).where(ai_endpoints: { agent: false }).includes(:ai_endpoint).order(:name).to_a
-    @own_models = Current.family.ai_family_models.includes(ai_endpoint_credential: :ai_endpoint).order(:name).to_a
-    @keyed_endpoints = Current.family.ai_endpoint_credentials.pluck(:ai_endpoint_id).to_set
+  rescue_from ActiveRecord::RecordInvalid do |error|
+    @focus = nil
+    respond(alert: error_message(error))
   end
+  rescue_from(ActiveRecord::RecordNotFound) { respond(alert: t("settings.ai.family_routes.model_gone")) }
 
   def update
-    replace_list(models_from(Array(params[:entries]).compact_blank))
-    redirect_to settings_ai_family_routes_path(anchor: @feature), notice: t(".saved", feature: feature_name)
-  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotFound => e
-    redirect_to settings_ai_family_routes_path(anchor: @feature), alert: error_message(e)
+    AiFamilyRoute.replace_list!(Current.family, @feature, entries_params)
+    @focus = params[:focus]
+    respond
   end
 
-  # Starts the household's list from the instance route's models, without agents.
+  # "Choose our own": starts from the list in use.
   def customise
-    instance = AiRoute.includes(ai_model: :ai_endpoint).where(feature: @feature).order(:position).map(&:ai_model)
-    replace_list(instance.reject { _1.ai_endpoint.agent? })
-    redirect_to settings_ai_family_routes_path(anchor: @feature), notice: t(".customised", feature: feature_name)
-  rescue ActiveRecord::RecordInvalid => e
-    redirect_to settings_ai_family_routes_path(anchor: @feature), alert: error_message(e)
+    AiFamilyRoute.start_list!(Current.family, @feature)
+    respond
   end
 
-  # The models in the household's chat route (its own or the instance's) that can do this feature.
-  def copy_chat
-    chat = Current.family.ai_family_routes.find_by(feature: "chat")
-    models = chat ? chat.entries.map(&:model) : AiRoute.where(feature: "chat").order(:position).map(&:ai_model)
-    copied, skipped = models.partition { |model| !(model.is_a?(AiModel) && model.ai_endpoint.agent?) && model.serves?(@feature) }
-    replace_list(copied)
-    notice = t(".copied", feature: feature_name, count: copied.size)
-    notice += " #{t(".skipped", models: skipped.map(&:name).to_sentence)}" if skipped.any?
-    redirect_to settings_ai_family_routes_path(anchor: @feature), notice:
-  rescue ActiveRecord::RecordInvalid => e
-    redirect_to settings_ai_family_routes_path(anchor: @feature), alert: error_message(e)
+  # "Use chat's models", on or off.
+  def follow_chat
+    return head :not_found if @feature == "chat"
+
+    params[:follow_chat] == "1" ? AiFamilyRoute.follow_chat!(Current.family, @feature) : AiFamilyRoute.start_list!(Current.family, @feature)
+    respond
   end
 
-  def turn_off
-    replace_list([], off: true)
-    redirect_to settings_ai_family_routes_path(anchor: @feature), notice: t(".turned_off", feature: feature_name)
+  # Saved on its own, so a page left open can't bring back a list someone has changed since.
+  def thinking
+    model = find_model(params[:model])
+    AiFamilyRoute.saved_with(Current.family, @feature).with_models.flat_map(&:entries)
+           .select { _1.model == model }.each { _1.update!(reasoning_effort: params[:reasoning_effort].presence) }
+    respond
   end
 
-  # Back to the instance route.
+  # Back to the server's models.
   def destroy
-    Current.family.ai_family_routes.where(feature: features).destroy_all
-    redirect_to settings_ai_family_routes_path(anchor: @feature), notice: t(".reset", feature: feature_name)
+    AiFamilyRoute.saved_with(Current.family, @feature).destroy_all
+    respond
   end
 
   private
@@ -62,34 +50,31 @@ class Settings::Ai::FamilyRoutesController < Settings::Ai::BaseController
       head :not_found unless Ai::Routes::PAGE_FEATURES.map(&:to_s).include?(@feature)
     end
 
-    def features = [ @feature, *Ai::Routes.saved_with(@feature).map(&:to_s) ]
-
-    # An empty list that isn't Off is no list: the feature goes back to the instance route.
-    def replace_list(models, off: false)
-      ApplicationRecord.transaction do
-        features.each do |feature|
-          Current.family.ai_family_routes.where(feature:).destroy_all
-          next if models.empty? && !off
-
-          route = Current.family.ai_family_routes.create!(feature:, off:)
-          models.each_with_index do |model, position|
-            route.entries.create!(position:, ai_model: (model if model.is_a?(AiModel)), ai_family_model: (model if model.is_a?(AiFamilyModel)))
-          end
+    # Replaces the rows in place, so nothing typed elsewhere on the page is lost.
+    def respond(alert: nil)
+      respond_to do |format|
+        format.html { redirect_to settings_ai_features_path(anchor: @feature), alert: }
+        format.turbo_stream do
+          flash.now[:alert] = alert if alert
+          load_household_models
+          features = @feature == "chat" ? Ai::Routes::PAGE_FEATURES : [ @feature.to_sym ]
+          render turbo_stream: features.map { helpers.household_models_stream(_1, focus: @focus) } + Array(flash_notification_stream_items)
         end
       end
     end
 
-    # Only the household's own models and the instance's models can be listed.
-    def models_from(tokens)
-      tokens.map do |token|
-        kind, id = token.to_s.split(":", 2)
-        case kind
-        when "model" then AiModel.find(id)
-        when "own" then Current.family.ai_family_models.find(id)
-        else raise ActiveRecord::RecordNotFound, "unknown entry #{token.inspect}"
-        end
-      end
+    def entries_params
+      entries = params.permit(entries: :model)[:entries].to_h
+      entries.sort_by { |index, _| index.to_i }.map { |_, entry| { model: find_model(entry[:model]) } }
     end
 
-    def feature_name = t("ai.consent_rows.#{Ai::Routes.row_key(@feature)}")
+    # Only the household's own models and the server's can be listed.
+    def find_model(token)
+      kind, id = token.to_s.split(":", 2)
+      case kind
+      when "model" then AiModel.find(id)
+      when "own" then Current.family.ai_family_models.find(id)
+      else raise ActiveRecord::RecordNotFound, "unknown entry #{token.inspect}"
+      end
+    end
 end

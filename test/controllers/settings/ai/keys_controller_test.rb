@@ -9,8 +9,8 @@ class Settings::Ai::KeysControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:family_admin)
   end
 
-  test "the page lists the cloud endpoints that aren't agents, with the spending card first" do
-    get settings_ai_keys_url
+  test "the page lists the cloud endpoints that aren't agents, under the spending" do
+    get settings_ai_features_url
 
     assert_response :success
     assert_select "##{ActionView::RecordIdentifier.dom_id(@openai, :key)}"
@@ -21,21 +21,10 @@ class Settings::Ai::KeysControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "each key field is named by its label" do
-    get settings_ai_keys_url
+    get settings_ai_features_url
 
     field = css_select("#key_api_key_#{@openai.id}").sole
     assert_equal I18n.t("settings.ai.keys.endpoint.our_key"), css_select("label[for=#{field["id"]}]").sole.text.delete("*").strip
-  end
-
-  test "a superadmin can still remove a household key on an endpoint that has since got a server key" do
-    users(:family_admin).update!(role: :super_admin)
-    @family.ai_endpoint_credentials.create!(ai_endpoint: @openai, api_key: "family-key")
-
-    get settings_ai_keys_url
-
-    within_key = "##{ActionView::RecordIdentifier.dom_id(@openai, :key)}"
-    assert_select "#{within_key} input[name='key[api_key]']", count: 0
-    assert_select "#{within_key} [data-turbo-method=delete], #{within_key} form[method=post] input[name=_method][value=delete]"
   end
 
   test "saving a key stores it, shows it checking, and queues the check with the credential's id only" do
@@ -52,24 +41,34 @@ class Settings::Ai::KeysControllerTest < ActionDispatch::IntegrationTest
   test "the stored key is never shown back, and a masked submit keeps it" do
     @family.ai_endpoint_credentials.create!(ai_endpoint: @openai, api_key: "family-key")
 
-    get settings_ai_keys_url
+    get settings_ai_features_url
     assert_not_includes response.body, "family-key"
 
     patch settings_ai_key_url(@openai), params: { key: { api_key: Settings::Ai::BaseController::MASKED_KEY } }
     assert_equal "family-key", @family.ai_endpoint_credentials.sole.reload.api_key
   end
 
-  test "an admin who manages the instance sets a keyed endpoint's key on its endpoint page, not here" do
+  test "a super admin adds a key just for their household, beside the server's" do
     users(:family_admin).update!(role: :super_admin)
 
-    get settings_ai_keys_url
-    assert_select "#key_api_key_#{@openai.id}", count: 0
-
+    get settings_ai_features_url
+    assert_select "#key_api_key_#{@openai.id}"
     patch settings_ai_key_url(@openai), params: { key: { api_key: "family-key" } }
-    assert_response :forbidden
 
-    @openai.update!(api_key: nil)
-    get settings_ai_keys_url
+    assert_equal "family-key", @family.ai_endpoint_credentials.sole.api_key
+    assert_equal "test-key", @openai.reload.api_key
+  end
+
+  test "with one household there are no keys of its own, until something of its own is in force" do
+    users(:family_admin).update!(role: :super_admin)
+    Family.any_instance.stubs(:only_household?).returns(true)
+
+    get settings_ai_features_url
+    assert_select "#key_api_key_#{@openai.id}", count: 0
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.keys.section.only_household"))
+
+    @family.update!(ai_own_cost_cap: 5)
+    get settings_ai_features_url
     assert_select "#key_api_key_#{@openai.id}"
   end
 
@@ -79,7 +78,7 @@ class Settings::Ai::KeysControllerTest < ActionDispatch::IntegrationTest
 
     delete settings_ai_key_url(@openai)
 
-    assert_redirected_to settings_ai_keys_url
+    assert_redirected_to settings_ai_features_url(anchor: "keys")
     assert_equal 0, @family.ai_endpoint_credentials.count
     assert_equal 0, AiFamilyModel.count
   end
@@ -90,7 +89,7 @@ class Settings::Ai::KeysControllerTest < ActionDispatch::IntegrationTest
 
     %w[-1 Infinity 100000000].each do |refused|
       patch limit_settings_ai_keys_url, params: { family: { ai_own_cost_cap: refused } }
-      assert_redirected_to settings_ai_keys_url
+      assert_redirected_to settings_ai_features_url(anchor: "keys")
       assert_equal 20, @family.reload.ai_own_cost_cap
     end
 
@@ -98,10 +97,21 @@ class Settings::Ai::KeysControllerTest < ActionDispatch::IntegrationTest
     assert_nil @family.reload.ai_own_cost_cap
   end
 
+  test "a feature whose only model needed the key stops, rather than using the server's" do
+    model = @family.ai_endpoint_credentials.create!(ai_endpoint: @openai, api_key: "family-key").ai_family_models.create!(name: "ours", capabilities: %w[structured_output])
+    AiFamilyRoute.replace_list!(@family, "categorize", [ { model: } ])
+
+    delete settings_ai_key_url(@openai)
+
+    assert_empty @family.ai_routes_for(:categorize)
+    get settings_ai_features_url
+    assert_includes css_select("#categorize").text, I18n.t("settings.ai.family_routes.models.no_model_left")
+  end
+
   test "members can't see or change the household's keys" do
     sign_in users(:family_member)
 
-    get settings_ai_keys_url
+    get settings_ai_features_url
     assert_response :redirect
   end
 end
