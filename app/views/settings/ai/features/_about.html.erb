@@ -1,0 +1,56 @@
+<%# locals: (feature:) %>
+<%# The top of a feature's row: its switch, who gets its data and what's wrong. A change to its models, or to
+    chat's, redraws this with them. %>
+<% name = feature_name(feature) %>
+<% status = ai_feature_status(feature) %>
+<% on = status != :off %>
+<% can_run = ai_feature_can_run?(feature) %>
+<% toggle_id = "ai_#{feature}" %>
+<div id="about_<%= feature %>" class="space-y-3">
+  <div class="space-y-1">
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-1.5">
+        <h2 id="<%= feature %>_heading" class="text-base font-medium text-primary"><%= on || can_run ? label_tag(toggle_id, name, class: "cursor-pointer") : name %></h2>
+        <% if on && can_run %>
+          <%= render DS::Tooltip.new(text: "#{ai_feature_sends(feature)} #{ai_feature_agreed(feature)}", about: name) %>
+        <% end %>
+      </div>
+      <%# With nothing to run it there's nothing to turn on, but consent can always be withdrawn. %>
+      <% if on || can_run %>
+        <%= form_with url: settings_ai_features_path, method: :patch, data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do %>
+          <%= hidden_field_tag :key, feature, id: nil %>
+          <%= render DS::Toggle.new(id: toggle_id, name: "on", checked: on, "aria-label": t("settings.ai.features.row.use_for", feature: name), data: { "auto-submit-form-target": "auto" }) %>
+        <% end %>
+      <% end %>
+    </div>
+
+    <% if !on %>
+      <p class="text-sm text-secondary">
+        <% if can_run %>
+          <%= ai_feature_sends(feature) %>
+          <% if Current.family.ai_rule_state(feature) == :missing %><%= t("settings.ai.features.row.adds_rule") %><% end %>
+          <% if Ai::Routes.background?(feature) %><%= t("settings.ai.features.row.emails") %><% end %>
+        <% else %>
+          <%= t("settings.ai.features.about.#{feature}") %>
+          <% if ai_features_can_run? %><%= t("settings.ai.features.row.needs_model") %><% end %>
+        <% end %>
+      </p>
+    <% elsif can_run %>
+      <p class="text-sm text-secondary"><%= t("settings.ai.features.row.sent_to", names: either(ai_feature_endpoints(feature).map(&:name))) %></p>
+    <% elsif ai_feature_waits_for_chat?(feature) %>
+      <%= render "settings/ai/problem", text: t("settings.ai.features.row.needs_model") %>
+    <% end %>
+  </div>
+
+  <% if status == :outdated %>
+    <%= render "settings/ai/problem", text: t("settings.ai.features.row.paused", additions: Current.family.ai_consent_additions(feature).map { t("ai.sends.#{_1}") }.to_sentence) %>
+    <%= render DS::Button.new(text: t("settings.ai.features.row.allow"), href: settings_ai_features_path, method: :patch, params: { key: feature, on: 1 }, size: :sm,
+                              aria: { label: t("settings.ai.features.row.allow_for", feature: name) }) %>
+  <% end %>
+
+  <% if on && (rule = Current.family.ai_rule_state(feature)) && rule != :active %>
+    <%= render "settings/ai/problem", text: t("settings.ai.features.row.no_rule") %>
+    <%= render DS::Button.new(text: t("settings.ai.features.row.#{rule}_rule"), href: rule_settings_ai_features_path, method: :post, params: { key: feature }, variant: :outline, size: :sm,
+                              aria: { label: t("settings.ai.features.row.#{rule}_rule_for", feature: name) }) %>
+  <% end %>
+</div>

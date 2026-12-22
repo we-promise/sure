@@ -115,7 +115,9 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
     assert_text "Whole files are sent"
     capture "documents"
     click_button I18n.t("settings.ai.documents.show.save"), exact: true
-    assert_text "Sends whole files to openai, an outside service"
+    assert_text I18n.t("settings.ai.documents.update.saved")
+    find("button[aria-label='About Search inside documents']").click
+    assert_selector "[role=tooltip]", text: "Sends whole files to openai, an outside service"
   end
 
   test "document search is set up without leaving Documents" do

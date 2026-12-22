@@ -91,6 +91,7 @@
       <div class="hidden group-has-[#ai-mode-builtin:checked]:block" data-ai-panel="builtin">
         <%= render DS::Note.new(title: t(".ai.panels.builtin.title")) do %>
           <p><%= t(".ai.panels.builtin.body") %></p>
+          <%= render "shared/ai_prompts_logged", css: "mt-2" %>
           <% if @user.admin? && !turns_on_household %>
             <p class="mt-2"><%= features_link %></p>
           <% end %>

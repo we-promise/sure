@@ -7,43 +7,49 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
     @family = families(:dylan_family)
     @admin = users(:family_admin)
     @family.update!(ai_consents: {})
+    # The fixture is named after its job, which reads oddly in screenshots.
+    ai_endpoints(:embed).update!(name: "ollama")
     sign_in @admin
   end
 
-  test "a family admin turns Categories on, sees where it may go, and turns Chat off and on again" do
+  test "a family admin turns Categories on with one switch, keeping what's typed elsewhere, then Chat on and off" do
     visit settings_ai_features_path
-    assert_button I18n.t("settings.ai.features.show.turn_on_all")
+    assert_button I18n.t("settings.ai.features.overview.turn_on_all")
     capture "features-all-off"
+    fill_in "family_ai_own_cost_cap", with: "7"
 
-    within("#categorize") { click_button I18n.t("settings.ai.features.row.turn_on") }
-    assert_selector "#confirm-dialog[open]"
-    within("#confirm-dialog") do
-      assert_text I18n.t("ai.sends.transaction_notes")
-      find("button[value='confirm']:not([hidden])").click
-    end
-    assert_text I18n.t("settings.ai.features.update.turned_on.one", feature: I18n.t("ai.consent_rows.categorize"))
-    within("#categorize") do
-      assert_text I18n.t("settings.ai.features.row.state.on")
-      assert_text I18n.t("settings.ai.locations.cloud")
-    end
+    within("#categorize") { find("label", text: "Categories").click }
+    assert_text I18n.t("settings.ai.features.update.turned_on.one", feature: "Categories")
+    within("#categorize") { assert_text "Sent to" }
+    assert_field "family_ai_own_cost_cap", with: "7"
     assert_equal @admin.id, @family.reload.ai_consents.dig("categorize", "by")
-    capture "features-categories-on"
+    assert_equal :active, @family.ai_rule_state(:categorize)
 
-    within("#chat") { click_button I18n.t("settings.ai.features.row.turn_on") }
-    assert_selector "#confirm-dialog[open]"
-    within("#confirm-dialog") { find("button[value='confirm']:not([hidden])").click }
-    within("#chat") { assert_button I18n.t("settings.ai.features.row.turn_off") }
+    within("#chat") { find("label", text: "Chat", exact_text: true).click }
+    within("#chat") { assert_text "gpt-4.1-mini" }
     capture "features-chat-on"
+    resize_to_phone
+    assert_operator evaluate_script("document.documentElement.scrollWidth"), :<=, 375
+    capture "phone-features-consent"
+    page.driver.browser.manage.window.resize_to(1400, 1400)
     visit root_path
     assert_selector "[data-action='app-layout#toggleRightSidebar']"
 
     visit settings_ai_features_path
-    within("#chat") { click_button I18n.t("settings.ai.features.row.turn_off") }
-    assert_text I18n.t("settings.ai.features.update.turned_off", feature: I18n.t("ai.consent_rows.chat"))
+    within("#chat") { find("label", text: "Chat", exact_text: true).click }
+    assert_text I18n.t("settings.ai.features.update.turned_off", feature: "Chat")
     visit root_path
     assert_no_selector "[data-action='app-layout#toggleRightSidebar']"
     assert_not @family.reload.ai_consented?(:chat)
     assert @family.ai_consented?(:categorize)
+  end
+
+  test "every control on the page has a name of its own" do
+    @family.consent_ai!(Ai::Routes::PAGE_FEATURES, by: @admin)
+    visit settings_ai_features_path
+
+    names = all("main button, main input:not([type=hidden]), main select", visible: :all).map { _1.native.accessible_name }.compact_blank
+    assert_empty names.tally.select { |_, count| count > 1 }
   end
 
   test "a family admin turns AI off for a member, who is told so in chat" do
@@ -51,7 +57,7 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
     member = users(:family_member)
     visit settings_ai_features_path
 
-    within("#members") { find("label[for='#{ActionView::RecordIdentifier.dom_id(member, :ai_allowed)}']").click }
+    within("#members") { find("label[for='#{ActionView::RecordIdentifier.dom_id(member, :ai_allowed)}']", match: :first).click }
     assert_text I18n.t("settings.ai.members.update.blocked", name: member.display_name)
     find("#members").scroll_to(:center)
     capture "features-members"

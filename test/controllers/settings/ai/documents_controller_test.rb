@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+
   setup do
     users(:family_admin).update!(role: :super_admin)
     sign_in users(:family_admin)
@@ -88,13 +90,34 @@ class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.documents.show.not_set_up"))
   end
 
+  test "a household turns search on or off here, seeing what's sent first" do
+    get settings_ai_documents_url
+    assert_select "#ai_embed[checked]"
+    patch settings_ai_features_url, params: { key: "embed", on: "0" }
+    assert_redirected_to settings_ai_documents_url
+    assert_not families(:dylan_family).reload.ai_consented?(:embed)
+
+    get settings_ai_documents_url
+    assert_select "#ai_embed:not([checked])"
+    assert_includes css_select("main").text, "Sends pieces of your documents to embed"
+    assert_enqueued_with(job: IndexStoredStatementsJob) { patch settings_ai_features_url, params: { key: "embed", on: "1" } }
+  end
+
+  test "with chat off, it says who can search the documents" do
+    families(:dylan_family).withdraw_ai_consent!(:chat)
+
+    get settings_ai_documents_url
+
+    assert_includes response.body, I18n.t("settings.ai.documents.show.no_chat")
+  end
+
   test "under a config file it shows the store as plain text" do
     Setting.ai_config_source = "config_file"
     Ai::Config.expire
 
     get settings_ai_documents_url
 
-    assert_select "main form[action*='/settings/ai/']", count: 0
+    assert_select "main form[action*='/settings/ai/documents']", count: 0
     assert_includes response.body, "embed / nomic-embed-text"
   ensure
     Setting.ai_config_source = "ui"

@@ -1,11 +1,12 @@
-<%# locals: (feature:, settings: nil) %>
-<%# One thing AI does for the household: what it is, its models, then its own settings. %>
+<%# locals: (feature:) %>
+<%# One thing AI does for the household. Off, it says what it would send and to whom; on, it holds its
+    models and settings. %>
 <section id="<%= feature %>" class="space-y-3 py-4 first:pt-0 last:pb-0" aria-labelledby="<%= feature %>_heading">
-  <div>
-    <h2 id="<%= feature %>_heading" class="text-base font-medium text-primary"><%= feature_name(feature) %></h2>
-    <p class="text-sm text-secondary"><%= t("settings.ai.features.about.#{feature}") %></p>
-  </div>
-  <%= settings if feature == :chat %>
-  <%= render household_choices_shown? ? "settings/ai/family_routes/models" : "settings/ai/routes/models", feature: %>
-  <%= settings unless feature == :chat %>
+  <%= render "settings/ai/features/about", feature: %>
+
+  <% if ai_feature_status(feature) != :off %>
+    <%= render "settings/ai/features/chat_settings" if feature == :chat %>
+    <%= render household_choices_shown? ? "settings/ai/family_routes/models" : "settings/ai/routes/models", feature: %>
+    <%= render "settings/ai/features/categorize_settings" if feature == :categorize %>
+  <% end %>
 </section>

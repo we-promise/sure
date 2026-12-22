@@ -10,6 +10,9 @@
 <% end %>
 <% end %>
 
+<% if (host = Ai::Instrumentation.trace_host) %>
+<%= t("ai.prompts_logged", host:) %>
+<% end %>
 <%= t(".own_switch") %>
 
 <%= t(".settings_button") %>: <%= @settings_url %>

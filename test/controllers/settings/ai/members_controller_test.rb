@@ -39,7 +39,7 @@ class Settings::Ai::MembersControllerTest < ActionDispatch::IntegrationTest
   test "the AI features page lists members and guests with their state, and no admins" do
     @member.update!(ai_enabled: false)
     get settings_ai_features_url
-    assert_select "#members", text: /#{@member.display_name}.*#{I18n.t("settings.ai.features.members.state.not_turned_on")}/m
+    assert_select "#members", text: /#{@member.display_name}.*#{I18n.t("settings.ai.features.members.not_turned_on")}/m
     assert_select "#members [name='user[ai_allowed]'][type=checkbox][checked]", count: 1
 
     @member.update!(role: "guest", ai_allowed: false)

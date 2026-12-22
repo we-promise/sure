@@ -3,46 +3,172 @@ require "test_helper"
 class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
   include ActionMailer::TestHelper
 
+  STREAM = { "Accept" => "text/vnd.turbo-stream.html" }.freeze
+
   setup do
     @user = users(:family_admin)
     sign_in @user
     @family = @user.family
   end
 
-  test "the page lists each feature in the one order, with what it needs when it can't run" do
-    AiRoute.where(feature: "bill_setup").delete_all
-    Setting.ai_own_model_features = %w[bill_setup]
-    Ai::Config.expire
+  test "each feature that's off says what it sends, and to every provider that may get it, before it's turned on" do
+    @family.update!(ai_consents: {})
+    @family.rules.destroy_all
 
     get settings_ai_features_url
 
     assert_equal Ai::Routes::PAGE_FEATURES.map(&:to_s), css_select("section[aria-labelledby$=_heading]").pluck("id")
-    assert_includes css_select("#bill_setup").text, I18n.t("settings.ai.family_routes.models.no_model")
-    assert_not_includes css_select("#chat").text, I18n.t("settings.ai.family_routes.models.no_model")
+    text = css_select("#categorize").text
+    assert_includes text, "Sends transaction names, notes"
+    endpoints = @family.ai_routes_for(:categorize).map(&:endpoint).uniq
+    endpoints.each { |endpoint| assert_includes text, I18n.t("settings.ai.places.#{endpoint.location}", name: endpoint.name) }
+    assert_includes text, I18n.t("settings.ai.features.row.adds_rule")
+    assert_not_includes css_select("#bill_setup").text, I18n.t("settings.ai.features.row.adds_rule")
+    assert_select "#models_categorize", count: 0
+    assert_select "[data-turbo-confirm]", count: 0
   end
 
-  test "chat in Sure is a switch, off for a household that uses only its own agent" do
-    patch settings_ai_features_url, params: { family: { chat: "0" } }
-    assert_redirected_to settings_ai_features_url(anchor: "chat")
-    assert_equal "mcp_only", @family.reload.assistant_type
-    get settings_ai_features_url
-    assert_select "#family_chat[checked]", count: 0
-    assert_select "#family_agent_chat", count: 0
+  # A sentence in settings.ai.features.sends names what the routing table says a row sends. When this
+  # fails, update the sentence with it.
+  test "each sentence covers what its feature sends" do
+    assert_equal({ chat: %i[chat_messages looked_up_financial_data stored_document_text],
+                   categorize: %i[transaction_names transaction_notes transaction_amounts transaction_types merchant_names category_names],
+                   detect_merchants: %i[transaction_names transaction_notes transaction_amounts transaction_types merchant_names],
+                   bill_setup: %i[transaction_dates transaction_amounts transaction_names category_names bill_configuration],
+                   extract_pdf: %i[uploaded_document] },
+                 Ai::Routes::PAGE_FEATURES.index_with { Ai::Routes.sends_for(_1) })
+  end
 
-    patch settings_ai_features_url, params: { family: { chat: "1" } }
-    assert_equal "builtin", @family.reload.assistant_type
+  test "turning Categories on records what it sends, adds its rule last and emails the other members" do
+    @family.update!(ai_consents: {})
+    @family.ai_rules(:categorize).destroy_all
+
+    assert_enqueued_emails @family.users.where(active: true).count - 1 do
+      patch settings_ai_features_url, params: { key: "categorize", on: "1" }, headers: STREAM
+    end
+
+    assert_equal %w[ai_overview categorize], css_select("turbo-stream[action=replace]").pluck("target")
+    assert_includes flash.now[:notice].to_s + response.body, I18n.t("settings.ai.features.update.rule_added.one")
+    entry = @family.reload.ai_consents["categorize"]
+    assert_equal Ai::Routes.sends_for(:categorize).map(&:to_s), entry["sends"]
+    assert_equal @user.id, entry["by"]
+    rule = @family.ai_rules(:categorize).sole
+    assert rule.active?
+    assert_equal @family.rules.ordered.last, rule
+    assert Ai.available?(:categorize, family: @family)
+  end
+
+  test "a rule that's off or gone is said once, with the way to start it" do
+    @family.ai_rules(:categorize).destroy_all
+    get settings_ai_features_url
+    assert_select "#categorize button", text: I18n.t("settings.ai.features.row.missing_rule")
+
+    post rule_settings_ai_features_url, params: { key: "categorize" }
+    rule = @family.ai_rules(:categorize).sole
+    rule.update!(active: false)
+
+    patch settings_ai_features_url, params: { key: "categorize", on: "1" }
+    assert_not rule.reload.active?, "turning the feature on never turns on a rule someone turned off"
+    get settings_ai_features_url
+    assert_select "#categorize button", text: I18n.t("settings.ai.features.row.inactive_rule")
+
+    post rule_settings_ai_features_url, params: { key: "categorize" }
+    assert rule.reload.active?
+    get settings_ai_features_url
+    assert_not_includes css_select("#categorize").text, I18n.t("settings.ai.features.row.no_rule")
+
+    post rule_settings_ai_features_url, params: { key: "chat" }
+    assert_response :not_found
+  end
+
+  test "turning a feature people start themselves on emails no one, and off leaves the others and the rules" do
+    @family.update!(ai_consents: {})
+    assert_no_enqueued_emails { patch settings_ai_features_url, params: { key: "chat", on: "1" } }
+    assert_redirected_to settings_ai_features_url(anchor: "chat")
+    patch settings_ai_features_url, params: { key: "categorize", on: "1" }
+
+    assert_no_difference "@family.rules.count" do
+      patch settings_ai_features_url, params: { key: "categorize", on: "0" }
+    end
+    assert_equal %w[chat], @family.reload.ai_consents.keys
+  end
+
+  test "turn on all covers what can run, and is offered while everything is off" do
+    get settings_ai_features_url
+    assert_select "button", text: I18n.t("settings.ai.features.overview.turn_on_all"), count: 0
+
+    @family.update!(ai_consents: {})
+    AiRoute.where(feature: "bill_setup").delete_all
+    Setting.ai_own_model_features = %w[bill_setup]
+    Ai::Config.expire
+    get settings_ai_features_url
+    assert_select "button", text: I18n.t("settings.ai.features.overview.turn_on_all")
+    assert_select "#ai_bill_setup", count: 0
+
+    patch settings_ai_features_url, params: { all: "1" }
+    assert_equal %w[categorize chat detect_merchants extract_pdf], @family.reload.ai_consents.keys.sort
+    assert_equal %i[active active], %i[categorize detect_merchants].map { @family.ai_rule_state(_1) }
+  end
+
+  test "with no model the page is the steps to set AI up, and whoever can't add one is told who can" do
+    @family.update!(ai_consents: {})
+    AiRoute.delete_all
+    Ai::Config.expire
+
+    get settings_ai_features_url
+    assert_select "#ai_overview", text: /#{Regexp.escape(I18n.t("settings.ai.features.overview.add_model"))}/
+    assert_includes css_select("#ai_overview").text, I18n.t("settings.ai.ask_manager")
+    assert_select "#ai_overview input[role=switch]", count: 1
+    assert_select "section[aria-labelledby$=_heading] input[role=switch]", count: 0
+
+    @user.update!(role: :super_admin)
+    get settings_ai_features_url
+    assert_select "#ai_overview a[href=?]", new_settings_ai_endpoint_path(return_to: "features")
+  end
+
+  test "a feature whose models are gone can still be turned off" do
+    AiRoute.delete_all
+    Ai::Config.expire
+
+    get settings_ai_features_url
+    assert_select "#ai_categorize[checked]"
+    patch settings_ai_features_url, params: { key: "categorize", on: "0" }
+    assert_not @family.reload.ai_consented?(:categorize)
+  end
+
+  test "a feature that would send more is paused until it's allowed, and a new provider doesn't pause it" do
+    @family.update!(ai_consents: @family.ai_consents.merge("bill_setup" => { "sends" => %w[transaction_dates], "at" => Time.current.iso8601, "by" => nil }))
+
+    get settings_ai_features_url
+    assert_select "#ai_bill_setup[checked]"
+    assert_includes css_select("#bill_setup").text, I18n.t("ai.sends.bill_configuration")
+    assert_select "#bill_setup button", text: I18n.t("settings.ai.features.row.allow")
+
+    patch settings_ai_features_url, params: { key: "bill_setup", on: "1" }
+    assert @family.reload.ai_consent_covers?(:bill_setup, Ai::Routes.sends_for(:bill_setup))
+
+    Ai::ConfigEdit.call { AiRoute.replace_list!("chat", [ { ai_model_id: ai_models(:qwen).id } ]) }
+    get settings_ai_features_url
+    assert_not_includes css_select("#bill_setup").text, I18n.t("settings.ai.features.row.allow")
+  end
+
+  test "an unknown row is refused" do
+    patch settings_ai_features_url, params: { key: "shadow_categorize", on: "1" }
+
+    assert_equal I18n.t("settings.ai.features.update.invalid"), flash[:alert]
   end
 
   test "an agent can answer chats only when the server lists one" do
     get settings_ai_features_url
-    assert_select "#family_agent_chat"
     assert_select "#chat label", text: "Let agent answer chats"
     patch settings_ai_features_url, params: { family: { agent_chat: "1" } }
     assert_equal "external", @family.reload.assistant_type
+    get settings_ai_features_url
+    assert_includes css_select("#chat").text, I18n.t("settings.ai.features.row.sent_to", names: "agent")
 
     AiRoute.where(feature: "chat", ai_model: ai_models(:openclaw)).destroy_all
     get settings_ai_features_url
-    assert_includes css_select("#chat").text, I18n.t("settings.ai.features.show.agent_gone")
+    assert_includes css_select("#chat").text, I18n.t("settings.ai.features.chat_settings.agent_gone")
     patch settings_ai_features_url, params: { family: { agent_chat: "0" } }
     get settings_ai_features_url
     assert_select "#family_agent_chat", count: 0
@@ -50,11 +176,45 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "builtin", @family.reload.assistant_type
   end
 
+  test "on a server with only an agent, turning chat on lets it answer" do
+    @family.update!(ai_consents: {})
+    AiRoute.where.not(ai_model: ai_models(:openclaw)).delete_all
+    Ai::Config.expire
+
+    patch settings_ai_features_url, params: { key: "chat", on: "1" }
+
+    assert_equal "external", @family.reload.assistant_type
+    assert Ai.available?(:chat, family: @family, user: @user)
+  end
+
+  test "every page where AI is turned on or set up says Langfuse may log prompts and replies" do
+    langfuse = { LANGFUSE_PUBLIC_KEY: "pk", LANGFUSE_SECRET_KEY: "sk", LANGFUSE_HOST: "https://langfuse.example.test" }
+    notice = "may also be logged in Langfuse at langfuse.example.test"
+
+    with_env_overrides(langfuse) do
+      [ settings_ai_features_url, settings_ai_documents_url, settings_preferences_url, tools_onboarding_url ].each do |url|
+        get url
+        assert_includes css_select("body").text, notice, url
+      end
+      sign_in users(:sure_support_staff)
+      get settings_ai_server_url
+      assert_includes css_select("body").text, notice
+    end
+  end
+
+  test "RubyLLM's metrics carry no prompts, so no page mentions them" do
+    with_env_overrides(LANGFUSE_PUBLIC_KEY: nil, LANGFUSE_SECRET_KEY: nil, OTLP_ENDPOINT: "https://metrics.example.test") do
+      get settings_ai_features_url
+      assert_no_match(/logged|metrics\.example/, css_select("main").text)
+    end
+  end
+
   test "a member can't change it" do
     sign_in users(:family_member)
 
-    patch settings_ai_features_url, params: { family: { chat: "0" } }
-
+    patch settings_ai_features_url, params: { key: "chat", on: "0" }
+    assert_redirected_to accounts_url
+    post rule_settings_ai_features_url, params: { key: "categorize" }
     assert_redirected_to accounts_url
     assert @family.reload.ai_consented?(:chat)
   end
@@ -64,6 +224,8 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     get settings_ai_features_url
     assert_select "input[name='family[categorization_confidence_threshold]']", count: 0
     AiRoute.find_by!(feature: "categorize").update!(ai_model: ai_models(:jev_latest))
+    Setting.ai_own_model_features = %w[categorize]
+    Ai::Config.expire
     get settings_ai_features_url
     assert_select "#categorize input[name='family[categorization_confidence_threshold]']"
 

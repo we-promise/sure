@@ -173,7 +173,9 @@ flowchart LR
   changed nothing.
 - **Adding a feature to consent:** put it under an existing row with `consent_as:`, or give it a
   new key and add that key to `Ai::Routes::CONSENT_ROWS` with `ai.consent_rows.*` and the page's
-  `settings.ai.features.row.subtitle.*` texts (`ai_consent_test` checks every feature has a row).
+  `settings.ai.features.about.*` and `sends.*` texts (`ai_consent_test` checks every feature has a row,
+  and `features_controller_test` that each `sends` sentence covers the matrix). A background row also
+  needs its rule action in `Family::AiSettings::AI_RULE_ACTIONS`, or turning it on runs nothing.
   Adding a `sends:` key to an existing row pauses it for every family until an admin reviews it,
   so say so in the release notes.
 - **A spending limit is a routing rule.** `Ai::Spend` sums `llm_usages.estimated_cost` for each

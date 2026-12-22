@@ -14,6 +14,9 @@ en:
         ai_subtitle: Your own AI setting. It doesn't change anyone else's.
         ai_enabled: Use AI
         ai_enabled_hint: For chat, bills and document search. They send your messages, transactions and documents to this server's AI provider without anonymizing them. AI features a family admin turned on for the household keep running.
+        household_ai: Your household has on
+        household_ai_none: No AI features
+        household_ai_sends: What each one sends
         transactions_title: Transactions
         transactions_subtitle: Configure how transactions behave
         manual_reconciliation: Manual reconciliation

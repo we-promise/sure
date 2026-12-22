@@ -26,10 +26,41 @@ module Settings::Ai::FeaturesHelper
     availability.offered? ? :on : availability
   end
 
-  # The endpoints the row's features may use for this family, each once.
+  # Whether the household has a model, or an agent, that can do the feature.
+  def ai_feature_can_run?(feature)
+    Current.family.ai_routes_for(feature).any? { |route| route.agent? || Ai::Routes.servable_by?(feature, route.model) }
+  end
+
+  def ai_features_can_run? = Ai::Routes::PAGE_FEATURES.any? { ai_feature_can_run?(_1) }
+
+  # Chat's models are the feature's too, and there are none. Its own list says so itself.
+  def ai_feature_waits_for_chat?(feature)
+    route = @family_routes[feature.to_s]
+    follows = route ? route.follows_chat? : Ai::Config.current.follows_chat?(feature)
+    feature != :chat && follows && Current.family.ai_routes_for(:chat).all?(&:agent?)
+  end
+
+  # Whoever the row's features may send data to for this household, each once, those used only when
+  # the first is down included: the agents or the models for chat, whichever answers.
   def ai_feature_endpoints(key)
     features = Ai::Routes.features.select { Ai::Routes.row_key(_1) == key && Ai::Routes.fetch(_1)[:needs] }
-    features.flat_map { Current.family.ai_routes_for(_1) }.map(&:endpoint).uniq(&:name)
+    routes = features.flat_map { Current.family.ai_routes_for(_1) }
+    if key == :chat
+      agents, models = routes.partition(&:agent?)
+      routes = models.empty? || Current.family.chat_mode_external? ? agents : models
+    end
+    routes.map(&:endpoint).uniq(&:name)
+  end
+
+  # What the feature does, what it sends and to whom: said before it's turned on, and in its tip after.
+  def ai_feature_sends(feature)
+    places = ai_feature_endpoints(feature).map { endpoint_place(_1) }
+    "#{t("settings.ai.features.about.#{feature}")} #{t("settings.ai.features.sends.#{feature}", places: either(places))}"
+  end
+
+  def either(names)
+    joined = t("settings.ai.features.or")
+    names.to_sentence(two_words_connector: joined, last_word_connector: joined)
   end
 
   # A member's own switch counts only while an admin allows them AI.

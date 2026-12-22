@@ -19,6 +19,7 @@
   </p>
 
   <% if Current.user.ai_available? %>
+    <%= render "shared/ai_prompts_logged", css: "text-xs text-secondary text-center mb-4" %>
     <%= form_with url: user_path(Current.user), method: :patch, class: "w-full", data: { turbo: false } do |form| %>
       <%= form.hidden_field "user[ai_enabled]", value: true %>
       <%= form.hidden_field "user[redirect_to]", value: redirect_to %>

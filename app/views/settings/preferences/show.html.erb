@@ -62,6 +62,23 @@
               "aria-labelledby": "ai_enabled_label", data: { auto_submit_form_target: "auto" }) %>
       </div>
     <% end %>
+    <%= render "shared/ai_prompts_logged", css: "mt-2 text-sm text-secondary" %>
+    <% unless @user.guest? %>
+      <% household_on = Ai::Routes::CONSENT_ROWS.select { @user.family.ai_consented?(_1) } %>
+      <div class="mt-4 space-y-2 text-sm">
+        <p class="text-primary"><%= t(".household_ai") %></p>
+        <p class="text-secondary"><%= household_on.any? ? household_on.map { t("ai.consent_rows.#{_1}") }.join(", ") : t(".household_ai_none") %></p>
+        <% if household_on.any? %>
+          <%= render DS::Disclosure.new(title: t(".household_ai_sends")) do %>
+            <ul class="text-secondary space-y-1">
+              <% household_on.each do |key| %>
+                <li><span class="text-primary"><%= t("ai.consent_rows.#{key}") %>:</span> <%= Ai::Routes.sends_for(key).map { t("ai.sends.#{_1}") }.to_sentence %></li>
+              <% end %>
+            </ul>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
   </div>
 <% end %>
 <% if Current.user.admin? && preview_features_enabled? %>

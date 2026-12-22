@@ -58,7 +58,7 @@ class Settings::Ai::FamilyRoutesController < Settings::Ai::BaseController
           flash.now[:alert] = alert if alert
           load_household_models
           features = @feature == "chat" ? Ai::Routes::PAGE_FEATURES : [ @feature.to_sym ]
-          render turbo_stream: features.map { helpers.household_models_stream(_1, focus: @focus) } + Array(flash_notification_stream_items)
+          render turbo_stream: features.flat_map { [ helpers.feature_about_stream(_1), helpers.household_models_stream(_1, focus: @focus) ] } + Array(flash_notification_stream_items)
         end
       end
     end

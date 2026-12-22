@@ -1,0 +1,5 @@
+<%# locals: (css: "text-sm text-secondary") %>
+<%# Wherever AI is turned on or set up: Langfuse gets everything AI is sent, and its replies. %>
+<% if (host = Ai::Instrumentation.trace_host) %>
+  <p class="<%= css %>"><%= t("ai.prompts_logged", host:) %></p>
+<% end %>
