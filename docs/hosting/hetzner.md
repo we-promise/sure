@@ -74,7 +74,7 @@ POSTGRES_USER="sure_user"
 POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 POSTGRES_DB="sure_production"
 
-# AI is set up after first sign-in, on Settings > Instance AI > Endpoints
+# AI is set up after first sign-in, on Settings > Server AI
 # (see docs/hosting/ai.md#quickstart); no AI variables are needed here.
 EOF
 )

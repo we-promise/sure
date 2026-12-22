@@ -71,7 +71,7 @@ Any contributions that help improve performance are very much welcome.
 
 **If you are trying to _self-host_ the app, [read this guide to get started](docs/hosting/docker.md).**
 Download the compose files from the [latest release](https://github.com/we-promise/sure/releases/latest), as the guide does. The `compose.example*.yml` files on `main` follow development and can need a newer image than the `stable` one.
-AI is set up in the app, on **Settings → Instance AI**; see the [AI guide](docs/hosting/ai.md). Before upgrading, read the [upgrade notes](docs/releases/upgrades/README.md).
+AI is set up in the app, on **Settings → Server AI**; see the [AI guide](docs/hosting/ai.md). Before upgrading, read the [upgrade notes](docs/releases/upgrades/README.md).
 
 The instructions below are for developers to get started with contributing to the app.
 

@@ -200,7 +200,7 @@ serve:
 3. **Require it** in the `needs:` of the features that use it in `Ai::Routes::MATRIX`, then
    regenerate the routing table (`bin/rails ai:routes_doc`).
 4. **Check it**, if a small made-up request can show the model has it: add it to
-   `Ai::Health::Probe::CAPABILITIES` with its check. Otherwise AI health shows it as declared.
+   `Ai::Health::Probe::CAPABILITIES` with its check. Otherwise the provider's page shows it as declared.
 5. **Declare it** in the presets whose models have it, and add it to a model in
    `config/ai.example.yml`'s comment that lists capabilities.
 - **A new feature is a row in `Ai::Routes::MATRIX`**, with `sends:` keys described in

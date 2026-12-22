@@ -598,7 +598,7 @@ These are injected into web, worker, migrate job/initContainer, CronJobs, and th
 
 ## AI configuration
 
-Sure's AI is set up in the app, on **Settings → Instance AI** (endpoints, routes and documents),
+Sure's AI is set up in the app, on **Settings → Server AI** and **Settings → Documents**,
 with no chart values; see [docs/hosting/ai.md](../../docs/hosting/ai.md). To keep it in Git
 instead, mount an AI config file on the worker, which runs the AI capsules, and point `AI_CONFIG`
 at it. Start from [`config/ai.example.yml`](../../config/ai.example.yml): every line is a comment,
