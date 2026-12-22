@@ -50,6 +50,11 @@ class UI::Account::ActivityFeed < ApplicationComponent
     )
   end
 
+  # Bonds are a preview feature, offered on manual investment accounts.
+  def offers_bond_positions?
+    account.supports_bond_positions? && Current.user&.preview_features_enabled?
+  end
+
   def activity_dates
     feed_data.entries_by_date
   end

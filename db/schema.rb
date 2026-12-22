@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -348,6 +348,31 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.datetime "updated_at", null: false
     t.index ["family_id"], name: "index_binance_items_on_family_id"
     t.index ["status"], name: "index_binance_items_on_status"
+  end
+
+  create_table "bond_positions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id", null: false
+    t.uuid "entry_id", null: false
+    t.string "subtype", null: false
+    t.string "product_code"
+    t.date "purchased_on", null: false
+    t.decimal "amount", precision: 19, scale: 4, null: false
+    t.decimal "interest_rate", precision: 10, scale: 3, null: false
+    t.string "coupon_frequency", null: false
+    t.integer "term_months", null: false
+    t.date "maturity_date", null: false
+    t.string "cusip"
+    t.string "isin"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "maturity_date"], name: "index_bond_positions_on_account_id_and_maturity_date"
+    t.index ["entry_id"], name: "index_bond_positions_on_entry_id", unique: true
+    t.check_constraint "amount > 0::numeric", name: "check_bond_positions_positive_amount"
+    t.check_constraint "coupon_frequency::text = ANY (ARRAY['monthly'::character varying, 'quarterly'::character varying, 'semi_annual'::character varying, 'annual'::character varying, 'at_maturity'::character varying]::text[])", name: "check_bond_positions_coupon_frequency_valid"
+    t.check_constraint "interest_rate >= 0::numeric", name: "check_bond_positions_non_negative_interest_rate"
+    t.check_constraint "maturity_date >= purchased_on", name: "check_bond_positions_maturity_after_purchase"
+    t.check_constraint "subtype::text = ANY (ARRAY['zero_coupon'::character varying, 'fixed_coupon'::character varying]::text[])", name: "check_bond_positions_subtype_valid"
+    t.check_constraint "term_months > 0", name: "check_bond_positions_positive_term"
   end
 
   create_table "brex_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3373,6 +3398,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "balances", "accounts", on_delete: :cascade
   add_foreign_key "binance_accounts", "binance_items"
   add_foreign_key "binance_items", "families"
+  add_foreign_key "bond_positions", "accounts", on_delete: :cascade
+  add_foreign_key "bond_positions", "entries", on_delete: :cascade
   add_foreign_key "brex_accounts", "brex_items"
   add_foreign_key "brex_items", "families"
   add_foreign_key "budget_categories", "budgets", on_delete: :cascade
