@@ -12,7 +12,7 @@ class PlaidAccount::Investments::HoldingsProcessor
     snapshot_date = plaid_account.holdings_snapshot_date
     capture_unparseable_price_dates(snapshot_date)
 
-    written_ids = []
+    positions = {}
     complete = true
 
     holdings.each do |plaid_holding|
@@ -35,21 +35,27 @@ class PlaidAccount::Investments::HoldingsProcessor
         next
       end
 
+      currency = plaid_holding["iso_currency_code"] || @currency || account.currency
       # Compute amount using BigDecimal arithmetic to avoid floating point drift
-      amount_bd = quantity_bd * price_bd
+      position = Position.new(security, currency, quantity_bd, quantity_bd * price_bd, price_bd)
 
-      holding = import_adapter.import_holding(
-        security: security,
-        quantity: quantity_bd,
-        amount: amount_bd,
-        currency: plaid_holding["iso_currency_code"] || @currency || account.currency,
+      # A security has one row per day and currency, so two positions that
+      # resolve to one listing are one row, not the last one written.
+      positions[[ security.id, currency ]] = positions[[ security.id, currency ]]&.plus(position) || position
+    end
+
+    written_ids = positions.values.map do |position|
+      import_adapter.import_holding(
+        security: position.security,
+        quantity: position.quantity,
+        amount: position.amount,
+        currency: position.currency,
         date: snapshot_date,
-        price: price_bd,
+        price: position.price,
         account_provider_id: plaid_account.account_provider&.id,
         source: "plaid",
         delete_future_holdings: false  # Plaid doesn't allow holdings deletion
-      )
-      written_ids << holding.id
+      ).id
     end
 
     # Before retire_rows_after, which can fold a written row into another
@@ -57,6 +63,15 @@ class PlaidAccount::Investments::HoldingsProcessor
     retire_unwritten_rows_on(snapshot_date, written_ids) if complete && written_ids.any?
     retire_rows_after(snapshot_date)
   end
+
+  Position = Struct.new(:security, :currency, :quantity, :amount, :price) do
+    def plus(other)
+      total_quantity, total_amount = quantity + other.quantity, amount + other.amount
+      average = total_amount / total_quantity unless total_quantity.zero?
+      self.class.new(security, currency, total_quantity, total_amount, average&.positive? ? average : price)
+    end
+  end
+  private_constant :Position
 
   private
     attr_reader :plaid_account, :security_resolver
@@ -87,36 +102,62 @@ class PlaidAccount::Investments::HoldingsProcessor
     # did not write is no longer one of them and would count twice. A
     # correction the user made on one moves to the row written for the same
     # listing, once the old row is gone so a remap cannot collide with it. A
-    # corrected row with no such counterpart is a position Plaid no longer
-    # reports, and goes with its correction.
+    # corrected row with no such counterpart, or several, goes with its
+    # correction, which is recorded for support.
     def retire_unwritten_rows_on(snapshot_date, written_ids)
       account_provider_id = plaid_account.account_provider&.id
       return if account_provider_id.nil?
 
-      unwritten = Holding.where(account_provider_id: account_provider_id, date: snapshot_date).where.not(id: written_ids)
-      corrected = unwritten.where("security_locked OR cost_basis_locked").includes(:security, :provider_security).order(:id).to_a
-      written = Holding.where(id: written_ids).includes(:security, :provider_security).to_a
-
-      # Together, so a carry that fails leaves the corrected rows in place.
+      # Together, so a carry that fails leaves the corrected rows in place, and
+      # from locked rows, so an edit saved during the sync is read here too.
       Holding.transaction do
-        unwritten.delete_all
+        written, unwritten = Holding.where(account_provider_id: account_provider_id, date: snapshot_date)
+          .includes(:security, :provider_security).order(:id).lock.to_a.partition { |row| written_ids.include?(row.id) }
+        Holding.where(id: unwritten.map(&:id)).delete_all
 
-        corrected.each do |holding|
-          target = written.find { |row| same_listing?(row, holding) }
-          import_adapter.carry_corrections_onto(from: holding, target: target) if target
+        unwritten.select { |row| row.security_locked? || row.cost_basis_locked? }.each do |holding|
+          targets = written.select { |row| same_listing?(row, holding) }
+          if targets.one?
+            import_adapter.carry_corrections_onto(from: holding, target: targets.first)
+          else
+            capture_dropped_correction(holding, targets.size)
+          end
         end
       end
     end
 
     # Rows reporting one ticker in one country and currency: the same position
     # resolved to another exchange's row. Compares what Plaid reported, not a
-    # remap.
+    # remap. Two exchanges whose country is unknown are not known to match.
     def same_listing?(row, other)
       return false unless row.currency == other.currency
 
       reported, other_reported = row.provider_security || row.security, other.provider_security || other.security
+      return true if reported == other_reported
+
       reported.ticker.to_s.casecmp?(other_reported.ticker.to_s) &&
-        reported.exchange_country == other_reported.exchange_country
+        reported.exchange_country.present? && reported.exchange_country == other_reported.exchange_country
+    end
+
+    def capture_dropped_correction(holding, matches)
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "warn",
+        message: "A corrected Plaid holding was retired without moving its correction: no single matching position",
+        source: self.class.name,
+        provider_key: "plaid",
+        family: account&.family,
+        account: account,
+        account_provider: plaid_account.account_provider,
+        metadata: {
+          security_id: holding.security_id,
+          provider_security_id: holding.provider_security_id,
+          date: holding.date.iso8601,
+          matching_positions: matches,
+          security_locked: holding.security_locked?,
+          cost_basis_locked: holding.cost_basis_locked?
+        }
+      )
     end
 
     # A price date that cannot be read is left out of the snapshot date, and

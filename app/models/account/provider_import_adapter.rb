@@ -1173,11 +1173,16 @@ class Account::ProviderImportAdapter
   # security. A remap keeps the security the provider now reports as its
   # provider security, so the next sync's report finds the corrected row. A
   # cost basis lock moves with the quantity, figure and time it was set for,
-  # which decide whether it still covers the position.
+  # which decide whether it still covers the position, unless the target holds
+  # a later one.
   # Returns the row holding the corrections, or nil when there were none.
   def carry_corrections_onto(from:, target:)
     corrections = corrections_from(from, provider_security_id: nil)
-    corrections.merge!(from.slice(:cost_basis_carried, *Holding::RELEASED_LOCK.keys).symbolize_keys) if from.cost_basis_locked?
+    if later_cost_basis_lock?(target, than: from)
+      corrections = corrections.except(:cost_basis, :cost_basis_source, :cost_basis_locked)
+    elsif from.cost_basis_locked?
+      corrections.merge!(from.slice(:cost_basis_carried, *Holding::RELEASED_LOCK.keys).symbolize_keys)
+    end
     return if corrections.empty?
 
     corrections[:provider_security_id] = target.provider_security_id || target.security_id if corrections.key?(:security)
@@ -1185,6 +1190,15 @@ class Account::ProviderImportAdapter
   end
 
   private
+    # A lock the user set on the row itself is later than a copy carried onto
+    # one. Rows locked before the time was recorded count as the earliest.
+    def later_cost_basis_lock?(holding, than:)
+      return false unless holding.cost_basis_locked? && than.cost_basis_locked?
+
+      own, other = [ holding, than ].map { |row| [ row.cost_basis_carried? ? 0 : 1, row.cost_basis_locked_at.to_f ] }
+      (own <=> other).positive?
+    end
+
     def apply_corrections(corrections, target)
       # A remap onto a security the target's date already holds would break the
       # unique (account, security, date, currency) index. The target folds into
