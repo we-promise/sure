@@ -1,0 +1,14 @@
+<% item = Current.family.gocardless_items.active.ordered.first || Current.family.gocardless_items.new %>
+<%= render ProviderItem::PanelComponent.new(item: item, error_message: local_assigns[:error_message] || @error_message) do |panel| %>
+  <% panel.with_setup_steps do %>
+    <p class="text-primary font-medium"><%= t("gocardless_items.panel.setup_instructions") %></p>
+    <ol class="list-decimal list-inside text-secondary space-y-1">
+      <li><%= t("gocardless_items.panel.step_1") %></li>
+      <li><%= t("gocardless_items.panel.step_2") %></li>
+      <li><%= t("gocardless_items.panel.step_3") %></li>
+    </ol>
+    <% if item.persisted? && item.credentials_configured? %>
+      <%= render DS::Link.new(text: t("gocardless_items.panel.connect_bank"), href: new_gocardless_item_path, frame: :modal) %>
+    <% end %>
+  <% end %>
+<% end %>

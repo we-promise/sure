@@ -1,0 +1,17 @@
+<%# locals: (gocardless_item:, visible_accounts:) %>
+<%= render ProviderItem::CardComponent.new(item: gocardless_item, visible_accounts: visible_accounts) do |card| %>
+  <% card.with_connection_notice do %>
+    <% if Current.user&.admin? && !gocardless_item.scheduled_for_deletion? && gocardless_item.needs_reconnect? %>
+      <div class="flex items-center gap-2 mb-2">
+        <% message = gocardless_item.consent_expiring_soon? ? t(".consent_expiring", date: l(gocardless_item.consent_expires_at.to_date, format: :long)) : t(".requires_update") %>
+        <%= render DS::Alert.new(message: message, variant: :warning) %>
+        <% if gocardless_item.institution_id.present? %>
+          <%= render DS::Button.new(text: t(".reconnect"), icon: "refresh-cw", variant: :secondary,
+                href: reauthorize_gocardless_item_path(gocardless_item), method: :post, data: { turbo: false }) %>
+        <% else %>
+          <%= render DS::Link.new(text: t(".update_credentials"), href: settings_providers_path, frame: "_top") %>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

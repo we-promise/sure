@@ -1,0 +1,13 @@
+<%= turbo_frame_tag "modal" do %>
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t("gocardless_items.select_connection.title")) %>
+  <% dialog.with_body do %>
+    <div class="space-y-2">
+      <% @connections.each do |connection| %>
+        <%= render DS::Link.new(text: connection.institution_display_name,
+              href: select_existing_account_gocardless_items_path(account_id: @account.id, gocardless_item_id: connection.id)) %>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>
+<% end %>
