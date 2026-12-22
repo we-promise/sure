@@ -231,8 +231,9 @@ flowchart LR
   retries once in `none` without the effort; any other 400 ends the call.
 - **Overflow splits, invalid output escalates, then bisects.** `ContextTooLong` or an answer cut
   at the output limit halves the batch on the same route; `InvalidOutput` moves what wasn't answered
-  to the next route, and when no route answers it the batch is halved on the route that found it unusable (`BISECT_DEPTH`, twice) to
-  find the transactions that break it. A route takes at most its own `batch_size`, so a fallback
+  to the next route, and when no route answers it the batch is halved on the first route that answered
+  in JSON (`BISECT_DEPTH`, twice) to find the transactions that break it. An answer that isn't JSON
+  at all (`NotJson`) isn't halved. A route takes at most its own `batch_size`, so a fallback
   with a smaller one gets the batch in pieces. Items still unanswered are skipped and logged
   (`ai_generation` debug entries, ids only), and the run goes on, unless no batch in the run
   has been answered yet and the answers were unusable on every route. A
