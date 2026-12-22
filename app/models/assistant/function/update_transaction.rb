@@ -1,7 +1,7 @@
 class Assistant::Function::UpdateTransaction < Assistant::Function
   AMOUNT_TYPES = %w[income expense inflow outflow].freeze
   # Parameters a read_write share may not send.
-  WRITE_ONLY_PARAMS = %w[name date amount type one_time investment_activity_label].freeze
+  WRITE_ONLY_PARAMS = %w[name date amount type one_time refund investment_activity_label].freeze
 
   class << self
     def name
@@ -34,7 +34,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         The date and amount of a split transaction, or of either side of a
         transfer, can't be changed here. Remove the split with
         unsplit_transaction, or the transfer with unmatch_transfer, change the
-        transactions, then split or match them again.
+        transactions, then split or match them again. A refund linked to a
+        purchase takes its category from the purchase, so change it there.
 
         Set `one_time: true` for a real but unusual expense or income (a trip,
         a hospital bill, a big purchase) that would skew the user's budgets and
@@ -43,6 +44,12 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         spending totals. Set `one_time: false` to make it a regular transaction
         again. Transfers and payments between the user's own accounts cannot be
         marked one-time.
+
+        Set `refund: true` on money coming in that gives spending back when its
+        purchase isn't in Sure or shouldn't be named: it then lowers expenses
+        in its category instead of counting as income. When the purchase is in
+        Sure, use link_refund instead, which sets this too. `refund: false`
+        makes it income again; unlink a linked refund first (unlink_refund).
       INSTRUCTIONS
     end
   end
@@ -97,6 +104,10 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
           type: "boolean",
           description: "true marks the transaction as one-time (kept in the transaction history, left out of budget, income and spending totals); false makes it a regular transaction again. Omit to leave unchanged."
         },
+        refund: {
+          type: "boolean",
+          description: "true marks money coming in as a refund with no purchase (it lowers expenses, and is not income); false makes it a regular transaction again. Not together with one_time. Omit to leave unchanged."
+        },
         investment_activity_label: {
           type: [ "string", "null" ],
           enum: Transaction::ACTIVITY_LABELS + [ nil ],
@@ -114,6 +125,10 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
     return error("split_child", "Split child transactions cannot be edited directly. Use the split editor.") if entry.split_child?
     return error("not_authorized", "You do not have permission to update this transaction.") unless permitted_to_update?(entry.account, params)
 
+    if params.key?("category_id") && transaction.category_set_on_refunded_purchase?
+      return error("refund_category", "A linked refund takes its category from its purchase. Change the category of the purchase, or unlink the refund with unlink_refund.")
+    end
+
     entry_attrs = entry_attributes(params, entry)
     return entry_attrs if error_response?(entry_attrs)
 
@@ -126,8 +141,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       return refusal if refusal
     end
 
-    if params.key?("one_time")
-      kind = one_time_kind(params["one_time"], transaction)
+    if kind_param?(params)
+      kind = requested_kind(params, transaction)
       return kind if error_response?(kind)
 
       # Same nested path as the web toggle, so the kind is locked with the
@@ -151,7 +166,10 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       # Re-checked under the row lock: Transfer#confirm! sets a leg's kind,
       # and split_once!/resplit! take this same lock before adding parts, so
       # a transfer or split committed since the checks above is seen here.
-      transaction.lock! if params.key?("one_time") || financial_attrs.any?
+      # Marking a refund removes an untouched transfer suggestion, whose row
+      # goes first, as in Transfer#confirm!.
+      Transfer.lock_pending_on(transaction.id) if params["refund"]
+      transaction.lock! if kind_param?(params) || financial_attrs.any?
 
       if financial_attrs.any?
         # Built again from the locked entry (after the transaction, as the
@@ -174,14 +192,18 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         entry_attrs.merge!(financial_attrs)
       end
 
-      if params.key?("one_time")
-        ineligible = one_time_kind(params["one_time"], transaction)
-        raise ActiveRecord::Rollback if error_response?(ineligible)
+      if kind_param?(params)
+        # The kind worked out from the locked row is the one saved: the one
+        # from before the lock may predate a transfer confirmed since.
+        kind = requested_kind(params, transaction)
+        ineligible = kind if error_response?(kind)
+        raise ActiveRecord::Rollback if ineligible
 
-        kind_changed = transaction.kind != entry_attrs[:entryable_attributes][:kind]
+        kind_changed = transaction.kind != kind
+        entry_attrs[:entryable_attributes][:kind] = kind
       end
 
-      entry.update!(entry_attrs)
+      as_user { entry.update!(entry_attrs) }
       label_changed = entry.entryable.saved_change_to_investment_activity_label?
       # Before the tag saves below, which replace the transaction's
       # saved_changes and would leave the kind and category unlocked.
@@ -323,6 +345,44 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       nil
     end
 
+    def kind_param?(params)
+      params.key?("one_time") || params.key?("refund")
+    end
+
+    def requested_kind(params, transaction)
+      return error("one_kind", "Pass one_time or refund, not both: a transaction has one kind.") if params.key?("one_time") && params.key?("refund")
+
+      params.key?("refund") ? refund_kind(params["refund"], transaction) : one_time_kind(params["one_time"], transaction)
+    end
+
+    # The refund mark of the transaction page: on for money coming in that is
+    # no transfer, off only once any link to a purchase is gone. That the
+    # amount is money in is the model's check (Transaction::Refundable).
+    def refund_kind(value, transaction)
+      return error("invalid_refund", "refund must be true or false.") unless value == true || value == false
+
+      if transaction.entry.split_parent?
+        return error("split_parent", "The parts of a split transaction take the kind it has when it is split. Remove the split, change the refund mark, then split it again.")
+      end
+      if transaction.linked_refund?
+        return transaction.kind if value
+
+        return error("refund_linked", "This refund is linked to a purchase. Unlink it with unlink_refund first.")
+      end
+      return transaction.kind unless value || transaction.refund?
+
+      unless transaction.standard? || transaction.one_time? || transaction.refund?
+        return error("not_refund_eligible", "A transfer or payment between accounts can't be a refund (kind: #{transaction.kind.inspect}); unmatch the transfer first.")
+      end
+
+      # Marking is behind Preview features in the app, like linking; taking the mark off isn't.
+      if value && !transaction.refund? && !user.preview_features_enabled?
+        return error("preview_required", "Marking a refund needs Preview features, which the user can turn on in Settings > Preferences.")
+      end
+
+      value ? "refund" : "standard"
+    end
+
     # Only standard <-> one_time, like the toggle on the transaction page.
     # Transfer kinds belong to a Transfer record and are changed through the
     # transfer tools, so they are rejected rather than reset to standard.
@@ -337,6 +397,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
           "Split transactions cannot be marked one-time: their totals come from the split parts, which take the kind the transaction has when it is split. Remove the split, mark it one-time, then split it again."
         )
       end
+
+      return error("refund", "A refund can't also be one-time. Take the refund mark off first (refund: false).") if transaction.refund?
 
       unless transaction.standard? || transaction.one_time?
         return error(

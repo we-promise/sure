@@ -35,6 +35,10 @@ module Assistant
     Function::UpdateBill,
     Function::RecordBillPayment,
     Function::SkipBillOccurrence,
+    # Linking refunds is behind preview in the app; unlinking isn't, so
+    # UnlinkRefund is a standard tool.
+    Function::GetRefundCandidates,
+    Function::LinkRefund,
     # Prepares a broker trade CSV with the manual import's own steps and
     # leaves it pending; nothing is imported until the user publishes it.
     Function::PrepareTradeImport,
@@ -133,6 +137,7 @@ module Assistant
         Function::GetTransferMatchCandidates,
         Function::MatchTransfer,
         Function::ReviewTransfer,
+        Function::UnlinkRefund,
         Function::UpdateBudget
       ]
 
