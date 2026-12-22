@@ -7,5 +7,6 @@
       account_type_options: @account_type_options,
       displayable_account_type_options: @displayable_account_type_options,
       subtype_options: @subtype_options,
-      defaults: akahu_account_setup_defaults(@akahu_accounts)
+      defaults: akahu_account_setup_defaults(@akahu_accounts),
+      metadata: ->(akahu_account) { [ akahu_account.formatted_account, akahu_account.currency, akahu_account.account_type ].compact.join(" · ") }
     ) %>

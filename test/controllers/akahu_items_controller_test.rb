@@ -70,6 +70,19 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
     assert_operator response.body.index("Apple Everyday"), :<, response.body.index("Zebra Saver")
   end
 
+  test "setup shows each account's number, currency and type under its name" do
+    Provider::Akahu.any_instance.stubs(:get_accounts).returns([])
+    @akahu_item.akahu_accounts.create!(account_id: "acc_one", name: "Bills", formatted_account: "xx-xxxx-xxxx001-00", currency: "NZD", account_type: "CHECKING")
+    @akahu_item.akahu_accounts.create!(account_id: "acc_two", name: "Bills", formatted_account: "xx-xxxx-xxxx002-00", currency: "NZD", account_type: "SAVINGS")
+
+    get setup_accounts_akahu_item_url(@akahu_item)
+
+    assert_response :success
+    assert_select "h3", text: "Bills", count: 2
+    assert_select "h3 + p.text-xs.text-secondary", text: "xx-xxxx-xxxx001-00 · NZD · CHECKING", count: 1
+    assert_select "h3 + p.text-xs.text-secondary", text: "xx-xxxx-xxxx002-00 · NZD · SAVINGS", count: 1
+  end
+
   test "setup shows a failed account fetch" do
     Provider::Akahu.any_instance.stubs(:get_accounts).raises(Provider::Akahu::AkahuError.new("Akahu is down", :server_error))
 
