@@ -131,6 +131,7 @@ Categories, Merchants, Bills and PDF import each have this switch. It starts **o
 
 - The provider's list decides, because the catalogue can include retired models.
 - A model found in the catalogue is added with one tap, abilities and prices filled in. For any other, the form opens with the name filled in, and asks what the model can do.
+- Ollama, LM Studio and llama.cpp can say what a model does, so the form starts from their answer. Otherwise it says the ticks are a guess. The context window is filled in only from a running model, because servers also list the longest one a model was trained for.
 - Models that no Sure feature can use, such as speech and image models, are left out when the catalogue says so.
 - Typing a name always works. If the list can't load, one line says why and nothing is blocked.
 - Listing never runs a model, so it costs nothing.
