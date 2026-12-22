@@ -29,6 +29,11 @@ class UpItem::AccountFlow < ProviderItem::AccountFlow
       provider.get_accounts
     end
 
+    # Up's account names and balances stay out of the cache store, which is not encrypted.
+    def cache_fetched_accounts?
+      false
+    end
+
     def provider_account_snapshot_changed?(up_account, account_data)
       up_account.raw_payload.to_h.deep_stringify_keys != account_data.to_h.deep_stringify_keys
     end

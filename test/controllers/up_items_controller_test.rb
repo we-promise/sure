@@ -113,6 +113,21 @@ class UpItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Rainy Day"
   end
 
+  # Up's account list carries balances and account names, so it is fetched each time, never cached.
+  test "the select dialog keeps Up's account list out of the cache" do
+    store = ActiveSupport::Cache::MemoryStore.new
+    Rails.stubs(:cache).returns(store)
+    Provider::Up.any_instance.expects(:get_accounts).twice.returns([ up_payload("up_spend", "Spending", "TRANSACTIONAL") ])
+    cache_key = UpItem::AccountFlow.cache_key(@up_item.family, @up_item)
+
+    assert_nil store.read(cache_key)
+    2.times do
+      get select_accounts_up_items_url, params: { up_item_id: @up_item.id, accountable_type: "Depository" }
+      assert_response :success
+    end
+    assert_nil store.read(cache_key)
+  end
+
   test "linking selected Up accounts creates them as Up suggests" do
     UpItem.any_instance.stubs(:sync_later)
     Provider::Up.any_instance.stubs(:get_accounts).returns([ up_payload("up_saver", "Rainy Day", "SAVER", "250.00") ])
