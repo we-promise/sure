@@ -661,6 +661,38 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     end
   end
 
+  # Loaded already repriced to 92, then repriced again to 91. The provider's
+  # 92 matches the loaded price, so the save writes only the cleared marker.
+  test "import_holding restores the provider's price on a row loaded repriced and repriced again" do
+    build_stuck_feed
+    Holding.where(id: holding_on(1).id).update_all(price: 92, amount: 920, provider_price: 100)
+    stale = holding_on(1)
+    Holding.where(id: stale.id).update_all(price: 91, amount: 910)
+    @account.holdings.stubs(:find_by).returns(stale)
+
+    import_provider_holding(1, qty: 10, price: 92)
+
+    @account.holdings.unstub(:find_by)
+    assert_equal 92, holding_on(1).price
+    assert_equal 920, holding_on(1).amount
+    assert_nil holding_on(1).provider_price
+  end
+
+  # Only a repricing sets the marker, so a row loaded without one and still
+  # without one after the save is left to the save.
+  test "import_holding leaves an unmarked row it loaded unmarked to the save" do
+    build_stuck_feed
+    stale = holding_on(1)
+    Holding.where(id: stale.id).update_all(price: 95, amount: 950)
+    @account.holdings.stubs(:find_by).returns(stale)
+
+    import_provider_holding(1, qty: 10, price: 100)
+
+    @account.holdings.unstub(:find_by)
+    assert_equal 95, holding_on(1).price
+    assert_equal 950, holding_on(1).amount
+  end
+
   # Yesterday's row of the stuck security is repriced to 92 from the
   # provider's 100; the other security's row is reported at 50.
   def build_collision_on_a_repriced_day

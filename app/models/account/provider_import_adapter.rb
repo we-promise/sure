@@ -614,6 +614,7 @@ class Account::ProviderImportAdapter
       end
 
       holding.assign_attributes(attributes)
+      loaded_repriced = holding.provider_price_in_database.present?
 
       begin
         Holding.transaction(requires_new: true) do
@@ -621,8 +622,10 @@ class Account::ProviderImportAdapter
           # A repricing can write provider_price and the market price after
           # this row was loaded. The save then leaves out every column whose
           # value it did not change, so write the provider's figures over it.
-          Holding.where(id: holding.id).where.not(provider_price: nil)
-            .update_all(price: holding.price, amount: holding.amount, provider_price: nil)
+          # A row loaded repriced has lost its marker to the save by now.
+          stale = Holding.where(id: holding.id)
+          stale = stale.where.not(provider_price: nil) unless loaded_repriced
+          stale.update_all(price: holding.price, amount: holding.amount, provider_price: nil)
         end
       rescue ActiveRecord::RecordNotUnique => e
         # Handle unique index collisions on (account_id, security_id, date, currency)
