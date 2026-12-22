@@ -105,6 +105,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "lunchflow"      => [ ->(i) { i.where.not(api_key: [ nil, "" ]).ordered.select(:id) }, ->(i) { i.ordered } ],
     "mercury"        => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered.includes(:syncs, :mercury_accounts) } ],
     "monobank"       => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
+    "moomoo"         => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
     "onchain_wallet" => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
     "questrade"      => [ ->(i) { i.active.ordered.select(:id) }, ->(i) { i.active.ordered } ],
     "redbark"        => [ ->(i) { i.where.not(api_key: [ nil, "" ]).ordered.select(:id) }, ->(i) { i.ordered } ],
@@ -147,8 +148,8 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     assert_raises(ArgumentError) { adapter.declares_connection(key: "brex", name: "Brex", lists: { settings_pages: %i[ordered] }) }
   end
 
-  # /accounts loads each provider's connections with these queries; Trading 212 and
-  # Sharesight sort the loaded connections by creation.
+  # /accounts loads each provider's connections with these queries; moomoo, Trading 212
+  # and Sharesight sort the loaded connections by creation.
   ACCOUNTS_INDEX_QUERIES = {
     "akahu"          => ->(i) { i.ordered.with_attached_logo.includes(:akahu_accounts) },
     "binance"        => ->(i) { i.ordered.with_attached_logo.includes(:binance_accounts, :accounts) },
@@ -164,6 +165,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "lunchflow"      => ->(i) { i.ordered.with_attached_logo.includes(:lunchflow_accounts) },
     "mercury"        => ->(i) { i.ordered.with_attached_logo.includes(:mercury_accounts) },
     "monobank"       => ->(i) { i.ordered.with_attached_logo.includes(:monobank_accounts) },
+    "moomoo"         => ->(i) { i.connected.ordered.with_attached_logo.sort_by(&:created_at) },
     "onchain_wallet" => ->(i) { i.ordered.includes(:accounts, onchain_wallet_accounts: { account_provider: :account }) },
     "plaid"          => ->(i) { i.ordered.with_attached_logo.includes(:plaid_accounts) },
     "questrade"      => ->(i) { i.ordered.with_attached_logo.includes(:accounts, questrade_accounts: :account_provider) },

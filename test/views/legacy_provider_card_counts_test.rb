@@ -195,6 +195,16 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       no_accounts_key: "no_accounts_discovered_description",
       item: -> { Trading212Item.create!(family: families(:dylan_family), name: "Trading 212 Counts", api_key: "key", api_secret: "secret", environment: "live", currency: "USD") },
       provider_account: ->(item, index) { item.trading212_accounts.create!(name: "Trading 212 #{index}", trading212_account_id: "t212_counts_#{index}", currency: "USD") }
+    },
+    moomoo: {
+      institution: false,
+      status: [ "synced_without_summary", :time ],
+      setup_key: "accounts_need_setup",
+      no_accounts_key: "no_accounts_discovered_description",
+      item: -> { MoomooItem.create!(family: families(:dylan_family), name: "moomoo Counts", oauth_client_id: "client", refresh_token: "token") },
+      provider_account: ->(item, index) {
+        item.moomoo_accounts.create!(name: "moomoo #{index}", moomoo_account_id: "moomoo_counts_#{index}", account_kind: "securities", currency: "SGD", enable_markets: [ 6 ])
+      }
     }
   }.freeze
 
@@ -292,7 +302,7 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
   # error label, without the message.
   SYNC_ERROR_CARDS = %i[
     akahu up wise fio monobank questrade truelayer sophtron simplefin
-    indexa_capital snaptrade plaid trade_republic ibkr sharesight trading212
+    indexa_capital snaptrade plaid trade_republic ibkr sharesight trading212 moomoo
   ].freeze
 
   # An item's sync schedules one sync per account, and a failed account sync's
