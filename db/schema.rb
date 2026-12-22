@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -251,6 +251,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
     t.uuid "ai_model_id"
     t.datetime "created_at", null: false
     t.integer "position", null: false
+    t.string "reasoning_effort"
     t.datetime "updated_at", null: false
     t.index ["ai_family_model_id"], name: "index_ai_family_route_entries_on_ai_family_model_id"
     t.index ["ai_family_route_id", "position"], name: "index_ai_family_route_entries_on_route_and_position", unique: true
@@ -262,6 +263,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
     t.datetime "created_at", null: false
     t.uuid "family_id", null: false
     t.string "feature", null: false
+    t.boolean "follows_chat", default: false, null: false
     t.boolean "off", default: false, null: false
     t.datetime "updated_at", null: false
     t.index ["family_id", "feature"], name: "index_ai_family_routes_on_family_id_and_feature", unique: true

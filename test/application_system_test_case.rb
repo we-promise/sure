@@ -94,10 +94,14 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     def capture(name)
       return unless (dir = ENV["SCREENSHOTS_DIR"].presence)
 
+      # A settings page scrolls inside its frame, so a tall window shows all of it.
+      window = page.driver.browser.manage.window
+      size = window.size
+      window.resize_to(size.width, 3200)
       FileUtils.mkdir_p(dir)
       page.save_screenshot(File.join(dir, "#{name}.png"))
+      window.resize_to(size.width, size.height)
     end
-
 
     # Capybara retries its own matchers; a value read through evaluate_script
     # or from the database gets no such patience, so give it the same budget.

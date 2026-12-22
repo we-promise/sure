@@ -66,6 +66,14 @@ class Family < ApplicationRecord
 
   has_many :goals, dependent: :destroy
 
+  # Whether no other household uses this server. Generated demo households don't count.
+  def only_household?
+    return true if Family.count == 1
+
+    demo_family_ids = Subscription.where(stripe_id: Subscription::DEMO_STRIPE_ID).select(:family_id)
+    Family.where.not(id: demo_family_ids).limit(2).pluck(:id) == [ id ]
+  end
+
   def categorization_comparisons = ai_comparisons.for_feature(:categorize)
 
   # Net inflow into every depository account linked to any primary-currency

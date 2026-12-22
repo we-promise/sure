@@ -1,4 +1,4 @@
-<%# locals: (editable:, focus: nil) %>
+<%# locals: (editable:) %>
 <% entries = @routes.fetch("chat", []).select(&:agent?) %>
 <div id="agents">
   <% if AiEndpoint.exists?(agent: true) %>
@@ -21,7 +21,7 @@
                 <% [ [ -1, "move_up", "arrow-up", index.zero? ], [ 1, "move_down", "arrow-down", index == entries.size - 1 ] ].each do |by, label, arrow, at_end| %>
                   <% next if at_end %>
                   <% menu.with_item(variant: "button", text: t("settings.ai.model_list.#{label}"), icon: arrow, href: settings_ai_route_path(:chat), method: :patch,
-                                    params: { agents: "1", entries: route_list_moved(entries, index, by) }) %>
+                                    params: { agents: "1", entries: rows_moved(entries.map { server_model_row(_1) }, index, by) }) %>
                 <% end %>
               <% end %>
             <% end %>

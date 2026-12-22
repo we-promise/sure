@@ -19,9 +19,12 @@ class Settings::Ai::ModelsController < Settings::Ai::BaseController
   # The picker's list, in a lazy frame, because the provider can take seconds to answer. Listing
   # runs no model.
   def available
-    @list = Ai::ModelList.new(@endpoint.to_config)
-    @added = @endpoint.ai_models.pluck(:name)
-    render partial: "settings/ai/models/available", locals: { endpoint: @endpoint, list: @list, added: @added }
+    back = { return_to: params[:return_to] }.compact
+    render partial: "settings/ai/models/available", locals: {
+      endpoint: @endpoint, list: Ai::ModelList.new(@endpoint.to_config), added: @endpoint.ai_models.pluck(:name),
+      add_url: settings_ai_endpoint_models_path(@endpoint), add_params: ->(name) { { ai_model: { name: }, known: "1", **back } },
+      form_url: ->(name) { new_settings_ai_endpoint_model_path(@endpoint, name:, **back) }
+    }
   end
 
   def create

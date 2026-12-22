@@ -127,7 +127,7 @@ class Ai::Config
   end
 
   # Whether `feature` runs on chat's models instead of a list of its own.
-  def follows_chat?(feature) = chat_followers.include?(feature.to_sym)
+  def follows_chat?(feature) = chat_followers.include?(Ai::ChatFollowers.leader(feature))
 
   def routes_for(feature) = routes.fetch(feature.to_sym, [])
 

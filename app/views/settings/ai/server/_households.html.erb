@@ -1,0 +1,21 @@
+<%# locals: () %>
+<div id="households">
+  <%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+    <ul class="divide-y divide-subdued">
+      <% @families.each do |family| %>
+        <li id="<%= dom_id(family, :ai_spend) %>" class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 py-3">
+          <div class="min-w-0 text-sm">
+            <p class="font-medium text-primary break-words"><%= family.name %></p>
+            <p><%= render "settings/ai/spend", spent: @family_spend.fetch(family.id, 0.0), cap: family.ai_operator_cost_cap %></p>
+          </div>
+          <%= styled_form_with model: family, url: settings_ai_family_path(family), method: :patch, class: "flex items-end gap-2 w-full sm:w-auto" do |form| %>
+            <%= form.number_field :ai_operator_cost_cap, label: t(".limit"), min: 0, step: "0.01", container_class: "grow",
+                                                         id: "family_ai_operator_cost_cap_#{family.id}", "aria-label": t(".limit_for", family: family.name) %>
+            <%= render DS::Button.new(text: t(".save"), variant: :outline, type: "submit", aria: { label: t(".save_for", family: family.name) }) %>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+    <p class="text-xs text-secondary"><%= t(".privacy") %></p>
+  <% end %>
+</div>

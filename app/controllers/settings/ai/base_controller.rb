@@ -50,13 +50,21 @@ class Settings::Ai::BaseController < ApplicationController
       settings_ai_documents_path({ store: "pgvector", ai_model_id: model&.id }.compact)
     end
 
-    # What the model rows show (settings/ai/routes/_feature).
+    # What the model rows show (settings/ai/routes/_models).
     def load_feature_models
       @routes = AiRoute.includes(ai_model: :ai_endpoint).order(:position).group_by(&:feature)
       @models = AiModel.includes(:ai_endpoint).order(:name).to_a
       routes = ai_config.routes.values.flatten
       spend = Ai::Spend.new(endpoints: routes.map(&:endpoint))
       @paused = routes.select { spend.stopping(_1) }.to_set { "#{_1.endpoint.name}/#{_1.model.name}" }
+    end
+
+    # What a household's model rows show (settings/ai/family_routes/_models).
+    def load_household_models
+      load_feature_models
+      @credentials = Current.family.ai_endpoint_credentials.usable.includes(:ai_endpoint, ai_family_models: :ai_family_route_entries).index_by(&:ai_endpoint_id)
+      @own_models = Current.family.ai_family_models.includes(:ai_endpoint).order(:name).to_a
+      @family_routes = Current.family.ai_family_routes.with_models.index_by(&:feature)
     end
 
     def require_super_admin

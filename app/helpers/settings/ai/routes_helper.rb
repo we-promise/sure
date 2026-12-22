@@ -1,15 +1,37 @@
-# A form submits a whole list, indexed in order (RoutesController#update), so moving, removing or
-# adding an entry is a plain form post.
+# The model lists on the settings pages, the server's and a household's alike. A form submits a whole
+# list, indexed in order (RoutesController#update, FamilyRoutesController#update), so moving, removing
+# or adding a model is a plain form post.
 module Settings::Ai::RoutesHelper
   ENTRY_FIELDS = %w[ai_model_id prompt json_mode reasoning_effort context_window].freeze
   THINKING_LEVELS = %w[none low medium high].freeze
 
-  # The entries as indexed params: { "0" => { "ai_model_id" => ..., ... }, ... }.
-  def route_list_params(entries)
-    entries.each_with_index.to_h { |entry, index| [ index.to_s, entry_params(entry) ] }
+  # One model in a list. `params` is what a saved list sends for it, `thinking` its choices, or nil for
+  # a model that can't think.
+  ModelRow = Data.define(:id, :name, :provider, :params, :thinking, :effort, :paused)
+
+  # `item` is an AiRoute, or an AiModel that isn't listed yet.
+  def server_model_row(item)
+    entry, model = item.is_a?(AiRoute) ? [ item.attributes, item.ai_model ] : [ { "ai_model_id" => item.id }, item ]
+    model_row(model, id: model.id, provider: model.ai_endpoint.name, params: entry.slice(*ENTRY_FIELDS).compact.transform_values(&:to_s),
+              effort: entry["reasoning_effort"], paused: @paused.include?("#{model.ai_endpoint.name}/#{model.name}"))
   end
 
-  # The list with entry `index` moved `by` places (-1 up, 1 down); unchanged past either end.
+  # `item` is an AiFamilyRouteEntry, or a server or household model that isn't listed yet.
+  def household_model_row(item)
+    entry, model = item.is_a?(AiFamilyRouteEntry) ? [ item, item.model ] : [ nil, item ]
+    token = "#{model.is_a?(AiFamilyModel) ? "own" : "model"}:#{model.id}"
+    ours = model.is_a?(AiFamilyModel) || @credentials.key?(model.ai_endpoint_id)
+    provider = ours ? t("settings.ai.model_list.on_our_key", name: model.ai_endpoint.name) : model.ai_endpoint.name
+    model_row(model, id: token, provider:, params: { "model" => token }, effort: entry&.reasoning_effort, paused: false)
+  end
+
+  def rows_params(rows) = rows.each_with_index.to_h { |row, index| [ index.to_s, row.params ] }
+
+  # The list with row `index` moved `by` places (-1 up, 1 down); unchanged past either end.
+  def rows_moved(rows, index, by) = rows_params(Settings::Ai::RoutesHelper.moved(rows, index, by))
+
+  def rows_without(rows, index) = rows_params(rows.reject.with_index { |_, i| i == index })
+
   def self.moved(list, index, by)
     target = index + by
     return list unless target.between?(0, list.size - 1)
@@ -17,16 +39,9 @@ module Settings::Ai::RoutesHelper
     list.dup.tap { _1.insert(target, _1.delete_at(index)) }
   end
 
-  def route_list_moved(entries, index, by) = route_list_params(Settings::Ai::RoutesHelper.moved(entries, index, by))
-
-  def route_list_without(entries, index) = route_list_params(entries.reject.with_index { |_, i| i == index })
-
-  def route_list_with(entries, model) = route_list_params(entries).merge(entries.size.to_s => { "ai_model_id" => model.id })
-
   # Models that can do `feature` and aren't listed yet.
-  def route_candidates(models, feature, entries)
-    listed = entries.map(&:ai_model_id)
-    models.select { |model| !model.ai_endpoint.agent? && !listed.include?(model.id) && model.serves?(feature) }
+  def route_candidates(models, feature, listed)
+    models.select { |model| !(model.is_a?(AiModel) && model.ai_endpoint.agent?) && !listed.include?(model) && model.serves?(feature) }
   end
 
   def feature_name(feature) = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}")
@@ -43,16 +58,19 @@ module Settings::Ai::RoutesHelper
 
   # Turbo Streams that redraw one feature's models, and the server's agents, in place.
   def feature_models_stream(feature, focus: nil)
-    turbo_stream.replace(feature, partial: "settings/ai/routes/feature", locals: { feature:, editable: true, focus: })
+    turbo_stream.replace("models_#{feature}", partial: "settings/ai/routes/models", locals: { feature:, focus: })
+  end
+
+  def household_models_stream(feature, focus: nil)
+    turbo_stream.replace("models_#{feature}", partial: "settings/ai/family_routes/models", locals: { feature:, focus: })
   end
 
   def agents_stream
-    turbo_stream.replace("agents", partial: "settings/ai/server/agents", locals: { editable: true, focus: nil })
+    turbo_stream.replace("agents", partial: "settings/ai/server/agents", locals: { editable: true })
   end
 
   private
-    def entry_params(entry)
-      values = entry.respond_to?(:attributes) ? entry.attributes : entry.to_h.stringify_keys
-      values.slice(*ENTRY_FIELDS).compact.transform_values(&:to_s)
+    def model_row(model, effort:, **attributes)
+      ModelRow.new(name: model.name, thinking: (thinking_choices(model, effort) if model.capable?(:thinking)), effort:, **attributes)
     end
 end

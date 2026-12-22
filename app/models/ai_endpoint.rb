@@ -99,10 +99,6 @@ class AiEndpoint < ApplicationRecord
     )
   end
 
-  # A household enters its own key on a cloud endpoint that isn't an agent, where its admin can't
-  # set the instance's key, or where the endpoint has none.
-  def takes_family_key_from?(user) = cloud? && !agent? && (!user.manages_instance_settings? || api_key.blank?)
-
   private
     def default_models(names) = Array(names).filter_map { |name| ai_models.find_by(name:) }
 

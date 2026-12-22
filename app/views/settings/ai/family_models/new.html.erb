@@ -1,0 +1,15 @@
+<%= content_for :page_title, t(".title") %>
+<%= settings_section do %>
+  <%= styled_form_with model: @model, scope: :ai_family_model, url: settings_ai_family_models_path, class: "space-y-4" do |form| %>
+    <%= form.hidden_field :ai_endpoint_id, value: @credential.ai_endpoint_id, id: nil %>
+    <%= form.text_field :name, label: t("settings.ai.models.form.name"), required: true %>
+    <%= render "settings/ai/capabilities_fieldset", scope: "ai_family_model", selected: @model.capabilities, help: t("settings.ai.models.form.capabilities_help") %>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <% AiFamilyModel::PRICES.each do |kind, column| %>
+        <%= form.number_field column, label: t(".price_#{kind}"), min: 0, step: "any", placeholder: t("settings.ai.models.form.registry_price") %>
+      <% end %>
+    </div>
+    <p class="text-xs text-secondary"><%= t(".no_price") %></p>
+    <div class="flex justify-end"><%= render DS::Button.new(text: t("settings.ai.models.form.create"), variant: :primary, type: "submit") %></div>
+  <% end %>
+<% end %>

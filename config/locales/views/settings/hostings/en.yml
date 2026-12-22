@@ -3,6 +3,8 @@ en:
   settings:
     hostings:
       invite_code_settings:
+        ai_shared: A new household can use this server's AI providers, and their cost goes on this server's keys.
+        ai_limit_link: Set a limit on Server AI
         description: Control how new people sign up for your instance of %{product}.
         email_confirmation_description: When enabled, users must confirm their email
           address when changing it.

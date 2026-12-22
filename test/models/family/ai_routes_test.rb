@@ -1,7 +1,7 @@
 require "test_helper"
 
-# A household's routes: the instance route until it customises one, its own list once it has, and
-# nothing when it turns a feature off. The key per entry follows the household's keys.
+# A household's models: the server's until it chooses its own, its own list once it has, and none when
+# its last one is gone. The key per entry follows the household's keys.
 class Family::AiRoutesTest < ActiveSupport::TestCase
   include AiTestHelper
 
@@ -108,10 +108,11 @@ class Family::AiRoutesTest < ActiveSupport::TestCase
     customise(:categorize, own)
 
     @family.ai_endpoint_credentials.sole.destroy!
-    AiFamilyRoute.prune_empty!
+    AiFamilyRoute.turn_off_empty!
 
     assert_not AiFamilyModel.exists?(own.id)
-    assert_not @family.ai_family_routes.exists?(feature: "categorize"), "a route left empty goes back to the instance route"
+    assert @family.ai_family_routes.find_by!(feature: "categorize").off?, "a list left empty stops the feature"
+    assert_empty @family.ai_routes_for(:categorize)
   end
 
   private

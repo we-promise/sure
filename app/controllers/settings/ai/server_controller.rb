@@ -7,5 +7,12 @@ class Settings::Ai::ServerController < Settings::Ai::BaseController
     @agents, @endpoints = AiEndpoint.includes(:ai_models).order(:name).partition(&:agent?)
     @spend = Ai::Spend.by_endpoint((@agents + @endpoints).map(&:name))
     load_feature_models
+    load_households if helpers.household_limits_shown?
   end
+
+  private
+    def load_households
+      @families = Family.order(:name).select(:id, :name, :ai_operator_cost_cap)
+      @family_spend = Ai::Spend.by_family
+    end
 end

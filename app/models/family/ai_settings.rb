@@ -46,26 +46,35 @@ module Family::AiSettings
     effective_assistant_type == "external"
   end
 
-  # The models `feature` runs on for this family, in order: its own route when it customised one
-  # (nothing when it's Off), else the instance route. A customised chat route keeps the instance's
-  # agents after its own models, since a household route can't list one and external chat runs
-  # only on them. An operator model runs on the family's key when the family holds one on that
-  # endpoint; a family model always does. Embedding and the shadow routes keep the instance route
-  # and its keys.
+  # The models `feature` runs on for this family, in order: chat's when it uses those (the family's
+  # own chat list if it has one), else its own list (nothing when that's off), else the server's. An
+  # own chat list keeps the server's agents after it, since a household can't list one and external
+  # chat runs only on them. An operator model runs on the family's key when the family holds one on
+  # that endpoint; a family model always does. Embedding and the shadow routes keep the server's
+  # list and its keys.
   def ai_routes_for(feature, config: Ai::Config.current)
     feature = feature.to_s
     return config.routes_for(feature) unless AiFamilyRoute.customisable_features.include?(feature)
 
-    family_route = ai_family_routes.includes(entries: [ { ai_model: :ai_endpoint }, { ai_family_model: { ai_endpoint_credential: :ai_endpoint } } ])
-                                   .find_by(feature:)
-    routes = family_route ? family_route_entries(family_route, config) : config.routes_for(feature)
-    routes += config.routes_for(feature).select(&:agent?) if feature == "chat" && family_route && !family_route.off?
+    own = ai_family_routes.with_models.where(feature: [ feature, "chat" ]).index_by(&:feature)
+    routes = if own[feature] ? own[feature].follows_chat? : config.follows_chat?(feature)
+      chat = own["chat"] ? family_route_entries(own["chat"], config) : config.routes_for(:chat)
+      Ai::ChatFollowers.chat_list(feature.to_sym, { chat: })
+    elsif own[feature]
+      family_route_entries(own[feature], config)
+    else
+      config.routes_for(feature)
+    end
+    routes += config.routes_for(feature).select(&:agent?) if feature == "chat" && own["chat"] && !own["chat"].off?
     keys = ai_endpoint_credentials.usable.pluck("ai_endpoints.name", :api_key).to_h
     routes.map { |route| on_family_key(route, keys[route.endpoint.name]) }
   end
 
+  # Whether the household has a key, a list or a limit of its own.
+  def ai_choices_of_its_own? = ai_own_cost_cap.present? || ai_endpoint_credentials.exists? || ai_family_routes.exists?
+
   # The spending limits stopping any paid model in this family's routes (Ai::Spend::Limit), one per
-  # limit, for the household's Keys and spending page.
+  # limit, for AI features.
   def ai_limits_reached(config: Ai::Config.current)
     routes = AiFamilyRoute.customisable_features.uniq.flat_map { ai_routes_for(_1, config:) }
     spend = Ai::Spend.new(endpoints: routes.map(&:endpoint), family: self, config:)
@@ -95,7 +104,7 @@ module Family::AiSettings
         next if entry.ai_family_model && !entry.ai_family_model.ai_endpoint_credential.usable?
 
         model = entry.ai_family_model&.to_config || config.model(entry.ai_model.ai_endpoint.name, entry.ai_model.name)
-        Ai::Route.new(feature: family_route.feature, model:) if model
+        Ai::Route.new(feature: family_route.feature, model:, reasoning_effort: entry.reasoning_effort) if model
       end
     end
 end
