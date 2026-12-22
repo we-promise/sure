@@ -303,23 +303,26 @@ class TransactionsTest < ApplicationSystemTestCase
     end
   end
 
-  test "the Transfer? pill on a suggested match opens the suggested transfer with both transactions' names and amounts" do
+  test "the Transfer? pill on a suggested match opens the match dialog, where another transaction can be chosen" do
     @user.update!(show_ai_sidebar: false)
     page.current_window.resize_to(1440, 900)
     outflow = create_transaction("Card bill sent from checking", Date.current, 100)
-    inflow = create_transaction("Payment received, thank you", Date.current, -100, account: accounts(:credit_card))
-    Transfer.create!(outflow_transaction: outflow.entryable, inflow_transaction: inflow.entryable)
+    wrong = create_transaction("Payment received, thank you", Date.current, -100, account: accounts(:credit_card))
+    right = create_transaction("Deposit to brokerage", Date.current, -100, account: accounts(:investment))
+    Transfer.create!(outflow_transaction: outflow.entryable, inflow_transaction: wrong.entryable)
     visit transactions_url(per_page: @page_size)
 
     find("##{dom_id(outflow.entryable, :transfer_match)} [data-testid='transfer-match-pill']", visible: true).click
 
     within "dialog[open]" do
-      [ outflow, inflow ].each do |entry|
-        row = find("dd", exact_text: entry.name).find(:xpath, "ancestor::div[contains(@class, 'space-y-3')][1]")
-        assert row.has_selector?("dd", exact_text: entry.name)
-        assert row.has_selector?("dd.privacy-sensitive", text: entry.amount_money.abs.format), "#{entry.name}'s amount is not beside it"
-      end
+      find("button[data-select-target=button]", text: wrong.name).click
+      find("[role=option][data-value='#{right.id}']").click
+      click_button I18n.t("transfer_matches.new.create_transfer_match")
     end
+
+    assert_text I18n.t("transfer_matches.create.success")
+    assert_equal right.entryable, outflow.entryable.reload.transfer.inflow_transaction
+    assert outflow.entryable.transfer.confirmed?
   end
 
   test "a long transaction name wraps inside the transfer drawer instead of being cut off" do
@@ -328,10 +331,11 @@ class TransactionsTest < ApplicationSystemTestCase
     long_reference = "SUNDAY*QUALITYWINESLONDONGBR-REF-0001234567890ABCDEF0123456789GHIJKLMNOPQRSTUVWXYZ-TXN-9876543210"
     outflow = create_transaction(long_reference, Date.current, 100)
     inflow = create_transaction("Payment received", Date.current, -100, account: accounts(:credit_card))
-    Transfer.create!(outflow_transaction: outflow.entryable, inflow_transaction: inflow.entryable)
+    transfer = Transfer.create!(outflow_transaction: outflow.entryable, inflow_transaction: inflow.entryable)
+    transfer.confirm!
     visit transactions_url(per_page: @page_size)
 
-    find("##{dom_id(outflow.entryable, :transfer_match)} [data-testid='transfer-match-pill']", visible: true).click
+    find("##{dom_id(outflow)} a[href*='#{transfer_path(transfer)}']", match: :first).click
 
     name = find("dialog[open] dd", exact_text: long_reference)
     fit = name.evaluate_script(<<~JS)
@@ -347,7 +351,7 @@ class TransactionsTest < ApplicationSystemTestCase
     assert_not fit["pageScrolls"], "the long name makes the page scroll sideways"
   end
 
-  test "confirms an auto-matched transfer from beside the amount" do
+  test "confirms an auto-matched transfer through the pill beside the amount" do
     @user.update!(show_ai_sidebar: false)
     page.current_window.resize_to(1440, 900)
     outflow = create_transaction("Payment to credit card", Date.current, 100)
@@ -363,8 +367,10 @@ class TransactionsTest < ApplicationSystemTestCase
                     amount_bounds["y"] + amount_bounds["height"] / 2, 0.5
     assert_no_selector "[data-tag-fit-bounds='0.5'] #{match}"
 
-    within(match) { click_button I18n.t("transactions.transfer_match.confirm_match") }
+    find("#{match} [data-testid='transfer-match-pill']").click
+    within("dialog[open]") { click_button I18n.t("transfer_matches.new.create_transfer_match") }
 
+    assert_text I18n.t("transfer_matches.create.success")
     assert_no_selector "#{match} button"
     assert transfer.reload.confirmed?
 
@@ -386,9 +392,8 @@ class TransactionsTest < ApplicationSystemTestCase
     visit transactions_url(per_page: @page_size)
 
     within(match) do
-      assert_text I18n.t("transactions.transfer_match.auto_matched_short")
-      assert_selector "button[aria-label='#{I18n.t("transactions.transfer_match.confirm_match")}']"
-      click_button I18n.t("transactions.transfer_match.reject_match")
+      assert_text I18n.t("transactions.transaction.transfer_hint")
+      click_button I18n.t("transactions.transaction.transfer_hint_dismiss")
     end
 
     assert_no_selector match

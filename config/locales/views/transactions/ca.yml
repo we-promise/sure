@@ -362,8 +362,6 @@ ca:
     split_parent_row:
       split_label: Divisió
     transfer_match:
-      auto_matched: Aparellada
-      auto_matched_short: A/A
       confirm_match: Confirma la coincidència
       payment_confirmed: Pagament confirmat
       reject_match: Rebutja la coincidència
@@ -376,6 +374,8 @@ ca:
       total_transactions: Total de transaccions
     toggle_recurring_section: Mostra/Amaga les transaccions recurrents properes
     transaction:
+      transfer_hint: "Transferència?"
+      transfer_hint_dismiss: "No és una transferència"
       activity_type_tooltip: Tipus d'activitat d'inversió
       linked_with_provider: Enllaçat amb %{provider}
       pending: Pendent

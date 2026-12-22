@@ -128,13 +128,13 @@ it:
     split_parent_row:
       split_label: "Suddivisa"
     transfer_match:
-      auto_matched: Abbinato automaticamente
-      auto_matched_short: A/A
       confirm_match: Conferma abbinamento
       payment_confirmed: Pagamento confermato
       reject_match: Rifiuta abbinamento
       transfer_confirmed: Bonifico confermato
     transaction:
+      transfer_hint: "Trasferimento?"
+      transfer_hint_dismiss: "Non è un trasferimento"
       pending: In attesa
       pending_tooltip: Transazione in attesa — potrebbe cambiare alla registrazione
       linked_with_provider: Collegata con %{provider}

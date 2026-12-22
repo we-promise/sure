@@ -366,6 +366,8 @@ tr:
       total_transactions: Toplam işlem
     toggle_recurring_section: Yaklaşan yinelenen işlemleri aç/kapat
     transaction:
+      transfer_hint: "Transfer mi?"
+      transfer_hint_dismiss: "Transfer değil"
       activity_type_tooltip: Yatırım aktivite türü
       linked_with_provider: "%{provider} ile bağlantılı"
       pending: Beklemede
@@ -379,8 +381,6 @@ tr:
       split_child_tooltip: Bölünmüş bir işlemin parçası
       split_tooltip: Bu işlem birden fazla kayda bölünmüş
     transfer_match:
-      auto_matched: Otomatik eşleşti
-      auto_matched_short: O/E
       confirm_match: Eşleşmeyi onayla
       payment_confirmed: Ödeme onaylandı
       reject_match: Eşleşmeyi reddet

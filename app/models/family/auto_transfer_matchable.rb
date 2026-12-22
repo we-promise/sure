@@ -69,6 +69,7 @@ module Family::AutoTransferMatchable
     require_compatible_categories: false,
     displace_pending_cross_currency: false,
     include_refund_suggestions: false,
+    ignored_transfer_id: nil,
     on_or_after: nil
   )
     date_window = coerce_transfer_match_date_window!(date_window)
@@ -98,6 +99,7 @@ module Family::AutoTransferMatchable
         require_compatible_categories:,
         displace_pending_cross_currency:,
         include_refund_suggestions:,
+        ignored_transfer_id:,
         lower_exchange_rate_bound: 1 - exchange_rate_tolerance,
         upper_exchange_rate_bound: 1 + exchange_rate_tolerance
       }
@@ -654,6 +656,9 @@ module Family::AutoTransferMatchable
     # cross-currency branch keeps every transfer as a blocker, so a guess never
     # displaces another guess.
     #
+    # `ignored_transfer_id` leaves one transfer out as a blocker, so the dialog can
+    # list a suggested transfer's own pair next to the others its leg could form.
+    #
     # Candidates are ordered by match_rank before date_diff: exact same-currency matches
     # (rank 0) come before FX-tolerance guesses (rank 1). auto_match_transfers! consumes
     # candidates greedily, so without the rank a coincidental cross-currency candidate
@@ -698,6 +703,7 @@ module Family::AutoTransferMatchable
               existing_transfers.inflow_transaction_id = inflow_candidates.entryable_id OR
               existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id
             ) AND
+            (:ignored_transfer_id IS NULL OR existing_transfers.id <> :ignored_transfer_id) AND
             NOT (
               :displace_pending_cross_currency = TRUE AND
               #{displaceable_transfer_sql("existing_transfers")} AND
@@ -791,8 +797,11 @@ module Family::AutoTransferMatchable
             confirmed_routes.inflow_account_id = inflow_candidates.account_id
           )
           LEFT JOIN transfers existing_transfers ON (
-            existing_transfers.inflow_transaction_id = inflow_candidates.entryable_id OR
-            existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id
+            (
+              existing_transfers.inflow_transaction_id = inflow_candidates.entryable_id OR
+              existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id
+            ) AND
+            (:ignored_transfer_id IS NULL OR existing_transfers.id <> :ignored_transfer_id)
           )
           LEFT JOIN rejected_transfers ON (
             rejected_transfers.inflow_transaction_id = inflow_candidates.entryable_id AND

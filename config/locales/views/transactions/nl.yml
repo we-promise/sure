@@ -170,8 +170,6 @@ nl:
     split_parent_row:
       split_label: "Gesplitst"
     transfer_match:
-      auto_matched: "Automatisch gekoppeld"
-      auto_matched_short: "Auto"
       confirm_match: "Koppeling bevestigen"
       payment_confirmed: "Betaling is bevestigd"
       reject_match: "Koppeling afwijzen"

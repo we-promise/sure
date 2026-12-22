@@ -177,8 +177,6 @@ pt-BR:
     split_parent_row:
       split_label: Dividida
     transfer_match:
-      auto_matched: Vincular?
-      auto_matched_short: Vincular?
       auto_matched_tooltip_html: "%{amount} em %{account} no dia %{date}. Clique para revisar."
       auto_matched_tooltip_hidden: Uma transação em uma conta que você não pode ver.
       confirm_match: Confirmar vínculo

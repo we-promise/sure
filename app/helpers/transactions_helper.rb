@@ -128,6 +128,7 @@ module TransactionsHelper
     app/views/transactions/_transaction_category.html.erb
     app/views/transactions/_transfer_match.html.erb
     app/views/transactions/_refund_label.html.erb
+    app/views/transactions/_transfer_pill.html.erb
     app/views/categories/_*.html.erb
     app/views/tags/_*.html.erb
     app/views/investment_activity/_*.html.erb
@@ -201,6 +202,7 @@ module TransactionsHelper
       can_reconcile_account?(entry.account),
       (manual_account?(entry.account) if transfer.present?),
       counterpart.present? && @accessible_account_ids&.include?(counterpart.id),
+      counterpart.present? && can_reconcile_account?(counterpart),
       Setting.brand_fetch_logo_size,
       Setting.brand_fetch_client_id.presence&.then { |id| Digest::SHA256.hexdigest(id) },
       entry.cache_key_with_version,
@@ -535,5 +537,11 @@ module TransactionsHelper
   # viewer's accessible accounts up once per request.
   def transfer_visible_account_ids
     @transfer_visible_account_ids ||= (@accessible_account_ids || accessible_accounts.pluck(:id)).to_set
+  end
+
+  # Whether the match dialog can answer this suggestion: it needs write access
+  # to both accounts (TransferMatchesController#create). Others can only look.
+  def can_answer_transfer_match?(match)
+    match.links_to_transfer? && [ match.transfer.from_account, match.transfer.to_account ].all? { |account| can_reconcile_account?(account) }
   end
 end

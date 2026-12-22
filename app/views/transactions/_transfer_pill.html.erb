@@ -1,0 +1,10 @@
+<%# locals: (title:) %>
+<%# The "Transfer?" pill, for a suggested pair and for a hint alike. %>
+<%= render DS::Pill.new(
+      label: t("transactions.transaction.transfer_hint"),
+      tone: :info,
+      marker: false,
+      icon: "refresh-cw",
+      title: title,
+      label_testid: "transfer-match-pill"
+    ) %>

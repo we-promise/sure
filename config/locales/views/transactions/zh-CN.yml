@@ -190,8 +190,6 @@ zh-CN:
     split_parent_row:
       split_label: 拆分
     transfer_match:
-      auto_matched: 自动匹配
-      auto_matched_short: 自/配
       auto_matched_tooltip_html: "%{date} 在 %{account} 中的 %{amount}。点击查看。"
       auto_matched_tooltip_hidden: 您无权查看的账户中的一笔交易。
       confirm_match: 确认匹配

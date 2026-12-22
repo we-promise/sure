@@ -15,7 +15,9 @@ class AutoMatchesControllerTest < ActionDispatch::IntegrationTest
 
     get auto_matches_url
     assert_response :success
-    assert_select "tr##{ActionView::RecordIdentifier.dom_id(outflow_entry.transaction.transfer)}"
+    assert_select "tr##{ActionView::RecordIdentifier.dom_id(outflow_entry.transaction.transfer)}" do
+      assert_select "a[href='#{new_transaction_transfer_match_path(outflow_entry)}'][data-turbo-frame=modal]", text: I18n.t("auto_matches.table.review")
+    end
   end
 
   test "index does not include transfers already confirmed" do

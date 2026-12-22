@@ -393,18 +393,17 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href^='#{rules_path}']", false
   end
 
-  test "index explains a pending transfer match in its tooltip and opens the transfer" do
+  test "index explains a pending transfer match in its tooltip and opens the match dialog" do
     outflow = create_transaction(account: accounts(:depository), name: "Match outflow", amount: 320, date: Date.current)
     inflow = create_transaction(account: accounts(:credit_card), name: "Match inflow", amount: -320, date: Date.current)
-    transfer = Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction, status: "pending")
+    Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction, status: "pending")
 
     get transactions_url
 
     assert_response :success
     match = "##{dom_id(outflow.transaction, :transfer_match)}"
-    assert_select "#{match} a[href='#{transfer_path(transfer)}'][data-turbo-frame=drawer]" do
-      assert_select "span", text: I18n.t("transactions.transfer_match.auto_matched"), minimum: 1
-    end
+    assert_select "#{match} a[href='#{new_transaction_transfer_match_path(outflow)}'][data-turbo-frame=modal]",
+                  text: I18n.t("transactions.transaction.transfer_hint"), count: 1
     tooltip = "$320.00 in #{accounts(:credit_card).name} on #{I18n.l(Date.current, format: :long)}. Click to review."
     assert_select "#{match} [role=tooltip]", text: tooltip
     # The amount is blurred in privacy mode, which a native title would escape.
@@ -412,14 +411,31 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#{match} [title*='320']", count: 0
     # The link, which takes focus, is described by the tooltip itself.
     tooltip_id = css_select("#{match} [role=tooltip]").first["id"]
-    assert_select "#{match} a[href='#{transfer_path(transfer)}'][aria-describedby=?]", tooltip_id
+    assert_select "#{match} a[href='#{new_transaction_transfer_match_path(outflow)}'][aria-describedby=?]", tooltip_id
 
     # The index shows one leg of a pair; the other leg's row is on its own account's page.
     get account_url(accounts(:credit_card))
 
     assert_response :success
-    assert_select "##{dom_id(inflow.transaction, :transfer_match)} a[href='#{transfer_path(transfer)}']"
+    assert_select "##{dom_id(inflow.transaction, :transfer_match)} a[href='#{new_transaction_transfer_match_path(inflow)}']"
     assert_select "##{dom_id(inflow.transaction, :transfer_match)} [role=tooltip]", text: /#{Regexp.escape(accounts(:depository).name)}/
+  end
+
+  test "index opens the transfer, not the match dialog, for a viewer who can't write to the other side" do
+    # depository is shared with family_member with full control.
+    accounts(:credit_card).account_shares.where(user: users(:family_member)).delete_all
+    accounts(:credit_card).update!(owner: users(:family_admin))
+    accounts(:credit_card).account_shares.create!(user: users(:family_member), permission: "read_only")
+    outflow = create_transaction(account: accounts(:depository), name: "Shared match outflow", amount: 320, date: Date.current)
+    inflow = create_transaction(account: accounts(:credit_card), name: "Shared match inflow", amount: -320, date: Date.current)
+    transfer = Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction, status: "pending")
+    sign_in users(:family_member)
+
+    get transactions_url
+
+    match = "##{dom_id(outflow.transaction, :transfer_match)}"
+    assert_select "#{match} a[href='#{transfer_path(transfer)}'][data-turbo-frame=drawer]"
+    assert_select "#{match} a[href='#{new_transaction_transfer_match_path(outflow)}']", count: 0
   end
 
   test "index does not name or link a pending match's other side in an account the viewer cannot see" do
@@ -1423,8 +1439,7 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
         assert_response :success
         assert_select "turbo-frame##{dom_id(outflow)}" do
           assert_select "##{match_id}", count: 1
-          assert_select "##{match_id} button[aria-label=?]", I18n.t("transactions.transfer_match.confirm_match"), count: 1
-          assert_select "##{match_id} button[aria-label=?]", I18n.t("transactions.transfer_match.reject_match"), count: 1
+          assert_select "##{match_id} button[aria-label=?]", I18n.t("transactions.transaction.transfer_hint_dismiss"), count: 1
           assert_select "[data-tag-fit-bounds='0.5'] ##{match_id}", count: 0 unless compact
         end
       end
