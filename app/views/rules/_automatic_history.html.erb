@@ -1,0 +1,15 @@
+<%# locals: (feature:) %>
+<%# The classifier's or matcher's rule, whose settings are on their own page. %>
+<% action_type = AutomaticStepsHelper::AUTOMATIC_STEPS.dig(feature, :history) %>
+<% right = Family::BayesEvaluation.right_share(Current.family) if feature == :categorize %>
+<%= form_with url: rule_settings_classifier_path, method: :patch, data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do %>
+  <%= hidden_field_tag :action_type, action_type, id: nil %>
+  <%= hidden_field_tag :panel, 1, id: nil %>
+  <%= render DS::SettingRow.new(label: t("rules.automatic_steps.#{feature}.history"), info: t("rules.automatic_steps.#{feature}.history_info"), control_id: action_type) do %>
+    <%= render DS::Toggle.new(id: action_type, name: "active", checked: Current.family.classifier_rule_active?(action_type), data: { "auto-submit-form-target": "auto" }) %>
+  <% end %>
+<% end %>
+<div class="flex flex-wrap items-center justify-between gap-2">
+  <p class="text-sm text-secondary"><%= t("rules.automatic_steps.right", percent: number_to_percentage(right * 100, precision: 0)) if right %></p>
+  <%= render DS::Link.new(text: t("rules.automatic_steps.tune"), href: settings_classifier_path, variant: :ghost, size: :sm) %>
+</div>

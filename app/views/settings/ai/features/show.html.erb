@@ -13,6 +13,15 @@
   </div>
 <% end %>
 
+<% unless ai_features_can_run? %>
+  <%= settings_section do %>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <p class="text-sm text-secondary"><%= t(".without_ai") %></p>
+      <%= render DS::Link.new(text: t("settings.settings_nav.categories_label"), href: categories_path, variant: :outline, size: :sm) %>
+    </div>
+  <% end %>
+<% end %>
+
 <%= render "settings/ai/keys/section" %>
 
 <% if @members.any? %>

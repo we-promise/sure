@@ -36,6 +36,13 @@ module Settings::Ai::FeaturesHelper
     "#{t("settings.ai.features.about.#{feature}")} #{t("settings.ai.features.sends.#{feature}", places: either(places))}"
   end
 
+  # All that turning the feature on would do.
+  def ai_feature_offer(feature)
+    [ ai_feature_sends(feature),
+      (t("settings.ai.features.row.adds_rule") if Current.family.ai_rule_state(feature) == :missing),
+      (t("settings.ai.features.row.emails") if Ai::Routes.background?(feature)) ].compact.join(" ")
+  end
+
   def either(names)
     joined = t("settings.ai.features.or")
     names.to_sentence(two_words_connector: joined, last_word_connector: joined)

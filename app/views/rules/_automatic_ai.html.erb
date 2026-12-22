@@ -1,0 +1,24 @@
+<%# locals: (feature:) %>
+<%# The same switch as AI features, where the feature's settings are. %>
+<% status = ai_feature_statuses.fetch(feature) %>
+<% on = status.state != :off %>
+<% can_run = ai_feature_can_run?(feature) %>
+<% rule = Current.family.ai_rule_state(feature) %>
+<div class="flex items-center justify-between gap-3">
+  <p class="text-sm font-medium text-primary"><%= on || can_run ? label_tag("ai_#{feature}", t("rules.automatic_steps.ai"), class: "cursor-pointer") : t("rules.automatic_steps.ai") %></p>
+  <%= render "settings/ai/features/switch", feature:, on:, id: "ai_#{feature}", panel: true if on || can_run %>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-2">
+  <div class="min-w-0 max-w-prose text-sm text-secondary">
+    <% if status.problem? %>
+      <%= render "settings/ai/problem", text: status.message_for(Current.user) %>
+    <% elsif on && rule != :active %>
+      <%= render "settings/ai/problem", text: t("settings.ai.features.row.no_rule") %>
+    <% elsif on %>
+      <p><% if ai_feature_checked?(feature) %><%= t("settings.ai.health.working") %> · <% end %><%= t("settings.ai.features.row.sent_to", names: either(ai_feature_endpoints(feature).map(&:name))) %></p>
+    <% else %>
+      <p><%= can_run ? ai_feature_offer(feature) : t("rules.automatic_steps.not_set_up") %></p>
+    <% end %>
+  </div>
+  <%= render DS::Link.new(text: t("rules.automatic_steps.settings"), href: settings_ai_features_path(anchor: feature), variant: :ghost, size: :sm) %>
+</div>

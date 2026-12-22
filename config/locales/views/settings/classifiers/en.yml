@@ -128,6 +128,7 @@ en:
         matcher_description: Fills in missing merchants from near-duplicates, as the Merchant matcher rule (after each sync) and on Run. It changes the merchants stored.
         matcher_tuning: Merchant matcher tuning
         merchant: Merchant tuning
+        page_title: Tune how Sure learns
         run: Run
         scoring: Scoring
         title: Classifier
