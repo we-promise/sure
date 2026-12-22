@@ -187,6 +187,11 @@ class MonobankItem < ProviderItem
     end
   end
 
+  # Monobank rejected the token: the card asks for a new one.
+  def credentials_update_required?
+    requires_update?
+  end
+
   # True when an access token is present and the item can call the Monobank API.
   def credentials_configured?
     access_token.present?

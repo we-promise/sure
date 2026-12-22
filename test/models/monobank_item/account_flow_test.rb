@@ -100,19 +100,31 @@ class MonobankItem::AccountFlowTest < ActiveSupport::TestCase
     assert_equal [ "mono_listed" ], offered.map { |account| account[:id] }
   end
 
-  # Monobank answers one client-info request a minute, so linking straight after
-  # the picker listed the accounts must not ask again.
-  test "linking reuses the account list the picker just fetched" do
-    MonobankItem.any_instance.stubs(:sync_later)
-    Provider::Monobank.any_instance.expects(:get_client_info).once.returns({ accounts: [ { id: "mono_once", type: "black", balance: 100, currencyCode: 980 } ], jars: [] })
+  test "linking uses the picker's stored snapshot without another client-info request" do
+    Provider::Monobank.any_instance.expects(:get_client_info).once
+                      .returns({ accounts: [ { id: "mono_once", type: "black", balance: 100, currencyCode: 980 } ], jars: [] })
 
     with_memory_cache do
-      offered = @flow.select_accounts_result(accountable_type: "Depository").available_accounts
+      offered = assert_difference -> { @item.monobank_accounts.count }, 1 do
+        @flow.select_accounts_result(accountable_type: "Depository").available_accounts
+      end
       assert_equal [ "mono_once" ], offered.map { |account| account[:id] }
 
       result = MonobankItem::AccountFlow.new(family: @family, item: @item).link_new_accounts!(account_ids: [ "mono_once" ], accountable_type: "Depository")
       assert_equal 1, result.created_count
+      assert_nil Rails.cache.read(MonobankItem::AccountFlow.cache_key(@family, @item))
     end
+  end
+
+  test "a selected account stored only on another connection is checked with this connection" do
+    other = MonobankItem.create!(family: @family, name: "Other Monobank", access_token: "mono-other-token")
+    other.monobank_accounts.create!(account_id: "other_jar", name: "Other", currency: "UAH", raw_payload: { id: "other_jar", kind: "jar", title: "Other" })
+    Provider::Monobank.expects(:new).with("mono-flow-token").returns(stub(get_accounts: []))
+
+    result = @flow.link_new_accounts!(account_ids: [ "other_jar" ], accountable_type: "Depository")
+
+    assert_equal 0, result.created_count
+    assert_empty @item.monobank_accounts
   end
 
   test "a rate-limited listing offers the accounts the last sync stored, without caching them" do
