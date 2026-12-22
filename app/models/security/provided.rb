@@ -282,14 +282,14 @@ module Security::Provided
     nil
   end
 
-  # Returns the health status of this security's provider link.
-  # Delegates to price_data_provider to avoid duplicating provider lookup logic.
   # The registry key of the provider pricing this security: the one assigned,
   # or the default it falls back to without one.
   def pricing_provider_key
     price_provider.presence || price_data_provider&.then { |provider| self.class.provider_key_for(provider) }
   end
 
+  # Returns the health status of this security's provider link.
+  # Delegates to price_data_provider to avoid duplicating provider lookup logic.
   def provider_status
     resolved = price_data_provider
 
@@ -566,7 +566,7 @@ module Security::Provided
     nil
   end
 
-  def import_provider_prices(start_date:, end_date:, clear_cache: false, missing_only: false)
+  def import_provider_prices(start_date:, end_date:, clear_cache: false)
     unless price_data_provider.present?
       Rails.logger.warn("No provider configured for Security.import_provider_prices")
       return 0
@@ -577,8 +577,7 @@ module Security::Provided
       security_provider: price_data_provider,
       start_date: start_date,
       end_date: end_date,
-      clear_cache: clear_cache,
-      missing_only: missing_only
+      clear_cache: clear_cache
     )
     [ importer.import_provider_prices, importer.provider_error ]
   end
