@@ -31,10 +31,26 @@ class MonobankItem::AccountFlow < ProviderItem::AccountFlow
 
       provider.get_accounts.tap { |accounts| store_fetched_accounts(accounts) }
     rescue Provider::Monobank::RateLimitError
-      stored_accounts = item.monobank_accounts.filter_map { |monobank_account| monobank_account.raw_payload.presence&.with_indifferent_access }
-      raise if stored_accounts.empty?
+      snapshots = stored_accounts(item.monobank_accounts)
+      raise if snapshots.empty?
 
-      stored_accounts
+      snapshots
+    end
+
+    # Leave the next client-info request for the first sync. A direct link
+    # without all the selected snapshots still needs a fresh account list.
+    def accounts_for_linking(account_ids)
+      return super unless item&.credentials_configured?
+
+      ids = account_ids.map(&:to_s)
+      snapshots = stored_accounts(item.monobank_accounts.where(account_id: ids))
+      return super unless (ids - snapshots.map { |snapshot| snapshot[:id].to_s }).empty?
+
+      snapshots
+    end
+
+    def stored_accounts(scope)
+      scope.select(:raw_payload).filter_map { |account| account.raw_payload.presence&.with_indifferent_access }
     end
 
     # The list holds card numbers and IBANs, and the cache store is not encrypted.
