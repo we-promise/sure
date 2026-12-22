@@ -1,15 +1,18 @@
+# Connected agents: the apps that use Sure as the signed-in user, over MCP. Each person manages their
+# own, members included. A guest sees the page only with a connection to revoke.
 class Settings::McpController < ApplicationController
   include OauthBase
   layout "settings"
 
+  before_action :require_non_guest!, only: :show, unless: -> { helpers.connected_agents_shown? }
+
   def show
     @breadcrumbs = [
       [ t("breadcrumbs.home"), root_path ],
-      [ t("breadcrumbs.mcp"), nil ]
+      [ t("breadcrumbs.connected_agents"), nil ]
     ]
     @mcp_url = "#{configured_base_url}/mcp"
-    @connected_tokens = Doorkeeper::AccessToken
-      .where(resource_owner_id: Current.user.id, revoked_at: nil, mobile_device_id: nil)
+    @connected_tokens = helpers.connected_agent_tokens
       .includes(:application)
       .order(created_at: :desc)
       .to_a

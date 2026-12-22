@@ -3,21 +3,26 @@ en:
   settings:
     mcp:
       show:
-        page_title: MCP Server
-        connect_title: Connect an AI assistant
-        connect_subtitle: Paste this URL into Claude.ai (or any MCP-compatible client) to connect it to your Sure account.
+        page_title: Connected agents
+        address: MCP address
+        subtitle: Give this to Claude, Hermes, OpenClaw or any other app that supports MCP, so it can use Sure as you.
         copy_url: Copy
         copied: Copied!
-        how_to_connect_title: How to connect Claude
-        step_1: "Open Claude.ai and go to Settings → Customize → Connectors."
-        step_2: Click "Add connector" and paste the MCP server URL above.
-        step_3: Click Connect — you'll be redirected to Sure to sign in and authorize access.
-        step_4: Once authorized, Claude can read your accounts, transactions, and balance data.
-        connected_title: Connected clients
-        connected_subtitle: These apps currently have access to your Sure data. Revoke any you no longer use.
-        unknown_client: Unknown client
-        connected_ago: "Connected %{time} ago"
+        how_to_connect_title: How to connect
+        step_1: Copy the address above.
+        step_2: "In your app's settings, add a connector or MCP server and paste the address. In Claude, that's Settings → Connectors."
+        step_3: Choose Connect. Sure opens, and asks you to sign in and allow it.
+        other_way: "To have an agent answer the chat in Sure, turn it on under Chat here:"
+        other_way_link: AI features
+        connected_title: Connected now
+        connected_subtitle: Revoke any you no longer use.
+        unknown_client: Unknown app
+        since: "since %{date}"
+        read_write: Can read and change everything you can
+        read: Can read everything you can
         revoke: Revoke
-        revoke_confirm: Revoke access for this client?
+        revoke_named: "Revoke %{name}"
+        revoke_confirm: "Revoke %{name}?"
+        revoke_confirm_body: It stops working with Sure until you connect it again.
       revoke:
         revoked: Connection revoked.
