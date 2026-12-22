@@ -10,7 +10,8 @@
 # id in its `external_id_column` and answers `name_for`, `currency_for` and
 # `default_accountable_attributes` for a payload. Setup creates accounts from a
 # provider account's `name`, `current_balance` and `currency` columns and reads
-# its `account_provider` association.
+# its `account_provider` association. Linking and setup both pass the attributes
+# they build through the provider account's `new_account_attributes`.
 class ProviderItem::AccountFlow
   require_dependency "provider_item/account_flow/setup"
 
@@ -222,18 +223,16 @@ class ProviderItem::AccountFlow
           next
         end
 
-        account = Account.create_and_sync(
+        attributes = provider_account.new_account_attributes(
+          accountable_type,
           {
-            family: family,
             name: account_name,
             balance: 0,
             currency: provider_account.currency.presence || provider_account_class.currency_for(account_data),
-            accountable_type: accountable_type,
             accountable_attributes: provider_account_class.default_accountable_attributes(accountable_type)
-          },
-          skip_initial_sync: true,
-          anchor_opening_balance: anchor_new_accounts?
+          }
         )
+        account = Account.create_and_sync(attributes.merge(family: family, accountable_type: accountable_type), skip_initial_sync: true, anchor_opening_balance: anchor_new_accounts?)
 
         AccountProvider.create!(account: account, provider: provider_account)
         extras = account_extras[account_id.to_s]

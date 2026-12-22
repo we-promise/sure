@@ -54,10 +54,11 @@ class MercuryItem::SyncerTest < ActiveSupport::TestCase
     sync = recording_sync
     @mercury_item.expects(:import_latest_mercury_data).returns(success: false, error: "Failed to fetch accounts data")
 
-    @syncer.perform_sync(sync)
+    error = assert_raises(ProviderItem::Syncer::SafeSyncError) { @syncer.perform_sync(sync) }
 
     assert_equal [ [ I18n.t("mercury_items.syncer.import_failed_with_error", error: "Failed to fetch accounts data"), "import_error" ] ],
                  sync.sync_stats["errors"].map { |e| e.values_at("message", "category") }
+    assert_equal I18n.t("mercury_items.syncer.import_failed_with_error", error: "Failed to fetch accounts data"), error.message
   end
 
   test "an import that raises stores a safe message and reraises it as SafeSyncError" do
