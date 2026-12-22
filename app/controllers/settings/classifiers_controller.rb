@@ -1,4 +1,6 @@
 class Settings::ClassifiersController < ApplicationController
+  include AutomaticStepsPanel
+
   layout "settings"
 
   before_action :require_admin!
@@ -6,7 +8,8 @@ class Settings::ClassifiersController < ApplicationController
   def show
     @breadcrumbs = [
       [ t("breadcrumbs.home"), root_path ],
-      [ t("breadcrumbs.classifier"), nil ]
+      [ t("breadcrumbs.categories"), categories_path ],
+      [ t(".page_title"), nil ]
     ]
     @settings = Current.family.bayes_settings_object
     @categories = Current.family.categories.alphabetically_by_hierarchy
@@ -36,11 +39,17 @@ class Settings::ClassifiersController < ApplicationController
   end
 
   # The matcher's or Bayes' switch, in step with its rule on the Rules page.
-  # Turning on one whose rule was deleted asks whether to add it again.
+  # Turning on one whose rule was deleted asks whether to add it again; the panels on Categories and
+  # Merchants just add it.
   def rule
     action_type = classifier_action_type
     active = params[:active] == "1"
-    if active && !Current.family.classifier_rules(action_type).exists?
+    missing = active && !Current.family.classifier_rules(action_type).exists?
+    if params[:panel].present?
+      missing ? Current.family.add_classifier_rule!(action_type) : Current.family.set_classifier_rule_active!(action_type, active)
+      return respond_with_panel(action_type == "bayes_categorize" ? :categorize : :detect_merchants)
+    end
+    if missing
       return redirect_to settings_classifier_path(add_rule: action_type)
     end
 

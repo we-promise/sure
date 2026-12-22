@@ -1,0 +1,17 @@
+<%# locals: (feature:) %>
+<%# How new transactions get their category or merchant, in the order the rules run. Family admins only. %>
+<div id="automatic_<%= feature %>" class="bg-container rounded-xl shadow-border-xs p-4 space-y-2">
+  <h2 class="flex items-center gap-1.5 text-base font-medium text-primary"><%= t("rules.automatic_steps.#{feature}.title") %>
+    <%= render DS::Tooltip.new(text: t("rules.automatic_steps.order_info"), about: t("rules.automatic_steps.#{feature}.title")) %></h2>
+  <ol class="divide-y divide-subdued">
+    <% automatic_steps(feature).each.with_index(1) do |step, number| %>
+      <li class="flex gap-3 py-3 last:pb-0">
+        <span class="text-sm text-secondary tabular-nums" aria-hidden="true"><%= number %></span>
+        <div class="min-w-0 grow"><%= render "rules/automatic_#{step}", feature: %></div>
+      </li>
+    <% end %>
+  </ol>
+  <% if feature == :detect_merchants && merchants_without_website.positive? && Ai.available?(:enhance_merchants, family: Current.family, user: Current.user) %>
+    <div class="border-t border-subdued pt-3"><%= render "family_merchants/enhance", count: merchants_without_website %></div>
+  <% end %>
+</div>
