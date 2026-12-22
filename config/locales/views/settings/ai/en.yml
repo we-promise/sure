@@ -672,7 +672,7 @@ en:
           no_limit: No limit
           save: Save
           usage: What it was spent on
-          endpoint_at_limit: "%{endpoint} has reached its own monthly limit, so paid calls there have stopped for every household."
+          server_key_at_limit: "%{endpoint} has reached its own monthly limit, so paid calls there on the server's key have stopped. A household's own key there isn't affected."
           privacy: This covers the server's keys only. A household's own keys, models and spend on them are not shown here, and neither are its chats, prompts or data.
         update:
           saved: "Limit saved for %{family}."

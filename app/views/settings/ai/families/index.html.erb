@@ -1,7 +1,7 @@
 <%= content_for :page_title, t(".title") %>
 
 <% @endpoints_at_limit.each do |endpoint| %>
-  <%= render DS::Alert.new(message: t(".endpoint_at_limit", endpoint:), variant: :warning) %>
+  <%= render DS::Alert.new(message: t(".server_key_at_limit", endpoint:), variant: :warning) %>
 <% end %>
 
 <%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
