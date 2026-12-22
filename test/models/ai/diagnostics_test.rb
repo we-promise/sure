@@ -46,6 +46,25 @@ class Ai::DiagnosticsTest < ActiveSupport::TestCase
     assert_includes Ai::Diagnostics.new.to_s, "content to us.cloud.langfuse.com"
   end
 
+  test "a Langfuse host with credentials before it shows only the host" do
+    Ai::Health.any_instance.stubs(:tracing).returns({ mode: :content, host: "#{MARKER}:#{MARKER}@x.langfuse.com", both_set: false })
+
+    text = Ai::Diagnostics.new.to_s
+    assert_no_match(/#{MARKER}/i, text)
+    assert_includes text, "content to x.langfuse.com"
+  end
+
+  test "a model named by a URL or under a server's host keeps only its last part" do
+    endpoint = Ai::Config.current.endpoints.first
+    named = [ "https://#{MARKER}.internal/v1/qwen3", "registry.#{MARKER}.lan/team/qwen3" ].map { ai_model(name: _1, endpoint:) }
+    Ai::Config.override = Ai::Config.new(endpoints: [ endpoint ], models: named,
+                                         routes: { categorize: named.map { Ai::Route.new(feature: :categorize, model: _1) } })
+
+    text = Ai::Diagnostics.new.to_s
+    assert_no_match(/#{MARKER}/i, text)
+    assert_includes text, "categorize: local-1/qwen3 > local-1/qwen3"
+  end
+
   test "it's in English whatever the page's language" do
     assert_equal Ai::Diagnostics.new.to_s, I18n.with_locale(:de) { Ai::Diagnostics.new.to_s }
   end

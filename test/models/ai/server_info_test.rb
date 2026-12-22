@@ -27,6 +27,18 @@ class Ai::ServerInfoTest < ActiveSupport::TestCase
     assert_nil Ai::ServerInfo.context_window(ai_model)
   end
 
+  test "an answer in another shape is nil, not an error" do
+    stub_request(:get, "http://llama.local:8080/props").to_return(json(total_slots: 2, default_generation_settings: 0))
+    assert_nil Ai::ServerInfo.context_window(ai_model(endpoint: ai_endpoint(base_url: "http://llama.local:8080/v1", preset: "llama_cpp")))
+
+    ollama = ai_model(name: "qwen3", endpoint: ai_endpoint(base_url: "http://ollama.local:11434/v1", preset: "ollama"))
+    stub_request(:get, "http://ollama.local:11434/api/ps").to_return(json(models: [ 1 ]))
+    assert_nil Ai::ServerInfo.context_window(ollama)
+    stub_request(:get, "http://ollama.local:11434/api/ps").to_return(json(models: []))
+    stub_request(:post, "http://ollama.local:11434/api/show").to_return(json(model_info: 1))
+    assert_nil Ai::ServerInfo.context_window(ollama)
+  end
+
   private
     def json(body) = { status: 200, headers: { "Content-Type" => "application/json" }, body: body.to_json }
 end

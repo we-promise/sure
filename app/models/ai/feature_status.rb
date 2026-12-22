@@ -18,7 +18,7 @@ class Ai::FeatureStatus < Data.define(:key, :state, :availability)
       resolved = Ai::Routes::CONSENT_ROWS.index_with do |key|
         if !family.ai_consented?(key) then :off
         elsif !family.ai_consent_covers?(key, Ai::Routes.sends_for(key, family:)) then Ai::Availability.unavailable(key, :consent_outdated)
-        else Ai::Router.new(family:, user: (user unless Ai::Routes.background?(key))).resolve(key, consent: false)
+        else household_plan(family, key, user)
         end
       end
       build(resolved)
@@ -27,15 +27,31 @@ class Ai::FeatureStatus < Data.define(:key, :state, :availability)
     # The same for the instance's own routes, whatever each household agreed to.
     def for_instance(config: Ai::Config.current)
       router = Ai::Router.new(family: nil, config:)
-      build(Ai::Routes::CONSENT_ROWS.index_with { |key| agent_chat(key, config) || router.resolve(key, consent: false) })
+      build(Ai::Routes::CONSENT_ROWS.index_with { |key| with_agents(key, router.resolve(key, consent: false), config) })
     end
 
     private
-      # Chat can be served by external assistants alone, which the router offers only to a family
-      # that chose one.
-      def agent_chat(key, config)
-        routes = config.routes_for(key)
-        Ai::Plan.new(feature: key, lane: :interactive, routes:) if key == :chat && routes.any? && routes.all?(&:agent?)
+      # An external assistant limited to some members serves the household's chat when it serves
+      # any of them, so an outage that stops their chat still shows.
+      def household_plan(family, key, user)
+        user = nil if Ai::Routes.background?(key)
+        result = Ai::Router.new(family:, user:).resolve(key, consent: false)
+        return result unless key == :chat && family.chat_mode_external? && result.try(:reason) == :not_configured
+
+        family.users.where.not(id: user&.id).each do |member|
+          plan = Ai::Router.new(family:, user: member).resolve(key, consent: false)
+          return plan if plan.is_a?(Ai::Plan)
+        end
+        result
+      end
+
+      # Chat can be served by external assistants too, which the router offers only to a family
+      # that chose one: the instance's chat is down only when neither kind answers.
+      def with_agents(key, result, config)
+        agents = key == :chat ? config.routes_for(key).select(&:agent?) : []
+        return result if agents.empty?
+
+        Ai::Plan.new(feature: key, lane: :interactive, routes: (result.is_a?(Ai::Plan) ? result.routes : []) + agents)
       end
 
       def build(resolved)
