@@ -64,6 +64,23 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     end
   end
 
+  test "linked refunds are not offered as income or detected as recurring" do
+    account = accounts(:depository)
+    pairs = Array.new(3) do |i|
+      date = Date.current - (i * 30) - 1
+      purchase = account.entries.create!(date: date - 3, amount: 60 + (i * 40), currency: "USD", name: "Shop order #{i}", entryable: Transaction.new)
+      [ account.entries.create!(date: date, amount: -50, currency: "USD", name: "SHOP PAYOUT", entryable: Transaction.new), purchase ]
+    end
+    assert_includes income_names, "SHOP PAYOUT"
+
+    pairs.each { |refund, purchase| Refund.link!(refund: refund.transaction, purchase: purchase.transaction) }
+
+    assert_not_includes income_names, "SHOP PAYOUT"
+    assert_not_includes @identifier.candidate_patterns(sign: :inflow).map { |candidate| candidate[:name] }, "SHOP PAYOUT"
+    @identifier.identify_recurring_patterns
+    assert_not @family.recurring_transactions.exists?(name: "SHOP PAYOUT")
+  end
+
   test "candidate_patterns offers undeclared recurring shapes and skips claimed, junk, and wrong-sign ones" do
     account = @family.accounts.first
 
@@ -1202,6 +1219,10 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     end
 
   private
+    def income_names
+      @identifier.income_source_candidates(min_occurrences: 1).map { |candidate| candidate[:name] }
+    end
+
     # Three same-day charges inside the detection window: the smallest thing
     # the Identifier will turn into a monthly series.
     def detected_monthly_series
