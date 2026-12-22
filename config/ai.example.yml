@@ -78,12 +78,12 @@
 #     json_mode: auto                      # auto (default) | strict | json_object | none: how structured output is asked for
 #     streaming: true                      # false for a server that can't stream: chat shows each reply only once it's whole
 #     models:
-#       - name: llama3.1:8b                # pull it first: docker compose exec ollama ollama pull llama3.1:8b
+#       - name: llama3.1:8b                # pull it first: docker compose -f compose.example.ai.yml exec ollama ollama pull llama3.1:8b
 #         capabilities: [tools, streaming, structured_output]   # any of: tools vision documents ocr thinking streaming structured_output embedding judge calibrated_confidence
 #         context_window: 16384            # tokens one request may use; at most the server's own (Ollama: OLLAMA_CONTEXT_LENGTH)
 #         max_output_tokens: 2048          # the reply limit sent with each request; no line sends none
 #         batch_size: 10                   # at most this many transactions or merchants in one call (default 25)
-#       - name: qwen4:35b-a3b              # pull it first: docker compose exec ollama ollama pull qwen4:35b-a3b
+#       - name: qwen4:35b-a3b              # pull it first: docker compose -f compose.example.ai.yml exec ollama ollama pull qwen4:35b-a3b
 #         capabilities: [tools, vision, ocr, thinking, streaming, structured_output]
 #         ocr_prompt: markdown             # for an ocr model read through chat: markdown | unlimited_ocr_2
 
@@ -94,7 +94,7 @@
 #     base_url: http://ollama:11434/v1
 #     exact_base_url: true                 # use base_url as written, without adding /v1
 #     models:
-#       - name: mxbai-embed-large          # pull it first: docker compose exec ollama ollama pull mxbai-embed-large
+#       - name: mxbai-embed-large          # pull it first: docker compose -f compose.example.ai.yml exec ollama ollama pull mxbai-embed-large
 #         capabilities: [embedding]
 #         embedding_dimensions: 1024       # must match the model; another size starts a new chunks table
 #         search_threshold: 0.5            # a search result needs this score to count (default 0.3, calibrated on OpenAI's store)
@@ -135,7 +135,8 @@
 ## over when one fails before answering. An entry is "endpoint/model", or a mapping that overrides
 ## that entry's prompt folder, JSON mode, reasoning effort or context window.
 ## Uncommenting a feature's line replaces that feature's whole route; a feature with no line here
-## has no AI while this file is the source. The features and what each needs and sends are in the
+## has no AI while this file is the source. Keep only models of endpoints you uncommented: a route
+## naming any other stops the file loading. The features and what each needs and sends are in the
 ## routing table in docs/llm-guides/ai-pipeline.md.
 # routes:
 #   chat:              [openai_compatible/llama3.1:8b, openai/gpt-6.2-sol, external_assistant/openclaw/main]   # an agent here serves households whose chat mode is External

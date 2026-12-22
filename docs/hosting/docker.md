@@ -418,7 +418,7 @@ docker compose -f compose.ai.yml --profile local-ai up -d
 
 Open **Settings → Instance AI → Endpoints** and add an endpoint from a preset: a cloud provider
 with its key, or, with `--profile local-ai`, the **Ollama** preset with the URL
-`http://ollama:11434/v1` (pull a model first: `docker compose exec ollama ollama pull llama3.1:8b`).
+`http://ollama:11434/v1` (pull a model first: `docker compose -f compose.ai.yml exec ollama ollama pull llama3.1:8b`).
 Then each household turns features on under **Settings → AI features**. The
 [AI guide's quickstart](ai.md#quickstart) has the steps, and [Local models](ai.md#local-models)
 the Ollama details.
