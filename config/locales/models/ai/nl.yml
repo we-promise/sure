@@ -18,3 +18,8 @@ nl:
         member: "%{feature} is gepauzeerd tot een gezinsbeheerder bekijkt wat het nu stuurt."
       no_family_consent:
         admin: "%{feature} is uit voor je huishouden. Zet het aan onder Instellingen → AI-functies."
+    consent_rows:
+      shadow_categorize: 'Categorieën: vergelijking met een tweede model'
+    sends:
+      document_chunks: Tekstblokken van je opgeslagen documenten, naar een embedding-model
+      whole_documents: Je opgeslagen documenten als volledige bestanden naar een vectoropslag

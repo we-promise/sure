@@ -18,3 +18,8 @@ tr:
         member: "%{feature}, bir aile yöneticisi artık neyi gönderdiğini gözden geçirene kadar duraklatıldı."
       no_family_consent:
         admin: "%{feature} hanenizde kapalı. Ayarlar → Yapay zeka özellikleri bölümünden açın."
+    consent_rows:
+      shadow_categorize: 'Kategoriler: ikinci bir modelle karşılaştırma'
+    sends:
+      document_chunks: Saklanan belgelerinizin metin parçaları, bir gömme modeline
+      whole_documents: Saklanan belgelerinizin tamamı, dosya olarak, bir vektör deposuna
