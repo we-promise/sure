@@ -4,10 +4,11 @@ uk:
     ai:
       usage:
         unknown_cost: Н/Д
+        no_price: Без ціни
         breakdown:
           title: За функцією та моделлю
           feature: Функція
-          model: Ендпоінт / модель
+          model: Постачальник / модель
           calls: Виклики
           input: Токени на вході
           output: Токени на виході
@@ -15,47 +16,49 @@ uk:
           cost_per_call: За виклик
           unpriced:
             one: "%{count} виклик без ціни"
+            other: "%{count} виклику без ціни"
             few: "%{count} виклики без ціни"
             many: "%{count} викликів без ціни"
-            other: "%{count} виклику без ціни"
         show:
-          start_date: "Дата початку"
-          end_date: "Дата закінчення"
-          filter: "Фільтрувати"
-          total_calls: "Усього викликів"
-          avg_cost_per_call: "Середня вартість/виклик"
-          based_on_calls: "На основі %{with_cost} з %{total} викликів з даними про вартість"
-          total_tokens: "Усього токенів"
-          prompt: "промпт"
-          completion: "завершення"
-          total_cost: "Загальна вартість"
-          recent_usage: "Нещодавнє використання"
-          col_date: "Дата"
-          col_model: "Модель"
-          col_tokens: "Токени"
-          col_cost: "Вартість"
-          failed: "Не вдалося"
-          no_usage_data: "Даних про використання за вибраний період не знайдено"
-          cost_estimates_title: "Про оцінку вартості"
+          page_title: Історія використання
+          subtitle: Що використовувала кожна функція ШІ та скільки це коштувало.
+          start_date: Дата початку
+          end_date: Дата закінчення
+          filter: Фільтрувати
           this_month: Цього місяця
           limits_note: Місячні ліміти рахуються з 1-го числа, в UTC.
           cost_by_key: "%{server} за ключами цього сервера, %{own} за нашими ключами"
           our_key: Наш ключ
           col_feature: Функція
-          cancelled: Скасовано
-          recent_usage_scope: Кожен виклик показує всі свої запити, навіть ті, що поза вибраними датами, тому його сума може відрізнятися від підсумків вище, де враховано лише запити в межах діапазону.
+          total_calls: Усього викликів
           requests_in_calls:
             one: "%{count} запит, включно з повторами"
+            other: "%{count} запиту, включно з повторами"
             few: "%{count} запити, включно з повторами"
             many: "%{count} запитів, включно з повторами"
-            other: "%{count} запиту, включно з повторами"
+          total_tokens: Усього токенів
+          prompt: промпт
+          completion: завершення
+          total_cost: Загальна вартість
+          avg_cost_per_call: Середня вартість/виклик
+          based_on_calls: На основі %{with_cost} з %{total} викликів з даними про вартість
+          recent_usage: Нещодавнє використання
+          recent_usage_scope: Кожен виклик показує всі свої запити, навіть ті, що поза вибраними датами, тому його сума може відрізнятися від підсумків вище, де враховано лише запити в межах діапазону.
+          col_date: Дата
+          col_model: Модель
+          col_tokens: Токени
+          col_cost: Вартість
+          failed: Не вдалося
+          cancelled: Скасовано
+          no_usage_data: Даних про використання за вибраний період не знайдено
+          cost_estimates_title: Про оцінку вартості
           cost_estimates_prices: Вартість оцінено за цінами моделей, які публікує RubyLLM, або за цінами, заданими для моделі, на момент кожного виклику. Фактична вартість може відрізнятися. Моделі без відомої ціни показують «Н/Д» і не враховуються в підсумках вартості.
         requests:
           summary:
             one: "%{count} запит"
+            other: "%{count} запиту"
             few: "%{count} запити"
             many: "%{count} запитів"
-            other: "%{count} запиту"
           request: Запит %{number}
           http_status: HTTP %{code}
           tokens: "%{prompt}/%{completion} токенів"

@@ -4,10 +4,11 @@ pl:
     ai:
       usage:
         unknown_cost: nd.
+        no_price: Bez ceny
         breakdown:
           title: Według funkcji i modelu
           feature: Funkcja
-          model: Punkt końcowy / model
+          model: Dostawca / model
           calls: Wywołania
           input: Tokeny wejściowe
           output: Tokeny wyjściowe
@@ -15,47 +16,49 @@ pl:
           cost_per_call: Na wywołanie
           unpriced:
             one: "%{count} wywołanie bez ceny"
+            other: "%{count} wywołania bez ceny"
             few: "%{count} wywołania bez ceny"
             many: "%{count} wywołań bez ceny"
-            other: "%{count} wywołania bez ceny"
         show:
-          col_cost: Koszt
-          col_date: Data
-          col_model: Model
-          col_tokens: Tokeny
-          completion: odpowiedź
-          cost_estimates_title: O szacowaniu kosztów
-          end_date: Data końcowa
-          failed: Nieudane
-          filter: Filtruj
-          no_usage_data: Brak danych o użyciu dla wybranego okresu
-          prompt: zapytanie
-          recent_usage: Ostatnie użycie
+          page_title: Historia użycia
+          subtitle: Co zużyła każda funkcja AI i ile to kosztowało.
           start_date: Data początkowa
-          total_cost: Łączny koszt
-          total_calls: "Łączna liczba wywołań"
-          avg_cost_per_call: "Śr. koszt/wywołanie"
-          based_on_calls: "Na podstawie %{with_cost} z %{total} wywołań z danymi o koszcie"
-          total_tokens: Łączna liczba tokenów
+          end_date: Data końcowa
+          filter: Filtruj
           this_month: Ten miesiąc
           limits_note: Limity miesięczne liczą się od 1. dnia miesiąca, w UTC.
           cost_by_key: "%{server} na kluczach tego serwera, %{own} na naszych kluczach"
           our_key: Nasz klucz
           col_feature: Funkcja
-          cancelled: Anulowane
-          recent_usage_scope: Każde wywołanie pokazuje wszystkie swoje żądania, także te spoza wybranego zakresu dat, więc jego suma może różnić się od sum powyżej, które liczą tylko żądania w tym zakresie.
+          total_calls: Łączna liczba wywołań
           requests_in_calls:
             one: "%{count} żądanie, w tym ponowienia"
+            other: "%{count} żądania, w tym ponowienia"
             few: "%{count} żądania, w tym ponowienia"
             many: "%{count} żądań, w tym ponowienia"
-            other: "%{count} żądania, w tym ponowienia"
+          total_tokens: Łączna liczba tokenów
+          prompt: zapytanie
+          completion: odpowiedź
+          total_cost: Łączny koszt
+          avg_cost_per_call: Śr. koszt/wywołanie
+          based_on_calls: Na podstawie %{with_cost} z %{total} wywołań z danymi o koszcie
+          recent_usage: Ostatnie użycie
+          recent_usage_scope: Każde wywołanie pokazuje wszystkie swoje żądania, także te spoza wybranego zakresu dat, więc jego suma może różnić się od sum powyżej, które liczą tylko żądania w tym zakresie.
+          col_date: Data
+          col_model: Model
+          col_tokens: Tokeny
+          col_cost: Koszt
+          failed: Nieudane
+          cancelled: Anulowane
+          no_usage_data: Brak danych o użyciu dla wybranego okresu
+          cost_estimates_title: O szacowaniu kosztów
           cost_estimates_prices: Koszty są szacowane na podstawie cen modeli publikowanych przez RubyLLM albo cen ustawionych dla modelu w momencie każdego wywołania. Rzeczywiste koszty mogą się różnić. Modele bez znanej ceny pokazują „nd.” i nie są wliczane do sum kosztów.
         requests:
           summary:
             one: "%{count} żądanie"
+            other: "%{count} żądania"
             few: "%{count} żądania"
             many: "%{count} żądań"
-            other: "%{count} żądania"
           request: Żądanie %{number}
           http_status: HTTP %{code}
           tokens: "%{prompt}/%{completion} tokenów"

@@ -4,10 +4,11 @@ zh-TW:
     ai:
       usage:
         unknown_cost: 不適用
+        no_price: 無價格
         breakdown:
           title: 依功能與模型
           feature: 功能
-          model: 端點 / 模型
+          model: 供應商 / 模型
           calls: 呼叫次數
           input: 輸入 token 數
           output: 輸出 token 數
@@ -17,34 +18,36 @@ zh-TW:
             one: "%{count} 次呼叫未定價"
             other: "%{count} 次呼叫未定價"
         show:
+          page_title: 使用紀錄
+          subtitle: 各 AI 功能使用了什麼，以及花費多少。
           start_date: 開始日期
           end_date: 結束日期
           filter: 篩選
-          total_calls: "總呼叫數"
-          avg_cost_per_call: "平均每次呼叫費用"
-          based_on_calls: "根據 %{total} 次呼叫中有費用資料的 %{with_cost} 次計算"
+          this_month: 本月
+          limits_note: 每月上限從每月 1 日起以 UTC 計算。
+          cost_by_key: 此伺服器的金鑰 %{server}，我們的金鑰 %{own}
+          our_key: 我們的金鑰
+          col_feature: 功能
+          total_calls: 總呼叫數
+          requests_in_calls:
+            one: "%{count} 個請求，包含重試"
+            other: "%{count} 個請求，包含重試"
           total_tokens: Token 總數
           prompt: 提示 Token
           completion: 輸出 Token
           total_cost: 總費用
+          avg_cost_per_call: 平均每次呼叫費用
+          based_on_calls: 根據 %{total} 次呼叫中有費用資料的 %{with_cost} 次計算
           recent_usage: 近期使用量
+          recent_usage_scope: 每次呼叫都會顯示其所有請求，即使在所選日期範圍之外，因此其總計可能與上方總計不同，上方總計僅計入範圍內的請求。
           col_date: 日期
           col_model: 模型
           col_tokens: Token 數
           col_cost: 費用
           failed: 已失敗
+          cancelled: 已取消
           no_usage_data: 所選期間內查無使用資料
           cost_estimates_title: 關於費用預估
-          this_month: 本月
-          limits_note: 每月上限從每月 1 日起以 UTC 計算。
-          cost_by_key: "此伺服器的金鑰 %{server}，我們的金鑰 %{own}"
-          our_key: 我們的金鑰
-          col_feature: 功能
-          cancelled: 已取消
-          recent_usage_scope: 每次呼叫都會顯示其所有請求，即使在所選日期範圍之外，因此其總計可能與上方總計不同，上方總計僅計入範圍內的請求。
-          requests_in_calls:
-            one: "%{count} 個請求，包含重試"
-            other: "%{count} 個請求，包含重試"
           cost_estimates_prices: 費用是根據每次呼叫時 RubyLLM 發布的模型價格或模型上設定的價格估算的。實際費用可能有所不同。沒有已知價格的模型會顯示「不適用」，且不計入費用總額。
         requests:
           summary:

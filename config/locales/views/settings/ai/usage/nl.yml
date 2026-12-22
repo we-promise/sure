@@ -4,10 +4,11 @@ nl:
     ai:
       usage:
         unknown_cost: n.v.t.
+        no_price: Geen prijs
         breakdown:
           title: Per functie en model
           feature: Functie
-          model: Endpoint / model
+          model: Aanbieder / model
           calls: Aanroepen
           input: Tokens in
           output: Tokens uit
@@ -17,34 +18,36 @@ nl:
             one: "%{count} aanroep zonder prijs"
             other: "%{count} aanroepen zonder prijs"
         show:
-          start_date: "Startdatum"
-          end_date: "Einddatum"
-          filter: "Filteren"
-          total_calls: "Totaal aantal aanroepen"
-          avg_cost_per_call: "Gem. kosten/aanroep"
-          based_on_calls: "Gebaseerd op %{with_cost} van %{total} aanroepen met kostengegevens"
-          total_tokens: "Totaal aantal tokens"
-          prompt: "prompt"
-          completion: "voltooiing"
-          total_cost: "Totale kosten"
-          recent_usage: "Recent gebruik"
-          col_date: "Datum"
-          col_model: "Model"
-          col_tokens: "Tokens"
-          col_cost: "Kosten"
-          failed: "Mislukt"
-          no_usage_data: "Geen gebruiksgegevens gevonden voor de geselecteerde periode"
-          cost_estimates_title: "Over kostenschattingen"
+          page_title: Gebruiksgeschiedenis
+          subtitle: Wat elke AI-functie heeft gebruikt en wat het heeft gekost.
+          start_date: Startdatum
+          end_date: Einddatum
+          filter: Filteren
           this_month: Deze maand
           limits_note: Maandelijkse limieten tellen vanaf de 1e, in UTC.
           cost_by_key: "%{server} met de sleutels van deze server, %{own} met onze sleutels"
           our_key: Onze sleutel
           col_feature: Functie
-          cancelled: Geannuleerd
-          recent_usage_scope: Elke aanroep toont al zijn verzoeken, ook die buiten de geselecteerde datums, dus het totaal kan afwijken van de totalen hierboven, die alleen verzoeken binnen de periode tellen.
+          total_calls: Totaal aantal aanroepen
           requests_in_calls:
             one: "%{count} verzoek, nieuwe pogingen inbegrepen"
             other: "%{count} verzoeken, nieuwe pogingen inbegrepen"
+          total_tokens: Totaal aantal tokens
+          prompt: prompt
+          completion: voltooiing
+          total_cost: Totale kosten
+          avg_cost_per_call: Gem. kosten/aanroep
+          based_on_calls: Gebaseerd op %{with_cost} van %{total} aanroepen met kostengegevens
+          recent_usage: Recent gebruik
+          recent_usage_scope: Elke aanroep toont al zijn verzoeken, ook die buiten de geselecteerde datums, dus het totaal kan afwijken van de totalen hierboven, die alleen verzoeken binnen de periode tellen.
+          col_date: Datum
+          col_model: Model
+          col_tokens: Tokens
+          col_cost: Kosten
+          failed: Mislukt
+          cancelled: Geannuleerd
+          no_usage_data: Geen gebruiksgegevens gevonden voor de geselecteerde periode
+          cost_estimates_title: Over kostenschattingen
           cost_estimates_prices: Kosten zijn schattingen op basis van de modelprijzen die RubyLLM publiceert, of de prijzen die op een model zijn ingesteld, op het moment van elke aanroep. Werkelijke kosten kunnen afwijken. Modellen zonder bekende prijs tonen "n.v.t." en worden niet meegenomen in de kostentotalen.
         requests:
           summary:

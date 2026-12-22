@@ -4,10 +4,11 @@ zh-CN:
     ai:
       usage:
         unknown_cost: 不适用
+        no_price: 无价格
         breakdown:
           title: 按功能和模型
           feature: 功能
-          model: 端点 / 模型
+          model: 提供商/模型
           calls: 调用次数
           input: 输入令牌数
           output: 输出令牌数
@@ -17,12 +18,17 @@ zh-CN:
             one: "%{count} 次调用未定价"
             other: "%{count} 次调用未定价"
         show:
+          page_title: 使用历史
+          subtitle: 每个 AI 功能的使用情况及其费用。
           start_date: 开始日期
           end_date: 结束日期
           filter: 筛选
-          total_calls: "调用总数"
-          avg_cost_per_call: "平均每次调用费用"
-          based_on_calls: "基于 %{with_cost} / %{total} 次带费用数据的调用"
+          this_month: 本月
+          limits_note: 月度限额从每月 1 日起按 UTC 计算。
+          cost_by_key: "%{server} 使用此服务器的密钥，%{own} 使用我们的密钥"
+          our_key: 我们的密钥
+          col_feature: 功能
+          total_calls: 调用总数
           requests_in_calls:
             one: "%{count} 次请求（含重试）"
             other: "%{count} 次请求（含重试）"
@@ -30,6 +36,8 @@ zh-CN:
           prompt: 提示词
           completion: 补全
           total_cost: 总费用
+          avg_cost_per_call: 平均每次调用费用
+          based_on_calls: 基于 %{with_cost} / %{total} 次带费用数据的调用
           recent_usage: 最近用量
           recent_usage_scope: 每次调用都会显示其全部请求（包括所选日期范围之外的请求），因此其合计可能与上方仅统计所选范围内请求的总计不同。
           col_date: 日期
@@ -40,20 +48,15 @@ zh-CN:
           cancelled: 已取消
           no_usage_data: 所选时间段内未找到用量数据
           cost_estimates_title: 关于费用预估
-          this_month: 本月
-          limits_note: 月度限额从每月 1 日起按 UTC 计算。
-          cost_by_key: "%{server} 使用此服务器的密钥，%{own} 使用我们的密钥"
-          our_key: 我们的密钥
-          col_feature: 功能
           cost_estimates_prices: 费用是根据每次调用时 RubyLLM 发布的模型价格或模型上设置的价格估算的。实际费用可能有所不同。没有已知价格的模型显示“不适用”，且不计入费用总额。
         requests:
           summary:
             one: "%{count} 次请求"
             other: "%{count} 次请求"
-          request: "请求 %{number}"
+          request: 请求 %{number}
+          http_status: HTTP %{code}
           tokens: "%{prompt}/%{completion} tokens"
           status:
             succeeded: 成功
             failed: 失败
             cancelled: 已取消
-          http_status: HTTP %{code}

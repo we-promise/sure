@@ -1,0 +1,44 @@
+---
+es:
+  settings:
+    ai:
+      prompts:
+        label: Prompt
+        info: Las instrucciones que Sure da al modelo. Automático elige la versión que se ajusta al modelo. Simple añade un ejemplo de respuesta, para modelos pequeños.
+        info_two: Las instrucciones que Sure da al modelo.
+        edit: Editar
+        edit_named: Editar el prompt de %{feature}
+        automatic_picked: Automático (%{version})
+        versions:
+          automatic: Automático
+          standard: Estándar
+          simple: Simple
+          anthropic: Para Claude
+          own: Propio
+        prompt_field:
+          version: Versión
+          version_info: Automático elige la versión que se ajusta al modelo. Simple añade un ejemplo de la respuesta, para modelos pequeños y servidores que ignoran el formato estricto.
+          version_info_two: Automático es el de Sure. Propio parte de él.
+          words: Instrucciones
+          our_words: Nuestras instrucciones
+          limit: Estas sustituyen las instrucciones de Sure. Hasta %{count} caracteres.
+          limit_chat: Estas sustituyen las instrucciones de Sure, incluidos sus límites sobre asesoramiento financiero. Hasta %{count} caracteres.
+          limit_insight: Hasta %{count} caracteres. Se rellenan %%{title}, %%{body}, %%{period} y %%{facts}.
+          format_missing: 'Esto omite el ejemplo {"%{key}": ...} que necesitan los modelos pequeños, así que algunas respuestas pueden ser inutilizables.'
+          insight_dig_in: Profundizar con IA
+          insight_dig_in_help: La pregunta que se envía al abrir un análisis en el chat.
+          save: Guardar
+          save_named: Guardar %{name}
+          names:
+            chat_system: instrucciones del chat
+            insight_dig_in: la pregunta para los análisis
+            categorize_transactions: Instrucciones de las categorías
+            detect_merchants: Instrucciones de los comercios
+        show:
+          title: Prompt de %{feature}
+          dropped:
+            title: Se ha dejado a un lado un segundo prompt
+            body: Ahora hay uno por función, sea cual sea el proveedor que la ejecute. Tenías dos, así que se conservó el del proveedor en uso. El otro aparece abajo hasta que guardes esta página.
+        update:
+          saved: Prompt guardado.
+          invalid: Elige una versión.

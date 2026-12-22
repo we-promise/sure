@@ -4,10 +4,11 @@ de:
     ai:
       usage:
         unknown_cost: k. A.
+        no_price: Kein Preis
         breakdown:
           title: Nach Funktion und Modell
           feature: Funktion
-          model: Endpunkt / Modell
+          model: Anbieter / Modell
           calls: Aufrufe
           input: Tokens ein
           output: Tokens aus
@@ -17,43 +18,45 @@ de:
             one: "%{count} Aufruf ohne Preis"
             other: "%{count} Aufrufe ohne Preis"
         show:
-          col_cost: Kosten
-          col_date: Datum
-          col_model: Modell
-          col_tokens: Tokens
-          completion: Antwort
-          cost_estimates_title: Zur Kostenschätzung
-          end_date: Enddatum
-          failed: Fehler
-          filter: Filtern
-          no_usage_data: Für den gewählten Zeitraum liegen keine Nutzungsdaten vor
-          prompt: Prompt
-          recent_usage: Letzte Nutzung
+          page_title: Nutzungsverlauf
+          subtitle: Was jede KI-Funktion genutzt hat und was es gekostet hat.
           start_date: Startdatum
-          total_cost: Kosten gesamt
-          total_calls: "Aufrufe gesamt"
-          avg_cost_per_call: "Ø Kosten/Aufruf"
-          based_on_calls: "Grundlage sind %{with_cost} von %{total} Aufrufen mit Kostendaten"
-          total_tokens: Tokens gesamt
-          requests_in_calls:
-            one: "%{count} Anfrage, Wiederholungen eingeschlossen"
-            other: "%{count} Anfragen, Wiederholungen eingeschlossen"
-          recent_usage_scope: "Jeder Aufruf zeigt alle seine Anfragen, auch solche außerhalb des gewählten Zeitraums. Seine Summe kann deshalb von den Summen oben abweichen, die nur Anfragen im Zeitraum zählen."
-          cancelled: "Abgebrochen"
+          end_date: Enddatum
+          filter: Filtern
           this_month: Diesen Monat
           limits_note: Monatslimits zählen ab dem 1. in UTC.
           cost_by_key: "%{server} mit den Schlüsseln dieses Servers, %{own} mit unseren Schlüsseln"
           our_key: Unser Schlüssel
           col_feature: Funktion
+          total_calls: Aufrufe gesamt
+          requests_in_calls:
+            one: "%{count} Anfrage, Wiederholungen eingeschlossen"
+            other: "%{count} Anfragen, Wiederholungen eingeschlossen"
+          total_tokens: Tokens gesamt
+          prompt: Prompt
+          completion: Antwort
+          total_cost: Kosten gesamt
+          avg_cost_per_call: Ø Kosten/Aufruf
+          based_on_calls: Grundlage sind %{with_cost} von %{total} Aufrufen mit Kostendaten
+          recent_usage: Letzte Nutzung
+          recent_usage_scope: Jeder Aufruf zeigt alle seine Anfragen, auch solche außerhalb des gewählten Zeitraums. Seine Summe kann deshalb von den Summen oben abweichen, die nur Anfragen im Zeitraum zählen.
+          col_date: Datum
+          col_model: Modell
+          col_tokens: Tokens
+          col_cost: Kosten
+          failed: Fehler
+          cancelled: Abgebrochen
+          no_usage_data: Für den gewählten Zeitraum liegen keine Nutzungsdaten vor
+          cost_estimates_title: Zur Kostenschätzung
           cost_estimates_prices: Die Kosten sind Schätzungen auf Basis der von RubyLLM veröffentlichten Modellpreise oder der am Modell hinterlegten Preise zum Zeitpunkt jedes Aufrufs. Die tatsächlichen Kosten können abweichen. Modelle ohne bekannten Preis zeigen "k. A." und fließen nicht in die Kostensummen ein.
         requests:
           summary:
             one: "%{count} Anfrage"
             other: "%{count} Anfragen"
-          request: "Anfrage %{number}"
+          request: Anfrage %{number}
+          http_status: HTTP %{code}
           tokens: "%{prompt}/%{completion} Tokens"
           status:
-            succeeded: "Erfolgreich"
-            failed: "Fehlgeschlagen"
-            cancelled: "Abgebrochen"
-          http_status: HTTP %{code}
+            succeeded: Erfolgreich
+            failed: Fehlgeschlagen
+            cancelled: Abgebrochen

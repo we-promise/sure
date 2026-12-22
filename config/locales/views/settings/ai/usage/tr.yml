@@ -4,10 +4,11 @@ tr:
     ai:
       usage:
         unknown_cost: Yok
+        no_price: Fiyat yok
         breakdown:
           title: Özelliğe ve modele göre
           feature: Özellik
-          model: Uç nokta / model
+          model: Sağlayıcı / model
           calls: Çağrılar
           input: Giriş jetonları
           output: Çıkış jetonları
@@ -17,34 +18,36 @@ tr:
             one: Fiyatı olmayan %{count} çağrı
             other: Fiyatı olmayan %{count} çağrı
         show:
-          col_cost: Maliyet
-          col_date: Tarih
-          col_model: Model
-          col_tokens: Token
-          completion: tamamlama
-          cost_estimates_title: Maliyet Tahminleri Hakkında
-          end_date: Bitiş Tarihi
-          failed: Başarısız
-          filter: Filtrele
-          no_usage_data: Seçilen dönem için kullanım verisi bulunamadı
-          prompt: istem
-          recent_usage: Son Kullanım
+          page_title: Kullanım geçmişi
+          subtitle: Her yapay zeka özelliğinin ne kullandığı ve maliyetinin ne olduğu.
           start_date: Başlangıç Tarihi
-          total_cost: Toplam Maliyet
-          total_calls: "Toplam Çağrı"
-          avg_cost_per_call: "Ort. Maliyet/Çağrı"
-          based_on_calls: "Toplam %{total} çağrının maliyet verisi bulunan %{with_cost} tanesine dayanmaktadır"
-          total_tokens: Toplam Token
+          end_date: Bitiş Tarihi
+          filter: Filtrele
           this_month: Bu ay
           limits_note: Aylık limitler ayın 1'inden itibaren UTC olarak sayılır.
           cost_by_key: "%{server} bu sunucunun anahtarlarıyla, %{own} kendi anahtarlarımızla"
           our_key: Kendi anahtarımız
           col_feature: Özellik
-          cancelled: İptal edildi
-          recent_usage_scope: Her çağrı, seçilen tarihlerin dışındakiler de dahil tüm isteklerini gösterir; bu yüzden toplamı, yalnızca aralıktaki istekleri sayan yukarıdaki toplamlardan farklı olabilir.
+          total_calls: Toplam Çağrı
           requests_in_calls:
             one: "%{count} istek, yeniden denemeler dahil"
             other: "%{count} istek, yeniden denemeler dahil"
+          total_tokens: Toplam Token
+          prompt: istem
+          completion: tamamlama
+          total_cost: Toplam Maliyet
+          avg_cost_per_call: Ort. Maliyet/Çağrı
+          based_on_calls: Toplam %{total} çağrının maliyet verisi bulunan %{with_cost} tanesine dayanmaktadır
+          recent_usage: Son Kullanım
+          recent_usage_scope: Her çağrı, seçilen tarihlerin dışındakiler de dahil tüm isteklerini gösterir; bu yüzden toplamı, yalnızca aralıktaki istekleri sayan yukarıdaki toplamlardan farklı olabilir.
+          col_date: Tarih
+          col_model: Model
+          col_tokens: Token
+          col_cost: Maliyet
+          failed: Başarısız
+          cancelled: İptal edildi
+          no_usage_data: Seçilen dönem için kullanım verisi bulunamadı
+          cost_estimates_title: Maliyet Tahminleri Hakkında
           cost_estimates_prices: Maliyetler, her çağrı sırasında RubyLLM'nin yayımladığı model fiyatlarına veya modelde ayarlanan fiyatlara göre tahmin edilir. Gerçek maliyetler farklı olabilir. Bilinen fiyatı olmayan modeller "Yok" gösterir ve maliyet toplamlarına dahil edilmez.
         requests:
           summary:

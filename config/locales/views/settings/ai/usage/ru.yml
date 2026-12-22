@@ -4,10 +4,11 @@ ru:
     ai:
       usage:
         unknown_cost: Н/Д
+        no_price: Без цены
         breakdown:
           title: По функции и модели
           feature: Функция
-          model: Эндпоинт / модель
+          model: Провайдер / модель
           calls: Вызовы
           input: Токены на входе
           output: Токены на выходе
@@ -15,47 +16,49 @@ ru:
           cost_per_call: За вызов
           unpriced:
             one: "%{count} вызов без цены"
+            other: "%{count} вызова без цены"
             few: "%{count} вызова без цены"
             many: "%{count} вызовов без цены"
-            other: "%{count} вызова без цены"
         show:
-          col_cost: Стоимость
-          col_date: Дата
-          col_model: Модель
-          col_tokens: Токены
-          completion: ответ
-          cost_estimates_title: Оценка стоимости
-          end_date: Дата окончания
-          failed: Неудачно
-          filter: Фильтр
-          no_usage_data: Данные об использовании за выбранный период не найдены
-          prompt: запрос
-          recent_usage: Недавнее использование
+          page_title: История использования
+          subtitle: Что использовала каждая функция ИИ и сколько это стоило.
           start_date: Дата начала
-          total_cost: Общая стоимость
-          total_calls: "Всего вызовов"
-          avg_cost_per_call: "Средняя стоимость/вызов"
-          based_on_calls: "Основано на %{with_cost} из %{total} вызовов с данными о стоимости"
-          total_tokens: Всего токенов
+          end_date: Дата окончания
+          filter: Фильтр
           this_month: В этом месяце
           limits_note: Месячные лимиты считаются с 1-го числа, в UTC.
           cost_by_key: "%{server} по ключам этого сервера, %{own} по нашим ключам"
           our_key: Наш ключ
           col_feature: Функция
-          cancelled: Отменено
-          recent_usage_scope: Каждый вызов показывает все свои запросы, даже те, что вне выбранных дат, поэтому его сумма может отличаться от итогов выше, где учитываются только запросы в выбранном диапазоне.
+          total_calls: Всего вызовов
           requests_in_calls:
             one: "%{count} запрос, включая повторы"
+            other: "%{count} запроса, включая повторы"
             few: "%{count} запроса, включая повторы"
             many: "%{count} запросов, включая повторы"
-            other: "%{count} запроса, включая повторы"
+          total_tokens: Всего токенов
+          prompt: запрос
+          completion: ответ
+          total_cost: Общая стоимость
+          avg_cost_per_call: Средняя стоимость/вызов
+          based_on_calls: Основано на %{with_cost} из %{total} вызовов с данными о стоимости
+          recent_usage: Недавнее использование
+          recent_usage_scope: Каждый вызов показывает все свои запросы, даже те, что вне выбранных дат, поэтому его сумма может отличаться от итогов выше, где учитываются только запросы в выбранном диапазоне.
+          col_date: Дата
+          col_model: Модель
+          col_tokens: Токены
+          col_cost: Стоимость
+          failed: Неудачно
+          cancelled: Отменено
+          no_usage_data: Данные об использовании за выбранный период не найдены
+          cost_estimates_title: Оценка стоимости
           cost_estimates_prices: Стоимость рассчитана по ценам моделей, которые публикует RubyLLM, или по ценам, заданным для модели, на момент каждого вызова. Фактическая стоимость может отличаться. Модели без известной цены показывают «Н/Д» и не включаются в итоговую стоимость.
         requests:
           summary:
             one: "%{count} запрос"
+            other: "%{count} запроса"
             few: "%{count} запроса"
             many: "%{count} запросов"
-            other: "%{count} запроса"
           request: Запрос %{number}
           http_status: HTTP %{code}
           tokens: "%{prompt}/%{completion} токенов"
