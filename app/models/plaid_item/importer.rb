@@ -6,12 +6,12 @@ class PlaidItem::Importer
 
   def import
     fetch_and_import_item_data
-    returned_ids = fetch_and_import_accounts_data
+    holdings_found = fetch_and_import_accounts_data
     plaid_item.good! if plaid_item.requires_update?
-    returned_ids
+    holdings_found
   rescue Plaid::ApiError => e
     handle_plaid_error(e)
-    Set.new
+    0
   end
 
   private
@@ -56,15 +56,15 @@ class PlaidItem::Importer
       # Fetch before opening the import transaction so retry diagnostics survive
       # exhausted retries or a later account import failure.
       transactions_cursor = snapshot.transactions_cursor
+      holdings_found = 0
 
       PlaidItem.transaction do
         snapshot.accounts.each do |raw_account|
           plaid_account = plaid_account_for(raw_account, returned_ids: returned_ids)
 
-          PlaidAccount::Importer.new(
-            plaid_account,
-            account_snapshot: snapshot.get_account_data(raw_account.account_id)
-          ).import
+          data = snapshot.get_account_data(raw_account.account_id)
+          PlaidAccount::Importer.new(plaid_account, account_snapshot: data).import
+          holdings_found += data.investments_data&.holdings&.size.to_i
         end
 
         clear_liabilities_of_omitted_accounts(snapshot)
@@ -72,7 +72,7 @@ class PlaidItem::Importer
         # Once we know all data has been imported, save the cursor to avoid re-fetching the same data next time
         plaid_item.update!(next_cursor: transactions_cursor)
       end
-      returned_ids.to_set
+      holdings_found
     end
 
     def plaid_account_for(raw_account, returned_ids:)

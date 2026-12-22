@@ -13,7 +13,7 @@ class Balance::Materializer
     @window_start_date = window_start_date
   end
 
-  def materialize_balances
+  def materialize_balances(required: false)
     Balance.transaction do
       # Every materialization of an account -- a sync, or a lot edit's
       # restatement -- locks the account row before writing anything, so two of
@@ -24,7 +24,11 @@ class Balance::Materializer
       @strategy ||= account.linked? ? :reverse : :forward
       Rails.logger.info("Processing balances (#{strategy})")
       # An independent job may already be queued when the first snapshot fails.
-      next if account.defer_plaid_materialization?
+      if account.defer_plaid_materialization?
+        # An atomic security edit cannot commit without its restatement.
+        raise "Waiting for a verified Plaid holdings snapshot" if required
+        next
+      end
 
       @had_derived_position = derived_position?
       @had_calculated_position = calculated_position?

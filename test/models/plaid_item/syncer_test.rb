@@ -95,9 +95,21 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal 7, ledger.holdings.find_by!(date: Date.current).qty
   end
 
+  test "cached holdings can be processed without counting them as freshly fetched" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:get_account_data).returns(OpenStruct.new(investments_data: nil))
+    sync = syncs(:plaid_item)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
+
+    assert_equal 0, sync.sync_stats.fetch("holdings_found")
+    assert_equal 1, sync.sync_stats.fetch("holdings_processed")
+    assert_equal 2, feed.reload.raw_holdings_payload.fetch("holdings").size
+  end
+
   test "ordinary holdings committed before a later validation failure still count as processed" do
     account = plaid_accounts(:one)
-    @plaid_item.stubs(:import_latest_plaid_data)
+    @plaid_item.stubs(:import_latest_plaid_data).returns(2)
     @plaid_item.stubs(:schedule_account_syncs)
     account.update!(
       plaid_type: "investment", plaid_subtype: "brokerage", current_balance: 50,
@@ -677,7 +689,9 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
       PlaidItem::Importer.any_instance.stubs(:fetch_and_import_item_data)
       PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([ OpenStruct.new(account_id: account.plaid_id) ])
       PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_cursor).returns("after")
-      PlaidItem::AccountsSnapshot.any_instance.stubs(:get_account_data)
+      PlaidItem::AccountsSnapshot.any_instance.stubs(:get_account_data).returns(
+        OpenStruct.new(investments_data: OpenStruct.new(holdings: [ 2, 3 ]))
+      )
       PlaidAccount::Importer.any_instance.stubs(:import)
       account.update!(
         plaid_type: "investment", plaid_subtype: "brokerage", current_balance: balance,

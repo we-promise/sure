@@ -465,6 +465,22 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert @holding.security_locked?
   end
 
+  test "a remap cannot commit while Plaid trades are newer than the snapshot" do
+    link = AccountProvider.create!(provider: plaid_accounts(:one), account: @account)
+    @holding.update!(account_provider: link, date: Date.yesterday)
+    original = @holding.security
+    Account::ProviderImportAdapter.new(@account).import_trade(security: original, quantity: 1, price: 10,
+      amount: 10, currency: "USD", date: Date.current, external_id: "new-buy", source: "plaid")
+    assert @account.reload.defer_plaid_materialization?
+
+    assert_no_difference -> { Security.count } do
+      patch remap_security_holding_path(@holding), params: { security_id: "NEWREMAP|XNAS" }
+    end
+    assert_equal I18n.t("holdings.remap_security.failed"), flash[:alert]
+    assert_equal original, @holding.reload.security
+    assert_equal original, @account.entries.find_by!(external_id: "new-buy").entryable.security
+  end
+
   test "remap_security rolls the remap back when re-materialising fails" do
     old_security_id = @holding.security_id
     create_trade(@holding.security, account: @account, qty: 3, price: 10, date: Date.current)

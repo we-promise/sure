@@ -15,7 +15,7 @@ class PlaidItem::Syncer
 
     # Phase 1: Import data from Plaid API
     sync.update!(status_text: "Importing accounts from Plaid...") if sync.respond_to?(:status_text)
-    returned_ids = plaid_item.import_latest_plaid_data
+    holdings_found = plaid_item.import_latest_plaid_data
 
     # Phase 2: Process the raw Plaid data and create/update internal domain objects
     # This must happen before the linked/unlinked check because process_accounts
@@ -55,8 +55,7 @@ class PlaidItem::Syncer
       collect_transaction_stats(sync, account_ids: account_ids, source: "plaid")
     end
 
-    fetched = plaid_item.plaid_accounts.select { |account| returned_ids.nil? || returned_ids.include?(account.plaid_id) }
-    collect_holdings_stats(sync, holdings_count: count_holdings(fetched))
+    collect_holdings_stats(sync, holdings_count: holdings_found)
     collect_holdings_stats(sync, holdings_count: results.sum(&:holdings_processed), label: "processed")
     errors = results.flat_map do |result|
       messages = []
@@ -74,12 +73,4 @@ class PlaidItem::Syncer
   def perform_post_sync
     # no-op
   end
-
-  private
-
-    def count_holdings(plaid_accounts)
-      plaid_accounts.sum do |pa|
-        pa.raw_holdings_payload&.dig("holdings")&.size || 0
-      end
-    end
 end

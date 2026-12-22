@@ -108,7 +108,7 @@ class HoldingsController < ApplicationController
         new_security.save!
         @holding.remap_security!(new_security)
         strategy = account.linked? ? :reverse : :forward
-        Balance::Materializer.new(account, strategy: strategy, security_ids: [ new_security.id ]).materialize_balances
+        Balance::Materializer.new(account, strategy: strategy, security_ids: [ new_security.id ]).materialize_balances(required: true)
       end
     rescue StandardError => e
       Rails.logger.warn("remap_security failed for holding #{@holding.id}: #{e.class}: #{e.message}")
@@ -174,7 +174,7 @@ class HoldingsController < ApplicationController
         @holding.reset_security_to_provider!
         if reset
           strategy = account.linked? ? :reverse : :forward
-          Balance::Materializer.new(account, strategy: strategy, security_ids: security_ids).materialize_balances
+          Balance::Materializer.new(account, strategy: strategy, security_ids: security_ids).materialize_balances(required: true)
         end
       end
     rescue StandardError => e
