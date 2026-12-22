@@ -322,6 +322,19 @@ class Security::MergerTest < ActiveSupport::TestCase
     assert primary.reload.primary?
   end
 
+  test "moves a family's watchlist item onto the target, one row where it watches both" do
+    family = families(:dylan_family)
+    other = families(:empty)
+    family.watchlist_items.create!(security: @placeholder)
+    kept = family.watchlist_items.create!(security: @listed)
+    moved = other.watchlist_items.create!(security: @placeholder)
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ kept.id ], family.watchlist_items.ids
+    assert_equal @listed.id, moved.reload.security_id
+  end
+
   test "copies a locked manual classification onto an unlocked target" do
     lock_classification(@placeholder, asset_class: "equity", asset_sub_class: "etf", sector: "Technology", industry: "Software", region: "europe")
     before = classification_of(@listed)
