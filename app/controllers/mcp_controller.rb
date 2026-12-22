@@ -73,6 +73,8 @@ class McpController < ApplicationController
       case method
       when "initialize"
         handle_initialize(params)
+      when "ping"
+        {}
       when "tools/list"
         handle_tools_list
       when "tools/call"
