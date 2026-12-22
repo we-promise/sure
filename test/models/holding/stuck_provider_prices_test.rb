@@ -609,4 +609,16 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
       sync
     end
   end
+
+  # An unlink that commits after the stuck days were read leaves the account
+  # without a link while the calculation is still running.
+  test "a legacy reconciliation on a stuck day stands when the link is gone mid-calculation" do
+    build_stuck_feed
+    sync
+    @account.stubs(:account_providers).returns(AccountProvider.none)
+
+    balance = Balance::ReverseCalculator.new(@account).calculate.find { |b| b.date == 1.day.ago.to_date }
+
+    assert_equal 1500, balance.balance
+  end
 end

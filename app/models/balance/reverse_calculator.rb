@@ -104,12 +104,15 @@ class Balance::ReverseCalculator < Balance::BaseCalculator
 
     # A reconciliation with no origin predates the marker. It is the
     # provider's when it was created while the account's current link existed;
-    # an unlink deletes its link, so one from an earlier link reads as the
-    # user's.
+    # an unlink deletes its link, so one from an earlier link, or from an
+    # account whose link went during this calculation, reads as the user's.
     def provider_reconciliation?(entry)
       return entry.entryable.origin == "provider" if entry.entryable.origin
 
-      entry.created_at >= account.account_providers.minimum(:created_at)
+      first_link_at = account.account_providers.minimum(:created_at)
+      return false unless first_link_at
+
+      entry.created_at >= first_link_at
     end
 
     # Negative entries amount on an "asset" account means, "account value has increased"
