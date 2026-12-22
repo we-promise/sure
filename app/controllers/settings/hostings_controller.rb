@@ -291,7 +291,9 @@ class Settings::HostingsController < ApplicationController
       raw_endpoint = hosting_params[:jev_endpoint].to_s.strip
       stored_endpoint = Setting.jev_endpoint
       if stored_endpoint.present? && raw_endpoint == Ai::Instrumentation::Redactor.url(stored_endpoint)
-        # Saving the redacted display value would strip the credentials from the stored URL.
+        # The field shows the stored endpoint redacted, and auto-submits on
+        # blur, so this is the page echoing it back, not a change. Saving it
+        # would strip the credentials the operator put in the URL.
       elsif raw_endpoint.blank?
         Setting.jev_endpoint = nil
       else
@@ -351,7 +353,10 @@ class Settings::HostingsController < ApplicationController
       redirect_to settings_hosting_path, notice: t(".success")
     end
   rescue Setting::ValidationError => error
-    # Keep submitted values visible when validation prevents saving them.
+    # Preserve user-submitted OpenAI config so the form re-renders with their
+    # input intact (issue #1824). The form auto-submits on blur, so a partial
+    # entry (e.g. URI base before model) hits validation and would otherwise
+    # be wiped because the view reads from the unchanged Setting.* values.
     @openai_uri_base_input = hosting_params[:openai_uri_base] if hosting_params.key?(:openai_uri_base)
     @openai_model_input = hosting_params[:openai_model] if hosting_params.key?(:openai_model)
     @anthropic_base_url_input = hosting_params[:anthropic_base_url] if hosting_params.key?(:anthropic_base_url)
