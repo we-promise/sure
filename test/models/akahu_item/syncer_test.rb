@@ -128,16 +128,18 @@ class AkahuItem::SyncerTest < ActiveSupport::TestCase
     assert_equal 1, @akahu_item.unlinked_accounts_count
   end
 
-  test "a failed account processing is counted as the sync's error" do
+  test "a failed account processing fails the sync with its error before balances are calculated" do
     linked = link_account("acc_linked")
     AkahuItem::Importer.any_instance.stubs(:import).returns(success: true)
     @akahu_item.stubs(:process_accounts).returns([ { akahu_account_id: linked.id, success: false } ])
+    @akahu_item.expects(:schedule_account_syncs).never
+    message = I18n.t("akahu_items.syncer.account_processing_failed", count: 1)
 
     sync = Sync.create!(syncable: @akahu_item)
-    @akahu_item.syncer.perform_sync(sync)
+    error = assert_raises(ProviderItem::Syncer::SafeSyncError) { @akahu_item.syncer.perform_sync(sync) }
 
-    assert_equal [ I18n.t("akahu_items.syncer.account_processing_failed", count: 1) ],
-                 sync.reload.sync_stats["errors"].map { |error| error["message"] }
+    assert_equal message, error.message
+    assert_equal [ message ], sync.reload.sync_stats["errors"].map { |error| error["message"] }
   end
 
   # Every locale that translated the old sync failure keeps it under the kit's key.
