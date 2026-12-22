@@ -1328,7 +1328,7 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-120.50"), @enable_banking_account.reload.current_balance
   end
 
-  test "fetch_and_update_balance leaves a deferred-debit card's same-day non-negative available balance out of the tiebreak" do
+  test "fetch_and_update_balance leaves a deferred-debit card's same-day positive available balance out of the tiebreak" do
     link_account(CreditCard.create!)
     store_deferred_debit_purchase
     @mock_provider.stubs(:get_account_balances).returns(
@@ -1359,13 +1359,32 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-1050.00"), @enable_banking_account.reload.current_balance
   end
 
-  test "fetch_and_update_balance keeps a stale previously closed balance on a deferred-debit card over a newer zero available balance" do
+  test "fetch_and_update_balance clears a deferred-debit card's previous cycle once its available balance is zero" do
+    link_account(CreditCard.create!)
+    store_deferred_debit_purchase
+    # The PRCD was debited from the current account and the new cycle has no
+    # purchase yet: keeping it would count that debt twice.
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        { balance_type: "PRCD", reference_date: "2026-02-28", balance_amount: { amount: "-1500.00", currency: "EUR" } },
+        { balance_type: "ITAV", reference_date: "2026-03-31", balance_amount: { amount: "0.00", currency: "EUR" } }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+    assert_equal BigDecimal("0"), @enable_banking_account.reload.current_balance
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+    assert_equal BigDecimal("0"), @enable_banking_account.current_account.reload.balance
+  end
+
+  test "fetch_and_update_balance keeps a stale previously closed balance on a deferred-debit card over a newer positive available balance" do
     link_account(CreditCard.create!)
     store_deferred_debit_purchase
     @mock_provider.stubs(:get_account_balances).returns(
       balances: [
         { balance_type: "PRCD", reference_date: "2026-02-28", balance_amount: { amount: "-1500.00", currency: "EUR" } },
-        { balance_type: "ITAV", reference_date: "2026-03-31", balance_amount: { amount: "0.00", currency: "EUR" } }
+        { balance_type: "ITAV", reference_date: "2026-03-31", balance_amount: { amount: "900.00", currency: "EUR" } }
       ]
     )
 

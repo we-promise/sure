@@ -880,13 +880,15 @@ class EnableBankingItem::Importer
     # On a credit card read as debt, a CLAV/ITAV is remaining credit (mBank PL),
     # negative on a card over its limit, so it can't replace a booked balance on
     # freshness. Except on a STET deferred-debit card (BPCE), which reports the
-    # current cycle's outstanding amount only as a negative ITAV, next to the
-    # previous cycle's closed PRCD. Other providers' cards keep the PRCD.
+    # current cycle's outstanding amount only as a negative ITAV, or zero before
+    # its first purchase, next to the previous cycle's PRCD, already debited from
+    # the current account. Other providers' cards keep the PRCD.
     def remaining_credit_balance?(enable_banking_account, balance, period_boundary_type)
       return false unless AVAILABLE_FRESHNESS_TYPES.include?(normalize_balance_type(balance[:balance_type]))
 
+      amount = signed_balance_amount(balance)
       !(%w[prcd previouslyclosedbooked].include?(period_boundary_type) &&
-        signed_balance_amount(balance)&.negative? &&
+        amount && !amount.positive? &&
         stet_country? &&
         deferred_debit_card?(enable_banking_account))
     end
