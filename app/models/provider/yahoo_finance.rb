@@ -456,7 +456,8 @@ class Provider::YahooFinance < Provider
       return health_result(:unavailable, http_status: response.status) unless response.success?
 
       chart = JSON.parse(response.body)["chart"]
-      healthy = chart.is_a?(Hash) && chart["error"].blank? && chart["result"].is_a?(Array) && chart["result"].first.is_a?(Hash)
+      result = chart["result"].first if chart.is_a?(Hash) && chart["error"].blank? && chart["result"].is_a?(Array)
+      healthy = result.is_a?(Hash) && result["meta"].is_a?(Hash) && result["meta"].present?
       health_result(healthy ? :healthy : :unavailable, http_status: response.status)
     rescue Faraday::Error => e
       health_result(:unavailable, exception_class: e.class.name, http_status: e.response&.dig(:status))

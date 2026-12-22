@@ -90,7 +90,10 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
   end
 
   test "health_status classifies malformed and empty chart responses as unavailable" do
-    [ "not-json", '{"chart":{"result":[]}}', '{"chart":{"result":[null]}}', '{"chart":{"result":"invalid"}}' ].each do |body|
+    [
+      "not-json", '{"chart":{"result":[]}}', '{"chart":{"result":[null]}}', '{"chart":{"result":"invalid"}}',
+      '{"chart":{"result":[{}]}}', '{"chart":{"result":[{"meta":{}}]}}', '{"chart":{"result":[{"meta":"invalid"}]}}'
+    ].each do |body|
       @cache.clear
       stub_health_chart_responses(health_response(status: 200, body: body))
 
@@ -123,17 +126,15 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     finish = Queue.new
     calls = 0
     chart_client = Object.new
+    healthy = healthy_chart_response
+    unavailable = health_response(status: 503)
     chart_client.define_singleton_method(:get) do |*_args|
       calls += 1
-      next healthy_chart_response if calls == 1
+      next healthy if calls == 1
 
       started << true
       finish.pop
-      health_response(status: 503)
-    end
-    chart_client.define_singleton_method(:healthy_chart_response) { health_response(status: 200, body: '{"chart":{"result":[{}]}}') }
-    chart_client.define_singleton_method(:health_response) do |status:, body: ""|
-      OpenStruct.new(status: status, body: body, headers: {}, success?: status.between?(200, 299))
+      unavailable
     end
     @provider.stubs(:health_chart_client).returns(chart_client)
 
