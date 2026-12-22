@@ -293,9 +293,13 @@ class Portfolio::Performance
       rows = daily_returns.rows
       returns = daily_returns.returns
       held_from = held_from_date(rows)
-      held = held_from ? rows.select { |row| row.date >= held_from } : []
       held_returns = held_from ? returns.select { |date, _r| date >= held_from } : []
       held_days = held_from ? (rows.last.date - held_from).to_i + 1 : 0
+      # Days that contribute no return, without the empty lead-in: a day that
+      # held nothing is not one that could not be measured. A journal that
+      # could not be valued is a valuation failure wherever it falls, so it
+      # is always disclosed.
+      suppressed_dates = rows.select { |row| row.suppressed && (row.unvalued_journal || (held_from && row.date >= held_from)) }.map(&:date)
       rate_missing = daily_returns.rate_missing?
 
       drivers = Portfolio::Drivers.new(daily_returns)
@@ -327,13 +331,13 @@ class Portfolio::Performance
         volatility: withhold_time_weighted ? nil : annualized_volatility(held_returns),
         max_drawdown: withhold_time_weighted ? nil : drawdown(returns),
         index_series: withhold_time_weighted ? [] : rebased_index(returns),
-        drivers: drivers.to_h,
+        # The drivers' amounts are the whole series'; their suppression count is
+        # the one :suppressed_dates reports, so the two cannot disagree.
+        drivers: drivers.to_h.merge(suppressed_days: suppressed_dates.size),
         # The rule #money_weighted_supported? applies to each account.
         flows_known: return_scopes.values.all? { |scope| scope.balance_days.zero? || scope.supports_money_weighted_return? },
         rate_missing: rate_missing,
-        # Not the empty lead-in: those days held nothing, which is not the
-        # same as a day that could not be measured.
-        suppressed_dates: held.select(&:suppressed).map(&:date),
+        suppressed_dates: suppressed_dates,
         day_count: rows.size
       }
     end
@@ -391,8 +395,14 @@ class Portfolio::Performance
       return @first_held_date = nil if accounts.empty?
 
       cutoffs = active_until_dates.compact.to_h { |id, date| [ id.to_s, date.to_date ] }
+      # An account cut off before the period opens is not in the series at all
+      # (Portfolio::DailyReturns drops it from every day), so its history
+      # cannot start the span. One cut off later keeps what it carried in.
+      in_scope = accounts.reject { |account| (cutoff = cutoffs[account.id.to_s]) && cutoff < @period.start_date }
+      return @first_held_date = nil if in_scope.empty?
+
       scope = Balance.joins(:account)
-        .where(account_id: accounts.map(&:id))
+        .where(account_id: in_scope.map(&:id))
         .where("balances.currency = accounts.currency")
         .where(EXPOSURE_COLUMNS.map { |column| "COALESCE(balances.#{column}, 0) <> 0" }.join(" OR "))
 

@@ -1329,6 +1329,54 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_not_nil with_offset.annualized_twr, "held from January, a full year"
   end
 
+  test "the drivers' suppressed day count leaves out the empty lead-in too" do
+    lead_in_case
+
+    result = performance(start_date: @lead_in_start, end_date: @lead_in_end)
+
+    assert_equal result.suppressed_dates.size, result.drivers[:suppressed_days]
+    assert_equal 0, result.drivers[:suppressed_days]
+  end
+
+  # B was cut off in 2024, so it is in no day of 2026. A's money arrives in
+  # July: 2026 was held for 184 days, too few to annualise.
+  test "an account cut off before a picked period does not start its held span" do
+    expired = create_portfolio_account(family: @family)
+    lay_balance account: expired, date: Date.new(2024, 6, 1), opening: 0, closing: 500, cash_flow: 500
+    start_date = Date.new(2026, 1, 1)
+    end_date = Date.new(2026, 12, 31)
+    lay_balance account: @account, date: start_date, opening: 0, closing: 0
+    lay_balance account: @account, date: Date.new(2026, 7, 1), opening: 0, closing: 1_000, cash_flow: 1_000
+    lay_balance account: @account, date: end_date, opening: 1_000, closing: 1_100, market_flow: 100
+    deposit account: @account, date: Date.new(2026, 7, 1), amount: 1_000
+
+    result = Portfolio::Performance.new(
+      family: @family, account_ids: [ @account.id, expired.id ],
+      period: Period.custom(start_date: start_date, end_date: end_date),
+      active_until_dates: { expired.id => Date.new(2024, 12, 31) }
+    )
+
+    assert_in_delta 0.10, result.twr.to_f, 0.000001
+    assert_nil result.annualized_twr
+  end
+
+  # A journal that could not be valued is a valuation failure, not an empty
+  # day, so it stays disclosed even before the money arrives.
+  test "an unvalued journal before the first held day is still reported as suppressed" do
+    day_three = @day_two + 1.day
+    buy_trade account: @account, date: @day_one - 30, qty: 1, price: 1
+    lay_balance account: @account, date: @day_one, opening: 0, closing: 0
+    security_journal account: @account, date: @day_one, qty: 5
+    lay_balance account: @account, date: @day_two, opening: 0, closing: 1_000, cash_flow: 1_000
+    lay_balance account: @account, date: day_three, opening: 1_000, closing: 1_100, market_flow: 100
+    deposit account: @account, date: @day_two, amount: 1_000
+
+    result = performance(end_date: day_three)
+
+    assert result.daily_returns.rows.first.unvalued_journal, "the fixture must be an unvalued journal day"
+    assert_includes result.suppressed_dates, @day_one
+  end
+
   private
     # 2025-01-01..2026-12-31 (730 days); the account opens on 2025-07-01 with
     # 1,000 and ends at 1,210: 549 days held, 21% earned.
