@@ -341,6 +341,21 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_equal 1440, balance_on(2)
   end
 
+  # A run is judged per security across the account's providers, so a run that
+  # moves to a second provider is measured from the first one's live price.
+  test "a run that moves to a second provider is measured from the first provider's live price" do
+    build_stuck_feed
+    snaptrade_account = @family.snaptrade_items.create!(name: "SnapTrade", client_id: "c", consumer_key: "k")
+      .snaptrade_accounts.create!(name: "Second", snaptrade_account_id: "second", currency: "USD")
+    second = AccountProvider.create!(account: @account, provider: snaptrade_account)
+    @account.holdings.where(date: 5.days.ago.to_date..).update_all(account_provider_id: second.id)
+
+    sync
+
+    assert_equal 92, holding_on(1).price
+    assert_equal 100, holding_on(5).provider_price
+  end
+
   # An unlink deletes the link, so only the current one dates the account's
   # linking: a reconciliation from an earlier link reads as the user's.
   test "after a relink, an unmarked reconciliation from the earlier link is the user's" do
