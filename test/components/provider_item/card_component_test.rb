@@ -49,6 +49,18 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     assert_not_includes html, "Brex Card"
   end
 
+  # Provider partials generated before the card read stats from its connection
+  # still pass sync_stats_map:; the card accepts it and renders as without it.
+  test "a partial that still passes sync_stats_map renders the same card" do
+    stale_map = { @item.id => { "total_accounts" => 9, "linked_accounts" => 2, "unlinked_accounts" => 7 } }
+    without_map = render_card(user: :family_admin, visible: :all) { |visible| ProviderItem::CardComponent.new(item: @item, visible_accounts: visible) }
+    with_map = render_card(user: :family_admin, visible: :all) do |visible|
+      ProviderItem::CardComponent.new(item: @item, visible_accounts: visible, sync_stats_map: stale_map)
+    end
+
+    assert_equal normalise_provider_item_html(without_map), normalise_provider_item_html(with_map)
+  end
+
   # The accounts page passes counts and institutions precomputed per connection.
   # Values that differ from the model's own show which one the card read.
   test "the card reads the accounts page's precomputed counts over the model's" do
