@@ -92,6 +92,27 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("akahu_items.setup_accounts.fetch_failed")
   end
 
+  test "setup hides stored accounts after Akahu rejects the token until a refresh succeeds" do
+    @akahu_account.update!(account_type: "SAVINGS", current_balance: 250)
+    error = Provider::Akahu::AkahuError.new("Invalid Akahu user token", :unauthorized)
+    refreshed = akahu_payload(@akahu_account.account_id, @akahu_account.name, "SAVINGS", current: 300)
+    Provider::Akahu.any_instance.stubs(:get_accounts).raises(error).then.returns([ refreshed ])
+
+    get setup_accounts_akahu_item_url(@akahu_item)
+
+    assert_response :success
+    assert_includes response.body, I18n.t("akahu_items.setup_accounts.fetch_failed")
+    assert_select "input[name='account_types[#{@akahu_account.id}]']", count: 0
+    assert_select "form[action=?] button[type=submit][disabled]", complete_account_setup_akahu_item_path(@akahu_item)
+
+    get setup_accounts_akahu_item_url(@akahu_item)
+
+    assert_response :success
+    assert_select "input[name='account_types[#{@akahu_account.id}]'][value=Depository]"
+    assert_select "form[action=?] button[type=submit]:not([disabled])", complete_account_setup_akahu_item_path(@akahu_item)
+    assert_equal 300, @akahu_account.reload.current_balance
+  end
+
   test "complete_account_setup uses Akahu account type suggestion subtype for investment accounts" do
     @akahu_account.update!(account_type: "KIWISAVER")
 
