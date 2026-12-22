@@ -37,6 +37,10 @@ class Settings::Ai::RoutesControllerTest < ActionDispatch::IntegrationTest
     assert_empty ids.tally.select { |_, count| count > 1 }.keys
     switch = css_select("input[name='options[ai_local_chat_first]'][role=switch]").sole
     assert_equal I18n.t("settings.ai.routes.index.local_chat_first"), css_select("##{switch["aria-labelledby"]}").sole.text.strip
+    advanced = css_select("form[action='#{settings_ai_route_path(:chat)}'] fieldset").first
+    assert_equal %w[entries[0][json_mode] entries[0][prompt]], advanced.css("select, input").first(2).pluck("name")
+    assert_empty advanced.css("[id]").pluck("id").grep(/[\[\]]/), "Turbo's morph can't look up an id with brackets"
+    assert_empty advanced.css("label").pluck("for") - advanced.css("[id]").pluck("id"), "a label names no field"
   end
 
   test "a save replaces the feature's list in the submitted order" do
