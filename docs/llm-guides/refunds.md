@@ -359,6 +359,22 @@ open suggestions and keeps confirmed links.
   row. The checkbox is behind Preview features. With only refunds listed, the
   summary's Income slot reads "Refunds" with what they gave back.
 
+## API
+
+- `/api/v1/transactions` rows carry `refund_of_transaction_id`,
+  `refund_transaction_ids` and `net_cost_decimal`, only for sides the caller can
+  see (`Refund::VisibleLinks`, loaded once per page). `kind` is `refund` on
+  a refund, and `type=refund` lists them, linked or not.
+- `PATCH /api/v1/transactions/:id` takes `transaction[refund]`: true marks
+  incoming money as a refund with no purchase (Preview features), false takes
+  the mark off, refused while a link exists.
+- `POST` and `DELETE /api/v1/transactions/:id/refund`
+  (`Api::V1::RefundsController`) link and unlink, by the dialog's rules: write
+  access to both accounts, and Preview features for linking only. A purchase
+  with a refund the caller can't see refuses every amount alike.
+- The split endpoints still refuse a refunded purchase, and suggestions and
+  linking only the part that fits aren't in the API.
+
 ## Accepted limitations
 
 Deliberate trade-offs, so a review need not raise them again:

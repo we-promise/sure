@@ -577,7 +577,7 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
 
   test "a present but empty filter is refused, except search" do
     { start_date: "a date in YYYY-MM-DD format", account_id: "a valid UUID", account_ids: "a list of valid UUIDs",
-      min_amount: "a number of at most 20 digits", type: "one of: income, expense", budget_id: "a valid UUID",
+      min_amount: "a number of at most 20 digits", type: "one of: income, expense, refund", budget_id: "a valid UUID",
       exclude_split_parents: "true or false", excluded: "true or false" }.each do |key, expected|
       get "#{api_v1_transactions_url}?#{key}=", headers: api_headers(@api_key)
       assert_response :unprocessable_entity
@@ -664,11 +664,68 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ expense.entryable_id ], index_ids
   end
 
-  test "type accepts only income or expense" do
+  test "type refund lists refunds with and without a purchase, not other income" do
+    date = report_filter_date
+    purchase = create_transaction(account: @account, amount: 100, date:)
+    refund = create_transaction(account: @account, amount: -30, date:)
+    unlinked_refund = create_transaction(account: @account, amount: -25, date:, kind: "refund")
+    create_transaction(account: @account, amount: -20, date:)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    get api_v1_transactions_url, params: report_filter_params(type: "refund"), headers: api_headers(@api_key)
+
+    assert_equal [ refund, unlinked_refund ].map(&:entryable_id).sort, index_ids.sort
+  end
+
+  test "index links refunds and purchases without a query per row" do
+    link_pair = lambda do |name|
+      purchase = create_transaction(account: @account, amount: 100, name: name, date: 5.days.ago.to_date)
+      refund = create_transaction(account: @account, amount: -30, name: "#{name} refund", date: 2.days.ago.to_date)
+      Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+    end
+    link = link_pair.call("Baseline")
+    baseline_queries = count_db_queries { get api_v1_transactions_url, params: { per_page: 100 }, headers: api_headers(@api_key) }
+
+    rows = JSON.parse(response.body)["transactions"].index_by { |row| row["id"] }
+    assert_equal link.outflow_transaction_id, rows[link.inflow_transaction_id]["refund_of_transaction_id"]
+    assert_equal [ link.inflow_transaction_id ], rows[link.outflow_transaction_id]["refund_transaction_ids"]
+    assert_equal "70.0", rows[link.outflow_transaction_id]["net_cost_decimal"]
+
+    3.times { |i| link_pair.call("More #{i}") }
+    expanded_queries = count_db_queries { get api_v1_transactions_url, params: { per_page: 100 }, headers: api_headers(@api_key) }
+    assert_equal baseline_queries, expanded_queries
+  end
+
+  test "index converts foreign refunds at stored rates in one query, without the provider" do
+    link_foreign = lambda do |name, days_ago|
+      ExchangeRate.create!(from_currency: "EUR", to_currency: @account.currency, date: days_ago.days.ago.to_date, rate: 1.5)
+      purchase = create_transaction(account: @account, amount: 100, name: name, date: 30.days.ago.to_date)
+      refund = create_transaction(account: @account, amount: -20, currency: "EUR", name: "#{name} refund", date: days_ago.days.ago.to_date)
+      Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+    end
+    link = link_foreign.call("Baseline", 2)
+    ExchangeRate.expects(:find_or_fetch_rate).never
+    get_index = -> { get api_v1_transactions_url, params: { per_page: 100 }, headers: api_headers(@api_key) }
+    net_cost = -> { JSON.parse(response.body)["transactions"].find { |row| row["id"] == link.outflow_transaction_id }["net_cost_decimal"] }
+
+    baseline_queries = count_db_queries(&get_index)
+    assert_equal "70.0", net_cost.call
+
+    ExchangeRate.unstub(:find_or_fetch_rate)
+    [ 4, 6, 8 ].each { |days_ago| link_foreign.call("More #{days_ago}", days_ago) }
+    ExchangeRate.expects(:find_or_fetch_rate).never
+    assert_equal baseline_queries, count_db_queries(&get_index)
+
+    ExchangeRate.where(from_currency: "EUR").delete_all
+    get_index.call
+    assert_nil net_cost.call
+  end
+
+  test "type accepts only the listed values" do
     %w[transfer incomes].each do |value|
       get api_v1_transactions_url, params: { type: value }, headers: api_headers(@api_key)
       assert_response :unprocessable_entity, "expected #{value.inspect} to be refused"
-      assert_equal "type must be one of: income, expense", JSON.parse(response.body)["message"]
+      assert_equal "type must be one of: income, expense, refund", JSON.parse(response.body)["message"]
     end
   end
 
@@ -2167,6 +2224,17 @@ end
     end
     assert_response :forbidden
     assert_equal "You do not have permission to delete this transaction", JSON.parse(response.body)["message"]
+  end
+
+  test "a read_write member cannot change the refund mark" do
+    key, entry = shared_member_key_and_entry("read_write")
+
+    [ { refund: true }, { refund: false }, { notes: "x", refund: false } ].each do |attrs|
+      patch api_v1_transaction_url(entry.transaction), params: { transaction: attrs }, headers: api_headers(key)
+      assert_response :forbidden, "expected #{attrs.keys} to be refused"
+    end
+    assert_nil entry.reload.notes
+    assert_equal "standard", entry.transaction.kind
   end
 
   test "a read_write member can annotate but not change financial fields or delete" do

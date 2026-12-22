@@ -8,6 +8,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
   INVALID_NATURE_MESSAGE = "nature must be one of: #{NATURES.join(", ")}".freeze
   # The index `type` filter, as Transaction::Search natures.
   TYPE_FILTER_NATURES = { "income" => "inflow", "expense" => "outflow" }.freeze
+  TYPE_FILTERS = [ *TYPE_FILTER_NATURES.keys, "refund" ].freeze
 
   # Ensure proper scope authorization for read vs write access
   before_action :ensure_read_scope, only: [ :index, :show ]
@@ -18,6 +19,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
   before_action :ensure_write_permission, only: [ :update, :destroy ]
   # Outside the write actions' catch-all rescues for the same reason.
   before_action :set_user_modified, only: [ :create, :update ]
+  before_action :set_refund_mark, only: :update
 
   def index
     transactions_query = @search.transactions_scope.includes(
@@ -39,6 +41,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     @per_page = safe_per_page_param
 
     @split_parent_entry_ids = split_parent_entry_ids_for(@transactions)
+    @refund_links = Refund::VisibleLinks.new(@transactions.map(&:id), user: current_resource_owner)
 
     # Rails will automatically use app/views/api/v1/transactions/index.json.jbuilder
     render :index
@@ -160,6 +163,10 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     return render_validation_error("Unknown tag id") if tags_provided? && unknown_tag_ids?
     return render_validation_error("Unknown category id") if unknown_category_id?
     return render_validation_error("Unknown merchant id") if unknown_merchant_id?
+    if @refund_mark && !current_resource_owner.preview_features_enabled?
+      return render_json({ error: "feature_disabled", message: "Preview features are not enabled for this user" }, status: :forbidden)
+    end
+    return render_validation_error(refund_mark_error) if refund_mark_error
 
     rule_input = @entry.rule_input_snapshot
     updated = false
@@ -260,7 +267,11 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     # Judged on the permitted params, not raw params: keys outside
     # transaction_params are ignored on update for every role (account_id
     # included), so they cannot widen what an annotate-tier member changes.
+    # The refund mark is read apart from them (set_refund_mark) and changes
+    # how the money is reported, so it needs the write tier.
     def annotate_only_update?
+      return false if params[:transaction].respond_to?(:key?) && params[:transaction].key?(:refund)
+
       transaction_params.except(
         *AccountShare::ANNOTATE_ENTRY_ATTRIBUTES, *AccountShare::ANNOTATE_TRANSACTION_ATTRIBUTES
       ).empty?
@@ -277,6 +288,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     # list runs. The API keeps every account the caller can read, disabled ones
     # included, and also searches merchant names.
     def set_search
+      type = enum_filter_param(:type, TYPE_FILTERS, ignore_case: true)
       @search = Transaction::Search.new(
         current_resource_owner.family,
         filters: {
@@ -291,7 +303,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
           end_date: date_filter_param(:end_date),
           min_amount: decimal_filter_param(:min_amount),
           max_amount: decimal_filter_param(:max_amount),
-          nature: TYPE_FILTER_NATURES[enum_filter_param(:type, TYPE_FILTER_NATURES.keys, ignore_case: true)],
+          nature: TYPE_FILTER_NATURES[type],
+          types: ([ "refund" ] if type == "refund"),
           search: string_filter_param(:search),
           excluded: boolean_filter_param(:excluded),
           active_accounts_only: false
@@ -331,6 +344,28 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     # linked to a bank-sync provider (Plaid/SimpleFin/etc.), so the next
     # sync only links its external_id to the entry instead of overwriting
     # the category/name the client already set.
+    # transaction[refund]: true marks incoming money as a refund with no
+    # purchase, false takes the mark off. Linking to a purchase is
+    # Api::V1::RefundsController. Marking is behind Preview features, as in
+    # the web UI; taking the mark off is not.
+    def set_refund_mark
+      @refund_mark = boolean_filter_param(:refund, within: :transaction)
+    end
+
+    def refund_mark_error
+      if !@refund_mark.nil? && @entry.split_parent?
+        "Only the parts of a split count as income or refunds. Mark the parts in Sure instead"
+      elsif @refund_mark
+        return "A transfer can't be marked as a refund" if @entry.transaction.transfer? || @entry.transaction.transfer&.confirmed?
+
+        # A refund that turns into money going out loses the mark and its link
+        # (Transaction::Refundable), so a request for both contradicts itself.
+        "Only money coming in can be a refund" unless (requested_amount || @entry.amount).negative?
+      elsif @refund_mark == false && @entry.transaction.linked_refund?
+        "Unlink the refund from its purchase before taking the refund mark off"
+      end
+    end
+
     def set_user_modified
       @user_modified = boolean_filter_param(:user_modified, within: :transaction)
     end
@@ -376,15 +411,22 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       }
       # A linked refund's category is its purchase's, as in the web UI.
       entry_params[:entryable_attributes].delete(:category_id) if @entry.transaction.category_set_on_refunded_purchase?
+      entry_params[:entryable_attributes][:kind] = "refund" if @refund_mark
+      entry_params[:entryable_attributes][:kind] = "standard" if @refund_mark == false && @entry.transaction.refund?
 
-      # A nature without an amount applies to the stored amount.
-      if transaction_params[:amount].present?
-        entry_params[:amount] = calculate_signed_amount
-      elsif transaction_params[:nature].present?
-        entry_params[:amount] = calculate_signed_amount(@entry.amount)
-      end
+      entry_params[:amount] = requested_amount
 
       entry_params.compact
+    end
+
+    # The signed amount an update asks for, or nil. A nature without an amount
+    # applies to the stored amount.
+    def requested_amount
+      if transaction_params[:amount].present?
+        calculate_signed_amount
+      elsif transaction_params[:nature].present?
+        calculate_signed_amount(@entry.amount)
+      end
     end
 
     # Check if tag_ids was explicitly provided in the request.

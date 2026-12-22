@@ -163,9 +163,12 @@ module Transaction::Refundable
 
   # What `links` gave back, in this purchase's currency, each refund at its
   # own date. Nil when a rate is missing.
+  #
+  # @yield [link] what a link gave back in this currency, for a caller that
+  #   converted a whole page at once (Refund::VisibleLinks)
   def given_back(links)
     links.sum(Money.new(0, entry.currency)) do |link|
-      link.amount_in_purchase_currency || (return nil)
+      (block_given? ? yield(link) : link.amount_in_purchase_currency) || (return nil)
     end
   end
 
@@ -173,8 +176,8 @@ module Transaction::Refundable
   # money back now) came back, for display: zero when they gave back more
   # (#over_refunded? then warns). Nil when a rate is missing.
   # The refund cap counts every confirmed refund instead (refundable_remaining).
-  def net_cost(links = counted_refund_links)
-    given = given_back(links)
+  def net_cost(links = counted_refund_links, &converted)
+    given = given_back(links, &converted)
     return if given.nil?
 
     net = entry.amount_money - given
