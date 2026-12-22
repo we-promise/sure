@@ -1,4 +1,5 @@
 require "set"
+require "timeout"
 
 class Provider::YahooFinance < Provider
   # US venues, which Yahoo looks up without a suffix: every US MIC in
@@ -53,6 +54,7 @@ class Provider::YahooFinance < Provider
   }.freeze
   HEALTH_STATUS_RETENTION = 1.hour
   HEALTH_LOCK_DURATION = 15.seconds
+  HEALTH_REQUEST_TIMEOUT = 5
   HEALTH_STATUS_CACHE_KEY = "yahoo_finance_health_status/v2"
   HEALTH_LOCK_CACHE_KEY = "yahoo_finance_health_status_lock"
 
@@ -448,9 +450,12 @@ class Provider::YahooFinance < Provider
     # Probe the same public chart used for prices. Yahoo can throttle cookie or
     # crumb acquisition while anonymous chart requests are still working.
     def perform_health_check
-      response = health_chart_client.get("#{base_url}/v8/finance/chart/AAPL") do |req|
-        req.params["interval"] = "1d"
-        req.params["range"] = "1d"
+      # Net::HTTP applies its read timeout per read, so also bound the entire GET.
+      response = Timeout.timeout(HEALTH_REQUEST_TIMEOUT) do
+        health_chart_client.get("#{base_url}/v8/finance/chart/AAPL") do |req|
+          req.params["interval"] = "1d"
+          req.params["range"] = "1d"
+        end
       end
       return health_result(:rate_limited, http_status: 429) if response.status == 429
       return health_result(:unavailable, http_status: response.status) unless response.success?
@@ -477,7 +482,7 @@ class Provider::YahooFinance < Provider
         faraday.headers["Accept-Language"] = "en-US,en;q=0.9"
         faraday.headers["Cache-Control"] = "no-cache"
         faraday.headers["Pragma"] = "no-cache"
-        faraday.options.timeout = 5
+        faraday.options.timeout = HEALTH_REQUEST_TIMEOUT
         faraday.options.open_timeout = 3
       end
     end

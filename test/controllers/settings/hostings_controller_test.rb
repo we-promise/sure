@@ -502,15 +502,16 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
         assert_select "div[class~=?]", "bg-success"
 
         get settings_hosting_url
-        assert_includes response.body, "Yahoo Finance is currently unavailable."
-        assert_includes response.body, "Could not verify Yahoo Finance."
-        assert_includes response.body, "Check your internet connection and try again later."
+        assert_includes response.body, "The public AAPL chart check failed."
+        assert_includes response.body, "Other requests may still work."
+        assert_includes response.body, "Check the affected quote, price or exchange rate separately."
+        assert_not_includes response.body, "Yahoo Finance is currently unavailable."
         assert_not_includes response.body, "firewall"
         assert_select "div[class~=?]", "bg-destructive"
 
         get settings_hosting_url
         assert_includes response.body, "Yahoo Finance status is being checked."
-        assert_not_includes response.body, "Could not verify Yahoo Finance."
+        assert_not_includes response.body, "Other requests may still work."
         assert_not_includes response.body, "Yahoo Finance rate limit reached."
         assert_select "div[class~=?]", "bg-surface-inset"
       end
@@ -530,8 +531,9 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
         assert_includes response.body, "No es necesario realizar ninguna acción."
 
         get settings_hosting_url(locale: :es)
-        assert_includes response.body, "Yahoo Finance no está disponible en este momento."
-        assert_includes response.body, "Comprueba tu conexión a internet"
+        assert_includes response.body, "No se pudo verificar el gráfico público de AAPL."
+        assert_includes response.body, "Otras solicitudes podrían funcionar."
+        assert_includes response.body, "Comprueba por separado la cotización, el precio o el tipo de cambio afectado."
 
         get settings_hosting_url(locale: :es)
         assert_includes response.body, "Se está comprobando el estado de Yahoo Finance."

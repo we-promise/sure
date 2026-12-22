@@ -69,9 +69,9 @@ nb:
         status_rate_limited: Yahoo Finance begrenser forespørsler midlertidig.
         rate_limited_title: Forespørselsgrensen for Yahoo Finance er nådd.
         rate_limited_message: Du trenger ikke gjøre noe. Sure hopper over ytterligere tilkoblingssjekker i 30 minutter. Henting av kurser og valutakurser fortsetter uavhengig av dette.
-        status_unavailable: Yahoo Finance er utilgjengelig for øyeblikket.
-        unavailable_title: Kunne ikke verifisere Yahoo Finance.
-        unavailable_message: Yahoo Finance kunne ikke nås eller returnerte et uventet svar. Sjekk internettilkoblingen og prøv igjen senere.
+        status_unavailable: Kontrollen av den offentlige kursgrafen for AAPL mislyktes.
+        unavailable_title: Andre forespørsler kan fortsatt fungere.
+        unavailable_message: Kontroller den aktuelle aksjekursen, prisen eller valutakursen separat.
         status_unknown: Statusen til Yahoo Finance sjekkes.
       provider_selection:
         exchange_rate_title: Leverandør av valutakurser

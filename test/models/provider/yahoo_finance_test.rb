@@ -78,6 +78,25 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     assert_not_includes client.builder.handlers.map(&:klass), Faraday::Retry::Middleware
   end
 
+  test "health_status stops a slow chart response at the overall deadline and releases the lock" do
+    chart_client = Object.new
+    response = healthy_chart_response
+    chart_client.define_singleton_method(:get) do |*_args|
+      sleep 1
+      response
+    end
+    @provider.stubs(:health_chart_client).returns(chart_client)
+
+    stub_const(Provider::YahooFinance, :HEALTH_REQUEST_TIMEOUT, 0.1) do
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      assert_equal :unavailable, @provider.refresh_health_status
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 0.8
+    end
+
+    assert_equal "Timeout::Error", @cache.read(Provider::YahooFinance::HEALTH_STATUS_CACHE_KEY)[:exception_class]
+    assert_nil @cache.read(Provider::YahooFinance::HEALTH_LOCK_CACHE_KEY)
+  end
+
   test "health_status respects a chart HTTP 429 without retries or authentication" do
     chart = stub_public_health_chart(status: 429, body: "Too Many Requests")
 
