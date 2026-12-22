@@ -57,6 +57,14 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     assert_not_requested :get, "https://query1.finance.yahoo.com/v1/test/getcrumb"
   end
 
+  test "health chart client limits request and connection timeouts without retries" do
+    client = @provider.send(:health_chart_client)
+
+    assert_equal 5, client.options.timeout
+    assert_equal 3, client.options.open_timeout
+    assert_not_includes client.builder.handlers.map(&:klass), Faraday::Retry::Middleware
+  end
+
   test "health_status respects a chart HTTP 429 without retries or authentication" do
     chart = stub_public_health_chart(status: 429, body: "Too Many Requests")
 
