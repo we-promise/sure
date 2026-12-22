@@ -46,7 +46,6 @@ en:
       balances_failed: "Accounts whose balance could not be refreshed: %{count}"
       calculating_balances: Calculating balances...
       checking_account_configuration: Checking account configuration...
-      credentials_invalid: Invalid Up access token. Update it in Provider Settings.
       failed: Could not sync Up connection
       import_failed: Up import failed.
       import_failed_with_error: "Up import: %{error}"

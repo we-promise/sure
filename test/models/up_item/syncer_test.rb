@@ -44,14 +44,18 @@ class UpItem::SyncerTest < ActiveSupport::TestCase
     assert @item.reload.pending_account_setup?
   end
 
-  test "a rejected token fails the sync as invalid credentials, another error as a failed sync" do
-    Sentry.stubs(:capture_exception)
-    { unauthorized: "credentials_invalid", access_forbidden: "credentials_invalid", server_error: "failed" }.each do |error_type, key|
-      @item.stubs(:import_latest_up_data).raises(Provider::Up::UpError.new("rejected", error_type))
+  # Up's importer rescues a rejected token itself: it marks the connection for an
+  # update and reports the import failed, so the sync fails with the import's error.
+  test "a rejected token marks the connection for an update and fails the sync, another error only fails it" do
+    { unauthorized: true, access_forbidden: true, server_error: false }.each do |error_type, needs_update|
+      @item.update!(status: :good)
+      Provider::Up.any_instance.stubs(:get_accounts).raises(Provider::Up::UpError.new("rejected", error_type))
 
-      error = assert_raises(ProviderItem::Syncer::SafeSyncError) { @item.syncer.perform_sync(Sync.create!(syncable: @item)) }
+      sync = Sync.create!(syncable: @item).tap(&:perform).reload
 
-      assert_equal I18n.t("up_items.syncer.#{key}"), error.message, error_type
+      assert_predicate sync, :failed?, error_type
+      assert_equal I18n.t("up_items.syncer.import_failed_with_error", error: "Failed to fetch accounts data"), sync.error, error_type
+      assert_equal needs_update, @item.reload.requires_update?, error_type
     end
   end
 
