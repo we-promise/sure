@@ -246,14 +246,6 @@ zh-CN:
           allowed_emails: 谁可以使用
           allowed_emails_info: 电子邮件地址，用逗号分隔。留空则允许已开启此项的家庭中的所有人使用。
           save: 保存
-          create: 添加端点
-        agent_models:
-          error: 无法加载该智能体的模型：%{error}
-          empty: 该智能体未列出任何模型。
-          add: 添加
-        family_routes_off:
-          one: 某个家庭设置的一个路由没有其他模型，因此该家庭的这项功能将关闭。
-          other: 家庭设置的路由中有 %{count} 个没有其他模型，因此这些家庭的相应功能将关闭。
       models:
         picker:
           title: 为%{name}添加模型
@@ -306,74 +298,58 @@ zh-CN:
           save: 保存
           create: 添加模型
       routes:
-        needs_part:
-          generation: 使用 %{needs} 生成
-          judgement: 使用 %{needs} 评判
-          ocr: 使用 %{needs} 转录
-        index:
-          title: AI 路由
-          subtitle: 每个功能使用哪些模型。第一个模型是默认选择；当它失败或繁忙时，会按顺序尝试其余模型。
-          order_help: 所有 AI 页面都按此顺序列出功能。
-          endpoints_link: 管理端点和模型
-          options: 选项
-          max_tool_rounds: 每轮聊天的工具调用轮数
-          max_tool_rounds_help: 一次回复最多可以进行多少轮工具调用。
-          response_timeout: 聊天轮次超时（秒）
-          response_timeout_help: 一次回复最长可用时间。
-          local_chat_first: 本地聊天优先
-          local_chat_first_help: 在本地模型服务器上，聊天优先于后台任务，停止回复会立即结束对模型的请求。
-          save_options: 保存选项
-          shadow_title: "%{feature}：对比"
         feature:
-          status:
-            no_model: 无模型
-            no_capable_model: 没有模型能完成此操作
-            no_capable_model_pdf: 没有模型能读取 PDF
-          needs: 需要：%{needs}
-          empty: 暂无模型。在添加模型前，此功能处于关闭状态。
-          paused: 因支出上限而暂停
-          move_up: 上移 %{model}
-          move_down: 下移 %{model}
-          remove: 移除 %{model}
-          advanced: 高级
-          json_mode: JSON 模式
-          endpoint_default: 端点的设置
-          prompt: 提示词文件夹
-          feature_default: 功能自身的设置
-          reasoning_effort: 推理强度
-          none: 无
-          context_window: 上下文窗口
-          save_entry: 保存
-          add_label: 添加模型
-          add: 添加
-          no_candidates: 没有其他模型能完成此操作。
-          copy_chat: 复制聊天路由
-          copy_chat_title: 用聊天路由的模型替换 %{feature} 的模型？
-          copy_chat_body: 将聊天路由中能完成此功能的模型按聊天中的顺序替换此列表。不会复制聊天路由自身的条目设置和智能体。
-          shadow_subtitle: 第二个模型看到相同数据，仅作对比，从不应用。每个家庭自行决定是否让自己的数据参与。
-          shadow_rate: 对比运行占比
-          shadow_rate_help: 每次运行是一批交易。0 表示不进行对比；每次对比的费用与运行本身相同。
-          save_rate: 保存
-        update:
-          saved: "%{feature} 已保存。"
-        copy_chat:
-          copied:
-            zero: 聊天路由中没有能完成 %{feature} 的模型，因此其列表现为空。
-            one: "%{feature} 现在使用聊天路由的模型。"
-            other: "%{feature} 现在使用聊天路由的 %{count} 个模型。"
-          skipped: 已跳过，因为它们无法完成此操作：%{models}。
+          same_as_chat: 与聊天相同
+          no_model: 尚无模型，因此无法运行。
+        models:
+          no_model: 尚无模型，因此无法运行。
+          chat_shared: 所有开启了“使用聊天的模型”的功能也会使用这些模型。
+          chat_empty: 聊天尚无模型。
+          chat_cannot: 聊天的模型都无法完成此操作。请为聊天添加一个模型，或关闭此项以自行选择。
+          chat_cannot_read_pdf: 聊天的模型都无法读取 PDF。请为聊天添加一个模型，或关闭此项以自行选择。
+          list_cannot: 这些模型都无法完成此操作。
+        comparison:
+          name: "%{feature}对比"
+          title: 与第二个模型对比
+          info: 第二个模型会处理同一批运行中的一部分，以查看两者的一致程度。其回答从不被采用。每个家庭自行选择其交易是否参与。
+          rate: 运行的比例，从 0 到 1
+          rate_info: 每次运行处理一批交易。每次对比的费用与运行本身相同。
+          save: 保存
+          save_rate: 保存对比的运行比例
+      follow_chat:
+        label: 使用聊天的模型
+        for: "%{feature}使用聊天的模型"
+        info: 使用与聊天相同的模型和思考设置，并随聊天的更改而变化。关闭则可选择哪些模型，以及哪些公司，可以获得此数据。
       options:
         update:
-          saved: 选项已保存。
-          invalid: 工具调用轮数至少为 1，超时至少为 %{minimum} 秒。
-          invalid_rate: 请使用 0 到 1 之间的占比。
+          saved: 聊天选项已保存。
+          rate_saved: 对比已保存。
+          invalid_rate: 比例必须是 0 到 1 之间的数字。
+          invalid: 查询轮数至少为 1，时间限制至少为 %{minimum} 秒。
       documents:
         show:
           title: 文档
-          subtitle: 你的文档文本用于搜索的目标位置。更改模型意味着需要重新建立索引。
-          embedding_model: 嵌入模型
-          none: 无
-          one_model_help: 只能使用一个模型。两个模型生成的向量无法一起搜索，因此没有备用模型；若不设置，文档搜索将关闭。家庭中用旧模型建立索引的文档会保留，但在管理员重新索引或删除之前不会被搜索。
+          search: 在文档中搜索
+          what: 让聊天和已连接的代理能在您的文件中查找内容。
+          sends_pieces: 将文档片段发送至%{place}。文本保存在本服务器的数据库中。
+          sends_files: 将完整文件发送至%{place}，该处会保留它们，直到在 Sure 中被删除。
+          not_set_up: 尚未设置文档搜索。
+          not_working: 文档搜索无法正常工作。
+          by_name: 聊天仍可按名称查找文件。
+          'false': 已建立索引的副本保持原位。不会建立新索引，也不会搜索。
+          paused: 已暂停。若开启，还将发送：%{additions}。
+          searchable:
+            one: 有 1 个文档可搜索
+            other: 有 %{count} 个文档可搜索
+          processing: "%{count} 个处理中"
+          unreadable: "%{count} 个无法读取"
+          unreadable_info: 通常是没有文字的扫描件。
+          search_threshold: 匹配分数
+          search_threshold_help: 相似度低于此值（范围 0 到 1）的结果将被排除。合适的分数取决于模型。
+          no_chat: 只有已连接的代理可以搜索这些内容，直到开启聊天。
+          connected_agents: 已连接的代理
+          chat_on_features: 设置聊天
+          for_server: 本服务器
           store: 存储
           store_info: 文档在此建立搜索索引。
           no_store: 无
@@ -398,24 +374,46 @@ zh-CN:
           save_provider: 保存提供商
           changing: 更改存储或模型后，在文档重新建立索引之前，搜索将停止。
           save: 保存
-          store_status: 存储
-          in_use: 使用中
-          pgvector: PG向量
-          pgvector_summary:
-            one: "%{dimensions} 个维度，1 个分块"
-            other: "%{dimensions} 个维度，%{count} 个分块"
-          pgvector_missing: 还没有分块表
-          qdrant_url: Qdrant URL
-          qdrant_key: Qdrant 密钥
-          set: 设置
-          not_set: 未设置
-          qdrant_env_help: Qdrant 的 URL 和密钥通过服务器上的 QDRANT_URL 和 QDRANT_API_KEY 设置。
-          search_threshold: 搜索评分阈值
-          search_threshold_help: 评分低于此阈值的搜索结果不算匹配。各模型的评分不同；0.3 适合 OpenAI 的存储，而许多嵌入模型需要更高的值。
         update:
           model_gone: 该选项已被移除，请重新选择。
           model_missing: 请选择一个嵌入模型。
+          invalid_threshold: 匹配分数必须是 0 到 1 之间的数字。
           saved: 文档设置已保存。
+        retention:
+          saved: 已保存保留的文件。
+          ai_keep_document_files: 保留上传的文档
+          ai_keep_document_files_help: 关闭后，上传文档的文件会在建立索引后丢弃，因此无法再用其他嵌入模型重新索引；请重新上传。已丢弃的文件不会恢复。
+          ai_keep_statement_files: 保留对账单文件
+          ai_keep_statement_files_help: 关闭后，对账单的文件会在建立索引且导入完成后丢弃。你将无法再下载它、以其他方式重新阅读，或用其他嵌入模型重新索引。其交易、详情和搜索副本会保留。关闭此选项不会丢弃已存储的文件。
+          kept_on: 保留于：%{storage}。
+        older:
+          title: 较早的文档副本
+          older:
+            one: 1 个文档使用 %{where} 建立了索引，目前不会被搜索。
+            other: "%{count} 个文档使用 %{where} 建立了索引，目前不会被搜索。"
+          older_model: "%{name}上的%{model}"
+          older_model_own_key: "%{name}上的%{model}，使用您家庭的密钥"
+          older_store: 较早的 %{backend} 存储
+          leftovers:
+            one: 无法从较早的存储中删除 1 个文件。“删除较早副本”会再试一次。
+            other: 无法从较早的存储中删除 %{count} 个文件。“删除较早副本”会再试一次。
+          not_kept:
+            one: 其中 1 个因其文件未保留而无法重新索引。请重新上传以进行搜索。
+            other: 其中 %{count} 个因其文件未保留而无法重新索引。请重新上传以进行搜索。
+          unindexed:
+            one: 1 份已存储的对账单尚未建立索引。
+            other: "%{count} 份已存储的对账单尚未建立索引。"
+          reindex: 在此重新索引
+          reindex_title: 重新索引文档？
+          reindex_body: 每个保留的文档都会再次发送到 %{where}，新副本生成后即删除旧副本。文件未保留的文档保持原样。
+          delete: 删除较早副本
+          delete_title: 删除较早副本？
+          delete_body: 较早副本会从保存它们的存储中删除。这些文档在再次上传前不会被搜索。对账单及其文件仍保留在保险库中。
+        reindex:
+          queued: 正在重新索引文档。旧副本会在新副本生成时删除。
+          unavailable: 开启文档搜索后即可重新建立索引。
+        delete_older:
+          queued: 正在删除较早的文档副本。
           invalid_threshold: 请使用 0 到 1 之间的评分阈值。
       features:
         about:
@@ -445,86 +443,59 @@ zh-CN:
           choose_later: 添加语言模型后即可。
           choose_below: 在下方开启您需要的功能。每项都会说明它发送什么，以及发送给谁。
           turn_on_all: 全部开启
-          turn_on_all_title: 开启所有 AI 功能？
-          turn_on_all_body: 每项功能都会发送其部分列出的内容。分类和商户会在后台处理所有人的交易，因此每位成员都会收到邮件通知。
+          use_yourself: 自己使用 AI
+          use_yourself_info: 让您使用聊天、账单和文档搜索。每个人自行决定。
         row:
-          subtitle:
-            chat: 在应用中回答有关您财务的问题。
-            categorize: 在后台为新交易建议分类。
-            detect_merchants: 在后台为新交易识别商户。
-            bill_setup: 根据您的交易设置并检查账单。
-            extract_pdf: 读取您上传用于导入的 PDF。
-            embed: 让您和助手都能搜索您保存的文档。
-          state:
-            'on': 已开启
-            'off': 已关闭
-            outdated: 需要检查
-            unavailable: 不可用
-          sends: 发送内容：
-          may_use: 可能使用：
-          no_endpoints: 尚未为此功能设置 AI 模型。
-          outdated: 已暂停：现在还会发送 %{additions}。请检查后重新开启。
-          documents_off: 已建立索引的副本会保留在原处；不会索引或搜索任何新内容。
-          agreed: 由 %{name} 于 %{date} 开启
-          agreed_upgrade: 升级后一直开启
-          turn_on: 开启
-          review: 检查并开启
-          turn_off: 关闭
-          turn_on_title: 开启%{feature}？
-          turn_on_body:
-            background: 它会在后台处理所有人的交易，并发送：%{sends}。每位成员都会收到邮件通知。
-            user: 开启了自己 AI 的成员可以使用它。它会发送：%{sends}。
-        chat_mode:
-          label: 聊天模式
-          builtin: 内置助手
-          external: 外部代理
-          external_help: 聊天会发送到聊天路由中列出的代理。
-          external_unavailable: 尚未设置代理，因此无法回答聊天。请选择内置助手。
-        update:
-          saved: 聊天模式已保存。
-          invalid: 该选项不可用。
-          turned_on:
-            one: "%{feature}已开启。"
-            other: AI 功能已开启。
-          turned_off: "%{feature}已关闭。"
-          files_saved: 建立索引后保留文件的设置已保存。
-        retention:
-          title: 建立索引后保留的文件
-          ai_keep_document_files: 保留上传的文档
-          ai_keep_document_files_help: 关闭后，上传文档的文件会在建立索引后丢弃，因此无法再用其他嵌入模型重新索引；请重新上传。已丢弃的文件不会恢复。
-          ai_keep_statement_files: 保留对账单文件
-          ai_keep_statement_files_help: 关闭后，对账单的文件会在建立索引且导入完成后丢弃。你将无法再下载它、以其他方式重新阅读，或用其他嵌入模型重新索引。其交易、详情和搜索副本会保留。关闭此选项不会丢弃已存储的文件。
-        documents:
-          title: 较早的文档副本
-          older:
-            one: 1 个文档使用 %{where} 建立了索引，目前不会被搜索。
-            other: "%{count} 个文档使用 %{where} 建立了索引，目前不会被搜索。"
-          older_model: "%{endpoint} 上的 %{model}"
-          older_model_own_key: "%{endpoint} 上的 %{model}，使用本家庭密钥"
-          older_store: 较早的 %{backend} 存储
-          leftovers:
-            one: 无法从较早的存储中删除 1 个文件。“删除较早副本”会再试一次。
-            other: 无法从较早的存储中删除 %{count} 个文件。“删除较早副本”会再试一次。
-          not_kept:
-            one: 其中 1 个因其文件未保留而无法重新索引。请重新上传以进行搜索。
-            other: 其中 %{count} 个因其文件未保留而无法重新索引。请重新上传以进行搜索。
-          unindexed:
-            one: 1 份已存储的对账单尚未建立索引。
-            other: "%{count} 份已存储的对账单尚未建立索引。"
-          reindex: 在此重新索引
-          reindex_title: 重新索引文档？
-          reindex_body: 每个保留的文档都会再次发送到 %{where}，新副本生成后即删除旧副本。文件未保留的文档保持原样。
-          delete: 删除较早副本
-          delete_title: 删除较早副本？
-          delete_body: 较早副本会从保存它们的存储中删除。这些文档在再次上传前不会被搜索。对账单及其文件仍保留在保险库中。
-        shadow:
-          title: 与第二个模型对比
-          body: 允许本服务器也将部分运行发送给第二个模型，以对比其答案。这些答案绝不会应用到你的交易中。
-          runs_on: 第二个模型运行在：
+          use_for: 为%{feature}使用 AI
+          adds_rule: 为新交易添加一条规则。
+          emails: 会向家庭中的每个人发送电子邮件，因为它涵盖所有人的交易。
+          needs_model: 需要语言模型。
+          sent_to: 发送给%{names}
+          paused: 已暂停。若开启，还将发送：%{additions}。
+          allow: 允许
+          allow_for: 允许%{feature}现在发送的内容
+          no_rule: 没有激活的规则使用此项，因此不会运行任何内容。
+          missing_rule: 添加规则
+          missing_rule_for: 为%{feature}添加规则
+          inactive_rule: 开启规则
+          inactive_rule_for: 开启%{feature}的规则
+          agreed: 由%{name}于%{date}开启。
+          agreed_former_member: 由已离开的成员于%{date}开启。
+          agreed_upgrade: 自升级起一直开启。
+        chat_settings:
+          agent_answers: 让%{name}回答聊天
+          an_agent_answers: 让代理回答聊天
+          agent_info: 使用其自己的模型回复。
+          agent_info_many: 它们使用各自的模型回复。%{first}先回答，下一个在其不可用时接替。
+          agent_sends: 所有人的聊天以及它们查询的数据，都会发送至%{names}。
+          agent_gone: 已不再设置任何代理，因此聊天无法得到回答。请关闭此项以使用 Sure 的助手。
+        categorize_settings:
+          confidence_threshold: 置信度阈值
+          confidence_threshold_info: 置信度低于此值的答案不会被采用。设为 0 则采用所有答案。
+        comparison:
+          label: 与第二个模型对比
+          info: 其回答从不应用于您的交易。这会增加费用。
+          sends: 将同一批交易中的一部分发送至%{places}，以查看两者的一致程度。
           rate: 服务器对比 %{percent} 的运行。
           no_rate: 服务器目前没有运行对比。
-          turn_on_title: 允许服务器与第二个模型对比？
-          turn_on_body: 部分分类运行也会发送给第二个模型，它看到相同的交易。所有成员都会收到电子邮件。
+        members:
+          title: 成员
+          subtitle: 关闭后，某人将无法使用聊天、账单、PDF 导入和文档搜索。分类和商户仍涵盖所有人的交易。
+          let_use: 允许%{name}使用 AI
+          not_turned_on: 尚未开启 AI
+        update:
+          invalid: 无法保存。数字范围为 0 到 1。
+          turned_on:
+            one: "%{feature}已开启。"
+            other: 已开启 %{count} 项 AI 功能。
+          rule_added:
+            one: 已为新交易添加一条规则。
+            other: 已为新交易添加 %{count} 条规则。
+          emailed: 已向您的家庭发送电子邮件。
+          turned_off: "%{feature}已关闭。"
+        rule:
+          started: "%{feature}现在会处理新交易。"
+        shadow:
           results_heading: 对比结果
           results_empty: 暂无对比记录。
           results_summary: 在 %{count} 笔对比交易中一致率为 %{agreement}%%。
@@ -533,41 +504,106 @@ zh-CN:
           disagreement_confidence: "（置信度 %{confidence}）"
           no_disagreements: 两个模型在所有对比交易上都一致。
           no_category: 无分类
-        reindex_documents:
-          queued: 正在重新索引文档。旧副本会在新副本生成时删除。
-          unavailable: 请先开启“文档”并设置嵌入模型，才能重新索引。
-        delete_older_documents:
-          queued: 正在删除较早的文档副本。
-        members:
-          title: 成员
-          subtitle: 谁可以使用聊天、账单建议、PDF 导入和文档搜索。在后台运行的功能（例如分类）仍会处理所有人的交易。
-          state:
-            "on": 已开启
-            blocked: 已关闭
-            not_turned_on: 已允许，但尚未开启 AI
-      categorizations:
-        show:
-          title: 分类
-          subtitle: AI 分类如何处理这个家庭的交易。
-          preview: 预览
-          confidence_threshold: 置信度阈值
-          confidence_threshold_help: 置信度低于此值的答案不会被采用。设为 0 则采用所有答案。
-          shadow_rate: 影子对比率
-          shadow_rate_help: 这一比例的分类任务也会交给实例的对比模型处理，它看到的是相同的交易。设为 0 则关闭。
-          no_calibrated: 分类路由中没有模型报告经过校准的置信度，因此所有答案都会被应用。
-        update:
-          saved: 分类设置已保存。
-          invalid: 请输入 0 到 1 之间的数字。
-        shadow_results:
-          shadow_results_heading: 影子对比
-          shadow_results_empty: 尚无对比记录。将影子对比率设为大于 0 并运行分类即可收集记录。
-          shadow_results_summary: 在 %{count} 笔抽样交易中的一致率为 %{agreement}%%。
-          shadow_disagreements_heading: 最近的不一致记录
-          shadow_disagreement_row: "%{applied_provider} 选择了 %{applied_category}；%{shadow_provider} 选择了 %{shadow_category}。"
-          shadow_disagreement_confidence: "（置信度 %{confidence}）"
-          shadow_no_disagreements: 两个模型在所有抽样交易上达成一致。
-          shadow_no_category: 无分类
       members:
         update:
-          allowed: '%{name} 可以再次使用 AI。'
+          allowed: "%{name} 可以再次使用 AI。"
           blocked: 已为 %{name} 关闭 AI。
+      keys:
+        section:
+          title: 我们的上限、密钥和模型
+          only_household: 您的家庭是本服务器上唯一的家庭，因此服务器的密钥归您所有。如果有其他家庭加入，您可以仅为自己的家庭添加密钥和模型。
+          server_ai: 服务器 AI
+          on_server_keys: 使用本服务器的密钥
+          server_limit_info: 运行此服务器的人设定此上限。金额按本日历月（UTC）计算。
+          on_our_keys: 使用我们的密钥
+          own_limit: 每月上限（US$），留空表示不设上限
+          own_limit_info: 达到上限后，收费模型将停止，直到 1 日。免费模型继续运行。
+          save: 保存
+          save_limit: 保存我们的每月上限
+          no_endpoints: 本服务器没有可添加密钥的外部提供商。
+          our_models: 我们自己的模型
+          our_models_info: 它们使用您家庭的密钥运行，从不使用服务器的密钥。
+          models_need_key: 先在上方添加密钥，才能添加你自己的模型。
+          add_model: 从%{name}添加模型
+        endpoint:
+          our_key_set: 我们的密钥支付我们的使用费用
+          server_key: 使用服务器的密钥
+          no_server_key: 服务器没有此提供商的密钥
+          needs_own_key: 请添加您自己的密钥以使用此提供商。
+          our_key: 我们的密钥
+          our_key_for: "%{name}的我们的密钥"
+          add: 添加我们的密钥
+          add_for: 为%{name}添加我们的密钥
+          replace: 替换
+          replace_for: 替换%{name}的我们的密钥
+          remove: 移除
+          remove_for: 移除%{name}的我们的密钥
+          remove_title: 移除您对%{name}的密钥？
+          remove_body: 这也会移除您的 %{models} 个模型，以及它们在列表中的 %{entries} 个位置。失去模型的功能将停止。
+        unused:
+          not_used: 此提供商不再接受家庭自己的密钥，因此您的密钥不会被使用。
+        status:
+          checking: 正在检查
+          working: 正常
+          failures:
+            unauthorized: 密钥被拒绝
+            no_credit: 此密钥已无余额
+            model_not_available: 用于检查的模型不可用
+            unreachable: 无法连接
+            invalid_response: 无法理解回答
+            timeout: 检查超时
+            request_failed: 检查失败
+        price:
+          free: 免费
+          none: 无价格
+          per_million: 每百万 token %{input} / %{output}
+        limit_reached: 已达到 AI 支出上限：%{limit}（%{cap}）。付费模型将于%{resets_on}恢复。免费模型继续运行。
+        family_model:
+          no_abilities: 没有任何功能可以使用此项
+          remove: 移除
+          remove_named: 移除%{name}
+          remove_title: 移除 %{name}？
+          remove_body:
+            one: 它位于您的 1 个列表中。失去模型的功能将停止。
+            other: 它位于您的 %{count} 个列表中。失去模型的功能将停止。
+        update:
+          saved: 已保存%{name}的密钥，现在正在检查。
+        destroy:
+          removed: 已移除您对%{name}的密钥。
+        limit:
+          saved: 上限已保存。
+          invalid: 上限必须是零或更大的金额，或留空表示不设上限。
+      family_models:
+        new:
+          title: 添加模型
+          price_input: 输入价格（每百万词元 US$）
+          price_output: 输出价格（每百万词元 US$）
+          no_price: 没有价格时，不计算此模型的费用，达到上限时它将停止。
+        create:
+          added: 已添加%{name}。请在功能自己的列表中的“添加模型”下选择它。
+        update:
+          updated: "%{name} 已保存。"
+        destroy:
+          removed: "%{name} 已移除。"
+      family_routes:
+        model_gone: 该模型已被移除，请重新选择。
+        models:
+          our_models: 我们自己的模型
+          our_models_info: 只有您的家庭使用这些模型。第一个不可用时使用第二个。
+          our_models_for: "%{feature}的我们自己的模型"
+          server_models: 本服务器的模型
+          server_models_info: 其他家庭也使用这些模型。第一个不可用时使用第二个。
+          server_models_for: "%{feature}的本服务器模型"
+          no_model: 尚无模型。
+          no_model_left: 没有剩余模型，因此已停止。请添加一个，或使用服务器的模型。
+          add_key: 添加我们自己的密钥…
+          choose_own: 选择我们自己的
+          choose_own_for: 为%{feature}选择我们自己的模型
+          use_server: 使用服务器的模型
+          use_server_for: 为%{feature}使用服务器的模型
+          chat_cannot: 聊天的模型都无法完成此操作。请关闭此项以自行选择。
+          list_cannot: 这些模型都无法完成此操作。
+      families:
+        update:
+          saved: 已保存 %{family} 的上限。
+          invalid: 上限必须是零或更大的金额，或留空表示不设上限。

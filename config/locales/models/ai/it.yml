@@ -18,3 +18,8 @@ it:
         member: "%{feature} è in pausa finché un amministratore della famiglia non verifica cosa invia ora."
       no_family_consent:
         admin: 'Disattivato per la tua famiglia: %{feature}. Attivalo in Impostazioni → Funzionalità IA.'
+    consent_rows:
+      shadow_categorize: 'Categorie: confronto con un secondo modello'
+    sends:
+      document_chunks: Frammenti di testo dei tuoi documenti archiviati, verso un modello di embedding
+      whole_documents: I tuoi documenti archiviati, come file interi, verso un archivio vettoriale

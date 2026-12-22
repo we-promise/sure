@@ -297,78 +297,61 @@ tr:
           no_price: 'Fiyat yok: Bu modelin harcaması sayılmaz ve bir sınıra ulaşıldığında durur.'
           save: Kaydetmek
           create: Model ekle
-        update:
-          updated: "%{name} kaydedildi."
       routes:
-        needs_part:
-          judgement: "%{needs} ile yargıçlar"
-          generation: "%{needs} ile yazıyor"
-          ocr: "%{needs} ile yazıya dökülür"
-        index:
-          subtitle: Her özelliğin ne kullandığı. İlk model normal seçimdir; geri kalanı başarısız olduğunda veya meşgul olduğunda sırasıyla denenir.
-          title: AI rotaları
-          endpoints_link: Uç noktaları ve modelleri yönetin
-          order_help: Her AI sayfası, özellikleri bu sırayla listeler.
-          options: Seçenekler
-          max_tool_rounds: Sohbet turu başına alet turu
-          max_tool_rounds_help: Bir yanıtın kaç tur araç çağrısı gerektirebileceği.
-          response_timeout: Sohbet dönüşü zaman aşımı (saniye)
-          response_timeout_help: En uzun cevap alabilir.
-          local_chat_first: Önce yerel sohbet
-          local_chat_first_help: Yerel bir model sunucusunda sohbet, arka plan çalışmasının önüne geçer ve bir yanıtı durdurmak modele giden isteği hemen sonlandırır.
-          save_options: Seçenekleri kaydet
-          shadow_title: "%{feature}: karşılaştırma"
         feature:
-          status:
-            no_model: Model yok
-            no_capable_model: Hiçbir model bunu yapamaz
-            no_capable_model_pdf: PDF okuyabilen model yok
-          needs: 'İhtiyaçlar: %{needs}'
-          empty: Model yok. Bu özellik bir tane eklenene kadar kapalıdır.
-          paused: Harcama sınırı nedeniyle duraklatıldı
-          move_up: "%{model}'yi yukarı taşı"
-          move_down: "%{model}'yi aşağı taşı"
-          remove: "%{model}'yi kaldır"
-          advanced: Gelişmiş
-          json_mode: JSON modu
-          endpoint_default: Uç nokta
-          prompt: İstemi klasörü
-          feature_default: Özelliğin kendine ait
-          reasoning_effort: Muhakeme çabası
-          none: Hiçbiri
-          context_window: Bağlam penceresi
-          save_entry: Kaydetmek
-          add_label: Model ekle
-          add: Eklemek
-          no_candidates: Başka hiçbir model bunu yapamaz.
-          copy_chat: Sohbet rotasını kopyala
-          copy_chat_title: "%{feature}'nin modelleri sohbet modelleri ile değiştirilsin mi?"
-          copy_chat_body: Bu özelliği yapabilen sohbet modelleri, sohbet sırasına göre bu listenin yerini alıyor. Sohbetin kendi giriş ayarları ve temsilcileri kopyalanmaz.
-          shadow_subtitle: Aynı verileri gören ikinci bir model; karşılaştırılır, ancak hiçbir zaman uygulanmaz. Her hane halkı verilerinin katılıp katılmayacağına karar verir.
-          shadow_rate: Karşılaştırılan çalıştırmaların oranı
-          shadow_rate_help: Her çalıştırma bir işlem grubudur. 0 karşılaştırma yapmaz; her karşılaştırma çalıştırma gibi ücretlendirilir.
-          save_rate: Kaydet
-        update:
-          saved: "%{feature} kaydedildi."
-        copy_chat:
-          copied:
-            zero: Chat'in %{feature} işlemini yapabilecek bir modeli olmadığından listesi artık boş.
-            one: "%{feature} artık sohbet modelini kullanıyor."
-            other: "%{feature} artık sohbetin %{count} modellerini kullanıyor."
-          skipped: 'Yapamadıkları için atlandı: %{models}.'
+          same_as_chat: Sohbetle aynı
+          no_model: Henüz model yok, bu yüzden çalıştırılamaz.
+        models:
+          no_model: Henüz model yok, bu yüzden çalıştırılamaz.
+          chat_shared: "«Sohbetin modellerini kullan» açık olan her özellik bunları da kullanır."
+          chat_empty: Sohbetin henüz bir modeli yok.
+          chat_cannot: Sohbetin modellerinin hiçbiri bunu yapamaz. Sohbete bir tane ekleyin ya da seçmek için bunu kapatın.
+          chat_cannot_read_pdf: Sohbetin modellerinin hiçbiri PDF okuyamaz. Sohbete bir tane ekleyin ya da seçmek için bunu kapatın.
+          list_cannot: Bu modellerin hiçbiri bunu yapamaz.
+        comparison:
+          name: "%{feature} karşılaştırması"
+          title: İkinci bir modelle karşılaştır
+          info: İkinci bir model, iki modelin ne sıklıkla aynı sonuca vardığını görmek için aynı çalıştırmaların bir kısmını yapar. Yanıtları asla uygulanmaz. Her hane, işlemlerinin katılıp katılmayacağını kendisi seçer.
+          rate: Çalıştırmaların payı, 0 ile 1 arasında
+          rate_info: Her çalıştırma bir işlem grubudur. Her karşılaştırma, çalıştırmanın kendisi gibi ücretlendirilir.
+          save: Kaydetmek
+          save_rate: Karşılaştırılan çalıştırma payını kaydet
+      follow_chat:
+        label: Sohbetin modellerini kullan
+        for: "%{feature} için sohbetin modellerini kullan"
+        info: Sohbetin kullandığı modelleri ve düşünmeyi kullanır; sohbet değiştiğinde bu da değişir. Hangi modellerin, dolayısıyla hangi şirketlerin bu verileri alacağını seçmek için kapatın.
       options:
         update:
-          saved: Seçenekler kaydedildi.
-          invalid: Takım turları en az 1 olmalı ve zaman aşımı en az %{minimum} saniye olmalıdır.
-          invalid_rate: 0 ile 1 arasında bir oran kullanın.
+          saved: Sohbet seçenekleri kaydedildi.
+          rate_saved: Karşılaştırma kaydedildi.
+          invalid_rate: Pay 0 ile 1 arasında bir sayı olmalıdır.
+          invalid: Arama turları en az 1, zaman sınırı en az %{minimum} saniye olmalıdır.
       documents:
         show:
           title: Belgeler
-          subtitle: Belgelerinizin metninin arama için nereye gideceği. Modelin değiştirilmesi yeniden indeksleme anlamına gelir.
-          embedding_model: Gömme modeli
-          none: Hiçbiri
-          one_model_help: Yalnızca bir model. İki modelin vektörleri birlikte aranamaz, dolayısıyla geri dönüş olmaz; hiçbiri olmadığında belge arama kapalıdır. Bir hane halkının önceki modelle dizinlenen belgeleri kalır, ancak yöneticisi onları yeniden dizinleyene veya silene kadar aranmaz.
-          store: Mağaza
+          search: Belgelerin içinde ara
+          what: Sohbetin ve bağlı ajanların dosyalarınızdaki şeyleri bulmasını sağlar.
+          sends_pieces: Belgelerinizin parçalarını %{place} hizmetine gönderir. Metin bu sunucunun veritabanında kalır.
+          sends_files: Dosyaların tamamını %{place} hizmetine gönderir; bunlar Sure'da silininceye kadar tutulur.
+          not_set_up: Belge araması ayarlanmadı.
+          not_working: Belge araması çalışmıyor.
+          by_name: Sohbet dosyaları yine de ada göre bulabilir.
+          'false': Zaten dizinlenmiş kopyalar yerinde kalır. Yeni hiçbir şey dizinlenmez ya da aranmaz.
+          paused: 'Duraklatıldı. Şimdi ayrıca şunları da gönderecekti: %{additions}.'
+          searchable:
+            one: 1 belge aranabilir
+            other: "%{count} belge aranabilir"
+          processing: "%{count} işleniyor"
+          unreadable: 'Okunamayan: %{count}'
+          unreadable_info: Genellikle içinde metin olmayan bir tarama.
+          search_threshold: Eşleşme puanı
+          search_threshold_help: 0 ile 1 arasında, bundan daha az benzer sonuçlar dışarıda bırakılır. Uygun puan modele bağlıdır.
+          no_chat: Sohbet açılana kadar bunları yalnızca bağlı bir ajan arayabilir.
+          connected_agents: Bağlı ajanlar
+          chat_on_features: Sohbeti ayarla
+          for_server: Bu sunucu için
+          store: Depo
+          store_info: Belgelerin arama için dizinlendiği yer.
           no_store: Hiçbiri
           stores:
             pgvector: Bu sunucunun veritabanı
@@ -391,24 +374,46 @@ tr:
           save_provider: Sağlayıcıyı kaydet
           changing: Depoyu ya da modeli değiştirmek, belgeler yeniden dizinlenene kadar aramaları durdurur.
           save: Kaydetmek
-          store_status: Mağaza
-          in_use: Kullanımda
-          pgvector: pgvektör
-          pgvector_summary:
-            one: "%{dimensions} boyutlar, 1 parça"
-            other: "%{dimensions} boyutlar, %{count} parçalar"
-          pgvector_missing: Henüz parça tablosu yok
-          qdrant_url: Qdrant URL
-          qdrant_key: Qdrant anahtarı
-          set: Ayarlamak
-          qdrant_env_help: Qdrant'ın URL ve anahtarı sunucuda QDRANT_URL ve QDRANT_API_KEY ile ayarlanır.
-          not_set: Ayarlanmadı
-          search_threshold: Arama puanı eşiği
-          search_threshold_help: Puanı bu eşiğin altında kalan sonuç eşleşme sayılmaz. Modeller farklı puan verir; 0,3 OpenAI'nin deposu için uygundur, birçok gömme modeli ise daha yüksek bir değer gerektirir.
         update:
           model_gone: Bu seçim kaldırıldı. Yeniden seçin.
           model_missing: Bir gömme modeli seçin.
+          invalid_threshold: Eşleşme puanı 0 ile 1 arasında bir sayı olmalıdır.
           saved: Belgeler kaydedildi.
+        retention:
+          saved: Saklanan dosyalar kaydedildi.
+          ai_keep_document_files: Yüklenen belgeleri sakla
+          ai_keep_document_files_help: Kapalıyken, yüklenen bir belgenin dosyası dizinlendikten sonra silinir; böylece başka bir gömme modeliyle yeniden dizinlenemez. Bunun yerine belgeyi yeniden yükleyin. Silinmiş dosyalar geri gelmez.
+          ai_keep_statement_files: Ekstre dosyalarını sakla
+          ai_keep_statement_files_help: Kapalıyken, bir ekstrenin dosyası dizinlenip içe aktarma tamamlandıktan sonra silinir. Artık onu indiremez, başka bir yolla tekrar okuyamaz veya başka bir gömme modeliyle yeniden dizinleyemezsiniz. İşlemleri, ayrıntıları ve arama kopyası kalır. Bu seçeneği kapatmak zaten saklanmış dosyaları silmez.
+          kept_on: 'Saklandığı yer: %{storage}.'
+        older:
+          title: Eski belge kopyaları
+          older:
+            one: 1 belge %{where} ile dizinlendi ve aranmıyor.
+            other: "%{count} belge %{where} ile dizinlendi ve aranmıyor."
+          older_model: "%{name} üzerinde %{model}"
+          older_model_own_key: "%{name} üzerinde %{model}, hanenizin anahtarıyla"
+          older_store: eski bir %{backend} deposu
+          leftovers:
+            one: Eski bir depodan 1 dosya silinemedi. «Eski kopyaları sil» yeniden deneyecek.
+            other: Eski bir depodan %{count} dosya silinemedi. «Eski kopyaları sil» yeniden deneyecek.
+          not_kept:
+            one: Bunlardan 1 tanesi, dosyası saklanmadığı için yeniden dizinlenemiyor. Aramak için yeniden yükleyin.
+            other: Bunlardan %{count} tanesi, dosyaları saklanmadığı için yeniden dizinlenemiyor. Aramak için yeniden yükleyin.
+          unindexed:
+            one: Saklanan 1 ekstre henüz dizinlenmedi.
+            other: Saklanan %{count} ekstre henüz dizinlenmedi.
+          reindex: Burada yeniden dizinle
+          reindex_title: Belgeler yeniden dizinlensin mi?
+          reindex_body: Saklanan her belge yeniden %{where} üzerinden gönderilir ve yeni kopya oluşturulduğunda eski kopyası silinir. Dosyası saklanmamış belgeler olduğu gibi kalır.
+          delete: Eski kopyaları sil
+          delete_title: Eski kopyalar silinsin mi?
+          delete_body: Eski kopyalar onları barındıran depolardan silinir. Bu belgeler yeniden yüklenene kadar aranmaz. Ekstreler ve dosyaları kasada kalır.
+        reindex:
+          queued: Belgeler yeniden dizinleniyor. Eski kopyalar yenileri oluşturuldukça siliniyor.
+          unavailable: Yeniden dizinlemek için belge aramayı açın.
+        delete_older:
+          queued: Eski belge kopyaları siliniyor.
           invalid_threshold: 0 ile 1 arasında bir puan eşiği kullanın.
       features:
         about:
@@ -438,86 +443,59 @@ tr:
           choose_later: Bir dil modeli eklendikten sonra.
           choose_below: Aşağıda istediklerinizi açın. Her biri neyi ve kime gönderdiğini belirtir.
           turn_on_all: Tümünü aç
-          turn_on_all_title: Tüm yapay zeka özellikleri açılsın mı?
-          turn_on_all_body: Her özellik, bölümünde listelenenleri gönderir. Kategoriler ve Satıcılar herkesin işlemlerinde arka planda çalışır, bu yüzden her üyeye e-posta gönderilir.
+          use_yourself: Yapay zekayı kendiniz kullanın
+          use_yourself_info: Sohbeti, faturaları ve belge aramasını kullanmanızı sağlar. Herkes kendisi karar verir.
         row:
-          subtitle:
-            chat: Uygulamada finanslarınızla ilgili soruları yanıtlar.
-            categorize: Arka planda yeni işlemler için kategoriler önerir.
-            detect_merchants: Arka planda yeni işlemler için satıcıları bulur.
-            bill_setup: İşlemlerinizden faturaları ayarlar ve gözden geçirir.
-            extract_pdf: İçe aktarmak için yüklediğiniz PDF'leri okur.
-            embed: Kayıtlı belgelerinizi sizin ve asistanın arayabilmesi için hazırlar.
-          state:
-            'on': Açık
-            'off': Kapalı
-            outdated: Gözden geçirme gerekli
-            unavailable: Kullanılamıyor
-          sends: 'Gönderilenler:'
-          may_use: 'Kullanabilecekleri:'
-          no_endpoints: Bunun için henüz bir yapay zeka modeli ayarlanmadı.
-          outdated: 'Duraklatıldı: artık %{additions} da gönderiyor. Yeniden açmak için gözden geçirin.'
-          documents_off: Daha önce dizine eklenen kopyalar olduğu yerde kalır; yeni hiçbir şey dizine eklenmez veya aranmaz.
-          agreed: "%{name} tarafından %{date} tarihinde açıldı"
-          agreed_upgrade: Yükseltmeden beri açık
-          turn_on: Aç
-          review: Gözden geçir ve aç
-          turn_off: Kapat
-          turn_on_title: "%{feature} açılsın mı?"
-          turn_on_body:
-            background: 'Herkesin işlemlerinde arka planda çalışır ve şunları gönderir: %{sends}. Her üyeye e-posta gönderilir.'
-            user: 'Kendi yapay zekasını açan üyeler bunu kullanabilir. Şunları gönderir: %{sends}.'
-        chat_mode:
-          label: Sohbet modu
-          builtin: Yerleşik asistan
-          external: Harici ajan
-          external_help: Sohbetler, sohbet yönlendirmesinin listelediği ajana gider.
-          external_unavailable: Ayarlanmış bir ajan yok, bu yüzden sohbetler yanıtlanamaz. Yerleşik asistanı seçin.
-        update:
-          saved: Sohbet modu kaydedildi.
-          invalid: Bu kullanılamıyor.
-          turned_on:
-            one: "%{feature} açıldı."
-            other: Yapay zeka özellikleri açıldı.
-          turned_off: "%{feature} kapatıldı."
-          files_saved: Dizinleme sonrası dosya saklama ayarı kaydedildi.
-        retention:
-          title: Dizinlemeden sonra saklanan dosyalar
-          ai_keep_document_files: Yüklenen belgeleri sakla
-          ai_keep_document_files_help: Kapalıyken, yüklenen bir belgenin dosyası dizinlendikten sonra silinir; böylece başka bir gömme modeliyle yeniden dizinlenemez. Bunun yerine belgeyi yeniden yükleyin. Silinmiş dosyalar geri gelmez.
-          ai_keep_statement_files: Ekstre dosyalarını sakla
-          ai_keep_statement_files_help: Kapalıyken, bir ekstrenin dosyası dizinlenip içe aktarma tamamlandıktan sonra silinir. Artık onu indiremez, başka bir yolla tekrar okuyamaz veya başka bir gömme modeliyle yeniden dizinleyemezsiniz. İşlemleri, ayrıntıları ve arama kopyası kalır. Bu seçeneği kapatmak zaten saklanmış dosyaları silmez.
-        documents:
-          title: Eski belge kopyaları
-          older:
-            one: 1 belge %{where} ile dizinlendi ve aranmıyor.
-            other: "%{count} belge %{where} ile dizinlendi ve aranmıyor."
-          older_model: "%{model} modeli, %{endpoint} üzerinde"
-          older_model_own_key: "%{model} modeli, %{endpoint} üzerinde, hane halkınızın anahtarıyla"
-          older_store: eski bir %{backend} deposu
-          leftovers:
-            one: Eski bir depodan 1 dosya silinemedi. «Eski kopyaları sil» yeniden deneyecek.
-            other: Eski bir depodan %{count} dosya silinemedi. «Eski kopyaları sil» yeniden deneyecek.
-          not_kept:
-            one: Bunlardan 1 tanesi, dosyası saklanmadığı için yeniden dizinlenemiyor. Aramak için yeniden yükleyin.
-            other: Bunlardan %{count} tanesi, dosyaları saklanmadığı için yeniden dizinlenemiyor. Aramak için yeniden yükleyin.
-          unindexed:
-            one: Saklanan 1 ekstre henüz dizinlenmedi.
-            other: Saklanan %{count} ekstre henüz dizinlenmedi.
-          reindex: Burada yeniden dizinle
-          reindex_title: Belgeler yeniden dizinlensin mi?
-          reindex_body: Saklanan her belge yeniden %{where} üzerinden gönderilir ve yeni kopya oluşturulduğunda eski kopyası silinir. Dosyası saklanmamış belgeler olduğu gibi kalır.
-          delete: Eski kopyaları sil
-          delete_title: Eski kopyalar silinsin mi?
-          delete_body: Eski kopyalar onları barındıran depolardan silinir. Bu belgeler yeniden yüklenene kadar aranmaz. Ekstreler ve dosyaları kasada kalır.
-        shadow:
-          title: İkinci bir modelle karşılaştır
-          body: Bu sunucunun bu çalıştırmaların bir bölümünü yanıtlarını karşılaştırmak üzere ikinci bir modele de göndermesini sağlar. Yanıtlar işlemlerinize hiçbir zaman uygulanmaz.
-          runs_on: 'İkinci model şu ortamda çalışıyor:'
+          use_for: "%{feature} için yapay zekayı kullan"
+          adds_rule: Yeni işlemler için bir kural ekler.
+          emails: Tüm işlemleri kapsadığı için hanenizdeki herkese e-posta gönderir.
+          needs_model: Bir dil modeli gerekir.
+          sent_to: "%{names} kişisine gönderildi"
+          paused: 'Duraklatıldı. Şimdi ayrıca şunları da gönderecekti: %{additions}.'
+          allow: İzin ver
+          allow_for: "%{feature} artık ne gönderiyorsa buna izin ver"
+          no_rule: Bunu kullanan etkin bir kural yok, bu yüzden hiçbir şey çalışmaz.
+          missing_rule: Kural ekle
+          missing_rule_for: "%{feature} için bir kural ekleyin"
+          inactive_rule: Kuralı aç
+          inactive_rule_for: "%{feature} için kuralı açın"
+          agreed: "%{date} tarihinde %{name} tarafından açıldı."
+          agreed_former_member: "%{date} tarihinde eski bir üye tarafından açıldı."
+          agreed_upgrade: Güncellemeden beri açık.
+        chat_settings:
+          agent_answers: "%{name} sohbetlere yanıt versin"
+          an_agent_answers: Bir ajanın sohbetlere yanıt vermesine izin ver
+          agent_info: Kendi modeliyle yanıt verir.
+          agent_info_many: Kendi modelleriyle yanıt verirler. %{first} önce yanıtlar. Biri çalışmazsa sıradaki devralır.
+          agent_sends: Herkesin sohbetleri ve bunların aradığı veriler %{names} kişisine gider.
+          agent_gone: Artık hiçbir ajan ayarlanmadı, bu yüzden sohbetlere yanıt verilemez. Sure'un asistanını kullanmak için bunu kapatın.
+        categorize_settings:
+          confidence_threshold: Güven eşiği
+          confidence_threshold_info: Bundan daha az emin olan cevaplar uygulanmaz. 0 her cevaba uygulanır.
+        comparison:
+          label: İkinci bir modelle karşılaştır
+          info: Yanıtları işlemlerinize asla uygulanmaz. Maliyeti artırır.
+          sends: Aynı işlemlerin bir kısmını %{places} hizmetine gönderir; iki modelin ne sıklıkla anlaştığını görmek için.
           rate: Sunucu çalıştırmaların %{percent} bölümünü karşılaştırıyor.
           no_rate: Sunucu şu anda karşılaştırma yapmıyor.
-          turn_on_title: Sunucunun ikinci bir modelle karşılaştırmasına izin verilsin mi?
-          turn_on_body: Kategori çalıştırmalarının bir bölümü de aynı işlemleri gören ikinci modele gider. Tüm üyelere e-posta gönderilir.
+        members:
+          title: Üyeler
+          subtitle: Birinin sohbeti, faturaları, PDF içe aktarmayı ve belge aramasını kullanmasını engellemek için kapatın. Kategoriler ve Satıcılar yine de herkesin işlemlerini kapsar.
+          let_use: "%{name} yapay zekayı kullanabilsin"
+          not_turned_on: Yapay zekayı açmadı
+        update:
+          invalid: Bu kaydedilemez. Sayılar 0 ile 1 arasındadır.
+          turned_on:
+            one: "%{feature} açık."
+            other: "%{count} yapay zeka özelliği açık."
+          rule_added:
+            one: Yeni işlemler için bir kural eklendi.
+            other: Yeni işlemler için %{count} kural eklendi.
+          emailed: Hanenize e-posta gönderildi.
+          turned_off: "%{feature} kapalı."
+        rule:
+          started: "%{feature} artık yeni işlemlerde çalışıyor."
+        shadow:
           results_heading: Karşılaştırmalar
           results_empty: Henüz karşılaştırma kaydedilmedi.
           results_summary: "%{count} karşılaştırılan işlemde %{agreement}%% uyum."
@@ -526,33 +504,6 @@ tr:
           disagreement_confidence: "(güven %{confidence})"
           no_disagreements: İki model, karşılaştırılan her işlemde anlaştı.
           no_category: kategori yok
-        reindex_documents:
-          queued: Belgeler yeniden dizinleniyor. Eski kopyalar yenileri oluşturuldukça siliniyor.
-          unavailable: Yeniden dizinlemek için Belgeler'i bir gömme modeliyle açın.
-        delete_older_documents:
-          queued: Eski belge kopyaları siliniyor.
-      categorizations:
-        show:
-          title: Kategorizasyon
-          subtitle: Yapay zeka sınıflandırması bu hanenin işlemlerini nasıl ele alıyor?
-          preview: Önizleme
-          confidence_threshold: Güven eşiği
-          confidence_threshold_help: Bundan daha az emin olan cevaplar uygulanmaz. 0 her cevaba uygulanır.
-          shadow_rate: Gölge karşılaştırma oranı
-          shadow_rate_help: Kategorizasyon çalıştırmalarının bu payı, aynı işlemleri gören örneğin karşılaştırma modeline de gider. 0 kapatır.
-          no_calibrated: Kategoriler rotasındaki hiçbir model kalibre edilmiş güven bildirmiyor, bu yüzden tüm yanıtlar uygulanıyor.
-        update:
-          saved: Kategorizasyon kaydedildi.
-          invalid: 0'dan 1'e kadar bir sayı kullanın.
-        shadow_results:
-          shadow_results_heading: Gölge karşılaştırması
-          shadow_results_empty: Henüz hiçbir karşılaştırma kaydedilmedi. Gölge karşılaştırma oranını 0'ın üzerine ayarlayın ve bazılarını toplamak için sınıflandırmayı çalıştırın.
-          shadow_results_summary: "%{count} örneklenen işlemlerde %{agreement}%% anlaşma."
-          shadow_disagreements_heading: En son anlaşmazlıklar
-          shadow_disagreement_row: "%{applied_provider} %{applied_category}'yi seçti; %{shadow_provider} %{shadow_category}'yu seçti."
-          shadow_disagreement_confidence: "(güven %{confidence})"
-          shadow_no_disagreements: İki model, örneklenen her işlem üzerinde anlaştı.
-          shadow_no_category: kategori yok
       members:
         update:
           allowed: "%{name} yeniden yapay zekayı kullanabilir."

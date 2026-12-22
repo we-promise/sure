@@ -299,78 +299,63 @@ pl:
           no_price: 'Brak ceny: wydatki tego modelu nie są zliczane i zatrzymują się po osiągnięciu limitu.'
           save: Ratować
           create: Dodaj model
-        create:
-          created: "%{name} added."
       routes:
-        needs_part:
-          generation: pisze z %{needs}
-          judgement: sędziowie z %{needs}
-          ocr: transkrybuje za pomocą %{needs}
-        index:
-          title: Trasy AI
-          subtitle: Z czego korzysta każda funkcja. Pierwszy model to normalny wybór; pozostałe są sprawdzane w kolejności w przypadku niepowodzenia lub zajętości.
-          order_help: Każda strona AI zawiera listę funkcji w tej kolejności.
-          endpoints_link: Zarządzaj punktami końcowymi i modelami
-          options: Opcje
-          max_tool_rounds: Rundy narzędzi na turę czatu
-          max_tool_rounds_help: Ile rund wywołań narzędzi może zająć jedna odpowiedź.
-          response_timeout: Limit czasu włączenia czatu (sekundy)
-          response_timeout_help: Najdłużej może zająć jedna odpowiedź.
-          local_chat_first: Najpierw czat lokalny
-          local_chat_first_help: Na lokalnym serwerze modelu czat wyprzedza pracę w tle, a zatrzymanie odpowiedzi od razu kończy żądanie do modelu.
-          save_options: Zapisz opcje
-          shadow_title: "%{feature}: porównanie"
         feature:
-          status:
-            no_model: Brak modelu
-            no_capable_model: Żaden model tego nie potrafi
-            no_capable_model_pdf: No model can read PDFs
-          needs: 'Potrzeby: %{needs}'
-          empty: Żadnych modeli. Ta funkcja jest wyłączona, dopóki nie zostanie dodana.
-          paused: Wstrzymane ze względu na limit wydatków
-          move_up: Przesuń %{model} w górę
-          move_down: Przesuń %{model} w dół
-          remove: Usuń %{model}
-          advanced: Zaawansowany
-          json_mode: tryb JSON
-          endpoint_default: Punkt końcowy
-          prompt: Folder monitów
-          feature_default: Funkcja własna
-          reasoning_effort: Rozumny wysiłek
-          none: Nic
-          context_window: Okno kontekstowe
-          save_entry: Ratować
-          add_label: Dodaj model
-          add: Dodać
-          no_candidates: Żaden inny model tego nie potrafi.
-          copy_chat: Skopiuj trasę czatu
-          copy_chat_title: Zamienić modele %{feature} na modele czatu?
-          copy_chat_body: Modele czatu, które obsługują tę funkcję, zastępują tę listę w kolejności czatu. Własne ustawienia wpisów Chatu i jego agentów nie są kopiowane.
-          shadow_subtitle: Drugi model, który widzi te same dane, porównywany, ale nigdy nie stosowany. Każde gospodarstwo domowe wybiera, czy jego dane biorą udział.
-          shadow_rate: Udział porównywanych przebiegów
-          shadow_rate_help: Jeden przebieg to partia transakcji. 0 oznacza brak porównań; każde porównanie jest płatne tak jak sam przebieg.
-          save_rate: Zapisz
-        update:
-          saved: "%{feature} zapisane."
-        copy_chat:
-          copied:
-            zero: Czat nie ma modelu, który mógłby wykonać %{feature}, więc jego lista jest teraz pusta.
-            one: "%{feature} używa teraz modelu czatu."
-            other: "%{feature} korzysta teraz z modeli %{count} czatu."
-          skipped: 'Pominięte, bo nie mogą tego zrobić: %{models}.'
+          same_as_chat: Jak w czacie
+          no_model: Nie ma jeszcze modelu, więc to nie może działać.
+        models:
+          no_model: Nie ma jeszcze modelu, więc to nie może działać.
+          chat_shared: Każda funkcja z włączonym „Użyj modeli czatu” też ich używa.
+          chat_empty: Czat nie ma jeszcze modelu.
+          chat_cannot: Żaden z modeli czatu tego nie potrafi. Dodaj model do czatu albo wyłącz to, aby wybrać inny.
+          chat_cannot_read_pdf: Żaden z modeli czatu nie potrafi czytać PDF-ów. Dodaj model do czatu albo wyłącz to, aby wybrać inny.
+          list_cannot: Żaden z tych modeli tego nie potrafi.
+        comparison:
+          name: 'Porównanie: %{feature}'
+          title: Porównanie z drugim modelem
+          info: Drugi model wykonuje część tych samych przebiegów, aby sprawdzić, jak często oba się zgadzają. Jego odpowiedzi nigdy nie są stosowane. Każde gospodarstwo domowe wybiera, czy jego transakcje biorą w tym udział.
+          rate: Udział przebiegów, od 0 do 1
+          rate_info: Każdy przebieg to jedna partia transakcji. Każde porównanie kosztuje tyle samo co sam przebieg.
+          save: Ratować
+          save_rate: Zapisz udział porównywanych przebiegów
+      follow_chat:
+        label: Użyj modeli czatu
+        for: 'Użyj modeli czatu: %{feature}'
+        info: Używa tych samych modeli i myślenia co czat i zmienia się razem z nim. Wyłącz, aby wybrać, które modele i które firmy otrzymają te dane.
       options:
         update:
-          saved: Opcje zapisane.
-          invalid: Liczba rund narzędzia musi wynosić co najmniej 1, a limit czasu musi wynosić co najmniej %{minimum} sekund.
-          invalid_rate: Użyj udziału od 0 do 1.
+          saved: Opcje czatu zapisane.
+          rate_saved: Porównanie zapisane.
+          invalid_rate: Udział musi być liczbą od 0 do 1.
+          invalid: Rundy wyszukiwania muszą wynosić co najmniej 1, a limit czasu co najmniej %{minimum} sekund.
       documents:
         show:
           title: Dokumenty
-          subtitle: Miejsce, w którym wyszukiwany jest tekst Twoich dokumentów. Zmiana modelu oznacza ponowne indeksowanie.
-          embedding_model: Model osadzania
-          none: Nic
-          one_model_help: Tylko jeden model. Nie można wyszukiwać wektorów z dwóch modeli jednocześnie, więc nie ma możliwości powrotu; w przypadku braku modelu wyszukiwanie dokumentów jest wyłączone. Dokumenty gospodarstwa domowego zindeksowane z poprzednim modelem pozostają, ale nie są wyszukiwane, dopóki ich administrator nie zindeksuje ich ponownie lub nie usunie.
-          store: Sklep
+          search: Szukaj w dokumentach
+          what: Pozwala czatowi i połączonym agentom znajdować rzeczy w Twoich plikach.
+          sends_pieces: 'Wysyła fragmenty Twoich dokumentów do: %{place}. Tekst pozostaje w bazie danych tego serwera.'
+          sends_files: 'Wysyła całe pliki do: %{place}, który przechowuje je, dopóki nie zostaną usunięte w Sure.'
+          not_set_up: Wyszukiwanie dokumentów nie jest skonfigurowane.
+          not_working: Wyszukiwanie dokumentów nie działa.
+          by_name: Czat nadal może znajdować pliki po nazwie.
+          'false': Już zindeksowane kopie zostają tam, gdzie są. Nic nowego nie jest indeksowane ani wyszukiwane.
+          paused: 'Wstrzymano. Teraz wysyłałoby również: %{additions}.'
+          searchable:
+            one: 1 dokument można przeszukiwać
+            other: "%{count} dokumentów można przeszukiwać"
+            few: "%{count} dokumenty można przeszukiwać"
+            many: "%{count} dokumentów można przeszukiwać"
+          processing: "%{count} w toku"
+          unreadable: 'Nie można odczytać: %{count}'
+          unreadable_info: Zwykle skan bez tekstu.
+          search_threshold: Wynik dopasowania
+          search_threshold_help: Wyniki mniej podobne niż ten próg, od 0 do 1, są pomijane. Odpowiedni wynik zależy od modelu.
+          no_chat: Tylko połączony agent może je przeszukiwać, dopóki czat nie jest włączony.
+          connected_agents: Połączeni agenci
+          chat_on_features: Skonfiguruj czat
+          for_server: Dla tego serwera
+          store: Magazyn
+          store_info: Gdzie dokumenty są indeksowane do wyszukiwania.
           no_store: Nic
           stores:
             pgvector: Baza danych tego serwera
@@ -395,24 +380,46 @@ pl:
           save_provider: Zapisz dostawcę
           changing: Zmiana magazynu lub modelu zatrzymuje wyszukiwanie, dopóki dokumenty nie zostaną ponownie zindeksowane.
           save: Ratować
-          store_status: Sklep
-          in_use: W użyciu
-          pgvector: pgwektor
-          pgvector_summary:
-            one: "%{dimensions} wymiary, 1 sztuka"
-            other: "%{dimensions} wymiary, %{count} kawałki"
-          pgvector_missing: Nie ma jeszcze tabel fragmentów
-          qdrant_key: Klucz Qdrant
-          qdrant_url: Qdrant URL
-          set: Ustawić
-          not_set: Nie ustawiono
-          qdrant_env_help: URL i klucz Qdrant są ustawione na serwerze za pomocą QDRANT_URL i QDRANT_API_KEY.
-          search_threshold: Próg wyniku wyszukiwania
-          search_threshold_help: Wynik poniżej tego progu nie jest uznawany za trafienie. Modele oceniają różnie; 0,3 pasuje do magazynu OpenAI, a wiele modeli osadzania wymaga wyższej wartości.
         update:
           model_gone: Ten wybór został usunięty. Wybierz ponownie.
           model_missing: Wybierz model osadzania.
+          invalid_threshold: Wynik dopasowania musi być liczbą od 0 do 1.
           saved: Dokumenty zapisane.
+        retention:
+          saved: Zachowane pliki zapisane.
+          ai_keep_document_files: Zachowaj przesłane dokumenty
+          ai_keep_document_files_help: Gdy wyłączone, plik przesłanego dokumentu jest usuwany po indeksacji, więc nie można go zindeksować ponownie z innym modelem osadzania; prześlij go ponownie. Usuniętych plików nie da się odzyskać.
+          ai_keep_statement_files: Zachowaj pliki wyciągów
+          ai_keep_statement_files_help: Gdy wyłączone, plik wyciągu jest usuwany po indeksacji i zakończeniu importu. Nie możesz go już pobrać, przeczytać w inny sposób ani zindeksować ponownie z innym modelem osadzania. Jego transakcje, szczegóły i kopia do wyszukiwania pozostają. Wyłączenie tej opcji nie usuwa już zapisanych plików.
+          kept_on: 'Zachowywane w: %{storage}.'
+        older:
+          title: Starsze kopie dokumentów
+          older:
+            one: 1 dokument został zindeksowany z %{where} i nie jest wyszukiwany.
+            other: "%{count} dokumentu zostało zindeksowane z %{where} i nie jest wyszukiwane."
+          older_model: "%{model} w: %{name}"
+          older_model_own_key: "%{model} w: %{name}, z kluczem gospodarstwa domowego"
+          older_store: wcześniejszego magazynu %{backend}
+          leftovers:
+            one: Nie udało się usunąć 1 pliku z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
+            other: Nie udało się usunąć %{count} pliku z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
+          not_kept:
+            one: 1 z nich nie może być zindeksowany ponownie, ponieważ jego plik nie został zachowany. Prześlij go ponownie, aby go wyszukać.
+            other: "%{count} z nich nie może być zindeksowane ponownie, ponieważ jego plik nie został zachowany. Prześlij je ponownie, aby je wyszukać."
+          unindexed:
+            one: 1 zapisany wyciąg nie jest jeszcze zindeksowany.
+            other: "%{count} zapisanego wyciągu nie jest jeszcze zindeksowane."
+          reindex: Zindeksuj ponownie tutaj
+          reindex_title: Zindeksować dokumenty ponownie?
+          reindex_body: Każdy zachowany dokument jest wysyłany ponownie do %{where}, a jego starsza kopia jest usuwana po utworzeniu nowej. Dokumenty, których plik nie został zachowany, pozostają bez zmian.
+          delete: Usuń starsze kopie
+          delete_title: Usunąć starsze kopie?
+          delete_body: Starsze kopie są usuwane z magazynów, które je przechowują. Te dokumenty nie będą wyszukiwane, dopóki nie zostaną przesłane ponownie. Wyciągi i ich pliki pozostają w sejfie.
+        reindex:
+          queued: Ponowna indeksacja dokumentów. Starsze kopie są usuwane w miarę tworzenia nowych.
+          unavailable: Włącz wyszukiwanie dokumentów, aby ponownie indeksować.
+        delete_older:
+          queued: Usuwanie starszych kopii dokumentów.
           invalid_threshold: Użyj progu wyniku od 0 do 1.
       features:
         about:
@@ -442,88 +449,63 @@ pl:
           choose_later: Gdy model językowy zostanie dodany.
           choose_below: Włącz to, czego chcesz, poniżej. Każda pozycja mówi, co wysyła i do kogo.
           turn_on_all: Włącz wszystkie
-          turn_on_all_title: Włączyć wszystkie funkcje AI?
-          turn_on_all_body: Każda funkcja wysyła to, co wymieniono w jej sekcji. Kategorie i Sprzedawcy działają w tle na transakcjach wszystkich, więc każdy członek otrzyma e-mail.
+          use_yourself: Korzystaj z AI osobiście
+          use_yourself_info: Pozwala korzystać z czatu, rachunków i wyszukiwania dokumentów. Każda osoba decyduje za siebie.
         row:
-          subtitle:
-            chat: Odpowiada na pytania o Twoje finanse w aplikacji.
-            categorize: Sugeruje kategorie dla nowych transakcji, w tle.
-            detect_merchants: Wykrywa sprzedawców dla nowych transakcji, w tle.
-            bill_setup: Konfiguruje i sprawdza rachunki na podstawie Twoich transakcji.
-            extract_pdf: Odczytuje pliki PDF, które przesyłasz do importu.
-            embed: Umożliwia przeszukiwanie zapisanych dokumentów Tobie i asystentowi.
-          state:
-            'on': Włączone
-            'off': Wyłączone
-            outdated: Wymaga sprawdzenia
-            unavailable: Niedostępne
-          sends: 'Wysyła:'
-          may_use: 'Może używać:'
-          no_endpoints: Nie skonfigurowano jeszcze modelu AI dla tej funkcji.
-          outdated: 'Wstrzymane: teraz wysyła też %{additions}. Sprawdź, aby włączyć ponownie.'
-          documents_off: Kopie już zindeksowane zostają na miejscu; nic nowego nie jest indeksowane ani wyszukiwane.
-          agreed: Włączone przez %{name} dnia %{date}
-          agreed_upgrade: Włączone od aktualizacji
-          turn_on: Włącz
-          review: Sprawdź i włącz
-          turn_off: Wyłącz
-          turn_on_title: Włączyć %{feature}?
-          turn_on_body:
-            background: 'Działa w tle na transakcjach wszystkich i wysyła: %{sends}. Każdy członek otrzyma e-mail.'
-            user: 'Członkowie, którzy włączą własne AI, mogą z tego korzystać. Wysyła: %{sends}.'
-        chat_mode:
-          label: Tryb czatu
-          builtin: Wbudowany asystent
-          external: Zewnętrzny agent
-          external_help: Czaty trafiają do agenta wskazanego przez trasę czatu.
-          external_unavailable: Nie skonfigurowano żadnego agenta, więc czaty nie mogą otrzymywać odpowiedzi. Wybierz wbudowanego asystenta.
-        update:
-          saved: Tryb czatu zapisany.
-          invalid: To nie jest dostępne.
-          turned_on:
-            one: "%{feature} włączone."
-            few: Funkcje AI włączone.
-            many: Funkcje AI włączone.
-            other: Funkcje AI włączone.
-          turned_off: "%{feature} wyłączone."
-          files_saved: Pliki zachowane po indeksacji zapisane.
-        retention:
-          title: Pliki zachowane po indeksacji
-          ai_keep_document_files: Zachowaj przesłane dokumenty
-          ai_keep_document_files_help: Gdy wyłączone, plik przesłanego dokumentu jest usuwany po indeksacji, więc nie można go zindeksować ponownie z innym modelem osadzania; prześlij go ponownie. Usuniętych plików nie da się odzyskać.
-          ai_keep_statement_files: Zachowaj pliki wyciągów
-          ai_keep_statement_files_help: Gdy wyłączone, plik wyciągu jest usuwany po indeksacji i zakończeniu importu. Nie możesz go już pobrać, przeczytać w inny sposób ani zindeksować ponownie z innym modelem osadzania. Jego transakcje, szczegóły i kopia do wyszukiwania pozostają. Wyłączenie tej opcji nie usuwa już zapisanych plików.
-        documents:
-          title: Starsze kopie dokumentów
-          older:
-            one: 1 dokument został zindeksowany z %{where} i nie jest wyszukiwany.
-            other: "%{count} dokumentu zostało zindeksowane z %{where} i nie jest wyszukiwane."
-          older_model: "%{model} w %{endpoint}"
-          older_model_own_key: "%{model} w %{endpoint}, z kluczem gospodarstwa domowego"
-          older_store: wcześniejszego magazynu %{backend}
-          leftovers:
-            one: Nie udało się usunąć 1 pliku z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
-            other: Nie udało się usunąć %{count} pliku z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
-          not_kept:
-            one: 1 z nich nie może być zindeksowany ponownie, ponieważ jego plik nie został zachowany. Prześlij go ponownie, aby go wyszukać.
-            other: "%{count} z nich nie może być zindeksowane ponownie, ponieważ jego plik nie został zachowany. Prześlij je ponownie, aby je wyszukać."
-          unindexed:
-            one: 1 zapisany wyciąg nie jest jeszcze zindeksowany.
-            other: "%{count} zapisanego wyciągu nie jest jeszcze zindeksowane."
-          reindex: Zindeksuj ponownie tutaj
-          reindex_title: Zindeksować dokumenty ponownie?
-          reindex_body: Każdy zachowany dokument jest wysyłany ponownie do %{where}, a jego starsza kopia jest usuwana po utworzeniu nowej. Dokumenty, których plik nie został zachowany, pozostają bez zmian.
-          delete: Usuń starsze kopie
-          delete_title: Usunąć starsze kopie?
-          delete_body: Starsze kopie są usuwane z magazynów, które je przechowują. Te dokumenty nie będą wyszukiwane, dopóki nie zostaną przesłane ponownie. Wyciągi i ich pliki pozostają w sejfie.
-        shadow:
-          title: Porównanie z drugim modelem
-          body: Pozwala temu serwerowi wysyłać również część tych przebiegów do drugiego modelu, aby porównać jego odpowiedzi. Nigdy nie są one stosowane do twoich transakcji.
-          runs_on: 'Drugi model działa na:'
+          use_for: 'Używaj AI do: %{feature}'
+          adds_rule: Dodaje regułę dla nowych transakcji.
+          emails: Wysyła e-maile do wszystkich w gospodarstwie domowym, ponieważ obejmuje transakcje każdego.
+          needs_model: Wymaga modelu językowego.
+          sent_to: 'Wysyłane do: %{names}'
+          paused: 'Wstrzymano. Teraz wysyłałoby również: %{additions}.'
+          allow: Zezwól
+          allow_for: 'Zezwól na to, co wysyła: %{feature}'
+          no_rule: Żadna aktywna reguła tego nie używa, więc nic nie działa.
+          missing_rule: Dodaj regułę
+          missing_rule_for: 'Dodaj regułę: %{feature}'
+          inactive_rule: Włącz regułę
+          inactive_rule_for: 'Włącz regułę: %{feature}'
+          agreed: Włączone przez %{name} dnia %{date}.
+          agreed_former_member: Włączone przez byłego członka dnia %{date}.
+          agreed_upgrade: Włączone od aktualizacji.
+        chat_settings:
+          agent_answers: 'Pozwól: %{name} odpowiadać w czatach'
+          an_agent_answers: Pozwól agentowi odpowiadać w czatach
+          agent_info: Odpowiada, używając własnego modelu.
+          agent_info_many: Odpowiadają, używając własnych modeli. %{first} odpowiada jako pierwszy. Następny przejmuje, gdy pierwszy nie działa.
+          agent_sends: 'Wszystkie czaty i dane, które wyszukują, trafiają do: %{names}.'
+          agent_gone: Żaden agent nie jest już skonfigurowany, więc czaty nie mogą być obsługiwane. Wyłącz to, aby użyć asystenta Sure.
+        categorize_settings:
+          confidence_threshold: Próg ufności
+          confidence_threshold_info: Odpowiedzi mniej pewne niż ta nie są stosowane. 0 dotyczy każdej odpowiedzi.
+        comparison:
+          label: Porównanie z drugim modelem
+          info: Jego odpowiedzi nigdy nie są stosowane do transakcji. Zwiększa to koszt.
+          sends: 'Wysyła część tych samych transakcji do: %{places}, aby sprawdzić, jak często się zgadzają.'
           rate: Serwer porównuje %{percent} przebiegów.
           no_rate: Serwer nie przeprowadza teraz porównań.
-          turn_on_title: Pozwolić serwerowi porównywać z drugim modelem?
-          turn_on_body: Część przebiegów kategoryzacji trafia również do drugiego modelu, który widzi te same transakcje. Wszyscy członkowie otrzymają e-mail.
+        members:
+          title: Członkowie
+          subtitle: Wyłącz, aby ktoś nie mógł używać czatu, rachunków, importu PDF i wyszukiwania dokumentów. Kategorie i Kontrahenci nadal obejmują transakcje wszystkich.
+          let_use: 'Pozwól na używanie AI: %{name}'
+          not_turned_on: Nie włączył AI
+        update:
+          invalid: Nie można zapisać. Liczby muszą mieścić się w zakresie od 0 do 1.
+          turned_on:
+            one: 'Włączono: %{feature}.'
+            other: 'Włączono funkcji AI: %{count}.'
+            few: 'Włączono funkcje AI: %{count}.'
+            many: 'Włączono funkcji AI: %{count}.'
+          rule_added:
+            one: Dodano regułę dla nowych transakcji.
+            other: Dodano %{count} reguł dla nowych transakcji.
+            few: Dodano %{count} reguły dla nowych transakcji.
+            many: Dodano %{count} reguł dla nowych transakcji.
+          emailed: Wysłano e-mail do gospodarstwa domowego.
+          turned_off: 'Wyłączono: %{feature}.'
+        rule:
+          started: "%{feature} działa teraz na nowych transakcjach."
+        shadow:
           results_heading: Porównania
           results_empty: Nie zarejestrowano jeszcze żadnych porównań.
           results_summary: "%{agreement}%% zgodności w %{count} porównanych transakcjach."
@@ -532,33 +514,6 @@ pl:
           disagreement_confidence: "(pewność %{confidence})"
           no_disagreements: Oba modele zgodziły się co do każdej porównanej transakcji.
           no_category: brak kategorii
-        reindex_documents:
-          queued: Ponowna indeksacja dokumentów. Starsze kopie są usuwane w miarę tworzenia nowych.
-          unavailable: Włącz Dokumenty z modelem osadzania, aby zindeksować ponownie.
-        delete_older_documents:
-          queued: Usuwanie starszych kopii dokumentów.
-      categorizations:
-        show:
-          title: Kategoryzacja
-          subtitle: Jak kategoryzacja AI traktuje transakcje tego gospodarstwa domowego.
-          preview: Zapowiedź
-          confidence_threshold: Próg ufności
-          confidence_threshold_help: Odpowiedzi mniej pewne niż ta nie są stosowane. 0 dotyczy każdej odpowiedzi.
-          shadow_rate: Współczynnik porównania cieni
-          shadow_rate_help: Ten udział przebiegów kategoryzacji trafia również do modelu porównawczego instancji, który widzi te same transakcje. 0 wyłącza to.
-          no_calibrated: Żaden model w trasie Kategorie nie raportuje skalibrowanej pewności, więc każda odpowiedź jest stosowana.
-        update:
-          saved: Kategoryzacja została zapisana.
-          invalid: Użyj liczby od 0 do 1.
-        shadow_results:
-          shadow_results_heading: Porównanie cieni
-          shadow_results_empty: Nie zarejestrowano jeszcze żadnych porównań. Ustaw współczynnik porównania cieni powyżej 0 i uruchom kategoryzację, aby je zebrać.
-          shadow_results_summary: "%{agreement}%% agreement across %{count} sampled transactions."
-          shadow_disagreements_heading: Najnowsze nieporozumienia
-          shadow_disagreement_row: "%{applied_provider} wybrał %{applied_category}; %{shadow_provider} wybrałem %{shadow_category}."
-          shadow_disagreement_confidence: "(pewność %{confidence})"
-          shadow_no_disagreements: Obydwa modele były zgodne w odniesieniu do każdej transakcji objętej próbą.
-          shadow_no_category: brak kategorii
       members:
         update:
           allowed: "%{name} znów może używać AI."
