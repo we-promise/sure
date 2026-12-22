@@ -195,6 +195,7 @@ the model if it can do more or less.
 | `hermes` | Hermes | compatible | local | http://hermes:8642/v1 | none: add the server's | none | set per model |
 | `jev` | Jev (TypeSafe) | jev | cloud | https://api.typesafe.ai | `jev-latest` | categorize: `jev-latest` | set per model |
 | `jev_local` | Jev (self-hosted) | jev | local | your server's | none: add the server's | none | judge |
+| `jev_opencode` | Jev (OpenCode Zen) | jev | cloud | https://opencode.ai/inference/systemone | `jev-1.13-free` | categorize: `jev-1.13-free` | judge, calibrated_confidence |
 | `jev_openrouter` | Jev (OpenRouter) | jev | cloud | https://openrouter.ai/api/v1 | none: add the server's | none | judge |
 | `llama_cpp` | llama.cpp | compatible | local | your server's | none: add the server's | none | streaming, structured_output |
 | `lm_studio` | LM Studio | compatible | local | http://host.docker.internal:1234/v1 | none: add the server's | none | streaming, structured_output |
@@ -258,11 +259,13 @@ compatible protocol; for Anthropic's own API, use the `anthropic` preset.
 
 Jev is a decision model: it picks each transaction's category from your list and reports a
 calibrated confidence, instead of generating text. It only categorizes. Add it from the `jev`
-preset (TypeSafe's API), `jev_openrouter` (Jev through OpenRouter, with your OpenRouter key and the
-model `~typesafe/jev-latest` or a version such as `typesafe/jev-1.14`) or `jev_local` (a server on
-your own network), and put its model first in the Categories route.
+preset (TypeSafe's API), `jev_opencode` (Jev through OpenCode Zen, whose free model needs no key and
+is there for a limited time), `jev_openrouter` (Jev through OpenRouter, with your OpenRouter key and
+the model `~typesafe/jev-latest` or a version such as `typesafe/jev-1.14`) or `jev_local` (a server
+on your own network), and put its model first in the Categories route.
 
-- **Endpoints.** TypeSafe-style endpoints ending in `/v1/systemone` work, including a self-hosted
+- **Endpoints.** TypeSafe-style endpoints ending in `/v1/systemone` work (Sure adds that ending
+  itself, and removes it from the address you save), including a self-hosted
   server and other hosted servers that speak the same protocol, such as Decision Models
   (`https://api.decisionmodels.io/v1/systemone`, model `s1-pro`; model list:
   https://decisionmodels.io/models). OpenRouter's free decisions model is
@@ -282,8 +285,9 @@ your own network), and put its model first in the Categories route.
 ### Extra headers
 
 Some gateways require custom headers (OpenRouter's `HTTP-Referer`, a gateway's project id). Set
-them in **Extra headers (JSON)** on the provider's page, or `extra_headers:` in the AI
-config file:
+them in **Extra headers (JSON)** when you add a provider under **Not listed?**, later on any
+provider's page, or in `extra_headers:` in the AI config file. Kilo's organization, for example, is
+`{"X-KiloCode-OrganizationId": "your-id"}`. Jev servers are sent none.
 
 ```yaml
 extra_headers:
@@ -374,7 +378,9 @@ Each household decides which AI features send its data. A family admin has a swi
   - **Files kept after indexing:** **Keep uploaded documents** (off by default) keeps an upload's file so it can be re-indexed later; **Keep statement files** (on by default), when off, drops a statement's file once it's indexed and its import is final. A dropped file can't be downloaded, read again or re-indexed; the vault says "File not kept". Neither switch changes files already stored.
 - **Compare with a second model** is a switch under Categories, shown when the server has a comparison model (the `shadow_categorize` route). With it on, a share of the household's categorization runs also goes to that model, and the row shows how often the two agree. Its answers are never applied. The model and the share are set on **Settings → Server AI**, under Categories, or in the same row when the server has one household.
 - **Upgrading** keeps what ran before: background rows are on where an active admin had AI on, a member's rows where anyone in the household had it on, and shadow comparisons where the household had a shadow rate. The shadow rate is now the instance's: an instance with one household keeps that household's rate; with several, it starts at 0, so set it on **Settings → Server AI**, under Categories.
-- **Tracing:** with Langfuse keys set (content mode), the page names the Langfuse host, since prompts and answers go there too.
+- **Tracing:** with Langfuse keys set (content mode), every page where AI is turned on or set up, and
+  the email about it, says prompts and replies may also be logged there, and names the host. RubyLLM's
+  metrics (`OTLP_ENDPOINT`) carry no prompts, so nothing is said about them.
 
 ## The AI config file
 
