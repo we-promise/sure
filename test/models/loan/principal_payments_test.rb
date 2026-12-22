@@ -355,6 +355,22 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("500"), change.principal_paid
   end
 
+  test "a reconciliation after the last due date leaves the interest of a late payment alone" do
+    travel_to Date.new(2027, 1, 20)
+    account = create_loan_account(term_months: 12, initial_balance: 12_000, entries: [
+      { type: "opening_anchor", date: OPENING_DATE, balance: 12_000 },
+      { type: "transaction", date: Date.new(2027, 1, 10), amount: -5_000 },
+      { type: "reconciliation", date: Date.new(2027, 1, 16), balance: 8_000 }
+    ])
+
+    change = principal_payments(account).change_for(Date.new(2027, 1, 10))
+
+    # Twelve unpaid periods of 120 each. No period is open after the last due
+    # date, so there is no early interest to give back.
+    assert_equal BigDecimal("1440"), change.interest_paid
+    assert_equal BigDecimal("3560"), change.principal_paid
+  end
+
   test "a payment on a reconciliation day is counted and the reset applies to later interest" do
     account = create_loan_account(entries: [
       { type: "opening_anchor", date: OPENING_DATE, balance: 20_000 },
