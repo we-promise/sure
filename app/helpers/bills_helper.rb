@@ -291,10 +291,11 @@ module BillsHelper
   end
 
   # Only while posting can actually happen: a bill whose account was later
-  # connected to a provider keeps the switch but posts nothing, so it must not
-  # claim to.
+  # connected to a provider or disabled keeps the switch but posts nothing, so
+  # it must not claim to.
   def bills_auto_post_label(bill)
     return unless bill.auto_post? && bill.active? && !bill.transfer? && bill.account_id.present?
+    return unless Account::VISIBLE_STATUSES.include?(bill.account&.status)
     return if bills_linked_account_ids.include?(bill.account_id)
 
     t("bills.auto_post")

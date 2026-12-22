@@ -38,6 +38,9 @@ class BillsHelperTest < ActionView::TestCase
     assert_equal I18n.t("bills.auto_post"), bills_auto_post_label(manual)
     assert_nil bills_auto_post_label(linked)
     assert_nil bills_auto_post_label(paused)
+
+    manual.account.disable!
+    assert_nil bills_auto_post_label(manual)
   end
 
   # The matcher has always stored WHY it matched something, in match_signals.
