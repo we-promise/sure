@@ -9,7 +9,6 @@ tr:
           privacy: Bir hanenin kendi anahtarları, modelleri ve bunlar için yaptığı harcamalar burada gösterilmemiştir.
           save: Kaydetmek
           usage: Neye harcandığı
-          endpoint_at_limit: "%{endpoint} kendi aylık limitine ulaştı, bu nedenle oradaki ücretli çağrılar tüm haneler için durduruldu."
           subtitle: Her hanenin yapay zekası bu ay sunucunun anahtarlarına harcadı ve limiti.
           title: Haneler
         update:

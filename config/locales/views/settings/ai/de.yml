@@ -731,7 +731,6 @@ de:
           no_limit: Kein Limit
           save: Speichern
           usage: Wofür es ausgegeben wurde
-          endpoint_at_limit: "%{endpoint} hat sein eigenes Monatslimit erreicht, daher wurden dort kostenpflichtige Aufrufe für alle Haushalte gestoppt."
           privacy: Die eigenen Schlüssel, Modelle und Ausgaben eines Haushalts werden hier nicht angezeigt.
         update:
           saved: Limit für %{family} gespeichert.

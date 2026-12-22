@@ -9,7 +9,6 @@ nl:
           privacy: De eigen sleutels, modellen en uitgaven van een huishouden worden hier niet getoond.
           save: Opslaan
           usage: Waar het aan is uitgegeven
-          endpoint_at_limit: "%{endpoint} heeft zijn eigen maandelijkse limiet bereikt, dus betaalde aanroepen daar zijn gestopt voor alle huishoudens."
           subtitle: De AI-uitgaven van elk huishouden op de sleutels van de server deze maand, en de limiet.
           title: Huishoudens
         update:

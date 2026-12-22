@@ -9,7 +9,6 @@ pl:
           privacy: Własne klucze, modele i wydatki gospodarstwa domowego nie są tu pokazywane.
           save: Zapisz
           usage: Na co wydano
-          endpoint_at_limit: "%{endpoint} osiągnął własny miesięczny limit, więc płatne wywołania tam zostały zatrzymane dla wszystkich gospodarstw domowych."
           subtitle: Wydatki na AI każdego gospodarstwa domowego na kluczach serwera w tym miesiącu oraz jego limit.
           title: Gospodarstwa domowe
         update:

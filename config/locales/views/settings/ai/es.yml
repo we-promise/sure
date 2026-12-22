@@ -9,7 +9,6 @@ es:
           privacy: Las claves y modelos propios de cada hogar y el gasto con ellos no se muestran aquí.
           save: Guardar
           usage: En qué se gastó
-          endpoint_at_limit: "%{endpoint} ha alcanzado su propio límite mensual, por lo que las llamadas de pago allí se han detenido para todos los hogares."
           subtitle: El gasto en IA de cada hogar con las claves del servidor este mes, y su límite.
           title: Hogares
         update:
