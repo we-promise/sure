@@ -43,7 +43,7 @@ class Trade::VestForm
   validates :price, numericality: { greater_than: 0 }
   validates :units_withheld, numericality: { greater_than_or_equal_to: 0 }, allow_blank: true
   validate :account_holds_investments
-  validate :security_present, unless: :entry
+  validate :security_named, unless: :entry
   validate :tax_lines_have_amounts
   validate :tax_lines_name_each_entry_once
   validate :withheld_within_vested
@@ -183,7 +183,9 @@ class Trade::VestForm
   def save
     return false unless valid?
 
-    Entry.transaction do
+    # The security is resolved in here, so a save that fails takes one it added
+    # with it, inside a caller's transaction too.
+    recorded = Entry.transaction(requires_new: true) do
       # A tax-only save doesn't update the vest row, so lock it: a second save
       # of the same vest waits here and then reads the first save's taxes. The
       # parts are locked with it, in the order deleting them takes them.
@@ -199,7 +201,9 @@ class Trade::VestForm
         shown = old_taxes.find { |tax| tax.id == generated_tax_id } if generated_tax_id.present?
         self.generated_tax = self.class.generated_tax_of(entry, old_taxes) || (self.class.tax_line_of(shown) if shown)
       end
-      vest = entry || account.entries.new(entryable: Trade.new(security: security))
+      vest = entry || new_vest
+      raise ActiveRecord::Rollback unless vest
+
       vest.assign_attributes(name: Trade.build_name("vest", received_qty, vest.trade.security.ticker), date: date, amount: shares_value, currency: currency)
       vest.trade.assign_attributes(
         qty: received_qty, price: vest_price, fee: 0, currency: currency,
@@ -227,6 +231,7 @@ class Trade::VestForm
       end
       @entry = vest
     end
+    return false unless recorded
 
     account.sync_later
     EntryScheduledSyncJob.schedule_for(@entry)
@@ -272,10 +277,13 @@ class Trade::VestForm
       account.family.categories.find_by(id: id) if id.present?
     end
 
-    def security
-      return @security if defined?(@security)
+    # A ticker that can't be read, as a crafted one, names no security.
+    def new_vest
+      security = Security::Resolver.from_form(ticker: ticker, manual_ticker: manual_ticker)
+      return account.entries.new(entryable: Trade.new(security: security)) if security
 
-      @security = Security::Resolver.from_form(ticker: ticker, manual_ticker: manual_ticker)
+      add_security_required
+      nil
     end
 
     def blank_line?(line)
@@ -286,8 +294,12 @@ class Trade::VestForm
       errors.add(:base, I18n.t("vests.form.investment_account_required")) unless account&.investment?
     end
 
-    def security_present
-      errors.add(:base, I18n.t("vests.form.security_required")) unless security
+    def security_named
+      add_security_required if ticker.blank? && manual_ticker.blank?
+    end
+
+    def add_security_required
+      errors.add(:base, I18n.t("vests.form.security_required"))
     end
 
     # A vest can withhold every share: its trade then has no shares, as a
