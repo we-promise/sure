@@ -13,6 +13,9 @@
                                                          id: "family_ai_operator_cost_cap_#{family.id}", "aria-label": t(".limit_for", family: family.name) %>
             <%= render DS::Button.new(text: t(".save"), variant: :outline, type: "submit", aria: { label: t(".save_for", family: family.name) }) %>
           <% end %>
+          <% if (rows = @breakdown[family.id]) %>
+            <%= render "settings/ai/server/household_usage", rows: %>
+          <% end %>
         </li>
       <% end %>
     </ul>

@@ -4,10 +4,11 @@ en:
     ai:
       usage:
         unknown_cost: N/A
+        no_price: No price
         breakdown:
           title: By feature and model
           feature: Feature
-          model: Endpoint / model
+          model: Provider / model
           calls: Calls
           input: Tokens in
           output: Tokens out
@@ -17,8 +18,8 @@ en:
             one: "%{count} call without a price"
             other: "%{count} calls without a price"
         show:
-          page_title: "LLM Usage & Costs"
-          subtitle: "Track your AI usage and estimated costs"
+          page_title: Usage history
+          subtitle: What each AI feature used, and what it cost.
           start_date: "Start Date"
           end_date: "End Date"
           filter: "Filter"

@@ -37,6 +37,11 @@ class Ai::Spend
       scope.group(:provider).sum(:estimated_cost).transform_values(&:to_f)
     end
 
+    # The endpoints whose calls this month on the operator's keys all have no price, so their total isn't $0.
+    def unpriced_endpoints(now: Time.current)
+      this_month(now).where(family_key: false).group(:provider).having("COUNT(estimated_cost) = 0").pluck(:provider)
+    end
+
     # A family's spend this month: { operator: on the operator's keys, own: on its own keys }.
     def for_family(family, now: Time.current)
       totals = this_month(now).where(family:).group(:family_key).sum(:estimated_cost)

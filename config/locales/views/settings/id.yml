@@ -5,7 +5,6 @@ id:
     settings_nav:
       accounts_label: "Rekening"
       advanced_section_title: "Lanjutan"
-      ai_prompts_label: "Prompt AI"
       auto_matches_label: "Pencocokan Otomatis"
       classifier_label: "Pengklasifikasi"
       background_jobs_label: "Tugas latar belakang"
@@ -16,7 +15,6 @@ id:
       general_section_title: "Umum"
       imports_label: "Impor"
       exports_label: "Ekspor"
-      llm_usage_label: "Penggunaan LLM"
       logout: "Keluar"
       merchants_label: "Merchant"
       providers_label: "Penyedia"

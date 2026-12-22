@@ -9,7 +9,6 @@ en:
       ai_server_label: Server AI
       ai_documents_label: Documents
       advanced_section_title: Advanced
-      ai_prompts_label: AI Prompts
       auto_matches_label: Auto Matches
       classifier_label: Classifier
       background_jobs_label: Background jobs
@@ -20,7 +19,6 @@ en:
       general_section_title: General
       imports_label: Imports
       exports_label: Exports
-      llm_usage_label: LLM Usage
       logout: Logout
       merchants_label: Merchants
       providers_label: Providers

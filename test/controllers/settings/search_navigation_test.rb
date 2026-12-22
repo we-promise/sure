@@ -61,7 +61,7 @@ class Settings::SearchNavigationTest < ActionDispatch::IntegrationTest
 
     pages = JSON.parse(css_select("[data-controller~=settings-search]").first["data-settings-search-pages-value"])
     assert_not_includes pages.map { |page| page["path"] }, settings_api_keys_path
-    assert_not_includes pages.map { |page| page["path"] }, settings_ai_prompts_path
+    assert_not_includes pages.map { |page| page["path"] }, settings_ai_features_path
   end
 
   private

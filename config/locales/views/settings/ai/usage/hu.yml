@@ -4,8 +4,6 @@ hu:
     ai:
       usage:
         show:
-          page_title: "LLM-használat és -költségek"
-          subtitle: "Kövesd nyomon az AI-használatot és a becsült költségeket"
           start_date: "Kezdő dátum"
           end_date: "Záró dátum"
           filter: "Szűrő"

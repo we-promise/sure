@@ -386,7 +386,7 @@ CATEGORIZATION_PROVIDER=jev                            # or put a Jev model firs
 - **No failover.** When Jev is chosen and fails, the batch is never sent to the LLM provider instead. A timeout, rate limit or outage is retried later; a rejected key or spent credit ends the run, so start it again once the key or credit is fixed.
 - **At most 254 categories.** Jev picks from a list of at most 255 options, one of them "no category", so a family with more categories can't be categorized with Jev: its runs fail and say so.
 - **Concurrency and timeout.** Jev answers one transaction per request, so a batch runs as parallel requests: 8 at a time on TypeSafe's API (`JEV_CONCURRENCY`), each with `JEV_REQUEST_TIMEOUT` seconds (default 30).
-- **Usage.** Each Jev request is a row on the LLM Usage page, grouped per batch.
+- **Usage.** Each Jev request is a row in Usage history, grouped per batch.
 - **Shadow comparison.** For a household that turned comparisons on, a share of categorization batches also runs on the comparison model, as a separate background job, and the Categories row on **Settings → AI features** shows how often the two agree. Its answers are never applied.
 
 ### Other Providers
@@ -962,7 +962,7 @@ an account roster and category names. The roster collapses to counts beyond
 25 accounts, categories beyond 60 names, and both collapse whenever the
 configured context window is below 4096 tokens.
 
-A family admin can replace the static half from **Settings → AI features → AI Prompts**
+A family admin can replace the static half on **Settings → AI features**, under Chat → Prompt,
 without a redeploy; see [Custom System Prompts](#custom-system-prompts).
 
 ### Pipelock Integration
@@ -1134,15 +1134,16 @@ raised before a request is sent.
 
 ### Usage: one row per request, shown per call
 
-**Settings → LLM Usage** (`/settings/ai/usage`) shows a family admin what each feature used on each
-model between two dates: calls, tokens, cost and cost per call, with comparison (shadow) runs on
+**Settings → AI features** shows a family admin what AI cost this month, with each feature's cost on its
+row. **Usage history** there (`/settings/ai/usage`) shows what each feature used on each model, this
+month or between two dates: calls, tokens, cost and cost per call, with comparison (shadow) runs on
 rows of their own. A model without a known price shows "N/A", not zero. If the household added its
-own keys, the cost is split between them and the server's. **This month** sets the dates to the
-month the spending limits count.
+own keys, the cost is split between them and the server's. The month is the one the spending limits
+count, from the 1st in UTC.
 
-A super admin sees the same table for each household on **Settings → Households**, for this month
-and the server's keys only. The menu lists that page once a second household exists, or a limit is
-set for the only one. To see why a household reached its limit, look for comparison runs that could
+A super admin sees the same table for each household on **Settings → Server AI**, under
+**Household limits**, for this month and the server's keys only. It's there once a second household
+exists, or a limit is set for the only one. To see why a household reached its limit, look for comparison runs that could
 be turned off, and for a costly model on a feature that a cheaper one could do.
 
 Below the totals, the usage page shows one row per AI call. A call that took several requests (a retried
@@ -1157,7 +1158,8 @@ table, so a feature's history isn't split: `auto_categorize` becomes `categorize
 `suggest_bill_setup` `bill_setup`, and `process_pdf`, `process_pdf_vision` and
 `extract_bank_statement` all become `extract_pdf`. Update your own queries to match. The rename
 can't be undone, because three names became one. The pages' old addresses, `/settings/llm_usage`
-and `/settings/ai_prompts`, redirect for one release.
+and `/settings/ai_prompts`, redirect for one release, the second to **AI features**, where each
+prompt is now linked.
 
 ### Outbound proxy
 
@@ -1398,7 +1400,7 @@ Then restart both `web` and `worker` so the new env var is loaded. If you are us
 
 ### Chat Errors While the Model Is Still Generating
 
-**Symptom:** The chat shows "Thinking…" for a while, then an error saying the assistant is not available — but the model does produce a reply and LLM Usage shows tokens were generated.
+**Symptom:** The chat shows "Thinking…" for a while, then an error saying the assistant is not available — but the model does produce a reply and Usage history shows tokens were generated.
 
 **Cause:** Three settings interact here, measured over different spans:
 
@@ -1507,25 +1509,26 @@ replaces the instructions and keeps the session context.
 
 #### In the browser (per family, no redeploy)
 
-A family admin can edit the prompts at **Settings → AI features → AI Prompts**. Overrides are
-stored per family, so one family's edits never affect another on the same
-deployment. Four prompts are editable: the chat system prompt, the transaction
-categorizer, the merchant detector and the "Dig in with AI" message. The
-categorizer and merchant detector each have one override, whichever provider
-runs them. Upgrading from two per-provider overrides keeps the one for the
-provider in use; if the two differed, the page shows the other until you next
-save it.
+On **Settings → AI features**, Chat, Categories and Merchants each have a **Prompt** line that says which
+version runs. **Edit** opens it. The choice is the family's own, and never affects another family on
+the same server.
 
-Each field opens with its built-in default instructions, or the family override
-if one was saved. Leaving a field blank falls back to the default, and clicking
-**Reset to default** asks for confirmation before restoring the original text.
-A status label and live character counter sit below each field, with an override
-cap of 20,000 characters per prompt.
+| Version | What it is |
+| --- | --- |
+| **Automatic** (default) | For Claude on Anthropic, Standard on OpenAI's own service, Simple on any other compatible server |
+| **Standard** | The detailed one |
+| **Simple** | Adds an example of the answer, for small models and servers that ignore strict formatting |
+| **For Claude** | Written for Anthropic's models |
+| **Our own** | The family's words, up to 20,000 characters, starting from the version in use |
 
-The categorizer and merchant detector ship three built-in variants: a detailed
-one for OpenAI, a terse one for smaller models on a custom OpenAI-compatible
-endpoint (`OPENAI_URI_BASE` set), and Anthropic's own. An override replaces
-whichever one runs, and each field opens with the variant your models receive.
+Chat has only Automatic and Our own. Its page also has the "Dig in with AI" question sent from an
+insight. The Merchants version also covers finding websites and logos, though its own words don't.
+Bills and PDF import can't be changed.
+
+Choosing another version keeps the family's own words but stops using them. A version chosen here
+beats the `prompt` a config file names. Upgrading from two per-provider overrides keeps the one for the
+provider in use; if the two differed, the page shows the other until you next save it.
+
 The built-in prompts live in `app/prompts/`, one folder per variant.
 
 Overriding the chat prompt gives up some prompt caching. The static half is

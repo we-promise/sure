@@ -7,7 +7,6 @@ nb:
     account_sharings: Kontodeling
     account_statements: Kontoutskriftsarkiv
     accounts: Kontoer
-    ai_prompts: AI-instruksjoner
     api_key: API-nøkkel
     api_keys: API-nøkler
     appearance: Utseende
@@ -44,8 +43,6 @@ nb:
     invitations: Invitasjoner
     invite_codes: Invitasjonskoder
     kraken_items: Kraken
-    llm_usage: LLM-bruk
-    llm_usages: LLM-bruk
     loans: Lån
     lunchflow_items: Lunch Flow
     mcp: MCP-server

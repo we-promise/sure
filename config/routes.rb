@@ -446,7 +446,7 @@ Rails.application.routes.draw do
         get :available, on: :collection
       end
       resource :usage, only: :show, controller: "usage"
-      resource :prompts, only: %i[show update]
+      resources :prompts, only: %i[show update], param: :feature
 
       # Instance-wide: read-only unless the AI configuration's source is the UI
       resource :server, only: :show, controller: "server"
@@ -475,9 +475,9 @@ Rails.application.routes.draw do
     resource :mcp, controller: "mcp", only: :show do
       delete "tokens/:token_id", to: "mcp#revoke", as: :revoke_token
     end
-    # Where these pages were until they moved under /settings/ai; remove a release later. Unnamed:
-    # the new prompts route has the name this one would get.
-    get "ai_prompts", to: redirect(path: "/settings/ai/prompts"), as: nil
+    # Where these pages were until they moved under /settings/ai; remove a release later. Each prompt
+    # is linked from its feature.
+    get "ai_prompts", to: redirect(path: "/settings/ai/features"), as: nil
     get "llm_usage", to: redirect(path: "/settings/ai/usage"), as: nil
     resource :classifier, only: %i[show update] do
       patch :rule

@@ -4,8 +4,6 @@ id:
     ai:
       usage:
         show:
-          page_title: "Penggunaan & Biaya LLM"
-          subtitle: "Pantau penggunaan AI dan estimasi biaya Anda"
           start_date: "Tanggal Mulai"
           end_date: "Tanggal Akhir"
           filter: "Filter"

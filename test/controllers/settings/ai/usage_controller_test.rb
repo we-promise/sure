@@ -115,6 +115,26 @@ class Settings::Ai::UsageControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.keys.limit_reached", **limit.message_values))
   end
 
+  test "each feature's cost is on its row, and the rows add up to the page and to this month's usage" do
+    travel_to Time.utc(2026, 12, 15, 12) do
+      usage(operation: "categorize", estimated_cost: 2)
+      usage(operation: "shadow_categorize", estimated_cost: 0.5)
+      usage(operation: "chat", estimated_cost: nil)
+      usage(operation: "chat", estimated_cost: 40, created_at: Time.utc(2026, 11, 30, 23))
+      sign_in users(:family_admin)
+
+      get settings_ai_features_url
+      assert_select "#ai_overview", text: /\$2\.50 this month/
+      assert_select "#categorize", text: /\$2\.50/
+      assert_select "#chat", text: /No price/
+
+      get settings_ai_usage_url
+      assert_select "input[name=start_date][value='2026-12-01']"
+      assert_select "main", text: /\$2\.50/
+      assert_select "main", text: /\$42/, count: 0
+    end
+  end
+
   test "the old addresses lead here, dates included" do
     sign_in users(:family_admin)
 
@@ -122,7 +142,7 @@ class Settings::Ai::UsageControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to settings_ai_usage_path(start_date: "2026-11-01", end_date: "2026-11-30")
 
     get "/settings/ai_prompts"
-    assert_redirected_to "/settings/ai/prompts"
+    assert_redirected_to "/settings/ai/features"
   end
 
   private

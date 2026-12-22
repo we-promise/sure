@@ -4,8 +4,6 @@ pt-PT:
     ai:
       usage:
         show:
-          page_title: "Utilização e custos dos modelos de IA"
-          subtitle: "Acompanhe a utilização da IA e os custos previstos"
           start_date: "Data de início"
           end_date: "Data de fim"
           filter: "Filtrar"

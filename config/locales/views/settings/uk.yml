@@ -7,7 +7,6 @@ uk:
       advanced_section_title: Розширені
       ai_documents_label: Документи
       ai_features_label: особливості ШІ
-      ai_prompts_label: Промпти ШІ
       auto_matches_label: Автоматичне зіставлення
       background_jobs_label: Фонові завдання
       api_key_label: Ключі API
@@ -17,7 +16,6 @@ uk:
       general_section_title: Загальні
       imports_label: Імпорт
       exports_label: Експорт
-      llm_usage_label: Використання LLM
       logout: Вийти
       merchants_label: Продавці
       providers_label: Постачальники

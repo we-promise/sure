@@ -14,11 +14,9 @@ de:
           failed: Fehler
           filter: Filtern
           no_usage_data: Für den gewählten Zeitraum liegen keine Nutzungsdaten vor
-          page_title: LLM-Nutzung & Kosten
           prompt: Prompt
           recent_usage: Letzte Nutzung
           start_date: Startdatum
-          subtitle: Behalte deine KI-Nutzung und die geschätzten Kosten im Blick
           total_cost: Kosten gesamt
           total_calls: "Aufrufe gesamt"
           avg_cost_per_call: "Ø Kosten/Aufruf"

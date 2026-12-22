@@ -23,6 +23,9 @@
       <% if @counts["unreadable"] %>· <%= t(".unreadable", count: @counts["unreadable"]) %>
         <%= render DS::Tooltip.new(text: t(".unreadable_info"), size: "sm", about: t(".unreadable", count: @counts["unreadable"])) %><% end %></p>
   <% end %>
+  <% if on && (cost = ai_feature_cost(:embed)) %>
+    <p class="text-sm text-secondary"><%= ai_month_costs[:embed] ? t(".cost", cost:) : cost %></p>
+  <% end %>
   <% if @ready %>
     <% if !on %>
       <p class="text-sm text-secondary"><%= sends %></p>

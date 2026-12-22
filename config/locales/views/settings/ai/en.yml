@@ -116,6 +116,7 @@ en:
           limit_for: "Monthly limit for %{family}, in US$"
           save: Save
           save_for: "Save the limit for %{family}"
+          usage: What it was spent on
           privacy: A household's own keys, models and spending on them aren't shown here.
         agents:
           title: Agents that can answer chats
@@ -349,6 +350,7 @@ en:
           unreadable_info: Usually a scan with no text in it.
           search_threshold: Match score
           search_threshold_help: Results less alike than this, from 0 to 1, are left out. A suitable score depends on the model.
+          cost: "%{cost} this month"
           no_chat: Only a connected agent can search these until chat is on.
           connected_agents: Connected agents
           chat_on_features: Set up chat
@@ -423,6 +425,7 @@ en:
         run_checks: Run checks
         check: Check
         check_store: Check the document store
+        at_limit: "Its monthly limit is reached, so paid calls on the server's key have stopped. A household's own key isn't affected."
         cost_note: Checks send small made-up requests, which paid providers charge for. Your data isn't sent.
         working: Working
         unchecked: Not checked yet

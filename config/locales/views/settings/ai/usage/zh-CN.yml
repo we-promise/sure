@@ -4,8 +4,6 @@ zh-CN:
     ai:
       usage:
         show:
-          page_title: LLM 用量与费用
-          subtitle: 跟踪您的 AI 使用情况和预估费用
           start_date: 开始日期
           end_date: 结束日期
           filter: 筛选

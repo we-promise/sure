@@ -1,0 +1,14 @@
+<%# locals: (feature:) %>
+<%# Which prompt the feature uses, for those with one to choose. %>
+<% if (key = Ai::Prompt::OVERRIDES[feature]) %>
+  <% family = Current.family %>
+  <div class="flex items-center justify-between gap-3 text-sm">
+    <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+      <span class="font-medium text-primary"><%= t("settings.ai.prompts.label") %></span>
+      <%= render DS::Tooltip.new(text: t(family.ai_prompt_versions(key).size > 2 ? "settings.ai.prompts.info" : "settings.ai.prompts.info_two"), about: t("settings.ai.prompts.show.title", feature: feature_name(feature))) %>
+      <span class="text-secondary"><%= ai_prompt_version_name(key, family.ai_prompt_version(key)) %></span>
+    </div>
+    <%= render DS::Link.new(text: t("settings.ai.prompts.edit"), href: settings_ai_prompt_path(feature), variant: :ghost, size: :sm,
+                            aria: { label: t("settings.ai.prompts.edit_named", feature: feature_name(feature)) }) %>
+  </div>
+<% end %>
