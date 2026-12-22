@@ -69,9 +69,14 @@ class CompactTransactionsMobileTest < ApplicationSystemTestCase
         within "turbo-frame##{dom_id(outflow)}" do
           assert_selector "##{match_id}", count: 1
           within "##{match_id}" do
-            click_button I18n.t("transactions.transfer_match.#{action}_match")
+            if action == "confirm"
+              find("[data-testid='transfer-match-pill']").click
+            else
+              click_button I18n.t("transactions.transaction.transfer_hint_dismiss")
+            end
           end
         end
+        within("dialog[open]") { click_button I18n.t("transfer_matches.new.create_transfer_match") } if action == "confirm"
 
         if action == "confirm"
           assert_no_selector "##{match_id} button"

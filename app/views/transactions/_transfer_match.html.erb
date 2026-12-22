@@ -6,52 +6,30 @@
       <%= icon "link-2", size: "sm", class: "text-secondary" %>
     </span>
   <% elsif transaction.transfer.pending? %>
-    <%# The pill's tooltip gives the other side of the suggested match (see
-        Transfer::PendingMatch) and, when the viewer may see it, the pill
-        opens the transfer. The tooltip is the design system's rather than a
-        native title, so the amount in it is blurred in privacy mode.
-        The lg breakpoint picks short vs long label for the global/standard
-        row; @max-3xl/compact-table overrides both for the compact row, which
-        shares this partial and needs the short form below its own, narrower
-        breakpoint regardless of the viewport's lg state. %>
+    <%# Looks like the "Transfer?" hint. The tooltip gives the other side of
+        the suggested match (see Transfer::PendingMatch), and the pill opens
+        the match dialog with it selected, so a wrong one can be corrected.
+        Someone who can only see the other side opens the transfer instead.
+        The tooltip is the design system's rather than a native title, so the
+        amount in it is blurred in privacy mode. %>
     <% match = pending_transfer_match(transaction) %>
-    <% pills = capture do %>
-      <%# Empty titles: the tooltip below replaces the pills' native ones. %>
-      <span class="hidden lg:flex items-center @max-3xl/compact-table:hidden">
-        <%= render DS::Pill.new(
-          label: t("transactions.transfer_match.auto_matched"),
-          tone: :neutral,
-          marker: false,
-          show_dot: false,
-          title: "",
-          label_testid: "transfer-match-pill"
-        ) %>
-      </span>
-      <span class="flex items-center lg:hidden @max-3xl/compact-table:flex">
-        <%= render DS::Pill.new(
-          label: t("transactions.transfer_match.auto_matched_short"),
-          tone: :neutral,
-          marker: false,
-          show_dot: false,
-          title: "",
-          label_testid: "transfer-match-pill"
-        ) %>
-      </span>
-    <% end %>
+    <%# Empty title: the tooltip below replaces the pill's native one. %>
+    <% pill = render("transactions/transfer_pill", title: "") %>
     <%= render DS::Tooltip.new(placement: "top", html_class: "min-w-0") do |tooltip| %>
       <% tooltip.with_trigger do %>
         <%# The focusable element itself names the tooltip as its description:
             an ancestor's aria-describedby is not announced for it. %>
         <% if match.links_to_transfer? %>
-          <%= link_to transfer_path(match.transfer),
+          <% answerable = can_answer_transfer_match?(match) %>
+          <%= link_to answerable ? new_transaction_transfer_match_path(transaction.entry) : transfer_path(match.transfer),
                 class: "flex items-center rounded-full hover:opacity-80 focus-ring",
                 aria: { describedby: tooltip.tooltip_id },
-                data: { turbo_frame: "drawer", turbo_prefetch: false } do %>
-            <%= pills %>
+                data: { turbo_frame: answerable ? "modal" : "drawer", turbo_prefetch: false } do %>
+            <%= pill %>
           <% end %>
         <% else %>
           <%# Its own tab stop, so keyboard users can open the tooltip. %>
-          <span class="flex items-center rounded-full focus-ring" tabindex="0" aria-describedby="<%= tooltip.tooltip_id %>"><%= pills %></span>
+          <span class="flex items-center rounded-full focus-ring" tabindex="0" aria-describedby="<%= tooltip.tooltip_id %>"><%= pill %></span>
         <% end %>
       <% end %>
       <% if match.counterpart_visible? %>
@@ -64,22 +42,12 @@
       <% end %>
     <% end %>
 
-    <div class="flex items-center gap-1">
-      <%= render DS::Button.new(
-            variant: :icon, size: :sm, icon: "check",
-            href: transfer_path(transaction.transfer, transfer: { status: "confirmed" }),
-            method: :patch,
-            title: t("transactions.transfer_match.confirm_match"),
-            aria: { label: t("transactions.transfer_match.confirm_match") }
-          ) %>
-
-      <%= render DS::Button.new(
-            variant: :icon, size: :sm, icon: "x",
-            href: transfer_path(transaction.transfer, transfer: { status: "rejected" }),
-            method: :patch,
-            title: t("transactions.transfer_match.reject_match"),
-            aria: { label: t("transactions.transfer_match.reject_match") }
-          ) %>
-    </div>
+    <%= render DS::Button.new(
+          variant: :icon, size: :sm, icon: "x",
+          href: transfer_path(transaction.transfer, transfer: { status: "rejected" }),
+          method: :patch,
+          title: t("transactions.transaction.transfer_hint_dismiss"),
+          aria: { label: t("transactions.transaction.transfer_hint_dismiss") }
+        ) %>
   <% end %>
 </div>

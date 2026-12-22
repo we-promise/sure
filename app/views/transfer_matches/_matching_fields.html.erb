@@ -20,7 +20,7 @@
       <%= render DS::Select.new(
             form: form,
             method: :matched_entry_id,
-            items: candidates.map { |candidate| { value: candidate.id, label: entry_name_detailed(candidate), object: candidate.account } },
+            items: candidates.map { |candidate| entry_select_item(candidate) },
             selected: candidates.first.id,
             variant: :logo,
             label: t(".matching_transaction")

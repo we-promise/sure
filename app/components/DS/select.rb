@@ -120,7 +120,11 @@ module DS
 
     # A child item carries both its own name and its full label; utils/child_row_names.js
     # shows the one that fits the rows around it.
+    #
+    # An item may give its label as markup too (`label_html`), e.g. to blur an
+    # amount in privacy mode. `label` stays the plain text a search matches.
     def row_name(item)
+      return tag.span(item[:label_html], class: "min-w-0", data: { select_label: true }) if item[:label_html]
       return item[:label] unless child?(item)
 
       safe_join([
@@ -143,6 +147,7 @@ module DS
             {
               value: item[:value],
               label: item[:label],
+              label_html: item[:label_html],
               object: item[:object]
             }
           else

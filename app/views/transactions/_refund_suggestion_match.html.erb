@@ -1,7 +1,8 @@
 <%# locals: (entry:, suggestion:) %>
 <%# A pending refund suggestion on its refund's row: a pill whose tooltip names
     the purchase and which opens the refund dialog at it, and "Not a refund"
-    beside it. Linking happens in the dialog, where both sides show.
+    beside it. Styled like the "Transfer?" pill (transactions/_transfer_pill).
+    Linking happens in the dialog, where both sides show.
     Only drawn for a user who can write to both accounts
     (Refund.suggestions_for_page), so the purchase may be named. %>
 <% purchase = suggestion.purchase_entry %>
@@ -15,9 +16,9 @@
         <%# Empty title: the tooltip replaces the pill's native one. %>
         <%= render DS::Pill.new(
           label: t("transactions.refund_suggestion_match.label"),
-          tone: :neutral,
+          tone: :info,
           marker: false,
-          show_dot: false,
+          icon: "receipt",
           title: "",
           label_testid: "refund-suggestion-pill"
         ) %>

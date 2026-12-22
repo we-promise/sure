@@ -35,7 +35,8 @@
           <% if trigger_logo? %>
             <span class="flex items-center gap-2 min-w-0">
               <%= logo_markup(selected_item) %>
-              <span class="truncate"><%= selected_item[:label] %></span>
+              <%# A disabled select has no menu to read the whole label in. %>
+              <span class="<%= disabled? ? "min-w-0 whitespace-normal wrap-break-word" : "truncate" %>"><%= selected_item[:label_html] || selected_item[:label] %></span>
             </span>
           <% else %>
             <%= selected_item&.dig(:label) || @placeholder %>

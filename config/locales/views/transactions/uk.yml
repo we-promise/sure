@@ -140,13 +140,13 @@ uk:
     split_parent_row:
       split_label: "Розділено"
     transfer_match:
-      auto_matched: Автоматично зіставлено
-      auto_matched_short: А/З
       confirm_match: Підтвердити зіставлення
       payment_confirmed: Платіж підтверджено
       reject_match: Відхилити зіставлення
       transfer_confirmed: Переказ підтверджено
     transaction:
+      transfer_hint: "Переказ?"
+      transfer_hint_dismiss: "Це не переказ"
       pending: Очікується
       pending_tooltip: Очікувана транзакція — може змінитися після проведення
       linked_with_provider: Пов'язано з %{provider}
