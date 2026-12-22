@@ -772,6 +772,55 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert form.errors[:base].any?
   end
 
+  test "a refused vest leaves no new security behind" do
+    Security.stubs(:search_provider).returns([])
+    refused = {
+      "by the form" => { price: "" },
+      "by the entry" => { date: Date.new(1900, 3, 31) }
+    }
+    refused.each do |by, attrs|
+      form = vest_form(manual_ticker: "ZZTYPO", vested_qty: 100, units_withheld: 30, price: 10, **attrs)
+      assert_no_difference [ "Security.count", "Entry.count" ], "refused #{by}" do
+        assert_not form.save
+      end
+      assert form.errors.any?
+      assert_not form.persisted?
+    end
+  end
+
+  test "a vest refused inside the caller's transaction leaves nothing behind" do
+    Security.stubs(:search_provider).returns([])
+    Transaction.any_instance.stubs(:valid?).returns(false)
+
+    Entry.transaction do
+      assert_no_difference [ "Security.count", "Entry.count" ] do
+        assert_not vest_form(manual_ticker: "ZZTYPO", vested_qty: 100, units_withheld: 30, price: 10).save
+      end
+    end
+  end
+
+  test "a vest the form refuses doesn't look its ticker up" do
+    Security::Resolver.expects(:from_form).never
+    assert_not vest_form(manual_ticker: "ZZTYPO", vested_qty: 10, price: "").save
+  end
+
+  test "a vest needs a ticker, and one that can't be read is refused" do
+    [ { manual_ticker: " " }, { manual_ticker: nil, ticker: "|XNAS" } ].each do |attrs|
+      form = vest_form(vested_qty: 10, price: 10, **attrs)
+      assert_no_difference [ "Security.count", "Entry.count" ] do
+        assert_not form.save
+      end
+      assert_equal [ I18n.t("vests.form.security_required") ], form.errors[:base]
+    end
+  end
+
+  test "a saved vest keeps the new security it added" do
+    Security.stubs(:search_provider).returns([])
+    assert_difference "Security.count", 1 do
+      assert vest_form(manual_ticker: "ZZNEW", vested_qty: 100, units_withheld: 30, price: 10).save
+    end
+  end
+
   test "the vest's shares are internal to the returns, its income is money in and its taxes money out" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
     form.save
