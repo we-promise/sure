@@ -917,7 +917,7 @@ Rework each page in the PR that introduces it, as one extra commit per layer.
 - **Models for each feature.** Chat shows its ordered list. The others show the switch, and their list when it's off. Extract that list to `settings/ai/_model_list` for 7c. Drop the "Needs" line; name the missing ability only when no model qualifies.
 - **"Use chat's models".**
   - Save the features that have their own list in a new setting, `ai_own_model_features` (default none), through `Ai::ConfigEdit`.
-  - **Upgrades must not move anyone's data.** `Ai::ConfigLoader.load!` records every feature whose list differs from chat's, for every source (file, old variables and the hosting page's settings), and before it returns early on an unchanged digest. A data migration does the same for servers whose `ai_routes` are already filled. A list identical to chat's follows it.
+  - **Upgrades must not move anyone's data.** `Ai::ConfigLoader.load!` records every feature whose list differs from chat's, for every source (file, old variables and the hosting page's settings), and before it returns early on an unchanged digest. No data migration is needed: loading does this for servers whose `ai_routes` are already filled too. A list identical to chat's follows it.
   - Only `PAGE_FEATURES` and what's `saved_with` them can follow chat. `embed` and the comparison features never do.
   - In `Ai::Config.read_tables`, give every other list feature chat's models: no agents, only models that pass `Ai::Routes.servable_by?`, with chat's thinking but not its prompt. Every reader of `routes_for` then follows chat with no change of its own.
   - `enhance_merchants` moves with `detect_merchants` (`Ai::Routes.saved_with`).
