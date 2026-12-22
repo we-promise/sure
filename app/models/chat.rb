@@ -11,6 +11,10 @@ class Chat < ApplicationRecord
   # Who answers the turn now running (Ai::Conversation); each reply it writes keeps a copy.
   attr_accessor :served_by
 
+  # When the last message the running turn answers was asked: as the turn started, or as a queued
+  # message joined it. One saved later belongs to a newer turn (#fail_reply!).
+  attr_accessor :asked_at
+
   validates :title, presence: true
 
   scope :ordered, -> { order(created_at: :desc) }
