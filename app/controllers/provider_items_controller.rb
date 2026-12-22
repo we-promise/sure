@@ -86,9 +86,11 @@ class ProviderItemsController < ApplicationController
   end
 
   def link_accounts
+    account_ids = Array(params[:account_ids]).map(&:to_s)
     result = account_flow.link_new_accounts_result(
-      account_ids: params[:account_ids] || [],
-      accountable_type: params[:accountable_type] || "Depository"
+      account_ids: account_ids,
+      accountable_type: params[:accountable_type] || "Depository",
+      account_extras: permitted_account_extras(account_ids)
     )
 
     redirect_with_navigation(result, return_to: safe_return_to_path)
@@ -291,11 +293,15 @@ class ProviderItemsController < ApplicationController
     # The provider's declared extra fields for each of the connection's
     # accounts, leaving out blanks so a stored value stays.
     def sanitized_account_extras
+      permitted_account_extras(allowed_account_ids)
+    end
+
+    def permitted_account_extras(account_ids)
       fields = account_flow_class.setup_extra_fields
       raw_params = params[:account_extras]
       return {} if fields.empty? || !raw_params.is_a?(ActionController::Parameters)
 
-      allowed_account_ids.each_with_object({}) do |account_id, sanitized|
+      account_ids.each_with_object({}) do |account_id, sanitized|
         extras = raw_params[account_id]
         next unless extras.is_a?(ActionController::Parameters)
 

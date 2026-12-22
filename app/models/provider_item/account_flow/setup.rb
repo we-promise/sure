@@ -173,7 +173,8 @@ class ProviderItem::AccountFlow
                 accountable_type: selected_type,
                 accountable_attributes: selected_subtype.present? ? { subtype: selected_subtype } : {}
               },
-              skip_initial_sync: true
+              skip_initial_sync: true,
+              anchor_opening_balance: anchor_new_accounts?
             )
 
             AccountProvider.create!(account: linked_account, provider: provider_account)
