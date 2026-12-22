@@ -1,0 +1,17 @@
+<%= render ProviderItem::PanelComponent.new(
+      items: Current.family.coverflex_items.active.ordered.includes(:syncs, :coverflex_accounts),
+      new_item: local_assigns[:new_item] || Current.family.coverflex_items.build(name: t("coverflex_items.default_connection_name")),
+      error_message: local_assigns[:error_message] || @error_message,
+      connection_details_partial: "coverflex_items/history_form",
+      expanded_item_id: @coverflex_expanded_item_id || @coverflex_history_item_id,
+      i18n_scope: "settings.providers.coverflex_panel"
+    ) do |panel| %>
+  <% panel.with_setup_steps do %>
+    <%= render "settings/providers/setup_steps",
+               steps: [
+                 t("settings.providers.coverflex_panel.step_1_html", link: link_to("Coverflex", "https://my.coverflex.com/", target: "_blank", rel: "noopener noreferrer", class: "text-link underline")),
+                 t("settings.providers.coverflex_panel.step_2"),
+                 t("settings.providers.coverflex_panel.step_3")
+               ] %>
+  <% end %>
+<% end %>

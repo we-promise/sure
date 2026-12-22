@@ -8,9 +8,9 @@
 # `<key>_items.subtype_select.*` keys. A provider with more to ask for each
 # account passes `extra_fields:`, a lambda that renders them for one.
 class ProviderItem::AccountSetupComponent < ApplicationComponent
-  attr_reader :item, :provider_accounts, :api_error, :account_type_options, :account_type_options_by_account, :displayable_account_type_options, :subtype_options, :extra_fields
+  attr_reader :item, :provider_accounts, :api_error, :account_type_options, :account_type_options_by_account, :displayable_account_type_options, :subtype_options, :empty_state_description, :extra_fields
 
-  def initialize(item:, provider_accounts:, api_error:, account_type_options:, displayable_account_type_options:, subtype_options:, defaults:, account_type_options_by_account: {}, extra_fields: nil)
+  def initialize(item:, provider_accounts:, api_error:, account_type_options:, displayable_account_type_options:, subtype_options:, defaults:, account_type_options_by_account: {}, empty_state_description: nil, extra_fields: nil)
     @item = item
     @provider_accounts = provider_accounts
     @api_error = api_error
@@ -18,6 +18,7 @@ class ProviderItem::AccountSetupComponent < ApplicationComponent
     @account_type_options_by_account = account_type_options_by_account || {}
     @displayable_account_type_options = displayable_account_type_options
     @subtype_options = subtype_options
+    @empty_state_description = empty_state_description
     @defaults = defaults
     @extra_fields = extra_fields
   end

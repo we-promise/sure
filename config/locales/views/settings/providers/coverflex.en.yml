@@ -1,0 +1,30 @@
+---
+en:
+  settings:
+    providers:
+      coverflex_panel:
+        step_1_html: "Sign in to %{link} and check that your meal wallet is active."
+        step_2: "Enter your Coverflex email and password. If prompted, enter the SMS verification code."
+        step_3: "Sure stores session tokens and encrypts them when database encryption is configured; your password and SMS code are never stored. Then link the meal wallet to an account."
+        email_label: Coverflex email
+        email_placeholder: you@example.com
+        password_label: Password
+        password_placeholder_new: Enter your Coverflex password
+        password_placeholder_update: Leave blank unless reconnecting
+        otp_label: SMS verification code
+        otp_placeholder: Enter code if requested
+        credentials_notice: Your password and verification code are used only to sign in and are never stored.
+        sync: Sync
+        disconnect: Disconnect
+        disconnect_label: "Disconnect %{name}"
+        disconnect_confirm: "Are you sure you want to disconnect %{name}?"
+        connection_name_label: Connection name
+        connection_name_placeholder: Coverflex Meal Wallet
+        setup_accounts: Set up wallet
+        add_connection: Add Coverflex connection
+        update_connection: Update connection
+        history_description: Older movements need separate Coverflex SMS verification. Recent movements continue syncing without it.
+        history_pending: Enter the additional SMS code for older history. The code expires after ten minutes.
+        history_otp_label: History verification code
+        load_history: Load older history
+        verify_history: Verify and load older history
