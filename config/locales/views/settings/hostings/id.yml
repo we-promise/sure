@@ -227,7 +227,7 @@ id:
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance menyediakan akses gratis ke harga saham, nilai tukar, dan data keuangan tanpa memerlukan kunci API.
-        status_healthy: Yahoo Finance aktif dan berfungsi.
+        status_healthy: Grafik publik AAPL tersedia. Periksa harga yang memerlukan autentikasi secara terpisah.
         status_rate_limited: Yahoo Finance membatasi laju permintaan untuk sementara.
         rate_limited_title: Batas laju Yahoo Finance tercapai.
         rate_limited_message: Tidak perlu tindakan apa pun. Sure akan menghindari pemeriksaan kesehatan tambahan selama 30 menit. Operasi harga dan nilai tukar tetap berjalan secara mandiri.

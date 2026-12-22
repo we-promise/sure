@@ -163,7 +163,7 @@ zh-CN:
       yahoo_finance_settings:
         title: Yahoo Finance 设置
         description: Yahoo Finance 提供免费的股票价格、汇率和金融数据访问，无需 API 密钥。
-        status_healthy: Yahoo Finance 正常运行中。
+        status_healthy: 可访问 AAPL 的公开走势图。请单独检查需要身份验证的行情。
         status_rate_limited: Yahoo Finance 目前正在限制请求频率。
         rate_limited_title: 已达到 Yahoo Finance 速率限制。
         rate_limited_message: 无需任何操作。Sure 将在 30 分钟内避免额外的健康检查。价格和汇率操作将独立继续运行。

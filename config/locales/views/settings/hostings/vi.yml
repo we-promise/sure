@@ -123,6 +123,7 @@ vi:
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance cung cấp quyền truy cập miễn phí vào giá cổ phiếu, tỷ giá hối đoái và dữ liệu tài chính mà không cần khóa API.
+        status_healthy: Biểu đồ công khai của AAPL hiện khả dụng. Hãy kiểm tra riêng các báo giá cần xác thực.
         status_active: Yahoo Finance đang hoạt động
         status_inactive: Kết nối Yahoo Finance thất bại
         connection_failed: Không thể kết nối với Yahoo Finance

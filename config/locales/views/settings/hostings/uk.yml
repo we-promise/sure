@@ -157,7 +157,7 @@ uk:
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance надає безкоштовний доступ до цін на акції, курсів обміну та фінансових даних без необхідності ключа API.
-        status_healthy: Yahoo Finance активний і працює.
+        status_healthy: Публічний графік AAPL доступний. Окремо перевірте котирування, які потребують автентифікації.
         status_rate_limited: Yahoo Finance тимчасово обмежує кількість запитів.
         rate_limited_title: Досягнуто ліміту запитів Yahoo Finance.
         rate_limited_message: Жодних дій не потрібно. Sure уникатиме додаткових перевірок працездатності протягом 30 хвилин. Операції з цінами та курсами обміну продовжуються незалежно.

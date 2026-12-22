@@ -136,7 +136,7 @@ de:
         troubleshooting: Überprüfe deine Internetverbindung und Firewall-Einstellungen. Yahoo Finance könnte vorübergehend nicht verfügbar sein.
         rate_limited_message: Du musst nichts tun. Sure verzichtet 30 Minuten lang auf weitere Prüfungen. Kurse und Wechselkurse laufen davon unabhängig weiter.
         rate_limited_title: Anfragelimit bei Yahoo Finance erreicht.
-        status_healthy: Yahoo Finance ist aktiv und funktioniert.
+        status_healthy: Der öffentliche AAPL-Chart ist verfügbar. Prüfe Kurse, die eine Authentifizierung erfordern, separat.
         status_rate_limited: Yahoo Finance drosselt die Anfragen gerade.
         status_unavailable: Yahoo Finance ist derzeit nicht erreichbar.
         status_unknown: Der Status von Yahoo Finance wird gerade geprüft.

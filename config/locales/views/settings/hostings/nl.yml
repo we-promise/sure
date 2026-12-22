@@ -224,7 +224,7 @@ nl:
       yahoo_finance_settings:
         title: "Yahoo Finance"
         description: "Yahoo Finance biedt gratis toegang tot aandelenkoersen, wisselkoersen en financiële gegevens zonder dat een API-sleutel nodig is."
-        status_healthy: "Yahoo Finance is actief en werkt."
+        status_healthy: De openbare koersgrafiek van AAPL is beschikbaar. Controleer koersen waarvoor authenticatie nodig is afzonderlijk.
         status_rate_limited: "Yahoo Finance beperkt tijdelijk het aantal verzoeken."
         rate_limited_title: "Limiet van Yahoo Finance bereikt."
         rate_limited_message: "U hoeft niets te doen. Sure voert 30 minuten lang geen extra statuscontroles uit. Prijs- en wisselkoersbewerkingen gaan onafhankelijk door."

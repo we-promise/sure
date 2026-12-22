@@ -367,7 +367,7 @@ fr:
         rate_limited_message: Aucune action n'est requise. Sure évitera toute vérification supplémentaire pendant 30 minutes. Les opérations sur les cours et les taux de change se poursuivent indépendamment.
         rate_limited_title: Limite de débit Yahoo Finance atteinte.
         status_active: Yahoo Finance est actif et fonctionne
-        status_healthy: Yahoo Finance est actif et fonctionne.
+        status_healthy: Le graphique public d’AAPL est disponible. Vérifiez séparément les cotations qui nécessitent une authentification.
         status_inactive: La connexion à Yahoo Finance a échoué
         status_rate_limited: Yahoo Finance limite temporairement le débit des requêtes.
         status_unavailable: Yahoo Finance est actuellement indisponible.

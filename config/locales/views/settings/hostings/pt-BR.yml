@@ -229,7 +229,7 @@ pt-BR:
       yahoo_finance_settings:
         title: Yahoo Finance
         description: O Yahoo Finance fornece acesso gratuito a preços de ações, taxas de câmbio e dados financeiros sem exigir uma chave de API.
-        status_healthy: O Yahoo Finance está ativo e funcionando.
+        status_healthy: O gráfico público de AAPL está disponível. Verifique separadamente as cotações que exigem autenticação.
         status_rate_limited: O Yahoo Finance está limitando temporariamente as requisições.
         rate_limited_title: Limite de requisições do Yahoo Finance atingido.
         rate_limited_message: Nenhuma ação é necessária. O Sure evitará novas verificações de status por 30 minutos. As operações de preços e taxas de câmbio continuam normalmente.
