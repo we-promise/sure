@@ -195,6 +195,12 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       no_accounts_key: "no_accounts_discovered_description",
       item: -> { Trading212Item.create!(family: families(:dylan_family), name: "Trading 212 Counts", api_key: "key", api_secret: "secret", environment: "live", currency: "USD") },
       provider_account: ->(item, index) { item.trading212_accounts.create!(name: "Trading 212 #{index}", trading212_account_id: "t212_counts_#{index}", currency: "USD") }
+    },
+    tricount: {
+      setup_with_linked: true,
+      institution: false,
+      item: -> { TricountItem.create!(family: families(:dylan_family), name: "Tricount Counts", sharing_tokens: "tCounts941") },
+      provider_account: ->(item, index) { item.tricount_accounts.create!(name: "Tricount #{index}", tricount_account_id: "tricount_counts_#{index}", currency: "EUR") }
     }
   }.freeze
 
@@ -292,7 +298,7 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
   # error label, without the message.
   SYNC_ERROR_CARDS = %i[
     akahu up wise fio monobank questrade truelayer sophtron simplefin
-    indexa_capital snaptrade plaid trade_republic ibkr sharesight trading212
+    indexa_capital snaptrade plaid trade_republic ibkr sharesight trading212 tricount
   ].freeze
 
   # An item's sync schedules one sync per account, and a failed account sync's

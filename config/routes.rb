@@ -55,6 +55,12 @@ Rails.application.routes.draw do
   end
   resources :mercury_items, only: %i[create update destroy], concerns: :provider_items
 
+  resources :tricount_items, only: %i[create update destroy], concerns: :provider_items
+  # Dividing what you paid for a Tricount entry into parts (one per charge),
+  # keyed by the payment row: the split dialog (new/edit), saving and undoing it.
+  resources :tricount_payment_splits, only: [ :edit, :update, :destroy ], param: :entry_id
+  get "tricount_payment_splits/:entry_id/new", to: "tricount_payment_splits#new", as: :new_tricount_payment_split
+
   resources :wise_items, only: %i[index new create show edit update destroy] do
     collection do
       get :select_profiles
