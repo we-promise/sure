@@ -707,6 +707,20 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     assert_equal Money.new(550, "USD"), totals.expense_money
   end
 
+  test "totaled_currencies names the currencies of the transfer kinds counted as expenses" do
+    @family.update!(investment_contributions_as_spending: false)
+    create_transaction(account: @checking_account, amount: 100, kind: "standard")
+    create_transaction(account: @checking_account, amount: 500, currency: "KRW", kind: "loan_payment")
+    create_transaction(account: @checking_account, amount: 300, currency: "GBP", kind: "investment_contribution")
+    create_transaction(account: @checking_account, amount: 200, currency: "JPY", kind: "funds_movement")
+
+    assert_equal %w[KRW USD], Transaction::Search.new(@family).totaled_currencies.sort
+
+    @family.update!(investment_contributions_as_spending: true)
+
+    assert_equal %w[GBP KRW USD], Transaction::Search.new(@family.reload).totaled_currencies.sort
+  end
+
   test "totals counts an investment contribution as an expense when the family counts investing as spending" do
     @family.update!(investment_contributions_as_spending: true)
     create_transaction(account: @checking_account, amount: 300, kind: "investment_contribution")

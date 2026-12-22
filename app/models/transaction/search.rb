@@ -369,12 +369,15 @@ class Transaction::Search
   end
 
   # Currencies of the rows the income and expense sums cover, with or without a
-  # rate. Transfers and excluded rows are listed, but add to neither sum.
+  # rate. Excluded rows and the transfers not counted as expenses are listed,
+  # but add to neither sum.
   def totaled_currencies
-    totals_scope
+    summed = totals_scope
       .where(entries: { excluded: false })
-      .where.not(kind: Transaction::TRANSFER_KINDS)
       .where.not(entries: { amount: 0 })
+
+    summed.where.not(kind: Transaction::TRANSFER_KINDS)
+      .or(summed.where(self.class.counted_as_expense_sql(family)))
       .distinct.pluck("entries.currency")
   end
 
