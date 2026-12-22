@@ -5,7 +5,27 @@
 module Entry::RefundLinked
   extend ActiveSupport::Concern
 
+  # SQL: the entry's transaction is a refund. A split goes by its parts, all of
+  # which must be refunds: its own row can say otherwise once the parts were
+  # marked or unmarked one by one.
+  MONEY_BACK_SQL = <<~SQL.squish.freeze
+    (
+      EXISTS (
+        SELECT 1 FROM transactions own
+        WHERE entries.entryable_type = 'Transaction' AND own.id = entries.entryable_id AND own.kind = 'refund'
+          AND NOT EXISTS (SELECT 1 FROM entries children WHERE children.parent_entry_id = entries.id)
+      ) OR EXISTS (
+        SELECT 1 FROM entries parts JOIN transactions part ON part.id = parts.entryable_id AND parts.entryable_type = 'Transaction'
+        WHERE parts.parent_entry_id = entries.id HAVING BOOL_AND(part.kind = 'refund')
+      )
+    )
+  SQL
+
   included do
+    # Money coming back is neither a source of income nor a payment. A split
+    # with other parts stays in.
+    scope :excluding_refunds, -> { where("NOT #{MONEY_BACK_SQL}") }
+
     # A sign flip can break a refund link. The transaction row is locked before
     # the entry's own update, in the order every refund path takes (transaction,
     # then entry), so the cleanup after the save waits for no one.

@@ -31,7 +31,7 @@ class Family::DataImporter
     end
   end
 
-  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Trade Holding EquityGrant Valuation Budget BudgetCategory Rule].freeze
+  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Refund RejectedRefund Trade Holding EquityGrant Valuation Budget BudgetCategory Rule].freeze
   PROPERTY_DETAIL_ATTRIBUTES = %w[year_built area_value area_unit].freeze
   PROPERTY_ADDRESS_ATTRIBUTES = %w[line1 line2 locality region county postal_code country].freeze
   EQUITY_GRANT_ATTRIBUTES = %w[grant_identifier ticker grant_type grant_date total_units strike_price forfeited_on notes].freeze
@@ -95,6 +95,8 @@ class Family::DataImporter
     "Transaction" => "transactions",
     "Transfer" => "transfers",
     "RejectedTransfer" => "rejected_transfers",
+    "Refund" => "refunds",
+    "RejectedRefund" => "rejected_refunds",
     "Trade" => "trades",
     "Holding" => "holdings",
     "EquityGrant" => "equity_grants",
@@ -159,6 +161,8 @@ class Family::DataImporter
       import_recurring_match_rejections(records["RecurringMatchRejection"] || [])
       import_transfers(records["Transfer"] || [])
       import_rejected_transfers(records["RejectedTransfer"] || [])
+      import_refunds(records["Refund"] || [])
+      import_rejected_refunds(records["RejectedRefund"] || [])
       import_trades(records["Trade"] || [])
       import_holdings(records["Holding"] || [])
       import_equity_grants(records["EquityGrant"] || [])
@@ -1145,10 +1149,13 @@ class Family::DataImporter
         created = transaction.blank?
 
         transaction ||= Transaction.new
+        # A linked refund has its purchase's category (Refund#copy_purchase_category),
+        # so a replay keeps it, with or without the link's own record.
+        new_category_id = transaction.category_id if transaction.linked_refund?
         transaction.assign_attributes(
           category_id: new_category_id,
           merchant_id: new_merchant_id,
-          kind: data["kind"] || "standard"
+          kind: importable_transaction_kind(data["kind"], data["amount"]) || "standard"
         )
         # A label is restored on a new entry only, so a re-import keeps one
         # the user has changed since.
@@ -1218,6 +1225,12 @@ class Family::DataImporter
       end.compact
     end
 
+    # Only money coming in can be a refund (Transaction::Refundable), and a
+    # file that says otherwise must not fail the import.
+    def importable_transaction_kind(kind, amount)
+      kind.to_s == "refund" && !amount.to_d.negative? ? "standard" : kind
+    end
+
     def importable_split_rows(data)
       rows = data["split_lines"].presence || data["splitLines"].presence || data["splits"].presence
       Array(rows).filter_map do |row|
@@ -1240,7 +1253,7 @@ class Family::DataImporter
           excluded: boolean_import_value(row, "excluded", default: false),
           tag_ids: mapped_tag_ids(row["tag_ids"], record_type: "Transaction"),
           tag_ids_provided: row.key?("tag_ids"),
-          kind: row["kind"],
+          kind: importable_transaction_kind(row["kind"], amount),
           investment_activity_label: row["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS),
           rate_data: row.slice("exchange_rate")
         }
@@ -1369,6 +1382,62 @@ class Family::DataImporter
           outflow_transaction_id: outflow_transaction_id
         )
         increment_summary("RejectedTransfer", rejected_transfer.previously_new_record? ? :created : :updated)
+      end
+    end
+
+    # Restores confirmed refund links. One that can't be restored, because a
+    # side is missing or is no longer a refund or a purchase, is skipped, so a
+    # link never fails the import. Its refund keeps the kind the file gave it:
+    # a refund with no purchase.
+    def import_refunds(records)
+      records.each do |record|
+        refund, purchase = refund_sides(record["data"], record_type: "Refund")
+        existing = refund&.refund_as_inflow
+
+        if existing&.confirmed?
+          increment_summary("Refund", existing.outflow_transaction_id == purchase&.id ? :updated : :skipped)
+        elsif refund && purchase && restorable_refund?(refund, purchase)
+          existing&.destroy!
+          # Without the link rules, which run when a user makes a link: a link
+          # stays when a side is later excluded, pending or edited by a sync,
+          # so an exported one can break them and still be right.
+          link = Refund.new(inflow_transaction: refund, outflow_transaction: purchase, status: "confirmed")
+          link.save!(validate: false)
+          link.copy_purchase_category
+          increment_summary("Refund", :created)
+        else
+          increment_summary("Refund", :skipped)
+        end
+      end
+    end
+
+    # What no link survives: a side with the wrong sign, a transfer or a split
+    # parent (Transaction#refund_link_blocker checks those before pending and
+    # excluded, which are fine here).
+    def restorable_refund?(refund, purchase)
+      [ refund.refund_link_blocker(as: :refund), purchase.refund_link_blocker(as: :purchase) ].all? do |reason|
+        reason.nil? || reason.in?(%i[pending excluded])
+      end
+    end
+
+    def import_rejected_refunds(records)
+      records.each do |record|
+        refund, purchase = refund_sides(record["data"], record_type: "RejectedRefund")
+        unless refund && purchase
+          increment_summary("RejectedRefund", :skipped)
+          next
+        end
+
+        rejected = RejectedRefund.find_or_create_by!(inflow_transaction_id: refund.id, outflow_transaction_id: purchase.id)
+        increment_summary("RejectedRefund", rejected.previously_new_record? ? :created : :updated)
+      end
+    end
+
+    # The imported refund and purchase, either nil when it isn't in the import.
+    def refund_sides(data, record_type:)
+      %w[inflow_transaction_id outflow_transaction_id].map do |key|
+        id = mapped_id(:transactions, data[key], record_type: record_type, required: false)
+        @family.transactions.find_by(id: id) if id
       end
     end
 

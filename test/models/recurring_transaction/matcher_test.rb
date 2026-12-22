@@ -570,6 +570,21 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal replacement.id, allocation.reload.entry_id
   end
 
+  test "repair never takes a refund for a missing income payment" do
+    series = create_series(name: "PAYCHECK CO", amount: -1840, day_offset: 0, bill_type: "income")
+    occurrence = first_occurrence(series)
+    original = create_entry(amount: -1840, date: Date.current, name: "PAYCHECK CO")
+    @matcher.run!
+    allocation = occurrence.allocations.sole
+    original.destroy!
+
+    refund = create_entry(amount: -1840, date: allocation.paid_on, name: "PAYCHECK CO")
+    refund.transaction.update!(kind: "refund")
+    @matcher.repair_orphans!
+
+    assert_nil allocation.reload.entry_id
+  end
+
   # Same day, same amount, different merchant is a coincidental twin, not the
   # bill's own repost, and attaching it reports the bill paid by a stranger.
   test "repair refuses a same-amount entry that is not the series' identity" do
