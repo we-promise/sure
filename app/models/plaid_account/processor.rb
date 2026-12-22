@@ -157,6 +157,8 @@ class PlaidAccount::Processor
     def process_transactions(account)
       snapshot = plaid_account.raw_transactions_payload
       payload = plaid_account.transactions_for_ledger(account.id)
+      # Keep receipts for retry ownership, but never write a committed version twice.
+      PlaidTransactionRetry::KEYS.each { |key| payload.fetch(key).reject! { |row| row["_applied_to"] } }
       processor = PlaidAccount::Transactions::Processor.new(plaid_account, payload: payload, account: account)
       processor.process do |written|
         written.each do |row|

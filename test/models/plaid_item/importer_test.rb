@@ -7,6 +7,7 @@ class PlaidItem::ImporterTest < ActiveSupport::TestCase
     @plaid_item = plaid_items(:one)
     @importer = PlaidItem::Importer.new(@plaid_item, plaid_provider: @mock_provider)
     PlaidItem::AccountsSnapshot.any_instance.stubs(:account_scoped_transactions_data).returns(nil)
+    PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_data).returns(OpenStruct.new(added: [], modified: [], removed: []))
   end
 
   test "imports item metadata" do

@@ -20,8 +20,54 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
   end
 
   test "an empty accounts response cannot acknowledge changes for an unknown feed" do
-    sync_omitted_removal("unknown")
+    sync = syncs(:plaid_item)
+    sync_omitted_removal("unknown", sync: sync)
     assert_equal "before", @plaid_item.reload.next_cursor
+    assert_equal "transactions", sync.sync_stats.fetch("errors").sole.fetch("category")
+    diagnostic = DebugLogEntry.where(family: @plaid_item.family, provider_key: "plaid", source: "PlaidItem::Syncer").sole
+    assert_equal @plaid_item.id, diagnostic.metadata.fetch("plaid_item_id")
+    assert_equal "unknown", diagnostic.metadata.fetch("account_id")
+    assert_equal "gone", diagnostic.metadata.fetch("transaction_id")
+  end
+
+  test "a returned account cannot hide an unknown change or cause a committed addition to replay" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    ledger = feed.current_account
+    unknown = Struct.new(:account_id, :transaction_id).new("unknown", "gone")
+    snapshot = PlaidItem::AccountsSnapshot.any_instance
+    snapshot.stubs(:transactions_data).returns(OpenStruct.new(added: [], modified: [], removed: [ unknown ]))
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "before", @plaid_item.reload.next_cursor
+    ledger.entries.find_by!(external_id: "batch-entry").destroy!
+
+    snapshot.stubs(:transactions_data).returns(OpenStruct.new(added: [], modified: [], removed: []))
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    refute ledger.entries.exists?(external_id: "batch-entry")
+    assert_equal "after", @plaid_item.reload.next_cursor
+  end
+
+  test "an omitted addition committed before a sibling failure stays deleted on retry" do
+    feed = plaid_accounts(:one)
+    prepare_transaction_import(feed, balance: 50)
+    ledger = feed.current_account
+    sibling = @plaid_item.plaid_accounts.create!(plaid_id: "sibling", name: "Checking", plaid_type: "depository",
+      plaid_subtype: "checking", currency: "USD", current_balance: 10,
+      raw_transactions_payload: { removed: [ { transaction_id: "other" } ] })
+    snapshot = PlaidItem::AccountsSnapshot.any_instance
+    snapshot.stubs(:accounts).returns([ OpenStruct.new(account_id: sibling.plaid_id) ])
+    addition = Struct.new(:account_id, :transaction_id, :amount, :iso_currency_code, :date, :merchant_name)
+                     .new(feed.plaid_id, "batch-entry", 5, "USD", Date.current.iso8601, "Example")
+    snapshot.stubs(:transactions_data).returns(OpenStruct.new(added: [ addition ], modified: [], removed: []))
+    PlaidAccount::Transactions::Processor.any_instance.stubs(:remove_plaid_transaction).raises(ArgumentError, "failed")
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    assert_equal "before", @plaid_item.reload.next_cursor
+    ledger.entries.find_by!(external_id: "batch-entry").destroy!
+
+    PlaidAccount::Transactions::Processor.any_instance.unstub(:remove_plaid_transaction)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+    refute ledger.entries.exists?(external_id: "batch-entry")
+    assert_equal "after", @plaid_item.reload.next_cursor
   end
 
   test "an omitted account retires applied changes when the cursor advances" do
@@ -961,7 +1007,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
       successor.import_latest_plaid_data
     end
 
-    def sync_omitted_removal(feed_id)
+    def sync_omitted_removal(feed_id, sync: stub_sync)
       @plaid_item.update!(next_cursor: "before")
       provider = mock("provider")
       @plaid_item.stubs(:plaid_provider).returns(provider)
@@ -973,7 +1019,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
         OpenStruct.new(added: [], modified: [], removed: [ removal ], cursor: "after")
       )
 
-      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
     end
 
     def prepare_transaction_import(account, balance:)

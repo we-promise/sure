@@ -57,7 +57,8 @@ class PlaidItem::Syncer
     end
 
     errors = []
-    if results.any? { |result| !result.transactions_applied } || PlaidTransactionRetry.exists?(plaid_account_id: outcomes.keys.map(&:id))
+    if batch&.unroutable&.any? || results.any? { |result| !result.transactions_applied } ||
+        PlaidTransactionRetry.exists?(plaid_account_id: outcomes.keys.map(&:id))
       errors << { category: "transactions", message: "Plaid transaction changes are pending retry" }
     end
     collect_health_stats(sync, errors: errors)
@@ -84,7 +85,7 @@ class PlaidItem::Syncer
         refused = changed_ledger(outcomes)
         next if refused
 
-        advance = current.empty? && batch.routable
+        advance = current.empty? && batch.unroutable.empty?
         omitted.each do |account, result|
           PlaidTransactionRetry.retain!(account, result.ledger_id, clear_cache: advance)
         end
@@ -103,6 +104,13 @@ class PlaidItem::Syncer
         plaid_item.update!(next_cursor: cursor, retry_cursor: pending ? checkpoint : nil)
       end
 
+      batch.unroutable.each do |change|
+        DebugLogEntry.capture(
+          category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+          family: plaid_item.family, message: "Plaid cursor held for an unroutable transaction",
+          metadata: { plaid_item_id: plaid_item.id, account_id: change.account_id, transaction_id: change.transaction_id }
+        )
+      end
       return unless refused
 
       # Record the refusal outside the acknowledgement transaction.

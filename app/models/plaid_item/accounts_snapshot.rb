@@ -66,13 +66,9 @@ class PlaidItem::AccountsSnapshot
 
   # An unknown ID may be an alias stored only in an unreadable payload
   # or a reissued ID that an empty account response could not identify.
-  def routable?(changes = nil)
-    return true if unreadable_ids.empty? && accounts.any?
-    changes ||= transactions_data
-    return false unless changes
-
+  def unroutable_changes(changes)
     healthy = plaid_item.plaid_accounts.pluck(:plaid_id).to_set - unreadable_ids
-    (changes.added + changes.modified + changes.removed).all? do |row|
+    (changes.added + changes.modified + changes.removed).reject do |row|
       healthy.include?(reissued_ids.fetch(row.account_id, row.account_id))
     end
   end
