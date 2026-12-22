@@ -209,7 +209,7 @@ class ProviderItemsController < ApplicationController
     def handle_selection_result(result, empty_path:, api_return_path:)
       case result.status
       when :empty, :account_already_linked
-        redirect_to empty_path, alert: result.message
+        frame_redirect_to empty_path, alert: result.message
       when :no_api_token, :select_connection
         redirect_to settings_providers_path, alert: result.message
       when :setup_required
