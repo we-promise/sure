@@ -80,6 +80,20 @@ flowchart LR
   mid-turn leaves a claim that lapses within a minute, and `ChatResumeJob` answers the chat
   again: a tool that already ran keeps its result, and one that had started isn't run again
   (the model is told it was interrupted).
+- **RubyLLM runs the chat's tool loop; Sure decides what it runs on and when it stops.** One
+  `complete` on the persisted chat does the whole turn: the claim, tool calls, saved messages,
+  queued messages, cancel and resume. Don't write a tool loop in Sure. Don't add a
+  `RubyLLM::Agent` for chat either: the route, family and person decide its model, prompt and tools
+  each turn, so the class would hold almost nothing. Before adding to this list, check that RubyLLM
+  has no way to do it:
+
+  | Sure does | Because RubyLLM |
+  |---|---|
+  | Failover between routes (`Ai::Conversation#answer`) | keeps one configuration across `with_fallbacks`; the proxy, timeouts and gate are per endpoint |
+  | The turn's deadline (`Ai::Conversation#within_deadline`) | has no limit on a whole turn's time |
+  | An answer without tools after the last round (`before_message` in `#run_converse`) | raises `ToolRoundLimitError` instead of asking for one |
+  | Leaving old turns out (`Ai::Transport::RubyLlmAdapter#drop_old_turns`) | trims only tool results to fit the window |
+  | Tool failures as results (`SureTool`, `Assistant::FunctionToolCaller`) | can't know Sure's rules: no SQL in an error, and a hint for the retry; `/mcp` shares them |
 - **Chat's prompt is a folder too.** `Chat#instructions_for(route)` renders
   `app/prompts/chat_system/` through `Ai::Prompt`: `instructions.txt.erb` (which a family's
   override or the route's `prompt:` replaces) and then `context.txt.erb`, the date, currency,
@@ -726,6 +740,9 @@ included, is a change to review like Sure's own. @josh-sanders reviews them. Bef
   Responses API's `store: false`, OpenRouter's app headers, `split_think_tags`,
   `auto_upload_large_files` off, and `RubyLLM::Accounting::Usage.ledger = nil`. The railtie's
   side effects are listed in `config/initializers/ruby_llm.rb`.
+- **What Sure does because RubyLLM can't.** For each row of the chat table in
+  [Transports and instrumentation](#transports-and-instrumentation), check whether the release makes
+  it unnecessary, and delete Sure's version if so.
 - **Usage counts.** RubyLLM's `input_tokens` excludes cached tokens, and fixes to a provider's
   counting change `llm_usages` from one release to the next.
 - **Tables.** Run `bin/rails g ruby_llm:upgrade` and compare its migration with
