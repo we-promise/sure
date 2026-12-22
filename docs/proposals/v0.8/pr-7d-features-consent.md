@@ -12,6 +12,10 @@ in [`rubyllm-spike-report.md`](rubyllm-spike-report.md).
 (`i18n/ai-features-locales`) follows above it. 6c follows the stack on `main` as #6574. Closes
 #4779.
 
+**Reworked** (2026-12-22, call by @josh-sanders): the pages follow
+[`ai-settings-pages.md`](ai-settings-pages.md), section "7d". It replaces this plan's
+turn-on confirmation, the cards and where "On" comes from. Where the two differ, that document applies.
+
 ## Outcome
 
 A family admin sees every AI feature that can send the household's data, what each one sends

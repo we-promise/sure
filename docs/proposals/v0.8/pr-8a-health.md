@@ -15,6 +15,10 @@ other locales follow in their own PR: translations draft #6566 (`i18n/ai-health-
   (`Ai::Error::OtherModel`).
 - `Ai::FeatureStatus` ignores the admin's own AI switch, which says nothing about the household.
 
+**Reworked** (2026-12-22, call by @josh-sanders): the pages follow
+[`ai-settings-pages.md`](ai-settings-pages.md), section "8a". It replaces this plan's
+health page, which becomes state on each row plus an AI tab on System health. Where the two differ, that document applies.
+
 ## Outcome
 
 Whoever manages the instance sees which endpoint, model, lane or worker is in trouble, and why a

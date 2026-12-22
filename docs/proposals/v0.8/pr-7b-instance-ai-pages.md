@@ -9,6 +9,10 @@ item 7b, [`pr-7a-config-tables.md`](pr-7a-config-tables.md) and
 ([`pr-7c-family-keys.md`](pr-7c-family-keys.md)) goes on top of it. Code references are to
 RubyLLM 2.2.3.
 
+**Reworked** (2026-12-22, call by @josh-sanders): the pages follow
+[`ai-settings-pages.md`](ai-settings-pages.md), section "7b". It replaces this plan's
+endpoint and route index pages, the categorization page, the "Advanced" sections and the local and cloud labels. Where the two differ, that document applies.
+
 ## Outcome
 
 A self-hoster sets up AI on its own pages, with presets, instead of ENV and the hostings form.

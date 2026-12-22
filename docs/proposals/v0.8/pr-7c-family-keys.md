@@ -9,6 +9,10 @@ operator spending limits. Branch `feat/ai-family-keys`, worktree `~/src/sure-ai-
 `sure_test_ai_7c`. It is stacked on 7b (`feat/ai-instance-pages`), at the top of stack #6292.
 Issues #3037, #4776 and #5837 ask for it. Code references are to RubyLLM 2.2.3.
 
+**Reworked** (2026-12-22, call by @josh-sanders): the pages follow
+[`ai-settings-pages.md`](ai-settings-pages.md), section "7c". It replaces this plan's
+keys, family routes and families index pages, and the "Off" button. Where the two differ, that document applies.
+
 ## Outcome
 
 A household chooses which models each AI feature uses, from the operator's models and from models

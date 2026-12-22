@@ -14,6 +14,10 @@ English only in #6518; translations PR #6529 (`i18n/ai-shadow-embedding-locales`
 above #6518) covers the 13 AI settings locales, the 7 existing `models/ai` locales and 18 account
 statement locales. 6c follows the stack on `main` as #6574.
 
+**Reworked** (2026-12-22, call by @josh-sanders): the pages follow
+[`ai-settings-pages.md`](ai-settings-pages.md), section "7e". It replaces this plan's
+places the comparison, re-index and kept-file settings appear. Where the two differ, that document applies.
+
 ## Outcome
 
 A family admin chooses whether the instance may compare a second model on the household's

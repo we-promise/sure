@@ -12,6 +12,10 @@ directly above #6547, and neither it nor the GitHub API can reorder a PR within 
 full-stack `gh stack modify` rebase), so its position needs a manual fix in the GitHub stack UI. Its diff is
 correct regardless (31 files against `feat/ai-usage`).
 
+**Reworked** (2026-12-22, call by @josh-sanders): the pages follow
+[`ai-settings-pages.md`](ai-settings-pages.md), section "8b". It replaces this plan's
+usage and prompts pages. Where the two differ, that document applies.
+
 ## Context
 
 Redesign §19 8b: "everything AI is under one settings section, and an admin sees what each feature used

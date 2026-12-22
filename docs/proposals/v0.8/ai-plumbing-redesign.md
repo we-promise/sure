@@ -1142,8 +1142,10 @@ prompts, structured output and usage records, which an agent doesn't promise. An
 wants every call to go through their own stack points a plain `compatible` endpoint at it for
 background work and keeps the agent for chat.
 
-The agent mode sends OpenClaw's own routing headers, `x-openclaw-agent-id` and
-`x-openclaw-session-key`, and keys the session per chat. Today's `X-Agent-Id` and
+Any agent with an OpenAI-style chat address works, and each has its own header naming the chat, a
+`{session_id}` in the endpoint's `extra_headers` that its preset fills in (7b). For OpenClaw, Sure
+sends `x-openclaw-agent-id` and `x-openclaw-session-key`, and keys the session per chat. Other agents
+don't get those. Today's `X-Agent-Id` and
 `X-Session-Key` are ignored by OpenClaw, so every chat in a family shares one agent session, a
 bug on `main` now (spike: "The external assistant").
 
@@ -1178,24 +1180,11 @@ document search need the switch, PDF import doesn't (the upload is the ask), and
 the Documents row only. The consent migration uses who clicked "Enable AI Chats" (`ai_enabled`
 on) and doesn't change anyone's switch.
 
-**Two family AI pages.** The AI features page holds everything about what AI the family uses: six
-rows (Chat, Categories, Merchants, Bills, PDF import, Documents), each with its switch, manifest
-and status ("On", "Off", "Unavailable: no model can read PDFs", with the fix beside it); chat mode
-as the Chat row's selector; the endpoints section; and the members section. The categorization
-page is about the categorization workflow (the confidence threshold), so it stays separate.
-Prompts sit behind an "Advanced" link at the bottom of the AI features page; usage keeps its own
-page. There's no separate overview page: the rows' status is the overview.
+**The pages** are in [`ai-settings-pages.md`](ai-settings-pages.md) (call by @josh-sanders,
+2026-12-22): AI features, Documents, Connected agents and Server AI, plus panels on Categories and
+Merchants. A thing's settings, state and cost sit together. Watching workers, queues and tracing is
+System health's job. Settings are never in a closed section, and a switch applies at once.
 
-**Only controls that do something.** A control appears only where it changes something:
-
-| Control | Shown when |
-|---|---|
-| Chat mode | The `chat` route lists an agent endpoint |
-| Endpoint checkboxes | The instance has more than one endpoint (the list, with local and cloud labels, always shows) |
-| Own-key field | The admin doesn't manage the instance, or the endpoint has no key of its own |
-| Members section | The family has more than one member |
-| Shadow comparison switch, under a row | The row's feature declares a shadow and its `shadow_` route lists a model |
-| Confidence threshold (categorization page) | A model with `calibrated_confidence` is in the `categorize` route; otherwise the page says every answer is applied as it comes |
 The `sends:` manifest is in the routing table from PR 2, so the generated docs table shows what
 each feature sends before the AI features page exists.
 
@@ -1269,9 +1258,15 @@ end
     traced to: cloud.langfuse.com (prompts and answers)".
   - Turning it on is a change in where data goes, so it is part of what the family agreed to.
   - Metadata mode sends no content and isn't listed.
-- **Where the data may go.** The AI features page shows each feature's manifest in plain language and
-  the endpoints its route may use, marked local or cloud: "Categorization sends: transaction
-  names and amounts, your category names. It may use: gpu (local), Anthropic (cloud)."
+- **Where the data may go.** Before a feature is turned on, its row says what it sends and names
+  every provider its route may use: "openai, an outside service" or "ollama, on this server's own
+  network". Consent covers kinds of data, not providers: a changed provider isn't re-asked, and a
+  household that wants to decide chooses its own models (call by @josh-sanders, 2026-12-22).
+- **Features follow chat's models** unless the admin turns "Use chat's models" off (call by
+  @josh-sanders, 2026-12-22). On is the default, so one provider gives every feature it can run.
+  Servers that already list other models for a feature keep them.
+- **On means on.** Turning on Categories or Merchants adds an active rule when the household has none
+  with that action, because rules are what start the work.
 - **Routes are the only control over where a family's data goes** (call by @josh-sanders, 2026-12-17).
   A family with its own route for a feature is unaffected by the super admin's changes to the
   instance route. A family on the instance route follows it, from local to cloud included: that is
@@ -1281,18 +1276,10 @@ end
     before family routes existed (7c), and would have been a second control over the same thing.
   - When a super admin deletes the last model in a family's own route, the route is set to Off ("Not
     configured"). It never falls back to the instance route (7c).
-- **Own keys, models, routes and spending.** These ship first (7c), and the AI features page
-  links to them:
-  - **The keys page** (`/settings/ai/keys`) opens with a Spending card: spend on the server's
-    keys against the operator's limit, and spend on the family's keys against its own limit,
-    with a banner when any limit that affects the family is reached.
-  - Each cloud endpoint has a "use our own key" field, masked like every key, and the family's
-    models on endpoints it holds a key for.
-  - Saving a key enqueues a probe with that key (the web never calls a model), and the result
-    arrives by Turbo Stream.
-  - An endpoint whose key is marked down says "Add your own key to use this endpoint".
-  - **The routes page** (`/settings/ai/family_routes`) shows each feature as "Instance default" or
-    "Customised", with "Customise", "Off" and "Reset to default".
+- **Own keys, models, routes and spending** are on the AI features page: a feature's own models in
+  its row, and the household's limit, keys and models in one section below. Saving a key enqueues a
+  probe with that key, and the result arrives by Turbo Stream. Losing the last own model stops the
+  feature; it never falls back to the server's.
 - **Members.** The members section of the AI features page lists every member with a switch,
   on by default. It shows when the family has more than one member. A family admin can turn a member off but never on: turning AI on stays the
   member's own consent (`users.ai_enabled`). A member who is off sees "Your family admin has
@@ -2516,22 +2503,21 @@ concern, under `/settings/ai`:
 namespace :settings do
   namespace :ai do
     # family-scoped: family admins
-    resource  :features,        only: %i[show update]       # the AI features page: chat mode, each feature on/off with its manifest;
-                                                            # and a switch per member
-    resource  :keys,            only: %i[show update]       # spending, the family's own key per cloud endpoint, and its models (7c)
-    resources :family_routes,   only: %i[index update], param: :feature   # the family's customised routes, Off, reset (7c)
-    resource  :categorization,  only: %i[show update]       # the categorization workflow: confidence threshold
-    resource  :prompts,         only: %i[show update]       # was settings/ai_prompts; linked as "Advanced" from the AI features page
-    resource  :usage,           only: :show                 # was settings/llm_usage
+    resource  :features,        only: %i[show update]       # every feature's switch, state, cost and models; the household's
+                                                            # limit, keys and models; members
+    resource  :documents,       only: %i[show update]       # document search and kept files; the store, for who manages the server
+    resources :family_routes,   only: :update, param: :feature   # saved from a feature's row (7c)
+    resources :prompts,         only: %i[show update], param: :feature   # version and words, linked from a row (8b)
+    resource  :usage,           only: :show                 # usage history, linked from the total (8b)
 
     # instance-wide: User#manages_instance_settings?; read-only unless the config source is the UI
-    resources :endpoints do                                 # new = pick a preset
-      resources :models, except: %i[index show]
+    resource  :server,          only: :show                 # providers, models for each feature, chat options, household limits
+    resources :endpoints, except: :index do                 # new = pick a provider; show = its state, models and settings
+      resources :models, except: %i[index show]             # new = pick from the provider's own list
     end
-    resources :routes,      only: %i[index update], param: :feature   # ordered model list per feature, and shadow rates
-    resources :families,    only: %i[index update]          # each family's spend on the operator's keys, and its limit (7c)
-    resource  :documents,   only: %i[show update]           # the embed route and the vector store (7b); thresholds and the re-index confirm (7e)
-    resource  :health,      only: %i[show create]           # create = enqueue probes
+    resources :routes,      only: :update, param: :feature
+    resources :families,    only: :update                   # a household's limit (7c)
+    resource  :health,      only: :create                   # enqueue probes; workers and tracing are System health's AI tab (8a)
   end
 end
 
@@ -3334,6 +3320,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
 8. **Health and settings pages**, in two parts, each its own PR into `main` (call by
    @josh-sanders, 2026-12-08): health answers "is it working?", usage "what is it doing and
    costing?".
+   - **8c. Panels on Categories and Merchants, and 8d. Connected agents** come after 8b
+     ([`ai-settings-pages.md`](ai-settings-pages.md), which also reworks the pages of 7b to 8b).
    - **8a. Health** (delivery plan: [`pr-8a-health.md`](pr-8a-health.md)). The health page (lanes, down marks, AI threads per worker, rates, the context
      window check, where the config came from with each AI worker's loaded digest and the "AI
      workers have different AI config" warning, "Copy diagnostics"), and each row's status on the AI features page with the
@@ -3477,9 +3465,9 @@ chat tables (for the chat storage line).
   here (section 14). #4628 now tracks the scopes and annotations: `mcp:read` beside
   `mcp:read_write`, every tool classified, and `readOnlyHint`/`destructiveHint` derived from it.
 - Product features from PR #4440's user review.
-- New providers beyond presets, and model discovery (#3694). They become presets, model columns or
-  transport options. Reasoning effort (#3605) is in scope for the `compatible` transport
-  (section 4.2); mapping it onto Anthropic's thinking settings is a later transport option.
+- New providers beyond presets. They become presets, model columns or transport options. Listing a
+  provider's models is in scope (#6418, 7b); guessing what an unknown model can do isn't. Reasoning effort (#3605) is in scope for the `compatible` transport
+  (section 4.2); 7b maps it onto Anthropic's thinking settings and passes it to chat.
 - Replacing Langfuse, Sidekiq or rails-settings-cached.
 - Chat storage is decided: RubyLLM's persisted chat (`acts_as_chat` / `acts_as_message` on
   Sure's own `chats`/`messages`), not Sure's claim. **Call by @josh-sanders during development
