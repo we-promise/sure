@@ -56,7 +56,6 @@ en:
         one: "Monobank import: %{count} account failed to update"
         other: "Monobank import: %{count} accounts failed to update"
       balances_failed: "Accounts whose balance could not be refreshed: %{count}"
-      credentials_invalid: Invalid Monobank token. Update it in Provider Settings.
       import_failed: Monobank import failed.
       import_failed_with_error: "Monobank import: %{error}"
       account_processing_failed:

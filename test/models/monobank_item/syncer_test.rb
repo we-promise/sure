@@ -55,27 +55,23 @@ class MonobankItem::SyncerTest < ActiveSupport::TestCase
     assert @item.reload.pending_account_setup?
   end
 
-  test "a rejected token fails the sync as invalid credentials, another error as a failed sync" do
-    Sentry.stubs(:capture_exception)
-    { unauthorized: "credentials_invalid", access_forbidden: "credentials_invalid", server_error: "failed" }.each do |failure_code, key|
-      @item.stubs(:import_latest_monobank_data).raises(Provider::Monobank::Error.new("rejected", failure_code: failure_code))
-
-      error = assert_raises(ProviderItem::Syncer::SafeSyncError) { @item.syncer.perform_sync(Sync.create!(syncable: @item)) }
-
-      assert_equal I18n.t("monobank_items.syncer.#{key}"), error.message, failure_code
-    end
-  end
-
-  test "a failed client-info fetch fails the sync with Monobank's message" do
-    Provider::Monobank.any_instance.stubs(:get_client_info).raises(Provider::Monobank::Error.new("down", failure_code: :server_error))
+  # Monobank's importer rescues a rejected token itself: it marks the connection for an
+  # update and reports the import failed, so the sync fails with the import's error.
+  test "a failed client-info fetch fails the sync with Monobank's message, and a rejected token marks the connection for an update" do
     @item.stubs(:process_accounts).returns([])
-
-    sync = Sync.create!(syncable: @item)
-    error = assert_raises(ProviderItem::Syncer::SafeSyncError) { @item.syncer.perform_sync(sync) }
-
     message = I18n.t("monobank_items.syncer.import_failed_with_error", error: "Failed to fetch client info")
-    assert_equal message, error.message
-    assert_equal [ message ], sync.reload.sync_stats["errors"].map { |sync_error| sync_error["message"] }
+
+    { unauthorized: true, access_forbidden: true, server_error: false }.each do |failure_code, needs_update|
+      @item.update!(status: :good)
+      Provider::Monobank.any_instance.stubs(:get_client_info).raises(Provider::Monobank::Error.new("down", failure_code: failure_code))
+
+      sync = Sync.create!(syncable: @item)
+      error = assert_raises(ProviderItem::Syncer::SafeSyncError) { @item.syncer.perform_sync(sync) }
+
+      assert_equal message, error.message, failure_code
+      assert_equal [ message ], sync.reload.sync_stats["errors"].map { |sync_error| sync_error["message"] }, failure_code
+      assert_equal needs_update, @item.reload.requires_update?, failure_code
+    end
   end
 
   # Every locale that translated the old sync messages keeps them under the kit's keys.
