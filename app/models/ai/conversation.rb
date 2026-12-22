@@ -37,7 +37,7 @@ class Ai::Conversation
   def respond
     return if chat.running? || !chat.unanswered?
 
-    @asked_at = Time.current
+    chat.asked_at = Time.current
     plan = Ai.plan(:chat, family: user.family, user:)
     return fail_turn(:unavailable) unless plan
     if plan.route.agent?
@@ -156,7 +156,7 @@ class Ai::Conversation
     end
 
     def fail_turn(key, **options)
-      chat.fail_reply!(I18n.t(key, scope: "chat.errors", **options), asked_before: @asked_at)
+      chat.fail_reply!(I18n.t(key, scope: "chat.errors", **options), asked_before: chat.asked_at)
       nil
     end
 
