@@ -5,6 +5,8 @@ class WiseItemRenderTest < ActiveSupport::TestCase
   # is the sync summary built from the latest sync's stats.
   test "the connection card shows the latest sync's errors" do
     Current.reset
+    # A connection with no linked accounts shows its sync details to admins only.
+    Current.stubs(:user).returns(users(:family_admin))
     wise_item = wise_items(:one)
     message = I18n.t("wise_items.syncer.fetch_failed", count: 1)
     wise_item.syncs.create!(status: :completed, completed_at: Time.current, sync_stats: {

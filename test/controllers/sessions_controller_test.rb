@@ -56,7 +56,26 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     Faraday.stubs(:new).returns(connection)
   end
 
-  def setup_omniauth_mock(provider:, uid:, email:, name:, first_name: nil, last_name: nil, id_token: nil)
+  # Runs the browser half of desktop SSO and returns the minted code with its PKCE verifier.
+  def mint_desktop_sso_code
+    verifier = SecureRandom.hex(32)
+    challenge = Base64.urlsafe_encode64(Digest::SHA256.digest(verifier), padding: false)
+    oidc_identity = oidc_identities(:bob_google)
+
+    Rails.configuration.x.auth.stubs(:sso_providers).returns([
+      { name: "openid_connect", strategy: "openid_connect", label: "Google" }
+    ])
+    setup_omniauth_mock(provider: oidc_identity.provider, uid: oidc_identity.uid, email: @user.email, name: "Bob Dylan")
+
+    get "/auth/desktop/openid_connect", params: { code_challenge: challenge }
+    get "/auth/openid_connect/callback"
+    code = Rack::Utils.parse_query(URI.parse(@response.redirect_url).query)["code"]
+    assert code.present?
+    [ code, verifier ]
+  end
+
+  # Build authenticated claims that exercise provider and issuer checks in callbacks.
+  def setup_omniauth_mock(provider:, uid:, email:, name:, first_name: nil, last_name: nil, issuer: "https://test.example.com", id_token: nil)
     OmniAuth.config.mock_auth[:openid_connect] = OmniAuth::AuthHash.new({
       provider: provider,
       uid: uid,
@@ -66,6 +85,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
         first_name: first_name,
         last_name: last_name
       }.compact,
+      extra: { raw_info: { iss: issuer } },
       credentials: id_token ? { id_token: id_token } : {}
     })
   end
@@ -334,7 +354,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     AuthConfig.stubs(:local_login_form_visible?).returns(true)
     AuthConfig.stubs(:password_features_enabled?).returns(true)
     AuthConfig.stubs(:sso_providers).returns([
-      { id: "oidc", strategy: "openid_connect", name: "openid_connect", label: "Sign in with Keycloak", icon: "key" },
+      { id: "oidc", strategy: "openid_connect", name: "openid_connect", label: "Sign in with Keycloak", icon: "key", issuer: "https://test.example.com" },
       { id: "google", strategy: "google_oauth2", name: "google_oauth2", label: "Sign in with Google", icon: "google" }
     ])
 
@@ -408,6 +428,160 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to root_path
     assert Session.exists?(user_id: @user.id)
+  end
+
+  test "rejects existing OIDC identity when provider issuer has changed" do
+    oidc_identity = oidc_identities(:bob_google)
+    oidc_identity.update!(issuer: "https://old-idp.example")
+    AuthConfig.stubs(:sso_providers).returns([
+      { name: oidc_identity.provider, issuer: "https://new-idp.example" }
+    ])
+    @user.sessions.destroy_all
+
+    setup_omniauth_mock(
+      provider: oidc_identity.provider,
+      uid: oidc_identity.uid,
+      email: @user.email,
+      name: "Changed by the new issuer",
+      issuer: "https://new-idp.example"
+    )
+    last_authenticated_at = oidc_identity.last_authenticated_at
+    identity_info = oidc_identity.info
+
+    assert_difference -> { SsoAuditLog.by_event("login_failed").count }, 1 do
+      assert_no_difference -> { SsoAuditLog.by_event("login").count } do
+        get "/auth/openid_connect/callback"
+      end
+    end
+
+    assert_redirected_to new_session_path
+    assert_not Session.exists?(user_id: @user.id)
+    assert_equal last_authenticated_at, oidc_identity.reload.last_authenticated_at
+    assert_equal identity_info, oidc_identity.info
+    assert_equal "issuer_mismatch", SsoAuditLog.by_event("login_failed").order(:created_at).last.metadata.fetch("reason")
+  end
+
+  test "rejects existing OIDC identity when provider is no longer configured" do
+    oidc_identity = oidc_identities(:bob_google)
+    oidc_identity.update!(issuer: nil)
+    # The callback strategy was registered at boot, but the live provider list
+    # no longer includes it after an administrator disables the DB provider.
+    AuthConfig.stubs(:sso_providers).returns([])
+    @user.sessions.destroy_all
+
+    setup_omniauth_mock(
+      provider: oidc_identity.provider,
+      uid: oidc_identity.uid,
+      email: @user.email,
+      name: "Disabled provider login"
+    )
+
+    assert_difference -> { SsoAuditLog.by_event("login_failed").count }, 1 do
+      assert_no_difference -> { SsoAuditLog.by_event("login").count } do
+        get "/auth/openid_connect/callback"
+      end
+    end
+
+    assert_redirected_to new_session_path
+    assert_not Session.exists?(user_id: @user.id)
+    assert_equal "provider_not_configured", SsoAuditLog.by_event("login_failed").order(:created_at).last.metadata.fetch("reason")
+  end
+
+  test "rejects new OIDC authentication when provider is no longer configured" do
+    AuthConfig.stubs(:sso_providers).returns([])
+    @user.sessions.destroy_all
+
+    setup_omniauth_mock(
+      provider: "openid_connect",
+      uid: "unconfigured-uid",
+      email: @user.email,
+      name: "Unconfigured provider"
+    )
+
+    assert_difference -> { SsoAuditLog.by_event("login_failed").count }, 1 do
+      assert_no_difference [ "OidcIdentity.count", "Session.count" ] do
+        get "/auth/openid_connect/callback"
+      end
+    end
+
+    assert_redirected_to new_session_path
+    assert_nil session[:pending_oidc_auth]
+    assert_equal "provider_not_configured", SsoAuditLog.by_event("login_failed").order(:created_at).last.metadata.fetch("reason")
+  end
+
+  test "routes a legacy OIDC identity without issuer through password verification" do
+    oidc_identity = oidc_identities(:bob_google)
+    oidc_identity.update!(issuer: nil)
+    AuthConfig.stubs(:sso_providers).returns([
+      { name: oidc_identity.provider, strategy: "openid_connect", issuer: "https://test.example.com" }
+    ])
+    @user.sessions.destroy_all
+
+    setup_omniauth_mock(
+      provider: oidc_identity.provider,
+      uid: oidc_identity.uid,
+      email: @user.email,
+      name: "Bob Dylan"
+    )
+
+    assert_no_difference "Session.count" do
+      assert_no_difference -> { SsoAuditLog.by_event("login").count } do
+        get "/auth/openid_connect/callback"
+      end
+    end
+
+    assert_redirected_to link_oidc_account_path
+    assert session[:pending_oidc_legacy_relink]
+    assert_equal "https://test.example.com", session[:pending_oidc_auth].fetch("issuer")
+  end
+
+  test "an issuerless SSO-only identity requires administrator recovery" do
+    identity = oidc_identities(:sso_only_identity)
+    identity.update!(issuer: nil)
+    identity.user.sessions.destroy_all
+    setup_omniauth_mock(
+      provider: identity.provider, uid: identity.uid,
+      email: identity.user.email, name: identity.user.display_name
+    )
+
+    assert_no_difference [ "Session.count", -> { SsoAuditLog.by_event("login").count } ] do
+      get "/auth/openid_connect/callback"
+    end
+
+    assert_redirected_to link_oidc_account_path
+    assert session[:pending_oidc_legacy_relink]
+    assert_equal I18n.t("sessions.openid_connect.legacy_issuer_relink_required"), flash[:alert]
+    assert_nil identity.reload.issuer
+    assert_not identity.user.has_local_password?
+  end
+
+  test "a fresh OIDC sign-in clears an abandoned legacy relink" do
+    legacy_identity = oidc_identities(:bob_google)
+    legacy_identity.update!(issuer: nil)
+    @user.sessions.destroy_all
+    setup_omniauth_mock(
+      provider: legacy_identity.provider, uid: legacy_identity.uid,
+      email: @user.email, name: "Bob Dylan"
+    )
+    get "/auth/openid_connect/callback"
+    assert session[:pending_oidc_legacy_relink]
+
+    user = users(:new_email)
+    setup_omniauth_mock(
+      provider: legacy_identity.provider, uid: "fresh-identity-after-legacy",
+      email: user.email, name: "New User"
+    )
+    get "/auth/openid_connect/callback"
+
+    assert_redirected_to link_oidc_account_path
+    assert_nil session[:pending_oidc_legacy_relink]
+    assert_equal "fresh-identity-after-legacy", session[:pending_oidc_auth].fetch("uid")
+
+    post create_link_oidc_account_path, params: { email: user.email, password: user_password_test }
+
+    assert_redirected_to root_path
+    assert_equal user.id, OidcIdentity.find_by!(uid: "fresh-identity-after-legacy").user_id
+    assert_nil legacy_identity.reload.issuer
   end
 
   test "rejects an SSO identity that an administrator permanently removed" do
@@ -485,6 +659,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     get "/auth/openid_connect/callback"
 
     assert_redirected_to link_oidc_account_path
+    assert_equal "https://test.example.com", session[:pending_oidc_auth].fetch("issuer")
 
     # Follow redirect to verify session data is accessible
     follow_redirect!
@@ -967,6 +1142,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
       assert_equal "unlinked-uid-99999", cached[:uid]
       assert_equal user_without_oidc.email, cached[:email]
       assert_equal "New User", cached[:name]
+      assert_equal "https://test.example.com", cached[:issuer]
       assert cached.key?(:device_info), "Expected device_info in cached payload"
       assert cached.key?(:allow_account_creation), "Expected allow_account_creation in cached payload"
     ensure
@@ -1200,12 +1376,98 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     Rails.cache = original_cache
   end
 
+  test "desktop SSO exchange refuses a cross-site Origin and leaves the code unclaimed" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    code, verifier = mint_desktop_sso_code
+
+    assert_no_difference -> { Session.count } do
+      post desktop_sso_exchange_path, params: { code: code, code_verifier: verifier },
+                                      headers: { "Origin" => "https://evil.example" }
+    end
+    assert_redirected_to new_session_path
+    assert cookies[:session_token].blank?
+    assert Rails.cache.exist?("desktop_sso:#{code}"), "A refused request must not burn the code"
+  ensure
+    Rails.cache = original_cache
+  end
+
+  test "desktop SSO exchange refuses a null Origin" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    code, verifier = mint_desktop_sso_code
+
+    assert_no_difference -> { Session.count } do
+      post desktop_sso_exchange_path, params: { code: code, code_verifier: verifier },
+                                      headers: { "Origin" => "null" }
+    end
+    assert_redirected_to new_session_path
+    assert cookies[:session_token].blank?
+  ensure
+    Rails.cache = original_cache
+  end
+
+  test "desktop SSO exchange refuses a lookalike Origin" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    code, verifier = mint_desktop_sso_code
+
+    [ "http://www.example.com.evil.example", "http://www.example.com:8080" ].each do |origin|
+      assert_no_difference -> { Session.count }, origin do
+        post desktop_sso_exchange_path, params: { code: code, code_verifier: verifier },
+                                        headers: { "Origin" => origin }
+      end
+      assert_redirected_to new_session_path, origin
+      assert cookies[:session_token].blank?, origin
+    end
+  ensure
+    Rails.cache = original_cache
+  end
+
+  test "desktop SSO exchange accepts the instance's own Origin" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    code, verifier = mint_desktop_sso_code
+
+    assert_difference -> { Session.count }, 1 do
+      post desktop_sso_exchange_path, params: { code: code, code_verifier: verifier },
+                                      headers: { "Origin" => "http://www.example.com" }
+    end
+    assert_redirected_to root_path
+    assert cookies[:session_token].present?
+  ensure
+    Rails.cache = original_cache
+  end
+
   test "desktop_sso_start rejects a missing PKCE code_challenge" do
     Rails.configuration.x.auth.stubs(:sso_providers).returns([
       { name: "openid_connect", strategy: "openid_connect", label: "Google" }
     ])
     get "/auth/desktop/openid_connect"
     assert_redirected_to new_session_path
+  end
+
+  test "desktop_sso_start accepts a database provider added after boot" do
+    original_sso_providers = Rails.configuration.x.auth.sso_providers
+    Rails.configuration.x.auth.sso_providers = [
+      { name: "boot_provider", strategy: "openid_connect", label: "Boot provider" }
+    ]
+    FeatureFlags.stubs(:db_sso_providers?).returns(true)
+    ProviderLoader.stubs(:load_providers).returns([
+      {
+        "name" => "authentik",
+        "strategy" => "openid_connect",
+        "label" => "Sign in with Authentik",
+        "settings" => { "default_role" => "super_admin" }
+      }
+    ])
+
+    get "/auth/desktop/authentik", params: { code_challenge: "a" * 43 }
+
+    assert_response :success
+    assert_match %r{action="/auth/authentik"}, @response.body
+  ensure
+    Rails.configuration.x.auth.sso_providers = original_sso_providers
   end
 
   test "a session inactive past the timeout is rejected and destroyed" do
@@ -1313,7 +1575,12 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
   test "signing in with a second provider does not keep the first provider's logout token" do
     @user.sessions.destroy_all
     first = oidc_identities(:bob_google)
-    second = @user.oidc_identities.create!(provider: "other_idp", uid: "other-idp-uid-1")
+    second = @user.oidc_identities.create!(provider: "other_idp", uid: "other-idp-uid-1", issuer: "https://test.example.com")
+    AuthConfig.stubs(:sso_providers).returns(
+      [ first.provider, second.provider ].map do |name|
+        { name: name, strategy: "openid_connect", issuer: "https://test.example.com", label: name }
+      end
+    )
 
     setup_omniauth_mock(
       provider: first.provider,

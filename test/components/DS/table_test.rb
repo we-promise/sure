@@ -59,6 +59,41 @@ class DS::TableTest < ViewComponent::TestCase
     assert_no_selector "thead .privacy-sensitive"
   end
 
+  test "hides a column's header and cells below a container size, and leaves other columns alone" do
+    render_inline(DS::Table.new(rows: ROWS, class: "@container")) do |table|
+      table.with_column("Name") { |row| row[:name] }
+      table.with_column("Amount", numeric: true, hide_below: :md) { |row| row[:amount] }
+    end
+
+    assert_selector "div.\\@container"
+    assert_selector "thead th:last-child.hidden.\\@md\\:table-cell"
+    assert_selector "tbody td:last-child.hidden.\\@md\\:table-cell", count: 2
+    assert_no_selector "thead th:first-child.hidden"
+    assert_no_selector "tbody td:first-child.hidden"
+  end
+
+  test "keeps every column visible without hide_below" do
+    render_table
+
+    assert_no_selector "th.hidden, td.hidden"
+  end
+
+  test "accepts hide_below as a string" do
+    render_inline(DS::Table.new(rows: ROWS)) do |table|
+      table.with_column("Amount", hide_below: "md") { |row| row[:amount] }
+    end
+
+    assert_selector "thead th.hidden.\\@md\\:table-cell"
+  end
+
+  test "refuses an unknown hide_below size" do
+    assert_raises(KeyError) do
+      render_inline(DS::Table.new(rows: ROWS)) do |table|
+        table.with_column("Amount", hide_below: :xl) { |row| row[:amount] }
+      end
+    end
+  end
+
   test "adds row classes from the row_class proc" do
     render_inline(DS::Table.new(rows: ROWS, row_class: ->(row) { "bg-container-inset" if row[:name] == "Rent" })) do |table|
       table.with_column("Name") { |row| row[:name] }
