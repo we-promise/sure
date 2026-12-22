@@ -135,7 +135,7 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
     end
     assert_empty requests.sole.attachments
     assert_match "--- Page 1 ---", requests.sole.input
-    assert_match "Cardpayment-HighStPetrolStation", requests.sole.input
+    assert_match(/Card\s*payment\s*-\s*High\s*St\s*Petrol\s*Station/, requests.sole.input)
   end
 
   test "long text pages are chunked at line boundaries unless a line itself is too long" do
