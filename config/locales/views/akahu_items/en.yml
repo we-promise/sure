@@ -53,7 +53,6 @@ en:
       balances_failed: "Accounts whose balance could not be refreshed: %{count}"
       calculating_balances: Calculating balances...
       checking_account_configuration: Checking account configuration...
-      credentials_invalid: Invalid Akahu app or user token. Update them in Provider Settings.
       failed: Could not sync Akahu connection
       import_failed: Akahu import failed.
       import_failed_with_error: "Akahu import: %{error}"

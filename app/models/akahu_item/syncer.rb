@@ -1,10 +1,6 @@
 class AkahuItem::Syncer < ProviderItem::Syncer
   private
 
-    def credentials_error?(error)
-      error.is_a?(Provider::Akahu::AkahuError) && error.error_type.in?(%i[unauthorized access_forbidden])
-    end
-
     # Akahu's importer picks each account's start date itself.
     def import_arguments(_sync, synced_at:)
       {}

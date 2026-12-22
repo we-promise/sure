@@ -56,14 +56,18 @@ class AkahuItem::SyncerTest < ActiveSupport::TestCase
     assert_equal({ akahu_item_id: @akahu_item.id, sync_id: sync.id }, scope.tags)
   end
 
-  test "a rejected token fails the sync as invalid credentials, another error as a failed sync" do
-    Sentry.stubs(:capture_exception)
-    { unauthorized: "credentials_invalid", access_forbidden: "credentials_invalid", server_error: "failed" }.each do |error_type, key|
-      @akahu_item.stubs(:import_latest_akahu_data).raises(Provider::Akahu::AkahuError.new("rejected", error_type))
+  # Akahu's importer rescues a rejected token itself: it marks the connection for an
+  # update and reports the import failed, so the sync fails with the import's error.
+  test "a rejected token marks the connection for an update and fails the sync, another error only fails it" do
+    { unauthorized: true, access_forbidden: true, server_error: false }.each do |error_type, needs_update|
+      @akahu_item.update!(status: :good)
+      Provider::Akahu.any_instance.stubs(:get_accounts).raises(Provider::Akahu::AkahuError.new("rejected", error_type))
 
-      error = assert_raises(ProviderItem::Syncer::SafeSyncError) { @akahu_item.syncer.perform_sync(Sync.create!(syncable: @akahu_item)) }
+      sync = @akahu_item.syncs.create!.tap(&:perform).reload
 
-      assert_equal I18n.t("akahu_items.syncer.#{key}"), error.message, error_type
+      assert_predicate sync, :failed?, error_type
+      assert_equal I18n.t("akahu_items.syncer.import_failed_with_error", error: "Failed to fetch accounts data"), sync.error, error_type
+      assert_equal needs_update, @akahu_item.reload.requires_update?, error_type
     end
   end
 
