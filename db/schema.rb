@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2368,6 +2368,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.index ["status"], name: "index_redbark_items_on_status"
   end
 
+  create_table "reimbursement_entries", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.uuid "entry_id", null: false
+    t.uuid "previous_category_id"
+    t.boolean "previous_category_locked", default: false, null: false
+    t.boolean "previous_user_modified", default: false, null: false
+    t.uuid "reimbursement_id", null: false
+    t.string "role", null: false
+    t.decimal "share", precision: 19, scale: 4
+    t.datetime "updated_at", null: false
+    t.index ["entry_id"], name: "index_reimbursement_entries_on_entry_id", unique: true
+    t.index ["previous_category_id"], name: "index_reimbursement_entries_on_previous_category_id"
+    t.index ["reimbursement_id"], name: "index_reimbursement_entries_on_reimbursement_id"
+    t.check_constraint "role::text = ANY (ARRAY['outflow'::character varying, 'inflow'::character varying]::text[])", name: "check_reimbursement_entries_role"
+    t.check_constraint "share IS NULL OR share > 0::numeric", name: "check_reimbursement_entries_share_positive"
+  end
+
+  create_table "reimbursements", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "category_id"
+    t.datetime "created_at", null: false
+    t.boolean "explicit_shares", default: false, null: false
+    t.uuid "family_id", null: false
+    t.datetime "updated_at", null: false
+    t.index ["category_id"], name: "index_reimbursements_on_category_id"
+    t.index ["family_id"], name: "index_reimbursements_on_family_id"
+  end
+
   create_table "rejected_transfers", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.uuid "inflow_transaction_id", null: false
@@ -3515,6 +3542,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "recurring_transactions", "recurring_transactions", column: "replaced_by_id", on_delete: :nullify
   add_foreign_key "redbark_accounts", "redbark_items"
   add_foreign_key "redbark_items", "families"
+  add_foreign_key "reimbursement_entries", "categories", column: "previous_category_id", on_delete: :nullify
+  add_foreign_key "reimbursement_entries", "entries", on_delete: :cascade
+  add_foreign_key "reimbursement_entries", "reimbursements", on_delete: :cascade
+  add_foreign_key "reimbursements", "categories", on_delete: :nullify
+  add_foreign_key "reimbursements", "families", on_delete: :cascade
   add_foreign_key "rejected_transfers", "transactions", column: "inflow_transaction_id", on_delete: :cascade
   add_foreign_key "rejected_transfers", "transactions", column: "outflow_transaction_id", on_delete: :cascade
   add_foreign_key "retirement_plan_accounts", "accounts", on_delete: :cascade

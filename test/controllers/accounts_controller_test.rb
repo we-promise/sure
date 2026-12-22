@@ -3384,6 +3384,17 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Depository account scheduled for deletion", flash[:notice]
   end
 
+  test "destroy refuses while a reimbursement can't be ungrouped" do
+    Account.any_instance.stubs(:reimbursement_blocked_by_transfer?).returns(true)
+
+    assert_no_enqueued_jobs only: DestroyJob do
+      delete account_url(@account)
+    end
+
+    assert_redirected_to account_path(@account)
+    assert_equal I18n.t("accounts.destroy.reimbursement_transferred"), flash[:alert]
+  end
+
   test "destroy reports failure and keeps the account listed when the enqueue raises" do
     DestroyJob.queue_adapter.stubs(:enqueue).raises(RedisClient::CannotConnectError, "Connection refused")
 

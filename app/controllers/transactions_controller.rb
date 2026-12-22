@@ -892,6 +892,14 @@ class TransactionsController < ApplicationController
         permitted[:entryable_attributes] = permitted[:entryable_attributes].except(:kind) if permitted[:entryable_attributes]
       end
 
+      # A grouped transaction's amount sets how much was reimbursed, and the
+      # editor disables its financial fields like a split's; they stay as
+      # grouped until the reimbursement is ungrouped.
+      if @entry.reimbursement_member?
+        permitted = permitted.except(:amount, :currency, :date)
+        permitted[:entryable_attributes] = permitted[:entryable_attributes].except(:kind) if permitted[:entryable_attributes]
+      end
+
       # A matched transfer's category lives on its outflow leg; a category
       # sent for the inflow leg would look saved but never reach a budget.
       if permitted[:entryable_attributes]&.key?(:category_id) && @entry.transaction.category_set_on_transfer_outflow?

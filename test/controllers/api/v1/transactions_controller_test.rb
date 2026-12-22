@@ -2065,6 +2065,21 @@ end
     assert_equal "validation_failed", JSON.parse(response.body)["error"]
   end
 
+  test "should reject destroying or re-pricing a transaction grouped in a reimbursement" do
+    bill = create_transaction(account: accounts(:depository), amount: 90, name: "Group dinner")
+    repayment = create_transaction(account: accounts(:depository), amount: -60, name: "Repayment")
+    Reimbursement.group!(family: @family, entries: [ bill, repayment ])
+
+    assert_no_difference "Entry.count" do
+      delete api_v1_transaction_url(repayment.transaction), headers: api_headers(@api_key)
+    end
+    assert_response :unprocessable_entity
+
+    patch api_v1_transaction_url(repayment.transaction), params: { transaction: { amount: 20 } }, headers: api_headers(@api_key)
+    assert_response :unprocessable_entity
+    assert_equal(-60, repayment.reload.amount)
+  end
+
   test "should reject destroy with read-only API key" do
     delete api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
     assert_response :forbidden

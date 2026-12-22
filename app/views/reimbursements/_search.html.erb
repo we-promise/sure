@@ -1,0 +1,11 @@
+<%# locals: (url:) %>
+<%# Outside the grouping form, which can't nest it. Searching reloads the dialog, and
+    reimbursement-draft copies the unsaved draft into this form first. %>
+<%= styled_form_with url: url, method: :get, id: "reimbursement-search", class: "mb-4",
+      data: { turbo_frame: :modal, reimbursement_draft_target: "search", action: "submit->reimbursement-draft#carry" } do |f| %>
+  <%= f.search_field :q,
+        value: params[:q],
+        label: t("reimbursements.form.search_label"),
+        placeholder: t("reimbursements.form.search_placeholder"),
+        autocomplete: "off" %>
+<% end %>

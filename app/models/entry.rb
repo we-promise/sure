@@ -20,6 +20,9 @@ class Entry < ApplicationRecord
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
 
+  # Raised when a user deletes a grouped reimbursement member, or a part of one.
+  class ReimbursedError < StandardError; end
+
   attr_accessor :unsplitting
 
   monetize :amount
@@ -38,6 +41,8 @@ class Entry < ApplicationRecord
   validates :reconciled_at, presence: true, if: -> { reconciled_by_statement_id.present? }
 
   has_many :child_entries, class_name: "Entry", foreign_key: :parent_entry_id, dependent: :destroy
+  has_one :reimbursement_entry, dependent: nil
+  has_one :reimbursement, through: :reimbursement_entry
   # Read side only, so a transaction can say which bills it paid. The foreign key
   # already nullifies on delete, so this adds no lifecycle behaviour.
   has_many :recurring_allocations, dependent: nil, inverse_of: :entry
@@ -77,6 +82,7 @@ class Entry < ApplicationRecord
   validates :external_id, uniqueness: { scope: [ :account_id, :source ] }, if: -> { external_id.present? && source.present? }
 
   validate :cannot_unexclude_split_parent
+  validate :cannot_unexclude_reimbursed
   validate :split_child_date_matches_parent
 
   # new_record? && import_id.blank? keeps this to genuinely new manual
@@ -712,7 +718,7 @@ class Entry < ApplicationRecord
   # when it split.
   def split_once!(splits, lock_attributes: false)
     with_split_lock do |txn|
-      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending?
+      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending? || reimbursement_member?
 
       split!(splits, lock_attributes: lock_attributes)
       true
@@ -727,6 +733,7 @@ class Entry < ApplicationRecord
     with_split_lock do
       next false unless split_parent?
 
+      refuse_while_reimbursed!
       unsplit!
       split!(splits)
       true
@@ -739,6 +746,7 @@ class Entry < ApplicationRecord
     with_split_lock do
       next false unless split_parent?
 
+      refuse_while_reimbursed!
       unsplit!
       true
     end
@@ -746,12 +754,14 @@ class Entry < ApplicationRecord
 
   # Deletes this entry for a user. A split is refused like unsplit! while a part
   # is a leg of a confirmed transfer: deleting the parent takes the part and its
-  # transfer with it and leaves the other leg behind as a standalone entry.
-  # Syncs and imports that remove entries call destroy! directly.
+  # transfer with it and leaves the other leg behind as a standalone entry. A
+  # grouped entry raises ReimbursedError: the rest of its group would keep
+  # netting against an amount that is gone. Syncs and imports that remove
+  # entries call destroy! directly.
   def destroy_unless_split_part_transferred!
-    return destroy! unless split_parent?
-
+    # The same locks group! takes, so a group formed meanwhile is seen.
     with_split_lock do
+      raise ReimbursedError, "Ungroup the reimbursement before deleting this transaction" if owning_reimbursement_member?
       refuse_while_split_part_transferred! if split_parent?
       destroy!
     end
@@ -759,6 +769,22 @@ class Entry < ApplicationRecord
 
   def split_child?
     parent_entry_id.present?
+  end
+
+  # The reimbursement this entry belongs to, or that split it when it is a part
+  # of a reimbursed outflow. Such a split is owned by the reimbursement: editing
+  # or removing it directly would leave the group inconsistent.
+  def owning_reimbursement
+    reimbursement || parent_entry&.reimbursement
+  end
+
+  def reimbursement_member?
+    ReimbursementEntry.exists?(entry_id: id)
+  end
+
+  # A member, or a part of a member's split.
+  def owning_reimbursement_member?
+    ReimbursementEntry.exists?(entry_id: [ id, parent_entry_id ].compact)
   end
 
   # The other side of a split: a child's parent, or a parent's children. Both
@@ -789,6 +815,8 @@ class Entry < ApplicationRecord
           kind: entryable.try(:kind),
           investment_activity_label: entryable.try(:investment_activity_label)
         )
+        # A part is the same money as its parent, so it converts at the parent's custom rate.
+        child_transaction.extra = { "exchange_rate" => entryable.exchange_rate } if entryable.try(:exchange_rate).present?
         if lock_attributes
           locked_at = Time.current
           child_transaction.locked_attributes = split_attrs.slice(:category_id, :merchant_id).compact_blank.keys.index_with { locked_at }
@@ -1144,6 +1172,23 @@ class Entry < ApplicationRecord
 
     def split_part_transaction_ids
       child_entries.where(entryable_type: "Transaction").select(:entryable_id)
+    end
+
+    # A reimbursed outflow's split is undone by ungrouping the reimbursement.
+    def refuse_while_reimbursed!
+      return unless reimbursement_member?
+
+      errors.add(:base, :split_owned_by_reimbursement)
+      raise ActiveRecord::RecordInvalid.new(self)
+    end
+
+    # A grouped entry, or a part of a grouped outflow, counting again would put the
+    # reimbursed amount back into spending or income.
+    def cannot_unexclude_reimbursed
+      return unless excluded_changed?(from: true, to: false)
+      return unless owning_reimbursement_member?
+
+      errors.add(:excluded, :reimbursed)
     end
 
     # Remembers the earliest date this entry had before any save that changed

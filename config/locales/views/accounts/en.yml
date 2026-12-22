@@ -5,6 +5,7 @@ en:
       destroy:
         success: "Entry deleted successfully."
         part_transferred: "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction."
+        reimbursed: "This transaction is grouped in a reimbursement. Ungroup it before you delete the transaction."
   accounts:
     reconciliation_indicator:
       matched: All transactions reconciled
@@ -79,6 +80,7 @@ en:
       success: "%{type} account scheduled for deletion"
       cannot_delete_linked: "Cannot delete a linked account. Please unlink it first."
       failed: "Resource deletion failed. Try again later."
+      reimbursement_transferred: "This account is in a reimbursement whose expense has a part linked as a transfer. Remove that transfer or ungroup the reimbursement before you delete the account."
     empty:
       empty_message: Add an account either via connection, importing or entering manually.
       new_account: New account

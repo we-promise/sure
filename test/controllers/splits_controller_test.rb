@@ -378,6 +378,19 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     assert @entry.reload.split_parent?
   end
 
+  test "destroy refuses a split owned by a reimbursement" do
+    repayment = create_transaction(amount: -40, name: "Repayment", account: accounts(:depository))
+    Reimbursement.group!(family: @user.family, entries: [ @entry, repayment ])
+
+    assert_no_difference "Entry.count" do
+      delete transaction_split_path(@entry)
+    end
+
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("activerecord.errors.models.entry.attributes.base.split_owned_by_reimbursement"), flash[:alert]
+    assert @entry.reload.split_parent?
+  end
+
   test "update refuses while a part is linked as a transfer" do
     part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
     link_split_part_to_loan(part)

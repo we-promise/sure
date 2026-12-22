@@ -51,7 +51,7 @@
     <%= render "entries/protection_indicator", entry: @entry, unlock_path: unlock_transaction_path(@entry.transaction) %>
     <% dialog.with_section(title: t(".overview"), open: true) do %>
       <div class="space-y-2">
-        <% split_locked = @entry.split_child? || @entry.split_parent? %>
+        <% split_locked = @entry.split_child? || @entry.split_parent? || @entry.reimbursement_member? %>
         <% edit_locked = !can_edit_entry? %>
         <% annotate_locked = !can_annotate_entry? %>
         <%# Name, category, merchant and tags each get their own form: rules
@@ -233,6 +233,13 @@
         </div>
       <% end %>
     <% end %>
+    <% reimbursement = @entry.owning_reimbursement %>
+    <% if reimbursement %>
+      <% dialog.with_section(title: t("reimbursements.summary.title"), open: true) do %>
+        <%= render "reimbursements/summary", entry: @entry, reimbursement: reimbursement %>
+      <% end %>
+    <% end %>
+
     <%# Split children list for split parent %>
     <% if @entry.split_parent? %>
       <% dialog.with_section(title: t("splits.show.title"), open: true) do %>
@@ -249,6 +256,7 @@
               </p>
             </div>
           <% end %>
+          <% unless reimbursement %>
           <div class="flex items-center gap-3 pt-2">
             <%= render DS::Link.new(
               text: t("splits.child.edit_split"),
@@ -270,6 +278,7 @@
               frame: "_top"
             ) %>
           </div>
+          <% end %>
         </div>
       <% end %>
     <% end %>
@@ -290,6 +299,7 @@
                   <%= format_money(-parent.amount_money) %>
                 </p>
               </div>
+              <% unless reimbursement %>
               <div class="flex items-center gap-3 border-t border-primary pt-2">
                 <%= render DS::Link.new(
                   text: t("splits.child.edit_split"),
@@ -311,6 +321,7 @@
                   frame: "_top"
                 ) %>
               </div>
+              <% end %>
             </div>
           <% end %>
         </div>
@@ -319,7 +330,7 @@
 
     <% if can_edit_entry? %>
       <% dialog.with_section(title: t(".settings")) do %>
-        <% unless @entry.split_parent? %>
+        <% unless @entry.split_parent? || reimbursement %>
           <div class="pb-4">
             <%= styled_form_with model: @entry,
                   url: transaction_path(@entry),
@@ -402,6 +413,24 @@
               frame: :modal
             ) %>
           </div>
+          <% if preview_features_enabled? %>
+            <div class="flex items-center justify-between gap-4 p-3">
+              <div class="text-sm space-y-1">
+                <h4 class="text-primary flex items-center gap-2">
+                  <%= t("reimbursements.show.button_title") %>
+                  <%= render DS::Pill.new(label: t("reimbursements.show.preview")) %>
+                </h4>
+                <p class="text-secondary"><%= t("reimbursements.show.button_description") %></p>
+              </div>
+              <%= render DS::Link.new(
+                text: t("reimbursements.show.button"),
+                icon: "handshake",
+                variant: "outline",
+                href: new_transaction_reimbursement_path(@entry),
+                frame: :modal
+              ) %>
+            </div>
+          <% end %>
         <% end %>
         <% unless @entry.split_child? %>
           <div class="flex items-center justify-between gap-4 p-3">

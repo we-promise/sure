@@ -1,0 +1,56 @@
+---
+en:
+  reimbursements:
+    not_found: Some of the selected transactions could not be found.
+    not_grouped: This transaction is not part of a reimbursement.
+    hidden_members: This reimbursement includes transactions you don't have access to.
+    part_transferred: A part of a reimbursed expense is linked as a transfer. Remove
+      that transfer before you change the reimbursement.
+    create:
+      success: Reimbursement grouped
+    update:
+      success: Reimbursement updated
+    destroy:
+      success: Reimbursement ungrouped
+    new:
+      title: Group a reimbursement
+      description: Pick the expenses and the repayments that paid them back. The
+        reimbursed part of each expense stops counting as spending, and the repayments
+        stop counting as income.
+      submit: Group reimbursement
+    edit:
+      title: Edit reimbursement
+      description: Add a late repayment, drop a transaction or adjust how much of
+        each expense was reimbursed.
+      members: In this reimbursement
+      shares_hint: Leave every amount blank to spread the repayments over the expenses
+        in proportion to their size.
+      submit: Update reimbursement
+    form:
+      this_transaction: This transaction
+      candidates: Transactions within 90 days
+      no_candidates: No other transactions in the same currency within 90 days can
+        be grouped.
+      share_label: Reimbursed amount
+      search_label: Search transactions
+      search_placeholder: Search by name
+      show_more: Show more
+    show:
+      button_title: Reimbursement
+      button_description: Net this transaction against the repayments or expenses
+        it belongs with.
+      button: Group
+      preview: Preview
+    summary:
+      title: Reimbursement
+      description: This transaction is grouped with the following transactions.
+      outflow_html: "Expense, %{share} reimbursed"
+      inflow: Repayment
+      hidden:
+        one: 1 more transaction you don't have access to
+        other: "%{count} more transactions you don't have access to"
+      edit: Edit
+      ungroup: Ungroup
+      ungroup_title: Ungroup reimbursement
+      ungroup_confirm: This restores every transaction in the group to how it was
+        before it was grouped.

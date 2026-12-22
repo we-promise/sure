@@ -1,0 +1,26 @@
+<%# locals: (entry:, checked:, locked: false, share: false, share_value: nil, share_placeholder: nil) %>
+<div class="flex items-center gap-3 px-3 py-2.5 hover:bg-surface-hover">
+  <label class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
+    <%= check_box_tag "reimbursement[entry_ids][]", entry.id, checked,
+                      id: dom_id(entry, :reimbursement),
+                      disabled: locked,
+                      class: "checkbox checkbox--light shrink-0" %>
+    <div class="min-w-0 flex-1">
+      <p class="text-sm font-medium text-primary truncate"><%= entry.name %></p>
+      <p class="text-xs text-secondary truncate"><%= l(entry.date, format: :long) %> · <%= entry.account.name %></p>
+    </div>
+    <p class="text-sm font-medium tabular-nums privacy-sensitive shrink-0 <%= entry.amount.negative? ? "text-success" : "text-primary" %>">
+      <%= format_money(-entry.amount_money) %>
+    </p>
+  </label>
+  <% if share %>
+    <div class="form-field w-28 shrink-0 privacy-sensitive privacy-sensitive-interactive">
+      <%= number_field_tag "reimbursement[shares][#{entry.id}]", share_value,
+                           step: "any", min: 0, autocomplete: "off",
+                           placeholder: share_placeholder,
+                           title: t("reimbursements.form.share_label"),
+                           aria: { label: t("reimbursements.form.share_label") },
+                           class: "form-field__input text-right" %>
+    </div>
+  <% end %>
+</div>
