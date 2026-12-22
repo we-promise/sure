@@ -26,8 +26,9 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
     report = Ai::Health::Report.for_model(@gpu)
     assert report.up?
     assert_equal Ai::Health::Worker.identity, report.worker
-    # A refresh carries no URL, so each page reloads its own, with its locale and CSRF token.
-    assert_equal [ "refresh", 0 ], broadcasts.sole.then { [ _1["action"], _1.children.size ] }
+    # The page loads the results itself, in its reader's language, and nothing being typed is cleared.
+    assert_equal [ "replace", "ai_results" ], broadcasts.sole.then { [ _1["action"], _1["target"] ] }
+    assert_includes broadcasts.sole.to_html, Rails.application.routes.url_helpers.settings_ai_health_path
   end
 
   test "a model checked under a minute ago isn't checked again" do

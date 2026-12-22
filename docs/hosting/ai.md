@@ -1112,7 +1112,7 @@ All LLM operations will now be logged to Langfuse, including:
 ### Tracing modes: content or metadata
 
 AI calls made through Sure's AI transports are traced in one of two modes, never both. Health
-checks aren't traced in either: they carry no family data. **Settings → AI health** shows the web
+checks aren't traced in either: they carry no family data. **System health → AI** shows the web
 process's mode and the host that gets the traces, and each worker's mode. The mode follows the variables you already set:
 
 | You set | Mode | What leaves the server |
@@ -1323,8 +1323,8 @@ function calls, so every chat request carries a `tools` payload. A model
 without function-calling support rejects it — OpenRouter answers `404` for
 models such as `tngtech/deepseek-r1t2-chimera:free`.
 
-**Confirm it:** Open **Settings → AI health** and click **Run checks**. Under the
-model, **Tools** says *The server refuses tools for this model* when the server
+**Confirm it:** Open **Settings → Server AI** and click **Run checks**. Under the
+provider, **Tools** says *The server refuses tools for this model* when the server
 answered a plain chat but rejected the same request carrying tools, and *The
 model answered without calling the tool* when it answered with text instead.
 
@@ -1596,7 +1596,7 @@ Sure reads an uploaded PDF in one of four ways, then checks what the model retur
   Claude, and a custom OpenAI-compatible server unless `OPENAI_SUPPORTS_PDF_PROCESSING=false`,
   which turns PDF import off, text PDFs included.
 - **A custom server whose model takes no images needs no setting.** PDFs with a text layer import as
-  text. A scan is refused and fails with the reason. AI health shows the Vision check as not
+  text. A scan is refused and fails with the reason. Server AI shows the Vision check as not
   supported when it recognizes the refusal (llama.cpp's and Ollama's "image input is not supported"),
   and as failing when the server words it differently. Set `OPENAI_SUPPORTS_PDF_PROCESSING=false`
   only to turn PDF import off.
@@ -1621,7 +1621,7 @@ Sure reads an uploaded PDF in one of four ways, then checks what the model retur
   heuristic tuned on two statements.
 - **Pages are rendered by `pdftoppm`** (poppler-utils, in the Docker image) in a child process
   with an empty environment, a 30-second timeout, CPU and memory limits, and a page range; a page
-  over 25 million pixels is refused. A missing `pdftoppm` shows as such on **Settings → AI health**.
+  over 25 million pixels is refused. A missing `pdftoppm` shows as such on **Settings → Server AI**.
 - **OpenAI-compatible servers never get the PDF file itself**: llama.cpp and Gemini's compatible
   API refuse it, and OpenRouter charges to parse it.
 
@@ -1729,7 +1729,7 @@ in the file's `embed` route. A separate `EMBEDDING_URI_BASE` that needs a key ne
 `https://gateway.example`, gets `/v1` as it does for chat.
 
 Sure enables the `vector` extension when it first provisions the chunks table,
-provided the database user has permission. If **Settings → AI health** says that
+provided the database user has permission. If **Settings → Documents** says that
 the extension is available but not enabled and automatic provisioning cannot
 enable it, connect as the PostgreSQL superuser and run:
 
@@ -1796,26 +1796,33 @@ volumes:
 
 #### Verifying the Configuration
 
-Super admins can open **Settings → AI health** (`/settings/ai/health`). Opening it calls no model:
-it shows what the workers last found. It has:
+Each AI setting shows whether it works, beside the control that changes it. Opening a page calls no
+model: it shows what the workers last found.
 
-- **What can't run**: each AI feature that can't run on this instance, and why.
-- **Models**: every model a feature uses, whether it's up, what its last checks found, and whether
-  Sure is skipping it for now because calls to it failed.
-- **Document store**: the store in use, and pgvector's extension and tables.
+- **Settings → Server AI** lists each provider's last checks and what's wrong with it, and says how many
+  things need attention. A provider's own page shows the same.
+- **Settings → Documents** has the document store's check, with its embedding model's.
+- **Settings → AI features** says on each row when a household's feature can't run, and why.
+- **Settings → Server AI**, under Categories, shows how often a second model agreed, by confidence.
+
+What runs the AI is on **System health → AI** (`/admin/system_health?tab=ai`), for whoever manages the
+server. Nothing there can be changed:
+
+- **AI workers**: each AI worker, what waits in each AI queue, and each of your own model servers' place
+  count with **Answer chat first** on.
 - **Last 7 days**: per model and feature, the share of answers that couldn't be used, and of calls it
   took over from another model. Calls on a household's own key aren't counted.
-- **Comparison with a second model**: how often the two agreed, by confidence.
-- **Lanes and workers**: what waits in each AI queue, each AI worker, and each local model host's
-  place count with **local chat first** on.
 - **Configuration and tracing**: what sets the AI configuration, and where traces go.
-- **Diagnostics**: text to paste into a bug report. It holds no keys, web addresses, household names,
-  prompts or transactions, and your own server names are replaced (`local-1`).
+- **Details for a bug report**: text to paste. It holds no keys, web addresses, household names, prompts
+  or transactions, and your own server names are replaced (`local-1`).
+
+Saving a provider or one of its models checks the ones in use. **Run checks** on Server AI checks them
+all, and **Check** on Documents only the store.
 
 **Run checks** queues one job per model on the `ai_background` queue, so the checks need a worker
-running the AI capsules. Each check uses the model's own endpoint, key, headers and **timeout**, as
-real calls do: raise the endpoint's timeout if a slow model times out. First comes whether the model
-is up, as the endpoint's check is set (**List models** or **Send a tiny chat**); then each capability
+running the AI capsules. Each check uses the model's own provider, key, headers and **timeout**, as
+real calls do: raise the provider's timeout if a slow model times out. First comes whether the model
+is up, as the provider's check is set (**List models** or **Send a tiny chat**); then each capability
 it declares:
 
 | Capability | What is sent |
@@ -1828,8 +1835,8 @@ it declares:
 Your data is never sent, but a paid provider charges for these requests. An external assistant is only
 asked for its list of models, never sent a chat. Streaming, reasoning and confidence are shown as
 declared only. A model checked less than a minute ago isn't checked again. Results are kept for 24
-hours in Sidekiq's Redis, and marked as possibly out of date after five minutes. The page reloads as
-results arrive when Action Cable uses Redis; in development, reload it yourself.
+hours in Sidekiq's Redis, with their age. They appear on an open page as they arrive when Action Cable
+uses Redis; in development, reload it yourself.
 
 A model that can't be reached is also skipped by real calls for a minute, so its features move to the
 next model on their route. Failed checks are written to **Settings → Debug logs** and to the log, with
@@ -1848,18 +1855,17 @@ hides those problems until the next sign-in.
 
 #### Workers with Different Settings
 
-Each AI worker publishes which AI configuration it loaded when it started. The page warns, and names
+Each AI worker publishes which AI configuration it loaded when it started. System health warns, and names
 the workers, when they loaded different ones: give them all the same `AI_CONFIG` file, or the same
-variables, and restart them. It also warns when more than one AI worker runs with **local chat first**
+variables, and restart them. It also warns when more than one AI worker runs with **Answer chat first**
 on and a local model host, because each worker counts that host's requests on its own.
 
-Changes made on the **Settings → AI** pages reach every process without a restart. The config file and
+Changes made on the AI settings pages reach every process without a restart. The config file and
 environment variables are read when a container starts, so restart **both** `web` and `worker`.
 
 #### Troubleshooting Pgvector and Embeddings
 
-**Settings → AI health** shows the PostgreSQL check under **Document store**, and the embedding
-model with the other models.
+**Settings → Documents** shows the PostgreSQL check and the embedding model's, under **For this server**.
 
 If PostgreSQL reports that the `vector` extension is not enabled, make sure the
 database image includes pgvector, then enable the extension as a database owner

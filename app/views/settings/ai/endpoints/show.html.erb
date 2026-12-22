@@ -10,7 +10,11 @@
   <% end %>
 <% end %>
 
+<%= turbo_stream_from Ai::ProbeJob::STREAM %>
+<%= render "settings/ai/health/results" %>
+
 <%= settings_section do %>
+  <%= render "settings/ai/health/provider", endpoint: @endpoint, health: @health %>
   <p class="text-sm text-secondary"><%= endpoint_use(@endpoint) %></p>
   <% unless @endpoint.agent? %>
     <p class="text-sm"><%= render "settings/ai/spend", spent: @spent, cap: @endpoint.monthly_cost_cap_was&.to_f %></p>

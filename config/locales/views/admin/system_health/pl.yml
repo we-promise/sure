@@ -27,6 +27,7 @@ pl:
         status_section_title: Status Sidekiq
         tabs:
           background_jobs: Zadania w tle
+          ai: AI
         title: Kondycja systemu
         values:
           healthy: Sprawny

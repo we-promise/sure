@@ -86,7 +86,7 @@ class Settings::Ai::ServerControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_includes response.body, I18n.t("settings.ai.read_only_banner.#{source}_title")
-      assert_select "main form[action*='/settings/ai/']:not([action*='/settings/ai/families/'])", count: 0
+      assert_select "main form[action*='/settings/ai/']:not([action*='/settings/ai/families/']):not([action$='/settings/ai/health'])", count: 0
       assert_includes css_select("#bill_setup").text, I18n.t("settings.ai.routes.feature.same_as_chat")
     ensure
       Setting.ai_config_source = "ui"

@@ -6,6 +6,7 @@
 <% on = status.state != :off %>
 <% sends = "#{t(".what")} #{t(@current.ai_endpoint.vector_store? ? ".sends_files" : ".sends_pieces", place: endpoint_place(@current.ai_endpoint))}" if @ready %>
 <%= settings_section do %>
+  <%= render "settings/ai/health/work_stopped" %>
   <% if @ready || on %>
     <%# Kept while it's on, so consent can always be withdrawn. %>
     <%= form_with url: settings_ai_features_path, method: :patch, data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do %>
@@ -29,6 +30,8 @@
     <% elsif status.state == :outdated %>
       <%= render "settings/ai/problem", text: t(".paused", additions: Current.family.ai_consent_additions(:embed).map { t("ai.sends.#{_1}") }.to_sentence) %>
       <%= render DS::Button.new(text: t("settings.ai.features.row.allow"), href: settings_ai_features_path, method: :patch, params: { key: :embed, on: 1 }, size: :sm) %>
+    <% elsif status.problem? %>
+      <%= render "settings/ai/problem", text: status.message_for(Current.user) %>
     <% elsif !Current.family.ai_consented?(:chat) || !ai_feature_can_run?(:chat) %>
       <p class="text-sm text-secondary"><%= t(".no_chat") %>
         <%= link_to t(".connected_agents"), settings_mcp_path, class: "underline" %> · <%= link_to t(".chat_on_features"), settings_ai_features_path(anchor: "chat"), class: "underline" %></p>
@@ -49,12 +52,21 @@
 <% end %>
 
 <% if manages %>
+  <%= turbo_stream_from Ai::ProbeJob::STREAM %>
+  <%= render "settings/ai/health/results" %>
   <%= render "settings/ai/read_only_banner", source: config.source %>
   <%# Choosing a store or model loads the fields and the provider that go with it. %>
   <%= turbo_frame_tag "document_store", target: "_top", class: "block space-y-4" do %>
     <%= settings_section title: t(".for_server") do %>
       <% if config.vector_store_backend == :qdrant %>
         <%= render "settings/ai/problem", text: t(".qdrant") %>
+      <% end %>
+      <% if @ready && !@unsaved %>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <%= render "settings/ai/health/store", health: @health %>
+          <%= render DS::Button.new(text: t("settings.ai.health.check"), href: settings_ai_health_path(return_to: "documents"), method: :post, variant: :outline, size: :sm,
+                                    aria: { label: t("settings.ai.health.check_store") }) %>
+        </div>
       <% end %>
       <% if editable %>
         <%= render "settings/ai/documents/store_form" %>

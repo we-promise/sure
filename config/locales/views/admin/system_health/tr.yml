@@ -48,6 +48,7 @@ tr:
         title: Sistem durumu
         tabs:
           background_jobs: Arka plan işleri
+          ai: Yapay zeka
         alert:
           title: Arka plan işleri çalışmıyor
         status_section_title: Sidekiq durumu

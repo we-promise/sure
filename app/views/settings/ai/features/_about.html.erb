@@ -36,7 +36,7 @@
         <% end %>
       </p>
     <% elsif can_run %>
-      <p class="text-sm text-secondary"><%= t("settings.ai.features.row.sent_to", names: either(ai_feature_endpoints(feature).map(&:name))) %></p>
+      <p class="text-sm text-secondary"><% if status.state == :on && ai_feature_checked?(feature) %><%= t("settings.ai.health.working") %> · <% end %><%= t("settings.ai.features.row.sent_to", names: either(ai_feature_endpoints(feature).map(&:name))) %></p>
     <% elsif ai_feature_waits_for_chat?(feature) %>
       <%= render "settings/ai/problem", text: t("settings.ai.features.row.needs_model") %>
     <% end %>
@@ -46,6 +46,10 @@
     <%= render "settings/ai/problem", text: t("settings.ai.features.row.paused", additions: Current.family.ai_consent_additions(feature).map { t("ai.sends.#{_1}") }.to_sentence) %>
     <%= render DS::Button.new(text: t("settings.ai.features.row.allow"), href: settings_ai_features_path, method: :patch, params: { key: feature, on: 1 }, size: :sm,
                               aria: { label: t("settings.ai.features.row.allow_for", feature: name) }) %>
+  <% end %>
+
+  <% if can_run && status.problem? && status.state != :outdated %>
+    <%= render "settings/ai/problem", text: status.message_for(Current.user) %>
   <% end %>
 
   <% if on && (rule = Current.family.ai_rule_state(feature)) && rule != :active %>

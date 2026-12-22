@@ -16,7 +16,7 @@ class Ai::Health::Probe
 
   JUDGE_STATES = { "1" => { name: "SURE HEALTH CHECK GROCERY STORE", amount: "-12.50 USD" } }.freeze
   JUDGE_QUESTIONS = {
-    category: { type: :choice, instructions: "Which category fits this transaction?", options: %w[Groceries Salary] }
+    category: { type: :choice, instructions: "Which category fits this transaction?", options: { "Groceries" => "Food and household shopping", "Salary" => "Pay from a job" } }
   }.freeze
 
   # The error behind a failed reachability check, for Ai::ProbeJob to mark the model down by.

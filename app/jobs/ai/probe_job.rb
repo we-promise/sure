@@ -1,7 +1,7 @@
-# Runs the AI health checks in a worker, where the AI work they check runs, so the health page never
-# calls a model: one job per model, so a slow one holds up no other, and one for the document store.
+# Runs the AI health checks in a worker, where the AI work they check runs, so the settings pages never
+# call a model: one job per model, so a slow one holds up no other, and one for the document store.
 # Without arguments it queues those. The results go to Ai::SharedState (Ai::Health::Report), then
-# open health pages reload.
+# open settings pages show them.
 #
 # A failed check is a result, not an error, so the job doesn't retry: "Run checks" does. A model
 # checked less than a minute ago is skipped, so a second click doesn't pay for its checks again.
@@ -12,9 +12,22 @@ class Ai::ProbeJob < ApplicationJob
   sidekiq_options retry: false
 
   def self.perform_later_for_all
-    Ai::Health.routed_models.each { perform_later(_1.endpoint.name, _1.name) }
+    perform_later_for_models(Ai::Health.routed_models)
     perform_later(store: true) if Ai::Health::DocumentStore.checkable?
   end
+
+  # The models features use from one provider: a check after it's saved.
+  def self.perform_later_for_endpoint(name)
+    perform_later_for_models(Ai::Health.routed_models.select { _1.endpoint.name == name })
+  end
+
+  # The document store and its embedding model.
+  def self.perform_later_for_documents
+    perform_later_for_models(Ai::Health.routes_by_model(Ai::Config.current).select { |_, features| features.include?(:embed) }.keys)
+    perform_later(store: true) if Ai::Health::DocumentStore.checkable?
+  end
+
+  def self.perform_later_for_models(models) = models.each { perform_later(_1.endpoint.name, _1.name) }
 
   def perform(endpoint = nil, model = nil, store: false)
     if store
@@ -25,9 +38,9 @@ class Ai::ProbeJob < ApplicationJob
       return self.class.perform_later_for_all
     end
 
-    # A refresh, not new markup: each page reloads its own URL, so its `?locale=` and CSRF token
-    # stay its own.
-    Turbo::StreamsChannel.broadcast_refresh_to(STREAM)
+    # Not the results themselves: each page loads them in its reader's language. Not a page refresh
+    # either, which would clear what someone is typing.
+    Turbo::StreamsChannel.broadcast_replace_to(STREAM, target: "ai_results", partial: "settings/ai/health/results", locals: { load: true })
   end
 
   private

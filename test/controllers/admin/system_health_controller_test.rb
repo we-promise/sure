@@ -133,12 +133,36 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
   end
 
-  test "a bookmark of the old AI tab goes to AI health, with its locale" do
+  test "the AI tab loads when it's opened, and has nothing to change" do
     sign_in users(:sure_support_staff)
+    LlmUsage.create!(family: families(:dylan_family), provider: "gpu", model: "qwen3-8b", operation: "auto_categorize", call_id: SecureRandom.uuid)
 
     get admin_system_health_url(tab: "ai", locale: "de")
+    assert_select "turbo-frame#system_health_ai[loading='lazy'][src='#{ai_admin_system_health_path(locale: "de")}']"
 
-    assert_redirected_to settings_ai_health_path(locale: "de")
+    stub_ai_workers("one", "two")
+    get ai_admin_system_health_url
+    assert_not_requested :any, /.*/
+    assert_match(/AI workers have different AI configurations/, response.body)
+    assert_select "li", text: /one:1: The AI config file/
+    assert_select "td", text: "gpu / qwen3-8b"
+    assert_select "form, input, select, textarea", count: 0
+    assert_select "button", count: 1, text: I18n.t("settings.ai.health.diagnostics.copy")
+  end
+
+  test "someone who manages the server without being a super admin gets only the AI tab" do
+    sign_in users(:family_admin)
+    User.any_instance.stubs(:manages_instance_settings?).returns(true)
+    SidekiqHealth.expects(:new).never
+    ConfigurationHealth.expects(:new).never
+
+    get admin_system_health_url(tab: "configuration")
+    assert_response :ok
+    assert_select "button[role='tab']", count: 1
+    get ai_admin_system_health_url
+    assert_response :ok
+    post send_test_push_admin_system_health_url
+    assert_redirected_to root_path
   end
 
   test "configuration tab reports missing email and provider configuration without secrets or probes" do
@@ -325,6 +349,12 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def stub_ai_workers(*names)
+      Sidekiq::ProcessSet.stubs(:new).returns(names.map do |name|
+        stub(identity: "#{name}:1:x", labels: Ai::Health::Worker.labels(loaded: { source: :config_file, digest: name * 20 }, threads: 3, tracing: :off))
+      end)
+    end
+
     def stub_healthy_sidekiq
       SidekiqHealth.any_instance.stubs(:healthy?).returns(true)
       SidekiqHealth.any_instance.stubs(:processes_count).returns(1)

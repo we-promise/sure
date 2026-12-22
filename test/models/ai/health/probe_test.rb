@@ -148,6 +148,16 @@ class Ai::Health::ProbeTest < ActiveSupport::TestCase
     assert_equal :timeout, capability_result(:documents).failure_code
   end
 
+  test "a Jev server gets a question it can answer" do
+    asked = stub_request(:post, %r{/v1/systemone\z}).to_return_json(body: {
+      id: "check", model: "jev-latest", usage: { input_tokens: 1, output_tokens: 1 },
+      answers: { category: { type: "choice", choice: "Groceries", confidence: 0.9, probabilities: { "Groceries" => 0.9, "Salary" => 0.1 } } }
+    })
+
+    assert Ai::Health::Probe.new(Ai::Config.current.model("jev", "jev-latest")).call[:judge].passing?
+    assert_requested asked
+  end
+
   test "Jev judges one made-up transaction" do
     requests = stub_ai(:probe) { |request| request.states.keys.index_with { { category: "Groceries" } } }
 

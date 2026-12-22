@@ -16,7 +16,7 @@ class Ai::FeatureStatusTest < ActiveSupport::TestCase
 
     assert_equal :down, status(:categorize).state
     assert status(:categorize).stopped?
-    assert_equal "Categories is unavailable: gpu can't be reached. See Settings → AI health.", status(:categorize).message_for(users(:sure_support_staff))
+    assert_equal "Categories is unavailable: gpu can't be reached. See Settings → Server AI.", status(:categorize).message_for(users(:sure_support_staff))
     assert_equal "Categories is unavailable: gpu can't be reached.", status(:categorize).message_for(@admin), "a household can't open AI health"
   end
 

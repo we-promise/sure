@@ -48,6 +48,7 @@ uk:
         title: Стан системи
         tabs:
           background_jobs: Фонові завдання
+          ai: ШІ
         alert:
           title: Фонові завдання не виконуються
         status_section_title: Стан Sidekiq

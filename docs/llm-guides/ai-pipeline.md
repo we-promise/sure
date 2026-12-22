@@ -485,11 +485,13 @@ flowchart LR
 
 ## AI health
 
-Opening **Settings → AI health** calls no model: `Ai::Health` reads what the workers stored.
+AI settings show whether each setting works, beside it; System health's AI tab shows workers, recent calls
+and diagnostics. Opening either calls no model: `Ai::Health` reads what the workers stored. When a check
+finishes, `Ai::ProbeJob` makes open settings pages load `health#show`, which replaces only the results.
 
 | Concern | File |
 |---|---|
-| What the page shows | `app/models/ai/health.rb`, `settings/ai/health/*` |
+| What the settings pages and System health show | `app/models/ai/health.rb`, `settings/ai/health/*`, `admin/system_health/ai` |
 | One model's checks, stored for 24 hours | `app/models/ai/health/{probe,check,result,report}.rb`, queued by `Ai::ProbeJob` (one job per model) |
 | The document store's check | `app/models/ai/health/document_store.rb` |
 | Failovers, escalations and unusable answers per model | `app/models/ai/health/rates.rb`, from `llm_usages.metadata` |

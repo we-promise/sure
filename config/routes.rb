@@ -1106,6 +1106,7 @@ Rails.application.routes.draw do
     # so name it explicitly.
     resource :system_health, only: :show, controller: "system_health" do
       get :hosted_usage
+      get :ai
       post :send_test_push
     end
   end

@@ -1,23 +1,10 @@
-<%= content_for :page_title, t(".title") %>
-<%= turbo_stream_from Ai::ProbeJob::STREAM %>
-
-<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
-  <div class="space-y-3 text-sm">
-    <%= render "shared/ai_worker_health_warning", message: t(".worker_down") %>
-    <%= render "settings/ai/health/features", features: @health.features.values.select(&:problem?) %>
-    <div class="flex items-center justify-between gap-4">
-      <p class="text-xs text-secondary"><%= t(".cost_note") %></p>
-      <%= render DS::Button.new(text: t(".run_checks"), href: settings_ai_health_path, method: :post, icon: "refresh-cw", size: :sm) %>
-    </div>
-  </div>
+<%= turbo_frame_tag "ai_results" do %>
+  <%= turbo_stream.replace "ai_attention", partial: "settings/ai/health/attention", locals: { health: @health } %>
+  <% @endpoints.each do |endpoint| %>
+    <%= turbo_stream.replace dom_id(endpoint, :health), partial: "settings/ai/health/provider", locals: { endpoint:, health: @health } %>
+  <% end %>
+  <% Ai::Routes::PAGE_FEATURES.each do |feature| %>
+    <%= turbo_stream.replace "health_#{feature}", partial: "settings/ai/health/feature", locals: { feature:, health: @health } %>
+  <% end %>
+  <%= turbo_stream.replace "health_store", partial: "settings/ai/health/store", locals: { health: @health } %>
 <% end %>
-
-<%= render "settings/ai/health/models", models: @health.models %>
-<%= render "settings/ai/health/document_store", backend: @health.document_store[:backend], last_check: @health.document_store[:last_check] %>
-<%= render "settings/ai/health/rates", rows: @health.rates %>
-<% if @health.agreement.any? %>
-  <%= render "settings/ai/health/agreement", rows: @health.agreement %>
-<% end %>
-<%= render "settings/ai/health/workers", health: @health %>
-<%= render "settings/ai/health/configuration", config: @health.config, tracing: @health.tracing %>
-<%= render "settings/ai/health/diagnostics", diagnostics: @diagnostics %>

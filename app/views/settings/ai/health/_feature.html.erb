@@ -1,0 +1,6 @@
+<%# locals: (feature:, health:) %>
+<div id="health_<%= feature %>">
+  <% if (status = health.features[feature]).state == :down %>
+    <%= render "settings/ai/problem", text: status.message_for(Current.user) %>
+  <% end %>
+</div>
