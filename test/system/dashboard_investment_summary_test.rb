@@ -107,7 +107,7 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
         return {
           cell_right: cell.getBoundingClientRect().right,
           text_right: text.getBoundingClientRect().right,
-          weight_right: row.querySelector("th p > span:last-child").getBoundingClientRect().right,
+          weight_right: row.querySelector("th span.whitespace-nowrap").getBoundingClientRect().right,
           value_left: [...row.querySelectorAll("td")].find((td) => td.offsetParent !== null).getBoundingClientRect().left
         };
       })()
@@ -229,8 +229,12 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
           const region = arguments[0];
           const box = region.getBoundingClientRect();
           const row = [...region.querySelectorAll("tbody tr")].find((tr) => tr.textContent.includes("VDHG"));
-          const parts = [row.querySelector("th p > span:last-child"), row.querySelector("td p span:last-child")].map((el) => el.getBoundingClientRect());
+          const parts = [row.querySelector("th span.whitespace-nowrap"), row.querySelector("td p span:last-child")].map((el) => el.getBoundingClientRect());
+          const name = row.querySelector("th span.truncate").getBoundingClientRect();
+          const weight = row.querySelector("th span.whitespace-nowrap").getBoundingClientRect();
           return {
+            name: [ name.top, name.bottom ],
+            weight_middle: (weight.top + weight.bottom) / 2,
             avatar_width: row.querySelector("th .rounded-full").getBoundingClientRect().width,
             scroll_width: region.scrollWidth,
             client_width: region.clientWidth,
@@ -246,6 +250,9 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
         assert_operator part_left, :>=, left - 1, "a phone line starts outside the card: #{sizes.inspect}"
         assert_operator part_right, :<=, right + 1, "a phone line ends outside the card: #{sizes.inspect}"
       end
+      name_top, name_bottom = sizes["name"]
+      assert_operator sizes["weight_middle"], :>, name_top, "the weight is above the name: #{sizes.inspect}"
+      assert_operator sizes["weight_middle"], :<, name_bottom, "the weight wraps below the name: #{sizes.inspect}"
       weight, return_line = sizes["parts"]
       assert_operator weight[1], :<=, return_line[0], "the weight runs into the return: #{sizes.inspect}"
     end
