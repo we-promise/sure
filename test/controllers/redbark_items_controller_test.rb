@@ -315,4 +315,81 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/sync start date/i, flash[:alert])
     assert_no_match(/#{Regexp.escape(I18n.t("redbark_items.errors.unexpected_error"))}/, flash[:alert])
   end
+
+  test "Add Account prefills the history start date an account already has" do
+    stored_date = 3.years.ago.to_date
+    @redbark_item.redbark_accounts.create!(redbark_account_id: "rb_new", name: "Everyday", currency: "AUD", sync_start_date: stored_date)
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([
+      { id: "rb_new", name: "Everyday", currency: "AUD" },
+      { id: "rb_fresh", name: "Saver", currency: "AUD" }
+    ])
+
+    get select_accounts_redbark_items_url, params: { accountable_type: "Depository" }
+
+    assert_select "input[type=date][name='account_extras[rb_new][sync_start_date]'][value='#{stored_date}']"
+    assert_select "input[type=date][name='account_extras[rb_fresh][sync_start_date]'][value='#{RedbarkAccount::DEFAULT_INITIAL_HISTORY_DAYS.days.ago.to_date}']"
+  end
+
+  test "an account set up from the card gets no opening balance from the cached balance" do
+    row = new_unlinked_row(current_balance: 100)
+
+    post complete_account_setup_redbark_item_url(@redbark_item), params: { account_types: { row.id => "Depository" } }
+
+    account = row.reload.current_account
+    assert_equal 100, account.balance
+    assert_not account.has_opening_anchor?
+  end
+
+  test "an account linked from Add Account gets no opening balance" do
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([ { id: "rb_new", name: "Everyday", currency: "AUD" } ])
+
+    post link_accounts_redbark_items_url, params: { account_ids: [ "rb_new" ], accountable_type: "Depository" }
+
+    account = @redbark_item.redbark_accounts.find_by!(redbark_account_id: "rb_new").current_account
+    assert_not account.has_opening_anchor?
+  end
+
+  test "an account set up from a row with a cached balance keeps its older balances" do
+    row = new_unlinked_row(current_balance: 100)
+    start_date = 4.years.ago.to_date
+
+    post complete_account_setup_redbark_item_url(@redbark_item), params: {
+      account_types: { row.id => "Depository" },
+      account_extras: { row.id => { sync_start_date: start_date.iso8601 } }
+    }
+    row.update!(raw_transactions_payload: [ 3, 1 ].map do |years|
+      { id: "deposit_#{years}", date: years.years.ago.to_date.iso8601, amount: "50.00", description: "Deposit", status: "posted" }
+    end)
+    RedbarkAccount::Processor.new(row.reload).process
+    account = row.current_account.reload
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+
+    assert_equal 100, account.balances.find_by!(date: Date.current, currency: "AUD").balance
+    assert_equal 50, account.balances.find_by!(date: 30.months.ago.to_date, currency: "AUD").balance
+  end
+
+  test "an account set up before its first balance keeps a deposit older than two years" do
+    row = new_unlinked_row(current_balance: nil)
+
+    post complete_account_setup_redbark_item_url(@redbark_item), params: {
+      account_types: { row.id => "Depository" },
+      account_extras: { row.id => { sync_start_date: 4.years.ago.to_date.iso8601 } }
+    }
+    row.update!(current_balance: 100, raw_transactions_payload: [ { id: "deposit_1", date: 3.years.ago.to_date.iso8601, amount: "100.00", description: "Deposit", status: "posted" } ])
+    RedbarkAccount::Processor.new(row.reload).process
+    account = row.current_account.reload
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+
+    assert_equal 100, account.balances.find_by!(date: 30.months.ago.to_date, currency: "AUD").balance
+    assert_equal 100, account.balances.find_by!(date: Date.current, currency: "AUD").balance
+  end
+
+  private
+
+    def new_unlinked_row(current_balance:)
+      @redbark_item.redbark_accounts.create!(
+        redbark_account_id: "rb_saver_#{SecureRandom.hex(3)}", connection_id: "conn_test", name: "Test Saver",
+        currency: "AUD", provider: "fiskil", account_type: "depository", current_balance: current_balance
+      )
+    end
 end

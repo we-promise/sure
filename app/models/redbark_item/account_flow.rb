@@ -57,6 +57,13 @@ class RedbarkItem::AccountFlow < ProviderItem::AccountFlow
       redbark_account.update!(ignored: true)
     end
 
+    # The import brings the account's history and today's balance, which
+    # anchors it; an opening anchor dated before that history would reset
+    # the balance part way through it.
+    def anchor_new_accounts?
+      false
+    end
+
     def connection_for(account_data)
       @connections_by_id.to_h[account_data.with_indifferent_access[:connectionId].to_s]
     end

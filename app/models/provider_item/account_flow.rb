@@ -231,7 +231,8 @@ class ProviderItem::AccountFlow
             accountable_type: accountable_type,
             accountable_attributes: provider_account_class.default_accountable_attributes(accountable_type)
           },
-          skip_initial_sync: true
+          skip_initial_sync: true,
+          anchor_opening_balance: anchor_new_accounts?
         )
 
         AccountProvider.create!(account: account, provider: provider_account)
@@ -446,6 +447,13 @@ class ProviderItem::AccountFlow
     end
 
     def cache_fetched_accounts?
+      true
+    end
+
+    # Whether an account the kit creates gets an opening anchor. A provider
+    # that imports the account's history can opt out, so the reverse
+    # calculation runs from the balance it reports today.
+    def anchor_new_accounts?
       true
     end
 

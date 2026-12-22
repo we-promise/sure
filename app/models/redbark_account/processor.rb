@@ -52,9 +52,6 @@ class RedbarkAccount::Processor
     RedbarkAccount::CreditCardDetailsProcessor.new(redbark_account, as_of: as_of).process
     update_credit_limit(account, anchor_balance)
 
-    # The account was created, and anchored, before this history existed.
-    account.ensure_opening_anchor_precedes_entries
-
     # Trigger immediate UI refresh so entries appear in the activity feed
     account.broadcast_sync_complete
     Rails.logger.info "RedbarkAccount::Processor - Broadcast sync complete for account #{account.id}"
