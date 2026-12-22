@@ -1199,7 +1199,7 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     )
 
     # Set raw_payload without the stale account
-    @simplefin_item.update!(raw_payload: { accounts: [] })
+    upstream_accounts!
 
     assert_difference [ "Account.count", "SimplefinAccount.count", "Entry.count" ], -1 do
       post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
@@ -1314,7 +1314,7 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     stale_sfa.update!(account: stale_account)
     stale_account.update!(simplefin_account_id: stale_sfa.id)
 
-    @simplefin_item.update!(raw_payload: { accounts: [] })
+    upstream_accounts!
 
     assert_no_difference [ "Account.count", "SimplefinAccount.count" ] do
       post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
