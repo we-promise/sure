@@ -83,6 +83,14 @@ module Provider::SecurityConcept
     raise NotImplementedError, "Subclasses that support splits must implement #fetch_security_splits"
   end
 
+  # Whether #fetch_security_prices restates closes before a split in today's
+  # shares: after a 10-for-1 split, a day that closed at 500 reads 50. Stored
+  # prices are what a share cost on the day (Security#as_traded_prices), so a
+  # provider that does this declares it.
+  def split_adjusted_prices?
+    false
+  end
+
   # A provider's split terms as whole numbers of new shares per old ones,
   # reduced: 3.0 and 1.0 become 3 and 1, and a 1.5-for-1 split becomes 3 and 2.
   # Nil for terms that are missing, not positive, or change nothing.

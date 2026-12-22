@@ -21,6 +21,7 @@ module ProviderTestHelper
   def capable_provider(name = "provider", classification: true, constituents: true, splits: false)
     provider = mock(name)
     provider.stubs(:supports_splits?).returns(splits)
+    provider.stubs(:split_adjusted_prices?).returns(false)
     provider.stubs(:supplies_constituents?).returns(constituents)
     provider.stubs(:supplies_classification?).returns(classification)
     provider

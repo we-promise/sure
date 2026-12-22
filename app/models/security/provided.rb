@@ -317,7 +317,7 @@ module Security::Provided
       return nil
     end
 
-    price = response.data
+    price = as_traded_prices([ response.data ], provider: provider).first
     Security::Price.find_or_create_by!(
       security_id: self.id,
       date: price.date,
@@ -551,34 +551,65 @@ module Security::Provided
     [ importer.import_provider_prices, importer.provider_error ]
   end
 
+  # A provider's prices as a share traded on each day. The holding calculators
+  # value a day's own share count, which a recorded split changes on its
+  # ex-date, so a close the provider restated for that split is scaled back.
+  # Only by the splits recorded here: without the row, the count is not
+  # restated either and the provider's figure already goes with it.
+  def as_traded_prices(provider_prices, provider:, splits: nil)
+    splits = (splits || Security::Split.where(security_id: id)).select { |split| split.ex_date <= Date.current }
+    return provider_prices if splits.empty? || !provider.split_adjusted_prices?
+
+    provider_prices.map do |price|
+      factor = splits.select { |split| split.ex_date > price.date }.reduce(Rational(1)) { |product, split| product * split.ratio }
+      next price if factor == 1 || price.price.blank?
+
+      price.with(price: price.price.to_d * factor.numerator / factor.denominator)
+    end
+  end
+
   SPLIT_CHECK_INTERVAL = 12.hours
 
   # Records the stock splits the price provider reports with an ex-date in the
   # range, through Security::Split.record!: a split entered by hand stays, and
-  # a provider's replaces an earlier provider's. Checked at most once per
-  # SPLIT_CHECK_INTERVAL per security and date range, because every account
-  # holding it syncs through here and a short range must not stand in for a
-  # longer one. Returns how many of the reported splits stand as this
-  # provider's.
+  # a provider's replaces an earlier provider's. Every account holding the
+  # security syncs through here, so a range inside one checked in the last
+  # SPLIT_CHECK_INTERVAL is not asked for again. Returns how many of the
+  # reported splits stand as this provider's.
   def import_provider_splits(start_date:, end_date:, clear_cache: false)
     provider = price_data_provider
     return 0 unless provider&.supports_splits?
-
-    check_key = split_check_key(start_date, end_date)
-    return 0 if !clear_cache && !Rails.cache.write(check_key, true, expires_in: SPLIT_CHECK_INTERVAL, unless_exist: true)
+    return 0 unless claim_split_check(start_date, end_date, force: clear_cache)
 
     begin
       record_provider_splits(provider, start_date, end_date)
     rescue StandardError
-      Rails.cache.delete(check_key)
+      Rails.cache.delete(split_check_key)
       raise
     end
   end
 
-  def split_check_key(start_date, end_date)
-    "security_split_check:#{id}:#{start_date}:#{end_date}"
+  def split_check_key
+    "security_split_check:#{id}"
   end
   private :split_check_key
+
+  # Marks the range checked, joined to the one already checked when they meet.
+  # Two syncs widening it at once can both ask, which costs a request.
+  def claim_split_check(start_date, end_date, force: false)
+    range = [ start_date.to_date, end_date.to_date ]
+    return true if !force && Rails.cache.write(split_check_key, range, expires_in: SPLIT_CHECK_INTERVAL, unless_exist: true)
+
+    checked = Rails.cache.read(split_check_key)
+    if checked
+      return false if !force && checked.first <= range.first && checked.last >= range.last
+
+      range = [ [ checked.first, range.first ].min, [ checked.last, range.last ].max ] if checked.first <= range.last + 1 && range.first <= checked.last + 1
+    end
+    Rails.cache.write(split_check_key, range, expires_in: SPLIT_CHECK_INTERVAL)
+    true
+  end
+  private :claim_split_check
 
   def record_provider_splits(provider, start_date, end_date)
     source = self.class.provider_key_for(provider)
@@ -590,17 +621,14 @@ module Security::Provided
     )
 
     unless response.success?
-      Rails.cache.delete(split_check_key(start_date, end_date))
-      DebugLogEntry.capture(
-        category: "security_split_fetch",
-        level: "warn",
-        message: "Split fetch failed",
-        source: self.class.name,
-        provider_key: source,
-        metadata: { security_id: id, ticker: ticker, provider_error: response.error&.message }
-      )
-      return 0
+      message = response.error&.message
+      # A plan that leaves this security out will refuse it again next sync.
+      retry_next_sync = !self.class.plan_upgrade_required?(message, provider: provider.class.name.demodulize)
+      return abandon_split_check("Split fetch failed", source, message, retry_next_sync: retry_next_sync)
     end
+
+    price_error = restate_prices_for(response.data, provider, source)
+    return abandon_split_check("Prices before a split could not be fetched again", source, price_error) if price_error
 
     response.data.count do |split|
       Security::Split.record!(
@@ -623,6 +651,57 @@ module Security::Provided
     end
   end
   private :record_provider_splits
+
+  # Records nothing. The next sync asks again, or else the next one after
+  # SPLIT_CHECK_INTERVAL.
+  def abandon_split_check(message, source, error, retry_next_sync: true)
+    Rails.cache.delete(split_check_key) if retry_next_sync
+    DebugLogEntry.capture(
+      category: "security_split_fetch",
+      level: "warn",
+      message: message,
+      source: self.class.name,
+      provider_key: source,
+      metadata: { security_id: id, ticker: ticker, provider_error: error }
+    )
+    0
+  end
+  private :abandon_split_check
+
+  # Stored closes before a split are as traded when they were stored before
+  # its ex-date, and restated for it when they were stored since. The second
+  # kind is fetched again, before the split is recorded and holders are
+  # rebuilt from them. Only for a split this provider has not recorded on the
+  # same terms, and not for one entered by hand, which stays as it is.
+  # Returns the error that kept them from being replaced, or nil.
+  def restate_prices_for(reported, provider, source)
+    return if reported.empty?
+    return unless provider.split_adjusted_prices?
+
+    recorded = Security::Split.where(security_id: id).index_by(&:ex_date)
+    changed = reported.filter_map do |split|
+      standing = recorded[split.ex_date]
+      incoming = Security::Split.new(ex_date: split.ex_date, numerator: split.numerator, denominator: split.denominator)
+      incoming unless standing&.manual? || (standing&.source == source && standing.ratio == incoming.ratio)
+    end
+
+    first_restated_on = changed.filter_map do |split|
+      prices.where(date: ...split.ex_date, updated_at: split.ex_date.beginning_of_day..).minimum(:date)
+    end.min
+    return if first_restated_on.nil?
+
+    importer = Security::Price::Importer.new(
+      security: self,
+      security_provider: provider,
+      start_date: first_restated_on,
+      end_date: changed.map(&:ex_date).max - 1,
+      clear_cache: true,
+      splits: recorded.merge(changed.index_by(&:ex_date)).values
+    )
+    replaced = importer.import_provider_prices
+    importer.provider_error || ("the provider returned no prices" if replaced.zero?)
+  end
+  private :restate_prices_for
 
   # Replaces the fund's holdings wholesale rather than merging: a constituent
   # that has left the fund must leave the table with it, and a merge would leave

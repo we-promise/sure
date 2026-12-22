@@ -302,8 +302,12 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
     mock_client = mock
     mock_client.expects(:get).with(regexp_matches(%r{/splits$})).yields(request).returns(mock_response)
     @provider.stubs(:client).returns(mock_client)
-    @provider.stubs(:throttle_request)
+    @provider.stubs(:throttle_request).with(credits: 20)
     request
+  end
+
+  def with_split_credits(&block)
+    with_env_overrides("TWELVE_DATA_MAX_REQUESTS_PER_MINUTE" => "55", &block)
   end
 
   test "fetch_security_splits reads from_factor and to_factor as new shares per old" do
@@ -321,7 +325,7 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
     )
 
     assert response.success?, response.error&.message
-    assert @provider.supports_splits?
+    with_split_credits { assert @provider.supports_splits? }
     assert_equal [ Date.new(2018, 3, 1), Date.new(2019, 5, 2), Date.new(2020, 8, 31) ], response.data.map(&:ex_date)
     assert_equal [ [ 3, 2 ], [ 1, 10 ], [ 4, 1 ] ], response.data.map { |split| [ split.numerator, split.denominator ] }
     assert_equal({ "symbol" => "AAPL", "mic_code" => "XNGS", "start_date" => "2018-01-01", "end_date" => "2020-12-31" }, request.params)
@@ -362,7 +366,7 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
     end
 
     assert_equal [ Date.new(2020, 9, 2) ], response.data.map(&:ex_date)
-    entries = DebugLogEntry.where(category: "security_split").order(:id).to_a
+    entries = DebugLogEntry.where(category: "security_split").order(:created_at).to_a
     assert_equal 2, entries.size
     assert_equal "warn", entries.first.level
     assert_equal "twelve_data", entries.first.provider_key
@@ -389,6 +393,55 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
 
     assert_not response.success?
     assert_match "grow", response.error.message
+  end
+
+  test "splits are not asked for when the per-minute limit cannot cover a request" do
+    with_env_overrides("TWELVE_DATA_MAX_REQUESTS_PER_MINUTE" => nil) { assert_not @provider.supports_splits? }
+    with_env_overrides("TWELVE_DATA_MAX_REQUESTS_PER_MINUTE" => "19") { assert_not @provider.supports_splits? }
+    with_env_overrides("TWELVE_DATA_MAX_REQUESTS_PER_MINUTE" => "20") { assert @provider.supports_splits? }
+  end
+
+  test "a plan without splits is not asked again for a day" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    stub_splits("code" => 403, "message" => "/splits is available exclusively with grow or higher plans")
+
+    with_split_credits do
+      @provider.fetch_security_splits(symbol: "AAPL", start_date: Date.new(2024, 1, 1), end_date: Date.new(2026, 12, 1))
+      assert_not @provider.supports_splits?
+
+      travel 25.hours
+      assert @provider.supports_splits?
+    end
+  end
+
+  test "a 403 raised by the HTTP client counts as a refusal too" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    body = { code: 403, message: "/splits is available exclusively with grow or higher plans" }.to_json
+    client = mock
+    client.stubs(:get).raises(Faraday::ForbiddenError.new("the server responded with status 403", { status: 403, body: body }))
+    @provider.stubs(:client).returns(client)
+    @provider.stubs(:throttle_request)
+
+    with_split_credits do
+      response = @provider.fetch_security_splits(symbol: "AAPL", start_date: Date.new(2024, 1, 1), end_date: Date.new(2026, 12, 1))
+
+      assert_match "grow", response.error.message
+      assert_not @provider.supports_splits?
+    end
+  end
+
+  test "a symbol outside the plan or a server error leaves splits on for the rest" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+
+    with_split_credits do
+      [ { "code" => 403, "message" => "This symbol is available starting with Pro" }, { "code" => 500, "message" => "Internal error" } ].each do |body|
+        stub_splits(body)
+        response = @provider.fetch_security_splits(symbol: "AAPL", start_date: Date.new(2024, 1, 1), end_date: Date.new(2026, 12, 1))
+
+        assert_not response.success?
+        assert @provider.supports_splits?
+      end
+    end
   end
 
   # ================================

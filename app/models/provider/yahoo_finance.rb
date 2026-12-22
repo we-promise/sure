@@ -445,6 +445,11 @@ class Provider::YahooFinance < Provider
     true
   end
 
+  # The chart's `close` is adjusted for splits, though not for dividends.
+  def split_adjusted_prices?
+    true
+  end
+
   def fetch_security_splits(symbol:, exchange_operating_mic: nil, start_date:, end_date:)
     with_provider_response do
       symbol = normalize_symbol(symbol, exchange_operating_mic)

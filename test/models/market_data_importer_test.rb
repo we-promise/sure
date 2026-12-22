@@ -189,6 +189,7 @@ class MarketDataImporterTest < ActiveSupport::TestCase
     ex_date = 10.days.ago.to_date
 
     @provider.stubs(:supports_splits?).returns(true)
+    @provider.stubs(:split_adjusted_prices?).returns(true)
     @provider.stubs(:class).returns(Provider::TwelveData)
     @provider.stubs(:fetch_security_prices).returns(provider_success_response([]))
     @provider.stubs(:fetch_security_info).returns(provider_success_response(OpenStruct.new(name: "DXJ", logo_url: "logo")))

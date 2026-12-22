@@ -7,6 +7,8 @@ class Provider::TwelveData < Provider
   InvalidExchangeRateError = Class.new(Error)
   InvalidSecurityPriceError = Class.new(Error)
   RateLimitError = Class.new(Error)
+  # The key's plan does not include the endpoint (403).
+  PlanLimitedError = Class.new(Error)
 
   # Minimum delay between requests to avoid rate limiting (in seconds)
   MIN_REQUEST_INTERVAL = 1.0
@@ -15,6 +17,12 @@ class Provider::TwelveData < Provider
   # they get a 60 s read limit rather than the client's 20 s.
   # A retry after a timeout is not counted against the per-minute credits.
   HISTORY_READ_TIMEOUT = 60
+
+  # What one /splits request costs, for one symbol.
+  SPLITS_CREDITS = 20
+  # How long a key refused /splits is not asked again.
+  SPLITS_REFUSED_INTERVAL = 24.hours
+  SPLITS_REFUSED_CACHE_KEY = "twelve_data:splits_refused"
 
   # Pattern to detect plan upgrade errors in API responses
   PLAN_UPGRADE_PATTERN = /available starting with (\w+)/i
@@ -265,24 +273,33 @@ class Provider::TwelveData < Provider
     end
   end
 
+  # /splits needs a Grow plan, and one request costs more credits than smaller
+  # plans allow in a minute. So a key is asked only when the configured limit
+  # (TWELVE_DATA_MAX_REQUESTS_PER_MINUTE) covers a request, and not again for
+  # a while after Twelve Data refuses it.
   def supports_splits?
+    max_requests_per_minute >= SPLITS_CREDITS && !Rails.cache.exist?(SPLITS_REFUSED_CACHE_KEY)
+  end
+
+  # time_series is not sent `adjust`, which defaults to `splits`.
+  def split_adjusted_prices?
     true
   end
 
   # Twelve Data reports a 4-for-1 split as `from_factor: 4, to_factor: 1`.
   def fetch_security_splits(symbol:, exchange_operating_mic: nil, start_date:, end_date:)
-    with_provider_response do
+    response = with_provider_response do
       dates = start_date.to_date..end_date.to_date
 
-      throttle_request
-      response = client.get("#{base_url}/splits") do |req|
+      throttle_request(credits: SPLITS_CREDITS)
+      http_response = client.get("#{base_url}/splits") do |req|
         req.params["symbol"] = symbol
         req.params["mic_code"] = exchange_operating_mic
         req.params["start_date"] = dates.begin.to_s
         req.params["end_date"] = dates.end.to_s
       end
 
-      parsed = JSON.parse(response.body)
+      parsed = JSON.parse(http_response.body)
       check_api_error!(parsed)
 
       Array(parsed["splits"]).filter_map do |row|
@@ -309,10 +326,22 @@ class Provider::TwelveData < Provider
         end
       end.sort_by(&:ex_date)
     end
+
+    record_splits_refusal(response.error) unless response.success?
+    response
   end
 
   private
     attr_reader :api_key
+
+    # A 403 can also be about the one symbol, whose exchange needs a higher
+    # plan. That says nothing about the other securities.
+    def record_splits_refusal(error)
+      return unless error.is_a?(PlanLimitedError)
+      return if self.class.plan_upgrade_required?(error.message)
+
+      Rails.cache.write(SPLITS_REFUSED_CACHE_KEY, true, expires_in: SPLITS_REFUSED_INTERVAL)
+    end
 
     # A split row the provider sent but this could not read is a partial
     # response (AGENTS.md): the range stays marked checked for the next
@@ -413,12 +442,13 @@ class Provider::TwelveData < Provider
         raise RateLimitError, parsed["message"] || "Rate limit exceeded"
       end
 
-      raise Error, "API error (code: #{parsed["code"]}): #{parsed["message"] || "Unknown error"}"
+      error_class = parsed["code"] == 403 ? PlanLimitedError : Error
+      raise error_class, "API error (code: #{parsed["code"]}): #{parsed["message"] || "Unknown error"}"
     end
 
     def default_error_transformer(error)
       case error
-      when RateLimitError
+      when RateLimitError, PlanLimitedError
         error
       when Faraday::TooManyRequestsError
         RateLimitError.new("TwelveData rate limit exceeded", details: error.response&.dig(:body))
@@ -437,7 +467,8 @@ class Provider::TwelveData < Provider
         end
         api_message = parsed_body.is_a?(Hash) ? parsed_body["message"] : nil
 
-        self.class::Error.new(api_message.presence || error.message, details: body)
+        error_class = error.is_a?(Faraday::ForbiddenError) ? PlanLimitedError : self.class::Error
+        error_class.new(api_message.presence || error.message, details: body)
       else
         self.class::Error.new(error.message)
       end
