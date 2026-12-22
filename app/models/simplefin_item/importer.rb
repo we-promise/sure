@@ -980,8 +980,7 @@ class SimplefinItem::Importer
     # says nothing about rows outside it, and a balances-only or empty response
     # says nothing at all. Kept apart from account_requested_at, which orders
     # balances. Missing or malformed times are unknown.
-    def transactions_requested_at(extra)
-      value = extra.is_a?(Hash) ? extra["transactions_requested_at"] : nil
+    def transactions_requested_at(value)
       return {} unless value.is_a?(Hash)
 
       value.each_with_object({}) do |(key, time), times|
@@ -996,10 +995,8 @@ class SimplefinItem::Importer
       (t[:id] || t[:fitid])&.to_s
     end
 
-    def transaction_snapshot_extra(extra, requested_at_by_id)
-      metadata = extra.is_a?(Hash) ? extra.deep_dup : {}
-      metadata["transactions_requested_at"] = requested_at_by_id.transform_values { |time| time.iso8601(6) }
-      metadata
+    def transaction_request_times(requested_at_by_id)
+      requested_at_by_id.transform_values { |time| time.iso8601(6) }
     end
 
     def import_account(account_data, requested_at: @requested_at || Time.current)
@@ -1075,10 +1072,10 @@ class SimplefinItem::Importer
         stored_snapshot = simplefin_account.raw_transactions_payload.to_a
         id_rotation, merged_transactions, merged_requested_at = merged_transaction_payload(
           stored_snapshot, transactions, account_id,
-          requested_at: requested_at, stored_requested_at: transactions_requested_at(simplefin_account.extra)
+          requested_at: requested_at, stored_requested_at: transactions_requested_at(simplefin_account.transaction_request_times)
         )
         attrs[:raw_transactions_payload] = merged_transactions
-        attrs[:extra] = transaction_snapshot_extra(simplefin_account.extra, merged_requested_at)
+        attrs[:transaction_request_times] = transaction_request_times(merged_requested_at)
 
         Rails.logger.info "SimplefinItem::Importer#import_account - Merged result for account_id=#{account_id}: #{merged_transactions.count} total transactions"
 
@@ -1129,7 +1126,7 @@ class SimplefinItem::Importer
             stored_account = SimplefinAccount.lock.find(simplefin_account.id)
             locked_attrs = attrs.dup
             if stored_account.account_requested_at && requested_at < stored_account.account_requested_at
-              locked_attrs.slice!(:raw_transactions_payload, :extra, :raw_holdings_payload, :holdings_requested_at)
+              locked_attrs.slice!(:raw_transactions_payload, :transaction_request_times, :raw_holdings_payload, :holdings_requested_at)
             end
             if stored_account.holdings_requested_at && requested_at < stored_account.holdings_requested_at
               locked_attrs.except!(:raw_holdings_payload, :holdings_requested_at)
@@ -1140,11 +1137,10 @@ class SimplefinItem::Importer
 
             id_rotation, locked_attrs[:raw_transactions_payload], merged_requested_at = merged_transaction_payload(
               stored_account.raw_transactions_payload.to_a, transactions, account_id,
-              requested_at: requested_at, stored_requested_at: transactions_requested_at(stored_account.extra)
+              requested_at: requested_at, stored_requested_at: transactions_requested_at(stored_account.transaction_request_times)
             )
-            # Save payload and request times together under the same row lock, merging
-            # into current metadata so concurrent unrelated keys are not lost.
-            locked_attrs[:extra] = transaction_snapshot_extra(stored_account.extra, merged_requested_at)
+            # Save payload and request times atomically, apart from provider-owned extras.
+            locked_attrs[:transaction_request_times] = transaction_request_times(merged_requested_at)
             simplefin_account = stored_account
             simplefin_account.assign_attributes(locked_attrs)
 
