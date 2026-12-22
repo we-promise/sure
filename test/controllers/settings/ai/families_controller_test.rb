@@ -18,13 +18,13 @@ class Settings::Ai::FamiliesControllerTest < ActionDispatch::IntegrationTest
     assert_equal Ai::Spend.by_family[@family.id], Ai::Spend.breakdown_by_family[@family.id].sum(&:cost).to_f
   end
 
-  test "names an endpoint at its own limit, which stops every household" do
+  test "names an endpoint at its own limit, which stops paid calls on the server's key" do
     ai_endpoints(:openai).update!(monthly_cost_cap: 3)
     sign_in users(:sure_support_staff)
 
     get settings_ai_families_url
 
-    assert_includes response.body, I18n.t("settings.ai.families.index.endpoint_at_limit", endpoint: "openai")
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.families.index.server_key_at_limit", endpoint: "openai"))
   end
 
   test "the menu lists Households only with another household, or a limit to change" do
