@@ -50,7 +50,6 @@ class MobileBottomNavScrollTest < ApplicationSystemTestCase
     assert_selector "#{BAR} a[href='#{chats_path}']", visible: :all
 
     first = focus_entry(:first)
-    page.save_screenshot(Rails.root.join("tmp/screenshots/bottom-bar-390-focus-first.png"))
     assert first["focusVisible"], "the first entry does not show its focus ring: #{first.inspect}"
     %w[top bottom left].each do |side|
       assert_operator first["room"][side], :>=, first["ring"], "the first entry's focus ring is clipped at the #{side}: #{first.inspect}"
