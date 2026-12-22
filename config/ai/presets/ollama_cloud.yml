@@ -1,0 +1,10 @@
+name: Ollama Cloud
+protocol: compatible
+base_url: https://ollama.com/v1
+location: cloud
+model_defaults:
+  capabilities: [tools, streaming, structured_output]
+models:
+  - name: gemma4:31b
+    capabilities: [tools, streaming, structured_output, vision]
+    context_window: 262144

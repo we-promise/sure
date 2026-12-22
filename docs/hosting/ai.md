@@ -200,6 +200,7 @@ the model if it can do more or less.
 | `lm_studio` | LM Studio | compatible | local | http://host.docker.internal:1234/v1 | none: add the server's | none | streaming, structured_output |
 | `mistral` | Mistral | compatible | cloud | https://api.mistral.ai/v1 | `mistral-ocr-latest` | none | tools, streaming, structured_output |
 | `ollama` | Ollama | compatible | local | http://host.docker.internal:11434/v1 | none: add the server's | none | streaming, structured_output |
+| `ollama_cloud` | Ollama Cloud | compatible | cloud | https://ollama.com/v1 | `gemma4:31b` | none | tools, streaming, structured_output |
 | `openai` | OpenAI | compatible | cloud | OpenAI's | `gpt-6.2-sol`, `gpt-6-luna`, `text-embedding-3-small` | chat, bill_setup, extract_pdf: `gpt-6.2-sol`; categorize, detect_merchants, enhance_merchants: `gpt-6-luna` | set per model |
 | `openclaw` | OpenClaw | compatible | local | http://openclaw:18789/v1 | none: add the server's | none | set per model |
 | `openrouter` | OpenRouter | compatible | cloud | https://openrouter.ai/api/v1 | none: add the server's | none | tools, streaming, structured_output |
