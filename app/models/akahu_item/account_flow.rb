@@ -35,6 +35,11 @@ class AkahuItem::AccountFlow < ProviderItem::AccountFlow
       provider.get_accounts.map { |account_data| self.class.with_kit_id(account_data) }
     end
 
+    # Akahu's account numbers and balances stay out of the cache store, which is not encrypted.
+    def cache_fetched_accounts?
+      false
+    end
+
     def provider_account_snapshot_changed?(akahu_account, account_data)
       akahu_account.raw_payload.to_h.deep_stringify_keys != reported_snapshot(account_data).deep_stringify_keys
     end

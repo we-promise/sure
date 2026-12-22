@@ -143,6 +143,21 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "ANZ - Rainy Day"
   end
 
+  # Akahu's account list carries account numbers and balances, so it is fetched each time, never cached.
+  test "the select dialog keeps Akahu's account list out of the cache" do
+    store = ActiveSupport::Cache::MemoryStore.new
+    Rails.stubs(:cache).returns(store)
+    Provider::Akahu.any_instance.expects(:get_accounts).twice.returns([ akahu_payload("acc_everyday", "Everyday", "CHECKING", formatted_account: "test-acct-0001") ])
+    cache_key = AkahuItem::AccountFlow.cache_key(@akahu_item.family, @akahu_item)
+
+    assert_nil store.read(cache_key)
+    2.times do
+      get select_accounts_akahu_items_url, params: { akahu_item_id: @akahu_item.id, accountable_type: "Depository" }
+      assert_response :success
+    end
+    assert_nil store.read(cache_key)
+  end
+
   test "linking selected Akahu accounts creates them as Akahu suggests" do
     AkahuItem.any_instance.stubs(:sync_later)
     Provider::Akahu.any_instance.stubs(:get_accounts).returns([ akahu_payload("acc_card", "Visa", "CREDITCARD", current: -250) ])
