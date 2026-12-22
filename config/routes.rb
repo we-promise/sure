@@ -424,17 +424,20 @@ Rails.application.routes.draw do
     namespace :ai do
       # Family admins
       resource :features, only: %i[show update]
-      resource :categorization, only: %i[show update]
+      resource :documents, only: %i[show update]   # saving is instance-wide
 
       # Instance-wide: read-only unless the AI configuration's source is the UI
-      resources :endpoints, except: :edit do
-        resources :models, except: %i[index show]
-        get :agent_models, on: :member
+      resource :server, only: :show, controller: "server"
+      resources :endpoints, except: %i[index edit] do
+        resources :models, except: %i[index show] do
+          get :available, on: :collection
+        end
+        post :use_for_chat, on: :member
       end
-      resources :routes, only: %i[index update], param: :feature do
-        post :copy_chat, on: :member
+      resources :routes, only: :update, param: :feature do
+        patch :follow_chat, on: :member
+        patch :thinking, on: :member
       end
-      resource :documents, only: %i[show update]
       resource :options, only: :update
     end
     resource :payment, only: :show

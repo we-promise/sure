@@ -244,7 +244,7 @@ class AiTransportGenerateTest < ActiveSupport::TestCase
     requests = stub_json(MESSAGES_URL, [ 200, anthropic_answer(FULL) ])
     endpoint = ai_endpoint(name: "anthropic", protocol: :anthropic, base_url: "https://anthropic.example.test")
 
-    response = generate(json_mode: :auto, reasoning_effort: "high", endpoint_value: endpoint, max_output_tokens: 4096)
+    response = generate(json_mode: :auto, endpoint_value: endpoint, max_output_tokens: 4096)
 
     body = requests.first
     assert_equal "json_schema", body.dig("output_config", "format", "type")
@@ -252,6 +252,25 @@ class AiTransportGenerateTest < ActiveSupport::TestCase
     assert_nil body["tool_choice"]
     assert_equal 4096, body["max_tokens"]
     assert_nil body["thinking"]
+    assert_equal FULL.deep_stringify_keys, response.json
+  end
+
+  test "Claude gets the thinking asked for, its own off switch, and one more try without it when it's refused" do
+    endpoint = ai_endpoint(name: "anthropic", protocol: :anthropic, base_url: "https://anthropic.example.test")
+    claude = "claude-opus-4-6"
+    low = stub_json(MESSAGES_URL, [ 200, anthropic_answer(FULL) ])
+    generate(json_mode: :auto, reasoning_effort: "low", endpoint_value: endpoint, max_output_tokens: 4096, model_name: claude)
+    assert_equal "low", low.sole.dig("output_config", "effort")
+
+    WebMock.reset!
+    off = stub_json(MESSAGES_URL, [ 200, anthropic_answer(FULL) ])
+    generate(json_mode: :auto, reasoning_effort: "none", endpoint_value: endpoint, max_output_tokens: 4096, model_name: claude)
+    assert_equal "disabled", off.sole.dig("thinking", "type")
+
+    WebMock.reset!
+    refused = stub_json(MESSAGES_URL, error(400, "thinking is not supported"), [ 200, anthropic_answer(FULL) ])
+    response = generate(json_mode: :auto, reasoning_effort: "high", endpoint_value: endpoint, max_output_tokens: 4096, model_name: claude)
+    assert_nil refused.last["thinking"]
     assert_equal FULL.deep_stringify_keys, response.json
   end
 
@@ -350,9 +369,9 @@ class AiTransportGenerateTest < ActiveSupport::TestCase
   end
 
   private
-    def generate(json_mode:, reasoning_effort: nil, failed_ratio: nil, endpoint: {}, endpoint_value: nil, max_output_tokens: nil, schema: SCHEMA)
+    def generate(json_mode:, reasoning_effort: nil, failed_ratio: nil, endpoint: {}, endpoint_value: nil, max_output_tokens: nil, schema: SCHEMA, model_name: nil)
       endpoint_value ||= ai_endpoint(name: "llm", base_url: "https://llm.example.test/v1", **endpoint)
-      model = ai_model(endpoint: endpoint_value, max_output_tokens:)
+      model = ai_model(endpoint: endpoint_value, max_output_tokens:, **{ name: model_name }.compact)
       request = Ai::Transport::Base::Request.new(
         feature: :items, model:, instructions: "Name each item.", input: "a, b", schema:, schema_name: "items_schema",
         reasoning_effort:, json_mode:, failed_ratio:

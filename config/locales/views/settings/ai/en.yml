@@ -2,7 +2,7 @@
 en:
   settings:
     ai:
-      not_authorized: Only whoever manages this instance's settings can change where AI runs.
+      not_authorized: Only whoever manages this server can change its AI providers.
       read_only:
         ui: These AI settings can't be changed right now.
         config_file: AI is set by the AI config file (AI_CONFIG), so these settings can't be changed here.
@@ -12,12 +12,42 @@ en:
         config_file: "These settings come from the AI config file (AI_CONFIG) and are read-only here. Change the file and restart the AI workers."
         legacy_env_title: Set by the old AI environment variables (deprecated)
         legacy_env: "These settings come from deprecated environment variables and are read-only here. Run `bin/rails ai:export_config > ai.yml` and mount the file as AI_CONFIG, or remove the variables to manage AI on these pages."
+      "yes": "Yes"
+      "no": "No"
+      ask_manager: Ask whoever runs this server.
+      matches: "%{count} match"
+      places:
+        local: "%{name}, on this server's own network"
+        cloud: "%{name}, an outside service"
+      abilities:
+        chat: chat
+        categorize: categories
+        detect_merchants: merchants
+        bill_setup: bills
+        extract_pdf: PDFs
+        embed: documents
+      thinking:
+        label: Thinking
+        for: "Thinking for %{model} in %{feature}"
+        info: More thinking is slower and costs more.
+        default: Model's default
+        none: "Off"
+        low: Low
+        medium: Medium
+        high: High
+      model_list:
+        add: Add a model
+        add_to: "Add a model to %{feature}"
+        actions: "Actions for %{model} in %{feature}"
+        move_up: Move up
+        move_down: Move down
+        remove: Remove
+        paused: Paused by its provider's spending limit
+        more_from: "More from %{name}..."
+        another_provider: Another provider...
       spend:
         of_cap: "%{spent} of %{cap} this month"
         no_cap: "%{spent} this month"
-      locations:
-        local: Local
-        cloud: Cloud
       protocols:
         compatible: OpenAI-compatible
         anthropic: Anthropic
@@ -52,114 +82,175 @@ en:
         embedding: Turns text into vectors for document search.
         judge: Picks from given answers instead of writing one.
         calibrated_confidence: Says how sure each answer is.
+      server:
+        show:
+          title: Server AI
+          subtitle: The AI providers this server uses, and what each feature runs on. Changes here affect every household.
+          total: "%{spent} this month"
+          nothing_yet: Nothing set up yet
+          providers: Providers
+          no_providers: Add a provider to start using AI.
+          no_models: No models yet.
+          add_provider: Add provider
+          manage: Manage
+          details: Details
+          manage_named: "Manage %{name}"
+          models: Models for each feature
+          models_subtitle: The first model is used. The next ones take over when it fails or is busy.
+          chat_options: Chat replies
+          response_timeout: Time limit (seconds)
+          response_timeout_info: How long a reply may take before Sure stops it.
+          max_tool_rounds: Rounds of lookups
+          max_tool_rounds_info: How many times a reply may look something up before it must answer.
+          chat_first: Answer chat first
+          chat_first_info: On your own model server, chat goes ahead of background work, and Stop ends the reply at once.
+          save: Save
+          save_chat_options: Save chat options
+        agents:
+          title: Agents that can answer chats
+          subtitle: Each household turns this on for itself, under Chat in AI features.
+          subtitle_many: Each household turns this on for itself, under Chat in AI features. The first answers. The next takes over if it's down.
+          features_link: AI features
+          actions: "Actions for %{name}"
+          no_model: No model chosen yet
       endpoints:
-        index:
-          title: AI endpoints
-          subtitle: Where AI can run. Each endpoint is a server with its own key, models and optional monthly spending limit.
-          empty: No endpoints yet. Add one to start using AI.
-          agent: Agent
-          provider_url: Provider's own URL
-          models:
-            one: 1 model
-            other: "%{count} models"
-          key_set: Key set
-          no_key: No key
-          routes_link: Choose what each feature uses
-          add: Add endpoint
         presets:
-          title: Add an endpoint
-          subtitle: Start from a provider. Its models and starting routes are filled in for you.
-          models:
-            one: 1 model
-            other: "%{count} models"
-          custom: Custom
-          custom_description: Any OpenAI-compatible, Anthropic or Jev server
+          title: Add provider
+          search: Search providers or models
+          none_match: No provider matches.
+          agent: Agent · answers chats only
+          own_server: On your own server
+          choose_model: You choose the model
+          categories_only: Categories only
+          set_up: Set up
+          set_up_another: Set up another
+          set_up_named: "Set up %{name}"
+          existing: Add a model to a provider you have
+          add_model: Add a model
+          add_model_to: "Add a model to %{name}"
+          not_listed: Not listed?
+          not_listed_help: Any provider or agent that works like OpenAI's service will do.
+          set_up_provider: Set up a provider
+          set_up_agent: Set up an agent
         new:
-          title: Add an endpoint
-          custom: Custom endpoint
-          subtitle: Check the details, paste the key and save.
+          title: "Add %{name}"
+          custom: Add another provider
+          custom_agent: Add another agent
+          outside: "Your data goes to %{name}."
+          own_server: Your data goes to your own server.
+          custom_help: Your data goes to the address you enter.
+          agent_help: Chats go to the address you enter. An agent answers with its own model, and can't do categories, merchants, bills or PDF import.
+          protocol: Works like
+          get_key: Get a key
+          later: Its name, timeout and other settings can be changed afterwards.
+          add: Add provider
+          add_agent: Add agent
           unknown_preset: That provider isn't available.
         create:
-          title: Add an endpoint
-          created: Endpoint added.
-          created_with_routes: "Endpoint added. %{features} now use its models."
+          created: "%{name} added."
+          choose_model: "%{name} added. Now choose its model."
         update:
-          updated: Endpoint saved.
+          updated: Provider saved.
         destroy:
-          deleted: "%{name} deleted, with its models and their route entries."
+          deleted: "%{name} deleted."
+        use_for_chat:
+          done: "Chat now uses %{name}."
         show:
-          subtitle: Its spend this month and the features that use it.
-          spend_this_month: Spend on its key
-          used_by: Used by
-          unused: No feature yet
-          settings: Settings
-          models_title: Models
-          models_subtitle: What each model can do decides the features it can serve.
+          used_by: "Used by %{features}"
+          unused: Not used by any feature yet
+          use_for_chat_title: Chat has no model yet
+          use_for_chat_body: "Use %{model} for chat? Categories, merchants, bills and PDF import use chat's models too, when they can do the job."
+          use_for_chat: Use for chat
+          agent_access: "%{name} needs its own connection to Sure to look things up. Without it, it only sees what's typed in chat."
+          agent_access_link: Connect it
+          agent_chats: Each household decides whether an agent answers its chats.
+          agent_chats_link: AI features
+          agent_model: Model
+          models: Models
           no_models: No models yet.
-          no_capabilities: No capabilities ticked
+          no_abilities: No feature can use this. Edit it to say what it can do.
           edit_model: Edit
-          delete_model: Delete
-          delete_model_title: "Delete %{name}?"
-          delete_model_body:
-            one: It is in 1 route entry, which is removed too.
-            other: "It is in %{count} route entries, which are removed too."
-          load_agent_models: Load models
-          add_model: Add model
-          danger_zone: Delete
-          delete_description: Deletes the endpoint, its models and every route entry that uses them.
-          delete: Delete endpoint
+          edit_model_named: "Edit %{name}"
+          delete_model: Remove
+          delete_model_named: "Remove %{name}"
+          delete_model_title: "Remove %{name}?"
+          delete_model_body: Every feature that lists it stops using it.
+          add_model: Add a model
+          choose_agent_model: Choose its model
+          change_agent_model: Change
+          delete: Delete provider
+          delete_agent: Delete agent
+          delete_affects: "Deleting it affects %{features}."
           delete_title: "Delete %{name}?"
-          delete_body: "This deletes %{models} models and their entries in %{features} features. It can't be undone."
+          delete_body: Its key and models are deleted, and every feature stops using them. This can't be undone.
         form:
-          name: Name
-          name_help: Letters, digits, dots, dashes or underscores. Usage records name the endpoint, so renaming it restarts its monthly spend.
+          connection: Connection
+          chats: Chats
+          requests: Requests
           protocol: Provider
-          base_url: URL
+          base_url: Address
           base_url_placeholder: https://api.example.com/v1
-          base_url_help: Blank uses the provider's own URL. A server on your own network may use http.
+          base_url_blank_info: Blank uses the provider's own address.
+          base_url_info: A server on your own network may use http.
+          base_url_jev_info: "For Jev, Sure adds /v1/systemone to the address itself. If you enter it, it's removed when you save."
           api_key: Key
-          api_key_help: Never shown again. Leave it as it is to keep the saved key.
+          api_key_optional: Key, if it needs one
+          api_key_help: A key is saved. Type a new one to replace it.
           api_key_not_saved: The key you entered wasn't saved. Enter it again.
           remove_api_key: Remove the saved key
-          location: Location
+          own_network: On your own network
+          own_network_info: Sure sends it fewer requests at once, and tells people their data stays on this server's own network.
+          docker_help: For a server running on the Docker host, use http://host.docker.internal:PORT/v1. Behind a proxy, add host.docker.internal to NO_PROXY.
+          monthly_cost_cap: Monthly limit in US$, blank for none
+          monthly_cost_cap_info: Counts everyone's use of this key this calendar month (UTC). At the limit, models that cost money stop. Free ones keep running.
+          name: Name
+          name_info: Letters, digits, dots, dashes or underscores. Costs are recorded under it, so renaming it restarts this month's total.
           timeout_seconds: Timeout (seconds)
+          timeout_seconds_info: How long Sure waits for one answer. A slow server needs more.
           json_mode: JSON mode
-          monthly_cost_cap: Monthly spending limit (US$)
-          monthly_cost_cap_placeholder: No limit
-          monthly_cost_cap_help: Counts every family's calls on this key this calendar month (UTC). At the limit only paid models stop; a model priced at $0 keeps running, and a model with no price stops.
-          local_help_title: A server on this machine
-          local_help: "For Ollama, LM Studio or llama.cpp running on the Docker host, use http://host.docker.internal:PORT/v1 and choose Local. Behind the proxy, add host.docker.internal to NO_PROXY."
-          advanced: Advanced
+          json_mode_info: How Sure asks for answers it can read. Automatic suits almost every server.
+          max_retries: Tries again
+          max_retries_info: How many times Sure repeats a request that failed.
+          parallel_requests: Requests at once
+          probe_check: Check
+          probe_check_info: What a check asks for. A tiny chat also catches a spent balance, but costs a little.
+          streaming: Show replies as they're written
+          streaming_info: Turn off for a server that can't stream. Each reply then arrives whole.
           responses_api: Responses API
-          responses_api_help: Chat uses OpenAI's Responses API instead of chat completions.
-          vector_store: Vector store
-          vector_store_help: The server stores documents itself (OpenAI's vector stores).
-          streaming: Streaming
-          streaming_help: Off for a server that can't stream; each reply then arrives whole.
-          exact_base_url: Use the URL as written
-          exact_base_url_help: Don't add /v1 to the URL.
-          max_retries: Retries
-          parallel_requests: Parallel requests
-          probe_check: Health check
+          responses_api_info: Chat uses OpenAI's Responses API instead of chat completions.
+          vector_store: Keeps documents
+          vector_store_info: This server stores documents itself, like OpenAI's vector stores. It then appears as a store on Documents.
+          exact_base_url: Use the address as written
+          exact_base_url_info: Don't add /v1 to the address.
           extra_headers: Extra headers (JSON)
-          extra_headers_set:
-            one: 1 header set; enter new ones to replace it
-            other: "%{count} headers set; enter new ones to replace them"
-          extra_headers_help: Sent with every request. Values are never shown again.
+          extra_headers_info: "Enter JSON, such as {\"X-Organization-Id\": \"123\"}. Sent with every request. The values are never shown again."
+          chat_headers_info: "Tells the agent which chat a message belongs to, so each chat keeps its own memory. {session_id} becomes the chat's id. Values are never shown again."
+          extra_headers_set: "%{names} set. Enter new ones to replace them."
           extra_headers_not_saved: The headers you entered weren't saved. Enter them again.
           remove_extra_headers: Remove the saved headers
-          agent: External agent
-          agent_help: An agent answers chat for households that choose the external assistant.
-          agent_id: Agent ID
-          allowed_emails: Allowed emails
-          allowed_emails_help: Separated by commas. Blank lets everyone use the agent.
+          agent_id: Which agent
+          agent_id_info: OpenClaw can run several agents. This picks the one that answers.
+          allowed_emails: Who can use it
+          allowed_emails_info: Email addresses, separated by commas. Blank lets everyone in a household that turned it on.
           save: Save
-          create: Add endpoint
-        agent_models:
-          error: "The agent's models couldn't be loaded: %{error}"
-          empty: The agent lists no models.
-          add: Add
       models:
+        picker:
+          title: "Add a model to %{name}"
+          search: Search or type a name
+          set_up: Set up
+          not_listed: Not listed? Type its full name, then choose Set up.
+          loading: "Loading %{name}'s models..."
+          none_match: No model matches. Choose Set up to use the name you typed.
+        available:
+          unreachable: "%{name} can't be reached, so type the name."
+          unauthorized: "%{name} refused the key. Check it, or type the name."
+          unknown: Sure doesn't know what this one can do
+          added: Added
+          add: Add
+          add_named: "Add %{name}"
+          choose: Choose
+          set_up: Set up
+          set_up_named: "Set up %{name}"
         new:
           title: Add a model
         create:
@@ -167,10 +258,13 @@ en:
         update:
           updated: "%{name} saved."
         destroy:
-          deleted: "%{name} deleted, with its route entries."
+          deleted: "%{name} removed."
         form:
           name: Name
           name_help: The model's name as the server knows it.
+          from_server: "Filled in from what %{name} says about this model. Change anything that's wrong."
+          embedding_untold: It doesn't say whether a model is for embedding. If this one is, tick only Embedding.
+          guessed: "%{name} didn't say what this model can do. Check what's ticked before you save."
           capabilities: What it can do
           capabilities_help: Facts about the model. A feature can use only models with what it needs.
           context_window: Context window (tokens)
@@ -181,129 +275,98 @@ en:
           embedding_dimensions: Embedding dimensions
           ocr_prompt: OCR prompt
           prices: Prices (US$ per million tokens)
-          prices_help: Blank uses RubyLLM's registry price for this model, when it lists one.
+          prices_help: Blank uses the published price, when Sure knows it.
           price_input: Input
           price_output: Output
           price_cache_read: Cache read
           price_cache_write: Cache write
-          registry_price: Registry price
+          registry_price: Published price
           no_price: "No price: this model's spend isn't counted, and it stops when a limit is reached."
           save: Save
           create: Add model
       routes:
-        needs_part:
-          generation: "writes with %{needs}"
-          judgement: "judges with %{needs}"
-          ocr: "transcribes with %{needs}"
-        index:
-          title: AI routes
-          subtitle: What each feature uses. The first model is the normal choice; the rest are tried in order when it fails or is busy.
-          order_help: Every AI page lists the features in this order.
-          endpoints_link: Manage endpoints and models
-          options: Options
-          max_tool_rounds: Tool rounds per chat turn
-          max_tool_rounds_help: How many rounds of tool calls one reply may take.
-          response_timeout: Chat turn timeout (seconds)
-          response_timeout_help: The longest one reply may take.
-          local_chat_first: Local chat first
-          local_chat_first_help: On a local model server, chat goes ahead of background work, and a Stop ends the request to the model at once.
-          save_options: Save options
         feature:
-          status:
-            no_model: No model
-            no_capable_model: No model can do this
-            no_capable_model_pdf: No model can read PDFs
-          needs: "Needs: %{needs}"
-          chat_note: Every reply, in a new or an existing conversation, uses the first model here that is available. A message records the model that answered it.
-          empty: No models. This feature is off until one is added.
-          paused: Paused by a spending limit
-          move_up: "Move %{model} up"
-          move_down: "Move %{model} down"
-          remove: "Remove %{model}"
-          advanced: Advanced
-          json_mode: JSON mode
-          endpoint_default: The endpoint's
-          prompt: Prompt folder
-          feature_default: The feature's own
-          reasoning_effort: Reasoning effort
-          none: None
-          context_window: Context window
-          save_entry: Save
-          add_label: Add a model
-          add: Add
-          no_candidates: No other model can do this.
-          copy_chat: Copy chat route
-          copy_chat_title: "Replace %{feature}'s models with chat's?"
-          copy_chat_body: Chat's models that can do this feature replace this list, in chat's order. Chat's own entry settings and its agents aren't copied.
-        update:
-          saved: "%{feature} saved."
-        copy_chat:
-          copied:
-            zero: "Chat has no model that can do %{feature}, so its list is now empty."
-            one: "%{feature} now uses chat's model."
-            other: "%{feature} now uses chat's %{count} models."
-          skipped: "Skipped, since they can't do it: %{models}."
+          same_as_chat: Same as chat
+          no_model: No model yet, so this can't run.
+          chat_shared: Every feature with "Use chat's models" on uses these too.
+          chat_empty: Chat has no model yet.
+          follow_chat: Use chat's models
+          follow_chat_for: "Use chat's models for %{feature}"
+          follow_chat_info: Uses the same models and thinking as chat, and changes when chat does. Turn off to choose which models, and which companies, get this data.
+          chat_cannot: None of chat's models can do this. Add one to chat, or turn this off to choose one.
+          chat_cannot_read_pdf: None of chat's models can read PDFs. Add one to chat, or turn this off to choose one.
+          list_cannot: None of these models can do this.
       options:
         update:
-          saved: Options saved.
-          invalid: "Tool rounds must be at least 1, and the timeout at least %{minimum} seconds."
+          saved: Chat options saved.
+          invalid: "Rounds of lookups must be at least 1, and the time limit at least %{minimum} seconds."
       documents:
         show:
           title: Documents
-          subtitle: Where your documents' text goes for search. Changing the model means indexing again.
-          embedding_model: Embedding model
-          none: None
-          one_model_help: One model only. Vectors from two models can't be searched together, so there's no fallback; with none, document search is off.
+          search: Search inside documents
+          what: Lets chat and connected agents find things in your files.
+          sends_pieces: "Sends pieces of your documents to %{place}. The text stays in this server's database."
+          sends_files: "Sends whole files to %{place}, which keeps them until they're deleted in Sure."
+          not_set_up: Document search isn't set up.
+          not_working: Document search isn't working.
+          by_name: Chat can still find files by name.
+          for_server: For this server
           store: Store
+          store_info: Where documents are indexed for search.
+          no_store: None
           stores:
-            pgvector: pgvector (this database)
-            qdrant: Qdrant
-            openai: The endpoint's vector store
-          vector_store_endpoint_help: A model on a vector store endpoint keeps the documents on that server instead.
+            pgvector: This server's database
+            endpoint: "%{provider} (%{name})"
+          qdrant: Sure can't use Qdrant yet, so nothing is indexed. Choose another store.
+          no_pgvector: This database doesn't have the pgvector extension, so it can't store documents yet.
+          pieces:
+            one: 1 piece of text
+            other: "%{count} pieces of text"
+          embedding_model: Embedding model
+          embedding_model_info: Turns text into numbers so it can be searched. Providers that keep whole files are choices under Store instead.
+          choose_model: Choose a model
+          no_embedding_model: No embedding model yet?
+          whole_files: Whole files are sent to this provider and kept there until they're deleted in Sure. It does the embedding itself.
+          add_provider: Add a model or provider
+          unsaved: This choice isn't in use yet. Save to use it.
+          provider: "Provider: %{name}"
+          also_used_by: "Also used by %{features}. Changes here apply there too."
+          more_settings: Its models, timeout and other settings
+          save_provider: Save provider
+          changing: Changing the store or model stops searches until documents are indexed again.
           save: Save
-          store_status: Store
-          in_use: In use
-          pgvector: pgvector
-          pgvector_summary:
-            one: "%{dimensions} dimensions, 1 chunk"
-            other: "%{dimensions} dimensions, %{count} chunks"
-          pgvector_missing: Not set up yet
-          qdrant_url: Qdrant URL
-          qdrant_key: Qdrant key
-          set: Set
-          not_set: Not set
-          qdrant_env_help: Qdrant's URL and key are set with QDRANT_URL and QDRANT_API_KEY on the server.
         update:
-          model_gone: That embedding model was removed. Choose again.
+          model_gone: That choice was removed. Choose again.
+          model_missing: Choose an embedding model.
           saved: Documents saved.
       features:
+        about:
+          chat: Answers questions about your finances.
+          categorize: Sorts new transactions for you.
+          detect_merchants: Works out who each payment was to.
+          bill_setup: Suggests how to set up a repeating bill.
+          extract_pdf: Reads transactions from statements.
+        row:
+          needs_model: Needs a language model that can do this.
+          needs_pdf_model: Needs a model that can read PDFs.
         show:
           title: AI features
-          assistant: Assistant
-          assistant_subtitle: Who answers this household's chats.
-          type_label: Assistant
-          type_builtin: In the app
-          type_external: External agent
-          type_mcp_only: None in the app (MCP only)
-          mcp_only_help: The in-app assistant is off. Agents you connect through MCP still work.
-          external_help: Chats go to the agent the instance's chat route lists.
-          external_unavailable: No agent is set up, so chats can't be answered. Choose another assistant.
-          external_setup_html: "To offer an external agent, add an agent endpoint and put it in the %{link}."
-          routes_link: chat route
-        update:
-          saved: Assistant saved.
-          invalid: That assistant isn't available.
-      categorizations:
-        show:
-          title: Categorization
-          subtitle: How AI categorization treats this household's transactions.
-          preview: Preview
+          subtitle: What AI does for your household.
+          server_link: Choose its providers and models on Server AI.
+          chat_here: Chat in Sure
+          chat_here_info: Turn off to hide chat in Sure. Agents you connected can still use Sure.
+          agent_answers: "Let %{name} answer chats"
+          an_agent_answers: Let an agent answer chats
+          agent_info: It replies using its own model.
+          agent_info_many: "They reply using their own models. %{first} answers first. The next one takes over if it's down."
+          agent_sends: "Everyone's chats, and the data they look up, go to %{names}."
+          or: " or "
+          agent_gone: No agent is set up any more, so chats can't be answered. Turn this off to use Sure's assistant.
           confidence_threshold: Confidence threshold
-          confidence_threshold_help: Answers less sure than this aren't applied. 0 applies every answer.
-          shadow_rate: Shadow comparison rate
-          shadow_rate_help: This share of categorization runs also goes to the instance's comparison model, which sees the same transactions. 0 turns it off.
+          confidence_threshold_info: Answers less sure than this aren't applied. 0 applies every answer.
+          shadow_rate: Compare with a second model
+          shadow_rate_info: The share of runs, from 0 to 1, that a second model also does, to see how often they agree. Its answers are never applied, and it adds to the cost.
         update:
-          saved: Categorization saved.
           invalid: Use a number from 0 to 1.
         shadow_results:
           shadow_results_heading: Shadow comparison

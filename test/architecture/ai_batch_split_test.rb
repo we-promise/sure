@@ -11,7 +11,7 @@ class AiBatchSplitTest < ActiveSupport::TestCase
 
   def transactions(count) = Array.new(count) { |i| { id: "t#{i}", description: "SHOP #{i}", merchant: nil } }
 
-  def ids_in(request) = request.input.scan(/ID: (\S+),/).flatten
+  def ids_in(request) = AiTestGeneration.ids(request)
 
   test "a transaction that breaks the answer on every route is found by halving, skipped and logged" do
     requests = stub_ai do |request|

@@ -1,0 +1,7 @@
+<%# locals: (form:, endpoint:, info: t("settings.ai.endpoints.form.extra_headers_info")) %>
+<%# Saved values are never shown again. Text that isn't JSON wasn't saved, so it's shown to be corrected. %>
+<% saved = endpoint.extra_headers_in_database.to_h %>
+<% unsaved = endpoint.extra_headers_changed? && endpoint.extra_headers.present? %>
+<%= form.text_area :extra_headers_json, label: t("settings.ai.endpoints.form.extra_headers"), value: endpoint.invalid_headers_json, rows: 2, label_tooltip: info,
+                                        placeholder: saved.any? ? t("settings.ai.endpoints.form.extra_headers_set", names: saved.keys.to_sentence) : '{"X-Title": "Sure"}',
+                                        help_text: (t("settings.ai.endpoints.form.extra_headers_not_saved") if unsaved) %>

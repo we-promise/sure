@@ -113,6 +113,10 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   end
 
   def local? = location == :local
+
+  # An OpenAI-compatible server that isn't OpenAI's own.
+  def custom_server? = protocol == :compatible && (preset == :openrouter || Ai::LegacyEnvConfig::Openai.custom_endpoint?(base_url))
+
   def agent? = agent
   def vector_store? = vector_store
 

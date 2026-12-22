@@ -1,18 +1,47 @@
-<%= content_for :page_title, t(".title") %>
-<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
-  <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-    <% endpoint_preset_choices.each do |choice| %>
-      <li>
-        <%= link_to new_settings_ai_endpoint_path(preset: choice[:key]),
-                    class: class_names("flex items-center justify-between gap-2 px-4 py-3 rounded-lg border hover:bg-container-hover",
-                                       choice[:key] == "custom" ? "border-dashed border-secondary" : "border-primary bg-container") do %>
-          <div class="min-w-0">
-            <p class="font-medium text-primary"><%= choice[:name] %></p>
-            <p class="text-xs text-secondary"><%= choice[:description] %></p>
-          </div>
-          <%= icon "chevron-right" %>
+<% documents = params[:return_to] == "documents" %>
+<%= ai_page_or_dialog t(".title") do %>
+  <% if @existing&.any? %>
+    <%= ai_page_section do %>
+      <p class="text-sm font-medium text-primary"><%= t(".existing") %></p>
+      <ul class="divide-y divide-subdued">
+        <% @existing.each do |endpoint| %>
+          <li class="flex items-center gap-3 py-3">
+            <p class="min-w-0 grow text-sm text-primary break-words"><%= endpoint.name %></p>
+            <%= render DS::Link.new(text: t(".add_model"), href: new_settings_ai_endpoint_model_path(endpoint, return_to: params[:return_to]), variant: :outline, size: :sm,
+                                    aria: { label: t(".add_model_to", name: endpoint.name) }) %>
+          </li>
         <% end %>
-      </li>
+      </ul>
     <% end %>
-  </ul>
+  <% end %>
+  <%= ai_page_section do %>
+    <div class="space-y-4" data-controller="list-filter" data-list-filter-focus-value="false" data-list-filter-status-value="<%= t("settings.ai.matches", count: "%{count}") %>">
+      <%= render DS::SearchInput.new(placeholder: t(".search"), autocomplete: "off",
+                                     data: { list_filter_target: "input", action: "input->list-filter#filter" }) %>
+      <p class="sr-only" role="status" data-list-filter-target="status"></p>
+      <ul class="divide-y divide-subdued" data-list-filter-target="list">
+        <% endpoint_preset_choices(documents:).each do |choice| %>
+          <li class="filterable-item flex items-center gap-3 py-3" data-filter-name="<%= choice.search %>">
+            <div class="min-w-0 grow">
+              <p class="text-sm font-medium text-primary"><%= choice.name %></p>
+              <p class="text-xs text-secondary"><%= choice.description %></p>
+            </div>
+            <%= render DS::Link.new(text: t(choice.added ? ".set_up_another" : ".set_up"), href: new_settings_ai_endpoint_path(preset: choice.key, return_to: params[:return_to]),
+                                    variant: :outline, size: :sm, aria: { label: t(".set_up_named", name: choice.name) }) %>
+          </li>
+        <% end %>
+      </ul>
+      <p class="hidden text-sm text-secondary" data-list-filter-target="emptyMessage"><%= t(".none_match") %></p>
+    </div>
+  <% end %>
+  <%= ai_page_section do %>
+    <p class="text-sm font-medium text-primary"><%= t(".not_listed") %></p>
+    <p class="text-sm text-secondary"><%= t(".not_listed_help") %></p>
+    <div class="flex flex-wrap gap-2">
+      <%= render DS::Link.new(text: t(".set_up_provider"), href: new_settings_ai_endpoint_path(preset: "custom", return_to: params[:return_to]), variant: :outline, size: :sm) %>
+      <% unless documents %>
+        <%= render DS::Link.new(text: t(".set_up_agent"), href: new_settings_ai_endpoint_path(preset: "custom_agent"), variant: :outline, size: :sm) %>
+      <% end %>
+    </div>
+  <% end %>
 <% end %>

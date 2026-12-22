@@ -1,4 +1,4 @@
-module Settings::Ai::CategorizationsHelper
+module Settings::Ai::FeaturesHelper
   # The shadow panel's raw materials: how many the routes disagree, the agreement
   # rate, the five most recent disagreements and their category names by id
   # (Ai::Comparison#category_name).

@@ -10,9 +10,9 @@
         name comes from `aria-label`, and the tooltip text is exposed
         via `aria-describedby`. %>
     <button type="button"
-            class="inline-flex items-center cursor-default focus-ring rounded"
+            class="relative inline-flex items-center cursor-default focus-ring rounded before:absolute before:-inset-3.5 before:content-['']"
             aria-describedby="<%= tooltip_id %>"
-            aria-label="<%= t("ds.tooltip.trigger_label", default: "More info") %>">
+            aria-label="<%= trigger_label %>">
       <%= trigger_content || helpers.icon(icon_name, size: size, color: color) %>
     </button>
   <% else %>

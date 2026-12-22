@@ -81,7 +81,7 @@ module Family::AiPromptable
     shadows = Ai::Routes.features.select { Ai::Routes.fetch(_1)[:shadow_of] == feature }
     user = Current.user if feature == :chat # chat's consent and routes are per person; a generation's are the family's
     route = [ feature, *shadows ].lazy.filter_map { Ai.plan(_1, family: self, user:)&.routes&.find { |entry| !entry.judge? } }.first
-    route&.prompt.presence || key.to_s
+    route&.prompt.presence || (Ai::Prompt.automatic(feature, route.endpoint) if route) || key.to_s
   end
 
   # True when this install sends a prompt carrying a wrapper key and the family's override

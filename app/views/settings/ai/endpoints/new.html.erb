@@ -1,4 +1,41 @@
-<%= content_for :page_title, t(".title") %>
-<%= settings_section title: @endpoint.preset_config&.name || t(".custom"), subtitle: t(".subtitle") do %>
-  <%= render "settings/ai/endpoints/form", endpoint: @endpoint, editable: true %>
+<% preset = @endpoint.preset_config %>
+<% own_address = preset.nil? || preset.local? %>
+<% key_optional = own_address || preset.key_optional %>
+<% title = preset ? t(".title", name: preset.name) : t(@endpoint.agent? ? ".custom_agent" : ".custom") %>
+<%= ai_page_or_dialog title do %>
+  <%= ai_page_section do %>
+    <p class="text-sm text-secondary">
+      <%= if @endpoint.agent? then t(".agent_help")
+          elsif preset.nil? then t(".custom_help")
+          elsif preset.local? then t(".own_server")
+          else t(".outside", name: preset.name) end %>
+    </p>
+    <%= styled_form_with model: @endpoint, url: settings_ai_endpoints_path, class: "group space-y-4" do |form| %>
+      <%= hidden_field_tag :preset, params[:preset], id: nil %>
+      <%= hidden_field_tag :return_to, params[:return_to], id: nil if params[:return_to] %>
+      <% if params[:preset] == "custom" %>
+        <%= form.select :protocol, Ai::Config::Endpoint::PROTOCOLS.map { [ t("settings.ai.protocols.#{_1}"), _1 ] }, { label: t(".protocol") } %>
+      <% end %>
+      <% if own_address %>
+        <%= form.url_field :base_url, label: t("settings.ai.endpoints.form.base_url"), required: true, label_tooltip: endpoint_address_tip(@endpoint),
+                                      placeholder: preset&.fields&.dig("base_url") || t("settings.ai.endpoints.form.base_url_placeholder") %>
+      <% end %>
+      <%= form.password_field :api_key, label: t(key_optional ? "settings.ai.endpoints.form.api_key_optional" : "settings.ai.endpoints.form.api_key"),
+                                        value: nil, autocomplete: "off", required: !key_optional,
+                                        help_text: (t("settings.ai.endpoints.form.api_key_not_saved") if @endpoint.api_key.present?) %>
+      <% if params[:preset] == "custom" %>
+        <%# A Jev server is sent none. %>
+        <div class="group-has-[option[value=jev]:checked]:hidden"><%= render "settings/ai/endpoints/extra_headers", form:, endpoint: @endpoint %></div>
+      <% end %>
+      <% if preset&.key_url %>
+        <%= render DS::Link.new(text: t(".get_key"), href: preset.key_url, variant: :default, target: "_blank", rel: "noopener") %>
+      <% end %>
+      <% unless own_address %>
+        <%= form.number_field :monthly_cost_cap, label: t("settings.ai.endpoints.form.monthly_cost_cap"), min: 0, step: 0.01,
+                                                 label_tooltip: t("settings.ai.endpoints.form.monthly_cost_cap_info") %>
+      <% end %>
+      <p class="text-sm text-secondary"><%= t(".later") %></p>
+      <%= render DS::Button.new(text: t(@endpoint.agent? ? ".add_agent" : ".add"), variant: :primary, type: "submit") %>
+    <% end %>
+  <% end %>
 <% end %>

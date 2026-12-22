@@ -27,8 +27,8 @@ en:
         demo_refresh: Demo data refresh
         general: General Settings
         ai: AI
-        ai_moved: Endpoints, models and what each AI feature uses are set up under Settings → AI.
-        ai_link: Open AI settings
+        ai_moved: AI providers and the models each feature uses are set up on Server AI.
+        ai_link: Server AI
         financial_data_providers: Financial Data Providers
         property_valuation_providers: Property Valuation Providers
         sync_settings: Sync Settings

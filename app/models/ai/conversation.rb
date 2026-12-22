@@ -121,7 +121,8 @@ class Ai::Conversation
     def request(route, tools:)
       Ai::Transport::Base::ConverseRequest.new(
         feature: :chat, family: user.family, model: route.model, chat:, instructions: (chat.instructions_for(route) unless route.agent?), tools:,
-        rounds: Ai::Config.current.max_tool_rounds, headers: Ai::Transport::Http.session_headers(route.endpoint, chat.id.to_s)
+        rounds: Ai::Config.current.max_tool_rounds, reasoning_effort: route.reasoning_effort,
+        headers: Ai::Transport::Http.session_headers(route.endpoint, chat.id.to_s)
       )
     end
 

@@ -18,16 +18,18 @@ class Ai::Config
   # failing validation.
   MAX_INTEGER = 2_147_483_647
 
-  attr_reader :endpoints, :models, :routes, :vector_store_backend, :source, :max_tool_rounds, :response_timeout,
+  attr_reader :endpoints, :models, :routes, :chat_followers, :vector_store_backend, :source, :max_tool_rounds, :response_timeout,
               :local_chat_first
 
+  # chat_followers: the features that use chat's models (Ai::ChatFollowers); `routes` already holds
+  # chat's for them.
   # vector_store_backend: :openai (the `embed` route's endpoint is a vector store), :pgvector,
   # :qdrant, or nil when no store is configured.
   # max_tool_rounds and response_timeout bound a chat turn: rounds of tool calls, and seconds
   # (never under MIN_TURN_SECONDS). local_chat_first: chat goes first on local model hosts
   # (Ai::LaneFetch, Ai::Sequencer, ChatReservation) and a Stop cuts the turn's connection
   # (Ai::Conversation), which read it as Setting.ai_local_chat_first.
-  def initialize(endpoints: [], models: [], routes: {}, vector_store_backend: nil, source: :ui,
+  def initialize(endpoints: [], models: [], routes: {}, chat_followers: [], vector_store_backend: nil, source: :ui,
                  max_tool_rounds: DEFAULT_TOOL_ROUNDS, response_timeout: DEFAULT_TURN_SECONDS, local_chat_first: false)
     source = source.to_sym
     raise ArgumentError, "unknown source #{source.inspect}" unless SOURCES.include?(source)
@@ -35,6 +37,7 @@ class Ai::Config
     @endpoints = endpoints.freeze
     @models = models.freeze
     @routes = routes.transform_keys(&:to_sym).transform_values(&:freeze).freeze
+    @chat_followers = chat_followers.freeze
     @vector_store_backend = vector_store_backend&.to_sym
     @source = source
     @max_tool_rounds = Integer(max_tool_rounds || DEFAULT_TOOL_ROUNDS)
@@ -101,11 +104,12 @@ class Ai::Config
       def read_tables
         endpoints = AiEndpoint.order(:name).to_h { [ _1.id, _1.to_config ] }
         models = AiModel.order(:name).to_h { [ _1.id, _1.to_config(endpoints.fetch(_1.ai_endpoint_id)) ] }
-        routes = AiRoute.order(:feature, :position).group_by(&:feature).transform_values do |entries|
+        lists = AiRoute.order(:feature, :position).group_by { _1.feature.to_sym }.transform_values do |entries|
           entries.map { _1.to_config(models.fetch(_1.ai_model_id)) }
         end
+        chat_followers = Ai::ChatFollowers.following(lists)
 
-        new(endpoints: endpoints.values, models: models.values, routes:,
+        new(endpoints: endpoints.values, models: models.values, routes: Ai::ChatFollowers.apply(lists, chat_followers), chat_followers:,
             vector_store_backend: Setting.stored(:vector_store_backend).presence,
             source: Setting.stored(:ai_config_source).presence || :ui,
             max_tool_rounds: Setting.stored(:ai_max_tool_rounds),
@@ -121,6 +125,9 @@ class Ai::Config
         nil
       end
   end
+
+  # Whether `feature` runs on chat's models instead of a list of its own.
+  def follows_chat?(feature) = chat_followers.include?(feature.to_sym)
 
   def routes_for(feature) = routes.fetch(feature.to_sym, [])
 

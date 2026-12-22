@@ -20,13 +20,6 @@ class Ai::LegacyEnvConfig
   # model on the OpenAI endpoint.
   VECTOR_STORE_MODEL = "vector_store".freeze
   LLM_FEATURES = %i[bill_setup extract_pdf detect_merchants enhance_merchants].freeze
-  # Each generation feature's prompt folder: OpenAI's detailed prompt on native OpenAI, the
-  # simplified one on custom servers, and Anthropic's own.
-  PROMPTS = {
-    categorize: "categorize_transactions", detect_merchants: "detect_merchants",
-    enhance_merchants: "enhance_merchants", bill_setup: "bill_setup"
-  }.freeze
-  SIMPLE_PROMPTS = %i[categorize detect_merchants enhance_merchants].freeze   # bill setup has one OpenAI prompt
   # The ENV path has always asked an OpenAI-compatible server for `json_object`, with no schema, for
   # these two, and for a strict schema elsewhere. In `auto` their route entries keep that, as a JSON
   # mode an admin can change.
@@ -88,20 +81,6 @@ class Ai::LegacyEnvConfig
   def self.categorization_provider(inputs = Inputs.live)
     [ inputs.env("CATEGORIZATION_PROVIDER"), inputs.setting(:categorization_provider) ]
       .find { CATEGORIZATION_PROVIDERS.include?(_1) } || "llm"
-  end
-
-  # The prompt variant the providers send for `feature` to this kind of endpoint: Anthropic's own,
-  # the simplified one on a custom OpenAI-compatible server, otherwise OpenAI's detailed one.
-  def self.prompt_for(feature, endpoint)
-    source = Ai::Routes.source_of(feature)   # a shadow runs its primary's variant
-    base = PROMPTS[source]
-    return unless base && endpoint.protocol != :jev
-
-    if endpoint.protocol == :anthropic then "#{base}_anthropic"
-    elsif endpoint.protocol == :compatible && SIMPLE_PROMPTS.include?(source) &&
-          Ai::LegacyEnvConfig::Openai.custom_endpoint?(endpoint.base_url) then "#{base}_simple"
-    else base
-    end
   end
 
   # The OpenAI endpoint's URL, set or not its token: OPENAI_URI_BASE, then the saved setting.
@@ -377,7 +356,7 @@ class Ai::LegacyEnvConfig
 
     def route_list(feature, models)
       models.map do |model|
-        Ai::Route.new(feature:, model:, prompt: self.class.prompt_for(feature, model.endpoint), json_mode: json_mode_for(feature, model.endpoint))
+        Ai::Route.new(feature:, model:, prompt: Ai::Prompt.automatic(feature, model.endpoint), json_mode: json_mode_for(feature, model.endpoint))
       end
     end
 

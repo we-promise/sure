@@ -26,20 +26,11 @@ nav_sections = [
   },
   (
     Current.user&.admin? ? {
-      header: t(".ai_household_section_title"),
+      header: t(".ai_section_title"),
       items: [
         { label: t(".ai_features_label"), path: settings_ai_features_path, icon: "sparkles", searchable: true },
-        { label: t(".ai_categorization_label"), path: settings_ai_categorization_path, icon: "shapes", searchable: true, if: preview_features_enabled? }
-      ]
-    } : nil
-  ),
-  (
-    Current.user&.manages_instance_settings? ? {
-      header: t(".ai_instance_section_title"),
-      items: [
-        { label: t(".ai_endpoints_label"), path: settings_ai_endpoints_path, icon: "server", searchable: true },
-        { label: t(".ai_routes_label"), path: settings_ai_routes_path, icon: "route", searchable: true },
-        { label: t(".ai_documents_label"), path: settings_ai_documents_path, icon: "file-search", searchable: true }
+        { label: t(".ai_documents_label"), path: settings_ai_documents_path, icon: "file-search", searchable: true },
+        { label: t(".ai_server_label"), path: settings_ai_server_path, icon: "server", searchable: true, if: Current.user.manages_instance_settings? }
       ]
     } : nil
   ),

@@ -136,6 +136,7 @@ en:
       avatar_default_label: Open menu
     tooltip:
       trigger_label: More info
+      about: "About %{subject}"
     link:
       opens_in_new_tab: (opens in new tab)
     icon_picker:

@@ -6,54 +6,155 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:family_admin)
   end
 
-  test "only whoever manages instance settings reaches the instance pages" do
-    with_self_hosting do
-      sign_in users(:empty)   # a family admin on an instance with several families
-      get settings_ai_endpoints_url
-      assert_redirected_to settings_ai_features_url
-
-      sign_in users(:family_member)
-      get settings_ai_endpoints_url
-      assert_redirected_to accounts_url
-    end
-  end
-
-  test "the endpoints page shows each endpoint's spend against its limit" do
-    ai_endpoints(:openai).update!(monthly_cost_cap: 50)
-    LlmUsage.create!(family: families(:dylan_family), provider: "openai", model: "gpt-4.1-mini", operation: "chat",
-                     prompt_tokens: 1, completion_tokens: 1, total_tokens: 2, estimated_cost: 12.4)
-
-    get settings_ai_endpoints_url
-
-    assert_response :success
-    assert_includes response.body, "$12.40 of $50.00 this month"
-  end
-
-  test "the picker offers each preset, with where it runs and its models, then Custom" do
+  test "the picker lists every preset with what it can do, and searches its models and other names" do
     get new_settings_ai_endpoint_url
 
-    assert_select "a[href=?]", new_settings_ai_endpoint_path(preset: "openai"), text: /OpenAI.*Cloud · 3 models/m
+    Ai::Preset.all.each_key { |key| assert_select "a[href=?]", new_settings_ai_endpoint_path(preset: key) }
+    assert_select "li[data-filter-name*='gpt-6-luna']", text: /OpenAI.*Chat, categories, merchants, bills, PDFs, and documents.*Set up another/m
+    assert_select "li[data-filter-name*='alphaclaw']", text: /OpenClaw.*answers chats only/m
+    assert_select "li[data-filter-name*='On your own server']", text: /Ollama.*You choose the model/m
+    assert_select "li", text: /Jev \(TypeSafe\).*Categories only/m
     assert_select "a[href=?]", new_settings_ai_endpoint_path(preset: "custom")
+    assert_select "a[href=?]", new_settings_ai_endpoint_path(preset: "custom_agent")
   end
 
-  test "a preset fills the endpoint's models and the routes of features that have none" do
+  test "each provider's form asks only for what connecting needs" do
+    get new_settings_ai_endpoint_url(preset: "openai")
+    assert_includes response.body, "Your data goes to OpenAI."
+    assert_equal %w[ai_endpoint[api_key] ai_endpoint[monthly_cost_cap]], visible_fields
+
+    get new_settings_ai_endpoint_url(preset: "ollama")
+    assert_equal %w[ai_endpoint[base_url] ai_endpoint[api_key]], visible_fields
+
+    get new_settings_ai_endpoint_url(preset: "hermes")
+    assert_equal %w[ai_endpoint[base_url] ai_endpoint[api_key]], visible_fields
+
+    get new_settings_ai_endpoint_url(preset: "custom")
+    assert_equal %w[ai_endpoint[protocol] ai_endpoint[base_url] ai_endpoint[api_key] ai_endpoint[extra_headers_json]], visible_fields
+  end
+
+  test "OpenCode's free Jev needs no key" do
+    get new_settings_ai_endpoint_url(preset: "jev_opencode")
+    assert_select "input[name='ai_endpoint[api_key]']:not([required])"
+
+    post settings_ai_endpoints_url, params: { preset: "jev_opencode", ai_endpoint: { api_key: "" } }
+
+    endpoint = AiEndpoint.find_by!(preset: "jev_opencode")
+    assert_nil endpoint.api_key
+    assert endpoint.ai_models.sole.serves?(:categorize)
+    get settings_ai_endpoint_url(endpoint)
+    assert_select "textarea[name='ai_endpoint[extra_headers_json]']", count: 0
+  end
+
+  test "a custom provider's headers are sent from its first request, the model list" do
+    listed = stub_request(:get, "https://gateway.example/v1/models").with(headers: { "X-Organization-Id" => "123" }).to_return_json(body: { data: [ { id: "one" } ] })
+
+    post settings_ai_endpoints_url, params: { preset: "custom", ai_endpoint: { protocol: "compatible", base_url: "https://gateway.example/v1", extra_headers_json: '{"X-Organization-Id": 123}' } }
+    get available_settings_ai_endpoint_models_url(AiEndpoint.find_by!(name: "gateway.example"))
+
+    assert_requested listed
+  end
+
+  test "headers that aren't JSON are shown again to correct, with the rest of the form" do
+    post settings_ai_endpoints_url, params: { preset: "custom", ai_endpoint: { protocol: "compatible", base_url: "https://gateway.example/v1", extra_headers_json: "X-Org: 123" } }
+
+    assert_response :unprocessable_entity
+    assert_select "textarea[name='ai_endpoint[extra_headers_json]']", text: "X-Org: 123"
+    assert_select "input[name='ai_endpoint[base_url]'][value='https://gateway.example/v1']"
+    assert_includes response.body, "must be a JSON object"
+  end
+
+  test "the address's tip says what happens to a Jev address's ending, only where Jev can be" do
+    get new_settings_ai_endpoint_url(preset: "custom")
+    assert_includes response.body, "Sure adds /v1/systemone"
+    get settings_ai_endpoint_url(ai_endpoints(:openai))
+    assert_not_includes response.body, "Sure adds /v1/systemone"
+  end
+
+  test "a cleared address goes back to the provider's own, never another company's" do
+    post settings_ai_endpoints_url, params: { preset: "gemini", ai_endpoint: { api_key: "k" } }
+    gemini = AiEndpoint.find_by!(preset: "gemini")
+    get settings_ai_endpoint_url(gemini)
+    assert_includes response.body, "Blank uses the provider&#39;s own address"
+
+    patch settings_ai_endpoint_url(gemini), params: { ai_endpoint: { base_url: "" } }
+    assert_equal Ai::Preset.fetch(:gemini).fields["base_url"], gemini.reload.base_url
+  end
+
+  test "a custom provider's address is required, and its tip doesn't say it can be blank" do
+    get new_settings_ai_endpoint_url(preset: "custom")
+    assert_not_includes response.body, "Blank uses the provider"
+    assert_includes response.body, "may use http"
+
+    assert_no_difference "AiEndpoint.count" do
+      post settings_ai_endpoints_url, params: { preset: "custom", ai_endpoint: { protocol: "jev", base_url: "" } }
+    end
+    assert_response :unprocessable_entity
+  end
+
+  test "a Jev server needs no key, and its address may be the one it answers at" do
+    post settings_ai_endpoints_url, params: { preset: "custom", ai_endpoint: { protocol: "jev", base_url: "https://opencode.ai/zen/v1/systemone", api_key: "" } }
+
+    assert_equal [ "https://opencode.ai/zen", nil ], AiEndpoint.find_by!(name: "opencode.ai").values_at(:base_url, :api_key)
+  end
+
+  test "a preset fills the endpoint's models and the lists of features that have none" do
     AiRoute.where(feature: "chat").delete_all
 
     assert_difference -> { AiEndpoint.count } => 1, -> { AiModel.count } => 3 do
-      post settings_ai_endpoints_url, params: { preset: "openai", ai_endpoint: { name: "openai2", api_key: "sk-new" } }
+      post settings_ai_endpoints_url, params: { preset: "openai", ai_endpoint: { api_key: "sk-new" } }
     end
 
-    endpoint = AiEndpoint.find_by!(name: "openai2")
+    endpoint = AiEndpoint.find_by!(name: "openai_2")
     assert_redirected_to settings_ai_endpoint_url(endpoint)
     assert_equal "openai", endpoint.preset
     assert_equal "sk-new", endpoint.api_key
-    assert_equal [ "gpt-6.2-sol" ], AiRoute.where(feature: "chat").map { _1.ai_model.name }, "chat had no route"
+    assert_equal [ "gpt-6.2-sol" ], AiRoute.where(feature: "chat").map { _1.ai_model.name }, "chat had no list"
     assert_equal [ "gpt-4.1-mini" ], AiRoute.where(feature: "categorize").map { _1.ai_model.name }, "categorize's route is left alone"
     assert_equal Ai::Config::Structure.digest(Ai::Config::Structure.from_config(Ai::Config.from_tables)), Setting.ai_config_digest
   end
 
+  test "a provider added beside an agent becomes chat's model, and the agent stays" do
+    AiRoute.delete_all
+    AiRoute.create!(feature: "chat", position: 0, ai_model: ai_models(:openclaw))
+    ai_endpoints(:openai).destroy!
+
+    post settings_ai_endpoints_url, params: { preset: "openai", ai_endpoint: { api_key: "sk-new" } }
+
+    assert_equal %w[gpt-6.2-sol openclaw/main], AiRoute.in_order("chat").map { _1.ai_model.name }
+    assert_equal %w[gpt-6.2-sol], Ai::Config.from_tables.routes_for(:categorize).map { _1.model.name }, "categories follow chat"
+  end
+
+  test "a provider that brings no models goes on to choosing one, and then back" do
+    post settings_ai_endpoints_url, params: { preset: "gemini", return_to: "documents", ai_endpoint: { api_key: "g" } }
+    assert_redirected_to new_settings_ai_endpoint_model_url(AiEndpoint.find_by!(name: "gemini"), return_to: "documents")
+
+    post settings_ai_endpoints_url, params: { preset: "openai", return_to: "features", ai_endpoint: { api_key: "sk" } }
+    assert_redirected_to settings_ai_features_url
+  end
+
+  test "chat without a model is offered the provider's, and what follows chat uses it too" do
+    AiRoute.where(feature: "chat", ai_model: ai_models(:gpt_mini)).delete_all
+
+    get settings_ai_endpoint_url(ai_endpoints(:gpu))
+    assert_select "form[action=?]", use_for_chat_settings_ai_endpoint_path(ai_endpoints(:gpu))
+    post use_for_chat_settings_ai_endpoint_url(ai_endpoints(:gpu)), params: { ai_model_id: ai_models(:qwen).id }
+
+    assert_equal %w[qwen3-8b openclaw/main], AiRoute.in_order("chat").map { _1.ai_model.name }
+    get settings_ai_endpoint_url(ai_endpoints(:gpu))
+    assert_select "form[action=?]", use_for_chat_settings_ai_endpoint_path(ai_endpoints(:gpu)), count: 0
+  end
+
+  test "an agent that isn't listed is named after its host" do
+    post settings_ai_endpoints_url, params: { preset: "custom_agent", ai_endpoint: { base_url: "http://my-agent:9000/v1" } }
+
+    agent = AiEndpoint.find_by!(name: "my-agent")
+    assert_equal [ true, true, 900 ], [ agent.agent?, agent.local?, agent.timeout_seconds ]
+    assert_redirected_to new_settings_ai_endpoint_model_url(agent)
+  end
+
   test "a local server is an endpoint with its URL and the local location" do
-    post settings_ai_endpoints_url, params: { preset: "ollama", ai_endpoint: { name: "ollama", base_url: "http://host.docker.internal:11434/v1" } }
+    post settings_ai_endpoints_url, params: { preset: "ollama", ai_endpoint: { base_url: "http://host.docker.internal:11434/v1" } }
 
     endpoint = AiEndpoint.find_by!(name: "ollama")
     assert endpoint.local?
@@ -62,7 +163,7 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
 
   test "a custom endpoint needs its URL" do
     assert_no_difference -> { AiEndpoint.count } do
-      post settings_ai_endpoints_url, params: { preset: "custom", ai_endpoint: { name: "mine", protocol: "compatible" } }
+      post settings_ai_endpoints_url, params: { preset: "custom", ai_endpoint: { protocol: "compatible" } }
     end
 
     assert_response :unprocessable_entity
@@ -89,22 +190,44 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
     assert_nil endpoint.reload.api_key
   end
 
-  test "a failed save asks for the key and headers again, and doesn't show them as saved" do
-    post settings_ai_endpoints_url, params: { preset: "custom", ai_endpoint: { name: ai_endpoints(:openai).name, protocol: "compatible",
-                                                                              base_url: "https://gw.example.test/v1", api_key: "sk-new",
-                                                                              extra_headers: '{"X-Auth":"secret"}' } }
+  test "on your own network is a checkbox, for a provider at your own address" do
+    endpoint = ai_endpoints(:gpu)
 
+    get settings_ai_endpoint_url(endpoint)
+    assert_select "input[type=checkbox][name='ai_endpoint[own_network]'][checked]"
+    patch settings_ai_endpoint_url(endpoint), params: { ai_endpoint: { own_network: "0", base_url: "https://gpu.example.test/v1" } }
+    assert endpoint.reload.cloud?
+
+    get settings_ai_endpoint_url(ai_endpoints(:openai))
+    assert_select "input[name='ai_endpoint[own_network]']", count: 0
+  end
+
+  test "an agent's page has only what an agent uses, and keeps its other settings" do
+    get settings_ai_endpoint_url(ai_endpoints(:agent))
+    assert_select "input[name='ai_endpoint[agent_settings][agent_id]'][value=main]"
+    assert_select "[name='ai_endpoint[json_mode]'], [name='ai_endpoint[monthly_cost_cap]']", count: 0
+
+    ai_endpoints(:agent).update!(preset: "hermes", agent_settings: {})
+    get settings_ai_endpoint_url(ai_endpoints(:agent))
+    assert_select "input[name='ai_endpoint[agent_settings][agent_id]']", count: 0
+    patch settings_ai_endpoint_url(ai_endpoints(:agent)), params: { ai_endpoint: { agent_settings: { allowed_emails: "Sam@example.test" } } }
+    assert_equal({ "allowed_emails" => [ "sam@example.test" ] }, ai_endpoints(:agent).reload.agent_settings)
+  end
+
+  test "a failed save asks for the key and headers again, and doesn't show them as saved" do
+    post settings_ai_endpoints_url, params: { preset: "custom", ai_endpoint: { protocol: "compatible", base_url: "not a url", api_key: "sk-new" } }
+
+    assert_response :unprocessable_entity
+    assert_select "input[name='ai_endpoint[api_key]'][value]", count: 0
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.endpoints.form.api_key_not_saved"))
+    assert_not_includes response.body, "sk-new"
+
+    endpoint = ai_endpoints(:openai)
+    patch settings_ai_endpoint_url(endpoint), params: { ai_endpoint: { api_key: "sk-rotated", timeout_seconds: 0, extra_headers_json: '{"X-Auth":"secret"}' } }
     assert_response :unprocessable_entity
     assert_select "input[name='ai_endpoint[api_key]'][value]", count: 0
     assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.endpoints.form.api_key_not_saved"))
     assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.endpoints.form.extra_headers_not_saved"))
-    assert_not_includes response.body, "sk-new"
-
-    endpoint = ai_endpoints(:openai)
-    patch settings_ai_endpoint_url(endpoint), params: { ai_endpoint: { api_key: "sk-rotated", timeout_seconds: 0 } }
-    assert_response :unprocessable_entity
-    assert_select "input[name='ai_endpoint[api_key]'][value]", count: 0
-    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.endpoints.form.api_key_not_saved"))
   end
 
   test "the monthly limit is saved, and a blank removes it" do
@@ -124,7 +247,7 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
       delete settings_ai_endpoint_url(endpoint)
     end
 
-    assert_redirected_to settings_ai_endpoints_url
+    assert_redirected_to settings_ai_server_url
     assert_not AiEndpoint.exists?(endpoint.id)
   end
 
@@ -137,7 +260,7 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
       get settings_ai_endpoint_url(endpoint)
       assert_response :success
       assert_includes response.body, I18n.t("settings.ai.read_only_banner.#{source}_title")
-      assert_select "form fieldset[disabled]"
+      assert_select "main form[action*='/settings/ai/']", count: 0
 
       patch settings_ai_endpoint_url(endpoint), params: { ai_endpoint: { timeout_seconds: 5 } }
       assert_response :forbidden
@@ -160,28 +283,16 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :success
-    assert_select "input[name='ai_endpoint[base_url]'][value=?]", "http://env-llm:8080/v1"
+    assert_includes response.body, "http://env-llm:8080/v1"
     assert_select "li p", text: "env-model"
     assert_select "li p", text: "saved-model", count: 0
   ensure
     Setting.ai_config_source = "ui"
   end
 
-  test "an agent's models are listed with the stored endpoint's URL and key" do
-    endpoint = ai_endpoints(:agent)
-    catalog = mock
-    catalog.expects(:models).returns([ { id: "openclaw/other" } ])
-    Assistant::External::ModelCatalog.expects(:new).with(url: endpoint.base_url, token: "test-key", open_timeout: 3, read_timeout: 5).returns(catalog)
-
-    get agent_models_settings_ai_endpoint_url(endpoint)
-
-    assert_response :success
-    assert_includes response.body, "openclaw/other"
-  end
-
-  test "only an agent's models are listed" do
-    get agent_models_settings_ai_endpoint_url(ai_endpoints(:gpu))
-
-    assert_response :not_found
-  end
+  private
+    # The form's own fields, without the tokens Rails adds.
+    def visible_fields
+      css_select("main form[action='#{settings_ai_endpoints_path}']").css("input, select, textarea").reject { _1["type"] == "hidden" }.pluck("name").uniq
+    end
 end

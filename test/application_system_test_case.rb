@@ -98,6 +98,11 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
       sleep 0.05 until yield || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
     end
 
+    def resize_to_phone
+      page.driver.browser.manage.window.resize_to(375, 812)
+      wait_until { evaluate_script("window.innerWidth") <= 375 } # the browser resizes after the call returns
+    end
+
     def reset_viewport
       page.current_window.resize_to(DEFAULT_VIEWPORT_WIDTH, DEFAULT_VIEWPORT_HEIGHT) if page&.current_window
     end

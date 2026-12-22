@@ -1,7 +1,8 @@
-# A routes page form submits a feature's whole list, indexed in order (RoutesController#update),
-# so moving, removing or adding an entry is a plain form post.
+# A form submits a whole list, indexed in order (RoutesController#update), so moving, removing or
+# adding an entry is a plain form post.
 module Settings::Ai::RoutesHelper
   ENTRY_FIELDS = %w[ai_model_id prompt json_mode reasoning_effort context_window].freeze
+  THINKING_LEVELS = %w[none low medium high].freeze
 
   # The entries as indexed params: { "0" => { "ai_model_id" => ..., ... }, ... }.
   def route_list_params(entries)
@@ -17,20 +18,33 @@ module Settings::Ai::RoutesHelper
 
   def route_list_without(entries, index) = route_list_params(entries.reject.with_index { |_, i| i == index })
 
+  def route_list_with(entries, model) = route_list_params(entries).merge(entries.size.to_s => { "ai_model_id" => model.id })
+
   # Models that can do `feature` and aren't listed yet.
   def route_candidates(models, feature, entries)
     listed = entries.map(&:ai_model_id)
-    models.select { |model| !listed.include?(model.id) && model.serves?(feature) }
+    models.select { |model| !model.ai_endpoint.agent? && !listed.include?(model.id) && model.serves?(feature) }
   end
 
-  # What a feature needs, as the page says it ("tools and streaming"; a categorize entry generates
-  # or judges).
-  def route_needs(feature)
-    needs = Ai::Routes.needs_for(feature)
-    name = ->(list) { list.map { t("settings.ai.capabilities.#{_1}").downcase }.to_sentence }
-    return name.(needs) unless needs.is_a?(Hash)
+  def feature_name(feature) = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}")
 
-    needs.map { |part, list| t("settings.ai.routes.needs_part.#{part}", needs: name.(list)) }.join("; ")
+  # [label, value] for the Thinking menu: the model's default, then the levels it takes. A level
+  # RubyLLM's registry says it refuses is left out; one a config file set is shown whatever it is.
+  def thinking_choices(model, current)
+    known = Ai::ModelRegistry.thinking_for(model.ai_endpoint, model.name)
+    levels = THINKING_LEVELS
+    levels = levels.select { |level| level == "none" ? known[:off] : known[:efforts].empty? || known[:efforts].include?(level) } if known
+    levels |= [ current ] if current.present?
+    [ [ t("settings.ai.thinking.default"), "" ], *levels.map { [ t("settings.ai.thinking.#{_1}", default: _1.humanize), _1 ] } ]
+  end
+
+  # Turbo Streams that redraw one feature's models, and the server's agents, in place.
+  def feature_models_stream(feature, focus: nil)
+    turbo_stream.replace(feature, partial: "settings/ai/routes/feature", locals: { feature:, editable: true, focus: })
+  end
+
+  def agents_stream
+    turbo_stream.replace("agents", partial: "settings/ai/server/agents", locals: { editable: true, focus: nil })
   end
 
   private

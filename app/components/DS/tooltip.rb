@@ -2,7 +2,7 @@ class DS::Tooltip < ApplicationComponent
   AS_OPTIONS = %i[button span].freeze
   VARIANTS = %i[inverse surface].freeze
 
-  attr_reader :placement, :offset, :cross_axis, :icon_name, :size, :color, :tooltip_id, :as, :html_class, :trigger_content, :variant
+  attr_reader :placement, :offset, :cross_axis, :icon_name, :size, :color, :tooltip_id, :as, :html_class, :trigger_content, :variant, :about
 
   # Optional custom trigger that replaces the icon, for hover-to-reveal
   # details on existing markup (e.g. a summary pill). It renders like
@@ -42,11 +42,15 @@ class DS::Tooltip < ApplicationComponent
   # `as: :span` (e.g. a reconciliation status indicator). Prefer the
   # `trigger` slot for new usages; this option is kept for simple inline
   # indicator markup.
-  def initialize(text: nil, placement: "top", offset: 10, cross_axis: 0, icon: "info", size: "sm", color: "default", as: :button, html_class: nil, trigger_content: nil, variant: :inverse)
+  #
+  # `about:` names what the tip explains, so a page of tips doesn't read as a list of "More info"
+  # buttons.
+  def initialize(text: nil, about: nil, placement: "top", offset: 10, cross_axis: 0, icon: "info", size: "sm", color: "default", as: :button, html_class: nil, trigger_content: nil, variant: :inverse)
     raise ArgumentError, "as: must be one of #{AS_OPTIONS.inspect}" unless AS_OPTIONS.include?(as)
     raise ArgumentError, "variant: must be one of #{VARIANTS.inspect}" unless VARIANTS.include?(variant.to_sym)
 
     @text = text
+    @about = about
     @placement = placement
     @offset = offset
     @cross_axis = cross_axis
@@ -58,6 +62,10 @@ class DS::Tooltip < ApplicationComponent
     @trigger_content = trigger_content
     @variant = variant.to_sym
     @tooltip_id = "tooltip-#{SecureRandom.hex(4)}"
+  end
+
+  def trigger_label
+    about.present? ? t("ds.tooltip.about", subject: about) : t("ds.tooltip.trigger_label", default: "More info")
   end
 
   def panel_classes

@@ -22,6 +22,7 @@ module Ai::ConfigLoader
       next false if Setting.stored(:ai_config_digest) == digest && Setting.stored(:ai_config_source) == source.to_s
 
       write_tables(canonical)
+      Setting.ai_own_model_features = nil   # the lists just written say which features follow chat
       Setting.ai_config_source = source.to_s
       Setting.ai_config_digest = digest
       canonical["settings"].each { |field, value| Setting.public_send("#{field}=", value) }

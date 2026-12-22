@@ -74,7 +74,7 @@ them, and one owns them at a time:
 | Source | Set by | Changed by |
 | --- | --- | --- |
 | **AI config file** | `AI_CONFIG` on the workers that run the `ai` and `ai_chat` capsules | editing the file and restarting those workers; the AI settings in the UI are refused |
-| **Settings UI** (default) | **Settings → AI endpoints**, **AI routes** and **AI documents** | saving a page; every process reads the change on its next AI call |
+| **Settings UI** (default) | **Settings → Server AI** and **Settings → Documents** | saving a page; every process reads the change on its next AI call |
 | **Environment variables** (deprecated) | `OPENAI_*`, `ANTHROPIC_*`, `LLM_*`, `JEV_*`, `EMBEDDING_*` and the others below, on the AI workers | restarting the AI workers; the UI shows a deprecation notice |
 
 The file is YAML. A `preset` fills in a provider's usual fields and models, so most
@@ -100,7 +100,7 @@ routes:
 
 settings:
   vector_store_backend: pgvector   # with qdrant, QDRANT_URL and QDRANT_API_KEY stay environment variables
-  ai_local_chat_first: false       # "Local chat first" under Settings → AI routes → Options
+  ai_local_chat_first: false       # "Answer chat first" on Settings → Server AI
 ```
 
 Presets live in [`config/ai/presets`](../../config/ai/presets): `openai`, `anthropic`,
@@ -146,8 +146,8 @@ AI worker names any it finds at startup:
 
 | Variable | Instead |
 | --- | --- |
-| `ASSISTANT_TYPE` | Each family's assistant type, in **Settings → AI features** |
-| `CATEGORIZATION_CONFIDENCE_THRESHOLD`, `CATEGORIZATION_SHADOW_RATE` | Each family's values in **Settings → Categorization** (a preview feature) |
+| `ASSISTANT_TYPE` | Each family's Chat switches, in **Settings → AI features** |
+| `CATEGORIZATION_CONFIDENCE_THRESHOLD`, `CATEGORIZATION_SHADOW_RATE` | Each family's values in **Settings → AI features**, under Categories (a preview feature) |
 | `AI_HEALTH_PROBE_TIMEOUT` | The AI check timeout in **Settings → Self-Hosting → General** |
 | `AI_HEALTH_PROBE_CACHE_TTL` | None: results are kept for 60 seconds |
 | `LLM_MAX_HISTORY_TOKENS`, `LLM_SYSTEM_PROMPT_RESERVE` | The model's `context_window` and `max_output_tokens` |
@@ -272,7 +272,7 @@ ANTHROPIC_API_KEY=your-anthropic-api-key # pipelock:ignore
 # ANTHROPIC_BASE_URL=
 ```
 
-Or in the UI: **Settings → AI endpoints → Add an endpoint → Anthropic**, then the key.
+Or in the UI: **Settings → Server AI → Add provider → Anthropic**, then the key.
 
 | Variable | Default | What it does |
 |----------|---------|--------------|
@@ -359,7 +359,7 @@ JEV_API_KEY=...                                        # your TypeSafe key, or y
 CATEGORIZATION_PROVIDER=jev                            # or put a Jev model first in the Categories route
 ```
 
-- **One choice for the instance.** Since v0.7.7 the Jev choice applies to every family on the instance (it was per family before). On upgrade, an instance with one family keeps that family's choice; on an instance with several, every family goes back to the LLM provider until an admin chooses Jev again. Under the Settings UI, the Categories route on **Settings → AI routes** is that choice: add a Jev endpoint from its preset and put its model first.
+- **One choice for the instance.** Since v0.7.7 the Jev choice applies to every family on the instance (it was per family before). On upgrade, an instance with one family keeps that family's choice; on an instance with several, every family goes back to the LLM provider until an admin chooses Jev again. Under the Settings UI, **Settings → Server AI** is where you choose it: add Jev under **Add provider**, then turn off **Use chat's models** for Categories and put its model first.
 - **Endpoints.** TypeSafe-style endpoints ending in `/v1/systemone` work, including a self-hosted server; Jev through OpenRouter (`https://openrouter.ai/api/alpha/decisions`) works with your OpenRouter key as `JEV_API_KEY` and `JEV_MODEL=~typesafe/jev-latest` (or a version, such as `typesafe/jev-1.14`). OpenRouter's free decisions model is `parallel/decisions-fast:free`, used in the live tests for that route. Other hosted servers that speak the same `/v1/systemone` protocol work the same way, with their own key as `JEV_API_KEY`; for example Decision Models: `JEV_ENDPOINT=https://api.decisionmodels.io/v1/systemone` and `JEV_MODEL=s1-pro` (model list: https://decisionmodels.io/models). Anything else isn't supported: Sure leaves an unsupported endpoint out, logs a warning and categorizes with the LLM provider, and the settings form refuses one.
 - **Self-hosted servers.** An `http://` endpoint is treated as a server on your own network, on any host (not only localhost). Sure sends it one request at a time; set `JEV_CONCURRENCY` to send more.
 - **Confidence threshold.** Only answers from TypeSafe's Jev are held back by the threshold, since only its confidence has been checked: on its own API (`api.typesafe.ai`), or a model whose name contains `typesafe` elsewhere. Other decision models' answers, and a self-hosted server's, always apply.
@@ -367,7 +367,7 @@ CATEGORIZATION_PROVIDER=jev                            # or put a Jev model firs
 - **At most 254 categories.** Jev picks from a list of at most 255 options, one of them "no category", so a family with more categories can't be categorized with Jev: its runs fail and say so.
 - **Concurrency and timeout.** Jev answers one transaction per request, so a batch runs as parallel requests: 8 at a time on TypeSafe's API (`JEV_CONCURRENCY`), each with `JEV_REQUEST_TIMEOUT` seconds (default 30).
 - **Usage.** Each Jev request is a row on the LLM Usage page, grouped per batch.
-- **Shadow comparison.** With a shadow rate above 0, a sample of categorization batches also runs on the provider you didn't choose, as a separate background job, and **Settings → Categorization** shows how often the two agree. Its answers are never applied.
+- **Shadow comparison.** With a shadow rate above 0, a sample of categorization batches also runs on the provider you didn't choose, as a separate background job, and **Settings → AI features** shows how often the two agree. Its answers are never applied.
 
 ### Other Providers
 
@@ -480,7 +480,7 @@ AI_RESPONSE_TIMEOUT=720
 - If you don't set a model, chats will fail with a validation error
 - Auto-categorization uses a conservative default `LLM_CONTEXT_WINDOW=2048`, so large category lists or schemas can exhaust the prompt budget before any transactions are sent
 - Ollama caps each model's context at **4096 tokens by default** and truncates longer requests silently. Sure sends the assistant's tool definitions with every request, so a small context can cut off tool results mid-turn and the assistant then answers that it has no financial data even though `get_accounts` runs fine. Set the context to at least `LLM_CONTEXT_WINDOW` plus headroom for tool definitions, tool results, and the reply. Sure talks to Ollama's OpenAI-compatible endpoint, which cannot set `num_ctx` per request — bake the limit into the model with a Modelfile (`PARAMETER num_ctx 16384`, then `ollama create` a model from it and point `OPENAI_MODEL` at that model) or set the server-wide default by starting `ollama serve` with `OLLAMA_CONTEXT_LENGTH=16384` — and raise the two together if long chats or large batches come back truncated
-- If requests start timing out after raising `LLM_CONTEXT_WINDOW`, increase `OPENAI_REQUEST_TIMEOUT` too; these are separate limits. Under the Settings UI, it's the endpoint's timeout on its **Settings → AI endpoints** page.
+- If requests start timing out after raising `LLM_CONTEXT_WINDOW`, increase `OPENAI_REQUEST_TIMEOUT` too; these are separate limits. Under the Settings UI, it's the timeout on the provider's page, from **Settings → Server AI**.
 - Replies stream as they're written, but a turn that chains tool calls shows "Thinking…" through every round, since tool-call responses have no text to display. A server that can't stream needs `OPENAI_SUPPORTS_STREAMING=false`: the reply then appears only once it's whole, and a turn that runs out of tool rounds fails instead of answering without tools. With Docker Compose, the worker reads it from the `x-rails-env` block; a compose file from an older release needs `OPENAI_SUPPORTS_STREAMING: ${OPENAI_SUPPORTS_STREAMING:-true}` added there. If the chat errors while your model is clearly still working, raise `AI_RESPONSE_TIMEOUT` or lower `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`; `OPENAI_REQUEST_TIMEOUT` alone will not help. `AI_RESPONSE_TIMEOUT` has to cover the whole turn, so size it as `(1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × OPENAI_REQUEST_TIMEOUT` plus tool execution — a sum, not simply a larger number than the per-call limit
 - AI jobs run one at a time by default (`RAILS_AI_MAX_THREADS=1`), which suits a local model with one slot; see [Where AI jobs run](#where-ai-jobs-run-sidekiq-lanes) before raising it
 
@@ -590,32 +590,41 @@ admin on a single-family install) configures AI on these pages. They're editable
 Settings UI is the source; under `AI_CONFIG` or the deprecated environment variables they show the
 configuration read-only, with a banner saying where it comes from.
 
-- **Settings → AI endpoints.** Each place AI can run: a cloud provider, a server on your own
-  network, or an agent gateway. **Add an endpoint** starts from a preset (OpenAI, Anthropic,
-  OpenRouter, Ollama, llama.cpp and the others in `config/ai/presets`), which fills in the URL and
-  the provider's usual models, and gives every feature with no models yet the preset's choice. A
-  key is never shown back; leave the field as it is to keep it. Each endpoint has a **monthly
-  spending limit**: once that month's estimated spend reaches it, its paid models stop until the
-  1st (UTC), and its models priced at $0 keep running. A model with no price on the page or in
-  RubyLLM's registry counts as paid, since its spend can't be counted.
-- **Settings → AI routes.** Each feature's models, in the order they're tried: Chat, Categories,
-  Merchants, Bills and PDF import. Only models that can do the feature can be added; **Copy chat
-  route** fills a feature with chat's. A model's **Advanced** settings (JSON mode, prompt folder,
-  reasoning effort, context window) apply to that entry only. **Options** holds the tool rounds per
-  chat turn, the chat turn timeout and **Local chat first**.
-- **Settings → AI documents.** The one embedding model document search uses, and where its
-  vectors are kept (pgvector or Qdrant; Qdrant's URL and key stay environment variables).
+- **Settings → Server AI.** Everything the server's AI runs on, on one page:
+  - **Providers.** A cloud company, a server on your own network, or an agent. **Add provider** lists
+    the presets in `config/ai/presets` and finds one by its name or by a model it brings. It asks only
+    for what connecting needs; the name, timeout, JSON mode and other settings are on the provider's
+    own page afterwards. A key is never shown back; leave the field as it is to keep it. Each
+    provider has a **monthly limit**: once that month's estimated spend reaches it, its paid models
+    stop until the 1st (UTC), and its models priced at $0 keep running. A model Sure has no price
+    for counts as paid, since its spend can't be counted.
+  - **Add a model** loads the provider's own list. A model Sure knows is added with what it can do
+    already filled in. For any other, choose **Set up** and say what it can do. If the list can't
+    load, type the name.
+  - **Models for each feature.** Chat has a list of models, tried in order. Categories, Merchants,
+    Bills and PDF import each have **Use chat's models**, which is on to begin with: they use the
+    same models and thinking, and change when chat does. Turn it off to give a feature a list of its
+    own. A model that can't do the feature is skipped. **Thinking** sets how much a model
+    thinks for that feature, for models that can.
+  - **Chat replies** holds the time limit, the rounds of lookups and **Answer chat first**.
+- **Settings → Documents.** Where documents are indexed for search: this server's database
+  (pgvector) with an embedding model you choose, or a provider that keeps whole files, such as
+  OpenAI. Sure can't use Qdrant yet.
+
+On these pages a *provider* is an entry under `endpoints` in the AI config file, and *Models for each
+feature* are its `routes`. In the file each feature's own list is always the one used.
 
 **A model server on the Docker host** (Ollama, LM Studio or llama.cpp running beside Docker
-rather than in it, #4649) is an endpoint like any other: add it from its preset with the URL
-`http://host.docker.internal:11434/v1` (Ollama's port) and the location **Local**. Add its models,
-including an embedding model such as `nomic-embed-text` if documents should be indexed there, then
-put them in the routes and on **Settings → AI documents**. On Linux, give the `web` and `worker`
-services `extra_hosts: ["host.docker.internal:host-gateway"]`; behind the bundled proxy, add
-`host.docker.internal` to `NO_PROXY`.
+rather than in it, #4649) is a provider like any other: choose it under **Add provider** and give the
+address `http://host.docker.internal:11434/v1` (Ollama's port). Add its models, including an
+embedding model such as `nomic-embed-text` if documents should be indexed there, then choose
+**Use for chat** on its page, and the embedding model on **Settings → Documents**. On Linux, give the
+`web` and `worker` services `extra_hosts: ["host.docker.internal:host-gateway"]`; behind the bundled
+proxy, add `host.docker.internal` to `NO_PROXY`.
 
-Each family's admin chooses the family's assistant on **Settings → AI features**, and, with
-preview features on, Jev's confidence threshold and shadow rate on **Settings → Categorization**.
+Each family's admin decides on **Settings → AI features** whether chat is used in Sure and whether an
+agent answers it, and, with preview features on, sets the confidence threshold and the share of runs a
+second model also does.
 
 **Give the `web` and `worker` containers the same AI variables** when an AI config file or the
 deprecated environment variables configure AI: each process reads its own environment. The pages'
@@ -641,7 +650,7 @@ This is useful when:
 - You want to keep LLM credentials and logic outside Sure entirely
 
 > [!IMPORTANT]
-> **Choose "External" as each family's assistant type to route its users to the external agent**, on **Settings → AI features**. It's offered once the chat route lists an agent.
+> **Each family turns this on for itself** on **Settings → AI features**, under Chat: "Let &lt;agent&gt; answer chats". The switch appears once the server has an agent.
 
 > [!NOTE]
 > The external assistant handles **chat only**. Auto-categorization and merchant detection still use the OpenAI-compatible provider (`OPENAI_ACCESS_TOKEN`). See [Architecture: Two AI Pipelines](#architecture-two-ai-pipelines) for details.
@@ -661,10 +670,12 @@ The agent's API must be **OpenAI chat completions compatible**: accept `POST` wi
 Configure via the UI or environment variables:
 
 **Settings UI:**
-1. Go to **Settings → AI endpoints → Add an endpoint → Custom**, and turn on **External agent** under Advanced
-2. Enter the gateway's URL and token, and optionally an **Agent ID** and the emails allowed to use it
-3. Add the agent's model to the **Chat** route on **Settings → AI routes**
-4. Each family that should use it picks **External** on **Settings → AI features**
+1. Go to **Settings → Server AI → Add provider** and choose **Hermes** or **OpenClaw** (also for AlphaClaw), or **Set up an agent** for any other
+2. Enter its address and key, then choose its model from the list it offers
+3. Give it a connection back to Sure, so it can look things up (see [MCP Callback Endpoint](#mcp-callback-endpoint))
+4. Each family that should use it turns on **Let &lt;agent&gt; answer chats** on **Settings → AI features**
+
+With several agents, the first answers and the next takes over if it's down. Their order is on **Settings → Server AI**. Who may use an agent, and which of OpenClaw's agents answers, are on the agent's own page.
 
 **Environment variables:**
 ```bash
@@ -676,7 +687,7 @@ EXTERNAL_ASSISTANT_ALLOWED_EMAILS=user@example.com  # Optional, comma-separated 
 
 When environment variables are set, the corresponding UI fields are disabled (env takes precedence).
 
-Each Sure chat is its own session on the agent (`x-openclaw-session-key: sure-chat-<chat id>`), with the agent named in `x-openclaw-agent-id`. The agent answers with its own instructions and calls Sure through the MCP endpoint below. Its first answer in a new session can take minutes on a local model, so a turn waits at least 15 minutes, or `AI_RESPONSE_TIMEOUT` if that is longer. `EXTERNAL_ASSISTANT_SESSION_KEY` is no longer read.
+Each Sure chat is its own session on the agent. OpenClaw gets `x-openclaw-session-key: sure-chat-<chat id>`, with the agent named in `x-openclaw-agent-id`. For any other agent, the header under **Extra headers** on its page does this, with `{session_id}` standing for the chat's id; the Hermes preset sends `X-Hermes-Session-Id`. The agent answers with its own instructions and calls Sure through the MCP endpoint below. Its first answer in a new session can take minutes on a local model, so a turn waits at least 15 minutes, or `AI_RESPONSE_TIMEOUT` if that is longer. `EXTERNAL_ASSISTANT_SESSION_KEY` is no longer read.
 
 ### MCP Callback Endpoint
 
@@ -1356,7 +1367,7 @@ Keeping the full eight iterations at 300s per call would instead need `9 × 300 
 
 If `AI_RESPONSE_TIMEOUT` ends up below what the turn actually takes, you get a generic "no response" instead of the specific timeout error, and the job keeps running and burning tokens after the chat has given up.
 
-Under the Settings UI, they're the endpoint's timeout on **Settings → AI endpoints** and the chat turn timeout under **Settings → AI routes → Options**, which take effect without a restart when the corresponding environment variable is not configured. Environment variables win over the settings fields. The minimum accepted chat response timeout is `30`.
+Under the Settings UI, they're the timeout on the provider's page and the time limit under **Chat replies**, both from **Settings → Server AI**, which take effect without a restart when the corresponding environment variable is not configured. Environment variables win over the settings fields. The minimum accepted chat response timeout is `30`.
 
 Restart `web` and `worker` after changing the environment variables, and make sure your Docker Compose file forwards them into the containers.
 
@@ -1376,7 +1387,7 @@ Restart `web` and `worker` after changing the environment variables, and make su
 
 **Check in order:**
 
-1. **Is external routing active?** Sure uses external mode when the family's assistant type is "External" in **Settings → AI features**.
+1. **Is external routing active?** It's on when the family has turned on **Let &lt;agent&gt; answer chats** in **Settings → AI features**.
 
 2. **Can Sure reach the agent?** Test from inside the worker pod (use `sh -c` so the env var expands inside the pod, not locally):
    ```bash
@@ -1671,7 +1682,7 @@ EMBEDDING_ACCESS_TOKEN=                   # Falls back to OPENAI_ACCESS_TOKEN
 ```
 
 These variables apply when the deprecated environment variables configure AI. Under the
-Settings UI, choose the embedding model on **Settings → AI documents** instead; under `AI_CONFIG`,
+Settings UI, choose the embedding model on **Settings → Documents** instead; under `AI_CONFIG`,
 in the file's `embed` route. A separate `EMBEDDING_URI_BASE` that needs a key needs
 `EMBEDDING_ACCESS_TOKEN`; an inherited OpenAI URL without a version, such as
 `https://gateway.example`, gets `/v1` as it does for chat.
@@ -1823,7 +1834,7 @@ A few things this does and doesn't prove:
   and a result older than `WorkerAiHealth::STALE_AFTER` displays as **Stale**
   rather than pass/fail.
 - **Which settings need a restart depends on how they're set.** Provider,
-  model, and API-key settings changed on the **Settings → AI** pages are
+  model, and API-key settings changed on **Settings → Server AI** are
   stored in the database and take effect automatically for the next request
   or queued job on both `web` and `worker` — no restart needed. Embedding
   configuration, and anything only set through an environment variable, is
@@ -1927,7 +1938,7 @@ end
 
 The External assistant delegates chat to a remote OpenAI-compatible agent gateway. It is separate from the Builtin LLM provider described above.
 
-Configure it as an agent endpoint on **Settings → AI endpoints** (see [External AI Assistant](#external-ai-assistant)), or with:
+Add it on **Settings → Server AI** (see [External AI Assistant](#external-ai-assistant)), or with:
 
 ```bash
 EXTERNAL_ASSISTANT_URL=https://your-agent-host/v1/chat/completions
@@ -1938,7 +1949,7 @@ EXTERNAL_ASSISTANT_MODEL=openclaw/main
 Configuration behavior:
 
 - `EXTERNAL_ASSISTANT_URL` is the full chat-completions endpoint. Sure sends requests to this URL verbatim; it does not append `/v1/chat/completions`.
-- The Settings form requires an agent selection. After the URL and token are saved, Sure requests the sibling `/v1/models` endpoint and shows the returned entries as agent choices. If you change the endpoint or token and the previously selected agent is not offered there, Sure saves the new connection and asks you to pick an agent again.
+- On **Settings → Server AI**, Sure asks the agent for its `/v1/models` once the address and key are saved, and lists what it returns to choose from. You can also type the name.
 - The selected value is sent as the OpenAI-compatible `model` routing value, such as `openclaw/main`. This selects an external agent. It does not select or change the LLM configured behind that agent.
 - The gateway must return standard streaming chat-completion events (`choices[0].delta.content`) followed by `data: [DONE]`.
 - An authentication, endpoint, or agent-selection failure comes from the external gateway. Check the gateway's response and logs when Sure reports an HTTP error.

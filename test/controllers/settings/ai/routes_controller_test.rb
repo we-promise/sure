@@ -6,47 +6,10 @@ class Settings::Ai::RoutesControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:family_admin)
   end
 
-  test "the routes page lists the features in the one order, and says when one has no model" do
-    AiRoute.where(feature: "bill_setup").delete_all
-
-    get settings_ai_routes_url
-
-    assert_response :success
-    names = css_select("h2").map { _1.text.strip }
-    expected = %w[Chat Categories Merchants Bills].push("PDF import")
-    assert_equal expected, names & expected
-    bills = css_select("section").find { |section| section.at_css("h2")&.text&.strip == "Bills" }
-    assert_includes bills.at_css("h2").parent.text, I18n.t("settings.ai.routes.feature.status.no_model")
-    chat = css_select("section").find { |section| section.at_css("h2")&.text&.strip == "Chat" }
-    assert_not_includes chat.at_css("h2").parent.text, I18n.t("settings.ai.routes.feature.status.no_model")
-  end
-
-  test "chat's section says every conversation uses the route, and no other section does" do
-    get settings_ai_routes_url
-
-    note = I18n.t("settings.ai.routes.feature.chat_note")
-    chat = css_select("section").find { |section| section.at_css("h2")&.text&.strip == "Chat" }
-    assert_includes chat.text, note
-    assert_equal 1, response.body.scan(note).size
-  end
-
-  test "every field on the page has an id of its own, and the chat-first switch is named by its row" do
-    get settings_ai_routes_url
-
-    ids = css_select("[id]").map { _1["id"] }
-    assert_empty ids.tally.select { |_, count| count > 1 }.keys
-    switch = css_select("input[name='options[ai_local_chat_first]'][role=switch]").sole
-    assert_equal I18n.t("settings.ai.routes.index.local_chat_first"), css_select("##{switch["aria-labelledby"]}").sole.text.strip
-    advanced = css_select("form[action='#{settings_ai_route_path(:chat)}'] fieldset").first
-    assert_equal %w[entries[0][json_mode] entries[0][prompt]], advanced.css("select, input").first(2).pluck("name")
-    assert_empty advanced.css("[id]").pluck("id").grep(/[\[\]]/), "Turbo's morph can't look up an id with brackets"
-    assert_empty advanced.css("label").pluck("for") - advanced.css("[id]").pluck("id"), "a label names no field"
-  end
-
   test "a save replaces the feature's list in the submitted order" do
     post_list(:categorize, ai_models(:qwen), ai_models(:gpt_mini))
 
-    assert_redirected_to settings_ai_routes_url(anchor: "categorize")
+    assert_redirected_to settings_ai_server_url(anchor: "categorize")
     assert_equal %w[qwen3-8b gpt-4.1-mini], names_for(:categorize)
     assert_equal [ 0, 1 ], AiRoute.where(feature: "categorize").order(:position).pluck(:position)
   end
@@ -75,17 +38,53 @@ class Settings::Ai::RoutesControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[gpt-4.1-mini openclaw/main], names_for(:chat)
   end
 
-  test "copy chat route copies chat's capable models in order, without agents or entry settings" do
-    AiRoute.where(feature: "chat").delete_all
-    AiRoute.create!(feature: "chat", position: 0, ai_model: ai_models(:qwen), json_mode: "none")
-    AiRoute.create!(feature: "chat", position: 1, ai_model: ai_models(:openclaw))
-    AiRoute.create!(feature: "chat", position: 2, ai_model: ai_models(:gpt_mini))
+  test "saving chat's models keeps its agents, and reordering agents keeps its models" do
+    other = AiModel.create!(ai_endpoint: ai_endpoints(:agent), name: "openclaw/money")
+    AiRoute.create!(feature: "chat", position: 2, ai_model: other)
 
-    post copy_chat_settings_ai_route_url(:bill_setup)
+    post_list(:chat, ai_models(:qwen))
+    assert_equal %w[qwen3-8b openclaw/main openclaw/money], names_for(:chat)
 
-    assert_equal %w[qwen3-8b gpt-4.1-mini], names_for(:bill_setup)
-    assert_nil AiRoute.find_by(feature: "bill_setup", position: 0).json_mode
-    assert_includes flash[:notice], "openclaw/main"
+    patch settings_ai_route_url(:chat), params: { agents: "1", entries: { "0" => { ai_model_id: other.id }, "1" => { ai_model_id: ai_models(:openclaw).id } } }
+    assert_equal %w[qwen3-8b openclaw/money openclaw/main], names_for(:chat)
+  end
+
+  test "a feature turned back to its own list has the one it had" do
+    post_list(:bill_setup, ai_models(:qwen))
+
+    patch follow_chat_settings_ai_route_url(:bill_setup), params: { follow_chat: "1" }
+    assert_equal %w[gpt-4.1-mini], in_force(:bill_setup)
+    patch follow_chat_settings_ai_route_url(:bill_setup), params: { follow_chat: "0" }
+    assert_equal %w[qwen3-8b], in_force(:bill_setup)
+
+    patch follow_chat_settings_ai_route_url(:chat), params: { follow_chat: "1" }
+    assert_response :not_found
+  end
+
+  test "thinking is saved for one model, without touching the list" do
+    thinker = AiModel.create!(ai_endpoint: ai_endpoints(:gpu), name: "thinker", capabilities: %w[tools streaming structured_output thinking])
+    post_list(:detect_merchants, ai_models(:gpt_mini), thinker)
+
+    patch thinking_settings_ai_route_url(:detect_merchants), params: { ai_model_id: thinker.id, reasoning_effort: "low" }
+    assert_equal [ nil, "low" ], AiRoute.in_order(:detect_merchants).map(&:reasoning_effort)
+    assert_equal [ nil, "low" ], AiRoute.in_order(:enhance_merchants).map(&:reasoning_effort), "the features that share the list"
+
+    patch thinking_settings_ai_route_url(:detect_merchants), params: { ai_model_id: thinker.id, reasoning_effort: "" }
+    assert_equal [ nil, nil ], AiRoute.in_order(:detect_merchants).map(&:reasoning_effort)
+
+    patch thinking_settings_ai_route_url(:detect_merchants), params: { ai_model_id: ai_models(:gpt_mini).id, reasoning_effort: "low" }
+    assert flash[:alert].present?, "a model that can't think takes no level"
+  end
+
+  test "a change redraws only its own row, and chat's redraws every feature that may follow it" do
+    Setting.ai_own_model_features = %w[categorize]
+    patch settings_ai_route_url(:categorize), params: { entries: { "0" => { ai_model_id: ai_models(:qwen).id } }, focus: ai_models(:qwen).id }, headers: { "Accept" => "text/vnd.turbo-stream.html" }
+    assert_response :success
+    assert_equal %w[categorize], css_select("turbo-stream").pluck("target")
+    assert_includes response.body, "autofocus"
+
+    patch settings_ai_route_url(:chat), params: { entries: { "0" => { ai_model_id: ai_models(:qwen).id } } }, headers: { "Accept" => "text/vnd.turbo-stream.html" }
+    assert_equal Ai::Routes::PAGE_FEATURES.map(&:to_s) + %w[agents], css_select("turbo-stream").pluck("target")
   end
 
   test "the options save tool rounds, the timeout and local chat first" do
@@ -112,6 +111,8 @@ class Settings::Ai::RoutesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def in_force(feature) = Ai::Config.from_tables.routes_for(feature).map { _1.model.name }
+
     def post_list(feature, *models)
       patch settings_ai_route_url(feature), params: { entries: models.each_with_index.to_h { |model, index| [ index.to_s, { ai_model_id: model.id } ] } }
     end
