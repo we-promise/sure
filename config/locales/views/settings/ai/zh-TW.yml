@@ -10,7 +10,6 @@ zh-TW:
           save: 儲存
           subtitle: 每個家庭本月使用伺服器金鑰的 AI 支出，以及其上限。
           usage: 支出明細
-          endpoint_at_limit: "%{endpoint} 已達到它本身的每月上限，因此所有家庭在該端點的付費呼叫都已停止。"
           title: 家庭
         update:
           invalid: 上限必須是零或以上的金額，留空表示無上限。

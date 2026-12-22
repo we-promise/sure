@@ -9,7 +9,6 @@ it:
           privacy: Le chiavi, i modelli e la spesa relativi di una famiglia non vengono mostrati qui.
           save: Salva
           usage: Come è stato speso
-          endpoint_at_limit: "%{endpoint} ha raggiunto il proprio limite mensile, quindi le chiamate a pagamento lì sono state interrotte per tutte le famiglie."
           subtitle: La spesa per l'IA di ogni famiglia con le chiavi del server questo mese, e il suo limite.
           title: Famiglie
         update:

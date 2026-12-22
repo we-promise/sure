@@ -9,7 +9,6 @@ zh-CN:
           privacy: 此处不显示家庭自己的密钥、模型及其支出。
           save: 保存
           usage: 支出明细
-          endpoint_at_limit: "%{endpoint} 已达到其自身的月度上限，因此该端点的付费调用已对所有家庭停止。"
           subtitle: 本月每个家庭使用服务器密钥产生的 AI 支出及其上限。
           title: 家庭
         update:
