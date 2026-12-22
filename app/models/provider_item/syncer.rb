@@ -1,7 +1,8 @@
 # Syncs one provider item: import, count linked and unlinked provider accounts,
 # process the linked ones and schedule their balance syncs. Status text and
 # errors come from `<key>_items.syncer.*`; a subclass names its credential
-# errors in #credentials_error?.
+# errors in #credentials_error? and may override the hooks #import_arguments,
+# #process_arguments, #import_result_errors and #awaiting_setup_accounts.
 class ProviderItem::Syncer
   include SyncStats::Collector
 
@@ -21,10 +22,13 @@ class ProviderItem::Syncer
 
   def perform_sync(sync)
     sync_errors = []
+    # One reading of the clock for the whole sync, given to both the import
+    # and the processing hooks.
+    synced_at = Time.current
 
     # Phase 1: Import data from the provider API
     update_status(sync, :importing_accounts)
-    import_result = provider_item.public_send(:"import_latest_#{provider_key}_data", sync_start_date: sync.window_start_date)
+    import_result = provider_item.public_send(:"import_latest_#{provider_key}_data", **import_arguments(sync, synced_at: synced_at))
     sync_errors.concat(import_result_errors(import_result))
 
     # Phase 2: Collect setup statistics
@@ -32,7 +36,7 @@ class ProviderItem::Syncer
 
     total_count, linked_count = provider_item.provider_accounts.left_joins(:account_provider)
                                              .pick(Arel.sql("COUNT(*)"), Arel.sql("COUNT(account_providers.id)"))
-    unlinked_count = total_count - linked_count
+    unlinked_count = awaiting_setup_accounts&.count || total_count - linked_count
     collect_provider_setup_stats(
       sync,
       total_count: total_count,
@@ -54,7 +58,7 @@ class ProviderItem::Syncer
       update_status(sync, :processing_transactions)
       mark_import_started(sync)
       Rails.logger.info "#{self.class.name} - Processing #{linked_count} linked accounts"
-      process_results = provider_item.process_accounts
+      process_results = provider_item.process_accounts(**process_arguments(synced_at: synced_at))
       sync_errors.concat(result_failure_errors(process_results, category: :account_processing_error, message_key: :account_processing_failed))
       Rails.logger.info "#{self.class.name} - Finished processing accounts"
       collect_processing_warnings(sync, linked_accounts)
@@ -125,6 +129,24 @@ class ProviderItem::Syncer
       setup_stats
     end
 
+    # The keyword arguments for `import_latest_<key>_data`.
+    def import_arguments(sync, synced_at:)
+      { sync_start_date: sync.window_start_date }
+    end
+
+    # The keyword arguments for `process_accounts`.
+    def process_arguments(synced_at:)
+      {}
+    end
+
+    # The unlinked provider accounts still awaiting setup, or nil to count every
+    # unlinked one. A provider that remembers a skipped account narrows it.
+    def awaiting_setup_accounts
+      nil
+    end
+
+    # The sync errors an import result reports. A provider whose import
+    # reports failures another way overrides this.
     def import_result_errors(result)
       return [] if result.is_a?(Hash) && result[:success]
 

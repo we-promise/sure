@@ -15,14 +15,13 @@ es:
         other: "%{count} instituciones"
     errors:
       provider_not_configured: "El proveedor Redbark no está configurado"
+    syncer:
+      accounts_need_setup: "%{count} cuentas necesitan configuración..."
+      calculating_balances: Calculando saldos...
+      checking_account_configuration: Comprobando configuración de la cuenta...
+      importing_accounts: Importando cuentas desde Redbark...
+      processing_transactions: Procesando transacciones...
     sync:
-      status:
-        importing: "Importando cuentas desde Redbark..."
-        processing: "Procesando transacciones..."
-        calculating: "Calculando saldos..."
-        importing_data: "Importando datos de cuenta..."
-        checking_setup: "Comprobando configuración de la cuenta..."
-        needs_setup: "%{count} cuentas necesitan configuración..."
       success: "Sincronización iniciada"
     panel:
       step_1: "Crea una clave API en app.redbark.com, en Ajustes"

@@ -16,16 +16,35 @@ en:
         other: "%{count} institutions"
     errors:
       provider_not_configured: "Redbark provider is not configured"
+      unexpected_error: "An unexpected error occurred. Please try again later."
+    syncer:
+      account_processing_failed:
+        one: "%{count} Redbark account failed while processing."
+        other: "%{count} Redbark accounts failed while processing."
+      account_sync_failed:
+        one: "%{count} Redbark account sync could not be scheduled."
+        other: "%{count} Redbark account syncs could not be scheduled."
+      accounts_failed:
+        one: "Redbark import: %{count} account failed to update"
+        other: "Redbark import: %{count} accounts failed to update"
+      accounts_need_setup:
+        one: "%{count} account needs setup..."
+        other: "%{count} accounts need setup..."
+      balances_failed: "Accounts whose balance could not be refreshed: %{count}"
+      calculating_balances: "Calculating balances..."
+      checking_account_configuration: "Checking account configuration..."
+      credentials_invalid: "Invalid Redbark API key. Update it in Provider Settings."
+      failed: "Sync failed. Please try again or contact support."
+      import_failed: "Redbark import failed."
+      import_failed_with_error: "Redbark import: %{error}"
+      importing_accounts: "Importing accounts from Redbark..."
+      processing_transactions: "Processing transactions..."
+      transactions_failed:
+        one: "Redbark import: transaction fetch failed for %{count} account"
+        other: "Redbark import: transaction fetch failed for %{count} accounts"
 
     # Syncer status messages
     sync:
-      status:
-        importing: "Importing accounts from Redbark..."
-        processing: "Processing transactions..."
-        calculating: "Calculating balances..."
-        importing_data: "Importing account data..."
-        checking_setup: "Checking account configuration..."
-        needs_setup: "%{count} accounts need setup..."
       success: "Sync started"
 
     # Panel (settings view)
@@ -95,9 +114,32 @@ en:
       link_accounts: "Link selected accounts"
       no_accounts_found: "No accounts found. Please check your API key configuration."
       no_api_key: "Redbark API key is not configured. Please configure it in Settings."
+      no_api_token: "Redbark API key is not configured. Please configure it in Settings."
       no_credentials_configured: "Please configure your Redbark credentials first in Provider Settings."
       no_name_placeholder: "(No name)"
+      select_connection: "Choose a Redbark connection in Provider Settings."
       title: "Select Redbark Accounts"
+      unexpected_error: "An unexpected error occurred. Please try again later."
+
+    # Link new accounts
+    link_accounts:
+      all_already_linked:
+        one: "The selected account (%{names}) is already linked"
+        other: "All %{count} selected accounts are already linked: %{names}"
+      api_error: "API error: %{message}"
+      invalid_account_names:
+        one: "Cannot link account with blank name"
+        other: "Cannot link %{count} accounts with blank names"
+      invalid_account_type: "Unsupported Redbark account type"
+      link_failed: "Failed to link accounts"
+      no_accounts_selected: "Please select at least one account"
+      no_api_token: "Redbark API key is not configured. Please configure it in Settings."
+      partial_invalid: "Successfully linked %{created_count} account(s), %{already_linked_count} were already linked, %{invalid_count} account(s) had invalid names"
+      partial_success: "Successfully linked %{created_count} account(s). %{already_linked_count} account(s) were already linked: %{already_linked_names}"
+      select_connection: "Choose a Redbark connection before linking accounts."
+      success:
+        one: "Successfully linked %{count} account"
+        other: "Successfully linked %{count} accounts"
 
     # Select existing account view
     select_existing_account:
@@ -118,11 +160,14 @@ en:
       no_accounts: "No unlinked Redbark accounts found."
       no_accounts_found: "No Redbark accounts found. Please check your API key configuration."
       no_api_key: "Redbark API key is not configured. Please configure it in Settings."
+      no_api_token: "Redbark API key is not configured. Please configure it in Settings."
       no_credentials_configured: "Please configure your Redbark credentials first in Provider Settings."
       no_name_placeholder: "(No name)"
+      select_connection: "Choose a Redbark connection in Provider Settings."
       settings_link: "Go to Provider Settings"
       subtitle: "Choose a Redbark account"
       title: "Link %{account_name} with Redbark"
+      unexpected_error: "An unexpected error occurred. Please try again later."
 
     # Link existing account
     link_existing_account:
@@ -133,6 +178,8 @@ en:
       provider_account_not_found: "Redbark account not found"
       missing_parameters: "Missing required parameters"
       no_api_key: "Redbark API key not found. Please configure it in Provider Settings."
+      no_api_token: "Redbark API key not found. Please configure it in Provider Settings."
+      select_connection: "Choose a Redbark connection before linking accounts."
       success: "Successfully linked %{account_name} with Redbark"
 
     # Setup accounts wizard
@@ -150,6 +197,7 @@ en:
       no_accounts: "No unlinked accounts found from this Redbark connection."
       no_accounts_to_setup: "No Accounts to Set Up"
       no_api_key: "Redbark API key is not configured. Please check your connection settings."
+      no_api_token: "Redbark API key is not configured. Please check your connection settings."
       select_all: "Select all"
       account_types:
         skip: "Skip this account"
@@ -199,8 +247,12 @@ en:
     complete_account_setup:
       all_skipped: "All accounts were skipped. No accounts were created."
       creation_failed: "Failed to create accounts: %{error}"
+      creation_failed_count: "Failed to create %{count} account(s)."
       creation_failed_generic: "Failed to create accounts."
+      partial_skipped: "Successfully created %{created_count} account(s); %{skipped_count} account(s) were skipped."
+      partial_success: "Successfully created %{created_count} account(s), but %{failed_count} account(s) failed."
       setup_failed: "%{count} account(s) could not be created. Nothing else was changed - fix the issue and try again."
       no_accounts: "No accounts to set up."
       success: "Successfully created %{count} account(s)."
+      unexpected_error: "An unexpected error occurred"
 
