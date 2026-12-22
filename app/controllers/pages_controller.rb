@@ -140,6 +140,7 @@ class PagesController < ApplicationController
         permitted["section_order"] = prefs[:section_order] if prefs[:section_order].is_a?(Array)
         permitted["dashboard_section_layout"] = prefs[:dashboard_section_layout].to_unsafe_h if prefs[:dashboard_section_layout].respond_to?(:to_unsafe_h)
         permitted["cashflow_sankey_group_by"] = prefs[:cashflow_sankey_group_by] if User::CASHFLOW_SANKEY_GROUPINGS.include?(prefs[:cashflow_sankey_group_by])
+        permitted["net_cash_account_ids"] = prefs[:net_cash_account_ids].compact_blank if prefs[:net_cash_account_ids].is_a?(Array)
         permitted["cashflow_preview_enabled"] = ActiveModel::Type::Boolean.new.cast(prefs[:cashflow_preview_enabled]) if prefs.key?(:cashflow_preview_enabled)
       end
     end
@@ -902,20 +903,19 @@ class PagesController < ApplicationController
     def build_money_flow_data(income_statement, selected_month, account_ids)
       months = (MONEY_FLOW_CHART_MONTHS - 1).downto(0).map { |i| selected_month - i.months }
 
-      selected_period = nil
-      selected_totals = nil
+      # Cap at today so an in-progress month (most commonly the current one)
+      # doesn't report totals for its not-yet-arrived days.
+      selected_end_date = [ selected_month.end_of_month, Date.current ].min
+      selected_period = Period.custom(start_date: selected_month, end_date: selected_end_date)
+      selected_totals = income_statement.totals_for(selected_period, account_ids: account_ids)
+
+      # One grouped query for every bar rather than a totals query per month.
+      chart_period = Period.custom(start_date: months.first, end_date: selected_end_date)
+      monthly_totals = income_statement.monthly_income_expense_totals(period: chart_period, account_ids: account_ids)
 
       bars = months.map do |month_start|
-        # Cap at today so an in-progress month (most commonly the current one)
-        # doesn't report totals for its not-yet-arrived days.
         end_date = [ month_start.end_of_month, Date.current ].min
-        period = Period.custom(start_date: month_start, end_date: end_date)
-        totals = income_statement.totals_for(period, account_ids: account_ids)
-
-        if month_start == selected_month
-          selected_period = period
-          selected_totals = totals
-        end
+        totals = monthly_totals.fetch(month_start, {})
 
         {
           date: month_start,
@@ -926,8 +926,8 @@ class PagesController < ApplicationController
           # collide with its neighbours on a phone. The bar chart measures the
           # rendered labels and drops to this when they overlap.
           short_label: I18n.l(month_start, format: "%b"),
-          income: totals.income_money.amount.to_f.round(2),
-          expense: totals.expense_money.amount.to_f.round(2),
+          income: totals.fetch(:income, 0).to_f.round(2),
+          expense: totals.fetch(:expense, 0).to_f.round(2),
           highlighted: month_start == selected_month,
           partial: end_date < month_start.end_of_month
         }

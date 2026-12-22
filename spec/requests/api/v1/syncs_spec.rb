@@ -15,8 +15,8 @@ RSpec.describe "Api::V1::Syncs", type: :request do
   let(:user) do
     family.users.create!(
       email: "sync-api-user@example.com",
-      password: "password123",
-      password_confirmation: "password123"
+      password: "Password123!",
+      password_confirmation: "Password123!"
     )
   end
 
@@ -53,7 +53,7 @@ RSpec.describe "Api::V1::Syncs", type: :request do
       security [ { apiKeyAuth: [] } ]
       produces "application/json"
       parameter name: :page, in: :query, type: :integer, required: false, description: "Page number (default: 1)"
-      parameter name: :per_page, in: :query, type: :integer, required: false, description: "Items per page (default: 25, max: 100)"
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
 
       response "200", "syncs listed" do
         schema "$ref" => "#/components/schemas/SyncCollection"

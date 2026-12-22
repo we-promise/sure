@@ -139,8 +139,8 @@
               <p><%= group[:label] %><span class="text-subdued mx-1">&middot;</span><%= group[:segments].size %></p>
             </div>
             <div class="ml-auto text-right flex items-center gap-6">
-              <div class="w-16 @2xl:w-40">
-                <p class="privacy-sensitive normal-case text-primary"><%= format_money Money.new(group[:total], cashflow_data[:currency]) %></p>
+              <div class="min-w-16 @2xl:min-w-40">
+                <p class="privacy-sensitive normal-case text-primary whitespace-nowrap"><%= format_money Money.new(group[:total], cashflow_data[:currency]) %></p>
               </div>
               <div class="w-16">
                 <p><%= t(".weight") %></p>
