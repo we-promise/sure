@@ -865,12 +865,19 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     @provider.stubs(:client).returns(chart_client)
     @provider.stubs(:throttle_request)
 
+    DebugLogEntry.expects(:capture).once.with(has_entries(
+      category: "security_split", provider_key: "yahoo_finance",
+      message: "YahooFinance split row discarded: terms do not describe a split",
+      metadata: has_entries(numerator: 1, denominator: 1)
+    ))
+
     response = @provider.fetch_security_splits(
       symbol: "DXJ", exchange_operating_mic: "ARCX", start_date: Date.new(2025, 1, 1), end_date: ex_date
     )
 
     assert response.success?
     assert @provider.supports_splits?
+    assert @provider.split_adjusted_prices?
     assert_equal [ Date.new(2025, 3, 3), ex_date ], response.data.map(&:ex_date)
     assert_equal [ [ 1, 10 ], [ 2, 1 ] ], response.data.map { |split| [ split.numerator, split.denominator ] }
   end

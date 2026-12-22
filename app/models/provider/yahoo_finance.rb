@@ -472,7 +472,13 @@ class Provider::YahooFinance < Provider
 
       (chart_data.dig("events", "splits") || {}).values.filter_map do |event|
         numerator, denominator = split_terms(event["numerator"], event["denominator"])
-        next unless numerator
+        unless numerator
+          capture_discarded_split_row(
+            "terms do not describe a split", provider_key: "yahoo_finance",
+            symbol: symbol, numerator: event["numerator"], denominator: event["denominator"], date: event["date"]
+          )
+          next
+        end
 
         ex_date = zone.at(event["date"].to_i).to_date
         next unless dates.cover?(ex_date)

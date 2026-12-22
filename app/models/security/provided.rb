@@ -672,7 +672,9 @@ module Security::Provided
   # its ex-date, and restated for it when they were stored since. The second
   # kind is fetched again, before the split is recorded and holders are
   # rebuilt from them. Only for a split this provider has not recorded on the
-  # same terms, and not for one entered by hand, which stays as it is.
+  # same terms, and not for one entered by hand, which stays as it is. "Since"
+  # starts a day early: an ex-date begins before midnight UTC in Asia-Pacific,
+  # and fetching a close that was already as traded gives the same close.
   # Returns the error that kept them from being replaced, or nil.
   def restate_prices_for(reported, provider, source)
     return if reported.empty?
@@ -686,7 +688,7 @@ module Security::Provided
     end
 
     first_restated_on = changed.filter_map do |split|
-      prices.where(date: ...split.ex_date, updated_at: split.ex_date.beginning_of_day..).minimum(:date)
+      prices.where(date: ...split.ex_date, updated_at: (split.ex_date - 1).beginning_of_day..).minimum(:date)
     end.min
     return if first_restated_on.nil?
 

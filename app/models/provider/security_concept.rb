@@ -91,16 +91,40 @@ module Provider::SecurityConcept
     false
   end
 
+  # Split terms up to this size are kept exactly as reported.
+  MAX_EXACT_SPLIT_TERM = 10_000
+
+  # How far, as a share of the ratio, a split may move to reach simpler terms.
+  SPLIT_RATIO_TOLERANCE = Rational(1, 1_000_000)
+
   # A provider's split terms as whole numbers of new shares per old ones,
   # reduced: 3.0 and 1.0 become 3 and 1, and a 1.5-for-1 split becomes 3 and 2.
-  # Nil for terms that are missing, not positive, or change nothing.
+  # A ratio sent as a long decimal becomes the simplest one it can stand for:
+  # 1.0526315789473684 is 20 for 19. Nil for terms that are missing, not
+  # positive, too large to store, or change nothing.
   def split_terms(new_shares, old_shares)
     ratio = Rational(new_shares.to_s) / Rational(old_shares.to_s)
-    return nil unless ratio.positive? && ratio != 1
+    return nil unless ratio.positive?
 
-    [ ratio.numerator, ratio.denominator ]
+    ratio = ratio.rationalize(ratio * SPLIT_RATIO_TOLERANCE) if [ ratio.numerator, ratio.denominator ].max > MAX_EXACT_SPLIT_TERM
+    terms = [ ratio.numerator, ratio.denominator ]
+    terms unless ratio == 1 || terms.max > ::Security::Split::MAX_TERM
   rescue ArgumentError, TypeError, ZeroDivisionError
     nil
+  end
+
+  # Records a split row the provider sent but this app could not read. The
+  # range stays marked checked (Security::Provided::SPLIT_CHECK_INTERVAL), so
+  # without an entry a dropped split looks like an answer with no splits.
+  def capture_discarded_split_row(reason, provider_key:, **metadata)
+    DebugLogEntry.capture(
+      category: "security_split",
+      level: "warn",
+      message: "#{self.class.name.demodulize} split row discarded: #{reason}",
+      source: self.class.name,
+      provider_key: provider_key,
+      metadata: metadata.compact
+    )
   end
 
   # Whether this provider can answer for a security's sector/industry.

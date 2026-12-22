@@ -11,11 +11,14 @@ class Security::Split < ApplicationRecord
   # that writes splits adds itself here.
   SOURCES = %w[manual snaptrade twelve_data yahoo_finance].freeze
 
+  # The largest term the integer columns hold.
+  MAX_TERM = 2**31 - 1
+
   belongs_to :security
 
   validates :ex_date, :source, presence: true
   validates :source, inclusion: { in: SOURCES }, allow_blank: true
-  validates :numerator, :denominator, numericality: { only_integer: true, greater_than: 0 }
+  validates :numerator, :denominator, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: MAX_TERM }
   validates :ex_date, uniqueness: { scope: :security_id }
   validate :changes_the_share_count
 

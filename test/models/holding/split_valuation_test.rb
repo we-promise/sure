@@ -16,7 +16,7 @@ class Holding::SplitValuationTest < ActiveSupport::TestCase
     account = linked_account(qty: 100)
     store_prices(before: 1000, after: 100, stored: :as_they_happened)
 
-    import_split(numerator: 10, denominator: 1, close: 100, refetches: false)
+    import_split(numerator: 10, denominator: 1, close: 100)
 
     assert_steady_value account, 10_000, qty_before: 10, qty_after: 100
   end
@@ -25,7 +25,7 @@ class Holding::SplitValuationTest < ActiveSupport::TestCase
     account = linked_account(qty: 100)
     store_prices(before: 100, after: 100, stored: :today)
 
-    import_split(numerator: 10, denominator: 1, close: 100, refetches: true)
+    import_split(numerator: 10, denominator: 1, close: 100)
 
     assert_equal 1000, price_on(@ex_date - 1)
     assert_steady_value account, 10_000, qty_before: 10, qty_after: 100
@@ -35,7 +35,7 @@ class Holding::SplitValuationTest < ActiveSupport::TestCase
     account = linked_account(qty: 10)
     store_prices(before: 10, after: 100, stored: :as_they_happened)
 
-    import_split(numerator: 1, denominator: 10, close: 100, refetches: false)
+    import_split(numerator: 1, denominator: 10, close: 100)
 
     assert_steady_value account, 1000, qty_before: 100, qty_after: 10
   end
@@ -44,7 +44,7 @@ class Holding::SplitValuationTest < ActiveSupport::TestCase
     account = linked_account(qty: 10)
     store_prices(before: 100, after: 100, stored: :today)
 
-    import_split(numerator: 1, denominator: 10, close: 100, refetches: true)
+    import_split(numerator: 1, denominator: 10, close: 100)
 
     assert_equal 10, price_on(@ex_date - 1)
     assert_steady_value account, 1000, qty_before: 100, qty_after: 10
@@ -55,7 +55,7 @@ class Holding::SplitValuationTest < ActiveSupport::TestCase
     create_trade(@security, account: account, qty: 10, date: @start_date, price: 1000)
     store_prices(before: 100, after: 100, stored: :today)
 
-    import_split(numerator: 10, denominator: 1, close: 100, refetches: true)
+    import_split(numerator: 10, denominator: 1, close: 100)
 
     assert_steady_value account, 10_000, qty_before: 10, qty_after: 100
   end
@@ -63,7 +63,7 @@ class Holding::SplitValuationTest < ActiveSupport::TestCase
   test "prices fetched again after the split is recorded stay as traded" do
     account = linked_account(qty: 100)
     store_prices(before: 100, after: 100, stored: :today)
-    import_split(numerator: 10, denominator: 1, close: 100, refetches: true)
+    import_split(numerator: 10, denominator: 1, close: 100)
 
     @security.import_provider_prices(start_date: @start_date, end_date: Date.current, clear_cache: true)
 
@@ -95,7 +95,7 @@ class Holding::SplitValuationTest < ActiveSupport::TestCase
     end
 
     # The provider quotes `close` on every day, before and after the split.
-    def import_split(numerator:, denominator:, close:, refetches:)
+    def import_split(numerator:, denominator:, close:)
       quotes = ((@start_date - 10)..Date.current).map do |date|
         Provider::SecurityConcept::Price.new(symbol: "SPLT", date: date, price: close, currency: "USD", exchange_operating_mic: "XNAS")
       end
@@ -105,7 +105,7 @@ class Holding::SplitValuationTest < ActiveSupport::TestCase
       provider = mock("price provider")
       provider.stubs(supports_splits?: true, split_adjusted_prices?: true, class: Provider::YahooFinance)
       provider.stubs(:fetch_security_splits).returns(provider_success_response([ split ]))
-      provider.stubs(:fetch_security_prices).returns(provider_success_response(quotes)) if refetches
+      provider.stubs(:fetch_security_prices).returns(provider_success_response(quotes))
       @security.stubs(:price_data_provider).returns(provider)
 
       perform_enqueued_jobs only: SecuritySplitRematerializeJob do

@@ -663,14 +663,20 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     )
   end
 
-  def stub_split_provider(response, provider_class: Provider::YahooFinance)
+  # Without a response, a test sets its own expectation for the split fetch: a
+  # stub left beside it would absorb the calls that expectation should refuse.
+  def stub_split_provider(response = nil, provider_class: Provider::YahooFinance)
     provider = mock("splits_provider")
     provider.stubs(:supports_splits?).returns(true)
     provider.stubs(:split_adjusted_prices?).returns(true)
     provider.stubs(:class).returns(provider_class)
-    provider.stubs(:fetch_security_splits).returns(response)
+    provider.stubs(:fetch_security_splits).returns(response) if response
     @security.stubs(:price_data_provider).returns(provider)
     provider
+  end
+
+  def quote(date, price)
+    Provider::SecurityConcept::Price.new(symbol: "AAPL", date: date, price: price, currency: "USD", exchange_operating_mic: nil)
   end
 
   def use_memory_cache
@@ -727,7 +733,7 @@ class Security::ProvidedTest < ActiveSupport::TestCase
 
   test "import_provider_splits asks the provider at most once per interval" do
     use_memory_cache
-    provider = stub_split_provider(provider_success_response([]))
+    provider = stub_split_provider
     provider.expects(:fetch_security_splits).once.returns(provider_success_response([]))
 
     2.times { @security.import_provider_splits(start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 10, 9)) }
@@ -735,7 +741,7 @@ class Security::ProvidedTest < ActiveSupport::TestCase
 
   test "import_provider_splits skips a range inside one already checked" do
     use_memory_cache
-    provider = stub_split_provider(provider_success_response([]))
+    provider = stub_split_provider
     provider.expects(:fetch_security_splits).once.returns(provider_success_response([]))
     today = Date.new(2026, 10, 9)
 
@@ -746,7 +752,7 @@ class Security::ProvidedTest < ActiveSupport::TestCase
 
   test "import_provider_splits asks for a longer range and remembers it" do
     use_memory_cache
-    provider = stub_split_provider(provider_success_response([]))
+    provider = stub_split_provider
     provider.expects(:fetch_security_splits).twice.returns(provider_success_response([]))
     today = Date.new(2026, 10, 9)
 
@@ -757,7 +763,7 @@ class Security::ProvidedTest < ActiveSupport::TestCase
 
   test "import_provider_splits does not count the days between two separate ranges as checked" do
     use_memory_cache
-    provider = stub_split_provider(provider_success_response([]))
+    provider = stub_split_provider
     provider.expects(:fetch_security_splits).times(3).returns(provider_success_response([]))
 
     @security.import_provider_splits(start_date: Date.new(2020, 1, 1), end_date: Date.new(2020, 2, 1))
@@ -767,7 +773,7 @@ class Security::ProvidedTest < ActiveSupport::TestCase
 
   test "import_provider_splits asks once per interval for a security outside the provider's plan" do
     use_memory_cache
-    provider = stub_split_provider(nil, provider_class: Provider::TwelveData)
+    provider = stub_split_provider(provider_class: Provider::TwelveData)
     error = Provider::TwelveData::PlanLimitedError.new("This symbol is available starting with Pro")
     provider.expects(:fetch_security_splits).once.returns(provider_error_response(error))
 
@@ -797,10 +803,61 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     provider = stub_split_provider(provider_success_response([ split_value(ex_date, 2, 1) ]))
     provider.expects(:fetch_security_prices).never
     Security::Price.where(security: @security).delete_all
-    @security.prices.create!(date: ex_date - 1, price: 100, currency: "USD", updated_at: (ex_date - 1).noon)
+    @security.prices.create!(date: ex_date - 1, price: 100, currency: "USD", updated_at: (ex_date - 2).noon)
 
     assert_equal 1, @security.import_provider_splits(start_date: ex_date - 30, end_date: Date.current)
     assert_equal 100, @security.prices.sole.price
+  end
+
+  test "import_provider_splits fetches a price stored the day before the ex-date again" do
+    use_memory_cache
+    ex_date = 10.days.ago.to_date
+    provider = stub_split_provider(provider_success_response([ split_value(ex_date, 2, 1) ]))
+    provider.stubs(:fetch_security_prices).returns(provider_success_response([ quote(ex_date - 1, 50) ]))
+    Security::Price.where(security: @security).delete_all
+    @security.prices.create!(date: ex_date - 1, price: 50, currency: "USD", updated_at: (ex_date - 1).noon)
+
+    assert_equal 1, @security.import_provider_splits(start_date: ex_date - 30, end_date: Date.current)
+    assert_equal 100, @security.prices.sole.price
+  end
+
+  test "import_provider_splits leaves the prices alone when a split entered by hand stands" do
+    use_memory_cache
+    ex_date = 10.days.ago.to_date
+    @security.splits.create!(ex_date: ex_date, numerator: 4, denominator: 1, source: "manual")
+    provider = stub_split_provider(provider_success_response([ split_value(ex_date, 2, 1) ]))
+    provider.expects(:fetch_security_prices).never
+    Security::Price.where(security: @security).delete_all
+    @security.prices.create!(date: ex_date - 1, price: 200, currency: "USD")
+
+    assert_equal 0, @security.import_provider_splits(start_date: ex_date - 30, end_date: Date.current)
+    assert_equal 200, @security.prices.sole.price
+  end
+
+  test "import_provider_splits records nothing when the provider returns no prices before the split" do
+    use_memory_cache
+    ex_date = 10.days.ago.to_date
+    provider = stub_split_provider(provider_success_response([ split_value(ex_date, 2, 1) ]))
+    provider.stubs(:fetch_security_prices).returns(provider_success_response([]))
+    Security::Price.where(security: @security).delete_all
+    @security.prices.create!(date: ex_date - 1, price: 50, currency: "USD")
+
+    assert_no_difference -> { @security.splits.count } do
+      assert_equal 0, @security.import_provider_splits(start_date: ex_date - 30, end_date: Date.current)
+    end
+    assert_nil @cache.read("security_split_check:#{@security.id}")
+    assert_equal 50, @security.prices.sole.price
+  end
+
+  test "import_provider_splits asks again within the interval when the cache is cleared" do
+    use_memory_cache
+    provider = stub_split_provider
+    provider.expects(:fetch_security_splits).twice.returns(provider_success_response([]))
+    range = { start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 10, 9) }
+
+    @security.import_provider_splits(**range)
+    @security.import_provider_splits(**range, clear_cache: true)
+    @security.import_provider_splits(**range)
   end
 
   test "as_traded_prices scales a close back by every split recorded after it" do
@@ -824,7 +881,7 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     date = ex_date - 1
     Security::Price.where(security: @security).delete_all
     @security.splits.create!(ex_date: ex_date, numerator: 2, denominator: 1, source: "yahoo_finance")
-    provider = stub_split_provider(nil)
+    provider = stub_split_provider
     provider.stubs(:fetch_security_price).returns(provider_success_response(
       Provider::SecurityConcept::Price.new(symbol: "AAPL", date: date, price: 50, currency: "USD", exchange_operating_mic: nil)
     ))

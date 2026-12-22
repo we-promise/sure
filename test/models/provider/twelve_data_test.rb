@@ -331,6 +331,28 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
     assert_equal({ "symbol" => "AAPL", "mic_code" => "XNGS", "start_date" => "2018-01-01", "end_date" => "2020-12-31" }, request.params)
   end
 
+  test "closes are declared as restated for later splits" do
+    assert @provider.split_adjusted_prices?
+  end
+
+  test "fetch_security_splits stores a ratio sent as a long decimal in terms the column holds" do
+    stub_splits(
+      "splits" => [
+        { "date" => "2020-01-02", "from_factor" => 1.0526315789473684, "to_factor" => 1 },
+        { "date" => "2020-02-03", "from_factor" => 0.06666666666666667, "to_factor" => 1 },
+        { "date" => "2020-03-02", "from_factor" => 1.234, "to_factor" => 1 },
+        { "date" => "2020-04-01", "from_factor" => 1, "to_factor" => 50_000 },
+        { "date" => "2020-05-01", "from_factor" => 1, "to_factor" => 5_000_000_000 },
+        { "date" => "2020-06-01", "from_factor" => 1.0000000001, "to_factor" => 1 }
+      ]
+    )
+
+    response = @provider.fetch_security_splits(symbol: "AAPL", start_date: Date.new(2020, 1, 1), end_date: Date.new(2020, 12, 31))
+
+    assert response.success?, response.error&.message
+    assert_equal [ [ 20, 19 ], [ 1, 15 ], [ 617, 500 ], [ 1, 50_000 ] ], response.data.map { |split| [ split.numerator, split.denominator ] }
+  end
+
   test "fetch_security_splits skips rows that change nothing, fall outside the range or cannot be read" do
     stub_splits(
       "splits" => [
