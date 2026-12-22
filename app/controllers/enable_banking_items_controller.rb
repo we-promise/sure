@@ -420,7 +420,7 @@ class EnableBankingItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     # Filter out Enable Banking accounts that are already linked to any account
@@ -437,7 +437,7 @@ class EnableBankingItemsController < ApplicationController
   end
 
   def link_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     enable_banking_account = EnableBankingAccount.find(params[:enable_banking_account_id])

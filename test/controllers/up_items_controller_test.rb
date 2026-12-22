@@ -23,7 +23,8 @@ class UpItemsControllerTest < ActionDispatch::IntegrationTest
     },
     provider_param: :up_account_id,
     params: -> { { up_item_id: @up_item.id } },
-    prepare: -> { UpItemsController.any_instance.stubs(:fetch_up_accounts_from_api).returns(nil) }
+    prepare: -> { UpItemsController.any_instance.stubs(:fetch_up_accounts_from_api).returns(nil) },
+    unshared_as_missing: true
   )
 
   # Redirecting back to Bank sync would collapse the open connection row.

@@ -296,7 +296,8 @@ class IndexaCapitalItemsControllerTest < ActionDispatch::IntegrationTest
       @item.indexa_capital_accounts.create!(name: "Indexa Fund", indexa_capital_account_id: SecureRandom.hex(4),
                                             currency: "EUR", current_balance: 1000)
     },
-    provider_param: :indexa_capital_account_id
+    provider_param: :indexa_capital_account_id,
+    unshared_as_missing: true
   )
 
   test "select accounts leaves the Add Account modal for Settings at the top level" do

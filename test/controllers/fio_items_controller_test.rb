@@ -268,7 +268,8 @@ class FioItemsControllerTest < ActionDispatch::IntegrationTest
       )
     },
     provider_param: :fio_account_id,
-    params: -> { { fio_item_id: @fio_item.id } }
+    params: -> { { fio_item_id: @fio_item.id } },
+    unshared_as_missing: true
   )
 
   test "select accounts leaves the Add Account modal for Settings at the top level" do

@@ -133,7 +133,8 @@ class TruelayerItemsControllerTest < ActionDispatch::IntegrationTest
         account_id: SecureRandom.hex(6), name: "TrueLayer Current", currency: "GBP"
       )
     },
-    provider_param: :truelayer_account_id
+    provider_param: :truelayer_account_id,
+    unshared_as_missing: true
   )
 
   test "links an unlinked TrueLayer account to a manual account" do

@@ -94,7 +94,7 @@ class CoinspotItemsController < ApplicationController
   # Renders the dialog for picking which unlinked CoinSpot account to attach
   # to an existing manual Crypto exchange account.
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     account_flow = coinspot_item_account_flow_context
@@ -121,7 +121,7 @@ class CoinspotItemsController < ApplicationController
   # Links a chosen unlinked CoinSpot account to an existing manual account
   # and queues a sync so its history imports immediately.
   def link_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     coinspot_item = coinspot_item_account_flow_context[:coinspot_item]

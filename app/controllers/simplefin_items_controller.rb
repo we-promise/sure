@@ -358,7 +358,7 @@ class SimplefinItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     # Allow explicit relinking by listing all available SimpleFIN accounts for the family.
@@ -384,7 +384,7 @@ class SimplefinItemsController < ApplicationController
   end
 
   def link_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     simplefin_account = SimplefinAccount.find(params[:simplefin_account_id])

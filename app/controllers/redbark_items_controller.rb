@@ -81,7 +81,7 @@ class RedbarkItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     @redbark_item = Current.family.redbark_items.first
@@ -97,7 +97,7 @@ class RedbarkItemsController < ApplicationController
   end
 
   def link_existing_account
-    account = Current.family.accounts.find(params[:account_id])
+    account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(account)
 
     redbark_item = Current.family.redbark_items.first

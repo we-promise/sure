@@ -347,7 +347,8 @@ class BinanceItemsControllerTest < ActionDispatch::IntegrationTest
     },
     provider_param: :binance_account_id,
     relinks: true,
-    dialog_names_linked: true
+    dialog_names_linked: true,
+    unshared_as_missing: true
   )
 
   private

@@ -205,7 +205,8 @@ class MonobankItemsControllerTest < ActionDispatch::IntegrationTest
     },
     provider_param: :monobank_account_id,
     params: -> { { monobank_item_id: @monobank_item.id } },
-    prepare: -> { MonobankItemsController.any_instance.stubs(:fetch_monobank_accounts_from_api).returns(nil) }
+    prepare: -> { MonobankItemsController.any_instance.stubs(:fetch_monobank_accounts_from_api).returns(nil) },
+    unshared_as_missing: true
   )
 
   test "select accounts leaves the Add Account modal for Settings at the top level" do

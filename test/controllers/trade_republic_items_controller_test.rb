@@ -334,7 +334,8 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
                                            currency: "EUR", current_balance: 1000)
     },
     provider_param: :trade_republic_account_id,
-    setup_url: ->(record) { setup_accounts_trade_republic_item_url(record.trade_republic_item) }
+    setup_url: ->(record) { setup_accounts_trade_republic_item_url(record.trade_republic_item) },
+    unshared_as_missing: true
   )
 
   test "successful QR polling can complete without a phone number" do

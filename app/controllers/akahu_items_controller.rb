@@ -130,7 +130,7 @@ class AkahuItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     if @account.account_providers.exists?
@@ -155,7 +155,7 @@ class AkahuItemsController < ApplicationController
   end
 
   def link_existing_account
-    account = Current.family.accounts.find(params[:account_id])
+    account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(account)
 
     akahu_item = requested_akahu_item

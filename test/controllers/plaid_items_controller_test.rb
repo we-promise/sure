@@ -221,7 +221,8 @@ class PlaidItemsControllerTest < ActionDispatch::IntegrationTest
                            plaid_type: "depository", plaid_subtype: "checking", currency: "USD",
                            current_balance: 1000, available_balance: 1000)
     },
-    provider_param: :plaid_account_id
+    provider_param: :plaid_account_id,
+    unshared_as_missing: true
   )
 
   # --- member-owned connections (issue #3579) ------------------------------

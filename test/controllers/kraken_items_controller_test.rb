@@ -363,7 +363,8 @@ class KrakenItemsControllerTest < ActionDispatch::IntegrationTest
                                            account_type: "combined", currency: "USD", current_balance: 1000)
     },
     provider_param: :kraken_account_id,
-    params: -> { { kraken_item_id: @second_item.id } }
+    params: -> { { kraken_item_id: @second_item.id } },
+    unshared_as_missing: true
   )
 
   test "cannot access another family's kraken item" do

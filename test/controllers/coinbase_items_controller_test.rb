@@ -297,7 +297,8 @@ class CoinbaseItemsControllerTest < ActionDispatch::IntegrationTest
     },
     provider_param: :coinbase_account_id,
     relinks: true,
-    dialog_names_linked: true
+    dialog_names_linked: true,
+    unshared_as_missing: true
   )
 
   # The orphan cleanup's enqueue runs once the relink transaction commits. If it

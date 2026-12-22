@@ -191,7 +191,8 @@ class Trading212ItemsControllerTest < ActionDispatch::IntegrationTest
                                         currency: "USD", current_balance: 1000)
     },
     provider_param: :trading212_account_id,
-    setup_url: ->(record) { setup_accounts_trading212_item_url(record.trading212_item) }
+    setup_url: ->(record) { setup_accounts_trading212_item_url(record.trading212_item) },
+    unshared_as_missing: true
   )
 
   test "select accounts leaves the Add Account modal for Settings at the top level" do

@@ -163,7 +163,7 @@ class TruelayerItemsController < ApplicationController
 
   # Links an unlinked TrueLayer account to an existing manual account.
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     @truelayer_accounts = TruelayerAccount.where(truelayer_item: Current.family.truelayer_items.active)
@@ -173,7 +173,7 @@ class TruelayerItemsController < ApplicationController
   end
 
   def link_existing_account
-    account = Current.family.accounts.find(params[:account_id])
+    account = Current.user.accessible_accounts.find(params[:account_id])
     truelayer_account = TruelayerAccount.where(truelayer_item: Current.family.truelayer_items.active).find(params[:truelayer_account_id])
 
     return unless require_linkable_account!(account)

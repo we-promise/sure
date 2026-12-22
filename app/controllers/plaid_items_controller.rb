@@ -85,7 +85,7 @@ class PlaidItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     @region = params[:region] || "us"
@@ -107,7 +107,7 @@ class PlaidItemsController < ApplicationController
   end
 
   def link_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     plaid_account = PlaidAccount.find(params[:plaid_account_id])

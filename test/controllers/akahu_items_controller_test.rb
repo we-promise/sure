@@ -140,7 +140,8 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
     },
     provider_param: :akahu_account_id,
     params: -> { { akahu_item_id: @akahu_item.id } },
-    prepare: -> { AkahuItemsController.any_instance.stubs(:fetch_akahu_accounts_from_api).returns(nil) }
+    prepare: -> { AkahuItemsController.any_instance.stubs(:fetch_akahu_accounts_from_api).returns(nil) },
+    unshared_as_missing: true
   )
 
   test "link accounts rejects unsafe return path on no selection redirect" do

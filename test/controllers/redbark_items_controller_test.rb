@@ -141,7 +141,8 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
       @redbark_item.redbark_accounts.create!(name: "Redbark Saver", redbark_account_id: SecureRandom.hex(6),
                                              currency: "AUD", current_balance: 100)
     },
-    provider_param: :redbark_account_id
+    provider_param: :redbark_account_id,
+    unshared_as_missing: true
   )
 
   test "complete_account_setup persists the chosen sync_start_date on the account" do

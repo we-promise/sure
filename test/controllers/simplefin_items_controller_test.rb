@@ -31,7 +31,8 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     },
     provider_param: :simplefin_account_id,
     relinks: true,
-    dialog_names_linked: false
+    dialog_names_linked: false,
+    unshared_as_missing: true
   )
 
   test "link_existing_account refuses to clear a legacy link held by an account the admin cannot write" do

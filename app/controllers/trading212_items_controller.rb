@@ -57,7 +57,7 @@ class Trading212ItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     @available_trading212_accounts = Current.family.trading212_items
@@ -71,7 +71,7 @@ class Trading212ItemsController < ApplicationController
   end
 
   def link_existing_account
-    account = Current.family.accounts.find_by(id: params[:account_id])
+    account = Current.user.accessible_accounts.find_by(id: params[:account_id])
     t212_account = Current.family.trading212_items
       .joins(:trading212_accounts)
       .where(trading212_accounts: { id: params[:trading212_account_id] })

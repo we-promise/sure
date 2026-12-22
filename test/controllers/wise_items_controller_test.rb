@@ -341,7 +341,8 @@ class WiseItemsControllerTest < ActionDispatch::IntegrationTest
                                        current_balance: 1000)
     },
     provider_param: :wise_account_id,
-    params: -> { { wise_item_id: @wise_item.id } }
+    params: -> { { wise_item_id: @wise_item.id } },
+    unshared_as_missing: true
   )
 
   test "select accounts leaves the Add Account modal for Settings at the top level" do

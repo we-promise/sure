@@ -303,7 +303,8 @@ class CoinspotItemsControllerTest < ActionDispatch::IntegrationTest
                                              account_type: "combined", currency: "AUD", current_balance: 1000)
     },
     provider_param: :coinspot_account_id,
-    params: -> { { coinspot_item_id: @second_item.id } }
+    params: -> { { coinspot_item_id: @second_item.id } },
+    unshared_as_missing: true
   )
 
   # unlink_all! captures a per-account failure on its result rather than

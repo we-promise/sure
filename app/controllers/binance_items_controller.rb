@@ -88,7 +88,7 @@ class BinanceItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     # Never offer (or name) a link held by an account the user cannot write.
@@ -103,7 +103,7 @@ class BinanceItemsController < ApplicationController
   end
 
   def link_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     binance_account = BinanceAccount

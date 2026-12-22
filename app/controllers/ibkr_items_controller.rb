@@ -62,7 +62,7 @@ class IbkrItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     ibkr_items = Current.family.ibkr_items.active
@@ -78,7 +78,7 @@ class IbkrItemsController < ApplicationController
   end
 
   def link_existing_account
-    account = Current.family.accounts.find_by(id: params[:account_id])
+    account = Current.user.accessible_accounts.find_by(id: params[:account_id])
     ibkr_account = Current.family.ibkr_items
       .joins(:ibkr_accounts)
       .where(ibkr_accounts: { id: params[:ibkr_account_id] })

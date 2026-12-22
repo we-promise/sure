@@ -486,7 +486,7 @@ class SnaptradeItemsController < ApplicationController
 
   def select_existing_account
     @account_id = params[:account_id]
-    @account = Current.family.accounts.find_by(id: @account_id)
+    @account = Current.user.accessible_accounts.find_by(id: @account_id)
     snaptrade_item = current_snaptrade_item
 
     unless snaptrade_item && @account
@@ -507,7 +507,7 @@ class SnaptradeItemsController < ApplicationController
     snaptrade_account_id = params[:snaptrade_account_id]
     snaptrade_item_id = params[:snaptrade_item_id]
 
-    account = Current.family.accounts.find_by(id: account_id)
+    account = Current.user.accessible_accounts.find_by(id: account_id)
     snaptrade_item = Current.family.snaptrade_items.find_by(id: snaptrade_item_id)
     snaptrade_account = snaptrade_item&.snaptrade_accounts&.find_by(id: snaptrade_account_id)
 

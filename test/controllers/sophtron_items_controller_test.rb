@@ -540,7 +540,7 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "connection_status refuses an unwritable account when the connection job succeeds" do
-    account = provider_link_member_account(nil, name: "Unshared Sophtron Checking")
+    account = provider_link_member_account("read_only", name: "Read-only Sophtron Checking")
     @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :requires_update)
     provider = mock
     provider.stubs(:get_job_information).with("job-1").returns({ JobID: "job-1", LastStatus: "AccountsReady" })
@@ -551,6 +551,20 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to accounts_path
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert_sophtron_job_untouched
+  end
+
+  test "connection_status answers an account the admin cannot see as an unknown id" do
+    account = provider_link_member_account(nil, name: "Unshared Sophtron Checking")
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :requires_update)
+    provider = mock
+    provider.expects(:get_job_information).never
+    provider.expects(:get_accounts).never
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    assert_provider_link_answered_as_missing(account) do |account_id|
+      get connection_status_sophtron_item_url(@item, poll_attempt: 5, post_mfa: true, account_id: account_id)
+    end
     assert_sophtron_job_untouched
   end
 
@@ -1097,7 +1111,8 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
       remote << { id: "remote-unlinked", account_id: "remote-unlinked", account_name: "Remote Savings", currency: "USD", balance: "5" }
       SophtronItem.any_instance.stubs(:ensure_customer!).returns("cust-1")
       SophtronItem.any_instance.stubs(:fetch_remote_accounts).returns(remote.map(&:with_indifferent_access))
-    }
+    },
+    unshared_as_missing: true
   )
 
   private

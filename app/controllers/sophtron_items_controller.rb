@@ -301,7 +301,7 @@ class SophtronItemsController < ApplicationController
       return
     end
 
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     if @account.account_providers.exists?
@@ -350,7 +350,7 @@ class SophtronItemsController < ApplicationController
       return
     end
 
-    account = Current.family.accounts.find(account_id)
+    account = Current.user.accessible_accounts.find(account_id)
     return unless require_linkable_account!(account)
 
     if account.account_providers.exists?
@@ -1004,7 +1004,7 @@ class SophtronItemsController < ApplicationController
     def requested_link_account
       return if params[:account_id].blank?
 
-      account = Current.family.accounts.find(params[:account_id])
+      account = Current.user.accessible_accounts.find(params[:account_id])
       account if require_linkable_account!(account)
     end
 

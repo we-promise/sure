@@ -146,7 +146,8 @@ class IbkrItemsControllerTest < ActionDispatch::IntegrationTest
                                        currency: "USD", current_balance: 1000)
     },
     provider_param: :ibkr_account_id,
-    setup_url: ->(record) { setup_accounts_ibkr_item_url(record.ibkr_item) }
+    setup_url: ->(record) { setup_accounts_ibkr_item_url(record.ibkr_item) },
+    unshared_as_missing: true
   )
 
   test "select accounts leaves the Add Account modal for Settings at the top level" do

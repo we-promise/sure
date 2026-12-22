@@ -96,7 +96,7 @@ class CoinbaseItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     # List all available Coinbase accounts for the family that can be linked
@@ -115,7 +115,7 @@ class CoinbaseItemsController < ApplicationController
   end
 
   def link_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     # Scope lookup to family's coinbase accounts for security

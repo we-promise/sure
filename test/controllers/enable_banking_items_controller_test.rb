@@ -589,7 +589,8 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
                                             current_balance: 100)
     },
     provider_param: :enable_banking_account_id,
-    relinks: true
+    relinks: true,
+    unshared_as_missing: true
   )
 
   # The orphan cleanup's enqueue runs once the relink transaction commits. If it
