@@ -18,6 +18,7 @@ module SettingsHelper
     # AI settings section
     { name: -> { t("settings.settings_nav.ai_features_label") }, path: :settings_ai_features_path, condition: :admin_user? },
     { name: -> { t("settings.settings_nav.ai_documents_label") }, path: :settings_ai_documents_path, condition: :admin_user? },
+    { name: -> { t("settings.settings_nav.connected_agents_label") }, path: :settings_mcp_path, condition: :connected_agents_shown? },
     { name: -> { t("settings.settings_nav.ai_server_label") }, path: :settings_ai_server_path, condition: :instance_settings_manager? },
     # Advanced section
     { name: -> { t("settings.settings_nav.api_key_label") }, path: :settings_api_keys_path, condition: :admin_user? },
@@ -45,6 +46,17 @@ module SettingsHelper
       direction: offset > 0 ? "next" : "previous",
       title: setting_name(adjacent)
     }
+  end
+
+  def connected_agent_tokens
+    Doorkeeper::AccessToken.where(resource_owner_id: Current.user.id, revoked_at: nil, mobile_device_id: nil)
+  end
+
+  def connected_agents_shown? = !Current.user.guest? || connected_agent_tokens.exists?
+
+  # What a connection can do, in plain words.
+  def connected_agent_access(token)
+    t("settings.mcp.show.#{token.scopes.include?("read_write") ? "read_write" : "read"}")
   end
 
   def settings_section(title: nil, subtitle: nil, collapsible: false, open: true, auto_open_param: nil, status: nil, meta: nil, actions: nil, badge: nil, &block)

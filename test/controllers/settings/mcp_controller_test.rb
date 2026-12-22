@@ -12,6 +12,18 @@ class Settings::McpControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "Back and Next follow the menu through the AI settings" do
+    @user.update!(role: :super_admin)
+    pages = [ settings_ai_features_path, settings_ai_documents_path, settings_mcp_path, settings_ai_server_path ]
+    get settings_mcp_path
+    assert_equal pages, css_select("nav a").map { _1["href"] }.uniq & pages
+
+    pages.each_cons(2) do |page, following|
+      get page
+      assert_select "a[href=?]", following, text: /Next/
+    end
+  end
+
   test "shows connected tokens" do
     app = Doorkeeper::Application.create!(
       name: "Claude",
@@ -110,10 +122,8 @@ class Settings::McpControllerTest < ActionDispatch::IntegrationTest
     assert_nil token.reload.revoked_at
   end
 
-  # MCP token management is user-scoped self-management: both actions are already
-  # scoped to Current.user, and any signed-in user (not just admins) can authorize
-  # an MCP client and own a live token. Gating this controller would leave members
-  # unable to disconnect their own clients. Do NOT add an admin gate here.
+  # Everyone manages their own connections, so there's no admin gate: a member needs to be able to
+  # disconnect their own app.
   test "non-admin member can view MCP settings" do
     sign_in users(:family_member)
     get settings_mcp_path
@@ -140,4 +150,37 @@ class Settings::McpControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to settings_mcp_path
     assert token.reload.revoked_at.present?
   end
+
+  test "a member finds it in the menu, and what each connection can do" do
+    sign_in users(:family_member)
+    connect(users(:family_member), scopes: "read_write")
+
+    get settings_mcp_path
+
+    assert_select "nav a[href=?]", settings_mcp_path, text: "Connected agents"
+    assert_select "li", text: /Claude.*Can read and change everything you can/m
+    assert_select "details[open]", count: 0
+    assert_select "a[href=?]", settings_ai_features_path(anchor: "chat"), count: 0
+  end
+
+  test "a guest sees it only with a connection to revoke" do
+    guest = users(:intro_user)
+    sign_in guest
+    get settings_mcp_path
+    assert_redirected_to accounts_path
+    get settings_profile_path
+    assert_select "nav a[href=?]", settings_mcp_path, count: 0
+
+    token = connect(guest, scopes: "read_write")
+    get settings_mcp_path
+    assert_response :success
+    delete revoke_token_settings_mcp_path(token_id: token.id)
+    assert token.reload.revoked?
+  end
+
+  private
+    def connect(user, scopes:)
+      app = Doorkeeper::Application.create!(name: "Claude", redirect_uri: "https://claude.ai/callback", confidential: false)
+      Doorkeeper::AccessToken.create!(application: app, resource_owner_id: user.id, scopes:, expires_in: 1.year) # pipelock:ignore
+    end
 end
