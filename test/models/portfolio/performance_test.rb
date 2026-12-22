@@ -1274,6 +1274,61 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_equal @day_one, all.period.start_date
   end
 
+  # The account's first row opens with 1,000 and closes at 0 (a write-off),
+  # then new money arrives months later. That first day was held: All starts
+  # there and keeps the loss.
+  test "under All a day that opened with capital and closed at zero still starts the period" do
+    loss_day = Date.new(2026, 1, 10)
+    lay_balance account: @account, date: loss_day, opening: 1_000, closing: 0, market_flow: -1_000, start_non_cash: 1_000
+    lay_balance account: @account, date: Date.new(2026, 7, 1), opening: 0, closing: 1_000, cash_flow: 1_000
+    lay_balance account: @account, date: Date.new(2026, 7, 2), opening: 1_000, closing: 1_100, market_flow: 100
+    deposit account: @account, date: Date.new(2026, 7, 1), amount: 1_000
+
+    all = Portfolio::Performance.new(
+      family: @family, account_ids: [ @account.id ],
+      period: Period.new(key: "all_time", start_date: Date.new(2025, 12, 1), end_date: Date.new(2026, 7, 2))
+    )
+
+    assert_equal loss_day, all.period.start_date
+    assert_in_delta(-1.0, all.twr.to_f, 0.000001, "the total loss stays in the figures")
+  end
+
+  # B's balances after its cut-off are not in the series, so they cannot
+  # start All either.
+  test "under All an account's balances after its cut-off do not start the period" do
+    later = create_portfolio_account(family: @family)
+    cut_off = create_portfolio_account(family: @family)
+    lay_balance account: cut_off, date: Date.new(2026, 2, 1), opening: 0, closing: 500, cash_flow: 500
+    lay_balance account: later, date: Date.new(2026, 7, 1), opening: 0, closing: 1_000, cash_flow: 1_000
+    lay_balance account: later, date: Date.new(2026, 7, 2), opening: 1_000, closing: 1_100, market_flow: 100
+    deposit account: later, date: Date.new(2026, 7, 1), amount: 1_000
+
+    all = Portfolio::Performance.new(
+      family: @family, account_ids: [ later.id, cut_off.id ],
+      period: Period.new(key: "all_time", start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 7, 2)),
+      active_until_dates: { cut_off.id => Date.new(2026, 1, 31) }
+    )
+
+    assert_equal Date.new(2026, 7, 1), all.period.start_date
+  end
+
+  # +1,000 in one account and -1,000 in another net to zero, but both are
+  # held: the period from January is not an empty lead-in.
+  test "balances that offset across accounts are not an empty lead-in" do
+    other = create_portfolio_account(family: @family)
+    start_date = Date.new(2026, 1, 1)
+    end_date = Date.new(2026, 12, 31)
+    lay_balance account: @account, date: start_date, opening: 1_000, closing: 1_000
+    lay_balance account: other, date: start_date, opening: -1_000, closing: -1_000
+    lay_balance account: @account, date: Date.new(2026, 7, 1), opening: 1_000, closing: 2_000, cash_flow: 1_000
+    lay_balance account: @account, date: end_date, opening: 2_000, closing: 2_100, market_flow: 100
+    deposit account: @account, date: Date.new(2026, 7, 1), amount: 1_000
+
+    with_offset = performance(account_ids: [ @account.id, other.id ], start_date: start_date, end_date: end_date)
+
+    assert_not_nil with_offset.annualized_twr, "held from January, a full year"
+  end
+
   private
     # 2025-01-01..2026-12-31 (730 days); the account opens on 2025-07-01 with
     # 1,000 and ends at 1,210: 549 days held, 21% earned.
