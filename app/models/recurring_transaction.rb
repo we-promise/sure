@@ -471,7 +471,8 @@ class RecurringTransaction < ApplicationRecord
 
   # Whether the poster may write this series' transactions right now.
   def auto_postable?
-    auto_post? && active? && !transfer? && account.present? && account.manual?
+    auto_post? && active? && !transfer? && account.present? && account.manual? &&
+      Account::VISIBLE_STATUSES.include?(account.status)
   end
 
   # Auto-posting starts the day it is switched on, on the family's calendar.
@@ -612,8 +613,9 @@ class RecurringTransaction < ApplicationRecord
       .merge(where(destination_account_id: nil).or(where(debt_destination.arel.exists)))
   }
 
-  # Series whose due dates the app books as transactions itself (see AutoPoster).
-  scope :auto_posting, -> { active.where(auto_post: true) }
+  # Series whose due dates the app books as transactions itself (see
+  # AutoPoster). A disabled account, or one being deleted, takes no postings.
+  scope :auto_posting, -> { active.where(auto_post: true, account_id: Account.visible.select(:id)) }
 
   # The bills that want an action from you. Autopay bills still belong on the
   # list, but they are not tasks.

@@ -133,6 +133,36 @@ class RecurringTransaction::AutoPosterTest < ActiveSupport::TestCase
     end
   end
 
+  test "skips series whose account is disabled or being deleted" do
+    travel_to @today do
+      declare_series
+
+      %w[disabled pending_deletion].each do |status|
+        @account.update_columns(status: status)
+
+        assert_not poster.due?, "due on a #{status} account"
+        assert_no_difference -> { Entry.count } do
+          assert_equal 0, poster.post_due!
+        end
+      end
+    end
+  end
+
+  test "skips a series whose account is disabled after the due query" do
+    travel_to @today do
+      series = declare_series
+      due = series.recurring_occurrences.find_by!(due_on: @today)
+      @account.disable!
+
+      poster_with_stale_query = poster
+      poster_with_stale_query.stubs(:due_occurrences).returns(RecurringOccurrence.where(id: due.id))
+
+      assert_no_difference -> { Entry.count } do
+        assert_equal 0, poster_with_stale_query.post_due!
+      end
+    end
+  end
+
   test "posts on the snoozed date" do
     series = travel_to(@today - 1.day) { declare_series(first_due: @today) }
     series.recurring_occurrences.find_by!(due_on: @today).snooze!(@today + 2.days)
