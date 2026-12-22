@@ -499,7 +499,7 @@ module Assistant::Function::RuleSupport
       error(
         "regex_invalid",
         "#{outcome} The saved pattern is not valid in PostgreSQL, so there is no preview and it can't be applied. " \
-        "Simplify the pattern, then preview it again.",
+        "Fix the pattern, then preview it again.",
         rule: serialize_rule(rule)
       )
     end

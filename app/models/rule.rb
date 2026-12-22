@@ -168,7 +168,7 @@ class Rule < ApplicationRecord
   rescue Rule::SafeRegex::TimeoutError
     0
   rescue ActiveRecord::StatementInvalid => e
-    raise unless e.cause.is_a?(PG::InvalidRegularExpression)
+    raise unless Rule::SafeRegex.invalid_pattern_error?(e)
 
     0
   end
@@ -319,7 +319,7 @@ class Rule < ApplicationRecord
     rescue Rule::SafeRegex::TimeoutError
       next
     rescue ActiveRecord::StatementInvalid => e
-      raise unless e.cause.is_a?(PG::InvalidRegularExpression)
+      raise unless Rule::SafeRegex.invalid_pattern_error?(e)
 
       next
     end
