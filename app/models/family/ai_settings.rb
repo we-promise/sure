@@ -106,9 +106,13 @@ module Family::AiSettings
 
   # Turns rows of the AI features page on. Members other than `by` are emailed about the background
   # ones, which run on their transactions without anyone asking; Documents indexes what's stored.
+  # Returns the rows that got a rule, which is what makes the background ones run.
   def turn_on_ai_features!(keys, by:)
     keys = Array(keys).map(&:to_sym)
     consent_ai!(keys, by:)
+    # A server with only an agent has nothing else to answer chats.
+    update!(assistant_type: "external") if keys.include?(:chat) && only_agents_chat?
+    ruled = keys.select { add_ai_rule!(_1) }
     # Before the mail, so a mail that fails to queue can't skip the catch-up.
     index_stored_statements_later if keys.include?(:embed)
     background = keys.select { Ai::Routes.background?(_1) }
@@ -117,13 +121,44 @@ module Family::AiSettings
         AiConsentMailer.with(user:, keys: background, by:).background_turned_on.deliver_later
       end
     end
+    ruled
   end
 
   def withdraw_ai_consent!(keys)
     with_lock { update!(ai_consents: ai_consents.except(*Array(keys).map(&:to_s))) }
   end
 
+  # The rule action that runs a background row on new transactions.
+  AI_RULE_ACTIONS = { categorize: "auto_categorize", detect_merchants: "auto_detect_merchants" }.freeze
+
+  # Whether a rule runs the row's feature: :active, :inactive, :missing, or nil for a row that needs none.
+  def ai_rule_state(key)
+    return unless (rules = ai_rules(key))
+
+    active = rules.pluck(:active)
+    active.empty? ? :missing : (active.any? ? :active : :inactive)
+  end
+
+  # Adds the row's rule after the others when no rule has its action, on or off: one that someone
+  # turned off stays off. It covers new transactions, and those of the last week, since a bank can
+  # deliver them days late. Locked, so two admins turning a row on add one.
+  def add_ai_rule!(key)
+    return false unless AI_RULE_ACTIONS.key?(key.to_sym)
+
+    with_lock do
+      next false if ai_rules(key).exists?
+
+      rules.create!(name: I18n.t("rules.ai_rules.#{key}"), resource_type: "transaction", active: true, effective_date: 1.week.ago.to_date,
+                    actions_attributes: [ { action_type: AI_RULE_ACTIONS.fetch(key.to_sym) } ])
+      true
+    end
+  end
+
+  def ai_rules(key) = AI_RULE_ACTIONS[key.to_sym]&.then { classifier_rules(_1) }
+
   private
+    def only_agents_chat? = ai_routes_for(:chat).then { |routes| routes.any? && routes.all?(&:agent?) }
+
     def on_family_key(route, key)
       # The keys are read now and the endpoint may be an older snapshot, from when it was local.
       return route if key.blank? || route.agent? || route.endpoint.local?

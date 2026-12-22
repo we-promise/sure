@@ -1,0 +1,51 @@
+<%# What the page is for, and what's left to set up. %>
+<% family = Current.family %>
+<% manages = Current.user.manages_instance_settings? %>
+<% can_run = ai_features_can_run? %>
+<% any_on = Ai::Routes::PAGE_FEATURES.any? { family.ai_consented?(_1) } %>
+<div id="ai_overview" class="space-y-4">
+  <%= settings_section do %>
+    <p class="text-sm text-secondary"><%= t("settings.ai.features.overview.subtitle") %>
+      <% if manages %><%= link_to t("settings.ai.features.overview.server_link"), settings_ai_server_path, class: "underline" %><% end %></p>
+    <% if !household_choices_shown? %>
+      <p class="text-sm text-secondary"><%= t("settings.ai.features.overview.only_household") %></p>
+    <% elsif !family.only_household? && !family.ai_choices_of_its_own? %>
+      <p class="text-sm text-secondary"><%= t("settings.ai.features.overview.shared") %></p>
+    <% end %>
+    <%= render "shared/ai_prompts_logged" %>
+  <% end %>
+
+  <% unless can_run && any_on && Current.user.ai_enabled %>
+    <%= settings_section title: (t("settings.ai.features.overview.set_up") unless can_run && any_on) do %>
+      <div class="divide-y divide-subdued">
+        <% unless can_run && any_on %>
+          <div class="space-y-2 pb-4">
+            <p class="flex items-center gap-1.5 text-sm font-medium text-primary"><%= t("settings.ai.features.overview.add_model") %>
+              <% if can_run %><%= icon "check", size: "sm", color: "success" %><span class="sr-only"><%= t("settings.ai.features.overview.done") %></span><% end %></p>
+            <% if can_run %>
+            <% elsif !manages %>
+              <p class="text-sm text-secondary"><%= t("settings.ai.ask_manager") %></p>
+            <% elsif !Ai::ConfigEdit.editable? %>
+              <p class="text-sm text-secondary"><%= t("settings.ai.read_only.#{Ai::Config.current.source}") %></p>
+            <% else %>
+              <%= render DS::Link.new(text: t("settings.ai.server.show.add_provider"), href: new_settings_ai_endpoint_path(return_to: "features"), variant: :primary, icon: "plus") %>
+            <% end %>
+          </div>
+          <div class="space-y-2 py-4">
+            <p class="text-sm font-medium text-primary"><%= t("settings.ai.features.overview.choose") %></p>
+            <p class="text-sm text-secondary"><%= t(can_run ? "settings.ai.features.overview.choose_below" : "settings.ai.features.overview.choose_later") %></p>
+            <% if can_run %>
+              <%= render DS::Button.new(text: t("settings.ai.features.overview.turn_on_all"), href: settings_ai_features_path, method: :patch, params: { all: 1 }) %>
+            <% end %>
+          </div>
+        <% end %>
+        <%= form_with model: Current.user, class: ("pt-4" unless can_run && any_on), data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do |form| %>
+          <%= form.hidden_field :redirect_to, value: "back" %>
+          <%= render DS::SettingRow.new(label: t("settings.ai.features.overview.use_yourself"), info: t("settings.ai.features.overview.use_yourself_info"), control_id: "own_ai_enabled") do %>
+            <%= render DS::Toggle.new(id: "own_ai_enabled", name: "user[ai_enabled]", checked: Current.user.ai_enabled, checked_value: "true", unchecked_value: "false", data: { "auto-submit-form-target": "auto" }) %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

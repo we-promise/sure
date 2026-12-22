@@ -33,6 +33,7 @@ en:
       detect_merchants: Merchants
       embed: Documents
       extract_pdf: PDF import
+    prompts_logged: "Prompts and replies, including financial data, may also be logged in Langfuse at %{host}. Whoever runs this server can read them there."
     sends:
       bill_configuration: The bill's current settings
       category_names: Your category names

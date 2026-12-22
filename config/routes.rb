@@ -423,7 +423,9 @@ Rails.application.routes.draw do
     end
     namespace :ai do
       # Family admins
-      resource :features, only: %i[show update]
+      resource :features, only: %i[show update] do
+        post :rule
+      end
       resources :members, only: :update
       resource :documents, only: %i[show update]   # saving is instance-wide
       resources :family_routes, only: %i[update destroy], param: :feature do

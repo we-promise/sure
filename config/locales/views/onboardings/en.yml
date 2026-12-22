@@ -81,7 +81,7 @@ en:
             title: Bring your own AI agent
             description: Use your own assistant, connected with your permission.
         household:
-          note_html: As your household's only member, this also turns on its AI features. Each one sends some of your data to an AI model; you can turn each off later on the %{link} page.
+          note_html: As your household's only member, this also turns on its AI features, and adds rules that sort new transactions with AI. Each one sends some of your data to an AI model; you can turn each off later on the %{link} page.
           what_it_sends: What each feature sends
         panels:
           admin_html: This covers only your own account. As an admin, you choose which AI features your household uses, and see what each one sends, on the %{link} page.
@@ -92,7 +92,7 @@ en:
           builtin:
             title: Your assistant turns on.
             body: This turns on the in-app assistant for your account. Which AI provider it uses, and whether it's available, still depends on this instance's AI settings.
-            not_configured: No AI provider is set up on this instance yet. An admin can add one in Settings → AI endpoints.
+            not_configured: No AI provider is set up on this instance yet. An admin can add one in Settings → AI features.
             not_configured_config_file: No AI provider is set up on this instance yet. AI here is set by the AI config file (AI_CONFIG), so whoever runs the server adds one there.
             unavailable: Your household's current AI settings don't run the in-app assistant, so it won't answer until an admin changes them.
           external:

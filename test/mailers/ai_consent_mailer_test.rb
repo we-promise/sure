@@ -15,6 +15,14 @@ class AiConsentMailerTest < ActionMailer::TestCase
     assert_includes body, "/settings/preferences#ai"
   end
 
+  test "says when prompts may be logged in Langfuse" do
+    mail = with_env_overrides(LANGFUSE_PUBLIC_KEY: "pk", LANGFUSE_SECRET_KEY: "sk", LANGFUSE_HOST: "https://langfuse.example.test") do
+      AiConsentMailer.with(user: users(:family_member), keys: %i[categorize], by: nil).background_turned_on.message
+    end
+
+    [ mail.text_part, mail.html_part ].each { assert_includes _1.body.to_s, "Langfuse at langfuse.example.test" }
+  end
+
   test "is written in the member's language, not that of the admin who saved" do
     I18n.backend.store_translations(:fr, ai_consent_mailer: { background_turned_on: { subject: "Sujet" } })
     member = users(:family_member)

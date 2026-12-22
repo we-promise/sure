@@ -55,9 +55,10 @@ class Settings::Ai::RoutesController < Settings::Ai::BaseController
         format.html { redirect_to helpers.server_models_path(@feature), alert: }
         format.turbo_stream do
           flash.now[:alert] = alert if alert
-          load_feature_models
+          load_household_models
           features = @feature == "chat" ? Ai::Routes::PAGE_FEATURES : [ @feature.to_sym ]
           streams = features.map { helpers.feature_models_stream(_1, focus: @focus) }
+          streams += features.map { helpers.feature_about_stream(_1) } if !helpers.household_choices_shown? && Ai::Routes::PAGE_FEATURES.include?(features.first)
           streams << helpers.agents_stream(focus: @focus) if @feature == "chat"
           render turbo_stream: streams + Array(flash_notification_stream_items)
         end

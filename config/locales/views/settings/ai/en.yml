@@ -328,6 +328,11 @@ en:
           not_set_up: Document search isn't set up.
           not_working: Document search isn't working.
           by_name: Chat can still find files by name.
+          off: Copies already indexed stay where they are. Nothing new is indexed or searched.
+          paused: "Paused. It would now also send: %{additions}."
+          no_chat: Only a connected agent can search these until chat is on.
+          connected_agents: Connected agents
+          chat_on_features: Set up chat
           for_server: For this server
           store: Store
           store_info: Where documents are indexed for search.
@@ -364,90 +369,75 @@ en:
           detect_merchants: Works out who each payment was to.
           bill_setup: Suggests how to set up a repeating bill.
           extract_pdf: Reads transactions from statements.
+        sends:
+          chat: "Sends your messages, the financial data it looks up and stored statement text to %{places}."
+          categorize: "Sends transaction names, notes, amounts and types, and your category and merchant names, to %{places}."
+          detect_merchants: "Sends transaction names, notes, amounts and types, and merchant names, to %{places}."
+          bill_setup: "Sends transaction names, amounts and dates, your category names and the bill's settings to %{places}."
+          extract_pdf: "Sends the PDFs you upload to %{places}."
+        or: " or "
         show:
           title: AI features
+        overview:
           subtitle: What AI does for your household.
           server_link: Choose its providers and models on Server AI.
           only_household: Your household is the only one on this server, so choices here are for the whole server.
           shared: Other households share this server's models and keys. You can choose your own.
-          chat_here: Chat in Sure
-          chat_here_info: Turn off to hide chat in Sure. Agents you connected can still use Sure.
+          set_up: Set up AI
+          add_model: 1. Add a language model
+          done: Done
+          choose: 2. Choose what AI does
+          choose_later: Once a language model is added.
+          choose_below: Turn on what you want below. Each one says what it sends, and to whom.
+          turn_on_all: Turn on all
+          use_yourself: Use AI yourself
+          use_yourself_info: Lets you use chat, bills and document search. Each person decides for themselves.
+        row:
+          use_for: "Use AI for %{feature}"
+          adds_rule: Adds a rule for new transactions.
+          emails: Emails everyone in your household, since it covers everyone's transactions.
+          needs_model: Needs a language model.
+          sent_to: "Sent to %{names}"
+          paused: "Paused. It would now also send: %{additions}."
+          allow: Allow
+          allow_for: "Allow what %{feature} now sends"
+          no_rule: No active rule uses this, so nothing runs.
+          missing_rule: Add rule
+          missing_rule_for: "Add a rule for %{feature}"
+          inactive_rule: Turn on rule
+          inactive_rule_for: "Turn on the rule for %{feature}"
+          agreed: "Turned on by %{name} on %{date}."
+          agreed_former_member: "Turned on by a former member on %{date}."
+          agreed_upgrade: On since the upgrade.
+        chat_settings:
           agent_answers: "Let %{name} answer chats"
           an_agent_answers: Let an agent answer chats
           agent_info: It replies using its own model.
           agent_info_many: "They reply using their own models. %{first} answers first. The next one takes over if it's down."
           agent_sends: "Everyone's chats, and the data they look up, go to %{names}."
-          or: " or "
           agent_gone: No agent is set up any more, so chats can't be answered. Turn this off to use Sure's assistant.
-          subtitle: Which AI features your household uses. Each one sends some of your data to an AI model; turn on only what you want.
-          members_note: Members also need their own AI setting on to use chat, bills and document search themselves.
-          traced_to: "Also traced to: %{host} (prompts and answers), for whoever runs this server."
-          turn_on_all: Turn on all
-          turn_on_all_title: Turn on every AI feature?
-          turn_on_all_body: Each feature sends what its section lists. Categories and Merchants run in the background on everyone's transactions, so every member will be emailed.
-        row:
-          subtitle:
-            chat: Answers questions about your finances in the app.
-            categorize: Suggests categories for new transactions, in the background.
-            detect_merchants: Finds merchants for new transactions, in the background.
-            bill_setup: Sets up and reviews bills from your transactions.
-            extract_pdf: Reads the PDFs you upload for import.
-            embed: Makes your stored documents searchable, for you and the assistant.
-          state:
-            "on": "On"
-            "off": "Off"
-            outdated: Needs review
-            unavailable: Unavailable
-          sends: "Sends:"
-          may_use: "May use:"
-          no_endpoints: No AI model is set up for it yet.
-          outdated: "Paused: it now also sends %{additions}. Review it to turn it back on."
-          documents_off: Copies already indexed stay where they are; nothing new is indexed or searched.
-          agreed: Turned on by %{name} on %{date}
-          agreed_former_member: Turned on by a former member on %{date}
-          agreed_upgrade: On since the upgrade
-          turn_on: Turn on
-          review: Review and turn on
-          turn_off: Turn off
-          turn_on_title: Turn on %{feature}?
-          turn_on_body:
-            background: "It runs in the background on everyone's transactions and sends: %{sends}. Every member will be emailed."
-            user: "Members who turn their own AI on can use it. It sends: %{sends}."
-        members:
-          title: Members
-          subtitle: Who can use chat, bill suggestions, PDF import and document search. Features that run in the background, such as Categories, still cover everyone's transactions.
-          state:
-            "on": "On"
-            blocked: "Off"
-            not_turned_on: Allowed, but hasn't turned AI on
-        chat_mode:
-          label: Chat mode
-          builtin: Built-in assistant
-          external: External agent
-          external_help: Chats go to the agent the chat route lists.
-          external_unavailable: No agent is set up, so chats can't be answered. Choose the built-in assistant.
-        update:
-          saved: Chat mode saved.
-          invalid: That isn't available.
-          turned_on:
-            one: "%{feature} turned on."
-            other: AI features turned on.
-          turned_off: "%{feature} turned off."
-      members:
-        update:
-          allowed: "%{name} can use AI again."
-          blocked: "AI is off for %{name}."
-      categorizations:
-        show:
-          title: Categorization
-          subtitle: How AI categorization treats this household's transactions.
-          preview: Preview
+        categorize_settings:
           confidence_threshold: Confidence threshold
           confidence_threshold_info: Answers less sure than this aren't applied. 0 applies every answer.
           shadow_rate: Compare with a second model
           shadow_rate_info: The share of runs, from 0 to 1, that a second model also does, to see how often they agree. Its answers are never applied, and it adds to the cost.
+        members:
+          title: Members
+          subtitle: Turn off to stop someone using chat, bills, PDF import and document search. Categories and Merchants still cover everyone's transactions.
+          let_use: "Let %{name} use AI"
+          not_turned_on: Hasn't turned AI on
         update:
-          invalid: Use a number from 0 to 1.
+          invalid: That can't be saved. Numbers go from 0 to 1.
+          turned_on:
+            one: "%{feature} is on."
+            other: "%{count} AI features are on."
+          rule_added:
+            one: Added a rule for new transactions.
+            other: "Added %{count} rules for new transactions."
+          emailed: Emailed your household.
+          turned_off: "%{feature} is off."
+        rule:
+          started: "%{feature} now runs on new transactions."
         shadow_results:
           shadow_results_heading: Shadow comparison
           shadow_results_empty: No comparisons recorded yet. Set a shadow comparison rate above 0 and run categorization to collect some.
@@ -457,6 +447,10 @@ en:
           shadow_disagreement_confidence: "(confidence %{confidence})"
           shadow_no_disagreements: The two models agreed on every sampled transaction.
           shadow_no_category: no category
+      members:
+        update:
+          allowed: "%{name} can use AI again."
+          blocked: "AI is off for %{name}."
       keys:
         section:
           title: Our limit, keys and models
@@ -552,40 +546,6 @@ en:
           use_server_for: "Use the server's models for %{feature}"
           chat_cannot: None of chat's models can do this. Turn this off to choose one.
           list_cannot: None of these models can do this.
-        index:
-          title: Our routes
-          subtitle: Which models each feature uses for your household. A feature you haven't customised uses the server's route.
-          key_help: A server model runs on your key when you've added one for its endpoint, else on the server's key.
-          keys_link: Keys and spending
-        feature:
-          state:
-            default: Instance default
-            customised: Customised
-            "off": Not configured
-          off_warning_html: "Your household won't use AI for %{feature}. To turn a feature off, use %{link}."
-          features_link: AI features
-          empty: No models can do this feature yet.
-          customise: Customise
-          copy_chat: Copy our chat route
-          copy_chat_title: "Replace %{feature}'s models?"
-          copy_chat_body: This replaces the list with the models in your chat route that can do this feature.
-          reset: Reset to default
-          turn_off: Turn off
-          turn_off_title: "Turn off %{feature} for your household?"
-          turn_off_body: Your household won't use AI for this feature until you reset it.
-        update:
-          saved: "%{feature} saved."
-        customise:
-          customised: "%{feature} now uses your own list, starting from the server's."
-        copy_chat:
-          copied:
-            one: "%{feature} now uses 1 model from your chat route."
-            other: "%{feature} now uses %{count} models from your chat route."
-          skipped: "Skipped, because they can't do it: %{models}."
-        turn_off:
-          turned_off: "%{feature} is turned off for your household."
-        destroy:
-          reset: "%{feature} uses the server's route again."
       families:
         update:
           saved: "Limit saved for %{family}."

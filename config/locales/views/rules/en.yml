@@ -11,6 +11,9 @@ en:
       not_today: "Not today"
       turn_off_suggestions: "Turn off rule suggestions"
       message: Updated to %{category_name}
+    ai_rules:
+      categorize: AI categories
+      detect_merchants: AI merchants
     classifier_rules:
       category_classifier: Category classifier
       merchant_matcher: Merchant matcher

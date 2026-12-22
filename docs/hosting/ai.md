@@ -17,10 +17,10 @@ Sure has **two separate AI systems** that operate independently. Understanding t
 
 ### 1. Chat Assistant (conversational)
 
-The interactive chat where users ask questions about their finances. A family admin turns it on or off with the Chat row of **Settings → AI features**, and picks one of two backends there as the chat mode:
+The interactive chat where users ask questions about their finances. A family admin turns it on or off with the Chat switch on **Settings → AI features**. One of two backends answers:
 
 - **Builtin** (default): Uses the LLM provider selected by `LLM_PROVIDER`: the OpenAI-compatible provider (`OPENAI_ACCESS_TOKEN` / `OPENAI_URI_BASE` / `OPENAI_MODEL`, the default) or the [native Anthropic provider](#anthropic-native). Calls Sure's function tools directly (get_accounts, get_transactions, etc.).
-- **External**: Delegates the entire conversation to a remote AI agent. The agent calls back to Sure via MCP to access financial data. Offered as the chat mode when the chat route lists an agent endpoint.
+- **External**: Delegates the entire conversation to a remote AI agent. The agent calls back to Sure via MCP to access financial data. A family admin chooses it with **Let &lt;agent&gt; answer chats**, under Chat, once the server lists an agent.
 - **Chat off**: Turning the Chat row off removes the in-app chat for the household: the right-hand chat sidebar and its toggle, the mobile Assistant tab, and the buttons that start a chat. Bring your own agent and connect it through [MCP](mcp.md), which keeps working. This replaces the old `mcp_only` assistant type: the upgrade turns such a household's Chat row off.
 
 ### 2. Auto-Categorization and Merchant Detection (background)
@@ -41,13 +41,15 @@ With Chat off, the buttons that start a chat go too, including the bills AI revi
 
 ### Turning AI features on (consent)
 
-Each household decides which AI features send its data, on **Settings → AI features** (family admins only). The page has six rows: Chat, Categories, Merchants, Bills, PDF import and Documents. Each shows what it sends, the endpoints its route may use (local or cloud) and its status.
+Each household decides which AI features send its data. A family admin has a switch for Chat, Categories, Merchants, Bills and PDF import on **Settings → AI features**, and one for document search on **Settings → Documents**. While a feature is off, its row says what turning it on would send, and to which providers, including those used only when the first is down. A switch applies at once.
 
-- **A new household starts with every row off.** At onboarding, an admin who is the household's only member and chooses AI also turns every row on; the step says so and lists what each sends. In a household with other members, each person's answer covers only their own account, and the admin turns rows on in Settings. Nothing at onboarding turns a row off.
+- **A new household starts with every feature off.** At onboarding, an admin who is the household's only member and chooses AI also turns every feature on; the step says so and lists what each sends. In a household with other members, each person's answer covers only their own account, and the admin turns features on in Settings. Nothing at onboarding turns a feature off.
+- **Categories and Merchants run from a rule.** Turning one on adds a rule for new transactions, after the household's other rules, unless one already has that action. If the rule is off or deleted, the row says so and offers to start it. Turning the feature off leaves the rule alone.
+- **A feature with no model that can do it has no switch**, unless it's already on, so it can always be turned off.
 - **Members also need their own AI switch** for chat, bills and document search. PDF import doesn't: uploading the PDF is the request.
 - **An admin can turn AI off for one member or guest**, in the page's Members section. That stops chat, bill suggestions, PDF import and document search for them, and they're told who did it. Background features still cover their transactions. Allowing them again restores their own choice; an admin can't turn AI on for someone, and admins themselves can't be turned off.
 - **Members are emailed** when Categories or Merchants is turned on, because those run in the background on everyone's transactions.
-- **Consent covers what the row sent when it was turned on.** A release whose feature sends more pauses that row until an admin reviews it; one that sends less doesn't.
+- **Consent covers what the feature sent when it was turned on.** A release whose feature sends more pauses it until an admin chooses **Allow**; one that sends less doesn't. Changing to another provider doesn't ask again: the row names whoever gets the data.
 - **Documents** decides indexing on its own: turning it on indexes the statements already stored, whoever uploaded them. Turning it off stops indexing and search, and deletes nothing already indexed.
 - **Upgrading** keeps what ran before: background rows are on where an active admin had AI on, a member's rows where anyone in the household had it on, and shadow comparisons where the household had a shadow rate.
 - **Tracing:** with Langfuse keys set (content mode), the page names the Langfuse host, since prompts and answers go there too.
@@ -159,7 +161,7 @@ AI worker names any it finds at startup:
 
 | Variable | Instead |
 | --- | --- |
-| `ASSISTANT_TYPE` | Each family's Chat switches, in **Settings → AI features** |
+| `ASSISTANT_TYPE` | Each family's Chat switches, in **Settings → AI features** (`mcp_only` became Chat off) |
 | `CATEGORIZATION_CONFIDENCE_THRESHOLD`, `CATEGORIZATION_SHADOW_RATE` | Each family's values in **Settings → AI features**, under Categories (a preview feature) |
 | `AI_HEALTH_PROBE_TIMEOUT` | The AI check timeout in **Settings → Self-Hosting → General** |
 | `AI_HEALTH_PROBE_CACHE_TTL` | None: results are kept for 60 seconds |
