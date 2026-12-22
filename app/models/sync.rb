@@ -45,6 +45,10 @@ class Sync < ApplicationRecord
     ).where("COALESCE((syncs.data ->> 'balances_only')::boolean, false) = false")
   }
 
+  # Set on an account sync that left its announcement to its connection
+  # (announced_by_connection?) until one path announces it.
+  LEFT_ANNOUNCEMENT = "COALESCE((syncs.data ->> 'announced_by_connection')::boolean, false)"
+
   after_commit :update_family_sync_timestamp, on: [ :create, :update ]
 
   serialize :sync_stats, coder: JSON
@@ -103,6 +107,14 @@ class Sync < ApplicationRecord
         sync.mark_stale!
         sync.release_hung_execution_lock if was_syncing
       end
+
+      # A connection waiting on a lost account job would announce the accounts
+      # that did finish only once written off above, a day later. Announce them
+      # once it has run longer than a sync shows in the UI.
+      incomplete.where.not(syncable_type: %w[Family Account])
+        .where("syncs.created_at < ?", VISIBLE_FOR.ago)
+        .where(id: where(syncable_type: "Account").where(LEFT_ANNOUNCEMENT).select(:parent_id))
+        .find_each(&:announce_left_accounts)
     end
 
     def for_family(family, resource_owner: nil)
@@ -320,6 +332,24 @@ class Sync < ApplicationRecord
     finalize_if_all_children_finalized
 
     true
+  end
+
+  # Announces the accounts that finished and left their announcement to this
+  # connection, as they would have themselves, with a single family toast for
+  # all of them. Used when the connection will not announce them: it went stale
+  # or its post-sync failed, or it is still waiting on a lost account job
+  # (clean).
+  def announce_left_accounts
+    accounts = claim_left_announcements(children.where(syncable_type: "Account"))
+      .includes(:syncable)
+      .filter_map(&:syncable)
+    return if accounts.empty?
+
+    accounts.each(&:broadcast_refresh)
+    family.broadcast_sync_complete
+  rescue => e
+    Rails.logger.error("Error announcing the accounts left to #{syncable_type} sync (#{syncable_id}): #{e.message}")
+    report_error(e)
   end
 
   # Fresh DB read — cancellation is requested from the web process while this
@@ -719,29 +749,11 @@ class Sync < ApplicationRecord
       queue_full_resync
     end
 
-    # A connection that resolves to stale announces nothing, so the accounts
-    # that finished first and left their announcement to it would go
-    # unannounced. Announce them as they would have themselves, with a single
-    # family toast for all of them.
-    def announce_left_accounts
-      accounts = claim_left_announcements(children.where(syncable_type: "Account"))
-        .includes(:syncable)
-        .filter_map(&:syncable)
-      return if accounts.empty?
-
-      accounts.each(&:broadcast_refresh)
-      family.broadcast_sync_complete
-    rescue => e
-      Rails.logger.error("Error announcing the accounts of stale #{syncable_type} sync (#{syncable_id}): #{e.message}")
-      report_error(e)
-    end
-
-    LEFT_ANNOUNCEMENT = "COALESCE((syncs.data ->> 'announced_by_connection')::boolean, false)"
-
     # Clears the flag of the syncs in scope that left their announcement to
-    # their connection and returns those this call cleared. Both paths that can
-    # announce such an account (announce_left_accounts and
-    # announce_if_connection_written_off) claim it first, so only one does.
+    # their connection and returns those this call cleared. Every path that can
+    # announce such an account (announce_left_accounts, from a stale or failed
+    # connection or from clean, and announce_if_connection_written_off) claims
+    # it first, so only one does.
     def claim_left_announcements(scope)
       ids = Sync.connection.select_values(<<~SQL.squish)
         UPDATE syncs SET data = data - 'announced_by_connection'

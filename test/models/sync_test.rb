@@ -552,6 +552,38 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal "stale", stale_syncing.reload.status
   end
 
+  # The job of the connection's other account was lost: the connection would
+  # only go stale, and announce, after STALE_AFTER.
+  test "clean announces accounts left to a connection waiting on a lost account job" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing, created_at: 10.minutes.ago)
+    Sync.create!(syncable: accounts(:depository), parent: item_sync, status: :syncing)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    Account.any_instance.stubs(:perform_post_sync)
+    Account.any_instance.expects(:broadcast_sync_complete).never
+    account_sync.finalize_if_all_children_finalized
+
+    Account.any_instance.expects(:broadcast_refresh).once
+    Family.any_instance.expects(:broadcast_sync_complete).once
+    Sync.clean
+    # Announced once: the next sweep finds nothing left to announce.
+    Sync.clean
+
+    assert_equal "syncing", item_sync.reload.status
+  end
+
+  test "clean leaves accounts to a connection that started recently" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    Sync.create!(syncable: accounts(:depository), parent: item_sync, status: :syncing)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    Account.any_instance.stubs(:perform_post_sync)
+    account_sync.finalize_if_all_children_finalized
+
+    Account.any_instance.expects(:broadcast_sync_complete).never
+    Account.any_instance.expects(:broadcast_refresh).never
+    Family.any_instance.expects(:broadcast_sync_complete).never
+    Sync.clean
+  end
+
   test "ordered uses id as deterministic tie breaker" do
     timestamp = Time.current.change(usec: 0)
     older_id = SecureRandom.uuid
