@@ -103,6 +103,31 @@ class AkahuItem::ImporterTest < ActiveSupport::TestCase
     assert_equal "acc_123", provider.transaction_calls.first[:account_id]
   end
 
+  test "keeps updating per-fund accounts as a portfolio is sold down to one fund" do
+    portfolio = {
+      "_id" => "acc_kernel",
+      "name" => "Portfolio",
+      "type" => "INVESTMENT",
+      "balance" => { "current" => 150, "currency" => "NZD" },
+      "meta" => { "portfolio" => [
+        { "name" => "Global 100", "value" => 100, "fund_id" => "143705" },
+        { "name" => "High Growth", "value" => 50, "fund_id" => "157210" }
+      ] }
+    }
+    importer = AkahuItem::Importer.new(@akahu_item, akahu_provider: FakeAkahuProvider.new)
+    importer.send(:import_accounts, { items: [ portfolio ] })
+    funds = @akahu_item.akahu_accounts.where(account_id: [ "acc_kernel::143705", "acc_kernel::157210" ]).index_by(&:account_id)
+    funds.each_value.with_index do |fund, index|
+      AccountProvider.create!(account: @family.accounts.create!(name: "Fund #{index}", balance: 0, currency: "NZD", accountable: Investment.new), provider: fund)
+    end
+
+    portfolio["meta"]["portfolio"] = [ { "name" => "Global 100", "value" => 120, "fund_id" => "143705" } ]
+    importer.send(:import_accounts, { items: [ portfolio ] })
+
+    assert_equal BigDecimal("120"), funds["acc_kernel::143705"].reload.current_balance
+    assert_equal BigDecimal("0"), funds["acc_kernel::157210"].reload.current_balance
+  end
+
   test "initial sync fetches full history instead of clamping to a recent window" do
     provider = FakeAkahuProvider.new
 
