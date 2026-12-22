@@ -3,6 +3,13 @@ class TradesController < ApplicationController
 
   before_action :set_entry_for_unlock, only: :unlock
 
+  def show
+    return unless preview_features_enabled?
+
+    link_exists = AssetTransferLink.writable_for_entry(@entry, user: Current.user).exists?
+    @asset_transfer_available = can_edit_entry? && (AssetTransferLink.movement?(@entry) || link_exists)
+  end
+
   # Defaults to a buy trade
   def new
     @account = accessible_accounts.find_by(id: params[:account_id])

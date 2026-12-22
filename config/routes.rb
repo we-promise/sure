@@ -605,6 +605,7 @@ Rails.application.routes.draw do
     end
   end
   resources :trades, only: %i[show new create update destroy] do
+    resource :asset_transfer_link, only: %i[new create destroy]
     member do
       post :unlock
     end

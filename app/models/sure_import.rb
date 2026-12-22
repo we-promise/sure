@@ -17,6 +17,7 @@ class SureImport < Import
     "Transfer" => :transfers,
     "RejectedTransfer" => :rejected_transfers,
     "Trade" => :trades,
+    "AssetTransferLink" => :asset_transfer_links,
     "Holding" => :holdings,
     "Valuation" => :valuations,
     "Budget" => :budgets,
@@ -295,7 +296,7 @@ class SureImport < Import
     # BudgetCategory rows merged into the family's untouched default budget, are "updated",
     # not created, so they add nothing to the readback delta.
     def reused_counts_from(summary)
-      %w[categories tags merchants budgets budget_categories].index_with { |key| (summary || {}).dig(key, "updated").to_i }
+      %w[categories tags merchants budgets budget_categories asset_transfer_links].index_with { |key| (summary || {}).dig(key, "updated").to_i }
     end
 
     # A ProviderMerchant row with no shared match yet becomes a FamilyMerchant
@@ -371,6 +372,7 @@ class SureImport < Import
         transfers: Transfer.joins(inflow_transaction: { entry: :account }).where(accounts: { family_id: family.id }).count,
         rejected_transfers: RejectedTransfer.joins(inflow_transaction: { entry: :account }).where(accounts: { family_id: family.id }).count,
         trades: family.entries.where(entryable_type: "Trade").count,
+        asset_transfer_links: AssetTransferLink.joins(outgoing_entry: :account).where(accounts: { family_id: family.id }).count,
         holdings: family.holdings.count,
         valuations: family.entries.where(entryable_type: "Valuation").count,
         budgets: family.budgets.count,
