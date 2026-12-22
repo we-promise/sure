@@ -1,0 +1,13 @@
+<%# The workers do the AI work, so nothing here runs while they're down, however right the settings. %>
+<% if Rails.application.config.app_mode.self_hosted? && !BackgroundJobHealth.healthy? %>
+  <div role="status">
+    <%= render "settings/ai/problem", text: t(".stopped") %>
+    <p class="text-sm text-secondary">
+      <% if Current.user.manages_instance_settings? %>
+        <%= link_to t(".system_health"), admin_system_health_path(tab: "ai"), class: "underline" %>
+      <% else %>
+        <%= t(".ask_manager") %>
+      <% end %>
+    </p>
+  </div>
+<% end %>

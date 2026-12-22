@@ -222,6 +222,7 @@ nl:
           hosted_usage: "Gebruik"
           background_jobs: "Jobs"
           configuration: "Configuratie"
+          ai: AI
         alert:
           title: "Achtergrondjobs worden niet uitgevoerd"
         status_section_title: "Sidekiq-status"

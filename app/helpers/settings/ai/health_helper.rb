@@ -1,19 +1,40 @@
 module Settings::Ai::HealthHelper
-  AI_HEALTH_TONES = { up: :success, down: :error, unchecked: :neutral }.freeze
+  def ai_health = @health ||= Ai::Health.new
 
-  def ai_health_state_pill(state)
-    render DS::Pill.new(label: t("settings.ai.health.states.#{state}"), tone: AI_HEALTH_TONES.fetch(state), marker: false)
+  # What's wrong with a provider's models, each problem once. One every model shares is said without
+  # their names.
+  def ai_provider_problems(models)
+    problems = models.to_h { [ _1.model.name, ai_model_problems(_1) ] }
+    shared = problems.values.reduce(:&) || []
+    shared + problems.flat_map { |name, texts| (texts - shared).map { t("settings.ai.health.model_problem", model: name, problem: _1) } }
+  end
+
+  # "Working · Checked 3 minutes ago". With problems, which are listed above it, only the age.
+  def ai_check_summary(working:, problems:, checked:)
+    state = t("settings.ai.health.#{working ? "working" : "unchecked"}") if problems.empty?
+    [ state, (ai_checked_at(checked) if checked) ].compact.join(" · ")
+  end
+
+  # How many providers and features on Server AI need something done. A feature that's down because
+  # its provider is counts once, as the provider.
+  def ai_settings_to_fix(health)
+    providers = health.models.group_by { _1.endpoint.name }.values.count { ai_provider_problems(_1).any? }
+    return providers if health.models.empty?
+
+    providers + Ai::Routes::PAGE_FEATURES.count { health.features[_1].state == :unavailable }
+  end
+
+  # Whether a feature's last check passed for a model the household can use it with.
+  def ai_feature_checked?(feature)
+    @ai_feature_reports ||= Ai::Health::Report.for_models(Ai::Routes::CONSENT_ROWS.flat_map { Current.family.ai_routes_for(_1) }.map(&:model).uniq)
+    Current.family.ai_routes_for(feature).any? { @ai_feature_reports[_1.model]&.up? }
   end
 
   def ai_check_name(name)
     name.in?(%i[models chat]) ? t("settings.ai.health.checks.#{name}") : t("settings.ai.capabilities.#{name}")
   end
 
-  # "3 minutes ago", and that it's old when it is.
-  def ai_checked_at(time)
-    age = t("settings.ai.health.checked", time: time_ago_in_words(time))
-    time < Ai::Health::Report::STALE_AFTER.ago ? t("settings.ai.health.checked_stale", checked: age) : age
-  end
+  def ai_checked_at(time) = t("settings.ai.health.checked", time: time_ago_in_words(time))
 
   def ai_failure_text(result)
     t("settings.ai.health.failures.#{result.failure_code}", default: :"settings.ai.health.failures.request_failed")
@@ -34,4 +55,18 @@ module Settings::Ai::HealthHelper
 
     t("settings.ai.health.agreement.band", floor: row.band, ceiling: row.ceiling)
   end
+
+  private
+    def ai_model_problems(entry)
+      return entry.marks.map { t("settings.ai.health.provider_down", problem: t("ai.down.#{_1.error.underscore}", default: :"ai.down.unreachable")) }.uniq if entry.marks.any?
+      return [] unless (report = entry.report)
+
+      failing = report.results.reject { |_, result| result.answered? }
+      return [ ai_failure_text(failing.values.first) ] if failing.any? && !report.up?
+
+      problems = failing.map { |name, result| "#{ai_check_name(name)}: #{ai_failure_text(result)}" }
+      return problems unless entry.context_too_large?
+
+      problems + [ t("settings.ai.health.context_too_large", declared: number_with_delimiter(entry.model.context_window), served: number_with_delimiter(report.context_window)) ]
+    end
 end

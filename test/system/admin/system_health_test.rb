@@ -13,7 +13,7 @@ class Admin::SystemHealthTest < ApplicationSystemTestCase
     Apns::Client.stubs(:configured?).returns(true)
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     visit admin_system_health_path
-    assert_selector "button[role='tab']", count: 2
+    assert_selector "button[role='tab']", count: 3
     assert_selector "button[role='tab'][aria-selected='true']", text: "Jobs"
     assert_selector "h2", text: "Push notifications"
     assert_button "Send test push notification", disabled: true

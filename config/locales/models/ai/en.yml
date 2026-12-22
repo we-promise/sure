@@ -16,7 +16,7 @@ en:
         member: "AI spending limit reached: %{limit} (%{cap}). %{feature} is paused until %{resets_on}, when paid models resume; free models keep running."
         without_detail: "AI spending limit reached. %{feature} is paused until it resets; free models keep running."
       down:
-        admin: "%{feature} is unavailable: %{endpoint} %{problem}. See Settings → AI health."
+        admin: "%{feature} is unavailable: %{endpoint} %{problem}. See Settings → Server AI."
         member: "%{feature} is unavailable: %{endpoint} %{problem}."
       consent_outdated:
         admin: "%{feature} is paused: it now sends more than your household agreed to. Review it in Settings → AI features."

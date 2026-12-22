@@ -146,6 +146,11 @@ en:
             title: Logtail
             description: "Optional production log forwarding. When it is unconfigured, the application continues logging to standard output."
             guidance: "Set LOGTAIL_API_KEY and LOGTAIL_INGESTING_HOST together and restart the affected services. No test log is emitted by this check."
+      ai:
+        settings:
+          one: 1 AI setting needs attention.
+          other: "%{count} AI settings need attention."
+        server_ai: Server AI
       configuration:
         description: "Configuration visible to this web process. These checks do not send emails, contact providers, or upload or download files. Configured means settings are present, not that delivery, provider access, or storage access has been verified."
         statuses:
@@ -222,6 +227,8 @@ en:
           hosted_usage: "Usage"
           background_jobs: "Jobs"
           configuration: "Config"
+          ai: "AI"
+        loading_ai: Loading AI health
         alert:
           title: Background jobs aren't running
         status_section_title: Sidekiq status

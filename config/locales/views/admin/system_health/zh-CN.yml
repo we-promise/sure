@@ -222,6 +222,7 @@ zh-CN:
           hosted_usage: "用量"
           background_jobs: "任务"
           configuration: "配置"
+          ai: AI
         alert:
           title: 后台任务未在运行
         status_section_title: Sidekiq 状态

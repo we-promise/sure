@@ -222,6 +222,7 @@ es:
           hosted_usage: Uso
           background_jobs: Tareas
           configuration: Configuración
+          ai: IA
         alert:
           title: Las tareas en segundo plano no se están ejecutando
         status_section_title: Estado de Sidekiq

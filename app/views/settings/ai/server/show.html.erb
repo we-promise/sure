@@ -3,8 +3,19 @@
 <% config = Ai::Config.current %>
 <%= render "settings/ai/read_only_banner", source: config.source %>
 
+<%= turbo_stream_from Ai::ProbeJob::STREAM %>
+<%= render "settings/ai/health/results" %>
+
 <%= settings_section do %>
-  <p class="text-sm font-medium text-primary"><%= @endpoints.any? ? t(".total", spent: number_to_currency(@spend.values.sum, unit: "$")) : t(".nothing_yet") %></p>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <p class="text-sm font-medium text-primary"><%= @endpoints.any? ? t(".total", spent: number_to_currency(@spend.values.sum, unit: "$")) : t(".nothing_yet") %></p>
+    <% if @health.models.any? %>
+      <%= render DS::Button.new(text: t("settings.ai.health.run_checks"), href: settings_ai_health_path, method: :post, variant: :outline, size: :sm) %>
+    <% end %>
+  </div>
+  <%= render "settings/ai/health/work_stopped" %>
+  <%= render "settings/ai/health/attention", health: @health %>
+  <% if @health.models.any? %><p class="text-sm text-secondary"><%= t("settings.ai.health.cost_note") %></p><% end %>
   <p class="text-sm text-secondary"><%= t(household_choices_shown? ? ".subtitle" : ".subtitle_one_household") %>
     <% unless household_choices_shown? %><%= link_to t(".features_link"), settings_ai_features_path, class: "underline" %><% end %></p>
   <%= render "shared/ai_prompts_logged" %>
@@ -20,6 +31,7 @@
               <p class="text-sm font-medium text-primary break-words"><%= endpoint.name %></p>
               <p class="text-xs"><%= render "settings/ai/spend", spent: @spend[endpoint.name].to_f, cap: endpoint.monthly_cost_cap&.to_f %></p>
               <p class="text-xs text-secondary"><%= endpoint_use(endpoint) %></p>
+              <%= render "settings/ai/health/provider", endpoint:, health: @health %>
               <% if endpoint.ai_models.empty? %>
                 <%= render "settings/ai/problem", text: t(".no_models") %>
               <% end %>

@@ -36,7 +36,7 @@ module Ai::Instrumentation
     url
   end
 
-  # Where this process's traces go, for the AI health page: the mode, the host that gets them, and
+  # Where this process's traces go, for System health: the mode, the host that gets them, and
   # whether both tracing settings are present, when only Langfuse's is used.
   def tracing(env: ENV)
     mode = mode(env:)

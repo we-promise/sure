@@ -222,6 +222,7 @@ de:
           hosted_usage: "Nutzung"
           background_jobs: "Jobs"
           configuration: "Konfig."
+          ai: KI
         alert:
           title: Hintergrundaufgaben werden nicht ausgeführt
         status_section_title: Sidekiq-Status

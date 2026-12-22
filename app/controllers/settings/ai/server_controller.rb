@@ -6,6 +6,7 @@ class Settings::Ai::ServerController < Settings::Ai::BaseController
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_server"), nil ])
     @agents, @endpoints = AiEndpoint.includes(:ai_models).order(:name).partition(&:agent?)
     @spend = Ai::Spend.by_endpoint((@agents + @endpoints).map(&:name))
+    @health = Ai::Health.new
     load_feature_models
     load_households if helpers.household_limits_shown?
   end

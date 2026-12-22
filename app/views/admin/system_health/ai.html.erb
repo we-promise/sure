@@ -1,0 +1,11 @@
+<%= turbo_frame_tag "system_health_ai", target: "_top" do %>
+  <div class="space-y-4">
+    <% if (count = ai_settings_to_fix(@health)).positive? %>
+      <p class="text-sm text-primary"><%= t(".settings", count:) %> <%= link_to t(".server_ai"), settings_ai_server_path, class: "underline" %></p>
+    <% end %>
+    <%= render "settings/ai/health/workers", health: @health %>
+    <%= render "settings/ai/health/rates", rows: @health.rates %>
+    <%= render "settings/ai/health/configuration", config: @health.config, tracing: @health.tracing %>
+    <%= render "settings/ai/health/diagnostics", diagnostics: Ai::Diagnostics.new(@health).to_s %>
+  </div>
+<% end %>

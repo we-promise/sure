@@ -48,6 +48,7 @@ ru:
         title: Состояние системы
         tabs:
           background_jobs: Фоновые задачи
+          ai: ИИ
         alert:
           title: Фоновые задачи не выполняются
         status_section_title: Статус Sidekiq

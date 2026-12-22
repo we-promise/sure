@@ -2,6 +2,7 @@
 <%# One feature on Server AI: its models, or their names when they can't be changed here. %>
 <section id="<%= feature %>" class="space-y-2 py-4 first:pt-0 last:pb-0" aria-labelledby="<%= feature %>_heading">
   <h3 id="<%= feature %>_heading" class="text-base font-medium text-primary"><%= feature_name(feature) %></h3>
+  <%= render "settings/ai/health/feature", feature:, health: @health %>
   <% if editable %>
     <%= render "settings/ai/routes/models", feature: %>
   <% else %>
@@ -18,6 +19,8 @@
       <% else %>
         <p class="text-sm text-secondary"><%= comparison.any? ? "#{comparison.map { _1.model.name }.join(", ")} · #{number_to_percentage(Ai::Config.current.shadow_rate(:categorize) * 100, precision: 0)}" : t("settings.ai.no") %></p>
       <% end %>
+      <% agreement = @health.agreement.select { _1.feature == "categorize" } %>
+      <%= render "settings/ai/health/agreement", rows: agreement if agreement.any? %>
     </div>
   <% end %>
 </section>

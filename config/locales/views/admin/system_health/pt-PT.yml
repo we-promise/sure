@@ -108,6 +108,7 @@ pt-PT:
         tabs:
           hosted_usage: "Utilização alojada"
           background_jobs: Tarefas em segundo plano
+          ai: IA
         alert:
           title: As tarefas em segundo plano não estão a ser executadas
         status_section_title: Estado do Sidekiq

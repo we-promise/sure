@@ -1,4 +1,4 @@
-# What the AI health page and the diagnostics show: which features can't run and why, each routed
+# What the AI settings, System health and the diagnostics show: which features can't run and why, each routed
 # model's last checks and marks, the document store, the lanes and workers, and where traces go.
 # Everything is read from what workers stored (Ai::ProbeJob, Ai::DownMarks, Ai::Gate::State, their
 # Sidekiq labels) and from the tables, so opening the page never calls a model.

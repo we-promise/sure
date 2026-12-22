@@ -5,6 +5,11 @@
 <% any_on = Ai::Routes::PAGE_FEATURES.any? { family.ai_consented?(_1) } %>
 <div id="ai_overview" class="space-y-4">
   <%= settings_section do %>
+    <%= render "settings/ai/health/work_stopped" if any_on %>
+    <% problems = Ai::Routes::PAGE_FEATURES.count { ai_feature_statuses.fetch(_1).problem? || (family.ai_consented?(_1) && !family.ai_rule_state(_1).in?([ nil, :active ])) } %>
+    <% if problems.positive? %>
+      <%= render "settings/ai/problem", text: t("settings.ai.features.overview.attention", count: problems) %>
+    <% end %>
     <p class="text-sm text-secondary"><%= t("settings.ai.features.overview.subtitle") %>
       <% if manages %><%= link_to t("settings.ai.features.overview.server_link"), settings_ai_server_path, class: "underline" %><% end %></p>
     <% if !household_choices_shown? %>

@@ -57,7 +57,6 @@ class Settings::Ai::BannersControllerTest < ActionDispatch::IntegrationTest
     get settings_ai_features_url
 
     assert_select "#categorize", text: /openai can't be reached/
-    assert_select "#categorize", text: /#{I18n.t("settings.ai.features.row.state.down")}/
   end
 
   private

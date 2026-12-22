@@ -6,21 +6,32 @@
   testid: "system-health-tabs"
 ) do |tabs| %>
   <% tabs.with_nav do |nav| %>
-    <% nav.with_btn(id: "background_jobs", label: t(".tabs.background_jobs")) %>
-    <% nav.with_btn(id: "configuration", label: t(".tabs.configuration")) %>
+    <% if Current.user.super_admin? %>
+      <% nav.with_btn(id: "background_jobs", label: t(".tabs.background_jobs")) %>
+      <% nav.with_btn(id: "configuration", label: t(".tabs.configuration")) %>
+    <% end %>
+    <% nav.with_btn(id: "ai", label: t(".tabs.ai")) %>
     <% if @hosted_usage_available %>
       <% nav.with_btn(id: "hosted_usage", label: t(".tabs.hosted_usage")) %>
     <% end %>
   <% end %>
 
-  <% tabs.with_panel(tab_id: "background_jobs") do %>
-    <%= render "background_jobs", health: @health, push_notification_test: @push_notification_test,
-      push_disabled_reason: @push_disabled_reason, latest_push_test: @latest_push_test,
-      push_test_results: @push_test_results %>
+  <% if Current.user.super_admin? %>
+    <% tabs.with_panel(tab_id: "background_jobs") do %>
+      <%= render "background_jobs", health: @health, push_notification_test: @push_notification_test,
+        push_disabled_reason: @push_disabled_reason, latest_push_test: @latest_push_test,
+        push_test_results: @push_test_results %>
+    <% end %>
+
+    <% tabs.with_panel(tab_id: "configuration") do %>
+      <%= render "configuration", health: @configuration_health %>
+    <% end %>
   <% end %>
 
-  <% tabs.with_panel(tab_id: "configuration") do %>
-    <%= render "configuration", health: @configuration_health %>
+  <% tabs.with_panel(tab_id: "ai") do %>
+    <%= turbo_frame_tag "system_health_ai", src: ai_admin_system_health_path(locale: locale_from_param), loading: :lazy, target: "_top" do %>
+      <%= render "entries/loading", message: t(".loading_ai") %>
+    <% end %>
   <% end %>
 
   <% if @hosted_usage_available %>
