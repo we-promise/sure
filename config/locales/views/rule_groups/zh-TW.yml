@@ -1,0 +1,23 @@
+---
+zh-TW:
+  rule_groups:
+    new:
+      title: 新增規則群組
+    edit:
+      title: 重新命名群組「%{name}」
+    form:
+      name_label: 名稱
+      name_placeholder: 例如：日用品
+      hint: 群組只用來整理規則清單，規則仍會由上而下依序執行。
+    create:
+      success: 已建立群組
+    update:
+      success: 已重新命名群組
+    destroy:
+      success: 已刪除群組。其中的規則留在原位，不再屬於任何群組。
+    activation:
+      activated: 「%{name}」中的規則已全部開啟
+      deactivated: 「%{name}」中的規則已全部關閉
+      partially_switched:
+        one: 有 1 條規則無法切換。請開啟它查看原因。
+        other: "有 %{count} 條規則無法切換。請開啟它們查看原因。"
