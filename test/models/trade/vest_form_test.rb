@@ -522,6 +522,31 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_includes form.errors[:base], I18n.t("vests.form.price_unknown")
   end
 
+  test "a picked ticker new to Sure is priced at its close, and is saved only with the vest" do
+    day = Date.current
+    Security.stubs(:search_provider).returns([ Security.new(ticker: "VNEW", name: "Vest new", exchange_operating_mic: "XNAS", country_code: "US") ])
+    picked = { vested_qty: 10, price: "", manual_ticker: nil, ticker: "VNEW|XNAS", date: day }
+    records = [ "Security.count", "Security::Price.count", "Entry.count" ]
+
+    Security.any_instance.stubs(:find_or_fetch_price).returns(nil)
+    assert_no_difference records do
+      form = vest_form(**picked)
+      assert_not form.save
+      assert_includes form.errors[:base], I18n.t("vests.form.price_unknown")
+    end
+
+    Security.any_instance.stubs(:find_or_fetch_price).returns(Security::Price.new(date: day, price: BigDecimal("12.5"), currency: "USD"))
+    assert_no_difference records do
+      assert_not vest_form(**picked, units_withheld: 11).save
+    end
+    form = vest_form(**picked)
+    assert_difference "Security.count", 1 do
+      assert form.save, form.errors.full_messages.to_sentence
+    end
+    assert_equal BigDecimal("12.5"), form.entry.trade.price
+    assert_equal "VNEW", form.entry.trade.security.ticker
+  end
+
   test "a price the importer carried forward to the vest day doesn't stand in for its close" do
     day = 3.days.ago.to_date
     security = Security.create!(ticker: "VCARRY", name: "Vest carried")
@@ -860,6 +885,55 @@ class Trade::VestFormTest < ActiveSupport::TestCase
       assert_not form.save
     end
     assert form.errors[:base].any?
+  end
+
+  test "a refused vest leaves no new security behind" do
+    Security.stubs(:search_provider).returns([])
+    refused = {
+      "by the form" => { price: "" },
+      "by the entry" => { date: Date.new(1900, 3, 31) }
+    }
+    refused.each do |by, attrs|
+      form = vest_form(manual_ticker: "ZZTYPO", vested_qty: 100, units_withheld: 30, price: 10, **attrs)
+      assert_no_difference [ "Security.count", "Entry.count" ], "refused #{by}" do
+        assert_not form.save
+      end
+      assert form.errors.any?
+      assert_not form.persisted?
+    end
+  end
+
+  test "a vest refused inside the caller's transaction leaves nothing behind" do
+    Security.stubs(:search_provider).returns([])
+    Transaction.any_instance.stubs(:valid?).returns(false)
+
+    Entry.transaction do
+      assert_no_difference [ "Security.count", "Entry.count" ] do
+        assert_not vest_form(manual_ticker: "ZZTYPO", vested_qty: 100, units_withheld: 30, price: 10).save
+      end
+    end
+  end
+
+  test "a vest the form refuses doesn't look its ticker up" do
+    Security::Resolver.expects(:from_form).never
+    assert_not vest_form(manual_ticker: "ZZTYPO", vested_qty: 10, price: "").save
+  end
+
+  test "a vest needs a ticker, and one that can't be read is refused" do
+    [ { manual_ticker: " " }, { manual_ticker: nil, ticker: "|XNAS" } ].each do |attrs|
+      form = vest_form(vested_qty: 10, price: 10, **attrs)
+      assert_no_difference [ "Security.count", "Entry.count" ] do
+        assert_not form.save
+      end
+      assert_equal [ I18n.t("vests.form.security_required") ], form.errors[:base]
+    end
+  end
+
+  test "a saved vest keeps the new security it added" do
+    Security.stubs(:search_provider).returns([])
+    assert_difference "Security.count", 1 do
+      assert vest_form(manual_ticker: "ZZNEW", vested_qty: 100, units_withheld: 30, price: 10).save
+    end
   end
 
   test "the vest's shares are internal to the returns, its income is money in and its taxes money out" do
