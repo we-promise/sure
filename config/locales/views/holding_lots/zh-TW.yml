@@ -1,0 +1,9 @@
+---
+zh-TW:
+  holding_lots:
+    provider_cost: 這筆持倉的成本由你的供應商提供，因此無法設定其批次成本。
+    update:
+      success: 批次成本已更新。
+      error: 請輸入這批持倉的總成本（零或以上）。
+    unlock:
+      success: 已清除手動設定的成本。

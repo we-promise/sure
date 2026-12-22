@@ -1,0 +1,22 @@
+---
+zh-TW:
+  weekly_cleanup:
+    chat_title: "每週整理 — %{date} 當週"
+    intro: "這是你的每週整理報告。我找到 %{count} 個值得看一下的地方 — 以下內容都是唯讀，沒有變更任何資料。"
+    clean: "這週沒有需要整理的地方 — 帳目看起來很整齊。"
+    outro: "如果想深入處理其中任何一項，直接在這裡回覆 — 我可以幫你分類、合併商家，或檢查重複項目。"
+    detectors:
+      uncategorized_transactions:
+        heading: "未分類的交易（過去 7 天）"
+      stale_imports:
+        heading: "停滯或失敗的匯入"
+      provider_data_gaps:
+        heading: "供應商同步問題（過去 7 天）"
+      missing_merchant_info:
+        heading: "缺少商家資訊的交易（過去 7 天）"
+      duplicate_imported_entries:
+        heading: "可能重複匯入的項目（過去 30 天）"
+      missing_context:
+        heading: "沒有備註或收據的較大支出（過去 7 天）"
+      merchant_duplicates:
+        heading: "商家去重 — %{total} 個商家、%{clusters} 組重複（%{coverage}% 已分組）"
