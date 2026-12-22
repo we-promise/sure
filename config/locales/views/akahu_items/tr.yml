@@ -13,7 +13,6 @@ tr:
       account_processing_failed: Akahu hesabı senkronize edilemedi
       account_sync_schedule_failed: Akahu hesap senkronizasyonu zamanlanamadı
       pending_transactions_failed: Bekleyen Akahu işlemleri alınamadı
-      sync_failed: Akahu bağlantısı senkronize edilemedi
       transactions_failed: Akahu işlemleri alınamadı
     institution_summary:
       count:
@@ -28,6 +27,8 @@ tr:
       no_accounts: Hesap bulunamadı
       partial: "%{linked} senkronize edildi, %{unlinked} kurulum gerektiriyor"
   akahu_items:
+    syncer:
+      failed: Akahu bağlantısı senkronize edilemedi
     akahu_item:
       delete: Sil
       deletion_in_progress: Silme işlemi devam ediyor

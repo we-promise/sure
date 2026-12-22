@@ -13,7 +13,6 @@ fr:
       account_processing_failed: Impossible de synchroniser le compte Akahu
       account_sync_schedule_failed: Impossible de planifier la synchronisation du compte Akahu
       pending_transactions_failed: Impossible de récupérer les transactions Akahu en attente
-      sync_failed: Impossible de synchroniser la connexion Akahu
       transactions_failed: Impossible de récupérer les transactions Akahu
     institution_summary:
       count:
@@ -28,6 +27,8 @@ fr:
       no_accounts: Aucun compte trouvé
       partial: "%{linked} synchronisés, %{unlinked} à configurer"
   akahu_items:
+    syncer:
+      failed: Impossible de synchroniser la connexion Akahu
     akahu_item:
       delete: Supprimer
       deletion_in_progress: Suppression en cours

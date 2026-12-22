@@ -22,7 +22,6 @@ ca:
       account_sync_schedule_failed: No s'ha pogut programar la sincronització del compte d'Akahu
       pending_transactions_failed: No s'han pogut obtenir les transaccions pendents d'Akahu
       transactions_failed: No s'han pogut obtenir les transaccions d'Akahu
-      sync_failed: No s'ha pogut sincronitzar la connexió d'Akahu
     sync_status:
       no_accounts: No s'han trobat comptes
       all_synced:
@@ -36,6 +35,8 @@ ca:
         one: '%{count} entitat'
         other: '%{count} entitats'
   akahu_items:
+    syncer:
+      failed: No s'ha pogut sincronitzar la connexió d'Akahu
     provider_panel:
       default_connection_name: Connexió d'Akahu
       add_connection: Afegeix una connexió d'Akahu

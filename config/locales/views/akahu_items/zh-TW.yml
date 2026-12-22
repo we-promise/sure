@@ -22,7 +22,6 @@ zh-TW:
       account_sync_schedule_failed: 無法排程 Akahu 帳戶同步
       pending_transactions_failed: 無法取得 Akahu 待處理交易
       transactions_failed: 無法取得 Akahu 交易
-      sync_failed: 無法同步 Akahu 連線
     sync_status:
       no_accounts: 找不到帳戶
       all_synced:
@@ -36,6 +35,8 @@ zh-TW:
         one: 1 個機構
         other: '%{count} 個機構'
   akahu_items:
+    syncer:
+      failed: 無法同步 Akahu 連線
     provider_panel:
       default_connection_name: Akahu 連線
       add_connection: 新增 Akahu 連線

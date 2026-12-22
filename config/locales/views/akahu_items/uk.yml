@@ -22,7 +22,6 @@ uk:
       account_sync_schedule_failed: "Не вдалося запланувати синхронізацію рахунку Akahu"
       pending_transactions_failed: "Не вдалося отримати незавершені транзакції Akahu"
       transactions_failed: "Не вдалося отримати транзакції Akahu"
-      sync_failed: "Не вдалося синхронізувати підключення Akahu"
     sync_status:
       no_accounts: "Рахунків не знайдено"
       all_synced:
@@ -40,6 +39,8 @@ uk:
         many: "%{count} установ"
         other: "%{count} установ"
   akahu_items:
+    syncer:
+      failed: "Не вдалося синхронізувати підключення Akahu"
     provider_panel:
       default_connection_name: "Підключення Akahu"
       add_connection: "Додати підключення Akahu"

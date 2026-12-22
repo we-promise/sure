@@ -13,7 +13,6 @@ de:
       account_processing_failed: Das Akahu-Konto ließ sich nicht abgleichen
       account_sync_schedule_failed: Der Abgleich des Akahu-Kontos ließ sich nicht einplanen
       pending_transactions_failed: Die offenen Akahu-Transaktionen ließen sich nicht abrufen
-      sync_failed: Die Akahu-Verbindung ließ sich nicht abgleichen
       transactions_failed: Die Akahu-Transaktionen ließen sich nicht abrufen
     institution_summary:
       count:
@@ -28,6 +27,8 @@ de:
       no_accounts: Keine Konten gefunden
       partial: "%{linked} synchronisiert, %{unlinked} müssen eingerichtet werden"
   akahu_items:
+    syncer:
+      failed: Die Akahu-Verbindung ließ sich nicht abgleichen
     akahu_item:
       delete: Löschen
       deletion_in_progress: Wird gelöscht

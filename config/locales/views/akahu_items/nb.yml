@@ -22,7 +22,6 @@ nb:
       account_sync_schedule_failed: Kunne ikke planlegge synkronisering av Akahu-kontoen
       pending_transactions_failed: Kunne ikke hente reserverte transaksjoner fra Akahu
       transactions_failed: Kunne ikke hente transaksjoner fra Akahu
-      sync_failed: Kunne ikke synkronisere Akahu-tilkoblingen
     sync_status:
       no_accounts: Ingen kontoer funnet
       all_synced:
@@ -36,6 +35,8 @@ nb:
         one: '%{count} institusjon'
         other: '%{count} institusjoner'
   akahu_items:
+    syncer:
+      failed: Kunne ikke synkronisere Akahu-tilkoblingen
     provider_panel:
       default_connection_name: Akahu-tilkobling
       add_connection: Legg til Akahu-tilkobling
