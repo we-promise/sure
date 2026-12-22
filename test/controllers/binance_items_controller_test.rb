@@ -24,6 +24,32 @@ class BinanceItemsControllerTest < ActionDispatch::IntegrationTest
     assert @binance_item.scheduled_for_deletion?
   end
 
+  test "connecting Binance on a self-hosted instance enables crypto prices alongside the other providers" do
+    with_self_hosting do
+      with_env_overrides("SECURITIES_PROVIDERS" => nil) do
+        Setting.securities_providers = "twelve_data"
+
+        post binance_items_url, params: { binance_item: { api_key: "key", api_secret: "secret" } }
+
+        assert_redirected_to settings_providers_path
+        assert Onchain::SecurityResolver.price_provider_enabled?
+        assert_includes Setting.enabled_securities_providers, "twelve_data"
+      end
+    end
+  end
+
+  test "connecting Binance on a managed instance leaves the price providers to the operator" do
+    Rails.configuration.stubs(:app_mode).returns("managed".inquiry)
+    with_env_overrides("SECURITIES_PROVIDERS" => nil) do
+      Setting.securities_providers = "twelve_data"
+
+      post binance_items_url, params: { binance_item: { api_key: "key", api_secret: "secret" } }
+
+      assert_redirected_to settings_providers_path
+      assert_not Onchain::SecurityResolver.price_provider_enabled?
+    end
+  end
+
   test "invalid create from the page shows the error in the panel" do
     post binance_items_url,
          params: { binance_item: { api_key: "", api_secret: "" } },

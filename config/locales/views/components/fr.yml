@@ -107,6 +107,11 @@ fr:
           holdings: Titres
           total_value: Valeur totale
         vs_available_history: par rapport à l'historique disponible
+        net_contributions:
+          difference: Différence
+          incomplete: "Les apports nets peuvent être incomplets : un dépôt ou un retrait n'a pas pu être valorisé."
+          label: Apports nets
+          legend: Séries du graphique
     period_picker:
       aria_label: 'Période : %{period}'
   ds:
@@ -162,6 +167,7 @@ fr:
       stale_unmatched_count:
         one: "%{count} transaction"
         other: "%{count} transactions"
+      sync_failed: La dernière synchronisation a échoué
       title: Santé
       view_data_quality: Voir les détails de qualité des données
       view_duplicate_suggestions: Voir les doublons suggérés

@@ -38,7 +38,24 @@ class DS::TooltipTest < ViewComponent::TestCase
     assert_selector "[role=tooltip]", visible: :all, text: "Full name"
   end
 
+  test "panel wraps its copy even inside a truncated ancestor" do
+    render_inline(DS::Tooltip.new(text: "A long hint that has to wrap", as: :span))
+    assert_selector "[role=tooltip].whitespace-normal", visible: :all
+
+    render_inline(DS::Tooltip.new(text: "Card content", variant: :surface))
+    assert_selector "[role=tooltip].whitespace-normal", visible: :all
+  end
+
   test "rejects unknown variants" do
     assert_raises(ArgumentError) { DS::Tooltip.new(variant: :neon) }
+  end
+
+  test "bubble and content share a width cap with normal wrapping" do
+    # Guards against text spilling past the bubble when a tooltip sits
+    # inside a truncating ancestor (which leaks white-space: nowrap).
+    render_inline(DS::Tooltip.new(text: "A very long tooltip text that must wrap", variant: :surface))
+
+    assert_selector "[role=tooltip].max-w-80", visible: :all
+    assert_selector "[role=tooltip] .whitespace-normal.max-w-80", visible: :all, text: "A very long tooltip text that must wrap"
   end
 end

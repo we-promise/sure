@@ -16,6 +16,7 @@ es:
       requires_update: La clave API necesita atención
       error: Error
       synced: Sincronizado hace %{time}. %{summary}.
+      synced_without_summary: Sincronizado hace %{time}.
       never_synced: Nunca sincronizado.
       setup_accounts: Configurar cuentas
       delete: Eliminar

@@ -127,6 +127,7 @@ pt-BR:
       syncing: Sincronizando
       requires_update: Novo token necessário
       error: Erro
+      status: Sincronizado há %{timestamp}
       status_with_summary: Sincronizado há %{timestamp} · %{summary}
       status_never: Nunca sincronizado
       delete: Excluir

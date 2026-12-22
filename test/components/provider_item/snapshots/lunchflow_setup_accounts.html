@@ -123,7 +123,7 @@
 </div>
 <!-- Subtype dropdowns (shown/hidden based on account type) -->
 <div data-account-type-selector-target="subtypeContainer">
-<div class="subtype-select" data-type="Depository" style="display: none;">
+<div class="subtype-select hidden" data-type="Depository">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -187,10 +187,10 @@
 </div>
 </div>
 </div>
-<div class="subtype-select" data-type="CreditCard" style="display: none;">
+<div class="subtype-select hidden" data-type="CreditCard">
 <p class="text-sm text-secondary">Credit cards will be automatically set up as credit card accounts.</p>
 </div>
-<div class="subtype-select" data-type="Loan" style="display: none;">
+<div class="subtype-select hidden" data-type="Loan">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -261,7 +261,7 @@
 </div>
 </div>
 </div>
-<div class="subtype-select" data-type="Investment" style="display: none;">
+<div class="subtype-select hidden" data-type="Investment">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -552,6 +552,20 @@
 </path>
 </svg>
 </span>Riester-Rente</div>
+<div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="ike" data-filter-name="Individual Retirement Account (IKE)">
+<span class="check-icon hidden">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M20 6 9 17l-5-5">
+</path>
+</svg>
+</span>Individual Retirement Account (IKE)</div>
+<div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="ikze" data-filter-name="Individual Retirement Security Account (IKZE)">
+<span class="check-icon hidden">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M20 6 9 17l-5-5">
+</path>
+</svg>
+</span>Individual Retirement Security Account (IKZE)</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="nps" data-filter-name="National Pension System">
 <span class="check-icon hidden">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
@@ -828,7 +842,7 @@
 </div>
 <!-- Subtype dropdowns (shown/hidden based on account type) -->
 <div data-account-type-selector-target="subtypeContainer">
-<div class="subtype-select" data-type="Depository" style="display: none;">
+<div class="subtype-select hidden" data-type="Depository">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -892,10 +906,10 @@
 </div>
 </div>
 </div>
-<div class="subtype-select" data-type="CreditCard" style="display: none;">
+<div class="subtype-select hidden" data-type="CreditCard">
 <p class="text-sm text-secondary">Credit cards will be automatically set up as credit card accounts.</p>
 </div>
-<div class="subtype-select" data-type="Loan" style="display: none;">
+<div class="subtype-select hidden" data-type="Loan">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -966,7 +980,7 @@
 </div>
 </div>
 </div>
-<div class="subtype-select" data-type="Investment" style="display: none;">
+<div class="subtype-select hidden" data-type="Investment">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -1257,6 +1271,20 @@
 </path>
 </svg>
 </span>Riester-Rente</div>
+<div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="ike" data-filter-name="Individual Retirement Account (IKE)">
+<span class="check-icon hidden">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M20 6 9 17l-5-5">
+</path>
+</svg>
+</span>Individual Retirement Account (IKE)</div>
+<div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="ikze" data-filter-name="Individual Retirement Security Account (IKZE)">
+<span class="check-icon hidden">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M20 6 9 17l-5-5">
+</path>
+</svg>
+</span>Individual Retirement Security Account (IKZE)</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="nps" data-filter-name="National Pension System">
 <span class="check-icon hidden">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
@@ -1533,7 +1561,7 @@
 </div>
 <!-- Subtype dropdowns (shown/hidden based on account type) -->
 <div data-account-type-selector-target="subtypeContainer">
-<div class="subtype-select" data-type="Depository" style="display: none;">
+<div class="subtype-select hidden" data-type="Depository">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -1597,10 +1625,10 @@
 </div>
 </div>
 </div>
-<div class="subtype-select" data-type="CreditCard" style="display: none;">
+<div class="subtype-select hidden" data-type="CreditCard">
 <p class="text-sm text-secondary">Credit cards will be automatically set up as credit card accounts.</p>
 </div>
-<div class="subtype-select" data-type="Loan" style="display: none;">
+<div class="subtype-select hidden" data-type="Loan">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -1671,7 +1699,7 @@
 </div>
 </div>
 </div>
-<div class="subtype-select" data-type="Investment" style="display: none;">
+<div class="subtype-select hidden" data-type="Investment">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -1962,6 +1990,20 @@
 </path>
 </svg>
 </span>Riester-Rente</div>
+<div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="ike" data-filter-name="Individual Retirement Account (IKE)">
+<span class="check-icon hidden">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M20 6 9 17l-5-5">
+</path>
+</svg>
+</span>Individual Retirement Account (IKE)</div>
+<div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="ikze" data-filter-name="Individual Retirement Security Account (IKZE)">
+<span class="check-icon hidden">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M20 6 9 17l-5-5">
+</path>
+</svg>
+</span>Individual Retirement Security Account (IKZE)</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="nps" data-filter-name="National Pension System">
 <span class="check-icon hidden">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
@@ -2238,7 +2280,7 @@
 </div>
 <!-- Subtype dropdowns (shown/hidden based on account type) -->
 <div data-account-type-selector-target="subtypeContainer">
-<div class="subtype-select" data-type="Depository" style="display: none;">
+<div class="subtype-select hidden" data-type="Depository">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -2302,10 +2344,10 @@
 </div>
 </div>
 </div>
-<div class="subtype-select" data-type="CreditCard" style="display: none;">
+<div class="subtype-select hidden" data-type="CreditCard">
 <p class="text-sm text-secondary">Credit cards will be automatically set up as credit card accounts.</p>
 </div>
-<div class="subtype-select" data-type="Loan" style="display: none;">
+<div class="subtype-select hidden" data-type="Loan">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -2376,7 +2418,7 @@
 </div>
 </div>
 </div>
-<div class="subtype-select" data-type="Investment" style="display: none;">
+<div class="subtype-select hidden" data-type="Investment">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -2667,6 +2709,20 @@
 </path>
 </svg>
 </span>Riester-Rente</div>
+<div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="ike" data-filter-name="Individual Retirement Account (IKE)">
+<span class="check-icon hidden">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M20 6 9 17l-5-5">
+</path>
+</svg>
+</span>Individual Retirement Account (IKE)</div>
+<div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="ikze" data-filter-name="Individual Retirement Security Account (IKZE)">
+<span class="check-icon hidden">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M20 6 9 17l-5-5">
+</path>
+</svg>
+</span>Individual Retirement Security Account (IKZE)</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="nps" data-filter-name="National Pension System">
 <span class="check-icon hidden">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
