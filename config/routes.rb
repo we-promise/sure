@@ -878,6 +878,7 @@ Rails.application.routes.draw do
       resources :transactions, only: [ :index, :show, :create, :update, :destroy ] do
         resources :attachments, only: [ :create, :destroy ], controller: "transaction_attachments"
         resource :split, only: [ :show, :create, :update, :destroy ]
+        resource :refund, only: [ :create, :destroy ]
       end
       resources :trades, only: [ :index, :show, :create, :update, :destroy ]
       resources :holdings, only: [ :index, :show ]

@@ -32,6 +32,8 @@ All transaction endpoints require an OAuth2 access token or API key that grants 
 | `POST /api/v1/transactions` | `write` | Create a new transaction. |
 | `PATCH /api/v1/transactions/{id}` | `write` | Update an existing transaction. |
 | `DELETE /api/v1/transactions/{id}` | `write` | Permanently delete a transaction. |
+| `POST /api/v1/transactions/{id}/refund` | `write` | Link a refund to the purchase it refunds. |
+| `DELETE /api/v1/transactions/{id}/refund` | `write` | Unlink a refund. |
 
 Refer to the generated [`openapi.yaml`](openapi.yaml) for request/response schemas, reusable components (pagination, errors, accounts, categories, merchants, tags), and security definitions.
 
@@ -54,7 +56,7 @@ The `GET /api/v1/transactions` endpoint supports the following query parameters 
 | `end_date` | date | Filter transactions until this date (inclusive), `YYYY-MM-DD` |
 | `min_amount` | number | Minimum signed amount, inclusive (inflows are negative) |
 | `max_amount` | number | Maximum signed amount, inclusive |
-| `type` | string | `income` (negative amounts) or `expense` (positive amounts), transfers included |
+| `type` | string | `income` (negative amounts) or `expense` (positive amounts), transfers included, or `refund` (only refunds linked to a purchase) |
 | `search` | string | Search by name, notes, or merchant name; surrounding spaces are ignored |
 | `budget_id` | uuid | Only transactions the budget's category drill-down lists (see below) |
 | `exclude_split_parents` | boolean | `true` leaves out transactions that have been split; their split children are still listed |
@@ -62,7 +64,7 @@ The `GET /api/v1/transactions` endpoint supports the following query parameters 
 
 Filters combine, so `budget_id` can be narrowed further with `category_id`, `account_id`, a date range and so on. A single id and its list (`account_id` and `account_ids[]`, and likewise for categories and merchants) match the ids in both.
 
-A parameter that is present must be valid, or the request returns `422`: ids must be UUIDs written with hyphens, dates `YYYY-MM-DD`, amounts plain or scientific numbers of at most 20 digits written out (`1e19` is the largest power of ten), `type` `income` or `expense` (case aside), and `exclude_split_parents` / `excluded` one of `true`, `false`, `1` or `0` (case and surrounding spaces aside). An empty value is invalid too, except for `search`, where it turns the search off. Leave a parameter out, or send it with no `=` (`?excluded`, `?tag_ids[]`), to turn its filter off.
+A parameter that is present must be valid, or the request returns `422`: ids must be UUIDs written with hyphens, dates `YYYY-MM-DD`, amounts plain or scientific numbers of at most 20 digits written out (`1e19` is the largest power of ten), `type` `income`, `expense` or `refund` (case aside), and `exclude_split_parents` / `excluded` one of `true`, `false`, `1` or `0` (case and surrounding spaces aside). An empty value is invalid too, except for `search`, where it turns the search off. Leave a parameter out, or send it with no `=` (`?excluded`, `?tag_ids[]`), to turn its filter off.
 
 ### Budget and report lists
 
@@ -126,6 +128,9 @@ A transaction response includes:
     }
   ],
   "transfer": null,
+  "refund_of_transaction_id": null,
+  "refund_transaction_ids": [],
+  "net_cost_decimal": null,
   "created_at": "2024-01-15T10:30:00Z",
   "updated_at": "2024-01-15T10:30:00Z"
 }
@@ -202,6 +207,22 @@ If a transaction is part of a transfer between accounts, the `transfer` field wi
   }
 }
 ```
+
+## Refunds
+
+Money coming in can be linked to the earlier purchase it refunds, in full or in part. A linked refund counts as neither income nor spending, and takes the category of its purchase; the purchase counts at its net cost.
+
+| Field | Description |
+| --- | --- |
+| `refund_of_transaction_id` | On a refund: the purchase it is linked to. `null` otherwise. |
+| `refund_transaction_ids` | On a purchase: its linked refunds, oldest first. Empty otherwise. |
+| `net_cost_decimal` | On a refunded purchase: its amount less its refunds, in its own currency and never below zero. Refunds that are excluded, pending or dated in the future are not deducted yet. `null` without refunds, or when a refund's currency has no exchange rate for its date. |
+
+A link whose other side is in an account you cannot access is not shown.
+
+`POST /api/v1/transactions/{id}/refund` links a refund to the purchase named in the body, `{ "refund": { "purchase_transaction_id": "uuid" } }`, and needs Preview features enabled for the user. `DELETE` on the same path unlinks it.
+
+`{id}` is the refund, the money coming in. Both return the updated transaction and need write access to both accounts. A pair that breaks a rule, such as a refund larger than what is left of the purchase, returns `422`.
 
 ## Error responses
 

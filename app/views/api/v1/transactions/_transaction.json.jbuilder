@@ -130,6 +130,15 @@ else
   json.transfer nil
 end
 
+# Refunds. A linked refund adds to neither income nor spending: its purchase
+# counts at net_cost_decimal instead. Only links whose other side the caller
+# can see are listed. Callers that render many rows pass refund_links
+# (Refund::VisibleLinks), so this costs no query per row.
+refund_links = local_assigns[:refund_links] || Refund::VisibleLinks.new([ transaction.id ], user: Current.user)
+json.refund_of_transaction_id refund_links.link_for_refund(transaction)&.outflow_transaction_id
+json.refund_transaction_ids refund_links.links_for_purchase(transaction).map(&:inflow_transaction_id)
+json.net_cost_decimal refund_links.net_cost(transaction)&.amount&.round(4)&.to_s("F")
+
 # Additional metadata
 json.created_at transaction.created_at.iso8601
 json.updated_at transaction.updated_at.iso8601
