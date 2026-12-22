@@ -3463,6 +3463,24 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Account is not linked to a provider", flash[:alert]
   end
 
+  test "unlink schedules a deferred Plaid ledger with an effective manual reconciliation" do
+    ledger = @user.family.accounts.create!(name: "Provisional", accountable: Investment.new,
+      balance: 0, cash_balance: 0, currency: "USD")
+    feed = plaid_accounts(:one)
+    feed.update!(raw_holdings_payload: {})
+    AccountProvider.create!(account: ledger, provider: feed)
+    feed.reload.mark_provisional_ledger!(ledger)
+    assert_predicate ledger.create_reconciliation(balance: 100, date: Date.current), :success?
+    assert ledger.reload.defer_plaid_materialization?
+    ledger.syncs.sole.update!(status: "completed")
+
+    assert_difference -> { ledger.syncs.count }, 1 do
+      delete unlink_account_url(ledger)
+    end
+    assert_predicate ledger.reload, :unlinked?
+    refute ledger.defer_plaid_materialization?
+  end
+
   test "unlinks linked account successfully with new system" do
     plaid_account = plaid_accounts(:one)
     AccountProvider.create!(account: @account, provider: plaid_account)

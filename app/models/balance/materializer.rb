@@ -1,4 +1,6 @@
 class Balance::Materializer
+  class Deferred < StandardError; end
+
   # Upsert in chunks so that the intermediate attribute-hash array doesn't sit
   # in memory alongside the full @balances array. Reduces peak RSS during sync
   # for accounts with multi-year history.
@@ -26,7 +28,7 @@ class Balance::Materializer
       # An independent job may already be queued when the first snapshot fails.
       if account.defer_plaid_materialization?
         # An atomic security edit cannot commit without its restatement.
-        raise "Waiting for a verified Plaid holdings snapshot" if required
+        raise Deferred, "Waiting for a verified Plaid holdings snapshot" if required
         next
       end
 
