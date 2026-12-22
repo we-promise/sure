@@ -45,7 +45,6 @@ tr:
     kraken_items: Kraken
     loans: Krediler
     lunchflow_items: Lunch Flow
-    mcp: MCP Sunucusu
     merchants: Satıcılar
     mercury_items: Mercury
     messages: Mesajlar
@@ -92,3 +91,4 @@ tr:
     redbark_items: Redbark
     system_health: Sistem Durumu
     ai_server: Sunucu yapay zekası
+    connected_agents: Bağlı ajanlar

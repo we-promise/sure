@@ -569,6 +569,7 @@ pl:
         or: " lub "
         show:
           title: Funkcje AI
+          without_ai: Kategorie mogą też być uzupełniane z Twojej historii, bez AI.
         overview:
           attention:
             one: 1 funkcja wymaga uwagi

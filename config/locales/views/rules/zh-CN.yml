@@ -219,6 +219,26 @@ zh-CN:
     ai_rules:
       categorize: AI 分类
       detect_merchants: AI 商户
+    automatic_steps:
+      order_info: 这些规则按所示顺序运行，即规则的顺序。请在规则页面中更改。
+      categorize:
+        title: 新交易如何获得分类
+        history: 从您的历史记录中学习
+        history_info: 按您对类似交易的分类方式为新交易分类。在本服务器上运行，不使用 AI。
+      detect_merchants:
+        title: 新交易如何获得商户
+        history: 从类似交易中复制
+        history_info: 为交易提供其近似重复项所对应的商户。在本服务器上运行，不使用 AI。
+      rules:
+        label: 您的规则
+        active:
+          one: 有 %{count} 条生效
+          other: 有 %{count} 条生效
+      right: 上次测试时的正确率为 %{percent}
+      tune: 调整
+      ai: AI
+      not_set_up: 未设置
+      settings: 设置
   rule:
     conditions:
       condition_group:

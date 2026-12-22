@@ -551,6 +551,7 @@ tr:
         or: " veya "
         show:
           title: Yapay zeka özellikleri
+          without_ai: Kategoriler, geçmişinizden de yapay zeka olmadan doldurulabilir.
         overview:
           attention:
             one: 1 özellik dikkat gerektiriyor

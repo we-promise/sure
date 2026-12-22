@@ -20,7 +20,6 @@ ru:
       guides_label: Руководства
       imports_label: Импорт
       logout: Выйти
-      mcp_label: MCP
       merchants_label: Продавцы
       other_section_title: Ещё
       payment_label: Оплата
@@ -41,6 +40,7 @@ ru:
       system_health_label: Состояние системы
       ai_section_title: Настройки ИИ
       ai_server_label: ИИ сервера
+      connected_agents_label: Подключённые агенты
     settings_nav_link_large:
       next: Далее
       previous: Назад

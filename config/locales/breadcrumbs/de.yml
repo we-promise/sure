@@ -21,7 +21,6 @@ de:
     categories: Kategorien
     categorize: Kategorisieren
     changelog: Was ist neu
-    classifier: Automatische Zuordnung
     chats: Chats
     coinbase_items: Coinbase
     coinstats_items: CoinStats
@@ -48,7 +47,6 @@ de:
     kraken_items: Kraken
     loans: Kredite
     lunchflow_items: Lunch Flow
-    mcp: MCP-Server
     merchants: Händler
     mercury_items: Mercury
     messages: Nachrichten
@@ -94,3 +92,4 @@ de:
     vehicles: Fahrzeuge
     monobank_items: "Monobank"
     ai_server: Server-KI
+    connected_agents: Verbundene Agenten

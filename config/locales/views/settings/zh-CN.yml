@@ -41,12 +41,11 @@ zh-CN:
       appearance_label: 外观
       bank_sync_label: 银行同步
       debug_label: 调试
-      classifier_label: 分类器
       background_jobs_label: 后台任务
-      mcp_label: MCP
       system_health_label: 系统健康状况
       ai_section_title: AI 设置
       ai_server_label: 服务器 AI
+      connected_agents_label: 已连接的代理
     settings_nav_link_large:
       next: 下一步
       previous: 返回

@@ -45,7 +45,6 @@ it:
     kraken_items: Kraken
     loans: Prestiti
     lunchflow_items: Lunch Flow
-    mcp: Server MCP
     merchants: Esercenti
     mercury_items: Mercury
     messages: Messaggi
@@ -87,3 +86,4 @@ it:
     valuations: Valutazioni
     vehicles: Veicoli
     ai_server: IA del server
+    connected_agents: Agenti connessi

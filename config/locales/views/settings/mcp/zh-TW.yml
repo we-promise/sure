@@ -3,21 +3,26 @@ zh-TW:
   settings:
     mcp:
       show:
-        page_title: MCP Server
-        connect_title: 連接 AI 助手
-        connect_subtitle: 將這個網址貼到 Claude.ai（或任何支援 MCP 的用戶端），即可連接到您的 Sure 帳號。
         copy_url: 複製
         copied: 已複製！
-        how_to_connect_title: 如何連接 Claude
-        step_1: 開啟 Claude.ai，前往 Settings → Customize → Connectors。
-        step_2: 點選「Add connector」，貼上上方的 MCP 伺服器網址。
-        step_3: 點選 Connect — 您會被導向 Sure 登入並授權存取。
-        step_4: 授權完成後，Claude 就能讀取您的帳戶、交易與餘額資料。
-        connected_title: 已連接的用戶端
-        connected_subtitle: 這些應用程式目前可以存取您的 Sure 資料。不再使用的請撤銷。
-        unknown_client: 未知用戶端
-        connected_ago: 於 %{time}前連接
         revoke: 撤銷
-        revoke_confirm: 要撤銷此用戶端的存取權嗎？
+        page_title: 已連線的代理
+        address: MCP 位址
+        subtitle: 提供給 Claude、Hermes、OpenClaw 或任何其他支援 MCP 的應用程式，讓它能以您的身分使用 Sure。
+        how_to_connect_title: 如何連線
+        step_1: 複製上方的位址。
+        step_2: 在應用程式的設定中新增連接器或 MCP 伺服器，並貼上該位址。在 Claude 中，位於「設定 → 連接器」。
+        step_3: 選擇「連線」。Sure 會開啟，並要求您登入並授權。
+        other_way: 若要讓代理在 Sure 中回答對話，請在此處的「對話」下開啟：
+        other_way_link: AI 功能
+        connected_title: 已連線
+        connected_subtitle: 撤銷您不再使用的任何連線。
+        unknown_client: 未知的應用程式
+        since: 自 %{date} 起
+        read_write: 可以讀取及變更您能做的所有事情
+        read: 可以讀取您能做的所有事情
+        revoke_named: 撤銷%{name}
+        revoke_confirm: 要撤銷%{name}嗎？
+        revoke_confirm_body: 在您重新連線之前，它將無法與 Sure 搭配使用。
       revoke:
         revoked: 連線已撤銷。

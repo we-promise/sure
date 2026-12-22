@@ -551,6 +551,7 @@ es:
         or: " o "
         show:
           title: Funciones de IA
+          without_ai: Las categorías también se pueden rellenar con tu historial, sin IA.
         overview:
           attention:
             one: 1 función necesita atención

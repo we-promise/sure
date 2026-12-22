@@ -551,6 +551,7 @@ zh-TW:
         or: 或
         show:
           title: AI 功能
+          without_ai: 也可以不用 AI，從您的歷史紀錄填入分類。
         overview:
           attention:
             one: 有 1 項功能需要處理

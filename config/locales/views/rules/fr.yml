@@ -244,3 +244,23 @@ fr:
     ai_rules:
       categorize: Catégories IA
       detect_merchants: Marchands IA
+    automatic_steps:
+      order_info: Elles s'exécutent dans l'ordre affiché, qui est celui de vos règles. Modifiez-le sur la page Règles.
+      categorize:
+        title: Comment les nouvelles transactions reçoivent une catégorie
+        history: Appris de votre historique
+        history_info: Catégorise les nouvelles transactions comme vous avez catégorisé les transactions similaires. Cela s'exécute sur ce serveur, sans IA.
+      detect_merchants:
+        title: Comment les nouvelles transactions reçoivent un marchand
+        history: Copié à partir de transactions similaires
+        history_info: Attribue à une transaction le marchand de ses quasi-doublons. Cela s'exécute sur ce serveur, sans IA.
+      rules:
+        label: Vos règles
+        active:
+          one: "%{count} active"
+          other: "%{count} actives"
+      right: Juste dans %{percent} % des cas lors du dernier test
+      tune: Ajuster
+      ai: IA
+      not_set_up: Non configuré
+      settings: Paramètres

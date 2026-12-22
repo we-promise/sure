@@ -45,7 +45,6 @@ nb:
     kraken_items: Kraken
     loans: Lån
     lunchflow_items: Lunch Flow
-    mcp: MCP-server
     merchants: Forhandlere
     mercury_items: Mercury
     messages: Meldinger
@@ -89,5 +88,4 @@ nb:
     users: Brukere
     valuations: Saldooppdateringer
     vehicles: Kjøretøy
-    classifier: "Klassifiserer"
     portfolio: "Portefølje"

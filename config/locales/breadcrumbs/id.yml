@@ -17,7 +17,6 @@ id:
     categorize: Kategorikan
     changelog: Yang baru
     chats: Obrolan
-    classifier: Pengklasifikasi
     coinbase_items: Coinbase
     coinstats_items: CoinStats
     credit_cards: Kartu kredit
@@ -46,7 +45,6 @@ id:
     kraken_items: Kraken
     loans: Pinjaman
     lunchflow_items: Lunch Flow
-    mcp: Server MCP
     merchants: Merchant
     mercury_items: Mercury
     messages: Pesan

@@ -131,6 +131,7 @@ nl:
         title: "Classificator"
         training: "Training"
         words: "Afstemming transacties"
+        page_title: Afstemmen hoe Sure leert
       training:
         max_training_transactions: "Trainingstransacties"
         max_training_transactions_hint: "Hoeveel van de nieuwste transacties worden gebruikt (100–20.000): de gecategoriseerde waarvan de classificator leert, en die met een handelaar waaruit de matcher kopieert."

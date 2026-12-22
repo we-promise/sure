@@ -78,7 +78,8 @@ pt-PT:
             not_configured_config_file: Ainda não está configurado nenhum fornecedor de IA nesta instância. Aqui a IA é definida pelo ficheiro de configuração de IA (AI_CONFIG), por isso quem gere o servidor acrescenta um lá.
           external:
             title: Ligue o seu agente quando quiser.
-            body: Isto mantém a IA ativada na sua conta. Quando o seu agregado familiar estiver configurado para chat externo, as conversas usam o seu assistente externo em vez do assistente integrado do %{product_name}, na mesma interface de chat. O %{product_name} continua a tratar das importações, da categorização e dos restantes processos como registo principal dos seus dados. O seu agente pode interagir com ele através de MCP ou sure-cli; para o ligar, aceda a Definições → MCP. Esta escolha não configura o serviço de chat nem cria, altera ou remove nenhuma ligação.
+            link: Ligue-o em Agentes ligados
+            body: Isto mantém a IA ativada para a sua conta. Quando o seu agregado familiar estiver configurado para chat externo, as conversas usam o assistente externo configurado em vez do assistente integrado do %{product_name}, na mesma interface de chat. O %{product_name} continua a tratar de importações, categorização e outros processos de registo. O seu agente pode interagir com ele através de MCP ou do sure-cli. Esta escolha não configura o backend do chat nem cria, altera ou remove nenhuma ligação.
           admin_html: Isto afeta apenas a sua conta. Como administrador, escolhe quais as funcionalidades de IA que o seu agregado usa e vê o que cada uma envia na página %{link}.
           features_link: Funcionalidades de IA
         household:

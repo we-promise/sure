@@ -551,6 +551,7 @@ de:
         or: " oder "
         show:
           title: KI-Funktionen
+          without_ai: Kategorien können auch ohne KI aus deinem Verlauf ausgefüllt werden.
         overview:
           attention:
             one: 1 Funktion braucht Aufmerksamkeit

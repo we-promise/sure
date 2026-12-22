@@ -24,7 +24,6 @@ it:
       profile_label: Informazioni profilo
       recurring_transactions_label: Ricorrenti
       rules_label: Regole
-      mcp_label: MCP
       security_label: Sicurezza
       self_hosting_label: Self-Hosting
       sso_providers_label: Provider SSO
@@ -39,6 +38,7 @@ it:
       debug_label: Debug
       ai_section_title: Impostazioni IA
       ai_server_label: IA del server
+      connected_agents_label: Agenti collegati
     settings_nav_link_large:
       next: Avanti
       previous: Indietro

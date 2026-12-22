@@ -47,7 +47,6 @@ zh-TW:
     kraken_items: Kraken
     loans: 貸款
     lunchflow_items: Lunch Flow
-    mcp: MCP Server
     merchants: 商家管理
     mercury_items: Mercury
     messages: 訊息
@@ -90,3 +89,4 @@ zh-TW:
     valuations: 估值
     vehicles: 車輛
     ai_server: 伺服器 AI
+    connected_agents: 已連線的代理

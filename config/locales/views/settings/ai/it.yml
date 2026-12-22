@@ -551,6 +551,7 @@ it:
         or: " o "
         show:
           title: Funzionalità IA
+          without_ai: Le categorie possono anche essere compilate dalla tua cronologia, senza IA.
         overview:
           attention:
             one: 1 funzionalità richiede attenzione

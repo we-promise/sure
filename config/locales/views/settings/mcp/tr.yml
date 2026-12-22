@@ -5,24 +5,24 @@ tr:
       revoke:
         revoked: Bağlantı iptal edildi.
       show:
-        connect_subtitle: Bu URL'yi Claude.ai'ye (veya herhangi bir MCP uyumlu istemciye)
-          yapıştırarak Sure hesabınıza bağlayın.
-        connect_title: Bir yapay zeka asistanı bağlayın
-        connected_ago: "%{time} önce bağlandı"
-        connected_subtitle: Bu uygulamalar şu anda Sure verilerinize erişebiliyor.
-          Artık kullanmadıklarınızın erişimini iptal edin.
-        connected_title: Bağlı istemciler
         copied: Kopyalandı!
         copy_url: Kopyala
-        how_to_connect_title: Claude nasıl bağlanır
-        page_title: MCP Sunucusu
         revoke: İptal Et
-        revoke_confirm: Bu istemcinin erişimi iptal edilsin mi?
-        step_1: Claude.ai'yi açın ve Ayarlar → Özelleştir → Bağlayıcılar'a gidin.
-        step_2: '"Bağlayıcı ekle"ye tıklayın ve yukarıdaki MCP sunucu URL''sini
-          yapıştırın.'
-        step_3: Bağlan'a tıklayın — giriş yapmak ve erişimi yetkilendirmek için Sure'a
-          yönlendirileceksiniz.
-        step_4: Yetkilendirildikten sonra Claude, hesaplarınızı, işlemlerinizi ve
-          bakiye verilerinizi okuyabilir.
-        unknown_client: Bilinmeyen istemci
+        page_title: Bağlı ajanlar
+        address: MCP adresi
+        subtitle: Bunu Claude, Hermes, OpenClaw veya MCP'yi destekleyen başka bir uygulamaya verin; böylece Sure'u sizin adınıza kullanabilir.
+        how_to_connect_title: Nasıl bağlanılır
+        step_1: Yukarıdaki adresi kopyalayın.
+        step_2: Uygulamanızın ayarlarında bir bağlayıcı ya da MCP sunucusu ekleyin ve adresi yapıştırın. Claude'da bu Ayarlar → Bağlayıcılar'dır.
+        step_3: Bağlan'ı seçin. Sure açılır ve giriş yapmanızı ve izin vermenizi ister.
+        other_way: 'Sure''daki sohbeti bir ajanın yanıtlaması için bunu buradan, Sohbet altında açın:'
+        other_way_link: Yapay zeka özellikleri
+        connected_title: Şu an bağlı
+        connected_subtitle: Artık kullanmadıklarınızın erişimini iptal edin.
+        unknown_client: Bilinmeyen uygulama
+        since: "%{date} tarihinden beri"
+        read_write: Sizin yapabildiğiniz her şeyi okuyabilir ve değiştirebilir
+        read: Sizin yapabildiğiniz her şeyi okuyabilir
+        revoke_named: "%{name} erişimini iptal et"
+        revoke_confirm: "%{name} erişimi iptal edilsin mi?"
+        revoke_confirm_body: Yeniden bağlanana kadar Sure ile çalışmaz.

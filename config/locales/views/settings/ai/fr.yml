@@ -552,6 +552,7 @@ fr:
         or: " ou "
         show:
           title: Fonctionnalités IA
+          without_ai: Les catégories peuvent aussi être remplies à partir de votre historique, sans IA.
         overview:
           attention:
             one: 1 fonctionnalité demande votre attention

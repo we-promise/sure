@@ -551,6 +551,7 @@ nl:
         or: " of "
         show:
           title: AI-functies
+          without_ai: Categorieën kunnen ook zonder AI uit je geschiedenis worden ingevuld.
         overview:
           attention:
             one: 1 functie heeft aandacht nodig

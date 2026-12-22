@@ -103,6 +103,26 @@ it:
     ai_rules:
       categorize: Categorie IA
       detect_merchants: Esercenti IA
+    automatic_steps:
+      order_info: Vengono eseguite nell'ordine mostrato, cioè l'ordine delle tue regole. Modificalo nella pagina Regole.
+      categorize:
+        title: Come le nuove transazioni ricevono una categoria
+        history: Appreso dalla tua cronologia
+        history_info: Categorizza le nuove transazioni come hai categorizzato quelle simili. Viene eseguito su questo server, senza IA.
+      detect_merchants:
+        title: Come le nuove transazioni ricevono un esercente
+        history: Copiato da transazioni simili
+        history_info: Assegna a una transazione l'esercente che hanno le sue quasi duplicate. Viene eseguito su questo server, senza IA.
+      rules:
+        label: Le tue regole
+        active:
+          one: "%{count} attiva"
+          other: "%{count} attive"
+      right: Corretta il %{percent} delle volte nell'ultimo test
+      tune: Ottimizza
+      ai: IA
+      not_set_up: Non configurato
+      settings: Impostazioni
   rule:
     conditions:
       condition_group:

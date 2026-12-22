@@ -551,6 +551,7 @@ zh-CN:
         or: 或
         show:
           title: AI 功能
+          without_ai: 分类也可以不使用 AI，根据您的历史记录填写。
         overview:
           attention:
             one: 有 1 项功能需要处理

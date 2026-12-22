@@ -552,6 +552,7 @@ pt-PT:
         or: " ou "
         show:
           title: Funcionalidades de IA
+          without_ai: As categorias também podem ser preenchidas a partir do seu histórico, sem IA.
         overview:
           attention:
             one: 1 funcionalidade precisa de atenção
