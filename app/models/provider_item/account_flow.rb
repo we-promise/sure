@@ -7,7 +7,7 @@
 # subclasses it as `<Key>Item::AccountFlow` and implements the hooks below. The
 # connection model needs `active`, `with_credentials` and `ordered` scopes and
 # `credentials_configured?`; its provider account class stores the provider's
-# id in `account_id` and answers `name_for`, `currency_for` and
+# id in its `external_id_column` and answers `name_for`, `currency_for` and
 # `default_accountable_attributes` for a payload. Setup creates accounts from a
 # provider account's `name`, `current_balance` and `currency` columns and reads
 # its `account_provider` association.
@@ -38,7 +38,7 @@ class ProviderItem::AccountFlow
     def invalid_count = invalid_account_ids.count
   end
 
-  SetupResult = Data.define(:created_accounts, :skipped_count, :failed_count) do
+  SetupResult = Data.define(:created_accounts, :skipped_count, :chosen_skip_count, :failed_count) do
     def created_count = created_accounts.count
   end
 
@@ -59,6 +59,12 @@ class ProviderItem::AccountFlow
   # The item params whose change makes the cached accounts stale.
   def self.cache_sensitive_params
     raise NotImplementedError, "#{name} must define .cache_sensitive_params"
+  end
+
+  # The provider account columns setup lets the user set for each account,
+  # saved when the account is linked.
+  def self.setup_extra_fields
+    []
   end
 
   def self.adapter_class
@@ -149,6 +155,7 @@ class ProviderItem::AccountFlow
   rescue NoApiTokenError
     navigation(:new_account, :alert, I18n.t("#{i18n_scope}.link_accounts.no_api_token"))
   rescue provider_error_class => e
+    capture_setup_failure("Account listing failed", e)
     navigation(:new_account, :alert, I18n.t("#{i18n_scope}.link_accounts.api_error", message: e.message))
   rescue StandardError => e
     Rails.logger.error("#{provider_name} account linking failed: #{e.class} - #{e.message}")
@@ -174,6 +181,7 @@ class ProviderItem::AccountFlow
   rescue AccountAlreadyLinkedError
     navigation(:accounts, :alert, I18n.t("#{i18n_scope}.link_existing_account.provider_account_already_linked"))
   rescue provider_error_class => e
+    capture_setup_failure("Account listing failed", e)
     navigation(:accounts, :alert, I18n.t("#{i18n_scope}.link_existing_account.api_error", message: e.message))
   rescue StandardError => e
     Rails.logger.error("#{provider_name} existing account linking failed: #{e.class} - #{e.message}")
@@ -362,9 +370,11 @@ class ProviderItem::AccountFlow
       )
     rescue provider_error_class => e
       Rails.logger.error("#{provider_name} API error in #{log_context}: #{e.message}")
+      capture_setup_failure("Account listing failed", e)
       selection_result(status: :api_error, accountable_type: accountable_type, message: e.message)
     rescue StandardError => e
       Rails.logger.error("Unexpected error in #{log_context}: #{e.class}: #{e.message}")
+      capture_setup_failure("Account listing failed", e)
       selection_result(
         status: :unexpected_error,
         accountable_type: accountable_type,
@@ -437,7 +447,7 @@ class ProviderItem::AccountFlow
 
       provider_accounts = item.provider_accounts
       linked_account_ids = provider_accounts.joins(:account_provider)
-                                            .pluck("#{provider_accounts.klass.table_name}.account_id")
+                                            .pluck(provider_accounts.klass.arel_table[provider_accounts.klass.external_id_column])
                                             .map(&:to_s)
       accounts.reject { |account| linked_account_ids.include?(account.with_indifferent_access[:id].to_s) }
     end

@@ -167,6 +167,7 @@ fr:
       stale_unmatched_count:
         one: "%{count} transaction"
         other: "%{count} transactions"
+      sync_failed: La dernière synchronisation a échoué
       title: Santé
       view_data_quality: Voir les détails de qualité des données
       view_duplicate_suggestions: Voir les doublons suggérés
