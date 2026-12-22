@@ -11,6 +11,7 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
 
   def show
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_documents"), nil ])
+    @counts = Current.family.family_documents.search_copies.where.not(id: Current.family.older_documents.select(:id)).group(:status).count
     @current = AiRoute.includes(ai_model: :ai_endpoint).find_by(feature: "embed")&.ai_model
     @ready = @current.present? && (ai_config.vector_store_backend == :openai || (ai_config.vector_store_backend == :pgvector && VectorStore::Pgvector.available?))
     return unless Current.user.manages_instance_settings?
@@ -22,7 +23,7 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
     @provider = chosen_store_endpoint || (@chosen.ai_endpoint if @chosen && @store == "pgvector")
     @unsaved = @store.present? && (@store != current_store || @chosen != @current)
     @spent = Ai::Spend.by_endpoint([ @provider.name ])[@provider.name].to_f if @provider
-    @chunks = VectorStore::Pgvector.summary&.dig(:chunks)
+    @chunks = VectorStore::Pgvector.summary.sum { _1[:chunks] }
   end
 
   def update
@@ -47,6 +48,24 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
     redirect_to settings_ai_documents_path, notice: t(".saved")
   rescue ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid => e
     redirect_to settings_ai_documents_path(store: params[:store]), alert: error_message(e)
+  end
+
+  # What the household keeps once its files are indexed.
+  def retention
+    Current.family.update!(params.require(:family).permit(:ai_keep_document_files, :ai_keep_statement_files))
+    redirect_to settings_ai_documents_path, notice: t(".saved")
+  end
+
+  def reindex
+    return redirect_to(settings_ai_documents_path, alert: t(".unavailable")) unless Current.family.embedding_allowed?
+
+    OlderDocumentsJob.perform_later(Current.family, "reindex")
+    redirect_to settings_ai_documents_path, notice: t(".queued")
+  end
+
+  def delete_older
+    OlderDocumentsJob.perform_later(Current.family, "delete")
+    redirect_to settings_ai_documents_path, notice: t(".queued")
   end
 
   private

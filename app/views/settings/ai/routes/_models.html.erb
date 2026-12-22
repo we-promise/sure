@@ -4,10 +4,11 @@
 <% config = Ai::Config.current %>
 <% follows = config.follows_chat?(feature) %>
 <% entries = @routes.fetch(feature.to_s, []).reject(&:agent?) %>
+<% primary = Ai::Routes.fetch(feature)[:shadow_of] %>
 <div id="models_<%= feature %>" class="space-y-2">
   <% if feature == :chat %>
     <p class="text-sm text-secondary"><%= entries.any? ? t(".chat_shared") : t(".chat_empty") %></p>
-  <% else %>
+  <% elsif !primary %>
     <%= render "settings/ai/follow_chat", feature:, follows:, url: follow_chat_settings_ai_route_path(feature) %>
   <% end %>
   <% unless follows %>
@@ -18,7 +19,16 @@
                                          more: more + [ [ t("settings.ai.model_list.another_provider"), new_settings_ai_endpoint_path ] ],
                                          path: settings_ai_route_path(feature), thinking_path: thinking_settings_ai_route_path(feature) %>
   <% end %>
-  <% if feature != :chat && config.route_status(feature) != :ok && config.routes_for(:chat).any? { !_1.agent? } %>
+  <% if primary && entries.any? %>
+    <%= styled_form_with url: settings_ai_options_path, scope: :options, method: :patch, class: "flex items-end gap-2 max-w-md" do |form| %>
+      <%= form.fields_for :ai_shadow_rates do |rates| %>
+        <%= rates.number_field primary, label: t("settings.ai.routes.comparison.rate"), label_tooltip: t("settings.ai.routes.comparison.rate_info"),
+                                        value: config.shadow_rate(primary), in: 0..1, step: 0.05, container_class: "grow" %>
+      <% end %>
+      <%= render DS::Button.new(text: t("settings.ai.routes.comparison.save"), variant: :outline, type: "submit", aria: { label: t("settings.ai.routes.comparison.save_rate") }) %>
+    <% end %>
+  <% end %>
+  <% if !primary && feature != :chat && config.route_status(feature) != :ok && config.routes_for(:chat).any? { !_1.agent? } %>
     <%= render "settings/ai/problem", text: follows ? t(feature == :extract_pdf ? ".chat_cannot_read_pdf" : ".chat_cannot") : t(entries.any? ? ".list_cannot" : ".no_model") %>
   <% end %>
 </div>

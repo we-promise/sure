@@ -48,9 +48,9 @@ module Settings::Ai::EndpointsHelper
 
   def ai_dialog? = turbo_frame_request_id == "modal"
 
-  # The page features and Documents whose list has one of `endpoint`'s models.
+  # The page features, their comparisons and Documents whose list has one of `endpoint`'s models.
   def features_using(endpoint)
-    (Ai::Routes::PAGE_FEATURES + %i[embed]).select { |feature| Ai::Config.current.routes_for(feature).any? { _1.endpoint.name == endpoint.name_was } }
+    (Ai::Routes::PAGE_FEATURES + Ai::Routes::SHADOW_FEATURES + %i[embed]).select { |feature| Ai::Config.current.routes_for(feature).any? { _1.endpoint.name == endpoint.name_was } }
   end
 
   def endpoint_use(endpoint)

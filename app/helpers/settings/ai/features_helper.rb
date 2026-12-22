@@ -51,11 +51,11 @@ module Settings::Ai::FeaturesHelper
   # Where an older copy was indexed, from Ai::Embeddings.identity ("backend:endpoint/model[+key]"),
   # or a store from before stores recorded it ("older:backend").
   def older_documents_label(identity)
-    return t("settings.ai.features.documents.older_store", backend: identity.delete_prefix("older:")) if identity.to_s.start_with?("older:")
+    return t("settings.ai.documents.older.older_store", backend: identity.delete_prefix("older:")) if identity.to_s.start_with?("older:")
 
     endpoint_model, key = identity.to_s.split(":", 2).last.split("+", 2)
     endpoint, model = endpoint_model.split("/", 2)
-    t("settings.ai.features.documents.older_model#{"_own_key" if key}", model:, endpoint:)
+    t("settings.ai.documents.older.older_model#{"_own_key" if key}", model:, name: endpoint)
   end
 
   # The shadow panel's raw materials: how many comparisons, the agreement rate, the five most
