@@ -100,18 +100,23 @@ class MonobankItem::AccountFlowTest < ActiveSupport::TestCase
     assert_equal [ "mono_listed" ], offered.map { |account| account[:id] }
   end
 
-  # Monobank answers one client-info request a minute, so linking straight after
-  # the picker listed the accounts must not ask again.
-  test "linking reuses the account list the picker just fetched" do
-    MonobankItem.any_instance.stubs(:sync_later)
-    Provider::Monobank.any_instance.expects(:get_client_info).once.returns({ accounts: [ { id: "mono_once", type: "black", balance: 100, currencyCode: 980 } ], jars: [] })
+  # Monobank answers one client-info request a minute, so linking straight after the
+  # picker may be told to wait. The picker stores what it fetched in the connection's
+  # own accounts, which are encrypted, and linking falls back to them; the cache is not used.
+  test "linking straight after the picker, while Monobank asks to wait, links the account the picker stored" do
+    Provider::Monobank.any_instance.expects(:get_client_info).twice
+                      .returns({ accounts: [ { id: "mono_once", type: "black", balance: 100, currencyCode: 980 } ], jars: [] })
+                      .then.raises(Provider::Monobank::RateLimitError.new("wait", failure_code: :rate_limited))
 
     with_memory_cache do
-      offered = @flow.select_accounts_result(accountable_type: "Depository").available_accounts
+      offered = assert_difference -> { @item.monobank_accounts.count }, 1 do
+        @flow.select_accounts_result(accountable_type: "Depository").available_accounts
+      end
       assert_equal [ "mono_once" ], offered.map { |account| account[:id] }
 
       result = MonobankItem::AccountFlow.new(family: @family, item: @item).link_new_accounts!(account_ids: [ "mono_once" ], accountable_type: "Depository")
       assert_equal 1, result.created_count
+      assert_nil Rails.cache.read(MonobankItem::AccountFlow.cache_key(@family, @item))
     end
   end
 

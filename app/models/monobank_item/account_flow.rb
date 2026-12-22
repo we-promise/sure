@@ -22,24 +22,29 @@ class MonobankItem::AccountFlow < ProviderItem::AccountFlow
       credentialed_items.first if credentialed_items.one?
     end
 
-    # Monobank answers one client-info request a minute, so a list fetched in the
-    # last few minutes is reused, and while Monobank asks to wait the accounts the
-    # last sync stored are offered instead.
+    # Monobank answers one client-info request a minute. A fetched list is stored in
+    # the connection's own accounts, which are encrypted, and while Monobank asks to
+    # wait the stored accounts are offered instead.
     def fetch_accounts
       provider = item&.monobank_provider
       raise NoApiTokenError unless provider
 
-      Rails.cache.read(cache_key) || provider.get_accounts
+      provider.get_accounts.tap { |accounts| store_fetched_accounts(accounts) }
     rescue Provider::Monobank::RateLimitError
       stored_accounts = item.monobank_accounts.filter_map { |monobank_account| monobank_account.raw_payload.presence&.with_indifferent_access }
       raise if stored_accounts.empty?
 
-      @offered_stored_accounts = true
       stored_accounts
     end
 
+    # The list holds card numbers and IBANs, and the cache store is not encrypted.
     def cache_fetched_accounts?
-      !@offered_stored_accounts
+      false
+    end
+
+    # Provider::Monobank#get_accounts drops any account without an id.
+    def store_fetched_accounts(accounts)
+      accounts.each { |account_data| upsert_provider_account!(account_data.with_indifferent_access[:id], account_data) }
     end
 
     def provider_account_snapshot_changed?(monobank_account, account_data)

@@ -167,6 +167,22 @@ class MonobankItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Holiday"
   end
 
+  # Monobank's account list carries card numbers and IBANs, so it goes to the connection's
+  # encrypted accounts, never the cache.
+  test "the select dialog keeps Monobank's account list out of the cache and stores it with the connection" do
+    store = ActiveSupport::Cache::MemoryStore.new
+    Rails.stubs(:cache).returns(store)
+    Provider::Monobank.any_instance.stubs(:get_client_info).returns(accounts: [ { id: "acc_new", type: "black", balance: 0, currencyCode: 980 } ], jars: [])
+    cache_key = MonobankItem::AccountFlow.cache_key(@monobank_item.family, @monobank_item)
+
+    assert_nil store.read(cache_key)
+    assert_difference -> { @monobank_item.monobank_accounts.where(account_id: "acc_new").count }, 1 do
+      get select_accounts_monobank_items_url, params: { monobank_item_id: @monobank_item.id, accountable_type: "Depository" }
+    end
+    assert_response :success
+    assert_nil store.read(cache_key)
+  end
+
   test "linking selected Monobank accounts creates them as Monobank suggests" do
     MonobankItem.any_instance.stubs(:sync_later)
     Provider::Monobank.any_instance.stubs(:get_client_info).returns(accounts: [], jars: [ { id: "jar_1", title: "Holiday", balance: 250_000, currencyCode: 980 } ])
