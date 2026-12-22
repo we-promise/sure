@@ -12,6 +12,13 @@ Some SimpleFIN connections provide transaction activity but do not provide a rel
 
 ## Deployment and recovery
 
+The migration records two facts that holdings alone cannot provide:
+
+- `accounts.verified_investment_snapshot_date` identifies the current close and tells sync and cache rebuilds to preserve it. A null date keeps the default behavior.
+- `balances.verified_investment_snapshot` marks each imported close in history. An all-cash close has no holding rows, and the account date moves forward on the next import. Without the historical marker, Gains could carry an earlier position or cost basis across that close. Existing balances default to false.
+
+For rejected imports, a super-admin can filter `/settings/debug` by `simplefin` and `HoldingsController`. The entry identifies the account, link when available, action and error class without copying statement contents or exception messages.
+
 Migrate before activating this feature. Drain old jobs and upgrade every web process, scheduler and worker before publishing. Older writers do not honor the snapshot date. Finish household syncs before first publication. If caches were cleared, verify the rebuild succeeded and reconcile the reconstructed history before proceeding. Pause writes and capture a restorable backup immediately before first publication.
 
 After activation, do not run an older release against the activated database. To roll back, stop all writers, preserve the current database and source exports, and restore the pre-publication backup in isolation with its matching release. Reconcile intervening activity before switching over. If an old worker ran after publication, compare holdings, balances and cached totals against the source exports and a known-good backup; restarting or clearing the cache cannot recover overwritten data.

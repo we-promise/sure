@@ -25,7 +25,14 @@ class HoldingsController < ApplicationController
     begin
       Account::VerifiedInvestmentSnapshot.new(@account).import!(**fields.to_h.symbolize_keys)
       flash[:notice] = t("verified_investment_snapshot.saved")
-    rescue ArgumentError, CSV::MalformedCSVError, ActiveRecord::RecordInvalid, ActiveRecord::RangeError
+    rescue ArgumentError, CSV::MalformedCSVError, ActiveRecord::RecordInvalid, ActiveRecord::RangeError => error
+      # Parser and validation messages can contain private statement values.
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", message: "SimpleFIN brokerage close import rejected",
+        source: self.class.name, provider_key: "simplefin", family: @account.family, account: @account,
+        account_provider: @account.account_providers.find_by(provider_type: "SimplefinAccount"),
+        metadata: { action: action_name, error_class: error.class.name }
+      )
       flash[:alert] = t("verified_investment_snapshot.invalid")
     end
     redirect_to account_path(@account, tab: "holdings"), status: :see_other

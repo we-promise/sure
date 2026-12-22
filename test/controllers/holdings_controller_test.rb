@@ -36,7 +36,7 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     account = @account.family.accounts.create!(name: "Brokerage", balance: 0, currency: "USD", accountable: Investment.new)
     item = account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.invalid/access")
     provider = item.simplefin_accounts.create!(name: "Brokerage", currency: "USD", account_type: "investment", current_balance: 123)
-    AccountProvider.create!(account: account, provider: provider)
+    link = AccountProvider.create!(account: account, provider: provider)
     security = Security.create!(ticker: "EXAMPLEVSI", offline: true)
     upload = lambda do |ticker|
       csv = StringIO.new("ticker,mic,qty,price,amount,cost_basis\n#{ticker},,2,45,90,30\n")
@@ -46,10 +46,22 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
       }
       assert_redirected_to account_path(account, tab: "holdings"), status: :see_other
     end
-    upload.call("UNMATCHEDVSI")
+    logs = DebugLogEntry.where(account: account, source: "HoldingsController", provider_key: "simplefin")
+    assert_difference -> { logs.count }, 1 do
+      upload.call("UNMATCHEDVSI")
+    end
+    log = logs.sole
+    assert_equal account.family, log.family
+    assert_equal link, log.account_provider
+    assert_equal "warn", log.level
+    assert_equal "SimpleFIN brokerage close import rejected", log.message
+    assert_equal({ "action" => "import_snapshot", "error_class" => "ArgumentError" }, log.metadata)
+    assert_equal I18n.t("verified_investment_snapshot.invalid"), flash[:alert]
     assert_nil account.reload.verified_investment_snapshot_date
     assert_empty account.holdings
-    upload.call(security.ticker)
+    assert_no_difference -> { logs.count } do
+      upload.call(security.ticker)
+    end
     assert_equal Date.current, account.reload.verified_investment_snapshot_date
     assert_equal security, account.current_holdings.sole.security
     assert_equal [ 100, 10 ], [ account.balance, account.cash_balance ]
