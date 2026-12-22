@@ -82,6 +82,21 @@ class Account::HealthStatusTest < ActiveSupport::TestCase
     assert_nil issue.link
   end
 
+  test "an Enable Banking connection whose session expired asks to reconnect" do
+    item = EnableBankingItem.create!(
+      family: @account.family, name: "Expired EB", country_code: "DE",
+      application_id: "app", client_certificate: "cert",
+      session_id: "sess", session_expires_at: 1.minute.ago
+    )
+    eb_account = EnableBankingAccount.create!(enable_banking_item: item, name: "Giro", uid: "hash_eb_1", currency: "EUR")
+    @account.account_providers.create!(provider: eb_account)
+
+    issue = Account::HealthStatus.new(@account, viewer: users(:family_admin)).issues.sole
+
+    assert_equal I18n.t("accounts.health_status.provider_reconnect.message", provider: item.institution_display_name), issue.message
+    assert_equal Rails.application.routes.url_helpers.settings_providers_path, issue.link[:href]
+  end
+
   test "a connection marked as needing an update asks to reconnect" do
     tr_account = TradeRepublicAccount.create!(
       trade_republic_item: trade_republic_items(:requires_update_item),

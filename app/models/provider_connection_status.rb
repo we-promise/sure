@@ -5,11 +5,17 @@ class ProviderConnectionStatus
 
   class << self
     # Whether the connection can't import until the user signs in or
-    # reconnects. A session can end while the stored status is still good.
+    # reconnects.
     def requires_update?(item, latest_sync: nil)
       return item.setup_token_update_required?(latest_sync: latest_sync) if item.respond_to?(:setup_token_update_required?)
 
-      item.try(:requires_update?) == true || item.try(:needs_login?) == true
+      item.try(:requires_update?) == true || session_ended?(item)
+    end
+
+    # A session can end while the stored status is still good: Trade Republic
+    # reports it as needs_login?, Enable Banking as session_expired?.
+    def session_ended?(item)
+      item.try(:needs_login?) == true || item.try(:session_expired?) == true
     end
 
     def for_family(family, user: nil)
@@ -105,8 +111,7 @@ class ProviderConnectionStatus
     def item_status
       return item.effective_status(latest_sync: latest_sync) if item.respond_to?(:setup_token_update_required?)
 
-      # A session can end while the stored status is still good.
-      return "requires_update" if item_boolean(:needs_login?)
+      return "requires_update" if self.class.session_ended?(item)
 
       item_value(:status)
     end
