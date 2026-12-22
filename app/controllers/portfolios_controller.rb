@@ -18,9 +18,10 @@ class PortfoliosController < ApplicationController
     @statement = @account ? Current.family.investment_statement(user: Current.user, account_ids: [ @account.id ]) : statement
     # The holdings sort from the query string; the statement whitelists it
     # (InvestmentStatement.holdings_sort). Zen mode has no day change column,
-    # so a day change sort falls back to the default.
-    @sort = params[:sort] unless Current.user.zen_mode? && params[:sort] == "day_change"
-    @dir = params[:dir]
+    # so a day change sort falls back to the default, direction included.
+    zen_day_sort = Current.user.zen_mode? && params[:sort] == "day_change"
+    @sort = params[:sort] unless zen_day_sort
+    @dir = params[:dir] unless zen_day_sort
     registry = Portfolio::SectionRegistry.new(
       statement: @statement,
       period: @period,

@@ -1216,6 +1216,9 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal zen_default, holdings_order
     assert_not_includes holdings_headers, I18n.t("portfolios.holdings.columns.day_change")
     assert_select "#portfolio-holdings th[aria-sort='descending'] a[href=?]", "#{portfolio_path}?dir=asc&sort=value"
+
+    get portfolio_path(sort: "day_change", dir: "asc")
+    assert_equal zen_default, holdings_order, "a day change sort's direction must fall back with it"
   end
 
   test "the page's query count is bounded and does not grow with holdings" do
