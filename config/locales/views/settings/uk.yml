@@ -25,7 +25,6 @@ uk:
       profile_label: Інформація про профіль
       recurring_transactions_label: Повторювані
       rules_label: Правила
-      mcp_label: MCP
       security_label: Безпека
       self_hosting_label: Самостійний хостинг
       sso_providers_label: Постачальники SSO
@@ -41,6 +40,7 @@ uk:
       system_health_label: Стан системи
       ai_section_title: Налаштування ШІ
       ai_server_label: ШІ сервера
+      connected_agents_label: Підключені агенти
     settings_nav_link_large:
       next: Далі
       previous: Назад

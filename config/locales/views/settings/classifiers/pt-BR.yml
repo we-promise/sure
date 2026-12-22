@@ -133,6 +133,7 @@ pt-BR:
         title: Classificador
         training: Treinamento
         words: Calibragem da transação
+        page_title: Ajustar como o Sure aprende
       training:
         max_training_transactions: Transações de treinamento
         max_training_transactions_hint: "Quantas das transações mais recentes usar (100–20.000): as categorizadas, com as quais o classificador aprende, e as que têm estabelecimento, das quais o identificador copia."

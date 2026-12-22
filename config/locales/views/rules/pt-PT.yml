@@ -103,6 +103,26 @@ pt-PT:
     ai_rules:
       categorize: Categorias de IA
       detect_merchants: Comerciantes de IA
+    automatic_steps:
+      order_info: Estas são executadas pela ordem apresentada, que é a ordem das suas regras. Altere-a na página Regras.
+      categorize:
+        title: Como as novas transações recebem uma categoria
+        history: Aprendido com o seu histórico
+        history_info: Categoriza novas transações da forma como categorizou transações semelhantes. É executado neste servidor, sem IA.
+      detect_merchants:
+        title: Como as novas transações recebem um comerciante
+        history: Copiado de transações semelhantes
+        history_info: Atribui a uma transação o comerciante que as suas quase-duplicadas têm. É executado neste servidor, sem IA.
+      rules:
+        label: As suas regras
+        active:
+          one: "%{count} ativa"
+          other: "%{count} ativas"
+      right: Correta em %{percent} das vezes no último teste
+      tune: Ajustar
+      ai: IA
+      not_set_up: Não configurado
+      settings: Definições
   rule:
     conditions:
       condition_group:

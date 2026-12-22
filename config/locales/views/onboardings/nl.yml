@@ -78,7 +78,8 @@ nl:
             not_configured_config_file: Er is nog geen AI-aanbieder ingesteld op deze installatie. AI wordt hier ingesteld via het AI-configuratiebestand (AI_CONFIG), dus wie de server beheert, voegt er daar een toe.
           external:
             title: Koppel uw agent wanneer u er klaar voor bent.
-            body: Hiermee blijft AI ingeschakeld voor uw account. Als uw huishouden is ingesteld voor externe chat, gebruiken gesprekken uw externe assistent in plaats van de ingebouwde assistent van %{product_name}, in dezelfde chatomgeving. %{product_name} blijft importeren, categoriseren en de andere processen afhandelen als centrale registratie van uw gegevens. Uw agent kan er via MCP of sure-cli mee werken; koppel hem via Instellingen → MCP. Deze keuze stelt de chatdienst niet in en maakt geen koppeling aan, wijzigt er geen en verwijdert er geen.
+            link: Verbind het via Verbonden agents
+            body: Dit houdt AI ingeschakeld voor je account. Als je huishouden is ingesteld op externe chat, gebruiken gesprekken je ingestelde externe assistent in plaats van de ingebouwde assistent van %{product_name}, in dezelfde chatinterface. %{product_name} regelt nog steeds importen, categoriseren en andere processen van het systeem van record. Je agent kan er via MCP of sure-cli mee werken. Deze keuze stelt de chatbackend niet in en maakt, wijzigt of verwijdert geen verbinding.
           admin_html: Dit geldt alleen voor je eigen account. Als beheerder kies je welke AI-functies je huishouden gebruikt en zie je op de pagina %{link} wat elke functie stuurt.
           features_link: AI-functies
         household:

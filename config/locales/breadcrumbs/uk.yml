@@ -44,7 +44,6 @@ uk:
     kraken_items: Kraken
     loans: Позики
     lunchflow_items: Lunch Flow
-    mcp: MCP-сервер
     merchants: Продавці
     mercury_items: Mercury
     messages: Повідомлення
@@ -92,3 +91,4 @@ uk:
     redbark_items: Redbark
     system_health: Стан системи
     ai_server: ШІ сервера
+    connected_agents: Підключені агенти

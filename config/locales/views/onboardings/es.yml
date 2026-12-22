@@ -78,7 +78,8 @@ es:
             not_configured_config_file: Todavía no hay ningún proveedor de IA configurado en esta instalación. Aquí la IA se configura mediante el archivo de configuración de IA (AI_CONFIG), así que quien gestiona el servidor debe añadir uno allí.
           external:
             title: Conecta tu agente cuando quieras.
-            body: Esto mantiene la IA activada para tu cuenta. Cuando tu hogar esté configurado para el chat externo, las conversaciones usarán tu asistente externo en lugar del asistente integrado de %{product_name}, en la misma interfaz de chat. %{product_name} sigue encargándose de las importaciones, la categorización y el resto de procesos como registro principal de tus datos. Tu agente puede interactuar con él mediante MCP o sure-cli; para conectarlo, ve a Ajustes → MCP. Esta elección no configura el servicio de chat ni crea, cambia o elimina ninguna conexión.
+            link: Conéctalo en Agentes conectados
+            body: Esto mantiene la IA activada para tu cuenta. Cuando tu hogar esté configurado para chat externo, las conversaciones usan tu asistente externo configurado en lugar del asistente integrado de %{product_name}, en la misma interfaz de chat. %{product_name} sigue gestionando las importaciones, la categorización y otros procesos del sistema de registro. Tu agente puede interactuar con él mediante MCP o sure-cli. Esta elección no configura el backend del chat ni crea, cambia o elimina ninguna conexión.
           admin_html: Esto solo afecta a tu propia cuenta. Como administrador, eliges qué funciones de IA usa tu hogar y ves qué envía cada una en la página %{link}.
           features_link: Funciones de IA
         household:

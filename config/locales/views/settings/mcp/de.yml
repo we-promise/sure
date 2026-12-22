@@ -5,19 +5,24 @@ de:
       revoke:
         revoked: Verbindung entzogen.
       show:
-        connect_subtitle: Füge diese URL in Claude.ai ein oder in einen anderen MCP-fähigen Client, um ihn mit deinem Sure-Konto zu verbinden.
-        connect_title: KI-Assistenten verbinden
-        connected_ago: Verbunden vor %{time}
-        connected_subtitle: Diese Apps haben derzeit Zugriff auf deine Sure-Daten. Entzieh den Zugriff, wo du ihn nicht mehr brauchst.
-        connected_title: Verbundene Clients
         copied: Kopiert!
         copy_url: Kopieren
-        how_to_connect_title: So verbindest du Claude
-        page_title: MCP-Server
         revoke: Entziehen
-        revoke_confirm: Zugriff für diesen Client entziehen?
-        step_1: Öffne Claude.ai und geh zu Einstellungen → Integrationen.
-        step_2: Klick auf „Integration hinzufügen“ und füge die MCP-Server-URL von oben ein.
-        step_3: Klick auf Verbinden. Du wirst zu Sure weitergeleitet, um dich anzumelden und den Zugriff freizugeben.
-        step_4: Nach der Freigabe kann Claude deine Konten, Transaktionen und Salden lesen.
-        unknown_client: Unbekannter Client
+        page_title: Verbundene Agenten
+        address: MCP-Adresse
+        subtitle: Gib dies Claude, Hermes, OpenClaw oder jeder anderen App, die MCP unterstützt, damit sie Sure in deinem Namen nutzen kann.
+        how_to_connect_title: So verbindest du einen Agenten
+        step_1: Kopiere die Adresse oben.
+        step_2: Füge in den Einstellungen deiner App einen Connector oder MCP-Server hinzu und füge die Adresse ein. In Claude ist das Einstellungen → Connectors.
+        step_3: Wähle Verbinden. Sure öffnet sich und bittet dich, dich anzumelden und den Zugriff zu erlauben.
+        other_way: 'Damit ein Agent den Chat in Sure beantwortet, schalte ihn hier unter „Chat“ ein:'
+        other_way_link: KI-Funktionen
+        connected_title: Jetzt verbunden
+        connected_subtitle: Widerrufe alle, die du nicht mehr nutzt.
+        unknown_client: Unbekannte App
+        since: seit %{date}
+        read_write: Kann alles lesen und ändern, was du kannst
+        read: Kann alles lesen, was du kannst
+        revoke_named: "%{name} widerrufen"
+        revoke_confirm: "%{name} widerrufen?"
+        revoke_confirm_body: Er funktioniert in Sure nicht mehr, bis du ihn erneut verbindest.

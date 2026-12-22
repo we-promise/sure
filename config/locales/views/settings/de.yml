@@ -8,7 +8,6 @@ de:
       ai_documents_label: Dokumente
       advanced_section_title: Erweitert
       auto_matches_label: Automatischer Abgleich
-      classifier_label: Automatische Zuordnung
       api_key_label: API-Schlüssel
       payment_label: Zahlung
       categories_label: Kategorien
@@ -34,7 +33,6 @@ de:
       appearance_label: Darstellung
       background_jobs_label: Hintergrundjobs
       debug_label: Debug
-      mcp_label: MCP
       providers_label: Anbieter
       sso_providers_label: SSO-Anbieter
       statement_vault_label: Auszugsarchiv
@@ -42,6 +40,7 @@ de:
       system_health_label: Systemstatus
       ai_section_title: KI-Einstellungen
       ai_server_label: Server-KI
+      connected_agents_label: Verbundene Agenten
     settings_nav_link_large:
       next: Weiter
       previous: Zurück

@@ -133,6 +133,7 @@ de:
         title: Automatische Zuordnung
         training: Training
         words: Feinabstimmung Transaktion
+        page_title: Lernen von Sure abstimmen
       training:
         max_training_transactions: Trainingstransaktionen
         max_training_transactions_hint: "Wie viele der neuesten Transaktionen verwendet werden (100–20.000): Die kategorisierten, aus denen Bayes lernt, und die mit Händler, aus denen die Händlererkennung übernimmt."

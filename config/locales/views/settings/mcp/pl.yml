@@ -5,23 +5,24 @@ pl:
       revoke:
         revoked: Połączenie cofnięte.
       show:
-        connect_subtitle: Wklej ten URL do Claude.ai (albo dowolnego klienta kompatybilnego
-          z MCP), aby połączyć go z Twoim kontem Sure.
-        connect_title: Połącz asystenta AI
-        connected_ago: Połączono %{time} temu
-        connected_subtitle: Te aplikacje mają obecnie dostęp do Twoich danych Sure.
-          Cofnij dostęp tym, których już nie używasz.
-        connected_title: Połączeni klienci
         copied: Skopiowano!
         copy_url: Kopiuj
-        how_to_connect_title: Jak połączyć Claude
-        page_title: Serwer MCP
         revoke: Cofnij
-        revoke_confirm: Cofnąć dostęp temu klientowi?
-        step_1: Otwórz Claude.ai i przejdź do Ustawienia → Dostosuj → Konektory.
-        step_2: Kliknij "Dodaj konektor" i wklej powyższy URL serwera MCP.
-        step_3: Kliknij Połącz. Zostaniesz przekierowany do Sure, aby się zalogować
-          i autoryzować dostęp.
-        step_4: Po autoryzacji Claude będzie mógł odczytywać Twoje konta, transakcje
-          i dane o saldach.
-        unknown_client: Nieznany klient
+        page_title: Połączeni agenci
+        address: Adres MCP
+        subtitle: Podaj to Claude, Hermesowi, OpenClaw lub innej aplikacji obsługującej MCP, aby mogła używać Sure w Twoim imieniu.
+        how_to_connect_title: Jak się połączyć
+        step_1: Skopiuj adres powyżej.
+        step_2: W ustawieniach aplikacji dodaj konektor lub serwer MCP i wklej adres. W Claude to Ustawienia → Konektory.
+        step_3: Wybierz Połącz. Sure się otworzy i poprosi o zalogowanie i zezwolenie.
+        other_way: 'Aby agent odpowiadał na czacie w Sure, włącz go tutaj, w sekcji Czat:'
+        other_way_link: Funkcje AI
+        connected_title: Połączone teraz
+        connected_subtitle: Odwołaj te, których już nie używasz.
+        unknown_client: Nieznana aplikacja
+        since: od %{date}
+        read_write: Może czytać i zmieniać wszystko, co Ty możesz
+        read: Może czytać wszystko, co Ty możesz
+        revoke_named: 'Odwołaj: %{name}'
+        revoke_confirm: 'Odwołać: %{name}?'
+        revoke_confirm_body: Przestanie działać z Sure, dopóki nie połączysz go ponownie.

@@ -21,7 +21,6 @@ fr:
     categorize: Catégoriser
     changelog: Nouveautés
     chats: Discussions
-    classifier: Classifieur
     coinbase_items: Coinbase
     coinstats_items: CoinStats
     credit_cards: Cartes de crédit
@@ -50,7 +49,6 @@ fr:
     kraken_items: Kraken
     loans: Prêts
     lunchflow_items: Lunch Flow
-    mcp: Serveur MCP
     merchants: Marchands
     mercury_items: Mercury
     messages: Messages
@@ -96,3 +94,4 @@ fr:
     valuations: Évaluations
     vehicles: Véhicules
     ai_server: IA du serveur
+    connected_agents: Agents connectés

@@ -20,7 +20,6 @@ tr:
       guides_label: Rehberler
       imports_label: İçe Aktarımlar
       logout: Çıkış Yap
-      mcp_label: MCP
       merchants_label: Satıcılar
       other_section_title: Diğer
       payment_label: Ödeme
@@ -41,6 +40,7 @@ tr:
       system_health_label: Sistem durumu
       ai_section_title: Yapay zeka ayarları
       ai_server_label: Sunucu yapay zekası
+      connected_agents_label: Bağlı ajanlar
     settings_nav_link_large:
       next: Sonraki
       previous: Geri
