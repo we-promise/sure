@@ -28,10 +28,10 @@ zh-TW:
         one: 1 個機構
         other: '%{count} 個機構'
   up_items:
+    default_connection_name: Up 連線
     syncer:
       failed: 無法同步 Up 連線
     provider_panel:
-      default_connection_name: Up 連線
       add_connection: 新增 Up 連線
       update_connection: 更新連線
       connection_name_label: 連線名稱
@@ -50,7 +50,6 @@ zh-TW:
       success: 已更新 Up 連線。
     destroy:
       success: 已排程刪除 Up 連線。
-      unlink_failed: 無法中斷 Up 連線
     select_accounts:
       title: 連結 Up 帳戶
       description: 選擇要新增的 Up 帳戶。
@@ -63,13 +62,13 @@ zh-TW:
         one: 已連結 1 個 Up 帳戶。
         other: 已連結 %{count} 個 Up 帳戶。
       no_accounts_selected: 請選擇至少一個帳戶。
-      no_credentials_configured: 請先在供應商設定中設定 Up。
-      unsupported_account_type: Up 不支援該帳戶類型。
+      no_api_token: 請先在供應商設定中設定 Up。
+      invalid_account_type: Up 不支援該帳戶類型。
       link_failed: 沒有連結任何帳戶。
     select_existing_account:
       title: 將 Up 帳戶連結至 %{account_name}
       description: 選擇一個未連結的 Up 帳戶來連接此帳戶。
-      no_accounts_found: 找不到未連結的 Up 帳戶。
+      all_accounts_already_linked: 找不到未連結的 Up 帳戶。
       no_credentials_configured: 請先在供應商設定中設定 Up。
       account_already_linked: 此帳戶已連結到供應商。
       cancel: 取消
@@ -77,18 +76,17 @@ zh-TW:
     link_existing_account:
       success: 已將 Up 帳戶連結至 %{account_name}。
       account_already_linked: 此帳戶已連結到供應商。
-      up_account_already_linked: 此 Up 帳戶已連結。
-      no_account_selected: 請選擇要連結的 Up 帳戶。
+      provider_account_already_linked: 此 Up 帳戶已連結。
+      missing_parameters: 請選擇要連結的 Up 帳戶。
     setup_accounts:
       title: 連結 Up 帳戶
       subtitle: 選擇每個 Up 帳戶要如何顯示在 Sure 中。
-      no_credentials: 請先設定 Up 憑證。
+      no_api_token: 請先設定 Up 憑證。
       api_error: 無法取得 Up 帳戶。
       fetch_failed: 無法取得帳戶
       no_accounts_to_setup: 沒有需要設定的帳戶
       all_accounts_linked: 所有 Up 帳戶都已連結。
       choose_account_type: 選擇帳戶類型
-      choose_account_type_description: 跳過不想追蹤的帳戶。
       account_type_label: 帳戶類型
       account_types:
         skip: 跳過

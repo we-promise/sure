@@ -32,6 +32,7 @@ ru:
       no_accounts: Счета не найдены
       partial: 'Синхронизировано: %{linked}, требуют настройки: %{unlinked}'
   up_items:
+    default_connection_name: Подключение Up
     syncer:
       failed: Не удалось синхронизировать подключение Up
     complete_account_setup:
@@ -47,29 +48,27 @@ ru:
       success: Подключение Up сохранено.
     destroy:
       success: Подключение Up запланировано на удаление.
-      unlink_failed: Не удалось отключить подключение Up
     link_accounts:
       link_failed: Ни один счёт не был связан.
       no_accounts_selected: Выберите хотя бы один счёт.
-      no_credentials_configured: Сначала настройте Up в настройках провайдеров.
+      no_api_token: Сначала настройте Up в настройках провайдеров.
       success:
         one: Связан %{count} счёт Up.
         other: Связано %{count} счёта Up.
         few: Связано %{count} счёта Up.
         many: Связано %{count} счетов Up.
-      unsupported_account_type: Up не поддерживает этот тип счёта.
+      invalid_account_type: Up не поддерживает этот тип счёта.
     link_existing_account:
       account_already_linked: Этот счёт уже связан с провайдером.
-      no_account_selected: Выберите счёт Up для связывания.
+      missing_parameters: Выберите счёт Up для связывания.
       success: Счёт Up связан с %{account_name}.
-      up_account_already_linked: Этот счёт Up уже связан.
+      provider_account_already_linked: Этот счёт Up уже связан.
     provider_panel:
       access_token_label: Персональный токен доступа
       access_token_placeholder: Вставьте персональный токен доступа Up
       add_connection: Добавить подключение Up
       connection_name_label: Название подключения
       connection_name_placeholder: Основной Up
-      default_connection_name: Подключение Up
       disconnect: Отключить
       disconnect_confirm: Вы уверены, что хотите отключить %{name}?
       keep_access_token_placeholder: Оставьте пустым, чтобы сохранить текущий токен
@@ -89,7 +88,7 @@ ru:
       cancel: Отмена
       description: Выберите несвязанный счёт Up, чтобы связать его с этим счётом.
       link_account: Связать счёт
-      no_accounts_found: Несвязанные счета Up не найдены.
+      all_accounts_already_linked: Несвязанные счета Up не найдены.
       no_credentials_configured: Сначала настройте Up в настройках провайдеров.
       title: Связать счёт Up с %{account_name}
     setup_accounts:
@@ -102,11 +101,10 @@ ru:
       api_error: Не удалось получить счета Up.
       cancel: Отмена
       choose_account_type: Выберите тип счёта
-      choose_account_type_description: Пропустите счета, которые не хотите отслеживать.
       create_accounts: Создать счета
       fetch_failed: Не удалось получить счета
       no_accounts_to_setup: Нет счетов для настройки
-      no_credentials: Сначала настройте учётные данные Up.
+      no_api_token: Сначала настройте учётные данные Up.
       subtitle: Выберите, как каждый счёт Up будет отображаться в Sure.
       title: Связать счета Up
     up_item:

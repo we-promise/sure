@@ -31,10 +31,10 @@ uk:
         few: '%{count} установи'
         many: '%{count} установ'
   up_items:
+    default_connection_name: З'єднання Up
     syncer:
       failed: Не вдалося синхронізувати з'єднання Up
     provider_panel:
-      default_connection_name: З'єднання Up
       add_connection: Додати з'єднання Up
       update_connection: Оновити з'єднання
       connection_name_label: Назва з'єднання
@@ -53,7 +53,6 @@ uk:
       success: З'єднання Up оновлено.
     destroy:
       success: Заплановано видалення з'єднання Up.
-      unlink_failed: Не вдалося відключити з'єднання Up
     select_accounts:
       title: Пов'язати рахунки Up
       description: Виберіть рахунки Up для додавання.
@@ -68,13 +67,13 @@ uk:
         few: Пов'язано %{count} рахунки Up.
         many: Пов'язано %{count} рахунків Up.
       no_accounts_selected: Виберіть принаймні один рахунок.
-      no_credentials_configured: Спочатку налаштуйте Up у налаштуваннях постачальника.
-      unsupported_account_type: Up не підтримує цей тип рахунку.
+      no_api_token: Спочатку налаштуйте Up у налаштуваннях постачальника.
+      invalid_account_type: Up не підтримує цей тип рахунку.
       link_failed: Жоден рахунок не було пов'язано.
     select_existing_account:
       title: "Пов'язати рахунок Up з %{account_name}"
       description: Виберіть непов'язаний рахунок Up для підключення до цього рахунку.
-      no_accounts_found: Не знайдено непов'язаних рахунків Up.
+      all_accounts_already_linked: Не знайдено непов'язаних рахунків Up.
       no_credentials_configured: Спочатку налаштуйте Up у налаштуваннях постачальника.
       account_already_linked: Цей рахунок вже пов'язано з постачальником.
       cancel: Скасувати
@@ -82,18 +81,17 @@ uk:
     link_existing_account:
       success: "Пов'язано рахунок Up з %{account_name}."
       account_already_linked: Цей рахунок вже пов'язано з постачальником.
-      up_account_already_linked: Цей рахунок Up вже пов'язано.
-      no_account_selected: Виберіть рахунок Up для пов'язування.
+      provider_account_already_linked: Цей рахунок Up вже пов'язано.
+      missing_parameters: Виберіть рахунок Up для пов'язування.
     setup_accounts:
       title: Пов'язати рахунки Up
       subtitle: Виберіть, як кожен рахунок Up має відображатися в Sure.
-      no_credentials: Спочатку налаштуйте облікові дані Up.
+      no_api_token: Спочатку налаштуйте облікові дані Up.
       api_error: Не вдалося завантажити рахунки Up.
       fetch_failed: Не вдалося завантажити рахунки
       no_accounts_to_setup: Немає рахунків для налаштування
       all_accounts_linked: Усі рахунки Up вже пов'язано.
       choose_account_type: Виберіть тип рахунку
-      choose_account_type_description: Пропустіть рахунки, які ви не хочете відстежувати.
       account_type_label: Тип рахунку
       account_types:
         skip: Пропустити

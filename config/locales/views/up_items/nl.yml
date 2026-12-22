@@ -28,10 +28,10 @@ nl:
         one: "1 instelling"
         other: "%{count} instellingen"
   up_items:
+    default_connection_name: "Up-koppeling"
     syncer:
       failed: "Kon Up-koppeling niet synchroniseren"
     provider_panel:
-      default_connection_name: "Up-koppeling"
       add_connection: "Up-koppeling toevoegen"
       update_connection: "Koppeling bijwerken"
       connection_name_label: "Naam van koppeling"
@@ -50,7 +50,6 @@ nl:
       success: "Up-koppeling bijgewerkt."
     destroy:
       success: "Up-koppeling ingepland voor verwijdering."
-      unlink_failed: "Kon Up-koppeling niet loskoppelen"
     select_accounts:
       title: "Up-accounts koppelen"
       description: "Kies de Up-accounts die u wilt toevoegen."
@@ -63,13 +62,13 @@ nl:
         one: "1 Up-account gekoppeld."
         other: "%{count} Up-accounts gekoppeld."
       no_accounts_selected: "Selecteer ten minste één account."
-      no_credentials_configured: "Configureer Up eerst in de providerinstellingen."
-      unsupported_account_type: "Up ondersteunt dat accounttype niet."
+      no_api_token: "Configureer Up eerst in de providerinstellingen."
+      invalid_account_type: "Up ondersteunt dat accounttype niet."
       link_failed: "Er zijn geen accounts gekoppeld."
     select_existing_account:
       title: "Up-account koppelen aan %{account_name}"
       description: "Kies een ongekoppeld Up-account om aan dit account te koppelen."
-      no_accounts_found: "Er zijn geen ongekoppelde Up-accounts gevonden."
+      all_accounts_already_linked: "Er zijn geen ongekoppelde Up-accounts gevonden."
       no_credentials_configured: "Configureer Up eerst in de providerinstellingen."
       account_already_linked: "Dit account is al aan een provider gekoppeld."
       cancel: "Annuleren"
@@ -77,18 +76,17 @@ nl:
     link_existing_account:
       success: "Up-account gekoppeld aan %{account_name}."
       account_already_linked: "Dit account is al aan een provider gekoppeld."
-      up_account_already_linked: "Dit Up-account is al gekoppeld."
-      no_account_selected: "Selecteer een Up-account om te koppelen."
+      provider_account_already_linked: "Dit Up-account is al gekoppeld."
+      missing_parameters: "Selecteer een Up-account om te koppelen."
     setup_accounts:
       title: "Up-accounts koppelen"
       subtitle: "Kies hoe elk Up-account in Sure moet verschijnen."
-      no_credentials: "Configureer eerst de Up-inloggegevens."
+      no_api_token: "Configureer eerst de Up-inloggegevens."
       api_error: "Kon Up-accounts niet ophalen."
       fetch_failed: "Kon accounts niet ophalen"
       no_accounts_to_setup: "Geen accounts om in te stellen"
       all_accounts_linked: "Alle Up-accounts zijn al gekoppeld."
       choose_account_type: "Kies een accounttype"
-      choose_account_type_description: "Sla accounts over die u niet wilt volgen."
       account_type_label: "Accounttype"
       account_types:
         skip: "Overslaan"

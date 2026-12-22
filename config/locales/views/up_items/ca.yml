@@ -28,10 +28,10 @@ ca:
         one: '%{count} entitat'
         other: '%{count} entitats'
   up_items:
+    default_connection_name: Connexió Up
     syncer:
       failed: No s'ha pogut sincronitzar la connexió Up
     provider_panel:
-      default_connection_name: Connexió Up
       add_connection: Afegeix connexió Up
       update_connection: Actualitza la connexió
       connection_name_label: Nom de la connexió
@@ -50,7 +50,6 @@ ca:
       success: S'ha actualitzat la connexió Up.
     destroy:
       success: S'ha programat l'eliminació de la connexió Up.
-      unlink_failed: No s'ha pogut desconnectar la connexió Up
     select_accounts:
       title: Enllaça comptes Up
       description: Tria els comptes Up que vols afegir.
@@ -63,13 +62,13 @@ ca:
         one: S'ha enllaçat %{count} compte Up.
         other: S'han enllaçat %{count} comptes Up.
       no_accounts_selected: Selecciona almenys un compte.
-      no_credentials_configured: Primer, configura Up a la configuració del proveïdor.
-      unsupported_account_type: Up no admet aquest tipus de compte.
+      no_api_token: Primer, configura Up a la configuració del proveïdor.
+      invalid_account_type: Up no admet aquest tipus de compte.
       link_failed: No s'ha enllaçat cap compte.
     select_existing_account:
       title: Enllaça un compte Up amb %{account_name}
       description: Tria un compte Up sense enllaçar per connectar-lo amb aquest compte.
-      no_accounts_found: No s'han trobat comptes Up sense enllaçar.
+      all_accounts_already_linked: No s'han trobat comptes Up sense enllaçar.
       no_credentials_configured: Primer, configura Up a la configuració del proveïdor.
       account_already_linked: Aquest compte ja està enllaçat a un proveïdor.
       cancel: Cancel·la
@@ -77,18 +76,17 @@ ca:
     link_existing_account:
       success: S'ha enllaçat el compte Up amb %{account_name}.
       account_already_linked: Aquest compte ja està enllaçat a un proveïdor.
-      up_account_already_linked: Aquest compte Up ja està enllaçat.
-      no_account_selected: Selecciona un compte Up per enllaçar.
+      provider_account_already_linked: Aquest compte Up ja està enllaçat.
+      missing_parameters: Selecciona un compte Up per enllaçar.
     setup_accounts:
       title: Enllaça comptes Up
       subtitle: Tria com vols que aparegui cada compte Up a Sure.
-      no_credentials: Primer, configura les credencials d'Up.
+      no_api_token: Primer, configura les credencials d'Up.
       api_error: No s'han pogut obtenir els comptes Up.
       fetch_failed: No s'han pogut obtenir els comptes
       no_accounts_to_setup: No hi ha comptes per configurar
       all_accounts_linked: Tots els comptes Up ja estan enllaçats.
       choose_account_type: Tria un tipus de compte
-      choose_account_type_description: Omet els comptes que no vulguis seguir.
       account_type_label: Tipus de compte
       account_types:
         skip: Omet

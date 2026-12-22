@@ -5,9 +5,9 @@ class UpItem::AccountFlow < ProviderItem::AccountFlow
     %i[access_token]
   end
 
-  # Accounts the user skipped stay out of setup.
+  # Accounts the user skipped stay out of setup, which lists them by name.
   def unlinked_provider_accounts
-    super.where(ignored: false)
+    super.where(ignored: false).order(:name)
   end
 
   private
@@ -27,6 +27,11 @@ class UpItem::AccountFlow < ProviderItem::AccountFlow
       raise NoApiTokenError unless provider
 
       provider.get_accounts
+    end
+
+    # Up's account names and balances stay out of the cache store, which is not encrypted.
+    def cache_fetched_accounts?
+      false
     end
 
     def provider_account_snapshot_changed?(up_account, account_data)

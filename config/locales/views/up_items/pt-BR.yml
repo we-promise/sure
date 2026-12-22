@@ -28,10 +28,10 @@ pt-BR:
         one: "%{count} instituição"
         other: "%{count} instituições"
   up_items:
+    default_connection_name: Conexão Up
     syncer:
       failed: Não foi possível sincronizar a conexão Up
     provider_panel:
-      default_connection_name: Conexão Up
       add_connection: Adicionar conexão Up
       update_connection: Atualizar conexão
       connection_name_label: Nome da conexão
@@ -50,7 +50,6 @@ pt-BR:
       success: Conexão Up atualizada.
     destroy:
       success: Conexão Up programada para exclusão.
-      unlink_failed: Não foi possível desconectar a conexão Up
     select_accounts:
       title: Vincular contas Up
       description: Escolha as contas Up que deseja adicionar.
@@ -63,13 +62,13 @@ pt-BR:
         one: "%{count} conta Up vinculada."
         other: "%{count} contas Up vinculadas."
       no_accounts_selected: Selecione pelo menos uma conta.
-      no_credentials_configured: Configure o Up nas configurações de provedores primeiro.
-      unsupported_account_type: O Up não é compatível com esse tipo de conta.
+      no_api_token: Configure o Up nas configurações de provedores primeiro.
+      invalid_account_type: O Up não é compatível com esse tipo de conta.
       link_failed: Nenhuma conta foi vinculada.
     select_existing_account:
       title: Vincular conta Up a %{account_name}
       description: Escolha uma conta Up não vinculada para conectar a esta conta.
-      no_accounts_found: Nenhuma conta Up não vinculada foi encontrada.
+      all_accounts_already_linked: Nenhuma conta Up não vinculada foi encontrada.
       no_credentials_configured: Configure o Up nas configurações de provedores primeiro.
       account_already_linked: Esta conta já está vinculada a um provedor.
       cancel: Cancelar
@@ -77,18 +76,17 @@ pt-BR:
     link_existing_account:
       success: Conta Up vinculada a %{account_name}.
       account_already_linked: Esta conta já está vinculada a um provedor.
-      up_account_already_linked: Esta conta Up já está vinculada.
-      no_account_selected: Selecione uma conta Up para vincular.
+      provider_account_already_linked: Esta conta Up já está vinculada.
+      missing_parameters: Selecione uma conta Up para vincular.
     setup_accounts:
       title: Vincular contas Up
       subtitle: Escolha como cada conta Up deve aparecer no Sure.
-      no_credentials: Configure as credenciais do Up primeiro.
+      no_api_token: Configure as credenciais do Up primeiro.
       api_error: Não foi possível buscar as contas Up.
       fetch_failed: Não foi possível buscar as contas
       no_accounts_to_setup: Nenhuma conta para configurar
       all_accounts_linked: Todas as contas Up já estão vinculadas.
       choose_account_type: Escolha um tipo de conta
-      choose_account_type_description: Pule as contas que você não quer acompanhar.
       account_type_label: Tipo de conta
       account_types:
         skip: Pular
