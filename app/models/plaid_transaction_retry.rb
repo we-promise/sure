@@ -30,14 +30,8 @@ class PlaidTransactionRetry < ApplicationRecord
       incoming = feed.transactions_for_ledger(ledger_id)
       pending = feed.transaction_retries.find_or_initialize_by(account_id: ledger_id)
       pending.update!(payload: merge_changes(pending.payload, incoming))
-      # Keep receipts until acknowledgement, but never leave a second
-      # replayable copy that can bypass the retry's history check.
-      cache = {}
-      unless clear_cache
-        cache = (feed.raw_transactions_payload || {}).slice("_cursor", *KEYS)
-        KEYS.each { |key| cache[key] = Array(cache[key]).select { |row| row["_applied_to"] } }
-      end
-      feed.update!(raw_transactions_payload: cache)
+      # The retry owns this ledger's work, not pending rows on other ledgers.
+      feed.retire_applied_transactions!(ledger_id, keep_receipts: !clear_cache)
     end
   end
 

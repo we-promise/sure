@@ -116,7 +116,7 @@ class PlaidAccount < ApplicationRecord
 
   # A policy-filtered pending change can still be imported manually before
   # the next refresh. Never retain applied versions or resurrect a removal.
-  def retire_applied_transactions!(ledger_id)
+  def retire_applied_transactions!(ledger_id, keep_receipts: false)
     return if raw_transactions_payload.blank?
 
     # Retirement is feed-wide: another ledger's undelivered rows are hidden
@@ -130,11 +130,19 @@ class PlaidAccount < ApplicationRecord
       end
     end
     if pending.values.any?(&:any?)
-      transaction_retries.each do |retry_record|
+      transaction_retries.reload.each do |retry_record|
         pending = PlaidTransactionRetry.excluding(pending, PlaidTransactionRetry.transaction_ids(retry_record.payload))
       end
     end
-    update!(raw_transactions_payload: pending.compact_blank)
+    cache = pending.compact_blank
+    if keep_receipts
+      cache.merge!(raw_transactions_payload.slice("_cursor"))
+      PlaidTransactionRetry::KEYS.each do |key|
+        receipts = Array(raw_transactions_payload[key]).select { |row| row["_applied_to"] }
+        cache[key] = Array(cache[key]) + receipts if receipts.any?
+      end
+    end
+    update!(raw_transactions_payload: cache)
   end
 
   def upsert_plaid_holdings_snapshot!(holdings_snapshot)

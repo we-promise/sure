@@ -529,6 +529,24 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_equal "after", @plaid_item.reload.next_cursor
   end
 
+  [ true, false ].each do |advance|
+    test "failed omitted work preserves pending rows on the previous ledger with advance=#{advance}" do
+      feed = plaid_accounts(:one)
+      prepare_transaction_import(feed, balance: 50)
+      original = feed.current_account
+      link = AccountProvider.create!(provider: feed, account: accounts(:investment))
+      row = feed.raw_transactions_payload.fetch("added").sole.merge("pending" => true, "_pending_for" => original.id)
+      feed.update!(raw_transactions_payload: { added: [ row ], removed: [ { transaction_id: "failed" } ] })
+
+      PlaidTransactionRetry.retain!(feed, link.account_id, clear_cache: advance)
+      assert_equal [ "failed" ], PlaidTransactionRetry.transaction_ids(feed.transaction_retries.sole.payload).to_a
+      assert_empty feed.reload.transactions_for_ledger(link.account_id).fetch("added")
+      link.update!(account: original)
+      ClimateControl.modify(PLAID_INCLUDE_PENDING: "1") { @plaid_item.process_accounts }
+      assert original.entries.exists?(external_id: row.fetch("transaction_id"))
+    end
+  end
+
   test "retaining a failed omitted batch preserves another ledger's receipts until acknowledgement" do
     feed = plaid_accounts(:one)
     prepare_transaction_import(feed, balance: 50)
