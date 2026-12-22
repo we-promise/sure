@@ -98,6 +98,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "coinspot"       => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
     "coinstats"      => [ ->(i) { i.ordered }, ->(i) { i.ordered } ],
     "enable_banking" => [ ->(i) { i.ordered }, ->(i) { i.ordered } ],
+    "etoro"          => [ ->(i) { i.ordered }, ->(i) { i.ordered } ],
     "fio"            => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
     "ibkr"           => [ ->(i) { i.ordered.select(:id) }, ->(i) { i.ordered } ],
     "indexa_capital" => [ ->(i) { i.ordered.select(:id) }, ->(i) { i.ordered } ],
@@ -147,8 +148,8 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     assert_raises(ArgumentError) { adapter.declares_connection(key: "brex", name: "Brex", lists: { settings_pages: %i[ordered] }) }
   end
 
-  # /accounts loads each provider's connections with these queries; Trading 212 and
-  # Sharesight sort the loaded connections by creation.
+  # /accounts loads each provider's connections with these queries; eToro, Trading 212
+  # and Sharesight sort the loaded connections by creation.
   ACCOUNTS_INDEX_QUERIES = {
     "akahu"          => ->(i) { i.ordered.with_attached_logo.includes(:akahu_accounts) },
     "binance"        => ->(i) { i.ordered.with_attached_logo.includes(:binance_accounts, :accounts) },
@@ -157,6 +158,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "coinspot"       => ->(i) { i.ordered.with_attached_logo.includes(:coinspot_accounts, :accounts) },
     "coinstats"      => ->(i) { i.ordered.with_attached_logo.includes(:coinstats_accounts, :accounts) },
     "enable_banking" => ->(i) { i.ordered.with_attached_logo },
+    "etoro"          => ->(i) { i.ordered.with_attached_logo.includes(:etoro_accounts).sort_by(&:created_at) },
     "fio"            => ->(i) { i.active.ordered.with_attached_logo.includes(:fio_accounts) },
     "ibkr"           => ->(i) { i.ordered.with_attached_logo.includes(:ibkr_accounts) },
     "indexa_capital" => ->(i) { i.ordered.with_attached_logo.includes(:indexa_capital_accounts) },

@@ -140,6 +140,22 @@ class ProviderConnectionStatusTest < ActiveSupport::TestCase
     assert_equal 1, status.dig(:accounts, :unlinked_count)
   end
 
+  # From eToro's adapter declaration, with the counts its connection card shows.
+  test "etoro provider status counts the connection's accounts without credential fields" do
+    item = etoro_items(:configured_item)
+    item.etoro_accounts.create!(name: "eToro copy", etoro_account_id: "etoro_status_copy", currency: "USD")
+    etoro_accounts(:main_account).ensure_account_provider!(accounts(:investment))
+
+    status = ProviderConnectionStatus.for_family(families(:dylan_family)).find { |entry| entry[:provider] == "etoro" && entry[:id] == item.id }
+
+    assert_equal "EtoroItem", status[:provider_type]
+    assert_equal({ total_count: item.total_accounts_count, linked_count: item.linked_accounts_count, unlinked_count: item.unlinked_accounts_count },
+                 status[:accounts].except(:linked_account_ids))
+    assert_equal [ 2, 1, 1 ], status[:accounts].values_at(:total_count, :linked_count, :unlinked_count)
+    refute_includes status.keys, :api_key
+    refute_includes status.keys, :user_key
+  end
+
   test "kraken provider status is included without credential fields" do
     statuses = ProviderConnectionStatus.for_family(families(:dylan_family))
     kraken_status = statuses.find { |status| status[:provider] == "kraken" }
