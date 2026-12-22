@@ -40,6 +40,12 @@ class PlaidAccount::Processor
     end
 
     def process_account!
+      # Read from Plaid's data alone, before the account row is locked: an
+      # investment's cash balance can wait on security lookups.
+      balance = balance_calculator.balance
+      cash_balance = balance_calculator.cash_balance
+      balance_date = self.balance_date
+
       PlaidAccount.transaction do
         # Find existing account through account_provider or legacy plaid_account_id
         account_provider = AccountProvider.find_by(provider: plaid_account)
@@ -49,6 +55,10 @@ class PlaidAccount::Processor
           # Legacy fallback: find by plaid_account_id if it still exists
           family.accounts.find_by(plaid_account_id: plaid_account.id)
         end
+
+        # Reloaded under a row lock, so a user edit that commits while this
+        # sync runs is seen with its field locks before the enrichment below.
+        account&.lock!
 
         # Initialize new account if not found
         if account.nil?
@@ -83,10 +93,6 @@ class PlaidAccount::Processor
           },
           source: "plaid"
         )
-
-        balance = balance_calculator.balance
-        cash_balance = balance_calculator.cash_balance
-        balance_date = self.balance_date
 
         new_account = account.new_record?
         if new_account
@@ -190,28 +196,12 @@ class PlaidAccount::Processor
     # alongside is as of that same date. Anchoring that total on today would
     # set it against holdings later repriced for today, and the difference
     # would read as cash on every day in between -- the shift #3815 removed
-    # from IBKR. The anchor goes on the newest date the holdings carry; a
-    # snapshot with no dated holdings is today's.
+    # from IBKR. The anchor goes on the holdings snapshot's date, the date the
+    # holdings processor writes every holding of this sync on.
     def balance_date
       return Date.current unless plaid_account.plaid_type == "investment"
 
-      # A holding dated ahead of today is discounted on its own, so one bad
-      # feed does not pull the anchor off the date the rest agree on.
-      dated = holdings.filter_map { |holding| parse_date(holding["institution_price_as_of"]) }
-      dated.reject { |date| date > Date.current }.max || Date.current
-    end
-
-    def holdings
-      plaid_account.raw_holdings_payload&.dig("holdings") || []
-    end
-
-    def parse_date(value)
-      return nil if value.blank?
-      return value.to_date if value.respond_to?(:to_date) && !value.is_a?(String)
-
-      Date.parse(value.to_s)
-    rescue ArgumentError, TypeError
-      nil
+      plaid_account.holdings_snapshot_date
     end
 
     def balance_calculator

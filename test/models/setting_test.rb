@@ -195,6 +195,34 @@ class SettingTest < ActiveSupport::TestCase
     assert_nil Setting.transform_brand_fetch_url(nil)
   end
 
+  test "integer_from_env treats a blank variable as unset" do
+    with_env_overrides("LLM_CONTEXT_WINDOW" => "") do
+      assert_nil Setting.integer_from_env("LLM_CONTEXT_WINDOW")
+    end
+
+    with_env_overrides("LLM_CONTEXT_WINDOW" => " 8192 ") do
+      assert_equal 8192, Setting.integer_from_env("LLM_CONTEXT_WINDOW")
+    end
+
+    with_env_overrides("LLM_CONTEXT_WINDOW" => nil) do
+      assert_nil Setting.integer_from_env("LLM_CONTEXT_WINDOW")
+    end
+  end
+
+  test "a blank SECURITIES_PROVIDER is treated as unset" do
+    Setting.where(var: %w[securities_provider securities_providers]).delete_all
+    Setting.clear_cache if Setting.respond_to?(:clear_cache)
+
+    with_env_overrides("SECURITIES_PROVIDER" => "", "SECURITIES_PROVIDERS" => nil) do
+      assert_equal "twelve_data", Setting.securities_provider
+      assert_equal [ "twelve_data" ], Setting.enabled_securities_providers
+    end
+
+    with_env_overrides("SECURITIES_PROVIDER" => "tiingo", "SECURITIES_PROVIDERS" => nil) do
+      assert_equal "tiingo", Setting.securities_provider
+    end
+  end
+
   test "LLM_PROVIDER env wins over a stored llm_provider" do
     original = Setting.raw_llm_provider
     Setting.llm_provider = "anthropic"
@@ -233,6 +261,55 @@ class SettingTest < ActiveSupport::TestCase
     # the field's default.
     Setting.securities_providers = original_providers.presence || ""
     Setting.securities_provider = original_provider.presence || "twelve_data"
+  end
+
+  test "Plaid secrets use declared encrypted settings through bracket and named accessors" do
+    %w[plaid_secret plaid_eu_secret].each do |key|
+      secret = "synthetic-#{key}"
+      Setting[key] = secret
+
+      stored = Setting.find_by!(var: key).value
+      refute_includes stored, secret
+      assert_equal secret, Setting[key]
+      assert_equal secret, Setting.public_send(key)
+      assert_not Setting.exists?(var: "dynamic:#{key}")
+
+      Setting.public_send("#{key}=", "replacement-secret")
+      assert_equal "replacement-secret", Setting[key]
+      Setting[key] = nil
+      assert_nil Setting[key]
+    end
+  end
+
+  test "Plaid provider configuration retains ENV fallback and stored-secret precedence" do
+    { Provider::PlaidAdapter => "PLAID_SECRET", Provider::PlaidEuAdapter => "PLAID_EU_SECRET" }.each do |adapter, env_key|
+      key = adapter.configuration.fields.find { |field| field.name == :secret }.setting_key
+      Setting[key] = nil
+
+      with_env_overrides(env_key => "synthetic-env-secret") do
+        assert_no_changes -> { Setting.find_by(var: key.to_s)&.value } do
+          assert_equal "synthetic-env-secret", adapter.config_value(:secret)
+        end
+
+        Setting[key] = "synthetic-stored-secret"
+        assert_equal "synthetic-stored-secret", adapter.config_value(:secret)
+
+        Setting[key] = nil
+        assert_equal "synthetic-env-secret", adapter.config_value(:secret)
+      end
+    end
+  end
+
+  test "Plaid declared settings retain the existing plaintext-read compatibility" do
+    %w[plaid_secret plaid_eu_secret].each do |key|
+      store_raw_setting(key, "synthetic-legacy-secret")
+
+      assert_equal "synthetic-legacy-secret", Setting[key]
+      assert_equal "synthetic-legacy-secret", Setting.find_by!(var: key).value
+
+      Setting[key] = Setting[key]
+      refute_includes Setting.find_by!(var: key).value, "synthetic-legacy-secret"
+    end
   end
 
   test "reencrypt_secrets_from moves values from the old key to the current key" do
@@ -281,8 +358,99 @@ class SettingTest < ActiveSupport::TestCase
     Setting.anthropic_access_token = nil
   end
 
+  test "the exchange-rate default reads ENV at read time" do
+    Setting.where(var: "exchange_rate_provider").delete_all
+    Setting.clear_cache
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => "moex_public") do
+      assert_equal "moex_public", Setting.exchange_rate_provider
+    end
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => "") do
+      assert_equal "twelve_data", Setting.exchange_rate_provider
+    end
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => nil) do
+      assert_equal "twelve_data", Setting.exchange_rate_provider
+    end
+  end
+
+  test "the exchange-rate default ignores padding and case in ENV" do
+    Setting.where(var: "exchange_rate_provider").delete_all
+    Setting.clear_cache
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => " Frankfurter ") do
+      assert_equal "frankfurter", Setting.exchange_rate_provider
+    end
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => "  ") do
+      assert_equal "twelve_data", Setting.exchange_rate_provider
+    end
+  end
+
+  test "a saved exchange-rate provider wins over the ENV default" do
+    Setting.exchange_rate_provider = "frankfurter"
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => "moex_public") do
+      assert_equal "frankfurter", Setting.exchange_rate_provider
+    end
+  ensure
+    Setting.exchange_rate_provider = nil
+  end
+
   test "reencrypt_secrets_from rejects a blank old key" do
     assert_raises(ArgumentError) { Setting.reencrypt_secrets_from("") }
+  end
+
+  test "a page cache env variable wins over the saved value, and bad values from either are ignored" do
+    Setting.page_cache_max_mb = 250
+    assert_equal 250, Setting.page_cache_max_mb_in_effect
+
+    with_env_overrides PAGE_CACHE_MAX_MB: "10" do
+      assert_equal 10, Setting.page_cache_max_mb_in_effect
+    end
+
+    with_env_overrides PAGE_CACHE_MAX_MB: "0", PAGE_CACHE_DAYS: "lots", PAGE_CACHE_COOLDOWN_MINUTES: "0" do
+      assert_equal 250, Setting.page_cache_max_mb_in_effect, "0 MB is out of range, so the saved value stands"
+      assert_equal Setting::PAGE_CACHE_DAYS_DEFAULT.days, Setting.page_cache_ttl
+      assert_equal 0.minutes, Setting.page_cache_cooldown, "0 is a valid cooldown"
+    end
+
+    Setting.page_cache_max_mb = 999_999
+    assert_equal Setting::PAGE_CACHE_MAX_MB_DEFAULT, Setting.page_cache_max_mb_in_effect
+  ensure
+    Setting.page_cache_max_mb = nil
+  end
+
+  test "plaid_transactions_refresh_mode defaults to manual and respects setting and ENV override" do
+    with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => nil) do
+      assert_equal "manual", Setting.plaid_transactions_refresh_mode_in_effect
+      assert Setting.plaid_manual_refresh_transactions_enabled?
+      assert_not Setting.plaid_auto_refresh_transactions_enabled?
+
+      Setting.plaid_transactions_refresh_mode = "never"
+      assert_equal "never", Setting.plaid_transactions_refresh_mode_in_effect
+      assert_not Setting.plaid_manual_refresh_transactions_enabled?
+      assert_not Setting.plaid_auto_refresh_transactions_enabled?
+
+      Setting.plaid_transactions_refresh_mode = "all"
+      assert_equal "all", Setting.plaid_transactions_refresh_mode_in_effect
+      assert Setting.plaid_manual_refresh_transactions_enabled?
+      assert Setting.plaid_auto_refresh_transactions_enabled?
+
+      with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => "never") do
+        assert_equal "never", Setting.plaid_transactions_refresh_mode_in_effect
+        assert_not Setting.plaid_manual_refresh_transactions_enabled?
+        assert_not Setting.plaid_auto_refresh_transactions_enabled?
+      end
+
+      with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => "invalid") do
+        assert_nil Setting.plaid_transactions_refresh_mode_env_value
+        assert_equal "all", Setting.plaid_transactions_refresh_mode_in_effect
+      end
+    end
+  ensure
+    Setting.plaid_transactions_refresh_mode = nil
   end
 
   private

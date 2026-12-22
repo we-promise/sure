@@ -1,6 +1,7 @@
 require "test_helper"
 
 class TradesControllerTest < ActionDispatch::IntegrationTest
+  include ActionView::RecordIdentifier
   include EntryableResourceInterfaceTest, EntriesTestHelper
   include GoalPledgeTestHelper
 
@@ -22,6 +23,22 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     # picker further down the page.
     assert_select "span.text-secondary.text-sm", text: I18n.t("trades.header.transfer")
     assert_select "span.text-secondary.text-sm", text: I18n.t("trades.header.buy"), count: 0
+  end
+
+  # A quote in the listing's currency was shown and netted against the trade's
+  # price as if both were in the trade's currency. 10 bought at 180 EUR, quoted
+  # at 200 USD, USD->EUR 0.9: the position is worth what it cost.
+  test "the header converts a quote in another currency to the trade's" do
+    @entry.update!(amount: 1800, currency: "EUR")
+    @entry.trade.update!(qty: 10, price: 180, fee: 0, currency: "EUR")
+    Security.any_instance.stubs(:current_price).returns(Money.new(200, "USD"))
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.9)
+
+    get trade_url(@entry)
+
+    assert_response :success
+    assert_select "dd", text: /#{Regexp.escape(Money.new(180, "EUR").format)}\s*\(#{Regexp.escape(Money.new(200, "USD").format)}\)/
+    assert_select "dd p", text: I18n.t("shared.trend_change.no_change")
   end
 
   test "the German header localizes supported provider activity labels" do
@@ -165,6 +182,16 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to @investment
+  end
+
+  # The price and the fee each had a model[currency] picker, and the fee's,
+  # submitted last, overrode the currency picked for the price.
+  test "a buy form submits one currency, the price's, which the fee follows" do
+    get new_trade_url(account_id: @entry.account_id, type: "buy")
+
+    assert_response :success
+    assert_select "select[name='model[currency]']", count: 1
+    assert_select "[data-money-field-currency-source-value] input[name='model[fee]']"
   end
 
   test "the transfer account picker only offers accounts the member may write to" do
@@ -384,6 +411,45 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_in_delta 9.95, @entry.trade.fee.to_f, 0.001
   end
 
+  # The drawer's price and fee share one auto-submitting form, so saving
+  # either sends back the price as displayed.
+  test "the drawer shows the stored price unrounded and a zero fee as empty" do
+    @entry.trade.update!(price: 3.224201, fee: 0)
+
+    get trade_url(@entry)
+
+    assert_select "input[name='entry[entryable_attributes][price]'][value='3.224201']"
+    fee = css_select("input[name='entry[entryable_attributes][fee]']").first
+    assert_nil fee["value"]
+    assert_equal "0", fee["placeholder"]
+  end
+
+  test "the drawer pads a whole price to the currency's decimals" do
+    @entry.trade.update!(price: 150, fee: 9.95)
+
+    get trade_url(@entry)
+
+    assert_select "input[name='entry[entryable_attributes][price]'][value='150.00']"
+    assert_select "input[name='entry[entryable_attributes][fee]'][value='9.95']"
+  end
+
+  test "a fee left empty in the drawer saves as zero" do
+    @entry.trade.update!(fee: 5)
+
+    patch trade_url(@entry), params: {
+      entry: {
+        currency: "USD",
+        nature: "outflow",
+        entryable_attributes: { id: @entry.entryable_id, qty: 10, price: "3.224201", fee: "" }
+      }
+    }
+
+    @entry.reload
+    assert_equal 0, @entry.trade.fee
+    assert_equal BigDecimal("3.224201"), @entry.trade.price
+    assert_equal BigDecimal("32.2420"), @entry.amount
+  end
+
   test "creates trade buy entry" do
     assert_difference [ "Entry.count", "Trade.count", "Security.count" ], 1 do
       post trades_url(account_id: @entry.account_id), params: {
@@ -537,6 +603,192 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert @entry.protected_from_sync?, "Entry should be protected from sync"
   end
 
+  test "turbo stream update replaces the entry row with the compact partial when compact preview is enabled" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => true))
+
+    patch trade_url(@entry), params: {
+      entry: {
+        currency: "USD",
+        entryable_attributes: {
+          id: @entry.entryable_id,
+          qty: 50,
+          price: 25
+        }
+      }
+    }, as: :turbo_stream
+
+    assert_response :success
+    assert_match(/turbo-stream/, response.content_type)
+    doc = Nokogiri::HTML::Document.parse(response.body)
+    entry_row_stream = doc.css("turbo-stream[action='replace']").find { |s| s["target"] == dom_id(@entry) }
+    assert entry_row_stream.present?, "Expected a turbo-stream replacing the entry row"
+    # Compact partial renders a flex row; the full-size partial renders a grid-cols-12 row instead
+    assert_no_match(/grid-cols-12/, entry_row_stream.to_html)
+  end
+
+  test "turbo stream update replaces the entry row with the full-size partial when compact preview is disabled" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false, "transactions_compact" => true, "transactions_group_by_date" => true))
+
+    patch trade_url(@entry), params: {
+      entry: {
+        currency: "USD",
+        entryable_attributes: {
+          id: @entry.entryable_id,
+          qty: 50,
+          price: 25
+        }
+      }
+    }, as: :turbo_stream
+
+    assert_response :success
+    doc = Nokogiri::HTML::Document.parse(response.body)
+    entry_row_stream = doc.css("turbo-stream[action='replace']").find { |s| s["target"] == dom_id(@entry) }
+    assert entry_row_stream.present?, "Expected a turbo-stream replacing the entry row"
+    assert_match(/grid-cols-12/, entry_row_stream.to_html)
+  end
+
+  test "turbo_stream update renders balance from explicit view_ctx/is_filtered params without referer" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+
+    patch trade_url(@entry), params: {
+      view_ctx: "account",
+      is_filtered: "0",
+      entry: {
+        currency: "USD",
+        entryable_attributes: {
+          id: @entry.entryable_id,
+          qty: 50,
+          price: 25
+        }
+      }
+    }, as: :turbo_stream
+
+    assert_response :success
+    assert_match(/w-30 shrink-0 justify-end/, turbo_stream_row_html(@entry),
+      "unfiltered account context should render the running balance")
+  end
+
+  test "turbo_stream update hides balance for explicit filtered or global context" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+
+    patch trade_url(@entry), params: {
+      view_ctx: "account",
+      is_filtered: "1",
+      entry: {
+        currency: "USD",
+        entryable_attributes: {
+          id: @entry.entryable_id,
+          qty: 50,
+          price: 25
+        }
+      }
+    }, as: :turbo_stream
+
+    assert_response :success
+    assert_no_match(/w-30 shrink-0 justify-end/, turbo_stream_row_html(@entry))
+    row_links = Nokogiri::HTML.fragment(turbo_stream_row_html(@entry)).css("a").map { |link| link["href"] }
+    assert_includes row_links, entry_path(@entry, view_ctx: "account", is_filtered: true)
+
+    patch trade_url(@entry), params: {
+      view_ctx: "global",
+      is_filtered: "0",
+      entry: {
+        currency: "USD",
+        entryable_attributes: {
+          id: @entry.entryable_id,
+          qty: 60,
+          price: 25
+        }
+      }
+    }, headers: { "Referer" => account_url(@entry.account) }, as: :turbo_stream
+
+    assert_response :success
+    assert_no_match(/w-30 shrink-0 justify-end/, turbo_stream_row_html(@entry),
+      "explicit global context must win over an account referer")
+  end
+
+  test "trade show drawer renders explicit view_ctx/is_filtered hidden fields" do
+    get trade_url(@entry, view_ctx: "account", is_filtered: "1")
+
+    assert_response :success
+    assert_select "input[type='hidden'][name='view_ctx'][value='account']", minimum: 1
+    assert_select "input[type='hidden'][name='is_filtered'][value='1']", minimum: 1
+    assert_select "input#view_ctx", count: 0
+    assert_select "input#is_filtered", count: 0
+  end
+
+  test "compact trade row mobile subtitle has no orphan bullet" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+
+    patch trade_url(@entry), params: {
+      view_ctx: "global",
+      is_filtered: "0",
+      entry: {
+        currency: "USD",
+        entryable_attributes: {
+          id: @entry.entryable_id,
+          qty: 50,
+          price: 25
+        }
+      }
+    }, as: :turbo_stream
+
+    assert_response :success
+    doc = Nokogiri::HTML.fragment(turbo_stream_row_html(@entry))
+    mobile_spans = doc.css("span[class*='compact-table:hidden']")
+    assert mobile_spans.any?, "Expected a mobile-only subtitle span in the compact trade row"
+    mobile_spans.each do |span|
+      assert_no_match(/•/, span.text, "Orphan bullet in mobile trade subtitle")
+    end
+  end
+
+  test "compact trade row supports whole-row click" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+
+    patch trade_url(@entry), params: {
+      view_ctx: "global",
+      is_filtered: "0",
+      entry: {
+        currency: "USD",
+        entryable_attributes: {
+          id: @entry.entryable_id,
+          qty: 50,
+          price: 25
+        }
+      }
+    }, as: :turbo_stream
+
+    assert_response :success
+    doc = Nokogiri::HTML.fragment(turbo_stream_row_html(@entry))
+    row = doc.at_css("div[data-controller='clickable-row']")
+    assert row.present?, "Expected the compact trade row to carry the clickable-row controller"
+    assert row.at_css("a[data-clickable-row-target='link']").present?, "Expected the trade name link to be the clickable-row target"
+  end
+
+  test "choosing None on the quick edit badge clears the activity label" do
+    @entry.trade.update!(investment_activity_label: "Buy")
+
+    # Mimic the quick edit badge: None sends an empty string
+    patch trade_url(@entry),
+      params: {
+        entry: {
+          entryable_attributes: {
+            id: @entry.entryable_id,
+            investment_activity_label: ""
+          }
+        }
+      }.to_json,
+      headers: {
+        "Content-Type" => "application/json",
+        "Accept" => "text/vnd.turbo-stream.html"
+      }
+
+    assert_response :success
+    assert_nil @entry.trade.reload.investment_activity_label
+    assert @entry.trade.locked?(:investment_activity_label)
+    assert @entry.reload.user_modified?
+  end
+
   test "the drawer offers the lot choice only on a fifo sale" do
     account, buy, sale = lot_choice_account
     lot_select = "select[name='entry[entryable_attributes][lot_source_entry_id]']"
@@ -599,6 +851,15 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # Extracts the entry-row turbo-stream's inner HTML from an update response,
+    # so compact-row rendering (e.g. the running-balance column) can be asserted.
+    def turbo_stream_row_html(entry)
+      doc = Nokogiri::HTML::Document.parse(response.body)
+      stream = doc.css("turbo-stream[action='replace']").find { |s| s["target"] == dom_id(entry) }
+      assert stream.present?, "Expected a turbo-stream replacing the entry row"
+      stream.to_html
+    end
+
     def lot_choice_account(method: "average")
       account = accounts(:investment)
       account.update!(cost_basis_method: method)

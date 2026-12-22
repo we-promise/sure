@@ -3,13 +3,14 @@
 require "test_helper"
 require "rake"
 
+RakeTaskTestHelper.load_task("security:rotate_setting_secrets", "security_setting_secrets")
+
 class SecuritySettingSecretsTaskTest < ActiveSupport::TestCase
   OLD_SECRET_KEY_BASE = "old-secret-key-base-#{"e" * 64}"
 
   setup do
-    Rails.application.load_tasks unless Rake::Task.task_defined?("security:rotate_setting_secrets")
+    RakeTaskTestHelper.prepare("security:rotate_setting_secrets")
     @task = Rake::Task["security:rotate_setting_secrets"]
-    @task.reenable
   end
 
   teardown do
@@ -41,6 +42,38 @@ class SecuritySettingSecretsTaskTest < ActiveSupport::TestCase
     assert result["dry_run"]
     assert_equal "would_reencrypt", result["results"]["openai_access_token"]
     assert_not_equal "sk-old-key", Setting.openai_access_token
+  end
+
+  test "existing rotation task previews and rotates both Plaid secrets" do
+    keys = %w[plaid_secret plaid_eu_secret]
+    keys.each { |key| store_with_old_key(key, "synthetic-#{key}") }
+    before = keys.index_with { |key| Setting.find_by!(var: key).value }
+
+    with_env_overrides("OLD_SECRET_KEY_BASE" => OLD_SECRET_KEY_BASE) do
+      output = capture_io { @task.invoke }.first
+      result = JSON.parse(output.lines.last)
+      assert result["ok"]
+      assert result["dry_run"]
+      keys.each do |key|
+        assert_equal "would_reencrypt", result["results"][key]
+        assert_equal before[key], Setting.find_by!(var: key).value
+      end
+
+      @task.reenable
+      output = capture_io { @task.invoke("0") }.first
+      result = JSON.parse(output.lines.last)
+      assert result["ok"]
+      keys.each do |key|
+        assert_equal "reencrypted", result["results"][key]
+        assert_equal "synthetic-#{key}", Setting[key]
+        refute_equal before[key], Setting.find_by!(var: key).value
+      end
+
+      @task.reenable
+      output = capture_io { @task.invoke("0") }.first
+      result = JSON.parse(output.lines.last)
+      keys.each { |key| assert_equal "current", result["results"][key] }
+    end
   end
 
   test "refuses to run without OLD_SECRET_KEY_BASE" do

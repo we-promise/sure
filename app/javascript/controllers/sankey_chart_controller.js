@@ -3,6 +3,7 @@ import * as d3 from "d3";
 import { sankey, sankeyCenter } from "d3-sankey";
 import { CHART_TOOLTIP_CLASSES } from "utils/chart_tooltip";
 import { sankeyLabelOnRight } from "utils/sankey_align";
+import { sankeyHitBands } from "utils/sankey_hit_areas";
 import { hiddenSankeyLabels } from "utils/sankey_labels";
 import { withoutSankeySubcategories } from "utils/sankey_subcategories";
 import { sankeyNodeHasChildren, zoomSankeyData } from "utils/sankey_zoom";
@@ -179,6 +180,12 @@ export default class extends Controller {
 
     this.#createGradients(svg, sankeyData.links);
 
+    // Behind the flows, so a flow crossing a bar's column keeps its own hover.
+    const hitAreas = this.#drawHitAreas(
+      svg,
+      sankeyData.nodes,
+      effectivePadding,
+    );
     const linkPaths = this.#drawLinks(svg, sankeyData.links);
     const { nodeGroups, hiddenLabels } = this.#drawNodes(
       svg,
@@ -186,7 +193,13 @@ export default class extends Controller {
       width,
     );
 
-    this.#attachHoverEvents(linkPaths, nodeGroups, sankeyData, hiddenLabels);
+    this.#attachHoverEvents(
+      linkPaths,
+      nodeGroups,
+      hitAreas,
+      sankeyData,
+      hiddenLabels,
+    );
 
     if (animate) {
       svg
@@ -241,6 +254,16 @@ export default class extends Controller {
     this.zoomRootId = node.id;
     this.#syncZoomControls();
     this.#draw({ animate: true });
+  }
+
+  // A bar zooms into its subcategories; a bar without any opens its
+  // transactions, as its label does.
+  #activateBar(d) {
+    if (sankeyNodeHasChildren(this.#drillableData(), d.id)) {
+      this.#zoomIn(d);
+    } else if (isNavigableCategoryNode(d.id)) {
+      this.#navigateToTransactions(d);
+    }
   }
 
   #navigateToTransactions(d) {
@@ -354,6 +377,27 @@ export default class extends Controller {
       .attr("stroke", (d, i) => `url(#${this.#gradientId(d, i)})`)
       .attr("stroke-width", (d) => Math.max(1, d.width))
       .style("transition", "opacity 0.3s ease");
+  }
+
+  // Invisible bands around each bar, reaching halfway to its neighbours, so a
+  // bar thinner than a pixel can still be hovered and clicked.
+  #drawHitAreas(svg, nodes, nodePadding) {
+    const hitBands = sankeyHitBands(nodes, { edge: nodePadding / 2 });
+    return (
+      svg
+        .append("g")
+        .selectAll("rect")
+        .data(nodes)
+        .join("rect")
+        .attr("class", "sankey-hit-area")
+        .attr("x", (d) => d.x0)
+        .attr("width", (d) => d.x1 - d.x0)
+        .attr("y", (d) => hitBands.get(d).y0)
+        .attr("height", (d) => hitBands.get(d).y1 - hitBands.get(d).y0)
+        // Stays under its bar while a resize stretches the drawing.
+        .attr("data-settled-resize-keep-width", "")
+        .attr("fill", "transparent")
+    );
   }
 
   #drawNodes(svg, nodes, width) {
@@ -514,7 +558,13 @@ export default class extends Controller {
     });
   }
 
-  #attachHoverEvents(linkPaths, nodeGroups, sankeyData, hiddenLabels) {
+  #attachHoverEvents(
+    linkPaths,
+    nodeGroups,
+    hitAreas,
+    sankeyData,
+    hiddenLabels,
+  ) {
     const applyHover = (targetLinks) => {
       const targetSet = new Set(targetLinks);
       const connectedNodes = new Set(
@@ -574,35 +624,38 @@ export default class extends Controller {
         this.#hideTooltip();
       });
 
-    // Hover on node rectangles (not just text)
-    nodeGroups
-      .selectAll("path")
-      .style("cursor", (d) =>
-        sankeyNodeHasChildren(this.#drillableData(), d.id)
-          ? "pointer"
-          : "default",
-      )
-      .on("mouseenter", (event, d) => {
-        const connectedLinks = sankeyData.links.filter(
-          (l) => l.source === d || l.target === d,
-        );
-        applyHover(connectedLinks);
-        this.#showTooltip(
-          event,
-          d.value,
-          d.percentage,
-          this.#tooltipContext(this.#esc(d.name)),
-        );
-      })
-      .on("mousemove", (event) => this.#updateTooltipPosition(event))
-      .on("click", (event, d) => {
-        event.stopPropagation();
-        this.#zoomIn(d);
-      })
-      .on("mouseleave", () => {
-        resetHover();
-        this.#hideTooltip();
-      });
+    // Hover on node bars (not just text), and on the invisible band that
+    // makes a thin bar reachable.
+    for (const bars of [nodeGroups.selectAll("path"), hitAreas]) {
+      bars
+        .style("cursor", (d) =>
+          sankeyNodeHasChildren(this.#drillableData(), d.id) ||
+          isNavigableCategoryNode(d.id)
+            ? "pointer"
+            : "default",
+        )
+        .on("mouseenter", (event, d) => {
+          const connectedLinks = sankeyData.links.filter(
+            (l) => l.source === d || l.target === d,
+          );
+          applyHover(connectedLinks);
+          this.#showTooltip(
+            event,
+            d.value,
+            d.percentage,
+            this.#tooltipContext(this.#esc(d.name)),
+          );
+        })
+        .on("mousemove", (event) => this.#updateTooltipPosition(event))
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          this.#activateBar(d);
+        })
+        .on("mouseleave", () => {
+          resetHover();
+          this.#hideTooltip();
+        });
+    }
 
     nodeGroups
       .selectAll("text")
@@ -715,6 +768,9 @@ export default class extends Controller {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
-    return this.currencySymbolValue + formatted;
+    // Symbols written with letters (Lei, kr, CHF, Bs.) need a space before the
+    // number; "$" and "€" stay attached.
+    const space = /[\p{L}.]$/u.test(this.currencySymbolValue) ? "\u00a0" : "";
+    return this.currencySymbolValue + space + formatted;
   }
 }

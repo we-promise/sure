@@ -146,31 +146,110 @@ class Provider::CoinbaseTest < ActiveSupport::TestCase
   # --- paginated_get: rate limits mid-pagination ---
 
   test "paginated_get preserves earlier pages when a later page is rate limited" do
-    stub_request(:get, "https://api.coinbase.com/v2/accounts/acct_1/transactions")
+    stub_request(:get, "https://api.coinbase.com/v2/accounts/acct_1/transactions?limit=100")
       .to_return(
         status: 200,
         headers: { "Content-Type" => "application/json" },
         body: {
           "data" => [ { "id" => "txn_1" } ],
-          "pagination" => { "next_uri" => "/v2/accounts/acct_1/transactions?starting_after=txn_1" }
+          "pagination" => { "next_uri" => "/v2/accounts/acct_1/transactions?limit=100&starting_after=txn_1" }
         }.to_json
       )
-    stub_request(:get, "https://api.coinbase.com/v2/accounts/acct_1/transactions?starting_after=txn_1")
+    stub_request(:get, "https://api.coinbase.com/v2/accounts/acct_1/transactions?limit=100&starting_after=txn_1")
       .to_return(status: 429, headers: { "Content-Type" => "application/json" }, body: { "error" => "rate limited" }.to_json)
 
     error = assert_raises(Provider::Coinbase::PartialResultError) do
-      @provider.get_transactions("acct_1", limit: 100)
+      @provider.get_transactions("acct_1")
     end
 
     assert_equal [ { "id" => "txn_1" } ], error.partial_results
   end
 
   test "paginated_get raises a plain RateLimitError when the very first page is rate limited" do
-    stub_request(:get, "https://api.coinbase.com/v2/accounts/acct_1/transactions")
+    stub_request(:get, "https://api.coinbase.com/v2/accounts/acct_1/transactions?limit=100")
       .to_return(status: 429, headers: { "Content-Type" => "application/json" }, body: { "error" => "rate limited" }.to_json)
 
     assert_raises(Provider::Coinbase::RateLimitError) do
-      @provider.get_transactions("acct_1", limit: 100)
+      @provider.get_transactions("acct_1")
     end
+  end
+
+  # --- get_accounts ---
+
+  test "get_accounts returns every wallet when the user has more than 100" do
+    first_page = (1..100).map { |i| { "id" => "wallet_#{i}", "balance" => { "amount" => "0", "currency" => "C#{i}" } } }
+    stub_request(:get, "https://api.coinbase.com/v2/accounts?limit=100")
+      .to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { "data" => first_page, "pagination" => { "next_uri" => "/v2/accounts?limit=100&starting_after=wallet_100" } }.to_json
+      )
+    stub_request(:get, "https://api.coinbase.com/v2/accounts?limit=100&starting_after=wallet_100")
+      .to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: {
+          "data" => [ { "id" => "wallet_btc", "balance" => { "amount" => "0.5", "currency" => "BTC" } } ],
+          "pagination" => { "next_uri" => nil }
+        }.to_json
+      )
+
+    accounts = @provider.get_accounts
+
+    assert_equal 101, accounts.size
+    assert_equal "wallet_btc", accounts.last["id"]
+  end
+
+  test "get_accounts raises a partial result when Coinbase repeats a cursor it already followed" do
+    page = ->(id) {
+      {
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { "data" => [ { "id" => id } ], "pagination" => { "next_uri" => "/v2/accounts?limit=100&starting_after=wallet_a" } }.to_json
+      }
+    }
+    stub_request(:get, "https://api.coinbase.com/v2/accounts?limit=100").to_return(page.call("wallet_a"))
+    loop_stub = stub_request(:get, "https://api.coinbase.com/v2/accounts?limit=100&starting_after=wallet_a").to_return(page.call("wallet_b"))
+
+    error = assert_raises(Provider::Coinbase::PartialResultError) { @provider.get_accounts }
+
+    assert_equal %w[wallet_a wallet_b], error.partial_results.map { |a| a["id"] }
+    assert_requested loop_stub, times: 1
+  end
+
+  test "get_accounts keeps going past an empty page that points to a next one" do
+    stub_request(:get, "https://api.coinbase.com/v2/accounts?limit=100")
+      .to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { "data" => [], "pagination" => { "next_uri" => "/v2/accounts?limit=100&starting_after=x" } }.to_json
+      )
+    stub_request(:get, "https://api.coinbase.com/v2/accounts?limit=100&starting_after=x")
+      .to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { "data" => [ { "id" => "wallet_btc" } ], "pagination" => { "next_uri" => nil } }.to_json
+      )
+
+    assert_equal %w[wallet_btc], @provider.get_accounts.map { |a| a["id"] }
+  end
+
+  test "get_transactions returns the whole history, past any page count" do
+    pages = (1..60).map { |n| (1..100).map { |i| { "id" => "txn_#{n}_#{i}" } } }
+    pages.each_with_index do |page, n|
+      url = "https://api.coinbase.com/v2/accounts/acct_1/transactions?limit=100"
+      url += "&starting_after=txn_#{n}_100" if n.positive?
+      next_uri = n < pages.size - 1 ? "/v2/accounts/acct_1/transactions?limit=100&starting_after=txn_#{n + 1}_100" : nil
+      stub_request(:get, url).to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { "data" => page, "pagination" => { "next_uri" => next_uri } }.to_json
+      )
+    end
+
+    transactions = @provider.get_transactions("acct_1")
+
+    assert_equal 6000, transactions.size
+    assert_equal "txn_60_100", transactions.last["id"]
   end
 end
