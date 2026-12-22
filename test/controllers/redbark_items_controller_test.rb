@@ -330,6 +330,26 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=date][name='account_extras[rb_fresh][sync_start_date]'][value='#{RedbarkAccount::DEFAULT_INITIAL_HISTORY_DAYS.days.ago.to_date}']"
   end
 
+  test "Add Account lets an account keep a stored history date older than the lookback limit" do
+    stored_date = (RedbarkAccount::MAX_SYNC_START_DATE_LOOKBACK_DAYS + 10).days.ago.to_date
+    row = @redbark_item.redbark_accounts.create!(redbark_account_id: "rb_new", name: "Everyday", currency: "AUD")
+    row.update_column(:sync_start_date, stored_date)
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns([
+      { id: "rb_new", name: "Everyday", currency: "AUD" },
+      { id: "rb_fresh", name: "Saver", currency: "AUD" }
+    ])
+
+    get select_accounts_redbark_items_url, params: { accountable_type: "Depository" }
+
+    assert_select "input[name='account_extras[rb_new][sync_start_date]'][value='#{stored_date}'][min='#{stored_date}']"
+    assert_select "input[name='account_extras[rb_fresh][sync_start_date]'][min='#{RedbarkAccount::MAX_SYNC_START_DATE_LOOKBACK_DAYS.days.ago.to_date}']"
+
+    assert_difference "Account.count", 1 do
+      post link_accounts_redbark_items_url, params: { account_ids: [ "rb_new" ], accountable_type: "Depository", account_extras: { "rb_new" => { sync_start_date: stored_date.iso8601 } } }
+    end
+    assert_equal stored_date, row.reload.sync_start_date
+  end
+
   test "an account set up from the card gets no opening balance from the cached balance" do
     row = new_unlinked_row(current_balance: 100)
 
