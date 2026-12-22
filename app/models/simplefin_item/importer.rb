@@ -873,52 +873,32 @@ class SimplefinItem::Importer
       nil
     end
 
-    # Epoch seconds for a provider date, 0 when absent or unparseable.
-    def provider_epoch(value)
-      Simplefin::DateUtils.parse_provider_time(value)&.to_i || 0
-    end
-
     # The rotation for `stored` against `transactions`, and the payload they merge
     # into (see import_account). A method so the save can run it again against
     # the payload as stored.
-    #
-    # @param requested_at [Time] when the request that returned `transactions` was made
-    # @param stored_requested_at [Hash{String=>Time}] per stored transaction id, when
-    #   the request that served the stored version was made (see transactions_requested_at)
-    # @return [Array] the rotation, the merged rows, and the same per-id request
-    #   times for the versions kept
-    def merged_transaction_payload(stored, transactions, account_id, requested_at:, stored_requested_at: {})
+    def merged_transaction_payload(stored, transactions, account_id)
       # Stored rows the bridge re-issued under a new id give way to the new row,
-      # or the id-keyed merge below keeps both and each becomes an entry. A stored
-      # row a later request served stays: this response is older, so an old id it
-      # carries is the one that row replaced, not a newer one.
-      newer_than_request = lambda do |tx|
-        stored_at = stored_requested_at[transaction_requested_at_key(tx)]
-        stored_at.present? && stored_at > requested_at
-      end
-      id_rotation = SimplefinAccount::TransactionIdRotation.new(stored, transactions, keep_stored: newer_than_request)
+      # or the id-keyed merge below keeps both and each becomes an entry.
+      id_rotation = SimplefinAccount::TransactionIdRotation.new(stored, transactions)
       existing_transactions = id_rotation.retained_rows
-      incoming_transactions = id_rotation.merged_incoming_rows
 
-      Rails.logger.info "SimplefinItem::Importer#import_account - Merging transactions for account_id=#{account_id}: #{existing_transactions.count} existing + #{incoming_transactions.count} new"
+      Rails.logger.info "SimplefinItem::Importer#import_account - Merging transactions for account_id=#{account_id}: #{existing_transactions.count} existing + #{transactions.count} new"
 
       # Build a map of key => best_tx
       best_by_key = {}
 
-      comparator = lambda do |a, b, a_requested_at, b_requested_at|
+      comparator = lambda do |a, b|
         ax = a.with_indifferent_access
         bx = b.with_indifferent_access
 
-        # Key dates. Bridges send epoch seconds or ISO strings; String#to_i would
-        # read every ISO date in a year as that year and call them equal.
-        a_posted = provider_epoch(ax[:posted])
-        b_posted = provider_epoch(bx[:posted])
-        a_trans  = provider_epoch(ax[:transacted_at])
-        b_trans  = provider_epoch(bx[:transacted_at])
+        # Key dates
+        a_posted = ax[:posted].to_i
+        b_posted = bx[:posted].to_i
+        a_trans  = ax[:transacted_at].to_i
+        b_trans  = bx[:transacted_at].to_i
 
-        # The processor's reading, so pending: "false" counts as booked here too.
-        a_pending = SimplefinEntry::Processor.pending?(ax)
-        b_pending = SimplefinEntry::Processor.pending?(bx)
+        a_pending = !!ax[:pending]
+        b_pending = !!bx[:pending]
 
         # 1) Prefer real posted date over 0/blank
         a_has_posted = a_posted > 0
@@ -941,12 +921,8 @@ class SimplefinItem::Importer
           return a_trans > b_trans ? a : b
         end
 
-        # 5) Equal quality: the version from the later request wins, so a delayed
-        # response cannot undo a correction a newer one saved, yet still adds
-        # history it alone returned. A version with no known request time
-        # (stored before this was tracked) gives way to the incoming one.
-        return a if a_requested_at && (b_requested_at.nil? || a_requested_at > b_requested_at)
-        b
+        # 5) Stable: keep 'a'
+        a
       end
 
       build_key = lambda do |tx|
@@ -954,49 +930,18 @@ class SimplefinItem::Importer
         t[:id] || t[:fitid] || [ t[:posted], t[:amount], t[:description] ]
       end
 
-      versions = existing_transactions.map { |tx| [ tx, stored_requested_at[transaction_requested_at_key(tx)] ] } +
-        incoming_transactions.map { |tx| [ tx, requested_at ] }
-      versions.each do |tx, tx_requested_at|
+      (existing_transactions + transactions).each do |tx|
         key = build_key.call(tx)
         if (cur = best_by_key[key])
-          winner = comparator.call(cur.first, tx, cur.last, tx_requested_at)
-          best_by_key[key] = [ tx, tx_requested_at ] if winner.equal?(tx)
+          best_by_key[key] = comparator.call(cur, tx)
         else
-          best_by_key[key] = [ tx, tx_requested_at ]
+          best_by_key[key] = tx
         end
       end
 
-      merged_transactions = best_by_key.values.map(&:first)
-      merged_requested_at = best_by_key.values.each_with_object({}) do |(tx, tx_requested_at), times|
-        key = transaction_requested_at_key(tx)
-        times[key] = tx_requested_at if key && tx_requested_at
-      end
+      merged_transactions = best_by_key.values
 
-      [ id_rotation, merged_transactions, merged_requested_at ]
-    end
-
-    # When the request behind each stored transaction version was made, by id.
-    # Only rows a response contained are stamped, so a request for one date range
-    # says nothing about rows outside it, and a balances-only or empty response
-    # says nothing at all. Kept apart from account_requested_at, which orders
-    # balances. Missing or malformed times are unknown.
-    def transactions_requested_at(value)
-      return {} unless value.is_a?(Hash)
-
-      value.each_with_object({}) do |(key, time), times|
-        times[key.to_s] = Time.iso8601(time) if time.is_a?(String)
-      rescue ArgumentError
-        next
-      end
-    end
-
-    def transaction_requested_at_key(tx)
-      t = tx.with_indifferent_access
-      (t[:id] || t[:fitid])&.to_s
-    end
-
-    def transaction_request_times(requested_at_by_id)
-      requested_at_by_id.transform_values { |time| time.iso8601(6) }
+      [ id_rotation, merged_transactions ]
     end
 
     def import_account(account_data, requested_at: @requested_at || Time.current)
@@ -1068,14 +1013,10 @@ class SimplefinItem::Importer
       # Prefer non-pending records with a real posted timestamp over earlier
       # pending placeholders that sometimes come back with posted: 0.
       id_rotation = nil
-      if transactions.is_a?(Array)
+      if transactions.is_a?(Array) && transactions.any?
         stored_snapshot = simplefin_account.raw_transactions_payload.to_a
-        id_rotation, merged_transactions, merged_requested_at = merged_transaction_payload(
-          stored_snapshot, transactions, account_id,
-          requested_at: requested_at, stored_requested_at: transactions_requested_at(simplefin_account.transaction_request_times)
-        )
+        id_rotation, merged_transactions = merged_transaction_payload(stored_snapshot, transactions, account_id)
         attrs[:raw_transactions_payload] = merged_transactions
-        attrs[:transaction_request_times] = transaction_request_times(merged_requested_at)
 
         Rails.logger.info "SimplefinItem::Importer#import_account - Merged result for account_id=#{account_id}: #{merged_transactions.count} total transactions"
 
@@ -1123,26 +1064,10 @@ class SimplefinItem::Importer
           # the re-keys and the payload on one snapshot, or the stale payload
           # would put an id back beside the entry the other sync re-keyed.
           if id_rotation && simplefin_account.persisted?
-            stored_account = SimplefinAccount.lock.find(simplefin_account.id)
-            locked_attrs = attrs.dup
-            if stored_account.account_requested_at && requested_at < stored_account.account_requested_at
-              locked_attrs.slice!(:raw_transactions_payload, :transaction_request_times, :raw_holdings_payload, :holdings_requested_at)
+            stored_now = SimplefinAccount.where(id: simplefin_account.id).lock.pick(:raw_transactions_payload).to_a
+            if stored_now != stored_snapshot
+              id_rotation, simplefin_account.raw_transactions_payload = merged_transaction_payload(stored_now, transactions, account_id)
             end
-            if stored_account.holdings_requested_at && requested_at < stored_account.holdings_requested_at
-              locked_attrs.except!(:raw_holdings_payload, :holdings_requested_at)
-              holdings_changed = false
-            elsif holdings.is_a?(Array)
-              holdings_changed = stored_account.raw_holdings_payload != holdings.as_json
-            end
-
-            id_rotation, locked_attrs[:raw_transactions_payload], merged_requested_at = merged_transaction_payload(
-              stored_account.raw_transactions_payload.to_a, transactions, account_id,
-              requested_at: requested_at, stored_requested_at: transactions_requested_at(stored_account.transaction_request_times)
-            )
-            # Save payload and request times atomically, apart from provider-owned extras.
-            locked_attrs[:transaction_request_times] = transaction_request_times(merged_requested_at)
-            simplefin_account = stored_account
-            simplefin_account.assign_attributes(locked_attrs)
 
             # That sync's repair_stale_linkages may also have moved the linkage to
             # this account. The associations were loaded before the lock, so they
