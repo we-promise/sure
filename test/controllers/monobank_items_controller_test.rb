@@ -127,6 +127,16 @@ class MonobankItemsControllerTest < ActionDispatch::IntegrationTest
     assert @monobank_account.reload.ignored?, "a skipped account stops resurfacing as needing setup"
   end
 
+  test "complete_account_setup with a blank or unsupported type creates nothing and does not remember a skip" do
+    [ "", "Investment" ].each do |chosen_type|
+      assert_no_difference [ "Account.count", "AccountProvider.count" ] do
+        post complete_account_setup_monobank_item_url(@monobank_item), params: { account_types: { @monobank_account.id.to_s => chosen_type } }
+      end
+
+      assert_not @monobank_account.reload.ignored?, "#{chosen_type.inspect} must leave the account awaiting setup"
+    end
+  end
+
   # Monobank allows one client-info request per minute, so the very first setup screen
   # regularly collides with the sync that just ran. The screen must still offer the
   # accounts already on file instead of blocking on a refresh failure.
