@@ -31,6 +31,8 @@ en:
         month_start_day_warning: Your budgets and MTD calculations will use this custom start day instead of the 1st of each month.
         investment_contributions_as_spending: Count investing as spending
         investment_contributions_as_spending_hint: Money moved into investment accounts counts as spending in budgets, reports and the cash flow chart. Turn off to show it as invested instead.
+        new_investment_transfers_as_spending: Mark new investment transfers as contributions
+        new_investment_transfers_as_spending_hint: Sets the Investment contribution switch on new transfers into brokerage or crypto accounts. Turn off when those transfers usually only convert money into another currency. Existing transfers keep their setting, and you can still switch each one.
         personal_budgets: Personal budgets
         personal_budgets_hint: Enable individual budgets for each family member.
         household_budget_enabled: Household budget
