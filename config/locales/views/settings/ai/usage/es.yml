@@ -4,10 +4,11 @@ es:
     ai:
       usage:
         unknown_cost: N/D
+        no_price: Sin precio
         breakdown:
           title: Por función y modelo
           feature: Función
-          model: Endpoint / modelo
+          model: Proveedor / modelo
           calls: Llamadas
           input: Tokens de entrada
           output: Tokens de salida
@@ -17,19 +18,26 @@ es:
             one: "%{count} llamada sin precio"
             other: "%{count} llamadas sin precio"
         show:
+          page_title: Historial de uso
+          subtitle: Lo que usó cada función de IA y lo que costó.
           start_date: Fecha de inicio
           end_date: Fecha de fin
           filter: Filtrar
-          total_calls: "Llamadas totales"
+          this_month: Este mes
+          limits_note: Los límites mensuales cuentan desde el día 1, en UTC.
+          cost_by_key: "%{server} con las claves de este servidor, %{own} con nuestras claves"
+          our_key: Nuestra clave
+          col_feature: Función
+          total_calls: Llamadas totales
           requests_in_calls:
             one: "%{count} petición, reintentos incluidos"
             other: "%{count} peticiones, reintentos incluidos"
-          avg_cost_per_call: "Coste medio/llamada"
-          based_on_calls: "Basado en %{with_cost} de %{total} llamadas con datos de coste"
           total_tokens: Tokens totales
           prompt: prompt
           completion: respuesta
           total_cost: Coste total
+          avg_cost_per_call: Coste medio/llamada
+          based_on_calls: Basado en %{with_cost} de %{total} llamadas con datos de coste
           recent_usage: Uso reciente
           recent_usage_scope: Cada llamada muestra todas sus peticiones, incluso las que quedan fuera de las fechas seleccionadas, así que su total puede no coincidir con los totales de arriba, que solo cuentan las peticiones del rango.
           col_date: Fecha
@@ -40,20 +48,15 @@ es:
           cancelled: Cancelada
           no_usage_data: No se han encontrado datos de uso para el periodo seleccionado
           cost_estimates_title: Acerca de las estimaciones de coste
-          this_month: Este mes
-          limits_note: Los límites mensuales cuentan desde el día 1, en UTC.
-          cost_by_key: "%{server} con las claves de este servidor, %{own} con nuestras claves"
-          our_key: Nuestra clave
-          col_feature: Función
           cost_estimates_prices: Los costes son estimaciones basadas en los precios de modelos que publica RubyLLM, o en los precios definidos en un modelo, en el momento de cada llamada. Los costes reales pueden variar. Los modelos sin precio conocido muestran "N/D" y no se incluyen en los totales de coste.
         requests:
           summary:
             one: "%{count} petición"
             other: "%{count} peticiones"
           request: Petición %{number}
+          http_status: HTTP %{code}
           tokens: "%{prompt}/%{completion} tokens"
           status:
             succeeded: Correcta
             failed: Fallida
             cancelled: Cancelada
-          http_status: HTTP %{code}

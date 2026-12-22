@@ -23,8 +23,8 @@ zh-TW:
         admin: 「%{feature}」功能已暫停：它現在傳送的資料超出您的家庭同意的範圍。請到「設定 → AI 功能」審核。
         member: 「%{feature}」功能已暫停，直到家庭管理員審核它現在傳送的資料。
       down:
-        admin: 無法使用「%{feature}」功能：%{endpoint} %{problem}。請到「設定 → AI 健康狀態」查看。
         member: 無法使用「%{feature}」功能：%{endpoint} %{problem}。
+        admin: "%{feature}無法使用：%{endpoint} %{problem}。請參閱「設定 → 伺服器 AI」。"
     consent_rows:
       bill_setup: 帳單
       categorize: 分類

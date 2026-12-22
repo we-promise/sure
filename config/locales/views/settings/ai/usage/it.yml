@@ -4,10 +4,11 @@ it:
     ai:
       usage:
         unknown_cost: N/D
+        no_price: Nessun prezzo
         breakdown:
           title: Per funzione e modello
           feature: Funzione
-          model: Endpoint / modello
+          model: Fornitore / modello
           calls: Chiamate
           input: Token in ingresso
           output: Token in uscita
@@ -17,34 +18,36 @@ it:
             one: "%{count} chiamata senza prezzo"
             other: "%{count} chiamate senza prezzo"
         show:
-          start_date: "Data inizio"
-          end_date: "Data fine"
-          filter: "Filtra"
-          total_calls: "Chiamate totali"
-          avg_cost_per_call: "Costo medio/chiamata"
-          based_on_calls: "Basato su %{with_cost} di %{total} chiamate con dati di costo"
-          total_tokens: "Token totali"
-          prompt: "prompt"
-          completion: "completamento"
-          total_cost: "Costo totale"
-          recent_usage: "Utilizzo recente"
-          col_date: "Data"
-          col_model: "Modello"
-          col_tokens: "Token"
-          col_cost: "Costo"
-          failed: "Fallita"
-          no_usage_data: "Nessun dato di utilizzo trovato per il periodo selezionato"
-          cost_estimates_title: "Informazioni sulle stime dei costi"
+          page_title: Cronologia utilizzo
+          subtitle: Cosa ha usato ogni funzionalità IA e quanto è costata.
+          start_date: Data inizio
+          end_date: Data fine
+          filter: Filtra
           this_month: Questo mese
           limits_note: I limiti mensili si contano dal 1°, in UTC.
           cost_by_key: "%{server} con le chiavi di questo server, %{own} con le nostre chiavi"
           our_key: La nostra chiave
           col_feature: Funzione
-          cancelled: Annullato
-          recent_usage_scope: Ogni chiamata mostra tutte le sue richieste, anche quelle fuori dalle date selezionate, quindi il suo totale può differire dai totali sopra, che contano solo le richieste nell'intervallo.
+          total_calls: Chiamate totali
           requests_in_calls:
             one: "%{count} richiesta, tentativi inclusi"
             other: "%{count} richieste, tentativi inclusi"
+          total_tokens: Token totali
+          prompt: prompt
+          completion: completamento
+          total_cost: Costo totale
+          avg_cost_per_call: Costo medio/chiamata
+          based_on_calls: Basato su %{with_cost} di %{total} chiamate con dati di costo
+          recent_usage: Utilizzo recente
+          recent_usage_scope: Ogni chiamata mostra tutte le sue richieste, anche quelle fuori dalle date selezionate, quindi il suo totale può differire dai totali sopra, che contano solo le richieste nell'intervallo.
+          col_date: Data
+          col_model: Modello
+          col_tokens: Token
+          col_cost: Costo
+          failed: Fallita
+          cancelled: Annullato
+          no_usage_data: Nessun dato di utilizzo trovato per il periodo selezionato
+          cost_estimates_title: Informazioni sulle stime dei costi
           cost_estimates_prices: I costi sono stime basate sui prezzi dei modelli pubblicati da RubyLLM, o sui prezzi impostati su un modello, al momento di ogni chiamata. I costi effettivi possono variare. I modelli senza un prezzo noto mostrano "N/D" e non sono inclusi nei totali dei costi.
         requests:
           summary:

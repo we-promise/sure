@@ -4,10 +4,11 @@ fr:
     ai:
       usage:
         unknown_cost: N/D
+        no_price: Aucun prix
         breakdown:
           title: Par fonctionnalité et modèle
           feature: Fonctionnalité
-          model: Point de terminaison / modèle
+          model: Fournisseur / modèle
           calls: Appels
           input: Jetons en entrée
           output: Jetons en sortie
@@ -17,43 +18,45 @@ fr:
             one: "%{count} appel sans prix"
             other: "%{count} appels sans prix"
         show:
-          col_cost: Coût
-          col_date: Date
-          col_model: Modèle
-          col_tokens: Jetons
-          completion: achèvement
-          cost_estimates_title: À propos des estimations de coûts
-          end_date: Date de fin
-          failed: Échec
-          cancelled: Annulé
-          filter: Filtrer
-          no_usage_data: Aucune donnée d'utilisation trouvée pour la période sélectionnée
-          prompt: invite
-          recent_usage: Utilisation récente
-          recent_usage_scope: 'Chaque appel affiche toutes ses requêtes, même celles hors des dates sélectionnées : son total peut donc différer des totaux ci-dessus, qui ne comptent que les requêtes de la période.'
+          page_title: Historique d'utilisation
+          subtitle: Ce que chaque fonctionnalité IA a utilisé, et ce que cela a coûté.
           start_date: Date de début
-          total_cost: Coût total
-          total_calls: "Total des appels"
-          requests_in_calls:
-            one: "%{count} requête, nouvelles tentatives comprises"
-            other: "%{count} requêtes, nouvelles tentatives comprises"
-          avg_cost_per_call: "Coût moyen/appel"
-          based_on_calls: "Basé sur %{with_cost} appels sur %{total} avec données de coût"
-          total_tokens: Total jetons
+          end_date: Date de fin
+          filter: Filtrer
           this_month: Ce mois-ci
           limits_note: Les limites mensuelles comptent à partir du 1er, en UTC.
           cost_by_key: "%{server} avec les clés de ce serveur, %{own} avec nos clés"
           our_key: Notre clé
           col_feature: Fonctionnalité
+          total_calls: Total des appels
+          requests_in_calls:
+            one: "%{count} requête, nouvelles tentatives comprises"
+            other: "%{count} requêtes, nouvelles tentatives comprises"
+          total_tokens: Total jetons
+          prompt: invite
+          completion: achèvement
+          total_cost: Coût total
+          avg_cost_per_call: Coût moyen/appel
+          based_on_calls: Basé sur %{with_cost} appels sur %{total} avec données de coût
+          recent_usage: Utilisation récente
+          recent_usage_scope: 'Chaque appel affiche toutes ses requêtes, même celles hors des dates sélectionnées : son total peut donc différer des totaux ci-dessus, qui ne comptent que les requêtes de la période.'
+          col_date: Date
+          col_model: Modèle
+          col_tokens: Jetons
+          col_cost: Coût
+          failed: Échec
+          cancelled: Annulé
+          no_usage_data: Aucune donnée d'utilisation trouvée pour la période sélectionnée
+          cost_estimates_title: À propos des estimations de coûts
           cost_estimates_prices: Les coûts sont estimés à partir des prix des modèles publiés par RubyLLM, ou des prix définis sur un modèle, au moment de chaque appel. Les coûts réels peuvent varier. Les modèles sans prix connu affichent « N/D » et ne sont pas inclus dans les totaux de coût.
         requests:
           summary:
             one: "%{count} requête"
             other: "%{count} requêtes"
           request: Requête %{number}
+          http_status: HTTP %{code}
           tokens: "%{prompt}/%{completion} jetons"
           status:
             succeeded: Réussie
             failed: Échouée
             cancelled: Annulée
-          http_status: HTTP %{code}

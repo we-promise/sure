@@ -1,0 +1,44 @@
+---
+pl:
+  settings:
+    ai:
+      prompts:
+        label: Prompt
+        info: Instrukcje, które Sure przekazuje modelowi. Automatyczny wybiera wersję odpowiednią dla modelu. Prosty dodaje przykład odpowiedzi, dla małych modeli.
+        info_two: Instrukcje, które Sure przekazuje modelowi.
+        edit: Edytuj
+        edit_named: 'Edytuj prompt dla: %{feature}'
+        automatic_picked: Automatyczny (%{version})
+        versions:
+          automatic: Automatyczny
+          standard: Standardowy
+          simple: Prosty
+          anthropic: Dla Claude
+          own: Nasz własny
+        prompt_field:
+          version: Wersja
+          version_info: Automatyczny wybiera wersję odpowiednią dla modelu. Prosty dodaje przykład odpowiedzi, dla małych modeli i serwerów, które ignorują ścisłe formatowanie.
+          version_info_two: Automatyczny to wersja Sure. Nasz własny zaczyna się od niej.
+          words: Instrukcje
+          our_words: Nasze instrukcje
+          limit: Zastępują instrukcje Sure. Do %{count} znaków.
+          limit_chat: Zastępują instrukcje Sure, w tym jej ograniczenia dotyczące porad finansowych. Do %{count} znaków.
+          limit_insight: Do %{count} znaków. Wstawiane są %%{title}, %%{body}, %%{period} i %%{facts}.
+          format_missing: 'To pomija przykład {„%{key}”: ...}, którego małe modele potrzebują, więc część odpowiedzi może być nieużyteczna.'
+          insight_dig_in: Zapytaj AI
+          insight_dig_in_help: Pytanie wysyłane, gdy otworzysz wgląd w czacie.
+          save: Zapisz
+          save_named: 'Zapisz: %{name}'
+          names:
+            chat_system: instrukcje czatu
+            insight_dig_in: pytanie dla wglądów
+            categorize_transactions: Instrukcje kategorii
+            detect_merchants: Instrukcje kontrahentów
+        show:
+          title: 'Prompt: %{feature}'
+          dropped:
+            title: Drugi prompt został odłożony na bok
+            body: Teraz jest jeden na funkcję, niezależnie od dostawcy, który ją obsługuje. Były dwa, więc zachowano ten dla używanego dostawcy. Drugi jest poniżej, dopóki nie zapiszesz tej strony.
+        update:
+          saved: Prompt zapisany.
+          invalid: Wybierz wersję.

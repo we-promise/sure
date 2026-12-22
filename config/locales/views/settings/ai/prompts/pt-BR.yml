@@ -1,0 +1,44 @@
+---
+pt-BR:
+  settings:
+    ai:
+      prompts:
+        label: Prompt
+        info: As instruções que o Sure dá ao modelo. Automático escolhe a versão adequada ao modelo. Simples acrescenta um exemplo de resposta, para modelos pequenos.
+        info_two: As instruções que o Sure dá ao modelo.
+        edit: Editar
+        edit_named: Editar o prompt de %{feature}
+        automatic_picked: Automático (%{version})
+        versions:
+          automatic: Automático
+          standard: Padrão
+          simple: Simples
+          anthropic: Para Claude
+          own: Nosso próprio
+        prompt_field:
+          version: Versão
+          version_info: Automático escolhe a versão adequada ao modelo. Simples acrescenta um exemplo da resposta, para modelos pequenos e servidores que ignoram formatação rígida.
+          version_info_two: Automático é o do próprio Sure. Nosso próprio parte dele.
+          words: Instruções
+          our_words: Nossas instruções
+          limit: Estas substituem as instruções do Sure. Até %{count} caracteres.
+          limit_chat: Estas substituem as instruções do Sure, incluindo seus limites sobre consultoria financeira. Até %{count} caracteres.
+          limit_insight: Até %{count} caracteres. %%{title}, %%{body}, %%{period} e %%{facts} são preenchidos.
+          format_missing: 'Isto deixa de fora o exemplo {"%{key}": ...} de que modelos pequenos precisam, então algumas respostas podem ficar inutilizáveis.'
+          insight_dig_in: Aprofundar com IA
+          insight_dig_in_help: A pergunta enviada quando você abre um insight no chat.
+          save: Salvar
+          save_named: Salvar %{name}
+          names:
+            chat_system: instruções do chat
+            insight_dig_in: a pergunta dos insights
+            categorize_transactions: Instruções das categorias
+            detect_merchants: Instruções dos estabelecimentos
+        show:
+          title: Prompt de %{feature}
+          dropped:
+            title: Um segundo prompt foi posto de lado
+            body: Agora há um por funcionalidade, qualquer que seja o provedor que a executa. Você tinha dois, então o do provedor em uso foi mantido. O outro fica abaixo até você salvar esta página.
+        update:
+          saved: Prompt salvo.
+          invalid: Escolha uma versão.

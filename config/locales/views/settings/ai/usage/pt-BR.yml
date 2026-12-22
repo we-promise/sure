@@ -4,10 +4,11 @@ pt-BR:
     ai:
       usage:
         unknown_cost: N/D
+        no_price: Sem preço
         breakdown:
           title: Por recurso e modelo
           feature: Recurso
-          model: Endpoint / modelo
+          model: Provedor / modelo
           calls: Chamadas
           input: Tokens de entrada
           output: Tokens de saída
@@ -17,9 +18,16 @@ pt-BR:
             one: "%{count} chamada sem preço"
             other: "%{count} chamadas sem preço"
         show:
+          page_title: Histórico de uso
+          subtitle: O que cada funcionalidade de IA usou e quanto custou.
           start_date: Data inicial
           end_date: Data final
           filter: Filtrar
+          this_month: Este mês
+          limits_note: Os limites mensais contam a partir do dia 1, em UTC.
+          cost_by_key: "%{server} nas chaves deste servidor, %{own} nas nossas chaves"
+          our_key: Nossa chave
+          col_feature: Recurso
           total_calls: Total de chamadas
           requests_in_calls:
             one: "%{count} requisição, incluindo novas tentativas"
@@ -40,20 +48,15 @@ pt-BR:
           cancelled: Cancelada
           no_usage_data: Nenhum dado de uso encontrado para o período selecionado
           cost_estimates_title: Sobre as estimativas de custo
-          this_month: Este mês
-          limits_note: Os limites mensais contam a partir do dia 1, em UTC.
-          cost_by_key: "%{server} nas chaves deste servidor, %{own} nas nossas chaves"
-          our_key: Nossa chave
-          col_feature: Recurso
           cost_estimates_prices: Os custos são estimados com base nos preços de modelos publicados pelo RubyLLM, ou nos preços definidos em um modelo, no momento de cada chamada. Os custos reais podem variar. Modelos sem preço conhecido mostram "N/D" e não são incluídos nos totais de custo.
         requests:
           summary:
             one: "%{count} requisição"
             other: "%{count} requisições"
           request: Requisição %{number}
+          http_status: HTTP %{code}
           tokens: "%{prompt}/%{completion} tokens"
           status:
             succeeded: Concluída
             failed: Falhou
             cancelled: Cancelada
-          http_status: HTTP %{code}
