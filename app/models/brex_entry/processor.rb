@@ -178,6 +178,8 @@ class BrexEntry::Processor
         brex: {
           transaction_id: data[:id],
           account_kind: brex_account.account_kind,
+          # Marks a cash amount as already negated, for FixBrexCashEntrySigns.
+          amount_negated: brex_account.cash? || nil,
           type: data[:type],
           card_id: data[:card_id],
           transfer_id: data[:transfer_id],

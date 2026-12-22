@@ -60,13 +60,36 @@ class BrexEntry::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "imports cash deposits as income and cash payments as spending" do
-    @brex_account.update!(account_kind: "cash")
+    brex_account = cash_brex_account
 
-    dividend = BrexEntry::Processor.new(card_transaction(id: "tx_dividend", amount: 12_50, type: "DIVIDEND"), brex_account: @brex_account).process
-    payment = BrexEntry::Processor.new(card_transaction(id: "tx_payment_out", amount: -300_00, type: "PAYMENT"), brex_account: @brex_account).process
+    dividend = BrexEntry::Processor.new(cash_transaction(id: "tx_dividend", amount: 12_50, type: "DIVIDEND"), brex_account: brex_account).process
+    payment = BrexEntry::Processor.new(cash_transaction(id: "tx_payment_out", amount: -300_00, type: "PAYMENT"), brex_account: brex_account).process
 
     assert_equal BigDecimal("-12.5"), dividend.amount
     assert_equal BigDecimal("300.0"), payment.amount
+    assert_equal true, dividend.transaction.extra.dig("brex", "amount_negated")
+  end
+
+  test "re-syncing a cash entry stored with Brex's sign corrects it once" do
+    brex_account = cash_brex_account
+    transaction = cash_transaction(id: "tx_resync", amount: 12_50, type: "DIVIDEND")
+    entry = BrexEntry::Processor.new(transaction, brex_account: brex_account).process
+    entry.update_columns(amount: BigDecimal("12.5"))
+
+    2.times { BrexEntry::Processor.new(transaction, brex_account: brex_account).process }
+
+    assert_equal BigDecimal("-12.5"), entry.reload.amount
+  end
+
+  test "re-syncing a cash entry keeps an amount the user locked" do
+    brex_account = cash_brex_account
+    transaction = cash_transaction(id: "tx_locked", amount: 12_50, type: "DIVIDEND")
+    entry = BrexEntry::Processor.new(transaction, brex_account: brex_account).process
+    entry.update_columns(amount: BigDecimal("99"), locked_attributes: { "amount" => Time.current })
+
+    BrexEntry::Processor.new(transaction, brex_account: brex_account).process
+
+    assert_equal BigDecimal("99"), entry.reload.amount
   end
 
   test "is idempotent by external id and source" do
@@ -136,6 +159,35 @@ class BrexEntry::ProcessorTest < ActiveSupport::TestCase
   end
 
   private
+
+    def cash_brex_account
+      account = @family.accounts.create!(
+        name: "Brex Cash",
+        balance: 0,
+        currency: "USD",
+        accountable: Depository.new
+      )
+      brex_account = @brex_item.brex_accounts.create!(
+        account_id: "cash_1",
+        account_kind: "cash",
+        name: "Brex Cash",
+        currency: "USD",
+        current_balance: 0
+      )
+      AccountProvider.create!(account: account, provider: brex_account)
+      brex_account
+    end
+
+    def cash_transaction(id:, amount:, type:)
+      {
+        id: id,
+        amount: { amount: amount, currency: "USD" },
+        description: "Cash movement",
+        posted_at_date: "2026-01-02",
+        initiated_at_date: "2026-01-01",
+        type: type
+      }
+    end
 
     def card_transaction(id: "tx_1", amount:, type: "CARD_EXPENSE")
       {
