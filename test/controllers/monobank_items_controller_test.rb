@@ -109,6 +109,19 @@ class MonobankItemsControllerTest < ActionDispatch::IntegrationTest
     assert_operator response.body.index("Black card ·1234"), :<, response.body.index("Holiday")
   end
 
+  test "setup shows each account's type and currency under its name" do
+    Provider::Monobank.any_instance.stubs(:get_client_info).returns({ accounts: [], jars: [] })
+    eur = @monobank_item.monobank_accounts.create!(name: "Travel", account_id: "acc_eur", currency: "EUR", account_kind: "card", account_type: "black")
+    usd = @monobank_item.monobank_accounts.create!(name: "Travel", account_id: "acc_usd", currency: "USD", account_kind: "card", account_type: "black")
+
+    get setup_accounts_monobank_item_url(@monobank_item)
+
+    assert_response :success
+    assert_select "h3", text: "Travel", count: 2
+    assert_select "h3 + p.text-xs.text-secondary", text: "#{eur.type_label} · EUR", count: 1
+    assert_select "h3 + p.text-xs.text-secondary", text: "#{usd.type_label} · USD", count: 1
+  end
+
   test "complete_account_setup creates a savings account for a jar and remembers a skip" do
     jar = @monobank_item.monobank_accounts.create!(
       name: "На тепловізор", account_id: "jar_1", currency: "UAH", account_kind: "jar", account_type: "jar"

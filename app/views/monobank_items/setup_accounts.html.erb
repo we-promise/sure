@@ -7,5 +7,6 @@
       account_type_options: @account_type_options,
       displayable_account_type_options: @displayable_account_type_options,
       subtype_options: @subtype_options,
-      defaults: monobank_account_setup_defaults(@monobank_accounts)
+      defaults: monobank_account_setup_defaults(@monobank_accounts),
+      metadata: ->(monobank_account) { [ monobank_account.type_label, monobank_account.currency ].compact_blank.join(" · ") }
     ) %>
