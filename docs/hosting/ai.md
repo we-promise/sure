@@ -19,13 +19,13 @@ Sure has **two separate AI systems** that operate independently. Understanding t
 
 The interactive chat where users ask questions about their finances. Routes through one of two backends, or is turned off:
 
-- **Builtin** (default): Uses the LLM provider selected by `LLM_PROVIDER`: the OpenAI-compatible provider (`OPENAI_ACCESS_TOKEN` / `OPENAI_URI_BASE` / `OPENAI_MODEL`, the default), [Ollama Cloud](#quickstart-ollama-cloud) or the [native Anthropic provider](#anthropic-native). Calls Sure's function tools directly (get_accounts, get_transactions, etc.).
+- **Builtin** (default): Uses the LLM provider selected by `LLM_PROVIDER`: the OpenAI-compatible provider (`OPENAI_ACCESS_TOKEN` / `OPENAI_URI_BASE` / `OPENAI_MODEL`, the default) or the [native Anthropic provider](#anthropic-native). Calls Sure's function tools directly (get_accounts, get_transactions, etc.).
 - **External**: Delegates the entire conversation to a remote AI agent. The agent calls back to Sure via MCP to access financial data. Set `ASSISTANT_TYPE=external` as a global override, or configure each family's assistant type in Settings.
 - **None in app** (`mcp_only`): Removes the in-app chat for the household: the right-hand chat sidebar and its toggle, the mobile Assistant tab, and the buttons that start a chat. Bring your own agent and connect it through [MCP](mcp.md), which keeps working. Set `ASSISTANT_TYPE=mcp_only` to remove the chat for every family.
 
 ### 2. Auto-Categorization and Merchant Detection (background)
 
-Background jobs that classify transactions and detect merchants. These use the LLM provider selected by `LLM_PROVIDER` (OpenAI-compatible, Ollama Cloud or native Anthropic; categorization uses [Jev](#jev-typesafe-for-categorization) instead when the instance chooses it), regardless of what the chat assistant uses. They rely on structured output with JSON schemas, not conversational chat.
+Background jobs that classify transactions and detect merchants. These use the LLM provider selected by `LLM_PROVIDER` (OpenAI-compatible or native Anthropic; categorization uses [Jev](#jev-typesafe-for-categorization) instead when the instance chooses it), regardless of what the chat assistant uses. They rely on structured output with JSON schemas, not conversational chat.
 
 ### What this means in practice
 
@@ -35,7 +35,7 @@ Background jobs that classify transactions and detect merchants. These use the L
 | `ASSISTANT_TYPE=external` | Uses external agent | Still uses the LLM provider |
 | `ASSISTANT_TYPE=mcp_only` | None in app; connect your own agent via MCP | Unchanged; uses the configured categorization provider |
 
-If you use an external agent for chat, you still need an LLM provider configured (an OpenAI, Ollama Cloud or Anthropic key) for auto-categorization and merchant detection to work. The two systems are fully independent.
+If you use an external agent for chat, you still need an LLM provider configured (`OPENAI_ACCESS_TOKEN` or `ANTHROPIC_API_KEY`) for auto-categorization and merchant detection to work. The two systems are fully independent.
 
 With `mcp_only`, the buttons that start a chat go too, including the bills AI review. Smart fill and smart configuration don't start a chat, so they follow each member's own AI switch, like the other AI features. Insights never use AI: their text comes from templates.
 
@@ -76,19 +76,6 @@ The easiest way to get started with AI features in Sure is to use OpenAI:
 3. (Re-)Start Sure (both `web` and `worker` services!) and the AI assistant will be available to use after you agree/allow via UI option
 
 That's it! Sure will use OpenAI's with a default model (currently `gpt-4.1`) for all AI operations.
-
-## Quickstart: Ollama Cloud
-
-1. Open **Settings → Self-hosting**, choose the built-in assistant and select **Ollama Cloud** under **AI Provider**.
-2. Paste your [Ollama API key](https://ollama.com/settings/keys) in **API key** and click **Save**. Sure stores it encrypted and keeps your OpenAI and Anthropic settings separate.
-3. Choose a model that supports tool calls. Sure defaults to `gemma4:31b` and loads [Ollama’s public model catalog](https://ollama.com/v1/models) automatically. If the list is unavailable, enter a model name manually. A saved model stays selected even if it disappears from the catalog.
-4. As a super admin, use **Check the configured model** to test tool calling with your key. The public list alone cannot verify access or tool support.
-
-![Ollama Cloud settings with a masked API key and the default model selected](../screenshots/ollama-cloud.png)
-
-Sure connects to `https://ollama.com/v1` directly. No local Ollama server is needed. Chat and other AI features using this provider may send financial data to Ollama Cloud. With Ollama Cloud selected, a missing key leaves these features unavailable. Sure uses another provider only when you switch back.
-
-If `LLM_PROVIDER` locks the picker, remove it or set it to `ollama_cloud` on both web and worker services and restart them. If you previously used Ollama through the OpenAI panel, enter your key again in the Ollama Cloud panel.
 
 ## Local vs. Cloud Inference
 
@@ -201,7 +188,7 @@ Or in the UI: **Settings** → **Self-Hosting** → **AI Provider** → **Anthro
 
 | Variable | Default | What it does |
 |----------|---------|--------------|
-| `LLM_PROVIDER` | `openai` | `anthropic` selects this provider. OpenAI and Anthropic fall back to each other when a key is missing. Ollama Cloud is only used when selected and has no fallback. While a custom OpenAI-compatible provider is configured (`OPENAI_URI_BASE` with an access token and model), chat still goes to it, so remove those settings when switching. |
+| `LLM_PROVIDER` | `openai` | `anthropic` selects this provider. If the selected provider has no key, Sure uses the other one. While a custom OpenAI-compatible provider is configured (`OPENAI_URI_BASE` with an access token and model), chat still goes to it, so remove those settings when switching. |
 | `ANTHROPIC_API_KEY` | — | API key. `ANTHROPIC_ACCESS_TOKEN` also works and wins if both are set. |
 | `ANTHROPIC_MODEL` | `claude-sonnet-4-6` | Model for chat and all background jobs. Must start with `claude` unless a base URL is set. |
 | `ANTHROPIC_MAX_TOKENS` | `4096` | Reply limit, sent with every request (the Messages API requires one). |

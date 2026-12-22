@@ -166,7 +166,6 @@ pl:
           open: Otwarty
         title: Onboarding
       llm_provider_selector:
-        provider_ollama_cloud: Ollama Cloud
         data_retention: Dane wejściowe API domyślnie nie są używane do trenowania
           modeli. Hostowane API dostawców przechowują dane przez około 30 dni w celach
           bezpieczeństwa. Własne lub samodzielnie hostowane endpointy podlegają Twojej
@@ -186,14 +185,6 @@ pl:
         provider_openai: OpenAI
         title: Dostawca AI
       not_authorized: Nie masz uprawnień do wykonania tej akcji
-      ollama_cloud_settings:
-        description: "Ollama Cloud przetwarza Twoje zapytania i zawarte w nich dane finansowe."
-        api_key: "Klucz API"
-        get_key: "Uzyskaj klucz API Ollama"
-        loading: "Ładowanie modeli…"
-      ollama_models:
-        model: "Model"
-        unavailable: "Nie udało się wczytać modeli. Wpisz nazwę modelu."
       openai_settings:
         access_token_label: Token dostępu
         access_token_placeholder: Wprowadź tutaj token dostępu

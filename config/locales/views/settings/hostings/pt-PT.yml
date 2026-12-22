@@ -100,7 +100,6 @@ pt-PT:
         high_res_label: Ativar logótipos de alta resolução
         high_res_description: Quando ativado, os logótipos serão obtidos com resolução de 120x120 em vez de 40x40. Isto fornece imagens mais nítidas em ecrãs high-DPI.
       llm_provider_selector:
-        provider_ollama_cloud: Ollama Cloud
         title: Serviço de IA
         description: Escolha o modelo de IA utilizado pelo chat. As operações em lote, como a categorização de transações, a deteção de comerciantes e o processamento de PDFs, utilizam atualmente a OpenAI. 
         env_configured_message: Configurado com sucesso através da variável de ambiente LLM_PROVIDER.
@@ -124,14 +123,6 @@ pt-PT:
         model_label: Modelo Predefinido (Opcional)
         model_placeholder: "claude-sonnet-4-6 (predefinição)"
         model_help: Utilizado para o chat e o processamento de PDF. As operações em lote (categorização, deteção de comerciantes) usam a Haiku por predefinição para poupar custos.
-      ollama_cloud_settings:
-        description: "O Ollama Cloud processa os seus pedidos e os dados financeiros que contêm."
-        api_key: "Chave de API"
-        get_key: "Obter uma chave de API do Ollama"
-        loading: "A carregar modelos…"
-      ollama_models:
-        model: "Modelo"
-        unavailable: "Não foi possível carregar os modelos. Introduza o nome do modelo."
       openai_settings:
         description: Introduza o token de acesso e configure opcionalmente um serviço personalizado compatível com OpenAI
         env_configured_message: Configurado com sucesso através de variáveis de ambiente.

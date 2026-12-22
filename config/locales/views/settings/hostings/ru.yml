@@ -95,7 +95,6 @@ ru:
           open: Открыто
         title: Регистрация
       llm_provider_selector:
-        provider_ollama_cloud: Ollama Cloud
         data_retention: Входные данные API по умолчанию не используются для обучения моделей; API провайдеров хранят данные около 30 дней для целей безопасности. Для кастомных или self-hosted эндпоинтов действует ваша собственная политика.
         data_retention_heading: Обработка данных
         description: Выберите провайдера LLM для AI-чата. Пакетные операции (категоризация операций, определение продавцов и обработка PDF) пока всегда используют OpenAI.
@@ -109,14 +108,6 @@ ru:
         provider_openai: OpenAI
         title: AI-провайдер
       not_authorized: У вас нет прав для выполнения этого действия
-      ollama_cloud_settings:
-        description: "Ollama Cloud обрабатывает ваши запросы и содержащиеся в них финансовые данные."
-        api_key: "Ключ API"
-        get_key: "Получить ключ API Ollama"
-        loading: "Загрузка моделей…"
-      ollama_models:
-        model: "Модель"
-        unavailable: "Не удалось загрузить модели. Введите название модели вручную."
       openai_settings:
         access_token_label: Токен доступа
         access_token_placeholder: Введите ваш токен доступа здесь

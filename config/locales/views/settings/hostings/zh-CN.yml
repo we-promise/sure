@@ -38,14 +38,6 @@ zh-CN:
         save_family: 保存演示家庭
         enabled_label: 启用每日演示家庭数据刷新
       not_authorized: 您没有执行此操作的权限
-      ollama_cloud_settings:
-        description: "Ollama Cloud 会处理你的请求以及其中包含的财务数据。"
-        api_key: "API 密钥"
-        get_key: "获取 Ollama API 密钥"
-        loading: "正在加载模型…"
-      ollama_models:
-        model: "模型"
-        unavailable: "无法加载模型。请手动输入模型名称。"
       openai_settings:
         access_token_label: 访问令牌
         access_token_placeholder: 在此输入您的访问令牌
@@ -225,7 +217,6 @@ zh-CN:
         description: 适用于在自有硬件上运行本地模型且仅有一个 Worker 进程的单家庭部署。优先读取已上传的 PDF 并为文档建立索引，再执行交易分类或商户识别，并允许聊天及其他等待中的请求中断本地模型上的这些后台任务；在聊天框输入时也会将这些后台任务暂缓一分钟。当多个家庭或用户共享 AI 时请保持关闭，以免后台任务停滞。
         env_configured_message: 由 AI_LOCAL_CHAT_FIRST 环境变量设置。
       llm_provider_selector:
-        provider_ollama_cloud: Ollama Cloud
         title: AI 提供商
         description: 选择 Sure 调用的 LLM 提供商。
         env_configured_message: 已通过环境变量配置 LLM 提供商。

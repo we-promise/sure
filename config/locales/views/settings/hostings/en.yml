@@ -153,7 +153,6 @@ en:
         subject_label: Contact URI
         subject_placeholder: mailto:you@example.com or https://sure.example.com
       llm_provider_selector:
-        provider_ollama_cloud: Ollama Cloud
         title: AI Provider
         description: Choose which LLM powers AI chat, merchant detection and PDF processing. Transaction categorization is configured separately below.
         env_configured_message: Successfully configured through the LLM_PROVIDER environment variable.
@@ -216,14 +215,6 @@ en:
         model_label: Model (Optional)
         model_placeholder: "jev-latest (default)"
         model_help: Defaults to TypeSafe directly. A self-hosted server works too if its URL ends in /v1/systemone. Jev through OpenRouter works at https://openrouter.ai/api/alpha/decisions, with your OpenRouter key and the model ~typesafe/jev-latest.
-      ollama_cloud_settings:
-        description: "Ollama Cloud processes your requests and any financial data they include."
-        api_key: "API key"
-        get_key: "Get an Ollama API key"
-        loading: "Loading models…"
-      ollama_models:
-        model: "Model"
-        unavailable: "Couldn’t load models. Enter a model name manually."
       openai_settings:
         description: Enter the access token and optionally configure a custom OpenAI-compatible provider
         env_configured_message: Successfully configured through environment variables.

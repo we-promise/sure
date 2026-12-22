@@ -94,14 +94,6 @@ de:
         setup_step_2_html: Geh auf die Seite <a href="https://developers.brandfetch.com/dashboard/logo-api" target="_blank" rel="noopener noreferrer" class="underline">Logo API</a>.
         setup_step_3: Klick auf das Auge-Symbol unter „Your Client ID“, um die ID sichtbar zu machen, und füg sie unten ein.
         show_details: "(Details anzeigen)"
-      ollama_cloud_settings:
-        description: "Ollama Cloud verarbeitet deine Anfragen und die darin enthaltenen Finanzdaten."
-        api_key: "API-Schlüssel"
-        get_key: "Ollama-API-Schlüssel anfordern"
-        loading: "Modelle werden geladen…"
-      ollama_models:
-        model: "Modell"
-        unavailable: "Modelle konnten nicht geladen werden. Gib den Modellnamen ein."
       openai_settings:
         description: Gib dein Zugriffstoken ein und konfiguriere optional einen benutzerdefinierten, OpenAI-kompatiblen Anbieter.
         env_configured_message: Erfolgreich über Umgebungsvariablen konfiguriert.
@@ -336,7 +328,6 @@ de:
         step_2: Kopier deinen API-Key und füg ihn unten ein.
         rate_limit_warning: Der kostenlose Tarif von Mansa ist auf 100 API-Abrufe pro Tag begrenzt und liefert nur aktuelle Kurse – historische Kurse erfordern einen kostenpflichtigen Tarif.
       llm_provider_selector:
-        provider_ollama_cloud: Ollama Cloud
         data_retention: Eingaben über die API werden standardmäßig nicht zum Training genutzt; die gehosteten APIs der Anbieter speichern sie rund 30 Tage aus Sicherheitsgründen. Für eigene oder selbst gehostete Endpunkte gilt deine eigene Regelung.
         data_retention_heading: Umgang mit Daten
         description: Wähle, welches LLM den KI-Chat, die Händlererkennung und die PDF-Verarbeitung antreibt. Die Kategorisierung von Transaktionen richtest du unten separat ein.

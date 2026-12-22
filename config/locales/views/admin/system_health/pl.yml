@@ -137,7 +137,6 @@ pl:
             adapter: Adapter
             adapter_available: Adapter dostępny
             anthropic_credentials: Poświadczenia Anthropic
-            ollama_cloud_credentials: Poświadczenia Ollama Cloud
             effective_provider: Faktyczny dostawca
             embedding_dimensions: Wymiary embeddingu
             embedding_endpoint: Endpoint embeddingów
@@ -189,7 +188,6 @@ pl:
             cloudflare: Cloudflare
             custom_openai_compatible: Niestandardowy endpoint
             kilo: Kilo
-            ollama_cloud: Ollama Cloud
             ollama: Ollama
             openai: OpenAI
             openai_compatible: Kompatybilny z OpenAI

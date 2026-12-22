@@ -8,17 +8,18 @@
 <% end %>
 <% if manages_instance_settings || preview_features_enabled? %>
   <%= settings_section title: t(".general") do %>
-    <% active_provider = Setting.llm_provider.to_s.downcase.presence_in(Provider::Registry::LLM_PROVIDERS.keys) || "openai" %>
     <div class="space-y-6"
          data-controller="provider-settings"
-         data-provider-settings-active-value="<%= active_provider %>">
+         data-provider-settings-active-value="<%= Setting.llm_provider %>">
       <% if manages_instance_settings %>
-        <%= render "settings/hostings/llm_provider_selector", active: active_provider %>
-        <% Provider::Registry::LLM_PROVIDERS.each_key do |provider| %>
-          <%= tag.div data: { "provider-settings-target": "panel", provider: provider },
-                      hidden: active_provider != provider do %>
-            <%= render "settings/hostings/#{provider}_settings" %>
-          <% end %>
+        <%= render "settings/hostings/llm_provider_selector" %>
+        <%= tag.div data: { "provider-settings-target": "panel", provider: "openai" },
+                    hidden: Setting.llm_provider != "openai" do %>
+          <%= render "settings/hostings/openai_settings" %>
+        <% end %>
+        <%= tag.div data: { "provider-settings-target": "panel", provider: "anthropic" },
+                    hidden: Setting.llm_provider != "anthropic" do %>
+          <%= render "settings/hostings/anthropic_settings" %>
         <% end %>
       <% end %>
       <%# Jev is a classification provider, not an LLM: it answers typed questions

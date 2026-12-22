@@ -136,7 +136,6 @@ tr:
           open: Açık
         title: Kayıt
       llm_provider_selector:
-        provider_ollama_cloud: Ollama Cloud
         data_retention: API girdileri varsayılan olarak modelleri eğitmek için kullanılmaz;
           sağlayıcıların barındırılan API'leri, güven ve güvenlik amacıyla verileri
           ~30 gün boyunca saklar. Özel veya kendi barındırdığınız uç noktalar kendi
@@ -158,14 +157,6 @@ tr:
         provider_openai: OpenAI
         title: Yapay Zeka Sağlayıcısı
       not_authorized: Bu işlemi gerçekleştirmek için yetkiniz yok
-      ollama_cloud_settings:
-        description: "Ollama Cloud isteklerinizi ve içerdikleri finansal verileri işler."
-        api_key: "API anahtarı"
-        get_key: "Ollama API anahtarı al"
-        loading: "Modeller yükleniyor…"
-      ollama_models:
-        model: "Model"
-        unavailable: "Modeller yüklenemedi. Model adını girin."
       openai_settings:
         access_token_label: Erişim Token'ı
         access_token_placeholder: Erişim token'ınızı buraya girin

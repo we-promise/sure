@@ -1,7 +1,8 @@
 <%
+  active = Setting.llm_provider.to_s.downcase == "anthropic" ? "anthropic" : "openai"
   locked = ENV["LLM_PROVIDER"].present?
-  providers = Provider::Registry::LLM_PROVIDERS.keys.map { |key| [ key, t(".provider_#{key}") ] }
-  active_configured = Provider::Registry::LLM_PROVIDERS.fetch(active).configured?
+  providers = [ [ "openai", t(".provider_openai") ], [ "anthropic", t(".provider_anthropic") ] ]
+  active_configured = active == "anthropic" ? Provider::Anthropic.configured? : Provider::Openai.configured?
 %>
 
 <div class="space-y-3">

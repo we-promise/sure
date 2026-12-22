@@ -84,14 +84,6 @@ ca:
           open: Obert
         title: Registre
       not_authorized: No estàs autoritzat/da a fer aquesta acció
-      ollama_cloud_settings:
-        description: "Ollama Cloud processa les peticions i les dades financeres que contenen."
-        api_key: "Clau API"
-        get_key: "Obtén una clau API d’Ollama"
-        loading: "S’estan carregant els models…"
-      ollama_models:
-        model: "Model"
-        unavailable: "No s’han pogut carregar els models. Introdueix el nom del model."
       openai_settings:
         access_token_label: Token d'accés
         access_token_placeholder: Introdueix aquí el teu token d'accés
@@ -231,7 +223,6 @@ ca:
         unavailable_message: No s'ha pogut accedir a Yahoo Finance o ha retornat una resposta inesperada. Comprova la connexió a Internet i torna-ho a provar més tard.
         status_unknown: S'està comprovant l'estat de Yahoo Finance.
       llm_provider_selector:
-        provider_ollama_cloud: Ollama Cloud
         title: Proveïdor d'IA
         description: Tria quin LLM fa servir el xat d'IA. Les operacions per lots (categorització de transaccions, detecció de comerços i processament de PDF) ara com ara sempre utilitzen OpenAI.
         env_configured_message: Configurat correctament mitjançant la variable d'entorn LLM_PROVIDER.

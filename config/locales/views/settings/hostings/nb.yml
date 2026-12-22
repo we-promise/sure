@@ -156,7 +156,6 @@ nb:
         high_res_label: Aktiver logoer med høy oppløsning
         high_res_description: Når dette er aktivert, hentes logoer i 120x120-oppløsning i stedet for 40x40. Det gir skarpere bilder på skjermer med høy DPI.
       llm_provider_selector:
-        provider_ollama_cloud: Ollama Cloud
         title: AI-leverandør
         description: "Velg hvilken LLM som driver AI-chatten, forhandlergjenkjenning og PDF-behandling. Kategorisering av transaksjoner konfigureres separat nedenfor."
         env_configured_message: Konfigurert via miljøvariabelen LLM_PROVIDER.
@@ -180,14 +179,6 @@ nb:
         model_label: Standardmodell (valgfritt)
         model_placeholder: claude-sonnet-4-6 (standard)
         model_help: Brukes til chat og PDF-behandling. Batchoperasjoner (kategorisering, forhandlergjenkjenning) bruker Haiku som standard av kostnadshensyn.
-      ollama_cloud_settings:
-        description: "Ollama Cloud behandler forespørslene dine og eventuelle økonomiske opplysninger i dem."
-        api_key: "API-nøkkel"
-        get_key: "Hent en API-nøkkel fra Ollama"
-        loading: "Laster modeller…"
-      ollama_models:
-        model: "Modell"
-        unavailable: "Kunne ikke laste modellene. Skriv inn et modellnavn."
       openai_settings:
         description: Skriv inn tilgangstokenet, og konfigurer eventuelt en egendefinert OpenAI-kompatibel leverandør
         env_configured_message: Konfigurert via miljøvariabler.

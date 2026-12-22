@@ -3,12 +3,6 @@ class Provider::Registry
 
   Error = Class.new(StandardError)
 
-  LLM_PROVIDERS = {
-    "openai" => Provider::Openai,
-    "anthropic" => Provider::Anthropic,
-    "ollama_cloud" => Provider::OllamaCloud
-  }.freeze
-
   CONCEPTS = %i[exchange_rates securities llm property_valuations]
 
   validates :concept, inclusion: { in: CONCEPTS }
@@ -25,9 +19,6 @@ class Provider::Registry
     end
 
     def llm_provider_order
-      # Ollama Cloud is opt-in. Never use another provider while its key is missing.
-      return [ :ollama_cloud ] if Setting.llm_provider == "ollama_cloud"
-
       Setting.llm_provider == "anthropic" ? %i[anthropic openai] : %i[openai anthropic]
     end
 
@@ -89,10 +80,6 @@ class Provider::Registry
         end
 
         Provider::Openai.new(access_token, uri_base: uri_base, model: model)
-      end
-
-      def ollama_cloud
-        Provider::OllamaCloud.new if Provider::OllamaCloud.configured?
       end
 
       def anthropic
@@ -233,7 +220,7 @@ class Provider::Registry
       when :securities
         %i[twelve_data yahoo_finance tiingo eodhd alpha_vantage mfapi binance_public moex_public tinkoff_invest mansa]
       when :llm
-        LLM_PROVIDERS.keys.map(&:to_sym)
+        %i[openai anthropic]
       when :property_valuations
         %i[rentcast realie chimnie terrascoutx]
       else

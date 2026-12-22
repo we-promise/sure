@@ -129,7 +129,6 @@ id:
         high_res_label: Aktifkan logo beresolusi tinggi
         high_res_description: Jika diaktifkan, logo akan diambil pada resolusi 120x120 alih-alih 40x40. Ini menghasilkan gambar yang lebih tajam pada layar ber-DPI tinggi.
       llm_provider_selector:
-        provider_ollama_cloud: Ollama Cloud
         title: Penyedia AI
         description: Pilih LLM mana yang menggerakkan obrolan AI, deteksi merchant, dan pemrosesan PDF. Kategorisasi transaksi dikonfigurasi secara terpisah di bawah ini.
         env_configured_message: Berhasil dikonfigurasi melalui variabel lingkungan LLM_PROVIDER.
@@ -192,14 +191,6 @@ id:
         model_label: Model (Opsional)
         model_placeholder: "jev-latest (bawaan)"
         model_help: Secara bawaan langsung ke TypeSafe. Untuk mengakses Jev melalui OpenRouter, atur endpoint ke https://openrouter.ai/api/alpha/decisions dan model ke ~typesafe/jev-latest.
-      ollama_cloud_settings:
-        description: "Ollama Cloud memproses permintaan Anda dan data keuangan di dalamnya."
-        api_key: "Kunci API"
-        get_key: "Dapatkan kunci API Ollama"
-        loading: "Memuat model…"
-      ollama_models:
-        model: "Model"
-        unavailable: "Gagal memuat model. Masukkan nama model secara manual."
       openai_settings:
         description: Masukkan token akses dan secara opsional konfigurasikan penyedia kustom yang kompatibel dengan OpenAI
         env_configured_message: Berhasil dikonfigurasi melalui variabel lingkungan.

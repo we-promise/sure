@@ -38,7 +38,7 @@ class Ai::LegacyEnvConfig
   ENV_PREFIXES = %w[OPENAI_ ANTHROPIC_ LLM_ JEV_ EMBEDDING_ VECTOR_STORE_ EXTERNAL_ASSISTANT_ CATEGORIZATION_PROVIDER].freeze
   SETTING_FIELDS = %i[
     openai_access_token openai_uri_base openai_model openai_request_timeout anthropic_access_token anthropic_model
-    anthropic_base_url ollama_api_key ollama_model llm_provider jev_api_key jev_endpoint jev_model external_assistant_url external_assistant_token
+    anthropic_base_url llm_provider jev_api_key jev_endpoint jev_model external_assistant_url external_assistant_token
     external_assistant_model external_assistant_agent_id openai_json_mode llm_context_window llm_max_response_tokens
     llm_max_items_per_call categorization_provider
   ].freeze
@@ -91,7 +91,6 @@ class Ai::LegacyEnvConfig
     @unbuildable = []
     backend = vector_store_backend
     llm = { openai: openai(vector_store: backend == :openai), anthropic: anthropic }.compact
-    llm[:ollama_cloud] = ollama_cloud if Setting.llm_provider == "ollama_cloud" && Provider::OllamaCloud.configured?
     jev_model = jev
     agent_model = external_assistant
     embed_model = embedding_model if %i[pgvector qdrant].include?(backend)
@@ -144,18 +143,6 @@ class Ai::LegacyEnvConfig
       model = provider && llm_model(endpoint, provider, name, context_window: custom ? context_window : explicit_context_window,
                                     max_output_tokens: positive(env("LLM_MAX_RESPONSE_TOKENS"), Setting.llm_max_response_tokens),
                                     vision:, documents: vision && !custom)
-      [ endpoint, model ]
-    end
-
-    def ollama_cloud
-      provider = Provider::OllamaCloud.new
-      endpoint = Ai::Config::Endpoint.new(
-        name: "ollama_cloud", protocol: :compatible, base_url: Provider::OllamaCloud::BASE_URL,
-        api_key: Provider::OllamaCloud.api_key, timeout_seconds: Provider::OllamaCloud.request_timeout
-      )
-      model = llm_model(endpoint, provider, provider.default_model, context_window: context_window,
-                        max_output_tokens: positive(env("LLM_MAX_RESPONSE_TOKENS"), Setting.llm_max_response_tokens),
-                        vision: true, documents: false)
       [ endpoint, model ]
     end
 
@@ -259,7 +246,6 @@ class Ai::LegacyEnvConfig
     def vector_store_backend
       explicit = env("VECTOR_STORE_PROVIDER")&.to_sym
       return explicit if explicit && VectorStore::Registry::ADAPTERS.key?(explicit)
-      return if Setting.llm_provider == "ollama_cloud"
       return :pgvector if Setting.llm_provider == "anthropic"
       return if Provider::Openai.custom_endpoint?(openai_uri_base)   # OpenAI's own URL, regional ones included, keeps it
 

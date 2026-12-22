@@ -102,7 +102,6 @@ zh-TW:
         high_res_label: 啟用高解析度標誌
         high_res_description: 啟用後，標誌會以 120x120 而非 40x40 的解析度取得，在高 DPI 螢幕上會更清晰。
       llm_provider_selector:
-        provider_ollama_cloud: Ollama Cloud
         title: AI 供應商
         description: 選擇由哪一個 LLM 驅動 AI 聊天。批次作業（交易分類、商家辨識與 PDF 處理）目前一律使用 OpenAI。
         env_configured_message: 已透過 LLM_PROVIDER 環境變數成功設定。
@@ -126,14 +125,6 @@ zh-TW:
         model_label: 預設模型（選填）
         model_placeholder: claude-sonnet-4-6（預設）
         model_help: 用於聊天與 PDF 處理。批次作業（自動分類、商家辨識）為了成本考量預設使用 Haiku。
-      ollama_cloud_settings:
-        description: "Ollama Cloud 會處理你的請求及其中包含的財務資料。"
-        api_key: "API 金鑰"
-        get_key: "取得 Ollama API 金鑰"
-        loading: "正在載入模型…"
-      ollama_models:
-        model: "模型"
-        unavailable: "無法載入模型。請手動輸入模型名稱。"
       openai_settings:
         description: 輸入存取權杖 (Access Token)，並可選擇設定自訂的 OpenAI 相容供應商。
         env_configured_message: 已透過環境變數成功設定。
