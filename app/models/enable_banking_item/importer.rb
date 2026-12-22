@@ -1209,13 +1209,28 @@ class EnableBankingItem::Importer
           (entry_ref.present? && book_entry_refs.include?(entry_ref))
       end
 
+      # transaction_id is not guaranteed unique, so an OTHR purchase with its own
+      # entry_reference is only booked by a row with that reference, or by one
+      # with the same id and no reference.
+      unreferenced_book_fingerprints = booked_transactions
+        .select { |tx| tx.with_indifferent_access[:entry_reference].blank? }
+        .map { |tx| EnableBankingEntry::Processor.compute_external_id(tx) }
+        .compact.to_set
+      othr_booked_in_response = lambda do |tx|
+        entry_ref = tx.with_indifferent_access[:entry_reference].presence
+        next booked_in_response.call(tx) unless entry_ref
+
+        book_entry_refs.include?(entry_ref) ||
+          unreferenced_book_fingerprints.include?(EnableBankingEntry::Processor.compute_external_id(tx))
+      end
+
       # A card that delivers OTHR purchases is a deferred-debit card. Its rows
       # are tagged, and stay tagged once stored, so each of its entries is dated
       # by purchase date (see EnableBankingEntry::Processor.ledger_date).
       deferred_debit_card = othr_transactions.any? || deferred_debit_card?(enable_banking_account)
 
       pending_transactions.reject!(&booked_in_response)
-      othr_transactions = othr_transactions.reject(&booked_in_response)
+      othr_transactions = othr_transactions.reject(&othr_booked_in_response)
 
       all_transactions = all_transactions + othr_transactions + tag_as_pending(pending_transactions)
       all_transactions = tag_as_deferred_debit(all_transactions) if deferred_debit_card
@@ -1261,15 +1276,15 @@ class EnableBankingItem::Importer
 
       # A stored OTHR purchase leaves the snapshot once booked, or once a
       # complete OTHR response no longer has it (cancelled before its statement).
-      fetched_othr_ids = othr_transactions.map { |tx| EnableBankingEntry::Processor.compute_external_id(tx) }.to_set if othr_complete
+      fetched_othr = othr_transactions.map { |tx| othr_identity(tx) }.to_set if othr_complete
       dropped_othr = existing_transactions.select do |tx|
         next false unless tx.with_indifferent_access[:status] == "OTHR" && !pending_row?(tx)
 
-        booked_in_response.call(tx) ||
-          (fetched_othr_ids && !fetched_othr_ids.include?(EnableBankingEntry::Processor.compute_external_id(tx)))
+        othr_booked_in_response.call(tx) || (fetched_othr && !fetched_othr.include?(othr_identity(tx)))
       end
       if dropped_othr.any?
-        dropped_othr_ids = external_ids_by_row(existing_transactions).values_at(*dropped_othr).compact
+        dropped_othr_ids = external_ids_by_row(existing_transactions, account: enable_banking_account.current_account)
+          .values_at(*dropped_othr).compact
         dropped_set = Set.new.compare_by_identity.merge(dropped_othr)
         existing_transactions.reject! { |tx| dropped_set.include?(tx) }
         removed_pending = true
@@ -1548,8 +1563,13 @@ class EnableBankingItem::Importer
 
     # Ids are resolved over stored and fetched rows together so rows sharing a
     # transaction_id can still be told apart by entry_reference.
-    def external_ids_by_row(rows)
-      rows.zip(EnableBankingEntry::Processor.external_ids_for(rows)).to_h
+    def external_ids_by_row(rows, account: nil)
+      rows.zip(EnableBankingEntry::Processor.external_ids_for(rows, account: account)).to_h
+    end
+
+    # Purchases sharing a transaction_id differ by entry_reference.
+    def othr_identity(transaction)
+      [ EnableBankingEntry::Processor.compute_external_id(transaction), transaction.with_indifferent_access[:entry_reference].presence ]
     end
 
     # A fetched row sharing a stored row's id is a corrected redelivery only when
@@ -1688,7 +1708,7 @@ class EnableBankingItem::Importer
     # Account::ProviderImportAdapter#import_transaction).
     def exclude_dropped_othr_entries!(enable_banking_account, dropped_ids, snapshot)
       account = enable_banking_account.current_account
-      ids = dropped_ids.to_a - external_ids_by_row(snapshot).values
+      ids = dropped_ids.to_a - external_ids_by_row(snapshot, account: account).values
       return if account.nil? || ids.empty?
 
       entries = account.entries.where(source: "enable_banking", external_id: ids, entryable_type: "Transaction", excluded: false)

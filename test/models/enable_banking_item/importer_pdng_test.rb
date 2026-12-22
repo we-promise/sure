@@ -592,6 +592,31 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     assert_not entry.reload.excluded?
   end
 
+  test "OTHR purchases sharing a transaction_id settle and are cancelled one by one" do
+    @importer.stubs(:include_pending?).returns(false)
+    card = link_credit_card
+    day = 5.days.ago.to_date.iso8601
+    first, second, third = %w[A B C].map { |ref| othr_purchase(ref, day).merge(transaction_id: "SHARED") }
+    booked_first = first.merge(status: "BOOK", booking_date: day)
+    visible_references = lambda do
+      EnableBankingAccount::Transactions::Processor.new(card.reload).process
+      accounts(:credit_card).entries.where(source: "enable_banking", excluded: false)
+        .map { |entry| entry.entryable.provider_entry_reference }.sort
+    end
+
+    [
+      [ [], [ first, second, third ], %w[A B C] ],
+      [ [ booked_first ], [ second, third ], %w[A B C] ],
+      [ [ booked_first ], [ third ], %w[A C] ]
+    ].each do |book_rows, othr_rows, expected|
+      @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ book_rows, false ])
+      @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ othr_rows, false ])
+
+      assert @importer.send(:fetch_and_store_transactions, card)[:success]
+      assert_equal expected, visible_references.call
+    end
+  end
+
   test "fetch_and_store_transactions continues when the ASPSP rejects OTHR, leaving the pending set complete" do
     @importer.stubs(:include_pending?).returns(true)
     card = link_credit_card
