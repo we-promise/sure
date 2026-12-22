@@ -159,11 +159,19 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
                                accountable: Depository.create!(subtype: "savings"))
     },
     provider_account: -> {
-      @redbark_item.redbark_accounts.create!(name: "Redbark Saver", redbark_account_id: SecureRandom.hex(6),
+      id = SecureRandom.uuid
+      @redbark_item.redbark_accounts.create!(id: id, redbark_account_id: id, name: "Redbark Saver",
                                              currency: "AUD", current_balance: 100)
     },
     provider_param: :redbark_account_id,
-    unshared_as_missing: true
+    prepare: -> {
+      accounts = @redbark_item.redbark_accounts.reload.map do |redbark_account|
+        { id: redbark_account.redbark_account_id, name: redbark_account.name, institutionName: "Bank",
+          currency: "AUD", type: "transaction" }
+      end
+      RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns(accounts)
+    },
+    refused_as_missing: "redbark_items"
   )
 
   test "complete_account_setup persists the chosen sync_start_date on the account" do
