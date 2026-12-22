@@ -104,7 +104,12 @@ class AkahuItem::SyncerTest < ActiveSupport::TestCase
     assert_equal last_sync.completed_at, @akahu_item.reload.last_synced_at
     assert_equal "transaction_import_error", failed.sync_stats.dig("errors", 0, "category")
 
-    @akahu_item.syncs.create!.perform
+    retried = @akahu_item.syncs.create!.tap(&:perform)
+    retried.children.each(&:perform)
+    retried.reload
+
+    assert_predicate retried, :completed?
+    assert_operator @akahu_item.reload.last_synced_at, :>, last_sync.completed_at
     assert linked.current_account.entries.exists?(external_id: "akahu_missed")
   end
 
