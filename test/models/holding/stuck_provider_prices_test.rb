@@ -660,4 +660,79 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
       import_provider_holding(3, qty: 10, price: 100)
     end
   end
+
+  # Yesterday's row of the stuck security is repriced to 92 from the
+  # provider's 100; the other security's row is reported at 50.
+  def build_collision_on_a_repriced_day
+    build_stuck_feed
+    sync
+    other = Security.create!(ticker: "OTHR", name: "Other")
+    other_row = @account.holdings.create!(
+      security: other, date: 1.day.ago.to_date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider: @account_provider
+    )
+    [ other, other_row ]
+  end
+
+  test "a remap collision keeps both rows' reported value as the provider price" do
+    other, other_row = build_collision_on_a_repriced_day
+
+    other_row.remap_security!(@security)
+
+    merged = holding_on(1)
+    assert_equal 20, merged.qty
+    assert_equal 75, merged.provider_price # (10 x 100 + 10 x 50) / 20
+
+    Security::Price.where(security: @security).update_all(price: 100)
+    sync
+
+    assert_equal 75, holding_on(1).reload.price
+    assert_equal 1500, holding_on(1).amount
+    assert_not Holding.exists?(security: other)
+  end
+
+  test "merge_holding_into! keeps a moved row's provider price" do
+    other, other_row = build_collision_on_a_repriced_day
+    holding_on(0).update_columns(security_id: other.id, provider_security_id: @security.id, security_locked: true)
+    from = @account.holdings.find_by!(security: other, date: Date.current)
+
+    Account::ProviderImportAdapter.new(@account).carry_corrections_back(from: from, date: 1.day.ago.to_date)
+
+    merged = other_row.reload
+    assert_not Holding.exists?(security: @security, date: 1.day.ago.to_date)
+    assert_equal 20, merged.qty
+    assert_equal 75, merged.provider_price
+  end
+
+  test "a remap collision of two rows neither repriced has no provider price" do
+    build_stuck_feed
+    other = Security.create!(ticker: "OTHR", name: "Other")
+    other_row = @account.holdings.create!(
+      security: other, date: 1.day.ago.to_date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider: @account_provider
+    )
+
+    other_row.remap_security!(@security)
+
+    assert_equal 1500, holding_on(1).amount
+    assert_nil holding_on(1).provider_price
+  end
+
+  test "a remap collision whose weighted price would go negative keeps the target's reported price" do
+    other, other_row = build_collision_on_a_repriced_day
+    other_row.update_columns(qty: -9, price: 200, amount: -1800)
+
+    other_row.remap_security!(@security)
+
+    assert_equal 1, holding_on(1).qty
+    assert_equal 100, holding_on(1).provider_price # not (10 x 100 - 9 x 200) / 1 = -800
+  end
+
+  test "a remap collision that nets to zero units has no provider price" do
+    other, other_row = build_collision_on_a_repriced_day
+    other_row.update_columns(qty: -10, amount: -500)
+
+    other_row.remap_security!(@security)
+
+    assert_equal 0, holding_on(1).qty
+    assert_nil holding_on(1).provider_price
+  end
 end

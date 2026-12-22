@@ -1212,6 +1212,7 @@ class Account::ProviderImportAdapter
         qty: merged_qty,
         amount: merged_amount,
         price: merged_qty.positive? ? merged_amount / merged_qty : 0,
+        provider_price: Holding.merged_provider_price(existing, holding, merged_qty),
         cost_basis: merged_cost_basis,
         security_locked: true
       }
