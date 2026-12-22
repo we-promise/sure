@@ -180,6 +180,8 @@ The store comes first, because it decides everything below it:
 - **OpenAI** appears once for each provider that can keep documents.
 - **Qdrant isn't built in Sure yet**, so running a Qdrant server wouldn't help. On `main` and in this stack, all five operations in `app/models/vector_store/qdrant.rb` only raise "not yet implemented", and `docs/hosting/ai.md` says the same. It's not offered. A server already set to it sees a warning and the choices that do work.
 - **Once Qdrant is built**, which is separate work, its page is the database's page (you choose the embedding model, and pieces of text are sent) plus its address and whether a key is set, both read-only from `QDRANT_URL` and `QDRANT_API_KEY`.
+- **The provider is set up here too.** Below the store and embedding model is the provider behind them: its state, cost, address, key and monthly limit. It's the same saved provider Server AI lists, so the section says what else uses it. **Add a model or provider** opens over the page and comes back with the new choice selected, to save. Timeout, retries and JSON mode stay on the provider's own page.
+- **Server AI** still lists every provider, each with what uses it.
 - **Household admins** see only their own counts: how many documents can be searched, are processing or can't be read. Totals for the whole server appear only under "For this server".
 
 **Where uploaded files are kept** (Active Storage) belongs to System health, which already shows it. It holds every upload in Sure, including receipts, logos and exports, and it's set in the deployment. Documents has only a tip on the two "Keep" switches, naming the kind of storage, such as "this server's disk". It never names the bucket or a key.
