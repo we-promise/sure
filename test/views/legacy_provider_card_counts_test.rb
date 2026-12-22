@@ -195,6 +195,14 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       no_accounts_key: "no_accounts_discovered_description",
       item: -> { Trading212Item.create!(family: families(:dylan_family), name: "Trading 212 Counts", api_key: "key", api_secret: "secret", environment: "live", currency: "USD") },
       provider_account: ->(item, index) { item.trading212_accounts.create!(name: "Trading 212 #{index}", trading212_account_id: "t212_counts_#{index}", currency: "USD") }
+    },
+    stashaway: {
+      institution: false,
+      status: [ "synced_without_summary", :time ],
+      setup_key: "accounts_need_setup",
+      no_accounts_key: "no_accounts_discovered_description",
+      item: -> { StashawayItem.create!(family: families(:dylan_family), name: "StashAway Counts", email: "counts@example.com", api_token: "token") },
+      provider_account: ->(item, index) { item.stashaway_accounts.create!(name: "StashAway #{index}", group_key: "stashaway counts #{index}|PERSONAL|CUSTOM", currency: "SGD") }
     }
   }.freeze
 
@@ -292,7 +300,7 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
   # error label, without the message.
   SYNC_ERROR_CARDS = %i[
     akahu up wise fio monobank questrade truelayer sophtron simplefin
-    indexa_capital snaptrade plaid trade_republic ibkr sharesight trading212
+    indexa_capital snaptrade plaid trade_republic ibkr sharesight trading212 stashaway
   ].freeze
 
   # An item's sync schedules one sync per account, and a failed account sync's
