@@ -38,6 +38,32 @@ class MonobankItem::SyncerTest < ActiveSupport::TestCase
     assert_equal 0, sync.reload.sync_stats["total_errors"]
   end
 
+  test "a failed statement fetch cannot rewrite yesterday's balance with today's bank balance" do
+    SyncJob.stubs(:perform_later)
+    @family.update!(currency: "UAH", timezone: "UTC")
+    @linked.update!(current_balance: 100, raw_transactions_payload: [], statement_synced_through: 1.day.ago, history_synced_from: 31.days.ago)
+    account = @linked.current_account
+    account.update!(balance: 100, cash_balance: 100)
+    Account::OpeningBalanceManager.new(account).set_opening_balance(balance: 100, date: 2.days.ago.to_date)
+    Balance::Materializer.new(account.reload, strategy: :reverse).materialize_balances
+    yesterday = account.balances.find_by!(date: Date.yesterday, currency: "UAH")
+    assert_equal 100, yesterday.balance
+
+    Provider::Monobank.any_instance.stubs(:get_client_info).returns(
+      clientId: "test", accounts: [ { id: @linked.account_id, type: "black", balance: 13_000, currencyCode: 980 } ], jars: []
+    )
+    Provider::Monobank.any_instance.expects(:get_statement).raises(Provider::Monobank::Error.new("down", failure_code: :server_error))
+
+    sync = @item.syncs.create!.tap(&:perform).reload
+    sync.children.each(&:perform)
+
+    assert_equal 130, @linked.reload.current_balance
+    assert_equal 100, account.reload.balance
+    assert_equal 100, yesterday.reload.balance
+    assert_empty sync.children
+    assert_predicate sync.reload, :failed?
+  end
+
   test "an account the user skipped is not awaiting setup" do
     MonobankItem::Importer.any_instance.stubs(:import).returns(success: true)
     @item.stubs(:process_accounts).returns([])
