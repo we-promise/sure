@@ -25,18 +25,6 @@ ru:
       account_processing_failed: Не удалось синхронизировать счёт Monobank
       account_sync_schedule_failed: Не удалось запланировать синхронизацию счёта Monobank
       transactions_failed: Не удалось получить выписку Monobank
-      sync_failed: Не удалось синхронизировать подключение Monobank
-    sync:
-      status:
-        importing: Импорт счетов из Monobank...
-        checking_setup: Проверка настроек счетов...
-        needs_setup:
-          one: '%{count} счёт требует настройки...'
-          few: '%{count} счёта требуют настройки...'
-          many: '%{count} счетов требуют настройки...'
-          other: '%{count} счёта требуют настройки...'
-        processing: Обработка операций...
-        calculating: Расчёт балансов...
     sync_status:
       no_accounts: Счета не найдены
       all_synced:
@@ -54,6 +42,17 @@ ru:
         many: '%{count} учреждений'
         other: '%{count} учреждения'
   monobank_items:
+    syncer:
+      failed: Не удалось синхронизировать подключение Monobank
+      importing_accounts: Импорт счетов из Monobank...
+      checking_account_configuration: Проверка настроек счетов...
+      accounts_need_setup:
+        one: '%{count} счёт требует настройки...'
+        few: '%{count} счёта требуют настройки...'
+        many: '%{count} счетов требуют настройки...'
+        other: '%{count} счёта требуют настройки...'
+      processing_transactions: Обработка операций...
+      calculating_balances: Расчёт балансов...
     provider_panel:
       default_connection_name: Подключение Monobank
       add_connection: Добавить подключение Monobank

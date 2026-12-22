@@ -20,7 +20,6 @@ pl:
     errors:
       account_processing_failed: Nie można zsynchronizować konta Monobank
       account_sync_schedule_failed: Nie można zaplanować synchronizacji konta Monobank
-      sync_failed: Nie można zsynchronizować połączenia Monobank
       transactions_failed: Nie można pobrać wyciągu Monobank
     institution_summary:
       count:
@@ -30,17 +29,6 @@ pl:
         other: "%{count} instytucji"
       none: Brak połączonych instytucji
       one: 1 instytucja
-    sync:
-      status:
-        calculating: Obliczanie sald...
-        checking_setup: Sprawdzanie konfiguracji konta...
-        importing: Importowanie kont z Monobank...
-        needs_setup:
-          few: "%{count} konta wymagają konfiguracji..."
-          many: "%{count} kont wymaga konfiguracji..."
-          one: 1 konto wymaga konfiguracji...
-          other: "%{count} kont wymaga konfiguracji..."
-        processing: Przetwarzanie transakcji...
     sync_status:
       all_synced:
         few: "%{count} konta zsynchronizowane"
@@ -50,6 +38,17 @@ pl:
       no_accounts: Nie znaleziono kont
       partial: "%{linked} zsynchronizowanych, %{unlinked} wymaga konfiguracji"
   monobank_items:
+    syncer:
+      failed: Nie można zsynchronizować połączenia Monobank
+      calculating_balances: Obliczanie sald...
+      checking_account_configuration: Sprawdzanie konfiguracji konta...
+      importing_accounts: Importowanie kont z Monobank...
+      accounts_need_setup:
+        few: "%{count} konta wymagają konfiguracji..."
+        many: "%{count} kont wymaga konfiguracji..."
+        one: 1 konto wymaga konfiguracji...
+        other: "%{count} kont wymaga konfiguracji..."
+      processing_transactions: Przetwarzanie transakcji...
     complete_account_setup:
       all_skipped: Nie utworzono żadnych kont Monobank.
       creation_failed: Nie można utworzyć kont Monobank.

@@ -25,18 +25,6 @@ uk:
       account_processing_failed: Не вдалося синхронізувати рахунок Monobank
       account_sync_schedule_failed: Не вдалося запланувати синхронізацію рахунку Monobank
       transactions_failed: Не вдалося отримати виписку Monobank
-      sync_failed: Не вдалося синхронізувати підключення Monobank
-    sync:
-      status:
-        importing: Імпортуємо рахунки з Monobank...
-        checking_setup: Перевіряємо налаштування рахунків...
-        needs_setup:
-          one: "%{count} рахунок потребує налаштування..."
-          few: "%{count} рахунки потребують налаштування..."
-          many: "%{count} рахунків потребують налаштування..."
-          other: "%{count} рахунків потребують налаштування..."
-        processing: Обробляємо транзакції...
-        calculating: Обчислюємо баланси...
     sync_status:
       no_accounts: Рахунків не знайдено
       all_synced:
@@ -54,6 +42,17 @@ uk:
         many: "%{count} установ"
         other: "%{count} установи"
   monobank_items:
+    syncer:
+      failed: Не вдалося синхронізувати підключення Monobank
+      importing_accounts: Імпортуємо рахунки з Monobank...
+      checking_account_configuration: Перевіряємо налаштування рахунків...
+      accounts_need_setup:
+        one: "%{count} рахунок потребує налаштування..."
+        few: "%{count} рахунки потребують налаштування..."
+        many: "%{count} рахунків потребують налаштування..."
+        other: "%{count} рахунків потребують налаштування..."
+      processing_transactions: Обробляємо транзакції...
+      calculating_balances: Обчислюємо баланси...
     provider_panel:
       default_connection_name: Підключення Monobank
       add_connection: Додати підключення Monobank

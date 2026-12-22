@@ -1,5 +1,5 @@
-class MonobankItem < ApplicationRecord
-  include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
+class MonobankItem < ProviderItem
+  include Provided, Encryptable, DestroyableLater
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -26,6 +26,7 @@ class MonobankItem < ApplicationRecord
   scope :syncable, -> { active }
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
+  scope :with_credentials, -> { where.not(access_token: [ nil, "" ]) }
 
   # Run the importer to fetch the latest accounts/transactions from Monobank.
   def import_latest_monobank_data
