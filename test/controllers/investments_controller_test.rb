@@ -3,6 +3,8 @@ require "test_helper"
 class InvestmentsControllerTest < ActionDispatch::IntegrationTest
   include AccountableResourceInterfaceTest
 
+  SUBTYPE_SELECT = "select[name='account[accountable_attributes][subtype]']".freeze
+
   setup do
     sign_in @user = users(:family_admin)
     @account = accounts(:investment)
@@ -12,6 +14,27 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
     get new_investment_url
     assert_response :success
     assert_select "label[for=account_accountable_attributes_subtype]", text: "Investment type"
+  end
+
+  test "the type select leaves out the country groups the family did not pick" do
+    @user.family.update!(investment_subtype_regions: %w[se])
+
+    get new_investment_url
+
+    assert_response :success
+    assert_equal [ "Sweden", "General" ].sort, subtype_group_labels.sort
+  end
+
+  test "the type select keeps an account's own group when the family did not pick it" do
+    @user.family.update!(investment_subtype_regions: %w[se])
+    @account.accountable.update!(subtype: "pea")
+
+    get edit_investment_url(@account)
+
+    assert_response :success
+    assert_includes subtype_group_labels, "France"
+    assert_not_includes subtype_group_labels, "United States"
+    assert_select "#{SUBTYPE_SELECT} option[selected][value=pea]", count: 1
   end
 
   test "changing the method starts one sync of the account" do
@@ -93,4 +116,9 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
     assert @account.locked?(:name)
     assert @account.cost_basis_fifo?
   end
+
+  private
+    def subtype_group_labels
+      css_select("#{SUBTYPE_SELECT} optgroup").map { |group| group["label"] }
+    end
 end

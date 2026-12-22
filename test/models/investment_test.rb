@@ -232,6 +232,7 @@ class InvestmentTest < ActiveSupport::TestCase
 
   test "brokerage is a General subtype" do
     assert_nil Investment::SUBTYPES.dig("brokerage", :region)
+    assert_equal "brokerage", Investment::SUBTYPES.keys.first, "setup screens list subtypes in this order"
   end
 
   test "default regions follow the country, or include every region for countries without their own" do

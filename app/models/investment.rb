@@ -7,6 +7,10 @@ class Investment < ApplicationRecord
   # - tax_exempt: Qualified gains are tax-free
   # - tax_advantaged: Special tax benefits with conditions
   SUBTYPES = {
+    # Generic like the last group, but first: the bank-sync setup screens list
+    # subtypes in this order, and brokerage is the most common pick there.
+    "brokerage" => { short: "Brokerage", long: "Brokerage", region: nil, tax_treatment: :taxable },
+
     # === United States ===
     "cash_management" => { short: "CMA", long: "Cash Management Account", region: "us", tax_treatment: :taxable },
     "401k" => { short: "401(k)", long: "401(k)", region: "us", tax_treatment: :tax_deferred },
@@ -104,7 +108,6 @@ class Investment < ApplicationRecord
     "sgb" => { short: "SGB", long: "Sovereign Gold Bond", region: "in", tax_treatment: :tax_advantaged },
 
     # === Generic (available everywhere) ===
-    "brokerage" => { short: "Brokerage", long: "Brokerage", region: nil, tax_treatment: :taxable },
     "pension" => { short: "Pension", long: "Pension", region: nil, tax_treatment: :tax_deferred },
     "retirement" => { short: "Retirement", long: "Retirement Account", region: nil, tax_treatment: :tax_deferred },
     "mutual_fund" => { short: "Mutual Fund", long: "Mutual Fund", region: nil, tax_treatment: :taxable },
