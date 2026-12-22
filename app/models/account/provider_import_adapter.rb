@@ -1171,10 +1171,13 @@ class Account::ProviderImportAdapter
   # Moves the user's corrections on `from`, a provider row already removed,
   # onto `target`, the row this sync wrote for the same position under another
   # security. A remap keeps the security the provider now reports as its
-  # provider security, so the next sync's report finds the corrected row.
+  # provider security, so the next sync's report finds the corrected row. A
+  # cost basis lock moves with the quantity, figure and time it was set for,
+  # which decide whether it still covers the position.
   # Returns the row holding the corrections, or nil when there were none.
   def carry_corrections_onto(from:, target:)
     corrections = corrections_from(from, provider_security_id: nil)
+    corrections.merge!(from.slice(:cost_basis_carried, *Holding::RELEASED_LOCK.keys).symbolize_keys) if from.cost_basis_locked?
     return if corrections.empty?
 
     corrections[:provider_security_id] = target.provider_security_id || target.security_id if corrections.key?(:security)

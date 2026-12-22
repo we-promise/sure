@@ -96,19 +96,24 @@ class PlaidAccount::Investments::HoldingsProcessor
       unwritten = Holding.where(account_provider_id: account_provider_id, date: snapshot_date).where.not(id: written_ids)
       corrected = unwritten.where("security_locked OR cost_basis_locked").includes(:security, :provider_security).order(:id).to_a
       written = Holding.where(id: written_ids).includes(:security, :provider_security).to_a
-      unwritten.delete_all
 
-      corrected.each do |holding|
-        target = written.find { |row| same_listing?(row, holding) }
-        # An earlier carry may have folded the target into another row.
-        target &&= Holding.find_by(id: target.id)
-        import_adapter.carry_corrections_onto(from: holding, target: target) if target
+      # Together, so a carry that fails leaves the corrected rows in place.
+      Holding.transaction do
+        unwritten.delete_all
+
+        corrected.each do |holding|
+          target = written.find { |row| same_listing?(row, holding) }
+          import_adapter.carry_corrections_onto(from: holding, target: target) if target
+        end
       end
     end
 
-    # Rows reporting one ticker in one country: the same position resolved
-    # to another exchange's row. Compares what Plaid reported, not a remap.
+    # Rows reporting one ticker in one country and currency: the same position
+    # resolved to another exchange's row. Compares what Plaid reported, not a
+    # remap.
     def same_listing?(row, other)
+      return false unless row.currency == other.currency
+
       reported, other_reported = row.provider_security || row.security, other.provider_security || other.security
       reported.ticker.to_s.casecmp?(other_reported.ticker.to_s) &&
         reported.exchange_country == other_reported.exchange_country

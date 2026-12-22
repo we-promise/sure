@@ -543,6 +543,92 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal 10, rows.first.qty
   end
 
+  test "a moved cost basis lock keeps the quantity, figure and time it was set for" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD",
+      account_provider_id: account_provider.id
+    )
+    earlier.set_manual_cost_basis!(42)
+    locked_at = earlier.reload.cost_basis_locked_at
+
+    process_holdings("acme" => [ nasdaq, { "quantity" => 15, "institution_price_as_of" => snapshot_date.to_s } ])
+
+    row = account.holdings.find_by!(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal nasdaq, row.security
+    assert_equal 15, row.qty
+    assert_equal 10, row.cost_basis_locked_qty
+    assert_equal 42, row.cost_basis_locked_unit_cost
+    assert_equal locked_at, row.cost_basis_locked_at
+    assert_not row.cost_basis_carried?
+  end
+
+  test "a correction in another currency does not move to the new row" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    account.holdings.create!(
+      security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "EUR",
+      account_provider_id: account_provider.id, cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true
+    )
+
+    process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+
+    row = account.holdings.find_by!(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal "USD", row.currency
+    assert_not row.cost_basis_locked?
+    assert_not_equal 42, row.cost_basis
+  end
+
+  test "a remap in another currency does not take the new row from a correction in its own" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    chosen = securities(:msft)
+    account_provider = link_account_provider!
+    held = account.holdings.create!(security: chosen, date: snapshot_date, qty: 3, price: 50, amount: 150, currency: "USD")
+    # Ids fix the order the corrections are moved in: the remap first.
+    account.holdings.create!(
+      id: "00000000-0000-4000-8000-000000000001", security: chosen, provider_security: iex, security_locked: true,
+      date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "EUR", account_provider_id: account_provider.id
+    )
+    account.holdings.create!(
+      id: "00000000-0000-4000-8000-000000000002", security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500,
+      currency: "USD", account_provider_id: account_provider.id, cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true
+    )
+
+    process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+
+    row = account.holdings.find_by!(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal nasdaq, row.security
+    assert_equal 42, row.cost_basis
+    assert row.cost_basis_locked?
+    assert_equal 3, held.reload.qty
+  end
+
+  test "a carry that fails keeps the corrected row" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD",
+      account_provider_id: account_provider.id, cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true
+    )
+    Account::ProviderImportAdapter.any_instance.stubs(:carry_corrections_onto).raises(ActiveRecord::QueryCanceled)
+
+    assert_raises(ActiveRecord::QueryCanceled) do
+      process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+    end
+
+    assert Holding.exists?(earlier.id)
+    assert_equal 42, earlier.reload.cost_basis
+  end
+
   test "a locked row for a position Plaid no longer reports is retired" do
     snapshot_date = Date.current - 1
     a = securities(:aapl)
