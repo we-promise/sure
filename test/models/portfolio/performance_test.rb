@@ -1377,6 +1377,44 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_includes result.suppressed_dates, @day_one
   end
 
+  # Held 1,000 in 2024, emptied at the start of 2025, funded again in July
+  # 2026. Viewing 2026, nothing was carried in: 2026 was held for 184 days,
+  # and January to June are an empty lead-in, not unmeasured days.
+  test "an account emptied before a picked period and funded inside it is held from the funding" do
+    lay_balance account: @account, date: Date.new(2024, 6, 1), opening: 0, closing: 1_000, cash_flow: 1_000
+    lay_balance account: @account, date: Date.new(2025, 1, 1), opening: 1_000, closing: 0, cash_flow: -1_000
+    lay_balance account: @account, date: Date.new(2026, 7, 1), opening: 0, closing: 1_000, cash_flow: 1_000
+    lay_balance account: @account, date: Date.new(2026, 12, 31), opening: 1_000, closing: 1_100, market_flow: 100
+    deposit account: @account, date: Date.new(2026, 7, 1), amount: 1_000
+
+    result = performance(start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 12, 31))
+
+    assert_in_delta 0.10, result.twr.to_f, 0.000001
+    assert_nil result.annualized_twr
+    assert_empty result.suppressed_dates
+  end
+
+  # Under All, an unpriced journal before any money arrives leaves no stored
+  # value, but it is activity: All starts there, so the journal is disclosed
+  # and the money-weighted return withheld, as before the start was trimmed.
+  test "under All an unvalued journal before the first held day keeps the period, its disclosure and the mwr hold" do
+    journal_day = Date.new(2026, 1, 5)
+    buy_trade account: @account, date: Date.new(2025, 11, 1), qty: 1, price: 1
+    security_journal account: @account, date: journal_day, qty: 5
+    lay_balance account: @account, date: Date.new(2026, 7, 1), opening: 0, closing: 1_000, cash_flow: 1_000
+    lay_balance account: @account, date: Date.new(2026, 7, 2), opening: 1_000, closing: 1_100, market_flow: 100
+    deposit account: @account, date: Date.new(2026, 7, 1), amount: 1_000
+
+    all = Portfolio::Performance.new(
+      family: @family, account_ids: [ @account.id ],
+      period: Period.new(key: "all_time", start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 7, 2))
+    )
+
+    assert_equal journal_day, all.period.start_date
+    assert_includes all.suppressed_dates, journal_day
+    assert_nil all.mwr
+  end
+
   private
     # 2025-01-01..2026-12-31 (730 days); the account opens on 2025-07-01 with
     # 1,000 and ends at 1,210: 549 days held, 21% earned.

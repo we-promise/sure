@@ -384,35 +384,70 @@ class Portfolio::Performance
       net_market_flows cash_adjustments non_cash_adjustments
     ].freeze
 
-    # The first day ANY account in the scope held or moved something, read per
-    # account so balances that offset each other (one account at +1,000,
-    # another at -1,000) still count. Rows are read in the account's currency
-    # and up to its cut-off, as Portfolio::DailyReturns reads them, so an
-    # account left out of the series cannot set the start. One query. nil when
-    # no account ever held anything.
+    # The first day of the requested period on which ANY account in the scope
+    # held or did something, or nil when none did:
+    #
+    # - the period's first day, when an account carries a balance into it
+    #   (its last row before the period is not zero);
+    # - otherwise the first row in the period with an opening, a closing or
+    #   any flow (EXPOSURE_COLUMNS), so a day that opened with capital and
+    #   closed at zero still counts;
+    # - or the first trade or transaction in the period, whichever is earlier,
+    #   so a day whose only activity left no stored value (a security journal
+    #   that could not be priced) stays in the series and is still disclosed.
+    #
+    # Read per account, so balances that offset each other (one account at
+    # +1,000, another at -1,000) still count, and an account that held money
+    # long before the period and was emptied does not stretch it. Rows and
+    # entries are read in the account's currency and up to its cut-off, as
+    # Portfolio::DailyReturns reads them; an account cut off before the period
+    # opens is in no day of the series, so it is left out. A fixed number of
+    # queries, whatever the account count.
     def first_held_date
       return @first_held_date if defined?(@first_held_date)
-      return @first_held_date = nil if accounts.empty?
 
+      opens = @period.start_date
       cutoffs = active_until_dates.compact.to_h { |id, date| [ id.to_s, date.to_date ] }
-      # An account cut off before the period opens is not in the series at all
-      # (Portfolio::DailyReturns drops it from every day), so its history
-      # cannot start the span. One cut off later keeps what it carried in.
-      in_scope = accounts.reject { |account| (cutoff = cutoffs[account.id.to_s]) && cutoff < @period.start_date }
+      in_scope = accounts.reject { |account| (cutoff = cutoffs[account.id.to_s]) && cutoff < opens }
       return @first_held_date = nil if in_scope.empty?
 
-      scope = Balance.joins(:account)
-        .where(account_id: in_scope.map(&:id))
-        .where("balances.currency = accounts.currency")
+      ids = in_scope.map(&:id)
+      within_cutoff = cutoff_condition(cutoffs, "balances")
+      balances = Balance.joins(:account).where(account_id: ids).where("balances.currency = accounts.currency")
+      balances = balances.where(within_cutoff) if within_cutoff
+
+      latest_before = Balance.joins(:account).where(account_id: ids)
+        .where("balances.currency = accounts.currency").where("balances.date < ?", opens)
+        .group(:account_id).select("balances.account_id, MAX(balances.date) AS date")
+      carried_in = balances
+        .where("(balances.account_id, balances.date) IN (#{latest_before.to_sql})")
+        .where("COALESCE(balances.balance, 0) <> 0 OR COALESCE(balances.cash_balance, 0) <> 0")
+        .select("1")
+
+      first_row = balances.where("balances.date >= ?", opens)
         .where(EXPOSURE_COLUMNS.map { |column| "COALESCE(balances.#{column}, 0) <> 0" }.join(" OR "))
+        .select("MIN(balances.date)")
 
-      if cutoffs.any?
-        uncut = Balance.sanitize_sql_array([ "balances.account_id NOT IN (?)", cutoffs.keys ])
-        cut = cutoffs.map { |id, date| Balance.sanitize_sql_array([ "(balances.account_id = ? AND balances.date <= ?)", id, date ]) }
-        scope = scope.where(([ uncut ] + cut).join(" OR "))
-      end
+      entries = Entry.where(account_id: ids, entryable_type: %w[Trade Transaction]).where("entries.date >= ?", opens)
+      entries_cutoff = cutoff_condition(cutoffs, "entries")
+      entries = entries.where(entries_cutoff) if entries_cutoff
 
-      @first_held_date = scope.minimum("balances.date")
+      # One query: LEAST skips the NULL of a part that found nothing.
+      first = Balance.connection.select_value(
+        "SELECT LEAST((SELECT CAST(#{Balance.connection.quote(opens)} AS date) WHERE EXISTS (#{carried_in.to_sql})), " \
+        "(#{first_row.to_sql}), (#{entries.select("MIN(entries.date)").to_sql}))"
+      )
+      @first_held_date = first&.to_date
+    end
+
+    # Rows of `table` an account's cut-off leaves in, or nil when no account
+    # in the scope has one.
+    def cutoff_condition(cutoffs, table)
+      return nil if cutoffs.empty?
+
+      uncut = Balance.sanitize_sql_array([ "#{table}.account_id NOT IN (?)", cutoffs.keys ])
+      cut = cutoffs.map { |id, date| Balance.sanitize_sql_array([ "(#{table}.account_id = ? AND #{table}.date <= ?)", id, date ]) }
+      ([ uncut ] + cut).join(" OR ")
     end
 
     # The first day of the period the scope holds anything. A period that
