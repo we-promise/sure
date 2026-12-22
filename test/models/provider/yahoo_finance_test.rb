@@ -35,6 +35,19 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     end
   end
 
+  test "health_status ignores fresh assessments from the authenticated probe after an upgrade" do
+    @cache.write("yahoo_finance_health_status", { status: :healthy, stage: :chart, http_status: 200, checked_at: Time.current })
+    chart = stub_public_health_chart(status: 200, body: '{"chart":{"result":[{}]}}')
+
+    assert_enqueued_with(job: YahooFinanceHealthCheckJob) do
+      assert_equal :unknown, @provider.health_status
+    end
+
+    assert_equal :unavailable, @provider.refresh_health_status
+    assert_equal :unavailable, @provider.health_status
+    assert_requested chart, times: 1
+  end
+
   test "health_status does not schedule a refresh for fresh evidence" do
     @cache.write(
       Provider::YahooFinance::HEALTH_STATUS_CACHE_KEY,

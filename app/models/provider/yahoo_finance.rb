@@ -53,7 +53,7 @@ class Provider::YahooFinance < Provider
   }.freeze
   HEALTH_STATUS_RETENTION = 1.hour
   HEALTH_LOCK_DURATION = 15.seconds
-  HEALTH_STATUS_CACHE_KEY = "yahoo_finance_health_status"
+  HEALTH_STATUS_CACHE_KEY = "yahoo_finance_health_status/v2"
   HEALTH_LOCK_CACHE_KEY = "yahoo_finance_health_status_lock"
 
   INVALID_CRUMBS = Set.new([ "too many requests" ]).freeze
