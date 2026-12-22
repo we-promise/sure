@@ -188,6 +188,26 @@ class UpItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("up_items.setup_accounts.fetch_failed")
   end
 
+  test "setup hides stored accounts after Up rejects the token until a refresh succeeds" do
+    saver = @up_item.up_accounts.create!(account_id: "up_saver", name: "Rainy Day", currency: "AUD", account_type: "SAVER", current_balance: 250)
+    error = Provider::Up::UpError.new("Invalid Up access token", :unauthorized)
+    Provider::Up.any_instance.stubs(:get_accounts).raises(error).then.returns([ up_payload(saver.account_id, saver.name, "SAVER", "300.00") ])
+
+    get setup_accounts_up_item_url(@up_item)
+
+    assert_response :success
+    assert_includes response.body, I18n.t("up_items.setup_accounts.fetch_failed")
+    assert_select "input[name='account_types[#{saver.id}]']", count: 0
+    assert_select "form[action=?] button[type=submit][disabled]", complete_account_setup_up_item_path(@up_item)
+
+    get setup_accounts_up_item_url(@up_item)
+
+    assert_response :success
+    assert_select "input[name='account_types[#{saver.id}]'][value=Depository]"
+    assert_select "form[action=?] button[type=submit]:not([disabled])", complete_account_setup_up_item_path(@up_item)
+    assert_equal 300, saver.reload.current_balance
+  end
+
   test "setup lists the accounts by name" do
     Provider::Up.any_instance.stubs(:get_accounts).returns([])
     @up_item.up_accounts.create!(account_id: "up_z", name: "Zebra Saver", currency: "AUD", account_type: "SAVER")
