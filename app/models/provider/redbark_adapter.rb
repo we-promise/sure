@@ -4,7 +4,7 @@ class Provider::RedbarkAdapter < Provider::Base
 
   # Register this adapter with the factory
   Provider::Factory.register("RedbarkAccount", self)
-  declares_connection key: "redbark", name: "Redbark", panel: true,
+  declares_connection key: "redbark", name: "Redbark", panel: { shape: :single },
                       metadata: { region: "AU", kinds: %w[Bank], maturity: :beta, logo_text: "RB", logo_color: "#b91c1c", domain: "redbark.com" },
                       lists: { settings_page: ->(items) { items.where.not(api_key: [ nil, "" ]).ordered.select(:id) } }
 

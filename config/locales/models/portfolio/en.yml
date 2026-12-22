@@ -1,0 +1,11 @@
+---
+en:
+  activemodel:
+    errors:
+      models:
+        portfolio/allocation_targets:
+          attributes:
+            weights:
+              out_of_range: for %{class_name} must be a number from 0 to 100
+              total: must add up to 100, not %{total}
+              unknown_class: name an unknown asset class, %{class_name}

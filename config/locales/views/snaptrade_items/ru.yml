@@ -206,6 +206,7 @@ ru:
       setup_description: Некоторые счета из SnapTrade нужно связать с счетами Sure.
       setup_needed: Счета требуют настройки
       status: Последняя синхронизация %{timestamp} назад - %{summary}
+      status_without_summary: Последняя синхронизация %{timestamp} назад
       status_never: Никогда не синхронизировалось
       syncing: Синхронизация...
     oauth_authorize:
