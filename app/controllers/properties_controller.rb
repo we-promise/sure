@@ -168,6 +168,10 @@ class PropertiesController < ApplicationController
         # refresh job then spends quota on. Everything is rebuilt from the
         # token payload, so nothing user-editable is trusted.
         payload = verify_avm_preview_token!
+        # The configured check above covers the submitted provider, so the preview must name the same one; its id makes a repeat confirm idempotent.
+        unless payload["provider_key"] == provider_key && payload["preview_id"].present?
+          raise Property::AvmImport::Error.new(t("providers.property_valuation.preview_expired"))
+        end
 
         importer = Property::AvmImport.new(
           family: Current.family,
@@ -178,7 +182,7 @@ class PropertiesController < ApplicationController
           external_id: payload["external_id"]
         )
 
-        @account = importer.create_account(avm_data_from_payload(payload))
+        @account = importer.create_account(avm_data_from_payload(payload), preview_id: payload["preview_id"])
 
         # The provider lookup fills in what the manual wizard's balance and
         # address steps would have collected, so the account is complete —
@@ -205,10 +209,12 @@ class PropertiesController < ApplicationController
         @avm_preview_token = avm_preview_verifier.generate(
           {
             "provider_key" => provider_key,
+            "preview_id" => SecureRandom.uuid,
             "name" => params.dig(:account, :name),
             "address" => avm_address_params.to_h,
             "external_id" => avm_external_id_param,
-            "data" => @avm_preview.to_h.transform_values(&:to_s)
+            "data" => @avm_preview.to_h.except(:history).transform_values(&:to_s),
+            "history" => @avm_preview.history&.map { |date, value| [ date.iso8601, value.to_s ] }
           },
           expires_in: 1.hour,
           purpose: avm_preview_token_purpose
@@ -271,7 +277,8 @@ class PropertiesController < ApplicationController
         external_id: raw["external_id"].presence,
         valuation_low: raw["valuation_low"].presence&.to_d,
         valuation_high: raw["valuation_high"].presence&.to_d,
-        confidence: raw["confidence"].presence
+        confidence: raw["confidence"].presence,
+        history: payload["history"]&.map { |date, value| [ Date.iso8601(date), value.to_d ] }
       )
     end
 

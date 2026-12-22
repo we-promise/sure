@@ -38,7 +38,7 @@
         </div>
       </div>
 
-      <% if preview.external_id.present? || preview.valuation_low.present? || preview.confidence.present? %>
+      <% if preview.external_id.present? || preview.valuation_low.present? || preview.confidence.present? || preview.history.present? %>
         <dl class="flex flex-col gap-2">
           <% if preview.external_id.present? %>
             <%= render DS::DetailRow.new(label: t("properties.new.avm_preview_uprn"), value: preview.external_id) %>
@@ -48,6 +48,12 @@
               label: t("properties.new.avm_preview_range"),
               value: "#{format_money(Money.new(preview.valuation_low, preview.currency))} – #{format_money(Money.new(preview.valuation_high, preview.currency))}",
               value_class: "privacy-sensitive"
+            ) %>
+          <% end %>
+          <% if preview.history.present? %>
+            <%= render DS::DetailRow.new(
+              label: t("properties.new.avm_preview_history"),
+              value: t("properties.new.avm_preview_history_since", count: preview.history.size, date: l(preview.history.first.first, format: :month_year))
             ) %>
           <% end %>
           <% if preview.confidence.present? %>

@@ -97,8 +97,11 @@ class Account::ReconciliationManager
       # A provider may have labelled this day's reconciliation (see
       # Property#name_avm_valuation!); a later write — e.g. a manual edit —
       # goes back to the default name, and providers relabel after their own.
+      # Imported history rewritten this way is the user's value from then on,
+      # so it can count as the purchase value.
       if valuation_record.entryable.is_a?(Valuation) && valuation_record.entryable.reconciliation?
         valuation_record.name = Valuation.build_reconciliation_name(account.accountable_type)
+        valuation_record.source = nil if valuation_record.source == Property::AVM_HISTORY_SOURCE
       end
 
       valuation_record
