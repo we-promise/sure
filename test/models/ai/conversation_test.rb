@@ -110,6 +110,29 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal I18n.t("chat.errors.default"), @chat.reload.reply_error
   end
 
+  test "a message that joins a turn after a round of tools gets rounds of its own" do
+    Ai::LegacyEnvConfig.stubs(:chat_tool_rounds).returns(1)
+    join_during_first_tool "And my debts?"
+    stub_replies tool_call(:get_accounts), tool_call(:get_accounts), "You have no accounts and no debts."
+
+    Ai::Conversation.new(@chat).respond
+
+    assert_equal %w[user assistant tool user assistant tool assistant], @chat.messages.pluck(:role)
+    assert_equal "You have no accounts and no debts.", @chat.messages.last.content
+    assert_nil @chat.reload.reply_error
+  end
+
+  test "a model that keeps calling tools for a message that joined still ends the turn" do
+    Ai::LegacyEnvConfig.stubs(:chat_tool_rounds).returns(1)
+    join_during_first_tool "And my debts?"
+    stub_replies tool_call(:get_accounts)
+
+    Ai::Conversation.new(@chat).respond
+
+    assert_equal 3, @chat.messages.where(role: "tool").count, "one round before it joined, then its own and one more"
+    assert_equal I18n.t("chat.errors.default"), @chat.reload.reply_error, "Sure's message, not RubyLLM's"
+  end
+
   test "a failure leaves the person a message to act on, and no empty bubble" do
     stub_replies RubyLLM::RateLimitError.new("Too many requests")
 
@@ -340,5 +363,14 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   end
 
   private
+    # Queues `prompt` while the turn's first tool runs, so it joins once that round is done.
+    def join_during_first_tool(prompt)
+      queued = false
+      Ai::Conversation::SureTool.any_instance.stubs(:execute).with do
+        Chat.find(@chat.id).ask_assistant_later(prompt) unless queued
+        queued = true
+      end.returns("{}")
+    end
+
     def served_by(message) = message.values_at(:ai_model, :ai_endpoint, :ai_switched_from)
 end

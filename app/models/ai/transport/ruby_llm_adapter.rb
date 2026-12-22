@@ -137,13 +137,14 @@ module Ai::Transport::RubyLlmAdapter
       llm.with_headers(Ai::Transport::Http.headers(endpoint).merge(request.headers))
       llm.with_tools(nil).with_tools(*request.tools.map { _1.for_protocol(STRICT_TOOL_OPTIONS[ruby_llm_protocol]) })
       if endpoint.streaming
-        llm.with_tool_options(rounds: request.rounds + 1, choice: nil)
+        limit_tool_rounds(llm, request.rounds + 1)
         # Per request: a message that joins the turn starts its own count of rounds.
         llm.before_message { llm.with_tool_options(choice: (:none if tool_rounds_this_turn(llm) >= request.rounds)) }
       else
-        llm.with_tool_options(rounds: request.rounds, choice: nil)
+        limit_tool_rounds(llm, request.rounds)
       end
       llm.around_join(&KEEP_QUEUED_ID)
+      llm.after_message { |message| chat.asked_at = Time.current if message.role == :user }
       turn = tracked_turn(llm)
       # Set on every route, none included: a failover reuses the chat the failed route configured.
       llm.with_max_output_tokens(request.model.max_output_tokens)
@@ -187,6 +188,17 @@ module Ai::Transport::RubyLlmAdapter
         turn[:tools].concat(message.tool_calls.to_h.values.map(&:name))
       end
       turn
+    end
+
+    # RubyLLM's own limit counts the rounds of the whole turn, so a message that joins it raises the
+    # limit to the rounds run so far and `rounds` of its own.
+    def limit_tool_rounds(llm, rounds)
+      llm.with_tool_options(rounds:, choice: nil)
+      ran = 0
+      llm.after_message do |message|
+        ran += 1 if message.tool_call?
+        llm.with_tool_options(rounds: ran + rounds) if message.role == :user
+      end
     end
 
     # The rounds of tool calls since the person last wrote, including those of a turn this one resumes.
