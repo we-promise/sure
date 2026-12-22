@@ -29,7 +29,7 @@
     <% if holdings.any? %>
       <%= render DS::Table.new(rows: holdings, inset: true, label: t(".top_holdings_label"), class: "@container mx-4") do |table| %>
         <%# w-full gives the column the table's spare width. The text block's
-            w-0 min-w-20 makes the column's minimum the avatar plus 5rem, not
+            w-0 min-w-14 makes the column's minimum the avatar plus 3.5rem, not
             the full name, so a long name truncates instead of widening the table. %>
         <% table.with_column(t(".holding"), row_header: true, class: "w-full") do |holding| %>
           <div class="flex items-center gap-3">
@@ -40,13 +40,14 @@
                 <%= holding.ticker.to_s.first(2).presence || "—" %>
               </div>
             <% end %>
-            <div class="w-0 min-w-20 flex-1">
+            <div class="w-0 min-w-14 flex-1">
               <p class="font-medium truncate"><%= holding.ticker %></p>
               <%# A div, since the tooltip panel is one and would close a p early. %>
               <div class="flex gap-1 text-xs text-secondary">
                 <%= render DS::Tooltip.new(text: holding.name, as: :span, html_class: "min-w-0") do |tooltip| %>
                   <% tooltip.with_trigger do %>
-                    <span class="truncate"><%= holding.name %></span>
+                    <%# Its own tab stop, so keyboard users can open the tooltip. %>
+                    <span class="truncate rounded focus-ring" tabindex="0" aria-describedby="<%= tooltip.tooltip_id %>"><%= holding.name %></span>
                   <% end %>
                 <% end %>
                 <span class="@md:hidden shrink-0 whitespace-nowrap privacy-sensitive">· <span class="sr-only"><%= t(".weight") %></span> <%= holding.weight ? number_to_percentage(holding.weight, precision: 1) : t("shared.holding_value.unavailable") %></span>

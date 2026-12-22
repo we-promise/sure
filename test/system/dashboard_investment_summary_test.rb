@@ -31,6 +31,20 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
     assert_fits_with_two_columns
   end
 
+  test "the holdings table fits a 360px phone without scrolling" do
+    page.current_window.resize_to(360, 800)
+    sign_in @user
+
+    assert_fits_with_two_columns
+  end
+
+  test "the holdings table fits the card a 1024px window leaves it" do
+    page.current_window.resize_to(1024, 900)
+    sign_in @user
+
+    assert_fits_with_two_columns
+  end
+
   test "the holdings table fits the narrow two-column card" do
     @user.update!(show_sidebar: true, show_ai_sidebar: true,
                   preferences: (@user.preferences || {}).merge("dashboard_two_column" => true))
@@ -96,11 +110,9 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
     end
 
     # The holding column keeps the width its text needs, so the table scrolls
-    # rather than letting the text run under the VALUE column. Read from the
-    # start, before the sticky holding column scrolls over VALUE.
+    # rather than letting the text run under the VALUE column.
     overlap = page.evaluate_script(<<~JS)
       (() => {
-        #{clipping_ancestor_js}.scrollLeft = 0;
         const row = [...document.querySelectorAll("#{REGION} tbody tr")].find((tr) => tr.textContent.includes("VDHG"));
         const cell = row.querySelector("th");
         const text = cell.querySelector(".flex-1");
@@ -169,6 +181,16 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
     assert_equal "right", styles["value_align"]
     assert_equal "right", styles["return_align"]
     assert_equal "nowrap", styles["value_white_space"]
+  end
+
+  test "a holding name shows its tooltip on keyboard focus" do
+    sign_in @user
+
+    name = find("#{REGION} tbody tr", text: "VDHG").find("th span.truncate")
+    assert_no_selector "[role='tooltip']", text: @vdhg.name, visible: true
+    page.execute_script("arguments[0].focus()", name)
+
+    assert_selector "[role='tooltip']", text: @vdhg.name, visible: true
   end
 
   test "the holding name uses the width a wide card leaves it" do
