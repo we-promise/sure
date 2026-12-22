@@ -6,15 +6,15 @@ calculated expectations across accounting surfaces. They do not call live
 providers or use an LLM. They document failures rather than alter the underlying
 accounting decisions or fix application code.
 
-Run the isolated candidate suite explicitly (it currently **fails** by design):
+Run the accounting regressions alone (they currently **fail** by design):
 
 ```sh
-ACCOUNTING_E2E=1 bin/rails test test/e2e/accounting
+bin/rails test test/e2e/accounting
 ```
 
-The tests skip in the ordinary baseline suite until the corresponding product
-fixes land. Once a fix is merged, remove the temporary opt-in guard for that
-case and run the regression as a mandatory part of the ordinary test suite.
+These tests are mandatory in the ordinary Rails suite; no opt-in flag is needed.
+Keep this test-only PR unmerged until the corresponding fixes land on `main`,
+then update the branch and verify that both regressions and the full suite pass.
 Do not change the expected accounting result just to make a test pass.
 
 | Issue | Expected invariant |

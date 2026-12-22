@@ -3,10 +3,6 @@ require "test_helper"
 class AccountingReportingTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
 
-  setup do
-    skip "Known accounting regression: run with ACCOUNTING_E2E=1" unless ENV["ACCOUNTING_E2E"] == "1"
-  end
-
   test "loan payment changes debt without changing net worth and is consistently reported as budget spending" do
     travel_to Time.zone.local(2026, 6, 3, 12) do
       user = users(:empty)

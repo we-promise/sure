@@ -3,10 +3,6 @@ require "test_helper"
 class AccountingHistoryTest < ActiveSupport::TestCase
   include EntriesTestHelper
 
-  setup do
-    skip "Known accounting regression: run with ACCOUNTING_E2E=1" unless ENV["ACCOUNTING_E2E"] == "1"
-  end
-
   test "restoring and rematerializing a complete cash history preserves the actual opening balance" do
     travel_to Time.zone.local(2026, 6, 3, 12) do
       source = Family.create!(name: "Reference household", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
