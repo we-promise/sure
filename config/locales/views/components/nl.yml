@@ -169,6 +169,7 @@ nl:
       rate_limited: "Snelheidslimiet bereikt %{time_ago} geleden"
       recently: "recent"
       errors: "Fouten: %{count}"
+      sync_failed: "De laatste sync is mislukt"
       pending_reconciled:
         one: "%{count} dubbele transactie in behandeling afgestemd"
         other: "%{count} dubbele transacties in behandeling afgestemd"

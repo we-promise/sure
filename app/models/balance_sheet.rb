@@ -38,6 +38,32 @@ class BalanceSheet
     assets.total - liabilities.total
   end
 
+  # If the user hasn't selected anything, we just default to checking accounts and cash
+  NET_CASH_DEFAULT_DEPOSITORY_SUBTYPES = %w[checking cash].freeze
+
+  NET_CASH_ACCOUNTABLE_TYPES = %w[Depository CreditCard].freeze
+
+  def net_cash_account_choices
+    accounts = ClassificationGroup.counted_accounts(sorted(account_totals.asset_accounts) + sorted(account_totals.liability_accounts))
+    accounts.select { |row| NET_CASH_ACCOUNTABLE_TYPES.include?(row.accountable_type) }
+  end
+
+  def net_cash_accounts(account_ids: nil)
+    return net_cash_account_choices.select { |row| account_ids.include?(row.id) } if account_ids
+
+    net_cash_account_choices.select do |row|
+      row.accountable_type == "CreditCard" ||
+        NET_CASH_DEFAULT_DEPOSITORY_SUBTYPES.include?(row.subtype.presence || Depository::DEFAULT_SUBTYPE)
+    end
+  end
+
+  def net_cash(accounts)
+    total = accounts.sum do |row|
+      row.classification == "asset" ? row.converted_balance : -row.converted_balance
+    end
+    Money.new(total, currency)
+  end
+
   def net_worth_series(period: Period.last_30_days)
     net_worth_series_builder.net_worth_series(period: period)
   end
@@ -64,44 +90,7 @@ class BalanceSheet
     end
 
     def sorted(accounts)
-      account_order = user&.account_order
-      order_key = account_order&.key || "name_asc"
-
-      case order_key
-      when "name_asc"
-        sort_by_name(accounts)
-      when "name_desc"
-        sort_by_name(accounts).reverse
-      when "balance_asc"
-        sort_by_balance(accounts)
-      when "balance_desc"
-        sort_by_balance(accounts).reverse
-      when "manual"
-        sort_manually(accounts)
-      else
-        accounts
-      end
-    end
-
-    # Array#sort_by isn't stable, so accounts with an equal sort value could
-    # swap places between renders; the id tie-break keeps the order fixed.
-    def sort_by_name(accounts)
-      accounts.sort_by { |account| [ account.name.to_s.downcase, account.id ] }
-    end
-
-    def sort_by_balance(accounts)
-      accounts.sort_by { |account| [ account.converted_balance, account.id ] }
-    end
-
-    # Accounts the user has dragged into place come first, in their saved
-    # position within their group; accounts added since then follow
-    # alphabetically.
-    def sort_manually(accounts)
-      positions = user.manual_account_order.values.flat_map { |ids| ids.each_with_index.to_a }.to_h
-
-      accounts.sort_by do |account|
-        position = positions[account.id]
-        [ position ? 0 : 1, position || 0, account.name.to_s.downcase, account.id.to_s ]
-      end
+      order = user&.account_order || AccountOrder.default
+      order.sort(accounts, manual_order: user&.manual_account_order || {})
     end
 end

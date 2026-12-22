@@ -63,6 +63,7 @@
               url: transaction_path(@entry),
               data: { controller: "auto-submit-form" } do |f| %>
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+          <%= compact_row_context_fields %>
           <%# "change", not "blur": leaving the field untouched must not send its stale value. %>
           <%= f.text_field :name,
                 label: t(".name_label"),
@@ -75,6 +76,7 @@
               class: "space-y-2",
               data: { controller: "auto-submit-form" } do |f| %>
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+          <%= compact_row_context_fields %>
           <%= f.date_field :date,
                 label: t(".date_label"),
                 disabled: @entry.linked? || split_locked || edit_locked,
@@ -100,13 +102,14 @@
                 url: transaction_path(@entry),
                 data: { controller: "auto-submit-form" } do |f| %>
             <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+            <%= compact_row_context_fields %>
             <% if @entry.transaction.category_editable? %>
               <%= f.fields_for :entryable do |ef| %>
                 <%= render DS::CategorySelect.new(
                       form: ef,
                       categories: Current.family.categories.alphabetically_by_hierarchy,
                       selected_id: ef.object.category_id,
-                      disabled: @entry.split_child? || annotate_locked,
+                      disabled: annotate_locked,
                       auto_submit: true,
                       blank_label: t(".uncategorized"),
                       locked: Current.family.categories_locked?
@@ -130,6 +133,7 @@
             <% end %>
           <% end %>
         <% end %>
+        <%= render "transactions/category_provenance", entry: @entry %>
       </div>
     <% end %>
     <% dialog.with_section(title: t(".details")) do %>
@@ -139,6 +143,7 @@
               class: "space-y-2",
               data: { controller: "auto-submit-form" } do |f| %>
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+          <%= compact_row_context_fields %>
           <% unless @entry.transaction.transfer? %>
             <%= f.select :account,
                 options_for_select(
@@ -155,7 +160,7 @@
                     selected_id: ef.object.merchant_id,
                     include_blank: t(".none"),
                     label: t(".merchant_label"),
-                    disabled: @entry.split_child? || !can_annotate_entry?,
+                    disabled: !can_annotate_entry?,
                     auto_submit: true
                   ) %>
             <% end %>
@@ -166,6 +171,7 @@
                 url: transaction_path(@entry),
                 data: { controller: "auto-submit-form" } do |f| %>
             <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+            <%= compact_row_context_fields %>
             <%= f.fields_for :entryable do |ef| %>
               <%= render DS::TagSelect.new(
                     form: ef,
@@ -320,6 +326,7 @@
                   class: "p-3",
                   data: { controller: "auto-submit-form" } do |f| %>
               <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+              <%= compact_row_context_fields %>
               <div class="flex cursor-pointer items-center gap-4 justify-between">
                 <div class="text-sm space-y-1">
                   <h4 class="text-primary"><%= t(".exclude") %></h4>
@@ -337,6 +344,7 @@
                   class: "p-3",
                   data: { controller: "auto-submit-form" } do |f| %>
               <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+              <%= compact_row_context_fields %>
               <%= f.fields_for :entryable do |ef| %>
                 <div class="flex cursor-pointer items-center gap-4 justify-between">
                   <div class="text-sm space-y-1">
@@ -363,6 +371,7 @@
                   class: "p-3",
                   data: { controller: "auto-submit-form" } do |f| %>
               <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+              <%= compact_row_context_fields %>
               <%= f.fields_for :entryable do |ef| %>
                 <div class="flex cursor-pointer items-center gap-4 justify-between">
                   <div class="text-sm space-y-1">
@@ -472,6 +481,11 @@
 
           <!-- Mark as Recurring Form -->
           <%= render "transactions/mark_recurring", entry: @entry %>
+
+          <% if offer_create_rule? %>
+            <!-- Create Rule -->
+            <%= render "transactions/create_rule", entry: @entry %>
+          <% end %>
         <% end %>
         <%# Delete Transaction Form - hidden for split children %>
         <% unless @entry.split_child? %>
@@ -485,7 +499,7 @@
               variant: "outline-destructive",
               href: entry_path(@entry),
               method: :delete,
-              confirm: CustomConfirm.for_resource_deletion("transaction"),
+              confirm: CustomConfirm.for_noun_deletion("transaction"),
               frame: "_top"
             ) %>
           </div>

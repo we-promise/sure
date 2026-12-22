@@ -68,6 +68,11 @@
       <%= icon(param_value == "current" ? "sparkles" : "history", size: "sm") %>
       <p><%= t(".ai_#{param_value}") %></p>
     </div>
+  <% elsif param_key == "budget_id" %>
+    <div class="flex items-center gap-2 px-1">
+      <%= icon("map", size: "sm") %>
+      <p><%= t(".budget", name: @budget_filter&.name) %></p>
+    </div>
   <% elsif param_key == "attachment_status" %>
     <div class="flex items-center gap-2 px-1">
       <%= icon("paperclip", size: "sm") %>

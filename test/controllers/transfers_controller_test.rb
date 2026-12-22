@@ -1,6 +1,7 @@
 require "test_helper"
 
 class TransfersControllerTest < ActionDispatch::IntegrationTest
+  include ActionView::RecordIdentifier
   include EntriesTestHelper
 
   setup do
@@ -565,18 +566,7 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   # The Wise sync links a conversion's legs again on its own, so removing
   # that link rejects it, and the legs stay unlinked.
   test "rejects a link the Wise sync makes, so it stays removed" do
-    family = users(:family_admin).family
-    wise_item = WiseItem.create!(family: family, name: "Wise", token: "test_token", profile_id: "123", profile_type: :business)
-    legs = { "EUR" => -117.5, "GBP" => 100 }.to_h do |currency, amount|
-      wise_account = wise_item.wise_accounts.create!(balance_id: "1000000#{currency == 'EUR' ? 1 : 2}", name: "Wise #{currency}",
-                                                     currency: currency, raw_payload: { "type" => "STANDARD" })
-      account = Account.create!(family: family, name: "Wise #{currency}", balance: 0, currency: currency,
-                                accountable: Depository.new(subtype: "checking"))
-      AccountProvider.create!(account: account, provider: wise_account)
-      side = amount.negative? ? "inflow" : "outflow"
-      [ currency, account.entries.create!(external_id: "wise_interbalance_8001_#{side}", source: "wise", amount: amount, currency: currency,
-                                          date: Date.current, name: "Conversion", entryable: Transaction.new) ]
-    end
+    wise_item, legs = wise_conversion
     wise_item.link_jar_transfers!
     transfer = Transfer.find_by!(inflow_transaction_id: legs["EUR"].entryable_id)
 
@@ -587,6 +577,89 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
       wise_item.link_jar_transfers!
     end
     assert_equal %w[standard standard], legs.values.map { |entry| entry.entryable.reload.kind }
+  end
+
+  test "removing a Wise link that carries notes keeps it removed" do
+    wise_item, legs = wise_conversion
+    wise_item.link_jar_transfers!
+    transfer = Transfer.find_by!(inflow_transaction_id: legs["EUR"].entryable_id)
+    transfer.update!(notes: "Moved my savings")
+
+    delete transfer_url(transfer)
+
+    assert_no_difference -> { Transfer.count } do
+      wise_item.link_jar_transfers!
+    end
+  end
+
+  test "removing a confirmed transfer keeps the pair out of the next auto-match" do
+    family = users(:family_admin).family
+    outflow = create_transaction(date: 1.day.ago.to_date, account: accounts(:depository), amount: 432.10)
+    inflow = create_transaction(date: Date.current, account: accounts(:credit_card), amount: -432.10)
+    assert_difference -> { Transfer.count } => 1 do
+      family.auto_match_transfers!
+    end
+    transfer = Transfer.find_by!(inflow_transaction_id: inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+    transfer.confirm!
+
+    assert_difference -> { Transfer.count } => -1, -> { RejectedTransfer.count } => 1 do
+      delete transfer_url(transfer)
+    end
+
+    assert RejectedTransfer.exists?(inflow_transaction_id: inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+    assert_no_difference -> { Transfer.count } do
+      family.auto_match_transfers!
+    end
+  end
+
+  test "removing a transfer keeps both transactions, deletes its fees and leaves the pair to match by hand" do
+    family = users(:family_admin).family
+    outflow = create_transaction(date: 1.day.ago.to_date, account: accounts(:depository), amount: 432.10)
+    inflow = create_transaction(date: Date.current, account: accounts(:credit_card), amount: -432.10)
+    family.auto_match_transfers!
+    transfer = Transfer.find_by!(inflow_transaction_id: inflow.entryable_id)
+    fee = attach_fee(transfer, account: accounts(:depository))
+
+    delete transfer_url(transfer)
+
+    assert Entry.exists?(outflow.id) && Entry.exists?(inflow.id)
+    assert_not Transaction.exists?(fee.id)
+    assert_includes Transfer::Matcher.new(inflow.entryable.reload).candidates.map(&:outflow_transaction_id), outflow.entryable_id
+    assert_empty family.transaction_ids_with_transfer_candidates([ inflow.entryable.reload, outflow.entryable.reload ], user: users(:family_admin))
+  end
+
+  # The rejection is of the pair, so a third transaction that matches one
+  # leg can still be auto-matched to it.
+  test "removing a transfer leaves its legs free to auto-match another transaction" do
+    family = users(:family_admin).family
+    outflow = create_transaction(date: 1.day.ago.to_date, account: accounts(:depository), amount: 432.10)
+    inflow = create_transaction(date: Date.current, account: accounts(:credit_card), amount: -432.10)
+    family.auto_match_transfers!
+    delete transfer_url(Transfer.find_by!(inflow_transaction_id: inflow.entryable_id))
+    other_outflow = create_transaction(date: Date.current, account: accounts(:other_asset), amount: 432.10)
+
+    family.auto_match_transfers!
+
+    assert Transfer.exists?(inflow_transaction_id: inflow.entryable_id, outflow_transaction_id: other_outflow.entryable_id)
+  end
+
+  # Reject takes the transfer row before inserting the rejection; removing in
+  # the other order lets the two deadlock on the row and the unique index.
+  test "removing a transfer locks it before recording the rejection" do
+    transfer = transfers(:one)
+    statements = []
+    record = ->(*, payload) do
+      sql = payload[:sql]
+      statements << sql if sql.include?("FOR UPDATE") || sql.include?('INSERT INTO "rejected_transfers"')
+    end
+
+    ActiveSupport::Notifications.subscribed(record, "sql.active_record") do
+      delete transfer_url(transfer)
+    end
+
+    assert_redirected_to transactions_url
+    assert_match(/FROM "transfers".*FOR UPDATE/, statements.first)
+    assert statements.any? { |sql| sql.include?('INSERT INTO "rejected_transfers"') }
   end
 
   test "can create transfer with tags on both sides" do
@@ -678,6 +751,21 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert transfer.reload.pending?
   end
 
+  test "a request denied on either leg takes no row lock" do
+    # family_member: full_control on depository, read_only on credit_card
+    sign_in users(:family_member)
+    denied_inflow = transfers(:one)
+    denied_outflow = cross_owner_transfer(outflow_account: accounts(:credit_card), inflow_account: accounts(:depository))
+    Transfer.any_instance.expects(:with_edit_lock).never
+
+    [ denied_inflow, denied_outflow ].each do |transfer|
+      patch transfer_url(transfer), params: { transfer: { status: "confirmed" } }
+
+      assert_redirected_to transactions_url
+      assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    end
+  end
+
   test "can add notes to transfer" do
     transfer = transfers(:one)
     assert_nil transfer.notes
@@ -687,6 +775,62 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to transactions_url
     assert_equal "Transfer updated", flash[:notice]
     assert_equal "Test notes", transfer.reload.notes
+  end
+
+  test "editing a transfer locks the transfer before its legs" do
+    transfer = transfers(:one)
+    locking = []
+    record = ->(*, payload) do
+      sql = payload[:sql]
+      locking << sql if sql.include?("FOR UPDATE") || sql.match?(/\A\s*(UPDATE|DELETE)\b/i)
+    end
+
+    ActiveSupport::Notifications.subscribed(record, "sql.active_record") do
+      patch transfer_url(transfer), params: { transfer: { category_id: categories(:food_and_drink).id, notes: "Rent" } }
+    end
+
+    assert_redirected_to transactions_url
+    assert_match(/FROM "transfers".*FOR UPDATE/, locking.first)
+  end
+
+  test "a category chosen in the transfer editor is locked as the user's" do
+    transfer = transfers(:one)
+    category = families(:dylan_family).investment_contributions_category
+
+    patch transfer_url(transfer), params: { transfer: { category_id: category.id } }
+
+    outflow = transfer.outflow_transaction.reload
+    assert_equal category, outflow.category
+    assert outflow.locked?(:category_id), "a cleanup or sync would treat an unlocked choice as its own"
+  end
+
+  test "a category re-chosen in the transfer editor stays the user's where the AI had set it" do
+    transfer = transfers(:one)
+    category = families(:dylan_family).investment_contributions_category
+    outflow = transfer.outflow_transaction
+    outflow.enrich_attribute(:category_id, category.id, source: "ai")
+    outflow.lock_attr!(:category_id)
+
+    patch transfer_url(transfer), params: { transfer: { category_id: category.id } }
+
+    assert_empty Transaction.where(id: outflow.id).without_user_category_lock
+    outflow.reload.update!(kind: "funds_movement")
+    assert_equal category, outflow.reload.category
+  end
+
+  test "a different category chosen in the transfer editor keeps the AI's superseded suggestion" do
+    transfer = transfers(:one)
+    outflow = transfer.outflow_transaction
+    outflow.enrich_attribute(:category_id, categories(:food_and_drink).id, source: "ai")
+    outflow.lock_attr!(:category_id)
+    category = families(:dylan_family).investment_contributions_category
+
+    patch transfer_url(transfer), params: { transfer: { category_id: category.id } }
+
+    assert_equal category, outflow.reload.category
+    suggestion = DataEnrichment.find_by(enrichable: outflow, attribute_name: "category_id", source: "ai")
+    assert suggestion, "the AI's suggestion was deleted, so the transaction leaves the AI history filter"
+    assert_equal true, suggestion.metadata["superseded"]
   end
 
   test "confirming a transfer keeps the outflow category" do
@@ -711,6 +855,28 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Rent split", transfer.notes
   end
 
+  test "unlinking a principal-only loan payment re-syncs the loan" do
+    loan = accounts(:loan)
+    loan.loan.update_column(:principal_only_transfers, true)
+    transfer = principal_only_loan_payment(loan)
+
+    assert_difference -> { loan.syncs.count }, 1 do
+      delete transfer_url(transfer)
+    end
+    assert_enqueued_with(job: SyncJob, args: [ loan.syncs.order(:created_at).last ])
+  end
+
+  test "rejecting a principal-only loan payment match re-syncs the loan" do
+    loan = accounts(:loan)
+    loan.loan.update_column(:principal_only_transfers, true)
+    transfer = principal_only_loan_payment(loan)
+
+    assert_difference -> { loan.syncs.count }, 1 do
+      patch transfer_url(transfer), params: { transfer: { status: "rejected" } }
+    end
+    assert_enqueued_with(job: SyncJob, args: [ loan.syncs.order(:created_at).last ])
+  end
+
   test "handles rejection without FrozenError" do
     transfer = transfers(:one)
 
@@ -728,6 +894,99 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     # Verify the transfer was actually destroyed
     assert_raises(ActiveRecord::RecordNotFound) do
       transfer.reload
+    end
+  end
+
+  test "turbo_stream update replaces both legs with the compact partial when compact preview is enabled" do
+    users(:family_admin).update!(preferences: { "preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false })
+    transfer = transfers(:one)
+
+    patch transfer_url(transfer),
+      params: { view_ctx: "account", is_filtered: "0", transfer: { notes: "Compact legs" } },
+      as: :turbo_stream
+
+    assert_response :success
+    [ transfer.outflow_transaction.entry, transfer.inflow_transaction.entry ].each do |entry|
+      stream = transfer_leg_stream(entry)
+      assert stream.present?, "Expected a turbo-stream replacing leg #{entry.id}"
+      # Compact rows render a flex row with an inline date column; the
+      # full-size partial renders a grid-cols-12 row with an icon instead.
+      assert_no_match(/grid-cols-12/, stream.to_html)
+      assert_match(/w-24/, stream.to_html)
+      assert stream.at_css("div[role='cell'][class*='shrink-0 justify-end tabular-nums']"), "Expected a balance column for an unfiltered account row"
+    end
+  end
+
+  test "turbo_stream update hides balance on compact legs when filtered" do
+    users(:family_admin).update!(preferences: { "preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false })
+    transfer = transfers(:one)
+    transfer.outflow_transaction.update!(kind: "cc_payment")
+
+    patch transfer_url(transfer),
+      params: { view_ctx: "account", is_filtered: "1", transfer: { notes: "Filtered legs" } },
+      as: :turbo_stream
+
+    assert_response :success
+    [ transfer.outflow_transaction.entry, transfer.inflow_transaction.entry ].each do |entry|
+      assert_no_match(/w-30 shrink-0 justify-end/, transfer_leg_stream(entry).to_html)
+    end
+    assert_equal transfer_path(transfer, view_ctx: "account", is_filtered: true),
+      transfer_leg_stream(transfer.outflow_transaction.entry).at_css("a[data-clickable-row-target='link']")["href"]
+  end
+
+  test "turbo_stream update explicit unfiltered context wins over a filtered referer" do
+    users(:family_admin).update!(preferences: { "preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false })
+    transfer = transfers(:one)
+
+    patch transfer_url(transfer),
+      params: { view_ctx: "account", is_filtered: "0", transfer: { notes: "Explicit context" } },
+      headers: { "Referer" => "#{account_url(transfer.outflow_transaction.entry.account)}?search=coffee" },
+      as: :turbo_stream
+
+    assert_response :success
+    [ transfer.outflow_transaction.entry, transfer.inflow_transaction.entry ].each do |entry|
+      stream = transfer_leg_stream(entry)
+      assert_match(/w-30 shrink-0 justify-end/, stream.to_html,
+        "explicit is_filtered=false must win over a filtered referer")
+    end
+    assert_equal entry_path(transfer.outflow_transaction.entry, view_ctx: "account", is_filtered: false),
+      transfer_leg_stream(transfer.outflow_transaction.entry).at_css("a[data-clickable-row-target='link']")["href"]
+  end
+
+  test "show drawer renders context fields on each form without duplicate ids" do
+    transfer = create_confirmed_transfer(to: accounts(:investment))
+    get transfer_url(transfer, view_ctx: "account", is_filtered: "0")
+
+    assert_response :success
+    assert_select "input[type='hidden'][name='view_ctx'][value='account']", count: 2
+    assert_select "input[type='hidden'][name='is_filtered'][value='0']", count: 2
+    assert_select "input#view_ctx", count: 0
+    assert_select "input#is_filtered", count: 0
+
+    forms = css_select("form[action='#{transfer_path(transfer)}']").select do |form|
+      form.at_css("input[name='_method'][value='patch']")
+    end
+    assert_equal 3, forms.size
+    forms.each do |form|
+      expected_count = form.at_css("input[name='transfer[investment_contribution]']") ? 0 : 1
+      assert_select form, "input[name='view_ctx']", count: expected_count
+      assert_select form, "input[name='is_filtered']", count: expected_count
+    end
+  end
+
+  test "turbo_stream update replaces both legs with the full-size partial when compact preview is disabled" do
+    users(:family_admin).update!(preferences: { "preview_features_enabled" => false, "transactions_compact" => true, "transactions_group_by_date" => false })
+    transfer = transfers(:one)
+
+    patch transfer_url(transfer),
+      params: { view_ctx: "account", is_filtered: "0", transfer: { notes: "Full-size legs" } },
+      as: :turbo_stream
+
+    assert_response :success
+    [ transfer.outflow_transaction.entry, transfer.inflow_transaction.entry ].each do |entry|
+      stream = transfer_leg_stream(entry)
+      assert stream.present?, "Expected a turbo-stream replacing leg #{entry.id}"
+      assert_match(/grid-cols-12/, stream.to_html)
     end
   end
 
@@ -1016,6 +1275,33 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "show names each side's transaction beside its amount" do
+    transfer = transfers(:one)
+    transfer.outflow_transaction.entry.update!(name: "Card bill sent from checking")
+    transfer.inflow_transaction.entry.update!(name: "Payment received, thank you")
+
+    get transfer_url(transfer)
+
+    assert_response :success
+    assert_select "dt", text: I18n.t("transfers.show.transaction"), count: 2
+    assert_select "dd", text: "Card bill sent from checking"
+    assert_select "dd", text: "Payment received, thank you"
+  end
+
+  test "show leaves out the name of a side whose account the user cannot see" do
+    transfer = cross_owner_transfer(outflow_account: member_loan, inflow_account: accounts(:depository))
+    transfer.outflow_transaction.entry.update!(name: "Private loan payment")
+    transfer.inflow_transaction.entry.update!(name: "Money in")
+
+    get transfer_url(transfer)
+
+    assert_response :success
+    assert_select "dt", text: I18n.t("transfers.show.transaction"), count: 1
+    assert_select "dd", text: "Money in"
+    assert_select "dd", text: "Private loan payment", count: 0
+    assert_no_match "Private loan payment", response.body
+  end
+
   test "show offers the investment contribution switch only for transfers into an investment account" do
     contribution = create_confirmed_transfer(to: accounts(:investment))
     payment = create_confirmed_transfer(to: accounts(:credit_card))
@@ -1092,6 +1378,68 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("recurring_transactions.transfer_already_exists"), flash[:alert]
   end
 
+  test "mark_as_recurring accepts two transfers with the same accounts and amount on different days" do
+    family = users(:family_admin).family
+    family.recurring_transactions.destroy_all
+    first = create_dated_transfer(date: Date.new(2026, 1, 1))
+    second = create_dated_transfer(date: Date.new(2026, 1, 28))
+
+    assert_difference -> { RecurringTransaction.where(family: family).count }, +2 do
+      post mark_as_recurring_transfer_url(first)
+      assert_equal I18n.t("recurring_transactions.transfer_marked_as_recurring"), flash[:notice]
+      post mark_as_recurring_transfer_url(second)
+      assert_equal I18n.t("recurring_transactions.transfer_marked_as_recurring"), flash[:notice]
+    end
+
+    assert_equal [ 1, 28 ], RecurringTransaction.where(family: family).order(:expected_day_of_month).pluck(:expected_day_of_month)
+  end
+
+  test "mark_as_recurring recognises a transfer posted a weekend later than its series" do
+    family = users(:family_admin).family
+    family.recurring_transactions.destroy_all
+    july = create_dated_transfer(date: Date.new(2026, 7, 1))
+    # August 1 is a Saturday: the standing order posts on Monday the 3rd.
+    august = create_dated_transfer(date: Date.new(2026, 8, 3))
+
+    post mark_as_recurring_transfer_url(july)
+
+    assert_no_difference -> { RecurringTransaction.where(family: family).count } do
+      post mark_as_recurring_transfer_url(august)
+    end
+    assert_equal I18n.t("recurring_transactions.transfer_already_exists"), flash[:alert]
+  end
+
+  test "mark_as_recurring flags a second transfer on the same day of the same series as already existing" do
+    family = users(:family_admin).family
+    family.recurring_transactions.destroy_all
+    january = create_dated_transfer(date: Date.new(2026, 1, 28))
+    february = create_dated_transfer(date: Date.new(2026, 2, 28))
+
+    post mark_as_recurring_transfer_url(january)
+
+    assert_no_difference -> { RecurringTransaction.where(family: family).count } do
+      post mark_as_recurring_transfer_url(february)
+    end
+    assert_equal I18n.t("recurring_transactions.transfer_already_exists"), flash[:alert]
+  end
+
+  test "mark_as_recurring reports already-exists when a concurrent request wins the insert" do
+    family = users(:family_admin).family
+    family.recurring_transactions.destroy_all
+    transfer = create_dated_transfer(date: Date.new(2026, 1, 28))
+    winner = RecurringTransaction.create_from_transfer(transfer)
+
+    # Our lookup misses, the other request's insert has already landed when
+    # ours collides with it.
+    RecurringTransaction.stubs(:transfer_series_for).returns(nil).then.returns(winner)
+    RecurringTransaction.stubs(:create_from_transfer).raises(ActiveRecord::RecordNotUnique)
+
+    assert_no_difference -> { RecurringTransaction.where(family: family).count } do
+      post mark_as_recurring_transfer_url(transfer)
+    end
+    assert_equal I18n.t("recurring_transactions.transfer_already_exists"), flash[:alert]
+  end
+
   test "mark_as_recurring is rejected when recurring_transactions_disabled" do
     transfer = transfers(:one)
     family = users(:family_admin).family
@@ -1104,7 +1452,130 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("recurring_transactions.transfer_feature_disabled"), flash[:alert]
   end
 
+  test "adding a fee to a transfer creates exactly one fee transaction" do
+    transfer = transfers(:one)
+
+    assert_difference -> { transfer.fee_transactions.count }, 1 do
+      patch transfer_url(transfer), params: { transfer: { source_fee_amount: 5 } }
+    end
+
+    assert_redirected_to transactions_url
+    assert_equal "Transfer updated", flash[:notice]
+    assert_equal 5, transfer.reload.derived_source_fee_amount
+  end
+
+  test "an edit of a transfer gone by its lock writes nothing and says it was removed" do
+    transfer = transfers(:one)
+    # Gone by the time its row lock is taken, as when Auto Match displaces a
+    # pending guess while the drawer is open.
+    Transfer.any_instance.stubs(:lock!).raises(ActiveRecord::RecordNotFound)
+
+    writes = []
+    callback = ->(*, payload) { writes << payload[:sql] if payload[:sql].match?(/\A\s*(INSERT INTO|UPDATE|DELETE FROM) "(transactions|entries|transfers)"/) }
+    assert_no_difference -> { Transaction.count } do
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+        patch transfer_url(transfer), params: { transfer: { source_fee_amount: 5, notes: "Bank fee" } }
+      end
+    end
+
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("transfers.update.removed"), flash[:alert]
+    assert_empty writes, "nothing may be written before the lock is taken"
+    assert_nil transfer.reload.notes
+  end
+
+  test "a deadlock during a transfer edit rolls it back and asks to try again" do
+    transfer = transfers(:one)
+    TransfersController.any_instance.stubs(:update_transfer_details).raises(ActiveRecord::Deadlocked)
+
+    assert_no_difference -> { Transaction.count } do
+      patch transfer_url(transfer), params: { transfer: { source_fee_amount: 5, notes: "Bank fee" } }
+    end
+
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("transfers.update.busy"), flash[:alert]
+    assert_equal 0, transfer.reload.derived_source_fee_amount
+  end
+
+  test "rejecting a transfer gone by its lock writes nothing and says it was removed" do
+    transfer = transfers(:one)
+    Transfer.any_instance.stubs(:lock!).raises(ActiveRecord::RecordNotFound)
+
+    assert_no_difference -> { RejectedTransfer.count } do
+      patch transfer_url(transfer), params: { transfer: { status: "rejected" } }
+    end
+
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("transfers.update.removed"), flash[:alert]
+    assert Transfer.exists?(transfer.id)
+  end
+
+  test "a deadlock while rejecting a transfer rolls it back and asks to try again" do
+    transfer = transfers(:one)
+    Transfer.any_instance.stubs(:reject!).raises(ActiveRecord::Deadlocked)
+
+    patch transfer_url(transfer), params: { transfer: { status: "rejected" } }
+
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("transfers.update.busy"), flash[:alert]
+    assert Transfer.exists?(transfer.id)
+  end
+
+  test "a record missing inside a transfer edit is not reported as removed" do
+    transfer = transfers(:one)
+    TransfersController.any_instance.stubs(:update_transfer_details).raises(ActiveRecord::RecordNotFound)
+
+    patch transfer_url(transfer), params: { transfer: { notes: "Rent" } }
+
+    assert_response :not_found
+    assert_nil flash[:alert]
+  end
+
+  test "a transfer update locks the transfer before writing any transaction" do
+    transfer = transfers(:one)
+
+    statements = []
+    callback = ->(*, payload) { statements << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      patch transfer_url(transfer), params: { transfer: { source_fee_amount: 5 } }
+    end
+    assert_redirected_to transactions_url
+
+    lock_at = statements.index { |sql| sql.match?(/FROM "transfers".*FOR UPDATE/m) }
+    first_write_at = statements.index { |sql| sql.match?(/\A\s*(INSERT INTO|UPDATE) "transactions"/) }
+
+    assert lock_at, "expected the transfer to be selected FOR UPDATE"
+    assert first_write_at, "expected the fee to write a transaction"
+    assert_operator lock_at, :<, first_write_at, "the transfer lock must come before the first write to transactions"
+  end
+
+  test "update leaves the amount of a transfer whose leg is a split part" do
+    parent = create_transaction(account: accounts(:depository), amount: 100, name: "Mortgage")
+    part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    transfer = link_split_part_to_loan(part)
+
+    patch transfer_url(transfer), params: { transfer: { amount: "75", notes: "Principal" } }
+
+    assert_equal 60, part.reload.amount
+    assert_equal(-60, transfer.inflow_transaction.entry.reload.amount)
+    assert_equal "Principal", transfer.reload.notes
+  end
+
   private
+    # Extracts a leg row's turbo-stream from an update response, so compact
+    # vs full-size row rendering can be asserted per leg.
+    def transfer_leg_stream(entry)
+      doc = Nokogiri::HTML::Document.parse(response.body)
+      doc.css("turbo-stream[action='replace']").find { |s| s["target"] == dom_id(entry) }
+    end
+
+    def create_dated_transfer(date:, amount: 2000)
+      outflow_entry = create_transaction(date: date, account: accounts(:depository), amount: amount)
+      inflow_entry = create_transaction(date: date, account: accounts(:investment), amount: -amount)
+
+      Transfer.create!(inflow_transaction: inflow_entry.transaction, outflow_transaction: outflow_entry.transaction).tap(&:confirm!)
+    end
+
     def create_confirmed_transfer(to:)
       outflow_entry = create_transaction(date: Date.current, account: accounts(:depository), amount: 500)
       inflow_entry = create_transaction(date: Date.current, account: to, amount: -500)
@@ -1124,9 +1595,33 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
       Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction, status: status)
     end
 
+    def principal_only_loan_payment(loan)
+      outflow_entry = create_transaction(date: 5.days.ago.to_date, account: accounts(:depository), amount: 500)
+      inflow_entry = create_transaction(date: 5.days.ago.to_date, account: loan, amount: -500)
+
+      Transfer.create!(inflow_transaction: inflow_entry.transaction, outflow_transaction: outflow_entry.transaction)
+    end
+
     def attach_fee(transfer, account:)
       create_transaction(account: account, amount: 5, name: "Transfer fee").transaction.tap do |fee|
         fee.update!(transfer: transfer)
       end
+    end
+
+    # Two balances of one Wise connection holding the two legs of a conversion.
+    def wise_conversion
+      family = users(:family_admin).family
+      wise_item = WiseItem.create!(family: family, name: "Wise", token: "test_token", profile_id: "123", profile_type: :business)
+      legs = { "EUR" => -117.5, "GBP" => 100 }.to_h do |currency, amount|
+        wise_account = wise_item.wise_accounts.create!(balance_id: "1000000#{currency == 'EUR' ? 1 : 2}", name: "Wise #{currency}",
+                                                       currency: currency, raw_payload: { "type" => "STANDARD" })
+        account = Account.create!(family: family, name: "Wise #{currency}", balance: 0, currency: currency,
+                                  accountable: Depository.new(subtype: "checking"))
+        AccountProvider.create!(account: account, provider: wise_account)
+        side = amount.negative? ? "inflow" : "outflow"
+        [ currency, account.entries.create!(external_id: "wise_interbalance_8001_#{side}", source: "wise", amount: amount, currency: currency,
+                                            date: Date.current, name: "Conversion", entryable: Transaction.new) ]
+      end
+      [ wise_item, legs ]
     end
 end
