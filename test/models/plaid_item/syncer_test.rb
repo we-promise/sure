@@ -5,6 +5,25 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     @plaid_item = plaid_items(:one)
   end
 
+  test "an empty accounts response still delivers removals for a previously imported feed" do
+    feed = plaid_accounts(:one)
+    feed.update!(raw_transactions_payload: { added: [ { transaction_id: "gone", amount: 5, iso_currency_code: "USD",
+                                                     date: Date.current.iso8601, merchant_name: "Example" } ] })
+    PlaidAccount::Transactions::Processor.new(feed).process
+    ledger = feed.current_account
+    assert ledger.entries.exists?(external_id: "gone")
+
+    sync_omitted_removal(feed.plaid_id)
+    refute ledger.entries.exists?(external_id: "gone")
+    assert_equal "after", @plaid_item.reload.next_cursor
+    assert_empty feed.reload.raw_transactions_payload
+  end
+
+  test "an empty accounts response cannot acknowledge changes for an unknown feed" do
+    sync_omitted_removal("unknown")
+    assert_equal "before", @plaid_item.reload.next_cursor
+  end
+
   test "an omitted account retires applied changes when the cursor advances" do
     account = plaid_accounts(:one)
     account.account.update!(plaid_account_id: nil)
@@ -920,7 +939,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     @plaid_item.stubs(:upsert_plaid_institution_snapshot!)
     @plaid_item.stubs(:schedule_account_syncs)
     PlaidItem::AccountsSnapshot.any_instance.stubs(:accounts).returns([])
-    PlaidItem::AccountsSnapshot.any_instance.stubs(:transactions_cursor).returns(nil)
+    provider.expects(:get_transactions).returns(OpenStruct.new(added: [], modified: [], removed: [], cursor: "after"))
 
     PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
 
@@ -940,6 +959,21 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
       importer.define_singleton_method(:import) { PlaidAccount.find(feed.id).update!(raw_transactions_payload: { added: [ row ] }) }
       PlaidAccount::Importer.stubs(:new).returns(importer)
       successor.import_latest_plaid_data
+    end
+
+    def sync_omitted_removal(feed_id)
+      @plaid_item.update!(next_cursor: "before")
+      provider = mock("provider")
+      @plaid_item.stubs(:plaid_provider).returns(provider)
+      @plaid_item.stubs(:schedule_account_syncs)
+      PlaidItem::Importer.any_instance.stubs(:fetch_and_import_item_data)
+      provider.expects(:get_item_accounts).returns(OpenStruct.new(accounts: []))
+      removal = Struct.new(:account_id, :transaction_id).new(feed_id, "gone")
+      provider.expects(:get_transactions).with(@plaid_item.access_token, next_cursor: "before").returns(
+        OpenStruct.new(added: [], modified: [], removed: [ removal ], cursor: "after")
+      )
+
+      PlaidItem::Syncer.new(@plaid_item).perform_sync(stub_sync)
     end
 
     def prepare_transaction_import(account, balance:)

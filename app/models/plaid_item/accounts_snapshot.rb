@@ -20,10 +20,8 @@ class PlaidItem::AccountsSnapshot
   # rather than leaving the stored balance and transactions silently stale.
   def accounts
     @accounts ||= begin
-      imported = plaid_item.plaid_accounts.pluck(:plaid_id)
-
       plaid_provider.get_item_accounts(plaid_item.access_token).accounts.select do |account|
-        next true if imported.include?(account.account_id)
+        next true if imported_ids.include?(account.account_id)
         next true if account.balances&.current.present? || account.balances&.available.present?
 
         log_account_without_balance(account)
@@ -66,9 +64,10 @@ class PlaidItem::AccountsSnapshot
     end
   end
 
-  # An unknown ID may be an alias stored only in an unreadable payload.
+  # An unknown ID may be an alias stored only in an unreadable payload
+  # or a reissued ID that an empty account response could not identify.
   def routable?(changes = nil)
-    return true if unreadable_ids.empty?
+    return true if unreadable_ids.empty? && accounts.any?
     changes ||= transactions_data
     return false unless changes
 
@@ -171,8 +170,13 @@ class PlaidItem::AccountsSnapshot
       )
     end
 
+    def imported_ids
+      @imported_ids ||= plaid_item.plaid_accounts.pluck(:plaid_id).to_set
+    end
+
     def can_fetch_transactions?
-      plaid_item.supports_product?("transactions") && accounts.any?
+      # Transactions can still report changes when /accounts omits every feed.
+      plaid_item.supports_product?("transactions") && (accounts.any? || imported_ids.any?)
     end
 
     def can_fetch_investments?
