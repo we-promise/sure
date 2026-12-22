@@ -60,6 +60,17 @@ module ProviderItemModelLifecycleTests
       assert_equal I18n.t("#{key}_items.syncer.import_failed"), without_error_sync.error
     end
 
+    test "lifecycle: a whole failed import whose syncer lists no errors fails with the generic import message" do
+      key = provider_item.provider_key
+      provider_item.class.any_instance.stubs(:"import_latest_#{key}_data").returns(success: false)
+      "#{provider_item.class.name}::Syncer".constantize.any_instance.stubs(:import_result_errors).returns([])
+
+      sync = Sync.create!(syncable: provider_item).tap(&:perform).reload
+
+      assert sync.failed?, "expected the sync to fail, was #{sync.status}"
+      assert_equal I18n.t("#{key}_items.syncer.import_failed"), sync.error
+    end
+
     test "lifecycle: an import that failed for some accounts only completes, with their errors" do
       key = provider_item.provider_key
       provider_item.class.any_instance.stubs(:"import_latest_#{key}_data").returns(success: false, error: "ignored", accounts_failed: 1)

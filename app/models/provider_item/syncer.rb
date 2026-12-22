@@ -33,7 +33,7 @@ class ProviderItem::Syncer
     update_status(sync, :importing_accounts)
     import_result = provider_item.public_send(:"import_latest_#{provider_key}_data", **import_arguments(sync, synced_at: synced_at))
     sync_errors.concat(import_result_errors(import_result))
-    raise ImportFailedError, sync_errors.first[:message] if import_failed?(import_result)
+    raise ImportFailedError, (sync_errors.first || sync_error(:import_error, :import_failed))[:message] if import_failed?(import_result)
 
     # Phase 2: Collect setup statistics
     update_status(sync, :checking_account_configuration)
