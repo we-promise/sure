@@ -198,6 +198,19 @@ class UpItemsControllerTest < ActionDispatch::IntegrationTest
     assert_operator response.body.index("Apple Spending"), :<, response.body.index("Zebra Saver")
   end
 
+  test "setup shows each account's currency and type under its name" do
+    Provider::Up.any_instance.stubs(:get_accounts).returns([])
+    @up_item.up_accounts.create!(account_id: "up_aud", name: "Holiday Saver", currency: "AUD", account_type: "SAVER")
+    @up_item.up_accounts.create!(account_id: "up_usd", name: "Holiday Saver", currency: "USD", account_type: "SAVER")
+
+    get setup_accounts_up_item_url(@up_item)
+
+    assert_response :success
+    assert_select "h3", text: "Holiday Saver", count: 2
+    assert_select "h3 + p.text-xs.text-secondary", text: "AUD · SAVER", count: 1
+    assert_select "h3 + p.text-xs.text-secondary", text: "USD · SAVER", count: 1
+  end
+
   test "the accounts page shows the connection's card with its linked accounts" do
     up_account = @up_item.up_accounts.create!(account_id: "up_linked", name: "Spending", currency: "AUD")
     account = families(:dylan_family).accounts.create!(name: "Up Everyday Spending", balance: 0, currency: "AUD", accountable: Depository.new)

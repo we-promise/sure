@@ -7,5 +7,6 @@
       account_type_options: @account_type_options,
       displayable_account_type_options: @displayable_account_type_options,
       subtype_options: @subtype_options,
-      defaults: up_account_setup_defaults(@up_accounts)
+      defaults: up_account_setup_defaults(@up_accounts),
+      metadata: ->(up_account) { [ up_account.currency, up_account.account_type ].compact.join(" · ") }
     ) %>
