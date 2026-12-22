@@ -205,12 +205,14 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
 
   test "PDF vision probe sends the page as an image on a compatible server" do
     skip "pdftoppm isn't installed (poppler-utils)" unless system("pdftoppm", "-v", out: File::NULL, err: File::NULL)
+    # The probe's 5 s limit covers a real pdftoppm render, which a busy parallel suite can outlast.
+    AiHealth::Probe.stubs(:timeout).returns(60)
     requests = stub_ai(:extract_pdf, returns: probe_answer(AiHealth::Probe::SyntheticPdf::INSTITUTION))
 
     result = @probe.pdf_vision_processing(provider: :openai, endpoint: "https://api.cloudflare.example.test/v1", access_token: "token",
                                           model: "vision-model")
 
-    assert result.passing?
+    assert result.passing?, "probe failed: #{result.failure_code}"
     assert_equal [ "image/png" ], requests.sole.attachments.map(&:content_type)
   end
 

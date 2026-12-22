@@ -142,6 +142,7 @@ it:
       rate_limited: "Limite di frequenza raggiunto %{time_ago} fa"
       recently: di recente
       errors: "Errori: %{count}"
+      sync_failed: L'ultima sincronizzazione non è riuscita
       pending_reconciled:
         one: "%{count} transazione in attesa duplicata riconciliata"
         other: "%{count} transazioni in attesa duplicate riconciliate"
