@@ -44,6 +44,11 @@ class ComposeExamplesTest < ActiveSupport::TestCase
     end
   end
 
+  test "the AI example's config file doesn't load with the gateway token unset, rather than send the gateway's fallback" do
+    error = assert_raises(Ai::Config::Structure::Invalid) { with_ai_config_file("compose.example.ai.yml", "OPENCLAW_GATEWAY_TOKEN" => nil) { } }
+    assert_match "OPENCLAW_GATEWAY_TOKEN", error.message
+  end
+
   test "the AI example with its config file uncommented chats on its Ollama model, directly, and sends cloud calls through Pipelock" do
     with_ai_config_file("compose.example.ai.yml") do
       plan = Ai.plan(:chat, family: @user.family, user: @user)
@@ -107,9 +112,9 @@ class ComposeExamplesTest < ActiveSupport::TestCase
 
     # Runs the block with the example's worker environment, AI_CONFIG set and its mounted
     # config/ai.example.yml uncommented, as an operator turning the file on would. The file's
-    # cloud keys get stand-ins: an unset ${VAR} stops the load.
+    # keys and the gateway token get stand-ins: an unset ${VAR} stops the load.
     def with_ai_config_file(file, given = {})
-      env = { "AI_KEY_OPENAI" => "sk-openai", "AI_KEY_JEV" => "jev-key" }.merge(given)
+      env = { "AI_KEY_OPENAI" => "sk-openai", "AI_KEY_JEV" => "jev-key", "OPENCLAW_GATEWAY_TOKEN" => "gateway-token" }.merge(given)
       env = env.merge(service_env(file, "worker", env))
       @user.family.update!(assistant_type: "builtin")
       proxies = %w[HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy].index_with { nil }

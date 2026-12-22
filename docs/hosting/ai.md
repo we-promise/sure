@@ -92,21 +92,24 @@ With `compose.example.ai.yml`, pull the models first:
 
 ```bash
 docker compose -f compose.example.ai.yml --profile local-ai up -d --wait ollama
-docker compose exec ollama ollama pull llama3.1:8b
-docker compose exec ollama ollama pull mxbai-embed-large
+docker compose -f compose.example.ai.yml exec ollama ollama pull llama3.1:8b
+docker compose -f compose.example.ai.yml exec ollama ollama pull mxbai-embed-large
 ```
 
 The same setup is written out, commented, in the AI compose's
-[`ai.example.yml`](#the-ai-config-file): uncomment its Ollama sections and `AI_CONFIG` to use the
-file instead of the pages.
+[`ai.example.yml`](#the-ai-config-file). To use the file instead of the pages, uncomment
+`endpoints:` with its two Ollama endpoints (`openai_compatible` and `embed`), then `routes:` with
+the routes you want, keeping only those endpoints' models in each (the file routes nothing
+by itself, and a route naming a commented endpoint stops it loading), then `AI_CONFIG`.
 
 ### Context window
 
 A model's **context window** is the tokens one request may use. Sure sizes background batches to
 fit it, and leaves a long chat's oldest turns out once it outgrows it; below 4,096 tokens, the
 chat's system prompt lists accounts and categories only as counts, and the model fetches them with
-tools. A route entry can set a smaller window for that feature only. Unknown (blank), Sure doesn't
-slice by tokens.
+tools. A route entry can set a smaller window for that feature only. Left blank, chat takes the
+window RubyLLM's model list gives a model it knows, on any endpoint; otherwise Sure doesn't slice by
+tokens.
 
 It must not exceed the server's own. With the `llama_cpp` and `ollama` presets, **AI health**
 reads the window the server runs the model with, and warns when the model is set to a larger one.
@@ -304,16 +307,19 @@ counted.
 
 **A household's own models, keys and limit.** On **Settings → AI features**, a household admin can also:
 
-- **Choose our own** models for any feature (except document search), from the server's and the
-  household's, with their own order and thinking. **Use chat's models** works as it does for the
-  server: it follows the household's chat models when it has its own, else the server's. **Use the
-  server's models** goes back. A feature whose last model is removed stops: it never moves to the
-  server's models by itself, which may send data somewhere the household didn't choose.
-- **Add our key** to any outside provider the server lists (not one on your own network, or an
-  agent). Every call the household makes to it then uses that key, and it pays for them. A saved key
-  is checked on an AI worker. The household can then add models of its own there, picked from the
-  provider's list; they always run on its key.
-- Set **our limit** on what its own keys may spend each month.
+- **Settings → Keys and spending.** Add the household's own key on any of the server's cloud
+  endpoints (not local servers or agents). Every call the household makes on that endpoint then
+  uses its key, and it pays for them, except comparison (shadow) runs: they stay on the server's
+  key and count toward the server's limits. A saved key is checked on an AI worker, and the page shows
+  "Checking…", then "Working" or why it failed. Where an admin also manages the instance, the key
+  field appears only for endpoints with no key of their own. Under **Our models** the household
+  adds models on its keys, with suggestions, capabilities and prices from RubyLLM's registry for
+  OpenAI, Anthropic, OpenRouter, Gemini and Mistral endpoints. The **Spending** card shows the
+  month's spend on the server's keys and on the household's own, and the household's own monthly
+  limit, which stops paid models on its keys.
+- **Settings → Our routes.** Customise any feature's models for the household (except document
+  search), from the server's models and its own; a feature it hasn't customised uses the server's
+  route. **Turn off** stops the household using AI for that feature.
 
 A super admin sets each household's limit on the server's keys on **Settings → Instance AI →
 Households**, which shows each household's spend on the server's keys and never its own keys or
@@ -332,7 +338,7 @@ on Anthropic too.
 
 Each household decides which AI features send its data, on **Settings → AI features** (family admins only). The page has six rows: Chat, Categories, Merchants, Bills, PDF import and Documents. Each shows what it sends, the endpoints its route may use (local or cloud) and its status.
 
-- **A new household starts with every row off.** At onboarding, an admin who is the household's only member and chooses AI also turns every row on; the step says so and lists what each sends. In a household with other members, each person's answer covers only their own account, and the admin turns rows on in Settings. Nothing at onboarding turns a row off.
+- **A new household starts with every row off.** At onboarding, an admin who is the household's only member and chooses AI also turns every row on, while every row is still off and the instance has an AI model; the step says so and lists what each sends. Otherwise the admin turns rows on in Settings → AI features. In a household with other members, each person's answer covers only their own account, and the admin turns rows on in Settings. Nothing at onboarding turns a row off.
 - **Members also need their own AI switch** for chat, bills and document search. PDF import doesn't: uploading the PDF is the request.
 - **An admin can turn AI off for one member or guest**, in the page's Members section. That stops chat, bill suggestions, PDF import and document search for them, and they're told who did it. Background features still cover their transactions. Allowing them again restores their own choice; an admin can't turn AI on for someone, and admins themselves can't be turned off.
 - **Members are emailed** when Categories or Merchants is turned on, because those run in the background on everyone's transactions.
@@ -411,7 +417,7 @@ bin/rails ai:export_config > ai.yml
 It prints the configuration the database holds now as a config file, with each secret
 replaced by a placeholder that a comment at the top lists: `${AI_KEY_<ENDPOINT>}` for a key,
 `${AI_HEADER_<ENDPOINT>_<HEADER>}` for an extra header's value, and `${AI_URL_<ENDPOINT>}`
-for a base URL holding a password. Keys saved only on the pages aren't anywhere else, so to get
+for a base URL holding a password or a query. Keys saved only on the pages aren't anywhere else, so to get
 their values too, run
 
 ```sh
@@ -423,6 +429,16 @@ its owner, and ignored by git and Docker builds). Move them into your secret sto
 delete it, or keep it as the workers' `env_file:`: in that case it is where the keys live, so
 keep it, and back it up as you would a secret store. Mount `ai.yml`, point `AI_CONFIG` at it, and
 remove any old AI variables.
+
+With Docker Compose, run the tasks in the worker: `docker compose exec -T worker bin/rails
+ai:export_config > ai.yml` writes `ai.yml` on the host. The secrets file is written inside the
+container, so copy it out and delete it there:
+
+```sh
+docker compose exec -T worker bin/rails ai:export_config -- --with-secrets > ai.yml
+(umask 077 && docker compose cp worker:/rails/.env.ai_config_secrets .env.ai_config_secrets)
+docker compose exec worker rm /rails/.env.ai_config_secrets
+```
 
 With the Helm chart, put the file in a ConfigMap, mount it with `worker.extraVolumes` and
 `worker.extraVolumeMounts`, and set `AI_CONFIG` and the keys in the worker's environment; see the
@@ -557,10 +573,11 @@ The external assistant handles **chat only**. The background features keep using
 
 1. On **Settings → Instance AI → Endpoints**, **Add an endpoint → Custom**, and turn on **External agent** under **Advanced**.
 2. Enter the gateway's URL (such as `http://openclaw:18789/v1`) and token, and optionally an **Agent ID** and the **Allowed emails** (people who may use it; blank lets everyone in a household that chose it).
-3. Add the agent's model (such as `openclaw/main`) to the **Chat** route on **Settings → Instance AI → Routes**.
-4. Each household that should use it picks **External** as the chat mode on **Settings → AI features**.
+3. Save the agent's model on the endpoint's page: **Load models** lists what the gateway offers, or **Add model** takes its name (such as `openclaw/main`).
+4. Add that model to the **Chat** route on **Settings → Instance AI → Routes**.
+5. Each household that should use it picks **External** as the chat mode on **Settings → AI features**.
 
-In the AI config file, it's an endpoint with `agent: true` and `agent_settings:`; the commented `ai.example.yml` has one for the AI compose's OpenClaw, which shares `OPENCLAW_GATEWAY_TOKEN` with the gateway.
+In the AI config file, it's an endpoint with `agent: true` and `agent_settings:`; the commented `ai.example.yml` has one for the AI compose's OpenClaw, which shares `OPENCLAW_GATEWAY_TOKEN` with the gateway. Set that token to a long random value: unset, the gateway accepts `changeme` and the file doesn't load. An endpoint saved before (from `EXTERNAL_ASSISTANT_TOKEN`) keeps the token it saved, so when the gateway's token changes, enter the new one on the endpoint too, then send a chat to check.
 
 #### How it works
 
@@ -791,9 +808,10 @@ Sure sends completed observations through Langfuse's v4 OpenTelemetry ingestion 
 Each trace is named `<feature>.<call>`: `chat.converse` for a chat turn, `categorize.generate`
 (`categorize.judge` on Jev), `detect_merchants.generate`, `enhance_merchants.generate`,
 `bill_setup.generate`, `extract_pdf.generate` and `extract_pdf.ocr`, and `embed.embed` and
-`search_documents.embed` for documents. Chat turns share the chat's session id; user ids are hashed
-before they're sent, and emails, names and credentials never are. For the most privacy, self-host
-Langfuse, or use `metadata` mode.
+`search_documents.embed` for documents. Chat turns share the chat's session id, and user ids are
+hashed before they're sent. Keys and tokens are masked, but content mode sends prompts and answers
+as they are: a chat message or a transaction can name a person or hold an email address. For the
+most privacy, self-host Langfuse, or use `metadata` mode.
 
 ### Usage: one row per request, shown per call
 
@@ -801,8 +819,9 @@ Langfuse, or use `metadata` mode.
 row. **Usage history** there (`/settings/ai/usage`) shows what each feature used on each model, this
 month or between two dates: calls, tokens, cost and cost per call, with comparison (shadow) runs on
 rows of their own. A model without a known price shows "N/A", not zero. If the household added its
-own keys, the cost is split between them and the server's. The month is the one the spending limits
-count, from the 1st in UTC.
+own keys, the cost is split between them and the server's. **This month** sets the dates to this
+month in the household's time zone; the spending limits count the month in UTC, so near the 1st the
+two totals can differ by a few hours of calls.
 
 A super admin sees the same table for each household on **Settings → Instance AI → Households**,
 for this month and the server's keys only. The menu lists that page once a second household exists,

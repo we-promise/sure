@@ -30,7 +30,8 @@
 #   (optional, --profile external-assistant)
 #     - Starts an OpenClaw locally for Sure's external assistant mode.
 #     - Add it as an agent endpoint with the URL http://openclaw:18789/v1 and
-#       OPENCLAW_GATEWAY_TOKEN as its key (docs/hosting/ai.md).
+#       OPENCLAW_GATEWAY_TOKEN as its key (docs/hosting/ai.md). Set the token to a long
+#       random value in .env: unset, the gateway accepts "changeme".
 #
 # Setup:
 # ------
@@ -117,7 +118,8 @@ x-rails-env: &rails_env
   # AI is set up on the settings pages (Settings → Instance AI → Endpoints, Routes and
   # Documents), or by the AI config file mounted on the worker below; see docs/hosting/ai.md.
   # With --profile local-ai, add Ollama as an endpoint from its preset with the URL
-  # http://ollama:11434/v1, or uncomment its section of ai.example.yml and AI_CONFIG.
+  # http://ollama:11434/v1, or use ai.example.yml: uncomment `endpoints:` and its two Ollama
+  # endpoints, `routes:` with each route you want (only models of those endpoints), and AI_CONFIG.
   # The AI variables this file set before (OPENAI_*, EMBEDDING_*, EXTERNAL_ASSISTANT_* and the
   # rest) are deprecated. Upgrading? Start the new release once with your old compose file, so
   # the worker saves what they set up into the database, and only then switch to this one.
@@ -357,8 +359,9 @@ services:
       <<: *rails_env
       # Uncomment to make the mounted AI config file the AI configuration (read it first):
       # AI_CONFIG: /rails/config/ai.yml
-      # The key the file's OpenClaw endpoint sends, matching the gateway's own.
-      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:-${EXTERNAL_ASSISTANT_TOKEN:-changeme}}
+      # The key the file's OpenClaw endpoint sends, matching the gateway's own. No default: the
+      # file stops loading until it's set, rather than sending the gateway's well-known fallback.
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:-${EXTERNAL_ASSISTANT_TOKEN:-}}
     networks:
       - sure_net
 

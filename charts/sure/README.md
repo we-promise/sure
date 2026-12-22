@@ -625,7 +625,9 @@ worker:
 
 Changes to the ConfigMap take effect when the worker pods restart. The `OPENAI_ACCESS_TOKEN`
 secret value and `rails.externalAssistant` set the deprecated AI environment variables: they still
-work, with the AI settings pages read-only, and are removed in a later release.
+work, with the AI settings pages read-only, and are removed in a later release. The chart keeps
+`OPENAI_ACCESS_TOKEN` in its Secret (`<release>-app`) without passing it to the pods, so a worker
+reads it only when that Secret is in `worker.extraEnvFrom` (`- secretRef: { name: <release>-app }`).
 
 ## Writable filesystem and /tmp
 
