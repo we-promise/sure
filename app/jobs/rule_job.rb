@@ -23,7 +23,10 @@ class RuleJob < ApplicationJob
     # Only the applied rule's own error does: a failing rule above is only
     # recorded, because a retry would re-run all rules above as well, and an AI
     # job that failed the run has already recorded its error there.
+    # A pattern Postgres rejects is final, like one that timed out. It is a
+    # StatementInvalid, which discard_on could only match along with every other
+    # database error.
     error = runner.error_for(rule)
-    raise error if error
+    raise error if error && !Rule::SafeRegex.invalid_pattern_error?(error)
   end
 end
