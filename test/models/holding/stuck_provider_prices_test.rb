@@ -621,4 +621,43 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
 
     assert_equal 1500, balance.balance
   end
+
+  # The row was read before a repricing wrote its provider price, so clearing
+  # the provider price does not change the value the row was loaded with.
+  test "import_holding clears a provider_price written after the row was loaded" do
+    build_stuck_feed
+    stale = holding_on(1)
+    Holding.where(id: stale.id).update_all(price: 92, amount: 920, provider_price: 100)
+    @account.holdings.stubs(:find_by).returns(stale)
+
+    import_provider_holding(1, qty: 10, price: 93)
+
+    @account.holdings.unstub(:find_by)
+    assert_equal 93, holding_on(1).price
+    assert_nil holding_on(1).provider_price
+  end
+
+  test "import_holding of an unchanged price restores it on a row repriced after it was loaded" do
+    build_stuck_feed
+    stale = holding_on(1)
+    Holding.where(id: stale.id).update_all(price: 92, amount: 920, provider_price: 100)
+    @account.holdings.stubs(:find_by).returns(stale)
+
+    import_provider_holding(1, qty: 10, price: 100)
+
+    @account.holdings.unstub(:find_by)
+    assert_equal 100, holding_on(1).price
+    assert_equal 1000, holding_on(1).amount
+    assert_nil holding_on(1).provider_price
+  end
+
+  test "an unchanged provider re-import leaves the row's updated_at alone" do
+    build_stuck_feed
+    row = holding_on(3)
+    Holding.where(id: row.id).update_all(updated_at: 3.days.ago, provider_security_id: @security.id)
+
+    assert_no_changes -> { holding_on(3).updated_at } do
+      import_provider_holding(3, qty: 10, price: 100)
+    end
+  end
 end
