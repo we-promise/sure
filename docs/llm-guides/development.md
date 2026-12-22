@@ -40,9 +40,8 @@ email previews. Use Docker/devcontainers where useful for consistent environment
 With nothing configured, AI is off and its affordances are hidden. To work on an AI feature,
 set it up the way an operator does ([Setting up AI](../hosting/ai.md)):
 
-- **Settings pages.** Add an endpoint under **Settings → Instance AI → Endpoints** (a local
-  server such as Ollama or llama.cpp, or a cloud key), check **Routes**, then turn the feature on
-  under **Settings → AI features**.
+- **Settings pages.** Choose **Add provider** on **Settings → Server AI** (your own server such as
+  Ollama or llama.cpp, or a cloud key), then turn the feature on under **Settings → AI features**.
 - **AI config file.** Copy [`config/ai.example.yml`](../../config/ai.example.yml) to
   `config/ai.yml` (don't commit it), uncomment what you need (a `preset:` from
   [`config/ai/presets/`](../../config/ai/presets) fills in an endpoint's defaults; keys stay in

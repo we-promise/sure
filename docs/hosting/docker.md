@@ -416,8 +416,8 @@ docker compose -f compose.ai.yml --profile local-ai up -d
 
 ### Setting up AI
 
-Open **Settings → Instance AI → Endpoints** and add an endpoint from a preset: a cloud provider
-with its key, or, with `--profile local-ai`, the **Ollama** preset with the URL
+Open **Settings → Server AI** and choose **Add provider**: a cloud provider with its key, or, with
+`--profile local-ai`, **Ollama** with the address
 `http://ollama:11434/v1` (pull a model first: `docker compose -f compose.ai.yml exec ollama ollama pull llama3.1:8b`).
 Then each household turns features on under **Settings → AI features**. The
 [AI guide's quickstart](ai.md#quickstart) has the steps, and [Local models](ai.md#local-models)
@@ -437,11 +437,11 @@ The external assistant delegates chat to a remote AI agent instead of calling LL
    MCP_USER_EMAIL=your@email.com   # must match an existing Sure user
    ```
 
-2. Add the agent as an endpoint: go to **Settings → Instance AI → Endpoints → Add an endpoint**, pick **Custom**, turn on **External agent** under **Advanced**, and enter the agent's URL (`https://your-agent/v1`) and token.
+2. Add the agent: go to **Settings → Server AI → Add provider**, choose **Hermes**, **OpenClaw** or, for any other, **Set up an agent**, and enter the agent's URL (`https://your-agent/v1`) and token.
 
-3. Put the agent's model in the Chat route: go to **Settings → Instance AI → Routes** and add it under Chat. Its other features keep their own models; an agent answers chat only.
+3. Choose its model from the list it offers. An agent answers chat only; the other features keep their own models.
 
-4. Activate it for each household: go to **Settings → AI features** and select **External**. The choice is offered once the chat route lists an agent.
+4. Activate it for each household: go to **Settings → AI features** and turn on **Let &lt;agent&gt; answer chats**, under Chat. The switch is there once the server has an agent.
 
 To use the bundled OpenClaw service instead of a separately hosted agent, set `OPENCLAW_GATEWAY_TOKEN` in `.env` and start the `external-assistant` profile, which starts OpenClaw without the local Ollama or Open WebUI services. In step 2, its URL is `http://openclaw:18789/v1` and its token is `OPENCLAW_GATEWAY_TOKEN`'s value; or uncomment the OpenClaw section of `ai.example.yml`.
 

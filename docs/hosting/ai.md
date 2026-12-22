@@ -32,61 +32,70 @@ An instance sets AI up in one of three ways, and one owns the configuration at a
 | Setup | How | Changed by |
 | --- | --- | --- |
 | **No AI** (a new install) | Nothing set | — |
-| **The settings pages** (default) | **Settings → Instance AI → Endpoints**, **Routes** and **Documents** | Saving a page; every process reads the change on its next AI call |
+| **The settings pages** (default) | **Settings → Server AI** and **Settings → Documents** | Saving a page; every process reads the change on its next AI call |
 | **The AI config file** | A YAML file, with `AI_CONFIG` pointing at it on the AI workers | Editing the file and restarting those workers; the pages show it read-only |
 
 On a self-hosted install, whoever manages instance settings (the super admin, or the one
-household's admin on a single-household install) sets up the endpoints and routes. Each household
+household's admin on a single-household install) sets up the providers and models. Each household
 then decides which features send its data, on **Settings → AI features**, and each member has their
 own AI switch.
+
+The pages and the file use different words for the same things: a **provider** on the pages is an entry
+under `endpoints` in the file, and **Models for each feature** are its `routes`.
+
+**Where to look:** the AI settings pages are for setting AI up, and each shows whether its own settings
+work and what they cost. **System health → AI** is for what runs it: workers, queues, tracing and the text
+for a bug report. Nothing there can be changed.
 
 ## Quickstart
 
 With a key from a cloud provider such as OpenAI or Anthropic:
 
-1. Open **Settings → Instance AI → Endpoints** and choose **Add an endpoint**.
-2. Pick the provider. Its preset fills in the URL and the provider's usual models, and gives every
-   feature with no models yet the preset's choice.
-3. Paste the key and save. The key is never shown again.
-4. Check **Settings → Instance AI → Routes**: each feature lists the models it will use, first
-   choice first.
-5. On **Settings → AI features**, a household admin turns on the features the household wants.
-6. Each member who chats turns on their own AI switch when Sure asks.
+1. Open **Settings → Server AI** and choose **Add provider**.
+2. Find the provider by its name, or by a model it brings, and choose **Set up**.
+3. Paste the key and save. The key is never shown again. A provider that brings its own models, such as
+   OpenAI or Anthropic, sets up chat by itself, and the other features use chat's models.
+4. If it brings none, choose **Add a model** on its page, then **Use for chat**.
+5. On **Settings → AI features**, a household admin turns on the features the household wants, and AI for
+   themselves. Other members turn on their own AI switch when Sure asks.
 
-No restart is needed. **Settings → Instance AI → AI health** shows whether each feature can run;
-**Run checks** sends each model a small made-up request.
+No restart is needed. Saving a provider sends it a small made-up request, and its row then says whether it
+works. **Run checks** on **Settings → Server AI** checks them all.
 
 To keep the configuration in a file instead, see [The AI config file](#the-ai-config-file).
 
 ## Local models
 
 A model server on your own network (Ollama, llama.cpp, LM Studio or another OpenAI-compatible
-server) is an endpoint like any other. Nothing leaves your network, and calls cost nothing per
+server) is a provider like any other. Nothing leaves your network, and calls cost nothing per
 request, but you need the hardware: a 7–8B model wants about 8 GB of GPU memory, 13–14B models
 16 GB, and 30B+ models 24 GB or more. A CPU works, 10–100 times slower.
 
 ### Adding a model server
 
-On **Settings → Instance AI → Endpoints**, **Add an endpoint** with the server's preset
-(**Ollama**, **llama.cpp** or **LM Studio**), and set:
+On **Settings → Server AI**, choose **Add provider**, then the server's preset (**Ollama**,
+**llama.cpp** or **LM Studio**), and set:
 
-- **URL.** The address Sure's containers reach it on, ending in `/v1`:
+- **Address.** The URL Sure's containers reach it on, ending in `/v1`:
   - **In the same Compose project**, the service name: `http://ollama:11434/v1`, as
     [`compose.example.ai.yml`](../../compose.example.ai.yml) runs it with `--profile local-ai`.
   - **On the Docker host** (running beside Docker rather than in it):
     `http://host.docker.internal:11434/v1` (Ollama's port). On Linux, give the `web` and `worker`
     services `extra_hosts: ["host.docker.internal:host-gateway"]`.
   - Behind the bundled Pipelock proxy, add the host to `NO_PROXY` so local calls go direct.
-- **Location: Local.** An `http://` URL is local unless set otherwise. The **AI features** page
-  shows households whether a feature's models are local or cloud.
-- **Timeout (seconds).** One request's limit. Slow local models need more than the default 60:
-  start at 300.
+- **On your own network.** On for an `http://` address unless set otherwise. Sure then sends the server
+  fewer requests at once, and tells households that their data stays on the server's own network.
+- **Timeout**, on the provider's page. One request's limit. Slow local models need more than the default
+  60 seconds: start at 300.
 - **Models.** Add the models you pulled, each with what it can do (**Tools** for chat, **Structured
   output** for the background features, **Vision** for scanned PDFs, **Embedding** for documents),
   its **context window** and, for background work, its **items per call**.
 
-Then put the models in the routes on **Settings → Instance AI → Routes**, and an embedding model
-(such as `mxbai-embed-large`, 1024 dimensions) on **Settings → Instance AI → Documents**.
+**Add a model** lists what the server has. For Ollama, LM Studio and llama.cpp the form starts from what
+the server says the model can do, without running it. llama.cpp doesn't say whether a model is for
+embedding, so tick that yourself. The context window is filled in only when the server gives the one it's
+running with, not the longest the model was trained for. Then choose **Use for chat** on the provider's page, and an
+embedding model (such as `mxbai-embed-large`, 1024 dimensions) on **Settings → Documents**.
 
 With `compose.example.ai.yml`, pull the models first:
 
@@ -111,7 +120,7 @@ tools. A route entry can set a smaller window for that feature only. Left blank,
 window RubyLLM's model list gives a model it knows, on any endpoint; otherwise Sure doesn't slice by
 tokens.
 
-It must not exceed the server's own. With the `llama_cpp` and `ollama` presets, **AI health**
+It must not exceed the server's own. With the `llama_cpp` and `ollama` presets, a check
 reads the window the server runs the model with, and warns when the model is set to a larger one.
 
 > [!IMPORTANT]
@@ -129,11 +138,11 @@ reads the window the server runs the model with, and warns when the model is set
 
 Three limits apply to a chat turn, over different spans:
 
-- **The endpoint's timeout**: each request to the model, on its own.
-- **Tool rounds per chat turn** (**Settings → Instance AI → Routes → Options**, default 8): how many
+- **The provider's timeout**: each request to the model, on its own.
+- **Rounds of lookups** (**Settings → Server AI**, under **Chat replies**, default 8): how many
   rounds of tool calls one reply may take. A turn costs up to `1 + rounds` model requests; after the
   last round the model answers once more without tools.
-- **Chat turn timeout** (same place, default 90 seconds, at least 30): the whole turn. Its clock
+- **Time limit** (same place, default 90 seconds, at least 30): the whole turn. Its clock
   starts when the reply's job starts.
 
 Size the turn timeout as a sum, not just a number larger than the endpoint's:
@@ -183,6 +192,7 @@ the model if it can do more or less.
 | `anthropic` | Anthropic | anthropic | cloud | https://api.anthropic.com | `claude-sonnet-5-5`, `claude-haiku-5-5` | chat, bill_setup, extract_pdf: `claude-sonnet-5-5`; categorize, detect_merchants, enhance_merchants: `claude-haiku-5-5` | set per model |
 | `cohere` | Cohere | compatible | cloud | https://api.cohere.ai/compatibility/v1 | none: add the server's | none | tools, streaming, structured_output |
 | `gemini` | Google Gemini | compatible | cloud | https://generativelanguage.googleapis.com/v1beta/openai | none: add the server's | none | tools, vision, streaming, structured_output |
+| `hermes` | Hermes | compatible | local | http://hermes:8642/v1 | none: add the server's | none | set per model |
 | `jev` | Jev (TypeSafe) | jev | cloud | https://api.typesafe.ai | `jev-latest` | categorize: `jev-latest` | set per model |
 | `jev_local` | Jev (self-hosted) | jev | local | your server's | none: add the server's | none | judge |
 | `jev_openrouter` | Jev (OpenRouter) | jev | cloud | https://openrouter.ai/api/v1 | none: add the server's | none | judge |
@@ -191,6 +201,7 @@ the model if it can do more or less.
 | `mistral` | Mistral | compatible | cloud | https://api.mistral.ai/v1 | `mistral-ocr-latest` | none | tools, streaming, structured_output |
 | `ollama` | Ollama | compatible | local | http://host.docker.internal:11434/v1 | none: add the server's | none | streaming, structured_output |
 | `openai` | OpenAI | compatible | cloud | OpenAI's | `gpt-6.2-sol`, `gpt-6-luna`, `text-embedding-3-small` | chat, bill_setup, extract_pdf: `gpt-6.2-sol`; categorize, detect_merchants, enhance_merchants: `gpt-6-luna` | set per model |
+| `openclaw` | OpenClaw | compatible | local | http://openclaw:18789/v1 | none: add the server's | none | set per model |
 | `openrouter` | OpenRouter | compatible | cloud | https://openrouter.ai/api/v1 | none: add the server's | none | tools, streaming, structured_output |
 <!-- /ai:presets_doc -->
 
@@ -259,18 +270,18 @@ your own network), and put its model first in the Categories route.
   requests: 8 at a time on TypeSafe's API, one at a time on a local server unless the endpoint's
   **Parallel requests** says more.
 - **Confidence threshold.** Only answers from TypeSafe's Jev are held back by the household's
-  threshold (**Settings → Categorization**, a preview feature), since only its confidence has been
+  threshold (**Settings → AI features**, under Categories, a preview feature), since only its confidence has been
   checked. Other decision models' answers, and a self-hosted server's, always apply.
 - **At most 254 categories.** Jev picks from at most 255 options, one of them "no category", so a
   household with more can't be categorized with Jev: its runs fail and say so.
 - **Failover.** A model after Jev on the Categories route takes over only when Jev fails before
   answering. A rejected key or spent credit ends the run; start it again once it's fixed.
-- **Usage.** Each Jev request is a row on the LLM Usage page, grouped per batch.
+- **Usage.** Each Jev request is a row in Usage history, grouped per batch.
 
 ### Extra headers
 
 Some gateways require custom headers (OpenRouter's `HTTP-Referer`, a gateway's project id). Set
-them in an endpoint's **Extra headers (JSON)** under **Advanced**, or `extra_headers:` in the AI
+them in **Extra headers (JSON)** on the provider's page, or `extra_headers:` in the AI
 config file:
 
 ```yaml
@@ -287,12 +298,23 @@ extra_headers:
 
 ## Routes, failover and households
 
-**Settings → Instance AI → Routes** lists each feature's models, in the order they're tried: Chat,
-Categories, Merchants, Bills and PDF import (document search's model is on **Documents**). Only
-models that can do the feature can be added; **Copy chat route** fills a feature with chat's. A
-model's **Advanced** settings (JSON mode, prompt folder, reasoning effort, context window) apply to
-that entry only. **Options** holds the tool rounds per chat turn, the chat turn timeout and **Local
-chat first**.
+**Settings → Server AI** holds everything the server's AI runs on:
+
+- **Providers.** A cloud company, a server on your own network, or an agent. **Add provider** lists
+  the presets in `config/ai/presets` and finds one by its name or by a model it brings. It asks only
+  for what connecting needs; the name, timeout, JSON mode and other settings are on the provider's
+  own page afterwards. A key is never shown back; leave the field as it is to keep it.
+- **Add a model** loads the provider's own list. A model Sure knows is added with what it can do
+  already filled in. For any other, choose **Set up** and say what it can do. If the list can't
+  load, type the name.
+- **Models for each feature.** Chat has a list of models, tried in order. Categories, Merchants,
+  Bills and PDF import each have **Use chat's models**, which is on to begin with: they use the
+  same models and thinking, and change when chat does. Turn it off to give a feature a list of its
+  own. A model that can't do the feature is skipped. **Thinking** sets how much a model
+  thinks for that feature, for models that can.
+- **Chat replies** holds the time limit, the rounds of lookups and **Answer chat first**.
+
+In the AI config file, each feature's own list is always the one used.
 
 **Failover.** The first model is the normal choice. When it fails before answering (it's down, rate
 limited, over its spending limit, or marked down after failed calls), the next one takes over. Chat
@@ -300,34 +322,33 @@ fails over only at the start of a turn, before the first piece of text; the repl
 model answered ("switched from" the first). A model that can't be reached is skipped by real calls
 for a minute.
 
-**Spending limits.** Each endpoint has a **monthly spending limit**: once that month's estimated
+**Spending limits.** Each provider has a **monthly limit**: once that month's estimated
 spend reaches it, its paid models stop until the 1st (UTC), and its models priced at $0 keep running.
 A model with no price on the page or in RubyLLM's registry counts as paid, since its spend can't be
 counted.
 
 **A household's own models, keys and limit.** On **Settings → AI features**, a household admin can also:
 
-- **Settings → Keys and spending.** Add the household's own key on any of the server's cloud
-  endpoints (not local servers or agents). Every call the household makes on that endpoint then
-  uses its key, and it pays for them, except comparison (shadow) runs: they stay on the server's
-  key and count toward the server's limits. A saved key is checked on an AI worker, and the page shows
-  "Checking…", then "Working" or why it failed. Where an admin also manages the instance, the key
-  field appears only for endpoints with no key of their own. Under **Our models** the household
-  adds models on its keys, with suggestions, capabilities and prices from RubyLLM's registry for
-  OpenAI, Anthropic, OpenRouter, Gemini and Mistral endpoints. The **Spending** card shows the
-  month's spend on the server's keys and on the household's own, and the household's own monthly
-  limit, which stops paid models on its keys.
-- **Settings → Our routes.** Customise any feature's models for the household (except document
-  search), from the server's models and its own; a feature it hasn't customised uses the server's
-  route. **Turn off** stops the household using AI for that feature.
+- **Choose our own** models for any feature (except document search), from the server's and the
+  household's, with their own order and thinking. **Use chat's models** works as it does for the
+  server: it follows the household's chat models when it has its own, else the server's. **Use the
+  server's models** goes back. A feature whose last model is removed stops: it never moves to the
+  server's models by itself, which may send data somewhere the household didn't choose.
+- **Add our key** to any outside provider the server lists (not one on your own network, or an
+  agent). Every call the household makes to it then uses that key, and it pays for them. A saved key
+  is checked on an AI worker. The household can then add models of its own there, picked from the
+  provider's list; they always run on its key.
+- Set **our limit** on what its own keys may spend each month.
 
-A super admin sets each household's limit on the server's keys on **Settings → Instance AI →
-Households**, which shows each household's spend on the server's keys and never its own keys or
-spend. Deleting an endpoint or model deletes the household keys, models and route entries on it; the
-delete dialog says how many, and **Settings → Debug logs** records it. A household route with no
-models left is turned off and shows "Not configured": it never falls back to the server's route,
-which may send data somewhere the household didn't choose. Renaming an endpoint in the AI config
-file counts as deleting it.
+**With one household**, these are the server's own settings, so AI features shows the server's models
+instead, and hides the household's keys and limit. They appear for both households when another
+joins, and nothing the first one runs changes.
+
+A super admin sets each household's limit on the server's keys on **Settings → Server AI**, under
+Household limits. It shows each household's spend on the server's keys, never its own keys or spend.
+Deleting a provider or model also deletes the household keys, models and places in lists that need it;
+the delete dialog says how many, and **Settings → Debug logs** records it. Renaming a provider in the AI
+config file counts as deleting it.
 
 **Which AI features are available** is decided in one place, from the same configuration: a page,
 button, rule action or MCP tool appears only when a configured model can do the work. For example,
@@ -336,19 +357,22 @@ on Anthropic too.
 
 ### Turning AI features on (consent)
 
-Each household decides which AI features send its data, on **Settings → AI features** (family admins only). The page has six rows: Chat, Categories, Merchants, Bills, PDF import and Documents. Each shows what it sends, the endpoints its route may use (local or cloud) and its status.
+Each household decides which AI features send its data. A family admin has a switch for Chat, Categories, Merchants, Bills and PDF import on **Settings → AI features**, and one for document search on **Settings → Documents**. While a feature is off, its row says what turning it on would send, and to which providers, including those used only when the first is down. A switch applies at once.
 
-- **A new household starts with every row off.** At onboarding, an admin who is the household's only member and chooses AI also turns every row on, while every row is still off and the instance has an AI model; the step says so and lists what each sends. Otherwise the admin turns rows on in Settings → AI features. In a household with other members, each person's answer covers only their own account, and the admin turns rows on in Settings. Nothing at onboarding turns a row off.
+- **A new household starts with every feature off.** At onboarding, an admin who is the household's only member and chooses AI also turns every feature on; the step says so and lists what each sends. In a household with other members, each person's answer covers only their own account, and the admin turns features on in Settings. Nothing at onboarding turns a feature off.
+- **Categories and Merchants run from a rule.** Turning one on adds a rule for new transactions, after the household's other rules, unless one already has that action. If the rule is off or deleted, the row says so and offers to start it. Turning the feature off leaves the rule alone.
+- **Categories and Merchants also have the switch on their own pages.** A panel at the top of **Settings → Categories** and **Settings → Merchants** shows, in rule order, everything that fills them in: the household's rules, what Sure learned from its history (no AI, on this server) and AI. **Tune** there opens the settings for learning from history, which used to be **Settings → Classifier**.
+- **A feature with no model that can do it has no switch**, unless it's already on, so it can always be turned off.
 - **Members also need their own AI switch** for chat, bills and document search. PDF import doesn't: uploading the PDF is the request.
 - **An admin can turn AI off for one member or guest**, in the page's Members section. That stops chat, bill suggestions, PDF import and document search for them, and they're told who did it. Background features still cover their transactions. Allowing them again restores their own choice; an admin can't turn AI on for someone, and admins themselves can't be turned off.
 - **Members are emailed** when Categories or Merchants is turned on, because those run in the background on everyone's transactions.
-- **Consent covers what the row sent when it was turned on.** A release whose feature sends more pauses that row until an admin reviews it; one that sends less doesn't.
-- **Chat mode.** The Chat row picks **Builtin** (the chat route's models, with Sure's tools) or **External** (an [external assistant](#external-ai-assistant), offered when the chat route lists an agent endpoint). Turning the Chat row off removes the in-app chat for the household: the chat sidebar and its toggle, the mobile Assistant tab, and the buttons that start a chat, including the bills AI review. Bring your own agent and connect it through [MCP](mcp.md), which keeps working. Smart fill and smart configuration don't start a chat, so they follow the Bills row.
+- **Consent covers what the feature sent when it was turned on.** A release whose feature sends more pauses it until an admin chooses **Allow**; one that sends less doesn't. Changing to another provider doesn't ask again: the row names whoever gets the data.
 - **Documents** decides indexing on its own: turning it on indexes the statements already stored, whoever uploaded them. Turning it off stops indexing and search, and deletes nothing already indexed.
   - **What it sends depends on where documents go:** text chunks to an embedding model, whole files to a vector store such as OpenAI's. Moving between the two asks the household again.
-  - **A new embedding model or store** deletes nothing, nor does a household's own key on a vector store such as OpenAI's (the store lives in that key's account; a new key on an embedding model needs no re-index). Documents indexed before are listed under Documents and aren't searched until an admin chooses **Re-index here** (each kept file is sent again, and its older copy is deleted once the new one is made) or **Delete older copies**.
+  - **A new embedding model or store** deletes nothing, nor does a household's own key on a vector store such as OpenAI's (the store lives in that key's account; a new key on an embedding model needs no re-index). Documents indexed before are listed on **Settings → Documents** and aren't searched until an admin chooses **Re-index here** (each kept file is sent again, and its older copy is deleted once the new one is made) or **Delete older copies**.
   - **Files kept after indexing:** **Keep uploaded documents** (off by default) keeps an upload's file so it can be re-indexed later; **Keep statement files** (on by default), when off, drops a statement's file once it's indexed and its import is final. A dropped file can't be downloaded, read again or re-indexed; the vault says "File not kept". Neither switch changes files already stored.
-- **Shadow comparisons** are a switch under Categories, shown when the instance has a comparison route (`shadow_categorize`). With it on, a share of the household's categorization runs, set by the instance's operator beside the comparison route on **Settings → Instance AI → Routes** (`settings: ai_shadow_rates:` in the AI config file), also runs on that route, and the row shows how often the two agree. Its answers are never applied.
+- **Compare with a second model** is a switch under Categories, shown when the server has a comparison model (the `shadow_categorize` route). With it on, a share of the household's categorization runs also goes to that model, and the row shows how often the two agree. Its answers are never applied. The model and the share are set on **Settings → Server AI**, under Categories, or in the same row when the server has one household.
+- **Upgrading** keeps what ran before: background rows are on where an active admin had AI on, a member's rows where anyone in the household had it on, and shadow comparisons where the household had a shadow rate. The shadow rate is now the instance's: an instance with one household keeps that household's rate; with several, it starts at 0, so set it on **Settings → Server AI**, under Categories.
 - **Tracing:** with Langfuse keys set (content mode), the page names the Langfuse host, since prompts and answers go there too.
 
 ## The AI config file
@@ -388,13 +412,13 @@ routes:
 
 settings:
   vector_store_backend: pgvector   # with qdrant, QDRANT_URL and QDRANT_API_KEY stay environment variables
-  ai_local_chat_first: false       # "Local chat first" under Settings → Instance AI → Routes → Options
+  ai_local_chat_first: false       # "Answer chat first" on Settings → Server AI
 ```
 
 **What setting `AI_CONFIG` does**, at the next start of the AI workers:
 
-- **The file owns every instance-wide AI value.** The Instance AI pages become read-only and say
-  "Set by the AI config file". Household settings (AI features, Our routes, Keys and spending) are
+- **The file owns every instance-wide AI value.** Server AI and the server's part of Documents
+  become read-only and say where the configuration comes from. What households choose on AI features is
   never in the file.
 - **Endpoints are matched by name.** An endpoint or model the database has and the file doesn't is
   deleted, with the household keys, models and route entries on it; **Settings → Debug logs**
@@ -452,14 +476,17 @@ Sure's AI assistant can search documents that have been uploaded to a household'
 are indexed in a **vector store**, and the assistant's `search_family_files` tool retrieves the
 passages relevant to a question.
 
-**Settings → Instance AI → Documents** sets it up: the one **embedding model** document search uses,
-its **search score threshold**, and the **store**:
+**Settings → Documents** sets it up, under **For this server**: the **store**, the one **embedding model**
+document search uses, and its **match score**. Below them is the **provider** behind the choice, with its
+address, key and monthly limit. It's the same provider **Server AI** lists, so a change here also applies
+to anything else that uses it. **Add a model or provider** sets one up without leaving the page.
 
 | Store | Where vectors are kept | Needs |
 | --- | --- | --- |
 | **pgvector** (this database) | A chunks table per vector size in PostgreSQL | The `pgvector/pgvector:pg18-trixie` image instead of `postgres:18`, and an embedding model |
-| **The endpoint's vector store** | OpenAI's vector stores, which chunk, embed and search themselves | An embedding model on an endpoint with **Vector store** on (the `openai` preset) |
-| **Qdrant** | Not implemented yet | `QDRANT_URL` and `QDRANT_API_KEY` stay environment variables |
+| **OpenAI** | OpenAI's vector stores, which get whole files, and chunk, embed and search them | A provider that keeps documents (the `openai` preset) |
+
+Sure can't use Qdrant yet: a server set to it indexes nothing, and the page asks for another store.
 
 There's one model and no fallback: vectors from two models can't be searched together. With none,
 document search is off.
@@ -468,7 +495,7 @@ document search is off.
   `/var/lib/postgresql` volume layout; to move an existing PostgreSQL 16 database, see
   [PostgreSQL major version upgrades](docker.md#postgresql-major-version-upgrades). Sure enables the
   `vector` extension and creates the chunks table (`vector_store_chunks_<size>`) when it first
-  indexes a document, provided the database user has permission. If **AI health** says the
+  indexes a document, provided the database user has permission. If the page says the
   extension is available but not enabled, connect as the PostgreSQL superuser and run
   `CREATE EXTENSION vector;`.
 - **Embedding dimensions** must match the model (`mxbai-embed-large` uses 1024;
@@ -481,8 +508,8 @@ document search is off.
   guarantee.
 - **A new embedding model or store deletes nothing.** Vectors from different models aren't
   comparable, so Sure starts a new store for each household. Documents indexed with the earlier
-  model aren't searched until each household's admin re-indexes or deletes them on **Settings → AI
-  features** (Documents row), which needs the document's file kept. A chunks table no household
+  model aren't searched until each household's admin re-indexes or deletes them on **Settings →
+  Documents**, which needs the document's file kept. A chunks table no household
   uses any more can be dropped once its documents are re-indexed or deleted.
 - **Embeddings go through the same HTTP stack as every other AI call** (proxy, retries, usage rows
   under `embed` and `search_documents`). OpenAI's vector store embeds files and queries on its side,
@@ -527,7 +554,7 @@ Sure reads an uploaded PDF in one of four ways, then checks what the model retur
 | **OCR** | The PDF import route has a model with **OCR** | Each page as an image to the OCR model, then its transcription to the text model |
 
 - **PDF import needs a model with structured output on its route.** A model without **Vision**
-  imports PDFs with a text layer as text; a scan is refused and fails with the reason. AI health
+  imports PDFs with a text layer as text; a scan is refused and fails with the reason. The model's check
   shows the Vision check as not supported when it recognizes the refusal (llama.cpp's and Ollama's
   "image input is not supported"), and as failing when the server words it differently.
 - **Auto, the default, tries them in that order**, skipping a way the model can't do. A scan with no
@@ -554,7 +581,7 @@ Sure reads an uploaded PDF in one of four ways, then checks what the model retur
   statements.
 - **Pages are rendered by `pdftoppm`** (poppler-utils, in the Docker image) in a child process with
   an empty environment, a 30-second timeout, CPU and memory limits, and a page range; a page over 25
-  million pixels is refused. A missing `pdftoppm` shows as such on **AI health**.
+  million pixels is refused. A missing `pdftoppm` shows as such on **Settings → Server AI**.
 - **OpenAI-compatible servers never get the PDF file itself**: llama.cpp and Gemini's compatible API
   refuse it, and OpenRouter charges to parse it.
 
@@ -571,13 +598,14 @@ The external assistant handles **chat only**. The background features keep using
 
 **Setting it up:**
 
-1. On **Settings → Instance AI → Endpoints**, **Add an endpoint → Custom**, and turn on **External agent** under **Advanced**.
-2. Enter the gateway's URL (such as `http://openclaw:18789/v1`) and token, and optionally an **Agent ID** and the **Allowed emails** (people who may use it; blank lets everyone in a household that chose it).
-3. Save the agent's model on the endpoint's page: **Load models** lists what the gateway offers, or **Add model** takes its name (such as `openclaw/main`).
-4. Add that model to the **Chat** route on **Settings → Instance AI → Routes**.
-5. Each household that should use it picks **External** as the chat mode on **Settings → AI features**.
+1. Go to **Settings → Server AI → Add provider** and choose **Hermes** or **OpenClaw** (also for AlphaClaw), or **Set up an agent** for any other
+2. Enter its address and key, then choose its model from the list it offers
+3. Give it a connection back to Sure, so it can look things up (see [MCP Callback Endpoint](#mcp-callback-endpoint), and its own access on **Settings → Connected agents**)
+4. Each family that should use it turns on **Let &lt;agent&gt; answer chats** on **Settings → AI features**
 
-In the AI config file, it's an endpoint with `agent: true` and `agent_settings:`; the commented `ai.example.yml` has one for the AI compose's OpenClaw, which shares `OPENCLAW_GATEWAY_TOKEN` with the gateway. Set that token to a long random value: unset, the gateway accepts `changeme` and the file doesn't load. An endpoint saved before (from `EXTERNAL_ASSISTANT_TOKEN`) keeps the token it saved, so when the gateway's token changes, enter the new one on the endpoint too, then send a chat to check.
+With several agents, the first answers and the next takes over if it's down. Their order is on **Settings → Server AI**. Who may use an agent, and which of OpenClaw's agents answers, are on the agent's own page.
+
+In the AI config file, it's an endpoint with `agent: true` and `agent_settings:`; the commented `ai.example.yml` has one for the AI compose's OpenClaw, which shares `OPENCLAW_GATEWAY_TOKEN` with the gateway. Set that token to a long random value: unset, the gateway accepts `changeme` and the file doesn't load. An endpoint saved before (from `EXTERNAL_ASSISTANT_TOKEN`) keeps the token it saved, so when the gateway's token changes, enter the new one on its page too, then send a chat to check.
 
 #### How it works
 
@@ -750,11 +778,11 @@ AI work runs in the Sidekiq `worker`, in capsules of its own, so a slow model ca
 
 - `RAILS_MAX_THREADS` sizes the worker's database pool, as before, and is split between the default and `ai` capsules. It must be greater than `RAILS_AI_MAX_THREADS` (so at least `2` by default): a capsule with 0 threads stops the worker from starting ("Concurrency of 0 is not supported"). The `ai_chat` threads come on top; each holds a database connection only for each query, so the pool doesn't usually need to grow. Puma reads the same variable, so if you lower it for the web service to save memory, set the worker's separately.
 - **`RAILS_AI_MAX_THREADS=0`** (or a negative value) leaves both AI capsules out of that worker. With several workers sharing one local model host, set it on all but one, so one worker sends that host its AI work.
-- **Chat has its own threads,** as many as `RAILS_AI_MAX_THREADS`, so it never waits for a background job's thread. With **Local chat first** turned on, it goes first at a local model too (next point).
-- **With Local chat first turned on, a local model host takes requests in lane order.** Each worker asks a llama.cpp server how many slots it has (`/props`) and sends it at most that many AI requests at once, or the endpoint's parallel requests (one by default) for another server. A PDF import or document waits for a slot; a background job that finds none free runs again a few seconds later, and a chat or another interactive request interrupts background work, which is sent again afterwards; a request interrupted twice then runs to its end. The interrupted request's work is lost, and llama.cpp stops reading a long prompt only between batches, so a chat can wait for one batch. With two or more slots, one is kept for interactive requests. Local requests give up connecting after 10 seconds, so a host that's off doesn't hold a slot. Through an HTTP proxy, an interrupt frees the server only if the proxy also closes its connection to it, and a dead host answers only after the proxy's own timeout, so put local model hosts in `NO_PROXY`. Each worker process keeps its own count, so use one worker process with this setting. With the setting off (the default), Sure sends local requests as they come and the server queues them itself.
-- **Prompt and background work take turns.** The `ai` capsule picks between `ai_prompt` and `ai_background` at random on each fetch, so a long PDF backlog can't stop categorization. For a household running a local model on its own hardware, **Local chat first** under **Settings → Instance AI → Routes → Options** (or `ai_local_chat_first: true` in the AI config file) runs waiting PDF imports and document indexing before background work instead; background work then waits while any prompt work is queued. It also makes **Stop** in chat close the request to the model at once, which frees the model server; without it, a Stop shows at once but the request ends when the model sends its next piece of text. Neither interrupts the AI job already running. Auto-categorization, merchant-detection and merchant-enhancement jobs run one batch each, of at most the model's **items per call** (default `25`), fewer if the batch doesn't fit the context window, and enqueue the rest at the back of the queue, so a large run takes turns with other households' work; PDF import and chat jobs can make several calls. With one AI thread, a PDF import waits behind the AI job already running.
+- **Chat has its own threads,** as many as `RAILS_AI_MAX_THREADS`, so it never waits for a background job's thread. With **Answer chat first** turned on, it goes first at a local model too (next point).
+- **With Answer chat first turned on, a local model host takes requests in lane order.** Each worker asks a llama.cpp server how many slots it has (`/props`) and sends it at most that many AI requests at once, or the endpoint's parallel requests (one by default) for another server. A PDF import or document waits for a slot; a background job that finds none free runs again a few seconds later, and a chat or another interactive request interrupts background work, which is sent again afterwards; a request interrupted twice then runs to its end. The interrupted request's work is lost, and llama.cpp stops reading a long prompt only between batches, so a chat can wait for one batch. With two or more slots, one is kept for interactive requests. Local requests give up connecting after 10 seconds, so a host that's off doesn't hold a slot. Through an HTTP proxy, an interrupt frees the server only if the proxy also closes its connection to it, and a dead host answers only after the proxy's own timeout, so put local model hosts in `NO_PROXY`. Each worker process keeps its own count, so use one worker process with this setting. With the setting off (the default), Sure sends local requests as they come and the server queues them itself.
+- **Prompt and background work take turns.** The `ai` capsule picks between `ai_prompt` and `ai_background` at random on each fetch, so a long PDF backlog can't stop categorization. For a household running a local model on its own hardware, **Answer chat first** under **Settings → Server AI** (or `ai_local_chat_first: true` in the AI config file) runs waiting PDF imports and document indexing before background work instead; background work then waits while any prompt work is queued. It also makes **Stop** in chat close the request to the model at once, which frees the model server; without it, a Stop shows at once but the request ends when the model sends its next piece of text. Neither interrupts the AI job already running. Auto-categorization, merchant-detection and merchant-enhancement jobs run one batch each, of at most the model's **items per call** (default `25`), fewer if the batch doesn't fit the context window, and enqueue the rest at the back of the queue, so a large run takes turns with other households' work; PDF import and chat jobs can make several calls. With one AI thread, a PDF import waits behind the AI job already running.
 - **Visible waiting:** a chat that waits for another interactive request at its local model host says "Waiting in line ..." in its bubble. A chat still in the queue, or waiting for its model host, isn't given up on: the chat turn timeout counts from when its job starts. A message whose job never started is queued again after a minute, and after ten minutes the chat offers Retry instead.
-- **Chat reservation:** with **Local chat first** turned on, while you click into or type in the chat box, and chat's model is local, that host starts no new PDF or background AI request for 60 seconds, so your message reaches the model next. PDF requests wait, and background jobs come back later; a request that is already running isn't interrupted until you send the message, which also ends the hold. Back-to-back holds stop after 15 minutes and resume 60 seconds later, so background AI work gets a turn. While work is put off, a bubble above the chat box shows the countdown, or says one is still finishing. A cloud model holds nothing. With an external assistant, whose own models may be on any of your local model hosts, typing and the assistant's whole answer hold new background requests off all of them; PDF requests still start, and a request or a local Jev batch already running finishes first. With the setting off, nothing is held.
+- **Chat reservation:** with **Answer chat first** turned on, while you click into or type in the chat box, and chat's model is local, that host starts no new PDF or background AI request for 60 seconds, so your message reaches the model next. PDF requests wait, and background jobs come back later; a request that is already running isn't interrupted until you send the message, which also ends the hold. Back-to-back holds stop after 15 minutes and resume 60 seconds later, so background AI work gets a turn. While work is put off, a bubble above the chat box shows the countdown, or says one is still finishing. A cloud model holds nothing. With an external assistant, whose own models may be on any of your local model hosts, typing and the assistant's whole answer hold new background requests off all of them; PDF requests still start, and a request or a local Jev batch already running finishes first. With the setting off, nothing is held.
 - **One AI thread suits a model that serves one request at a time,** such as a local model on CPU: background calls then run back to back, keeping the model's prompt cache warm. If your provider serves requests in parallel (hosted APIs, or a local server with several slots), raise `RAILS_AI_MAX_THREADS`, and `RAILS_MAX_THREADS` by the same amount so the default capsule keeps its threads. It also sets how many chats the worker answers at once, external assistant chats included. An agent that answers one chat at a time, such as OpenClaw on one local model, gains nothing from more: the next chat only waits in the agent instead of in the queue, with its time already running.
 - **The worker must load `config/sidekiq.yml`,** as `bundle exec sidekiq` does by default. A worker started with its own queue list (`sidekiq -q …`, a custom Helm `worker.command`) doesn't get the AI capsules. If no worker polls `ai_interactive`, `ai_prompt` and `ai_background`, **System health** (`/admin/system_health`) and the site-wide banner report "No worker is processing the AI queues", and the chat page warns that responses may not be delivered. Keep `-C config/sidekiq.yml`; adding `-q ai_interactive -q ai_prompt -q ai_background` also works, but AI jobs then share that worker's threads, and chat has no threads of its own.
 - **System health:** AI backlog doesn't count towards "queue backed up" (a large merchant-detection run can queue for hours), but "Oldest job age" still includes it. Check the queue table or `/sidekiq` to see which queue is waiting.
@@ -768,7 +796,7 @@ Queue and job-class changes from earlier releases, and what a custom `sidekiq.ym
 ### Tracing modes: content or metadata
 
 AI calls made through Sure's AI transports are traced in one of two modes, never both. Health
-checks aren't traced in either: they carry no household data. **Settings → Instance AI → AI health**
+checks aren't traced in either: they carry no household data. **System health → AI**
 shows the web process's mode and the host that gets the traces, and each worker's mode. The mode
 follows the variables you set:
 
@@ -819,14 +847,13 @@ most privacy, self-host Langfuse, or use `metadata` mode.
 row. **Usage history** there (`/settings/ai/usage`) shows what each feature used on each model, this
 month or between two dates: calls, tokens, cost and cost per call, with comparison (shadow) runs on
 rows of their own. A model without a known price shows "N/A", not zero. If the household added its
-own keys, the cost is split between them and the server's. **This month** sets the dates to this
-month in the household's time zone; the spending limits count the month in UTC, so near the 1st the
-two totals can differ by a few hours of calls.
+own keys, the cost is split between them and the server's. The month is the one the
+spending limits count, from the 1st in UTC.
 
-A super admin sees the same table for each household on **Settings → Instance AI → Households**,
-for this month and the server's keys only. The menu lists that page once a second household exists,
-or a limit is set for the only one. To see why a household reached its limit, look for comparison
-runs that could be turned off, and for a costly model on a feature that a cheaper one could do.
+A super admin sees the same table for each household on **Settings → Server AI**, under
+**Household limits**, for this month and the server's keys only. It's there once a second household
+exists, or a limit is set for the only one. To see why a household reached its limit, look for comparison runs that could
+be turned off, and for a costly model on a feature that a cheaper one could do.
 
 Below the totals, the usage page shows one row per AI call. A call that took several requests (a retried
 `429` or `503`, for example) opens to show each request with its status, tokens, cost and error,
@@ -892,7 +919,7 @@ Sure resolves the proxy once for its AI clients: `HTTPS_PROXY`, then `HTTP_PROXY
 scheme of the server it calls, honouring `NO_PROXY` (CIDR blocks such as `10.0.0.0/8` included).
 Loopback addresses (`127.0.0.0/8`, `::1`, `localhost`) never go through the proxy. `NO_PROXY`
 matches a host exactly as written: `127.0.0.1` doesn't cover `localhost`. This covers every AI
-transport, the external assistant and the AI health checks.
+transport, the external assistant and the checks.
 
 ## Model recommendations
 
@@ -913,31 +940,39 @@ for model-versus-context tradeoffs and a repeatable comparison checklist.
 - **Cloud:** the chat models, or a cheaper one such as `gpt-6-luna`, `claude-haiku-5-5` or
   `gemini-3.5-flash-lite`; Jev for categorization.
 - **Local:** any model that works for chat; smaller ones may suffice. Some models don't follow JSON
-  schemas: check with **AI health**'s structured output check.
+  schemas: **Run checks** on **Settings → Server AI** tries it.
 
 ## Troubleshooting
 
-Start at **Settings → Instance AI → AI health** (super admins). Opening it calls no model: it shows
-what the workers last found.
+Each AI setting shows whether it works, beside the control that changes it. Opening a page calls no
+model: it shows what the workers last found.
 
-- **What can't run**: each AI feature that can't run on this instance, and why.
-- **Models**: every model a feature uses, whether it's up, what its last checks found, and whether
-  Sure is skipping it for now because calls to it failed.
-- **Document store**: the store in use, and pgvector's extension and tables.
+- **Settings → Server AI** lists each provider's last checks, what's wrong with it and what uses it, and says how many
+  things need attention. A provider's own page shows the same.
+- **Settings → Documents** has the document store's check, and its embedding provider's beside the
+  address and key that fix it.
+- **Settings → AI features** says on each row when a household's feature can't run, and why.
+- **Settings → Server AI**, under Categories, shows how often a second model agreed, by confidence.
+
+What runs the AI is on **System health → AI** (`/admin/system_health?tab=ai`), for whoever manages the
+server. Nothing there can be changed:
+
+- **AI workers**: each AI worker, what waits in each AI queue, and each of your own model servers' place
+  count with **Answer chat first** on.
 - **Last 7 days**: per model and feature, the share of answers that couldn't be used, and of calls it
   took over from another model. Calls on a household's own key aren't counted.
-- **Comparison with a second model**: how often the two agreed, by confidence.
-- **Lanes and workers**: what waits in each AI queue, each AI worker, and each local model host's
-  place count with **Local chat first** on.
 - **Configuration and tracing**: what sets the AI configuration, and where traces go.
-- **Diagnostics**: text to paste into a bug report. It holds no keys, web addresses, household names,
-  prompts or transactions, and your own server names are replaced (`local-1`).
+- **Details for a bug report**: text to paste. It holds no keys, web addresses, household names, prompts
+  or transactions, and your own server names are replaced (`local-1`).
+
+Saving a provider or one of its models checks the ones in use. **Run checks** on Server AI checks them
+all, and **Check** on Documents only the store.
 
 **Run checks** queues one job per model on the `ai_background` queue, so the checks need a worker
-running the AI capsules. Each check uses the model's own endpoint, key, headers and **timeout**, as
-real calls do: raise the endpoint's timeout if a slow model times out. First comes whether the model
-is up, as the endpoint's **Health check** is set (**List models**, or **Send a tiny chat**, which also
-catches a spent balance); then each capability it declares:
+running the AI capsules. Each check uses the model's own provider, key, headers and **timeout**, as
+real calls do: raise the provider's timeout if a slow model times out. First comes whether the model
+is up, as the provider's check is set (**List models** or **Send a tiny chat**); then each capability
+it declares:
 
 | Capability | What is sent |
 | --- | --- |
@@ -946,12 +981,19 @@ catches a spent balance); then each capability it declares:
 | Embedding | One short text |
 | Judge | One made-up transaction |
 
-Your data is never sent, but a paid provider charges for these requests. An external assistant is
-only asked for its list of models, never sent a chat. Streaming, reasoning and confidence are shown
-as declared only. A model checked less than a minute ago isn't checked again. Results are kept for
-24 hours in Sidekiq's Redis, and marked as possibly out of date after five minutes. Failed checks
-are written to **Settings → Debug logs** and to the log, with addresses redacted and without
-credentials.
+Your data is never sent, but a paid provider charges for these requests. An external assistant is only
+asked for its list of models, never sent a chat. Streaming, reasoning and confidence are shown as
+declared only. A model checked less than a minute ago isn't checked again. Results are kept for 24
+hours in Sidekiq's Redis, with their age. They appear on an open page as they arrive when Action Cable
+uses Redis; in development, reload it yourself.
+
+A model that can't be reached is also skipped by real calls for a minute, so its features move to the
+next model on their route. Failed checks are written to **Settings → Debug logs** and to the log, with
+addresses redacted and without credentials.
+
+With the `llama_cpp` and `ollama` presets, a check also reads the context window the server runs the
+model with, and warns when the model is set to a larger one. Ollama reports a loaded model's own
+window, else the most the model can take.
 
 **A feature stops working.** Each row of **Settings → AI features** says when its feature can't
 run, and why. Family admins also see a banner on every page when a feature that worked has stopped:
@@ -959,9 +1001,9 @@ every model it could use is down, a spending limit is reached, or it now sends m
 household agreed to. Dismissing the banner hides those problems until the next sign-in.
 
 **Workers with different configurations.** Each AI worker publishes which AI configuration it
-loaded when it started. AI health warns, and names the workers, when they loaded different ones:
+loaded when it started. System health warns, and names the workers, when they loaded different ones:
 give them all the same `AI_CONFIG` file and restart them. It also warns when more than one AI worker
-runs with **Local chat first** on and a local model host, because each worker counts that host's
+runs with **Answer chat first** on and a local model host, because each worker counts that host's
 requests on its own. Changes made on the pages reach every process without a restart.
 
 ### Chat fails with a bare "404" (a model without tools)
@@ -973,7 +1015,7 @@ provider error), while the same model works for categorization.
 request carries a `tools` payload. A model without function calling rejects it; OpenRouter answers
 `404` for models such as `tngtech/deepseek-r1t2-chimera:free`.
 
-**Confirm it:** **Run checks** on AI health. Under the model, **Tools** says *The server refuses
+**Confirm it:** choose **Run checks** on **Settings → Server AI**. The provider's row says *The server refuses
 tools for this model* when the server answered a plain chat but rejected the same request carrying
 tools, and *The model answered without calling the tool* when it answered with text instead.
 
@@ -997,7 +1039,7 @@ least as large (Ollama: `OLLAMA_CONTEXT_LENGTH`).
 ### Chat errors while the model is still generating
 
 **Symptom:** The chat shows "Thinking…" for a while, then an error saying the assistant is not
-available — but the model does produce a reply, and LLM Usage shows tokens were generated.
+available — but the model does produce a reply, and Usage history shows tokens were generated.
 
 **Cause and fix:** The chat turn timeout is shorter than the turn. Size it as a sum of the
 endpoint's timeout over every round, as in [Timeouts and tool rounds](#timeouts-and-tool-rounds),
@@ -1014,14 +1056,14 @@ spending tokens after the chat has given up.
 
 On a cloud provider, check the model's name as the provider spells it. On a local server, make sure
 the model is pulled (`ollama list`, then `ollama pull model-name`) and named exactly as the server
-lists it; AI health's first check says whether the server lists it.
+lists it; the provider's check says whether the server lists it.
 
 ### "Failed to generate response" with the external assistant
 
 Check in order:
 
-1. **Is external routing active?** The household's chat mode is **External** on **Settings → AI
-   features**, and the chat route lists the agent.
+1. **Is external routing active?** The household has **Let &lt;agent&gt; answer chats** on, on **Settings → AI
+   features**, under Chat. The switch appears once the server has an agent.
 2. **Can Sure reach the agent?** Test from inside the worker (use `sh -c` so the variable expands
    there; set `AGENT_URL` and `AGENT_TOKEN` to the endpoint's URL plus `/chat/completions` and its key):
    ```bash
@@ -1047,8 +1089,7 @@ Check in order:
 
 ### pgvector and embeddings
 
-**AI health** shows the PostgreSQL check under **Document store**, and the embedding model with the
-other models.
+**Settings → Documents** shows the PostgreSQL check under **For this server**, and the embedding model's under **Provider**.
 
 If PostgreSQL reports that the `vector` extension is not enabled, make sure the database image
 includes pgvector, then enable the extension as a database owner or superuser:
@@ -1105,7 +1146,7 @@ This section is for contributors. Chat runs on RubyLLM's persisted chat (`acts_a
 3. RubyLLM runs the turn: the claim on the chat, the tool calls, a Stop (`Chat#stop!`), and resuming an unfinished round after a worker dies (`ChatResumeJob`).
 4. A failure, a Stop or the deadline leaves `chats.reply_error`, which the chat shows with Retry.
 
-The family's chat mode (`families.assistant_type`) picks the route:
+The family's switch for agents (`families.assistant_type`) picks who answers:
 
 - **builtin:** the chat route's models, with Sure's system prompt and its functions as tools (`Ai::Conversation::SureTool`).
 - **external:** the chat route's agent endpoint. It runs its own prompt and tools and reaches Sure through `/mcp`, so the turn sends neither. Each chat is its own session on the agent.
@@ -1155,12 +1196,9 @@ instructions and keeps the session context.
 
 #### In the browser (per family, no redeploy)
 
-A family admin can edit the prompts at **Settings → AI features → AI Prompts**. Overrides are
-stored per family, so one family's edits never affect another on the same
-deployment. Four prompts are editable: the chat system prompt, the transaction
-categorizer, the merchant detector and the "Dig in with AI" message. The
-categorizer and merchant detector each have one override, whichever model
-runs them.
+On **Settings → AI features**, Chat, Categories and Merchants each have a **Prompt** line that says which
+version runs. **Edit** opens it. The choice is the family's own, and never affects another family on
+the same server.
 
 | Version | What it is |
 | --- | --- |
@@ -1178,12 +1216,8 @@ Choosing another version keeps the family's own words but stops using them. A ve
 beats the `prompt` a config file names. Upgrading from two per-provider overrides keeps the one for the
 provider in use; if the two differed, the page shows the other until you next save it.
 
-The categorizer and merchant detector ship three built-in variants: a detailed
-one for OpenAI, a terse one for smaller models on OpenAI-compatible servers
-(`categorize_transactions_simple`), and Anthropic's own. A route entry can name
-the prompt folder its model gets. An override replaces whichever one runs, and
-each field opens with the variant your models receive. The built-in prompts live
-in `app/prompts/`, one folder per variant.
+The built-in prompts live in `app/prompts/`, one folder per version. A route entry in the AI config file can
+name the folder its model gets.
 
 Overriding the chat prompt gives up some prompt caching. The static half is
 byte-stable so providers discount the repeated prefix; a family that overrides it
@@ -1202,7 +1236,7 @@ override does not replace, so rewording or dropping the example JSON is safe on
 its own. Parsing breaks when an override *contradicts* the output format:
 asking for reasoning before the answer, a different wrapper key, YAML, or tags
 around the result. Smaller local models tend to follow the system prompt over
-the per-request one, so the editor warns when such an override drops the example
+the per-request one, so the page warns when such an override drops the example
 JSON.
 
 That risk applies to every **JSON mode** except a strict schema the endpoint
@@ -1241,7 +1275,7 @@ Before the settings pages, AI was set up with environment variables. They still 
 **removed in a later release**. An AI worker without `AI_CONFIG` that finds one of the variables
 that name an endpoint or its key (`OPENAI_ACCESS_TOKEN`, `OPENAI_URI_BASE`, `ANTHROPIC_API_KEY`,
 `ANTHROPIC_ACCESS_TOKEN`, `ANTHROPIC_BASE_URL`, `JEV_API_KEY`, `JEV_ENDPOINT`, `EMBEDDING_URI_BASE`
-or `EXTERNAL_ASSISTANT_URL`) loads them into the database at startup, and the Instance AI pages are
+or `EXTERNAL_ASSISTANT_URL`) loads them into the database at startup, and Server AI is
 read-only with a notice naming them. A tuning variable alone, such as `AI_RESPONSE_TIMEOUT`, doesn't
 make the environment the source. Under the pages or the AI config file, an AI worker that finds an
 old variable names it in the log and in **Settings → Debug logs** as ignored.
@@ -1283,7 +1317,7 @@ models and routes. Or write a file with `bin/rails ai:export_config` and set `AI
 | `EXTERNAL_ASSISTANT_ALLOWED_EMAILS` | Who may use it | Its **Allowed emails** |
 | `ASSISTANT_MAX_TOOL_CALL_ITERATIONS` | Tool rounds per chat turn | **Tool rounds per chat turn** under **Routes → Options** (`ai_max_tool_rounds`) |
 | `AI_RESPONSE_TIMEOUT` | The chat turn timeout | **Chat turn timeout** under **Routes → Options** (`ai_response_timeout`) |
-| `AI_LOCAL_CHAT_FIRST` | Local chat first | **Local chat first** under **Routes → Options** (`ai_local_chat_first`) |
+| `AI_LOCAL_CHAT_FIRST` | Answer chat first | **Answer chat first** under **Routes → Options** (`ai_local_chat_first`) |
 
 The endpoint names in the table are the ones the variables created, so a file or page that keeps
 them keeps the household keys, models and route entries on them. Variables that nothing reads any
@@ -1300,7 +1334,7 @@ more, whatever configures AI (`ASSISTANT_TYPE`, `CATEGORIZATION_CONFIDENCE_THRES
 - [Langfuse documentation](https://langfuse.com/docs)
 - [Sure's GitHub repository](https://github.com/we-promise/sure)
 
-For issues with AI features, check this guide and **AI health** first, then search
-[existing GitHub issues](https://github.com/we-promise/sure/issues). A new issue should include AI
-health's **Diagnostics** text (it holds no keys), the error messages, the steps to reproduce, and
+For issues with AI features, check this guide and **Settings → Server AI** first, then search
+[existing GitHub issues](https://github.com/we-promise/sure/issues). A new issue should include the
+text from **System health → AI** (it holds no keys), the error messages, the steps to reproduce, and
 what you expected.

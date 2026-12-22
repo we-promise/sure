@@ -40,7 +40,7 @@ rails:
       ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY: ""
       ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT: ""
       # Third party optional keys
-      # Deprecated: AI is set up on Settings > Instance AI, or with an AI config file
+      # Deprecated: AI is set up on Settings > Server AI, or with an AI config file
       # (README "AI configuration"). Set and passed to the worker (README), this makes the AI
       # settings pages read-only.
       OPENAI_ACCESS_TOKEN: ""
@@ -56,8 +56,8 @@ rails:
     SELF_HOSTED: "true"
     ONBOARDING_STATE: "open"
 
-  # External AI Assistant (optional, deprecated: add the agent as an endpoint on
-  # Settings > Instance AI > Endpoints instead). Delegates chat to a remote AI agent
+  # External AI Assistant (optional, deprecated: add the agent on
+  # Settings > Server AI instead). Delegates chat to a remote AI agent
   # that calls back via MCP. Enabled, it makes the AI settings pages read-only.
   externalAssistant:
     enabled: false

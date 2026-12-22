@@ -80,7 +80,7 @@ x-rails-env: &rails_env
   # Optional privacy policy and terms URLs for the footer links; see docs/hosting/docker.md
   LEGAL_PRIVACY_URL: ${LEGAL_PRIVACY_URL:-}
   LEGAL_TERMS_URL: ${LEGAL_TERMS_URL:-}
-  # AI is set up on the settings pages (Settings → Instance AI → Endpoints), or by an AI
+  # AI is set up on the settings pages (Settings → Server AI), or by an AI
   # config file on the worker (AI_CONFIG under `worker:` below); see docs/hosting/ai.md.
   # The AI variables below are deprecated. Leave them unset on a new install. On an install
   # that uses them they still work: the worker loads them into the database at boot, and

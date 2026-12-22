@@ -115,9 +115,9 @@ x-rails-env: &rails_env
   HTTP_PROXY: "http://pipelock:8888"
   # Skip proxy for internal Docker network services (including ollama for local LLM calls)
   NO_PROXY: "db,redis,pipelock,ollama,openclaw,localhost,127.0.0.1"
-  # AI is set up on the settings pages (Settings → Instance AI → Endpoints, Routes and
+  # AI is set up on the settings pages (Settings → Server AI and Settings →
   # Documents), or by the AI config file mounted on the worker below; see docs/hosting/ai.md.
-  # With --profile local-ai, add Ollama as an endpoint from its preset with the URL
+  # With --profile local-ai, add Ollama as a provider there, with the address
   # http://ollama:11434/v1, or use ai.example.yml: uncomment `endpoints:` and its two Ollama
   # endpoints, `routes:` with each route you want (only models of those endpoints), and AI_CONFIG.
   # The AI variables this file set before (OPENAI_*, EMBEDDING_*, EXTERNAL_ASSISTANT_* and the

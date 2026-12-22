@@ -8,7 +8,7 @@ and chart releases follow Sure’s [calendar versioning](../../docs/releases/ver
 ## [Unreleased]
 
 ### Changed
-- Deprecated the AI values `rails.secret.values.OPENAI_ACCESS_TOKEN` and `rails.externalAssistant`: Sure's AI is set up on Settings → Instance AI, or with an AI config file mounted on the worker (README "AI configuration"). They still work, with the AI settings pages read-only; the token reaches the worker only through `worker.extraEnvFrom` (README).
+- Deprecated the AI values `rails.secret.values.OPENAI_ACCESS_TOKEN` and `rails.externalAssistant`: Sure's AI is set up on Settings → Server AI, or with an AI config file mounted on the worker (README "AI configuration"). They still work, with the AI settings pages read-only; the token reaches the worker only through `worker.extraEnvFrom` (README).
 - Removed `rails.externalAssistant.sessionKey`: Sure no longer reads `EXTERNAL_ASSISTANT_SESSION_KEY`, because each chat is its own session on the agent. Also removed the `AI_DEBUG_MODE` setting, which nothing reads.
 - Pipelock's MCP listener now starts with Pipelock 3.2+, which refuses a non-loopback listener without auth. It defaults to `pipelock.mcpProxy.allowUnauthenticated: true`; rendering fails with a clear message if neither option is set.
 

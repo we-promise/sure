@@ -13,13 +13,12 @@
 ##
 ##   AI_CONFIG=/rails/config/ai.yml
 ##
-## Until then, AI is set up on the settings pages (Settings → Instance AI → Endpoints, Routes,
+## Until then, AI is set up on the settings pages (Settings → Server AI and Settings →
 ## Documents) and this file is only a reference.
 ##
 ## WHAT SETTING AI_CONFIG DOES, at the next start of those workers:
-## - The file owns every instance-wide AI value. The Instance AI settings pages become read-only
-##   and say "Set by the AI config file". Household settings (AI features, Our routes, Keys and
-##   spending) are never in this file and stay on their pages.
+## - The file owns every instance-wide AI value. Settings → Server AI becomes read-only and
+##   says so. What each household chooses on Settings → AI features is never in this file.
 ## - Endpoints are matched by `name`. An endpoint or model that the database has and this file
 ##   doesn't is DELETED, with the household keys, household models and household route entries on
 ##   it; Settings → Debug logs records how many. To keep what the settings pages set up, start
@@ -56,7 +55,7 @@
 #     api_key: ${AI_KEY_OPENAI}
 #     monthly_cost_cap: 50                 # US dollars a month across every household on this key; no line, no limit
 #     max_retries: 2                       # retries after a 429, 5xx or timeout (default 0)
-#     probe_check: chat                    # AI health: models (default) lists the server's models; chat sends a tiny request, which also catches a spent balance
+#     probe_check: chat                    # the provider's check: models (default) lists the server's models; chat sends a tiny request, which also catches a spent balance
 #     extra_headers:                       # sent with every request; a value of {session_id} becomes the chat's id
 #       X-Gateway-Project: sure
 #     models:                              # with no models: line, the preset's own; listing them replaces that list
@@ -139,7 +138,7 @@
 ## naming any other stops the file loading. The features and what each needs and sends are in the
 ## routing table in docs/llm-guides/ai-pipeline.md.
 # routes:
-#   chat:              [openai_compatible/llama3.1:8b, openai/gpt-6.2-sol, external_assistant/openclaw/main]   # an agent here serves households whose chat mode is External
+#   chat:              [openai_compatible/llama3.1:8b, openai/gpt-6.2-sol, external_assistant/openclaw/main]   # an agent here serves households that let it answer chats
 #   bill_setup:        [openai/gpt-6.2-sol]
 #   extract_pdf:       [openai/gpt-6.2-sol, openai_compatible/qwen4:35b-a3b]
 #   categorize:        [jev/jev-latest, { model: openai_compatible/llama3.1:8b, prompt: categorize_transactions_simple, json_mode: json_object, context_window: 8192 }]
@@ -149,7 +148,7 @@
 #   embed:             [embed/mxbai-embed-large]
 
 ## ---------------------------------------------------------------------------------------------
-## settings: instance-wide values, on Settings → Instance AI → Routes (Options) and Documents when
+## settings: instance-wide values, on Settings → Server AI and Settings → Documents when
 ## the pages are the source. A setting left out takes its default.
 # settings:
 #   vector_store_backend: pgvector         # pgvector (default) | qdrant; documents go to OpenAI's store when the embed route's endpoint has vector_store

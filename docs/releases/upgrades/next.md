@@ -1,7 +1,7 @@
 # Upgrading to the next release: AI plumbing
 
 This release rebuilds how Sure sets up and runs AI. AI is now set up on the settings pages
-(**Settings → Instance AI**) or in an AI config file, and each household decides which AI features
+(**Settings → Server AI** and **Settings → Documents**) or in an AI config file, and each household decides which AI features
 send its data. An install that changes nothing keeps working: its AI environment variables are
 still read, as a deprecated source. The [AI guide](../../hosting/ai.md) describes the new setup.
 
@@ -24,7 +24,7 @@ later release.
 - **An install configured on the old Self-Hosting page** moves to the new pages in a data
   migration. Nothing to do.
 - **An install configured with environment variables** keeps running on them: each AI worker loads
-  them into the database when it starts, and the Instance AI pages are read-only with a notice
+  them into the database when it starts, and Server AI is read-only with a notice
   naming them. The [table in the AI guide](../../hosting/ai.md#deprecated-environment-variables)
   says what replaced each one. To move off them, either:
   - **use the pages:** start this release once with the variables, then remove them and restart the
@@ -48,7 +48,7 @@ lived in the old file's variables.** In this order:
 1. Upgrade with your old `compose.ai.yml`: pull the new image and start it as you do now. The
    worker saves what the old variables set up (Ollama at `http://ollama:11434/v1`, the embedding
    model, the external assistant) into the database.
-2. Check **Settings → Instance AI → Endpoints**: the endpoints are there, read-only.
+2. Check **Settings → Server AI**: the providers are there, read-only.
 3. Download the new `compose.example.ai.yml` and `ai.example.yml`, copy across anything of your own
    (ports, volumes, secrets), and restart with them. The worker finds no AI variables and hands the
    configuration to the pages, now editable.
@@ -62,9 +62,9 @@ These are ignored whatever configures AI, and an AI worker names any it finds at
 
 | Variable | Instead |
 | --- | --- |
-| `ASSISTANT_TYPE` | Each household's chat mode, in the Chat row of **Settings → AI features** (`mcp_only` became the Chat row off) |
-| `CATEGORIZATION_CONFIDENCE_THRESHOLD` | Each household's value on **Settings → Categorization** (a preview feature) |
-| `CATEGORIZATION_SHADOW_RATE` | The instance's rate beside the comparison route on **Settings → Instance AI → Routes** (`settings: ai_shadow_rates:` in the AI config file); each household turns comparisons on under Categories |
+| `ASSISTANT_TYPE` | Each household's Chat switches, on **Settings → AI features** (`mcp_only` became Chat off) |
+| `CATEGORIZATION_CONFIDENCE_THRESHOLD` | Each household's value on **Settings → AI features**, under Categories (a preview feature) |
+| `CATEGORIZATION_SHADOW_RATE` | The server's share, on **Settings → Server AI**, under Categories (`settings: ai_shadow_rates:` in the AI config file); each household turns comparisons on under Categories |
 | `AI_HEALTH_PROBE_TIMEOUT` | None: a check uses its endpoint's own timeout |
 | `AI_HEALTH_PROBE_CACHE_TTL` | None: results are kept for 24 hours, with their age |
 | `LLM_MAX_HISTORY_TOKENS`, `LLM_SYSTEM_PROMPT_RESERVE` | The model's context window and answer limit |
@@ -72,18 +72,20 @@ These are ignored whatever configures AI, and an AI worker names any it finds at
 
 ## Households and consent
 
+- **Turning on Categories or Merchants now adds the rule that runs it**, unless one exists. Upgrading adds no
+  rules: if a feature is on and no rule uses it, its row says so.
 - **Each household decides which AI features send its data**, on **Settings → AI features**.
   Upgrading keeps what ran before: background rows are on where an active admin had AI on, a
   member's rows where anyone in the household had it on, and shadow comparisons where the household
   had a shadow rate. Household admins should review the page; members are told.
 - **The shadow rate is now the instance's.** An instance with one household keeps that household's
-  rate; with several, it starts at 0: set it beside the comparison route on **Instance AI → Routes**.
+  rate; with several, it starts at 0: set it on **Settings → Server AI**, under Categories.
 - **Jev is chosen by the Categories route**, for the whole instance. An instance with one household
   keeps its choice; with several, every household goes back to the LLM until the admin puts Jev
   first in the route.
 - **Prompt overrides are one per feature.** A household that had two per-provider overrides keeps
-  the one for the provider in use; if they differed, **AI Prompts** shows the other until it's
-  saved again.
+  the one for the provider in use; if they differed, that feature's **Prompt** page shows the other until
+  it's saved again.
 
 ## Sidekiq queues and capsules
 
@@ -117,14 +119,16 @@ the `ai_chat` capsule ([Where AI jobs run](../../hosting/ai.md#where-ai-jobs-run
 - **Documents.** Each vector size has its own chunks table: the upgrade renames
   `vector_store_chunks` by its size (`vector_store_chunks_1024`, say). A custom OpenAI-compatible
   server no longer gets OpenAI's vector store by default: if your proxy serves OpenAI's Files and
-  Vector Stores APIs and you use document search through it, set the store on **Instance AI →
+  Vector Stores APIs and you use document search through it, set the store on **Settings →
   Documents** (or `VECTOR_STORE_PROVIDER=openai` while on the variables).
 
 ## Moved pages
 
-The AI sections of **Settings → Self-Hosting** moved to **Settings → Instance AI** (Endpoints,
-Routes, Documents, Households, AI health). `/settings/llm_usage` and `/settings/ai_prompts` redirect
-to their new addresses for one release; update bookmarks.
+- The AI sections of **Settings → Self-Hosting** moved to **Settings → Server AI** and **Settings → Documents**.
+- LLM Usage is now **Usage history**, on **Settings → AI features**, and each prompt is on its feature's row
+  there. `/settings/llm_usage` and `/settings/ai_prompts` redirect for one release; update bookmarks.
+- **Classifier** opens from **Tune** on **Settings → Categories** and **Settings → Merchants**. Its address is the same.
+- **MCP** is now **Connected agents**, for every member. Its address is the same.
 
 ## Docs elsewhere
 
