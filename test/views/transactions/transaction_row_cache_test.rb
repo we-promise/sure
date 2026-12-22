@@ -1,7 +1,7 @@
 require "test_helper"
 
 class Transactions::TransactionRowCacheTest < ActionView::TestCase
-  include TransactionsHelper
+  include TransactionsHelper, EntriesTestHelper
 
   setup do
     Current.session = Session.create!(user: users(:family_admin))
@@ -72,6 +72,18 @@ class Transactions::TransactionRowCacheTest < ActionView::TestCase
 
     Current.user.update!(preferences: Current.user.preferences.merge("transactions_show_notes" => false))
     assert_not_includes render_row, "Invoice 4711"
+  end
+
+  test "the key changes when the transfer's note becomes unreadable" do
+    transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:credit_card), amount: 25)
+    entry = transfer.outflow_transaction.entry
+    key = ->(ids) do
+      @transfer_visible_account_ids = nil
+      @accessible_account_ids = ids.to_set
+      transaction_row_cache_key(entry, view_ctx: "global", in_split_group: false)
+    end
+
+    assert_not_equal key.([ accounts(:depository).id, accounts(:credit_card).id ]), key.([ accounts(:depository).id ])
   end
 
   test "the key changes when manual reconciliation is toggled" do
