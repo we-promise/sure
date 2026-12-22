@@ -50,6 +50,15 @@ class Settings::AppearancesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input#user_transactions_show_notes"
   end
 
+  test "show notes switch is named and described by its row" do
+    get settings_appearance_url
+
+    assert_response :success
+    switch = css_select("input#user_transactions_show_notes").first
+    assert_select "p##{switch["aria-labelledby"]}", text: I18n.t("settings.appearances.show.show_notes_title")
+    assert_select "p##{switch["aria-describedby"]}", text: I18n.t("settings.appearances.show.show_notes_description")
+  end
+
   test "show notes toggle is off by default" do
     get settings_appearance_url
 
