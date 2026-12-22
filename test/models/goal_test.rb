@@ -1640,6 +1640,61 @@ class GoalTest < ActiveSupport::TestCase
     assert_in_delta 400 + 50 * months, payload[:projection_end_value], 0.001
   end
 
+  # 600 left at a pace of 50: on track with 360 days to go (50.00 a month),
+  # behind with 359 (50.14), so a day's skew changes both values.
+  test "the projection payload measures status and required monthly from its own today" do
+    goal = milestone_goal
+    base = Date.new(2026, 3, 15)
+    goal.stubs(:target_date).returns(base + 360)
+    Date.stubs(:current).returns(*(0..200).map { |i| base + i })
+
+    payload = goal.projection_payload
+
+    assert_equal base.to_s, payload[:today]
+    assert_equal [ "on_track", 50.0 ], payload.values_at(:status, :required_monthly)
+  end
+
+  # The show view reads status before the chart builds its payload, so a memo
+  # primed on one day must not answer for another.
+  test "a status and required monthly read on an earlier day do not answer for the payload's today" do
+    goal = milestone_goal
+    base = Date.new(2026, 3, 15)
+    goal.stubs(:target_date).returns(base + 360)
+    Date.stubs(:current).returns(base)
+    assert_equal [ :on_track, BigDecimal("50") ], [ goal.status, goal.monthly_target_amount ]
+
+    Date.stubs(:current).returns(base + 1)
+    payload = goal.projection_payload
+
+    assert_equal (base + 1).to_s, payload[:today]
+    assert_equal [ "behind", 50.14 ], payload.values_at(:status, :required_monthly)
+    assert_equal [ :behind, BigDecimal("50.14") ], [ goal.status, goal.monthly_target_amount ]
+  end
+
+  test "a transition clears a status read earlier the same day" do
+    goal = milestone_goal
+    base = Date.new(2026, 3, 15)
+    goal.stubs(:target_date).returns(base + 360)
+    Date.stubs(:current).returns(base)
+    assert_equal :on_track, goal.status
+
+    goal.complete!
+
+    assert_equal :reached, goal.status
+  end
+
+  test "status, required monthly and months remaining default to the current day" do
+    goal = milestone_goal
+    base = Date.new(2026, 3, 15)
+    goal.stubs(:target_date).returns(base + 360)
+    Date.stubs(:current).returns(base + 1)
+
+    assert_in_delta 359 / 30.0, goal.months_remaining, 1e-9
+    assert_equal [ :behind, BigDecimal("50.14") ], [ goal.status, goal.monthly_target_amount ]
+    assert_in_delta 12.0, goal.months_remaining(as_of: base), 1e-9
+    assert_equal [ :on_track, BigDecimal("50") ], [ goal.status(as_of: base), goal.monthly_target_amount(as_of: base) ]
+  end
+
   # With part of the money unmeasured the pace covers only the measured part,
   # so it dates no milestone, as it calls no goal on track or behind.
   test "while the pace is not measurable no milestone ahead has a date" do
