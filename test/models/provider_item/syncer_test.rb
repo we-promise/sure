@@ -49,6 +49,28 @@ class ProviderItem::SyncerTest < ActiveSupport::TestCase
     assert_equal imported_at, processed_at
   end
 
+  # A provider that needs complete transactions must not calculate balances
+  # over an account whose transactions failed to process.
+  test "a failed account fails the sync before balances only for a provider that needs complete transactions" do
+    @item.stubs(:import_latest_lunchflow_data).returns(success: true)
+    @item.stubs(:process_accounts).returns([ { lunchflow_account_id: @linked.id, success: false } ])
+    complete_class = Class.new(LunchflowItem::Syncer) do
+      def requires_complete_transactions? = true
+    end
+    message = I18n.t("lunchflow_items.syncer.account_processing_failed", count: 1)
+
+    @item.expects(:schedule_account_syncs).never
+    sync = Sync.create!(syncable: @item)
+    error = assert_raises(ProviderItem::Syncer::SafeSyncError) { complete_class.new(@item).perform_sync(sync) }
+    assert_equal message, error.message
+    assert_equal [ message ], sync.reload.sync_stats["errors"].map { |sync_error| sync_error["message"] }
+
+    @item.expects(:schedule_account_syncs).once.returns([])
+    sync = Sync.create!(syncable: @item)
+    LunchflowItem::Syncer.new(@item).perform_sync(sync)
+    assert_equal [ message ], sync.reload.sync_stats["errors"].map { |sync_error| sync_error["message"] }
+  end
+
   test "an awaiting-setup scope narrows the unlinked count" do
     @item.lunchflow_accounts.create!(account_id: "dismissed-1", name: "Dismissed", currency: "USD")
     @item.lunchflow_accounts.create!(account_id: "awaiting-1", name: "Awaiting", currency: "USD")
