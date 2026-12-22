@@ -27,6 +27,30 @@ class UpItem::SyncerTest < ActiveSupport::TestCase
     assert_equal [ 1, 1, 0, 0 ], sync.reload.sync_stats.values_at("total_accounts", "linked_accounts", "unlinked_accounts", "total_errors")
   end
 
+  test "a failed transaction fetch preserves the last successful sync window for the retry" do
+    SyncJob.stubs(:perform_later)
+    last_sync = @item.syncs.create!(status: :completed, created_at: 14.days.ago, completed_at: 14.days.ago).reload
+    deposit = { id: "missed", account_id: @linked.account_id, status: "SETTLED", description: "Deposit",
+                settledAt: 10.days.ago.iso8601, amount: { currencyCode: "AUD", value: "30.00" } }
+    @linked.update!(raw_transactions_payload: [ deposit.merge(id: "earlier", settledAt: 30.days.ago.iso8601) ])
+    Provider::Up.any_instance.stubs(:get_accounts).returns([
+      { id: @linked.account_id, displayName: "Spending", accountType: "TRANSACTIONAL", balance: { currencyCode: "AUD", value: "60.00" } }
+    ])
+    Provider::Up.any_instance.expects(:get_account_transactions)
+      .with(account_id: @linked.account_id, since: last_sync.completed_at - 7.days).twice
+      .raises(Provider::Up::UpError.new("down", :server_error)).then.returns([ deposit ])
+
+    failed = @item.syncs.create!.tap(&:perform).reload
+
+    assert_predicate failed, :failed?
+    assert_empty failed.children
+    assert_equal last_sync.completed_at, @item.reload.last_synced_at
+    assert_equal "transaction_import_error", failed.sync_stats.dig("errors", 0, "category")
+
+    @item.syncs.create!.perform
+    assert @linked.current_account.entries.exists?(external_id: "up_missed")
+  end
+
   test "an account the user skipped is not awaiting setup" do
     UpItem::Importer.any_instance.stubs(:import).returns(success: true)
     @item.stubs(:process_accounts).returns([])
