@@ -196,6 +196,18 @@ class PlaidAccount::Investments::HoldingsSnapshotTest < ActiveSupport::TestCase
     assert_empty account.holdings
   end
 
+  test "a trade after verified cash coverage defers rebuilding even without holding rows" do
+    set_snapshot([ row("cash", 40, 1), row("cash", 60, 1) ], balance: 100)
+    refute processor.process.snapshot_rejected
+    account = @plaid_account.reload.current_account
+    assert_empty account.holdings
+    refute account.defer_plaid_materialization?
+
+    Account::ProviderImportAdapter.new(account).import_trade(security: securities(:aapl), quantity: 1, price: 10,
+      amount: 10, currency: "USD", date: @date.next_day, external_id: "new-buy", source: "plaid")
+    assert account.reload.defer_plaid_materialization?
+  end
+
   test "only a reconciled single cash row covers newer trades after a position closes" do
     set_snapshot([ row("fund", 2, 10), row("fund", 3, 10) ], balance: 50)
     processor.process

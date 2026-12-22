@@ -87,6 +87,12 @@ class PlaidAccount::Processor
       # The Item cursor is already saved. Other accounts still need their deltas.
       # The Item no longer schedules the ledger that received earlier writes.
       original_id = (activity&.account || account)&.id
+      handle_link_change(error, original_id, schedule: activity&.account.present?)
+      Result.new(transactions_ok || false, investments_ok || false, 0, true, nil)
+    end
+
+    def handle_link_change(error, original_id, schedule:)
+      original = link = nil
       PlaidAccount.transaction do
         link = AccountProvider.lock.find_by(provider: plaid_account)
         original = family.accounts.lock.find_by(id: original_id)
@@ -95,9 +101,15 @@ class PlaidAccount::Processor
           message: error.message, family: family, account: original, account_provider: link,
           metadata: { plaid_account_id: plaid_account.id, original_account_id: original_id }
         )
-        original.sync_later if activity&.account && original && !original.defer_plaid_materialization?
+        original.sync_later if schedule && original && !original.defer_plaid_materialization?
       end
-      Result.new(transactions_ok || false, investments_ok || false, 0, true, nil)
+    rescue => scheduling_error
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "error", source: self.class.name, provider_key: "plaid",
+        message: "Failed to schedule a balance rebuild after a Plaid link change",
+        family: family, account: original, account_provider: link,
+        metadata: { plaid_account_id: plaid_account.id, original_account_id: original_id, error_class: scheduling_error.class.name }
+      )
     end
 
     def apply_split_transactions(activity)

@@ -436,6 +436,29 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert ledger.entries.exists?(external_id: "batch-entry")
   end
 
+  test "a failed rebuild enqueue after relinking does not strand sibling transactions" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    original = feed.current_account
+    link = AccountProvider.create!(account: original, provider: feed)
+    other = accounts(:investment)
+    relinker = Object.new
+    relinker.define_singleton_method(:process) { |ledger: nil| link.update!(account: other) if ledger }
+    PlaidAccount::Investments::TransactionsProcessor.stubs(:new).returns(relinker)
+    sibling = @plaid_item.plaid_accounts.create!(
+      plaid_id: "sibling", name: "Checking", plaid_type: "depository", plaid_subtype: "checking",
+      currency: "USD", current_balance: 10, raw_transactions_payload: feed.raw_transactions_payload
+    )
+    Account.any_instance.expects(:sync_later).raises(IOError, "queue unavailable")
+
+    sync = syncs(:plaid_item)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
+    assert sibling.reload.current_account.entries.exists?(external_id: "batch-entry")
+    assert_includes sync.sync_stats.fetch("errors").pluck("category"), "holdings"
+    incident = DebugLogEntry.where(account: original, provider_key: "plaid", level: "error").sole
+    assert_equal "IOError", incident.metadata.fetch("error_class")
+  end
+
   test "a relink after ledger import rejects publication but lets siblings process" do
     account = plaid_accounts(:one)
     prepare_split_import(account, balance: 50)
