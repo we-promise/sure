@@ -42,21 +42,23 @@
               <% end %>
             </div>
             <%= render DS::Disclosure.new(title: t(".advanced")) do %>
-              <%= styled_form_with url: settings_ai_route_path(feature), method: :patch, namespace: "#{feature}_#{index}", class: "space-y-3 pt-2" do |form| %>
+              <%# The entry is the scope, not part of each field's name: Turbo's morph looks ids up as CSS
+                  selectors, and Rails takes the brackets out of a scope's ids only. %>
+              <%= styled_form_with url: settings_ai_route_path(feature), method: :patch, scope: "entries[#{index}]", namespace: feature, class: "space-y-3 pt-2" do |form| %>
                 <% route_list_params(entries).each do |position, values| %>
                   <% values.each do |field, value| %>
                     <%= hidden_field_tag "entries[#{position}][#{field}]", value, id: nil unless position == index.to_s && field != "ai_model_id" %>
                   <% end %>
                 <% end %>
                 <fieldset class="grid grid-cols-1 sm:grid-cols-2 gap-3" <%= "disabled" unless editable %>>
-                  <%= form.select "entries[#{index}][json_mode]", Ai::Config::Endpoint::JSON_MODES.map { [ t("settings.ai.json_modes.#{_1}"), _1 ] },
+                  <%= form.select :json_mode, Ai::Config::Endpoint::JSON_MODES.map { [ t("settings.ai.json_modes.#{_1}"), _1 ] },
                                   { label: t(".json_mode"), include_blank: t(".endpoint_default"), selected: entry.json_mode } %>
-                  <%= form.text_field "entries[#{index}][prompt]", label: t(".prompt"), value: entry.prompt, placeholder: t(".feature_default") %>
+                  <%= form.text_field :prompt, label: t(".prompt"), value: entry.prompt, placeholder: t(".feature_default") %>
                   <% if model.capable?(:thinking) %>
-                    <%= form.text_field "entries[#{index}][reasoning_effort]", label: t(".reasoning_effort"), value: entry.reasoning_effort, placeholder: t(".none") %>
+                    <%= form.text_field :reasoning_effort, label: t(".reasoning_effort"), value: entry.reasoning_effort, placeholder: t(".none") %>
                   <% end %>
-                  <%= form.number_field "entries[#{index}][context_window]", label: t(".context_window"), value: entry.context_window, min: 1,
-                                                                             placeholder: model.context_window || t(".none") %>
+                  <%= form.number_field :context_window, label: t(".context_window"), value: entry.context_window, min: 1,
+                                                         placeholder: model.context_window || t(".none") %>
                 </fieldset>
                 <% if editable %>
                   <div class="flex justify-end"><%= form.submit t(".save_entry") %></div>
