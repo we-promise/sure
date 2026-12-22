@@ -39,6 +39,22 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
     check_gpu
   end
 
+  test "a second job for a model whose check is still running sends nothing, and the model can be checked once it's done" do
+    calls = 0
+    Ai::Health::Probe.any_instance.stubs(:call).with do
+      calls += 1
+      check_gpu if calls == 1   # another worker's job, while this check runs
+      true
+    end.returns({ chat: passing })
+
+    freeze_time
+    check_gpu
+    assert_equal 1, calls
+    travel 61.seconds
+    check_gpu
+    assert_equal 2, calls
+  end
+
   test "checks are kept for a day, and look old after five minutes" do
     Ai::Health::Probe.any_instance.stubs(:call).returns({ chat: passing })
     check_gpu
@@ -105,6 +121,16 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
 
     assert_equal :extension_not_available, Ai::Health::DocumentStore.last_check[:result].failure_code
     use_ai_routes(vector_store_backend: :openai)
+    assert_nil Ai::Health::DocumentStore.last_check
+  end
+
+  test "OpenAI's document store check is dropped once its endpoint changes" do
+    use_ai_routes(vector_store_backend: :openai)
+    Ai::Health::DocumentStore.any_instance.stubs(:call).returns(passing)
+    Ai::ProbeJob.perform_now(store: true)
+    assert Ai::Health::DocumentStore.last_check[:result].passing?
+
+    Ai::Health::DocumentStore.stubs(:openai_endpoint).returns(ai_endpoint(name: "openai", api_key: "sk-replacement"))
     assert_nil Ai::Health::DocumentStore.last_check
   end
 

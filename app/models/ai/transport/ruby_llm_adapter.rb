@@ -350,10 +350,11 @@ module Ai::Transport::RubyLlmAdapter
       chat = ruby_llm_chat(model, timeout:).with_max_output_tokens(Ai::Transport::Base::PROBE_MAX_OUTPUT_TOKENS)
       chat.add_message(role: :user, content: Ai::Transport::Base::PROBE_PROMPT)
       message = mapping_errors { chat.generate }
-      check_answering_model!(model.name, message.model)
+      # The answer first: another model's answer counts only when it's a real one (OtherModel).
       text = message.content.to_s
       raise Ai::Error::InvalidOutput, "the chat probe returned no text" if text.blank?
 
+      check_answering_model!(model.name, message.model)
       text
     end
 
@@ -363,10 +364,11 @@ module Ai::Transport::RubyLlmAdapter
                .with_tools(ProbeTool.new(provider_options: STRICT_TOOL_OPTIONS.fetch(ruby_llm_protocol, {})))
       chat.add_message(role: :user, content: Ai::Transport::Base::PROBE_TOOL_PROMPT)
       message = mapping_errors { chat.generate }
-      check_answering_model!(model.name, message.model)
-      message.tool_calls.any? do |call|
+      called = message.tool_calls.any? do |call|
         call.name == Ai::Transport::Base::PROBE_TOOL_NAME && call.arguments == { "status" => "ok" }
       end
+      check_answering_model!(model.name, message.model) if called
+      called
     end
 
     # Providers often quote the request, and sometimes the key, back in an error, so every

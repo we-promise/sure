@@ -1,6 +1,6 @@
 # Runs one check and turns how it ended into an Ai::Health::Result, for the probes. A failed check
-# is a result, not an error; it's also recorded in the debug log, with the endpoint's URL redacted
-# and never its key.
+# is a result, not an error; it's also recorded in the debug log, with the endpoint's name, never
+# its address or key.
 module Ai::Health::Check
   class Failure < StandardError
     attr_reader :failure_code
@@ -54,7 +54,8 @@ module Ai::Health::Check
     def record_failure(name, endpoint:, model:, error:, result:)
       metadata = {
         check: name,
-        endpoint: (Ai::Instrumentation::Redactor.url(endpoint.base_url) if endpoint),
+        # The name, not the URL: a gateway's path can carry a key.
+        endpoint: endpoint&.name,
         model: model&.name,
         failure_code: result.failure_code,
         exception_class: error.class.name,

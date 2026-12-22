@@ -34,7 +34,7 @@ class Ai::Health::Probe
   # gateways don't list every model they serve.
   def call
     results = { reachability => reach }
-    return results unless results[reachability].passing? || @error.is_a?(Ai::Error::ModelMissing)
+    return results unless results[reachability].passing? || unlisted?
 
     (checks - [ reachability ]).each { |name| results[name] = run(name) }
     results
@@ -50,6 +50,12 @@ class Ai::Health::Probe
   end
 
   def reach = run(reachability, on_error: ->(error) { @error = error })
+
+  # The server doesn't list this model, or has no models list at all (a 404 for the list itself):
+  # the model's own requests may still work, so they're tried.
+  def unlisted?
+    @error.is_a?(Ai::Error::ModelMissing) || (reachability == :models && @error.is_a?(Ai::Error::Refused))
+  end
 
   private
     def endpoint = model.endpoint
@@ -102,6 +108,8 @@ class Ai::Health::Probe
 
       begin
         transport.probe(model, :chat)
+      rescue Ai::Error::Busy
+        raise # the job runs again once the host is free
       rescue StandardError
         raise error
       end

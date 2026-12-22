@@ -12,4 +12,17 @@ class Ai::Conversation::SureToolTest < ActiveSupport::TestCase
 
     assert_nil seen
   end
+
+  test "a tool's own AI requests don't carry the chat's failover" do
+    model = Ai::Config.current.model("gpu", "qwen3-8b")
+    function = Assistant::Function::GetAccounts.new(users(:family_admin))
+    moved = :not_called
+    caller = mock
+    caller.expects(:call).with { Ai::CallContext.call(feature: :embed, model:) { moved = _1.moved }; true }.returns({ accounts: [] })
+    tool = Ai::Conversation::SureTool.new(function, caller:)
+
+    Ai::CallContext.moved_from(failed_over_from: Ai::Route.new(feature: :chat, model:)) { tool.execute }
+
+    assert_equal({}, moved)
+  end
 end

@@ -7,10 +7,10 @@ class Ai::Health::DocumentStore
 
   KEY = "ai/health/document_store".freeze
 
-  # The last check of the store in use: { checked_at:, result: }, or nil.
+  # The last check of the store in use, with the endpoint as it is now: { checked_at:, result: }, or nil.
   def self.last_check
     json = Ai::SharedState.read(KEY)
-    return unless json && json["backend"] == backend.to_s
+    return unless json && json["backend"] == backend.to_s && json["identity"] == identity
 
     { checked_at: Time.zone.parse(json["checked_at"]), result: Ai::Health::Result.from_json(json["result"]) }
   rescue RedisClient::Error => error
@@ -22,9 +22,18 @@ class Ai::Health::DocumentStore
 
   def self.checkable? = backend.in?(%i[openai pgvector])
 
+  def self.openai_endpoint = Ai::Config.current.routes_for(:embed).map(&:endpoint).find(&:vector_store?)
+
+  # OpenAI's endpoint, digested whole: a new URL, key or header is a store the check never saw.
+  def self.identity
+    endpoint = openai_endpoint if backend == :openai
+    Digest::SHA256.hexdigest([ endpoint.name, endpoint.base_url, endpoint.api_key, endpoint.extra_headers.sort ].to_json) if endpoint
+  end
+
   def self.check!
+    identity = self.identity
     result = new.call or return
-    Ai::SharedState.write(KEY, { backend:, checked_at: Time.current, result: }, expires_in: Ai::Health::Report::KEPT_FOR)
+    Ai::SharedState.write(KEY, { backend:, identity:, checked_at: Time.current, result: }, expires_in: Ai::Health::Report::KEPT_FOR)
     result
   end
 
@@ -36,7 +45,7 @@ class Ai::Health::DocumentStore
   end
 
   private
-    def endpoint = @endpoint ||= Ai::Config.current.routes_for(:embed).map(&:endpoint).find(&:vector_store?)
+    def endpoint = @endpoint ||= self.class.openai_endpoint
 
     def check_openai
       raise Failure, :unauthorized unless endpoint&.api_key

@@ -86,6 +86,35 @@ class Ai::Health::ProbeTest < ActiveSupport::TestCase
     assert_not_equal :tools_refused, tools_result.failure_code
   end
 
+  test "a tool refusal whose plain request finds the host busy waits for the host" do
+    Ai::Transport::Compatible.any_instance.stubs(:probe).with(anything, :tools).raises(Ai::Error::Refused.new("404", status: 404))
+    Ai::Transport::Compatible.any_instance.stubs(:probe).with(anything, :chat).raises(Ai::Error::Busy, "full")
+
+    assert_raises(Ai::Error::Busy) { tools_result }
+  end
+
+  test "another model's empty answer or missing tool call isn't counted as an answer" do
+    other = ->(message) { { id: "c", model: "vendor/picked", choices: [ { index: 0, finish_reason: "stop", message: { role: "assistant", **message } } ] } }
+    model = ai_model(name: "openrouter/auto", endpoint: ai_endpoint(probe_check: :chat), capabilities: %i[tools streaming])
+
+    stub_request(:post, CHAT).to_return(json(other.call(content: " ")))
+    assert_equal :invalid_response, Ai::Health::Probe.new(model).reach.failure_code
+
+    stub_request(:post, CHAT).to_return(json(other.call(content: "no tools here")))
+    assert_equal :no_tool_call, Ai::Health::Probe.new(model).call[:tools].failure_code
+  end
+
+  test "a server with no models list still gets the model's own checks" do
+    stub_request(:get, "https://llm.example.test/v1/models").to_return(status: 404, body: '{"error":"route not found"}')
+    embed = stub_request(:post, "https://llm.example.test/v1/embeddings").to_return(json(data: [ { embedding: [ 0.1, 0.2 ], index: 0 } ], model: "test-model"))
+
+    results = probe(%i[embedding], endpoint: ai_endpoint(probe_check: :models)).call
+
+    assert_equal :request_failed, results[:models].failure_code
+    assert results[:embedding].passing?
+    assert_requested embed
+  end
+
   test "an answer in JSON is read from the made-up statement, as PDF import reads one" do
     requests = stub_ai(:probe) { { document_type: "bank_statement", summary: "A synthetic statement.", extracted_data: { institution_name: Ai::Health::SyntheticPdf::INSTITUTION } } }
 
@@ -126,13 +155,15 @@ class Ai::Health::ProbeTest < ActiveSupport::TestCase
     assert_equal 1, requests.sole.states.size
   end
 
-  test "a failed check is recorded with the endpoint's redacted address, never its key" do
+  test "a failed check is recorded with the endpoint's name, never its address or key" do
     stub_request(:post, /.*/).to_return(status: 401, body: "{}")
+    endpoint = ai_endpoint(api_key: "sk-own", base_url: "https://user:hunter2@llm.example.test/gw-k3y/v1", probe_check: :chat)
     DebugLogEntry.expects(:capture).with do |entry|
-      entry[:category] == "ai_health" && entry[:metadata][:failure_code] == :unauthorized && !entry.to_s.match?(/sk-own|hunter2/)
+      entry[:category] == "ai_health" && entry[:metadata][:failure_code] == :unauthorized &&
+        entry[:metadata][:endpoint] == endpoint.name && !entry.to_s.match?(/sk-own|hunter2|gw-k3y/)
     end
 
-    probe(%i[streaming], endpoint: ai_endpoint(api_key: "sk-own", base_url: "https://user:hunter2@llm.example.test/v1", probe_check: :chat)).reach
+    probe(%i[streaming], endpoint:).reach
   end
 
   test "every failure a check can report has words on the health page" do
