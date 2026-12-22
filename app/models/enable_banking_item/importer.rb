@@ -585,14 +585,16 @@ class EnableBankingItem::Importer
           # fresher balance replaces anyway is neither resolved nor logged.
           newest = candidates.max_by { |candidate| parse_reference_date(candidate[:reference_date]) || Date.new(0) }
           credit_card_debt = !prefer_available && enable_banking_account.current_account&.accountable_type == "CreditCard"
-          fresher = fresher_balance(newest, balances, credit_card_debt: credit_card_debt)
+          eligible = balances.reject do |candidate|
+            credit_card_debt && remaining_credit_balance?(enable_banking_account, candidate, normalized_type)
+          end
+          fresher = fresher_balance(newest, eligible)
           if fresher
             # fresher_balance takes the first entry of the newest date, so
             # same-type entries of that date go through the same tiebreak.
-            # Older entries of that type still make the pick unverified. On a
-            # credit card read as debt, remaining credit stays out here too.
-            same_type = by_type[normalize_balance_type(fresher[:balance_type])]
-              .reject { |candidate| credit_card_debt && remaining_credit_balance?(candidate, normalized_type) }
+            # Older entries of that type still make the pick unverified.
+            fresher_type = normalize_balance_type(fresher[:balance_type])
+            same_type = eligible.select { |candidate| normalize_balance_type(candidate[:balance_type]) == fresher_type }
             fresher_date = balance_freshness_date(fresher)
             same_day = same_type.select { |candidate| balance_freshness_date(candidate) == fresher_date }
             fresher, fresher_stage = resolve_same_type_balances(same_day, enable_banking_account)
@@ -857,16 +859,14 @@ class EnableBankingItem::Importer
     # stale period-boundary snapshot when the same response also carries a balance
     # with a strictly newer `reference_date` — an optional Enable Banking field, so
     # absence on either side just skips the check rather than treating it as older.
-    def fresher_balance(period_boundary_balance, balances, credit_card_debt: false)
+    def fresher_balance(period_boundary_balance, balances)
       reference_date = parse_reference_date(period_boundary_balance[:reference_date])
       return nil unless reference_date
 
-      period_boundary_type = normalize_balance_type(period_boundary_balance[:balance_type])
-      types = freshness_types(period_boundary_type)
+      types = freshness_types(normalize_balance_type(period_boundary_balance[:balance_type]))
 
       balances
         .select { |balance| types.include?(normalize_balance_type(balance[:balance_type])) }
-        .reject { |balance| credit_card_debt && remaining_credit_balance?(balance, period_boundary_type) }
         .filter_map { |balance| [ balance, balance_freshness_date(balance) ] }
         .select { |_, date| date && date > reference_date }
         .max_by { |balance, date| [ date, -types.index(normalize_balance_type(balance[:balance_type])) ] }
@@ -879,12 +879,27 @@ class EnableBankingItem::Importer
 
     # On a credit card read as debt, a CLAV/ITAV is remaining credit (mBank PL),
     # negative on a card over its limit, so it can't replace a booked balance on
-    # freshness. Except a negative one replacing a PRCD: STET deferred-debit
-    # cards (BPCE) report the current cycle's outstanding amount only as a
-    # negative ITAV, next to the previous cycle's closed PRCD.
-    def remaining_credit_balance?(balance, period_boundary_type)
-      AVAILABLE_FRESHNESS_TYPES.include?(normalize_balance_type(balance[:balance_type])) &&
-        !(%w[prcd previouslyclosedbooked].include?(period_boundary_type) && signed_balance_amount(balance)&.negative?)
+    # freshness. Except on a STET deferred-debit card (BPCE), which reports the
+    # current cycle's outstanding amount only as a negative ITAV, next to the
+    # previous cycle's closed PRCD. Other providers' cards keep the PRCD.
+    def remaining_credit_balance?(enable_banking_account, balance, period_boundary_type)
+      return false unless AVAILABLE_FRESHNESS_TYPES.include?(normalize_balance_type(balance[:balance_type]))
+
+      !(%w[prcd previouslyclosedbooked].include?(period_boundary_type) &&
+        signed_balance_amount(balance)&.negative? &&
+        stet_country? &&
+        deferred_debit_card?(enable_banking_account))
+    end
+
+    # STET is the French PSD2 API standard.
+    def stet_country?
+      enable_banking_item.country_code.to_s.casecmp?("FR")
+    end
+
+    # A card that has delivered OTHR purchases: its stored rows are tagged by
+    # fetch_and_store_transactions, which runs before the balance step.
+    def deferred_debit_card?(enable_banking_account)
+      enable_banking_account.raw_transactions_payload.to_a.any? { |tx| tx.with_indifferent_access[:_deferred_debit] }
     end
 
     # Some ASPSPs (Commerzbank DE) date interim balances only by last_change_date_time.
@@ -1146,14 +1161,14 @@ class EnableBankingItem::Importer
       # only under OTHR until the monthly statement closes; BOOK and PDNG
       # return none of them. The card owes them from the purchase date on (its
       # ITAV counts them), so they are stored as booked rows, with or without
-      # pending sync. Asked for French credit cards only (STET is the French
-      # PSD2 API standard), to spare other accounts a request against the PSD2
-      # daily access limit.
+      # pending sync: the whole amount is debited at the end of the cycle, and
+      # unlike on a credit card none of it can be carried over. Asked for French
+      # cards only (CreditCard is the type that holds them), to spare other
+      # accounts a request against the PSD2 daily access limit.
       othr_transactions = []
       othr_start_date = nil
       othr_complete = false
-      if enable_banking_account.current_account&.accountable_type == "CreditCard" &&
-          enable_banking_item.country_code.to_s.casecmp?("FR")
+      if enable_banking_account.current_account&.accountable_type == "CreditCard" && stet_country?
         othr_start_date = deferred_debit_start_date
         begin
           othr_transactions, othr_truncated = fetch_paginated_transactions(
@@ -1197,8 +1212,7 @@ class EnableBankingItem::Importer
       # A card that delivers OTHR purchases is a deferred-debit card. Its rows
       # are tagged, and stay tagged once stored, so each of its entries is dated
       # by purchase date (see EnableBankingEntry::Processor.ledger_date).
-      deferred_debit_card = othr_transactions.any? ||
-        enable_banking_account.raw_transactions_payload.to_a.any? { |tx| tx.with_indifferent_access[:_deferred_debit] }
+      deferred_debit_card = othr_transactions.any? || deferred_debit_card?(enable_banking_account)
 
       pending_transactions.reject!(&booked_in_response)
       othr_transactions = othr_transactions.reject(&booked_in_response)

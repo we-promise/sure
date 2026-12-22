@@ -1288,8 +1288,9 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
 
   # STET deferred-debit cards (BPCE): the current cycle's debt is only in a
   # negative ITAV, next to the previous cycle's closed PRCD.
-  test "fetch_and_update_balance replaces a stale previously closed balance on a credit card with a newer negative available balance" do
+  test "fetch_and_update_balance replaces a stale previously closed balance on a deferred-debit card with a newer negative available balance" do
     link_account(CreditCard.create!)
+    store_deferred_debit_purchase
     @mock_provider.stubs(:get_account_balances).returns(
       balances: [
         {
@@ -1312,8 +1313,9 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-120.50"), @enable_banking_account.reload.current_balance
   end
 
-  test "fetch_and_update_balance reads a credit card's available balance as negative from its DBIT indicator" do
+  test "fetch_and_update_balance reads a deferred-debit card's available balance as negative from its DBIT indicator" do
     link_account(CreditCard.create!)
+    store_deferred_debit_purchase
     @mock_provider.stubs(:get_account_balances).returns(
       balances: [
         { balance_type: "PRCD", reference_date: "2026-02-28", balance_amount: { amount: "1500.00", currency: "EUR" }, credit_debit_indicator: "DBIT" },
@@ -1326,8 +1328,9 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-120.50"), @enable_banking_account.reload.current_balance
   end
 
-  test "fetch_and_update_balance leaves a credit card's same-day non-negative available balance out of the tiebreak" do
+  test "fetch_and_update_balance leaves a deferred-debit card's same-day non-negative available balance out of the tiebreak" do
     link_account(CreditCard.create!)
+    store_deferred_debit_purchase
     @mock_provider.stubs(:get_account_balances).returns(
       balances: [
         { balance_type: "PRCD", reference_date: "2026-02-28", balance_amount: { amount: "-1500.00", currency: "EUR" } },
@@ -1341,9 +1344,9 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-100.00"), @enable_banking_account.reload.current_balance
   end
 
-  test "fetch_and_update_balance keeps a stale closing balance on a credit card over a newer negative available balance" do
+  test "fetch_and_update_balance keeps a stale closing balance on a deferred-debit card over a newer negative available balance" do
     link_account(CreditCard.create!)
-    # Over its limit, the card's remaining credit is negative: it is not the debt.
+    store_deferred_debit_purchase
     @mock_provider.stubs(:get_account_balances).returns(
       balances: [
         { balance_type: "CLBD", reference_date: "2026-02-28", balance_amount: { amount: "-1050.00", currency: "EUR" } },
@@ -1356,8 +1359,9 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-1050.00"), @enable_banking_account.reload.current_balance
   end
 
-  test "fetch_and_update_balance keeps a stale previously closed balance on a credit card over a newer zero available balance" do
+  test "fetch_and_update_balance keeps a stale previously closed balance on a deferred-debit card over a newer zero available balance" do
     link_account(CreditCard.create!)
+    store_deferred_debit_purchase
     @mock_provider.stubs(:get_account_balances).returns(
       balances: [
         { balance_type: "PRCD", reference_date: "2026-02-28", balance_amount: { amount: "-1500.00", currency: "EUR" } },
@@ -1370,7 +1374,59 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-1500.00"), @enable_banking_account.reload.current_balance
   end
 
+  test "fetch_and_update_balance keeps a stale previously closed balance on a French card over its limit" do
+    link_account(CreditCard.create!)
+    @enable_banking_item.update!(country_code: "FR")
+    # €1,050 owed on a €1,000 limit: the remaining credit is negative, but it is
+    # not the debt. No stored row marks this card as deferred debit.
+    @enable_banking_account.update!(raw_transactions_payload: [
+      { entry_reference: "ref-1", status: "BOOK", booking_date: "2026-02-20", transaction_amount: { amount: "1050.00", currency: "EUR" }, credit_debit_indicator: "DBIT" }
+    ])
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        { balance_type: "PRCD", reference_date: "2026-02-28", balance_amount: { amount: "-1050.00", currency: "EUR" } },
+        { balance_type: "ITAV", reference_date: "2026-03-31", balance_amount: { amount: "-50.00", currency: "EUR" } }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("-1050.00"), @enable_banking_account.reload.current_balance
+  end
+
+  test "fetch_and_update_balance keeps a stale previously closed balance on a deferred-debit card outside France" do
+    link_account(CreditCard.create!)
+    store_deferred_debit_purchase(country_code: "PT")
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        { balance_type: "PRCD", reference_date: "2026-02-28", balance_amount: { amount: "-1500.00", currency: "EUR" } },
+        { balance_type: "ITAV", reference_date: "2026-03-31", balance_amount: { amount: "-120.50", currency: "EUR" } }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("-1500.00"), @enable_banking_account.reload.current_balance
+  end
+
   private
+
+    # What fetch_and_store_transactions leaves on a card that delivers OTHR
+    # purchases, which only French (STET) cards are asked for.
+    def store_deferred_debit_purchase(country_code: "FR")
+      @enable_banking_item.update!(country_code: country_code)
+      @enable_banking_account.update!(raw_transactions_payload: [
+        {
+          entry_reference: "20260302-00000000001",
+          status: "OTHR",
+          transaction_date: "2026-03-02",
+          value_date: "2026-03-31",
+          transaction_amount: { amount: "120.50", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          _deferred_debit: true
+        }
+      ])
+    end
 
     def link_account(accountable)
       account = Account.create!(

@@ -439,6 +439,26 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     assert stored.none? { |tx| tx[:_pending] }
   end
 
+  test "a card's first OTHR purchases let its negative available balance replace the previous cycle's closed balance" do
+    @importer.stubs(:include_pending?).returns(false)
+    card = link_credit_card
+    purchase = othr_purchase("20260302-00000000010", 5.days.ago.to_date.iso8601)
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ [ purchase ], false ])
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        { balance_type: "ITAV", reference_date: Date.current.end_of_month.iso8601, balance_amount: { amount: "-4.50", currency: "EUR" } },
+        { balance_type: "PRCD", reference_date: Date.current.prev_month.end_of_month.iso8601, balance_amount: { amount: "-1500.00", currency: "EUR" } }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+    assert @importer.send(:fetch_and_update_balance, card)
+
+    assert_equal BigDecimal("-4.50"), card.reload.current_balance
+  end
+
   test "fetch_and_store_transactions asks for OTHR purchases with pending sync off" do
     @importer.stubs(:include_pending?).returns(false)
     card = link_credit_card
