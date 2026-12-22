@@ -119,6 +119,39 @@ class PlaidAccount::Investments::BalanceCalculatorTest < ActiveSupport::TestCase
     assert_equal(-500, calculator.cash_balance)
   end
 
+  test "keeps a reported total when the holdings are worth no more than the tolerance" do
+    payload = cash_and_stock_payload
+    payload[:holdings][1] = payload[:holdings][1].merge(institution_price: 0.01, institution_value: 0.01, quantity: 1)
+    @plaid_account.update!(current_balance: 1000.01, raw_holdings_payload: payload)
+
+    calculator = build_calculator
+
+    assert_equal BigDecimal("1000.01"), calculator.balance
+    assert_equal BigDecimal("1000"), calculator.cash_balance
+  end
+
+  test "still adds holdings worth a cent to a report that matches the cash exactly" do
+    payload = cash_and_stock_payload
+    payload[:holdings][1] = payload[:holdings][1].merge(institution_price: 0.01, institution_value: 0.01, quantity: 1)
+    @plaid_account.update!(current_balance: 1000, raw_holdings_payload: payload)
+
+    calculator = build_calculator
+
+    assert_equal BigDecimal("1000.01"), calculator.balance
+    assert_equal BigDecimal("1000"), calculator.cash_balance
+  end
+
+  test "does not add holdings priced in another currency" do
+    payload = cash_and_stock_payload
+    payload[:holdings][1] = payload[:holdings][1].merge(iso_currency_code: "CAD")
+    @plaid_account.update!(current_balance: 1000, raw_holdings_payload: payload)
+
+    calculator = build_calculator
+
+    assert_equal 1000, calculator.balance
+    assert_equal(-1000, calculator.cash_balance)
+  end
+
   private
     def build_calculator
       resolver = PlaidAccount::Investments::SecurityResolver.new(@plaid_account)

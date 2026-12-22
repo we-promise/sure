@@ -61,6 +61,7 @@ class PlaidAccount::Investments::BalanceCalculator
     # Some institutions report only the uninvested cash there. The tell is a reported balance equal to
     # the `CUR:USD` brokerage cash holding while other holdings have value: a real total would include
     # those holdings too. In that case the total is the reported cash plus the true holdings value.
+    # Holdings priced in another currency are left alone: adding them would need a conversion.
     def total_investment_account_value
       reported = plaid_account.current_balance || plaid_account.available_balance
       return reported unless cash_only_balance?(reported)
@@ -72,7 +73,22 @@ class PlaidAccount::Investments::BalanceCalculator
       return false if reported.nil?
 
       cash = brokerage_cash_holdings_value
-      cash.positive? && true_holdings_value.positive? && (reported.to_d - cash).abs <= CASH_ONLY_TOLERANCE
+      return false unless cash.positive? && true_holdings_value.positive?
+      return false unless holdings_in_account_currency?
+
+      gap_to_cash = (reported.to_d - cash).abs
+      gap_to_total = (reported.to_d - (cash + true_holdings_value)).abs
+
+      # A report within the tolerance of both figures (holdings worth a cent or less)
+      # is taken as a total unless it sits strictly closer to the cash alone.
+      gap_to_cash <= CASH_ONLY_TOLERANCE && gap_to_cash < gap_to_total
+    end
+
+    def holdings_in_account_currency?
+      partitioned_holdings.last.all? do |h|
+        h["unofficial_currency_code"].blank? &&
+          (h["iso_currency_code"].blank? || h["iso_currency_code"] == plaid_account.currency)
+      end
     end
 
     def brokerage_cash_holdings_value
@@ -82,7 +98,7 @@ class PlaidAccount::Investments::BalanceCalculator
     # Plaid holdings summed up, LESS "brokerage cash" holdings (that we've manually identified)
     def true_holdings_value
       # True holdings are holdings *less* Plaid's "pseudo-securities" (e.g. `CUR:USD` brokerage cash "holding")
-      partitioned_holdings.last.sum { |h| h["quantity"] * h["institution_price"] }
+      partitioned_holdings.last.sum { |h| h["quantity"].to_d * h["institution_price"].to_d }
     end
 
     def partitioned_holdings
