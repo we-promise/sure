@@ -395,6 +395,29 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal 3_000, account.cash_balance
   end
 
+  test "selling out a position today and reinvesting the proceeds moves neither cash nor the balance" do
+    account, sold = linked_account_reinvesting_today(balance: 2_500)
+
+    2.times do
+      Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+
+      balances = account.balances.where(date: 1.day.ago.to_date..Date.current).order(:date)
+      assert_equal [ 500, 500 ], balances.map(&:end_cash_balance)
+      assert_equal [ 2_500, 2_500 ], balances.map(&:end_balance)
+      assert_equal [ 10, 0 ], account.holdings.where(security: sold, date: 1.day.ago.to_date..Date.current).order(:date).map(&:qty)
+    end
+  end
+
+  test "selling out a position today keeps a genuinely negative cash balance" do
+    account, _sold = linked_account_reinvesting_today(balance: 1_500)
+
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+
+    balances = account.balances.where(date: 1.day.ago.to_date..Date.current).order(:date)
+    assert_equal [ -500, -500 ], balances.map(&:end_cash_balance)
+    assert_equal [ 1_500, 1_500 ], balances.map(&:end_balance)
+  end
+
   test "a linked account with no provider snapshot and no trades gets no holdings and no cash write" do
     account = linked_investment_account
     # A provider figure that differs from the balance, so a write would show.
@@ -770,6 +793,31 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
       item = account.family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
       account.account_providers.create!(provider: item.coinstats_accounts.create!(name: "Provider", currency: "USD"))
       account
+    end
+
+    # Yesterday 10 VOO at 100 and 5 AMZN at 200. Today all VOO is sold and the
+    # proceeds buy 5 more AMZN, so the provider lists only AMZN. Holdings are
+    # worth 2,000 on both days; the rest of the balance is cash.
+    def linked_account_reinvesting_today(balance:)
+      account = linked_investment_account
+      account_provider = account.account_providers.first
+      voo = Security.create!(ticker: "VOO", name: "Vanguard S&P 500 ETF")
+      amzn = Security.create!(ticker: "AMZN", name: "Amazon.com Inc.")
+      { voo => 100, amzn => 200 }.each do |security, price|
+        (3.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: security, date: date, price: price) }
+      end
+
+      create_trade(voo, account: account, qty: 10, date: 2.days.ago.to_date, price: 100)
+      create_trade(amzn, account: account, qty: 5, date: 2.days.ago.to_date, price: 200)
+      create_trade(voo, account: account, qty: -10, date: Date.current, price: 100)
+      create_trade(amzn, account: account, qty: 5, date: Date.current, price: 200)
+
+      [ [ voo, 1.day.ago.to_date, 10, 100 ], [ amzn, 1.day.ago.to_date, 5, 200 ], [ amzn, Date.current, 10, 200 ] ].each do |security, date, qty, price|
+        account.holdings.create!(security: security, date: date, qty: qty, price: price, amount: qty * price, currency: "USD", account_provider: account_provider)
+      end
+      create_valuation(account: account, amount: balance, date: Date.current, kind: "current_anchor")
+
+      [ account, voo ]
     end
 
     # Bought 2 at 200 five days ago; the price is 200 until yesterday's

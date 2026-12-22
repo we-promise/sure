@@ -115,7 +115,16 @@ class Holding::ReverseCalculator
       portfolio.map do |security_id, qty|
         next if @security_ids && !@security_ids.include?(security_id)
 
-        price = portfolio_cache.get_price(security_id, date, source: price_source)
+        source = price_source
+        price = portfolio_cache.get_price(security_id, date, source: source)
+
+        # A provider stops listing a position once it is sold out, so today has no
+        # holding price for it. Any price will do for zero units; without a row,
+        # Holding.gapfill would carry the last quantity held forward to today.
+        if price.nil? && source && qty.zero?
+          source = nil
+          price = portfolio_cache.get_price(security_id, date)
+        end
 
         if price.nil?
           next
@@ -128,7 +137,7 @@ class Holding::ReverseCalculator
           qty: qty,
           price: price.price,
           currency: price.currency,
-          price_at_parity: portfolio_cache.price_at_parity?(security_id, date, source: price_source),
+          price_at_parity: portfolio_cache.price_at_parity?(security_id, date, source: source),
           amount: qty * price.price,
           cost_basis: cost_basis_for(security_id, date),
           cost_basis_unknown: transferred_by?(security_id, date) || @clamped_security_ids.include?(security_id)
