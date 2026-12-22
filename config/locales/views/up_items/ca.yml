@@ -15,7 +15,6 @@ ca:
       account_processing_failed: No s'ha pogut sincronitzar el compte Up
       account_sync_schedule_failed: No s'ha pogut programar la sincronització del compte Up
       transactions_failed: No s'han pogut obtenir les transaccions d'Up
-      sync_failed: No s'ha pogut sincronitzar la connexió Up
     sync_status:
       no_accounts: No s'han trobat comptes
       all_synced:
@@ -29,6 +28,8 @@ ca:
         one: '%{count} entitat'
         other: '%{count} entitats'
   up_items:
+    syncer:
+      failed: No s'ha pogut sincronitzar la connexió Up
     provider_panel:
       default_connection_name: Connexió Up
       add_connection: Afegeix connexió Up

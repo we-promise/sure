@@ -15,7 +15,6 @@ nl:
       account_processing_failed: "Kon Up-account niet synchroniseren"
       account_sync_schedule_failed: "Kon synchronisatie van Up-account niet inplannen"
       transactions_failed: "Kon Up-transacties niet ophalen"
-      sync_failed: "Kon Up-koppeling niet synchroniseren"
     sync_status:
       no_accounts: "Geen accounts gevonden"
       all_synced:
@@ -29,6 +28,8 @@ nl:
         one: "1 instelling"
         other: "%{count} instellingen"
   up_items:
+    syncer:
+      failed: "Kon Up-koppeling niet synchroniseren"
     provider_panel:
       default_connection_name: "Up-koppeling"
       add_connection: "Up-koppeling toevoegen"

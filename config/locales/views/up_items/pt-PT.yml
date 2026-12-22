@@ -15,7 +15,6 @@ pt-PT:
       account_processing_failed: Não foi possível sincronizar a conta Up
       account_sync_schedule_failed: Não foi possível agendar a sincronização da conta Up
       transactions_failed: Não foi possível obter as transações Up
-      sync_failed: Não foi possível sincronizar a ligação Up
     sync_status:
       no_accounts: Não foram encontradas contas
       all_synced:
@@ -29,6 +28,8 @@ pt-PT:
         one: 1 instituição
         other: "%{count} instituições"
   up_items:
+    syncer:
+      failed: Não foi possível sincronizar a ligação Up
     provider_panel:
       default_connection_name: Ligação Up
       add_connection: Adicionar ligação Up

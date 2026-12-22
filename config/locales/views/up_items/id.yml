@@ -15,7 +15,6 @@ id:
       account_processing_failed: Tidak dapat menyinkronkan rekening Up
       account_sync_schedule_failed: Tidak dapat menjadwalkan sinkronisasi rekening Up
       transactions_failed: Tidak dapat mengambil transaksi Up
-      sync_failed: Tidak dapat menyinkronkan koneksi Up
     sync_status:
       no_accounts: Tidak ada rekening ditemukan
       all_synced:
@@ -29,6 +28,8 @@ id:
         one: 1 lembaga
         other: "%{count} lembaga"
   up_items:
+    syncer:
+      failed: Tidak dapat menyinkronkan koneksi Up
     provider_panel:
       default_connection_name: Koneksi Up
       add_connection: Tambah koneksi Up

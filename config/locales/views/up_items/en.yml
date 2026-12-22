@@ -15,7 +15,6 @@ en:
       account_processing_failed: Could not sync Up account
       account_sync_schedule_failed: Could not schedule Up account sync
       transactions_failed: Could not fetch Up transactions
-      sync_failed: Could not sync Up connection
     sync_status:
       no_accounts: No accounts found
       all_synced:
@@ -29,6 +28,32 @@ en:
         one: 1 institution
         other: "%{count} institutions"
   up_items:
+    errors:
+      unexpected_error: An unexpected error occurred. Please try again later.
+    syncer:
+      account_processing_failed:
+        one: "%{count} Up account failed while processing."
+        other: "%{count} Up accounts failed while processing."
+      account_sync_failed:
+        one: "%{count} Up account sync could not be scheduled."
+        other: "%{count} Up account syncs could not be scheduled."
+      accounts_failed:
+        one: "Up import: %{count} account failed to update"
+        other: "Up import: %{count} accounts failed to update"
+      accounts_need_setup:
+        one: "%{count} account needs setup..."
+        other: "%{count} accounts need setup..."
+      balances_failed: "Accounts whose balance could not be refreshed: %{count}"
+      calculating_balances: Calculating balances...
+      checking_account_configuration: Checking account configuration...
+      failed: Could not sync Up connection
+      import_failed: Up import failed.
+      import_failed_with_error: "Up import: %{error}"
+      importing_accounts: Importing accounts from Up...
+      processing_transactions: Processing transactions...
+      transactions_failed:
+        one: "Up import: transaction fetch failed for %{count} account"
+        other: "Up import: transaction fetch failed for %{count} accounts"
     provider_panel:
       default_connection_name: Up Connection
       add_connection: Add Up connection
@@ -55,6 +80,9 @@ en:
       description: Choose the Up accounts to add.
       no_accounts_found: No unlinked Up accounts were found.
       no_credentials_configured: Configure Up in provider settings first.
+      no_api_token: Up access token is not configured. Please configure it in Settings.
+      select_connection: Choose an Up connection in Provider Settings.
+      unexpected_error: An unexpected error occurred. Please try again later.
       cancel: Cancel
       link_accounts: Link accounts
     link_accounts:
@@ -65,12 +93,28 @@ en:
       no_credentials_configured: Configure Up in provider settings first.
       unsupported_account_type: Up does not support that account type.
       link_failed: No accounts were linked.
+      all_already_linked:
+        one: "The selected account (%{names}) is already linked"
+        other: "All %{count} selected accounts are already linked: %{names}"
+      api_error: "API error: %{message}"
+      invalid_account_names:
+        one: Cannot link account with blank name
+        other: "Cannot link %{count} accounts with blank names"
+      invalid_account_type: Up does not support that account type.
+      no_api_token: Configure Up in provider settings first.
+      partial_invalid: "Successfully linked %{created_count} account(s), %{already_linked_count} were already linked, %{invalid_count} account(s) had invalid names"
+      partial_success: "Successfully linked %{created_count} account(s). %{already_linked_count} account(s) were already linked: %{already_linked_names}"
+      select_connection: Choose an Up connection before linking accounts.
     select_existing_account:
       title: "Link Up account to %{account_name}"
       description: Choose an unlinked Up account to connect to this account.
       no_accounts_found: No unlinked Up accounts were found.
       no_credentials_configured: Configure Up in provider settings first.
       account_already_linked: This account is already linked to a provider.
+      all_accounts_already_linked: No unlinked Up accounts were found.
+      no_api_token: Up access token is not configured. Please configure it in Settings.
+      select_connection: Choose an Up connection in Provider Settings.
+      unexpected_error: An unexpected error occurred. Please try again later.
       cancel: Cancel
       link_account: Link account
     link_existing_account:
@@ -78,10 +122,18 @@ en:
       account_already_linked: This account is already linked to a provider.
       up_account_already_linked: This Up account is already linked.
       no_account_selected: Select an Up account to link.
+      api_error: "API error: %{message}"
+      invalid_account_name: Cannot link an Up account with a blank name.
+      missing_parameters: Select an Up account to link.
+      no_api_token: Up access token not found. Please configure it in Provider Settings.
+      provider_account_already_linked: This Up account is already linked.
+      provider_account_not_found: Up account not found
+      select_connection: Choose an Up connection before linking accounts.
     setup_accounts:
       title: Link Up Accounts
       subtitle: Choose how each Up account should appear in Sure.
       no_credentials: Configure Up credentials first.
+      no_api_token: Configure Up credentials first.
       api_error: Could not fetch Up accounts.
       fetch_failed: Could not fetch accounts
       no_accounts_to_setup: No accounts to set up
@@ -102,6 +154,10 @@ en:
       all_skipped: No Up accounts were created.
       no_accounts: No Up accounts were selected.
       creation_failed: Could not create Up accounts.
+      creation_failed_count: "Failed to create %{count} account(s)."
+      partial_skipped: "Successfully created %{created_count} account(s); %{skipped_count} account(s) were skipped."
+      partial_success: "Successfully created %{created_count} account(s), but %{failed_count} account(s) failed."
+      unexpected_error: An unexpected error occurred
     up_item:
       deletion_in_progress: Deletion in progress
       syncing: Syncing

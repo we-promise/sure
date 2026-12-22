@@ -15,7 +15,6 @@ tr:
     errors:
       account_processing_failed: Up hesabı eşitlenemedi
       account_sync_schedule_failed: Up hesap eşitlemesi zamanlanamadı
-      sync_failed: Up bağlantısı eşitlenemedi
       transactions_failed: Up işlemleri getirilemedi
     institution_summary:
       count:
@@ -30,6 +29,8 @@ tr:
       no_accounts: Hesap bulunamadı
       partial: "%{linked} eşitlendi, %{unlinked} kurulum gerektiriyor"
   up_items:
+    syncer:
+      failed: Up bağlantısı eşitlenemedi
     complete_account_setup:
       all_skipped: Hiçbir Up hesabı oluşturulmadı.
       creation_failed: Up hesapları oluşturulamadı.
