@@ -96,7 +96,7 @@ class AiEscalationTest < ActiveSupport::TestCase
       assert result.success?
       assert_equal "qwen3-20b", result.route.model.name
       assert_equal %w[gpu/qwen3-3b gpu/qwen3-20b], requests.map { served_by(_1) }
-      assert Ai::Config.current.routes_for(:categorize).none? { Ai::DownMarks.down?(_1) }
+      assert Ai::Config.current.routes_for(:detect_merchants).none? { Ai::DownMarks.down?(_1) }
     end
   end
 end

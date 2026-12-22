@@ -55,6 +55,28 @@ class Ai::FeatureStatusTest < ActiveSupport::TestCase
     assert_equal :on, features[:embed].state
   end
 
+  test "an instance with both kinds of chat is down only when neither answers" do
+    use_ai_routes(chat: %w[gpu/qwen3-8b agent/openclaw/main])
+    builtin, agent = Ai::Config.current.routes_for(:chat).partition { !_1.agent? }.map(&:sole)
+
+    Ai::DownMarks.mark(builtin, Ai::Error::Unreachable.new("refused"))
+    assert_equal :on, Ai::FeatureStatus.for_instance[:chat].state, "the external assistant still answers"
+
+    Ai::DownMarks.mark(agent, Ai::Error::Unreachable.new("refused"))
+    assert_equal :down, Ai::FeatureStatus.for_instance[:chat].state
+  end
+
+  test "an external assistant that serves only another member still shows the household's chat as down" do
+    endpoint = ai_endpoint(name: "agent", agent: true, agent_settings: { allowed_emails: [ users(:family_member).email.downcase ] })
+    agent = Ai::Route.new(feature: :chat, model: ai_model(name: "openclaw/main", endpoint:))
+    Ai::Config.override = Ai::Config.new(endpoints: [ endpoint ], models: [ agent.model ], routes: { chat: [ agent ] })
+    @family.update!(assistant_type: "external")
+    assert_equal :on, status(:chat).state, "it serves a member, though not the admin asking"
+
+    Ai::DownMarks.mark(agent, Ai::Error::Unreachable.new("refused"))
+    assert_equal :down, status(:chat).state
+  end
+
   test "every error that marks a model down has words" do
     Ai::DownMarks::FAILOVER.each { assert I18n.exists?("ai.down.#{_1.name.demodulize.underscore}", :en), _1.name }
   end

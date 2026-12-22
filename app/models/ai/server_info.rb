@@ -1,7 +1,7 @@
 # What a model server says about itself beyond the API it shares with the others: llama.cpp's
 # `/props` and Ollama's `/api/ps` and `/api/show`. Asked through Ai::Transport::Http, so the proxy
 # setting and the endpoint's headers apply. Not a model call, so it holds no place at a gate. Every
-# answer is nil when the server has no such page or can't be reached.
+# answer is nil when the server has no such page, can't be reached, or answers in another shape.
 module Ai::ServerInfo
   TIMEOUT = 2
 
@@ -11,6 +11,8 @@ module Ai::ServerInfo
   def slots(endpoint)
     slots = get(endpoint, "/props")&.dig("total_slots")
     slots if slots.is_a?(Integer) && slots.positive?
+  rescue TypeError, NoMethodError
+    nil
   end
 
   # The tokens one request to `model` may use as its server runs it, where the endpoint's preset
@@ -21,6 +23,8 @@ module Ai::ServerInfo
     when :ollama_show then ollama_context_window(model)
     end
     tokens if tokens.is_a?(Integer) && tokens.positive?
+  rescue TypeError, NoMethodError # a nested value that isn't the object asked for
+    nil
   end
 
   # A loaded model's own context; else the most the model can take, which Ollama may load it below.

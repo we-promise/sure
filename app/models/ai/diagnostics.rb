@@ -56,11 +56,14 @@ class Ai::Diagnostics
         "key #{endpoint.api_key ? "set" : "not set"}, timeout #{endpoint.timeout_seconds} s"
     end
 
-    # An external assistant's model is its agent's name, and a local model's can be its file's path.
+    # An external assistant's model is its agent's name, and a local model's can be its file's path,
+    # a URL or a name under a server's host (registry.internal/team/model): each keeps only its
+    # last part.
     def model_name(model)
       return "#{@names[model.endpoint.name]}/agent" if model.endpoint.agent?
 
-      file = model.name.match?(%r{\A(/|~|\.{1,2}/|[A-Za-z]:[\\/])|\\|\.gguf\z}i) ? model.name.split(%r{[\\/]}).last : model.name
+      located = model.name.match?(%r{\A(/|~|\.{1,2}/|[A-Za-z]:[\\/])|\\|\.gguf\z|://|\A[^/]*\.[^/]*/}i)
+      file = located ? model.name.split(%r{[\\/]}).last : model.name
       "#{@names[model.endpoint.name]}/#{file}"
     end
 
@@ -99,11 +102,14 @@ class Ai::Diagnostics
       "worker-#{number}: #{worker.threads} AI threads, source #{worker.source}, digest #{short(worker.digest)}, tracing #{worker.tracing}"
     end
 
+    # Only a parsed host name is shown, and only a public one: a raw value can hold credentials.
     def tracing
       tracing = health.tracing
       return tracing[:mode].to_s if tracing[:host].nil?
 
-      "#{tracing[:mode]} to #{tracing[:host].match?(PUBLIC_TRACE_HOST) ? tracing[:host] : "another host"}"
+      raw = tracing[:host].to_s
+      host = (URI.parse(raw.include?("://") ? raw : "https://#{raw}").host rescue nil)
+      "#{tracing[:mode]} to #{host&.match?(PUBLIC_TRACE_HOST) ? host : "another host"}"
     end
 
     # By class and time only: a provider's message can quote the request.

@@ -13,14 +13,20 @@ class AiTransportContractTest < ActiveSupport::TestCase
       url: "https://llm.example.test/v1/chat/completions",
       ok: { id: "c1", model: "test-model", choices: [ { index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" } ],
             usage: { prompt_tokens: 12_457, completion_tokens: 2, total_tokens: 12_459, prompt_tokens_details: { cached_tokens: 11_945 } } },
-      error: ->(message, code = nil) { { error: { message:, type: "invalid_request_error", code: }.compact } }
+      error: ->(message, code = nil) { { error: { message:, type: "invalid_request_error", code: }.compact } },
+      tool_call: { id: "c2", model: "test-model", choices: [ { index: 0, finish_reason: "tool_calls", message: { role: "assistant", tool_calls: [
+        { id: "call_1", type: "function", function: { name: Ai::Transport::Base::PROBE_TOOL_NAME, arguments: '{"status":"ok"}' } }
+      ] } } ] }
     },
     anthropic: {
       endpoint: { protocol: :anthropic, base_url: "https://anthropic.example.test" },
       url: "https://anthropic.example.test/v1/messages",
       ok: { id: "m1", type: "message", role: "assistant", model: "test-model", content: [ { type: "text", text: "OK" } ],
             stop_reason: "end_turn", usage: { input_tokens: 512, output_tokens: 2, cache_read_input_tokens: 11_945 } },
-      error: ->(message, code = nil) { { type: "error", error: { type: code || "invalid_request_error", message: } } }
+      error: ->(message, code = nil) { { type: "error", error: { type: code || "invalid_request_error", message: } } },
+      tool_call: { id: "m2", type: "message", role: "assistant", model: "test-model", stop_reason: "tool_use",
+                   content: [ { type: "tool_use", id: "toolu_1", name: Ai::Transport::Base::PROBE_TOOL_NAME, input: { status: "ok" } } ],
+                   usage: { input_tokens: 512, output_tokens: 2 } }
     }
   }.freeze
 
@@ -126,10 +132,15 @@ class AiTransportContractTest < ActiveSupport::TestCase
       end
     end
 
-    test "#{protocol}: a tool probe answered by another model is ModelMissing" do
-      stub_request(:post, spec[:url]).to_return(status: 200, headers: JSON_HEADERS, body: spec[:ok].merge(model: "loaded-model").to_json)
+    test "#{protocol}: a tool probe answered by another model is ModelMissing once the tool is called, and no call without" do
+      stub_request(:post, spec[:url]).to_return(status: 200, headers: JSON_HEADERS, body: spec[:tool_call].to_json)
+      assert probe(protocol, :tools)
 
+      stub_request(:post, spec[:url]).to_return(status: 200, headers: JSON_HEADERS, body: spec[:tool_call].merge(model: "loaded-model").to_json)
       assert_raises(Ai::Error::ModelMissing) { probe(protocol, :tools) }
+
+      stub_request(:post, spec[:url]).to_return(status: 200, headers: JSON_HEADERS, body: spec[:ok].merge(model: "loaded-model").to_json)
+      assert_not probe(protocol, :tools)
     end
 
     test "#{protocol}: a probe's own timeout applies to its RubyLLM requests" do

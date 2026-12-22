@@ -31,13 +31,22 @@ class Ai::ProbeJob < ApplicationJob
   end
 
   private
+    # Claimed first, so two jobs for one model (two clicks, two workers) send one check; the claim
+    # outlives the slowest probe and goes when it's done.
     def check_model(model)
       return if model.nil? || Ai::Health::Report.for_model(model)&.recent?
 
-      probe = Ai::Health::Probe.new(model)
-      results = probe.call
-      mark_down(model, probe) if probe.error
-      Ai::Health::Report.store(model, results:, context_window: (Ai::ServerInfo.context_window(model) if results.values.any?(&:passing?)))
+      claim = "ai:probe_claim:#{model.endpoint.name}/#{model.name}"
+      return if Ai::SharedState.claim(claim, job_id, expires_in: model.endpoint.timeout_seconds * 3 + 60)
+
+      begin
+        probe = Ai::Health::Probe.new(model)
+        results = probe.call
+        mark_down(model, probe) if probe.error
+        Ai::Health::Report.store(model, results:, context_window: (Ai::ServerInfo.context_window(model) if results.values.any?(&:passing?)))
+      ensure
+        Ai::SharedState.delete_if(claim, job_id)
+      end
     end
 
     # A model that can't be reached is skipped by production's calls too. One its server doesn't
