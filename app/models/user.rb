@@ -776,6 +776,17 @@ class User < ApplicationRecord
     with_locked_preferences { |prefs| prefs["show_balance_updates"] = shown }
   end
 
+  # The stored hash Portfolio::AllocationTargets reads, or nil when none is set.
+  def portfolio_allocation_targets
+    stored = preferences&.dig("portfolio_allocation_targets")
+    stored.is_a?(Hash) ? stored : nil
+  end
+
+  # Called by Portfolio::AllocationTargets#save_for once the targets are valid.
+  def update_portfolio_allocation_targets(targets)
+    with_locked_preferences { |prefs| prefs["portfolio_allocation_targets"] = targets }
+  end
+
   MANUAL_ACCOUNT_ORDER_LIMIT = 500
 
   # Drag-and-drop order of accounts per account group, keyed by accountable
@@ -979,6 +990,23 @@ class User < ApplicationRecord
     end
   end
 
+  # The portfolio X-ray's settings, as Portfolio::XRay::Settings stores them.
+  def portfolio_x_ray_preferences
+    stored = preferences&.[]("portfolio_x_ray")
+    stored.is_a?(Hash) ? stored : {}
+  end
+
+  # Yields the stored settings, re-read under the row lock, and saves what
+  # the block returns, so a save from a stale user keeps another's change.
+  def update_portfolio_x_ray_preferences
+    with_locked_preferences do |prefs|
+      stored = prefs["portfolio_x_ray"]
+      prefs["portfolio_x_ray"] = yield(stored.is_a?(Hash) ? stored : {})
+    end
+  end
+
+  TRANSACTIONS_PER_PAGE_OPTIONS = [ 10, 20, 30, 50, 100 ].freeze
+
   # Reports preferences management
   def reports_section_collapsed?(section_key)
     section_collapsed?("reports", section_key)
@@ -1013,6 +1041,34 @@ class User < ApplicationRecord
   # Transactions preferences management
   def show_split_grouped?
     preferences&.dig("show_split_grouped") != false
+  end
+
+  def transactions_compact?
+    preferences&.dig("transactions_compact") == true
+  end
+
+  def transactions_group_by_date?
+    preferences&.dig("transactions_group_by_date") != false
+  end
+
+  def transactions_show_notes?
+    preferences&.dig("transactions_show_notes") == true
+  end
+
+  def transactions_per_page
+    value = preferences&.dig("transactions_per_page").to_i
+    TRANSACTIONS_PER_PAGE_OPTIONS.include?(value) ? value : nil
+  end
+
+  def update_transaction_preferences(prefs)
+    transaction do
+      lock!
+      updated_prefs = (preferences || {}).deep_dup
+      prefs.each do |key, value|
+        updated_prefs[key.to_s] = value
+      end
+      update!(preferences: updated_prefs)
+    end
   end
 
   # Returns whether the user has enabled the two-column dashboard layout.
