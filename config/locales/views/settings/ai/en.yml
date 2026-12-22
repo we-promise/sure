@@ -310,6 +310,14 @@ en:
           chat_cannot: None of chat's models can do this. Add one to chat, or turn this off to choose one.
           chat_cannot_read_pdf: None of chat's models can read PDFs. Add one to chat, or turn this off to choose one.
           list_cannot: None of these models can do this.
+        comparison:
+          name: "%{feature} comparison"
+          title: Compare with a second model
+          info: A second model does a share of the same runs, to see how often the two agree. Its answers are never applied. Each household chooses whether its transactions take part.
+          rate: Share of runs, from 0 to 1
+          rate_info: Each run is one batch of transactions. Each comparison is paid for like the run itself.
+          save: Save
+          save_rate: Save the share of runs compared
       follow_chat:
         label: Use chat's models
         for: "Use chat's models for %{feature}"
@@ -317,6 +325,8 @@ en:
       options:
         update:
           saved: Chat options saved.
+          rate_saved: Comparison saved.
+          invalid_rate: The share must be a number from 0 to 1.
           invalid: "Rounds of lookups must be at least 1, and the time limit at least %{minimum} seconds."
       documents:
         show:
@@ -330,6 +340,14 @@ en:
           by_name: Chat can still find files by name.
           search_off: Copies already indexed stay where they are. Nothing new is indexed or searched.
           paused: "Paused. It would now also send: %{additions}."
+          searchable:
+            one: 1 document can be searched
+            other: "%{count} documents can be searched"
+          processing: "%{count} processing"
+          unreadable: "%{count} can't be read"
+          unreadable_info: Usually a scan with no text in it.
+          search_threshold: Match score
+          search_threshold_help: Results less alike than this, from 0 to 1, are left out. A suitable score depends on the model.
           no_chat: Only a connected agent can search these until chat is on.
           connected_agents: Connected agents
           chat_on_features: Set up chat
@@ -361,7 +379,43 @@ en:
         update:
           model_gone: That choice was removed. Choose again.
           model_missing: Choose an embedding model.
+          invalid_threshold: The match score must be a number from 0 to 1.
           saved: Documents saved.
+        retention:
+          saved: Kept files saved.
+          ai_keep_document_files: Keep uploaded documents
+          ai_keep_document_files_help: Off, an uploaded document's file is dropped once it's indexed, so it can't be re-indexed with another embedding model; upload it again instead. Files already dropped don't come back.
+          ai_keep_statement_files: Keep statement files
+          ai_keep_statement_files_help: Off, a statement's file is dropped once it's indexed and its import is final. You can no longer download it, read it again another way, or re-index it with another embedding model. Its transactions, details and search copy stay. Files already stored aren't dropped by turning this off.
+          kept_on: "Kept on: %{storage}."
+        older:
+          title: Older document copies
+          older:
+            one: 1 document was indexed with %{where} and isn't searched.
+            other: "%{count} documents were indexed with %{where} and aren't searched."
+          older_model: "%{model} on %{name}"
+          older_model_own_key: "%{model} on %{name}, with your household's key"
+          older_store: an earlier %{backend} store
+          leftovers:
+            one: 1 file couldn't be deleted from an earlier store. Delete older copies tries again.
+            other: "%{count} files couldn't be deleted from an earlier store. Delete older copies tries again."
+          not_kept:
+            one: 1 of them can't be re-indexed because its file wasn't kept. Upload it again to search it.
+            other: "%{count} of them can't be re-indexed because their files weren't kept. Upload them again to search them."
+          unindexed:
+            one: 1 stored statement isn't indexed yet.
+            other: "%{count} stored statements aren't indexed yet."
+          reindex: Re-index here
+          reindex_title: Re-index documents?
+          reindex_body: Each kept document is sent again, to %{where}, and its older copy is deleted once the new one is made. Documents whose file wasn't kept stay as they are.
+          delete: Delete older copies
+          delete_title: Delete older copies?
+          delete_body: The older copies are deleted from the stores that hold them. Those documents won't be searched until they're uploaded again. Statements and their files stay in the vault.
+        reindex:
+          queued: Re-indexing documents. Older copies are deleted as their new copies are made.
+          unavailable: Turn document search on to re-index.
+        delete_older:
+          queued: Deleting older document copies.
           invalid_threshold: Use a score threshold from 0 to 1.
       features:
         about:
@@ -420,8 +474,12 @@ en:
         categorize_settings:
           confidence_threshold: Confidence threshold
           confidence_threshold_info: Answers less sure than this aren't applied. 0 applies every answer.
-          shadow_rate: Compare with a second model
-          shadow_rate_info: The share of runs, from 0 to 1, that a second model also does, to see how often they agree. Its answers are never applied, and it adds to the cost.
+        comparison:
+          label: Compare with a second model
+          info: Its answers are never applied to your transactions. It adds to the cost.
+          sends: "Sends a share of the same transactions to %{places}, to see how often the two agree."
+          rate: "The server compares %{percent} of runs."
+          no_rate: The server isn't running comparisons at the moment.
         members:
           title: Members
           subtitle: Turn off to stop someone using chat, bills, PDF import and document search. Categories and Merchants still cover everyone's transactions.
@@ -439,15 +497,15 @@ en:
           turned_off: "%{feature} is off."
         rule:
           started: "%{feature} now runs on new transactions."
-        shadow_results:
-          shadow_results_heading: Shadow comparison
-          shadow_results_empty: No comparisons recorded yet. Set a shadow comparison rate above 0 and run categorization to collect some.
-          shadow_results_summary: "%{agreement}%% agreement across %{count} sampled transactions."
-          shadow_disagreements_heading: Most recent disagreements
-          shadow_disagreement_row: "%{applied_provider} chose %{applied_category}; %{shadow_provider} chose %{shadow_category}."
-          shadow_disagreement_confidence: "(confidence %{confidence})"
-          shadow_no_disagreements: The two models agreed on every sampled transaction.
-          shadow_no_category: no category
+        shadow:
+          results_heading: Comparisons
+          results_empty: No comparisons recorded yet.
+          results_summary: "%{agreement}%% agreement across %{count} compared transactions."
+          disagreements_heading: Most recent disagreements
+          disagreement_row: "%{applied_provider} chose %{applied_category}; %{shadow_provider} chose %{shadow_category}."
+          disagreement_confidence: "(confidence %{confidence})"
+          no_disagreements: The two models agreed on every compared transaction.
+          no_category: no category
       members:
         update:
           allowed: "%{name} can use AI again."

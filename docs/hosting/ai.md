@@ -52,10 +52,10 @@ Each household decides which AI features send its data. A family admin has a swi
 - **Consent covers what the feature sent when it was turned on.** A release whose feature sends more pauses it until an admin chooses **Allow**; one that sends less doesn't. Changing to another provider doesn't ask again: the row names whoever gets the data.
 - **Documents** decides indexing on its own: turning it on indexes the statements already stored, whoever uploaded them. Turning it off stops indexing and search, and deletes nothing already indexed.
   - **What it sends depends on where documents go:** text chunks to an embedding model, whole files to a vector store such as OpenAI's. Moving between the two asks the household again.
-  - **A new embedding model or store** deletes nothing, nor does a household's own key on a vector store such as OpenAI's (the store lives in that key's account; a new key on an embedding model needs no re-index). Documents indexed before are listed under Documents and aren't searched until an admin chooses **Re-index here** (each kept file is sent again, and its older copy is deleted once the new one is made) or **Delete older copies**.
+  - **A new embedding model or store** deletes nothing, nor does a household's own key on a vector store such as OpenAI's (the store lives in that key's account; a new key on an embedding model needs no re-index). Documents indexed before are listed on **Settings → Documents** and aren't searched until an admin chooses **Re-index here** (each kept file is sent again, and its older copy is deleted once the new one is made) or **Delete older copies**.
   - **Files kept after indexing:** **Keep uploaded documents** (off by default) keeps an upload's file so it can be re-indexed later; **Keep statement files** (on by default), when off, drops a statement's file once it's indexed and its import is final. A dropped file can't be downloaded, read again or re-indexed; the vault says "File not kept". Neither switch changes files already stored.
-- **Shadow comparisons** are a switch under Categories, shown when the instance has a comparison route (`shadow_categorize`). With it on, a share of the household's categorization runs, set by the instance's operator, also runs on that route, and the row shows how often the two agree. Its answers are never applied.
-- **Upgrading** keeps what ran before: background rows are on where an active admin had AI on, a member's rows where anyone in the household had it on, and shadow comparisons where the household had a shadow rate. The shadow rate is now the instance's: an instance with one household keeps that household's rate; with several, it starts at 0, so set it on **Settings → AI routes** beside the comparison route.
+- **Compare with a second model** is a switch under Categories, shown when the server has a comparison model (the `shadow_categorize` route). With it on, a share of the household's categorization runs also goes to that model, and the row shows how often the two agree. Its answers are never applied. The model and the share are set on **Settings → Server AI**, under Categories, or in the same row when the server has one household.
+- **Upgrading** keeps what ran before: background rows are on where an active admin had AI on, a member's rows where anyone in the household had it on, and shadow comparisons where the household had a shadow rate. The shadow rate is now the instance's: an instance with one household keeps that household's rate; with several, it starts at 0, so set it on **Settings → Server AI**, under Categories.
 - **Tracing:** with Langfuse keys set (content mode), the page names the Langfuse host, since prompts and answers go there too.
 
 ### Where AI jobs run (Sidekiq lanes)
@@ -166,7 +166,8 @@ AI worker names any it finds at startup:
 | Variable | Instead |
 | --- | --- |
 | `ASSISTANT_TYPE` | Each family's Chat switches, in **Settings → AI features** (`mcp_only` became Chat off) |
-| `CATEGORIZATION_CONFIDENCE_THRESHOLD`, `CATEGORIZATION_SHADOW_RATE` | Each family's values in **Settings → AI features**, under Categories (a preview feature) |
+| `CATEGORIZATION_CONFIDENCE_THRESHOLD` | Each family's value in **Settings → AI features**, under Categories (a preview feature) |
+| `CATEGORIZATION_SHADOW_RATE` | The share of runs compared, on **Settings → Server AI**, under Categories (`settings: ai_shadow_rates:` in the AI config file) |
 | `AI_HEALTH_PROBE_TIMEOUT` | The AI check timeout in **Settings → Self-Hosting → General** |
 | `AI_HEALTH_PROBE_CACHE_TTL` | None: results are kept for 60 seconds |
 | `LLM_MAX_HISTORY_TOKENS`, `LLM_SYSTEM_PROMPT_RESERVE` | The model's `context_window` and `max_output_tokens` |
@@ -386,7 +387,7 @@ CATEGORIZATION_PROVIDER=jev                            # or put a Jev model firs
 - **At most 254 categories.** Jev picks from a list of at most 255 options, one of them "no category", so a family with more categories can't be categorized with Jev: its runs fail and say so.
 - **Concurrency and timeout.** Jev answers one transaction per request, so a batch runs as parallel requests: 8 at a time on TypeSafe's API (`JEV_CONCURRENCY`), each with `JEV_REQUEST_TIMEOUT` seconds (default 30).
 - **Usage.** Each Jev request is a row on the LLM Usage page, grouped per batch.
-- **Shadow comparison.** With a shadow rate above 0, a sample of categorization batches also runs on the provider you didn't choose, as a separate background job, and **Settings → AI features** shows how often the two agree. Its answers are never applied.
+- **Shadow comparison.** For a household that turned comparisons on, a share of categorization batches also runs on the comparison model, as a separate background job, and the Categories row on **Settings → AI features** shows how often the two agree. Its answers are never applied.
 
 ### Other Providers
 
@@ -642,8 +643,8 @@ embedding model such as `nomic-embed-text` if documents should be indexed there,
 proxy, add `host.docker.internal` to `NO_PROXY`.
 
 Each family's admin decides on **Settings → AI features** whether chat is used in Sure and whether an
-agent answers it, and, with preview features on, sets the confidence threshold and the share of runs a
-second model also does.
+agent answers it, and whether a share of categorization is compared with a second model. With preview
+features on, the confidence threshold is there too.
 
 **A household's own models, keys and limit.** On **Settings → AI features**, a household admin can also:
 
@@ -1649,7 +1650,7 @@ one page image per request) has been tested live; Mistral's hasn't. A llama.cpp 
   0.14–0.17). pgvector's scores depend on the embedding model: in testing, unrelated text scored
   0.47 on Gemini's `gemini-embedding-001` and 0.77 on `granite-embedding-small-english-r2`, so
   0.3 rarely filters there. **The threshold is a setting per embedding model**, on **Settings →
-  AI documents**, for both stores, with 0.3 as the default.
+  Documents**, for both stores, with 0.3 as the default.
 - **Each vector size has its own chunks table** (`vector_store_chunks_1024`, say), so a model of
   another size starts a new table rather than failing; the upgrade renames the existing
   `vector_store_chunks` by its size. Sure doesn't ask the model for a size (some models refuse
@@ -1752,10 +1753,10 @@ docker compose exec ollama ollama pull mxbai-embed-large
 ```
 
 > [!NOTE]
-> Changing `EMBEDDING_MODEL`, or the model on **Settings → AI documents**, deletes nothing.
+> Changing `EMBEDDING_MODEL`, or the model on **Settings → Documents**, deletes nothing.
 > Vectors from different models aren't comparable, so Sure starts a new store for each household
 > (and a new chunks table for a new vector size). Documents indexed with the earlier model aren't
-> searched until each household's admin re-indexes or deletes them on **Settings → AI features**.
+> searched until each household's admin re-indexes or deletes them on **Settings → Documents**.
 > A document can be re-indexed only while its file is kept.
 
 ##### Qdrant (Self-Hosted)
@@ -1908,7 +1909,7 @@ EMBEDDING_DIMENSIONS=3072
 
 Changing the embedding model, or its size, reshapes nothing: a model of another size gets its
 own chunks table. Documents indexed with the earlier model aren't searched until each household
-re-indexes or deletes them on **Settings → AI features** (Documents row). A chunks table that no
+re-indexes or deletes them on **Settings → Documents**. A chunks table that no
 household uses any more can be dropped once its documents are re-indexed or deleted.
 
 Restart Sure after changing environment values so the new settings are present

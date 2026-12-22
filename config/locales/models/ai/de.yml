@@ -12,13 +12,20 @@ de:
       cost_cap_reached:
         admin: "KI-Ausgabenlimit erreicht: %{limit} (%{cap}). %{feature} ist bis zum %{resets_on} pausiert, dann laufen kostenpflichtige Modelle wieder; kostenlose Modelle laufen weiter."
         member: "KI-Ausgabenlimit erreicht: %{limit} (%{cap}). %{feature} ist bis zum %{resets_on} pausiert, dann laufen kostenpflichtige Modelle wieder; kostenlose Modelle laufen weiter."
+        without_detail: KI-Ausgabenlimit erreicht. %{feature} ist pausiert, bis es zurückgesetzt wird; kostenlose Modelle laufen weiter.
       no_family_consent:
         member: "Für %{feature} muss ein Admin deines Haushalts KI einschalten. Das geht über den KI-Assistenten."
+        admin: "%{feature} ist für deinen Haushalt ausgeschaltet. Schalte es unter Einstellungen → KI-Funktionen ein."
       not_configured:
         member: "%{feature} ist nicht verfügbar: KI ist dafür auf dieser Instanz nicht eingerichtet."
         admin: "%{feature} ist nicht verfügbar: Dafür ist kein KI-Modell eingerichtet. Füge eines unter Einstellungen → Server-KI hinzu."
       user_disabled:
         member: "Für %{feature} muss KI eingeschaltet sein. Das geht über den KI-Assistenten."
+      blocked_by_admin:
+        member: Dein Familienadministrator hat KI für dich ausgeschaltet.
+      consent_outdated:
+        admin: "%{feature} ist pausiert: Es sendet jetzt mehr, als dein Haushalt zugestimmt hat. Prüfe es unter Einstellungen → KI-Funktionen."
+        member: "%{feature} ist pausiert, bis ein Familienadministrator prüft, was es jetzt sendet."
     consent_rows:
       bill_setup: "Rechnungen"
       categorize: "Kategorien"

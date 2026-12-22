@@ -16,6 +16,12 @@
     <% end %>
     <%= render "shared/ai_prompts_logged" %>
   <% end %>
+  <% if @ready && on && @counts.any? %>
+    <p class="text-sm text-secondary"><%= t(".searchable", count: @counts["ready"].to_i) %>
+      <% if (processing = @counts.values_at("pending", "processing").compact.sum).positive? %>· <%= t(".processing", count: processing) %><% end %>
+      <% if @counts["unreadable"] %>· <%= t(".unreadable", count: @counts["unreadable"]) %>
+        <%= render DS::Tooltip.new(text: t(".unreadable_info"), size: "sm", about: t(".unreadable", count: @counts["unreadable"])) %><% end %></p>
+  <% end %>
   <% if @ready %>
     <% if !on %>
       <p class="text-sm text-secondary"><%= sends %></p>
@@ -32,6 +38,10 @@
   <% else %>
     <p class="text-sm font-medium text-primary"><%= t(".not_set_up") %></p>
     <p class="text-sm text-secondary"><%= t(".by_name") %></p>
+  <% end %>
+  <% if on %>
+    <%= render "settings/ai/documents/older" %>
+    <%= render "settings/ai/documents/retention" %>
   <% end %>
   <% unless @ready || manages %>
     <p class="text-sm text-secondary"><%= t("settings.ai.ask_manager") %></p>

@@ -13,13 +13,13 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
     return turn_on_all if params[:all].present?
     return update_settings if params.key?(:family)
 
-    key = Ai::Routes::CONSENT_ROWS.find { _1.to_s == params[:key] }
+    key = (Ai::Routes::CONSENT_ROWS + Ai::Routes::SHADOW_FEATURES).find { _1.to_s == params[:key] }
     return redirect_to(settings_ai_features_path, alert: t(".invalid")) unless key
 
     notice = params[:on] == "1" ? turn_on([ key ]) : turn_off(key)
     return redirect_to(settings_ai_documents_path, notice:) if key == :embed
 
-    respond(key, notice:)
+    respond(Ai::Routes.row_key(key), notice:)
   end
 
   # The row's rule: added, or turned back on.
@@ -29,18 +29,6 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
 
     Current.family.start_ai_rule!(key)
     respond(key, notice: t(".started", feature: helpers.feature_name(key)))
-  end
-
-  def reindex_documents
-    return redirect_to(settings_ai_features_path(anchor: "embed"), alert: t(".unavailable")) unless Current.family.embedding_allowed?
-
-    OlderDocumentsJob.perform_later(Current.family, "reindex")
-    redirect_to settings_ai_features_path(anchor: "embed"), notice: t(".queued")
-  end
-
-  def delete_older_documents
-    OlderDocumentsJob.perform_later(Current.family, "delete")
-    redirect_to settings_ai_features_path(anchor: "embed"), notice: t(".queued")
   end
 
   private
@@ -84,9 +72,6 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
                                  *Array(flash_notification_stream_items) ]
         end
       end
-      Current.family.update!(settings)
-      chat = settings.key?(:assistant_type)
-      redirect_to settings_ai_features_path(anchor: chat ? "chat" : "embed"), notice: t(chat ? ".saved" : ".files_saved")
     end
 
     def load_rows
@@ -114,14 +99,6 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
     def categorization_updates
       return {} unless preview_features_enabled?
 
-      params.require(:family).permit(:categorization_confidence_threshold, :categorization_shadow_rate).to_h.symbolize_keys
-            .compact_blank.transform_values { unit_interval(_1) }
-    end
-
-    def unit_interval(raw)
-      value = Float(raw.to_s.strip)
-      value.between?(0, 1) ? value : :invalid
-    rescue ArgumentError
-      :invalid
+      params.require(:family).permit(:categorization_confidence_threshold).to_h.symbolize_keys.compact_blank.transform_values { share_param(_1) }
     end
 end

@@ -124,6 +124,66 @@ class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: IndexStoredStatementsJob) { patch settings_ai_features_url, params: { key: "embed", on: "1" } }
   end
 
+  test "the page lists older copies with what each action does, and queues it" do
+    families(:dylan_family).family_documents.delete_all
+    families(:dylan_family).family_documents.create!(filename: "lease.pdf", provider_file_id: "file-old", status: "ready",
+                                     metadata: { "store_id" => "vs-old", "indexed_with" => "pgvector:openai/text-embedding-3-small+0123456789ab" })
+    families(:dylan_family).family_documents.create!(filename: "lease.pdf", provider_file_id: "file-older", status: "error",
+                                     metadata: { "store_id" => "vs-old", "indexed_with" => "pgvector:openai/text-embedding-3-small",
+                                                 "cleanup_error" => "unsuccessful response" })
+    families(:dylan_family).update!(vector_store_id: "vs-new", vector_store_identity: Ai::Embeddings.identity(families(:dylan_family)))
+
+    get settings_ai_documents_url
+
+    assert_select "#older_documents", text: /1 document was indexed with text-embedding-3-small on openai, with your household's key/
+    assert_select "#older_documents", text: /1 file couldn't be deleted from an earlier store/
+    assert_select "#older_documents", text: /can't be re-indexed because its file wasn't kept/
+    assert_select "#older_documents button", text: I18n.t("settings.ai.documents.older.delete")
+    assert_select "#older_documents button", text: I18n.t("settings.ai.documents.older.reindex"), count: 0
+
+    assert_enqueued_with(job: OlderDocumentsJob, args: [ families(:dylan_family), "delete" ]) { post delete_older_settings_ai_documents_url }
+    assert_redirected_to settings_ai_documents_url
+    assert_enqueued_with(job: OlderDocumentsJob, args: [ families(:dylan_family), "reindex" ]) { post reindex_settings_ai_documents_url }
+  end
+
+  test "re-indexing is refused while document search is off" do
+    families(:dylan_family).withdraw_ai_consent!(%i[embed])
+
+    assert_no_enqueued_jobs(only: OlderDocumentsJob) { post reindex_settings_ai_documents_url }
+    assert_equal I18n.t("settings.ai.documents.reindex.unavailable"), flash[:alert]
+  end
+
+  test "the page has the household's file retention switches, saved as they change" do
+    get settings_ai_documents_url
+
+    assert_select "#ai_file_retention input[type=checkbox][name='family[ai_keep_statement_files]'][checked]"
+    assert_select "#ai_file_retention input[type=checkbox][name='family[ai_keep_document_files]']:not([checked])"
+
+    assert_includes css_select("#ai_file_retention").text, "Kept on: Test disk."
+
+    patch retention_settings_ai_documents_url, params: { family: { ai_keep_document_files: "1", ai_keep_statement_files: "0" } }
+
+    assert_redirected_to settings_ai_documents_url
+    assert_equal I18n.t("settings.ai.documents.retention.saved"), flash[:notice]
+    assert families(:dylan_family).reload.ai_keep_document_files?
+    assert_not families(:dylan_family).reload.ai_keep_statement_files?
+  end
+
+  test "a household counts its own documents, never another's" do
+    family = families(:dylan_family)
+    identity = Ai::Embeddings.identity(family)
+    family.family_documents.delete_all
+    family.update!(vector_store_id: "vs", vector_store_identity: identity)
+    [ [ family, "ready" ], [ family, "unreadable" ], [ families(:empty), "ready" ] ].each_with_index do |(owner, status), index|
+      owner.family_documents.create!(filename: "#{index}.pdf", provider_file_id: "f#{index}", status:, metadata: { "indexed_with" => identity })
+    end
+
+    get settings_ai_documents_url
+
+    assert_includes response.body, "1 document can be searched"
+    assert_includes response.body, ERB::Util.html_escape("1 can't be read")
+  end
+
   test "with chat off, it says who can search the documents" do
     families(:dylan_family).withdraw_ai_consent!(:chat)
 
@@ -138,7 +198,7 @@ class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
 
     get settings_ai_documents_url
 
-    assert_select "main form[action*='/settings/ai/documents']", count: 0
+    assert_select "main form[action$='/settings/ai/documents']", count: 0
     assert_includes response.body, "embed / nomic-embed-text"
   ensure
     Setting.ai_config_source = "ui"

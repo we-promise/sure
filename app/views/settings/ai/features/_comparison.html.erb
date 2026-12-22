@@ -1,0 +1,26 @@
+<%# Whether a share of this household's categorization also goes to the server's comparison model. With
+    one household, that model is chosen here too. %>
+<% chosen_here = !household_choices_shown? %>
+<% endpoints = Ai::Config.current.routes_for(:shadow_categorize).map(&:endpoint).uniq(&:name) %>
+<% on = Current.family.ai_consented?(:shadow_categorize) %>
+<% if endpoints.any? || on || chosen_here %>
+  <div id="shadow_categorize" class="space-y-3">
+    <%= form_with url: settings_ai_features_path, method: :patch, class: "space-y-1", data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do %>
+      <%= hidden_field_tag :key, :shadow_categorize, id: nil %>
+      <%= render DS::SettingRow.new(label: t("settings.ai.features.comparison.label"), info: t("settings.ai.features.comparison.info"), control_id: "ai_shadow_categorize") do %>
+        <%= render DS::Toggle.new(id: "ai_shadow_categorize", name: "on", checked: on, data: { "auto-submit-form-target": "auto" }) %>
+      <% end %>
+      <% if endpoints.any? %>
+        <% rate = Ai::Config.current.shadow_rate(:categorize) %>
+        <p class="text-sm text-secondary"><%= t("settings.ai.features.comparison.sends", places: either(endpoints.map { endpoint_place(_1) })) %>
+          <%= rate.positive? ? t("settings.ai.features.comparison.rate", percent: number_to_percentage(rate * 100, precision: 0)) : t("settings.ai.features.comparison.no_rate") %></p>
+      <% end %>
+    <% end %>
+    <% if on && chosen_here %>
+      <%= render "settings/ai/routes/models", feature: :shadow_categorize %>
+    <% end %>
+    <% if on || Current.family.categorization_comparisons.exists? %>
+      <%= render "settings/ai/features/shadow_results" %>
+    <% end %>
+  </div>
+<% end %>

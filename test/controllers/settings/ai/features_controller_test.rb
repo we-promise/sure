@@ -260,49 +260,6 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "Documents lists older copies with what each action does, and queues it" do
-    @family.family_documents.delete_all
-    @family.family_documents.create!(filename: "lease.pdf", provider_file_id: "file-old", status: "ready",
-                                     metadata: { "store_id" => "vs-old", "indexed_with" => "pgvector:openai/text-embedding-3-small+0123456789ab" })
-    @family.family_documents.create!(filename: "lease.pdf", provider_file_id: "file-older", status: "error",
-                                     metadata: { "store_id" => "vs-old", "indexed_with" => "pgvector:openai/text-embedding-3-small",
-                                                 "cleanup_error" => "unsuccessful response" })
-    @family.update!(vector_store_id: "vs-new", vector_store_identity: Ai::Embeddings.identity(@family))
-
-    get settings_ai_features_url
-
-    assert_select "#older_documents", text: /1 document was indexed with text-embedding-3-small on openai, with your household's key/
-    assert_select "#older_documents", text: /1 file couldn't be deleted from an earlier store/
-    assert_select "#older_documents", text: /can't be re-indexed because its file wasn't kept/
-    assert_select "#older_documents button", text: I18n.t("settings.ai.features.documents.delete")
-    assert_select "#older_documents button", text: I18n.t("settings.ai.features.documents.reindex"), count: 0
-
-    assert_enqueued_with(job: OlderDocumentsJob, args: [ @family, "delete" ]) { post delete_older_documents_settings_ai_features_url }
-    assert_redirected_to settings_ai_features_url(anchor: "embed")
-    assert_enqueued_with(job: OlderDocumentsJob, args: [ @family, "reindex" ]) { post reindex_documents_settings_ai_features_url }
-  end
-
-  test "re-indexing is refused while Documents is off" do
-    @family.withdraw_ai_consent!(%i[embed])
-
-    assert_no_enqueued_jobs(only: OlderDocumentsJob) { post reindex_documents_settings_ai_features_url }
-    assert_equal I18n.t("settings.ai.features.reindex_documents.unavailable"), flash[:alert]
-  end
-
-  test "Documents has the household's file retention switches, saved as they change" do
-    get settings_ai_features_url
-
-    assert_select "#ai_file_retention input[type=checkbox][name='family[ai_keep_statement_files]'][checked]"
-    assert_select "#ai_file_retention input[type=checkbox][name='family[ai_keep_document_files]']:not([checked])"
-
-    patch settings_ai_features_url, params: { family: { ai_keep_document_files: "1", ai_keep_statement_files: "0" } }
-
-    assert_redirected_to settings_ai_features_url(anchor: "embed")
-    assert_equal I18n.t("settings.ai.features.update.files_saved"), flash[:notice]
-    assert @family.reload.ai_keep_document_files?
-    assert_not @family.ai_keep_statement_files?
-  end
-
   test "a member can't change it" do
     sign_in users(:family_member)
 
@@ -313,7 +270,7 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert @family.reload.ai_consented?(:chat)
   end
 
-  test "the threshold shows only when a calibrated model categorizes, and both numbers are saved between 0 and 1" do
+  test "the threshold shows only when a calibrated model categorizes, and is saved between 0 and 1" do
     preview(true)
     get settings_ai_features_url
     assert_select "input[name='family[categorization_confidence_threshold]']", count: 0
@@ -325,21 +282,64 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
 
     patch settings_ai_features_url, params: { family: { categorization_confidence_threshold: "0.6" } }
     assert_redirected_to settings_ai_features_url(anchor: "categorize")
-    patch settings_ai_features_url, params: { family: { categorization_shadow_rate: "0.25" } }
-    assert_equal [ 0.6, 0.25 ], [ @family.reload.categorization_confidence_threshold.to_f, @family.categorization_shadow_rate.to_f ]
+    assert_equal 0.6, @family.reload.categorization_confidence_threshold.to_f
 
-    patch settings_ai_features_url, params: { family: { categorization_shadow_rate: "2" } }
+    patch settings_ai_features_url, params: { family: { categorization_confidence_threshold: "2" } }
     assert_equal I18n.t("settings.ai.features.update.invalid"), flash[:alert]
-    assert_equal 0.25, @family.reload.categorization_shadow_rate.to_f
+    assert_equal 0.6, @family.reload.categorization_confidence_threshold.to_f
   end
 
-  test "without preview features the numbers are neither shown nor saved" do
+  test "comparisons with a second model are the household's own switch under Categories" do
+    @family.withdraw_ai_consent!(:shadow_categorize)
+    families(:empty).withdraw_ai_consent!(:shadow_categorize)
+    get settings_ai_features_url
+    assert_select "#categorize #ai_shadow_categorize:not([checked])"
+    place = Ai::Config.current.routes_for(:shadow_categorize).first.endpoint
+    text = css_select("#shadow_categorize").text
+    assert_includes text, I18n.t("settings.ai.places.#{place.location}", name: place.name)
+    assert_includes text, I18n.t("settings.ai.features.comparison.no_rate")
+
+    assert_enqueued_emails(@family.users.where(active: true).count - 1) do
+      patch settings_ai_features_url, params: { key: "shadow_categorize", on: "1" }
+    end
+    assert_redirected_to settings_ai_features_url(anchor: "categorize")
+    assert @family.reload.ai_consented?(:shadow_categorize)
+    assert_not families(:empty).reload.ai_consented?(:shadow_categorize), "another household is untouched"
+
+    patch settings_ai_features_url, params: { key: "shadow_categorize", on: "0" }
+    assert_not @family.reload.ai_consented?(:shadow_categorize)
+    assert @family.ai_consented?(:categorize), "Categories stays on"
+  end
+
+  test "the comparison isn't shown without a second model, nor while Categories is off" do
+    @family.withdraw_ai_consent!(:shadow_categorize)
+    AiRoute.where(feature: "shadow_categorize").delete_all
+    Ai::Config.expire
+    get settings_ai_features_url
+    assert_select "#shadow_categorize", count: 0
+
+    use_ai_routes
+    @family.withdraw_ai_consent!(:categorize)
+    get settings_ai_features_url
+    assert_select "#shadow_categorize", count: 0
+  end
+
+  test "with one household, the second model is chosen under the switch" do
+    @user.update!(role: :super_admin)
+    Family.any_instance.stubs(:only_household?).returns(true)
+    @family.consent_ai!(:shadow_categorize, by: @user)
+
+    get settings_ai_features_url
+    assert_select "#shadow_categorize form[action=?]", settings_ai_route_path(:shadow_categorize)
+  end
+
+  test "without preview features the threshold is neither shown nor saved" do
     preview(false)
 
     get settings_ai_features_url
     assert_select "input[name^='family[categorization_']", count: 0
-    patch settings_ai_features_url, params: { family: { categorization_shadow_rate: "0.5" } }
-    assert_not_equal 0.5, @family.reload.categorization_shadow_rate.to_f
+    patch settings_ai_features_url, params: { family: { categorization_confidence_threshold: "0.5" } }
+    assert_not_equal 0.5, @family.reload.categorization_confidence_threshold.to_f
   end
 
   private
