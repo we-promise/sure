@@ -12,4 +12,8 @@ class UpItemsController < ProviderItemsController
     def resync_on_new_credentials?
       true
     end
+
+    def setup_requires_successful_fetch?
+      true
+    end
 end

@@ -219,10 +219,34 @@ class MonobankItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to accounts_path
   end
 
+  test "linking after a minute leaves the next client-info request for the first statement sync" do
+    @monobank_item.update!(sync_start_date: 1.week.ago.to_date)
+    Provider::Monobank.any_instance.expects(:get_client_info).twice.returns(
+      clientId: "client", accounts: [ { id: "acc_1", type: "black", balance: 10000, currencyCode: 980 } ], jars: []
+    )
+    Provider::Monobank.any_instance.stubs(:get_statement).returns([
+      { id: "coffee", time: 1.day.ago.to_i, description: "Coffee", hold: false, amount: -1000, operationAmount: -1000, currencyCode: 980 }
+    ])
+    params = { monobank_item_id: @monobank_item.id, accountable_type: "Depository" }
+
+    get select_accounts_monobank_items_url, params: params
+    assert_select "input[name='account_ids[]'][value=acc_1]"
+
+    travel 65.seconds
+    post link_accounts_monobank_items_url, params: params.merge(account_ids: [ "acc_1" ])
+    assert_redirected_to accounts_path
+
+    travel 2.seconds
+    sync = @monobank_item.syncs.order(created_at: :desc).first!
+    sync.perform
+    sync.reload.children.each(&:perform)
+    assert @monobank_account.reload.current_account.entries.exists?(external_id: "monobank_coffee")
+  end
+
   test "an existing account links to the Monobank account chosen by its Monobank id" do
     MonobankItem.any_instance.stubs(:sync_later)
     account = @family.accounts.create!(name: "Manual card", balance: 0, currency: "UAH", accountable: Depository.new)
-    Provider::Monobank.any_instance.stubs(:get_client_info).returns(accounts: [ { id: "acc_1", type: "black", balance: 0, currencyCode: 980 } ], jars: [])
+    Provider::Monobank.any_instance.expects(:get_client_info).once.returns(accounts: [ { id: "acc_1", type: "black", balance: 0, currencyCode: 980 } ], jars: [])
 
     get select_existing_account_monobank_items_url, params: { monobank_item_id: @monobank_item.id, account_id: account.id }
     assert_select "input[type=radio][name=monobank_account_id][value=acc_1]"

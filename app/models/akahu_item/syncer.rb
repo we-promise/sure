@@ -6,6 +6,11 @@ class AkahuItem::Syncer < ProviderItem::Syncer
       {}
     end
 
+    # Akahu starts its next fetch from the last completed sync.
+    def requires_complete_transactions?
+      true
+    end
+
     # Accounts the user skipped are not awaiting setup.
     def awaiting_setup_accounts
       provider_item.akahu_accounts.needs_setup

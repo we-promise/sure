@@ -83,6 +83,31 @@ class AkahuItem::SyncerTest < ActiveSupport::TestCase
     assert_equal [ 1, 1, 0, 0 ], sync.reload.sync_stats.values_at("total_accounts", "linked_accounts", "unlinked_accounts", "total_errors")
   end
 
+  test "a failed transaction fetch preserves the last successful sync window for the retry" do
+    SyncJob.stubs(:perform_later)
+    linked = link_account("acc_linked")
+    last_sync = @akahu_item.syncs.create!(status: :completed, created_at: 14.days.ago, completed_at: 14.days.ago).reload
+    deposit = { _id: "missed", _account: linked.account_id, amount: 50, date: 10.days.ago.to_date.iso8601, description: "Deposit" }
+    linked.update!(raw_transactions_payload: [ deposit.merge(_id: "earlier", date: 30.days.ago.to_date.iso8601) ])
+    Provider::Akahu.any_instance.stubs(:get_accounts).returns([
+      { _id: linked.account_id, name: "Everyday", type: "CHECKING", balance: { currency: "NZD", current: 100 } }
+    ])
+    Provider::Akahu.any_instance.stubs(:get_pending_transactions).returns([])
+    Provider::Akahu.any_instance.expects(:get_account_transactions)
+      .with(account_id: linked.account_id, start_date: last_sync.completed_at - 7.days).twice
+      .raises(Provider::Akahu::AkahuError.new("down", :server_error)).then.returns([ deposit ])
+
+    failed = @akahu_item.syncs.create!.tap(&:perform).reload
+
+    assert_predicate failed, :failed?
+    assert_empty failed.children
+    assert_equal last_sync.completed_at, @akahu_item.reload.last_synced_at
+    assert_equal "transaction_import_error", failed.sync_stats.dig("errors", 0, "category")
+
+    @akahu_item.syncs.create!.perform
+    assert linked.current_account.entries.exists?(external_id: "akahu_missed")
+  end
+
   test "an account the user skipped is not awaiting setup" do
     link_account("acc_linked")
     AkahuItem::Importer.any_instance.stubs(:import).returns(success: true)

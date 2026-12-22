@@ -6,6 +6,11 @@ class MonobankItem::Syncer < ProviderItem::Syncer
       {}
     end
 
+    # A new balance without its statement would change past balances.
+    def requires_complete_transactions?
+      true
+    end
+
     # Accounts the user skipped are not awaiting setup.
     def awaiting_setup_accounts
       provider_item.monobank_accounts.needs_setup
