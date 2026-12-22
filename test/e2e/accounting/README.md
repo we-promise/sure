@@ -12,7 +12,10 @@ Run the accounting regressions alone (they currently **fail** by design):
 bin/rails test test/e2e/accounting
 ```
 
-These tests are mandatory in the ordinary Rails suite; no opt-in flag is needed.
+No opt-in flag is needed. Locally, `bin/rails test` includes these tests.
+CI runs them once in the independent `test_accounting_e2e` job, in parallel
+with the unit/integration shards. The existing `test_unit` aggregate requires
+both the shards and the accounting job to succeed.
 Keep this test-only PR unmerged until the corresponding fixes land on `main`,
 then update the branch and verify that both regressions and the full suite pass.
 Do not change the expected accounting result just to make a test pass.

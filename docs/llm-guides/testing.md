@@ -22,6 +22,9 @@ behavioral tests or factories. RSpec/rswag is the explicit exception for
   [`test/test_helper.rb`](../../test/test_helper.rb).
 - `test/e2e/ai/` holds live end-to-end AI tests, skipped unless `AI_E2E=1`; see the
   [AI pipeline guide](ai-pipeline.md). They run on release tags, not in the PR suite.
+- `test/e2e/accounting/` holds deterministic accounting regression flows. They
+  run without an opt-in flag in a dedicated parallel CI job and in local
+  `bin/rails test`; CI excludes them from the unit/integration shards.
 
 For example, when testing an orchestrator, set the command expectation before
 calling the subject, then check the subject's returned result:
