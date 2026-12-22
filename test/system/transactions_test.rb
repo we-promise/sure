@@ -142,9 +142,13 @@ class TransactionsTest < ApplicationSystemTestCase
 
     find("#transaction-filters-button").click
     within "#transaction-filters-menu" do
+      click_button "Amount"
+      select "Greater than", from: "q_amount_operator"
+      fill_in "q_amount", with: "100"
       click_button "Apply"
     end
 
+    assert_selector "#transaction-search-filters", text: "100"
     assert_text I18n.t("transactions.searches.filters.badge.exclude_transfers")
     assert_text "Notary fee"
     assert_no_text "Mortgage repayment"
