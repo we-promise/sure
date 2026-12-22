@@ -135,7 +135,7 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_equal "enhance_merchants_anthropic", anthropic.routes_for(:enhance_merchants).first.prompt
     assert_equal "bill_setup", custom.routes_for(:bill_setup).first.prompt
     assert_equal "bill_setup_anthropic", anthropic.routes_for(:bill_setup).first.prompt
-    assert_equal "categorize_transactions_simple", Ai::LegacyEnvConfig.prompt_for(:shadow_categorize, custom.routes_for(:categorize).first.endpoint),
+    assert_equal "categorize_transactions_simple", Ai::Prompt.automatic(:shadow_categorize, custom.routes_for(:categorize).first.endpoint),
                  "a shadow runs its primary's variant"
     assert_nil native.routes_for(:chat).first.prompt
   end

@@ -22,6 +22,7 @@ module Ai::ConfigEdit
     result = Ai::ConfigLoader.with_lock do
       raise NotEditable, "AI is configured by #{Setting.stored(:ai_config_source)}" unless editable?
 
+      Ai::ChatFollowers.record!
       value = yield
       Setting.ai_config_digest = Ai::Config::Structure.digest(Ai::Config::Structure.from_config(Ai::Config.from_tables))
       value

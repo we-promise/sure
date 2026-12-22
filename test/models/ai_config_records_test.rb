@@ -105,14 +105,47 @@ class AiConfigRecordsTest < ActiveSupport::TestCase
     assert_equal :no_capable_model, Ai::Config.from_tables.route_status(:extract_pdf)
   end
 
-  test "a preset fills a new endpoint, and its routes go only to features that have none" do
+  test "a preset fills a new endpoint, and never changes a list the admin built" do
     endpoint = AiEndpoint.from_preset(:openai, "name" => "openai2", "api_key" => "sk")
     assert_equal %w[gpt-6.2-sol gpt-6-luna text-embedding-3-small], endpoint.ai_models.map(&:name)
 
-    AiRoute.where(feature: "bill_setup").destroy_all
-    endpoint.save!
-    assert_equal %w[bill_setup], endpoint.add_default_routes!
+    Ai::ConfigEdit.call { endpoint.tap(&:save!).add_default_routes! }
+
     assert_equal %w[gpt-4.1-mini], AiRoute.where(feature: "chat", position: 0).map { _1.ai_model.name }
+    assert_equal %w[nomic-embed-text], AiRoute.where(feature: "embed").map { _1.ai_model.name }
+  end
+
+  test "on a server with nothing set up, one provider gives every feature chat's model" do
+    AiEndpoint.destroy_all
+    endpoint = AiEndpoint.from_preset(:openai, "api_key" => "sk")
+
+    assert_equal %w[chat], Ai::ConfigEdit.call { endpoint.tap(&:save!).add_default_routes! }
+
+    config = Ai::Config.from_tables
+    assert_equal Ai::ChatFollowers::FEATURES, config.chat_followers
+    Ai::Routes::PAGE_FEATURES.each { |feature| assert_equal %w[gpt-6.2-sol], config.routes_for(feature).map { _1.model.name }, feature }
+  end
+
+  test "a provider that only judges gives Categories its own list, which chat added later doesn't replace" do
+    AiEndpoint.destroy_all
+    jev = AiEndpoint.from_preset(:jev, "api_key" => "k")
+    Ai::ConfigEdit.call { jev.tap(&:save!).add_default_routes! }
+    openai = AiEndpoint.from_preset(:openai, "api_key" => "sk")
+    Ai::ConfigEdit.call { openai.tap(&:save!).add_default_routes! }
+
+    config = Ai::Config.from_tables
+    assert_equal %w[jev], config.routes_for(:categorize).map { _1.endpoint.name }
+    assert_equal %w[openai], config.routes_for(:bill_setup).map { _1.endpoint.name }
+  end
+
+  test "a feature's own list starts from what chat's provider suggests" do
+    AiEndpoint.destroy_all
+    openai = AiEndpoint.from_preset(:openai, "api_key" => "sk")
+    Ai::ConfigEdit.call { openai.tap(&:save!).add_default_routes! }
+
+    Ai::ConfigEdit.call { Ai::ChatFollowers.start_own_list!(:categorize) }
+
+    assert_equal %w[gpt-6-luna], Ai::Config.from_tables.routes_for(:categorize).map { _1.model.name }
   end
 
   test "an endpoint's URL host is nil when it uses its provider's own URL or the URL doesn't parse" do

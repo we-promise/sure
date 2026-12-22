@@ -68,6 +68,13 @@ module Ai::Routes
 
   def needs_for(feature) = fetch(source_of(feature)).fetch(:needs)
 
+  # Whether `model` (anything with `capable?`) has what `feature` needs: either part, for a feature
+  # with parts.
+  def servable_by?(feature, model)
+    needs = needs_for(feature)
+    needs.is_a?(Hash) ? needs.values.any? { model.capable?(_1) } : model.capable?(needs)
+  end
+
   # A shadow has its own consent; `consent_as:` puts a feature under another's row.
   def consent_key(feature) = fetch(feature)[:consent_as] || feature.to_sym
 

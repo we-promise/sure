@@ -1,0 +1,33 @@
+<%# locals: (editable:, focus: nil) %>
+<% entries = @routes.fetch("chat", []).select(&:agent?) %>
+<div id="agents">
+  <% if AiEndpoint.exists?(agent: true) %>
+    <%= settings_section title: t(".title"), subtitle: t(entries.many? ? ".subtitle_many" : ".subtitle") do %>
+      <ol class="divide-y divide-subdued">
+        <% listed = entries.map { _1.ai_model.ai_endpoint } %>
+        <% (listed + AiEndpoint.where(agent: true).order(:name)).uniq.each do |agent| %>
+          <% index = listed.index(agent) %>
+          <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+            <div class="min-w-0 grow">
+              <p class="text-sm font-medium text-primary break-words"><%= "#{index + 1}  " if index && listed.many? %><%= agent.name %></p>
+              <p class="text-xs text-secondary"><%= index ? entries[index].ai_model.name : t(".no_model") %></p>
+            </div>
+            <%= render DS::Link.new(text: t(editable ? "settings.ai.server.show.manage" : "settings.ai.server.show.details"), href: settings_ai_endpoint_path(agent), variant: :ghost, size: :sm,
+                                    aria: { label: t("settings.ai.server.show.manage_named", name: agent.name) }) %>
+            <% if editable && index && entries.many? %>
+              <%= render DS::Menu.new(variant: :button) do |menu| %>
+                <% menu.with_button(variant: "icon", icon: "more-vertical", aria_label: t(".actions", name: agent.name)) %>
+                <% [ [ -1, "move_up", "arrow-up", index.zero? ], [ 1, "move_down", "arrow-down", index == entries.size - 1 ] ].each do |by, label, arrow, at_end| %>
+                  <% next if at_end %>
+                  <% menu.with_item(variant: "button", text: t("settings.ai.model_list.#{label}"), icon: arrow, href: settings_ai_route_path(:chat), method: :patch,
+                                    params: { agents: "1", entries: route_list_moved(entries, index, by) }) %>
+                <% end %>
+              <% end %>
+            <% end %>
+          </li>
+        <% end %>
+      </ol>
+      <p class="text-sm text-secondary"><%= link_to t(".features_link"), settings_ai_features_path(anchor: "chat"), class: "underline" %></p>
+    <% end %>
+  <% end %>
+</div>

@@ -8,7 +8,7 @@ class DS::List < DesignSystemComponent
     @opts = opts
   end
 
-  def classes = class_names("divide-y divide-primary border border-primary rounded-lg bg-container", opts[:class])
+  def classes = class_names("divide-y divide-subdued border border-primary rounded-lg bg-container", opts[:class])
 
   erb_template <<~ERB
     <%= content_tag ordered ? :ol : :ul, class: classes, **opts.except(:class) do %>

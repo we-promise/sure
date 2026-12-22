@@ -7,7 +7,7 @@
   <%= settings_section title: t(".ai") do %>
     <div class="flex items-center justify-between gap-4">
       <p class="text-secondary text-sm"><%= t(".ai_moved") %></p>
-      <%= render DS::Link.new(text: t(".ai_link"), href: settings_ai_endpoints_path, variant: "secondary", size: :sm) %>
+      <%= render DS::Link.new(text: t(".ai_link"), href: settings_ai_server_path, variant: "secondary", size: :sm) %>
     </div>
   <% end %>
   <%= settings_section title: t(".general") do %>

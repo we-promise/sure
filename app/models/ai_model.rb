@@ -36,10 +36,7 @@ class AiModel < ApplicationRecord
   # Whether a route for `feature` may list this model: an agent answers chat only; any other model
   # needs what the feature needs (either part, for a feature with parts).
   def serves?(feature)
-    return feature.to_s == "chat" if ai_endpoint.agent?
-
-    needs = Ai::Routes.needs_for(feature)
-    needs.is_a?(Hash) ? needs.values.any? { capable?(_1) } : capable?(needs)
+    ai_endpoint.agent? ? feature.to_s == "chat" : Ai::Routes.servable_by?(feature, self)
   end
 
   # The prices set for this model, by kind (Ai::Config::Model::PRICE_KINDS).

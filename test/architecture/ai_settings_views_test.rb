@@ -17,4 +17,17 @@ class AiSettingsViewsTest < ActiveSupport::TestCase
       assert_no_match(/LegacyEnvConfig/, text, "#{file.relative_path_from(Rails.root)} reads the deprecated ENV path")
     end
   end
+
+  test "no setting is inside a section someone has to open" do
+    Rails.root.glob("app/views/settings/ai/**/*.erb").each do |file|
+      assert_no_match(/DS::Disclosure|<details|collapsible: true/, file.read, "#{file.relative_path_from(Rails.root)} hides something")
+    end
+  end
+
+  test "no wording calls a place Cloud or Local, or a provider an endpoint or a route" do
+    texts = ->(node) { node.is_a?(Hash) ? node.values.flat_map(&texts) : [ node.to_s ] }
+    words = texts.call(YAML.load_file(Rails.root.join("config/locales/views/settings/ai/en.yml")))
+
+    assert_empty words.grep(/\b(cloud|local|endpoints?|routes?)\b/i)
+  end
 end

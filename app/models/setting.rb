@@ -66,6 +66,9 @@ class Setting < RailsSettings::Base
   # and the bound on a chat turn's rounds of tool calls.
   field :ai_config_source, type: :string, default: "ui"
   field :ai_config_digest, type: :string
+  # The features with a model list of their own; the others use chat's models (Ai::ChatFollowers).
+  # Nil until a settings page saves: the lists themselves then say which features follow chat.
+  field :ai_own_model_features, type: :array
   # The deprecated AI variables the AI worker loaded, by name, so the web knows them.
   field :ai_legacy_env_variables, type: :array, default: []
   field :vector_store_backend, type: :string

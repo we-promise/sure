@@ -1,97 +1,38 @@
-<%# locals: (feature:, entries:, models:, status:, paused:, editable:) %>
-<% name = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}") %>
-<% status_badge = status == :ok ? nil : render(DS::Pill.new(label: t(".status.#{status}#{"_pdf" if feature == :extract_pdf && status == :no_capable_model}"), tone: :warning)) %>
-<%= settings_section title: name, subtitle: t(".needs", needs: route_needs(feature)), badge: status_badge do %>
-  <div id="<%= feature %>" class="space-y-3">
+<%# locals: (feature:, editable:, focus: nil) %>
+<%# One feature on Server AI: chat's models, or the switch to use them, with a list of its own when
+    it's off. %>
+<% name = feature_name(feature) %>
+<% config = Ai::Config.current %>
+<% follows = config.follows_chat?(feature) %>
+<% entries = @routes.fetch(feature.to_s, []).reject { _1.agent? } %>
+<% status = config.route_status(feature) %>
+<section id="<%= feature %>" class="space-y-2 py-4 first:pt-0 last:pb-0" aria-labelledby="<%= feature %>_heading">
+  <h3 id="<%= feature %>_heading" class="text-base font-medium text-primary"><%= name %></h3>
+  <% if !editable %>
+    <p class="text-sm text-secondary">
+      <%= if follows then t(".same_as_chat")
+          elsif entries.any? then entries.map { _1.ai_model.name }.join(", ")
+          else t(".no_model") end %>
+    </p>
+  <% else %>
     <% if feature == :chat %>
-      <p class="text-sm text-secondary"><%= t(".chat_note") %></p>
-    <% end %>
-    <% if entries.empty? %>
-      <p class="text-sm text-secondary"><%= t(".empty") %></p>
+      <p class="text-sm text-secondary"><%= entries.any? ? t(".chat_shared") : t(".chat_empty") %></p>
     <% else %>
-      <%= render DS::List.new(ordered: true) do %>
-        <% entries.each_with_index do |entry, index| %>
-          <% model = entry.ai_model %>
-          <li class="px-4 py-3 space-y-2">
-            <div class="flex items-center justify-between gap-4">
-              <div class="flex items-center gap-3 min-w-0">
-                <span class="text-xs text-secondary w-4 text-right shrink-0"><%= index + 1 %></span>
-                <div class="min-w-0">
-                  <p class="font-medium text-primary truncate"><%= model.name %></p>
-                  <p class="text-xs text-secondary flex items-center gap-2 flex-wrap">
-                    <span><%= model.ai_endpoint.name %></span>
-                    <%= render DS::Pill.new(label: t("settings.ai.locations.#{model.ai_endpoint.location}"), tone: model.ai_endpoint.local? ? :success : :info, marker: false) %>
-                    <% if paused.include?("#{model.ai_endpoint.name}/#{model.name}") %>
-                      <%= render DS::Pill.new(label: t(".paused"), tone: :warning, marker: false) %>
-                    <% end %>
-                  </p>
-                </div>
-              </div>
-              <% if editable %>
-                <div class="flex items-center gap-1 shrink-0">
-                  <%= render DS::Button.new(icon: "arrow-up", variant: :icon, size: :sm, href: settings_ai_route_path(feature), method: :patch,
-                                            params: { entries: route_list_moved(entries, index, -1) }, disabled: index.zero?,
-                                            aria_label: t(".move_up", model: model.name)) %>
-                  <%= render DS::Button.new(icon: "arrow-down", variant: :icon, size: :sm, href: settings_ai_route_path(feature), method: :patch,
-                                            params: { entries: route_list_moved(entries, index, 1) }, disabled: index == entries.size - 1,
-                                            aria_label: t(".move_down", model: model.name)) %>
-                  <%= render DS::Button.new(icon: "x", variant: :icon, size: :sm, href: settings_ai_route_path(feature), method: :patch,
-                                            params: { entries: route_list_without(entries, index) },
-                                            aria_label: t(".remove", model: model.name)) %>
-                </div>
-              <% end %>
-            </div>
-            <%= render DS::Disclosure.new(title: t(".advanced")) do %>
-              <%# The entry is the scope, not part of each field's name: Turbo's morph looks ids up as CSS
-                  selectors, and Rails takes the brackets out of a scope's ids only. %>
-              <%= styled_form_with url: settings_ai_route_path(feature), method: :patch, scope: "entries[#{index}]", namespace: feature, class: "space-y-3 pt-2" do |form| %>
-                <% route_list_params(entries).each do |position, values| %>
-                  <% values.each do |field, value| %>
-                    <%= hidden_field_tag "entries[#{position}][#{field}]", value, id: nil unless position == index.to_s && field != "ai_model_id" %>
-                  <% end %>
-                <% end %>
-                <fieldset class="grid grid-cols-1 sm:grid-cols-2 gap-3" <%= "disabled" unless editable %>>
-                  <%= form.select :json_mode, Ai::Config::Endpoint::JSON_MODES.map { [ t("settings.ai.json_modes.#{_1}"), _1 ] },
-                                  { label: t(".json_mode"), include_blank: t(".endpoint_default"), selected: entry.json_mode } %>
-                  <%= form.text_field :prompt, label: t(".prompt"), value: entry.prompt, placeholder: t(".feature_default") %>
-                  <% if model.capable?(:thinking) %>
-                    <%= form.text_field :reasoning_effort, label: t(".reasoning_effort"), value: entry.reasoning_effort, placeholder: t(".none") %>
-                  <% end %>
-                  <%= form.number_field :context_window, label: t(".context_window"), value: entry.context_window, min: 1,
-                                                         placeholder: model.context_window || t(".none") %>
-                </fieldset>
-                <% if editable %>
-                  <div class="flex justify-end"><%= form.submit t(".save_entry") %></div>
-                <% end %>
-              <% end %>
-            <% end %>
-          </li>
+      <%= styled_form_with url: follow_chat_settings_ai_route_path(feature), method: :patch,
+                           data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do |form| %>
+        <%= render DS::SettingRow.new(label: t(".follow_chat"), info: t(".follow_chat_info"), about: t(".follow_chat_for", feature: name), control_id: "follow_chat_#{feature}") do %>
+          <%= render DS::Toggle.new(id: "follow_chat_#{feature}", name: "follow_chat", checked: follows,
+                                    "aria-label": t(".follow_chat_for", feature: name), data: { "auto-submit-form-target": "auto" }) %>
         <% end %>
       <% end %>
     <% end %>
-
-    <% if editable %>
-      <div class="flex items-end justify-between gap-2 flex-wrap">
-        <% candidates = route_candidates(models, feature, entries) %>
-        <% if candidates.any? %>
-          <%= styled_form_with url: settings_ai_route_path(feature), method: :patch, class: "flex items-end gap-2 grow max-w-md" do |form| %>
-            <% route_list_params(entries).each do |position, values| %>
-              <% values.each do |field, value| %>
-                <%= hidden_field_tag "entries[#{position}][#{field}]", value, id: nil %>
-              <% end %>
-            <% end %>
-            <%= form.select "entries[#{entries.size}][ai_model_id]", candidates.map { [ "#{_1.ai_endpoint.name} / #{_1.name}", _1.id ] },
-                            { label: t(".add_label"), container_class: "grow" }, { id: "add_#{feature}" } %>
-            <%= form.submit t(".add") %>
-          <% end %>
-        <% else %>
-          <p class="text-xs text-secondary"><%= t(".no_candidates") %></p>
-        <% end %>
-        <% unless feature == :chat %>
-          <%= render DS::Button.new(text: t(".copy_chat"), href: copy_chat_settings_ai_route_path(feature), method: :post, variant: :outline, size: :sm,
-                                    confirm: entries.any? ? CustomConfirm.new(title: t(".copy_chat_title", feature: name), body: t(".copy_chat_body"), btn_text: t(".copy_chat")) : nil) %>
-        <% end %>
-      </div>
+    <% unless follows %>
+      <%= render "settings/ai/model_list", feature:, entries:, candidates: route_candidates(@models, feature, entries), editable:,
+                                           path: settings_ai_route_path(feature), thinking_path: thinking_settings_ai_route_path(feature),
+                                           paused: @paused, focus: %>
     <% end %>
-  </div>
-<% end %>
+  <% end %>
+  <% if status != :ok && feature != :chat && config.routes_for(:chat).any? { !_1.agent? } %>
+    <%= render "settings/ai/problem", text: follows ? t(feature == :extract_pdf ? ".chat_cannot_read_pdf" : ".chat_cannot") : (entries.any? ? t(".list_cannot") : t(".no_model")) %>
+  <% end %>
+</section>

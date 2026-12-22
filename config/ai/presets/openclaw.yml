@@ -1,0 +1,11 @@
+# OpenClaw's gateway: an agent, which answers chats only. Sure sends its own headers for the agent
+# and the chat's session (Ai::Transport::Compatible). AlphaClaw runs an OpenClaw gateway.
+name: OpenClaw
+protocol: compatible
+base_url: http://openclaw:18789/v1
+location: local
+agent: true
+timeout_seconds: 900
+probe_check: models
+search_terms: [alphaclaw]
+agent_settings: { agent_id: main }

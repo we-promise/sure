@@ -1,35 +1,45 @@
-# What each feature uses: its ordered list of models. A save replaces the feature's whole list
-# from the submitted order, so positions have no gaps and moving an entry needs no JavaScript.
+# The models each feature uses: chat's models or an ordered list of its own, and how much each one
+# thinks. A list is saved whole, from the submitted order, so positions have no gaps and moving an
+# entry needs no JavaScript.
 class Settings::Ai::RoutesController < Settings::Ai::BaseController
-  instance_wide read_only: %i[index]
+  instance_wide read_only: []
 
-  before_action :set_feature, only: %i[update copy_chat]
+  before_action :set_feature
 
-  def index
-    @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_routes"), nil ])
-    @routes = AiRoute.includes(ai_model: :ai_endpoint).order(:position).group_by(&:feature)
-    @models = AiModel.includes(:ai_endpoint).order(:name).to_a
-    @paused = paused_models
+  rescue_from ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid do |error|
+    @focus = nil
+    respond(alert: error_message(error))
   end
 
   def update
-    replace_list(entries_params)
-    redirect_to settings_ai_routes_path(anchor: @feature), notice: t(".saved", feature: feature_name)
-  rescue ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid => e
-    redirect_to settings_ai_routes_path(anchor: @feature), alert: error_message(e)
+    Ai::ConfigEdit.call do
+      if @feature == "chat"
+        AiRoute.replace_chat_list!(entries_params, agents: params[:agents] == "1")
+      else
+        AiRoute.replace_list!(@feature, entries_params)
+      end
+    end
+    @focus = params[:focus]
+    respond
   end
 
-  # Chat's models that can do this feature, in chat's order. Chat's per-entry settings belong to
-  # chat, and an agent serves chat only, so neither is copied.
-  def copy_chat
-    chat = AiRoute.includes(ai_model: :ai_endpoint).where(feature: "chat").order(:position).to_a
-    copied, skipped = chat.partition { |route| !route.ai_model.ai_endpoint.agent? && route.ai_model.serves?(@feature) }
-    replace_list(copied.map { { ai_model_id: _1.ai_model_id } })
-    notice = t(".copied", feature: feature_name, count: copied.size)
-    notice += " #{t(".skipped", models: skipped.map { _1.ai_model.name }.to_sentence)}" if skipped.any?
-    redirect_to settings_ai_routes_path(anchor: @feature), notice:
-  rescue ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid => e
-    redirect_to settings_ai_routes_path(anchor: @feature), alert: error_message(e)
+  # "Use chat's models", on or off.
+  def follow_chat
+    return head :not_found if @feature == "chat"
+
+    Ai::ConfigEdit.call do
+      params[:follow_chat] == "1" ? Ai::ChatFollowers.set(@feature, follows: true) : Ai::ChatFollowers.start_own_list!(@feature)
+    end
+    respond
+  end
+
+  # Saved on its own, so a page left open can't bring back a list someone has changed since.
+  def thinking
+    Ai::ConfigEdit.call do
+      AiRoute.where(feature: [ @feature, *Ai::Routes.saved_with(@feature) ].map(&:to_s), ai_model_id: params[:ai_model_id])
+             .find_each { _1.update!(reasoning_effort: params[:reasoning_effort].presence) }
+    end
+    respond
   end
 
   private
@@ -38,17 +48,18 @@ class Settings::Ai::RoutesController < Settings::Ai::BaseController
       head :not_found unless Ai::Routes::PAGE_FEATURES.map(&:to_s).include?(@feature)
     end
 
-    # The list for this feature and the features saved with it (Ai::Routes.saved_with), whose
-    # prompts are their own: a model they keep keeps its prompt (one a config file set).
-    def replace_list(entries)
-      Ai::ConfigEdit.call do
-        [ @feature, *Ai::Routes.saved_with(@feature).map(&:to_s) ].each do |feature|
-          prompts = AiRoute.where(feature:).where.not(prompt: nil).pluck(:ai_model_id, :prompt).to_h unless feature == @feature
-          AiRoute.where(feature:).delete_all
-          entries.each_with_index do |entry, position|
-            attributes = feature == @feature ? entry : { **entry.except(:prompt), prompt: prompts[entry[:ai_model_id]] }.compact
-            AiRoute.new(feature:, position:, **attributes).save!(context: :page)
-          end
+    # Replaces the rows in place, so nothing typed elsewhere on the page is lost. Every row follows
+    # chat's, so a change to chat's replaces them all.
+    def respond(alert: nil)
+      respond_to do |format|
+        format.html { redirect_to settings_ai_server_path(anchor: @feature), alert: }
+        format.turbo_stream do
+          flash.now[:alert] = alert if alert
+          load_feature_models
+          features = @feature == "chat" ? Ai::Routes::PAGE_FEATURES : [ @feature.to_sym ]
+          streams = features.map { helpers.feature_models_stream(_1, focus: @focus) }
+          streams << helpers.agents_stream if @feature == "chat"
+          render turbo_stream: streams + Array(flash_notification_stream_items)
         end
       end
     end
@@ -59,13 +70,4 @@ class Settings::Ai::RoutesController < Settings::Ai::BaseController
       entries = entries.to_h.sort_by { |index, _| index.to_i }.map(&:last) unless entries.nil? || entries.is_a?(Array)
       Array(entries).map { |entry| entry.to_h.symbolize_keys.transform_values(&:presence).compact }
     end
-
-    # "endpoint/model" for each listed model a spending limit has stopped.
-    def paused_models
-      routes = ai_config.routes.values.flatten
-      spend = Ai::Spend.new(endpoints: routes.map(&:endpoint))
-      routes.select { spend.stopping(_1) }.map { "#{_1.endpoint.name}/#{_1.model.name}" }.to_set
-    end
-
-    def feature_name = t("ai.consent_rows.#{Ai::Routes.row_key(@feature)}")
 end

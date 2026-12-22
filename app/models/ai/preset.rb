@@ -1,13 +1,15 @@
 # A provider's starting configuration, one YAML file in config/ai/presets: the endpoint's fields,
 # the models it serves (each filled from model_defaults), the routes the UI starts an admin with,
+# where a person gets a key (key_url) and whether it works without one (key_optional), other words
+# that find it in the picker (search_terms),
 # and what the provider needs beyond an endpoint's fields: its JSON-schema dialect and the PDF
 # size it takes inline. Adding a provider is adding a file, with no Ruby.
 #
 # The config file names a preset and overrides any field (Ai::ConfigFile#merge_preset).
-class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :default_routes, :schema_dialect, :pdf_limits)
+class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :default_routes, :schema_dialect, :pdf_limits, :key_url, :key_optional, :search_terms)
   DIR = Rails.root.join("config/ai/presets")
   SCHEMA_DIALECTS = %w[cohere].freeze
-  KEYS = %w[name models model_defaults default_routes schema_dialect pdf_limits].freeze
+  KEYS = %w[name models model_defaults default_routes schema_dialect pdf_limits key_url key_optional search_terms].freeze
 
   class << self
     def all = @all ||= DIR.glob("*.yml").sort.to_h { |path| [ path.basename(".yml").to_s.to_sym, load_file(path) ] }.freeze
@@ -32,7 +34,8 @@ class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :
       new(key: path.basename(".yml").to_s.to_sym, name: data.fetch("name"), fields: data.except(*KEYS).freeze,
           models: Array(data["models"]).freeze, model_defaults: data["model_defaults"].to_h.freeze,
           default_routes: data["default_routes"].to_h.freeze, schema_dialect: dialect&.to_sym,
-          pdf_limits: data["pdf_limits"]&.symbolize_keys&.freeze)
+          pdf_limits: data["pdf_limits"]&.symbolize_keys&.freeze,
+          key_url: data["key_url"], key_optional: data["key_optional"] == true, search_terms: Array(data["search_terms"]).freeze)
     end
 
     private
@@ -42,6 +45,11 @@ class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :
         nil
       end
   end
+
+  # An agent answers chats itself; every other preset serves models.
+  def agent? = fields["agent"] == true
+
+  def local? = fields["location"] == "local"
 
   # The models the preset lists, each with model_defaults for what it leaves out.
   def model_entries = models.map { model_defaults.merge(_1) }

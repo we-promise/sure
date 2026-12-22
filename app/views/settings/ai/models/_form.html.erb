@@ -1,8 +1,16 @@
-<%# locals: (endpoint:, model:) %>
+<%# locals: (endpoint:, model:, facts_from: nil) %>
 <%= styled_form_with model: model,
                      url: model.persisted? ? settings_ai_endpoint_model_path(endpoint, model) : settings_ai_endpoint_models_path(endpoint),
                      class: "space-y-4" do |form| %>
-  <%= form.text_field :name, label: t(".name"), required: true, help_text: t(".name_help") %>
+  <%= hidden_field_tag :return_to, params[:return_to], id: nil if params[:return_to] %>
+  <%= form.text_field :name, label: t(".name"), required: true, label_tooltip: t(".name_help") %>
+  <%# Whether the boxes ticked below are what the server says, or a guess to check. %>
+  <% if facts_from.in?(%i[server server_without_embedding]) %>
+    <p class="text-sm text-secondary"><%= t(".from_server", name: endpoint.name) %>
+      <% if facts_from == :server_without_embedding %><%= t(".embedding_untold") %><% end %></p>
+  <% elsif facts_from == :guess %>
+    <%= render "settings/ai/problem", text: t(".guessed", name: endpoint.name) %>
+  <% end %>
   <fieldset class="space-y-2">
     <legend class="text-sm font-medium text-primary"><%= t(".capabilities") %></legend>
     <p class="text-xs text-secondary"><%= t(".capabilities_help") %></p>
@@ -10,7 +18,7 @@
       <%= hidden_field_tag "ai_model[capabilities][]", "" %>
       <% Ai::Config::Model::CAPABILITIES.each do |capability| %>
         <label class="flex items-start gap-2 text-sm">
-          <%= check_box_tag "ai_model[capabilities][]", capability, model.capabilities.include?(capability), id: "ai_model_capability_#{capability}" %>
+          <%= check_box_tag "ai_model[capabilities][]", capability, model.capabilities.include?(capability), class: "checkbox checkbox--light mt-0.5", id: "ai_model_capability_#{capability}" %>
           <span>
             <span class="text-primary"><%= t("settings.ai.capabilities.#{capability}") %></span>
             <span class="block text-xs text-secondary"><%= t("settings.ai.capability_help.#{capability}") %></span>
@@ -39,6 +47,6 @@
     <% end %>
   </fieldset>
   <div class="flex justify-end">
-    <%= form.submit model.persisted? ? t(".save") : t(".create") %>
+    <%= render DS::Button.new(text: t(model.persisted? ? ".save" : ".create"), variant: :primary, type: "submit") %>
   </div>
 <% end %>

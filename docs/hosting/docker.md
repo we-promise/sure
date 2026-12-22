@@ -417,11 +417,11 @@ The external assistant delegates chat to a remote AI agent instead of calling LL
    MCP_USER_EMAIL=your@email.com   # must match an existing Sure user
    ```
 
-2. Add the agent as an endpoint: go to Settings > AI endpoints > Add endpoint, pick **Custom**, turn on **External agent** under Advanced, and enter the agent's URL (`https://your-agent/v1`) and token.
+2. Add the agent: go to Settings > Server AI > Add provider, choose it or **Set up an agent**, and enter its address (`https://your-agent/v1`) and key.
 
-3. Put the agent's model in the Chat route: go to Settings > AI routes and add it under Chat. Its other features keep their own models; an agent answers chat only.
+3. Choose its model from the list it offers. An agent answers chat only; the other features keep their own models.
 
-4. Activate it for each family: go to Settings > AI features and select "External". The choice is offered once the chat route lists an agent.
+4. Turn it on for each family: go to Settings > AI features and, under Chat, turn on "Let <agent> answer chats". The switch appears once the server has an agent.
 
 With the deprecated environment variables instead of the pages, step 2 is `EXTERNAL_ASSISTANT_URL` and `EXTERNAL_ASSISTANT_TOKEN` in `.env`, and step 3 happens on its own.
 

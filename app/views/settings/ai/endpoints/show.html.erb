@@ -1,76 +1,75 @@
-<%= content_for :page_title, @endpoint.name %>
+<%= content_for :page_title, @endpoint.name_was %>
 <% editable = Ai::ConfigEdit.editable? %>
 <%= render "settings/ai/read_only_banner", source: Ai::Config.current.source %>
 
-<%= settings_section title: @endpoint.name_was || @endpoint.name, subtitle: t(".subtitle") do %>
-  <div class="space-y-2 text-sm">
-    <div class="flex items-center justify-between gap-2">
-      <span class="text-secondary"><%= t(".spend_this_month") %></span>
-      <%= render "settings/ai/spend", spent: @spent, cap: @endpoint.monthly_cost_cap_was&.to_f %>
-    </div>
-    <div class="flex items-center justify-between gap-2">
-      <span class="text-secondary"><%= t(".used_by") %></span>
-      <span class="text-primary">
-        <%= @routed_features.any? ? @routed_features.map { t("ai.consent_rows.#{Ai::Routes.row_key(_1)}") }.uniq.to_sentence : t(".unused") %>
-      </span>
-    </div>
-  </div>
+<% if editable && @chat_model %>
+  <%= settings_section title: t(".use_for_chat_title") do %>
+    <p class="text-sm text-secondary"><%= t(".use_for_chat_body", model: @chat_model.name) %></p>
+    <%= render DS::Button.new(text: t(".use_for_chat"), href: use_for_chat_settings_ai_endpoint_path(@endpoint), method: :post, variant: :primary,
+                              params: { ai_model_id: @chat_model.id, return_to: params[:return_to] }.compact) %>
+  <% end %>
 <% end %>
 
-<%= settings_section title: t(".settings") do %>
-  <%= render "settings/ai/endpoints/form", endpoint: @endpoint, editable: %>
+<%= settings_section do %>
+  <p class="text-sm text-secondary"><%= endpoint_use(@endpoint) %></p>
+  <% unless @endpoint.agent? %>
+    <p class="text-sm"><%= render "settings/ai/spend", spent: @spent, cap: @endpoint.monthly_cost_cap_was&.to_f %></p>
+  <% end %>
+  <% if @endpoint.agent? %>
+    <p class="text-sm text-secondary"><%= t(".agent_access", name: @endpoint.name_was) %> <%= link_to t(".agent_access_link"), settings_mcp_path, class: "underline" %></p>
+    <p class="text-sm text-secondary"><%= t(".agent_chats") %> <%= link_to t(".agent_chats_link"), settings_ai_features_path(anchor: "chat"), class: "underline" %></p>
+  <% end %>
 <% end %>
 
-<%= settings_section title: t(".models_title"), subtitle: t(".models_subtitle") do %>
-  <div class="space-y-4">
-    <% models = @endpoint.ai_models.sort_by(&:name) %>
-    <% if models.empty? %>
-      <p class="text-sm text-secondary"><%= t(".no_models") %></p>
-    <% else %>
-      <%= render DS::List.new do %>
-        <% models.each do |model| %>
-          <li class="flex items-center justify-between gap-4 px-4 py-3">
-            <div class="min-w-0 space-y-1">
-              <p class="font-medium text-primary truncate"><%= model.name %></p>
-              <p class="text-xs text-secondary"><%= model.capabilities.map { t("settings.ai.capabilities.#{_1}") }.join(" · ").presence || t(".no_capabilities") %></p>
-              <% unless model.priced? %>
-                <p class="text-xs text-warning"><%= t("settings.ai.models.form.no_price") %></p>
+<%= settings_section title: t(@endpoint.agent? ? ".agent_model" : ".models") do %>
+  <% models = @endpoint.ai_models.sort_by(&:name) %>
+  <% if models.empty? %>
+    <%= render "settings/ai/problem", text: t(".no_models") %>
+  <% else %>
+    <ul class="divide-y divide-subdued">
+      <% models.each do |model| %>
+        <% features = (Ai::Routes::PAGE_FEATURES + %i[embed]).select { model.serves?(_1) } %>
+        <li class="flex items-center gap-3 py-2">
+          <div class="min-w-0 grow">
+            <p class="text-sm font-medium text-primary break-words"><%= model.name %></p>
+            <% unless @endpoint.agent? %>
+              <p class="text-xs text-secondary"><%= features.any? ? ability_list(features) : t(".no_abilities") %></p>
+              <% if @endpoint.monthly_cost_cap_was && !model.priced? %>
+                <%= render "settings/ai/problem", text: t("settings.ai.models.form.no_price") %>
               <% end %>
-            </div>
-            <% if editable %>
-              <div class="flex items-center gap-1 shrink-0">
-                <%= render DS::Link.new(text: t(".edit_model"), href: edit_settings_ai_endpoint_model_path(@endpoint, model), variant: :ghost, size: :sm) %>
-                <%= render DS::Button.new(text: t(".delete_model"), href: settings_ai_endpoint_model_path(@endpoint, model), method: :delete,
-                                          variant: :ghost, size: :sm,
-                                          confirm: CustomConfirm.new(title: t(".delete_model_title", name: model.name),
-                                                                     body: t(".delete_model_body", count: model.ai_routes.size),
-                                                                     btn_text: t(".delete_model"), destructive: true)) %>
-              </div>
             <% end %>
-          </li>
-        <% end %>
+          </div>
+          <% if editable && !@endpoint.agent? %>
+            <%= render DS::Link.new(text: t(".edit_model"), href: edit_settings_ai_endpoint_model_path(@endpoint, model), variant: :ghost, size: :sm,
+                                    aria: { label: t(".edit_model_named", name: model.name) }) %>
+            <%= render DS::Button.new(text: t(".delete_model"), href: settings_ai_endpoint_model_path(@endpoint, model), method: :delete, variant: :ghost, size: :sm,
+                                      aria: { label: t(".delete_model_named", name: model.name) },
+                                      confirm: CustomConfirm.new(title: t(".delete_model_title", name: model.name), body: t(".delete_model_body"),
+                                                                 btn_text: t(".delete_model"), destructive: true)) %>
+          <% end %>
+        </li>
       <% end %>
-    <% end %>
-    <% if editable %>
-      <div class="flex items-center justify-end gap-2">
-        <% if @endpoint.agent? %>
-          <%= render DS::Link.new(text: t(".load_agent_models"), href: agent_models_settings_ai_endpoint_path(@endpoint), variant: :outline, frame: "agent_models") %>
-        <% end %>
-        <%= render DS::Link.new(text: t(".add_model"), href: new_settings_ai_endpoint_model_path(@endpoint), icon: "plus", variant: :primary) %>
-      </div>
-      <%= turbo_frame_tag "agent_models" %>
-    <% end %>
-  </div>
+    </ul>
+  <% end %>
+  <% if editable %>
+    <%= render DS::Link.new(text: t(@endpoint.agent? ? (models.any? ? ".change_agent_model" : ".choose_agent_model") : ".add_model"),
+                            href: new_settings_ai_endpoint_model_path(@endpoint, return_to: params[:return_to]), variant: :outline, size: :sm) %>
+  <% end %>
 <% end %>
 
 <% if editable %>
-  <%= settings_section title: t(".danger_zone") do %>
-    <div class="flex items-center justify-between gap-4">
-      <p class="text-sm text-secondary"><%= t(".delete_description") %></p>
-      <%= render DS::Button.new(text: t(".delete"), href: settings_ai_endpoint_path(@endpoint), method: :delete, variant: :outline_destructive,
-                                confirm: CustomConfirm.new(title: t(".delete_title", name: @endpoint.name),
-                                                           body: t(".delete_body", models: @endpoint.ai_models.size, features: @routed_features.size),
-                                                           btn_text: t(".delete"), destructive: true)) %>
-    </div>
+  <%= render "settings/ai/endpoints/form", endpoint: @endpoint %>
+
+  <%= settings_section do %>
+    <% if @used_by.any? %>
+      <p class="text-sm text-secondary"><%= t(".delete_affects", features: @used_by.map { feature_name(_1) }.to_sentence) %></p>
+    <% end %>
+    <%= render DS::Button.new(text: t(@endpoint.agent? ? ".delete_agent" : ".delete"), href: settings_ai_endpoint_path(@endpoint), method: :delete, variant: :outline_destructive,
+                              confirm: CustomConfirm.new(title: t(".delete_title", name: @endpoint.name_was), body: t(".delete_body"),
+                                                         btn_text: t(@endpoint.agent? ? ".delete_agent" : ".delete"), destructive: true)) %>
+  <% end %>
+<% else %>
+  <%= settings_section title: t("settings.ai.endpoints.form.connection") do %>
+    <%= render "settings/ai/endpoints/connection_details", endpoint: @endpoint %>
   <% end %>
 <% end %>

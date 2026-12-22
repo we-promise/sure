@@ -1,4 +1,5 @@
-<%= content_for :page_title, t(".title") %>
-<%= settings_section title: t(".title"), subtitle: @endpoint.name do %>
-  <%= render "settings/ai/models/form", endpoint: @endpoint, model: @model %>
+<%= ai_page_or_dialog t(".title") do %>
+  <%= ai_page_section do %>
+    <%= render "settings/ai/models/form", endpoint: @endpoint, model: @model, facts_from: @facts_from %>
+  <% end %>
 <% end %>

@@ -57,4 +57,10 @@ module Ai::RubyLlmInternals
       define_method(:complete) { |messages, **options, &block| super(filter.call(messages, slug), **options, &block) }
     end)
   end
+
+  # Forgets a thinking setting made on `chat`: with_thinking refuses nil, and false asks the provider
+  # to turn thinking off, so a chat moving to a model with no setting has no public way back.
+  def clear_thinking(chat)
+    chat.instance_variable_set(:@thinking, nil)
+  end
 end

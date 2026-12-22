@@ -105,7 +105,7 @@ class AiGenerateLiveTest < ActiveSupport::TestCase
       endpoint = Ai::Config::Endpoint.new(name: preset, api_key:,
                                           **spec.slice(:protocol, :preset, :responses_api, :json_mode, :base_url, :location, :extra_headers))
       model = Ai::Config::Model.new(endpoint:, name: model_name, capabilities: %i[structured_output], max_output_tokens: spec.fetch(:max_output_tokens, 1024))
-      route = Ai::Route.new(feature:, model:, prompt: Ai::LegacyEnvConfig.prompt_for(feature, endpoint))
+      route = Ai::Route.new(feature:, model:, prompt: Ai::Prompt.automatic(feature, endpoint))
       Ai::Plan.new(feature:, lane: Ai::Routes.fetch(feature)[:lane], routes: [ route ])
     end
 end

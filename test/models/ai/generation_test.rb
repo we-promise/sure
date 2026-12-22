@@ -68,7 +68,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
 
     assert_equal 30, result.value[:merchants].size
     assert_operator requests.size, :>, 1
-    sizes = requests.map { _1.input.scan("- ID:").size }
+    sizes = requests.map { AiTestGeneration.ids(_1).size }
     assert_operator sizes.max, :<, 25
     assert_operator sizes.max, :>, 1
   end
@@ -138,7 +138,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     result = generation(5).call(batches: 1)
 
     assert_equal %w[t0 t1 t2 t3 t4], answered_ids(result)
-    assert_equal [ 5, 2, 2, 1 ], requests.map { _1.input.scan("- ID:").size }
+    assert_equal [ 5, 2, 2, 1 ], requests.map { AiTestGeneration.ids(_1).size }
   end
 
   test "a fallback answering a noncontiguous pending run keeps the original item order" do
@@ -146,7 +146,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     use_ai_model_settings("openai/gpt-4.1-mini", batch_size: 1)
     stub_ai(:detect_merchants) do |request|
       # The first route answers t1 and t2 but can't fit t0 and t3; the fallback answers those two.
-      raise Ai::Error::ContextTooLong, "too long" if request.model.endpoint.name == "gpu" && request.input.match?(/ID: t[03],/)
+      raise Ai::Error::ContextTooLong, "too long" if request.model.endpoint.name == "gpu" && AiTestGeneration.ids(request).intersect?(%w[t0 t3])
 
       AiTestGeneration.answer(request)
     end
@@ -160,7 +160,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     use_ai_model_settings("openai/gpt-4.1-mini", batch_size: 2)
     requests = stub_ai(:detect_merchants) do |request|
-      ids = request.input.scan(/ID: (t\d)/).flatten
+      ids = AiTestGeneration.ids(request)
       if request.model.endpoint.name == "gpu" && (ids.include?("t0") || ids.include?("t3"))
         raise Ai::Error::ContextTooLong, "too long"
       end
@@ -172,7 +172,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
 
     assert_equal %w[t0 t1 t2 t3], answered_ids(result)
     fallback = requests.select { _1.model.endpoint.name == "openai" }
-    assert_equal [ %w[t0], %w[t3] ], fallback.map { _1.input.scan(/ID: (t\d)/).flatten },
+    assert_equal [ %w[t0], %w[t3] ], fallback.map { AiTestGeneration.ids(_1) },
                  "the noncontiguous pending inputs are sent as separate runs"
   end
 
@@ -210,7 +210,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
   test "a timeout while bisecting keeps the halves already answered and leaves the rest for later" do
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     stub_ai(:detect_merchants) do |request|
-      ids = request.input.scan(/ID: (t\d)/).flatten
+      ids = AiTestGeneration.ids(request)
       raise Ai::Error::InvalidOutput, "garbage" if ids.size > 2 || request.model.endpoint.name == "openai"
       raise Ai::Error::Timeout, "slow" if ids.include?("t2")
 
@@ -227,7 +227,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b])
     use_ai_model_settings(batch_size: 2)
     stub_ai(:detect_merchants) do |request|
-      ids = request.input.scan(/ID: (t\d)/).flatten
+      ids = AiTestGeneration.ids(request)
       raise Ai::Error::InvalidOutput, "garbage" if ids == %w[t2 t3]
       raise Ai::Error::UnsupportedInput, "image input is not supported" if ids == %w[t2] || ids == %w[t3]
 
@@ -259,7 +259,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
   test "a timeout on a later piece keeps the pieces answered and sends the rest to the next route" do
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     requests = stub_ai(:detect_merchants) do |request|
-      ids = request.input.scan(/ID: (t\d)/).flatten
+      ids = AiTestGeneration.ids(request)
       if request.model.endpoint.name == "gpu"
         raise Ai::Error::ContextTooLong, "too long" if ids.size > 1
         raise Ai::Error::Timeout, "slow" if ids == %w[t1]
@@ -273,13 +273,13 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     assert_equal %w[t0 t1], answered_ids(result).sort
     assert_empty result.remaining
     fallback = requests.select { _1.model.endpoint.name == "openai" }
-    assert_equal [ %w[t1] ], fallback.map { _1.input.scan(/ID: (t\d)/).flatten }, "t0 was answered already"
+    assert_equal [ %w[t1] ], fallback.map { AiTestGeneration.ids(_1) }, "t0 was answered already"
   end
 
   test "an unsupported input on a later piece keeps the pieces answered and retries only the rest" do
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     requests = stub_ai(:detect_merchants) do |request|
-      ids = request.input.scan(/ID: (t\d)/).flatten
+      ids = AiTestGeneration.ids(request)
       if request.model.endpoint.name == "gpu"
         raise Ai::Error::ContextTooLong, "too long" if ids.size > 1
         raise Ai::Error::UnsupportedInput, "image input is not supported" if ids == %w[t1]
@@ -294,14 +294,14 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     assert_equal %w[t0 t1], answered_ids(result).sort
     assert_empty result.remaining
     fallback = requests.select { _1.model.endpoint.name == "openai" }
-    assert_equal [ %w[t1] ], fallback.map { _1.input.scan(/ID: (t\d)/).flatten }, "t0 was answered already"
+    assert_equal [ %w[t1] ], fallback.map { AiTestGeneration.ids(_1) }, "t0 was answered already"
   end
 
   test "an overflow on a later pending run keeps the answers from earlier runs" do
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     use_ai_model_settings("gpu/qwen3-8b", batch_size: 2)
     stub_ai(:detect_merchants) do |request|
-      ids = request.input.scan(/ID: (t\d)/).flatten
+      ids = AiTestGeneration.ids(request)
       if request.model.endpoint.name == "gpu"
         raise Ai::Error::ContextTooLong, "too long" if ids.include?("t0") || ids.include?("t3")
       elsif ids == [ "t3" ]
@@ -325,7 +325,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     use_ai_model_settings("openai/gpt-4.1-mini", batch_size: 1)
     stub_ai(:detect_merchants) do |request|
-      ids = request.input.scan(/ID: (t\d)/).flatten
+      ids = AiTestGeneration.ids(request)
       raise Ai::Error::ContextTooLong, "too long" if request.model.endpoint.name == "gpu" && ids.size > 1
       raise Ai::Error::UnsupportedInput, "image input is not supported" if ids.include?("t1")
 
@@ -345,7 +345,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     use_ai_model_settings("openai/gpt-4.1-mini", batch_size: 2)
     stub_ai(:detect_merchants) do |request|
-      ids = request.input.scan(/ID: (t\d)/).flatten
+      ids = AiTestGeneration.ids(request)
       if request.model.endpoint.name == "gpu"
         raise Ai::Error::ContextTooLong, "too long" if ids.size > 2
         raise Ai::Error::InvalidOutput, "garbage" if ids == %w[t0 t1]
@@ -360,7 +360,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
   test "an unusable answer on a later piece keeps the pieces answered and escalates only the rest" do
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     requests = stub_ai(:detect_merchants) do |request|
-      ids = request.input.scan(/ID: (t\d)/).flatten
+      ids = AiTestGeneration.ids(request)
       if request.model.endpoint.name == "gpu"
         raise Ai::Error::ContextTooLong, "too long" if ids.size > 1
         raise Ai::Error::InvalidOutput, "garbage" if ids == %w[t1]
@@ -373,7 +373,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
 
     assert_equal %w[t0 t1], answered_ids(result).sort
     fallback = requests.select { _1.model.endpoint.name == "openai" }
-    assert_equal [ %w[t1] ], fallback.map { _1.input.scan(/ID: (t\d)/).flatten }, "t0 was answered already"
+    assert_equal [ %w[t1] ], fallback.map { AiTestGeneration.ids(_1) }, "t0 was answered already"
   end
 
   [ %w[gpu/qwen3-8b openai/gpt-4.1-mini], %w[openai/gpt-4.1-mini gpu/qwen3-8b] ].each do |routes|
@@ -403,7 +403,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     stub_ai(:detect_merchants) do |request|
       raise Ai::Error::ContextTooLong, "too long" if request.model.endpoint.name == "openai"
-      raise Ai::Error::InvalidOutput, "garbage" if request.input.scan("- ID:").size > 2
+      raise Ai::Error::InvalidOutput, "garbage" if AiTestGeneration.ids(request).size > 2
 
       AiTestGeneration.answer(request)
     end
@@ -425,7 +425,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
   test "a piece whose answer is unusable after another piece answered is still bisected" do
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b])
     stub_ai(:detect_merchants) do |request|
-      ids = request.input.scan(/ID: (t\d)/).flatten
+      ids = AiTestGeneration.ids(request)
       raise Ai::Error::ContextTooLong, "too long" if ids.size > 2
       raise Ai::Error::InvalidOutput, "garbage" if ids == %w[t2 t3]
 
@@ -438,7 +438,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
   test "an unusable first piece doesn't stop the route answering the pieces after it" do
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     requests = stub_ai(:detect_merchants) do |request|
-      ids = request.input.scan(/ID: (t\d)/).flatten
+      ids = AiTestGeneration.ids(request)
       if request.model.endpoint.name == "gpu"
         raise Ai::Error::ContextTooLong, "too long" if ids.size > 1
         raise Ai::Error::InvalidOutput, "garbage" if ids == %w[t0]
@@ -451,7 +451,7 @@ class Ai::GenerationTest < ActiveSupport::TestCase
 
     assert_equal %w[t0 t1], answered_ids(result).sort
     fallback = requests.select { _1.model.endpoint.name == "openai" }
-    assert_equal [ %w[t0] ], fallback.map { _1.input.scan(/ID: (t\d)/).flatten }, "gpu answered t1"
+    assert_equal [ %w[t0] ], fallback.map { AiTestGeneration.ids(_1) }, "gpu answered t1"
   end
 
   test "an empty answer list for a batch is unusable, not a batch answered with nothing" do

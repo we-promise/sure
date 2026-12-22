@@ -1,0 +1,18 @@
+# TypeSafe's Jev through OpenCode Zen. Its free model needs no key. It's TypeSafe's own model, so
+# its confidence is calibrated.
+name: Jev (OpenCode Zen)
+protocol: jev
+base_url: https://opencode.ai/inference/systemone
+location: cloud
+timeout_seconds: 30
+max_retries: 3
+parallel_requests: 8
+key_optional: true
+key_url: https://opencode.ai/auth
+model_defaults:
+  capabilities: [judge, calibrated_confidence]
+models:
+  - name: jev-1.13-free
+    prices: { input: 0, output: 0 }
+default_routes:
+  categorize: jev-1.13-free

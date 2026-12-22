@@ -1,0 +1,70 @@
+<%= content_for :page_title, t(".title") %>
+<% editable = Ai::ConfigEdit.editable? %>
+<% config = Ai::Config.current %>
+<%= render "settings/ai/read_only_banner", source: config.source %>
+
+<%= settings_section do %>
+  <p class="text-sm font-medium text-primary"><%= @endpoints.any? ? t(".total", spent: number_to_currency(@spend.values.sum, unit: "$")) : t(".nothing_yet") %></p>
+  <p class="text-sm text-secondary"><%= t(".subtitle") %></p>
+<% end %>
+
+<div id="providers">
+  <%= settings_section title: t(".providers") do %>
+    <% if @endpoints.any? %>
+      <ul class="divide-y divide-subdued">
+        <% @endpoints.each do |endpoint| %>
+          <li class="flex items-center gap-3 py-2">
+            <div class="min-w-0 grow">
+              <p class="text-sm font-medium text-primary break-words"><%= endpoint.name %></p>
+              <p class="text-xs"><%= render "settings/ai/spend", spent: @spend[endpoint.name].to_f, cap: endpoint.monthly_cost_cap&.to_f %></p>
+              <p class="text-xs text-secondary"><%= endpoint_use(endpoint) %></p>
+              <% if endpoint.ai_models.empty? %>
+                <%= render "settings/ai/problem", text: t(".no_models") %>
+              <% end %>
+            </div>
+            <%= render DS::Link.new(text: t(editable ? ".manage" : ".details"), href: settings_ai_endpoint_path(endpoint), variant: :ghost, size: :sm,
+                                    aria: { label: t(".manage_named", name: endpoint.name) }) %>
+          </li>
+        <% end %>
+      </ul>
+    <% else %>
+      <p class="text-sm text-secondary"><%= t(".no_providers") %></p>
+    <% end %>
+    <% if editable %>
+      <%= render DS::Link.new(text: t(".add_provider"), href: new_settings_ai_endpoint_path, icon: "plus", variant: :primary) %>
+    <% end %>
+  <% end %>
+</div>
+
+<%= render "settings/ai/server/agents", editable: %>
+
+<% if @endpoints.any? %>
+  <%= settings_section title: t(".models"), subtitle: t(".models_subtitle") do %>
+    <div class="divide-y divide-subdued">
+      <% Ai::Routes::PAGE_FEATURES.each do |feature| %>
+        <%= render "settings/ai/routes/feature", feature:, editable: %>
+      <% end %>
+    </div>
+  <% end %>
+
+  <div id="chat_options">
+    <%= settings_section title: t(".chat_options") do %>
+      <% if editable %>
+        <%= styled_form_with url: settings_ai_options_path, scope: :options, method: :patch, class: "space-y-4" do |form| %>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <%= form.number_field :ai_response_timeout, label: t(".response_timeout"), label_tooltip: t(".response_timeout_info"),
+                                                        value: config.response_timeout, min: Ai::Config::MIN_TURN_SECONDS %>
+            <%= form.number_field :ai_max_tool_rounds, label: t(".max_tool_rounds"), label_tooltip: t(".max_tool_rounds_info"),
+                                                       value: config.max_tool_rounds, min: 1 %>
+          </div>
+          <%= render "settings/ai/check_row", form:, field: :ai_local_chat_first, label: t(".chat_first"), info: t(".chat_first_info"), checked: config.local_chat_first %>
+          <div class="flex justify-end"><%= render DS::Button.new(text: t(".save"), variant: :outline, type: "submit", aria: { label: t(".save_chat_options") }) %></div>
+        <% end %>
+      <% else %>
+        <%= render DS::DetailRow.new(label: t(".response_timeout"), value: config.response_timeout) %>
+        <%= render DS::DetailRow.new(label: t(".max_tool_rounds"), value: config.max_tool_rounds) %>
+        <%= render DS::DetailRow.new(label: t(".chat_first"), value: config.local_chat_first ? t("settings.ai.yes") : t("settings.ai.no")) %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>
