@@ -286,8 +286,10 @@ module ProviderItemLifecycleTests
       account_flow_class.any_instance.stubs(:fetch_accounts).returns(api_accounts_for([ "raise-1", "raise-2" ]))
       account_flow.import_accounts_with_user_facing_error
       first, second = provider_item.provider_accounts.where(external_id_column => %w[raise-1 raise-2]).order(external_id_column).to_a
-      # An account cannot be created without a name.
-      second.update_columns(name: "")
+      # The first account starts normally; building the second raises something other than a validation error.
+      provider_item.provider_accounts.klass.any_instance.stubs(:new_account_attributes)
+                   .returns(name: "Raise one", balance: 0, currency: provider_item.family.currency, accountable_attributes: {})
+                   .then.raises(RuntimeError, "unexpected")
 
       result = assert_difference([ "Account.count", "AccountProvider.count" ], 1) do
         account_flow.complete_setup!(
