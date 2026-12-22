@@ -1,0 +1,9 @@
+---
+pl:
+  provider_items:
+    destroy:
+      unlink_failed:
+        few: Nie udało się odłączyć %{count} kont. Spróbuj ponownie.
+        many: Nie udało się odłączyć %{count} kont. Spróbuj ponownie.
+        one: Nie udało się odłączyć %{count} konta. Spróbuj ponownie.
+        other: Nie udało się odłączyć %{count} kont. Spróbuj ponownie.

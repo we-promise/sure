@@ -92,6 +92,26 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_empty pending_entries
   end
 
+  # The importer stores a hold that outlived the statement window as posted under the
+  # same id (MonobankItem::Importer#settle_aged_hold). Its pending entry must become a
+  # posted one, not be pruned as a hold that went away.
+  test "turns the pending entry of an aged-out hold into a posted one" do
+    @monobank_account.update!(raw_transactions_payload: [ transaction(id: "tx_bolt", hold: true) ])
+    MonobankAccount::Transactions::Processor.new(@monobank_account).process
+
+    entry = @account.entries.find_by(external_id: "monobank_tx_bolt")
+    assert_equal 1, pending_entries.count
+
+    aged_out = transaction(id: "tx_bolt", hold: false).merge("sure_hold_aged_out" => true)
+    @monobank_account.update!(raw_transactions_payload: [ aged_out ])
+    result = MonobankAccount::Transactions::Processor.new(@monobank_account).process
+
+    assert_equal 0, result[:pruned_pending]
+    assert Entry.exists?(entry.id), "the charge keeps its entry"
+    assert_empty pending_entries
+    assert_equal 1, @account.entries.count
+  end
+
   # Destroying an entry the user has taken over would take its splits (child entries)
   # and any transfer it belongs to with it, so a stale hold only loses its pending flag.
   test "keeps user-owned pending entries and clears their pending flag instead" do
