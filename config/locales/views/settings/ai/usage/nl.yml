@@ -4,8 +4,6 @@ nl:
     ai:
       usage:
         show:
-          page_title: "LLM-gebruik en kosten"
-          subtitle: "Volg uw AI-gebruik en geschatte kosten"
           start_date: "Startdatum"
           end_date: "Einddatum"
           filter: "Filteren"

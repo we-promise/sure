@@ -6,7 +6,6 @@ pl:
     accounts: Konta
     ai_documents: Dokumenty
     ai_features: Funkcje AI
-    ai_prompts: Prompty AI
     api_key: Klucz API
     api_keys: Klucze API
     appearance: Wygląd
@@ -46,8 +45,6 @@ pl:
     invitations: Zaproszenia
     invite_codes: Kody zaproszeń
     kraken_items: Kraken
-    llm_usage: Użycie LLM
-    llm_usages: Użycie LLM
     loans: Pożyczki
     lunchflow_items: Lunch Flow
     mcp: Serwer MCP

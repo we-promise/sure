@@ -4,8 +4,6 @@ es:
     ai:
       usage:
         show:
-          page_title: Uso y costes de LLM
-          subtitle: Controla tu uso de IA y los costes estimados
           start_date: Fecha de inicio
           end_date: Fecha de fin
           filter: Filtrar

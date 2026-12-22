@@ -7,7 +7,6 @@ pt-PT:
       advanced_section_title: Avançado
       ai_documents_label: Documentos
       ai_features_label: Funcionalidades de IA
-      ai_prompts_label: Prompts de IA
       auto_matches_label: Correspondências automáticas
       background_jobs_label: Tarefas em segundo plano
       api_key_label: Chaves de API
@@ -17,7 +16,6 @@ pt-PT:
       general_section_title: Geral
       imports_label: Importações
       exports_label: Exportações
-      llm_usage_label: Utilização de AI
       logout: Terminar sessão
       merchants_label: Comerciantes
       providers_label: Serviços

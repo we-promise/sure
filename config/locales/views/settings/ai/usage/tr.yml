@@ -14,11 +14,9 @@ tr:
           failed: Başarısız
           filter: Filtrele
           no_usage_data: Seçilen dönem için kullanım verisi bulunamadı
-          page_title: LLM Kullanımı ve Maliyetleri
           prompt: istem
           recent_usage: Son Kullanım
           start_date: Başlangıç Tarihi
-          subtitle: Yapay zeka kullanımınızı ve tahmini maliyetlerinizi takip edin
           total_cost: Toplam Maliyet
           total_calls: "Toplam Çağrı"
           avg_cost_per_call: "Ort. Maliyet/Çağrı"

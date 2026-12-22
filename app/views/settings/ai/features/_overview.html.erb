@@ -5,6 +5,12 @@
 <% any_on = Ai::Routes::PAGE_FEATURES.any? { family.ai_consented?(_1) } %>
 <div id="ai_overview" class="space-y-4">
   <%= settings_section do %>
+    <% if ai_month_costs.any? %>
+      <p class="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span class="font-medium text-primary"><%= t("settings.ai.spend.no_cap", spent: number_to_currency(ai_month_total, unit: "$")) %></span>
+        <%= link_to t("settings.ai.usage.show.page_title"), settings_ai_usage_path, class: "underline text-secondary" %>
+      </p>
+    <% end %>
     <%= render "settings/ai/health/work_stopped" if any_on %>
     <% problems = Ai::Routes::PAGE_FEATURES.count { ai_feature_statuses.fetch(_1).problem? || (family.ai_consented?(_1) && !family.ai_rule_state(_1).in?([ nil, :active ])) } %>
     <% if problems.positive? %>

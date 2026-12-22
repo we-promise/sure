@@ -17,7 +17,7 @@
   <%= render "settings/ai/health/provider", endpoint: @endpoint, health: @health %>
   <p class="text-sm text-secondary"><%= endpoint_use(@endpoint) %></p>
   <% unless @endpoint.agent? %>
-    <p class="text-sm"><%= render "settings/ai/spend", spent: @spent, cap: @endpoint.monthly_cost_cap_was&.to_f %></p>
+    <p class="text-sm"><%= render "settings/ai/spend", name: @endpoint.name_was, spent: @spent, cap: @endpoint.monthly_cost_cap_was&.to_f %></p>
   <% end %>
   <% if @endpoint.agent? %>
     <p class="text-sm text-secondary"><%= t(".agent_access", name: @endpoint.name_was) %> <%= link_to t(".agent_access_link"), settings_mcp_path, class: "underline" %></p>

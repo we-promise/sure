@@ -4,7 +4,6 @@ ca:
     account_sharings: Compartició de comptes
     account_statements: Arxiu d'extractes
     accounts: Comptes
-    ai_prompts: Prompts d'IA
     api_key: Clau API
     api_keys: Claus API
     appearance: Aparença
@@ -42,8 +41,6 @@ ca:
     invitations: Invitacions
     invite_codes: Codis d'invitació
     kraken_items: Kraken
-    llm_usage: Ús d'LLM
-    llm_usages: Ús d'LLM
     loans: Préstecs
     lunchflow_items: Lunch Flow
     merchants: Comerços

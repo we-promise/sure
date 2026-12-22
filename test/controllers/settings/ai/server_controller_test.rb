@@ -18,6 +18,14 @@ class Settings::Ai::ServerControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a provider whose calls have no price says so, not $0" do
+    LlmUsage.create!(family: families(:dylan_family), provider: "gpu", model: "qwen3-8b", operation: "chat", prompt_tokens: 1, completion_tokens: 1, total_tokens: 2)
+
+    get settings_ai_server_url
+    assert_select "#providers li", text: /gpu.*No price/m
+    assert_select "#providers li", text: /openai.*\$0\.00 this month/m
+  end
+
   test "each provider shows its spend against its limit, and agents have a list of their own" do
     ai_endpoints(:openai).update!(monthly_cost_cap: 50)
     LlmUsage.create!(family: families(:dylan_family), provider: "openai", model: "gpt-4.1-mini", operation: "chat",

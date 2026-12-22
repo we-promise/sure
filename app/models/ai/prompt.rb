@@ -7,9 +7,9 @@
 # rendered by RubyLLM.render_prompt, with partials under app/prompts/shared/. Which prompt runs is
 # the first that applies:
 #
-#   1. the family's override, for the features a family can override, which replaces the
-#      instructions as plain text (never compiled: ERB runs Ruby, and a family admin isn't
-#      trusted with the server);
+#   1. the family's version (Family::AiPromptable#ai_prompt_version), for the features a family can
+#      choose one for: a folder below, or its own words, which replace the instructions as plain text
+#      (never compiled: ERB runs Ruby, and a family admin isn't trusted with the server);
 #   2. the route entry's `prompt:`, set by the instance admin;
 #   3. the variant that suits the entry's endpoint (automatic);
 #   4. the feature's default folder.
@@ -26,6 +26,12 @@ class Ai::Prompt
   # `_simple`, where there is one, for an OpenAI-compatible server that isn't OpenAI's own.
   VARIANTS = { categorize: "categorize_transactions", detect_merchants: "detect_merchants", enhance_merchants: "enhance_merchants",
                bill_setup: "bill_setup" }.freeze
+
+  # The versions a family can choose for those, by the end of their folder's name.
+  VERSIONS = { "standard" => "", "simple" => "_simple", "anthropic" => "_anthropic" }.freeze
+
+  # The family's choice for merchants covers finding their websites and logos too.
+  VERSIONED = OVERRIDES.merge(enhance_merchants: :detect_merchants).freeze
 
   # A part the folder doesn't have is nil.
   Rendered = Data.define(:instructions, :input, :context)
@@ -44,6 +50,19 @@ class Ai::Prompt
     exists?(simple) && endpoint.custom_server? ? simple : base
   end
 
+  # The folder of one version of a feature's prompt, or nil when it has no such version.
+  def self.version_folder(feature, version)
+    base = VARIANTS[feature.to_sym]
+    folder = "#{base}#{VERSIONS[version]}" if base && VERSIONS.key?(version)
+    folder if folder && exists?(folder)
+  end
+
+  # The version a folder is, or nil for one that isn't a version (a config file can name any).
+  def self.version_of(folder)
+    VARIANTS.each_value { |base| VERSIONS.each { |version, ending| return version if folder == "#{base}#{ending}" } }
+    nil
+  end
+
   def self.exists?(name) = ROOT.join(name.to_s, "instructions.txt.erb").exist?
 
   # The template RubyLLM.render_prompt takes for a folder's part: `<part>.<locale>` when the folder
@@ -55,7 +74,7 @@ class Ai::Prompt
 
   def initialize(feature, default:, route:, family:, locale:)
     @feature = feature.to_sym
-    @name = (route&.prompt.presence || (self.class.automatic(@feature, route.endpoint) if route) || default).to_s
+    @name = (family_folder(family) || route&.prompt.presence || (self.class.automatic(@feature, route.endpoint) if route) || default).to_s
     @family = family
     @locale = locale&.to_s
     raise ArgumentError, "no prompt folder app/prompts/#{@name}" unless self.class.exists?(@name)
@@ -67,6 +86,11 @@ class Ai::Prompt
   end
 
   private
+    def family_folder(family)
+      key = VERSIONED[@feature]
+      self.class.version_folder(@feature, family.ai_prompt_version(key)) if key && family
+    end
+
     def override_text
       key = OVERRIDES[@feature]
       key && @family&.ai_prompt(key)

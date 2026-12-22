@@ -4,8 +4,6 @@ it:
     ai:
       usage:
         show:
-          page_title: "Utilizzo e costi LLM"
-          subtitle: "Monitora l'utilizzo AI e i costi stimati"
           start_date: "Data inizio"
           end_date: "Data fine"
           filter: "Filtra"

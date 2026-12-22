@@ -7,7 +7,6 @@ it:
       advanced_section_title: Avanzate
       ai_documents_label: Documenti
       ai_features_label: "Funzionalità dell'IA"
-      ai_prompts_label: Prompt AI
       auto_matches_label: Corrispondenze automatiche
       api_key_label: Chiave API
       payment_label: Pagamento
@@ -16,7 +15,6 @@ it:
       general_section_title: Generali
       imports_label: Importazioni
       exports_label: Esportazioni
-      llm_usage_label: Utilizzo LLM
       logout: Disconnetti
       merchants_label: Esercenti
       providers_label: Provider

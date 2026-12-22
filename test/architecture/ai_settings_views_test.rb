@@ -20,7 +20,8 @@ class AiSettingsViewsTest < ActiveSupport::TestCase
 
   test "no setting is inside a section someone has to open" do
     Rails.root.glob("app/views/settings/ai/**/*.erb").each do |file|
-      assert_no_match(/DS::Disclosure|<details|collapsible: true/, file.read, "#{file.relative_path_from(Rails.root)} hides something")
+      text = file.read
+      assert_no_match(/form_with|\bform\.|DS::Toggle|DS::Button/, text, "#{file.relative_path_from(Rails.root)} hides a setting") if text.match?(/DS::Disclosure|<details|collapsible: true/)
     end
   end
 

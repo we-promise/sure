@@ -6,7 +6,6 @@ nl:
     accounts: "Accounts"
     ai_documents: Documenten
     ai_features: AI-functies
-    ai_prompts: "AI-prompts"
     api_key: "API-sleutel"
     api_keys: "API-sleutels"
     appearance: "Weergave"
@@ -47,8 +46,6 @@ nl:
     invitations: "Uitnodigingen"
     invite_codes: "Uitnodigingscodes"
     kraken_items: "Kraken"
-    llm_usage: "LLM-gebruik"
-    llm_usages: "LLM-gebruik"
     loans: "Leningen"
     lunchflow_items: "Lunch Flow"
     mcp: "MCP-server"

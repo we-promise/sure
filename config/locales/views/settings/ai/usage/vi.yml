@@ -4,8 +4,6 @@ vi:
     ai:
       usage:
         show:
-          page_title: "Sử dụng & Chi phí LLM"
-          subtitle: "Theo dõi lượng sử dụng AI và chi phí ước tính"
           start_date: "Ngày bắt đầu"
           end_date: "Ngày kết thúc"
           filter: "Lọc"
