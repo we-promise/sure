@@ -15,7 +15,6 @@ nb:
       account_processing_failed: Kunne ikke synkronisere Up-kontoen
       account_sync_schedule_failed: Kunne ikke planlegge synkronisering av Up-kontoen
       transactions_failed: Kunne ikke hente transaksjoner fra Up
-      sync_failed: Kunne ikke synkronisere Up-tilkoblingen
     sync_status:
       no_accounts: Fant ingen kontoer
       all_synced:
@@ -29,8 +28,10 @@ nb:
         one: '%{count} institusjon'
         other: '%{count} institusjoner'
   up_items:
+    default_connection_name: Up-tilkobling
+    syncer:
+      failed: Kunne ikke synkronisere Up-tilkoblingen
     provider_panel:
-      default_connection_name: Up-tilkobling
       add_connection: Legg til Up-tilkobling
       update_connection: Oppdater tilkobling
       connection_name_label: Navn på tilkobling
@@ -49,7 +50,6 @@ nb:
       success: Up-tilkoblingen er oppdatert.
     destroy:
       success: Up-tilkoblingen er planlagt for sletting.
-      unlink_failed: Kunne ikke koble fra Up-tilkoblingen
     select_accounts:
       title: Koble til Up-kontoer
       description: Velg hvilke Up-kontoer som skal legges til.
@@ -62,13 +62,13 @@ nb:
         one: Koblet til %{count} Up-konto.
         other: Koblet til %{count} Up-kontoer.
       no_accounts_selected: Velg minst én konto.
-      no_credentials_configured: Konfigurer Up i leverandørinnstillingene først.
-      unsupported_account_type: Up støtter ikke denne kontotypen.
+      no_api_token: Konfigurer Up i leverandørinnstillingene først.
+      invalid_account_type: Up støtter ikke denne kontotypen.
       link_failed: Ingen kontoer ble koblet til.
     select_existing_account:
       title: Koble Up-konto til %{account_name}
       description: Velg en ukoblet Up-konto som skal kobles til denne kontoen.
-      no_accounts_found: Fant ingen ukoblede Up-kontoer.
+      all_accounts_already_linked: Fant ingen ukoblede Up-kontoer.
       no_credentials_configured: Konfigurer Up i leverandørinnstillingene først.
       account_already_linked: Denne kontoen er allerede koblet til en leverandør.
       cancel: Avbryt
@@ -76,18 +76,17 @@ nb:
     link_existing_account:
       success: Up-kontoen ble koblet til %{account_name}.
       account_already_linked: Denne kontoen er allerede koblet til en leverandør.
-      up_account_already_linked: Denne Up-kontoen er allerede koblet til.
-      no_account_selected: Velg en Up-konto å koble til.
+      provider_account_already_linked: Denne Up-kontoen er allerede koblet til.
+      missing_parameters: Velg en Up-konto å koble til.
     setup_accounts:
       title: Koble til Up-kontoer
       subtitle: Velg hvordan hver Up-konto skal vises i Sure.
-      no_credentials: Konfigurer Up-legitimasjonen først.
+      no_api_token: Konfigurer Up-legitimasjonen først.
       api_error: Kunne ikke hente Up-kontoer.
       fetch_failed: Kunne ikke hente kontoer
       no_accounts_to_setup: Ingen kontoer å konfigurere
       all_accounts_linked: Alle Up-kontoer er allerede koblet til.
       choose_account_type: Velg en kontotype
-      choose_account_type_description: Hopp over kontoer du ikke vil følge.
       account_type_label: Kontotype
       account_types:
         skip: Hopp over
