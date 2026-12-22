@@ -3,4 +3,4 @@ zh-TW:
   settings:
     budget_shares:
       update:
-        success: 預算共用設定已更新
+        success: 預算共享設定已更新
