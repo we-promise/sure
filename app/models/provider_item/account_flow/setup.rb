@@ -164,17 +164,16 @@ class ProviderItem::AccountFlow
           # Counted only once the transaction has committed: a COMMIT that fails
           # rolls the account back, and the rescue below counts it as failed.
           account = ActiveRecord::Base.transaction do
-            linked_account = Account.create_and_sync(
+            attributes = provider_account.new_account_attributes(
+              selected_type,
               {
-                family: family,
                 name: provider_account.name,
                 balance: provider_account.balance_for(selected_type),
                 currency: provider_account.currency.presence || family.currency,
-                accountable_type: selected_type,
                 accountable_attributes: selected_subtype.present? ? { subtype: selected_subtype } : {}
-              },
-              skip_initial_sync: true
+              }
             )
+            linked_account = Account.create_and_sync(attributes.merge(family: family, accountable_type: selected_type), skip_initial_sync: true, anchor_opening_balance: anchor_new_accounts?)
 
             AccountProvider.create!(account: linked_account, provider: provider_account)
             extras = account_extras[provider_account_id.to_s]
