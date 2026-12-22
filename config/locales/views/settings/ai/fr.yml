@@ -9,7 +9,6 @@ fr:
           privacy: Les clés, modèles et dépenses propres d'un foyer ne sont pas affichés ici.
           save: Enregistrer
           usage: Répartition des dépenses
-          endpoint_at_limit: "%{endpoint} a atteint sa propre limite mensuelle, les appels payants y sont donc arrêtés pour tous les foyers."
           subtitle: Les dépenses d'IA de chaque foyer avec les clés du serveur ce mois-ci, et sa limite.
           title: Foyers
         update:
