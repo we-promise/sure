@@ -51,6 +51,18 @@ class UpItem::SyncerTest < ActiveSupport::TestCase
     assert @linked.current_account.entries.exists?(external_id: "up_missed")
   end
 
+  test "an account that fails processing fails the sync before its balances are calculated" do
+    SyncJob.stubs(:perform_later)
+    UpItem::Importer.any_instance.stubs(:import).returns(success: true)
+    UpAccount::Processor.any_instance.stubs(:process).returns(success: false)
+
+    sync = @item.syncs.create!.tap(&:perform).reload
+
+    assert_predicate sync, :failed?
+    assert_empty sync.children
+    assert_equal "account_processing_error", sync.sync_stats.dig("errors", 0, "category")
+  end
+
   test "an account the user skipped is not awaiting setup" do
     UpItem::Importer.any_instance.stubs(:import).returns(success: true)
     @item.stubs(:process_accounts).returns([])
