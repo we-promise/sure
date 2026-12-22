@@ -176,8 +176,8 @@ class UI::Account::Chart < ApplicationComponent
   def period
     @effective_period ||= begin
       p = @period || Period.last_30_days
-      acc_start = account.history_start_date if p.key == "all_time"
-      if acc_start.present? && acc_start > p.start_date
+      acc_start = account.history_start_date(view: view) if p.key == "all_time"
+      if acc_start.present? && (acc_start > p.start_date || provider_history_before?(acc_start, p))
         Period.new(key: "all_time", start_date: acc_start, end_date: p.end_date)
       else
         p
@@ -402,6 +402,16 @@ class UI::Account::Chart < ApplicationComponent
   end
 
   private
+    # All Time starts a month before the family's first transaction or trade.
+    # A linked investment account's supported provider history (such as the
+    # daily NAV a broker reports from before any imported activity) can start
+    # earlier, and is then shown in full in the total balance view, the only
+    # one NAV is history for. Valuations and opening anchors never
+    # count here, so they cannot stretch the range back (#4007).
+    def provider_history_before?(acc_start, all_time)
+      view == "balance" && acc_start < all_time.start_date && account.linked? && account.balance_type == :investment
+    end
+
     def build_net_contributions_comparison
       values_by_date = series.values.index_by(&:date)
 

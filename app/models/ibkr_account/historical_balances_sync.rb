@@ -1,6 +1,12 @@
 class IbkrAccount::HistoricalBalancesSync
   include IbkrAccount::DataHelpers
 
+  # Longest run of missing days the last IBKR total is carried over: weekends
+  # and market holidays. A longer hole is a history window that was never
+  # imported, and gets no rows: the materializer's balances stand where it has
+  # any, and charts and returns already carry the last balance forward.
+  MAX_CARRIED_DAYS = 7
+
   attr_reader :ibkr_account
 
   def initialize(ibkr_account)
@@ -9,15 +15,16 @@ class IbkrAccount::HistoricalBalancesSync
 
   def sync!
     return unless account.present?
+    # The account keeps its previous currency while its anchor is newer than
+    # the statement that changed the base currency; NAV is not converted.
+    return unless account.currency.upcase == account_currency
     return if normalized_rows.empty?
 
-    rows = balance_rows
-    return if rows.empty?
-
-    account.balances.upsert_all(
-      rows,
-      unique_by: %i[account_id date currency]
-    )
+    Balance.transaction do
+      balance_rows.each_slice(Balance::Materializer::PERSIST_BATCH_SIZE) do |rows|
+        account.balances.upsert_all(rows, unique_by: %i[account_id date currency])
+      end
+    end
   end
 
   private
@@ -32,49 +39,13 @@ class IbkrAccount::HistoricalBalancesSync
 
     def normalized_rows
       @normalized_rows ||= begin
-        # Batch-load the materializer's already-computed balances so we can
-        # preserve its cash split rather than reading cash from the equity summary.
+        # The materializer's cash is the ground truth for the cash split, as it
+        # is for the reverse calculator's present-day weekends and holidays.
         # Real IBKR Flex exports do not reliably include a cash/stock breakdown in
         # EquitySummaryByReportDateInBase — only the total is consistently present.
-        existing_balances = account.balances
-          .where(currency: account.currency)
-          .index_by(&:date)
+        cash_by_date = account.balances.where(currency: account.currency).pluck(:date, :cash_balance).to_h
 
-        trading_day_rows = Array(ibkr_account.raw_equity_summary_payload)
-          .filter_map do |row|
-            next unless row.is_a?(Hash)
-
-            data = row.with_indifferent_access
-            currency = data[:currency].presence&.upcase
-
-            # BASE_SUMMARY rows aggregate across all currencies — not a per-date balance
-            next if currency == "BASE_SUMMARY"
-            # Reject rows with an explicit wrong currency; absent currency is accepted
-            # (some Flex configurations omit it and the row is implicitly in base currency)
-            next if currency.present? && currency != account_currency
-
-            date = parse_date(data[:report_date])
-            next unless date
-
-            total = parse_decimal(data[:total])
-            if total.nil?
-              Rails.logger.warn(
-                "IbkrAccount::HistoricalBalancesSync - Skipping equity summary row with missing or unparseable total " \
-                "for date=#{data[:report_date].inspect} account=#{account.id}"
-              )
-              next
-            end
-
-            # Use the materializer's cash_balance as ground truth for the cash split.
-            # This is consistent with how the reverse calculator handles present-day
-            # weekends and holidays — derive cash from holdings, not from IBKR's field.
-            cash = existing_balances[date]&.cash_balance || BigDecimal("0")
-
-            { date: date, total: total, cash: cash, non_cash: total - cash }
-          end
-          .sort_by { |r| r[:date] }
-
-        fill_gaps(trading_day_rows, existing_balances)
+        fill_gaps(nav_totals_by_date(ibkr_account.raw_equity_summary_payload, account_currency).to_a, cash_by_date)
       end
     end
 
@@ -82,41 +53,53 @@ class IbkrAccount::HistoricalBalancesSync
     # calculator fills those dates using only imported holdings — which only
     # cover the current snapshot — so it cannot reconstruct the correct
     # non-cash value for historical gap dates. We carry the most recent
-    # IBKR total forward to every missing calendar day and pair it with the
-    # materializer's already-correct cash for that date.
+    # IBKR total forward to every missing calendar day, up to
+    # MAX_CARRIED_DAYS, and pair it with the materializer's already-correct
+    # cash for that date.
     #
-    # The range is extended to the account's current anchor date so that days
-    # after the last equity summary row (e.g. a Saturday sync where the payload
-    # ends on Friday) are also covered and not left with the materializer's
-    # stale total=cash value.
-    def fill_gaps(rows, existing_balances)
-      return [] if rows.empty?
-
-      by_date    = rows.index_by { |r| r[:date] }
-      first_date = rows.first[:date]
+    # The range is extended towards the account's current anchor date so that
+    # days after the last equity summary row are also covered and not left
+    # with the materializer's stale total=cash value, up to the same limit.
+    # It stops before the anchor date, whose balance is the statement's own,
+    # and is not extended at all when the latest statement reported no NAV:
+    # its balance then comes from positions and cash, and the stored NAV is
+    # older than it.
+    def fill_gaps(totals, cash_by_date)
       anchor_date = [ account.current_anchor_date || Date.current, Date.current ].min
-      last_date   = [ rows.last[:date], anchor_date ].max
 
-      last_total = nil
-      (first_date..last_date).filter_map do |date|
-        if by_date[date]
-          last_total = by_date[date][:total]
-          by_date[date]
-        else
-          next unless last_total
-          cash = existing_balances[date]&.cash_balance || BigDecimal("0")
-          { date: date, total: last_total, cash: cash, non_cash: last_total - cash }
+      totals.each_with_index.flat_map do |(date, total), index|
+        next_date, = totals[index + 1]
+        gap_end = next_date ? next_date - 1.day : trailing_carry_end(date, anchor_date)
+        carried_days = (gap_end - date).to_i
+        carried_days = 0 unless carried_days.between?(1, MAX_CARRIED_DAYS)
+
+        (date..date + carried_days).map do |day|
+          cash = cash_by_date[day] || BigDecimal("0")
+          { date: day, total: total, cash: cash, non_cash: total - cash, supported: cash_by_date.key?(day) }
         end
       end
+    end
+
+    def trailing_carry_end(last_row_date, anchor_date)
+      return last_row_date unless ibkr_account.current_statement_reports_equity_summary?
+
+      [ anchor_date - 1.day, last_row_date + MAX_CARRIED_DAYS.days ].min
     end
 
     def balance_rows
       current_time = Time.current
       trade_flows_by_date  # ensure @failed_fx_dates is populated before iterating
 
-      normalized_rows.each_with_index.filter_map do |row, index|
+      # Lazy, so only one batch of rows is held at a time.
+      normalized_rows.each_with_index.lazy.filter_map do |row, index|
         next if @failed_fx_dates.include?(row[:date])
         previous_row = index.zero? ? nil : normalized_rows[index - 1]
+        # The first row after a hole has no prior day to diff against either.
+        previous_row = nil unless previous_row && previous_row[:date] == row[:date].prev_day
+        # Nor the first day the materializer has a balance for: before it,
+        # cash is unknown and the whole NAV counts as holdings, so the split
+        # changes there without any market move.
+        previous_row = nil if previous_row && !previous_row[:supported] && row[:supported]
         start_cash_balance     = previous_row ? previous_row[:cash]     : row[:cash]
         start_non_cash_balance = previous_row ? previous_row[:non_cash] : row[:non_cash]
 
@@ -135,8 +118,9 @@ class IbkrAccount::HistoricalBalancesSync
           nmf          = row[:non_cash] - start_non_cash_balance - net_buy_sell
           non_cash_adj = net_buy_sell
         else
-          # First-day row has no prior period to diff against, so both values are
-          # intentionally zero — not a bug, just an unavoidable bootstrap constraint.
+          # The first row, or the first after a hole, has no prior period to diff
+          # against, so both values are intentionally zero — not a bug, just an
+          # unavoidable bootstrap constraint.
           nmf          = 0
           non_cash_adj = 0
         end

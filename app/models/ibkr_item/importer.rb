@@ -65,6 +65,7 @@ class IbkrItem::Importer
       to_date = pending.map { |_, state| state["from"].to_date }.max - 1.day
       from_date = [ to_date - 364.days, oldest_available_date ].max
       pending.select! { |_, state| state["from"].to_date > to_date }
+      from_date = [ from_date, *equity_summary_frontiers_within(pending, from_date, to_date) ].max
       statements = IbkrItem::ReportParser.new(ibkr_provider.download_statement(from_date: from_date, to_date: to_date)).parse[:accounts]
 
       complete = true
@@ -74,7 +75,7 @@ class IbkrItem::Importer
         # Done once IBKR's reach is covered, the account did not exist yet, or
         # IBKR answered for another range than the one asked (it ignored fd/td).
         done = from_date == oldest_available_date || data.nil? || data[:statement]["from_date"].to_s.to_date != from_date
-        failed_rows = data ? import_history_rows(ibkr_account, data) : []
+        failed_rows = data ? import_history_rows(ibkr_account, data, equity_summary_only: equity_summary_only?(state, from_date)) : []
         if failed_rows.empty? || rows_skipped?(ibkr_account, state, failed_rows)
           save_history_state(ibkr_account, state.merge("from" => from_date.iso8601, "done" => done, "failures" => 0, "row_failures" => 0, "parse_failures" => 0))
         else
@@ -157,24 +158,60 @@ class IbkrItem::Importer
 
       metadata = ibkr_account.institution_metadata.to_h
       state = metadata["history"].to_h
-      state = { "account_id" => account.id, "from" => metadata["statement_from_date"] } unless state["account_id"] == account.id
+      if state["account_id"] != account.id
+        state = { "account_id" => account.id, "from" => metadata["statement_from_date"], "equity_summary" => true }
+      elsif !state["equity_summary"]
+        state = equity_summary_backfill_state(state, metadata)
+      end
       state if state["from"].present? && !state["done"] && state["from"].to_date > oldest_available_date
+    end
+
+    # A walk recorded before the windows' daily NAV was kept starts over from
+    # the current statement to collect it. Windows that walk already imported
+    # (from its saved `from` on) only have their NAV merged, so their trades
+    # and cash rows are not processed again; older ones it never reached are
+    # imported in full. That includes a walk marked done after IBKR kept
+    # refusing a window, which does not mean the older windows were imported.
+    def equity_summary_backfill_state(state, metadata)
+      { "account_id" => state["account_id"], "from" => metadata["statement_from_date"], "equity_summary" => true,
+        "equity_summary_only_from" => state["from"] }.compact
+    end
+
+    # A window that would cross where an earlier walk stopped is cut there,
+    # so it is merged for NAV only and the next window is imported in full.
+    def equity_summary_frontiers_within(pending, from_date, to_date)
+      pending.filter_map do |_, state|
+        frontier = state["equity_summary_only_from"]&.to_date
+        frontier if frontier && frontier > from_date && frontier <= to_date
+      end
+    end
+
+    def equity_summary_only?(state, from_date)
+      state["equity_summary_only_from"].present? && from_date >= state["equity_summary_only_from"].to_date
     end
 
     def oldest_available_date
       Date.current.beginning_of_year - 4.years
     end
 
-    # The window's trades and cash, through the same processor as the
-    # regular statement; the stored payload stays the current statement's.
-    def import_history_rows(ibkr_account, data)
+    # The window's daily NAV is merged into the stored series, and its trades
+    # and cash go through the same processor as the regular statement; the
+    # stored activities payload stays the current statement's. The merged NAV
+    # is saved by #save_history_state, in one write with the walk's progress.
+    def import_history_rows(ibkr_account, data, equity_summary_only: false)
+      ibkr_account.merge_older_equity_summary(data[:equity_summary_in_base], statement_currency: data[:currency])
+      return [] if equity_summary_only
+
       ibkr_account.raw_activities_payload = data.slice(:trades, :cash_transactions)
       IbkrAccount::ActivitiesProcessor.new(ibkr_account).process[:failed_rows]
     ensure
       ibkr_account.restore_attributes([ :raw_activities_payload ])
     end
 
+    # The earlier walk's frontier is dropped once this walk has reached it.
     def save_history_state(ibkr_account, state)
+      frontier = state["equity_summary_only_from"]&.to_date
+      state = state.except("equity_summary_only_from") if frontier && (state["done"] || state["from"].to_date <= frontier)
       ibkr_account.update!(institution_metadata: ibkr_account.institution_metadata.to_h.merge("history" => state))
     end
 end
