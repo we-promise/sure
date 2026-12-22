@@ -1684,6 +1684,7 @@ Write:
 - `update_transaction`, `update_budget`, `create_goal`
 - `split_transaction` / `unsplit_transaction` - Split a transaction into parts, re-split it, or undo the split
 - `unmatch_transfer` - Unlink a wrongly matched transfer
+- `unlink_refund` - Unlink a refund from its purchase, or turn down a suggested one
 - `update_transfer` - Count a transfer into an investment account as spending or as a plain transfer
 - `create_tag` / `update_tag`, `create_category` / `update_category` / `delete_category`
 
@@ -1692,7 +1693,7 @@ Documents:
 - `search_family_files` - Search uploaded documents (vector store)
 
 These are defined in `app/models/assistant/function/`. Preview tools
-(Statement Vault, `get_valuations`, `get_insights`) are listed in
+(Statement Vault, `get_valuations`, `get_insights`, linking refunds) are listed in
 [mcp.md](mcp.md#preview-tools).
 
 ### PDF import
