@@ -128,6 +128,11 @@ class AkahuItem < ProviderItem
     end
   end
 
+  # Akahu rejected the tokens: the card asks for new ones.
+  def credentials_update_required?
+    requires_update?
+  end
+
   def credentials_configured?
     app_token.present? && user_token.present?
   end

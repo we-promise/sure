@@ -11,9 +11,9 @@ class AkahuItem::AccountFlow < ProviderItem::AccountFlow
     data[:_id].present? ? data.merge(id: data[:_id]) : data
   end
 
-  # Accounts the user skipped stay out of setup.
+  # Accounts the user skipped stay out of setup, which lists them by name.
   def unlinked_provider_accounts
-    super.where(ignored: false)
+    super.where(ignored: false).order(:name)
   end
 
   private
@@ -33,6 +33,11 @@ class AkahuItem::AccountFlow < ProviderItem::AccountFlow
       raise NoApiTokenError unless provider
 
       provider.get_accounts.map { |account_data| self.class.with_kit_id(account_data) }
+    end
+
+    # Akahu's account numbers and balances stay out of the cache store, which is not encrypted.
+    def cache_fetched_accounts?
+      false
     end
 
     def provider_account_snapshot_changed?(akahu_account, account_data)
