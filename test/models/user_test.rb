@@ -1901,6 +1901,21 @@ class UserTest < ActiveSupport::TestCase
     assert_equal [ accounts(:depository).id ], @user.reload.manual_account_order["depository"]
   end
 
+  test "update_manual_account_order keeps the place of saved accounts the sidebar left out" do
+    first, archived, second, third = %w[First Archived Second Third].map do |name|
+      families(:dylan_family).accounts.create!(name: name, currency: "USD", balance: 0, accountable: Depository.new, owner: @user).id
+    end
+    @user.update_manual_account_order("depository", [ first, archived, second, third ])
+    Account.find(archived).update!(archived: true)
+
+    @user.update_manual_account_order("depository", [ third, first, second ])
+    assert_equal [ third, first, archived, second ], @user.reload.manual_account_order["depository"]
+
+    @user.update_manual_account_order("depository", [ archived, first, second, third ])
+    @user.update_manual_account_order("depository", [ second, first, third ])
+    assert_equal [ archived, second, first, third ], @user.reload.manual_account_order["depository"]
+  end
+
   test "update_manual_account_order drops accounts from another group" do
     @user.update_manual_account_order("depository", [ accounts(:credit_card).id, accounts(:depository).id ])
 

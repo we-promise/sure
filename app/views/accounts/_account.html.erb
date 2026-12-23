@@ -50,7 +50,7 @@
           <% if account.long_subtype_label %>
             <p class="text-sm text-secondary truncate"><%= account.long_subtype_label %></p>
           <% end %>
-          <% if account.supports_default? && is_default %>
+          <% if account.supports_default? && is_default && !account.archived? %>
             <p class="text-xs text-secondary opacity-50"><%= t("accounts.account.default_label") %></p>
           <% end %>
           <% if account.institution_name.present? %>

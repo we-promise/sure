@@ -13,7 +13,8 @@ class Import::MonarchAccountMapping < Import::Mapping
 
   # Manual accounts without holdings or trades: the import reproduces
   # balances from transactions and valuations only, so it can't account for
-  # holdings.
+  # holdings. Archived accounts qualify: only the lists offered to the user
+  # leave them out.
   def self.target_accounts_for(import)
     import.family.accounts.listable_manual
       .where.not(id: Holding.select(:account_id))
@@ -56,7 +57,7 @@ class Import::MonarchAccountMapping < Import::Mapping
   end
 
   def selectable_values
-    self.class.target_accounts_for(import).map { |account| [ account.name, account.id ] }
+    self.class.target_accounts_for(import).selectable_or_including(mappable_id).map { |account| [ account.name, account.id ] }
   end
 
   def values_count

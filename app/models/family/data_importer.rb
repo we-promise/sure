@@ -494,6 +494,7 @@ class Family::DataImporter
         account.cost_basis_method = data["cost_basis_method"] if Account.cost_basis_methods.key?(data["cost_basis_method"])
         # Older exports predate the choice and keep the account's own.
         account.logo_selection = data["logo_selection"] if Account.logo_selections.key?(data["logo_selection"])
+        account.archived = data["archived"] if data["archived"].in?([ true, false ])
 
         account.save!
 

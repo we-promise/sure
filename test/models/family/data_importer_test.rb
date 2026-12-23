@@ -615,6 +615,27 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_not account.logo_auto_fetchable?
   end
 
+  test "restores whether an account is archived" do
+    accounts(:depository).update!(archived: true)
+    ndjson = nil
+    Zip::File.open_buffer(Family::DataExporter.new(families(:dylan_family)).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_equal [ accounts(:depository).name ], @family.accounts.where(archived: true).pluck(:name)
+  end
+
+  test "an export without the archived flag leaves an account's own" do
+    account = @family.accounts.create!(name: "Old", balance: 0, currency: "USD", archived: true, accountable: Depository.new)
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "old-account-1", name: "Old", balance: "0", currency: "USD", accountable_type: "Depository", accountable: {} } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson, account_targets: { "old-account-1" => account }).import!
+
+    assert account.reload.archived?
+  end
+
   test "an unknown logo selection imports as the automatic one" do
     ndjson = build_ndjson([
       {

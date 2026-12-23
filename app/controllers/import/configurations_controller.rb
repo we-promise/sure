@@ -15,7 +15,7 @@ class Import::ConfigurationsController < ApplicationController
 
     redirect_to import_upload_path(@import) and return unless @import.uploaded?
 
-    @target_accounts = monarch_target_accounts
+    @target_accounts = monarch_target_accounts.selectable_or_including(@import.account_mappings.pluck(:mappable_id))
     render :monarch
   end
 

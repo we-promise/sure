@@ -3597,6 +3597,27 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", account_path(@account), text: @account.name
   end
 
+  test "an archived default account does not say it is the default" do
+    @user.update!(default_account: @account)
+    label = I18n.t("accounts.account.default_label")
+
+    get accounts_url
+    assert_select "##{dom_id(@account)} p", text: label
+
+    @account.update!(archived: true)
+    get accounts_url
+    assert_select "##{dom_id(@account)} p", text: label, count: 0
+  end
+
+  test "an archived account's page says it is archived" do
+    get account_url(@account)
+    assert_select "header [role=tooltip]", text: I18n.t("accounts.account.archived_indicator"), count: 0
+
+    @account.update!(archived: true)
+    get account_url(@account)
+    assert_select "header [role=tooltip]", text: I18n.t("accounts.account.archived_indicator")
+  end
+
   test "logo_options shows the icons found and Brandfetch inside the logo frame without saving" do
     Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
     @account.update!(institution_domain: "krungsri.com")

@@ -118,6 +118,19 @@ class RetirementPlansControllerTest < ActionDispatch::IntegrationTest
     assert_equal BigDecimal("0.03"), others.reload.safe_withdrawal_rate
   end
 
+  test "the funding accounts leave out an archived account unless the plan already uses it" do
+    account = accounts(:depository)
+    account.update!(archived: true)
+    checkbox = "input[type=checkbox][name=?][value=?]"
+
+    get edit_retirement_plan_url
+    assert_select checkbox, "retirement_plan[funding_account_ids][]", account.id, count: 0
+
+    RetirementPlan.create!(user: @user).funding_links.create!(account: account)
+    get edit_retirement_plan_url
+    assert_select "#{checkbox}[checked]", "retirement_plan[funding_account_ids][]", account.id
+  end
+
   # Two first saves at once (a double submit) race on the one-plan-per-user
   # index; the loser saves onto the plan the winner created.
   test "a first save that loses the race for the plan saves onto the winner's" do
