@@ -1,14 +1,93 @@
 ---
 es:
   portfolios:
+    account_filter:
+      all: Todas las cuentas
+      aria_label: "Cuentas mostradas: %{account}"
     empty_state:
       add_account: Añadir una cuenta de inversión
       description: Aquí aparecen, con su saldo, las cuentas de bolsa, de jubilación y de cripto que incluyes en tus finanzas e informes.
       title: No hay cuentas de inversión que mostrar
+    holdings:
+      columns:
+        account: Cuenta
+        accounts: Cuentas
+        avg_cost: Coste medio
+        cost_basis_per_share: Coste base por acción
+        day_change: Día
+        qty: Cant.
+        security: Valor
+        unrealized: P&G no realizadas
+        value: Valor de mercado
+        weight: Peso
+      day_change_partial: "%{covered} de %{total} posiciones"
+      label: Posiciones
+      missing_cost_basis: Sin coste base
+      missing_cost_basis_hint: Al menos una posición no tiene coste base conocido. El coste medio y la rentabilidad solo cubren las posiciones que lo tienen.
+      no_cost_basis: sin coste base
+      open_position: Abrir
+      position_missing_cost_basis_hint: Esta posición no tiene coste base conocido, así que no tiene coste medio y queda fuera de la rentabilidad de la fila.
+      positions_caption: Posiciones en %{ticker} por cuenta
+      toggle_positions: Mostrar posiciones en %{ticker}
+    index_chart:
+      explainer: Base 100 al inicio del periodo, sin el efecto del dinero que aportaste o retiraste. Un nivel de 121 equivale a una rentabilidad del 21 %.
+      explainer_value_return: Base 100 al inicio del periodo. Algunas cuentas no tienen registro del dinero aportado o retirado, así que ese dinero no se descuenta y mueve esta línea. Un nivel de 121 significa que el valor subió un 21 %.
+    kpi_row:
+      as_of: Al %{date}
+      day_change: Variación diaria
+      day_change_partial: "%{covered} de %{total} posiciones"
+      income: Ingresos
+      income_hint: Dividendos e intereses
+      net_contributions: Aportaciones netas
+      no_data: Datos insuficientes
+      period_return: Rentabilidad del periodo
+      unconvertible_accounts:
+        one: excluye 1 cuenta sin tipo de cambio
+        other: excluye %{count} cuentas sin tipo de cambio
+      unpriced_journal_accounts:
+        one: excluye 1 cuenta con una transferencia de salida sin valorar
+        other: excluye %{count} cuentas con una transferencia de salida sin valorar
+      unrealized_missing_cost_basis:
+        one: excluye 1 posición sin coste base
+        other: excluye %{count} posiciones sin coste base
+      unrealized_unconvertible:
+        one: excluye 1 posición sin tipo de cambio
+        other: excluye %{count} posiciones sin tipo de cambio
+      unrealized_pnl: P&G no realizadas
+      value: Valor
+    performance:
+      annualized_hint: Extrapolado a un año completo, en días naturales; no se muestra para periodos de menos de un año.
+      annualized_mwr: Ponderada por dinero anualizada
+      annualized_twr: Ponderada por tiempo anualizada
+      annualized_value_return: Rentabilidad del valor anualizada
+      incomplete_title: No se han podido calcular algunas cifras
+      max_drawdown: Caída máxima
+      max_drawdown_hint: Mayor caída desde un máximo hasta un mínimo dentro del periodo.
+      mwr: Rentabilidad ponderada por dinero (periodo)
+      mwr_ambiguous_hint: El dinero aportado y retirado cambia de sentido más de una vez, así que más de una tasa puede ajustarse a estos flujos. Esta es una de ellas.
+      mwr_hint: Ponderada por dinero, sobre el periodo. Refleja cuándo se invirtió el dinero, así que el que llegó a mitad del periodo se expresa sobre el periodo completo; por eso puede diferir de la cifra por periodo de tenencia que da tu bróker.
+      rate_missing: Faltaba un tipo de cambio en parte de este periodo, así que las cifras afectadas se omiten en lugar de convertirse a la par.
+      suppressed_days:
+        one: Un día se contó como rentabilidad cero porque no se pudo medir.
+        other: "%{count} días se contaron como rentabilidad cero porque no se pudieron medir."
+      twr: Rentabilidad ponderada por tiempo
+      twr_hint: Lo que hicieron las inversiones, sin el efecto de tus aportaciones. Diaria, neta de comisiones, contando cada aportación desde el inicio de su día.
+      value_return: Rentabilidad del valor
+      value_return_hint: La variación del valor, neta de comisiones. Algunas cuentas no tienen registro del dinero aportado o retirado, así que ese dinero no se descuenta y cuenta como rentabilidad.
+      volatility: Volatilidad
+      volatility_hint: Desviación típica anualizada de las rentabilidades diarias, en días naturales en lugar de días hábiles.
     sections:
       accounts: Cuentas
+      holdings: Posiciones
+      index_chart: Índice de rentabilidad
+      kpis: Resumen
+      performance: Rendimiento
+      value_chart: Valor de la cartera
     show:
       section_aria: Sección %{title}. Pulsa Intro o Espacio para cogerla y reordenarla, y luego usa las flechas para moverla.
       sections_aria: Secciones de la cartera
-      subtitle: Tus cuentas de inversión y lo que vale cada una.
+      subtitle: Lo que tienes en tus cuentas de inversión y lo que vale cada cuenta.
       title: Cartera
+    value_chart:
+      as_of: Al %{date}
+      no_data: No hay datos suficientes para representar este periodo.

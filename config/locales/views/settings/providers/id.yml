@@ -244,8 +244,6 @@ id:
         api_key_label: "Kunci API"
         api_key_placeholder_new: "Tempel kunci API di sini"
         api_key_placeholder_update: "Masukkan kunci API baru untuk memperbarui"
-        base_url_label: "Base URL (Opsional)"
-        base_url_placeholder: "https://lunchflow.app/api/v1 (bawaan)"
         sync_start_date_label: "Impor transaksi mulai dari"
         sync_start_date_help: "Biarkan kosong untuk mengimpor semua yang dimiliki Lunch Flow. Memajukan tanggal lebih awal mengimpor periode yang terlewat pada sinkronisasi berikutnya. Memundurkan tanggal tidak memengaruhi transaksi yang sudah diimpor."
         save_and_connect: "Simpan dan hubungkan"
