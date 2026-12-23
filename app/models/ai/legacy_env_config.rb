@@ -289,7 +289,7 @@ class Ai::LegacyEnvConfig
         return
       end
 
-      endpoint = Jev.endpoint(url, api_key: Jev.api_key(inputs), timeout_seconds: (env("JEV_REQUEST_TIMEOUT") || 30).to_i,
+      endpoint = Jev.endpoint(url, api_key: Jev.api_key(inputs), timeout_seconds: inputs.positive("JEV_REQUEST_TIMEOUT") || 30,
                                    parallel_requests: inputs.positive("JEV_CONCURRENCY"))
       model_name = Jev.effective_model(inputs)
       Ai::Config::Model.new(endpoint:, name: model_name, capabilities: Jev.capabilities(endpoint, model: model_name))
