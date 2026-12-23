@@ -283,8 +283,11 @@ module Security::Provided
   end
 
   # The registry key of the provider pricing this security: the one assigned,
-  # or the default it falls back to without one.
+  # or the default it falls back to without one. Nil for an untracked security,
+  # whose prices were entered by hand.
   def pricing_provider_key
+    return if untracked?
+
     price_provider.presence || price_data_provider&.then { |provider| self.class.provider_key_for(provider) }
   end
 

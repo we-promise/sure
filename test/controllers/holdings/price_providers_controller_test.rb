@@ -19,6 +19,17 @@ class Holdings::PriceProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name=source_security_id][value='#{@holding.security_id}']", count: 2
   end
 
+  test "edit offers the default provider for a security no provider tracks" do
+    default = Object.new
+    Security.stubs(:providers).returns([ default ])
+    Security.stubs(:provider_key_for).with(default).returns("yahoo_finance")
+    @holding.security.update!(price_provider: nil, offline: true, offline_reason: nil)
+
+    get edit_holding_price_provider_path(@holding)
+
+    assert_select "select[name=provider] option[value=yahoo_finance]"
+  end
+
   test "picking another provider keeps the security the dialog was opened for" do
     opened_for = @holding.security_id
     @holding.update!(security: securities(:msft))
