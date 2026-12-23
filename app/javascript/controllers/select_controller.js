@@ -174,8 +174,12 @@ export default class extends Controller {
     this.close()
   }
 
+  get searchInput() {
+    return this.menuTarget.querySelector('input[type="search"]')
+  }
+
   focusSearch() {
-    const input = this.menuTarget.querySelector('input[type="search"]')
+    const input = this.searchInput
     if (input) { input.focus({ preventScroll: true }); return true }
     return false
   }
@@ -221,6 +225,13 @@ export default class extends Controller {
   }
 
   handleKeydown(event) {
+    if (event.target === this.buttonTarget && this.searchInput && this.isTypedCharacter(event)) {
+      if (!this.isOpen) this.openMenu()
+      // The browser then types the character into the newly focused search box.
+      this.focusSearch()
+      return
+    }
+
     if (!this.isOpen && event.target === this.buttonTarget) {
       if (["ArrowDown", "ArrowUp", " ", "Enter"].includes(event.key)) {
         event.preventDefault()
@@ -263,6 +274,12 @@ export default class extends Controller {
     const visibleOptions = this.visibleOptions()
 
     if (fromSearch) {
+      if (event.key === "Enter" && !event.isComposing) {
+        // Never falls through to submit the surrounding form.
+        event.preventDefault()
+        this.topMatch?.click()
+        return
+      }
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
       if (visibleOptions.length === 0) return
       event.preventDefault()
@@ -290,8 +307,26 @@ export default class extends Controller {
     this.focusOption(visibleOptions[nextIndex])
   }
 
+  isTypedCharacter(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return false
+    return /^[\p{L}\p{N}]$/u.test(event.key)
+  }
+
+  // Highlights the option Enter picks from the search box.
+  highlightTopMatch(event) {
+    this.setTopMatch(event.target.value.trim() ? this.visibleOptions()[0] : null)
+  }
+
+  setTopMatch(option) {
+    this.topMatch?.classList.remove("bg-container-inset-hover")
+    this.topMatch = option
+    this.topMatch?.classList.add("bg-container-inset-hover")
+    this.topMatch?.scrollIntoView({ block: "nearest" })
+  }
+
   focusOption(option) {
     if (!option) return
+    this.setTopMatch(null)
     option.focus({ preventScroll: true })
     option.scrollIntoView({ block: "nearest" })
   }
@@ -335,7 +370,7 @@ export default class extends Controller {
   handleTurboLoad() { if (this.isOpen) this.close() }
 
   clearSearch() {
-    const input = this.menuTarget.querySelector('input[type="search"]')
+    const input = this.searchInput
     if (!input) return
     input.value = ""
     input.dispatchEvent(new Event("input", { bubbles: true }))
