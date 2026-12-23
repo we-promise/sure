@@ -156,6 +156,23 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
     assert_equal %i[api_key], RedbarkItem::AccountFlow.cache_sensitive_params
   end
 
+  test "a rejected API key while fetching accounts in setup asks for new credentials" do
+    Provider::Redbark.any_instance.stubs(:list_connections).raises(Provider::Redbark::AuthenticationError.new("bad key", :unauthorized))
+
+    message = @flow.import_accounts_with_user_facing_error
+
+    assert_equal "API error: bad key", message
+    assert @item.reload.requires_update?
+  end
+
+  test "a server error while fetching accounts leaves the connection's status alone" do
+    Provider::Redbark.any_instance.stubs(:list_connections).raises(Provider::Redbark::ServerError.new("connections down", :server_error))
+
+    @flow.import_accounts_with_user_facing_error
+
+    assert_not @item.reload.requires_update?
+  end
+
   private
     def with_memory_cache
       original = Rails.cache
