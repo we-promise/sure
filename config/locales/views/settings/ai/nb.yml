@@ -665,6 +665,8 @@ nb:
           remove_for: Fjern vår nøkkel for %{name}
           remove_title: Fjerne nøkkelen din for %{name}?
           remove_body: Dette fjerner også %{models} av modellene dine og deres %{entries} plasser i listene dine. En funksjon som står uten modell, stopper.
+        unused:
+          not_used: Denne leverandøren godtar ikke lenger en husholdnings egen nøkkel, så din brukes ikke.
         status:
           checking: Sjekker
           working: Fungerer

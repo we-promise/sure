@@ -665,6 +665,8 @@ ca:
           remove_for: Elimina la nostra clau per a %{name}
           remove_title: Eliminar la teva clau per a %{name}?
           remove_body: També elimina %{models} dels teus models i els seus %{entries} llocs a les teves llistes. Una funció que es queda sense model s'aturarà.
+        unused:
+          not_used: Aquest proveïdor ja no accepta la clau pròpia d'una llar, així que la teva no es fa servir.
         status:
           checking: Comprovant
           working: Funciona

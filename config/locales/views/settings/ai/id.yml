@@ -665,6 +665,8 @@ id:
           remove_for: Hapus kunci kami untuk %{name}
           remove_title: Hapus kunci Anda untuk %{name}?
           remove_body: Ini juga menghapus %{models} model Anda dan %{entries} tempatnya dalam daftar Anda. Fitur yang tidak punya model akan berhenti.
+        unused:
+          not_used: Penyedia ini tidak lagi menerima kunci milik keluarga, jadi kunci Anda tidak digunakan.
         status:
           checking: Memeriksa
           working: Berfungsi
