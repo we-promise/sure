@@ -359,20 +359,63 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert_not_nil @item.requires_update_at
   end
 
-  test "reloads a stale schema before recording requires_update" do
-    stale_columns = MercuryItem.column_names - [ "requires_update_at" ]
-    MercuryItem.stubs(:column_names).returns(stale_columns)
-    MercuryItem.expects(:reset_column_information).at_least_once
-    @provider.stubs(:get_accounts).raises(
+  test "clears a rejection recorded after the item was loaded but before the import started" do
+    create_linked_account("acc_001")
+    @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("acc_001", "Business Checking") ] })
+    loaded_item = MercuryItem.find(@item.id)
+
+    # An overlapping import records a rejection between the load and this import's start.
+    @item.update!(status: :requires_update, requires_update_at: 1.minute.ago)
+
+    assert MercuryItem::Importer.new(loaded_item, mercury_provider: @provider).import[:success]
+    assert @item.reload.good?
+    assert_nil @item.requires_update_at
+  end
+
+  test "keeps requires_update when the endpoint is replaced during a successful import" do
+    @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
+    create_linked_account("acc_001")
+    accounts = { accounts: [ account_payload("acc_001", "Business Checking") ] }
+    item = @item
+
+    old_endpoint_provider = Object.new
+    old_endpoint_provider.define_singleton_method(:get_accounts) { accounts }
+    old_endpoint_provider.define_singleton_method(:get_account_transactions) do |*, **|
+      MercuryItem.find(item.id).update!(base_url: "https://api-sandbox.mercury.com/api/v1")
+      { transactions: [] }
+    end
+
+    assert MercuryItem::Importer.new(@item, mercury_provider: old_endpoint_provider).import[:success]
+    assert @item.reload.requires_update?
+  end
+
+  test "records a rejection on a worker that loaded the columns before the migration ran" do
+    connection = MercuryItem.connection
+    connection.remove_column :mercury_items, :requires_update_at
+    MercuryItem.reset_column_information
+    stale_item = MercuryItem.find(@item.id)
+    assert_not stale_item.has_attribute?(:requires_update_at)
+
+    # The migration finishes after the worker cached the columns.
+    connection.add_column :mercury_items, :requires_update_at, :datetime
+
+    rejecting_provider = mock
+    rejecting_provider.stubs(:get_accounts).raises(
       Provider::Mercury::MercuryError.new("Unauthorized", :unauthorized)
     )
 
     assert_no_difference -> { status_write_failures.count } do
-      assert_raises(Provider::Mercury::MercuryError) { run_import }
+      assert_raises(Provider::Mercury::MercuryError) do
+        MercuryItem::Importer.new(stale_item, mercury_provider: rejecting_provider).import
+      end
     end
 
-    assert @item.reload.requires_update?
-    assert_not_nil @item.requires_update_at
+    assert stale_item.requires_update?
+    item = MercuryItem.find(@item.id)
+    assert item.requires_update?
+    assert_not_nil item.requires_update_at
+  ensure
+    MercuryItem.reset_column_information
   end
 
   test "clears requires_update when the accounts snapshot failed to save" do
