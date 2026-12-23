@@ -36,12 +36,16 @@ class FixBrexCashEntrySigns < ActiveRecord::Migration[8.1]
   SQL
 
   def up
-    lock_inverted_rows
-    unlink_mismatched_transfers
+    # Picked once, so both statements below work on the same rows even if a sync
+    # still running the old code commits another one in between.
+    ids = lock_inverted_rows
+    return say "No inverted Brex cash entries found" if ids.empty?
+
+    unlink_mismatched_transfers(ids)
 
     flipped = execute(<<~SQL).to_a
       WITH inverted AS (
-        #{INVERTED_ROWS}
+        #{inverted_rows(ids)}
       ),
       turned_transfers AS (
         UPDATE transfers
@@ -67,8 +71,6 @@ class FixBrexCashEntrySigns < ActiveRecord::Migration[8.1]
       RETURNING account_id
     SQL
 
-    return say "No inverted Brex cash entries found" if flipped.empty?
-
     accounts = flipped.map { |row| row["account_id"] }.uniq
     say "Flipped #{flipped.size} Brex cash entries across #{accounts.size} accounts; " \
         "their balance series are rebuilt on their next sync"
@@ -84,19 +86,23 @@ class FixBrexCashEntrySigns < ActiveRecord::Migration[8.1]
     # Held until the migration commits. An edit in progress is waited for and
     # then seen by the statements that follow, so it is not flipped over.
     def lock_inverted_rows
-      select_values(<<~SQL)
+      select_all(<<~SQL).map { |row| row["transaction_id"] }
         #{INVERTED_ROWS}
         FOR UPDATE OF entries, transactions
       SQL
     end
 
+    def inverted_rows(ids)
+      "#{INVERTED_ROWS} AND transactions.id IN (#{ids.map { |id| quote(id) }.join(', ')})"
+    end
+
     # Destroyed through the model, which gives both legs their standalone kind
     # back. Fees can have been entered by the user, so they are detached first
     # and stay as ordinary transactions.
-    def unlink_mismatched_transfers
+    def unlink_mismatched_transfers(transaction_ids)
       ids = select_values(<<~SQL)
         WITH inverted AS (
-          #{INVERTED_ROWS}
+          #{inverted_rows(transaction_ids)}
         )
         SELECT id FROM transfers
         WHERE (inflow_transaction_id IN (SELECT transaction_id FROM inverted))

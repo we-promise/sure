@@ -126,6 +126,22 @@ class FixBrexCashEntrySignsMigrationTest < ActiveSupport::TestCase
     assert_operator deposit.reload.updated_at, :>, 1.hour.ago
   end
 
+  test "leaves a row that arrives while it runs" do
+    deposit = brex_entry("deposit", amount: 100)
+    late = nil
+    add_late_row = -> { late = brex_entry("late", amount: 100) }
+    migration = FixBrexCashEntrySigns.new
+    migration.define_singleton_method(:unlink_mismatched_transfers) do |*args|
+      super(*args)
+      add_late_row.call
+    end
+
+    ActiveRecord::Migration.suppress_messages { migration.up }
+
+    assert_equal(-100, deposit.reload.amount)
+    assert_equal 100, late.reload.amount
+  end
+
   private
     def brex_entry(id, amount:, account: @account, source: "brex", extra: { "account_kind" => "cash" }, **attributes)
       account.entries.create!(
