@@ -19,12 +19,15 @@
         </div>
       </div>
 
-      <% if @key_endpoints.empty? %>
+      <% if @key_endpoints.empty? && @unused_keys.empty? %>
         <p class="text-sm text-secondary"><%= t(".no_endpoints") %></p>
       <% else %>
         <ul class="divide-y divide-subdued">
           <% @key_endpoints.each do |endpoint| %>
             <%= render "settings/ai/keys/endpoint", endpoint:, credential: @credentials[endpoint.id], needs_own_key: @needs_own_key.include?(endpoint.id) %>
+          <% end %>
+          <% @unused_keys.each do |credential| %>
+            <%= render "settings/ai/keys/unused", credential: %>
           <% end %>
         </ul>
       <% end %>

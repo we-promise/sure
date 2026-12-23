@@ -8,7 +8,9 @@ class Ai::KeyProbeJob < ApplicationJob
   sidekiq_options retry: false
 
   def perform(credential_id)
-    credential = AiEndpointCredential.find_by(id: credential_id) or return
+    credential = AiEndpointCredential.find_by(id: credential_id)
+    return unless credential&.usable?
+
     endpoint = credential.endpoint_config
     model = credential.ai_family_models.order(:name).first&.name || credential.ai_endpoint.ai_models.order(:name).first&.name
 

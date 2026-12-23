@@ -20,6 +20,7 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
   private
     def load_keys
       @key_endpoints = AiEndpoint.cloud.where(agent: false).order(:name).to_a
+      @unused_keys = Current.family.ai_endpoint_credentials.includes(:ai_endpoint, ai_family_models: :ai_family_route_entries).reject(&:usable?)
       @needs_own_key = @key_endpoints.select { _1.api_key.blank? && Ai::DownMarks.key_down?(_1.to_config) }.map(&:id)
       @family_spend = Ai::Spend.for_family(Current.family)
       @limits_reached = Current.family.ai_limits_reached
