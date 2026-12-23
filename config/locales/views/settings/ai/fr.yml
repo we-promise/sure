@@ -419,7 +419,6 @@ fr:
           unavailable: Activez la recherche de documents pour réindexer.
         delete_older:
           queued: Suppression des anciennes copies de documents.
-          invalid_threshold: Utilisez un seuil de score de 0 à 1.
       health:
         create:
           queued: Vérifications lancées. Les résultats apparaissent ici au fur et à mesure.

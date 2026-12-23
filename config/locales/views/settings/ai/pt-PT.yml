@@ -419,7 +419,6 @@ pt-PT:
           unavailable: Ative a pesquisa de documentos para reindexar.
         delete_older:
           queued: A eliminar cópias antigas de documentos.
-          invalid_threshold: Use um limiar de pontuação de 0 a 1.
       health:
         create:
           queued: Verificações iniciadas. Os resultados aparecem aqui à medida que terminam.
