@@ -241,6 +241,16 @@ class RuleRunTest < ActiveSupport::TestCase
     rule_run.fail_job!(error: StandardError.new("provider down"), source: "test")
   end
 
+  test "an immediate run finished after an older worker's AI change still offers the result" do
+    rule_run = create_rule_run
+    rule_run.update!(execution_type: "immediate")
+    # What a worker from before ai_changed leaves: a count but no flag.
+    rule_run.update_columns(job_transactions_modified: 1, ai_changed: false)
+
+    RuleRun.expects(:offer_immediate_result).with(@rule.family).once
+    rule_run.complete_job!
+  end
+
   test "an immediate mixed run offers AI results when AI only changed an already counted transaction" do
     transaction_id = SecureRandom.uuid
     rule_run = create_rule_run(pending_jobs_count: 1, transactions_modified: 1)

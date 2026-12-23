@@ -171,8 +171,10 @@ class RuleRun < ApplicationRecord
     # Awaited AI answers are part of that, so the toast waits for the run to finish.
     # ai_changed, not job_transactions_modified: a transaction the run already
     # counted can still be changed again by AI after the earlier toast refreshed.
+    # The count also covers an older worker's write during a rolling upgrade,
+    # when ai_changed did not exist yet.
     def offer_job_results
-      return unless finished? && execution_type == "immediate" && ai_changed?
+      return unless finished? && execution_type == "immediate" && (ai_changed? || job_transactions_modified.positive?)
 
       self.class.offer_immediate_result(rule.family)
     end
