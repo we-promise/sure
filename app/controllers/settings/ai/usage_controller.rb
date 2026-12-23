@@ -19,7 +19,7 @@ class Settings::Ai::UsageController < Settings::Ai::BaseController
     def set_dates
       @end_date = parse_date(params[:end_date]) || [ @month_start, Date.current ].max
       @start_date = parse_date(params[:start_date]) || (params[:end_date].present? ? @end_date - 30.days : @month_start)
-      @start_date, @end_date = @end_date - 30.days, @end_date if @start_date > @end_date
+      @start_date = @end_date - 30.days if @start_date > @end_date
     end
 
     # The month's first day starts when the limits' month does, so this page adds up to them.
