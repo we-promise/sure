@@ -2,7 +2,15 @@
 
 It means so much that you're interested in contributing to Sure! Seriously. Thank you. The entire community benefits from these contributions!
 
-## House Rules
+## The Main Rule
+
+**You must understand your code.** If you cannot explain what your changes do and how they interact with the rest of the codebase, your PR will be closed.
+
+Using AI to write code is fine. Submitting AI-generated slop without understanding it is not.
+
+If you use an agent, run it from the root directory so it picks up `AGENTS.md` automatically. Your agent must follow the rules and guidelines in that file.
+
+## Other House Rules
 
 - Before contributing, read the [repository guidance](AGENTS.md) and [architecture and conventions](docs/llm-guides/architecture.md). Detailed [task guides](docs/llm-guides/README.md) cover testing, UI, APIs and providers.
 - Coding-assistant setup is optional; see the [supported instruction adapters](docs/llm-guides/harness-adapters.md).

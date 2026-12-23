@@ -1,0 +1,33 @@
+---
+zh-TW:
+  ai:
+    availability:
+      capability_missing:
+        member: 無法使用「%{feature}」功能：已設定的 AI 模型都不支援。
+        admin: 無法使用「%{feature}」功能：已設定的 AI 模型都不支援。請到「設定 → 自行代管」檢查模型。
+      not_configured:
+        member: 無法使用「%{feature}」功能：這個執行個體尚未為此功能設定 AI。
+        admin: 無法使用「%{feature}」功能：尚未為此功能設定 AI 模型。請到「設定 → 自行代管」新增。
+      user_disabled:
+        member: 「%{feature}」功能需要開啟 AI。您可以從 AI 助手開啟。
+      no_family_consent:
+        member: 「%{feature}」功能需要家庭管理員開啟 AI。管理員可以從 AI 助手開啟。
+    consent_rows:
+      bill_setup: 帳單
+      categorize: 分類
+      chat: 對話
+      detect_merchants: 商家
+      embed: 文件
+      extract_pdf: PDF 匯入
+    sends:
+      bill_configuration: 帳單目前的設定
+      category_names: 您的分類名稱
+      chat_messages: 您的對話訊息
+      looked_up_financial_data: 助手為了回答而查詢的財務資料
+      merchant_names: 商家名稱
+      search_query: 您的搜尋文字
+      stored_document_text: 您儲存在「對帳單管理」中的對帳單文字
+      transaction_amounts: 交易金額
+      transaction_dates: 交易日期
+      transaction_names: 交易名稱
+      uploaded_document: 您上傳的文件

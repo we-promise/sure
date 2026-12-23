@@ -15,7 +15,6 @@ tr:
     errors:
       account_processing_failed: Up hesabı eşitlenemedi
       account_sync_schedule_failed: Up hesap eşitlemesi zamanlanamadı
-      sync_failed: Up bağlantısı eşitlenemedi
       transactions_failed: Up işlemleri getirilemedi
     institution_summary:
       count:
@@ -30,6 +29,9 @@ tr:
       no_accounts: Hesap bulunamadı
       partial: "%{linked} eşitlendi, %{unlinked} kurulum gerektiriyor"
   up_items:
+    default_connection_name: Up Bağlantısı
+    syncer:
+      failed: Up bağlantısı eşitlenemedi
     complete_account_setup:
       all_skipped: Hiçbir Up hesabı oluşturulmadı.
       creation_failed: Up hesapları oluşturulamadı.
@@ -41,27 +43,25 @@ tr:
       success: Up bağlantısı kaydedildi.
     destroy:
       success: Up bağlantısı silinmek üzere zamanlandı.
-      unlink_failed: Up bağlantısı kesilemedi
     link_accounts:
       link_failed: Hiçbir hesap bağlanmadı.
       no_accounts_selected: En az bir hesap seçin.
-      no_credentials_configured: Önce Up'ı sağlayıcı ayarlarında yapılandırın.
+      no_api_token: Önce Up'ı sağlayıcı ayarlarında yapılandırın.
       success:
         one: "%{count} Up hesabı bağlandı."
         other: "%{count} Up hesabı bağlandı."
-      unsupported_account_type: Up bu hesap türünü desteklemiyor.
+      invalid_account_type: Up bu hesap türünü desteklemiyor.
     link_existing_account:
       account_already_linked: Bu hesap zaten bir sağlayıcıya bağlı.
-      no_account_selected: Bağlanacak bir Up hesabı seçin.
+      missing_parameters: Bağlanacak bir Up hesabı seçin.
       success: Up hesabı %{account_name} ile bağlandı.
-      up_account_already_linked: Bu Up hesabı zaten bağlı.
+      provider_account_already_linked: Bu Up hesabı zaten bağlı.
     provider_panel:
       access_token_label: Kişisel Erişim Token'ı
       access_token_placeholder: Up kişisel erişim token'ınızı yapıştırın
       add_connection: Up bağlantısı ekle
       connection_name_label: Bağlantı adı
       connection_name_placeholder: Ana Up
-      default_connection_name: Up Bağlantısı
       disconnect: Bağlantıyı kes
       disconnect_confirm: "%{name} bağlantısını kesmek istediğinizden emin misiniz?"
       keep_access_token_placeholder: Mevcut token'ı korumak için boş bırakın
@@ -81,7 +81,7 @@ tr:
       cancel: İptal
       description: Bu hesaba bağlamak için bağlantısız bir Up hesabı seçin.
       link_account: Hesabı bağla
-      no_accounts_found: Bağlantısız Up hesabı bulunamadı.
+      all_accounts_already_linked: Bağlantısız Up hesabı bulunamadı.
       no_credentials_configured: Önce Up'ı sağlayıcı ayarlarında yapılandırın.
       title: Up hesabını %{account_name} ile bağla
     setup_accounts:
@@ -94,11 +94,10 @@ tr:
       api_error: Up hesapları getirilemedi.
       cancel: İptal
       choose_account_type: Bir hesap türü seçin
-      choose_account_type_description: Takip etmek istemediğiniz hesapları atlayın.
       create_accounts: Hesapları oluştur
       fetch_failed: Hesaplar getirilemedi
       no_accounts_to_setup: Kurulacak hesap yok
-      no_credentials: Önce Up kimlik bilgilerini yapılandırın.
+      no_api_token: Önce Up kimlik bilgilerini yapılandırın.
       subtitle: Her Up hesabının Sure'da nasıl görüneceğini seçin.
       title: Up Hesaplarını Bağla
     up_item:

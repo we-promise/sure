@@ -1,0 +1,19 @@
+---
+zh-TW:
+  sync_schedules:
+    menu_item: 同步頻率
+    intervals:
+      minutes: 每 %{count} 分鐘
+      hours:
+        one: 每小時
+        other: 每 %{count} 小時
+    edit:
+      title: 同步頻率
+      description: 每個連線都會隨家庭同步一起同步，多數供應商是一天一次。選擇一個間隔，讓 %{name} 在一天中也能另外單獨同步。
+      interval_label: 同步
+      no_schedule: 只用一般同步
+      hint: 頻繁同步會計入供應商的速率限制，有些供應商也會按請求次數收費。
+      save: 儲存
+    update:
+      updated: 已儲存同步頻率。
+      cleared: 已移除同步頻率。這個連線已恢復一般同步。
