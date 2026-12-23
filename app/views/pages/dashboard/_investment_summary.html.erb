@@ -28,7 +28,10 @@
     <% holdings = investment_statement.top_holdings(limit: 5) %>
     <% if holdings.any? %>
       <%= render DS::Table.new(rows: holdings, inset: true, label: t(".top_holdings_label"), class: "@container mx-4") do |table| %>
-        <% table.with_column(t(".holding"), row_header: true) do |holding| %>
+        <%# w-full gives the column the table's spare width. The text block's
+            w-0 min-w-14 makes the column's minimum the avatar plus 3.5rem, not
+            the full name, so a long name truncates instead of widening the table. %>
+        <% table.with_column(t(".holding"), row_header: true, class: "w-full") do |holding| %>
           <div class="flex items-center gap-3">
             <% if holding.security.logo_url.present? %>
               <img src="<%= holding.security.logo_url %>" alt="<%= holding.ticker %>" class="w-8 h-8 shrink-0 rounded-full border border-secondary">
@@ -37,12 +40,18 @@
                 <%= holding.ticker.to_s.first(2).presence || "—" %>
               </div>
             <% end %>
-            <div class="max-w-32">
+            <div class="w-0 min-w-14 flex-1">
               <p class="font-medium truncate"><%= holding.ticker %></p>
-              <p class="text-xs text-secondary">
-                <%= truncate(holding.name, length: 20) %>
-                <span class="@md:hidden whitespace-nowrap privacy-sensitive">· <span class="sr-only"><%= t(".weight") %></span> <%= holding.weight ? number_to_percentage(holding.weight, precision: 1) : t("shared.holding_value.unavailable") %></span>
-              </p>
+              <%# A div, since the tooltip panel is one and would close a p early. %>
+              <div class="flex gap-1 text-xs text-secondary">
+                <%= render DS::Tooltip.new(text: holding.name, as: :span, html_class: "min-w-0") do |tooltip| %>
+                  <% tooltip.with_trigger do %>
+                    <%# Its own tab stop, so keyboard users can open the tooltip. %>
+                    <span class="truncate rounded focus-ring" tabindex="0" aria-describedby="<%= tooltip.tooltip_id %>"><%= holding.name %></span>
+                  <% end %>
+                <% end %>
+                <span class="@md:hidden shrink-0 whitespace-nowrap privacy-sensitive">· <span class="sr-only"><%= t(".weight") %></span> <%= holding.weight ? number_to_percentage(holding.weight, precision: 1) : t("shared.holding_value.unavailable") %></span>
+              </div>
             </div>
           </div>
         <% end %>
@@ -79,8 +88,8 @@
         <div class="px-4 py-2 flex items-center uppercase text-xs font-medium text-secondary">
           <%= t(".period_activity", period: period.label) %>
         </div>
-        <div class="shadow-border-xs rounded-lg bg-container font-medium text-sm">
-            <div class="p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="@container shadow-border-xs rounded-lg bg-container font-medium text-sm">
+            <div class="p-4 grid grid-cols-1 @lg:grid-cols-3 gap-4">
             <div class="flex items-center gap-2">
                 <div class="w-8 h-8 p-1.5 rounded-full bg-green-500/10 flex items-center justify-center">
                 <%= icon "trending-up", size: "sm", color: "green" %>

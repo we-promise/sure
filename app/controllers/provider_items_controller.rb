@@ -129,7 +129,11 @@ class ProviderItemsController < ApplicationController
 
   def setup_accounts
     @api_error = account_flow.import_accounts_with_user_facing_error
-    provider_accounts = account_flow.unlinked_provider_accounts
+    provider_accounts = if @api_error.present? && setup_requires_successful_fetch?
+      []
+    else
+      account_flow.unlinked_provider_accounts
+    end
     instance_variable_set(:"@#{provider_key}_accounts", provider_accounts)
     @account_type_options = account_flow.account_type_options
     @account_type_options_by_account = account_flow.account_type_options_by_account(provider_accounts)
@@ -170,6 +174,11 @@ class ProviderItemsController < ApplicationController
     # Whether new credentials mark the connection good again and sync it. A
     # provider that marks a connection as needing new credentials opts in.
     def resync_on_new_credentials?
+      false
+    end
+
+    # Some providers allow setup from stored accounts when a refresh fails.
+    def setup_requires_successful_fetch?
       false
     end
 
