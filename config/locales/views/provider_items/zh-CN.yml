@@ -1,0 +1,7 @@
+---
+zh-CN:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: 无法取消关联 %{count} 个账户。请重试。
+        other: 无法取消关联 %{count} 个账户。请重试。

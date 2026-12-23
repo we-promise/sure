@@ -1973,6 +1973,24 @@ components:
             "$ref": "#/components/schemas/RecurringTransaction"
         pagination:
           "$ref": "#/components/schemas/Pagination"
+    TransactionAttachmentMetadata:
+      type: object
+      required:
+      - id
+      - filename
+      - content_type
+      - byte_size
+      properties:
+        id:
+          type: string
+          format: uuid
+        filename:
+          type: string
+        content_type:
+          type: string
+        byte_size:
+          type: integer
+          minimum: 1
     Transaction:
       type: object
       required:
@@ -5617,8 +5635,8 @@ paths:
                       description: User email address
                     password:
                       type: string
-                      description: Password (min 8 chars, mixed case, number, special
-                        char)
+                      description: Password (min 8 chars, max 72 bytes, mixed case,
+                        number, special char)
                     first_name:
                       type: string
                     last_name:
@@ -11127,6 +11145,130 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
         '404':
           description: trade not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/v1/transactions/{transaction_id}/attachments":
+    parameters:
+    - name: transaction_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      summary: Attach files to an existing transaction
+      tags:
+      - Transactions
+      description: Requires read_write scope and owner, full_control or read_write
+        account access. Repeat attachments[] for up to 20 JPEG, PNG, GIF, WebP or
+        PDF files, each up to 10 MB (10,485,760 bytes). A transaction can hold 10
+        files after the API removes duplicates. An invalid batch adds nothing. Retries
+        reuse identical contents from this endpoint on the same transaction, even
+        after a filename change. Older files without a stored SHA-256 digest do not
+        match. The response lists each distinct requested file once in request order.
+      security:
+      - apiKeyAuth: []
+      - oauth2:
+        - read_write
+      parameters: []
+      responses:
+        '200':
+          description: Files attached or already present
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - attachments
+                properties:
+                  attachments:
+                    type: array
+                    items:
+                      "$ref": "#/components/schemas/TransactionAttachmentMetadata"
+        '401':
+          description: Missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Insufficient scope or account permission
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: Transaction missing or inaccessible
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: Missing, empty, unsupported or oversized file, or too many
+            attachments
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - attachments[]
+              properties:
+                attachments[]:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: string
+                    format: binary
+        required: true
+  "/api/v1/transactions/{transaction_id}/attachments/{id}":
+    parameters:
+    - name: transaction_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    delete:
+      summary: Remove a transaction attachment
+      tags:
+      - Transactions
+      description: Requires read_write scope and owner or full_control account access.
+        A repeat delete returns 404.
+      security:
+      - apiKeyAuth: []
+      - oauth2:
+        - read_write
+      responses:
+        '204':
+          description: Attachment removed
+        '401':
+          description: Missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: Insufficient scope or account permission
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: Transaction inaccessible or attachment missing from this transaction
           content:
             application/json:
               schema:
