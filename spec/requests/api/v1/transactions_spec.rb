@@ -4,7 +4,8 @@ require 'swagger_helper'
 
 RSpec.describe 'API V1 Transactions', type: :request do
   user_modified_schema = API_STRICT_FLAG_SCHEMA.merge(description: 'Whether provider syncs should preserve user-supplied transaction changes: true or false (also 1 or 0, any case); null is the same as leaving it out. Any other value returns 422 and writes nothing.')
-  immediate_rules_description = "Runs the family's rules marked to apply immediately on the saved transaction. Their AI actions (auto-categorize, " \
+  immediate_rules_description = "Runs the family's rules marked to apply immediately, and the active rules listed above them, on the saved " \
+                                "transaction; an update runs them only when it changes the transaction. Their AI actions (auto-categorize, " \
                                 "auto-detect merchants) only send it to the AI when the authenticated user can categorize its account."
 
   let(:family) do
