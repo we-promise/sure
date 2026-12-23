@@ -592,6 +592,27 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     assert_not entry.reload.excluded?
   end
 
+  test "fetch_and_store_transactions drops a settled PDNG row in the sync that books an OTHR purchase" do
+    @importer.stubs(:include_pending?).returns(true)
+    card = link_credit_card
+    day = 5.days.ago.to_date.iso8601
+    purchase = othr_purchase("A", day)
+    pending = othr_purchase("B", day).merge(status: "PDNG", value_date: day, _pending: true)
+    card.update!(raw_transactions_payload: [ purchase, pending ])
+    booked = [
+      purchase.merge(status: "BOOK", booking_date: day),
+      # Booked under a new id and description: only its entry_reference matches.
+      othr_purchase("B", day).merge(status: "BOOK", booking_date: day, transaction_id: "NEW", remittance_information: [ "CB SETTLED" ])
+    ]
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ booked, false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "PDNG")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ [], false ])
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+    assert_equal %w[BOOK BOOK], card.reload.raw_transactions_payload.map { |tx| tx["status"] }
+  end
+
   test "OTHR purchases sharing a transaction_id settle and are cancelled one by one" do
     @importer.stubs(:include_pending?).returns(false)
     card = link_credit_card

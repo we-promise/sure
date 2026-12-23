@@ -1312,7 +1312,7 @@ class EnableBankingItem::Importer
           .compact.to_set
 
         if include_pending
-          removed_pending ||= existing_transactions.reject! do |tx|
+          settled_pending = existing_transactions.reject! do |tx|
             tx = tx.with_indifferent_access
             next false unless pending_row?(tx)
 
@@ -1321,6 +1321,7 @@ class EnableBankingItem::Importer
             (fp.present? && book_fingerprints.include?(fp)) ||
               (entry_ref.present? && book_entry_refs.include?(entry_ref))
           end
+          removed_pending ||= settled_pending
         end
 
         # Only a fetched row describing the same movement, or carrying the same id
