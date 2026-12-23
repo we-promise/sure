@@ -17,13 +17,13 @@
   # links and form so changing it doesn't reset them.
   other_view_params = view_params.except(:money_flow_month, :money_flow_account_ids)
 %>
-<div id="money-flow-section" class="px-4 space-y-4">
-  <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
+<div id="money-flow-section" class="@container px-4 space-y-4">
+  <div class="flex flex-col @2xl:flex-row @2xl:items-start @2xl:justify-between gap-3">
     <p class="text-sm text-secondary">
       <%= t(".date_range", start_date: l(period.date_range.begin, format: :long), end_date: l(period.date_range.end, format: :long)) %>
     </p>
 
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <%= render DS::Tooltip.new(text: t(".period_scope_hint"), placement: "top-start") %>
 
       <%= render DS::Menu.new(variant: :button, placement: "bottom-end", max_height: "18rem") do |menu| %>
@@ -65,8 +65,8 @@
     </div>
   </div>
 
-  <div class="flex flex-col gap-6<%= " xl:flex-row" unless stacked %>">
-    <div class="w-full space-y-2<%= " xl:w-3/5" unless stacked %>">
+  <div class="flex flex-col gap-6<%= " @3xl:flex-row" unless stacked %>">
+    <div class="w-full space-y-2<%= " @3xl:w-3/5" unless stacked %>">
       <div class="flex items-center justify-between gap-4 px-1">
         <div class="flex items-center gap-4">
           <span class="flex items-center gap-1.5 text-xs text-secondary">
@@ -90,7 +90,7 @@
       </div>
     </div>
 
-    <div class="w-full space-y-4<%= " xl:w-2/5" unless stacked %>">
+    <div class="w-full space-y-4<%= " @3xl:w-2/5" unless stacked %>">
       <p class="text-sm font-medium text-primary capitalize"><%= I18n.l(money_flow_data[:month], format: :month_year) %></p>
 
       <div class="flex items-center justify-between text-sm">
