@@ -336,7 +336,7 @@ pt-PT:
           not_set_up: A pesquisa de documentos não está configurada.
           not_working: A pesquisa de documentos não está a funcionar.
           by_name: O chat ainda consegue encontrar ficheiros pelo nome.
-          'false': As cópias já indexadas ficam onde estão. Nada de novo é indexado nem pesquisado.
+          search_off: As cópias já indexadas ficam onde estão. Nada de novo é indexado nem pesquisado.
           paused: 'Em pausa. Agora também enviaria: %{additions}.'
           searchable:
             one: 1 documento pode ser pesquisado

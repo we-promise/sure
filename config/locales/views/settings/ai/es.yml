@@ -336,7 +336,7 @@ es:
           not_set_up: La búsqueda de documentos no está configurada.
           not_working: La búsqueda de documentos no funciona.
           by_name: El chat todavía puede encontrar archivos por su nombre.
-          'false': Las copias ya indexadas se quedan donde están. No se indexa ni se busca nada nuevo.
+          search_off: Las copias ya indexadas se quedan donde están. No se indexa ni se busca nada nuevo.
           paused: 'En pausa. Ahora también enviaría: %{additions}.'
           searchable:
             one: Se puede buscar en 1 documento
@@ -414,7 +414,6 @@ es:
           unavailable: Activa la búsqueda de documentos para volver a indexar.
         delete_older:
           queued: Eliminando copias antiguas de documentos.
-          invalid_threshold: Usa un umbral de puntuación de 0 a 1.
       features:
         about:
           chat: Responde preguntas sobre tus finanzas.

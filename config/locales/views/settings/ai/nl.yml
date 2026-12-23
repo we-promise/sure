@@ -336,7 +336,7 @@ nl:
           not_set_up: Documentzoeken is niet ingesteld.
           not_working: Documentzoeken werkt niet.
           by_name: Chat kan bestanden nog steeds op naam vinden.
-          'false': Al geïndexeerde kopieën blijven staan waar ze staan. Er wordt niets nieuws geïndexeerd of doorzocht.
+          search_off: Al geïndexeerde kopieën blijven staan waar ze staan. Er wordt niets nieuws geïndexeerd of doorzocht.
           paused: 'Gepauzeerd. Het zou nu ook sturen: %{additions}.'
           searchable:
             one: 1 document kan worden doorzocht
@@ -414,7 +414,6 @@ nl:
           unavailable: Zet documentzoeken aan om opnieuw te indexeren.
         delete_older:
           queued: Oudere documentkopieën worden verwijderd.
-          invalid_threshold: Gebruik een scoredrempel van 0 tot 1.
       features:
         about:
           chat: Beantwoordt vragen over je financiën.

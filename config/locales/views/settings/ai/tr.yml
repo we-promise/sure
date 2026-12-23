@@ -336,7 +336,7 @@ tr:
           not_set_up: Belge araması ayarlanmadı.
           not_working: Belge araması çalışmıyor.
           by_name: Sohbet dosyaları yine de ada göre bulabilir.
-          'false': Zaten dizinlenmiş kopyalar yerinde kalır. Yeni hiçbir şey dizinlenmez ya da aranmaz.
+          search_off: Zaten dizinlenmiş kopyalar yerinde kalır. Yeni hiçbir şey dizinlenmez ya da aranmaz.
           paused: 'Duraklatıldı. Şimdi ayrıca şunları da gönderecekti: %{additions}.'
           searchable:
             one: 1 belge aranabilir
@@ -414,7 +414,6 @@ tr:
           unavailable: Yeniden dizinlemek için belge aramayı açın.
         delete_older:
           queued: Eski belge kopyaları siliniyor.
-          invalid_threshold: 0 ile 1 arasında bir puan eşiği kullanın.
       features:
         about:
           chat: Finanslarınızla ilgili soruları yanıtlar.

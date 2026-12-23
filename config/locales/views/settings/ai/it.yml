@@ -336,7 +336,7 @@ it:
           not_set_up: La ricerca nei documenti non è configurata.
           not_working: La ricerca nei documenti non funziona.
           by_name: La chat può ancora trovare i file per nome.
-          'false': Le copie già indicizzate restano dove sono. Non viene indicizzato né cercato nulla di nuovo.
+          search_off: Le copie già indicizzate restano dove sono. Non viene indicizzato né cercato nulla di nuovo.
           paused: 'In pausa. Ora invierebbe anche: %{additions}.'
           searchable:
             one: 1 documento può essere cercato
@@ -414,7 +414,6 @@ it:
           unavailable: Attiva la ricerca nei documenti per reindicizzare.
         delete_older:
           queued: Eliminazione delle copie precedenti dei documenti.
-          invalid_threshold: Usa una soglia di punteggio da 0 a 1.
       features:
         about:
           chat: Risponde a domande sulle tue finanze.

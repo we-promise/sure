@@ -336,7 +336,7 @@ fr:
           not_set_up: La recherche de documents n'est pas configurée.
           not_working: La recherche de documents ne fonctionne pas.
           by_name: La discussion peut toujours trouver les fichiers par leur nom.
-          'false': Les copies déjà indexées restent en place. Rien de nouveau n'est indexé ni recherché.
+          search_off: Les copies déjà indexées restent en place. Rien de nouveau n'est indexé ni recherché.
           paused: 'En pause. Elle enverrait aussi : %{additions}.'
           searchable:
             one: 1 document peut être recherché
