@@ -361,7 +361,9 @@ class Holding < ApplicationRecord
 
   def destroy_holding_and_entries!
     transaction do
-      account.entries.where(entryable: account.trades.where(security: security)).destroy_all
+      # User deletion: tombstone provider trades so the next sync does not
+      # recreate them under the same external_id.
+      trades.each(&:destroy_by_user!)
       destroy
     end
 

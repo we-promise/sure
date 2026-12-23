@@ -20,12 +20,10 @@ class ProviderImportTombstone < ApplicationRecord
     return if entry.external_id.blank? || entry.source.blank?
 
     ([ entry.external_id ] + alias_external_ids_for(entry)).uniq.each do |external_id|
-      begin
-        find_or_create_by!(account_id: entry.account_id, source: entry.source, external_id: external_id)
-      rescue ActiveRecord::RecordNotUnique
-        # Another destroy recorded the same identity first; the tombstone exists.
-        nil
-      end
+      # create_or_find_by! inserts inside a savepoint, so a concurrent destroy
+      # recording the same identity first does not abort the surrounding
+      # transaction in Postgres.
+      create_or_find_by!(account_id: entry.account_id, source: entry.source, external_id: external_id)
     end
   end
 
