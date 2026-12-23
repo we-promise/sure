@@ -60,6 +60,12 @@ class PlaidAccount < ApplicationRecord
   end
 
   def upsert_plaid_snapshot!(account_snapshot)
+    # An accounts-only refresh cannot validate previously rejected positions
+    # against a different total. A new Investments fetch replaces this flag.
+    if raw_holdings_payload&.dig("holdings").present? &&
+        (current_balance != account_snapshot.balances.current || currency != account_snapshot.balances.iso_currency_code)
+      self.raw_holdings_payload = raw_holdings_payload.merge("_balance_changed" => true)
+    end
     assign_attributes(
       current_balance: account_snapshot.balances.current,
       available_balance: account_snapshot.balances.available,
@@ -104,6 +110,7 @@ class PlaidAccount < ApplicationRecord
     payload = raw_holdings_payload.except("_provisional_ledger")
     coverage = { "account_id" => account.id, "link_id" => account_provider.id, "date" => date.iso8601 }
     if cash_only
+      coverage["observed_on"] = payload["_fetched_on"] if payload["_fetched_on"]
       payload["_cash_coverage"] = coverage
     elsif payload["_fetched_on"]
       payload["_position_coverage"] = coverage.merge("observed_on" => payload["_fetched_on"])
@@ -123,7 +130,7 @@ class PlaidAccount < ApplicationRecord
     coverage = raw_holdings_payload&.dig("_cash_coverage")
     return unless coverage && coverage["account_id"] == link.account_id && coverage["link_id"] == link.id
 
-    Date.iso8601(coverage.fetch("date"))
+    Date.iso8601(coverage["observed_on"] || coverage.fetch("date"))
   end
 
   def upsert_plaid_liabilities_snapshot!(liabilities_snapshot)

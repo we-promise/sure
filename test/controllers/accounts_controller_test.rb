@@ -3463,6 +3463,20 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Account is not linked to a provider", flash[:alert]
   end
 
+  test "a queue failure after unlink commits is recorded on the surviving ledger" do
+    ledger = reconciled_provisional_ledger
+    ledger.syncs.sole.update!(status: "completed")
+    SyncJob.queue_adapter.expects(:enqueue).with { |job| job.is_a?(SyncJob) }.raises(IOError, "queue unavailable")
+
+    delete unlink_account_url(ledger)
+
+    assert_predicate ledger.reload, :unlinked?
+    assert_predicate ledger.syncs.where.not(status: "completed").sole, :stale?
+    incident = DebugLogEntry.where(account: ledger, provider_key: "plaid", level: "error").sole
+    assert_equal ledger.family, incident.family
+    assert_equal "IOError", incident.metadata.fetch("error_class")
+  end
+
   test "a failed unlink rebuild leaves a diagnostic on the restored Plaid link" do
     ledger = reconciled_provisional_ledger
     link = ledger.account_providers.sole

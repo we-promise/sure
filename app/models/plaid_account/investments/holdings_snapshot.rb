@@ -22,6 +22,10 @@ class PlaidAccount::Investments::HoldingsSnapshot
     @rows.one? && @security_resolver.brokerage_cash_id?(@rows.first["security_id"])
   end
 
+  def position_count
+    @rows.count { |row| !@security_resolver.brokerage_cash_id?(row["security_id"]) }
+  end
+
   def positions
     normalize!
     @positions
@@ -37,6 +41,7 @@ class PlaidAccount::Investments::HoldingsSnapshot
       return if defined?(@positions)
 
       fail_snapshot!("missing_holdings") if @rows.empty?
+      fail_snapshot!("changed_account_total") if @plaid_account.raw_holdings_payload["_balance_changed"]
       multiplier = Money::Currency.new(@currency).minor_unit_conversion
       # An available balance can be just the spendable cash. It cannot
       # establish that every security in a split snapshot was received.

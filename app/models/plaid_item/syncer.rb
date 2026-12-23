@@ -22,7 +22,8 @@ class PlaidItem::Syncer
     # is what creates Account and AccountProvider records for new PlaidAccounts.
     sync.update!(status_text: "Processing accounts...") if sync.respond_to?(:status_text)
     mark_import_started(sync)
-    results = plaid_item.process_accounts(as_of: as_of, schedule_syncs: false)
+    results = []
+    plaid_item.process_accounts(as_of: as_of, schedule_syncs: false) { |result| results << result }
 
     # Schedule committed ledgers before setup statistics can fail.
     processed = results.filter_map(&:ledger)
@@ -56,22 +57,28 @@ class PlaidItem::Syncer
       collect_transaction_stats(sync, account_ids: account_ids, source: "plaid")
     end
 
-    collect_holdings_stats(sync, holdings_count: holdings_found)
-    collect_holdings_stats(sync, holdings_count: results.sum(&:holdings_processed), label: "processed")
-    errors = results.flat_map do |result|
-      messages = []
-      messages << { category: "holdings", message: "Plaid split holdings snapshot was not published" } if result.snapshot_rejected
-      messages << { category: "transactions", message: "Plaid Transactions feed was not fully applied" } unless result.transactions_applied
-      messages << { category: "investments", message: "Plaid Investments feed was not fully applied" } unless result.investments_applied
-      messages
-    end
-    collect_health_stats(sync, errors: errors)
+    report_results(sync, holdings_found, results)
   rescue => e
-    collect_health_stats(sync, errors: [ { message: e.message, category: "sync_error" } ])
+    report_results(sync, holdings_found, results || [], failure: e)
     raise
   end
 
   def perform_post_sync
     # no-op
   end
+
+  private
+    def report_results(sync, holdings_found, results, failure: nil)
+      collect_holdings_stats(sync, holdings_count: holdings_found) unless holdings_found.nil?
+      collect_holdings_stats(sync, holdings_count: results.sum(&:holdings_processed), label: "processed")
+      errors = results.flat_map do |result|
+        messages = []
+        messages << { category: "holdings", message: "Plaid split holdings snapshot was not published" } if result.snapshot_rejected
+        messages << { category: "transactions", message: "Plaid Transactions feed was not fully applied" } unless result.transactions_applied
+        messages << { category: "investments", message: "Plaid Investments feed was not fully applied" } unless result.investments_applied
+        messages
+      end
+      errors << { message: failure.message, category: "sync_error" } if failure
+      collect_health_stats(sync, errors: errors)
+    end
 end

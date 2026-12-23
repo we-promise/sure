@@ -73,6 +73,58 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     refute feed.reload.provisional_ledger?
   end
 
+  test "a replacement feed cannot release the provisional ledger through a reconciliation" do
+    feed, ledger = provisional_feed_and_ledger
+    feed.account_provider.destroy!
+    replacement = @plaid_item.plaid_accounts.create!(plaid_id: "replacement", name: "Replacement",
+      plaid_type: "investment", plaid_subtype: "brokerage", currency: "USD", current_balance: 50)
+    AccountProvider.create!(provider: replacement, account: ledger)
+    assert_predicate ledger.create_reconciliation(balance: 100, date: Date.current), :success?
+    assert ledger.reload.defer_plaid_materialization?
+    assert PlaidAccount::Processor.new(replacement.reload).process.snapshot_rejected
+    assert_equal 100, ledger.entries.valuations.sole.amount
+  end
+
+  test "a changed account total cannot verify cached rejected quantities" do
+    feed, ledger = provisional_feed_and_ledger
+    feed.upsert_plaid_snapshot!(OpenStruct.new(name: feed.name, type: "investment", subtype: "brokerage",
+      balances: OpenStruct.new(current: 50, iso_currency_code: "USD")))
+    assert PlaidAccount::Processor.new(feed.reload).process.snapshot_rejected
+    assert ledger.reload.defer_plaid_materialization?
+    assert_empty ledger.holdings
+    feed.upsert_plaid_holdings_snapshot!(feed.raw_holdings_payload.slice("holdings", "securities"))
+    refute PlaidAccount::Processor.new(feed.reload).process.snapshot_rejected
+    refute ledger.reload.defer_plaid_materialization?
+  end
+
+  test "the scheduled reconciliation runs after a pre-midnight sync stops accepting requests" do
+    feed, ledger = provisional_feed_and_ledger
+    feed.account_provider.destroy!
+    assert_predicate ledger.create_reconciliation(balance: 100, date: Date.tomorrow), :success?
+    running = ledger.syncs.sole
+    midnight = Date.tomorrow.beginning_of_day
+    travel_to(midnight - 1.minute) do
+      running.update!(status: "syncing", created_at: Time.current)
+      assert ledger.reload.defer_plaid_materialization?
+    end
+    travel_to(midnight + 5.minutes) do
+      refute Sync.joinable.exists?(running.id)
+      assert_difference -> { ledger.syncs.count }, 1 do
+        EntryScheduledSyncJob.perform_now(ledger.entries.valuations.sole.id, ledger.id)
+      end
+    end
+  end
+
+  test "a child scheduling error preserves the rejected snapshot and fetched count" do
+    prepare_split_import(plaid_accounts(:one), balance: 60)
+    @plaid_item.stubs(:schedule_account_syncs).raises(IOError, "queue unavailable")
+    sync = syncs(:plaid_item)
+    assert_raises(IOError) { PlaidItem::Syncer.new(@plaid_item).perform_sync(sync) }
+    assert_equal 2, sync.sync_stats["holdings_found"]
+    assert_equal 0, sync.sync_stats["holdings_processed"]
+    assert_equal %w[holdings sync_error], sync.sync_stats.fetch("errors").pluck("category")
+  end
+
   test "publication requests a follow-up for a full sync that deferred before publication" do
     feed, ledger = provisional_feed_and_ledger
     running = ledger.sync_later

@@ -22,7 +22,8 @@ class PlaidAccount::Processor
   def process(schedule_sync: true, &on_activity)
     if plaid_account.plaid_type == "investment"
       snapshot = PlaidAccount::Investments::HoldingsSnapshot.new(plaid_account, security_resolver: security_resolver)
-      if snapshot.split_positions? || snapshot.single_cash_row? || plaid_account.provisional_ledger?
+      if snapshot.split_positions? || snapshot.single_cash_row? || plaid_account.provisional_ledger? ||
+          plaid_account.current_account&.unanchored_plaid_activity?
         return process_split_holdings(snapshot, schedule_sync: schedule_sync, &on_activity)
       end
     end
@@ -37,8 +38,7 @@ class PlaidAccount::Processor
       account,
       balance_info,
       reuse_explained_anchor: transactions_ok && investments_ok,
-      complete_positions: investments_ok && holdings_processed.positive? &&
-        holdings_processed == plaid_account.raw_holdings_payload&.dig("holdings")&.size
+      complete_positions: snapshot && investments_ok && holdings_processed.positive? && holdings_processed == snapshot.position_count
     )
     account.schedule_plaid_rebuild if schedule_sync && !account.defer_plaid_materialization?
     Result.new(transactions_ok, investments_ok, holdings_processed, false, account)
@@ -257,7 +257,7 @@ class PlaidAccount::Processor
         manager = Account::CurrentBalanceManager.new(account)
         behind_anchor = manager.has_current_anchor? && manager.current_date > balance_date
         if split_snapshot
-          if plaid_account.provisional_ledger? && account.valuations.reconciliation.joins(:entry).exists?(entries: { date: balance_date })
+          if account.awaiting_plaid_investment_anchor? && account.valuations.reconciliation.joins(:entry).exists?(entries: { date: balance_date })
             raise PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, "existing_reconciliation"
           end
           newer_holding = account.holdings.where(account_provider: plaid_account.account_provider).where("date > ?", balance_date).exists?

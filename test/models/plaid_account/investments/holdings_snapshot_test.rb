@@ -233,6 +233,35 @@ class PlaidAccount::Investments::HoldingsSnapshotTest < ActiveSupport::TestCase
     end
   end
 
+  test "explicit brokerage cash does not count as a missing position" do
+    set_snapshot([ row("fund", 5, 10), row("cash", 5, 1) ], balance: 55)
+    @plaid_account.upsert_plaid_holdings_snapshot!(@plaid_account.raw_holdings_payload)
+    assert_equal 1, processor.process(schedule_sync: false).holdings_processed
+    ledger = @plaid_account.reload.current_account
+    Account::ProviderImportAdapter.new(ledger).import_trade(security: securities(:aapl), quantity: 1, price: 10,
+      amount: 10, currency: "USD", date: Date.current, external_id: "covered", source: "plaid")
+    refute ledger.reload.defer_plaid_materialization?
+  end
+
+  test "verified cash covers a round trip through the fetch date only" do
+    set_snapshot([ row("cash", 100, 1) ], balance: 100)
+    @plaid_account.upsert_plaid_holdings_snapshot!(@plaid_account.raw_holdings_payload)
+    refute processor.process(schedule_sync: false).snapshot_rejected
+    ledger = @plaid_account.reload.current_account
+    adapter = Account::ProviderImportAdapter.new(ledger)
+    [ 1, -1 ].each do |qty|
+      adapter.import_trade(security: securities(:aapl), quantity: qty, price: 10,
+        amount: 10, currency: "USD", date: Date.current, external_id: "covered-#{qty}", source: "plaid")
+    end
+    refute ledger.reload.defer_plaid_materialization?
+    travel 1.day do
+      processor.process(schedule_sync: false)
+      adapter.import_trade(security: securities(:aapl), quantity: 1, price: 10,
+        amount: 10, currency: "USD", date: Date.current, external_id: "later", source: "plaid")
+      assert ledger.reload.defer_plaid_materialization?
+    end
+  end
+
   test "a trade after verified cash coverage defers rebuilding even without holding rows" do
     set_snapshot([ row("cash", 40, 1), row("cash", 60, 1) ], balance: 100)
     refute processor.process.snapshot_rejected

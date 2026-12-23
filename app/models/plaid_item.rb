@@ -138,6 +138,7 @@ class PlaidItem < ApplicationRecord
       processor = PlaidAccount::Processor.new(plaid_account, as_of: as_of)
       results << processor.process(schedule_sync: schedule_syncs) { |ledger| pending_ledger = ledger }
       pending_ledger = nil
+      yield results.last if block_given?
     end
     results
   rescue => error

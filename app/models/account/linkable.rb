@@ -90,7 +90,21 @@ module Account::Linkable
   end
 
   def schedule_plaid_disconnect_rebuild
-    schedule_plaid_rebuild
+    schedule_plaid_rebuild do |sync|
+      # Active Job normally defers the adapter call beyond the caller's rescue.
+      ActiveRecord.after_all_transactions_commit do
+        begin
+          raise ActiveJob::EnqueueError, "Plaid rebuild refused" unless SyncJob.perform_later(sync)
+        rescue => error
+          DebugLogEntry.capture(
+            category: "provider_sync", level: "error", source: "Account::Linkable", provider_key: "plaid",
+            message: "Failed to enqueue a balance rebuild after Plaid disconnect",
+            family: family, account: self, metadata: { sync_id: sync.id, error_class: error.class.name }
+          )
+          sync.with_lock { sync.mark_stale! if sync.pending? }
+        end
+      end
+    end
   rescue => error
     # The failed disconnect restores the link. Log outside its rollback.
     error_class = error.class.name
@@ -105,11 +119,11 @@ module Account::Linkable
     raise
   end
 
-  def schedule_plaid_rebuild(**options)
+  def schedule_plaid_rebuild(**options, &enqueue)
     # A running job may already have deferred. Keep the joined sync locked
     # through the follow-up request so it cannot finalize in between.
     Account.transaction do
-      sync = sync_later(**options)
+      sync = sync_later(**options, &enqueue)
       sync.request_full_resync_while_running if accountable_type == "Investment" && sync&.syncing?
       sync
     end
@@ -123,9 +137,17 @@ module Account::Linkable
 
     link = account_providers.find_by(provider_type: "PlaidAccount")
     return true if link && link.provider.provisional_ledger?(link)
+    return true if link && unanchored_plaid_activity?
 
     balance.zero? && !entries.valuations.excluding_scheduled.exists? && !balances.exists? &&
       (linked_to?("PlaidAccount") || (unlinked? && entries.exists?(source: "plaid")))
+  end
+
+  # A replacement feed does not carry the original feed's provisional marker.
+  # A manual reconciliation alone is not a provider anchor while linked.
+  def unanchored_plaid_activity?
+    accountable_type == "Investment" && balance.zero? && !holdings.exists? && !balances.exists? &&
+      entries.exists?(source: "plaid") && !has_current_anchor? && !has_opening_anchor?
   end
 
   # Reverse calculation assumes the provider quantities already include
