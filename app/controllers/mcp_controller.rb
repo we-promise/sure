@@ -283,6 +283,10 @@ class McpController < ApplicationController
       Rails.cache.write(mcp_session_cache_key(session_id), mcp_user.id, expires_in: MCP_SESSION_TTL)
     end
 
+    def mcp_session_cache_key(session_id)
+      "mcp:session:#{session_id}"
+    end
+
     def generate_mcp_session_id(user_id)
       mcp_session_verifier.generate({ "sid" => SecureRandom.hex(16), "uid" => user_id })
     end
