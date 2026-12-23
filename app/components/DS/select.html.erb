@@ -73,7 +73,7 @@
               data-value="<%= item[:value] %>"
               data-filter-name="<%= item[:label] %>">
 
-          <span class="check-icon <%= "hidden" unless is_selected %>">
+          <span class="check-icon w-5 shrink-0 <%= "invisible" unless is_selected %>">
             <%= helpers.icon("check") %>
           </span>
 

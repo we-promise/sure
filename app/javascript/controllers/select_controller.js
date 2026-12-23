@@ -162,13 +162,13 @@ export default class extends Controller {
       previousSelected.setAttribute("aria-selected", "false")
       previousSelected.classList.remove("bg-container-inset")
       const prevIcon = previousSelected.querySelector(".check-icon")
-      if (prevIcon) prevIcon.classList.add("hidden")
+      if (prevIcon) prevIcon.classList.add("invisible")
     }
 
     selectedElement.setAttribute("aria-selected", "true")
     selectedElement.classList.add("bg-container-inset")
     const selectedIcon = selectedElement.querySelector(".check-icon")
-    if (selectedIcon) selectedIcon.classList.remove("hidden")
+    if (selectedIcon) selectedIcon.classList.remove("invisible")
 
     this.element.dispatchEvent(new CustomEvent("dropdown:select", {
       detail: { value, label },
