@@ -14,7 +14,7 @@ class AiModel < ApplicationRecord
   validates :context_window, :max_output_tokens, :embedding_dimensions,
             numericality: { only_integer: true, in: 1..Ai::Config::MAX_INTEGER }, allow_nil: true
   validates :ocr_prompt, inclusion: { in: Ai::Config::Model::OCR_PROMPTS }, allow_nil: true
-  validates :search_threshold, numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
+  validates :search_threshold, numericality: { in: 0..1 }
 
   after_commit { Ai::Config.expire }
 

@@ -9,11 +9,10 @@
 #   stay after the document or the family is gone.
 class VectorStore::Openai < VectorStore::Base
   # The client for a store created on `endpoint_url` (Family#vector_store_endpoint), found among
-  # every configured OpenAI-compatible endpoint, so a switch to pgvector or a new embed route still reaches it. A
-  # store whose server is no longer configured gets nil: its id means nothing to another server.
-  # A store created before the URL was recorded uses the embed route's endpoint, or failing that
-  # the OpenAI one. family: a store made on the family's own key, which only that key reaches; nil
-  # once the family no longer holds a key there.
+  # every configured OpenAI-compatible endpoint, so a switch to pgvector or a new embed route still
+  # reaches it. nil when that server is no longer configured: the store's id means nothing to
+  # another. Without a URL (an old store) it's the embed route's endpoint, else the OpenAI one.
+  # family: for a store made on the family's own key, which only that key reaches; nil without one.
   def self.for_store(endpoint_url, family: nil)
     endpoints = Ai::Config.current.endpoints.select { _1.protocol == :compatible && (_1.api_key || family) }
     endpoint = if endpoint_url.present?
