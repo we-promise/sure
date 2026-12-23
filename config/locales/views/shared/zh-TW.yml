@@ -41,3 +41,8 @@ zh-TW:
       expense: 支出
       income: 收入
       transfer: 轉帳
+    ai_turn_on:
+      button: 開啟 AI
+      description: 「%{feature}」功能會使用 AI，但您目前已關閉 AI。
+    ai_suggestion_failure:
+      generation_failed: 無法完成分析。您輸入的內容沒有變更。

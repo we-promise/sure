@@ -1,0 +1,7 @@
+---
+nb:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: Kunne ikke koble fra %{count} konto. Prøv igjen.
+        other: Kunne ikke koble fra %{count} kontoer. Prøv igjen.
