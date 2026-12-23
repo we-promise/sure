@@ -21,15 +21,13 @@ class Ai::Config
   attr_reader :endpoints, :models, :routes, :chat_followers, :vector_store_backend, :source, :max_tool_rounds, :response_timeout,
               :local_chat_first, :shadow_rates
 
-  # chat_followers: the features that use chat's models (Ai::ChatFollowers); `routes` already holds
-  # chat's for them.
-  # vector_store_backend: :openai (the `embed` route's endpoint is a vector store), :pgvector,
-  # :qdrant, or nil when no store is configured.
-  # max_tool_rounds and response_timeout bound a chat turn: rounds of tool calls, and seconds
-  # (never under MIN_TURN_SECONDS). local_chat_first: chat goes first on local model hosts
-  # (Ai::LaneFetch, Ai::Sequencer, ChatReservation) and a Stop cuts the turn's connection
-  # (Ai::Conversation), which read it as Setting.ai_local_chat_first. shadow_rates: feature key =>
-  # the share of its runs that also run on its shadow route (Ai::Shadow).
+  # - chat_followers: the features that use chat's models (Ai::ChatFollowers), which `routes`
+  #   already holds for them;
+  # - vector_store_backend: :openai (the `embed` route's endpoint is a vector store), :pgvector,
+  #   :qdrant, or nil without a store;
+  # - max_tool_rounds and response_timeout (seconds): the bounds on a chat turn;
+  # - local_chat_first: chat goes first on local model hosts (Setting.ai_local_chat_first);
+  # - shadow_rates: feature key => the share of its runs that also run on its shadow route.
   def initialize(endpoints: [], models: [], routes: {}, chat_followers: [], vector_store_backend: nil, source: :ui,
                  max_tool_rounds: DEFAULT_TOOL_ROUNDS, response_timeout: DEFAULT_TURN_SECONDS, local_chat_first: false,
                  shadow_rates: {})

@@ -416,7 +416,6 @@ en:
           unavailable: Turn document search on to re-index.
         delete_older:
           queued: Deleting older document copies.
-          invalid_threshold: Use a score threshold from 0 to 1.
       features:
         about:
           chat: Answers questions about your finances.

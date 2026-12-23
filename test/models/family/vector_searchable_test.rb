@@ -359,6 +359,17 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     assert_equal :family_store, VectorStore::Openai.for_store(url, family: @family)
   end
 
+  test "deleting a family deletes an empty store made on its own key with that key" do
+    Ai::Embeddings.stubs(:identity).returns("openai:openai/text-embedding-3-small+0123456789ab")
+    family = Family.create!(name: "Leaving", vector_store_id: "vs-own", vector_store_endpoint: "https://api.openai.com/v1",
+                            vector_store_identity: "openai:openai/text-embedding-3-small+0123456789ab")
+    own_store = mock("own_store")
+    own_store.expects(:delete_store).with(store_id: "vs-own").returns(ok)
+    VectorStore.stubs(:adapter).with(family:).returns(own_store)
+
+    family.destroy!
+  end
+
   test "re-indexing makes and records the new copy before deleting the older one" do
     older = older_copy
     current = mock("current_store")

@@ -354,7 +354,9 @@ module Family::VectorSearchable
         { store_id:, adapter: document_adapter(held.first), unattached: held.select { _1.metadata.to_h["cleanup_error"].present? }.map(&:provider_file_id) }
       end
       if vector_store_id.present? && stores.none? { _1[:store_id] == vector_store_id }
-        stores << { store_id: vector_store_id, adapter: VectorStore.adapter_for(vector_store_backend, endpoint_url: vector_store_endpoint), unattached: [] }
+        # With no document to say so, only the store in use now is known to be on the family's own key.
+        adapter = current_vector_store? ? vector_store_adapter : VectorStore.adapter_for(vector_store_backend, endpoint_url: vector_store_endpoint)
+        stores << { store_id: vector_store_id, adapter:, unattached: [] }
       end
       @vector_stores = stores
     end

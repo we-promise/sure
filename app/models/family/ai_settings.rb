@@ -29,13 +29,9 @@ module Family::AiSettings
     effective_assistant_type == "external"
   end
 
-  # The models `feature` runs on for this family, in order: chat's when it uses those (the family's
-  # own chat list if it has one), else its own list (nothing when that's off), else the server's. An
-  # own chat list keeps the server's agents after it, since a household can't list one and external
-  # chat runs only on them. An operator model runs on the family's key when the family holds one on
-  # that endpoint; a family model always does. Embedding keeps the server's one
-  # model, on the family's key when it holds one; the shadow routes are the operator's experiment, on
-  # the operator's keys.
+  # The models `feature` runs on for this family, in order: chat's when it follows chat, else the
+  # family's own list, else the server's. Every one runs on the family's key where it holds one,
+  # except the shadow routes: they're the operator's experiment, on the operator's keys.
   def ai_routes_for(feature, config: Ai::Config.current)
     feature = feature.to_s
     return family_keyed(config.routes_for(feature)) if feature == "embed"
