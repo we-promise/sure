@@ -27,9 +27,19 @@ export default class extends Controller {
 
     clearTimeout(this.timeout);
     this.timeout = setTimeout(() => {
+      this.timeout = null;
       this.element.requestSubmit();
     }, this.#debounceTimeout(target));
   };
+
+  // Stops the timer of a change not submitted yet, leaving the submission to
+  // the caller. Returns whether there was one.
+  hold() {
+    if (!this.timeout) return false;
+    clearTimeout(this.timeout);
+    this.timeout = null;
+    return true;
+  }
 
   #getTriggerEvent(element) {
     // Check if element has explicit trigger event set

@@ -29,11 +29,17 @@ export default class extends Controller {
     this._frame = this.element.closest("turbo-frame");
     this._onKeydown = this.#onKeydown.bind(this);
     this._onClose = this.#onClose.bind(this);
+    this._onSubmitStart = this.#onSubmitStart.bind(this);
+    this._onSubmitEnd = this.#onSubmitEnd.bind(this);
+    this._submitting = new Set();
     this._pressTarget = null;
     this._reloading = false;
 
     this.element.addEventListener("keydown", this._onKeydown);
     this.element.addEventListener("close", this._onClose);
+    // On the document: Turbo reports a form that has left the page there.
+    document.addEventListener("turbo:submit-start", this._onSubmitStart);
+    document.addEventListener("turbo:submit-end", this._onSubmitEnd);
 
     if (this.element.matches(":modal")) return;
     // Back restores a dialog cached open as a plain open one: no backdrop, no
@@ -50,6 +56,8 @@ export default class extends Controller {
   disconnect() {
     this.element.removeEventListener("keydown", this._onKeydown);
     this.element.removeEventListener("close", this._onClose);
+    document.removeEventListener("turbo:submit-start", this._onSubmitStart);
+    document.removeEventListener("turbo:submit-end", this._onSubmitEnd);
 
     // Replaced while still open: one drawer linking to the next inside the
     // same frame. The link that did it left with this dialog, so focus would
@@ -143,10 +151,60 @@ export default class extends Controller {
 
   // close() is followed by the close event, so the page is visited only once
   // per closing.
-  #reloadPage() {
+  async #reloadPage() {
     if (!this.reloadOnCloseValue || this._reloading) return;
     this._reloading = true;
+    // A modal has already left the page with its frame, forms included.
+    if (this.element.isConnected && !(await this.#savePendingEdits())) return;
     Turbo.visit(window.location.href);
+  }
+
+  // The reload would drop an edit whose save has not been sent, and could show
+  // the page as it was before one still under way. A frame aborts its running
+  // submission when another starts, so the waiting saves are held back and then
+  // sent one at a time. Returns false when a save failed, as the response to it
+  // takes this dialog's place.
+  async #savePendingEdits() {
+    const waiting = this.#holdWaitingForms();
+    const saved = await Promise.all(
+      Array.from(this._submitting, (form) => this.#submitEnd(form)),
+    );
+    if (!saved.every(Boolean)) return false;
+
+    for (const form of waiting) {
+      if (!form.isConnected || !form.checkValidity()) continue;
+      form.requestSubmit();
+      if (!(await this.#submitEnd(form))) return false;
+    }
+    return true;
+  }
+
+  #holdWaitingForms() {
+    return Array.from(this.element.querySelectorAll("form")).filter((form) =>
+      this.application
+        .getControllerForElementAndIdentifier(form, "auto-submit-form")
+        ?.hold(),
+    );
+  }
+
+  #submitEnd(form) {
+    return new Promise((resolve) => {
+      const onEnd = ({ detail }) => {
+        if (detail.formSubmission.formElement !== form) return;
+        document.removeEventListener("turbo:submit-end", onEnd);
+        resolve(detail.success);
+      };
+      document.addEventListener("turbo:submit-end", onEnd);
+    });
+  }
+
+  #onSubmitStart({ detail }) {
+    const form = detail.formSubmission.formElement;
+    if (this.element.contains(form)) this._submitting.add(form);
+  }
+
+  #onSubmitEnd({ detail }) {
+    this._submitting.delete(detail.formSubmission.formElement);
   }
 
   #focusables() {
