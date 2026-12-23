@@ -31,6 +31,15 @@ class Assistant::Function::GetTransactionsTest < ActiveSupport::TestCase
     end
   end
 
+  test "a date longer than the parser accepts is refused by name too" do
+    value = "2" * 129
+
+    %w[start_date end_date].each do |key|
+      error = assert_raises(ArgumentError) { @function.call(key => value) }
+      assert_equal "#{key} is not a valid YYYY-MM-DD date: #{value.truncate(40)}", error.message
+    end
+  end
+
   test "filters by start and end date, and ignores blank ones" do
     @transaction.entry.update!(name: "Dated purchase 7731", date: Date.new(2026, 3, 15))
     count = ->(dates) { @function.call({ "search" => "Dated purchase 7731" }.merge(dates))[:total_results] }
