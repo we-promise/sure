@@ -73,10 +73,13 @@ hu:
           builtin:
             title: Az asszisztensed bekapcsol.
             body: Ez bekapcsolja az alkalmazáson belüli asszisztenst a fiókodban. Hogy melyik MI-szolgáltatót használja, és hogy elérhető-e, továbbra is a példány MI-beállításaitól függ.
-            not_configured: 'Ezen a példányon még nincs beállítva MI-szolgáltató. Egy adminisztrátor itt adhat hozzá egyet: Beállítások → Saját üzemeltetés.'
+            not_configured: "Ezen a példányon még nincs beállítva AI-szolgáltató. Egy adminisztrátor itt adhat hozzá egyet: Beállítások → AI-funkciók."
+            not_configured_config_file: Ezen a példányon még nincs AI-szolgáltató beállítva. Itt az AI az AI-konfigurációs fájllal (AI_CONFIG) van beállítva, ezért a szerver üzemeltetője ott tud hozzáadni egyet.
             unavailable: A háztartásod jelenlegi MI-beállításai nem futtatják az alkalmazáson belüli asszisztenst, ezért nem fog válaszolni, amíg egy adminisztrátor meg nem változtatja őket.
           external:
             title: Csatlakoztasd az ügynöködet, amikor készen állsz.
+            link: Csatlakoztasd a Csatlakoztatott ügynökök menüpontban
+            body: Ez az AI bekapcsolva tartja a fiókodnál. Ha a háztartásod külső csevegésre van állítva, a beszélgetések a beállított külső asszisztensedet használják a beépített %{product_name}-asszisztens helyett, ugyanabban a csevegőfelületen. A %{product_name} továbbra is kezeli az importálást, a kategorizálást és a többi alapfolyamatot. Az ügynököd MCP-n vagy sure-cli-n keresztül léphet vele kapcsolatba. Ez a választás nem állítja be a csevegés háttérrendszerét, és nem hoz létre, nem módosít és nem távolít el kapcsolatot.
           admin_html: Ez csak a saját fiókodra vonatkozik. Adminként te választod ki, hogy a háztartásod mely AI-funkciókat használja, és a(z) %{link} oldalon láthatod, hogy mindegyik mit küld.
           features_link: AI-funkciók
         household:

@@ -4,10 +4,11 @@ ca:
     ai:
       usage:
         unknown_cost: N/D
+        no_price: Sense preu
         breakdown:
           title: Per funció i model
           feature: Funció
-          model: Punt final / model
+          model: Proveïdor / model
           calls: Crides
           input: Tokens d'entrada
           output: Tokens de sortida
@@ -17,6 +18,8 @@ ca:
             one: "%{count} crida sense preu"
             other: "%{count} crides sense preu"
         show:
+          page_title: Historial d'ús
+          subtitle: Què ha fet servir cada funció d'IA i quant ha costat.
           col_cost: Cost
           col_date: Data
           col_model: Model
@@ -40,7 +43,7 @@ ca:
           cost_by_key: "%{server} amb les claus d'aquest servidor, %{own} amb les nostres claus"
           our_key: La nostra clau
           col_feature: Funció
-          cancelled: Cancel·lat
+          cancelled: Cancel·lades
           recent_usage_scope: Cada crida mostra totes les seves sol·licituds, fins i tot les que queden fora de les dates seleccionades, de manera que el seu total pot diferir dels totals de dalt, que només compten les sol·licituds dins de l'interval.
           requests_in_calls:
             one: "%{count} sol·licitud, reintents inclosos"

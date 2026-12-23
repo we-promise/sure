@@ -1,0 +1,41 @@
+---
+ca:
+  ai:
+    spend_limits:
+      endpoint: el límit del servidor per a %{name}
+      operator_family: el límit de l'administrador del servidor per a aquesta llar
+      own: el límit propi de la llar
+    availability:
+      blocked_by_admin:
+        member: El teu administrador de la llar ha desactivat la IA per a tu.
+      capability_missing:
+        admin: "%{feature} no està disponible: cap dels models d'IA configurats ho pot fer. Revisa els models a Configuració → IA del servidor."
+      cost_cap_reached:
+        admin: "S'ha assolit el límit de despesa d'IA: %{limit} (%{cap}). %{feature} està en pausa fins a %{resets_on}, quan es reactivaran els models de pagament; els models gratuïts continuen funcionant."
+        member: "S'ha assolit el límit de despesa d'IA: %{limit} (%{cap}). %{feature} està en pausa fins a %{resets_on}, quan es reactivaran els models de pagament; els models gratuïts continuen funcionant."
+        without_detail: S'ha assolit el límit de despesa d'IA. %{feature} està en pausa fins que es reiniciï; els models gratuïts continuen funcionant.
+      down:
+        admin: "%{feature} no està disponible: %{endpoint} %{problem}. Consulta Configuració → IA del servidor."
+        member: "%{feature} no està disponible: %{endpoint} %{problem}."
+      consent_outdated:
+        admin: "%{feature} està en pausa: ara envia més del que la llar va acceptar. Revisa-ho a Configuració → Funcions d'IA."
+        member: "%{feature} està en pausa fins que un administrador de la llar revisi què envia ara."
+      no_family_consent:
+        admin: "%{feature} està desactivat per a la teva llar. Activa'l a Configuració → Funcions d'IA."
+        member: "%{feature} està desactivat per a la teva llar. Un administrador de la llar el pot activar."
+      not_configured:
+        admin: "%{feature} no està disponible: no hi ha cap model d'IA configurat per a això. Afegeix-ne un a Configuració → IA del servidor."
+    down:
+      model_missing: no té el model
+      no_credit: no té crèdit
+      rate_limited: no accepta més peticions de moment
+      timeout: no ha respost a temps
+      unauthorized: ha rebutjat la seva clau
+      unreachable: no es pot contactar
+      upstream: està fallant
+    consent_rows:
+      shadow_categorize: "Categories: comparació amb un segon model"
+    prompts_logged: Els prompts i les respostes, incloses les dades financeres, també es poden registrar a Langfuse a %{host}. Qui gestiona aquest servidor les hi pot llegir.
+    sends:
+      document_chunks: Fragments de text dels teus documents emmagatzemats, cap a un model d'embeddings
+      whole_documents: Els teus documents emmagatzemats, com a fitxers complets, cap a un magatzem de vectors

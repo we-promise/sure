@@ -1,0 +1,44 @@
+---
+vi:
+  settings:
+    ai:
+      prompts:
+        label: Lời nhắc
+        info: Các hướng dẫn Sure đưa cho mô hình. Tự động chọn phiên bản phù hợp với mô hình. Đơn giản thêm một ví dụ câu trả lời, dành cho mô hình nhỏ.
+        info_two: Các hướng dẫn Sure đưa cho mô hình.
+        edit: Sửa
+        edit_named: Sửa lời nhắc cho %{feature}
+        automatic_picked: Tự động (%{version})
+        versions:
+          automatic: Tự động
+          standard: Tiêu chuẩn
+          simple: Đơn giản
+          anthropic: Dành cho Claude
+          own: Tự viết
+        prompt_field:
+          version: Phiên bản
+          version_info: Tự động chọn phiên bản phù hợp với mô hình. Đơn giản thêm một ví dụ về câu trả lời, dành cho mô hình nhỏ và máy chủ bỏ qua định dạng nghiêm ngặt.
+          version_info_two: Tự động là phiên bản của chính Sure. Tự viết bắt đầu từ phiên bản đó.
+          words: Hướng dẫn
+          our_words: Hướng dẫn của chúng ta
+          limit: Những nội dung này thay thế hướng dẫn của Sure. Tối đa %{count} ký tự.
+          limit_chat: Những nội dung này thay thế hướng dẫn của Sure, kể cả các giới hạn của Sure về tư vấn tài chính. Tối đa %{count} ký tự.
+          limit_insight: Tối đa %{count} ký tự. %%{title}, %%{body}, %%{period} và %%{facts} sẽ được điền vào.
+          format_missing: "Điều này bỏ đi ví dụ {\"%{key}\": ...} mà mô hình nhỏ cần, nên một số câu trả lời có thể không dùng được."
+          insight_dig_in: Tìm hiểu thêm với AI
+          insight_dig_in_help: Câu hỏi được gửi khi bạn mở một thông tin chi tiết trong trò chuyện.
+          save: Lưu
+          save_named: Lưu %{name}
+          names:
+            chat_system: hướng dẫn của trò chuyện
+            insight_dig_in: câu hỏi cho thông tin chi tiết
+            categorize_transactions: Hướng dẫn của Danh mục
+            detect_merchants: Hướng dẫn của Nhà cung cấp
+        show:
+          title: Lời nhắc %{feature}
+          dropped:
+            title: Một lời nhắc thứ hai đã bị gác lại
+            body: Giờ mỗi tính năng chỉ có một lời nhắc, bất kể nhà cung cấp nào chạy nó. Bạn có hai, nên lời nhắc của nhà cung cấp đang dùng được giữ lại. Lời nhắc còn lại hiển thị bên dưới cho đến khi bạn lưu trang này.
+        update:
+          saved: Đã lưu lời nhắc.
+          invalid: Hãy chọn một phiên bản.

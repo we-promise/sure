@@ -1,0 +1,12 @@
+---
+ca:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: Les funcions d'IA ara s'executen amb les transaccions de la teva llar a %{product_name}
+      greeting: Hola %{name},
+      intro: "%{admin} ha activat a %{product} les funcions d'IA que s'executen en segon pla amb les transaccions de la llar, inclosa la teva. S'executen sense que ningú ho demani, per això t'ho fem saber."
+      an_admin: Un administrador de la llar
+      sends: "Envia el model d'IA:"
+      own_switch: Les funcions d'IA que tu mateix inicies, com el xat, continuen seguint la teva pròpia configuració d'IA.
+      settings_button: La teva configuració d'IA
+      footer_note: Un administrador de la llar pot desactivar aquestes funcions a Configuració → Funcions d'IA.

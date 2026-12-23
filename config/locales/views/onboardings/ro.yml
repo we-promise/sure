@@ -68,10 +68,13 @@ ro:
           builtin:
             title: Asistentul tău se activează.
             body: Astfel activezi asistentul integrat pentru contul tău. Ce furnizor AI folosește și dacă este disponibil depind în continuare de setările AI ale acestei instanțe.
-            not_configured: Nu există încă niciun furnizor AI configurat pe această instanță. Un administrator poate adăuga unul din Setări → Găzduire proprie.
+            not_configured: Nu există încă niciun furnizor IA configurat pe această instanță. Un administrator poate adăuga unul din Setări → Funcții IA.
+            not_configured_config_file: Nu este configurat încă niciun furnizor IA pe această instanță. IA aici este stabilită de fișierul de configurare IA (AI_CONFIG), deci cel care administrează serverul adaugă unul acolo.
             unavailable: Setările AI actuale ale gospodăriei nu rulează asistentul integrat, așa că nu va răspunde până când un administrator nu le schimbă.
           external:
             title: Conectează-ți agentul când ești gata.
+            link: Conectează-l în Agenți conectați
+            body: Asta păstrează IA activată pentru contul tău. Când gospodăria ta este configurată pentru chat extern, conversațiile folosesc asistentul extern configurat în loc de asistentul integrat al %{product_name}, în aceeași interfață de chat. %{product_name} se ocupă în continuare de importuri, categorizare și alte procese ale sistemului de evidență. Agentul tău poate interacționa cu el prin MCP sau sure-cli. Această alegere nu configurează backendul de chat și nu creează, nu modifică și nu elimină nicio conexiune.
           admin_html: Aceasta se aplică doar contului tău. Ca administrator, alegi ce funcții de IA folosește gospodăria ta și vezi ce trimite fiecare pe pagina %{link}.
           features_link: Funcții IA
         household:

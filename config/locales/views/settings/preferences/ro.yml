@@ -8,6 +8,13 @@ ro:
         date_format: Format dată
         general_subtitle: Configurează-ți preferințele
         general_title: General
+        ai_title: IA
+        ai_subtitle: Setarea ta IA. Nu schimbă setarea altcuiva.
+        ai_enabled: Folosește IA
+        ai_enabled_hint: Pentru chat, plăți recurente și căutarea în documente. Ele trimit mesajele, tranzacțiile și documentele tale către furnizorul IA al acestui server, fără să le anonimizeze. Funcțiile IA pe care un administrator al familiei le-a activat pentru gospodărie continuă să ruleze.
+        household_ai: Gospodăria ta are activat
+        household_ai_none: Nicio funcție IA
+        household_ai_sends: Ce trimite fiecare
         default_period: Perioadă implicită
         default_account_order: Ordine implicită conturi
         language: Limbă

@@ -1,0 +1,732 @@
+---
+ca:
+  settings:
+    ai:
+      not_authorized: Només qui gestiona aquest servidor pot canviar els seus proveïdors d'IA.
+      read_only:
+        ui: Aquesta configuració d'IA no es pot canviar ara mateix.
+        config_file: La IA es defineix amb el fitxer de configuració d'IA (AI_CONFIG), així que aquesta configuració no es pot canviar aquí.
+        legacy_env: La IA es defineix amb les antigues variables d'entorn d'IA, així que aquesta configuració no es pot canviar aquí.
+      read_only_banner:
+        config_file_title: Definit pel fitxer de configuració d'IA
+        config_file: Aquesta configuració prové del fitxer de configuració d'IA (AI_CONFIG) i aquí només es pot llegir. Canvia el fitxer i reinicia els processos d'IA.
+        legacy_env_title: Definit per les antigues variables d'entorn d'IA (obsoletes)
+        legacy_env: Aquesta configuració prové de variables d'entorn obsoletes i aquí només es pot llegir. Executa `bin/rails ai:export_config > ai.yml` i munta el fitxer com a AI_CONFIG, o elimina les variables per gestionar la IA en aquestes pàgines.
+      "yes": Sí
+      "no": "No"
+      ask_manager: Pregunta a qui executa aquest servidor.
+      matches: "%{count} coincidències"
+      places:
+        local: "%{name}, a la xarxa pròpia d'aquest servidor"
+        cloud: "%{name}, un servei extern"
+      abilities:
+        chat: xat
+        categorize: categories
+        detect_merchants: comerços
+        bill_setup: factures
+        extract_pdf: PDF
+        embed: documents
+      thinking:
+        label: Raonament
+        for: Raonament per a %{model} a %{feature}
+        info: Més raonament és més lent i costa més.
+        default: Per defecte del model
+        none: Desactivat
+        low: Baix
+        medium: Mitjà
+        high: Alt
+      model_list:
+        add: Afegeix un model
+        add_to: Afegeix un model a %{feature}
+        actions: Accions per a %{model} a %{feature}
+        move_up: Mou amunt
+        move_down: Mou avall
+        remove: Elimina
+        paused: En pausa pel límit de despesa del seu proveïdor
+        on_our_key: "%{name}, amb la nostra clau"
+        more_from: Més de %{name}...
+        another_provider: Un altre proveïdor...
+      spend:
+        of_cap: "%{spent} de %{cap} aquest mes"
+        no_cap: "%{spent} aquest mes"
+      protocols:
+        compatible: Compatible amb OpenAI
+        anthropic: Anthropic
+        jev: Jev
+      json_modes:
+        auto: Automàtic
+        strict: Esquema JSON estricte
+        json_object: Objecte JSON
+        none: Cap
+      probe_checks:
+        models: Llista els models
+        chat: Envia un xat petit
+      capabilities:
+        tools: Eines
+        vision: Visió
+        documents: Documents
+        ocr: OCR
+        thinking: Raonament
+        streaming: Flux de respostes
+        structured_output: Sortida estructurada
+        embedding: Embeddings
+        judge: Jutge
+        calibrated_confidence: Confiança calibrada
+      capability_help:
+        tools: Crida les eines de l'assistent.
+        vision: Llegeix imatges, com les pàgines de PDF.
+        documents: Llegeix els PDF enviats sencers.
+        ocr: Transcriu les imatges de pàgines a text.
+        thinking: Accepta un nivell de raonament.
+        streaming: Envia les seves respostes a mesura que les escriu.
+        structured_output: Respon amb una forma JSON donada.
+        embedding: Converteix el text en vectors per a la cerca de documents.
+        judge: Tria entre respostes donades en lloc d'escriure'n una.
+        calibrated_confidence: Indica com de segura és cada resposta.
+      server:
+        show:
+          title: IA del servidor
+          subtitle: Els proveïdors d'IA que fa servir aquest servidor i en què s'executa cada funció. Els canvis aquí afecten totes les llars.
+          subtitle_one_household: "Els proveïdors d'IA que fa servir aquest servidor. Tria aquí els models de cada funció:"
+          features_link: Funcions d'IA
+          total: "%{spent} aquest mes"
+          nothing_yet: Encara no hi ha res configurat
+          providers: Proveïdors
+          no_providers: Afegeix un proveïdor per començar a fer servir la IA.
+          no_models: Encara no hi ha models.
+          add_provider: Afegeix un proveïdor
+          manage: Gestiona
+          details: Detalls
+          manage_named: Gestiona %{name}
+          models: Models per a cada funció
+          models_subtitle: S'usa el primer model. Els següents prenen el relleu quan aquest falla o està ocupat.
+          chat_options: Respostes del xat
+          response_timeout: Límit de temps (segons)
+          response_timeout_info: Quant pot trigar una resposta abans que Sure l'aturi.
+          max_tool_rounds: Rondes de consultes
+          max_tool_rounds_info: Quantes vegades pot consultar alguna cosa una resposta abans d'haver de contestar.
+          chat_first: Respon primer el xat
+          chat_first_info: Al teu propi servidor de models, el xat va abans que les tasques en segon pla, i Aturar acaba la resposta a l'instant.
+          save: Desa
+          save_chat_options: Desa les opcions del xat
+        households:
+          title: Límits de les llars
+          subtitle: Quant ha gastat cada llar amb les claus d'aquest servidor aquest mes, i el màxim que pot gastar.
+          limit: Límit mensual (US$), en blanc per no tenir-ne
+          limit_for: Límit mensual per a %{family}, en US$
+          save: Desa
+          save_for: Desa el límit per a %{family}
+          usage: En què s'ha gastat
+          privacy: Aquí no es mostren les claus, els models ni la despesa pròpia d'una llar.
+        agents:
+          title: Agents que poden respondre xats
+          subtitle: Cada llar ho activa per a si mateixa, a Xat dins de Funcions d'IA.
+          subtitle_many: Cada llar ho activa per a si mateixa, a Xat dins de Funcions d'IA. El primer respon. El següent pren el relleu si cau.
+          features_link: Funcions d'IA
+          actions: Accions per a %{name}
+          no_model: Encara no s'ha triat cap model
+      endpoints:
+        family_loss: "Les llars en perdran: %{keys} de les seves pròpies claus, %{models} dels seus propis models i %{entries} llocs a les seves llistes, en %{families} llars."
+        family_routes_off:
+          one: Una llista que una llar ha triat no té cap altre model, així que aquella funció s'aturarà per a aquella llar.
+          other: "%{count} llistes que les llars han triat no tenen cap altre model, així que aquestes funcions s'aturaran per a elles."
+        presets:
+          title: Afegeix un proveïdor
+          search: Cerca proveïdors o models
+          none_match: Cap proveïdor coincideix.
+          agent: Agent · només respon xats
+          own_server: Al teu propi servidor
+          choose_model: Tu tries el model
+          categories_only: Només categories
+          set_up: Configura
+          set_up_another: Configura'n un altre
+          set_up_named: Configura %{name}
+          existing: Afegeix un model a un proveïdor que ja tinguis
+          add_model: Afegeix un model
+          add_model_to: Afegeix un model a %{name}
+          not_listed: No apareix a la llista?
+          not_listed_help: Qualsevol proveïdor o agent que funcioni com el servei d'OpenAI servirà.
+          set_up_provider: Configura un proveïdor
+          set_up_agent: Configura un agent
+        new:
+          title: Afegeix %{name}
+          custom: Afegeix un altre proveïdor
+          custom_agent: Afegeix un altre agent
+          outside: Les teves dades van a %{name}.
+          own_server: Les teves dades van al teu propi servidor.
+          custom_help: Les teves dades van a l'adreça que introdueixis.
+          agent_help: Els xats van a l'adreça que introdueixis. Un agent respon amb el seu propi model, i no pot fer categories, comerços, factures ni importació de PDF.
+          protocol: Funciona com
+          get_key: Obtén una clau
+          check_note: En desar, s'envia una petició de prova petita, per la qual els proveïdors de pagament cobren.
+          later: El seu nom, el temps límit i altres opcions es poden canviar després.
+          add: Afegeix un proveïdor
+          add_agent: Afegeix un agent
+          unknown_preset: Aquest proveïdor no està disponible.
+        create:
+          created: "%{name} afegit."
+          choose_model: "%{name} afegit. Ara tria'n el model."
+        update:
+          updated: Proveïdor desat.
+        destroy:
+          deleted: "%{name} eliminat."
+        use_for_chat:
+          done: El xat ara fa servir %{name}.
+        show:
+          used_by: Fet servir per %{features}
+          unused: Encara cap funció no el fa servir
+          use_for_chat_title: El xat encara no té cap model
+          use_for_chat_body: Vols fer servir %{model} per al xat? Les categories, els comerços, les factures i la importació de PDF també fan servir els models del xat, quan poden fer la feina.
+          use_for_chat: Fes-lo servir per al xat
+          agent_access: "%{name} necessita la seva pròpia connexió a Sure per consultar dades. Sense ella, només veu el que s'escriu al xat."
+          agent_access_link: Connecta'l
+          agent_chats: Cada llar decideix si un agent respon els seus xats.
+          agent_chats_link: Funcions d'IA
+          agent_model: Model
+          models: Models
+          no_models: Encara no hi ha models.
+          no_abilities: Cap funció pot fer servir això. Edita'l per indicar què pot fer.
+          edit_model: Edita
+          edit_model_named: Edita %{name}
+          delete_model: Elimina
+          delete_model_named: Elimina %{name}
+          delete_model_title: Eliminar %{name}?
+          delete_model_body: Cada funció que el llista deixarà de fer-lo servir.
+          add_model: Afegeix un model
+          choose_agent_model: Tria'n el model
+          change_agent_model: Canvia
+          delete: Elimina el proveïdor
+          delete_agent: Elimina l'agent
+          delete_affects: En eliminar-lo, s'afectaran %{features}.
+          delete_title: Eliminar %{name}?
+          delete_body: La seva clau i els seus models s'eliminaran, i cada funció deixarà de fer-los servir. Això no es pot desfer.
+        form:
+          connection: Connexió
+          chats: Xats
+          requests: Peticions
+          protocol: Proveïdor
+          base_url: Adreça
+          base_url_placeholder: https://api.example.com/v1
+          base_url_blank_info: En blanc, s'usa l'adreça pròpia del proveïdor.
+          base_url_info: Un servidor de la teva xarxa pot fer servir http.
+          base_url_jev_info: Per a Jev, Sure afegeix /v1/systemone a l'adreça. Si l'introdueixes, s'elimina en desar.
+          api_key: Clau
+          api_key_optional: Clau, si en necessita una
+          api_key_help: Hi ha una clau desada. Escriu-ne una de nova per substituir-la.
+          api_key_not_saved: La clau que has introduït no s'ha desat. Introdueix-la de nou.
+          remove_api_key: Elimina la clau desada
+          own_network: A la teva pròpia xarxa
+          own_network_info: Sure li envia menys peticions alhora, i informa que les dades es queden a la xarxa pròpia d'aquest servidor.
+          docker_help: Per a un servidor que corre al host de Docker, fes servir http://host.docker.internal:PORT/v1. Si hi ha un proxy, afegeix host.docker.internal a NO_PROXY.
+          monthly_cost_cap: Límit mensual en US$, en blanc per no tenir-ne
+          monthly_cost_cap_info: Compta l'ús de tothom amb aquesta clau en aquest mes natural (UTC). En arribar al límit, s'aturaran els models que costen diners. Els gratuïts continuen funcionant.
+          name: Nom
+          name_info: Lletres, xifres, punts, guions o guions baixos. Les despeses es registren amb aquest nom, així que canviar-lo reinicia el total d'aquest mes.
+          timeout_seconds: Temps límit (segons)
+          timeout_seconds_info: Quant espera Sure una resposta. Un servidor lent en necessita més.
+          json_mode: Mode JSON
+          json_mode_info: Com demana Sure respostes que pugui llegir. Automàtic serveix per gairebé tots els servidors.
+          max_retries: Reintents
+          max_retries_info: Quantes vegades repeteix Sure una petició que ha fallat.
+          parallel_requests: Peticions alhora
+          probe_check: Comprova
+          probe_check_info: Què demana la comprovació. Un xat petit també detecta un saldo gastat, però costa una mica.
+          streaming: Mostra les respostes a mesura que s'escriuen
+          streaming_info: Desactiva-ho per a un servidor que no pot transmetre en flux. Cada resposta arribarà sencera.
+          responses_api: API de Responses
+          responses_api_info: El xat fa servir l'API de Responses d'OpenAI en lloc de les completions de xat.
+          vector_store: Guarda documents
+          vector_store_info: Aquest servidor guarda els documents per si mateix, com els magatzems de vectors d'OpenAI. Després apareix com un magatzem a Documents.
+          exact_base_url: Fes servir l'adreça tal com està escrita
+          exact_base_url_info: No afegeixis /v1 a l'adreça.
+          extra_headers: Capçaleres extra (JSON)
+          extra_headers_info: "Introdueix JSON, com ara {\"X-Organization-Id\": \"123\"}. S'envia amb cada petició. Els valors no es tornen a mostrar mai."
+          chat_headers_info: Indica a l'agent a quin xat pertany un missatge, perquè cada xat mantingui la seva memòria. {session_id} es converteix en l'identificador del xat. Els valors no es tornen a mostrar mai.
+          extra_headers_set: "%{names} configurades. Introdueix-ne de noves per substituir-les."
+          extra_headers_not_saved: Les capçaleres que has introduït no s'han desat. Introdueix-les de nou.
+          remove_extra_headers: Elimina les capçaleres desades
+          agent_id: Quin agent
+          agent_id_info: OpenClaw pot executar diversos agents. Això tria el que respon.
+          allowed_emails: Qui la pot fer servir
+          allowed_emails_info: Adreces de correu separades per comes. En blanc permet a tothom de les llars que l'hagin activat.
+          save: Desa
+      models:
+        picker:
+          title: Afegeix un model a %{name}
+          search: Cerca o escriu un nom
+          set_up: Configura
+          not_listed: No apareix a la llista? Escriu-ne el nom complet i després tria Configura.
+          loading: Carregant els models de %{name}...
+          none_match: Cap model coincideix. Tria Configura per fer servir el nom que has escrit.
+        available:
+          unreachable: No es pot contactar amb %{name}, així que escriu el nom.
+          unauthorized: "%{name} ha rebutjat la clau. Revisa-la o escriu el nom."
+          unknown: Sure no sap què pot fer aquest
+          added: Afegit
+          add: Afegeix
+          add_named: Afegeix %{name}
+          choose: Tria
+          set_up: Configura
+          set_up_named: Configura %{name}
+        new:
+          title: Afegeix un model
+        create:
+          created: "%{name} afegit."
+        update:
+          updated: "%{name} desat."
+        destroy:
+          deleted: "%{name} eliminat."
+        form:
+          name: Nom
+          name_help: El nom del model tal com el coneix el servidor.
+          from_server: Omplert a partir del que diu %{name} sobre aquest model. Canvia el que sigui incorrecte.
+          embedding_untold: No diu si un model és per a embeddings. Si aquest ho és, marca només Embeddings.
+          guessed: "%{name} no ha dit què pot fer aquest model. Revisa què està marcat abans de desar."
+          capabilities: Què pot fer
+          capabilities_help: Dades del model. Una funció només pot fer servir models amb el que necessita.
+          context_window: Finestra de context (tokens)
+          unknown: Desconegut
+          max_output_tokens: Límit de resposta (tokens)
+          none: Cap
+          batch_size: Elements per crida
+          embedding_dimensions: Dimensions dels embeddings
+          ocr_prompt: Prompt d'OCR
+          prices: Preus (US$ per milió de tokens)
+          prices_help: En blanc, s'usa el preu publicat, quan Sure el coneix.
+          price_input: Entrada
+          price_output: Sortida
+          price_cache_read: Lectura de memòria cau
+          price_cache_write: Escriptura a memòria cau
+          registry_price: Preu publicat
+          no_price: "Sense preu: la despesa d'aquest model no es compta, i s'atura quan s'assoleix un límit."
+          save: Desa
+          create: Afegeix el model
+      routes:
+        feature:
+          same_as_chat: Igual que el xat
+          no_model: Encara no hi ha cap model, així que això no pot funcionar.
+        models:
+          no_model: Encara no hi ha cap model, així que això no pot funcionar.
+          chat_shared: Totes les funcions amb «Fes servir els models del xat» activat també els fan servir.
+          chat_empty: El xat encara no té cap model.
+          chat_cannot: Cap model del xat pot fer això. Afegeix-ne un al xat, o desactiva-ho per triar-ne un.
+          chat_cannot_read_pdf: Cap model del xat pot llegir PDF. Afegeix-ne un al xat, o desactiva-ho per triar-ne un.
+          list_cannot: Cap d'aquests models pot fer això.
+        comparison:
+          name: Comparació de %{feature}
+          title: Compara amb un segon model
+          info: Un segon model fa una part de les mateixes execucions, per veure amb quina freqüència coincideixen els dos. Les seves respostes mai s'apliquen. Cada llar decideix si les seves transaccions hi participen.
+          rate: Part de les execucions, de 0 a 1
+          rate_info: Cada execució és un lot de transaccions. Cada comparació es paga igual que la pròpia execució.
+          save: Desa
+          save_rate: Desa la part d'execucions comparades
+      follow_chat:
+        label: Fes servir els models del xat
+        for: Fes servir els models del xat per a %{feature}
+        info: Fa servir els mateixos models i raonament que el xat, i canvia quan canvia el xat. Desactiva-ho per triar quins models, i de quines empreses, reben aquestes dades.
+      options:
+        update:
+          saved: Opcions del xat desades.
+          rate_saved: Comparació desada.
+          invalid_rate: La part ha de ser un número de 0 a 1.
+          invalid: Les rondes de consultes han de ser com a mínim 1, i el límit de temps com a mínim %{minimum} segons.
+      documents:
+        show:
+          title: Documents
+          search: Cerca dins dels documents
+          what: Permet que el xat i els agents connectats trobin coses als teus fitxers.
+          sends_pieces: Envia fragments dels teus documents a %{place}. El text es queda a la base de dades d'aquest servidor.
+          sends_files: Envia fitxers sencers a %{place}, que els guarda fins que se suprimeixen a Sure.
+          not_set_up: La cerca de documents no està configurada.
+          not_working: La cerca de documents no funciona.
+          by_name: El xat encara pot trobar fitxers pel seu nom.
+          paused: "En pausa. Ara també enviaria: %{additions}."
+          searchable:
+            one: 1 document es pot cercar
+            other: "%{count} documents es poden cercar"
+          processing: "%{count} en procés"
+          unreadable: "%{count} no es pot llegir"
+          unreadable_info: Normalment és un escaneig sense text.
+          search_threshold: Puntuació de coincidència
+          search_threshold_help: Els resultats menys semblants que això, de 0 a 1, s'exclouen. Una puntuació adequada depèn del model.
+          cost: "%{cost} aquest mes"
+          no_chat: Només un agent connectat pot cercar aquests fitxers fins que el xat estigui activat.
+          connected_agents: Agents connectats
+          chat_on_features: Configura el xat
+          for_server: Per a aquest servidor
+          store: Magatzem
+          store_info: On s'indexen els documents per a la cerca.
+          no_store: Cap
+          stores:
+            pgvector: La base de dades d'aquest servidor
+            endpoint: "%{provider} (%{name})"
+          qdrant: Sure encara no pot fer servir Qdrant, així que no s'indexa res. Tria un altre magatzem.
+          no_pgvector: Aquesta base de dades no té l'extensió pgvector, així que encara no pot guardar documents.
+          pieces:
+            one: 1 fragment de text
+            other: "%{count} fragments de text"
+          embedding_model: Model d'embeddings
+          embedding_model_info: Converteix el text en números perquè es pugui cercar. Els proveïdors que guarden fitxers sencers són opcions dins de Magatzem.
+          choose_model: Tria un model
+          no_embedding_model: Encara no hi ha cap model d'embeddings?
+          whole_files: Els fitxers sencers s'envien a aquest proveïdor i s'hi queden fins que se suprimeixen a Sure. Ell mateix fa els embeddings.
+          add_provider: Afegeix un model o proveïdor
+          unsaved: Aquesta opció encara no s'usa. Desa-la per usar-la.
+          provider: "Proveïdor: %{name}"
+          also_used_by: També la fan servir %{features}. Els canvis aquí s'apliquen també allà.
+          more_settings: Els seus models, temps límit i altres opcions
+          save_provider: Desa el proveïdor
+          changing: Canviar el magatzem o el model atura les cerques fins que els documents tornin a indexar-se.
+          save: Desa
+          "false": Les còpies ja indexades es queden on són. No s'indexa ni es cerca res de nou.
+        update:
+          model_gone: Aquesta opció s'ha eliminat. Tria de nou.
+          model_missing: Tria un model d'embeddings.
+          invalid_threshold: La puntuació de coincidència ha de ser un número de 0 a 1.
+          saved: Documents desats.
+        retention:
+          saved: Fitxers conservats desats.
+          ai_keep_document_files: Guarda els documents pujats
+          ai_keep_document_files_help: Desactivat, el fitxer d'un document pujat s'elimina en quedar indexat, així que no es pot tornar a indexar amb un altre model d'embeddings; en lloc d'això, torna'l a pujar. Els fitxers ja eliminats no tornen.
+          ai_keep_statement_files: Guarda els fitxers d'extractes
+          ai_keep_statement_files_help: Desactivat, el fitxer d'un extracte s'elimina en quedar indexat i en quedar definitiva la seva importació. Ja no es pot descarregar, tornar a llegir d'una altra manera ni tornar a indexar amb un altre model d'embeddings. Es mantenen les seves transaccions, detalls i còpia de cerca. Els fitxers ja guardats no s'eliminen en desactivar aquesta opció.
+          kept_on: "Guardat a: %{storage}."
+        older:
+          title: Còpies antigues de documents
+          older:
+            one: 1 document s'ha indexat amb %{where} i no es cerca.
+            other: "%{count} documents s'han indexat amb %{where} i no es cerquen."
+          older_model: "%{model} a %{name}"
+          older_model_own_key: "%{model} a %{name}, amb la clau de la teva llar"
+          older_store: un magatzem anterior de %{backend}
+          leftovers:
+            one: 1 fitxer no s'ha pogut eliminar d'un magatzem anterior. «Elimina les còpies antigues» ho torna a intentar.
+            other: "%{count} fitxers no s'han pogut eliminar d'un magatzem anterior. «Elimina les còpies antigues» ho torna a intentar."
+          not_kept:
+            one: 1 d'ells no es pot tornar a indexar perquè el seu fitxer no s'ha guardat. Torna'l a pujar per cercar-lo.
+            other: "%{count} d'ells no es poden tornar a indexar perquè els seus fitxers no s'han guardat. Torna'ls a pujar per cercar-los."
+          unindexed:
+            one: 1 extracte guardat encara no està indexat.
+            other: "%{count} extractes guardats encara no estan indexats."
+          reindex: Torna a indexar aquí
+          reindex_title: Tornar a indexar els documents?
+          reindex_body: Cada document guardat s'envia de nou a %{where}, i la seva còpia antiga s'elimina quan se'n fa la nova. Els documents el fitxer dels quals no s'ha guardat es queden tal com estan.
+          delete: Elimina les còpies antigues
+          delete_title: Eliminar les còpies antigues?
+          delete_body: Les còpies antigues s'eliminen dels magatzems que les tenen. Aquests documents no es cercaran fins que es tornin a pujar. Els extractes i els seus fitxers es queden a la caixa forta.
+        reindex:
+          queued: S'estan tornant a indexar els documents. Les còpies antigues s'eliminen a mesura que es fan les noves.
+          unavailable: Activa la cerca de documents per tornar a indexar.
+        delete_older:
+          queued: S'estan eliminant les còpies antigues dels documents.
+          invalid_threshold: Fes servir un llindar de puntuació de 0 a 1.
+      health:
+        create:
+          queued: Les comprovacions han començat. Els resultats apareixen aquí a mesura que acaben.
+        run_checks: Executa les comprovacions
+        check: Comprova
+        check_store: Comprova el magatzem de documents
+        at_limit: S'ha assolit el seu límit mensual, així que les crides de pagament amb la clau del servidor s'han aturat. La clau pròpia d'una llar no es veu afectada.
+        cost_note: Les comprovacions envien peticions petites inventades, per les quals cobren els proveïdors de pagament. Les teves dades no s'envien.
+        working: Funciona
+        unchecked: Encara no comprovat
+        model_problem: "%{model}: %{problem}"
+        provider_down: Aquest proveïdor %{problem}. De moment s'omet.
+        context_too_large: "Configurat amb una finestra de context de %{declared} tokens, però el servidor l'executa amb %{served}. Les peticions llargues poden fallar: redueix la finestra del model, o augmenta la del servidor."
+        attention:
+          count:
+            one: 1 cosa necessita atenció
+            other: "%{count} coses necessiten atenció"
+        work_stopped:
+          stopped: La feina d'IA no s'està executant.
+          system_health: Salut del sistema
+          ask_manager: Pregunta a qui executa aquest servidor.
+        checks:
+          models: A la llista de models del servidor
+          chat: Respon un xat
+        checked: Comprovat fa %{time}
+        failures:
+          extension_not_available: PostgreSQL no té l'extensió de vectors
+          images_refused: El servidor no accepta imatges per a aquest model
+          invalid_response: La resposta no s'ha pogut fer servir
+          missing_binary: El procés de conversió pdftoppm (poppler-utils) no està instal·lat al procés d'IA
+          model_not_available: El servidor no llista aquest model
+          no_credit: El saldo de la clau s'ha gastat
+          no_tool_call: El model ha respost sense cridar l'eina
+          other_model: Ha respost un altre model, així que aquest no s'ha comprovat. És normal per al model automàtic d'una passarel·la; si no, el servidor no té aquest.
+          render_failed: pdftoppm (poppler-utils) no ha pogut convertir la pàgina de prova. Revisa el límit de memòria i els registres del procés.
+          request_failed: El servidor ha rebutjat la petició
+          timeout: Cap resposta dins del temps límit del proveïdor
+          tools_refused: El servidor no accepta eines per a aquest model
+          unauthorized: El servidor ha rebutjat la clau
+          unreachable: No s'ha pogut contactar amb el servidor
+        rates:
+          title: Últims 7 dies
+          subtitle: Com han anat les crides de cada model amb les claus pròpies d'aquesta instància.
+          empty: Cap crida d'IA els últims 7 dies.
+          model: Model
+          feature: Funció
+          calls: Crides
+          unusable: Inservible
+          escalated: Escalat
+          failed_over: Traspassat
+          help: "Inservible: la seva resposta no s'ha pogut fer servir. Escalat: ha assumit la crida després que una resposta inservible d'un altre model. Traspassat: ha assumit la crida perquè un altre model estava caigut."
+        agreement:
+          title: Comparació amb un segon model
+          subtitle: Amb quina freqüència coincidien els dos durant els últims 30 dies, per confiança, a totes les llars que han activat les comparacions.
+          primary: En ús
+          shadow: Comparat
+          confidence: Confiança
+          no_confidence: No indicada
+          band: De %{floor} a %{ceiling}
+          band_top: "%{floor} o més"
+          count: Elements
+          agreed: Coincidit
+        workers:
+          title: Processos d'IA
+          subtitle: Els processos que executen la feina d'IA, i què hi espera.
+          share_local_host: Més d'un procés d'IA s'executa mentre «Respon primer el xat» està activat. Cadascun compta les peticions al teu propi servidor de models per separat, així que junts poden enviar-n'hi més del que pot respondre. Executa un sol procés d'IA, o desactiva l'opció a IA del servidor.
+          disagree_title: Els processos d'IA tenen configuracions d'IA diferents
+          disagree: S'han iniciat amb fitxers o variables de configuració d'IA diferents, així que la configuració en ús depèn de quin s'ha iniciat l'últim. Dona a tots la mateixa configuració i reinicia'ls.
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: sense resum
+          no_workers: Cap procés d'IA s'està executant.
+          workers: Processos d'IA
+          worker: Procés
+          threads: Fils d'IA
+          tracing: Traçabilitat
+          lanes: Feina en espera
+          lane: Tipus de feina
+          queues:
+            ai_interactive: Xat i altra feina interactiva
+            ai_prompt: Importació de PDF i documents
+            ai_background: Feina en segon pla
+          waiting: En espera
+          oldest: Més antiga en espera
+          seconds:
+            one: 1 segon
+            other: "%{count} segons"
+          hosts: Els teus propis servidors de models
+          host: Servidor
+          size: Peticions alhora
+          not_in_use: No s'usa
+          running: En marxa
+          interruptions: Interrompudes
+        configuration:
+          title: Configuració i traçabilitat
+          source: Definit per
+          digest: Resum
+          tracing: Traçabilitat
+          tracing_host: Enviat a
+          prompts_leave: Els prompts i les respostes surten d'aquest servidor
+          prompts_yes: Sí, al servidor de traçabilitat
+          prompts_no: No per a la traçabilitat
+          both_set: Les claus de Langfuse i OTLP_ENDPOINT estan definides alhora, així que només s'usa Langfuse, amb els prompts i les respostes. Elimina les claus de Langfuse per enviar les traces sense aquests continguts a OTLP_ENDPOINT.
+          tracing_help: Aquesta és la traçabilitat del procés web. La de cada procés d'IA es mostra a dalt.
+        sources:
+          ui: Les pàgines de configuració d'IA
+          config_file: El fitxer de configuració d'IA (AI_CONFIG)
+          legacy_env: Les antigues variables d'entorn d'IA
+        tracing_modes:
+          content: Activada, amb prompts i respostes
+          metadata: Activada, sense prompts ni respostes
+          "off": Desactivada
+        diagnostics:
+          title: Detalls per a un informe d'error
+          subtitle: Enganxa això en un informe d'error. No conté claus, adreces web, noms de llars, prompts ni transaccions, i els noms dels teus propis servidors se substitueixen.
+          copy: Copia els detalls
+          copied: Copiat
+      features:
+        about:
+          chat: Respon preguntes sobre les teves finances.
+          categorize: Ordena les noves transaccions per a tu.
+          detect_merchants: Calcula a qui va cada pagament.
+          bill_setup: Suggereix com configurar una factura periòdica.
+          extract_pdf: Llegeix les transaccions dels extractes.
+        sends:
+          chat: Envia els teus missatges, les dades financeres que consulta i el text dels extractes guardats a %{places}.
+          categorize: Envia els noms, notes, imports i tipus de les transaccions, i els noms de les teves categories i comerços, a %{places}.
+          detect_merchants: Envia els noms, notes, imports i tipus de les transaccions, i els noms dels comerços, a %{places}.
+          bill_setup: Envia els noms, imports i dates de les transaccions, els noms de les teves categories i la configuració de la factura a %{places}.
+          extract_pdf: Envia els PDF que puges a %{places}.
+        or: " o "
+        show:
+          title: Funcions d'IA
+          without_ai: Les categories també es poden omplir a partir del teu historial, sense IA.
+        overview:
+          attention:
+            one: 1 funció necessita atenció
+            other: "%{count} funcions necessiten atenció"
+          subtitle: Què fa la IA per a la teva llar.
+          server_link: Tria'n els proveïdors i models a IA del servidor.
+          only_household: La teva llar és l'única d'aquest servidor, així que les opcions d'aquí són per a tot el servidor.
+          shared: Les altres llars comparteixen els models i les claus d'aquest servidor. Tu pots triar els teus.
+          set_up: Configura la IA
+          add_model: 1. Afegeix un model de llenguatge
+          done: Fet
+          choose: 2. Tria què fa la IA
+          choose_later: Un cop afegit un model de llenguatge.
+          choose_below: Activa el que vulguis a continuació. Cada opció diu què envia i a qui.
+          turn_on_all: Activa-ho tot
+          use_yourself: Fes servir la IA tu mateix
+          use_yourself_info: Et permet fer servir el xat, les factures i la cerca de documents. Cadascú decideix per a si mateix.
+        row:
+          use_for: Fes servir la IA per a %{feature}
+          adds_rule: Afegeix una regla per a les noves transaccions.
+          emails: Envia correu a tota la llar, ja que cobreix les transaccions de tothom.
+          needs_model: Necessita un model de llenguatge.
+          sent_to: Enviat a %{names}
+          paused: "En pausa. Ara també enviaria: %{additions}."
+          allow: Permet
+          allow_for: Permet el que %{feature} envia ara
+          no_rule: Cap regla activa fa servir això, així que no s'executa res.
+          missing_rule: Afegeix una regla
+          missing_rule_for: Afegeix una regla per a %{feature}
+          inactive_rule: Activa la regla
+          inactive_rule_for: Activa la regla per a %{feature}
+          agreed: Activat per %{name} el %{date}.
+          agreed_former_member: Activat per un antic membre el %{date}.
+          agreed_upgrade: Activat des de l'actualització.
+        chat_settings:
+          agent_answers: Deixa que %{name} respongui els xats
+          an_agent_answers: Deixa que un agent respongui els xats
+          agent_info: Respon amb el seu propi model.
+          agent_info_many: Responen amb els seus propis models. %{first} respon primer. El següent pren el relleu si cau.
+          agent_sends: Els xats de tothom, i les dades que consulten, van a %{names}.
+          agent_gone: Ja no hi ha cap agent configurat, així que els xats no es poden respondre. Desactiva-ho per fer servir l'assistent de Sure.
+        categorize_settings:
+          confidence_threshold: Llindar de confiança
+          confidence_threshold_info: No s'apliquen les respostes menys segures que això. 0 aplica totes les respostes.
+        comparison:
+          label: Compara amb un segon model
+          info: Les seves respostes mai s'apliquen a les teves transaccions. Suma al cost.
+          sends: Envia una part de les mateixes transaccions a %{places}, per veure amb quina freqüència coincideixen els dos.
+          rate: El servidor compara el %{percent} de les execucions.
+          no_rate: El servidor no fa comparacions en aquest moment.
+        members:
+          title: Membres
+          subtitle: Desactiva-ho per impedir que algú faci servir el xat, les factures, la importació de PDF i la cerca de documents. Les categories i els comerços continuen cobrint les transaccions de tothom.
+          let_use: Permet que %{name} faci servir la IA
+          not_turned_on: No ha activat la IA
+        update:
+          invalid: No es pot desar. Els números van de 0 a 1.
+          turned_on:
+            one: "%{feature} està activada."
+            other: "%{count} funcions d'IA estan activades."
+          rule_added:
+            one: S'ha afegit una regla per a les noves transaccions.
+            other: S'han afegit %{count} regles per a les noves transaccions.
+          emailed: S'ha enviat un correu a la teva llar.
+          turned_off: "%{feature} està desactivada."
+        rule:
+          started: "%{feature} ara s'executa a les noves transaccions."
+        shadow:
+          results_heading: Comparacions
+          results_empty: Encara no s'ha registrat cap comparació.
+          results_summary: "%{agreement}%% de coincidència en %{count} transaccions comparades."
+          disagreements_heading: Discrepàncies més recents
+          disagreement_row: "%{applied_provider} ha triat %{applied_category}; %{shadow_provider} ha triat %{shadow_category}."
+          disagreement_confidence: (confiança %{confidence})
+          no_disagreements: Els dos models han coincidit en totes les transaccions comparades.
+          no_category: sense categoria
+      members:
+        update:
+          allowed: "%{name} ja pot fer servir la IA."
+          blocked: La IA està desactivada per a %{name}.
+      keys:
+        section:
+          title: El nostre límit, claus i models
+          only_household: La teva llar és l'única d'aquest servidor, així que les claus del servidor són teves. Si s'hi afegeix una altra llar, pots afegir claus i models només per a la teva.
+          server_ai: IA del servidor
+          on_server_keys: Amb les claus d'aquest servidor
+          server_limit_info: Qui executa aquest servidor defineix aquest límit. Els imports són per a aquest mes natural (UTC).
+          on_our_keys: Amb les nostres claus
+          own_limit: Límit mensual (US$), en blanc per no tenir-ne
+          own_limit_info: En arribar al límit, els models que costen diners s'aturen fins a l'1. Els gratuïts continuen funcionant.
+          save: Desa
+          save_limit: Desa el nostre límit mensual
+          no_endpoints: Aquest servidor no té proveïdors externs als quals afegir una clau.
+          our_models: Els nostres propis models
+          our_models_info: Funcionen amb la clau de la teva llar, mai amb la del servidor.
+          models_need_key: Afegeix una clau més amunt per afegir els teus propis models.
+          add_model: Afegeix un model de %{name}
+        endpoint:
+          our_key_set: La nostra clau paga el nostre ús
+          server_key: Fa servir la clau del servidor
+          no_server_key: El servidor no té cap clau per a això
+          needs_own_key: Afegeix la teva pròpia clau per fer servir aquest proveïdor.
+          our_key: La nostra clau
+          our_key_for: La nostra clau per a %{name}
+          add: Afegeix la nostra clau
+          add_for: Afegeix la nostra clau per a %{name}
+          replace: Substitueix
+          replace_for: Substitueix la nostra clau per a %{name}
+          remove: Elimina
+          remove_for: Elimina la nostra clau per a %{name}
+          remove_title: Eliminar la teva clau per a %{name}?
+          remove_body: També elimina %{models} dels teus models i els seus %{entries} llocs a les teves llistes. Una funció que es queda sense model s'aturarà.
+        status:
+          checking: Comprovant
+          working: Funciona
+          failures:
+            unauthorized: Clau rebutjada
+            no_credit: No queda crèdit en aquesta clau
+            model_not_available: El model amb què es fa la comprovació no està disponible
+            unreachable: No es pot contactar
+            invalid_response: No s'ha entès la resposta
+            timeout: La comprovació ha caducat
+            request_failed: La comprovació ha fallat
+        price:
+          free: Gratuït
+          none: Sense preu
+          per_million: "%{input} / %{output} per milió de tokens"
+        limit_reached: "S'ha assolit el límit de despesa d'IA: %{limit} (%{cap}). Els models de pagament es reactiven el %{resets_on}. Els models gratuïts continuen funcionant."
+        family_model:
+          no_abilities: Cap funció pot fer servir això
+          remove: Elimina
+          remove_named: Elimina %{name}
+          remove_title: Eliminar %{name}?
+          remove_body:
+            one: És en 1 de les teves llistes. Una funció que es quedi sense model s'aturarà.
+            other: És en %{count} de les teves llistes. Una funció que es quedi sense model s'aturarà.
+        update:
+          saved: Clau desada per a %{name}. S'està comprovant ara.
+        destroy:
+          removed: S'ha eliminat la teva clau per a %{name}.
+        limit:
+          saved: Límit desat.
+          invalid: El límit ha de ser un import de zero o més, o en blanc per no tenir-ne.
+      family_models:
+        new:
+          title: Afegeix un model
+          price_input: Preu d'entrada (US$ per milió de tokens)
+          price_output: Preu de sortida (US$ per milió de tokens)
+          no_price: Sense preu, el cost d'aquest model no es compta, i s'atura quan s'assoleix un límit.
+        create:
+          added: "%{name} afegit. Tria'l a Afegeix un model a la llista pròpia d'una funció."
+        update:
+          updated: "%{name} desat."
+        destroy:
+          removed: "%{name} eliminat."
+      family_routes:
+        model_gone: S'ha eliminat aquest model. Tria de nou.
+        models:
+          our_models: Els nostres propis models
+          our_models_info: Només els fa servir la teva llar. El segon s'usa si el primer està caigut.
+          our_models_for: Els nostres propis models per a %{feature}
+          server_models: Els models d'aquest servidor
+          server_models_info: Altres llars també els fan servir. El segon s'usa si el primer està caigut.
+          server_models_for: Els models d'aquest servidor per a %{feature}
+          no_model: Encara no hi ha cap model.
+          no_model_left: No queda cap model, així que això s'ha aturat. Afegeix-ne un, o fes servir els models del servidor.
+          add_key: Afegeix la nostra pròpia clau...
+          choose_own: Tria els nostres
+          choose_own_for: Tria els nostres models per a %{feature}
+          use_server: Fes servir els models del servidor
+          use_server_for: Fes servir els models del servidor per a %{feature}
+          chat_cannot: Cap model del xat pot fer això. Desactiva-ho per triar-ne un.
+          list_cannot: Cap d'aquests models pot fer això.
+      families:
+        update:
+          saved: Límit desat per a %{family}.
+          invalid: El límit ha de ser un import de zero o més, o en blanc per no tenir-ne.

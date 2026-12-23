@@ -1,0 +1,11 @@
+---
+vi:
+  admin:
+    system_health:
+      ai:
+        settings:
+          one: 1 cài đặt AI cần chú ý.
+          other: "%{count} cài đặt AI cần chú ý."
+        server_ai: AI máy chủ
+      show:
+        loading_ai: Đang tải tình trạng AI

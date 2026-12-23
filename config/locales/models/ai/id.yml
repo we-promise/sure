@@ -1,23 +1,33 @@
 ---
 id:
   ai:
+    spend_limits:
+      endpoint: batas server untuk %{name}
+      operator_family: batas admin server Anda untuk keluarga ini
+      own: batas keluarga Anda sendiri
     availability:
+      blocked_by_admin:
+        member: Admin keluarga Anda telah mematikan AI untuk Anda.
       capability_missing:
-        admin: "%{feature} tidak tersedia: tidak ada model AI yang dikonfigurasi yang dapat melakukannya. Periksa model di Pengaturan → Self-Hosting."
+        admin: "%{feature} tidak tersedia: tidak ada model AI yang dikonfigurasi yang dapat melakukannya. Periksa model di Pengaturan → Server AI."
         member: "%{feature} tidak tersedia: tidak ada model AI yang dikonfigurasi yang dapat melakukannya."
+      cost_cap_reached:
+        admin: "Batas pengeluaran AI tercapai: %{limit} (%{cap}). %{feature} dijeda sampai %{resets_on}, saat model berbayar dilanjutkan; model gratis tetap berjalan."
+        member: "Batas pengeluaran AI tercapai: %{limit} (%{cap}). %{feature} dijeda sampai %{resets_on}, saat model berbayar dilanjutkan; model gratis tetap berjalan."
+        without_detail: Batas pengeluaran AI tercapai. %{feature} dijeda sampai direset; model gratis tetap berjalan.
       no_family_consent:
-        admin: "%{feature} dinonaktifkan untuk rumah tangga Anda. Aktifkan di Pengaturan → Fitur AI."
-        member: "%{feature} dinonaktifkan untuk rumah tangga Anda. Admin keluarga dapat mengaktifkannya."
+        admin: "%{feature} dinonaktifkan untuk keluarga Anda. Aktifkan di Pengaturan → Fitur AI."
+        member: "%{feature} dinonaktifkan untuk keluarga Anda. Admin keluarga dapat mengaktifkannya."
       not_configured:
-        admin: "%{feature} tidak tersedia: tidak ada model AI yang diatur untuk fitur ini. Tambahkan satu di Pengaturan → Self-Hosting."
+        admin: "%{feature} tidak tersedia: tidak ada model AI yang diatur untuk fitur ini. Tambahkan satu di Pengaturan → Server AI."
         member: "%{feature} tidak tersedia: AI belum diatur untuk fitur ini pada instans ini."
       user_disabled:
         member: "%{feature} memerlukan AI yang diaktifkan. Anda dapat mengaktifkannya dari asisten AI."
       down:
-        admin: "%{feature} tidak tersedia: %{endpoint} %{problem}. Lihat Pengaturan → Kesehatan AI."
+        admin: "%{feature} tidak tersedia: %{endpoint} %{problem}. Lihat Pengaturan → Server AI."
         member: "%{feature} tidak tersedia: %{endpoint} %{problem}."
       consent_outdated:
-        admin: "%{feature} dijeda: sekarang mengirim lebih banyak data daripada yang disetujui rumah tangga Anda. Tinjau di Pengaturan → Fitur AI."
+        admin: "%{feature} dijeda: sekarang mengirim lebih banyak data daripada yang disetujui keluarga Anda. Tinjau di Pengaturan → Fitur AI."
         member: "%{feature} dijeda sampai admin keluarga meninjau apa yang sekarang dikirim."
     down:
       model_missing: tidak memiliki model
@@ -35,6 +45,7 @@ id:
       embed: Dokumen
       extract_pdf: Impor PDF
       shadow_categorize: "Kategori: perbandingan dengan model kedua"
+    prompts_logged: Prompt dan balasan, termasuk data keuangan, juga mungkin dicatat di Langfuse di %{host}. Siapa pun yang menjalankan server ini dapat membacanya di sana.
     sends:
       bill_configuration: Pengaturan tagihan saat ini
       category_names: Nama kategori Anda

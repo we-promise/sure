@@ -1,0 +1,12 @@
+---
+ro:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: Funcțiile IA rulează acum pe tranzacțiile gospodăriei tale din %{product_name}
+      greeting: Salut, %{name},
+      intro: "%{admin} a activat în %{product} funcțiile IA care rulează în fundal pe tranzacțiile gospodăriei tale, inclusiv ale tale. Rulează fără ca cineva să le ceară, de aceea te anunțăm."
+      an_admin: Un administrator al familiei
+      sends: "Trimite modelul IA:"
+      own_switch: Funcțiile IA pe care le pornești tu, cum ar fi chat-ul, respectă în continuare propria ta setare IA.
+      settings_button: Setările tale IA
+      footer_note: Un administrator al familiei poate dezactiva aceste funcții din Setări → Funcții IA.

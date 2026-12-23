@@ -126,6 +126,7 @@ nb:
       avatar_default_label: Åpne meny
     tooltip:
       trigger_label: Mer informasjon
+      about: Om %{subject}
     link:
       opens_in_new_tab: (åpnes i ny fane)
     icon_picker:

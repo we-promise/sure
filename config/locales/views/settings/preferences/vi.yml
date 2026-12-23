@@ -8,6 +8,13 @@ vi:
         date_format: Định dạng ngày
         general_subtitle: Cấu hình tùy chọn của bạn
         general_title: Chung
+        ai_title: AI
+        ai_subtitle: Cài đặt AI của riêng bạn. Nó không thay đổi cài đặt của ai khác.
+        ai_enabled: Dùng AI
+        ai_enabled_hint: Cho trò chuyện, hóa đơn và tìm kiếm tài liệu. Chúng gửi tin nhắn, giao dịch và tài liệu của bạn đến nhà cung cấp AI của máy chủ này mà không ẩn danh. Các tính năng AI mà quản trị viên gia đình đã bật cho hộ gia đình vẫn tiếp tục chạy.
+        household_ai: Hộ gia đình của bạn đang bật
+        household_ai_none: Không có tính năng AI nào
+        household_ai_sends: Mỗi tính năng gửi gì
         default_period: Kỳ mặc định
         default_account_order: Thứ tự tài khoản mặc định
         language: Ngôn ngữ

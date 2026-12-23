@@ -1,0 +1,12 @@
+---
+ro:
+  admin:
+    system_health:
+      ai:
+        settings:
+          one: 1 setare IA necesită atenție.
+          few: "%{count} setări IA necesită atenție."
+          other: "%{count} de setări IA necesită atenție."
+        server_ai: IA server
+      show:
+        loading_ai: Se încarcă starea IA

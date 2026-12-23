@@ -4,6 +4,10 @@ vi:
     encryption_migration_guide: Hướng dẫn thiết lập mã hóa và di chuyển dữ liệu
     settings_nav:
       accounts_label: Tài khoản
+      ai_section_title: Cài đặt AI
+      ai_features_label: Tính năng AI
+      ai_server_label: AI máy chủ
+      ai_documents_label: Tài liệu
       advanced_section_title: Nâng cao
       auto_matches_label: Tự động khớp lệnh chuyển khoản
       api_key_label: Khóa API
@@ -22,6 +26,7 @@ vi:
       profile_label: Thông tin hồ sơ
       recurring_transactions_label: Định kỳ
       rules_label: Quy tắc
+      connected_agents_label: Agent đã kết nối
       security_label: Bảo mật
       self_hosting_label: Tự lưu trữ
       sso_providers_label: Nhà cung cấp SSO

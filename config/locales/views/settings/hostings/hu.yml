@@ -3,6 +3,8 @@ hu:
   settings:
     hostings:
       invite_code_settings:
+        ai_shared: Egy új háztartás használhatja ennek a szervernek az AI-szolgáltatóit, a költségük pedig ennek a szervernek a kulcsaira kerül.
+        ai_limit_link: Limit beállítása a Szerver-AI oldalon
         description: Szabályozd, hogyan regisztrálnak az új felhasználók a(z) %{product} példányodra.
         email_confirmation_description: Ha engedélyezve van, a felhasználóknak meg kell erősíteniük az e-mail
           címüket, amikor megváltoztatják azt.
@@ -19,11 +21,15 @@ hu:
           invite_only: Csak meghívóval
       show:
         general: Általános beállítások
+        ai: AI
+        ai_moved: Az AI-szolgáltatók és az egyes funkciók által használt modellek beállítása a Szerver-AI oldalon található.
+        ai_link: Szerver-AI
         financial_data_providers: Pénzügyi adatszolgáltatók
         sync_settings: Szinkronizálási beállítások
         invites: Meghívókódok
         title: Lokális futtatás
         danger_zone: Veszélyzóna
+        instance_settings_restricted: A szolgáltatói hitelesítő adatok és a szinkronizálási beállítások az ezen a példányon lévő összes családra vonatkoznak, ezért ezeket csak egy szuper-adminisztrátor módosíthatja. Hogy a háztartásod melyik asszisztenst használja, a Beállítások → AI-funkciók alatt állítható be. A szerverhez hozzáféréssel rendelkező valaki szuper-adminisztrátorrá léptethet egy felhasználót; a Docker önhosting útmutató a frissítési megjegyzésekben mutatja a parancsot.
         clear_cache: Adatcache törlése
         clear_cache_warning: "Az adatcache törlése újraszámolja a családod fiókjainak egyenlegeit és pozícióit, és újratölti az általuk használt árfolyamokat és értékpapír-árakat. Csak a családod egyenlegei és pozíciói törlődnek; az árfolyamokon és értékpapír-árakon a példány összes családja osztozik, így náluk is frissülnek. Ez nem törli a fiókokat, tranzakciókat, kategóriákat és egyéb felhasználói adatokat."
         clear_cache_warning_without_provider: "Az adatcache törlése újraszámolja a családod fiókjainak egyenlegeit és pozícióit. Nincs beállítva árfolyam- vagy értékpapírár-szolgáltató, ezért a tárolt árfolyamok és értékpapír-árak megmaradnak. Ez nem törli a fiókokat, tranzakciókat, kategóriákat és egyéb felhasználói adatokat."
@@ -55,6 +61,9 @@ hu:
           mfapi: MFAPI.in
           binance_public: Binance
           moex_public: MOEX
+      chat_retention_settings:
+        title: Nem használt csevegések törlése ennyi nap után
+        description: Minden éjjel azok a csevegések törlődnek az üzenetekkel együtt, amelyekbe ennyi napja senki nem írt. Az AI-használat és annak költsége megmarad a használati előzményekben. A 0 minden csevegést megtart.
       brand_fetch_settings:
         description: Add meg a Brandfetch által biztosított kliens-azonosítót
         env_configured_message: Sikeresen konfiguráltad a Brandfetch kliens-azonosítódat a BRAND_FETCH_CLIENT_ID környezeti változón keresztül.
@@ -131,6 +140,7 @@ hu:
         success: Beállítások mentve
         invalid_onboarding_state: Érvénytelen regisztrációs állapot
         invalid_sync_time: "Érvénytelen szinkronizálási időformátum. Kérjük, használd a ÓÓ:PP formátumot (pl.: 02:30)."
+        invalid_chat_retention_days: A nem használt csevegések törlése előtti napok száma 0 és %{maximum} közötti egész szám legyen.
         scheduler_sync_failed: A beállítások mentve, de a szinkronizálási ütemezés frissítése nem sikerült. Kérjük, próbáld újra, vagy ellenőrizd a szerver naplóit.
       clear_cache:
         cache_cleared: Az adatcache törölve. Ez néhány percet vehet igénybe.

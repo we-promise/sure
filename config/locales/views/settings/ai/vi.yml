@@ -1,0 +1,732 @@
+---
+vi:
+  settings:
+    ai:
+      not_authorized: Chỉ người quản lý máy chủ này mới có thể thay đổi các nhà cung cấp AI của nó.
+      read_only:
+        ui: Các cài đặt AI này hiện không thể thay đổi.
+        config_file: AI được đặt bởi tệp cấu hình AI (AI_CONFIG), nên các cài đặt này không thể thay đổi ở đây.
+        legacy_env: AI được đặt bởi các biến môi trường AI cũ, nên các cài đặt này không thể thay đổi ở đây.
+      read_only_banner:
+        config_file_title: Được đặt bởi tệp cấu hình AI
+        config_file: Các cài đặt này đến từ tệp cấu hình AI (AI_CONFIG) và chỉ đọc ở đây. Thay đổi tệp rồi khởi động lại tiến trình AI.
+        legacy_env_title: Được đặt bởi các biến môi trường AI cũ (đã lỗi thời)
+        legacy_env: Các cài đặt này đến từ biến môi trường đã lỗi thời và chỉ đọc ở đây. Chạy `bin/rails ai:export_config > ai.yml` rồi gắn tệp làm AI_CONFIG, hoặc xóa các biến để quản lý AI trên các trang này.
+      "yes": Có
+      "no": Không
+      ask_manager: Hỏi người vận hành máy chủ này.
+      matches: "%{count} khớp"
+      places:
+        local: "%{name}, trong mạng riêng của máy chủ này"
+        cloud: "%{name}, dịch vụ bên ngoài"
+      abilities:
+        chat: trò chuyện
+        categorize: danh mục
+        detect_merchants: nhà cung cấp
+        bill_setup: hóa đơn
+        extract_pdf: PDF
+        embed: tài liệu
+      thinking:
+        label: Suy luận
+        for: Mức suy luận của %{model} trong %{feature}
+        info: Suy luận nhiều hơn thì chậm hơn và tốn nhiều chi phí hơn.
+        default: Mặc định của mô hình
+        none: Tắt
+        low: Thấp
+        medium: Trung bình
+        high: Cao
+      model_list:
+        add: Thêm mô hình
+        add_to: Thêm mô hình vào %{feature}
+        actions: Thao tác với %{model} trong %{feature}
+        move_up: Di chuyển lên
+        move_down: Di chuyển xuống
+        remove: Gỡ
+        paused: Tạm dừng do giới hạn chi tiêu của nhà cung cấp
+        on_our_key: "%{name}, dùng khóa của chúng ta"
+        more_from: Thêm từ %{name}...
+        another_provider: Nhà cung cấp khác...
+      spend:
+        of_cap: "%{spent} trên %{cap} trong tháng này"
+        no_cap: "%{spent} trong tháng này"
+      protocols:
+        compatible: Tương thích OpenAI
+        anthropic: Anthropic
+        jev: Jev
+      json_modes:
+        auto: Tự động
+        strict: Lược đồ JSON nghiêm ngặt
+        json_object: Đối tượng JSON
+        none: Không có
+      probe_checks:
+        models: Liệt kê mô hình
+        chat: Gửi một đoạn trò chuyện ngắn
+      capabilities:
+        tools: Công cụ
+        vision: Thị giác
+        documents: Tài liệu
+        ocr: OCR
+        thinking: Suy luận
+        streaming: Truyền phát
+        structured_output: Đầu ra có cấu trúc
+        embedding: Nhúng
+        judge: Đánh giá
+        calibrated_confidence: Độ tin cậy được hiệu chỉnh
+      capability_help:
+        tools: Gọi các công cụ của trợ lý.
+        vision: Đọc hình ảnh, chẳng hạn các trang PDF.
+        documents: Đọc các tệp PDF được gửi nguyên vẹn.
+        ocr: Chuyển hình ảnh trang thành văn bản.
+        thinking: Nhận mức suy luận.
+        streaming: Truyền phát các câu trả lời.
+        structured_output: Trả lời theo cấu trúc JSON đã cho.
+        embedding: Chuyển văn bản thành vector để tìm kiếm tài liệu.
+        judge: Chọn trong các câu trả lời đã cho thay vì tự viết một câu.
+        calibrated_confidence: Cho biết mức độ chắc chắn của mỗi câu trả lời.
+      server:
+        show:
+          title: AI máy chủ
+          subtitle: Các nhà cung cấp AI mà máy chủ này dùng, và mỗi tính năng chạy trên gì. Thay đổi ở đây ảnh hưởng đến mọi hộ gia đình.
+          subtitle_one_household: "Các nhà cung cấp AI mà máy chủ này dùng. Chọn mô hình cho từng tính năng tại đây:"
+          features_link: Tính năng AI
+          total: "%{spent} trong tháng này"
+          nothing_yet: Chưa thiết lập gì
+          providers: Nhà cung cấp
+          no_providers: Thêm nhà cung cấp để bắt đầu dùng AI.
+          no_models: Chưa có mô hình nào.
+          add_provider: Thêm nhà cung cấp
+          manage: Quản lý
+          details: Chi tiết
+          manage_named: Quản lý %{name}
+          models: Mô hình cho từng tính năng
+          models_subtitle: Mô hình đầu tiên được dùng. Các mô hình sau sẽ thay thế khi nó lỗi hoặc bận.
+          chat_options: Câu trả lời trò chuyện
+          response_timeout: Giới hạn thời gian (giây)
+          response_timeout_info: Một câu trả lời có thể mất bao lâu trước khi Sure dừng nó.
+          max_tool_rounds: Số lượt tra cứu
+          max_tool_rounds_info: Một câu trả lời được tra cứu tối đa bao nhiêu lần trước khi phải trả lời.
+          chat_first: Trả lời trò chuyện trước
+          chat_first_info: Trên máy chủ mô hình riêng của bạn, trò chuyện được ưu tiên trước công việc nền, và Dừng sẽ kết thúc câu trả lời ngay.
+          save: Lưu
+          save_chat_options: Lưu tùy chọn trò chuyện
+        households:
+          title: Giới hạn của hộ gia đình
+          subtitle: Mỗi hộ gia đình đã chi bao nhiêu cho các khóa của máy chủ này trong tháng này, và mức tối đa được phép.
+          limit: Giới hạn hàng tháng (US$), để trống nếu không có
+          limit_for: Giới hạn hàng tháng cho %{family}, tính bằng US$
+          save: Lưu
+          save_for: Lưu giới hạn cho %{family}
+          usage: Khoản đã chi cho gì
+          privacy: Khóa, mô hình và chi tiêu riêng của một hộ gia đình không được hiển thị ở đây.
+        agents:
+          title: Agent có thể trả lời trò chuyện
+          subtitle: Mỗi hộ gia đình tự bật tính năng này, trong mục Trò chuyện thuộc Tính năng AI.
+          subtitle_many: Mỗi hộ gia đình tự bật tính năng này, trong mục Trò chuyện thuộc Tính năng AI. Agent đầu tiên sẽ trả lời. Agent tiếp theo thay thế nếu agent đó không hoạt động.
+          features_link: Tính năng AI
+          actions: Thao tác với %{name}
+          no_model: Chưa chọn mô hình
+      endpoints:
+        family_loss: "Hộ gia đình sẽ mất: %{keys} khóa riêng, %{models} mô hình riêng và %{entries} mục trong danh sách của họ, trên %{families} hộ gia đình."
+        family_routes_off:
+          one: Một danh sách mà hộ gia đình đã chọn không có mô hình nào khác, nên tính năng đó sẽ dừng với hộ gia đình này.
+          other: "%{count} danh sách mà các hộ gia đình đã chọn không có mô hình nào khác, nên các tính năng đó sẽ dừng với họ."
+        presets:
+          title: Thêm nhà cung cấp
+          search: Tìm nhà cung cấp hoặc mô hình
+          none_match: Không có nhà cung cấp nào khớp.
+          agent: Agent · chỉ trả lời trò chuyện
+          own_server: Trên máy chủ của riêng bạn
+          choose_model: Bạn chọn mô hình
+          categories_only: Chỉ danh mục
+          set_up: Thiết lập
+          set_up_another: Thiết lập thêm
+          set_up_named: Thiết lập %{name}
+          existing: Thêm mô hình vào một nhà cung cấp bạn đã có
+          add_model: Thêm mô hình
+          add_model_to: Thêm mô hình vào %{name}
+          not_listed: Không có trong danh sách?
+          not_listed_help: Bất kỳ nhà cung cấp hoặc agent nào hoạt động giống dịch vụ của OpenAI đều được.
+          set_up_provider: Thiết lập nhà cung cấp
+          set_up_agent: Thiết lập agent
+        new:
+          title: Thêm %{name}
+          custom: Thêm nhà cung cấp khác
+          custom_agent: Thêm agent khác
+          outside: Dữ liệu của bạn sẽ gửi đến %{name}.
+          own_server: Dữ liệu của bạn sẽ gửi đến máy chủ riêng của bạn.
+          custom_help: Dữ liệu của bạn sẽ gửi đến địa chỉ bạn nhập.
+          agent_help: Trò chuyện sẽ gửi đến địa chỉ bạn nhập. Agent trả lời bằng mô hình riêng của nó, và không thể làm danh mục, nhà cung cấp, hóa đơn hoặc nhập PDF.
+          protocol: Hoạt động giống
+          get_key: Lấy khóa
+          check_note: Khi lưu, hệ thống gửi một yêu cầu thử nhỏ, mà các nhà cung cấp trả phí sẽ tính tiền.
+          later: Tên, giới hạn thời gian và các cài đặt khác có thể thay đổi sau.
+          add: Thêm nhà cung cấp
+          add_agent: Thêm agent
+          unknown_preset: Nhà cung cấp đó không khả dụng.
+        create:
+          created: Đã thêm %{name}.
+          choose_model: Đã thêm %{name}. Bây giờ hãy chọn mô hình của nó.
+        update:
+          updated: Đã lưu nhà cung cấp.
+        destroy:
+          deleted: Đã xóa %{name}.
+        use_for_chat:
+          done: Trò chuyện giờ dùng %{name}.
+        show:
+          used_by: Được dùng bởi %{features}
+          unused: Chưa được tính năng nào dùng
+          use_for_chat_title: Trò chuyện chưa có mô hình
+          use_for_chat_body: Dùng %{model} cho trò chuyện? Danh mục, nhà cung cấp, hóa đơn và nhập PDF cũng dùng các mô hình của trò chuyện, khi chúng làm được việc.
+          use_for_chat: Dùng cho trò chuyện
+          agent_access: "%{name} cần kết nối riêng với Sure để tra cứu. Nếu không có, nó chỉ thấy những gì được gõ trong trò chuyện."
+          agent_access_link: Kết nối
+          agent_chats: Mỗi hộ gia đình tự quyết định agent có trả lời trò chuyện của mình hay không.
+          agent_chats_link: Tính năng AI
+          agent_model: Mô hình
+          models: Mô hình
+          no_models: Chưa có mô hình nào.
+          no_abilities: Không tính năng nào dùng được cái này. Chỉnh sửa để cho biết nó làm được gì.
+          edit_model: Sửa
+          edit_model_named: Sửa %{name}
+          delete_model: Gỡ
+          delete_model_named: Gỡ %{name}
+          delete_model_title: Gỡ %{name}?
+          delete_model_body: Mọi tính năng đang liệt kê nó sẽ ngừng dùng nó.
+          add_model: Thêm mô hình
+          choose_agent_model: Chọn mô hình của nó
+          change_agent_model: Đổi
+          delete: Xóa nhà cung cấp
+          delete_agent: Xóa agent
+          delete_affects: Xóa sẽ ảnh hưởng đến %{features}.
+          delete_title: Xóa %{name}?
+          delete_body: Khóa và các mô hình của nó sẽ bị xóa, và mọi tính năng sẽ ngừng dùng chúng. Không thể hoàn tác.
+        form:
+          connection: Kết nối
+          chats: Trò chuyện
+          requests: Yêu cầu
+          protocol: Nhà cung cấp
+          base_url: Địa chỉ
+          base_url_placeholder: https://api.example.com/v1
+          base_url_blank_info: Để trống sẽ dùng địa chỉ của nhà cung cấp.
+          base_url_info: Máy chủ trong mạng riêng của bạn có thể dùng http.
+          base_url_jev_info: Với Jev, Sure tự thêm /v1/systemone vào địa chỉ. Nếu bạn nhập vào, nó sẽ bị xóa khi bạn lưu.
+          api_key: Khóa
+          api_key_optional: Khóa, nếu cần
+          api_key_help: Một khóa đã được lưu. Nhập khóa mới để thay thế.
+          api_key_not_saved: Khóa bạn nhập chưa được lưu. Hãy nhập lại.
+          remove_api_key: Gỡ khóa đã lưu
+          own_network: Trong mạng riêng của bạn
+          own_network_info: Sure gửi ít yêu cầu cùng lúc hơn, và cho mọi người biết dữ liệu của họ ở lại trong mạng riêng của máy chủ này.
+          docker_help: Với máy chủ chạy trên máy chủ Docker, dùng http://host.docker.internal:PORT/v1. Sau proxy, thêm host.docker.internal vào NO_PROXY.
+          monthly_cost_cap: Giới hạn hàng tháng bằng US$, để trống nếu không có
+          monthly_cost_cap_info: Tính mọi lượt dùng khóa này trong tháng dương lịch này (UTC). Khi đạt giới hạn, các mô hình tốn tiền sẽ dừng. Mô hình miễn phí vẫn chạy.
+          name: Tên
+          name_info: Chữ cái, chữ số, dấu chấm, gạch ngang hoặc gạch dưới. Chi phí được ghi theo tên này, nên đổi tên sẽ đặt lại tổng của tháng này.
+          timeout_seconds: Giới hạn thời gian (giây)
+          timeout_seconds_info: Sure chờ một câu trả lời trong bao lâu. Máy chủ chậm cần nhiều thời gian hơn.
+          json_mode: Chế độ JSON
+          json_mode_info: Sure yêu cầu câu trả lời có thể đọc được theo cách nào. Tự động phù hợp với hầu hết máy chủ.
+          max_retries: Thử lại
+          max_retries_info: Sure lặp lại một yêu cầu thất bại bao nhiêu lần.
+          parallel_requests: Số yêu cầu cùng lúc
+          probe_check: Kiểm tra
+          probe_check_info: Nội dung kiểm tra là gì. Một đoạn trò chuyện nhỏ cũng phát hiện số dư đã hết, nhưng tốn một chút chi phí.
+          streaming: Hiện câu trả lời khi đang được viết
+          streaming_info: Tắt cho máy chủ không hỗ trợ truyền phát. Khi đó mỗi câu trả lời sẽ hiện ra một lần.
+          responses_api: Responses API
+          responses_api_info: Trò chuyện dùng Responses API của OpenAI thay vì chat completions.
+          vector_store: Lưu giữ tài liệu
+          vector_store_info: Máy chủ này tự lưu tài liệu, giống kho vector của OpenAI. Khi đó nó xuất hiện như một kho trong Tài liệu.
+          exact_base_url: Dùng địa chỉ đúng như đã nhập
+          exact_base_url_info: Không thêm /v1 vào địa chỉ.
+          extra_headers: Tiêu đề bổ sung (JSON)
+          extra_headers_info: "Nhập JSON, chẳng hạn {\"X-Organization-Id\": \"123\"}. Được gửi kèm mọi yêu cầu. Các giá trị sẽ không hiển thị lại."
+          chat_headers_info: Cho agent biết tin nhắn thuộc cuộc trò chuyện nào, để mỗi cuộc trò chuyện giữ bộ nhớ riêng. {session_id} thành id của cuộc trò chuyện. Các giá trị sẽ không hiển thị lại.
+          extra_headers_set: "%{names} đã được đặt. Nhập mới để thay thế."
+          extra_headers_not_saved: Các tiêu đề bạn nhập chưa được lưu. Hãy nhập lại.
+          remove_extra_headers: Gỡ tiêu đề đã lưu
+          agent_id: Agent nào
+          agent_id_info: OpenClaw có thể chạy nhiều agent. Mục này chọn agent sẽ trả lời.
+          allowed_emails: Ai có thể dùng
+          allowed_emails_info: Các địa chỉ email, ngăn cách bằng dấu phẩy. Để trống thì mọi người trong hộ gia đình đã bật tính năng này đều được dùng.
+          save: Lưu
+      models:
+        picker:
+          title: Thêm mô hình vào %{name}
+          search: Tìm hoặc nhập tên
+          set_up: Thiết lập
+          not_listed: Không có trong danh sách? Nhập tên đầy đủ, rồi chọn Thiết lập.
+          loading: Đang tải mô hình của %{name}...
+          none_match: Không có mô hình nào khớp. Chọn Thiết lập để dùng tên bạn đã nhập.
+        available:
+          unreachable: Không kết nối được %{name}, nên hãy nhập tên.
+          unauthorized: "%{name} từ chối khóa. Kiểm tra lại, hoặc nhập tên."
+          unknown: Sure không biết mô hình này làm được gì
+          added: Đã thêm
+          add: Thêm
+          add_named: Thêm %{name}
+          choose: Chọn
+          set_up: Thiết lập
+          set_up_named: Thiết lập %{name}
+        new:
+          title: Thêm mô hình
+        create:
+          created: Đã thêm %{name}.
+        update:
+          updated: Đã lưu %{name}.
+        destroy:
+          deleted: Đã gỡ %{name}.
+        form:
+          name: Tên
+          name_help: Tên mô hình như máy chủ nhận biết.
+          from_server: Được điền từ những gì %{name} cho biết về mô hình này. Sửa bất kỳ chỗ nào sai.
+          embedding_untold: Máy chủ không cho biết mô hình có dùng để nhúng hay không. Nếu đúng, chỉ đánh dấu Nhúng.
+          guessed: "%{name} không cho biết mô hình này làm được gì. Kiểm tra các mục đã đánh dấu trước khi lưu."
+          capabilities: Mô hình làm được gì
+          capabilities_help: Thông tin về mô hình. Một tính năng chỉ dùng được các mô hình có đủ những gì nó cần.
+          context_window: Cửa sổ ngữ cảnh (token)
+          unknown: Không rõ
+          max_output_tokens: Giới hạn câu trả lời (token)
+          none: Không có
+          batch_size: Mục mỗi lượt gọi
+          embedding_dimensions: Số chiều nhúng
+          ocr_prompt: Lời nhắc OCR
+          prices: Giá (US$ trên một triệu token)
+          prices_help: Để trống sẽ dùng giá công bố, khi Sure biết giá đó.
+          price_input: Đầu vào
+          price_output: Đầu ra
+          price_cache_read: Đọc bộ nhớ đệm
+          price_cache_write: Ghi bộ nhớ đệm
+          registry_price: Giá công bố
+          no_price: "Không có giá: chi tiêu của mô hình này không được tính, và nó sẽ dừng khi đạt giới hạn."
+          save: Lưu
+          create: Thêm mô hình
+      routes:
+        feature:
+          same_as_chat: Giống trò chuyện
+          no_model: Chưa có mô hình nên không thể chạy.
+        models:
+          no_model: Chưa có mô hình nên không thể chạy.
+          chat_shared: Mọi tính năng đang bật “Dùng mô hình của trò chuyện” cũng dùng các mô hình này.
+          chat_empty: Trò chuyện chưa có mô hình.
+          chat_cannot: Không mô hình nào của trò chuyện làm được việc này. Thêm một mô hình vào trò chuyện, hoặc tắt mục này để chọn mô hình khác.
+          chat_cannot_read_pdf: Không mô hình nào của trò chuyện đọc được PDF. Thêm một mô hình vào trò chuyện, hoặc tắt mục này để chọn mô hình khác.
+          list_cannot: Không mô hình nào trong danh sách này làm được việc này.
+        comparison:
+          name: So sánh %{feature}
+          title: So sánh với mô hình thứ hai
+          info: Một mô hình thứ hai chạy một phần các lượt chạy giống nhau, để xem hai bên đồng ý với nhau thường xuyên đến mức nào. Câu trả lời của nó không bao giờ được áp dụng. Mỗi hộ gia đình chọn xem giao dịch của mình có tham gia hay không.
+          rate: Tỷ lệ lượt chạy, từ 0 đến 1
+          rate_info: Mỗi lượt chạy là một lô giao dịch. Mỗi lần so sánh được tính phí giống như chính lượt chạy đó.
+          save: Lưu
+          save_rate: Lưu tỷ lệ lượt chạy được so sánh
+      follow_chat:
+        label: Dùng mô hình của trò chuyện
+        for: Dùng mô hình của trò chuyện cho %{feature}
+        info: Dùng cùng mô hình và mức suy luận như trò chuyện, và thay đổi khi trò chuyện thay đổi. Tắt để chọn mô hình nào, và công ty nào, được nhận dữ liệu này.
+      options:
+        update:
+          saved: Đã lưu tùy chọn trò chuyện.
+          rate_saved: Đã lưu so sánh.
+          invalid_rate: Tỷ lệ phải là một số từ 0 đến 1.
+          invalid: Số lượt tra cứu phải ít nhất là 1, và giới hạn thời gian ít nhất %{minimum} giây.
+      documents:
+        show:
+          title: Tài liệu
+          search: Tìm kiếm bên trong tài liệu
+          what: Cho phép trò chuyện và agent đã kết nối tìm thông tin trong tệp của bạn.
+          sends_pieces: Gửi các đoạn tài liệu của bạn đến %{place}. Văn bản vẫn nằm trong cơ sở dữ liệu của máy chủ này.
+          sends_files: Gửi nguyên các tệp đến %{place}, nơi chúng được giữ cho đến khi bị xóa trong Sure.
+          not_set_up: Chưa thiết lập tìm kiếm tài liệu.
+          not_working: Tìm kiếm tài liệu không hoạt động.
+          by_name: Trò chuyện vẫn có thể tìm tệp theo tên.
+          paused: "Tạm dừng. Hiện nó cũng sẽ gửi: %{additions}."
+          searchable:
+            one: 1 tài liệu có thể tìm kiếm
+            other: "%{count} tài liệu có thể tìm kiếm"
+          processing: "%{count} đang xử lý"
+          unreadable: "%{count} không đọc được"
+          unreadable_info: Thường là bản quét không có văn bản.
+          search_threshold: Điểm khớp
+          search_threshold_help: Các kết quả ít giống hơn mức này, từ 0 đến 1, sẽ bị loại bỏ. Điểm phù hợp tùy thuộc vào mô hình.
+          cost: "%{cost} trong tháng này"
+          no_chat: Chỉ một agent đã kết nối mới tìm được các tài liệu này cho đến khi bật trò chuyện.
+          connected_agents: Agent đã kết nối
+          chat_on_features: Thiết lập trò chuyện
+          for_server: Cho máy chủ này
+          store: Kho lưu trữ
+          store_info: Nơi các tài liệu được lập chỉ mục để tìm kiếm.
+          no_store: Không có
+          stores:
+            pgvector: Cơ sở dữ liệu của máy chủ này
+            endpoint: "%{provider} (%{name})"
+          qdrant: Sure chưa dùng được Qdrant, nên chưa có gì được lập chỉ mục. Hãy chọn kho khác.
+          no_pgvector: Cơ sở dữ liệu này không có tiện ích mở rộng pgvector, nên chưa thể lưu tài liệu.
+          pieces:
+            one: 1 đoạn văn bản
+            other: "%{count} đoạn văn bản"
+          embedding_model: Mô hình nhúng
+          embedding_model_info: Chuyển văn bản thành số để có thể tìm kiếm. Các nhà cung cấp lưu giữ nguyên tệp là lựa chọn trong mục Kho lưu trữ.
+          choose_model: Chọn mô hình
+          no_embedding_model: Chưa có mô hình nhúng?
+          whole_files: Nguyên tệp được gửi đến nhà cung cấp này và được giữ ở đó cho đến khi bị xóa trong Sure. Nhà cung cấp tự thực hiện việc nhúng.
+          add_provider: Thêm mô hình hoặc nhà cung cấp
+          unsaved: Lựa chọn này chưa được dùng. Lưu để dùng.
+          provider: "Nhà cung cấp: %{name}"
+          also_used_by: Cũng được dùng bởi %{features}. Thay đổi ở đây cũng áp dụng ở đó.
+          more_settings: Các mô hình, giới hạn thời gian và cài đặt khác của nó
+          save_provider: Lưu nhà cung cấp
+          changing: Thay đổi kho lưu trữ hoặc mô hình sẽ dừng tìm kiếm cho đến khi tài liệu được lập chỉ mục lại.
+          save: Lưu
+          "false": Các bản sao đã lập chỉ mục vẫn ở nguyên chỗ. Không có gì mới được lập chỉ mục hoặc tìm kiếm.
+        update:
+          model_gone: Lựa chọn đó đã bị gỡ. Hãy chọn lại.
+          model_missing: Hãy chọn một mô hình nhúng.
+          invalid_threshold: Điểm khớp phải là một số từ 0 đến 1.
+          saved: Đã lưu tài liệu.
+        retention:
+          saved: Đã lưu tệp được giữ lại.
+          ai_keep_document_files: Giữ tài liệu đã tải lên
+          ai_keep_document_files_help: Khi tắt, tệp tài liệu đã tải lên sẽ bị bỏ sau khi được lập chỉ mục, nên không thể lập chỉ mục lại bằng mô hình nhúng khác; thay vào đó hãy tải lên lại. Các tệp đã bị bỏ sẽ không quay lại.
+          ai_keep_statement_files: Giữ tệp bản sao kê
+          ai_keep_statement_files_help: Khi tắt, tệp bản sao kê sẽ bị bỏ sau khi được lập chỉ mục và việc nhập đã hoàn tất. Bạn không còn có thể tải xuống, đọc lại theo cách khác, hoặc lập chỉ mục lại bằng mô hình nhúng khác. Các giao dịch, chi tiết và bản sao để tìm kiếm vẫn được giữ. Các tệp đã được lưu sẽ không bị bỏ khi tắt tùy chọn này.
+          kept_on: "Được giữ trên: %{storage}."
+        older:
+          title: Bản sao tài liệu cũ hơn
+          older:
+            one: 1 tài liệu đã được lập chỉ mục bằng %{where} và không được tìm kiếm.
+            other: "%{count} tài liệu đã được lập chỉ mục bằng %{where} và không được tìm kiếm."
+          older_model: "%{model} trên %{name}"
+          older_model_own_key: "%{model} trên %{name}, bằng khóa của hộ gia đình bạn"
+          older_store: một kho %{backend} trước đó
+          leftovers:
+            one: 1 tệp không thể xóa khỏi kho trước đó. Xóa bản sao cũ sẽ thử lại.
+            other: "%{count} tệp không thể xóa khỏi kho trước đó. Xóa bản sao cũ sẽ thử lại."
+          not_kept:
+            one: 1 trong số đó không thể lập chỉ mục lại vì tệp của nó không được giữ. Tải lên lại để tìm kiếm.
+            other: "%{count} trong số đó không thể lập chỉ mục lại vì các tệp của chúng không được giữ. Tải chúng lên lại để tìm kiếm."
+          unindexed:
+            one: 1 bản sao kê đã lưu chưa được lập chỉ mục.
+            other: "%{count} bản sao kê đã lưu chưa được lập chỉ mục."
+          reindex: Lập chỉ mục lại tại đây
+          reindex_title: Lập chỉ mục lại tài liệu?
+          reindex_body: Mỗi tài liệu được giữ sẽ được gửi lại đến %{where}, và bản sao cũ của nó sẽ bị xóa khi bản mới được tạo. Các tài liệu có tệp không được giữ sẽ không đổi.
+          delete: Xóa bản sao cũ
+          delete_title: Xóa bản sao tài liệu cũ?
+          delete_body: Các bản sao cũ sẽ bị xóa khỏi các kho đang giữ chúng. Những tài liệu đó sẽ không được tìm kiếm cho đến khi được tải lên lại. Bản sao kê và tệp của chúng vẫn ở trong kho lưu trữ.
+        reindex:
+          queued: Đang lập chỉ mục lại tài liệu. Bản sao cũ sẽ bị xóa khi bản mới được tạo.
+          unavailable: Bật tìm kiếm tài liệu để lập chỉ mục lại.
+        delete_older:
+          queued: Đang xóa bản sao tài liệu cũ.
+          invalid_threshold: Dùng ngưỡng điểm từ 0 đến 1.
+      health:
+        create:
+          queued: Đã bắt đầu kiểm tra. Kết quả sẽ hiện ở đây khi hoàn tất.
+        run_checks: Chạy kiểm tra
+        check: Kiểm tra
+        check_store: Kiểm tra kho tài liệu
+        at_limit: Đã đạt giới hạn hàng tháng, nên các lượt gọi trả phí bằng khóa của máy chủ đã dừng. Khóa riêng của hộ gia đình không bị ảnh hưởng.
+        cost_note: Các kiểm tra gửi những yêu cầu nhỏ tự tạo, mà các nhà cung cấp trả phí sẽ tính tiền. Dữ liệu của bạn không được gửi.
+        working: Hoạt động bình thường
+        unchecked: Chưa kiểm tra
+        model_problem: "%{model}: %{problem}"
+        provider_down: Nhà cung cấp này %{problem}. Tạm thời bỏ qua.
+        context_too_large: "Đã đặt cửa sổ ngữ cảnh %{declared} token, nhưng máy chủ chạy với %{served}. Yêu cầu dài có thể thất bại: hãy giảm cửa sổ của mô hình, hoặc tăng cửa sổ của máy chủ."
+        attention:
+          count:
+            one: 1 mục cần chú ý
+            other: "%{count} mục cần chú ý"
+        work_stopped:
+          stopped: Công việc AI không chạy.
+          system_health: Tình trạng hệ thống
+          ask_manager: Hỏi người vận hành máy chủ này.
+        checks:
+          models: Trong danh sách mô hình của máy chủ
+          chat: Trả lời một cuộc trò chuyện
+        checked: Đã kiểm tra %{time} trước
+        failures:
+          extension_not_available: PostgreSQL không có tiện ích mở rộng vector
+          images_refused: Máy chủ không nhận hình ảnh cho mô hình này
+          invalid_response: Câu trả lời không dùng được
+          missing_binary: Trình kết xuất pdftoppm (poppler-utils) chưa được cài trên tiến trình xử lý
+          model_not_available: Máy chủ không liệt kê mô hình này
+          no_credit: Số dư của khóa đã hết
+          no_tool_call: Mô hình trả lời mà không gọi công cụ
+          other_model: Một mô hình khác đã trả lời, nên mô hình này không được kiểm tra. Điều này bình thường với mô hình tự động của cổng; nếu không, máy chủ không có mô hình này.
+          render_failed: pdftoppm (poppler-utils) không thể kết xuất trang kiểm tra. Kiểm tra giới hạn bộ nhớ và nhật ký của tiến trình xử lý.
+          request_failed: Máy chủ từ chối yêu cầu
+          timeout: Không có câu trả lời trong giới hạn thời gian của nhà cung cấp
+          tools_refused: Máy chủ không cho phép công cụ với mô hình này
+          unauthorized: Máy chủ từ chối khóa
+          unreachable: Không kết nối được với máy chủ
+        rates:
+          title: 7 ngày qua
+          subtitle: Các lượt gọi của từng mô hình đã diễn ra thế nào, bằng khóa riêng của phiên bản này.
+          empty: Không có lượt gọi AI nào trong 7 ngày qua.
+          model: Mô hình
+          feature: Tính năng
+          calls: Lượt gọi
+          unusable: Không dùng được
+          escalated: Được chuyển lên
+          failed_over: Chuyển sang dự phòng
+          help: "Không dùng được: câu trả lời của nó không dùng được. Được chuyển lên: nó nhận lượt gọi sau khi một mô hình khác trả lời không dùng được. Chuyển sang dự phòng: nó nhận lượt gọi vì mô hình khác bị lỗi."
+        agreement:
+          title: So sánh với mô hình thứ hai
+          subtitle: Hai bên đồng ý với nhau thường xuyên đến mức nào trong 30 ngày qua, theo độ tin cậy, trên mọi hộ gia đình đã bật so sánh.
+          primary: Đang dùng
+          shadow: Đã so sánh
+          confidence: Độ tin cậy
+          no_confidence: Không có
+          band: "%{floor} đến %{ceiling}"
+          band_top: "%{floor} trở lên"
+          count: Mục
+          agreed: Đồng ý
+        workers:
+          title: Tiến trình AI
+          subtitle: Các tiến trình chạy công việc AI, và những gì đang chờ chúng.
+          share_local_host: Có nhiều hơn một tiến trình AI chạy khi bật Trả lời trò chuyện trước. Mỗi tiến trình tự đếm các yêu cầu tới máy chủ mô hình riêng của bạn, nên cộng lại chúng có thể gửi nhiều hơn mức máy chủ đó trả lời được. Hãy chạy một tiến trình AI, hoặc tắt tùy chọn này trong AI máy chủ.
+          disagree_title: Các tiến trình AI có cấu hình AI khác nhau
+          disagree: Chúng được khởi động với các tệp hoặc biến cấu hình AI khác nhau, nên cài đặt đang dùng phụ thuộc vào tiến trình nào được khởi động sau cùng. Hãy cho tất cả cùng một cấu hình rồi khởi động lại chúng.
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: không có digest
+          no_workers: Không có tiến trình AI nào đang chạy.
+          workers: Tiến trình AI
+          worker: Tiến trình
+          threads: Luồng AI
+          tracing: Theo dõi
+          lanes: Công việc đang chờ
+          lane: Loại công việc
+          queues:
+            ai_interactive: Trò chuyện và các công việc tương tác khác
+            ai_prompt: Nhập PDF và tài liệu
+            ai_background: Công việc nền
+          waiting: Đang chờ
+          oldest: Đang chờ lâu nhất
+          seconds:
+            one: 1 giây
+            other: "%{count} giây"
+          hosts: Máy chủ mô hình riêng của bạn
+          host: Máy chủ
+          size: Số yêu cầu cùng lúc
+          not_in_use: Không dùng
+          running: Đang chạy
+          interruptions: Bị gián đoạn
+        configuration:
+          title: Cấu hình và theo dõi
+          source: Đặt bởi
+          digest: Digest
+          tracing: Theo dõi
+          tracing_host: Gửi đến
+          prompts_leave: Lời nhắc và câu trả lời rời khỏi máy chủ này
+          prompts_yes: Có, đến máy chủ theo dõi
+          prompts_no: Không dùng để theo dõi
+          both_set: Khóa Langfuse và OTLP_ENDPOINT đều được đặt, nên chỉ dùng Langfuse, kèm lời nhắc và câu trả lời. Gỡ các khóa Langfuse để gửi vết theo dõi không kèm chúng đến OTLP_ENDPOINT.
+          tracing_help: Đây là phần theo dõi của tiến trình web. Phần theo dõi riêng của mỗi tiến trình xử lý được liệt kê ở trên.
+        sources:
+          ui: Các trang cài đặt AI
+          config_file: Tệp cấu hình AI (AI_CONFIG)
+          legacy_env: Các biến môi trường AI cũ
+        tracing_modes:
+          content: Bật, kèm lời nhắc và câu trả lời
+          metadata: Bật, không kèm lời nhắc hay câu trả lời
+          "off": Tắt
+        diagnostics:
+          title: Chi tiết để báo lỗi
+          subtitle: Dán nội dung này vào báo cáo lỗi. Nội dung không chứa khóa, địa chỉ web, tên hộ gia đình, lời nhắc hay giao dịch, và tên máy chủ của bạn sẽ được thay thế.
+          copy: Sao chép chi tiết
+          copied: Đã sao chép
+      features:
+        about:
+          chat: Trả lời các câu hỏi về tài chính của bạn.
+          categorize: Phân loại giao dịch mới cho bạn.
+          detect_merchants: Tìm ra mỗi khoản thanh toán trả cho ai.
+          bill_setup: Gợi ý cách thiết lập một hóa đơn.
+          extract_pdf: Đọc giao dịch từ bản sao kê.
+        sends:
+          chat: Gửi tin nhắn của bạn, dữ liệu tài chính mà nó tra cứu và văn bản bản sao kê đã lưu đến %{places}.
+          categorize: Gửi tên giao dịch, ghi chú, số tiền và loại, cùng tên danh mục và nhà cung cấp của bạn, đến %{places}.
+          detect_merchants: Gửi tên giao dịch, ghi chú, số tiền và loại, cùng tên nhà cung cấp, đến %{places}.
+          bill_setup: Gửi tên giao dịch, số tiền và ngày, tên danh mục của bạn và cài đặt của hóa đơn đến %{places}.
+          extract_pdf: Gửi các tệp PDF bạn tải lên đến %{places}.
+        or: " hoặc "
+        show:
+          title: Tính năng AI
+          without_ai: Danh mục cũng có thể được điền từ lịch sử của bạn, không cần AI.
+        overview:
+          attention:
+            one: 1 tính năng cần chú ý
+            other: "%{count} tính năng cần chú ý"
+          subtitle: AI làm gì cho hộ gia đình bạn.
+          server_link: Chọn nhà cung cấp và mô hình của nó trên AI máy chủ.
+          only_household: Hộ gia đình của bạn là hộ duy nhất trên máy chủ này, nên các lựa chọn ở đây áp dụng cho toàn máy chủ.
+          shared: Các hộ gia đình khác dùng chung mô hình và khóa của máy chủ này. Bạn có thể chọn của riêng mình.
+          set_up: Thiết lập AI
+          add_model: 1. Thêm mô hình ngôn ngữ
+          done: Xong
+          choose: 2. Chọn AI làm gì
+          choose_later: Sau khi đã thêm mô hình ngôn ngữ.
+          choose_below: Bật những gì bạn muốn bên dưới. Mỗi mục cho biết nó gửi gì, và gửi cho ai.
+          turn_on_all: Bật tất cả
+          use_yourself: Tự dùng AI
+          use_yourself_info: Cho phép bạn dùng trò chuyện, hóa đơn và tìm kiếm tài liệu. Mỗi người tự quyết định.
+        row:
+          use_for: Dùng AI cho %{feature}
+          adds_rule: Thêm một quy tắc cho giao dịch mới.
+          emails: Gửi email đến mọi người trong hộ gia đình, vì nó áp dụng cho giao dịch của tất cả.
+          needs_model: Cần một mô hình ngôn ngữ.
+          sent_to: Gửi đến %{names}
+          paused: "Tạm dừng. Hiện nó cũng sẽ gửi: %{additions}."
+          allow: Cho phép
+          allow_for: Cho phép những gì %{feature} hiện gửi
+          no_rule: Không có quy tắc đang hoạt động nào dùng cái này, nên không có gì chạy.
+          missing_rule: Thêm quy tắc
+          missing_rule_for: Thêm quy tắc cho %{feature}
+          inactive_rule: Bật quy tắc
+          inactive_rule_for: Bật quy tắc cho %{feature}
+          agreed: Được bật bởi %{name} vào %{date}.
+          agreed_former_member: Được bật bởi một thành viên cũ vào %{date}.
+          agreed_upgrade: Đã bật từ khi nâng cấp.
+        chat_settings:
+          agent_answers: Cho %{name} trả lời trò chuyện
+          an_agent_answers: Cho một agent trả lời trò chuyện
+          agent_info: Nó trả lời bằng mô hình riêng của nó.
+          agent_info_many: Chúng trả lời bằng mô hình riêng của chúng. %{first} trả lời trước. Cái tiếp theo thay thế nếu nó bị lỗi.
+          agent_sends: Mọi cuộc trò chuyện, và dữ liệu chúng tra cứu, được gửi đến %{names}.
+          agent_gone: Không còn agent nào được thiết lập, nên không thể trả lời trò chuyện. Tắt mục này để dùng trợ lý của Sure.
+        categorize_settings:
+          confidence_threshold: Ngưỡng độ tin cậy
+          confidence_threshold_info: Các câu trả lời kém chắc chắn hơn mức này sẽ không được áp dụng. 0 áp dụng mọi câu trả lời.
+        comparison:
+          label: So sánh với mô hình thứ hai
+          info: Câu trả lời của nó không bao giờ được áp dụng vào giao dịch của bạn. Nó làm tăng chi phí.
+          sends: Gửi một phần của cùng các giao dịch đến %{places}, để xem hai bên đồng ý với nhau thường xuyên đến mức nào.
+          rate: Máy chủ so sánh %{percent} lượt chạy.
+          no_rate: Hiện máy chủ không chạy so sánh nào.
+        members:
+          title: Thành viên
+          subtitle: Tắt để ngừng cho ai đó dùng trò chuyện, hóa đơn, nhập PDF và tìm kiếm tài liệu. Danh mục và Nhà cung cấp vẫn áp dụng cho giao dịch của mọi người.
+          let_use: Cho phép %{name} dùng AI
+          not_turned_on: Chưa bật AI
+        update:
+          invalid: Không thể lưu. Các số từ 0 đến 1.
+          turned_on:
+            one: "%{feature} đang bật."
+            other: "%{count} tính năng AI đang bật."
+          rule_added:
+            one: Đã thêm một quy tắc cho giao dịch mới.
+            other: Đã thêm %{count} quy tắc cho giao dịch mới.
+          emailed: Đã gửi email cho hộ gia đình của bạn.
+          turned_off: "%{feature} đang tắt."
+        rule:
+          started: "%{feature} giờ chạy trên giao dịch mới."
+        shadow:
+          results_heading: So sánh
+          results_empty: Chưa ghi nhận so sánh nào.
+          results_summary: "%{agreement}%% đồng ý trên %{count} giao dịch được so sánh."
+          disagreements_heading: Những khác biệt gần đây nhất
+          disagreement_row: "%{applied_provider} chọn %{applied_category}; %{shadow_provider} chọn %{shadow_category}."
+          disagreement_confidence: (độ tin cậy %{confidence})
+          no_disagreements: Hai mô hình đồng ý ở mọi giao dịch được so sánh.
+          no_category: không có danh mục
+      members:
+        update:
+          allowed: "%{name} có thể dùng AI trở lại."
+          blocked: AI đang tắt cho %{name}.
+      keys:
+        section:
+          title: Giới hạn, khóa và mô hình của chúng ta
+          only_household: Hộ gia đình của bạn là hộ duy nhất trên máy chủ này, nên các khóa của máy chủ là của bạn. Nếu hộ gia đình khác tham gia, bạn có thể thêm khóa và mô hình chỉ cho hộ của mình.
+          server_ai: AI máy chủ
+          on_server_keys: Trên các khóa của máy chủ này
+          server_limit_info: Người vận hành máy chủ này đặt giới hạn này. Số tiền tính cho tháng dương lịch này (UTC).
+          on_our_keys: Trên khóa của chúng ta
+          own_limit: Giới hạn hàng tháng (US$), để trống nếu không có
+          own_limit_info: Khi đạt giới hạn, các mô hình tốn tiền sẽ dừng đến ngày 1. Mô hình miễn phí vẫn chạy.
+          save: Lưu
+          save_limit: Lưu giới hạn hàng tháng của chúng ta
+          no_endpoints: Máy chủ này không có nhà cung cấp bên ngoài nào để thêm khóa.
+          our_models: Mô hình riêng của chúng ta
+          our_models_info: Chúng chạy bằng khóa của hộ gia đình bạn, không bao giờ bằng khóa của máy chủ.
+          models_need_key: Thêm một khóa ở trên để thêm mô hình riêng.
+          add_model: Thêm mô hình từ %{name}
+        endpoint:
+          our_key_set: Khóa của chúng ta trả tiền cho việc dùng của chúng ta
+          server_key: Dùng khóa của máy chủ
+          no_server_key: Máy chủ không có khóa cho việc này
+          needs_own_key: Thêm khóa riêng của bạn để dùng nhà cung cấp này.
+          our_key: Khóa của chúng ta
+          our_key_for: Khóa của chúng ta cho %{name}
+          add: Thêm khóa của chúng ta
+          add_for: Thêm khóa của chúng ta cho %{name}
+          replace: Thay thế
+          replace_for: Thay thế khóa của chúng ta cho %{name}
+          remove: Gỡ
+          remove_for: Gỡ khóa của chúng ta cho %{name}
+          remove_title: Gỡ khóa của bạn cho %{name}?
+          remove_body: Việc này cũng gỡ %{models} mô hình riêng của bạn và %{entries} mục của chúng trong danh sách của bạn. Tính năng nào không còn mô hình sẽ dừng.
+        status:
+          checking: Đang kiểm tra
+          working: Hoạt động bình thường
+          failures:
+            unauthorized: Khóa bị từ chối
+            no_credit: Khóa này đã hết tín dụng
+            model_not_available: Mô hình dùng để kiểm tra không khả dụng
+            unreachable: Không kết nối được
+            invalid_response: Không hiểu câu trả lời
+            timeout: Kiểm tra hết thời gian
+            request_failed: Kiểm tra thất bại
+        price:
+          free: Miễn phí
+          none: Không có giá
+          per_million: "%{input} / %{output} trên một triệu token"
+        limit_reached: "Đã đạt giới hạn chi tiêu AI: %{limit} (%{cap}). Mô hình trả phí sẽ tiếp tục vào %{resets_on}. Mô hình miễn phí vẫn chạy."
+        family_model:
+          no_abilities: Không tính năng nào dùng được cái này
+          remove: Gỡ
+          remove_named: Gỡ %{name}
+          remove_title: Gỡ %{name}?
+          remove_body:
+            one: Nó có trong 1 danh sách của bạn. Tính năng nào không còn mô hình sẽ dừng.
+            other: Nó có trong %{count} danh sách của bạn. Tính năng nào không còn mô hình sẽ dừng.
+        update:
+          saved: Đã lưu khóa cho %{name}. Đang kiểm tra ngay.
+        destroy:
+          removed: Khóa của bạn cho %{name} đã bị gỡ.
+        limit:
+          saved: Đã lưu giới hạn.
+          invalid: Giới hạn phải là số tiền từ 0 trở lên, hoặc để trống nếu không có.
+      family_models:
+        new:
+          title: Thêm mô hình
+          price_input: Giá đầu vào (US$ trên một triệu token)
+          price_output: Giá đầu ra (US$ trên một triệu token)
+          no_price: Không có giá, chi phí của mô hình này không được tính, và nó sẽ dừng khi đạt giới hạn.
+        create:
+          added: Đã thêm %{name}. Chọn nó trong Thêm mô hình ở danh sách của từng tính năng.
+        update:
+          updated: Đã lưu %{name}.
+        destroy:
+          removed: Đã gỡ %{name}.
+      family_routes:
+        model_gone: Mô hình đó đã bị gỡ. Hãy chọn lại.
+        models:
+          our_models: Mô hình riêng của chúng ta
+          our_models_info: Chỉ hộ gia đình của bạn dùng các mô hình này. Mô hình thứ hai được dùng nếu mô hình đầu tiên bị lỗi.
+          our_models_for: Mô hình riêng của chúng ta cho %{feature}
+          server_models: Mô hình của máy chủ này
+          server_models_info: Các hộ gia đình khác cũng dùng các mô hình này. Mô hình thứ hai được dùng nếu mô hình đầu tiên bị lỗi.
+          server_models_for: Mô hình của máy chủ này cho %{feature}
+          no_model: Chưa có mô hình.
+          no_model_left: Không còn mô hình nào, nên tính năng này đã dừng. Thêm một mô hình, hoặc dùng mô hình của máy chủ.
+          add_key: Thêm khóa riêng của chúng ta...
+          choose_own: Chọn mô hình riêng của chúng ta
+          choose_own_for: Chọn mô hình riêng của chúng ta cho %{feature}
+          use_server: Dùng mô hình của máy chủ
+          use_server_for: Dùng mô hình của máy chủ cho %{feature}
+          chat_cannot: Không mô hình nào của trò chuyện làm được việc này. Tắt mục này để chọn một mô hình.
+          list_cannot: Không mô hình nào trong danh sách này làm được việc này.
+      families:
+        update:
+          saved: Đã lưu giới hạn cho %{family}.
+          invalid: Giới hạn phải là số tiền từ 0 trở lên, hoặc để trống nếu không có.

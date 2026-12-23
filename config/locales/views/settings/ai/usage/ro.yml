@@ -1,0 +1,65 @@
+---
+ro:
+  settings:
+    ai:
+      usage:
+        unknown_cost: N/A
+        no_price: Fără preț
+        breakdown:
+          title: Pe funcție și model
+          feature: Funcție
+          model: Furnizor / model
+          calls: Apeluri
+          input: Tokeni intrare
+          output: Tokeni ieșire
+          cost: Cost
+          cost_per_call: Pe apel
+          unpriced:
+            one: "%{count} apel fără preț"
+            few: "%{count} apeluri fără preț"
+            other: "%{count} de apeluri fără preț"
+        show:
+          page_title: Istoricul utilizării
+          subtitle: Ce a folosit fiecare funcție IA și cât a costat.
+          start_date: Data de început
+          end_date: Data de sfârșit
+          filter: Filtrează
+          this_month: Luna aceasta
+          limits_note: Limitele lunare se numără de pe 1, în UTC.
+          cost_by_key: "%{server} pe cheile serverului, %{own} pe cheile noastre"
+          our_key: Cheia noastră
+          col_feature: Funcție
+          total_calls: Total apeluri
+          requests_in_calls:
+            one: "%{count} cerere, inclusiv reîncercările"
+            few: "%{count} cereri, inclusiv reîncercările"
+            other: "%{count} de cereri, inclusiv reîncercările"
+          total_tokens: Total tokeni
+          prompt: prompt
+          completion: completare
+          total_cost: Cost total
+          avg_cost_per_call: Cost mediu/apel
+          based_on_calls: Pe baza a %{with_cost} din %{total} apeluri cu date de cost
+          recent_usage: Utilizare recentă
+          recent_usage_scope: Fiecare apel arată toate cererile sale, chiar și pe cele din afara datelor selectate, deci totalul lui poate diferi de totalurile de mai sus, care numără doar cererile din interval.
+          col_date: Data
+          col_model: Model
+          col_tokens: Tokeni
+          col_cost: Cost
+          failed: Eșuat
+          cancelled: Oprit
+          no_usage_data: Nu s-au găsit date de utilizare pentru perioada selectată
+          cost_estimates_title: Despre estimările de cost
+          cost_estimates_prices: Costurile sunt estimate din prețurile modelelor publicate de RubyLLM sau din prețurile setate pe un model, la momentul fiecărui apel. Costurile reale pot varia. Modelele fără preț cunoscut afișează „N/A” și nu sunt incluse în totalurile de cost.
+        requests:
+          summary:
+            one: "%{count} cerere"
+            few: "%{count} cereri"
+            other: "%{count} de cereri"
+          request: Cererea %{number}
+          http_status: HTTP %{code}
+          tokens: "%{prompt}/%{completion} tokeni"
+          status:
+            succeeded: Reușit
+            failed: Eșuat
+            cancelled: Oprit

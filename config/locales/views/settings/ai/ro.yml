@@ -1,0 +1,745 @@
+---
+ro:
+  settings:
+    ai:
+      not_authorized: Doar cine administrează acest server poate schimba furnizorii IA ai acestuia.
+      read_only:
+        ui: Aceste setări IA nu pot fi modificate momentan.
+        config_file: IA este stabilită de fișierul de configurare IA (AI_CONFIG), deci aceste setări nu pot fi modificate aici.
+        legacy_env: IA este stabilită de vechile variabile de mediu IA, deci aceste setări nu pot fi modificate aici.
+      read_only_banner:
+        config_file_title: Stabilit de fișierul de configurare IA
+        config_file: Aceste setări vin din fișierul de configurare IA (AI_CONFIG) și sunt doar pentru citire aici. Modifică fișierul și repornește procesele de fundal IA.
+        legacy_env_title: Stabilit de vechile variabile de mediu IA (învechite)
+        legacy_env: Aceste setări vin din variabile de mediu învechite și sunt doar pentru citire aici. Rulează `bin/rails ai:export_config > ai.yml` și montează fișierul ca AI_CONFIG, sau elimină variabilele ca să administrezi IA pe aceste pagini.
+      "yes": Da
+      "no": Nu
+      ask_manager: Întreabă cine administrează serverul.
+      matches: "%{count} potrivire"
+      places:
+        local: "%{name}, din rețeaua proprie a serverului"
+        cloud: "%{name}, un serviciu extern"
+      abilities:
+        chat: chat
+        categorize: categorii
+        detect_merchants: comercianți
+        bill_setup: plăți recurente
+        extract_pdf: PDF-uri
+        embed: documente
+      thinking:
+        label: Raționament
+        for: Raționament pentru %{model} în %{feature}
+        info: Mai mult raționament înseamnă mai lent și mai scump.
+        default: Implicit pentru model
+        none: Dezactivat
+        low: Scăzut
+        medium: Mediu
+        high: Ridicat
+      model_list:
+        add: Adaugă un model
+        add_to: Adaugă un model la %{feature}
+        actions: Acțiuni pentru %{model} în %{feature}
+        move_up: Mută în sus
+        move_down: Mută în jos
+        remove: Elimină
+        paused: Suspendat de limita de cheltuieli a furnizorului
+        on_our_key: "%{name}, cu cheia noastră"
+        more_from: Mai multe de la %{name}...
+        another_provider: Alt furnizor...
+      spend:
+        of_cap: "%{spent} din %{cap} luna aceasta"
+        no_cap: "%{spent} luna aceasta"
+      protocols:
+        compatible: Compatibil cu OpenAI
+        anthropic: Anthropic
+        jev: Jev
+      json_modes:
+        auto: Automat
+        strict: Schemă JSON strictă
+        json_object: Obiect JSON
+        none: Niciunul
+      probe_checks:
+        models: Listează modelele
+        chat: Trimite un chat mic
+      capabilities:
+        tools: Instrumente
+        vision: Viziune
+        documents: Documente
+        ocr: OCR
+        thinking: Raționament
+        streaming: Streaming
+        structured_output: Ieșire structurată
+        embedding: Încorporare
+        judge: Evaluator
+        calibrated_confidence: Încredere calibrată
+      capability_help:
+        tools: Apelează instrumentele asistentului.
+        vision: Citește imagini, cum ar fi paginile PDF.
+        documents: Citește PDF-urile trimise întregi.
+        ocr: Transcrie imaginile paginilor în text.
+        thinking: Primește un nivel de raționament.
+        streaming: Își trimite răspunsurile pe măsură ce sunt generate.
+        structured_output: Răspunde într-o structură JSON dată.
+        embedding: Transformă textul în vectori pentru căutarea în documente.
+        judge: Alege dintre răspunsurile date, în loc să scrie unul.
+        calibrated_confidence: Spune cât de sigur este fiecare răspuns.
+      server:
+        show:
+          title: IA server
+          subtitle: Furnizorii IA folosiți de acest server și pe ce rulează fiecare funcție. Modificările de aici afectează fiecare gospodărie.
+          subtitle_one_household: "Furnizorii IA folosiți de acest server. Alege aici modelele pentru fiecare funcție:"
+          features_link: Funcții IA
+          total: "%{spent} luna aceasta"
+          nothing_yet: Nimic configurat încă
+          providers: Furnizori
+          no_providers: Adaugă un furnizor ca să începi să folosești IA.
+          no_models: Încă nu există modele.
+          add_provider: Adaugă furnizor
+          manage: Administrează
+          details: Detalii
+          manage_named: Administrează %{name}
+          models: Modele pentru fiecare funcție
+          models_subtitle: Se folosește primul model. Următoarele preiau când acesta eșuează sau este ocupat.
+          chat_options: Răspunsurile din chat
+          response_timeout: Limită de timp (secunde)
+          response_timeout_info: Cât poate dura un răspuns înainte ca Sure să-l oprească.
+          max_tool_rounds: Runde de căutări
+          max_tool_rounds_info: De câte ori poate un răspuns să caute ceva înainte să trebuiască să răspundă.
+          chat_first: Răspunde mai întâi la chat
+          chat_first_info: Pe propriul tău server de modele, chatul trece înaintea lucrărilor de fundal, iar Oprește încheie răspunsul imediat.
+          save: Salvează
+          save_chat_options: Salvează opțiunile chatului
+        households:
+          title: Limitele gospodăriilor
+          subtitle: Cât a cheltuit fiecare gospodărie luna aceasta cu cheile acestui server și cel mult cât poate.
+          limit: Limită lunară (US$), goală pentru niciuna
+          limit_for: Limită lunară pentru %{family}, în US$
+          save: Salvează
+          save_for: Salvează limita pentru %{family}
+          usage: Pe ce a fost cheltuit
+          privacy: Cheile, modelele și cheltuielile proprii ale unei gospodării nu sunt afișate aici.
+        agents:
+          title: Agenți care pot răspunde în chat
+          subtitle: Fiecare gospodărie îl activează pentru sine, în Chat, din Funcții IA.
+          subtitle_many: Fiecare gospodărie îl activează pentru sine, în Chat, din Funcții IA. Primul răspunde. Următorul preia dacă acesta nu funcționează.
+          features_link: Funcții IA
+          actions: Acțiuni pentru %{name}
+          no_model: Niciun model ales încă
+      endpoints:
+        family_loss: "Gospodăriile pierd odată cu el: %{keys} din cheile lor, %{models} din modelele lor și %{entries} locuri din listele lor, în %{families} gospodării."
+        family_routes_off:
+          one: O listă aleasă de o gospodărie nu are alt model, deci funcția respectivă se oprește pentru acea gospodărie.
+          few: "%{count} liste alese de gospodării nu au alt model, deci acele funcții se opresc pentru ele."
+          other: "%{count} de liste alese de gospodării nu au alt model, deci acele funcții se opresc pentru ele."
+        presets:
+          title: Adaugă furnizor
+          search: Caută furnizori sau modele
+          none_match: Niciun furnizor nu se potrivește.
+          agent: Agent · răspunde doar la chaturi
+          own_server: Pe propriul tău server
+          choose_model: Tu alegi modelul
+          categories_only: Doar categorii
+          set_up: Configurează
+          set_up_another: Configurează alt furnizor
+          set_up_named: Configurează %{name}
+          existing: Adaugă un model la un furnizor pe care îl ai
+          add_model: Adaugă un model
+          add_model_to: Adaugă un model la %{name}
+          not_listed: Nu e în listă?
+          not_listed_help: Orice furnizor sau agent care funcționează ca serviciul OpenAI este potrivit.
+          set_up_provider: Configurează un furnizor
+          set_up_agent: Configurează un agent
+        new:
+          title: Adaugă %{name}
+          custom: Adaugă alt furnizor
+          custom_agent: Adaugă alt agent
+          outside: Datele tale ajung la %{name}.
+          own_server: Datele tale ajung pe propriul tău server.
+          custom_help: Datele tale ajung la adresa pe care o introduci.
+          agent_help: Chaturile ajung la adresa pe care o introduci. Un agent răspunde cu propriul model și nu poate face categorii, comercianți, plăți recurente sau import PDF.
+          protocol: Funcționează ca
+          get_key: Obține o cheie
+          check_note: Salvarea trimite o cerere mică de test, pentru care furnizorii plătiți percep o taxă.
+          later: Numele, limita de timp și celelalte setări pot fi schimbate ulterior.
+          add: Adaugă furnizor
+          add_agent: Adaugă agent
+          unknown_preset: Acest furnizor nu este disponibil.
+        create:
+          created: "%{name} a fost adăugat."
+          choose_model: "%{name} a fost adăugat. Acum alege modelul."
+        update:
+          updated: Furnizorul a fost salvat.
+        destroy:
+          deleted: "%{name} a fost șters."
+        use_for_chat:
+          done: Chatul folosește acum %{name}.
+        show:
+          used_by: Folosit de %{features}
+          unused: Nefolosit încă de nicio funcție
+          use_for_chat_title: Chatul nu are încă un model
+          use_for_chat_body: Folosești %{model} pentru chat? Categoriile, comercianții, plățile recurente și importul PDF folosesc și ele modelele chatului, când pot face treaba.
+          use_for_chat: Folosește pentru chat
+          agent_access: "%{name} are nevoie de propria conexiune la Sure ca să caute lucruri. Fără ea, vede doar ce este scris în chat."
+          agent_access_link: Conectează-l
+          agent_chats: Fiecare gospodărie decide dacă un agent răspunde la chaturile sale.
+          agent_chats_link: Funcții IA
+          agent_model: Model
+          models: Modele
+          no_models: Încă nu există modele.
+          no_abilities: Nicio funcție nu poate folosi asta. Editează-l ca să spui ce poate face.
+          edit_model: Editează
+          edit_model_named: Editează %{name}
+          delete_model: Elimină
+          delete_model_named: Elimină %{name}
+          delete_model_title: Elimini %{name}?
+          delete_model_body: Fiecare funcție care îl listează încetează să-l mai folosească.
+          add_model: Adaugă un model
+          choose_agent_model: Alege-i modelul
+          change_agent_model: Schimbă
+          delete: Șterge furnizorul
+          delete_agent: Șterge agentul
+          delete_affects: Ștergerea lui afectează %{features}.
+          delete_title: Ștergi %{name}?
+          delete_body: Cheia și modelele lui sunt șterse, iar fiecare funcție încetează să le mai folosească. Nu poate fi anulat.
+        form:
+          connection: Conexiune
+          chats: Chaturi
+          requests: Cereri
+          protocol: Furnizor
+          base_url: Adresă
+          base_url_placeholder: https://api.example.com/v1
+          base_url_blank_info: Lăsat gol folosește adresa furnizorului.
+          base_url_info: Un server din propria rețea poate folosi http.
+          base_url_jev_info: Pentru Jev, Sure adaugă /v1/systemone la adresă. Dacă o introduci, ea este eliminată la salvare.
+          api_key: Cheie
+          api_key_optional: Cheie, dacă are nevoie de una
+          api_key_help: Cheia este salvată. Scrie una nouă ca s-o înlocuiești.
+          api_key_not_saved: Cheia introdusă nu a fost salvată. Introdu-o din nou.
+          remove_api_key: Elimină cheia salvată
+          own_network: În propria rețea
+          own_network_info: Sure îi trimite mai puține cereri deodată și le spune oamenilor că datele lor rămân în rețeaua proprie a serverului.
+          docker_help: Pentru un server care rulează pe gazda Docker, folosește http://host.docker.internal:PORT/v1. În spatele unui proxy, adaugă host.docker.internal în NO_PROXY.
+          monthly_cost_cap: Limită lunară în US$, goală pentru niciuna
+          monthly_cost_cap_info: Numără utilizarea acestei chei de către toți în luna calendaristică curentă (UTC). La limită, modelele care costă bani se opresc. Cele gratuite continuă să ruleze.
+          name: Nume
+          name_info: Litere, cifre, puncte, liniuțe sau liniuțe de subliniere. Costurile sunt înregistrate sub acest nume, deci redenumirea repornește totalul lunii.
+          timeout_seconds: Limită de timp (secunde)
+          timeout_seconds_info: Cât așteaptă Sure un răspuns. Un server lent are nevoie de mai mult.
+          json_mode: Mod JSON
+          json_mode_info: Cum cere Sure răspunsuri pe care le poate citi. Automat potrivește aproape orice server.
+          max_retries: Reîncercări
+          max_retries_info: De câte ori repetă Sure o cerere care a eșuat.
+          parallel_requests: Cereri deodată
+          probe_check: Verificare
+          probe_check_info: Ce cere o verificare. Un chat mic prinde și un sold epuizat, dar costă puțin.
+          streaming: Arată răspunsurile pe măsură ce sunt scrise
+          streaming_info: Dezactivează pentru un server care nu poate transmite în flux. Fiecare răspuns apare atunci întreg.
+          responses_api: API Responses
+          responses_api_info: Chatul folosește API-ul Responses de la OpenAI în loc de completările de chat.
+          vector_store: Păstrează documentele
+          vector_store_info: Acest server stochează el însuși documentele, ca depozitele de vectori de la OpenAI. Apoi apare ca depozit în Documente.
+          exact_base_url: Folosește adresa așa cum este scrisă
+          exact_base_url_info: Nu adăuga /v1 la adresă.
+          extra_headers: Anteturi suplimentare (JSON)
+          extra_headers_info: "Introdu JSON, de exemplu {\"X-Organization-Id\": \"123\"}. Sunt trimise cu fiecare cerere. Valorile nu mai sunt afișate niciodată."
+          chat_headers_info: Spune agentului ce chat aparține fiecărui mesaj, ca fiecare chat să își păstreze propria memorie. {session_id} devine id-ul chatului. Valorile nu mai sunt afișate niciodată.
+          extra_headers_set: "%{names} setat. Introdu altele noi ca să le înlocuiești."
+          extra_headers_not_saved: Anteturile introduse nu au fost salvate. Introdu-le din nou.
+          remove_extra_headers: Elimină anteturile salvate
+          agent_id: Ce agent
+          agent_id_info: OpenClaw poate rula mai mulți agenți. Aici alegi cel care răspunde.
+          allowed_emails: Cine îl poate folosi
+          allowed_emails_info: Adrese de e-mail, separate prin virgulă. Lăsat gol îi lasă pe toți din gospodăriile care l-au activat.
+          save: Salvează
+      models:
+        picker:
+          title: Adaugă un model la %{name}
+          search: Caută sau scrie un nume
+          set_up: Configurează
+          not_listed: Nu e în listă? Scrie numele complet, apoi alege Configurează.
+          loading: Se încarcă modelele lui %{name}...
+          none_match: Niciun model nu se potrivește. Alege Configurează ca să folosești numele scris.
+        available:
+          unreachable: Nu se poate contacta %{name}, deci scrie numele.
+          unauthorized: "%{name} a refuzat cheia. Verific-o sau scrie numele."
+          unknown: Sure nu știe ce poate face acesta
+          added: Adăugat
+          add: Adaugă
+          add_named: Adaugă %{name}
+          choose: Alege
+          set_up: Configurează
+          set_up_named: Configurează %{name}
+        new:
+          title: Adaugă un model
+        create:
+          created: "%{name} a fost adăugat."
+        update:
+          updated: "%{name} a fost salvat."
+        destroy:
+          deleted: "%{name} a fost eliminat."
+        form:
+          name: Nume
+          name_help: Numele modelului, așa cum îl cunoaște serverul.
+          from_server: Completat din ce spune %{name} despre acest model. Modifică orice este greșit.
+          embedding_untold: Nu spune dacă un model este pentru încorporare. Dacă acesta este, bifează doar Încorporare.
+          guessed: "%{name} nu a spus ce poate face acest model. Verifică ce este bifat înainte să salvezi."
+          capabilities: Ce poate face
+          capabilities_help: Fapte despre model. O funcție poate folosi doar modele cu ce are nevoie.
+          context_window: Fereastră de context (tokeni)
+          unknown: Necunoscut
+          max_output_tokens: Limită de răspuns (tokeni)
+          none: Niciunul
+          batch_size: Elemente per apel
+          embedding_dimensions: Dimensiuni de încorporare
+          ocr_prompt: Prompt OCR
+          prices: Prețuri (US$ pe milion de tokeni)
+          prices_help: Lăsat gol folosește prețul publicat, când Sure îl cunoaște.
+          price_input: Intrare
+          price_output: Ieșire
+          price_cache_read: Citire din cache
+          price_cache_write: Scriere în cache
+          registry_price: Preț publicat
+          no_price: "Fără preț: cheltuielile acestui model nu se numără și se oprește când este atinsă o limită."
+          save: Salvează
+          create: Adaugă model
+      routes:
+        feature:
+          same_as_chat: Ca la chat
+          no_model: Încă niciun model, deci asta nu poate rula.
+        models:
+          no_model: Încă niciun model, deci asta nu poate rula.
+          chat_shared: Fiecare funcție cu „Folosește modelele chatului” activat folosește și ele aceste modele.
+          chat_empty: Chatul nu are încă un model.
+          chat_cannot: Niciunul dintre modelele chatului nu poate face asta. Adaugă unul la chat sau dezactivează ca să alegi unul.
+          chat_cannot_read_pdf: Niciunul dintre modelele chatului nu poate citi PDF-uri. Adaugă unul la chat sau dezactivează ca să alegi unul.
+          list_cannot: Niciunul dintre aceste modele nu poate face asta.
+        comparison:
+          name: Comparație %{feature}
+          title: Compară cu un al doilea model
+          info: Un al doilea model face o parte din aceleași rulări, ca să vezi cât de des sunt de acord cele două. Răspunsurile lui nu sunt aplicate niciodată. Fiecare gospodărie alege dacă tranzacțiile ei participă.
+          rate: Parte din rulări, de la 0 la 1
+          rate_info: Fiecare rulare este un lot de tranzacții. Fiecare comparație se plătește la fel ca rularea în sine.
+          save: Salvează
+          save_rate: Salvează partea de rulări comparate
+      follow_chat:
+        label: Folosește modelele chatului
+        for: Folosește modelele chatului pentru %{feature}
+        info: Folosește aceleași modele și același raționament ca chatul și se schimbă când se schimbă chatul. Dezactivează ca să alegi ce modele, și ce companii, primesc aceste date.
+      options:
+        update:
+          saved: Opțiunile chatului au fost salvate.
+          rate_saved: Comparația a fost salvată.
+          invalid_rate: Partea trebuie să fie un număr de la 0 la 1.
+          invalid: Rundele de căutări trebuie să fie de cel puțin 1, iar limita de timp de cel puțin %{minimum} secunde.
+      documents:
+        show:
+          title: Documente
+          search: Caută în documente
+          what: Permite chatului și agenților conectați să găsească lucruri în fișierele tale.
+          sends_pieces: Trimite bucăți din documentele tale către %{place}. Textul rămâne în baza de date a acestui server.
+          sends_files: Trimite fișiere întregi către %{place}, care le păstrează până când sunt șterse în Sure.
+          not_set_up: Căutarea în documente nu este configurată.
+          not_working: Căutarea în documente nu funcționează.
+          by_name: Chatul poate găsi în continuare fișiere după nume.
+          paused: "Suspendat. Acum ar trimite și: %{additions}."
+          searchable:
+            one: 1 document poate fi căutat
+            few: "%{count} documente pot fi căutate"
+            other: "%{count} de documente pot fi căutate"
+          processing: "%{count} în procesare"
+          unreadable: "%{count} nu pot fi citite"
+          unreadable_info: De obicei o scanare fără text.
+          search_threshold: Scor de potrivire
+          search_threshold_help: Rezultatele mai puțin asemănătoare decât atât, de la 0 la 1, sunt lăsate deoparte. Un scor potrivit depinde de model.
+          cost: "%{cost} luna aceasta"
+          no_chat: Doar un agent conectat poate căuta în acestea până când chatul este pornit.
+          connected_agents: Agenți conectați
+          chat_on_features: Configurează chatul
+          for_server: Pentru acest server
+          store: Depozit
+          store_info: Unde sunt indexate documentele pentru căutare.
+          no_store: Niciunul
+          stores:
+            pgvector: Baza de date a acestui server
+            endpoint: "%{provider} (%{name})"
+          qdrant: Sure nu poate folosi încă Qdrant, deci nimic nu este indexat. Alege alt depozit.
+          no_pgvector: Această bază de date nu are extensia pgvector, deci nu poate stoca documente încă.
+          pieces:
+            one: 1 bucată de text
+            few: "%{count} bucăți de text"
+            other: "%{count} de bucăți de text"
+          embedding_model: Model de încorporare
+          embedding_model_info: Transformă textul în numere ca să poată fi căutat. Furnizorii care păstrează fișiere întregi sunt alegeri în Depozit.
+          choose_model: Alege un model
+          no_embedding_model: Încă niciun model de încorporare?
+          whole_files: Fișierele întregi sunt trimise acestui furnizor și păstrate acolo până sunt șterse în Sure. El face singur încorporarea.
+          add_provider: Adaugă un model sau furnizor
+          unsaved: Această alegere nu este încă în uz. Salvează ca s-o folosești.
+          provider: "Furnizor: %{name}"
+          also_used_by: Folosit și de %{features}. Modificările de aici se aplică și acolo.
+          more_settings: Modelele, limita de timp și celelalte setări
+          save_provider: Salvează furnizorul
+          changing: Schimbarea depozitului sau a modelului oprește căutările până când documentele sunt indexate din nou.
+          save: Salvează
+          "false": Copiile deja indexate rămân unde sunt. Nimic nou nu este indexat sau căutat.
+        update:
+          model_gone: Alegerea aceasta a fost eliminată. Alege din nou.
+          model_missing: Alege un model de încorporare.
+          invalid_threshold: Scorul de potrivire trebuie să fie un număr de la 0 la 1.
+          saved: Documentele au fost salvate.
+        retention:
+          saved: Fișierele păstrate au fost salvate.
+          ai_keep_document_files: Păstrează documentele încărcate
+          ai_keep_document_files_help: Dezactivat, fișierul unui document încărcat este eliminat după ce este indexat, deci nu poate fi reindexat cu alt model de încorporare; încarcă-l din nou în schimb. Fișierele deja eliminate nu revin.
+          ai_keep_statement_files: Păstrează fișierele extraselor
+          ai_keep_statement_files_help: Dezactivat, fișierul unui extras este eliminat după ce este indexat și importul său este final. Nu îl mai poți descărca, citi altfel sau reindexa cu alt model de încorporare. Tranzacțiile, detaliile și copia de căutare rămân. Fișierele deja stocate nu sunt eliminate prin dezactivarea acestei opțiuni.
+          kept_on: "Păstrat pe: %{storage}."
+        older:
+          title: Copii mai vechi ale documentelor
+          older:
+            one: 1 document a fost indexat cu %{where} și nu este căutat.
+            few: "%{count} documente au fost indexate cu %{where} și nu sunt căutate."
+            other: "%{count} de documente au fost indexate cu %{where} și nu sunt căutate."
+          older_model: "%{model} pe %{name}"
+          older_model_own_key: "%{model} pe %{name}, cu cheia gospodăriei tale"
+          older_store: un depozit %{backend} anterior
+          leftovers:
+            one: 1 fișier nu a putut fi șters dintr-un depozit anterior. „Șterge copiile vechi” încearcă din nou.
+            few: "%{count} fișiere nu au putut fi șterse dintr-un depozit anterior. „Șterge copiile vechi” încearcă din nou."
+            other: "%{count} de fișiere nu au putut fi șterse dintr-un depozit anterior. „Șterge copiile vechi” încearcă din nou."
+          not_kept:
+            one: 1 dintre ele nu poate fi reindexat, pentru că fișierul său nu a fost păstrat. Încarcă-l din nou ca să-l poți căuta.
+            few: "%{count} dintre ele nu pot fi reindexate, pentru că fișierele lor nu au fost păstrate. Încarcă-le din nou ca să le poți căuta."
+            other: "%{count} dintre ele nu pot fi reindexate, pentru că fișierele lor nu au fost păstrate. Încarcă-le din nou ca să le poți căuta."
+          unindexed:
+            one: 1 extras stocat nu este încă indexat.
+            few: "%{count} extrase stocate nu sunt încă indexate."
+            other: "%{count} de extrase stocate nu sunt încă indexate."
+          reindex: Reindexează aici
+          reindex_title: Reindexezi documentele?
+          reindex_body: Fiecare document păstrat este trimis din nou către %{where}, iar copia lui veche este ștearsă după ce cea nouă este creată. Documentele al căror fișier nu a fost păstrat rămân cum sunt.
+          delete: Șterge copiile vechi
+          delete_title: Ștergi copiile vechi?
+          delete_body: Copiile vechi sunt șterse din depozitele care le țin. Documentele acestea nu vor fi căutate până nu sunt încărcate din nou. Extrasele și fișierele lor rămân în seif.
+        reindex:
+          queued: Reindexăm documentele. Copiile vechi sunt șterse pe măsură ce sunt create cele noi.
+          unavailable: Pornește căutarea în documente ca să reindexezi.
+        delete_older:
+          queued: Ștergem copiile vechi ale documentelor.
+          invalid_threshold: Folosește un prag de scor de la 0 la 1.
+      health:
+        create:
+          queued: Verificările au pornit. Rezultatele apar aici pe măsură ce se termină.
+        run_checks: Rulează verificările
+        check: Verifică
+        check_store: Verifică depozitul de documente
+        at_limit: Limita lunară a fost atinsă, deci apelurile plătite cu cheia serverului s-au oprit. Cheia proprie a unei gospodării nu este afectată.
+        cost_note: Verificările trimit cereri mici, inventate, pentru care furnizorii plătiți percep o taxă. Datele tale nu sunt trimise.
+        working: Funcționează
+        unchecked: Încă neverificat
+        model_problem: "%{model}: %{problem}"
+        provider_down: Acest furnizor %{problem}. Este ignorat deocamdată.
+        context_too_large: "Setat la o fereastră de context de %{declared} tokeni, dar serverul o rulează cu %{served}. Cererile lungi pot eșua: scade fereastra modelului sau mărește-o pe cea a serverului."
+        attention:
+          count:
+            one: 1 lucru necesită atenție
+            few: "%{count} lucruri necesită atenție"
+            other: "%{count} de lucruri necesită atenție"
+        work_stopped:
+          stopped: Lucrul IA nu rulează.
+          system_health: Starea sistemului
+          ask_manager: Întreabă cine administrează serverul.
+        checks:
+          models: În lista de modele a serverului
+          chat: Răspunde unui chat
+        checked: Verificat acum %{time}
+        failures:
+          extension_not_available: PostgreSQL nu are extensia pentru vectori
+          images_refused: Serverul nu acceptă imagini pentru acest model
+          invalid_response: Răspunsul nu a putut fi folosit
+          missing_binary: Programul pdftoppm (poppler-utils) nu este instalat pe procesul de fundal
+          model_not_available: Serverul nu listează acest model
+          no_credit: Soldul cheii s-a epuizat
+          no_tool_call: Modelul a răspuns fără să apeleze instrumentul
+          other_model: Un alt model a răspuns, deci acesta nu a fost verificat. Este normal pentru modelul automat al unui gateway; altfel serverul nu îl are pe acesta.
+          render_failed: pdftoppm (poppler-utils) nu a putut randa pagina de test. Verifică limita de memorie și jurnalele procesului de fundal.
+          request_failed: Serverul a refuzat cererea
+          timeout: Niciun răspuns în limita de timp a furnizorului
+          tools_refused: Serverul refuză instrumentele pentru acest model
+          unauthorized: Serverul a respins cheia
+          unreachable: Serverul nu a putut fi contactat
+        rates:
+          title: Ultimele 7 zile
+          subtitle: Cum au mers apelurile fiecărui model cu cheile proprii ale acestei instanțe.
+          empty: Niciun apel IA în ultimele 7 zile.
+          model: Model
+          feature: Funcție
+          calls: Apeluri
+          unusable: Inutilizabil
+          escalated: Escaladat
+          failed_over: Preluat în urgență
+          help: "Inutilizabil: răspunsul lui nu a putut fi folosit. Escaladat: a preluat apelul după un răspuns inutilizabil al altui model. Preluat în urgență: a preluat apelul pentru că alt model era oprit."
+        agreement:
+          title: Comparație cu un al doilea model
+          subtitle: Cât de des au fost de acord cele două în ultimele 30 de zile, după încredere, în toate gospodăriile care au activat comparațiile.
+          primary: În uz
+          shadow: Comparat
+          confidence: Încredere
+          no_confidence: Nedat
+          band: De la %{floor} la %{ceiling}
+          band_top: "%{floor} sau mai mult"
+          count: Elemente
+          agreed: De acord
+        workers:
+          title: Procesele de fundal IA
+          subtitle: Procesele de fundal care rulează lucrările IA și ce așteaptă după ele.
+          share_local_host: Mai mult de un proces de fundal IA rulează cât timp Răspunde mai întâi la chat este activat. Fiecare numără singur cererile către propriul tău server de modele, deci împreună îi pot trimite mai mult decât poate răspunde. Rulează un singur proces de fundal IA sau dezactivează opțiunea din IA server.
+          disagree_title: Procesele de fundal IA au configurații IA diferite
+          disagree: Au fost pornite cu fișiere sau variabile de configurare IA diferite, deci setările folosite depind de cel pornit ultimul. Dă-le tuturor aceeași configurație și repornește-le.
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: fără digest
+          no_workers: Niciun proces de fundal IA nu rulează.
+          workers: Procesele de fundal IA
+          worker: Proces
+          threads: Fire IA
+          tracing: Trasare
+          lanes: Lucrări în așteptare
+          lane: Tipul lucrării
+          queues:
+            ai_interactive: Chat și alte lucrări interactive
+            ai_prompt: Import PDF și documente
+            ai_background: Lucrări de fundal
+          waiting: În așteptare
+          oldest: Cea mai veche în așteptare
+          seconds:
+            one: 1 secundă
+            few: "%{count} secunde"
+            other: "%{count} de secunde"
+          hosts: Propriile tale servere de modele
+          host: Server
+          size: Cereri deodată
+          not_in_use: Nu este în uz
+          running: Rulează
+          interruptions: Întrerupte
+        configuration:
+          title: Configurare și trasare
+          source: Stabilit de
+          digest: Digest
+          tracing: Trasare
+          tracing_host: Trimis către
+          prompts_leave: Prompturile și răspunsurile părăsesc acest server
+          prompts_yes: Da, către gazda de trasare
+          prompts_no: Nu pentru trasare
+          both_set: Cheile Langfuse și OTLP_ENDPOINT sunt setate amândouă, deci se folosește doar Langfuse, cu prompturi și răspunsuri. Elimină cheile Langfuse ca să trimiți trasările fără ele către OTLP_ENDPOINT.
+          tracing_help: Aceasta este trasarea procesului web. Trasarea fiecărui proces de fundal este listată mai sus.
+        sources:
+          ui: Paginile de setări IA
+          config_file: Fișierul de configurare IA (AI_CONFIG)
+          legacy_env: Vechile variabile de mediu IA
+        tracing_modes:
+          content: Pornită, cu prompturi și răspunsuri
+          metadata: Pornită, fără prompturi sau răspunsuri
+          "off": Dezactivată
+        diagnostics:
+          title: Detalii pentru un raport de eroare
+          subtitle: Lipește asta într-un raport de eroare. Nu conține chei, adrese web, nume de gospodării, prompturi sau tranzacții, iar numele serverelor tale sunt înlocuite.
+          copy: Copiază detaliile
+          copied: Copiat
+      features:
+        about:
+          chat: Răspunde la întrebări despre finanțele tale.
+          categorize: Sortează tranzacțiile noi pentru tine.
+          detect_merchants: Stabilește cui i-a fost destinată fiecare plată.
+          bill_setup: Sugerează cum să configurezi o plată recurentă.
+          extract_pdf: Citește tranzacțiile din extrase.
+        sends:
+          chat: Trimite mesajele tale, datele financiare pe care le caută și textul extraselor stocate către %{places}.
+          categorize: Trimite numele tranzacțiilor, notițele, sumele și tipurile, precum și numele categoriilor și comercianților tăi, către %{places}.
+          detect_merchants: Trimite numele tranzacțiilor, notițele, sumele și tipurile, precum și numele comercianților, către %{places}.
+          bill_setup: Trimite numele tranzacțiilor, sumele și datele, numele categoriilor tale și setările plății recurente către %{places}.
+          extract_pdf: Trimite PDF-urile pe care le încarci către %{places}.
+        or: " sau "
+        show:
+          title: Funcții IA
+          without_ai: Categoriile pot fi completate și din istoricul tău, fără IA.
+        overview:
+          attention:
+            one: 1 funcție necesită atenție
+            few: "%{count} funcții necesită atenție"
+            other: "%{count} de funcții necesită atenție"
+          subtitle: Ce face IA pentru gospodăria ta.
+          server_link: Alege furnizorii și modelele ei în IA server.
+          only_household: Gospodăria ta este singura de pe acest server, deci alegerile de aici sunt pentru întregul server.
+          shared: Alte gospodării folosesc modelele și cheile acestui server. Poți alege ale tale.
+          set_up: Configurează IA
+          add_model: 1. Adaugă un model de limbaj
+          done: Gata
+          choose: 2. Alege ce face IA
+          choose_later: Odată ce un model de limbaj este adăugat.
+          choose_below: Pornește ce vrei mai jos. Fiecare spune ce trimite și către cine.
+          turn_on_all: Pornește tot
+          use_yourself: Folosește IA personal
+          use_yourself_info: Îți permite să folosești chatul, plățile recurente și căutarea în documente. Fiecare persoană decide pentru sine.
+        row:
+          use_for: Folosește IA pentru %{feature}
+          adds_rule: Adaugă o regulă pentru tranzacțiile noi.
+          emails: Trimite e-mail tuturor din gospodărie, deoarece acoperă tranzacțiile tuturor.
+          needs_model: Are nevoie de un model de limbaj.
+          sent_to: Trimis către %{names}
+          paused: "Suspendat. Acum ar trimite și: %{additions}."
+          allow: Permite
+          allow_for: Permite ce trimite acum %{feature}
+          no_rule: Nicio regulă activă nu o folosește, deci nimic nu rulează.
+          missing_rule: Adaugă regulă
+          missing_rule_for: Adaugă o regulă pentru %{feature}
+          inactive_rule: Pornește regula
+          inactive_rule_for: Pornește regula pentru %{feature}
+          agreed: Pornit de %{name} pe %{date}.
+          agreed_former_member: Pornit de un fost membru pe %{date}.
+          agreed_upgrade: Pornit din momentul actualizării.
+        chat_settings:
+          agent_answers: Lasă %{name} să răspundă la chaturi
+          an_agent_answers: Lasă un agent să răspundă la chaturi
+          agent_info: Răspunde folosind propriul său model.
+          agent_info_many: Ei răspund folosind propriile lor modele. %{first} răspunde primul. Următorul preia dacă acesta este oprit.
+          agent_sends: Chaturile tuturor, și datele pe care le caută, merg către %{names}.
+          agent_gone: Niciun agent nu mai este configurat, deci chaturile nu mai pot primi răspuns. Dezactivează asta ca să folosești asistentul Sure.
+        categorize_settings:
+          confidence_threshold: Prag de încredere
+          confidence_threshold_info: Răspunsurile mai puțin sigure decât atât nu sunt aplicate. 0 aplică fiecare răspuns.
+        comparison:
+          label: Compară cu un al doilea model
+          info: Răspunsurile lui nu se aplică niciodată tranzacțiilor tale. Adaugă la cost.
+          sends: Trimite o parte din aceleași tranzacții către %{places}, ca să vadă cât de des sunt de acord cele două.
+          rate: Serverul compară %{percent} din rulări.
+          no_rate: Serverul nu rulează comparații în acest moment.
+        members:
+          title: Membri
+          subtitle: Dezactivează ca să oprești pe cineva să folosească chatul, plățile recurente, importul PDF și căutarea în documente. Categoriile și comercianții acoperă în continuare tranzacțiile tuturor.
+          let_use: Lasă-l pe %{name} să folosească IA
+          not_turned_on: N-a activat IA
+        update:
+          invalid: Asta nu poate fi salvat. Numerele sunt de la 0 la 1.
+          turned_on:
+            one: "%{feature} este activat."
+            few: "%{count} funcții IA sunt active."
+            other: "%{count} de funcții IA sunt active."
+          rule_added:
+            one: Am adăugat o regulă pentru tranzacțiile noi.
+            few: Am adăugat %{count} reguli pentru tranzacțiile noi.
+            other: Am adăugat %{count} de reguli pentru tranzacțiile noi.
+          emailed: Am trimis un e-mail gospodăriei tale.
+          turned_off: "%{feature} este dezactivat."
+        rule:
+          started: "%{feature} rulează acum pe tranzacțiile noi."
+        shadow:
+          results_heading: Comparații
+          results_empty: Nicio comparație înregistrată încă.
+          results_summary: "%{agreement}%% de acord din %{count} tranzacții comparate."
+          disagreements_heading: Cele mai recente dezacorduri
+          disagreement_row: "%{applied_provider} a ales %{applied_category}; %{shadow_provider} a ales %{shadow_category}."
+          disagreement_confidence: (încredere %{confidence})
+          no_disagreements: Cele două modele au fost de acord la fiecare tranzacție comparată.
+          no_category: fără categorie
+      members:
+        update:
+          allowed: "%{name} poate folosi din nou IA."
+          blocked: IA este dezactivată pentru %{name}.
+      keys:
+        section:
+          title: Limita noastră, cheile și modelele
+          only_household: Gospodăria ta este singura de pe acest server, deci cheile serverului sunt ale tale. Dacă se alătură o altă gospodărie, poți adăuga chei și modele doar pentru a ta.
+          server_ai: IA server
+          on_server_keys: Pe cheile acestui server
+          server_limit_info: Cel care administrează acest server stabilește această limită. Sumele sunt pentru luna calendaristică curentă (UTC).
+          on_our_keys: Pe cheile noastre
+          own_limit: Limită lunară (US$), goală pentru niciuna
+          own_limit_info: La limită, modelele care costă bani se opresc până pe 1. Cele gratuite continuă să ruleze.
+          save: Salvează
+          save_limit: Salvează limita noastră lunară
+          no_endpoints: Acest server nu are furnizori externi pentru care să adaugi o cheie.
+          our_models: Modelele noastre
+          our_models_info: Rulează pe cheia gospodăriei tale, niciodată pe cea a serverului.
+          models_need_key: Adaugă o cheie mai sus ca să adaugi modele proprii.
+          add_model: Adaugă un model de la %{name}
+        endpoint:
+          our_key_set: Cheia noastră plătește pentru folosirea noastră
+          server_key: Folosește cheia serverului
+          no_server_key: Serverul nu are o cheie pentru asta
+          needs_own_key: Adaugă propria ta cheie ca să folosești acest furnizor.
+          our_key: Cheia noastră
+          our_key_for: Cheia noastră pentru %{name}
+          add: Adaugă cheia noastră
+          add_for: Adaugă cheia noastră pentru %{name}
+          replace: Înlocuiește
+          replace_for: Înlocuiește cheia noastră pentru %{name}
+          remove: Elimină
+          remove_for: Elimină cheia noastră pentru %{name}
+          remove_title: Elimini cheia ta pentru %{name}?
+          remove_body: Se elimină și %{models} din modelele tale și %{entries} locuri din listele tale. O funcție rămasă fără model se oprește.
+        status:
+          checking: Se verifică
+          working: Funcționează
+          failures:
+            unauthorized: Cheie respinsă
+            no_credit: Nu mai este credit pe această cheie
+            model_not_available: Modelul cu care se verifică nu este disponibil
+            unreachable: Nu se poate contacta
+            invalid_response: Răspunsul nu a fost înțeles
+            timeout: Verificarea a depășit timpul
+            request_failed: Verificarea a eșuat
+        price:
+          free: Gratuit
+          none: Fără preț
+          per_million: "%{input} / %{output} pe milion de tokeni"
+        limit_reached: "Limita de cheltuieli IA a fost atinsă: %{limit} (%{cap}). Modelele plătite revin pe %{resets_on}. Modelele gratuite continuă să ruleze."
+        family_model:
+          no_abilities: Nicio funcție nu poate folosi asta
+          remove: Elimină
+          remove_named: Elimină %{name}
+          remove_title: Elimini %{name}?
+          remove_body:
+            one: Este în 1 dintre listele tale. O funcție rămasă fără model se oprește.
+            few: Este în %{count} dintre listele tale. O funcție rămasă fără model se oprește.
+            other: Este în %{count} dintre listele tale. O funcție rămasă fără model se oprește.
+        update:
+          saved: Cheia pentru %{name} a fost salvată. Se verifică acum.
+        destroy:
+          removed: Cheia ta pentru %{name} a fost eliminată.
+        limit:
+          saved: Limita a fost salvată.
+          invalid: Limita trebuie să fie o sumă de zero sau mai mult, sau goală pentru niciuna.
+      family_models:
+        new:
+          title: Adaugă un model
+          price_input: Preț de intrare (US$ pe milion de tokeni)
+          price_output: Preț de ieșire (US$ pe milion de tokeni)
+          no_price: Fără preț, costul acestui model nu se numără și se oprește când este atinsă o limită.
+        create:
+          added: "%{name} a fost adăugat. Alege-l la Adaugă un model din lista funcției."
+        update:
+          updated: "%{name} a fost salvat."
+        destroy:
+          removed: "%{name} a fost eliminat."
+      family_routes:
+        model_gone: Modelul acesta a fost eliminat. Alege din nou.
+        models:
+          our_models: Modelele noastre
+          our_models_info: Doar gospodăria ta le folosește. Al doilea se folosește dacă primul este oprit.
+          our_models_for: Modelele noastre pentru %{feature}
+          server_models: Modelele acestui server
+          server_models_info: Alte gospodării le folosesc și pe acestea. Al doilea se folosește dacă primul este oprit.
+          server_models_for: Modelele acestui server pentru %{feature}
+          no_model: Încă niciun model.
+          no_model_left: Nu mai rămâne niciun model, deci asta s-a oprit. Adaugă unul sau folosește modelele serverului.
+          add_key: Adaugă propria ta cheie...
+          choose_own: Alege ale noastre
+          choose_own_for: Alege modelele noastre pentru %{feature}
+          use_server: Folosește modelele serverului
+          use_server_for: Folosește modelele serverului pentru %{feature}
+          chat_cannot: Niciunul dintre modelele chatului nu poate face asta. Dezactivează ca să alegi unul.
+          list_cannot: Niciunul dintre aceste modele nu poate face asta.
+      families:
+        update:
+          saved: Limita a fost salvată pentru %{family}.
+          invalid: Limita trebuie să fie o sumă de zero sau mai mult, sau goală pentru niciuna.

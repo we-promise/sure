@@ -1,0 +1,732 @@
+---
+id:
+  settings:
+    ai:
+      not_authorized: Hanya siapa pun yang mengelola server ini yang dapat mengubah penyedia AI-nya.
+      read_only:
+        ui: Setelan AI ini tidak dapat diubah saat ini.
+        config_file: AI diatur oleh berkas konfigurasi AI (AI_CONFIG), jadi setelan ini tidak dapat diubah di sini.
+        legacy_env: AI diatur oleh variabel lingkungan AI lama, jadi setelan ini tidak dapat diubah di sini.
+      read_only_banner:
+        config_file_title: Diatur oleh berkas konfigurasi AI
+        config_file: Setelan ini berasal dari berkas konfigurasi AI (AI_CONFIG) dan hanya bisa dibaca di sini. Ubah berkasnya, lalu mulai ulang worker AI.
+        legacy_env_title: Diatur oleh variabel lingkungan AI lama (tidak digunakan lagi)
+        legacy_env: Setelan ini berasal dari variabel lingkungan yang tidak digunakan lagi dan hanya bisa dibaca di sini. Jalankan `bin/rails ai:export_config > ai.yml` lalu pasang berkas tersebut sebagai AI_CONFIG, atau hapus variabelnya untuk mengelola AI di halaman ini.
+      "yes": Ya
+      "no": Tidak
+      ask_manager: Tanyakan kepada siapa pun yang menjalankan server ini.
+      matches: "%{count} cocok"
+      places:
+        local: "%{name}, di jaringan server ini sendiri"
+        cloud: "%{name}, layanan luar"
+      abilities:
+        chat: obrolan
+        categorize: kategori
+        detect_merchants: merchant
+        bill_setup: tagihan
+        extract_pdf: PDF
+        embed: dokumen
+      thinking:
+        label: Penalaran
+        for: Penalaran untuk %{model} dalam %{feature}
+        info: Penalaran lebih banyak berarti lebih lambat dan lebih mahal.
+        default: Default model
+        none: Nonaktif
+        low: Rendah
+        medium: Sedang
+        high: Tinggi
+      model_list:
+        add: Tambah model
+        add_to: Tambah model ke %{feature}
+        actions: Tindakan untuk %{model} dalam %{feature}
+        move_up: Pindah ke atas
+        move_down: Pindah ke bawah
+        remove: Hapus
+        paused: Dijeda oleh batas pengeluaran penyedianya
+        on_our_key: "%{name}, dengan kunci kami"
+        more_from: Lainnya dari %{name}...
+        another_provider: Penyedia lain...
+      spend:
+        of_cap: "%{spent} dari %{cap} bulan ini"
+        no_cap: "%{spent} bulan ini"
+      protocols:
+        compatible: Kompatibel dengan OpenAI
+        anthropic: Anthropic
+        jev: Jev
+      json_modes:
+        auto: Otomatis
+        strict: Skema JSON ketat
+        json_object: Objek JSON
+        none: Tidak ada
+      probe_checks:
+        models: Daftar model
+        chat: Kirim obrolan kecil
+      capabilities:
+        tools: Alat
+        vision: Visi
+        documents: Dokumen
+        ocr: OCR
+        thinking: Penalaran
+        streaming: Streaming
+        structured_output: Keluaran terstruktur
+        embedding: Embedding
+        judge: Penilai
+        calibrated_confidence: Keyakinan terkalibrasi
+      capability_help:
+        tools: Memanggil alat asisten.
+        vision: Membaca gambar, seperti halaman PDF.
+        documents: Membaca PDF yang dikirim utuh.
+        ocr: Mengubah gambar halaman menjadi teks.
+        thinking: Menerima tingkat penalaran.
+        streaming: Mengalirkan balasannya.
+        structured_output: Menjawab dalam bentuk JSON yang diberikan.
+        embedding: Mengubah teks menjadi vektor untuk pencarian dokumen.
+        judge: Memilih dari jawaban yang diberikan, bukan menulis jawaban.
+        calibrated_confidence: Menyatakan seberapa yakin setiap jawaban.
+      server:
+        show:
+          title: Server AI
+          subtitle: Penyedia AI yang digunakan server ini, dan tempat setiap fitur berjalan. Perubahan di sini memengaruhi setiap keluarga.
+          subtitle_one_household: "Penyedia AI yang digunakan server ini. Pilih model setiap fitur di sini:"
+          features_link: Fitur AI
+          total: "%{spent} bulan ini"
+          nothing_yet: Belum ada yang diatur
+          providers: Penyedia
+          no_providers: Tambahkan penyedia untuk mulai menggunakan AI.
+          no_models: Belum ada model.
+          add_provider: Tambah penyedia
+          manage: Kelola
+          details: Detail
+          manage_named: Kelola %{name}
+          models: Model untuk setiap fitur
+          models_subtitle: Model pertama yang digunakan. Model berikutnya mengambil alih saat model sebelumnya gagal atau sibuk.
+          chat_options: Balasan obrolan
+          response_timeout: Batas waktu (detik)
+          response_timeout_info: Berapa lama balasan boleh berjalan sebelum Sure menghentikannya.
+          max_tool_rounds: Putaran pencarian
+          max_tool_rounds_info: Berapa kali balasan boleh mencari sesuatu sebelum harus menjawab.
+          chat_first: Jawab obrolan dulu
+          chat_first_info: Di server model Anda sendiri, obrolan didahulukan dari tugas latar belakang, dan Hentikan langsung mengakhiri balasan.
+          save: Simpan
+          save_chat_options: Simpan opsi obrolan
+        households:
+          title: Batas keluarga
+          subtitle: Berapa yang telah dibelanjakan setiap keluarga dengan kunci server ini bulan ini, dan batas maksimalnya.
+          limit: Batas bulanan (US$), kosongkan jika tidak ada
+          limit_for: Batas bulanan untuk %{family}, dalam US$
+          save: Simpan
+          save_for: Simpan batas untuk %{family}
+          usage: Digunakan untuk apa
+          privacy: Kunci, model, dan pengeluaran milik keluarga sendiri tidak ditampilkan di sini.
+        agents:
+          title: Agen yang dapat menjawab obrolan
+          subtitle: Setiap keluarga mengaktifkannya sendiri, di bagian Obrolan pada Fitur AI.
+          subtitle_many: Setiap keluarga mengaktifkannya sendiri, di bagian Obrolan pada Fitur AI. Yang pertama menjawab. Yang berikutnya mengambil alih jika yang pertama mati.
+          features_link: Fitur AI
+          actions: Tindakan untuk %{name}
+          no_model: Belum ada model yang dipilih
+      endpoints:
+        family_loss: "Keluarga akan kehilangan: %{keys} kunci milik mereka sendiri, %{models} model milik mereka sendiri, dan %{entries} tempat dalam daftar mereka, di %{families} keluarga."
+        family_routes_off:
+          one: Satu daftar yang dipilih keluarga tidak memiliki model lain, sehingga fitur itu berhenti untuk keluarga tersebut.
+          other: "%{count} daftar yang dipilih keluarga tidak memiliki model lain, sehingga fitur-fitur itu berhenti untuk mereka."
+        presets:
+          title: Tambah penyedia
+          search: Cari penyedia atau model
+          none_match: Tidak ada penyedia yang cocok.
+          agent: Agen · hanya menjawab obrolan
+          own_server: Di server sendiri
+          choose_model: Anda memilih modelnya
+          categories_only: Kategori saja
+          set_up: Atur
+          set_up_another: Atur yang lain
+          set_up_named: Atur %{name}
+          existing: Tambah model ke penyedia yang sudah Anda miliki
+          add_model: Tambah model
+          add_model_to: Tambah model ke %{name}
+          not_listed: Tidak ada dalam daftar?
+          not_listed_help: Penyedia atau agen apa pun yang bekerja seperti layanan OpenAI akan berfungsi.
+          set_up_provider: Atur penyedia
+          set_up_agent: Atur agen
+        new:
+          title: Tambah %{name}
+          custom: Tambah penyedia lain
+          custom_agent: Tambah agen lain
+          outside: Data Anda dikirim ke %{name}.
+          own_server: Data Anda dikirim ke server Anda sendiri.
+          custom_help: Data Anda dikirim ke alamat yang Anda masukkan.
+          agent_help: Obrolan dikirim ke alamat yang Anda masukkan. Agen menjawab dengan modelnya sendiri, dan tidak dapat melakukan kategori, merchant, tagihan, atau impor PDF.
+          protocol: Bekerja seperti
+          get_key: Dapatkan kunci
+          check_note: Menyimpan akan mengirim permintaan uji kecil, yang dikenai biaya oleh penyedia berbayar.
+          later: Nama, batas waktu, dan setelan lain dapat diubah setelahnya.
+          add: Tambah penyedia
+          add_agent: Tambah agen
+          unknown_preset: Penyedia itu tidak tersedia.
+        create:
+          created: "%{name} ditambahkan."
+          choose_model: "%{name} ditambahkan. Sekarang pilih modelnya."
+        update:
+          updated: Penyedia disimpan.
+        destroy:
+          deleted: "%{name} dihapus."
+        use_for_chat:
+          done: Obrolan sekarang menggunakan %{name}.
+        show:
+          used_by: Digunakan oleh %{features}
+          unused: Belum digunakan oleh fitur mana pun
+          use_for_chat_title: Obrolan belum punya model
+          use_for_chat_body: Gunakan %{model} untuk obrolan? Kategori, merchant, tagihan, dan impor PDF juga menggunakan model obrolan, jika model tersebut dapat melakukan tugasnya.
+          use_for_chat: Gunakan untuk obrolan
+          agent_access: "%{name} memerlukan koneksinya sendiri ke Sure untuk mencari informasi. Tanpa itu, ia hanya melihat apa yang diketik di obrolan."
+          agent_access_link: Hubungkan
+          agent_chats: Setiap keluarga memutuskan apakah agen menjawab obrolannya.
+          agent_chats_link: Fitur AI
+          agent_model: Model
+          models: Model
+          no_models: Belum ada model.
+          no_abilities: Tidak ada fitur yang dapat menggunakan ini. Edit untuk menentukan apa yang dapat dilakukannya.
+          edit_model: Edit
+          edit_model_named: Edit %{name}
+          delete_model: Hapus
+          delete_model_named: Hapus %{name}
+          delete_model_title: Hapus %{name}?
+          delete_model_body: Setiap fitur yang mencantumkannya akan berhenti menggunakannya.
+          add_model: Tambah model
+          choose_agent_model: Pilih modelnya
+          change_agent_model: Ubah
+          delete: Hapus penyedia
+          delete_agent: Hapus agen
+          delete_affects: Menghapusnya memengaruhi %{features}.
+          delete_title: Hapus %{name}?
+          delete_body: Kunci dan model-modelnya dihapus, dan setiap fitur berhenti menggunakannya. Ini tidak dapat dibatalkan.
+        form:
+          connection: Koneksi
+          chats: Obrolan
+          requests: Permintaan
+          protocol: Penyedia
+          base_url: Alamat
+          base_url_placeholder: https://api.example.com/v1
+          base_url_blank_info: Kosongkan untuk menggunakan alamat penyedia itu sendiri.
+          base_url_info: Server di jaringan Anda sendiri dapat menggunakan http.
+          base_url_jev_info: Untuk Jev, Sure menambahkan /v1/systemone ke alamatnya sendiri. Jika Anda memasukkannya, bagian itu dihapus saat Anda menyimpan.
+          api_key: Kunci
+          api_key_optional: Kunci, jika diperlukan
+          api_key_help: Kunci tersimpan. Ketik yang baru untuk menggantinya.
+          api_key_not_saved: Kunci yang Anda masukkan tidak tersimpan. Masukkan lagi.
+          remove_api_key: Hapus kunci tersimpan
+          own_network: Di jaringan sendiri
+          own_network_info: Sure mengirim lebih sedikit permintaan sekaligus, dan memberi tahu orang-orang bahwa data mereka tetap berada di jaringan server ini sendiri.
+          docker_help: Untuk server yang berjalan di host Docker, gunakan http://host.docker.internal:PORT/v1. Di belakang proxy, tambahkan host.docker.internal ke NO_PROXY.
+          monthly_cost_cap: Batas bulanan dalam US$, kosongkan jika tidak ada
+          monthly_cost_cap_info: Menghitung penggunaan kunci ini oleh semua orang dalam bulan kalender ini (UTC). Saat batas tercapai, model yang berbayar berhenti. Yang gratis tetap berjalan.
+          name: Nama
+          name_info: Huruf, angka, titik, tanda hubung, atau garis bawah. Biaya dicatat di bawah nama ini, jadi mengubah nama akan memulai ulang total bulan ini.
+          timeout_seconds: Batas waktu (detik)
+          timeout_seconds_info: Berapa lama Sure menunggu satu jawaban. Server yang lambat membutuhkan waktu lebih lama.
+          json_mode: Mode JSON
+          json_mode_info: Cara Sure meminta jawaban yang dapat dibacanya. Otomatis cocok untuk hampir setiap server.
+          max_retries: Coba lagi
+          max_retries_info: Berapa kali Sure mengulangi permintaan yang gagal.
+          parallel_requests: Permintaan sekaligus
+          probe_check: Periksa
+          probe_check_info: Yang diminta pemeriksaan. Obrolan kecil juga mendeteksi saldo yang habis, tetapi sedikit berbiaya.
+          streaming: Tampilkan balasan saat ditulis
+          streaming_info: Matikan untuk server yang tidak dapat streaming. Setiap balasan kemudian datang utuh.
+          responses_api: Responses API
+          responses_api_info: Obrolan menggunakan Responses API OpenAI, bukan chat completions.
+          vector_store: Menyimpan dokumen
+          vector_store_info: Server ini menyimpan dokumen sendiri, seperti vector store OpenAI. Setelah itu muncul sebagai penyimpanan di Dokumen.
+          exact_base_url: Gunakan alamat seperti yang ditulis
+          exact_base_url_info: Jangan tambahkan /v1 ke alamat.
+          extra_headers: Header tambahan (JSON)
+          extra_headers_info: "Masukkan JSON, seperti {\"X-Organization-Id\": \"123\"}. Dikirim dengan setiap permintaan. Nilainya tidak akan ditampilkan lagi."
+          chat_headers_info: Memberi tahu agen obrolan mana yang dimiliki sebuah pesan, sehingga setiap obrolan memiliki memorinya sendiri. {session_id} menjadi id obrolan. Nilai tidak akan ditampilkan lagi.
+          extra_headers_set: "%{names} diatur. Masukkan yang baru untuk menggantinya."
+          extra_headers_not_saved: Header yang Anda masukkan tidak tersimpan. Masukkan lagi.
+          remove_extra_headers: Hapus header tersimpan
+          agent_id: Agen yang mana
+          agent_id_info: OpenClaw dapat menjalankan beberapa agen. Ini memilih agen yang menjawab.
+          allowed_emails: Siapa yang dapat menggunakan
+          allowed_emails_info: Alamat email, dipisahkan dengan koma. Kosongkan agar semua orang dalam keluarga yang mengaktifkannya dapat menggunakan.
+          save: Simpan
+      models:
+        picker:
+          title: Tambah model ke %{name}
+          search: Cari atau ketik nama
+          set_up: Atur
+          not_listed: Tidak ada dalam daftar? Ketik nama lengkapnya, lalu pilih Atur.
+          loading: Memuat model %{name}...
+          none_match: Tidak ada model yang cocok. Pilih Atur untuk menggunakan nama yang Anda ketik.
+        available:
+          unreachable: "%{name} tidak dapat dijangkau, jadi ketik namanya."
+          unauthorized: "%{name} menolak kunci. Periksa, atau ketik namanya."
+          unknown: Sure tidak tahu apa yang dapat dilakukan model ini
+          added: Ditambahkan
+          add: Tambah
+          add_named: Tambah %{name}
+          choose: Pilih
+          set_up: Atur
+          set_up_named: Atur %{name}
+        new:
+          title: Tambah model
+        create:
+          created: "%{name} ditambahkan."
+        update:
+          updated: "%{name} disimpan."
+        destroy:
+          deleted: "%{name} dihapus."
+        form:
+          name: Nama
+          name_help: Nama model seperti yang diketahui server.
+          from_server: Diisi dari apa yang %{name} katakan tentang model ini. Ubah apa pun yang salah.
+          embedding_untold: Server tidak menyebutkan apakah model itu untuk embedding. Jika ini untuk embedding, centang hanya Embedding.
+          guessed: "%{name} tidak menyebutkan apa yang dapat dilakukan model ini. Periksa apa yang dicentang sebelum menyimpan."
+          capabilities: Kemampuannya
+          capabilities_help: Fakta tentang model. Suatu fitur hanya dapat menggunakan model yang memiliki yang dibutuhkannya.
+          context_window: Jendela konteks (token)
+          unknown: Tidak diketahui
+          max_output_tokens: Batas jawaban (token)
+          none: Tidak ada
+          batch_size: Item per panggilan
+          embedding_dimensions: Dimensi embedding
+          ocr_prompt: Prompt OCR
+          prices: Harga (US$ per juta token)
+          prices_help: Kosongkan untuk menggunakan harga yang dipublikasikan, jika Sure mengetahuinya.
+          price_input: Input
+          price_output: Output
+          price_cache_read: Baca cache
+          price_cache_write: Tulis cache
+          registry_price: Harga yang dipublikasikan
+          no_price: "Tidak ada harga: pengeluaran model ini tidak dihitung, dan model berhenti saat batas tercapai."
+          save: Simpan
+          create: Tambah model
+      routes:
+        feature:
+          same_as_chat: Sama seperti obrolan
+          no_model: Belum ada model, jadi ini tidak dapat berjalan.
+        models:
+          no_model: Belum ada model, jadi ini tidak dapat berjalan.
+          chat_shared: Setiap fitur dengan "Gunakan model obrolan" aktif juga menggunakan ini.
+          chat_empty: Obrolan belum punya model.
+          chat_cannot: Tidak ada model obrolan yang dapat melakukan ini. Tambahkan satu ke obrolan, atau matikan ini untuk memilih satu.
+          chat_cannot_read_pdf: Tidak ada model obrolan yang dapat membaca PDF. Tambahkan satu ke obrolan, atau matikan ini untuk memilih satu.
+          list_cannot: Tidak ada model ini yang dapat melakukan ini.
+        comparison:
+          name: Perbandingan %{feature}
+          title: Bandingkan dengan model kedua
+          info: Model kedua menjalankan sebagian dari proses yang sama, untuk melihat seberapa sering keduanya sepakat. Jawabannya tidak pernah diterapkan. Setiap keluarga memilih apakah transaksinya ikut serta.
+          rate: Bagian dari proses, dari 0 sampai 1
+          rate_info: Setiap proses adalah satu kumpulan transaksi. Setiap perbandingan dibayar seperti prosesnya sendiri.
+          save: Simpan
+          save_rate: Simpan bagian proses yang dibandingkan
+      follow_chat:
+        label: Gunakan model obrolan
+        for: Gunakan model obrolan untuk %{feature}
+        info: Menggunakan model dan penalaran yang sama dengan obrolan, dan berubah saat obrolan berubah. Matikan untuk memilih model mana, dan perusahaan mana, yang mendapat data ini.
+      options:
+        update:
+          saved: Opsi obrolan disimpan.
+          rate_saved: Perbandingan disimpan.
+          invalid_rate: Bagian harus berupa angka dari 0 sampai 1.
+          invalid: Putaran pencarian minimal 1, dan batas waktu minimal %{minimum} detik.
+      documents:
+        show:
+          title: Dokumen
+          search: Cari di dalam dokumen
+          what: Memungkinkan obrolan dan agen terhubung menemukan hal dalam berkas Anda.
+          sends_pieces: Mengirim potongan dokumen Anda ke %{place}. Teksnya tetap berada di database server ini.
+          sends_files: Mengirim berkas utuh ke %{place}, yang menyimpannya sampai dihapus di Sure.
+          not_set_up: Pencarian dokumen belum diatur.
+          not_working: Pencarian dokumen tidak berfungsi.
+          by_name: Obrolan tetap dapat mencari berkas berdasarkan nama.
+          paused: "Dijeda. Sekarang juga akan mengirim: %{additions}."
+          searchable:
+            one: 1 dokumen dapat dicari
+            other: "%{count} dokumen dapat dicari"
+          processing: "%{count} sedang diproses"
+          unreadable: "%{count} tidak dapat dibaca"
+          unreadable_info: Biasanya hasil pindaian tanpa teks di dalamnya.
+          search_threshold: Skor kecocokan
+          search_threshold_help: Hasil yang kurang mirip dari ini, dari 0 sampai 1, tidak disertakan. Skor yang sesuai bergantung pada model.
+          cost: "%{cost} bulan ini"
+          no_chat: Hanya agen terhubung yang dapat mencari ini sampai obrolan aktif.
+          connected_agents: Agen terhubung
+          chat_on_features: Atur obrolan
+          for_server: Untuk server ini
+          store: Penyimpanan
+          store_info: Tempat dokumen diindeks untuk pencarian.
+          no_store: Tidak ada
+          stores:
+            pgvector: Database server ini
+            endpoint: "%{provider} (%{name})"
+          qdrant: Sure belum dapat menggunakan Qdrant, jadi belum ada yang diindeks. Pilih penyimpanan lain.
+          no_pgvector: Database ini tidak memiliki ekstensi pgvector, sehingga belum dapat menyimpan dokumen.
+          pieces:
+            one: 1 potongan teks
+            other: "%{count} potongan teks"
+          embedding_model: Model embedding
+          embedding_model_info: Mengubah teks menjadi angka agar dapat dicari. Penyedia yang menyimpan berkas utuh ada sebagai pilihan di bawah Penyimpanan.
+          choose_model: Pilih model
+          no_embedding_model: Belum ada model embedding?
+          whole_files: Berkas utuh dikirim ke penyedia ini dan disimpan di sana sampai dihapus di Sure. Penyedia itu melakukan embedding sendiri.
+          add_provider: Tambah model atau penyedia
+          unsaved: Pilihan ini belum digunakan. Simpan untuk menggunakannya.
+          provider: "Penyedia: %{name}"
+          also_used_by: Juga digunakan oleh %{features}. Perubahan di sini berlaku juga di sana.
+          more_settings: Model, batas waktu, dan setelan lainnya
+          save_provider: Simpan penyedia
+          changing: Mengubah penyimpanan atau model akan menghentikan pencarian sampai dokumen diindeks ulang.
+          save: Simpan
+          "false": Salinan yang sudah diindeks tetap di tempatnya. Tidak ada yang baru diindeks atau dicari.
+        update:
+          model_gone: Pilihan itu sudah dihapus. Pilih lagi.
+          model_missing: Pilih model embedding.
+          invalid_threshold: Skor kecocokan harus berupa angka dari 0 sampai 1.
+          saved: Dokumen disimpan.
+        retention:
+          saved: Berkas yang disimpan telah disimpan.
+          ai_keep_document_files: Simpan dokumen yang diunggah
+          ai_keep_document_files_help: Jika dimatikan, berkas dokumen yang diunggah dibuang setelah diindeks, sehingga tidak dapat diindeks ulang dengan model embedding lain; unggah lagi sebagai gantinya. Berkas yang sudah dibuang tidak kembali.
+          ai_keep_statement_files: Simpan berkas rekening koran
+          ai_keep_statement_files_help: Jika dimatikan, berkas rekening koran dibuang setelah diindeks dan impornya final. Anda tidak bisa lagi mengunduhnya, membacanya ulang dengan cara lain, atau mengindeksnya ulang dengan model embedding lain. Transaksi, detail, dan salinan pencariannya tetap ada. Berkas yang sudah tersimpan tidak dibuang karena pengaturan ini dimatikan.
+          kept_on: "Tersimpan: %{storage}."
+        older:
+          title: Salinan dokumen lama
+          older:
+            one: 1 dokumen diindeks dengan %{where} dan tidak dicari.
+            other: "%{count} dokumen diindeks dengan %{where} dan tidak dicari."
+          older_model: "%{model} di %{name}"
+          older_model_own_key: "%{model} di %{name}, dengan kunci keluarga Anda"
+          older_store: penyimpanan %{backend} sebelumnya
+          leftovers:
+            one: 1 berkas tidak dapat dihapus dari penyimpanan sebelumnya. Hapus salinan lama akan mencoba lagi.
+            other: "%{count} berkas tidak dapat dihapus dari penyimpanan sebelumnya. Hapus salinan lama akan mencoba lagi."
+          not_kept:
+            one: 1 di antaranya tidak dapat diindeks ulang karena berkasnya tidak disimpan. Unggah lagi untuk mencarinya.
+            other: "%{count} di antaranya tidak dapat diindeks ulang karena berkasnya tidak disimpan. Unggah lagi untuk mencarinya."
+          unindexed:
+            one: 1 rekening koran tersimpan belum diindeks.
+            other: "%{count} rekening koran tersimpan belum diindeks."
+          reindex: Indeks ulang di sini
+          reindex_title: Indeks ulang dokumen?
+          reindex_body: Setiap dokumen yang disimpan dikirim ulang ke %{where}, dan salinan lamanya dihapus setelah yang baru dibuat. Dokumen yang berkasnya tidak disimpan tetap seperti sebelumnya.
+          delete: Hapus salinan lama
+          delete_title: Hapus salinan lama?
+          delete_body: Salinan lama dihapus dari penyimpanan yang menyimpannya. Dokumen tersebut tidak akan dicari sampai diunggah lagi. Rekening koran dan berkasnya tetap ada di brankas.
+        reindex:
+          queued: Mengindeks ulang dokumen. Salinan lama dihapus saat salinan baru dibuat.
+          unavailable: Aktifkan pencarian dokumen untuk mengindeks ulang.
+        delete_older:
+          queued: Menghapus salinan dokumen lama.
+          invalid_threshold: Gunakan ambang skor dari 0 sampai 1.
+      health:
+        create:
+          queued: Pemeriksaan dimulai. Hasil muncul di sini saat selesai.
+        run_checks: Jalankan pemeriksaan
+        check: Periksa
+        check_store: Periksa penyimpanan dokumen
+        at_limit: Batas bulanannya tercapai, jadi panggilan berbayar dengan kunci server telah berhenti. Kunci milik keluarga tidak terpengaruh.
+        cost_note: Pemeriksaan mengirim permintaan uji kecil yang dibuat-buat, yang dikenai biaya oleh penyedia berbayar. Data Anda tidak dikirim.
+        working: Berfungsi
+        unchecked: Belum diperiksa
+        model_problem: "%{model}: %{problem}"
+        provider_down: Penyedia ini %{problem}. Dilewati untuk saat ini.
+        context_too_large: "Diatur ke jendela konteks %{declared} token, tetapi server menjalankannya dengan %{served}. Permintaan panjang mungkin gagal: turunkan jendela model, atau naikkan jendela server."
+        attention:
+          count:
+            one: 1 hal perlu perhatian
+            other: "%{count} hal perlu perhatian"
+        work_stopped:
+          stopped: Pekerjaan AI tidak berjalan.
+          system_health: Kesehatan sistem
+          ask_manager: Tanyakan kepada siapa pun yang menjalankan server ini.
+        checks:
+          models: Dalam daftar model server
+          chat: Menjawab obrolan
+        checked: Diperiksa %{time} yang lalu
+        failures:
+          extension_not_available: PostgreSQL tidak memiliki ekstensi vektor
+          images_refused: Server tidak menerima gambar untuk model ini
+          invalid_response: Jawaban tidak dapat digunakan
+          missing_binary: Perender pdftoppm (poppler-utils) belum terpasang di worker
+          model_not_available: Server tidak mencantumkan model ini
+          no_credit: Saldo kunci sudah habis
+          no_tool_call: Model menjawab tanpa memanggil alat
+          other_model: Model lain menjawab, jadi model ini tidak diperiksa. Itu wajar untuk model otomatis sebuah gateway; jika tidak, server tidak memiliki model ini.
+          render_failed: pdftoppm (poppler-utils) tidak dapat merender halaman uji. Periksa batas memori dan log worker.
+          request_failed: Server menolak permintaan
+          timeout: Tidak ada jawaban dalam batas waktu penyedia
+          tools_refused: Server menolak alat untuk model ini
+          unauthorized: Server menolak kunci
+          unreachable: Server tidak dapat dijangkau
+        rates:
+          title: 7 hari terakhir
+          subtitle: Bagaimana panggilan setiap model berjalan dengan kunci milik instans ini sendiri.
+          empty: Tidak ada panggilan AI dalam 7 hari terakhir.
+          model: Model
+          feature: Fitur
+          calls: Panggilan
+          unusable: Tidak dapat digunakan
+          escalated: Dieskalasi
+          failed_over: Dialihkan
+          help: "Tidak dapat digunakan: jawabannya tidak dapat dipakai. Dieskalasi: model ini mengambil alih panggilan setelah jawaban tidak dapat dipakai dari model lain. Dialihkan: model ini mengambil alih panggilan karena model lain mati."
+        agreement:
+          title: Perbandingan dengan model kedua
+          subtitle: Seberapa sering keduanya sepakat dalam 30 hari terakhir, menurut keyakinan, di semua keluarga yang mengaktifkan perbandingan.
+          primary: Digunakan
+          shadow: Dibandingkan
+          confidence: Keyakinan
+          no_confidence: Tidak diberikan
+          band: "%{floor} sampai %{ceiling}"
+          band_top: "%{floor} atau lebih"
+          count: Item
+          agreed: Sepakat
+        workers:
+          title: Worker AI
+          subtitle: Proses worker yang menjalankan pekerjaan AI, dan apa yang menunggu mereka.
+          share_local_host: Lebih dari satu worker AI berjalan saat Jawab obrolan dulu aktif. Setiap worker menghitung permintaan ke server model Anda sendiri secara terpisah, sehingga bersama-sama mereka bisa mengirim lebih banyak dari yang bisa dijawab server itu. Jalankan satu worker AI, atau matikan opsi ini di Server AI.
+          disagree_title: Worker AI memiliki konfigurasi AI yang berbeda
+          disagree: Worker dimulai dengan berkas atau variabel konfigurasi AI yang berbeda, sehingga setelan yang dipakai bergantung pada worker mana yang dimulai terakhir. Berikan konfigurasi yang sama kepada semuanya lalu mulai ulang.
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: tanpa digest
+          no_workers: Tidak ada worker AI yang berjalan.
+          workers: Worker AI
+          worker: Worker
+          threads: Thread AI
+          tracing: Pelacakan
+          lanes: Pekerjaan menunggu
+          lane: Jenis pekerjaan
+          queues:
+            ai_interactive: Obrolan dan pekerjaan interaktif lainnya
+            ai_prompt: Impor PDF dan dokumen
+            ai_background: Pekerjaan latar belakang
+          waiting: Menunggu
+          oldest: Paling lama menunggu
+          seconds:
+            one: 1 detik
+            other: "%{count} detik"
+          hosts: Server model Anda sendiri
+          host: Server
+          size: Permintaan sekaligus
+          not_in_use: Tidak digunakan
+          running: Berjalan
+          interruptions: Terinterupsi
+        configuration:
+          title: Konfigurasi dan pelacakan
+          source: Diatur oleh
+          digest: Digest
+          tracing: Pelacakan
+          tracing_host: Dikirim ke
+          prompts_leave: Prompt dan jawaban keluar dari server ini
+          prompts_yes: Ya, ke host pelacakan
+          prompts_no: Tidak untuk pelacakan
+          both_set: Kunci Langfuse dan OTLP_ENDPOINT sama-sama diatur, sehingga hanya Langfuse yang digunakan, dengan prompt dan jawaban. Hapus kunci Langfuse untuk mengirim pelacakan tanpa itu ke OTLP_ENDPOINT.
+          tracing_help: Ini adalah pelacakan proses web. Pelacakan setiap worker tercantum di atas.
+        sources:
+          ui: Halaman pengaturan AI
+          config_file: Berkas konfigurasi AI (AI_CONFIG)
+          legacy_env: Variabel lingkungan AI lama
+        tracing_modes:
+          content: Aktif, dengan prompt dan jawaban
+          metadata: Aktif, tanpa prompt atau jawaban
+          "off": Nonaktif
+        diagnostics:
+          title: Detail untuk laporan bug
+          subtitle: Tempel ini ke laporan bug. Tidak berisi kunci, alamat web, nama keluarga, prompt, atau transaksi, dan nama server Anda sendiri diganti.
+          copy: Salin detail
+          copied: Disalin
+      features:
+        about:
+          chat: Menjawab pertanyaan tentang keuangan Anda.
+          categorize: Mengurutkan transaksi baru untuk Anda.
+          detect_merchants: Mencari tahu kepada siapa setiap pembayaran dilakukan.
+          bill_setup: Menyarankan cara mengatur tagihan berulang.
+          extract_pdf: Membaca transaksi dari rekening koran.
+        sends:
+          chat: Mengirim pesan Anda, data keuangan yang dicari, dan teks rekening koran tersimpan ke %{places}.
+          categorize: Mengirim nama transaksi, catatan, jumlah, dan jenisnya, serta nama kategori dan merchant Anda, ke %{places}.
+          detect_merchants: Mengirim nama transaksi, catatan, jumlah, dan jenisnya, serta nama merchant, ke %{places}.
+          bill_setup: Mengirim nama transaksi, jumlah dan tanggal, nama kategori Anda, dan setelan tagihan ke %{places}.
+          extract_pdf: Mengirim PDF yang Anda unggah ke %{places}.
+        or: " atau "
+        show:
+          title: Fitur AI
+          without_ai: Kategori juga dapat diisi dari riwayat Anda, tanpa AI.
+        overview:
+          attention:
+            one: 1 fitur perlu perhatian
+            other: "%{count} fitur perlu perhatian"
+          subtitle: Apa yang dilakukan AI untuk keluarga Anda.
+          server_link: Pilih penyedia dan model di Server AI.
+          only_household: Keluarga Anda adalah satu-satunya di server ini, jadi pilihan di sini berlaku untuk seluruh server.
+          shared: Keluarga lain berbagi model dan kunci server ini. Anda dapat memilih milik Anda sendiri.
+          set_up: Atur AI
+          add_model: 1. Tambah model bahasa
+          done: Selesai
+          choose: 2. Pilih apa yang dilakukan AI
+          choose_later: Setelah model bahasa ditambahkan.
+          choose_below: Aktifkan yang Anda inginkan di bawah. Setiap fitur menjelaskan apa yang dikirimnya, dan ke mana.
+          turn_on_all: Aktifkan semua
+          use_yourself: Gunakan AI sendiri
+          use_yourself_info: Memungkinkan Anda menggunakan obrolan, tagihan, dan pencarian dokumen. Setiap orang memutuskan sendiri.
+        row:
+          use_for: Gunakan AI untuk %{feature}
+          adds_rule: Menambahkan aturan untuk transaksi baru.
+          emails: Mengirim email ke semua orang di keluarga Anda, karena mencakup transaksi setiap orang.
+          needs_model: Memerlukan model bahasa.
+          sent_to: Dikirim ke %{names}
+          paused: "Dijeda. Sekarang juga akan mengirim: %{additions}."
+          allow: Izinkan
+          allow_for: Izinkan yang sekarang dikirim %{feature}
+          no_rule: Tidak ada aturan aktif yang menggunakan ini, jadi tidak ada yang berjalan.
+          missing_rule: Tambah aturan
+          missing_rule_for: Tambah aturan untuk %{feature}
+          inactive_rule: Aktifkan aturan
+          inactive_rule_for: Aktifkan aturan untuk %{feature}
+          agreed: Diaktifkan oleh %{name} pada %{date}.
+          agreed_former_member: Diaktifkan oleh mantan anggota pada %{date}.
+          agreed_upgrade: Aktif sejak peningkatan.
+        chat_settings:
+          agent_answers: Izinkan %{name} menjawab obrolan
+          an_agent_answers: Izinkan agen menjawab obrolan
+          agent_info: Menjawab menggunakan modelnya sendiri.
+          agent_info_many: Mereka menjawab menggunakan model mereka sendiri. %{first} menjawab dulu. Yang berikutnya mengambil alih jika yang pertama mati.
+          agent_sends: Semua obrolan, dan data yang dicari, dikirim ke %{names}.
+          agent_gone: Tidak ada agen yang diatur lagi, sehingga obrolan tidak dapat dijawab. Matikan ini untuk menggunakan asisten Sure.
+        categorize_settings:
+          confidence_threshold: Ambang keyakinan
+          confidence_threshold_info: Jawaban yang kurang yakin dari ini tidak diterapkan. 0 menerapkan setiap jawaban.
+        comparison:
+          label: Bandingkan dengan model kedua
+          info: Jawabannya tidak pernah diterapkan ke transaksi Anda. Ini menambah biaya.
+          sends: Mengirim sebagian transaksi yang sama ke %{places}, untuk melihat seberapa sering keduanya sepakat.
+          rate: Server membandingkan %{percent} dari proses.
+          no_rate: Server tidak sedang menjalankan perbandingan saat ini.
+        members:
+          title: Anggota
+          subtitle: Matikan untuk menghentikan seseorang menggunakan obrolan, tagihan, impor PDF, dan pencarian dokumen. Kategori dan Merchant tetap mencakup transaksi semua orang.
+          let_use: Izinkan %{name} menggunakan AI
+          not_turned_on: Belum mengaktifkan AI
+        update:
+          invalid: Tidak dapat disimpan. Angka berkisar dari 0 sampai 1.
+          turned_on:
+            one: "%{feature} aktif."
+            other: "%{count} fitur AI aktif."
+          rule_added:
+            one: Menambahkan satu aturan untuk transaksi baru.
+            other: Menambahkan %{count} aturan untuk transaksi baru.
+          emailed: Email telah dikirim ke keluarga Anda.
+          turned_off: "%{feature} nonaktif."
+        rule:
+          started: "%{feature} sekarang berjalan pada transaksi baru."
+        shadow:
+          results_heading: Perbandingan
+          results_empty: Belum ada perbandingan yang tercatat.
+          results_summary: Kesepakatan %{agreement}%% dari %{count} transaksi yang dibandingkan.
+          disagreements_heading: Perbedaan terbaru
+          disagreement_row: "%{applied_provider} memilih %{applied_category}; %{shadow_provider} memilih %{shadow_category}."
+          disagreement_confidence: (keyakinan %{confidence})
+          no_disagreements: Kedua model sepakat pada setiap transaksi yang dibandingkan.
+          no_category: tanpa kategori
+      members:
+        update:
+          allowed: "%{name} dapat menggunakan AI lagi."
+          blocked: AI nonaktif untuk %{name}.
+      keys:
+        section:
+          title: Batas kami, kunci, dan model
+          only_household: Keluarga Anda adalah satu-satunya di server ini, jadi kunci server adalah milik Anda. Jika keluarga lain bergabung, Anda dapat menambahkan kunci dan model khusus untuk keluarga Anda.
+          server_ai: Server AI
+          on_server_keys: Dengan kunci server ini
+          server_limit_info: Siapa pun yang menjalankan server ini menetapkan batas ini. Jumlahnya untuk bulan kalender ini (UTC).
+          on_our_keys: Dengan kunci kami
+          own_limit: Batas bulanan (US$), kosongkan jika tidak ada
+          own_limit_info: Saat batas tercapai, model yang berbayar berhenti sampai tanggal 1. Yang gratis tetap berjalan.
+          save: Simpan
+          save_limit: Simpan batas bulanan kami
+          no_endpoints: Server ini tidak memiliki penyedia luar untuk ditambahi kunci.
+          our_models: Model kami sendiri
+          our_models_info: Model ini berjalan dengan kunci keluarga Anda, bukan kunci server.
+          models_need_key: Tambahkan kunci di atas untuk menambah model Anda sendiri.
+          add_model: Tambah model dari %{name}
+        endpoint:
+          our_key_set: Kunci kami membayar penggunaan kami
+          server_key: Menggunakan kunci server
+          no_server_key: Server tidak memiliki kunci untuk ini
+          needs_own_key: Tambahkan kunci Anda sendiri untuk menggunakan penyedia ini.
+          our_key: Kunci kami
+          our_key_for: Kunci kami untuk %{name}
+          add: Tambah kunci kami
+          add_for: Tambah kunci kami untuk %{name}
+          replace: Ganti
+          replace_for: Ganti kunci kami untuk %{name}
+          remove: Hapus
+          remove_for: Hapus kunci kami untuk %{name}
+          remove_title: Hapus kunci Anda untuk %{name}?
+          remove_body: Ini juga menghapus %{models} model Anda dan %{entries} tempatnya dalam daftar Anda. Fitur yang tidak punya model akan berhenti.
+        status:
+          checking: Memeriksa
+          working: Berfungsi
+          failures:
+            unauthorized: Kunci ditolak
+            no_credit: Tidak ada saldo tersisa di kunci ini
+            model_not_available: Model untuk pemeriksaan tidak tersedia
+            unreachable: Tidak dapat dijangkau
+            invalid_response: Jawaban tidak dapat dipahami
+            timeout: Pemeriksaan melewati batas waktu
+            request_failed: Pemeriksaan gagal
+        price:
+          free: Gratis
+          none: Tanpa harga
+          per_million: "%{input} / %{output} per juta token"
+        limit_reached: "Batas pengeluaran AI tercapai: %{limit} (%{cap}). Model berbayar dilanjutkan pada %{resets_on}. Model gratis tetap berjalan."
+        family_model:
+          no_abilities: Tidak ada fitur yang dapat menggunakan ini
+          remove: Hapus
+          remove_named: Hapus %{name}
+          remove_title: Hapus %{name}?
+          remove_body:
+            one: Model ini ada di 1 daftar Anda. Fitur yang tidak punya model akan berhenti.
+            other: Model ini ada di %{count} daftar Anda. Fitur yang tidak punya model akan berhenti.
+        update:
+          saved: Kunci disimpan untuk %{name}. Sedang diperiksa sekarang.
+        destroy:
+          removed: Kunci Anda untuk %{name} dihapus.
+        limit:
+          saved: Batas disimpan.
+          invalid: Batas harus berupa jumlah nol atau lebih, atau kosong untuk tidak ada.
+      family_models:
+        new:
+          title: Tambah model
+          price_input: Harga input (US$ per juta token)
+          price_output: Harga output (US$ per juta token)
+          no_price: Tanpa harga, biaya model ini tidak dihitung, dan model berhenti saat batas tercapai.
+        create:
+          added: "%{name} ditambahkan. Pilih di bawah Tambah model dalam daftar fitur."
+        update:
+          updated: "%{name} disimpan."
+        destroy:
+          removed: "%{name} dihapus."
+      family_routes:
+        model_gone: Model itu telah dihapus. Pilih lagi.
+        models:
+          our_models: Model kami sendiri
+          our_models_info: Hanya keluarga Anda yang menggunakan ini. Yang kedua digunakan jika yang pertama mati.
+          our_models_for: Model kami sendiri untuk %{feature}
+          server_models: Model server ini
+          server_models_info: Keluarga lain juga menggunakan ini. Yang kedua digunakan jika yang pertama mati.
+          server_models_for: Model server ini untuk %{feature}
+          no_model: Belum ada model.
+          no_model_left: Tidak ada model tersisa, jadi ini telah berhenti. Tambahkan satu, atau gunakan model server.
+          add_key: Tambah kunci kami sendiri...
+          choose_own: Pilih model kami sendiri
+          choose_own_for: Pilih model kami sendiri untuk %{feature}
+          use_server: Gunakan model server
+          use_server_for: Gunakan model server untuk %{feature}
+          chat_cannot: Tidak ada model obrolan yang dapat melakukan ini. Matikan ini untuk memilih satu.
+          list_cannot: Tidak ada model ini yang dapat melakukan ini.
+      families:
+        update:
+          saved: Batas disimpan untuk %{family}.
+          invalid: Batas harus berupa jumlah nol atau lebih, atau kosong untuk tidak ada.

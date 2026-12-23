@@ -1,0 +1,9 @@
+---
+nb:
+  settings:
+    settings_nav:
+      ai_section_title: AI-innstillinger
+      ai_features_label: AI-funksjoner
+      ai_server_label: Server-AI
+      ai_documents_label: Dokumenter
+      connected_agents_label: Tilkoblede agenter

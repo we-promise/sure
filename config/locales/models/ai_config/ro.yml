@@ -1,0 +1,30 @@
+---
+ro:
+  activerecord:
+    attributes:
+      ai_route:
+        ai_model: Model
+        position: Poziție
+      ai_endpoint:
+        base_url: URL
+        extra_headers: Anteturi suplimentare
+        monthly_cost_cap: Limită lunară de cheltuieli
+    errors:
+      models:
+        ai_endpoint:
+          attributes:
+            base_url:
+              https_required: trebuie să folosească https pentru un punct de acces în cloud; un server din propria rețea poate fi marcat ca local
+            extra_headers:
+              invalid_json: "trebuie să fie un obiect JSON, de exemplu {\"X-Title\": \"Sure\"}"
+        ai_route:
+          attributes:
+            ai_model:
+              incapable: "nu poate face această funcție: are nevoie de %{needs}"
+              agent_chat_only: este un agent, care răspunde doar în chat
+            position:
+              one_embedding_model: "este ocupată: documentele folosesc un singur model de încorporare"
+            prompt:
+              missing_prompt: nu numește niciun folder din app/prompts
+            reasoning_effort:
+              needs_thinking: are nevoie de un model cu capacitatea de raționament

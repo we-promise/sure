@@ -4,6 +4,8 @@ vi:
     self_hostable:
       redis_configured: "Redis đã được cấu hình đúng! Bây giờ bạn có thể thiết lập ứng dụng Sure của mình."
   shared:
+    ai_served_by:
+      switched: "%{answered} (đã chuyển từ %{from})"
     dot_separator: "·"
     confirm_modal:
       accept: Xác nhận
@@ -40,3 +42,9 @@ vi:
       expense: Chi tiêu
       income: Thu nhập
       transfer: Chuyển khoản
+    ai_stopped_banner:
+      title:
+        one: Một tính năng AI đã ngừng hoạt động
+        other: "%{count} tính năng AI đã ngừng hoạt động"
+      review: Xem lại tính năng AI
+      dismiss: Bỏ qua

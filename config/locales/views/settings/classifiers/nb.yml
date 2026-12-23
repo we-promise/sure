@@ -126,6 +126,7 @@ nb:
         matcher_description: "Fyller inn manglende forhandlere fra nesten like transaksjoner, både som regelen Forhandlergjenkjenner (etter hver synkronisering) og når du klikker Kjør. Den endrer de lagrede forhandlerne."
         matcher_tuning: "Justering av forhandlergjenkjenner"
         merchant: "Justering av forhandler"
+        page_title: Tilpass hvordan Sure lærer
         run: "Kjør"
         scoring: "Poengberegning"
         title: "Klassifiserer"

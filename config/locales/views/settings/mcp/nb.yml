@@ -3,8 +3,26 @@ nb:
   settings:
     mcp:
       show:
+        page_title: Tilkoblede agenter
+        address: MCP-adresse
+        subtitle: Gi dette til Claude, Hermes, OpenClaw eller en annen app som støtter MCP, slik at den kan bruke Sure som deg.
         copy_url: "Kopier"
         copied: "Kopiert!"
+        how_to_connect_title: Slik kobler du til
+        step_1: Kopier adressen ovenfor.
+        step_2: I appens innstillinger legger du til en tilkobling eller MCP-server og limer inn adressen. I Claude er det Innstillinger → Tilkoblinger.
+        step_3: Velg Koble til. Sure åpnes, og ber deg logge inn og tillate det.
+        other_way: "For å la en agent svare på chatten i Sure, slå den på under Chat her:"
+        other_way_link: AI-funksjoner
+        connected_title: Tilkoblet nå
+        connected_subtitle: Tilbakekall de du ikke bruker lenger.
+        unknown_client: Ukjent app
+        since: siden %{date}
+        read_write: Kan lese og endre alt du kan
+        read: Kan lese alt du kan
         revoke: "Tilbakekall"
+        revoke_named: Tilbakekall %{name}
+        revoke_confirm: Tilbakekalle %{name}?
+        revoke_confirm_body: Den slutter å virke med Sure til du kobler den til igjen.
       revoke:
         revoked: "Tilkoblingen ble tilbakekalt."

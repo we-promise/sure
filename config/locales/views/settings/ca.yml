@@ -4,6 +4,10 @@ ca:
     encryption_migration_guide: Guia de configuració del xifratge i migració
     settings_nav:
       accounts_label: Comptes
+      ai_section_title: Configuració d'IA
+      ai_features_label: Funcions d'IA
+      ai_server_label: IA del servidor
+      ai_documents_label: Documents
       advanced_section_title: Avançat
       auto_matches_label: Coincidències automàtiques
       api_key_label: Clau API
@@ -27,6 +31,7 @@ ca:
       providers_label: Proveïdors
       recurring_transactions_label: Recurrent
       rules_label: Regles
+      connected_agents_label: Agents connectats
       security_label: Seguretat
       self_hosting_label: Self hosting
       sso_providers_label: Proveïdors SSO

@@ -1,0 +1,8 @@
+---
+ro:
+  messages:
+    assistant:
+      reasoning: Raționamentul asistentului
+      used_tools: Folosit %{tools}
+    create:
+      blank: Scrie mai întâi un mesaj.

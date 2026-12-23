@@ -20,6 +20,13 @@ ca:
         default_period: Període per defecte
         general_subtitle: Configura les teves preferències
         general_title: General
+        ai_title: IA
+        ai_subtitle: La teva pròpia configuració d'IA. No canvia la de ningú més.
+        ai_enabled: Fes servir la IA
+        ai_enabled_hint: Per al xat, les factures i la cerca de documents. Envien els teus missatges, transaccions i documents al proveïdor d'IA d'aquest servidor sense anonimitzar-los. Les funcions d'IA que un administrador de la llar ha activat per a la llar continuen funcionant.
+        household_ai: La teva llar té activat
+        household_ai_none: Cap funció d'IA
+        household_ai_sends: Què envia cadascuna
         language: Idioma
         language_auto: Idioma del navegador
         manage_currencies: Gestiona divises

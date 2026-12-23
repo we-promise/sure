@@ -1,0 +1,30 @@
+---
+hu:
+  activerecord:
+    attributes:
+      ai_route:
+        ai_model: Modell
+        position: Pozíció
+      ai_endpoint:
+        base_url: URL
+        extra_headers: Extra fejlécek
+        monthly_cost_cap: Havi költési limit
+    errors:
+      models:
+        ai_endpoint:
+          attributes:
+            base_url:
+              https_required: https-t kell használnia egy felhőbeli végponthoz; a saját hálózatodon lévő szerver helyiként is megjelölhető
+            extra_headers:
+              invalid_json: "JSON-objektumnak kell lennie, például {\"X-Title\": \"Sure\"}"
+        ai_route:
+          attributes:
+            ai_model:
+              incapable: "nem tudja ezt a funkciót: ehhez ez kell: %{needs}"
+              agent_chat_only: egy ügynök, amely csak csevegésre válaszol
+            position:
+              one_embedding_model: "foglalt: a dokumentumok egy beágyazó modellt használnak"
+            prompt:
+              missing_prompt: nem nevez meg mappát az app/prompts mappában
+            reasoning_effort:
+              needs_thinking: gondolkodási képességgel rendelkező modell kell

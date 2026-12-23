@@ -3,8 +3,14 @@ ca:
   chat:
     errors:
       default: No s'ha pogut generar una resposta. Torna-ho a provar.
+      no_credit: El compte del proveïdor d'IA no té crèdit. Contacta amb el teu administrador.
+      too_long: Aquest xat és massa llarg per al model. Comença un xat nou.
+      no_answer: El model no ha retornat cap resposta (%{reason}). Torna-ho a provar o fes una pregunta més curta.
+      unavailable: L'assistent no està disponible ara mateix. Contacta amb el teu administrador.
       misconfigured: El proveïdor d'IA no està configurat correctament. Contacta amb
         el teu administrador.
+      timed_out: L'assistent ha trigat massa a respondre. Una acció que ja havia començat pot encara acabar. Torna-ho a provar.
+      stopped: Has aturat aquesta resposta. Una acció que l'assistent ja havia començat pot encara acabar.
       rate_limited: El proveïdor d'IA té un límit de peticions ara mateix. Torna-ho
         a provar d'aquí a uns minuts.
       temporarily_unavailable: El proveïdor d'IA no està disponible temporalment.

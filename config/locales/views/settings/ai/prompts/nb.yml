@@ -1,0 +1,44 @@
+---
+nb:
+  settings:
+    ai:
+      prompts:
+        label: Ledetekst
+        info: Instruksjonene Sure gir modellen. Automatisk velger versjonen som passer modellen. Enkel legger til et eksempelsvar, for små modeller.
+        info_two: Instruksjonene Sure gir modellen.
+        edit: Rediger
+        edit_named: Rediger ledeteksten for %{feature}
+        automatic_picked: Automatisk (%{version})
+        versions:
+          automatic: Automatisk
+          standard: Standard
+          simple: Enkel
+          anthropic: For Claude
+          own: Vår egen
+        prompt_field:
+          version: Versjon
+          version_info: Automatisk velger versjonen som passer modellen. Enkel legger til et eksempel på svaret, for små modeller og servere som ignorerer streng formatering.
+          version_info_two: Automatisk er Sures egen. Vår egen starter fra den.
+          words: Instruksjoner
+          our_words: Våre instruksjoner
+          limit: Disse erstatter Sures instruksjoner. Opptil %{count} tegn.
+          limit_chat: Disse erstatter Sures instruksjoner, inkludert grensene for økonomisk rådgivning. Opptil %{count} tegn.
+          limit_insight: Opptil %{count} tegn. %%{title}, %%{body}, %%{period} og %%{facts} fylles inn.
+          format_missing: "Dette utelater {\"%{key}\": ...}-eksemplet som små modeller trenger, så noen svar kan bli ubrukelige."
+          insight_dig_in: Undersøk med AI
+          insight_dig_in_help: Spørsmålet som sendes når du åpner en innsikt i chat.
+          save: Lagre
+          save_named: Lagre %{name}
+          names:
+            chat_system: chatens instruksjoner
+            insight_dig_in: spørsmålet for innsikter
+            categorize_transactions: Kategoriers instruksjoner
+            detect_merchants: Forhandleres instruksjoner
+        show:
+          title: Ledetekst for %{feature}
+          dropped:
+            title: En andre ledetekst ble lagt til side
+            body: Det er nå én per funksjon, uansett hvilken leverandør som kjører den. Du hadde to, så den for leverandøren i bruk ble beholdt. Den andre vises nedenfor til du lagrer denne siden.
+        update:
+          saved: Ledetekst lagret.
+          invalid: Velg en versjon.

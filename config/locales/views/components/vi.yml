@@ -98,6 +98,7 @@ vi:
       avatar_default_label: Mở menu
     tooltip:
       trigger_label: Thêm thông tin
+      about: Giới thiệu về %{subject}
     link:
       opens_in_new_tab: (mở trong tab mới)
   provider_sync_summary:

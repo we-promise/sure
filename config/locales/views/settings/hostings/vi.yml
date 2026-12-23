@@ -3,6 +3,8 @@ vi:
   settings:
     hostings:
       invite_code_settings:
+        ai_shared: Hộ gia đình mới có thể dùng các nhà cung cấp AI của máy chủ này, và chi phí của họ được tính vào khóa của máy chủ này.
+        ai_limit_link: Đặt giới hạn trên AI máy chủ
         description: Kiểm soát cách người mới đăng ký cho phiên bản %{product} của bạn.
         email_confirmation_description: Khi bật, người dùng phải xác nhận địa chỉ email khi thay đổi.
         email_confirmation_title: Yêu cầu xác nhận email
@@ -18,11 +20,15 @@ vi:
           invite_only: Chỉ theo lời mời
       show:
         general: Cài đặt chung
+        ai: AI
+        ai_moved: Các nhà cung cấp AI và mô hình mỗi tính năng dùng được thiết lập trên AI máy chủ.
+        ai_link: AI máy chủ
         financial_data_providers: Nhà cung cấp dữ liệu tài chính
         sync_settings: Cài đặt đồng bộ
         invites: Mã mời
         title: Tự lưu trữ
         danger_zone: Vùng nguy hiểm
+        instance_settings_restricted: Thông tin xác thực nhà cung cấp và cài đặt đồng bộ áp dụng cho mọi gia đình trên phiên bản này, nên chỉ quản trị viên cấp cao mới được thay đổi. Trợ lý mà hộ gia đình bạn dùng được đặt trong Cài đặt → Tính năng AI. Ai có quyền truy cập máy chủ có thể nâng một người dùng thành quản trị viên cấp cao; hướng dẫn tự lưu trữ bằng Docker ghi lệnh này trong phần ghi chú nâng cấp.
         clear_cache: Xóa bộ nhớ đệm dữ liệu
         clear_cache_warning: "Xóa bộ nhớ đệm dữ liệu sẽ tính lại số dư và vị thế của các tài khoản trong gia đình bạn, đồng thời tải lại tỷ giá hối đoái và giá chứng khoán mà chúng sử dụng. Chỉ số dư và vị thế của gia đình bạn bị xóa; tỷ giá hối đoái và giá chứng khoán được dùng chung với các gia đình khác trên phiên bản này và cũng được cập nhật cho họ. Thao tác này sẽ không xóa tài khoản, giao dịch, danh mục hoặc dữ liệu người dùng khác."
         clear_cache_warning_without_provider: "Xóa bộ nhớ đệm dữ liệu sẽ tính lại số dư và vị thế của các tài khoản trong gia đình bạn. Chưa cấu hình nhà cung cấp tỷ giá hối đoái hoặc giá chứng khoán, nên tỷ giá và giá đã lưu được giữ nguyên. Thao tác này sẽ không xóa tài khoản, giao dịch, danh mục hoặc dữ liệu người dùng khác."
@@ -54,6 +60,9 @@ vi:
           mfapi: MFAPI.in
           binance_public: Binance
           moex_public: MOEX
+      chat_retention_settings:
+        title: Xóa trò chuyện không dùng sau (ngày)
+        description: Mỗi đêm, các trò chuyện mà không ai viết trong bằng số ngày này sẽ bị xóa cùng tin nhắn. Lịch sử sử dụng AI và chi phí vẫn được giữ trong lịch sử sử dụng. 0 giữ mọi trò chuyện.
       brand_fetch_settings:
         description: Nhập Client ID do Brandfetch cung cấp
         env_configured_message: Bạn đã cấu hình thành công Client ID Brandfetch qua biến môi trường BRAND_FETCH_CLIENT_ID.
@@ -130,6 +139,7 @@ vi:
         success: Cài đặt đã được cập nhật
         invalid_onboarding_state: Trạng thái giới thiệu không hợp lệ
         invalid_sync_time: "Định dạng thời gian đồng bộ không hợp lệ. Vui lòng sử dụng định dạng HH:MM (ví dụ: 02:30)."
+        invalid_chat_retention_days: Số ngày trước khi xóa trò chuyện không dùng phải là số nguyên từ 0 đến %{maximum}.
         scheduler_sync_failed: Đã lưu cài đặt, nhưng cập nhật lịch đồng bộ thất bại. Vui lòng thử lại hoặc kiểm tra nhật ký máy chủ.
       clear_cache:
         cache_cleared: Bộ nhớ đệm dữ liệu đã được xóa. Quá trình này có thể mất vài giây để hoàn tất.

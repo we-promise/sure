@@ -4,6 +4,9 @@ vi:
     account_sharings: Chia sẻ tài khoản
     account_statements: Kho sao kê
     accounts: Tài khoản
+    ai_server: AI máy chủ
+    ai_documents: Tài liệu
+    ai_features: Tính năng AI
     api_key: Khóa API
     api_keys: Khóa API
     appearance: Giao diện
@@ -43,6 +46,7 @@ vi:
     kraken_items: Kraken
     loans: Khoản vay
     lunchflow_items: Lunch Flow
+    connected_agents: Agent đã kết nối
     merchants: Nhà cung cấp
     mercury_items: Mercury
     messages: Tin nhắn
