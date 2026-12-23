@@ -720,6 +720,20 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal [ 1, 45 ], [ euros.qty, euros.amount ]
   end
 
+  test "positions added up to no value are priced at zero" do
+    snapshot_date = Date.current - 1
+    a = securities(:aapl)
+    link_account_provider!
+
+    process_holdings(
+      "nasdaq" => [ a, { "quantity" => 0, "institution_price" => 50, "institution_price_as_of" => snapshot_date.to_s } ],
+      "nyse" => [ a, { "quantity" => 10, "institution_price" => 0, "institution_price_as_of" => snapshot_date.to_s } ]
+    )
+
+    holding = account.holdings.find_by!(security: a, date: snapshot_date)
+    assert_equal [ 10, 0, 0 ], [ holding.qty, holding.amount, holding.price ]
+  end
+
   test "a carry that fails keeps the corrected row" do
     snapshot_date = Date.current - 1
     iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")

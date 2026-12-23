@@ -68,7 +68,7 @@ class PlaidAccount::Investments::HoldingsProcessor
     def plus(other)
       total_quantity, total_amount = quantity + other.quantity, amount + other.amount
       average = total_amount / total_quantity unless total_quantity.zero?
-      self.class.new(security, currency, total_quantity, total_amount, average&.positive? ? average : price)
+      self.class.new(security, currency, total_quantity, total_amount, average.nil? || average.negative? ? price : average)
     end
   end
   private_constant :Position
