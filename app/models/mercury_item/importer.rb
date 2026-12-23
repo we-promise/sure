@@ -116,7 +116,7 @@ class MercuryItem::Importer
 
     # Listing accounts doesn't prove the token can read transactions, so an earlier
     # auth failure is cleared only once every transaction fetch has worked.
-    clear_requires_update if transactions_failed.zero? && mercury_item.requires_update?
+    clear_requires_update if transactions_failed.zero?
 
     Rails.logger.info "MercuryItem::Importer - Completed import for item #{mercury_item.id}: #{accounts_updated} accounts updated, #{accounts_created} new accounts discovered, #{transactions_imported} transactions"
 
@@ -473,10 +473,13 @@ class MercuryItem::Importer
     end
 
     # Only a warning recorded before this import started is proven stale by it;
-    # one recorded since came from a newer request and stays visible.
+    # one recorded since came from a newer request and stays visible. Success
+    # with a token or endpoint the user has since replaced proves nothing about
+    # the current one, so the warning stays.
     def clear_requires_update
       update_status_under_lock(:good) do |item|
         next unless item.requires_update?
+        next if item.token != @token || item.effective_base_url != @base_url
         next if item.requires_update_at && item.requires_update_at >= @import_started_at
 
         item.update!(status: :good, requires_update_at: nil)
@@ -487,12 +490,14 @@ class MercuryItem::Importer
     # write can leave mercury_item with unsaved changes, then copies the result
     # back. A failed write is captured for support, so it doesn't abort the import.
     def update_status_under_lock(status)
+      refresh_requires_update_at_column
+
       item = MercuryItem.transaction do
         MercuryItem.lock.find(mercury_item.id).tap { |locked_item| yield locked_item }
       end
 
       mercury_item.status = item.status
-      mercury_item.requires_update_at = item.requires_update_at
+      mercury_item.requires_update_at = item.requires_update_at if mercury_item.has_attribute?(:requires_update_at)
       mercury_item.clear_attribute_changes(%i[status requires_update_at])
     rescue => e
       DebugLogEntry.capture(
@@ -509,6 +514,13 @@ class MercuryItem::Importer
           error: e.message
         }
       )
+    end
+
+    # A worker booted before requires_update_at was migrated keeps the old
+    # schema cached, so reload it before writing the column. If the column is
+    # really missing, the write still fails and is captured like any other.
+    def refresh_requires_update_at_column
+      MercuryItem.reset_column_information unless MercuryItem.column_names.include?("requires_update_at")
     end
 
     def handle_error(error_message)

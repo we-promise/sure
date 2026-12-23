@@ -340,6 +340,41 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert_nil @item.requires_update_at
   end
 
+  test "a successful fetch with a replaced token keeps requires_update" do
+    @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
+    create_linked_account("acc_001")
+    accounts = { accounts: [ account_payload("acc_001", "Business Checking") ] }
+    item_id = @item.id
+
+    # The user replaces the token while the import with the old one is fetching transactions.
+    old_token_provider = Object.new
+    old_token_provider.define_singleton_method(:get_accounts) { accounts }
+    old_token_provider.define_singleton_method(:get_account_transactions) do |*, **|
+      MercuryItem.find(item_id).update!(token: "new_tok")
+      { transactions: [] }
+    end
+
+    assert MercuryItem::Importer.new(@item, mercury_provider: old_token_provider).import[:success]
+    assert @item.reload.requires_update?
+    assert_not_nil @item.requires_update_at
+  end
+
+  test "reloads a stale schema before recording requires_update" do
+    stale_columns = MercuryItem.column_names - [ "requires_update_at" ]
+    MercuryItem.stubs(:column_names).returns(stale_columns)
+    MercuryItem.expects(:reset_column_information).at_least_once
+    @provider.stubs(:get_accounts).raises(
+      Provider::Mercury::MercuryError.new("Unauthorized", :unauthorized)
+    )
+
+    assert_no_difference -> { status_write_failures.count } do
+      assert_raises(Provider::Mercury::MercuryError) { run_import }
+    end
+
+    assert @item.reload.requires_update?
+    assert_not_nil @item.requires_update_at
+  end
+
   test "clears requires_update when the accounts snapshot failed to save" do
     @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
     create_linked_account("acc_001")
