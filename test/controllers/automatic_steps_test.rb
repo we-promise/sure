@@ -9,7 +9,7 @@ class AutomaticStepsTest < ActionDispatch::IntegrationTest
 
   test "Categories shows its steps in the rules' order, and counts only active rules" do
     @family.rules.destroy_all
-    @family.add_ai_rule!(:categorize)
+    @family.start_ai_rule!(:categorize)
     @family.add_classifier_rule!("bayes_categorize")
     @family.rules.create!(name: "Mine", resource_type: "transaction", active: true, actions_attributes: [ { action_type: "set_transaction_category", value: categories(:income).id } ])
     @family.rules.create!(name: "Off", resource_type: "transaction", active: false, actions_attributes: [ { action_type: "set_transaction_category", value: categories(:income).id } ])
