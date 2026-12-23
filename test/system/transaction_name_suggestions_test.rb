@@ -50,6 +50,14 @@ class TransactionNameSuggestionsTest < ApplicationSystemTestCase
     assert_equal merchants(:amazon), entry.entryable.merchant
   end
 
+  test "the name preview leaves out the parent the category picker shows" do
+    open_new_transaction
+    choose_category categories(:subcategory)
+
+    assert_selector "[data-category-select-target='selectionContainer']", text: "Food & Drink > Restaurants"
+    assert_selector "#entry_name[placeholder='Restaurants']"
+  end
+
   test "manual keyboard category selection and clearing survive subsequent name suggestions" do
     visit new_transaction_url(account_id: accounts(:depository).id)
     find("[data-category-select-target='button']").click

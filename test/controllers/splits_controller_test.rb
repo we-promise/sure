@@ -32,6 +32,13 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_equal parent_index + 1, child_index
   end
 
+  test "new shows a subcategory with its parent" do
+    get new_transaction_split_path(@entry)
+
+    assert_response :success
+    assert_select ".category-select-container [data-value='#{categories(:subcategory).id}'] [data-full-name]", text: "Food & Drink > Restaurants"
+  end
+
   test "new gives each split row's pickers their own ids and labelled controls" do
     get new_transaction_split_path(@entry)
     assert_response :success

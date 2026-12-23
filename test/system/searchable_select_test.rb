@@ -62,6 +62,33 @@ class SearchableSelectTest < ApplicationSystemTestCase
     assert_equal categories(:subcategory), @entry.reload.child_entries.sole.entryable.category
   end
 
+  test "a subcategory row names its parent only while a search hides the parent's row" do
+    within category_picker do
+      search = open_list
+      row = find("[role='option'][data-value='#{categories(:subcategory).id}']")
+      assert_equal "Restaurants", row.text
+
+      search.set("rest")
+      assert_no_selector "[role='option']", exact_text: "Food & Drink"
+      assert_equal "Food & Drink > Restaurants", row.text
+
+      search.set("food")
+      assert_selector "[role='option']", exact_text: "Food & Drink"
+      assert_equal "Restaurants", row.text
+
+      row.click
+      assert_equal "Food & Drink > Restaurants", trigger.text
+    end
+  end
+
+  test "a subcategory row names its parent when the parent isn't in the list" do
+    visit new_category_deletion_url(categories(:food_and_drink))
+
+    find("#replacement_category_id_trigger").click
+
+    assert_equal "Food & Drink > Restaurants", find("[role='option'][data-value='#{categories(:subcategory).id}']").text
+  end
+
   test "moving into the list with the arrow keys drops the highlight" do
     within category_picker do
       search = open_list

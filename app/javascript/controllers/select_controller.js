@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { autoUpdate } from "@floating-ui/dom"
+import { updateChildRowNames } from "utils/child_row_names"
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -109,6 +110,7 @@ export default class extends Controller {
     this.buttonTarget.setAttribute("aria-expanded", "true")
     this.startAutoUpdate()
     this.clearSearch()
+    this.updateRowNames()
     requestAnimationFrame(() => {
       this.menuTarget.classList.remove("opacity-0", "-translate-y-1", "pointer-events-none")
       this.menuTarget.classList.add("opacity-100", "translate-y-0")
@@ -343,6 +345,10 @@ export default class extends Controller {
     } else {
       this.menuTarget.removeAttribute("inert")
     }
+  }
+
+  updateRowNames() {
+    updateChildRowNames(this.optionTargets, option => option.style.display !== "none")
   }
 
   // Options the user can currently see — list-filter hides non-matches
