@@ -228,7 +228,8 @@ class Balance::LinkedInvestmentSeriesNormalizer
 
     # The balance just before the first activity. When the user's own entries
     # start the history, the account may already have held money, so it is the
-    # stored start of that day. Otherwise: 0 for views that measure change
+    # stored start of that day, or the end of the latest earlier day when that
+    # day has no balance row. Otherwise: 0 for views that measure change
     # (gains, holdings), the opening anchor balance for balance views when the
     # anchor marks the inception date, 0 otherwise.
     def opening_amount(first_supported_history_date)
@@ -249,12 +250,16 @@ class Balance::LinkedInvestmentSeriesNormalizer
     end
 
     def user_history_opening_amount
-      balance = account.balances.find_by(date: supported_history_start_date, currency: account.currency)
+      start_date = supported_history_start_date
+      balance = account.balances.where(currency: account.currency, date: ..start_date).order(date: :desc).first
+      return 0 unless balance
+
+      dated_on_start = balance.date == start_date
 
       case view.to_sym
-      when :balance then balance&.start_balance
-      when :cash_balance then balance&.start_cash_balance
-      when :holdings_balance then balance&.start_non_cash_balance
+      when :balance then dated_on_start ? balance.start_balance : balance.end_balance
+      when :cash_balance then dated_on_start ? balance.start_cash_balance : balance.end_cash_balance
+      when :holdings_balance then dated_on_start ? balance.start_non_cash_balance : balance.end_non_cash_balance
       end || 0
     end
 
