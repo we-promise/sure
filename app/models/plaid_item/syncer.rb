@@ -24,7 +24,18 @@ class PlaidItem::Syncer
     mark_import_started(sync)
     results = plaid_item.process_accounts(as_of: as_of, schedule_syncs: false)
 
-    # Phase 3: Collect setup statistics (now that accounts have been processed)
+    # Schedule committed ledgers before setup statistics can fail.
+    processed = results.filter_map(&:ledger)
+    if processed.any? || plaid_item.accounts.any?
+      plaid_item.schedule_account_syncs(
+        processed: processed,
+        parent_sync: sync,
+        window_start_date: sync.window_start_date,
+        window_end_date: sync.window_end_date
+      )
+    end
+
+    # Collect setup statistics now that accounts have been processed.
     sync.update!(status_text: "Checking account configuration...") if sync.respond_to?(:status_text)
     plaid_item.plaid_accounts.reload
     collect_setup_stats(sync, provider_accounts: plaid_item.plaid_accounts)
@@ -38,19 +49,9 @@ class PlaidItem::Syncer
       plaid_item.update!(pending_account_setup: false) if plaid_item.respond_to?(:pending_account_setup=)
     end
 
-    # Phase 4: Schedule balance calculations for linked accounts
+    # Collect transaction and holdings statistics.
     linked_accounts = plaid_item.plaid_accounts.select { |pa| pa.current_account.present? }
-    processed = results.filter_map(&:ledger)
     if linked_accounts.any? || processed.any?
-      sync.update!(status_text: "Calculating balances...") if sync.respond_to?(:status_text)
-      plaid_item.schedule_account_syncs(
-        processed: processed,
-        parent_sync: sync,
-        window_start_date: sync.window_start_date,
-        window_end_date: sync.window_end_date
-      )
-
-      # Phase 5: Collect transaction and holdings statistics
       account_ids = linked_accounts.filter_map { |pa| pa.current_account&.id }
       collect_transaction_stats(sync, account_ids: account_ids, source: "plaid")
     end

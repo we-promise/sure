@@ -212,6 +212,27 @@ class PlaidAccount::Investments::HoldingsSnapshotTest < ActiveSupport::TestCase
     assert_empty account.holdings
   end
 
+  [ [ 5 ], [ 2, 3 ] ].each do |quantities|
+    test "fresh #{quantities.size}-row quantities cover a trade after the price date but cached ones do not advance coverage" do
+      set_snapshot(quantities.map { |qty| row("fund", qty, 10) }, balance: 50)
+      @plaid_account.upsert_plaid_holdings_snapshot!(@plaid_account.raw_holdings_payload)
+      processor.process(schedule_sync: false)
+      ledger = @plaid_account.reload.current_account
+      assert_equal @date, ledger.current_holdings.sole.date
+      adapter = Account::ProviderImportAdapter.new(ledger)
+      adapter.import_trade(security: securities(:aapl), quantity: 1, price: 10,
+        amount: 10, currency: "USD", date: Date.current, external_id: "covered", source: "plaid")
+      refute ledger.reload.defer_plaid_materialization?
+
+      travel 1.day do
+        adapter.import_trade(security: securities(:aapl), quantity: 1, price: 10,
+          amount: 10, currency: "USD", date: Date.current, external_id: "later", source: "plaid")
+        processor.process(schedule_sync: false)
+        assert ledger.reload.defer_plaid_materialization?
+      end
+    end
+  end
+
   test "a trade after verified cash coverage defers rebuilding even without holding rows" do
     set_snapshot([ row("cash", 40, 1), row("cash", 60, 1) ], balance: 100)
     refute processor.process.snapshot_rejected

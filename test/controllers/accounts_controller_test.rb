@@ -3463,6 +3463,20 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Account is not linked to a provider", flash[:alert]
   end
 
+  test "a failed unlink rebuild leaves a diagnostic on the restored Plaid link" do
+    ledger = reconciled_provisional_ledger
+    link = ledger.account_providers.sole
+    Account.any_instance.stubs(:schedule_plaid_rebuild).raises(IOError, "queue unavailable")
+
+    delete unlink_account_url(ledger)
+
+    assert_redirected_to account_path(ledger)
+    incident = DebugLogEntry.where(account: ledger, provider_key: "plaid", level: "error").sole
+    assert_equal link, incident.account_provider
+    assert_equal ledger.family, incident.family
+    assert_equal "IOError", incident.metadata.fetch("error_class")
+  end
+
   test "unlink requests another rebuild when a full sync already deferred" do
     ledger = reconciled_provisional_ledger
     running = ledger.syncs.sole

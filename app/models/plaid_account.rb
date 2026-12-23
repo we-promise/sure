@@ -18,14 +18,14 @@ class PlaidAccount < ApplicationRecord
   # or clear the legacy account foreign key.
   before_destroy do
     ledger_id = AccountProvider.lock.find_by(provider: self)&.account_id
-    ledger = plaid_item.family.accounts.find_by(id: ledger_id) if ledger_id
+    ledger = plaid_item.family.accounts.lock.find_by(id: ledger_id) if ledger_id
     @rebuild_ledger = ledger&.needs_rebuild_after_plaid_disconnect? ? ledger : nil
   end
   has_one :account_provider, as: :provider, dependent: :destroy
   has_one :linked_account, through: :account_provider, source: :account
   has_one :account, dependent: :nullify, foreign_key: :plaid_account_id
   after_destroy do
-    @rebuild_ledger&.schedule_plaid_rebuild
+    @rebuild_ledger&.schedule_plaid_disconnect_rebuild
   end
 
   validates :name, :plaid_type, :currency, presence: true
@@ -83,16 +83,11 @@ class PlaidAccount < ApplicationRecord
   end
 
   def upsert_plaid_holdings_snapshot!(holdings_snapshot)
-    # A fetch alone does not supersede the last verified cash-only date.
-    state = raw_holdings_payload&.slice("_cash_coverage", "_provisional_ledger")
-    if state.present?
-      holdings_snapshot = (holdings_snapshot.as_json || {}).merge(state)
-    end
-    assign_attributes(
-      raw_holdings_payload: holdings_snapshot
-    )
-
-    save!
+    # Replaying a cached payload must not advance the observation date.
+    state = raw_holdings_payload.to_h.slice("_cash_coverage", "_position_coverage", "_provisional_ledger")
+    payload = holdings_snapshot.as_json.to_h.merge(state)
+    payload["_fetched_on"] = plaid_item.family.local_date.iso8601 if payload["holdings"].present?
+    update!(raw_holdings_payload: payload)
   end
 
   def provisional_ledger?(link = account_provider)
@@ -107,10 +102,21 @@ class PlaidAccount < ApplicationRecord
 
   def record_verified_snapshot!(account, date, cash_only:)
     payload = raw_holdings_payload.except("_provisional_ledger")
+    coverage = { "account_id" => account.id, "link_id" => account_provider.id, "date" => date.iso8601 }
     if cash_only
-      payload["_cash_coverage"] = { "account_id" => account.id, "link_id" => account_provider.id, "date" => date.iso8601 }
+      payload["_cash_coverage"] = coverage
+    elsif payload["_fetched_on"]
+      payload["_position_coverage"] = coverage.merge("observed_on" => payload["_fetched_on"])
     end
     update!(raw_holdings_payload: payload) if payload != raw_holdings_payload
+  end
+
+  def position_coverage_date(link, price_date)
+    coverage = raw_holdings_payload&.dig("_position_coverage")
+    return unless coverage && coverage["account_id"] == link.account_id && coverage["link_id"] == link.id
+    return unless coverage["date"] == price_date&.iso8601
+
+    Date.iso8601(coverage.fetch("observed_on"))
   end
 
   def cash_coverage_date(link)

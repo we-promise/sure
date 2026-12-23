@@ -363,11 +363,12 @@ class AccountsController < ApplicationController
 
   def unlink
     begin
-      Account.transaction do
+      Account.transaction(requires_new: true) do
         @account.provider_account_for("FinancekitAccountLineage")&.disconnect!
 
         # Match Plaid snapshot publication: lock links before touching holdings.
         provider_link_ids = @account.account_providers.lock.pluck(:id)
+        @account.lock!
         rebuild = @account.linked_to?("PlaidAccount") && @account.needs_rebuild_after_plaid_disconnect?
         if provider_link_ids.any?
           Holding.where(account_provider_id: provider_link_ids).update_all(account_provider_id: nil)
@@ -385,7 +386,7 @@ class AccountsController < ApplicationController
 
         # Remove legacy system links (foreign keys)
         @account.update!(plaid_account_id: nil, simplefin_account_id: nil)
-        @account.schedule_plaid_rebuild if rebuild
+        @account.schedule_plaid_disconnect_rebuild if rebuild
 
         # Destroy the SimplefinAccount record so it doesn't cause stale account issues
         # This is safe because:

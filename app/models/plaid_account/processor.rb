@@ -36,7 +36,9 @@ class PlaidAccount::Processor
     anchor_account!(
       account,
       balance_info,
-      reuse_explained_anchor: transactions_ok && investments_ok
+      reuse_explained_anchor: transactions_ok && investments_ok,
+      complete_positions: investments_ok && holdings_processed.positive? &&
+        holdings_processed == plaid_account.raw_holdings_payload&.dig("holdings")&.size
     )
     account.schedule_plaid_rebuild if schedule_sync && !account.defer_plaid_materialization?
     Result.new(transactions_ok, investments_ok, holdings_processed, false, account)
@@ -85,10 +87,9 @@ class PlaidAccount::Processor
       Result.new(transactions_ok, investments_ok, published ? snapshot.positions.size : 0, !published, account)
     rescue LinkChanged => error
       # The Item cursor is already saved. Other accounts still need their deltas.
-      # The Item no longer schedules the ledger that received earlier writes.
       original_id = (activity&.account || account)&.id
-      handle_link_change(error, original_id, schedule: activity&.account.present?)
-      Result.new(transactions_ok || false, investments_ok || false, 0, true, nil)
+      retry_ledger = handle_link_change(error, original_id, schedule: activity&.account.present?)
+      Result.new(transactions_ok || false, investments_ok || false, 0, true, retry_ledger)
     end
 
     def handle_link_change(error, original_id, schedule:)
@@ -103,6 +104,7 @@ class PlaidAccount::Processor
         )
         original.schedule_plaid_rebuild if schedule && original && !original.defer_plaid_materialization?
       end
+      nil
     rescue => scheduling_error
       DebugLogEntry.capture(
         category: "provider_sync", level: "error", source: self.class.name, provider_key: "plaid",
@@ -110,6 +112,8 @@ class PlaidAccount::Processor
         family: family, account: original, account_provider: link,
         metadata: { plaid_account_id: plaid_account.id, original_account_id: original_id, error_class: scheduling_error.class.name }
       )
+      # Let the Item retry the detached destination after siblings are processed.
+      original if schedule
     end
 
     def apply_split_transactions(activity)
@@ -244,7 +248,7 @@ class PlaidAccount::Processor
       end
     end
 
-    def anchor_account!(account, balance_info, reuse_explained_anchor:, split_snapshot: nil)
+    def anchor_account!(account, balance_info, reuse_explained_anchor:, split_snapshot: nil, complete_positions: false)
       balance = balance_info[:balance]
       cash_balance = balance_info[:cash_balance]
       balance_date = balance_info[:balance_date]
@@ -282,7 +286,9 @@ class PlaidAccount::Processor
         )
         raise BalanceError, "Failed to set current balance: #{result.error}" unless result.success?
 
-        plaid_account.record_verified_snapshot!(account, balance_date, cash_only: split_snapshot.positions.empty?) if split_snapshot
+        if split_snapshot || (complete_positions && !result.historical? && plaid_account.account_provider&.account_id == account.id)
+          plaid_account.record_verified_snapshot!(account, balance_date, cash_only: split_snapshot && split_snapshot.positions.empty?)
+        end
         account.update!(cash_balance: cash_balance) unless result.historical?
       end
     rescue BalanceError => e

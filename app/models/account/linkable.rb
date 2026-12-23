@@ -89,6 +89,22 @@ module Account::Linkable
     entries.balance_updates.excluding_scheduled.exists?
   end
 
+  def schedule_plaid_disconnect_rebuild
+    schedule_plaid_rebuild
+  rescue => error
+    # The failed disconnect restores the link. Log outside its rollback.
+    error_class = error.class.name
+    Account.current_transaction.after_rollback do
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "error", source: "Account::Linkable", provider_key: "plaid",
+        message: "Failed to schedule a balance rebuild on Plaid disconnect",
+        family: family, account: self, account_provider: account_providers.find_by(provider_type: "PlaidAccount"),
+        metadata: { error_class: error_class }
+      )
+    end
+    raise
+  end
+
   def schedule_plaid_rebuild(**options)
     # A running job may already have deferred. Keep the joined sync locked
     # through the follow-up request so it cannot finalize in between.
@@ -127,6 +143,8 @@ module Account::Linkable
     unless observed && positions.where(date: observed).where.not(qty: 0).exists?
       observed = [ observed, link.provider.cash_coverage_date(link) ].compact.max
     end
+    # Current quantities can be priced at an earlier close.
+    observed = [ observed, link.provider.position_coverage_date(link, observed) ].compact.max
     observed && entries.where(entryable_type: "Trade", source: "plaid", date: (observed.next_day)..Date.current).exists?
   end
 

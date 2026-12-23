@@ -2,6 +2,7 @@ require "test_helper"
 
 class PlaidItem::SyncerTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
+  include SqlQueryCapture
 
   setup do
     @plaid_item = plaid_items(:one)
@@ -18,7 +19,11 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     end
     AccountProvider.after_destroy(&observer)
     begin
-      @plaid_item.destroy!
+      queries = capture_sql_queries { @plaid_item.destroy! }
+      ledger_lock = queries.index { |sql| sql.match?(/FROM "accounts".*FOR UPDATE/) }
+      cleanup = queries.index { |sql| sql.start_with?('UPDATE "holdings"') }
+      assert ledger_lock, "disconnect must lock the ledger before cleaning up holdings"
+      assert_operator ledger_lock, :<, cleanup
     ensure
       AccountProvider.skip_callback(:destroy, :after, observer)
     end
@@ -98,6 +103,18 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     sync = syncs(:plaid_item)
     Account.any_instance.expects(:sync_later).once.with { |**options| options[:parent_sync] == sync }
     PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
+  end
+
+  test "setup statistics failure cannot strand a published balance" do
+    feed = plaid_accounts(:one)
+    prepare_split_import(feed, balance: 50)
+    @plaid_item.unstub(:schedule_account_syncs)
+    syncer = PlaidItem::Syncer.new(@plaid_item)
+    syncer.stubs(:collect_setup_stats).raises(IOError, "statistics unavailable")
+    sync = syncs(:plaid_item)
+
+    assert_raises(IOError) { syncer.perform_sync(sync) }
+    assert feed.reload.current_account.syncs.where(parent: sync).exists?
   end
 
   test "a ledger detached after publication still gets its balance job" do
@@ -526,6 +543,8 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
       currency: "USD", current_balance: 10, raw_transactions_payload: feed.raw_transactions_payload
     )
     Account.any_instance.expects(:sync_later).raises(IOError, "queue unavailable")
+    scheduled = []
+    @plaid_item.stubs(:schedule_account_syncs).with { |**args| scheduled = args.fetch(:processed) }
 
     sync = syncs(:plaid_item)
     PlaidItem::Syncer.new(@plaid_item).perform_sync(sync)
@@ -533,6 +552,7 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     assert_includes sync.sync_stats.fetch("errors").pluck("category"), "holdings"
     incident = DebugLogEntry.where(account: original, provider_key: "plaid", level: "error").sole
     assert_equal "IOError", incident.metadata.fetch("error_class")
+    assert_includes scheduled, original
   end
 
   test "a relink after ledger import rejects publication but lets siblings process" do
