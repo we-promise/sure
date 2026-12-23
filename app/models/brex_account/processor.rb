@@ -57,7 +57,6 @@ class BrexAccount::Processor
         attributes = {}
         if brex_account.available_balance.present?
           attributes[:available_credit] = brex_account.available_balance
-          attributes[:available_credit_meaning] = "remaining" if account.accountable.respond_to?(:available_credit_meaning=)
         end
         credit_limit = brex_account.account_limit&.to_d
         if credit_limit&.positive? && credit_limit < CreditCard::CREDIT_LIMIT_CEILING

@@ -136,10 +136,6 @@ class EnableBankingAccount::Processor
           # rather than clearing it.
           attributes[:available_credit] = available_credit unless available_credit.nil?
 
-          if account.accountable.respond_to?(:available_credit_meaning=)
-            attributes[:available_credit_meaning] = enable_banking_account.treat_balance_as_available_credit? ? "limit" : "remaining"
-          end
-
           if account.accountable.respond_to?(:credit_limit=)
             explicit_limit = supported_credit_limit(enable_banking_account.credit_limit)
             # In available-credit mode available_credit already holds the total

@@ -94,7 +94,7 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a manual available-credit edit leaves the credit limit and its provenance untouched" do
-    @account.accountable.update!(available_credit: 7_000, available_credit_meaning: "remaining", credit_limit: 10_000)
+    @account.accountable.update!(available_credit: 7_000, credit_limit: 10_000)
 
     patch credit_card_path(@account), params: {
       account: {
@@ -107,7 +107,6 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
 
     @account.accountable.reload
     assert_equal 12_000, @account.accountable.available_credit
-    assert_equal "remaining", @account.accountable.available_credit_meaning
     assert_equal 10_000, @account.accountable.credit_limit
     assert_not @account.accountable.locked?(:credit_limit), "editing available credit must not lock the separate limit"
   end
