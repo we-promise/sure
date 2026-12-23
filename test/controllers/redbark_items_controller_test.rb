@@ -185,6 +185,18 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @redbark_account.sync_start_date
   end
 
+  test "setup still offers the stored accounts when the refresh fails" do
+    RedbarkItem::AccountFlow.any_instance.stubs(:fetch_accounts).raises(Provider::Redbark::Error.new("Redbark is down", :server_error))
+
+    get setup_accounts_redbark_item_url(@redbark_item)
+
+    assert_response :success
+    assert_includes response.body, I18n.t("redbark_items.setup_accounts.fetch_failed")
+    assert_includes response.body, I18n.t("redbark_items.setup_accounts.api_error", message: "Redbark is down")
+    assert_select "input[type=hidden][name='account_types[#{@redbark_account.id}]'][value=Depository]"
+    assert_select "form[action=?] button[type=submit][disabled]", complete_account_setup_redbark_item_path(@redbark_item), count: 0
+  end
+
   test "setup_accounts pre-fills the stored sync_start_date instead of resetting it" do
     stored_date = 6.months.ago.to_date
     @redbark_account.update!(sync_start_date: stored_date)

@@ -44,7 +44,9 @@ class BrexItem::SyncerTest < ActiveSupport::TestCase
       transactions_failed: 1
     )
 
-    @syncer.perform_sync(sync)
+    assert_raises(BrexItem::Syncer::SafeSyncError) do
+      @syncer.perform_sync(sync)
+    end
 
     assert_equal 2, sync.sync_stats["total_errors"]
     assert_equal [
@@ -53,7 +55,7 @@ class BrexItem::SyncerTest < ActiveSupport::TestCase
     ], sync.sync_stats["errors"].map { |error| error["message"] }
   end
 
-  test "records account processing and scheduling failures in health stats" do
+  test "records account processing failure in health stats before scheduling" do
     account = @brex_item.family.accounts.create!(
       name: "Linked Brex Checking",
       balance: 0,
@@ -72,17 +74,102 @@ class BrexItem::SyncerTest < ActiveSupport::TestCase
     @brex_item.expects(:process_accounts).returns([
       { brex_account_id: brex_account.id, success: false, error: "processing failure" }
     ])
+    @brex_item.expects(:schedule_account_syncs).never
+
+    assert_raises(BrexItem::Syncer::SafeSyncError) do
+      @syncer.perform_sync(sync)
+    end
+
+    assert_equal 1, sync.sync_stats["total_errors"]
+    assert_equal [
+      I18n.t("brex_items.syncer.account_processing_failed", count: 1)
+    ], sync.sync_stats["errors"].map { |error| error["message"] }
+  end
+
+  test "records account scheduling failure in health stats" do
+    account = @brex_item.family.accounts.create!(
+      name: "Linked Brex Checking",
+      balance: 0,
+      currency: "USD",
+      accountable: Depository.new
+    )
+    brex_account = @brex_item.brex_accounts.first
+    AccountProvider.create!(account: account, provider: brex_account)
+
+    sync = recording_sync(window_start_date: Date.new(2026, 2, 1))
+    @brex_item.expects(:import_latest_brex_data).returns(
+      success: true,
+      accounts_failed: 0,
+      transactions_failed: 0
+    )
+    @brex_item.expects(:process_accounts).returns([])
     @brex_item.expects(:schedule_account_syncs).returns([
       { account_id: account.id, success: false, error: "scheduling failure" }
     ])
 
     @syncer.perform_sync(sync)
 
-    assert_equal 2, sync.sync_stats["total_errors"]
+    assert_equal 1, sync.sync_stats["total_errors"]
     assert_equal [
-      I18n.t("brex_items.syncer.account_processing_failed", count: 1),
       I18n.t("brex_items.syncer.account_sync_failed", count: 1)
     ], sync.sync_stats["errors"].map { |error| error["message"] }
+  end
+
+  test "a failed transaction fetch preserves the last successful sync window for the retry" do
+    SyncJob.stubs(:perform_later)
+    brex_account = brex_accounts(:checking_account)
+    account = @brex_item.family.accounts.create!(
+      name: "Linked Brex Checking",
+      balance: 0,
+      currency: "USD",
+      accountable: Depository.new
+    )
+    AccountProvider.create!(account: account, provider: brex_account)
+    last_sync = @brex_item.syncs.create!(status: :completed, created_at: 14.days.ago, completed_at: 14.days.ago).reload
+    brex_account.update!(raw_transactions_payload: [
+      {
+        id: "earlier",
+        amount: { amount: 5_00, currency: "USD" },
+        description: "Earlier deposit",
+        posted_at_date: 30.days.ago.to_date.iso8601
+      }
+    ])
+    Provider::Brex.any_instance.stubs(:get_accounts).returns(
+      accounts: [
+        {
+          id: brex_account.account_id,
+          name: brex_account.name,
+          account_kind: "cash",
+          status: "ACTIVE",
+          current_balance: { amount: 120_000, currency: "USD" },
+          available_balance: { amount: 110_000, currency: "USD" }
+        }
+      ]
+    )
+    missed = {
+      id: "missed",
+      amount: { amount: 50_00, currency: "USD" },
+      description: "Missed deposit",
+      posted_at_date: 10.days.ago.to_date.iso8601
+    }
+    Provider::Brex.any_instance.expects(:get_cash_transactions)
+                  .with(brex_account.account_id, start_date: last_sync.completed_at - 7.days).twice
+                  .raises(Provider::Brex::BrexError.new("Brex is down", :server_error)).then
+                  .returns(transactions: [ missed ])
+
+    failed = @brex_item.syncs.create!.tap(&:perform).reload
+
+    assert_predicate failed, :failed?
+    assert_empty failed.children
+    assert_equal last_sync.completed_at, @brex_item.reload.last_synced_at
+
+    retried = @brex_item.syncs.create!.tap(&:perform)
+    retried.children.each(&:perform)
+    retried.reload
+
+    assert_predicate retried, :completed?
+    assert_operator @brex_item.reload.last_synced_at, :>, last_sync.completed_at
+    assert account.entries.exists?(external_id: "brex_missed")
   end
 
   test "counts only the linked account's Brex-sourced transactions" do
