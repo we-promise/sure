@@ -5,7 +5,6 @@ class McpController < ApplicationController
   SUPPORTED_PROTOCOL_VERSIONS = [ "2025-03-26", PROTOCOL_VERSION ].freeze
   MCP_SESSION_TTL = 1.day
   SESSION_VERIFIER = :mcp_session
-  SESSION_TTL = 1.day
   REQUIRED_SCOPE = "read_write"
 
   # Skip session-based auth and CSRF — this is a token-authenticated API
@@ -271,6 +270,10 @@ class McpController < ApplicationController
 
     def write_mcp_session(session_id)
       Rails.cache.write(mcp_session_cache_key(session_id), mcp_user.id, expires_in: MCP_SESSION_TTL)
+    end
+
+    def mcp_session_cache_key(session_id)
+      "mcp:session:#{session_id}"
     end
 
     def generate_mcp_session_id(user_id)

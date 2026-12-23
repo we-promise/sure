@@ -239,6 +239,36 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "rejects an expired Doorkeeper token even with a valid signed session id" do
+    app = Doorkeeper::Application.create!(
+      name: "Test MCP Client #{SecureRandom.hex(4)}",
+      redirect_uri: "https://claude.ai/callback",
+      confidential: false
+    )
+    token = Doorkeeper::AccessToken.create!( # pipelock:ignore
+      application: app,
+      resource_owner_id: @user.id,
+      scopes: "read_write",
+      expires_in: 1.hour
+    )
+
+    with_mcp_cache do
+      post "/mcp", params: jsonrpc_request("initialize").to_json, headers: mcp_headers(token.token)
+      assert_response :ok
+      session_id = response.headers["Mcp-Session-Id"]
+      assert_valid_mcp_session_id(session_id)
+
+      travel 2.hours
+
+      post "/mcp", params: jsonrpc_request("tools/list").to_json,
+           headers: mcp_headers(token.token).merge(
+             "Mcp-Protocol-Version" => MCP_PROTOCOL_VERSION,
+             "Mcp-Session-Id" => session_id
+           )
+      assert_response :unauthorized
+    end
+  end
+
   test "env-var token still works as fallback" do
     with_mcp_env do
       post "/mcp", params: jsonrpc_request("initialize").to_json,
@@ -504,7 +534,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "ping echoes a valid session id and returns 404 after expiry" do
+  test "ping echoes a valid session id and rejects an invalid one" do
     with_mcp_cache do
       with_mcp_env do
         session_id = initialize_mcp_session
@@ -517,8 +547,15 @@ class McpControllerTest < ActionDispatch::IntegrationTest
         assert_equal session_id, response.headers["Mcp-Session-Id"]
         assert_equal({ "jsonrpc" => "2.0", "id" => "probe", "result" => {} }, JSON.parse(response.body))
 
+        # Signed sessions stay valid when the legacy cache entry is gone.
         Rails.cache.delete("mcp:session:#{session_id}")
         post "/mcp", params: ping, headers: headers
+
+        assert_response :ok
+
+        invalid = signed_mcp_session_id(users(:family_member))
+        post "/mcp", params: ping,
+             headers: mcp_headers(@token).merge("Mcp-Session-Id" => invalid)
 
         assert_response :not_found
       end
