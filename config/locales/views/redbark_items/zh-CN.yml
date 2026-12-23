@@ -2,6 +2,7 @@
 zh-CN:
   redbark_items:
     default_name: "Redbark 连接"
+    default_connection_name: "Redbark 连接"
     sync_status:
       no_accounts: "未找到账户"
       synced:
@@ -26,13 +27,13 @@ zh-CN:
       success: "同步已开始"
 
     panel:
+      save_and_connect: "保存配置"
+      update_connection: "更新配置"
       step_1: "在 app.redbark.com 的“设置”中创建 API 密钥"
       step_2: "在下方输入您的 API 密钥并点击“保存”按钮"
       step_3: "连接成功后，前往“账户”选项卡设置新账户"
       optional: "（可选）"
       optional_with_default: "（可选，默认为 %{default_value}）"
-      save_button: "保存配置"
-      update_button: "更新配置"
       fields:
         api_key:
           label: "API 密钥"
@@ -45,9 +46,6 @@ zh-CN:
       success: "已更新 Redbark 连接"
     destroy:
       success: "已移除 Redbark 连接"
-      unlink_failed:
-        one: "无法取消关联 %{count} 个账户。请重试。"
-        other: "无法取消关联 %{count} 个账户。请重试。"
 
     index:
       title: "Redbark 连接"
@@ -61,12 +59,8 @@ zh-CN:
       delete: "删除连接"
       deletion_in_progress: "正在删除..."
       error: "错误"
-      more_accounts_available:
-        one: "还有 %{count} 个账户可用"
-        other: "还有 %{count} 个账户可用"
       no_accounts_description: "此连接尚未关联任何账户。"
       no_accounts_title: "无账户"
-      provider_name: "Redbark"
       requires_update: "连接需要更新"
       setup_action: "设置新账户"
       setup_description: "已关联 %{total} 个账户中的 %{linked} 个。请为新导入的 Redbark 账户选择账户类型。"
@@ -83,11 +77,11 @@ zh-CN:
       accounts_selected: "个账户已选择"
       api_error: "API 错误：%{message}"
       cancel: "取消"
-      configure_name_in_provider: "无法导入 - 请在 Redbark 中配置账户名称"
+      configure_name_in_redbark: "无法导入 - 请在 Redbark 中配置账户名称"
       description: "选择要关联到您的 %{product_name} 账户的账户。"
       link_accounts: "关联所选账户"
       no_accounts_found: "未找到账户。请检查您的 API 密钥配置。"
-      no_api_key: "Redbark API 密钥尚未配置。请在“设置”中进行配置。"
+      no_api_token: "Redbark API 密钥尚未配置。请在“设置”中进行配置。"
       no_credentials_configured: "请先在提供商设置中配置您的 Redbark 凭据。"
       no_name_placeholder: "（无名称）"
       title: "选择 Redbark 账户"
@@ -96,37 +90,31 @@ zh-CN:
       account_already_linked: "此账户已关联到提供商"
       all_accounts_already_linked: "所有 Redbark 账户均已关联"
       api_error: "API 错误：%{message}"
-      balance_label: "余额："
       cancel: "取消"
-      cancel_button: "取消"
-      configure_name_in_provider: "无法导入 - 请在 Redbark 中配置账户名称"
-      connect_hint: "连接 Redbark 账户以启用自动同步。"
+      configure_name_in_redbark: "无法导入 - 请在 Redbark 中配置账户名称"
       description: "选择一个 Redbark 账户与此账户关联。交易将自动同步并去重。"
-      header: "与 Redbark 关联"
       link_account: "关联账户"
-      link_button: "关联此账户"
-      linking_to: "正在关联至："
       no_account_specified: "未指定账户"
-      no_accounts: "未找到未关联的 Redbark 账户。"
       no_accounts_found: "未找到 Redbark 账户。请检查您的 API 密钥配置。"
-      no_api_key: "Redbark API 密钥尚未配置。请在“设置”中进行配置。"
+      no_api_token: "Redbark API 密钥尚未配置。请在“设置”中进行配置。"
       no_credentials_configured: "请先在提供商设置中配置您的 Redbark 凭据。"
       no_name_placeholder: "（无名称）"
-      settings_link: "前往提供商设置"
-      subtitle: "选择一个 Redbark 账户"
       title: "将 %{account_name} 与 Redbark 关联"
 
+    link_accounts:
+      no_api_token: "Redbark API 密钥尚未配置。请在“设置”中进行配置。"
     link_existing_account:
+      no_api_token: "未找到 Redbark API 密钥。请在提供商设置中进行配置。"
       account_already_linked: "此账户已关联到提供商"
       api_error: "API 错误：%{message}"
       invalid_account_name: "无法关联名称为空的账户"
       provider_account_already_linked: "此 Redbark 账户已关联到另一个账户"
       provider_account_not_found: "未找到 Redbark 账户"
       missing_parameters: "缺少必要参数"
-      no_api_key: "未找到 Redbark API 密钥。请在提供商设置中进行配置。"
       success: "已成功将 %{account_name} 与 Redbark 关联"
 
     setup_accounts:
+      no_api_token: "Redbark API 密钥尚未配置。请检查您的连接设置。"
       account_type_label: "账户类型："
       accounts_count:
         one: "还有 %{count} 个账户可用"
@@ -139,7 +127,6 @@ zh-CN:
       instructions: "选择您想从 Redbark 导入的账户。您可以多选。"
       no_accounts: "此 Redbark 连接中未找到未关联的账户。"
       no_accounts_to_setup: "没有需要设置的账户"
-      no_api_key: "Redbark API 密钥尚未配置。请检查您的连接设置。"
       select_all: "全选"
       account_types:
         skip: "跳过此账户"
@@ -169,7 +156,6 @@ zh-CN:
           other: "其他贷款"
       balance: "余额"
       cancel: "取消"
-      done: "完成"
       choose_account_type: "为每个 Redbark 账户选择正确的账户类型："
       create_accounts: "创建账户"
       creating_accounts: "正在创建账户..."
@@ -180,6 +166,11 @@ zh-CN:
       title: "设置您的 Redbark 账户"
 
     setup_required:
+      setup_steps: "设置步骤："
+      setup_step_1_html: "前往 <strong>设置 → 提供商</strong>"
+      setup_step_2_html: "找到 <strong>Redbark</strong> 区块"
+      setup_step_3: "输入您的 Redbark API 密钥"
+      setup_step_4: "返回此处连接您的账户"
       title: "请先连接 Redbark"
       not_configured_title: "尚未连接 Redbark"
       not_configured_description: "请先在提供商设置中添加您的 Redbark API 密钥，然后返回此处关联账户。"
@@ -188,7 +179,6 @@ zh-CN:
     complete_account_setup:
       all_skipped: "已跳过所有账户。未创建任何账户。"
       creation_failed: "创建账户失败：%{error}"
-      creation_failed_generic: "创建账户失败。"
-      setup_failed: "%{count} 个账户无法创建。其他内容均未更改 - 请解决此问题后重试。"
+      creation_failed_count: "%{count} 个账户无法创建。"
       no_accounts: "没有需要设置的账户。"
       success: "已成功创建 %{count} 个账户。"

@@ -37,10 +37,12 @@ module ProviderItemModelLifecycleTests
       import = :"import_latest_#{key}_data"
 
       provider_item.class.any_instance.stubs(import).returns(success: false, error: "Rate limited by the provider")
-      with_error = Sync.create!(syncable: provider_item).tap(&:perform).reload.sync_stats["errors"]
+      with_error_sync = Sync.create!(syncable: provider_item).tap(&:perform).reload
+      with_error = with_error_sync.sync_stats["errors"]
 
       provider_item.class.any_instance.stubs(import).returns(success: false)
-      without_error = Sync.create!(syncable: provider_item).tap(&:perform).reload.sync_stats["errors"]
+      without_error_sync = Sync.create!(syncable: provider_item).tap(&:perform).reload
+      without_error = without_error_sync.sync_stats["errors"]
 
       provider_item.class.any_instance.stubs(import).returns(success: false, error: "")
       blank_error = Sync.create!(syncable: provider_item).tap(&:perform).reload.sync_stats["errors"]
@@ -50,6 +52,45 @@ module ProviderItemModelLifecycleTests
       assert_equal [ [ I18n.t("#{key}_items.syncer.import_failed"), "import_error" ] ],
                    without_error.map { |error| error.values_at("message", "category") }
       assert_equal without_error, blank_error
+
+      # The import failed as a whole, so the sync fails and the connection shows why.
+      assert with_error_sync.failed?, "expected the sync to fail, was #{with_error_sync.status}"
+      assert_equal I18n.t("#{key}_items.syncer.import_failed_with_error", error: "Rate limited by the provider"), with_error_sync.error
+      assert without_error_sync.failed?, "expected the sync to fail, was #{without_error_sync.status}"
+      assert_equal I18n.t("#{key}_items.syncer.import_failed"), without_error_sync.error
+    end
+
+    test "lifecycle: a whole failed import whose syncer lists no errors fails with the generic import message" do
+      key = provider_item.provider_key
+      provider_item.class.any_instance.stubs(:"import_latest_#{key}_data").returns(success: false)
+      "#{provider_item.class.name}::Syncer".constantize.any_instance.stubs(:import_result_errors).returns([])
+
+      sync = Sync.create!(syncable: provider_item).tap(&:perform).reload
+
+      assert sync.failed?, "expected the sync to fail, was #{sync.status}"
+      assert_equal I18n.t("#{key}_items.syncer.import_failed"), sync.error
+    end
+
+    test "lifecycle: an import that failed for some accounts only completes, with their errors" do
+      key = provider_item.provider_key
+      provider_item.class.any_instance.stubs(:"import_latest_#{key}_data").returns(success: false, error: "ignored", accounts_failed: 1)
+
+      sync = Sync.create!(syncable: provider_item).tap(&:perform).reload
+
+      assert sync.completed?, "expected the sync to complete, was #{sync.status}"
+      assert_nil sync.error
+      assert_equal [ [ I18n.t("#{key}_items.syncer.accounts_failed", count: 1), "account_import_error" ] ],
+                   sync.sync_stats["errors"].map { |error| error.values_at("message", "category") }
+    end
+
+    test "lifecycle: a whole failed import is logged once and not sent to Sentry" do
+      key = provider_item.provider_key
+      provider_item.class.any_instance.stubs(:"import_latest_#{key}_data").returns(success: false, error: "Failed to fetch accounts data")
+      Sentry.expects(:capture_exception).never
+
+      assert_difference -> { DebugLogEntry.where(category: "provider_sync_error").count }, 1 do
+        Sync.create!(syncable: provider_item).perform
+      end
     end
 
     test "lifecycle: a failed sync reaches Sentry once, as the raw error tagged with the connection and the sync" do
