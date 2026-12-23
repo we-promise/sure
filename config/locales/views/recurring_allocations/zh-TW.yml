@@ -1,0 +1,17 @@
+---
+zh-TW:
+  recurring_allocations:
+    over_allocation: 分配的金額會超過這筆交易的金額
+    missing_rate: 沒有可用的匯率；請直接輸入金額
+    already_allocated: 這筆交易已套用到這張帳單
+    split_counterpart_allocated: 這筆交易已拆分，且原始支出或其中一個拆分項目已套用到帳單
+    entry_exhausted: 這筆交易的全部金額已套用到其他應付款項
+    invalid: 無法記錄這筆付款
+    create:
+      success: 已套用付款
+    destroy:
+      success: 已取消連結付款
+    confirm:
+      success: 已將付款套用到帳單
+    reject:
+      success: "已略過。之後不會再為這張帳單建議這筆交易。"

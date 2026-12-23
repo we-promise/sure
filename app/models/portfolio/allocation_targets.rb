@@ -65,9 +65,10 @@ class Portfolio::AllocationTargets
       number if number&.finite?
     end
 
-    # JSON has no decimal type, and a BigDecimal serialises as a string.
+    # Keep fractional values as decimal strings so JSON round trips preserve
+    # the exact weights that passed the sum-to-100 validation.
     def storable(number)
-      number == number.to_i ? number.to_i : number.to_f
+      number == number.to_i ? number.to_i : number.to_s("F")
     end
 
     def weights_are_asset_classes

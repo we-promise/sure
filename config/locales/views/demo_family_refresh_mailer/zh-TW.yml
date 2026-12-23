@@ -1,0 +1,14 @@
+zh-TW:
+  demo_family_refresh_mailer:
+    completed:
+      subject: 示範家庭資料已重新整理完成
+      activity_heading: 這段期間的活動
+      sessions_label: 上一個示範家庭的不重複登入工作階段數
+      families_label: 新建立的家庭帳戶數
+      period_heading: 報告期間（UTC）
+      from_label: "開始："
+      to_label: "結束："
+      time_format: "%Y年%-m月%-d日 %H:%M:%S UTC"
+      family_heading: 上一個示範家庭
+      family_not_found: 找不到
+      id_label: "ID："
