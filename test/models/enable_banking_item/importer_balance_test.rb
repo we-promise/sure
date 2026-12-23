@@ -202,6 +202,85 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("10000"), account.reload.accountable.credit_limit
   end
 
+  test "interim inference does not lower a stored credit limit" do
+    account = link_account(CreditCard.create!(credit_limit: 10_000))
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_rows_by_account).returns(@enable_banking_account.id => [])
+    reference_date = Date.current.to_s
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        {
+          balance_type: "ITBD",
+          balance_amount: { amount: "3000.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          reference_date: reference_date
+        },
+        {
+          balance_type: "ITAV",
+          balance_amount: { amount: "6500.00", currency: "EUR" },
+          credit_debit_indicator: "CRDT",
+          reference_date: reference_date
+        }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("10000"), account.reload.accountable.credit_limit
+  end
+
+  test "interim inference still raises a stored credit limit" do
+    account = link_account(CreditCard.create!(credit_limit: 8_000))
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_rows_by_account).returns(@enable_banking_account.id => [])
+    reference_date = Date.current.to_s
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        {
+          balance_type: "ITBD",
+          balance_amount: { amount: "3000.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          reference_date: reference_date
+        },
+        {
+          balance_type: "ITAV",
+          balance_amount: { amount: "6500.00", currency: "EUR" },
+          credit_debit_indicator: "CRDT",
+          reference_date: reference_date
+        }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("9500"), account.reload.accountable.credit_limit
+  end
+
+  test "closing inference can lower a stored credit limit" do
+    account = link_account(CreditCard.create!(credit_limit: 10_000))
+    reference_date = Date.current.to_s
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        {
+          balance_type: "CLBD",
+          balance_amount: { amount: "3000.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          reference_date: reference_date
+        },
+        {
+          balance_type: "CLAV",
+          balance_amount: { amount: "6000.00", currency: "EUR" },
+          credit_debit_indicator: "CRDT",
+          reference_date: reference_date
+        }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("9000"), account.reload.accountable.credit_limit
+  end
+
   test "zero remaining credit can recover a maxed-out credit-card total when observations match" do
     account = link_account(CreditCard.create!)
     reference_date = Date.current.to_s

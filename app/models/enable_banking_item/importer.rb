@@ -446,16 +446,23 @@ class EnableBankingItem::Importer
       return unless credit_limit&.positive?
 
       card = account.accountable
+      interim = interim_credit_card_limit_pair?(balances)
       # Re-read the manual lock under the row lock before enriching: the card
       # can be edited between the checks above and the write, and the inference
       # must not overwrite a limit the user just entered and locked.
       card.with_lock do
+        existing = card.credit_limit
+        # An interim available balance can omit holds the bank nets out, which
+        # would understate the limit. Do not let an interim pair lower a limit
+        # already stored; closing pairs remain free to revise it either way.
+        next if interim && existing.present? && existing.positive? && credit_limit < existing
+
         card.enrich_attribute(:credit_limit, credit_limit, source: "enable_banking")
       end
     end
 
     def matching_credit_card_limit(enable_banking_account, balances)
-      booked, available = matching_credit_card_balance_pair(balances)
+      booked, available, = matching_credit_card_balance_pair(balances)
       return if booked.blank? || available.blank?
 
       remaining = signed_balance_amount(available)
@@ -482,11 +489,11 @@ class EnableBankingItem::Importer
     # make them the same observation. Closing pairs outrank interim ones.
     def matching_credit_card_balance_pair(balances)
       pairs = [
-        [ %w[clbd closingbooked], %w[clav closingavailable] ],
-        [ %w[itbd interimbooked], %w[itav interimavailable] ]
+        [ %w[clbd closingbooked], %w[clav closingavailable], false ],
+        [ %w[itbd interimbooked], %w[itav interimavailable], true ]
       ]
 
-      pairs.each do |booked_types, available_types|
+      pairs.each do |booked_types, available_types, interim|
         booked_types.each do |booked_type|
           balances.each do |booked|
             next unless normalize_balance_type(booked[:balance_type]) == booked_type
@@ -497,12 +504,16 @@ class EnableBankingItem::Importer
                   matching_balance_observation?(booked, candidate)
               end
             end.first
-            return [ booked, available ] if available
+            return [ booked, available, interim ] if available
           end
         end
       end
 
       nil
+    end
+
+    def interim_credit_card_limit_pair?(balances)
+      matching_credit_card_balance_pair(balances)&.last == true
     end
 
     # An interim available balance (ITAV) nets out pending card authorisations
@@ -566,11 +577,6 @@ class EnableBankingItem::Importer
 
     def pending_observation_at_by_account
       @pending_observation_at_by_account ||= {}
-    end
-
-    def balance_with_type(balances, *types)
-      normalized = types.flatten.map { |type| normalize_balance_type(type) }
-      balances.find { |balance| normalized.include?(normalize_balance_type(balance[:balance_type])) }
     end
 
     def matching_balance_observation?(booked, available)
