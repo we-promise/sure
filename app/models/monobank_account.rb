@@ -1,4 +1,4 @@
-class MonobankAccount < ApplicationRecord
+class MonobankAccount < ProviderAccount
   include CurrencyNormalizable, IsoNumericCurrency, Encryptable
 
   # Monobank card types (and jars) mapped onto Sure accountable types/subtypes.
@@ -31,8 +31,6 @@ class MonobankAccount < ApplicationRecord
 
   belongs_to :monobank_item
 
-  has_one :account_provider, as: :provider, dependent: :destroy
-  has_one :account, through: :account_provider, source: :account
   has_one :linked_account, through: :account_provider, source: :account
 
   validates :name, :currency, presence: true
@@ -43,9 +41,60 @@ class MonobankAccount < ApplicationRecord
   # Unlinked accounts that still need a setup decision (i.e. not explicitly skipped).
   scope :needs_setup, -> { unlinked.where(ignored: false) }
 
-  # The linked Sure account, if any.
-  def current_account
-    account
+  # The name an account is linked under: a jar's title, or a card's product
+  # name and last four digits.
+  def self.name_for(account_data)
+    data = account_data.with_indifferent_access
+    display_name_for(data, kind: data[:kind].presence || CARD_KIND)
+  end
+
+  # Only a fallback: linking uses the currency the snapshot upsert settled on.
+  def self.currency_for(account_data)
+    code = account_data.with_indifferent_access[:currencyCode]
+    (IsoNumericCurrency.alpha_by_numeric[code.to_s.strip.rjust(3, "0")] if code.present?) || "UAH"
+  end
+
+  def self.default_accountable_attributes(_accountable_type)
+    {}
+  end
+
+  # Monobank gives jars a title but leaves cards unnamed, so a card is labelled by its
+  # localized product name plus the last four digits when a masked PAN is present.
+  def self.display_name_for(snapshot, kind:)
+    if kind == JAR_KIND
+      return snapshot[:title].presence || I18n.t("monobank_account.jar_fallback")
+    end
+
+    label = card_type_label(snapshot[:type])
+    last_four = Array(snapshot[:maskedPan]).first.to_s[-4..]
+
+    last_four.present? ? "#{label} ·#{last_four}" : label
+  end
+
+  # Localized product name for a card type, falling back to the raw value so an
+  # unmapped new product still shows something recognizable.
+  def self.card_type_label(type)
+    key = type.to_s.downcase.presence || "unknown"
+
+    I18n.t(
+      "monobank_account.card_types.#{key}",
+      default: I18n.t("monobank_account.card_types.unknown")
+    )
+  end
+
+  # Cash starts as all of the balance, and the account takes Monobank's suggested
+  # subtype unless setup chose one. Monobank links only as Depository, so the
+  # suggestion always fits the chosen type.
+  def new_account_attributes(_accountable_type, attributes)
+    balance = current_balance || 0
+    subtype = suggested_subtype
+
+    attributes.merge(
+      balance: balance,
+      cash_balance: balance,
+      currency: currency.presence || "UAH",
+      accountable_attributes: attributes[:accountable_attributes].presence || (subtype.present? ? { subtype: subtype } : {})
+    )
   end
 
   # True when this record is a savings jar rather than a card.
@@ -58,7 +107,7 @@ class MonobankAccount < ApplicationRecord
   def type_label
     return I18n.t("monobank_account.card_types.jar") if jar?
 
-    card_type_label(account_type)
+    self.class.card_type_label(account_type)
   end
 
   # Suggested Sure accountable type for this account, or nil when the card type is
@@ -92,7 +141,7 @@ class MonobankAccount < ApplicationRecord
       current_balance: (raw_balance - raw_credit_limit) / divisor,
       credit_limit: raw_credit_limit / divisor,
       currency: parse_currency(alpha_currency) || "UAH",
-      name: display_name_for(snapshot, kind: kind),
+      name: self.class.display_name_for(snapshot, kind: kind),
       account_id: snapshot[:id],
       account_kind: kind,
       account_type: account_type_for(snapshot, kind: kind),
@@ -125,30 +174,6 @@ class MonobankAccount < ApplicationRecord
       return JAR_KIND if kind == JAR_KIND
 
       snapshot[:type].presence
-    end
-
-    # Monobank gives jars a title but leaves cards unnamed, so a card is labelled by its
-    # localized product name plus the last four digits when a masked PAN is present.
-    def display_name_for(snapshot, kind:)
-      if kind == JAR_KIND
-        return snapshot[:title].presence || I18n.t("monobank_account.jar_fallback")
-      end
-
-      label = card_type_label(snapshot[:type])
-      last_four = Array(snapshot[:maskedPan]).first.to_s[-4..]
-
-      last_four.present? ? "#{label} ·#{last_four}" : label
-    end
-
-    # Localized product name for a card type, falling back to the raw value so an
-    # unmapped new product still shows something recognizable.
-    def card_type_label(type)
-      key = type.to_s.downcase.presence || "unknown"
-
-      I18n.t(
-        "monobank_account.card_types.#{key}",
-        default: I18n.t("monobank_account.card_types.unknown")
-      )
     end
 
     # Monobank sends integer minor units; be tolerant of strings and nils.

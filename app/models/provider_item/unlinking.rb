@@ -46,6 +46,15 @@ module ProviderItem::Unlinking
         Rails.logger.warn(
           "#{self.class.name} Unlinker: failed to fully unlink provider account ##{provider_account.id} (links=#{link_ids.inspect}): #{e.class} - #{e.message}"
         )
+        DebugLogEntry.capture(
+          category: "provider_sync",
+          level: "error",
+          message: "Failed to fully unlink provider account",
+          source: "ProviderItem::Unlinking",
+          provider_key: provider_key,
+          family: family,
+          metadata: { "#{provider_key}_item_id": id, provider_account_id: provider_account.id, provider_link_ids: link_ids, error_class: e.class.name, error: e.message }
+        )
         # Record error for observability; continue with other accounts
         result[:error] = e.message
       end
