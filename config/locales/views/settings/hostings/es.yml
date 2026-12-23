@@ -228,13 +228,13 @@ es:
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance proporciona acceso gratuito a precios de acciones, tipos de cambio y datos financieros sin necesidad de una clave API.
-        status_healthy: Yahoo Finance está activo y funcionando.
+        status_healthy: El gráfico público de AAPL está disponible. Comprueba por separado las cotizaciones que requieren autenticación.
         status_rate_limited: Yahoo Finance está limitando temporalmente las solicitudes.
         rate_limited_title: Se alcanzó el límite de solicitudes de Yahoo Finance.
         rate_limited_message: No es necesario realizar ninguna acción. Sure evitará comprobaciones de estado adicionales durante 30 minutos. Las operaciones de precios y tipos de cambio continuarán de forma independiente.
-        status_unavailable: Yahoo Finance no está disponible en este momento.
-        unavailable_title: No se pudo verificar Yahoo Finance.
-        unavailable_message: No se pudo contactar con Yahoo Finance o se recibió una respuesta inesperada. Comprueba tu conexión a internet e inténtalo de nuevo más tarde.
+        status_unavailable: No se pudo verificar el gráfico público de AAPL.
+        unavailable_title: Otras solicitudes podrían funcionar.
+        unavailable_message: Comprueba por separado la cotización, el precio o el tipo de cambio afectado.
         status_unknown: Se está comprobando el estado de Yahoo Finance.
       rentcast_settings:
         title: RentCast
