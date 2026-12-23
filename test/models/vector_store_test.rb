@@ -19,17 +19,17 @@ class VectorStoreTest < ActiveSupport::TestCase
       "EMBEDDING_ACCESS_TOKEN" => "embedding-token",
       "OPENAI_ACCESS_TOKEN" => "openai-token"
     )) do
-      assert_equal "embedding-token", VectorStore.embedding_access_token
+      assert_equal "embedding-token", VectorStore.embedding_config.endpoint.api_key
     end
 
     with_legacy_ai_env(EMBEDDING_ENVIRONMENT.merge(
       "OPENAI_ACCESS_TOKEN" => "openai-token"
     )) do
-      assert_equal "openai-token", VectorStore.embedding_access_token
+      assert_equal "openai-token", VectorStore.embedding_config.endpoint.api_key
     end
 
     with_legacy_ai_env(EMBEDDING_ENVIRONMENT) do
-      assert_nil VectorStore.embedding_access_token
+      assert_nil VectorStore.embedding_config.endpoint.api_key
     end
   end
 
@@ -39,8 +39,8 @@ class VectorStoreTest < ActiveSupport::TestCase
     Setting.openai_uri_base = "http://llama.local:8080/v1"
 
     with_legacy_ai_env(EMBEDDING_ENVIRONMENT) do
-      assert_equal "setting-token", VectorStore.embedding_access_token
-      assert_equal "http://llama.local:8080/v1", VectorStore.embedding_uri_base
+      assert_equal "setting-token", VectorStore.embedding_config.endpoint.api_key
+      assert_equal "http://llama.local:8080/v1", VectorStore.embedding_config.endpoint.base_url
     end
   end
 end

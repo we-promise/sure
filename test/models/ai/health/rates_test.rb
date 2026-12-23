@@ -20,7 +20,7 @@ class Ai::Health::RatesTest < ActiveSupport::TestCase
     run_generation
 
     assert_equal [ 1, 0, 1, 0 ], counts(row("openai"))
-    assert_equal 100, row("openai").percent(:failed_over)
+    assert_equal 100, row("openai").then { _1.percent(_1.failed_over) }
     assert_equal "gpu/qwen3-8b", LlmUsage.find_by!(provider: "openai").metadata["failed_over_from"]
   end
 

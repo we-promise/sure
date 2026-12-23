@@ -21,11 +21,8 @@ class Ai::Router
     # The setup's answers first: there's nothing to consent to when nothing could run.
     return Ai::Availability.unavailable(feature, :not_configured) if listed.empty?
 
-    capable = listed.select { |route| route.agent? || route.model_capable?(Ai::Routes.needs_for(feature)) }
+    capable = Ai::Routes.usable(feature, listed)
     return Ai::Availability.unavailable(feature, :capability_missing) if capable.empty?
-    if (part = spec[:requires]) && capable.none? { _1.model_capable?(Ai::Routes.needs_for(feature)[part]) }
-      return Ai::Availability.unavailable(feature, :capability_missing)
-    end
 
     if consent && (reason = Ai::Consent.denial(feature, family: @family, user: @user))
       return Ai::Availability.unavailable(feature, reason)
@@ -33,11 +30,9 @@ class Ai::Router
 
     spend = Ai::Spend.new(endpoints: capable.map(&:endpoint), family: @family, config: @config)
     limits = capable.index_with { spend.stopping(_1) }.compact
-    running = capable - limits.keys
+    running = Ai::Routes.usable(feature, capable - limits.keys)
     # The message names one limit reached; the endpoints page shows each endpoint's spend.
-    if limits.any? && !Ai::Routes.runnable?(feature, running)
-      return Ai::Availability.unavailable(feature, :cost_cap_reached, detail: limits.values.first)
-    end
+    return Ai::Availability.unavailable(feature, :cost_cap_reached, detail: limits.values.first) if running.empty?
 
     Ai::Plan.new(feature:, lane: spec[:lane], routes: running)
   end

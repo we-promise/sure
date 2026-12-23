@@ -1,5 +1,6 @@
-# What the AI settings, System health and the diagnostics show: which features can't run and why, each routed
-# model's last checks and marks, the document store, the lanes and workers, and where traces go.
+# What the AI settings, System health and the diagnostics show: which features can't run and why,
+# each routed model's last checks and marks, the document store, the lanes and workers, and where
+# traces go.
 # Everything is read from what workers stored (Ai::ProbeJob, Ai::DownMarks, Ai::Gate::State, their
 # Sidekiq labels) and from the tables, so opening the page never calls a model.
 class Ai::Health
@@ -93,9 +94,6 @@ class Ai::Health
   end
 
   def tracing = Ai::Instrumentation.tracing
-
-  # When the newest check ran, or nil.
-  def last_checked_at = models.filter_map { _1.report&.checked_at }.max
 
   private
     def local_endpoints = config.endpoints.select { _1.local? && !_1.agent? }
