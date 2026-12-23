@@ -408,6 +408,8 @@ fr:
           remove_for: Retirer notre clé pour %{name}
           remove_title: Retirer votre clé pour %{name} ?
           remove_body: Cela retire aussi %{models} de vos modèles et leurs %{entries} emplacements dans vos listes. Une fonctionnalité sans modèle s'arrête.
+        unused:
+          not_used: Ce fournisseur n'accepte plus la clé propre à un foyer ; la vôtre n'est donc pas utilisée.
         status:
           checking: Vérification
           working: Fonctionne

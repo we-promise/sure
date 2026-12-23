@@ -408,6 +408,8 @@ pt-PT:
           remove_for: Remover a nossa chave para %{name}
           remove_title: Remover a sua chave para %{name}?
           remove_body: Isto também remove %{models} dos seus modelos e os seus %{entries} lugares nas suas listas. Uma funcionalidade que fique sem modelo para de funcionar.
+        unused:
+          not_used: Este fornecedor já não aceita a chave própria de um agregado familiar, por isso a sua não é usada.
         status:
           checking: A verificar
           working: A funcionar

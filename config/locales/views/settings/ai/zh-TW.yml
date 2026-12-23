@@ -408,6 +408,8 @@ zh-TW:
           remove_for: 移除%{name}的我們的金鑰
           remove_title: 要移除您對%{name}的金鑰嗎？
           remove_body: 這也會移除您的 %{models} 個模型，以及它們在清單中的 %{entries} 個位置。失去模型的功能會停止。
+        unused:
+          not_used: 此供應商不再接受家庭自己的金鑰，因此您的金鑰不會被使用。
         status:
           checking: 檢查中
           working: 在職的

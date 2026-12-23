@@ -408,6 +408,8 @@ de:
           remove_for: Unseren Schlüssel für %{name} entfernen
           remove_title: Deinen Schlüssel für %{name} entfernen?
           remove_body: Dadurch werden auch %{models} deiner Modelle und ihre %{entries} Plätze in deinen Listen entfernt. Eine Funktion ohne Modell stoppt.
+        unused:
+          not_used: Dieser Anbieter nimmt keine eigenen Schlüssel von Haushalten mehr an, deshalb wird deiner nicht verwendet.
         status:
           checking: Wird geprüft
           working: Funktioniert
