@@ -119,14 +119,6 @@ class CreditCard < ApplicationRecord
     credit_limit ? Money.new(credit_limit, account.currency) : nil
   end
 
-  # Outstanding balance counted against the limit, clamped at zero for an
-  # overpaid card. nil without a positive limit or a known balance.
-  def used
-    return nil unless credit_limit&.positive? && account&.balance
-
-    Money.new([ account.balance.to_d, BigDecimal("0") ].max, account.currency)
-  end
-
   # Signed remaining credit: negative when the balance is over the limit; an
   # overpaid card has more than its limit available. nil without a positive
   # limit or a known balance.
@@ -136,15 +128,9 @@ class CreditCard < ApplicationRecord
     Money.new(credit_limit.to_d - account.balance.to_d, account.currency)
   end
 
-  # The share of the credit limit the balance uses, in percent to one decimal
-  # place. A balance over the limit shows its true share; an overpaid card
+  # The share of the credit limit the balance uses, in percent at full
+  # precision. A balance over the limit shows its true share; an overpaid card
   # uses none of it. nil without a positive limit.
-  def utilization_percent
-    utilization_percent_precise&.floor(1)
-  end
-
-  # The same share at full precision for bars and labels that must not round a
-  # balance just under the limit up to it.
   def utilization_percent_precise
     return nil unless credit_limit&.positive? && account&.balance
 
