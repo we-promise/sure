@@ -105,6 +105,9 @@ class HoldingsController < ApplicationController
     account = Account.find(@holding.account_id)
     begin
       account.with_lock do
+        # A merge can remove the last Plaid row used to check trade coverage.
+        raise Balance::Materializer::Deferred if account.defer_plaid_materialization?
+
         new_security.save!
         @holding.remap_security!(new_security)
         strategy = account.linked? ? :reverse : :forward

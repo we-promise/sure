@@ -17,15 +17,15 @@ class PlaidAccount < ApplicationRecord
   # Match publication's lock order before dependent callbacks touch holdings
   # or clear the legacy account foreign key.
   before_destroy do
-    @disconnect_ledger_id = AccountProvider.lock.find_by(provider: self)&.account_id
+    ledger_id = AccountProvider.lock.find_by(provider: self)&.account_id
+    ledger = plaid_item.family.accounts.find_by(id: ledger_id) if ledger_id
+    @rebuild_ledger = ledger&.needs_rebuild_after_plaid_disconnect? ? ledger : nil
   end
   has_one :account_provider, as: :provider, dependent: :destroy
   has_one :linked_account, through: :account_provider, source: :account
   has_one :account, dependent: :nullify, foreign_key: :plaid_account_id
   after_destroy do
-    if @disconnect_ledger_id
-      plaid_item.family.accounts.find_by(id: @disconnect_ledger_id)&.rebuild_after_plaid_disconnect
-    end
+    @rebuild_ledger&.schedule_plaid_rebuild
   end
 
   validates :name, :plaid_type, :currency, presence: true

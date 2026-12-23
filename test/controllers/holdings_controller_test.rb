@@ -484,6 +484,23 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert @holding.security_locked?
   end
 
+  test "merging the last Plaid position into another provider cannot hide uncovered trades" do
+    plaid = AccountProvider.create!(provider: plaid_accounts(:one), account: @account)
+    other = AccountProvider.create!(provider: snaptrade_accounts(:fidelity_401k), account: @account)
+    @holding.update!(account_provider: plaid, date: Date.yesterday)
+    target = @account.holdings.create!(security: securities(:msft), date: Date.yesterday, account_provider: other,
+      qty: 2, price: 10, amount: 20, currency: "USD")
+    Account::ProviderImportAdapter.new(@account).import_trade(security: @holding.security, quantity: 1, price: 10,
+      amount: 10, currency: "USD", date: Date.current, external_id: "uncovered", source: "plaid")
+    assert @account.reload.defer_plaid_materialization?
+
+    patch remap_security_holding_path(@holding), params: { security_id: "MSFT|XNAS" }
+
+    assert_equal I18n.t("holdings.remap_security.failed"), flash[:alert]
+    assert_equal plaid, @holding.reload.account_provider
+    assert_equal 2, target.reload.qty
+  end
+
   test "a remap cannot commit while Plaid trades are newer than the snapshot" do
     link = AccountProvider.create!(provider: plaid_accounts(:one), account: @account)
     @holding.update!(account_provider: link, date: Date.yesterday)

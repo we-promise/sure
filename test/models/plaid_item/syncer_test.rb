@@ -27,6 +27,24 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     refute AccountProvider.exists?(link.id)
   end
 
+  test "Item disconnect wakes a populated ledger with trades beyond retained holdings" do
+    ledger = accounts(:investment)
+    link = AccountProvider.create!(provider: plaid_accounts(:one), account: ledger)
+    position = holdings(:two)
+    position.update!(account_provider: link)
+    Account::ProviderImportAdapter.new(ledger).import_trade(security: position.security, quantity: 1, price: 10,
+      amount: 10, currency: "USD", date: Date.current, external_id: "uncovered", source: "plaid")
+    ledger.syncs.update_all(status: "completed")
+    assert ledger.reload.defer_plaid_materialization?
+    @plaid_item.stubs(:plaid_provider).returns(nil)
+
+    assert_difference -> { ledger.syncs.count }, 1 do
+      @plaid_item.destroy!
+    end
+    assert_nil position.reload.account_provider_id
+    refute ledger.reload.defer_plaid_materialization?
+  end
+
   test "disconnecting the Item wakes a reconciled provisional ledger" do
     feed, ledger = provisional_feed_and_ledger
     assert_predicate ledger.create_reconciliation(balance: 100, date: Date.current), :success?

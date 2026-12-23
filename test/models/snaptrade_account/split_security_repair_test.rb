@@ -160,6 +160,20 @@ class SnaptradeAccount::SplitSecurityRepairTest < ActiveSupport::TestCase
     repair!
   end
 
+  test "a deferred Plaid valuation rolls back a live split repair" do
+    seed_observed_split
+    link = AccountProvider.create!(provider: plaid_accounts(:one), account: @account)
+    @account.holdings.create!(security: securities(:aapl), account_provider: link, date: Date.yesterday,
+      qty: 2, price: 10, amount: 20, currency: "USD")
+    Account::ProviderImportAdapter.new(@account).import_trade(security: securities(:aapl), quantity: 1, price: 10,
+      amount: 10, currency: "USD", date: Date.current, external_id: "uncovered", source: "plaid")
+    assert @account.reload.defer_plaid_materialization?
+    before = account_state
+
+    assert_raises(Balance::Materializer::Deferred) { repair! }
+    assert_equal before, account_state
+  end
+
   test "a failure while re-materializing rolls back the moved rows" do
     holding = seed_observed_split
     before = account_state

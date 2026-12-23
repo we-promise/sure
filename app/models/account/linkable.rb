@@ -80,10 +80,13 @@ module Account::Linkable
     linked_to_any_provider_type?(provider_type)
   end
 
-  def rebuild_after_plaid_disconnect
-    return unless accountable_type == "Investment" && unlinked? && !holdings.exists?
+  # Check before detaching holdings: their provider link identifies the last
+  # snapshot that covered trades. A provisional ledger needs an explicit total.
+  def needs_rebuild_after_plaid_disconnect?
+    return false unless accountable_type == "Investment"
+    return defer_plaid_materialization? if holdings.exists?
 
-    schedule_plaid_rebuild if entries.balance_updates.excluding_scheduled.exists?
+    entries.balance_updates.excluding_scheduled.exists?
   end
 
   def schedule_plaid_rebuild(**options)
