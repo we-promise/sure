@@ -34,8 +34,8 @@ class AiRoutingMatrixTest < ActiveSupport::TestCase
   end
 
   test "there are exactly six consent rows, each with a label" do
-    assert_equal 6, Ai::Routes.consent_keys.size
-    Ai::Routes.consent_keys.each do |key|
+    assert_equal 6, Ai::Routes::CONSENT_ROWS.size
+    Ai::Routes::CONSENT_ROWS.each do |key|
       assert I18n.exists?("ai.consent_rows.#{key}", :en), "add ai.consent_rows.#{key} to config/locales/models/ai/en.yml"
     end
   end

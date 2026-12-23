@@ -34,7 +34,6 @@ module Family::AiSettings
     categorization_shadow_rate.to_f
   end
 
-  # An external agent answers this family's chats: the chat mode the AI features page sets.
   def chat_mode_external?
     effective_assistant_type == "external"
   end
@@ -77,9 +76,8 @@ module Family::AiSettings
   # Whom a family admin can turn AI off for (User#ai_blocked?): everyone but the admins.
   def ai_switchable_members = users.where(active: true, role: %w[member guest]).order(:created_at)
 
-  # Whether a family admin turned on the AI features page's row for `key` (an Ai::Routes consent
-  # key). Each entry keeps what the row sent when it was turned on, who did it (nil for the
-  # upgrade) and when.
+  # Whether a family admin turned on `key`, an Ai::Routes consent key. Each entry in ai_consents keeps
+  # what it sent then, when, and who agreed (nil for the upgrade).
   def ai_consented?(key) = ai_consents.key?(key.to_s)
 
   # Whether `sends` is within what the family agreed to for `key`: a release that sends more asks
@@ -89,7 +87,7 @@ module Family::AiSettings
     (sends.map(&:to_s) - agreed).empty?
   end
 
-  # What a row sends now that it didn't when the family agreed.
+  # What `key` sends now that it didn't when the family agreed.
   def ai_consent_additions(key)
     Ai::Routes.sends_for(key).map(&:to_s) - Array(ai_consents.dig(key.to_s, "sends"))
   end
@@ -105,14 +103,13 @@ module Family::AiSettings
   end
 
   # Turns rows of the AI features page on. Members other than `by` are emailed about the background
-  # ones, which run on their transactions without anyone asking; Documents indexes what's stored.
-  # Returns the rows that got a rule, which is what makes the background ones run.
+  # ones, which run on their transactions without anyone asking. Returns the rows that got a rule.
   def turn_on_ai_features!(keys, by:)
     keys = Array(keys).map(&:to_sym)
     consent_ai!(keys, by:)
     # A server with only an agent has nothing else to answer chats.
     update!(assistant_type: "external") if keys.include?(:chat) && only_agents_chat?
-    ruled = keys.select { add_ai_rule!(_1) }
+    ruled = keys.select { start_ai_rule!(_1) }
     # Before the mail, so a mail that fails to queue can't skip the catch-up.
     index_stored_statements_later if keys.include?(:embed)
     background = keys.select { Ai::Routes.background?(_1) }
@@ -139,14 +136,17 @@ module Family::AiSettings
     active.empty? ? :missing : (active.any? ? :active : :inactive)
   end
 
-  # Adds the row's rule after the others when no rule has its action, on or off: one that someone
-  # turned off stays off. It covers new transactions, and those of the last week, since a bank can
-  # deliver them days late. Locked, so two admins turning a row on add one.
-  def add_ai_rule!(key)
+  # Starts the row's rule as the classifier's switches do: added if missing, turned back on if off.
+  # A new one goes after the others, so the free steps run first, and covers the last week too, since
+  # a bank can deliver transactions days late. Locked, so two admins turning a row on add one.
+  # Returns whether it added one.
+  def start_ai_rule!(key)
     return false unless AI_RULE_ACTIONS.key?(key.to_sym)
 
     with_lock do
-      next false if ai_rules(key).exists?
+      state = ai_rule_state(key)
+      set_classifier_rule_active!(AI_RULE_ACTIONS.fetch(key.to_sym), true) if state == :inactive
+      next false unless state == :missing
 
       rules.create!(name: I18n.t("rules.ai_rules.#{key}"), resource_type: "transaction", active: true, effective_date: 1.week.ago.to_date,
                     actions_attributes: [ { action_type: AI_RULE_ACTIONS.fetch(key.to_sym) } ])

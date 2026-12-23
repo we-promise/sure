@@ -39,7 +39,7 @@ class Ai::RouterTest < ActiveSupport::TestCase
       assert_equal :no_family_consent, Ai.availability(feature, family: @family, user: @user).reason, feature
     end
 
-    @family.consent_ai!(Ai::Routes.consent_keys + [ :shadow_categorize ], by: @user)
+    @family.consent_ai!(Ai::Routes::CONSENT_ROWS + [ :shadow_categorize ], by: @user)
     Ai::Routes.features.each { assert Ai.available?(_1, family: @family, user: @user), _1 }
   end
 

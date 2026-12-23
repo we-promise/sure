@@ -19,7 +19,7 @@
   <% if @ready %>
     <% if !on %>
       <p class="text-sm text-secondary"><%= sends %></p>
-      <p class="text-sm text-secondary"><%= t(".off") %></p>
+      <p class="text-sm text-secondary"><%= t(".search_off") %></p>
     <% elsif status == :outdated %>
       <%= render "settings/ai/problem", text: t(".paused", additions: Current.family.ai_consent_additions(:embed).map { t("ai.sends.#{_1}") }.to_sentence) %>
       <%= render DS::Button.new(text: t("settings.ai.features.row.allow"), href: settings_ai_features_path, method: :patch, params: { key: :embed, on: 1 }, size: :sm) %>

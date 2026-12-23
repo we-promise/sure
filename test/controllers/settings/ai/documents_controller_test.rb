@@ -26,6 +26,15 @@ class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "with search off, the page says what happens to the documents already indexed" do
+    families(:dylan_family).withdraw_ai_consent!(:embed)
+
+    get settings_ai_documents_url
+
+    assert_includes response.body, "Copies already indexed stay where they are."
+    assert_not_includes response.body, "Translation missing"
+  end
+
   test "this server's database takes one embedding model from a provider that doesn't keep documents" do
     ai_endpoints(:openai).update!(vector_store: true)
     AiModel.create!(ai_endpoint: ai_endpoints(:openai), name: "text-embedding-3-small", capabilities: %w[embedding])

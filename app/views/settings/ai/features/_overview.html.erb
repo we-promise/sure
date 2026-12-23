@@ -22,13 +22,14 @@
           <div class="space-y-2 pb-4">
             <p class="flex items-center gap-1.5 text-sm font-medium text-primary"><%= t("settings.ai.features.overview.add_model") %>
               <% if can_run %><%= icon "check", size: "sm", color: "success" %><span class="sr-only"><%= t("settings.ai.features.overview.done") %></span><% end %></p>
-            <% if can_run %>
-            <% elsif !manages %>
-              <p class="text-sm text-secondary"><%= t("settings.ai.ask_manager") %></p>
-            <% elsif !Ai::ConfigEdit.editable? %>
-              <p class="text-sm text-secondary"><%= t("settings.ai.read_only.#{Ai::Config.current.source}") %></p>
-            <% else %>
-              <%= render DS::Link.new(text: t("settings.ai.server.show.add_provider"), href: new_settings_ai_endpoint_path(return_to: "features"), variant: :primary, icon: "plus") %>
+            <% unless can_run %>
+              <% if !manages %>
+                <p class="text-sm text-secondary"><%= t("settings.ai.ask_manager") %></p>
+              <% elsif !Ai::ConfigEdit.editable? %>
+                <p class="text-sm text-secondary"><%= t("settings.ai.read_only.#{Ai::Config.current.source}") %></p>
+              <% else %>
+                <%= render DS::Link.new(text: t("settings.ai.server.show.add_provider"), href: new_settings_ai_endpoint_path(return_to: "features"), variant: :primary, icon: "plus") %>
+              <% end %>
             <% end %>
           </div>
           <div class="space-y-2 py-4">

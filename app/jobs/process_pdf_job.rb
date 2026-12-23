@@ -126,11 +126,9 @@ class ProcessPdfJob < ApplicationJob
 
     # One search copy per statement, shared with IndexAccountStatementJob, which runs on another
     # queue in no fixed order: both check for the copy under the statement's row lock. As for every
-    # upload, the family's Documents row decides (Family#embedding_allowed?). Who finds a copy
-    # follows its statement (FamilyDocument.readable_by),
-    # so an import from before statements existed, which has none, gets no copy.
-    # Documents consent is read again under the lock: one withdrawn while the PDF was read stops
-    # the upload.
+    # upload, the family's Documents row decides (Family#embedding_allowed?), read again under the
+    # lock in case it was turned off while the PDF was read. Who finds a copy follows its statement
+    # (FamilyDocument.readable_by), so an import from before statements existed gets no copy.
     def upload_to_vector_store(pdf_import, family:, document_type:)
       statement = pdf_import.account_statement
       return if statement.nil?

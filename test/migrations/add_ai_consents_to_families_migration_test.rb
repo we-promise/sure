@@ -20,7 +20,7 @@ class AddAiConsentsToFamiliesMigrationTest < ActiveSupport::TestCase
   test "a family whose admin had AI on keeps every feature it ran" do
     migrate
 
-    assert_equal (Ai::Routes.consent_keys - [ :shadow_categorize ]).map(&:to_s).sort, consents(@family).keys.sort
+    assert_equal Ai::Routes::CONSENT_ROWS.map(&:to_s).sort, consents(@family).keys.sort
     assert_nil consents(@family).dig("categorize", "by")
     assert_equal AddAiConsentsToFamilies::SENDS["categorize"], consents(@family).dig("categorize", "sends")
   end

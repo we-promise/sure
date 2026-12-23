@@ -328,7 +328,7 @@ en:
           not_set_up: Document search isn't set up.
           not_working: Document search isn't working.
           by_name: Chat can still find files by name.
-          off: Copies already indexed stay where they are. Nothing new is indexed or searched.
+          search_off: Copies already indexed stay where they are. Nothing new is indexed or searched.
           paused: "Paused. It would now also send: %{additions}."
           no_chat: Only a connected agent can search these until chat is on.
           connected_agents: Connected agents

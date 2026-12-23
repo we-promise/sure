@@ -13,7 +13,7 @@ class AiConsentTest < ActiveSupport::TestCase
   end
 
   test "every feature is under one of the page's six rows, or a shadow of one" do
-    assert_equal Ai::Routes::CONSENT_ROWS.sort, Ai::Routes.consent_keys.sort
+    assert_equal Ai::Routes::CONSENT_ROWS.sort, Ai::Routes.features.map { Ai::Routes.row_key(_1) }.uniq.sort
     Ai::Routes.features.each do |feature|
       assert_includes Ai::Routes::CONSENT_ROWS, Ai::Routes.row_key(feature), feature
     end

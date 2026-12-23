@@ -67,8 +67,6 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     rule = @family.ai_rules(:categorize).sole
     rule.update!(active: false)
 
-    patch settings_ai_features_url, params: { key: "categorize", on: "1" }
-    assert_not rule.reload.active?, "turning the feature on never turns on a rule someone turned off"
     get settings_ai_features_url
     assert_select "#categorize button", text: I18n.t("settings.ai.features.row.inactive_rule")
 
@@ -79,6 +77,20 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
 
     post rule_settings_ai_features_url, params: { key: "chat" }
     assert_response :not_found
+  end
+
+  test "turning Categories on turns its rule back on, as the classifier's switch does, and adds no second one" do
+    @family.update!(ai_consents: {})
+    @family.ai_rules(:categorize).destroy_all
+    @family.start_ai_rule!(:categorize)
+    rule = @family.ai_rules(:categorize).sole
+    rule.update!(active: false)
+
+    patch settings_ai_features_url, params: { key: "categorize", on: "1" }
+
+    assert_equal rule, @family.ai_rules(:categorize).sole
+    assert rule.reload.active?
+    assert_not_includes flash[:notice], I18n.t("settings.ai.features.update.rule_added.one")
   end
 
   test "turning a feature people start themselves on emails no one, and off leaves the others and the rules" do
@@ -108,6 +120,20 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     patch settings_ai_features_url, params: { all: "1" }
     assert_equal %w[categorize chat detect_merchants extract_pdf], @family.reload.ai_consents.keys.sort
     assert_equal %i[active active], %i[categorize detect_merchants].map { @family.ai_rule_state(_1) }
+  end
+
+  test "turn on all from a page left open changes nothing when nothing is left to turn on" do
+    assert_no_changes(-> { @family.reload.ai_consents }) do
+      assert_no_enqueued_emails { patch settings_ai_features_url, params: { all: "1" } }
+    end
+    assert_redirected_to settings_ai_features_url
+
+    @family.update!(ai_consents: {})
+    AiRoute.delete_all
+    Ai::Config.expire
+    patch settings_ai_features_url, params: { all: "1" }
+    assert_redirected_to settings_ai_features_url
+    assert_empty @family.reload.ai_consents
   end
 
   test "with no model the page is the steps to set AI up, and whoever can't add one is told who can" do
