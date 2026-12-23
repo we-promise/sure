@@ -378,7 +378,7 @@ nb:
           save_provider: Lagre leverandør
           changing: Å endre lageret eller modellen stopper søk til dokumentene er indeksert på nytt.
           save: Lagre
-          "false": Kopier som allerede er indeksert, blir der de er. Ingenting nytt blir indeksert eller søkt i.
+          search_off: Kopier som allerede er indeksert, blir der de er. Ingenting nytt blir indeksert eller søkt i.
         update:
           model_gone: Det valget ble fjernet. Velg på nytt.
           model_missing: Velg en embedding-modell.
@@ -419,7 +419,6 @@ nb:
           unavailable: Slå på dokumentsøk for å indeksere på nytt.
         delete_older:
           queued: Sletter eldre dokumentkopier.
-          invalid_threshold: Bruk en treffscore-grense fra 0 til 1.
       health:
         create:
           queued: Kontrollene er startet. Resultatene vises her etter hvert som de blir ferdige.

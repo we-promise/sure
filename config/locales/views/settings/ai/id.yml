@@ -378,7 +378,7 @@ id:
           save_provider: Simpan penyedia
           changing: Mengubah penyimpanan atau model akan menghentikan pencarian sampai dokumen diindeks ulang.
           save: Simpan
-          "false": Salinan yang sudah diindeks tetap di tempatnya. Tidak ada yang baru diindeks atau dicari.
+          search_off: Salinan yang sudah diindeks tetap di tempatnya. Tidak ada yang baru diindeks atau dicari.
         update:
           model_gone: Pilihan itu sudah dihapus. Pilih lagi.
           model_missing: Pilih model embedding.
@@ -419,7 +419,6 @@ id:
           unavailable: Aktifkan pencarian dokumen untuk mengindeks ulang.
         delete_older:
           queued: Menghapus salinan dokumen lama.
-          invalid_threshold: Gunakan ambang skor dari 0 sampai 1.
       health:
         create:
           queued: Pemeriksaan dimulai. Hasil muncul di sini saat selesai.

@@ -381,7 +381,7 @@ ro:
           save_provider: Salvează furnizorul
           changing: Schimbarea depozitului sau a modelului oprește căutările până când documentele sunt indexate din nou.
           save: Salvează
-          "false": Copiile deja indexate rămân unde sunt. Nimic nou nu este indexat sau căutat.
+          search_off: Copiile deja indexate rămân unde sunt. Nimic nou nu este indexat sau căutat.
         update:
           model_gone: Alegerea aceasta a fost eliminată. Alege din nou.
           model_missing: Alege un model de încorporare.
@@ -426,7 +426,6 @@ ro:
           unavailable: Pornește căutarea în documente ca să reindexezi.
         delete_older:
           queued: Ștergem copiile vechi ale documentelor.
-          invalid_threshold: Folosește un prag de scor de la 0 la 1.
       health:
         create:
           queued: Verificările au pornit. Rezultatele apar aici pe măsură ce se termină.
