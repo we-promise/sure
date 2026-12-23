@@ -1,0 +1,7 @@
+<%# locals: (credential:) %>
+<% models = credential.ai_family_models %>
+<%= render DS::Button.new(text: t("settings.ai.keys.endpoint.remove"), href: settings_ai_key_path(credential.ai_endpoint), method: :delete, variant: :outline_destructive,
+                          aria: { label: t("settings.ai.keys.endpoint.remove_for", name: credential.ai_endpoint.name) },
+                          confirm: CustomConfirm.new(title: t("settings.ai.keys.endpoint.remove_title", name: credential.ai_endpoint.name),
+                                                     body: t("settings.ai.keys.endpoint.remove_body", models: models.size, entries: models.sum { _1.ai_family_route_entries.size }),
+                                                     btn_text: t("settings.ai.keys.endpoint.remove"), destructive: true)) %>

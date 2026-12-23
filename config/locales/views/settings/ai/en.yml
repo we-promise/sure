@@ -426,6 +426,8 @@ en:
           remove_for: "Remove our key for %{name}"
           remove_title: "Remove your key for %{name}?"
           remove_body: "This also removes %{models} of your models and their %{entries} places in your lists. A feature left with no model stops."
+        unused:
+          not_used: This provider doesn't take a household's own key any more, so yours isn't used.
         status:
           checking: Checking
           working: Working

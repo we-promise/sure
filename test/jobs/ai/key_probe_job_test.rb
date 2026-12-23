@@ -44,6 +44,13 @@ class Ai::KeyProbeJobTest < ActiveJob::TestCase
     assert @credential.reload.checking?
   end
 
+  test "a key whose provider has since moved to this server's network is never sent" do
+    @credential.ai_endpoint.update!(location: "local", base_url: "http://llm.lan/v1")
+    AiHealth::Probe.any_instance.expects(:llm).never
+
+    Ai::KeyProbeJob.perform_now(@credential.id)
+  end
+
   test "the queued job carries the credential's id, never the key, and runs on an AI worker" do
     assert_enqueued_with(job: Ai::KeyProbeJob, args: [ @credential.id ], queue: "ai_interactive") { Ai::KeyProbeJob.perform_later(@credential.id) }
     assert_not_includes enqueued_jobs.map { _1[:args] }.flatten.map(&:to_s), "family-key"

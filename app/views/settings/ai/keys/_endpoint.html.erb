@@ -21,12 +21,7 @@
                                 aria: { label: t(credential ? ".replace_for" : ".add_for", name: endpoint.name) }) %>
     <% end %>
     <% if credential %>
-      <% models = credential.ai_family_models %>
-      <%= render DS::Button.new(text: t(".remove"), href: settings_ai_key_path(endpoint), method: :delete, variant: :outline_destructive,
-                                aria: { label: t(".remove_for", name: endpoint.name) },
-                                confirm: CustomConfirm.new(title: t(".remove_title", name: endpoint.name),
-                                                           body: t(".remove_body", models: models.size, entries: models.sum { _1.ai_family_route_entries.size }),
-                                                           btn_text: t(".remove"), destructive: true)) %>
+      <%= render "settings/ai/keys/remove", credential: %>
     <% end %>
   </div>
 </li>

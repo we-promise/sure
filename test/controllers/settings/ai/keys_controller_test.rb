@@ -83,6 +83,27 @@ class Settings::Ai::KeysControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, AiFamilyModel.count
   end
 
+  test "a key on a provider that has since moved to this server's network is listed as unused, only to remove" do
+    credential = @family.ai_endpoint_credentials.create!(ai_endpoint: @openai, api_key: "family-key")
+    @openai.update!(location: "local", base_url: "http://llm.lan/v1")
+
+    get settings_ai_features_url
+
+    assert_select "##{ActionView::RecordIdentifier.dom_id(@openai, :key)}", text: /#{Regexp.escape(I18n.t("settings.ai.keys.unused.not_used"))}/
+    assert_select "#key_api_key_#{@openai.id}", count: 0
+
+    delete settings_ai_key_url(@openai)
+
+    assert_redirected_to settings_ai_features_url(anchor: "keys")
+    assert_not AiEndpointCredential.exists?(credential.id)
+  end
+
+  test "a household can't save a key on a provider that doesn't take them" do
+    patch settings_ai_key_url(ai_endpoints(:gpu)), params: { key: { api_key: "family-key" } }
+
+    assert_response :not_found
+  end
+
   test "the household's own limit is set here, blank for none" do
     patch limit_settings_ai_keys_url, params: { family: { ai_own_cost_cap: "20" } }
     assert_equal 20, @family.reload.ai_own_cost_cap

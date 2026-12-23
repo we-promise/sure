@@ -1,0 +1,7 @@
+<%# locals: (credential:) %>
+<%# A key on a provider that has stopped taking household keys: no call uses it, and it can only be removed. %>
+<li id="<%= dom_id(credential.ai_endpoint, :key) %>" class="space-y-2 py-3">
+  <p class="text-sm font-medium text-primary break-words"><%= credential.ai_endpoint.name %></p>
+  <p class="text-xs text-secondary"><%= t(".not_used") %></p>
+  <%= render "settings/ai/keys/remove", credential: %>
+</li>
