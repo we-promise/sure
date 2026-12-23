@@ -37,6 +37,20 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#{SUBTYPE_SELECT} option[selected][value=pea]", count: 1
   end
 
+  test "a failed edit still offers the saved type beside the submitted one" do
+    @user.family.update!(investment_subtype_regions: %w[se])
+    @account.accountable.update!(subtype: "pea")
+
+    patch investment_url(@account), params: {
+      account: { name: "   ", accountable_attributes: { id: @account.accountable_id, subtype: "brokerage" } }
+    }
+
+    assert_response :unprocessable_entity
+    assert_equal "pea", @account.accountable.reload.subtype
+    assert_select "#{SUBTYPE_SELECT} option[value=pea]", count: 1
+    assert_select "#{SUBTYPE_SELECT} option[selected][value=brokerage]", count: 1
+  end
+
   test "changing the method starts one sync of the account" do
     assert @account.cost_basis_average?
     Account.any_instance.expects(:sync_later).once

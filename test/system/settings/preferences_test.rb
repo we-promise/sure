@@ -24,4 +24,67 @@ class Settings::PreferencesTest < ApplicationSystemTestCase
     visit settings_preferences_path
     assert_selector "button#timezone_trigger", text: "(+07:00) Asia/Ho Chi Minh"
   end
+
+  test "going back to the country's investment types drops a toggle not saved yet" do
+    @user.family.update!(investment_subtype_regions: %w[fr])
+    visit settings_preferences_path
+
+    # In one script, so the click always comes before the autosave is due. The
+    # save is held up on the server until well after that.
+    slow_down_user_updates(1.5) do
+      toggle_region_and_reset
+      assert_followed_country
+    end
+
+    assert_nil @user.family.reload.investment_subtype_regions
+  end
+
+  test "going back to the country's investment types waits for a save already sent" do
+    @user.family.update!(investment_subtype_regions: %w[fr])
+    visit settings_preferences_path
+
+    # The autosave leaves after 500 ms and the server holds only it, so a
+    # reset sent meanwhile would be overwritten by it.
+    slow_down_user_updates(2, only_first: true) do
+      toggle_region_and_reset(delay: 1000)
+      assert_followed_country
+    end
+
+    assert_nil @user.family.reload.investment_subtype_regions
+  end
+
+  private
+    def toggle_region_and_reset(delay: 0)
+      execute_script(<<~JS, I18n.t("settings.preferences.show.investment_subtypes_follow_country"), delay)
+        const [label, delay] = arguments;
+        const reset = [...document.querySelectorAll("button")].find((button) => button.textContent.includes(label));
+        document.getElementById("investment_subtype_region_se").click();
+        if (delay) { setTimeout(() => reset.click(), delay) } else { reset.click() }
+      JS
+    end
+
+    # The page offers the reset only while the family has its own selection.
+    # The button is disabled while its form is being sent, so count that too.
+    def assert_followed_country
+      assert_no_button I18n.t("settings.preferences.show.investment_subtypes_follow_country"), disabled: :all, wait: 10
+    end
+
+    # The app runs in this process, so its updates of the user can be held up.
+    # Returns once every update that started is done.
+    def slow_down_user_updates(seconds, only_first: false)
+      calls = Concurrent::AtomicFixnum.new
+      running = Concurrent::AtomicFixnum.new
+      update = User.instance_method(:update)
+      User.define_method(:update) do |*args|
+        running.increment
+        sleep seconds if calls.increment == 1 || !only_first
+        update.bind_call(self, *args)
+      ensure
+        running.decrement
+      end
+      yield
+      sleep 0.1 until running.value.zero?
+    ensure
+      User.remove_method(:update)
+    end
 end

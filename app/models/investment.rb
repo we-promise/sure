@@ -149,9 +149,10 @@ class Investment < ApplicationRecord
     # Returns subtypes grouped by region for grouped_options_for_select: the
     # family's home region first, then General, then the remaining regions.
     # `regions` limits which country groups appear (General always does), and
-    # `selected` keeps an existing account's group visible when filtered out.
+    # `selected`, one subtype or several, keeps an existing account's group
+    # visible when filtered out.
     def subtypes_grouped_for_select(country: nil, regions: REGIONS, selected: nil)
-      visible = Array(regions) | [ SUBTYPES.dig(selected, :region) ].compact
+      visible = Array(regions) | Array(selected).filter_map { |subtype| SUBTYPES.dig(subtype, :region) }
       grouped = SUBTYPES.group_by { |_, v| v[:region] }
 
       [ region_for_country(country), nil, *REGIONS ].uniq.filter_map do |region|

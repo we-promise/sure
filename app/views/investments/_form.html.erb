@@ -2,8 +2,10 @@
 
 <%= render "accounts/form", account: account, url: url do |form| %>
   <%= form.fields_for :accountable do |investment_form| %>
+    <%# The saved type too: after a failed edit it is no longer the submitted one. %>
+    <% offered_subtypes = [ account.accountable.subtype_in_database, account.accountable.subtype ] %>
     <%= investment_form.select :subtype,
-                       grouped_options_for_select(Investment.subtypes_grouped_for_select(country: Current.family.country, regions: Current.family.investment_subtype_region_codes, selected: account.accountable.subtype), account.accountable.subtype),
+                       grouped_options_for_select(Investment.subtypes_grouped_for_select(country: Current.family.country, regions: Current.family.investment_subtype_region_codes, selected: offered_subtypes), account.accountable.subtype),
                        { label: true, prompt: t("investments.form.subtype_prompt"), include_blank: t("investments.form.none") } %>
   <% end %>
 
