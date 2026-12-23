@@ -9,9 +9,12 @@ class FamilyBenchmark < ApplicationRecord
 
   # Clears the family's current primary and sets this one in one transaction,
   # so the family never has two primaries, and keeps its old one if this save
-  # fails.
+  # fails. The family row lock serialises concurrent calls: without it, a second
+  # call's clear cannot see the first's uncommitted primary, and its save trips
+  # the unique index.
   def make_primary!
     transaction do
+      family.lock!
       family.benchmarks.where(primary: true).where.not(id: id).update_all(primary: false, updated_at: Time.current)
       update!(primary: true)
     end
