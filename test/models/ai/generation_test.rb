@@ -128,6 +128,48 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     assert_empty requests
   end
 
+  # FakeTransport sends each request once; this one sends it as the real transports do.
+  module Attempting
+    private
+      def run_generate(request) = attempt { super }
+  end
+
+  test "a request sent again after a retry or a gate interrupt is built again without what stopped being sendable" do
+    Ai::Transport::Base.any_instance.stubs(:retry_delay).returns(0)
+    Ai::Config::Endpoint.any_instance.stubs(:max_retries).returns(1)
+
+    [ Ai::Error::Timeout, Ai::Error::Preempted ].each do |error|
+      sendable = %w[t0 t1]
+      tries = 0
+      requests = stub_ai(:detect_merchants) do |request|
+        tries += 1
+        next AiTestGeneration.answer(request) if tries > 1
+
+        sendable.delete("t1")
+        raise error, "again"
+      end
+      fake = AiTestHelper.transport_stub
+      AiTestHelper.transport_stub = ->(endpoint) { fake.call(endpoint).extend(Attempting) }
+      sending = generation(2).tap { |g| g.sendable = ->(items) { items.select { sendable.include?(_1[:id]) } } }
+
+      assert_equal %w[t0], answered_ids(sending.call), error.name
+      assert_equal [ 2, 1 ], requests.map { _1.input.scan(/- ID: t\d/).size }, error.name
+    end
+  end
+
+  test "a batch with nothing left to send answers nothing, so a later unusable batch still fails the run" do
+    use_ai_model_settings(batch_size: 1)
+    stub_ai(:detect_merchants) { { merchants: [] } }
+    sending = generation(2).tap { |g| g.sendable = ->(items) { items.reject { _1[:id] == "t0" } } }
+
+    first = sending.call(batches: 1)
+    assert first.success?
+    assert_nil first.route, "no route answered it, so the next job isn't told a batch was answered"
+    assert_equal %w[t1], first.remaining_ids
+
+    assert_kind_of Ai::Error::InvalidOutput, sending.call.error
+  end
+
   test "an outage on a later batch keeps the answered batches and leaves the rest for a later job" do
     use_ai_model_settings(batch_size: 2)
     stub_ai(:detect_merchants) do |request|

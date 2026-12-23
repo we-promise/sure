@@ -93,9 +93,11 @@ class Ai::Generation
 
   attr_reader :family, :user
 
-  # Keeps those of a batch's items that may still be sent, checked right before each request, so a
-  # fallback route tried after the first one failed doesn't get an item that stopped being sendable
-  # in between (RuleRun::AiProgress). The items it drops go unanswered.
+  # Keeps those of a batch's items that may still be sent (RuleRun::AiProgress). A request is built
+  # from what it keeps and checked again before each try, a retry, a gate interrupt and another JSON
+  # mode included (Ai::Sequencer.sendable): when an item stopped being sendable meanwhile, the
+  # request is built again without it. The items it drops go unanswered, and a batch it empties
+  # sends nothing and doesn't count as answered.
   attr_writer :sendable
 
   def initialize(family:, user: nil)
@@ -245,6 +247,8 @@ class Ai::Generation
           break
         end
         answers.each do |by, value|
+          next if value.nil?   # nothing was left to send (#sendable)
+
           served = by
           Array(value[merge_key]).each { answered_by[_1[merge_by]] = by } if merge_key
           values << value
@@ -500,15 +504,23 @@ class Ai::Generation
       [ values, left ]
     end
 
+    # The coerced answer, or nil when #sendable left nothing of `slice` to send.
     def run(route, slice)
       if slice && @sendable
         slice = @sendable.call(slice)
-        return merge_values([]) if slice.empty?
+        return if slice.empty?
       end
 
       generation = slice ? with_items(slice) : self
-      return judge(route, generation) if route.judge?
+      still_sendable = -> { @sendable.call(slice).size == slice.size } if slice && @sendable
+      Ai::Sequencer.checking_sendable(still_sendable) do
+        route.judge? ? judge(route, generation) : generate(route, generation)
+      end
+    rescue Ai::Error::Unsendable
+      retry   # built again from what is still sendable
+    end
 
+    def generate(route, generation)
       prompt = Ai::Prompt.for(feature_key, default: prompt_key, route:, family:, locale: prompt_locale, locals: generation.prompt_locals)
       request = Ai::Transport::Base::Request.new(
         feature: request_feature, family:, model: route.model, instructions: prompt.instructions, input: prompt.input,
