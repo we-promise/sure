@@ -3,7 +3,14 @@ import { Controller } from "@hotwired/stimulus";
 // Connects to data-controller="confirm-dialog"
 // See javascript/controllers/application.js for how this is wired up
 export default class extends Controller {
-  static targets = ["title", "subtitle", "confirmButton"];
+  static targets = ["title", "subtitle", "confirmButton", "cancelButton"];
+
+  // Chrome can take one Escape as closing both this dialog and the one it opened
+  // over, so this dialog closes itself on the key press.
+  closeOnEscape(event) {
+    event.preventDefault();
+    this.element.close();
+  }
 
   handleConfirm(rawData) {
     const data = this.#normalizeRawData(rawData);
@@ -12,6 +19,8 @@ export default class extends Controller {
 
     this.element.returnValue = "";
     this.element.showModal();
+    // Where the safe answer has a button of its own, Enter gives that one.
+    if (data.cancelText) this.cancelButtonTarget.focus();
 
     return new Promise((resolve) => {
       this.element.addEventListener(
@@ -37,6 +46,9 @@ export default class extends Controller {
 
       button.textContent = data.confirmText || "Confirm";
     });
+
+    this.cancelButtonTarget.hidden = !data.cancelText;
+    this.cancelButtonTarget.textContent = data.cancelText || "";
 
     this.titleTarget.textContent = data.title || "Are you sure?";
     // Text, never HTML: bodies interpolate record names (merchants, accounts,

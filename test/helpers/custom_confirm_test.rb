@@ -57,6 +57,11 @@ class CustomConfirmTest < ActiveSupport::TestCase
     end
   end
 
+  test "has a second button only when given its text" do
+    assert_equal "Keep it", CustomConfirm.new(cancel_text: "Keep it").to_data_attribute[:cancelText]
+    assert_not CustomConfirm.new.to_data_attribute.key?(:cancelText)
+  end
+
   test "high severity picks the destructive button variant" do
     assert_equal "destructive", CustomConfirm.for_resource_deletion("rule", high_severity: true).to_data_attribute[:variant]
     assert_equal "outline-destructive", CustomConfirm.for_resource_deletion("rule").to_data_attribute[:variant]

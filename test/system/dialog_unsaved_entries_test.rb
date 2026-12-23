@@ -1,0 +1,283 @@
+require "application_system_test_case"
+
+# Closing a dialog throws away what was typed in it, so a dialog with unsaved
+# entries asks first.
+class DialogUnsavedEntriesTest < ApplicationSystemTestCase
+  setup do
+    sign_in users(:family_admin)
+    visit transactions_url
+  end
+
+  test "a dialog nothing was typed in closes without asking" do
+    open_new_transaction
+    find("input[name='entry[amount]']").click
+    press_escape
+    assert_no_selector "dialog[open]"
+
+    open_new_transaction
+    find("input[name='entry[amount]']").set("12").send_keys(:backspace, :backspace)
+    press_escape
+    assert_no_selector "dialog[open]"
+  end
+
+  test "tabbing through filled-in fields is not an entry" do
+    entry = create_drawer_entry
+    entry.split!([ { name: "Groceries", amount: 7.5 }, { name: "Household", amount: 4.5 } ])
+
+    [ edit_transaction_split_path(entry), edit_depository_path(accounts(:depository)) ].each do |path|
+      visit path
+      fields = all("dialog[open] form input[type='text'], dialog[open] form input[type='number']", minimum: 2)
+      fields.each { |field| field.click.send_keys(:tab) }
+
+      press_escape
+      press_escape if has_selector?("dialog[open] [role='listbox']", wait: 0)
+      assert_no_question
+      assert_no_selector "dialog[open]"
+    end
+  end
+
+  test "Escape asks every time, and never closes the dialog by itself" do
+    open_new_transaction
+    type_amount
+
+    3.times do
+      press_escape
+      assert_question
+      assert_equal I18n.t("ds.dialog.discard.cancel"), evaluate_script("document.activeElement.textContent.trim()")
+
+      press_escape
+      assert_no_question
+      assert_amount_kept
+    end
+  end
+
+  test "the close button and a click outside ask, and Keep editing keeps what was typed" do
+    open_new_transaction
+    type_amount
+
+    click_close_button
+    keep_editing
+    assert_amount_kept
+
+    click_outside
+    keep_editing
+    assert_amount_kept
+  end
+
+  # What Android's back gesture does.
+  test "a close request from the browser asks" do
+    open_new_transaction
+    type_amount
+
+    execute_script("document.querySelector('#modal dialog').requestClose()")
+    keep_editing
+    assert_amount_kept
+  end
+
+  test "Discard closes the dialog, and it opens empty the next time" do
+    open_new_transaction
+    type_amount
+    click_close_button
+    discard
+    assert_no_selector "dialog[open]"
+
+    open_new_transaction
+    assert_equal "", find("input[name='entry[amount]']").value
+  end
+
+  test "picking a category counts as an entry" do
+    open_new_transaction
+    find("[data-category-select-target='button']").click
+    find("[data-category-select-target='option']", text: categories(:income).name).click
+
+    click_close_button
+    assert_question
+  end
+
+  test "a dialog whose save was refused still asks" do
+    open_new_transaction
+    type_amount
+    # The browser would stop this one itself; the server refuses it too.
+    execute_script(<<~JS)
+      const dialog = document.querySelector("#modal dialog");
+      dialog.dataset.before = "";
+      dialog.querySelector("form").noValidate = true;
+      dialog.querySelector("input[name='entry[date]']").value = "";
+    JS
+    click_on I18n.t("transactions.form.submit")
+    assert_selector "#modal dialog[open]:not([data-before])"
+
+    press_escape
+    assert_question
+  end
+
+  test "a Cancel link asks, then goes where it leads" do
+    visit new_simplefin_item_url
+    find("input[name='simplefin_item[setup_token]']").set("token")
+
+    click_on I18n.t("simplefin_items.new.cancel")
+    keep_editing
+    assert_current_path new_simplefin_item_path
+
+    click_on I18n.t("simplefin_items.new.cancel")
+    discard
+    assert_current_path accounts_path
+  end
+
+  test "saving never asks" do
+    open_new_transaction
+    find("input[name='entry[name]']", visible: :all)
+    type_amount
+    find("#modal .combobox input[role='combobox']").set("Lunch")
+    select_account
+    click_on I18n.t("transactions.form.submit")
+
+    assert_no_selector "dialog[open]"
+    assert_text I18n.t("transactions.create.success", default: "Transaction created")
+  end
+
+  test "a save that worked after a refused one leaves nothing to ask about" do
+    open_new_transaction
+    type_amount
+    end_submit success: false
+    press_escape
+    keep_editing
+
+    end_submit success: true
+    press_escape
+    assert_no_question
+    assert_no_selector "dialog[open]"
+  end
+
+  test "sending one form of a drawer leaves the entries in its other forms unsaved" do
+    open_holding_drawer
+    find("[data-drawer-cost-basis-target='opener']").click
+    find("[data-cost-basis-form-target='perShare']").set("20")
+
+    Security.any_instance.stubs(:import_provider_prices).returns([ 0, "No prices today" ])
+    Security.any_instance.stubs(:import_provider_details)
+    click_on I18n.t("holdings.show.market_data_sync_button")
+    assert_text "No prices today"
+    press_escape
+    keep_editing
+
+    sync_without_connection
+    press_escape
+    keep_editing
+    assert_equal 20, find("[data-cost-basis-form-target='perShare']").value.to_f
+  end
+
+  test "a request that failed is not an entry" do
+    open_holding_drawer
+    sync_without_connection
+
+    press_escape
+    assert_no_question
+    assert_no_selector "dialog[open]"
+  end
+
+  # Closing one only hides it, so there is nothing to discard.
+  test "a dialog that is part of the page closes without asking" do
+    visit settings_preferences_path
+    find("[data-action='currency-preferences#open']").click
+    within("dialog[open]") { first("input[type='checkbox']:not([disabled])").click }
+
+    press_escape
+    assert_no_selector "dialog[open]"
+  end
+
+  test "a drawer that saves as you type closes without asking" do
+    entry = create_drawer_entry
+    visit transaction_url(entry)
+    find("textarea[name='entry[notes]']", visible: :all)
+    execute_script("document.querySelectorAll('dialog details').forEach((el) => { el.open = true })")
+    find("textarea[name='entry[notes]']").set("Lunch with Sam")
+
+    press_escape
+    assert_no_selector "dialog[open]"
+  end
+
+  private
+    def open_new_transaction
+      click_on I18n.t("transactions.index.new_transaction")
+      assert_selector "#modal dialog[open]"
+    end
+
+    def type_amount
+      find("input[name='entry[amount]']").set("12")
+    end
+
+    def assert_amount_kept
+      assert_equal 12, find("#modal dialog[open] input[name='entry[amount]']").value.to_f
+    end
+
+    def select_account
+      find("#account_id_trigger").click
+      find("[role='option']", text: accounts(:depository).name).click
+    end
+
+    def create_drawer_entry
+      accounts(:depository).entries.create!(name: "Lunch", date: Date.current, amount: 12, currency: "USD", entryable: Transaction.new)
+    end
+
+    def open_holding_drawer
+      visit holding_path(holdings(:one))
+      assert_selector "dialog[open]"
+    end
+
+    def sync_without_connection
+      execute_script("document.addEventListener('turbo:submit-end', () => { document.body.dataset.submitEnded = '' }, { once: true })")
+      go_offline true
+      click_on I18n.t("holdings.show.market_data_sync_button")
+      assert_selector "body[data-submit-ended]"
+    ensure
+      go_offline false
+    end
+
+    def go_offline(offline)
+      page.driver.browser.execute_cdp("Network.enable")
+      page.driver.browser.execute_cdp("Network.emulateNetworkConditions", offline: offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1)
+    end
+
+    # What Turbo reports when the answer leaves the dialog open.
+    def end_submit(success:)
+      execute_script(<<~JS, success)
+        document.querySelector("#modal dialog form").dispatchEvent(
+          new CustomEvent("turbo:submit-end", { bubbles: true, detail: { success: arguments[0] } })
+        );
+      JS
+    end
+
+    # To the page, not to an element, so a dialog that wrongly closed fails the
+    # assertion after it.
+    def press_escape
+      page.driver.browser.action.send_keys(:escape).perform
+    end
+
+    def click_close_button
+      within("#modal dialog") { find("button[aria-label='#{I18n.t("ds.dialog.close")}']").click }
+    end
+
+    def click_outside
+      page.driver.browser.action.move_to_location(5, 5).click.perform
+    end
+
+    def assert_question
+      assert_selector "#confirm-dialog[open]", text: I18n.t("ds.dialog.discard.title")
+    end
+
+    def assert_no_question
+      assert_no_selector "#confirm-dialog[open]"
+    end
+
+    def keep_editing
+      assert_question
+      within("#confirm-dialog") { click_on I18n.t("ds.dialog.discard.cancel") }
+      assert_no_question
+    end
+
+    def discard
+      assert_question
+      within("#confirm-dialog") { click_on I18n.t("ds.dialog.discard.confirm") }
+    end
+end
