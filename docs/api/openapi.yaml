@@ -11451,6 +11451,9 @@ paths:
       summary: Create transaction
       tags:
       - Transactions
+      description: Runs the family's rules marked to apply immediately on the saved
+        transaction. Their AI actions (auto-categorize, auto-detect merchants) only
+        send it to the AI when the authenticated user can categorize its account.
       security:
       - apiKeyAuth: []
       parameters: []
@@ -11602,6 +11605,9 @@ paths:
       summary: Update a transaction
       tags:
       - Transactions
+      description: Runs the family's rules marked to apply immediately on the saved
+        transaction. Their AI actions (auto-categorize, auto-detect merchants) only
+        send it to the AI when the authenticated user can categorize its account.
       security:
       - apiKeyAuth: []
       parameters: []
