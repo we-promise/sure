@@ -104,7 +104,6 @@ class Chat < ApplicationRecord
       next false if running? || (asked_before && messages.where(role: "user").where("messages.created_at > ?", asked_before).exists?)
 
       last = messages.last
-
       last.destroy! if placeholder?(last)
       update!(reply_error: error)
     end
@@ -148,6 +147,7 @@ class Chat < ApplicationRecord
   def correlation_id = "chat:#{id}"
 
   def messages_target = ActionView::RecordIdentifier.dom_id(self, :messages)
+
   # A Stop or the deadline has ended the turn, which still holds the chat until RubyLLM reaches its
   # next checkpoint: the model's next chunk, or the read timeout. Its message shows once it lets go.
   def stopping? = reply_error.present? && running?
