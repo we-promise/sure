@@ -43,20 +43,27 @@ class Provider::Anthropic::ChatConfig
 
   private
     def build_messages
-      Provider::Anthropic::MessageFormatter.new(
-        prompt: user_prompt,
+      messages = Provider::Anthropic::MessageFormatter.new(
+        prompt: @prompt,
         conversation_history: @conversation_history,
         function_results: @function_results
       ).build
+      with_session_context(messages)
     end
 
     # Session context (date, balances, categories) changes between requests, so
-    # it rides on the current user turn instead of the cached system block: the
-    # system prompt and tools stay a byte-stable cached prefix.
-    def user_prompt
-      return @prompt if @session_context.blank?
+    # it rides on the first user turn instead of the cached system block: the
+    # system prompt, the tools and every later turn stay a byte-stable cached
+    # prefix.
+    def with_session_context(messages)
+      return messages if @session_context.blank?
 
-      "#{@session_context}\n\n#{@prompt}"
+      index = messages.index { |m| m[:role] == "user" && m[:content].is_a?(String) }
+      return messages unless index
+
+      messages.map.with_index do |message, i|
+        i == index ? message.merge(content: "#{@session_context}\n\n#{message[:content]}") : message
+      end
     end
 
     def build_system_blocks

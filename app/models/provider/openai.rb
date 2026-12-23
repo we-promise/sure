@@ -330,7 +330,7 @@ class Provider::Openai < Provider
           nil
         end
 
-        input_payload = chat_config.build_input(prompt: with_session_context(prompt, session_context))
+        input_payload = chat_config.build_input(prompt: prompt)
 
         start_time = Time.current
 
@@ -338,7 +338,7 @@ class Provider::Openai < Provider
           request_params = {
             model: model,
             input: input_payload,
-            instructions: instructions,
+            instructions: instructions_with_session_context(instructions, session_context),
             tools: chat_config.tools,
             previous_response_id: previous_response_id,
             stream: stream_proxy
@@ -572,22 +572,28 @@ class Provider::Openai < Provider
       with_session_context(payload, session_context)
     end
 
+    # The native Responses path keeps the session context in the instructions:
+    # input items persist in the response chain (`previous_response_id`) and are
+    # traced as request input, and the household roster should not outlive the
+    # call in either place.
+    def instructions_with_session_context(instructions, session_context)
+      [ instructions, session_context ].compact.join("\n").presence
+    end
+
     # Session context (date, balances, categories) changes between requests, so
-    # it rides on the current user turn instead of the system prompt: the
-    # system prompt and the tool definitions stay a byte-stable prefix that
-    # providers can cache as an exactly-repeated prefix.
+    # on the generic path it rides on the first user turn instead of the system
+    # prompt: the system prompt, the tool definitions and every later turn stay
+    # a byte-stable prefix that providers can cache as an exactly-repeated
+    # prefix, and a new day re-prefills the messages from the first user turn
+    # on, never the tools.
     def with_session_context(payload, session_context)
       return payload if session_context.blank?
 
-      if payload.is_a?(Array)
-        index = payload.rindex { |m| m[:role] == "user" && m[:content].is_a?(String) }
-        return payload unless index
+      index = payload.index { |m| m[:role] == "user" && m[:content].is_a?(String) }
+      return payload unless index
 
-        payload.map.with_index do |message, i|
-          i == index ? message.merge(content: "#{session_context}\n\n#{message[:content]}") : message
-        end
-      else
-        "#{session_context}\n\n#{payload}"
+      payload.map.with_index do |message, i|
+        i == index ? message.merge(content: "#{session_context}\n\n#{message[:content]}") : message
       end
     end
 

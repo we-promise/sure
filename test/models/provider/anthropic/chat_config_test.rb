@@ -13,17 +13,38 @@ class Provider::Anthropic::ChatConfigTest < ActiveSupport::TestCase
     assert_nil req[:tools]
   end
 
-  test "attaches session context to the user turn and keeps the system block static" do
+  test "attaches session context to the first user turn and keeps the system block static" do
+    history = [
+      UserMessage.new(content: "earlier question"),
+      AssistantMessage.new(content: "earlier answer")
+    ]
     config = Provider::Anthropic::ChatConfig.new(
-      prompt: "hi",
+      prompt: "current question",
       instructions: "Be terse.",
-      session_context: "## Session context\n\n- Today's date: 2026-12-23"
+      session_context: "## Session context\n\n- Today's date: 2026-12-23",
+      conversation_history: history
     )
 
     req = config.build_request(model: "claude-sonnet-4-6")
 
-    assert_equal [ { role: "user", content: "## Session context\n\n- Today's date: 2026-12-23\n\nhi" } ], req[:messages]
+    assert_equal [
+      { role: "user", content: "## Session context\n\n- Today's date: 2026-12-23\n\nearlier question" },
+      { role: "assistant", content: [ { type: "text", text: "earlier answer" } ] },
+      { role: "user", content: "current question" }
+    ], req[:messages]
     assert_equal "Be terse.", req[:system_].first[:text]
+  end
+
+  test "attaches session context to the prompt when there is no history yet" do
+    config = Provider::Anthropic::ChatConfig.new(
+      prompt: "hi",
+      instructions: "Be terse.",
+      session_context: "ctx"
+    )
+
+    req = config.build_request(model: "claude-sonnet-4-6")
+
+    assert_equal [ { role: "user", content: "ctx\n\nhi" } ], req[:messages]
   end
 
   test "honors caller-provided default_max_tokens" do

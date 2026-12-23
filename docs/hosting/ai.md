@@ -917,9 +917,12 @@ function:
 The system prompt is `Assistant::Configurable::STATIC_INSTRUCTIONS` (a frozen,
 byte-stable constant, which providers can cache as a repeated prefix). The
 volatile `## Session context` block — date, formats, currency, an account
-roster and category names — is separate and sent with the current user
-message instead: chat templates render the tool definitions after the system
-prompt, so a volatile tail there would invalidate the cached tools as well.
+roster and category names — is separate and attached to the first user turn
+instead: chat templates render the tool definitions after the system prompt,
+so a volatile tail there would invalidate the cached tools as well, and
+anchoring it to the first user turn lets later turns extend a stable prefix.
+The native OpenAI Responses path keeps it in the instructions, since input
+items persist in its response chain.
 The roster collapses to counts beyond 25 accounts, categories beyond 60 names,
 and both collapse whenever the configured context window is below 4096 tokens.
 
@@ -1595,8 +1598,8 @@ The prompt has two parts: `STATIC_INSTRUCTIONS`, a frozen system prompt that is
 byte-identical on every request (providers cache and discount an
 exactly-repeated prefix), and a `## Session context` block holding everything
 volatile (date, currency, account roster, categories), which providers attach
-to the current user message so the system prompt and tool definitions stay
-cacheable.
+to the first user message so the system prompt, tool definitions and later
+turns stay cacheable.
 
 **What you can customize:**
 - Tone and personality

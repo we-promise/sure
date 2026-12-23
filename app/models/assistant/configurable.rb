@@ -3,10 +3,11 @@ module Assistant::Configurable
 
   # The byte-stable half of the system prompt. Everything volatile (date,
   # currency, per-family context) lives in the separate Session context block,
-  # which providers send with the current user message: one changed byte in a
+  # which providers attach to the first user turn: one changed byte in a
   # cached prefix invalidates everything after it, and chat templates render
   # the tool definitions after the system prompt, so a volatile tail there
-  # would also invalidate the cached tools.
+  # would also invalidate the cached tools (the native OpenAI Responses path
+  # keeps it in the instructions).
   #
   # This is the default. A family can override it from /settings/ai_prompts
   # (`Family#ai_prompt(:chat_system)`); the override replaces this block (its
