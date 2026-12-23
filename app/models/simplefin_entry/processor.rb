@@ -34,7 +34,7 @@ class SimplefinEntry::Processor
     # be (re)created here on every sync - including ones the user manually deleted.
     return if pending? && !pending_enabled?
 
-    import_adapter.import_transaction(
+    entry = import_adapter.import_transaction(
       external_id: external_id,
       amount: amount,
       currency: currency,
@@ -48,6 +48,14 @@ class SimplefinEntry::Processor
       name_extra_keys: { "simplefin" => %w[payee description memo] },
       investment_activity_label: dividend_activity_label
     )
+
+    # The shared adapter only fills blank labels. An explicit provider action can
+    # correct an earlier name-based guess, but never a protected entry or label.
+    if dividend_activity_label.present? && !entry.protected_from_sync? &&
+        !entry.transaction.data_enrichments.where(attribute_name: "investment_activity_label", source: "rule").exists?
+      entry.transaction.enrich_attribute(:investment_activity_label, dividend_activity_label, source: "simplefin")
+    end
+    entry
   end
 
   private

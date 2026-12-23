@@ -876,72 +876,53 @@ class SimplefinItem::Importer
     # The rotation for `stored` against `transactions`, and the payload they merge
     # into (see import_account). A method so the save can run it again against
     # the payload as stored.
-    def merged_transaction_payload(stored, transactions, account_id)
-      # Stored rows the bridge re-issued under a new id give way to the new row,
-      # or the id-keyed merge below keeps both and each becomes an entry.
-      id_rotation = SimplefinAccount::TransactionIdRotation.new(stored, transactions)
-      existing_transactions = id_rotation.retained_rows
+    def merged_transaction_payload(stored, transactions, requested_at:, requests:)
+      # Freshness belongs to each transaction, not the balance/discovery snapshot.
+      # Filter before id rotation: a late old response must not re-key newer rows.
+      newer_stored = stored.select do |tx|
+        observed = requests[transaction_key(tx)]
+        observed && Time.iso8601(observed) > requested_at
+      end
+      newer_keys = newer_stored.map { |tx| transaction_key(tx) }.to_set
+      incoming = transactions.reject { |tx| newer_keys.include?(transaction_key(tx)) }
+      incoming = SimplefinAccount::TransactionIdRotation.new(incoming, newer_stored).retained_rows
+      id_rotation = SimplefinAccount::TransactionIdRotation.new(stored, incoming)
+      best_by_key = id_rotation.retained_rows.index_by { |tx| transaction_key(tx) }
+      accepted_requests = requests.dup
 
-      Rails.logger.info "SimplefinItem::Importer#import_account - Merging transactions for account_id=#{account_id}: #{existing_transactions.count} existing + #{transactions.count} new"
-
-      # Build a map of key => best_tx
-      best_by_key = {}
-
-      comparator = lambda do |a, b|
-        ax = a.with_indifferent_access
-        bx = b.with_indifferent_access
-
-        # Key dates
-        a_posted = ax[:posted].to_i
-        b_posted = bx[:posted].to_i
-        a_trans  = ax[:transacted_at].to_i
-        b_trans  = bx[:transacted_at].to_i
-
-        a_pending = !!ax[:pending]
-        b_pending = !!bx[:pending]
-
-        # 1) Prefer real posted date over 0/blank
-        a_has_posted = a_posted > 0
-        b_has_posted = b_posted > 0
-        return a if a_has_posted && !b_has_posted
-        return b if b_has_posted && !a_has_posted
-
-        # 2) Prefer later posted date
-        if a_posted != b_posted
-          return a_posted > b_posted ? a : b
+      incoming.each do |tx|
+        key = transaction_key(tx)
+        previous = best_by_key[key]
+        # Never regress a settled transaction to a pending placeholder. Within a
+        # single response, use the provider dates to resolve duplicate ids.
+        if previous
+          next if !SimplefinEntry::Processor.pending?(previous) && SimplefinEntry::Processor.pending?(tx)
+          observed = accepted_requests[key]
+          if observed == requested_at.iso8601(6)
+            previous_rank = transaction_rank(previous)
+            incoming_rank = transaction_rank(tx)
+            next if (previous_rank <=> incoming_rank) >= 0
+          end
         end
-
-        # 3) Prefer non-pending over pending
-        if a_pending != b_pending
-          return a_pending ? b : a
-        end
-
-        # 4) Prefer later transacted_at
-        if a_trans != b_trans
-          return a_trans > b_trans ? a : b
-        end
-
-        # 5) Stable: keep 'a'
-        a
+        best_by_key[key] = tx
+        accepted_requests[key] = requested_at.iso8601(6)
       end
 
-      build_key = lambda do |tx|
-        t = tx.with_indifferent_access
-        t[:id] || t[:fitid] || [ t[:posted], t[:amount], t[:description] ]
-      end
+      merged = best_by_key.values
+      retained_requests = accepted_requests.slice(*best_by_key.keys)
+      [ id_rotation, merged, retained_requests ]
+    end
 
-      (existing_transactions + transactions).each do |tx|
-        key = build_key.call(tx)
-        if (cur = best_by_key[key])
-          best_by_key[key] = comparator.call(cur, tx)
-        else
-          best_by_key[key] = tx
-        end
-      end
+    def transaction_key(tx)
+      t = tx.with_indifferent_access
+      (t[:id] || t[:fitid] || [ t[:posted], t[:amount], t[:description] ].to_json).to_s
+    end
 
-      merged_transactions = best_by_key.values
-
-      [ id_rotation, merged_transactions ]
+    def transaction_rank(tx)
+      t = tx.with_indifferent_access
+      posted = Simplefin::DateUtils.parse_provider_time(t[:posted])&.to_i || 0
+      transacted = Simplefin::DateUtils.parse_provider_time(t[:transacted_at])&.to_i || 0
+      [ posted.positive? ? 1 : 0, SimplefinEntry::Processor.pending?(t) ? 0 : 1, posted, transacted ]
     end
 
     def import_account(account_data, requested_at: @requested_at || Time.current)
@@ -1015,8 +996,10 @@ class SimplefinItem::Importer
       id_rotation = nil
       if transactions.is_a?(Array) && transactions.any?
         stored_snapshot = simplefin_account.raw_transactions_payload.to_a
-        id_rotation, merged_transactions = merged_transaction_payload(stored_snapshot, transactions, account_id)
+        id_rotation, merged_transactions, transaction_requests = merged_transaction_payload(stored_snapshot, transactions,
+          requested_at: requested_at, requests: simplefin_account.transaction_requests)
         attrs[:raw_transactions_payload] = merged_transactions
+        attrs[:transaction_requests] = transaction_requests
 
         Rails.logger.info "SimplefinItem::Importer#import_account - Merged result for account_id=#{account_id}: #{merged_transactions.count} total transactions"
 
@@ -1064,9 +1047,10 @@ class SimplefinItem::Importer
           # the re-keys and the payload on one snapshot, or the stale payload
           # would put an id back beside the entry the other sync re-keyed.
           if id_rotation && simplefin_account.persisted?
-            stored_now = SimplefinAccount.where(id: simplefin_account.id).lock.pick(:raw_transactions_payload).to_a
-            if stored_now != stored_snapshot
-              id_rotation, simplefin_account.raw_transactions_payload = merged_transaction_payload(stored_now, transactions, account_id)
+            stored_now, requests_now = SimplefinAccount.where(id: simplefin_account.id).lock.pick(:raw_transactions_payload, :transaction_requests)
+            if stored_now.to_a != stored_snapshot || requests_now != attrs[:transaction_requests]
+              id_rotation, simplefin_account.raw_transactions_payload, simplefin_account.transaction_requests =
+                merged_transaction_payload(stored_now.to_a, transactions, requested_at: requested_at, requests: requests_now)
             end
 
             # That sync's repair_stale_linkages may also have moved the linkage to

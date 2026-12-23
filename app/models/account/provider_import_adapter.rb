@@ -284,7 +284,8 @@ class Account::ProviderImportAdapter
 
       # Set investment activity label, kind, and category if detected
       if entry.entryable.is_a?(Transaction)
-        if detected_label.present? && entry.transaction.investment_activity_label.blank?
+        if detected_label.present? && entry.transaction.investment_activity_label.blank? &&
+            entry.transaction.enrichable?(:investment_activity_label)
           entry.transaction.assign_attributes(investment_activity_label: detected_label)
         end
 

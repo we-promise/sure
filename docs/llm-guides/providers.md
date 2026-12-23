@@ -45,6 +45,12 @@ that hash, so a key the provider stops sending keeps its previous value. A provi
 that owns its namespace outright passes `replace_extra_namespaces: ["<key>"]`. When the
 incoming payload includes that namespace, the existing namespace is replaced, so omitted
 nested fields are removed. Send the provider's current namespace snapshot on every sync.
+SimpleFIN keeps per-transaction request times in `SimplefinAccount#transaction_requests`
+so a late response cannot replace a newer known row before that snapshot is processed.
+This state is separate from provider metadata and balance-only request times; unseen
+historical rows can still be imported. The map is trimmed to retained payload keys.
+Existing rows acquire a request time when next observed; the migration does not infer
+historical request times from posting dates or account balance freshness.
 [`Transaction#pending?` and pending scopes](../../app/models/transaction.rb) share
 `PENDING_PROVIDERS`; that constant is the current list of supported namespaces,
 including providers beyond the three described below. The UI shows a Pending
