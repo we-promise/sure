@@ -55,7 +55,7 @@ class AiPromptsTest < ActiveSupport::TestCase
 
   FEATURES.each do |base, (feature, locals)|
     [ base, "#{base}_simple", "#{base}_anthropic" ].each do |name|
-      test "#{name} renders today's text" do
+      test "#{name} renders its golden text" do
         rendered = render(name, feature, **locals)
 
         assert_equal golden(name, "instructions"), rendered.instructions
@@ -65,7 +65,7 @@ class AiPromptsTest < ActiveSupport::TestCase
   end
 
   %w[bill_setup bill_setup_anthropic].each do |name|
-    test "#{name} renders today's text, filling and configuring" do
+    test "#{name} renders its golden text, filling and configuring" do
       fill = render(name, :bill_setup, charges: CHARGES, categories: %w[Entertainment Utilities], current_config: nil, configure_mode: false)
       configure = render(name, :bill_setup, charges: CHARGES, categories: %w[Entertainment Utilities], current_config: CURRENT_CONFIG,
                                             configure_mode: true)
@@ -98,18 +98,18 @@ class AiPromptsTest < ActiveSupport::TestCase
   # Chat's prompt, against the text the Ruby that held it built. Fixed date; the context window
   # decides whether accounts and categories are listed or counted.
   { "typical" => 128_000, "small" => 2048 }.each do |variant, window|
-    test "chat_system renders today's text for a family with accounts and categories, #{variant} window" do
+    test "chat_system renders its golden text for a family with accounts and categories, #{variant} window" do
       Setting.stubs(:llm_context_window).returns(window)
 
       travel_to(Time.zone.local(2026, 12, 8, 9)) { assert_equal chat_golden(variant), chats(:one).instructions_for(nil) }
     end
   end
 
-  test "chat_system renders today's text for a family with nothing yet" do
+  test "chat_system renders its golden text for a family with nothing yet" do
     travel_to(Time.zone.local(2026, 12, 8, 9)) { assert_equal chat_golden("none"), Chat.new(user: users(:empty)).instructions_for(nil) }
   end
 
-  test "chat_system renders today's text for a large family" do
+  test "chat_system renders its golden text for a large family" do
     Setting.stubs(:llm_context_window).returns(128_000)
     family = chats(:one).user.family
     26.times { |i| family.accounts.create!(name: "Roster Account #{i}", balance: 100, currency: "USD", accountable: Depository.new) }
@@ -117,7 +117,7 @@ class AiPromptsTest < ActiveSupport::TestCase
     travel_to(Time.zone.local(2026, 12, 8, 9)) { assert_equal chat_golden("large"), chats(:one).instructions_for(nil) }
   end
 
-  test "chat_system renders today's text after a family override" do
+  test "chat_system renders its golden text after a family override" do
     Setting.stubs(:llm_context_window).returns(128_000)
     chats(:one).user.family.update!(ai_prompt_chat_system: "Be terse.")
 
@@ -138,7 +138,7 @@ class AiPromptsTest < ActiveSupport::TestCase
     assert_equal "Be terse.\n#{context}", chat.instructions_for(route)
   end
 
-  test "chat_intro renders today's text" do
+  test "chat_intro renders its golden text" do
     travel_to(Time.zone.local(2026, 12, 8, 9)) do
       assert_equal GOLDEN.join("chat_intro.instructions.txt").read, chats(:intro).instructions_for(nil)
     end
