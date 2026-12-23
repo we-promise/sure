@@ -694,6 +694,28 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal [ probes[:member_private] ], sent
   end
 
+  test "a shadow run leaves out an account whose share was revoked after the primary ran" do
+    probes = ai_scope_probes
+    family = families(:dylan_family)
+    family.update!(categorization_shadow_rate: 1.0)
+    category = family.categories.create!(name: "AI scope category")
+    requests = stub_ai do |request|
+      next request.states.transform_values { { category: [ category.name, 0.9 ] } } if request.is_a?(Ai::Transport::Base::JudgeRequest)
+
+      { categorizations: probes.values.map { { transaction_id: _1, category_name: category.name } } }
+    end
+
+    with_env_overrides(CATEGORIZATION_SHADOW_RATE: nil) do
+      run_ai_rule("auto_categorize", user: users(:family_member))
+      perform_enqueued_jobs(only: Ai::GenerationJob)
+      account_shares(:depository_shared_with_member).destroy!
+      perform_enqueued_jobs(only: Ai::ShadowJob)
+    end
+
+    shadow = requests.select { _1.feature == :shadow_categorize }.sole
+    assert_equal [ probes[:member_private] ], shadow.states.keys.map(&:to_s)
+  end
+
   private
     def ai_rule(name, match, *action_types)
       @family.rules.create!(

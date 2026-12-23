@@ -86,10 +86,11 @@ class Family::AutoCategorizer
     modified_count
   end
 
-  # A shadow run's generation: these transactions as they are now. The primary's answer is
-  # applied by then, so they're read without `scope_for`'s uncategorized and unlocked filters.
+  # A shadow run's generation: these transactions as they are now, on the accounts the person
+  # behind the rule run may still categorize. The primary's answer is applied by then, so they're
+  # read without `scope_for`'s uncategorized and unlocked filters.
   def ai_shadow_generation
-    transactions = family.transactions.where(id: transaction_ids).includes(:merchant, :entry)
+    transactions = permitted(family.transactions.where(id: transaction_ids)).includes(:merchant, :entry)
     return if transactions.none? || categories_input.empty?
 
     Ai::Generations::CategorizeTransactions.new(transactions: transactions_input(transactions), categories: categories_input, family:)

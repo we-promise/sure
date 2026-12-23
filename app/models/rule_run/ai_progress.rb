@@ -13,8 +13,9 @@ module RuleRun::AiProgress
       new(Family.find(family_id), window:, rule_run: (RuleRun.find_by(id: rule_run_id) if rule_run_id), user_id:)
     end
 
-    # Ai::ShadowJob's: the transactions the primary was sent.
-    def from_shadow_job(ids:, family_id:) = new(Family.find(family_id), transaction_ids: ids)
+    # Ai::ShadowJob's: the transactions the primary was sent, checked again against the accounts
+    # the person behind the rule run may categorize (ai_shadow_args).
+    def from_shadow_job(ids:, family_id:, user_id: nil) = new(Family.find(family_id), transaction_ids: ids, user_id:)
   end
 
   # transaction_ids: the transactions to work on, when there's no window (a shadow run, a test).
@@ -27,6 +28,8 @@ module RuleRun::AiProgress
   end
 
   def ai_correlation_id = @rule_run ? "rule_run:#{@rule_run.id}" : nil
+
+  def ai_shadow_args = { user_id: @user_id }.compact
 
   # The modified counts reached the run per batch (apply_ai); this releases the rest.
   def ai_finished(_count)
