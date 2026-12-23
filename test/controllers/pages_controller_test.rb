@@ -15,6 +15,20 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
   end
 
+  test "balance sheet net cash saves the accounts the user picks, including none" do
+    patch dashboard_preferences_path, params: {
+      preferences: { net_cash_account_ids: [ "", accounts(:depository).id, accounts(:credit_card).id ] }
+    }
+    assert_equal [ accounts(:depository).id, accounts(:credit_card).id ], @user.reload.net_cash_account_ids
+
+    get root_path
+    assert_select "#net-cash input[type='checkbox'][checked][value=?]", accounts(:depository).id
+    assert_select "#net-cash input[type='checkbox'][checked][value=?]", accounts(:connected).id, count: 0
+
+    patch dashboard_preferences_path, params: { preferences: { net_cash_account_ids: [ "" ] } }
+    assert_equal [], @user.reload.net_cash_account_ids
+  end
+
   test "dashboard lists a top holding with no exchange rate without a value" do
     ExchangeRate.stubs(:provider).returns(nil)
     account = @family.accounts.create!(owner: @user, name: "Brokerage JPY", balance: 750_000, cash_balance: 0, currency: "JPY", accountable: Investment.new)
@@ -403,6 +417,19 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_response :ok
     assert_select "[data-controller='sankey-chart']"
+  end
+
+  test "dashboard names the sankey cash flow and surplus nodes in the user's language" do
+    @user.update!(locale: "it")
+    create_transaction(account: @family.accounts.first, name: "Salary", amount: -100_000, category: categories(:income))
+
+    get root_path
+    assert_response :ok
+
+    chart = css_select("[data-controller='sankey-chart']").first
+    names = JSON.parse(chart["data-sankey-chart-data-value"])["nodes"].to_h { |node| [ node["id"], node["name"] ] }
+    assert_equal "Flusso di cassa", names["cash_flow_node"]
+    assert_equal "Avanzo", names["surplus_node"]
   end
 
   test "dashboard renders the cash flow rings with unspent income as a muted track on the outflows ring" do
