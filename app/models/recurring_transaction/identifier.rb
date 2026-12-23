@@ -194,7 +194,7 @@ class RecurringTransaction
           expected_amount_avg: matching_amounts.sum / matching_amounts.size,
           occurrence_count: matching_amounts.size,
           last_occurrence_date: last_entry.date,
-          next_expected_date: recurring.schedule.next_occurrence_after(last_entry.date)
+          next_expected_date: next_expected_date_after(recurring, last_entry.date)
         )
 
         fill_blank_category(recurring, modal_category_id(matching_entries))
@@ -202,6 +202,12 @@ class RecurringTransaction
     end
 
     private
+      # A finished schedule (a one-off bill, the last installment) has no next
+      # date, and the column requires one, so the stored date stays.
+      def next_expected_date_after(recurring, date)
+        recurring.schedule.next_occurrence_after(date) || recurring.next_expected_date
+      end
+
       # Identity as the unique indexes see it, minus dedup_scope: several
       # series can legitimately share this key (subscription tiers), which is
       # exactly why claiming goes through amount-nearness rather than lookup.
@@ -384,7 +390,7 @@ class RecurringTransaction
 
         recurring.update!(
           last_occurrence_date: pattern[:last_occurrence_date],
-          next_expected_date: recurring.schedule.next_occurrence_after(pattern[:last_occurrence_date]),
+          next_expected_date: next_expected_date_after(recurring, pattern[:last_occurrence_date]),
           occurrence_count: pattern[:occurrence_count],
           expected_amount_min: pattern[:expected_amount_min],
           expected_amount_max: pattern[:expected_amount_max],

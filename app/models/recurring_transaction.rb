@@ -397,6 +397,16 @@ class RecurringTransaction < ApplicationRecord
     self.declared_on ||= Date.current
   end
 
+  # A session restore can bring the series in one chunk and its rules in a
+  # later one. Until the session is done the schedule may be incomplete, so
+  # nothing is generated from it; the session generates once every chunk is in.
+  def restore_in_progress?
+    ImportSourceMapping.joins(:import_session)
+                       .where(target_type: "RecurringTransaction", target_id: id)
+                       .where(import_sessions: { status: "importing" })
+                       .exists?
+  end
+
   # Regenerating rebuilds only scheduled, allocation-free, not-yet-due rows;
   # anything closed or carrying payments is untouched.
   def regenerate_future_occurrences
@@ -614,8 +624,9 @@ class RecurringTransaction < ApplicationRecord
   }
 
   # Series whose due dates the app books as transactions itself (see
-  # AutoPoster). A disabled account, or one being deleted, takes no postings.
-  scope :auto_posting, -> { active.where(auto_post: true, account_id: Account.visible.select(:id)) }
+  # AutoPoster). An account that is disabled, being deleted or linked to a
+  # provider takes no postings.
+  scope :auto_posting, -> { active.where(auto_post: true, account_id: Account.visible_manual.select(:id)) }
 
   # The bills that want an action from you. Autopay bills still belong on the
   # list, but they are not tasks.

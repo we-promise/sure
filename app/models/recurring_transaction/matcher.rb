@@ -160,6 +160,19 @@ class RecurringTransaction
       Explanation.new(confidence: [ confidence, 1 ].min, signals: signals)
     end
 
+    # Whether an unlinked entry could be this occurrence's payment, at any
+    # confidence. Income has no review queue, so a deposit below the exact tier
+    # leaves no allocation behind (see tier_for); this is how the AutoPoster
+    # learns of it.
+    def plausible_payment?(occurrence)
+      series = occurrence.recurring_transaction
+      rejected = series.recurring_match_rejections.pluck(:entry_id)
+
+      entries_for([ occurrence ], false).any? do |entry|
+        rejected.exclude?(entry.id) && explain(occurrence, entry)
+      end
+    end
+
     private
       # A confirmed allocation the matcher wrote itself is never reconsidered as
       # a candidate, so allocations that predate a bill's reference are
