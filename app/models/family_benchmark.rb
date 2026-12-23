@@ -11,11 +11,13 @@ class FamilyBenchmark < ApplicationRecord
   # so the family never has two primaries, and keeps its old one if this save
   # fails. The family row lock serialises concurrent calls: without it, a second
   # call's clear cannot see the first's uncommitted primary, and its save trips
-  # the unique index.
+  # the unique index. The write is forced: a stale copy that still reads primary
+  # would otherwise skip its UPDATE after another call demoted it.
   def make_primary!
     transaction do
       family.lock!
       family.benchmarks.where(primary: true).where.not(id: id).update_all(primary: false, updated_at: Time.current)
+      primary_will_change!
       update!(primary: true)
     end
   end

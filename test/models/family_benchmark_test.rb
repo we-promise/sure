@@ -27,6 +27,17 @@ class FamilyBenchmarkTest < ActiveSupport::TestCase
     assert benchmark.reload.primary?
   end
 
+  test "make_primary! on a stale copy of a demoted primary makes it primary again" do
+    first = @family.benchmarks.create!(security: @aapl, primary: true)
+    second = @family.benchmarks.create!(security: @msft)
+    stale_first = FamilyBenchmark.find(first.id)
+
+    second.make_primary!
+    stale_first.make_primary!
+
+    assert_equal [ first.id ], @family.benchmarks.where(primary: true).ids
+  end
+
   test "make_primary! leaves another family's primary alone" do
     other = families(:empty).benchmarks.create!(security: @aapl, primary: true)
     mine = @family.benchmarks.create!(security: @aapl)
