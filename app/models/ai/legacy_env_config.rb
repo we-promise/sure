@@ -128,9 +128,8 @@ class Ai::LegacyEnvConfig
     embed_model = embedding_model if %i[pgvector qdrant].include?(backend)
     embed_route_model = embed_route(backend, llm[:openai], embed_model)
 
-    # Both walk the LLM order and stop at a provider that can't be built. Generations list only the provider it picks, so failover never
-    # sends a family's data to a provider the install doesn't use; chat lists every provider the
-    # walk reaches, as it resolves its own provider.
+    # Generations list only the first provider, so failover never sends a family's data to one the
+    # install doesn't use; chat lists every provider reached.
     reached = reachable_llm_models(llm)
     preferred = [ reached.first ].compact
     routes = LLM_FEATURES.index_with { |feature| route_list(feature, preferred) }

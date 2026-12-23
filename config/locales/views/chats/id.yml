@@ -42,4 +42,3 @@ id:
       enable_button: "Aktifkan Obrolan AI"
       disable_note: "Nonaktifkan kapan saja. Ini mengaktifkan AI untuk obrolan, tagihan, dan pencarian dokumen, yang mengirim pesan, transaksi, dan dokumen Anda ke penyedia AI instans ini tanpa dianonimkan."
       family_note: "Sebagai admin keluarga, ini juga mengaktifkan kategorisasi AI dan deteksi merchant untuk keluarga Anda, yang mengirim nama transaksi, catatan, jumlah, dan nama merchant, apakah tiap transaksi pemasukan atau pengeluaran, serta nama kategori Anda."
-    waiting_in_line: "Menunggu dalam antrean ..."

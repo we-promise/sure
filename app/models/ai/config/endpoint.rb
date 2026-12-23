@@ -9,6 +9,8 @@
 #   API and Anthropic always send the schema.
 # - parallel_requests: how many requests one call may have in flight. Only the Jev transport
 #   fans out; nil uses its preset's default.
+# - exact_base_url: the base URL is used as written, without the `/v1` that
+#   Ai::Transport::Http.compatible_base adds (EMBEDDING_URI_BASE is taken as given).
 # - streaming: chat streams its replies. Off, for a server that can't, each round is one plain
 #   request: no text until the reply is whole, and a turn that runs out of tool rounds fails.
 class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :api_key, :extra_headers, :location,
@@ -24,8 +26,6 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   PROBE_CHECKS = %i[models chat].freeze
   JSON_MODES = %i[auto strict json_object none].freeze
 
-  # exact_base_url: the base URL is used as written, without the `/v1` that
-  # Ai::Transport::Http.compatible_base adds (EMBEDDING_URI_BASE is taken as given).
   def initialize(name:, protocol:, preset: nil, base_url: nil, api_key: nil, extra_headers: {}, location: :cloud,
                  timeout_seconds: 60, max_retries: 0, responses_api: false, probe_check: :models, vector_store: false,
                  agent: false, agent_settings: {}, json_mode: :auto, parallel_requests: nil,

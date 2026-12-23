@@ -242,10 +242,8 @@ class Ai::Transport::Base
       vectors
     end
 
-    # Tolerant parsing: fenced JSON (closed or not), prose
-    # around the object, or a bare array. Chat Completions content arrives with any think block
-    # already split out (split_think_tags); those are the only protocols Sure sends here.
-    # Returns a Hash or an Array, or nil when nothing parses.
+    # The Hash or Array in a model's answer, or nil: fenced JSON (closed or not), prose around the
+    # object, or a bare array. Any think block is already split out (split_think_tags).
     def parse_json(text)
       return if text.blank?
 
@@ -327,12 +325,8 @@ class Ai::Transport::Base
         else result
         end
         payload[:usage] = result.usage if result.respond_to?(:usage)
-        if result.is_a?(Response)
-          payload[:json_mode] = result.json_mode
-        end
-        if result.is_a?(Response) || result.is_a?(OcrResponse) || result.is_a?(ConverseResponse)
-          payload[:finish_reason] = result.finish_reason&.to_s
-        end
+        payload[:json_mode] = result.json_mode if result.respond_to?(:json_mode)
+        payload[:finish_reason] = result.finish_reason&.to_s if result.respond_to?(:finish_reason)
         result
       rescue Ai::Error::Base => error
         payload[:error] = error.class.name
@@ -343,9 +337,9 @@ class Ai::Transport::Base
     end
 
     # Refused before sending, not after: llama.cpp answers an image it can't read with a 500,
-    # which would count as an outage, and RubyLLM sends a PDF
-    # as a file part to every compatible server, which most refuse. A PDF over the preset's
-    # inline limits would make RubyLLM upload it to the provider's Files API, which is off.
+    # which would count as an outage, and RubyLLM sends a PDF as a file part to every compatible
+    # server, which most refuse. A PDF over the preset's inline limits would make RubyLLM upload it
+    # to the provider's Files API, which is off.
     def check_attachments!(model, attachments)
       attachments.each do |file|
         unless model.capable?(file.capability)
