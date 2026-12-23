@@ -37,6 +37,14 @@ class AiConfigRecordsTest < ActiveSupport::TestCase
     assert model.errors.key?(:input_cost_per_mtok)
   end
 
+  test "a model's number too big for its column is refused, not raised on save" do
+    model = ai_models(:qwen)
+    fields = %i[batch_size context_window embedding_dimensions max_output_tokens]
+
+    assert_not model.update(fields.index_with(3_000_000_000))
+    assert_equal fields, model.errors.attribute_names.sort
+  end
+
   test "a route needs a real feature, a prompt that exists, and thinking for a reasoning effort" do
     route = AiRoute.new(feature: "categorize", position: 9, ai_model: ai_models(:qwen))
     assert route.valid?, route.errors.full_messages.to_sentence

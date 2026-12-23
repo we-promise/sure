@@ -29,11 +29,12 @@ module Ai::Transport::RubyLlmAdapter
   # result may take at most TOOL_RESULT_SHARE of a request.
   HISTORY_KEPT = 0.5
   TOOL_RESULT_SHARE = 0.7
-  CHAT_PROVIDERS = Concurrent::Map.new
   # A queued message becomes the chat's message under its own id, so the id the API returned when
   # it was queued still names it.
   KEEP_QUEUED_ID = ->(queued, join) { join.call(id: queued.id) }
-  CHAT_PROVIDER_LOCK = Mutex.new
+  # The provider classes made for one endpoint (#own_provider), by all that went into each.
+  OWN_PROVIDERS = Concurrent::Map.new
+  OWN_PROVIDER_LOCK = Mutex.new
 
   # An external assistant keeps the chat in a session of its own and brings its own tools. Once it
   # has answered in this chat (as the endpoint `provider`) it's sent only what came after its last
@@ -262,22 +263,26 @@ module Ai::Transport::RubyLlmAdapter
 
     # Each endpoint is its own RubyLLM provider for chat, so RubyLLM records which endpoint wrote
     # each message and strips one endpoint's reasoning and signatures before another sees them,
-    # even for the same model id. Registered on first use; the protocols are declared again
-    # because a provider class doesn't inherit them.
+    # even for the same model id.
     def chat_provider
-      slug = endpoint.chat_provider
-      # A class per slug: registering sets the class's slug, which names the `<slug>_protocol`
-      # setting it reads and the endpoint RubyLLM records on each message.
       agent = endpoint.agent?
-      provider = CHAT_PROVIDERS.compute_if_absent([ slug, ruby_llm_provider, chat_protocols, agent ]) do
-        base = RubyLLM::Provider.providers.fetch(ruby_llm_provider)
-        protocols = chat_protocols
-        Class.new(base) { protocols.each { |name, protocol_class| protocol name, protocol_class } }.tap do |provider_class|
-          # On every request: RubyLLM re-reads the chat as it claims it, and queued messages join.
-          Ai::RubyLlmInternals.filter_sent_messages(provider_class) { |messages, slug| Ai::Transport::RubyLlmAdapter.for_agent_session(messages, slug) } if agent
-        end
+      own_provider(endpoint.chat_provider, chat_protocols, agent) do |provider|
+        # On every request: RubyLLM re-reads the chat as it claims it, and queued messages join.
+        Ai::RubyLlmInternals.filter_sent_messages(provider) { |messages, slug| Ai::Transport::RubyLlmAdapter.for_agent_session(messages, slug) } if agent
       end
-      CHAT_PROVIDER_LOCK.synchronize do
+    end
+
+    # Registers a RubyLLM provider for this endpoint alone, on first use, and returns `slug`. The
+    # block customises its class, which depends on `traits` too. Each slug needs its own class:
+    # registering sets the slug on it, which names the `<slug>_protocol` setting it reads. The
+    # protocols, default first, are declared again because a provider class doesn't inherit them.
+    def own_provider(slug, protocols, *traits)
+      provider = OWN_PROVIDERS.compute_if_absent([ slug, ruby_llm_provider, protocols, *traits ]) do
+        Class.new(RubyLLM::Provider.providers.fetch(ruby_llm_provider)) do
+          protocols.each { |name, protocol_class| protocol name, protocol_class }
+        end.tap { yield _1 }
+      end
+      OWN_PROVIDER_LOCK.synchronize do
         RubyLLM::Provider.register(slug, provider) unless RubyLLM::Provider.providers[slug] == provider
       end
       slug

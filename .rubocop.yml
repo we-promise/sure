@@ -27,9 +27,9 @@ Sure/AiOutsideCapsule:
     - "app/jobs/application_job.rb"
 
 # AI configuration isn't read from ENV. Ai::ConfigFile reads AI_CONFIG and its ${VAR} secrets,
-# Ai::LegacyEnvConfig the deprecated variables, and migrations are history. The allowlist is code that still reads them, with the feature it serves.
-# This list only shrinks: test/lib/rubocop/cop/sure/no_ai_env_test.rb fails on an entry with
-# nothing left to flag.
+# Ai::LegacyEnvConfig the deprecated variables, and migrations are history. The allowlist is code
+# that still reads them, with the feature it serves. It only shrinks:
+# test/lib/rubocop/cop/sure/no_ai_env_test.rb fails on an entry with nothing left to flag.
 Sure/NoAiEnv:
   Enabled: true
   Include:

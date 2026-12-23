@@ -1,9 +1,8 @@
 # The AI configuration in the tables, written as an AI config file (`bin/rails ai:export_config`).
 # Loading the file back gives the same configuration. No secret is written in clear: each key
 # becomes ${AI_KEY_<ENDPOINT>}, each extra header's value ${AI_HEADER_<ENDPOINT>_<HEADER>} and a
-# URL holding a password or a query ${AI_URL_<ENDPOINT>}, and a comment at the top lists the variables to
-# set. Fields at what the file would get without them (the defaults, or the endpoint's preset)
-# are left out.
+# URL holding a password or a query ${AI_URL_<ENDPOINT>}, and a comment at the top lists the
+# variables to set. Fields the file would get anyway (a default, or the preset's) are left out.
 module Ai::ConfigExport
   KEPT = %w[name protocol preset models].freeze
   # Where `--with-secrets` writes the variables' values: ignored by git and Docker (/.env*), and not

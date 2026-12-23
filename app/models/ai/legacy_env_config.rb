@@ -27,9 +27,9 @@ class Ai::LegacyEnvConfig
     enhance_merchants: "enhance_merchants", bill_setup: "bill_setup"
   }.freeze
   SIMPLE_PROMPTS = %i[categorize detect_merchants enhance_merchants].freeze   # bill setup has one OpenAI prompt
-  # main asked an OpenAI-compatible server for `json_object`, with no schema, for these two, and for
-  # a strict schema elsewhere. In `auto` their route entries keep that: json_object, then none on
-  # a 400. The tables carry it as each entry's JSON mode, which an admin can change.
+  # The ENV path has always asked an OpenAI-compatible server for `json_object`, with no schema, for
+  # these two, and for a strict schema elsewhere. In `auto` their route entries keep that, as a JSON
+  # mode an admin can change.
   JSON_OBJECT_FEATURES = %i[bill_setup extract_pdf].freeze
   JSON_MODES = Ai::Config::Endpoint::JSON_MODES.map(&:to_s).freeze
   ANTHROPIC_MAX_TOKENS = 4096

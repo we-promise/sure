@@ -53,8 +53,12 @@ module AiTestHelper
 
     base.extend(ClassMethods)
 
-    # Parallel test processes share one Redis, so each test gets its own empty shared state.
-    base.setup { Ai::SharedState.store = ActiveSupport::Cache::MemoryStore.new }
+    base.setup do
+      # Read from the fixtures before any test can change the tables, since it's kept for the process.
+      AiTestHelper.test_config
+      # Parallel test processes share one Redis, so each test gets its own empty shared state.
+      Ai::SharedState.store = ActiveSupport::Cache::MemoryStore.new
+    end
     base.teardown do
       Ai::Config.override = nil
       AiTestHelper.transport_stub = nil
