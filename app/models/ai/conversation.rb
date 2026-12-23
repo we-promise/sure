@@ -9,8 +9,8 @@
 # - what the person sees: streamed text at most every BROADCAST_INTERVAL, and `reply_error` when
 #   the turn fails or ends without an answer.
 #
-# An external assistant (an agent endpoint, OpenClaw) answers with its own prompt and tools, which
-# reach Sure through MCP, so its turn gets neither. Its first turn on a new session can take
+# An external assistant (an agent endpoint) answers with its own prompt and tools, which reach Sure
+# through MCP, so its turn gets neither. Its first turn on a new session can take
 # minutes on a local model, so its deadline is at least the endpoint's timeout. While it answers,
 # no new background request starts on the local hosts, which may serve its models.
 #

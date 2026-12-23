@@ -14,7 +14,7 @@ class Ai::Router
     feature = feature.to_sym
     spec = Ai::Routes.fetch(feature)
     listed = @config.routes_for(spec[:route_of] || feature)
-                    .select { |route| route.agent? == agent_chat?(feature) && route.serves_user?(@user) }
+               .select { |route| route.agent? == agent_chat?(feature) && route.serves_user?(@user) }
     # The setup's answers first: there's nothing to consent to when nothing could run.
     return Ai::Availability.unavailable(feature, :not_configured) if listed.empty?
 
