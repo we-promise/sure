@@ -647,6 +647,31 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal 42, written.cost_basis_locked_unit_cost
   end
 
+  test "a remap on the written row is kept, and still takes the old row's cost basis" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    earlier_choice, later_choice = %w[ACMEC ACMED].map do |ticker|
+      Security.create!(ticker: ticker, name: ticker, exchange_operating_mic: "XNAS", country_code: "US")
+    end
+    account_provider = link_account_provider!
+    earlier, written = [ iex, nasdaq ].map do |security|
+      account.holdings.create!(security: security, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id)
+    end
+    earlier.set_manual_cost_basis!(42)
+    earlier.remap_security!(earlier_choice)
+    written.remap_security!(later_choice)
+
+    2.times do
+      process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+
+      holding = account.holdings.where(account_provider_id: account_provider.id, date: snapshot_date).sole
+      assert_equal [ later_choice.id, nasdaq.id, true ], [ holding.security_id, holding.provider_security_id, holding.security_locked ]
+      assert_equal 42, holding.cost_basis
+      assert holding.cost_basis_locked?
+    end
+  end
+
   test "the day's rows are locked as they are read, before any is deleted" do
     snapshot_date = Date.current - 1
     iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")

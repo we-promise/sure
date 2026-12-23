@@ -1174,10 +1174,12 @@ class Account::ProviderImportAdapter
   # provider security, so the next sync's report finds the corrected row. A
   # cost basis lock moves with the quantity, figure and time it was set for,
   # which decide whether it still covers the position, unless the target holds
-  # a later one.
+  # a later one. A remap has no time to compare, so one the target already has
+  # stands: it is on the row the user sees as current.
   # Returns the row holding the corrections, or nil when there were none.
   def carry_corrections_onto(from:, target:)
     corrections = corrections_from(from, provider_security_id: nil)
+    corrections = corrections.except(:security, :provider_security_id, :security_locked) if target.security_locked?
     if later_cost_basis_lock?(target, than: from)
       corrections = corrections.except(:cost_basis, :cost_basis_source, :cost_basis_locked)
     elsif from.cost_basis_locked?
