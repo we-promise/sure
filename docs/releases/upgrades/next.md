@@ -9,8 +9,10 @@ still read, as a deprecated source. The [AI guide](../../hosting/ai.md) describe
 
 1. **Back up the database** ([Backups, upgrades and rollbacks](../../hosting/docker.md#backups-upgrades-and-rollbacks)).
    The chat storage migrations move data and can't be undone.
-2. **Let the AI queues drain**, or stop the workers before migrating: chat, categorization and
-   PDF imports in flight are easier to reason about finished than half-moved.
+2. **Let the AI queues drain, then stop the workers.** Stop `web`, wait for `worker` to empty the AI
+   queues, then stop `worker` and upgrade. Stopping the workers alone leaves queued jobs behind, and
+   chat's old job (`AssistantResponseJob`) can't run on this release. If one is left, no chat is
+   lost: the unanswered chat offers Retry, and the job fails in Sidekiq, where you can delete it.
 3. **Upgrade through this release**, not past it: old AI job classes and queues are drained by this
    release only.
 
