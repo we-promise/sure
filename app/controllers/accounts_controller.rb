@@ -387,7 +387,9 @@ class AccountsController < ApplicationController
         @account.update!(plaid_account_id: nil, simplefin_account_id: nil)
         # A reconciliation saved while linked can now anchor the manual ledger.
         if plaid_investment && !@account.holdings.exists? && @account.entries.balance_updates.excluding_scheduled.exists?
-          @account.sync_later
+          # Even a full sync may already have deferred while the link existed.
+          sync = @account.sync_later
+          sync.request_full_resync_while_running if sync.syncing?
         end
 
         # Destroy the SimplefinAccount record so it doesn't cause stale account issues

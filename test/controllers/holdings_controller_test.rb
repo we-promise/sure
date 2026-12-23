@@ -408,6 +408,25 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("holdings.sync_prices.unavailable"), flash[:alert]
   end
 
+  test "price refresh reports deferred Plaid valuation in HTML and Turbo" do
+    link = AccountProvider.create!(provider: plaid_accounts(:one), account: @account)
+    @holding.update!(account_provider: link, date: Date.yesterday)
+    Account::ProviderImportAdapter.new(@account).import_trade(security: @holding.security, quantity: 1, price: 10,
+      amount: 10, currency: "USD", date: Date.current, external_id: "later", source: "plaid")
+    Security.any_instance.stubs(:import_provider_prices).returns([ 31, nil ])
+    Security.any_instance.stubs(:import_provider_details)
+    assert @account.reload.defer_plaid_materialization?
+
+    post sync_prices_holding_path(@holding)
+    assert_nil flash[:notice]
+    assert_equal I18n.t("holdings.sync_prices.deferred"), flash[:alert]
+
+    post sync_prices_holding_path(@holding), as: :turbo_stream
+    assert_response :success
+    assert_includes response.body, I18n.t("holdings.sync_prices.deferred")
+    assert_select "turbo-stream[target='#{dom_id(@holding, :market_value)}']", count: 0
+  end
+
   test "sync_prices syncs market data and redirects with notice" do
     Security.any_instance.expects(:import_provider_prices).with(
       start_date: 31.days.ago.to_date,

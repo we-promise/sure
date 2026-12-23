@@ -19,6 +19,7 @@ en:
       success: Security reset to provider value.
       failed: Couldn't reset the security. Nothing was changed, please try again.
     sync_prices:
+      deferred: Prices updated. Account values will refresh after Plaid supplies an updated holdings snapshot.
       success: Market data synced successfully.
       unavailable: Market data sync is not available for offline securities.
       provider_error: Could not fetch latest prices. Please try again in a few minutes.

@@ -3463,15 +3463,21 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Account is not linked to a provider", flash[:alert]
   end
 
+  test "unlink requests another rebuild when a full sync already deferred" do
+    ledger = reconciled_provisional_ledger
+    running = ledger.syncs.sole
+    running.update!(status: "syncing", window_start_date: nil, window_end_date: nil)
+    Balance::Materializer.new(ledger).materialize_balances
+    assert_empty ledger.balances
+
+    delete unlink_account_url(ledger)
+
+    assert_predicate ledger.reload, :unlinked?
+    assert_predicate running.reload, :full_resync_requested?
+  end
+
   test "unlink schedules a deferred Plaid ledger with an effective manual reconciliation" do
-    ledger = @user.family.accounts.create!(name: "Provisional", accountable: Investment.new,
-      balance: 0, cash_balance: 0, currency: "USD")
-    feed = plaid_accounts(:one)
-    feed.update!(raw_holdings_payload: {})
-    AccountProvider.create!(account: ledger, provider: feed)
-    feed.reload.mark_provisional_ledger!(ledger)
-    assert_predicate ledger.create_reconciliation(balance: 100, date: Date.current), :success?
-    assert ledger.reload.defer_plaid_materialization?
+    ledger = reconciled_provisional_ledger
     ledger.syncs.sole.update!(status: "completed")
 
     assert_difference -> { ledger.syncs.count }, 1 do
@@ -3909,6 +3915,18 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def reconciled_provisional_ledger
+      ledger = @user.family.accounts.create!(name: "Provisional", accountable: Investment.new,
+        balance: 0, cash_balance: 0, currency: "USD")
+      feed = plaid_accounts(:one)
+      feed.update!(raw_holdings_payload: {})
+      AccountProvider.create!(account: ledger, provider: feed)
+      feed.reload.mark_provisional_ledger!(ledger)
+      assert_predicate ledger.create_reconciliation(balance: 100, date: Date.current), :success?
+      assert ledger.reload.defer_plaid_materialization?
+      ledger
+    end
+
     # A manual (unsynced) account with no entries, so counts stay exact.
     def create_manual_account
       @user.family.accounts.create!(
