@@ -1,0 +1,54 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+# Akahu's translations sit under the keys the provider kit reads. Missing
+# translations fall back to English without failing a test, so each kept
+# translation is checked directly.
+class AkahuItem::LocalesTest < ActiveSupport::TestCase
+  KIT_KEYS = %w[
+    default_connection_name
+    link_accounts.no_api_token link_accounts.invalid_account_type
+    select_existing_account.all_accounts_already_linked
+    link_existing_account.provider_account_already_linked
+    setup_accounts.no_api_token
+  ].freeze
+
+  ORPHANED_KEYS = %w[
+    provider_panel.default_connection_name
+    link_accounts.no_credentials_configured link_accounts.unsupported_account_type
+    select_existing_account.no_accounts_found
+    link_existing_account.akahu_account_already_linked
+    setup_accounts.no_credentials setup_accounts.choose_account_type_description
+    destroy.unlink_failed
+  ].freeze
+
+  test "every locale keeps its translations under the keys the kit reads" do
+    assert_operator locales.size, :>=, 16
+
+    locales.each do |locale|
+      missing = KIT_KEYS.reject { |key| I18n.exists?("akahu_items.#{key}", locale, fallback: false) }
+      assert_empty missing, "#{locale} is missing #{missing.join(", ")}"
+    end
+  end
+
+  test "no locale keeps keys nothing reads" do
+    (locales + [ :en ]).each do |locale|
+      orphaned = ORPHANED_KEYS.select { |key| I18n.exists?("akahu_items.#{key}", locale, fallback: false) }
+      assert_empty orphaned, "#{locale} still has #{orphaned.join(", ")}"
+    end
+  end
+
+  test "carried translations keep their wording" do
+    assert_equal "Akahu-Verbindung", I18n.t("akahu_items.default_connection_name", locale: :de)
+    assert_equal "Diese Kontoart unterstützt Akahu nicht.", I18n.t("akahu_items.link_accounts.invalid_account_type", locale: :de)
+    assert_equal "Dieses Akahu-Konto ist bereits verknüpft.", I18n.t("akahu_items.link_existing_account.provider_account_already_linked", locale: :de)
+    assert_equal "Richte zuerst deine Akahu-Zugangsdaten ein.", I18n.t("akahu_items.setup_accounts.no_api_token", locale: :de)
+    assert_equal "Configure Akahu in provider settings first.", I18n.t("akahu_items.link_accounts.no_api_token", locale: :en)
+  end
+
+  private
+    def locales
+      Dir[Rails.root.join("config/locales/views/akahu_items/*.yml")].map { |path| File.basename(path, ".yml").to_sym } - [ :en ]
+    end
+end
