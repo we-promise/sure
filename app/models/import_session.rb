@@ -272,6 +272,8 @@ class ImportSession < ApplicationRecord
     # A property and its cost tag can arrive in different chunks, so the links
     # are restored again once every tag is in.
     chunks.each { |import| import.link_property_cost_tags!(import_session: self) }
+    # Before completing: until then the AutoPoster leaves these series alone.
+    generate_restored_occurrences
 
     update!(status: :complete, summary: aggregate_chunk_summaries, error_details: {})
     enqueue_family_sync
@@ -303,6 +305,19 @@ class ImportSession < ApplicationRecord
 
         update!(status: :importing, error_details: {}) unless importing?
         true
+      end
+    end
+
+    # A series generates nothing while its restore runs (see
+    # RecurringTransaction#restore_in_progress?), as its rules can arrive in a
+    # later chunk than the series itself.
+    def generate_restored_occurrences
+      restored = source_mappings.where(target_type: "RecurringOccurrence").select(:target_id)
+      family.recurring_transactions
+            .where(id: source_mappings.where(target_type: "RecurringTransaction").select(:target_id))
+            .includes(:recurrence_rules)
+            .find_each do |series|
+        RecurringTransaction::OccurrenceGenerator.new(series).generate_restored!(restored_ids: restored)
       end
     end
 

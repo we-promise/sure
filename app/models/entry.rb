@@ -97,6 +97,7 @@ class Entry < ApplicationRecord
 
   before_destroy :prevent_individual_child_deletion, if: :split_child?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
+  after_update :sync_auto_posted_payment, if: -> { saved_change_to_amount? || saved_change_to_date? }
 
   # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
@@ -1144,6 +1145,14 @@ class Entry < ApplicationRecord
 
     def split_part_transaction_ids
       child_entries.where(entryable_type: "Transaction").select(:entryable_id)
+    end
+
+    # An entry the app booked for a bill is corrected by editing it, so the
+    # bill's payment follows the edit.
+    def sync_auto_posted_payment
+      recurring_allocations.where(source: "auto_posted").includes(:recurring_occurrence).each do |allocation|
+        RecurringTransaction::Allocator.new(allocation.recurring_occurrence).sync_auto_posted!(allocation)
+      end
     end
 
     # Remembers the earliest date this entry had before any save that changed

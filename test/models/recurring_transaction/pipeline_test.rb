@@ -79,6 +79,26 @@ class RecurringTransaction::PipelineTest < ActiveSupport::TestCase
     end
   end
 
+  test "run! survives the run after a one-off bill was posted" do
+    due = Date.current
+    series = @family.recurring_transactions.new(
+      name: "Security Deposit", account: @account, amount: 900, currency: "USD", bill_type: "bill",
+      expected_day_of_month: due.day, anchor_date: due, last_occurrence_date: due, next_expected_date: due,
+      status: "active", manual: true, auto_post: true
+    )
+    RecurringTransaction::FrequencyPreset.apply(series, preset: "once", once_on: due)
+    series.save!
+
+    assert_difference -> { @account.entries.where(name: "Security Deposit").count }, 1 do
+      2.times { RecurringTransaction::Pipeline.new(@family).run! }
+    end
+
+    series.reload
+    assert_equal due, series.next_expected_date
+    assert_equal 1, series.occurrence_count
+    assert series.recurring_occurrences.sole.paid?
+  end
+
   test "run! removes suggestions detected from charges later confirmed as transfer legs" do
     travel_to Date.new(2026, 8, 10) do
       savings = accounts(:connected)

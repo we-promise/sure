@@ -10,8 +10,9 @@ class RecurringTransaction
   # the payment until the user says otherwise.
   #
   # The posted transaction is an ordinary one. Editing or deleting it is how
-  # the user corrects a month that differed; deleting it leaves the occurrence
-  # paid, so it is not posted again.
+  # the user corrects a month that differed: an edited amount or date carries
+  # over to the payment (see Allocator#sync_auto_posted!), and deleting it
+  # leaves the occurrence paid, so it is not posted again.
   class AutoPoster
     attr_reader :family
 
@@ -70,6 +71,9 @@ class RecurringTransaction
           series.account&.lock!
           next unless postable?(occurrence, series, as_of)
           next if entered_since?(series, occurrence, matched_at)
+          # A deposit close to the expected pay is neither linked nor suggested,
+          # so it is asked for here; the payday waits for the user to link it.
+          next if series.typed_income? && Matcher.new(family).plausible_payment?(occurrence)
 
           entry = series.account.entries.create!(
             date: occurrence.effective_due_on,

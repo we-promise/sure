@@ -381,6 +381,95 @@ class RecurringTransaction::AutoPosterTest < ActiveSupport::TestCase
     end
   end
 
+  test "is not due for a series whose account was linked to a provider later" do
+    travel_to(@today) { declare_series }
+    Account.where(id: @account.id).update_all(plaid_account_id: plaid_accounts(:one).id)
+
+    travel_to @today do
+      assert_not poster.due?
+      assert_not @family.recurring_transactions.auto_posting.exists?
+    end
+  end
+
+  test "leaves a payday when a deposit too far off to link could be the pay" do
+    series = travel_to(@today) { declare_series(name: "Salary", amount: -2000, bill_type: "income") }
+    deposit = create_transaction(account: @account, date: @today, amount: -2100, name: "Salary")
+
+    travel_to @today do
+      RecurringTransaction::Matcher.new(@family).run!
+      occurrence = series.recurring_occurrences.find_by!(due_on: @today)
+      assert_empty occurrence.allocations
+
+      assert_no_difference -> { @account.entries.count } do
+        assert_equal 0, poster.post_due!
+      end
+      assert occurrence.reload.scheduled?
+      assert_empty occurrence.allocations
+
+      # Told it is something else, the deposit no longer holds the payday up.
+      RecurringMatchRejection.create!(recurring_transaction: series, entry: deposit)
+      assert_equal 1, poster.post_due!
+    end
+  end
+
+  test "an unrelated deposit does not hold a payday up" do
+    travel_to(@today) { declare_series(name: "Salary", amount: -2000, bill_type: "income") }
+    create_transaction(account: @account, date: @today, amount: -2100, name: "Tax refund")
+    create_transaction(account: @account, date: @today, amount: -500, name: "Salary")
+
+    travel_to(@today) { assert_equal 1, poster.post_due! }
+  end
+
+  test "editing a posted transaction corrects the payment and keeps the expected amount" do
+    series = travel_to(@today) { declare_series(amount: 100) }
+    travel_to(@today) { poster.post_due! }
+    occurrence = series.recurring_occurrences.find_by!(due_on: @today)
+
+    @account.entries.find_by!(name: "Rent").update!(amount: 80, date: @today - 2.days)
+
+    allocation = occurrence.allocations.sole
+    assert_equal 80, allocation.allocated_amount
+    assert_equal 80, allocation.source_amount
+    assert_equal @today - 2.days, allocation.paid_on
+    assert_equal 100, occurrence.reload.expected_amount
+    assert occurrence.paid?
+
+    series.update!(amount_strategy: "last")
+    following = series.recurring_occurrences.where("due_on > ?", @today).order(:due_on).first
+    assert_equal 80, following.resolved_expected_amount
+  end
+
+  test "editing posted income corrects the payment as a magnitude" do
+    series = travel_to(@today) { declare_series(name: "Salary", amount: -3000, bill_type: "income") }
+    travel_to(@today) { poster.post_due! }
+
+    @account.entries.find_by!(name: "Salary").update!(amount: -3300)
+
+    assert_equal 3300, series.recurring_occurrences.find_by!(due_on: @today).allocations.sole.allocated_amount
+  end
+
+  test "editing a posted transaction leaves a payment that is not the only one" do
+    series = travel_to(@today) { declare_series(amount: 100) }
+    travel_to(@today) { poster.post_due! }
+    occurrence = series.recurring_occurrences.find_by!(due_on: @today)
+    posted = occurrence.allocations.sole
+    RecurringTransaction::Allocator.new(occurrence).allocate!(amount: 20, paid_on: @today)
+
+    @account.entries.find_by!(name: "Rent").update!(amount: 80)
+
+    assert_equal 100, posted.reload.allocated_amount
+  end
+
+  test "editing a posted transaction into a refund or zero leaves the payment" do
+    series = travel_to(@today) { declare_series(amount: 100) }
+    travel_to(@today) { poster.post_due! }
+    entry = @account.entries.find_by!(name: "Rent")
+
+    [ 0, -100 ].each { |amount| entry.update!(amount: amount) }
+
+    assert_equal 100, series.recurring_occurrences.find_by!(due_on: @today).allocations.sole.allocated_amount
+  end
+
   private
     def poster
       RecurringTransaction::AutoPoster.new(@family)
