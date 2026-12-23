@@ -261,7 +261,9 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
                            entryable: Trade.new(security: target, qty: 10, price: 50, currency: "USD"))
     @eodhd = FakeProvider.new((90.days.ago.to_date..Date.current).index_with { 200 })
     Security.stubs(:provider_for).with("eodhd").returns(@eodhd)
-    Balance::Materializer.any_instance.stubs(:materialize_balances)
+    materializer = stub(materialize_balances: nil)
+    Balance::Materializer.stubs(:new).returns(materializer)
+    Balance::Materializer.expects(:new).with(holder, strategy: :forward, security_ids: [ target.id ]).once.returns(materializer)
 
     switch = switch_to("AAPL.EUFUND", "EUFUND")
 
