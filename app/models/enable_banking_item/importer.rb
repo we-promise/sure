@@ -461,11 +461,12 @@ class EnableBankingItem::Importer
       remaining = signed_balance_amount(available)
       return if remaining.nil? || remaining < 0
 
-      # Keep the booked balance's sign: a DBIT debt adds to the limit, while a
-      # CRDT overpayment means the card holds more than its limit and must
-      # subtract from it.
+      # The booked balance's sign cannot distinguish an overpaid card (CRDT)
+      # from card debt a bank reports without a debit sign. The processor
+      # treats card balances as absolute debt, so a positive booked balance
+      # cannot be subtracted without risking a limit that is too low; abstain.
       booked_balance = signed_balance_amount(booked)
-      return if booked_balance.nil?
+      return if booked_balance.nil? || booked_balance.positive?
 
       pending_holds = pending_card_holds(enable_banking_account, available, booked)
       return if pending_holds.nil?

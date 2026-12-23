@@ -252,7 +252,7 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("10000"), account.reload.accountable.credit_limit
   end
 
-  test "an overpaid card subtracts its credit balance from the recovered limit" do
+  test "an overpaid card does not infer a limit from a positive booked balance" do
     account = link_account(CreditCard.create!)
     reference_date = Date.current.to_s
     @mock_provider.stubs(:get_account_balances).returns(
@@ -274,7 +274,30 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
 
     assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
 
-    assert_equal BigDecimal("10000"), account.reload.accountable.credit_limit
+    assert_nil account.reload.accountable.credit_limit
+  end
+
+  test "an unsigned booked card balance does not produce a wrong limit" do
+    account = link_account(CreditCard.create!)
+    reference_date = Date.current.to_s
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        {
+          balance_type: "CLBD",
+          balance_amount: { amount: "3000.00", currency: "EUR" },
+          reference_date: reference_date
+        },
+        {
+          balance_type: "CLAV",
+          balance_amount: { amount: "7000.00", currency: "EUR" },
+          reference_date: reference_date
+        }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_nil account.reload.accountable.credit_limit
   end
 
   test "interim available credit adds pending card holds back into the recovered limit" do
