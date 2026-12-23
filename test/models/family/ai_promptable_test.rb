@@ -23,10 +23,21 @@ class Family::AiPromptableTest < ActiveSupport::TestCase
     assert_equal "MERCHANTS", instructions(:detect_merchants, "detect_merchants_anthropic", :anthropic)
   end
 
-  test "the editor's default is the prompt in the viewer's language, as chat picks it" do
-    Ai::Prompt.expects(:template).with(@family.ai_prompt_folder(:detect_merchants), "instructions", :de).returns("detect_merchants/instructions")
+  test "chat's default is in the viewer's language, as chat picks it" do
+    Ai::Prompt.expects(:template).with(@family.ai_prompt_folder(:chat_system), "instructions", :de).returns("chat_system/instructions")
 
-    I18n.with_locale(:de) { @family.ai_prompt_default(:detect_merchants) }
+    I18n.with_locale(:de) { @family.ai_prompt_default(:chat_system) }
+  end
+
+  test "the other defaults are in the household's language, as their generations pick it" do
+    @family.update!(locale: "fr")
+
+    %i[categorize_transactions detect_merchants].each do |key|
+      folder = @family.ai_prompt_folder(key)
+      Ai::Prompt.expects(:template).with(folder, "instructions", "fr").returns("#{folder}/instructions")
+
+      I18n.with_locale(:de) { @family.ai_prompt_default(key) }
+    end
   end
 
   test "a prompt folder's part is its locale's file when there is one, else the base" do
