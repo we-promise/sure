@@ -621,6 +621,28 @@ class ExchangeRate::ImporterTest < ActiveSupport::TestCase
     assert_nil ExchangeRatePair.find_by!(from_currency: "USD", to_currency: "EUR").first_provider_rate_on
   end
 
+  # A cleared start is unknown, not covered: the next import from an older
+  # entry asks the provider again and records where its history really starts.
+  test "the next import from an older entry records the start that a refresh cleared" do
+    ExchangeRate.delete_all
+    ExchangeRatePair.delete_all
+    ExchangeRatePair.create!(from_currency: "USD", to_currency: "EUR", first_provider_rate_on: 12.days.ago.to_date, provider_name: ExchangeRate.provider_name)
+    @provider.stubs(:fetch_exchange_rates).with { |start_date:, **| @fetched_from = start_date }.returns(
+      provider_success_response(daily_rates(15.days.ago.to_date..Date.current)),
+      provider_success_response(daily_rates(40.days.ago.to_date..Date.current))
+    )
+
+    ExchangeRate::Importer.new(
+      exchange_rate_provider: @provider, from: "USD", to: "EUR", start_date: 10.days.ago.to_date, end_date: Date.current, clear_cache: true
+    ).import_provider_rates
+    assert_nil ExchangeRatePair.find_by!(from_currency: "USD", to_currency: "EUR").first_provider_rate_on
+
+    import_usd_eur(start_date: 60.days.ago.to_date)
+
+    assert_equal get_provider_fetch_start_date(60.days.ago.to_date), @fetched_from
+    assert_equal 40.days.ago.to_date, ExchangeRatePair.find_by!(from_currency: "USD", to_currency: "EUR").first_provider_rate_on
+  end
+
   test "pre-coverage fallback picks earliest valid provider row, skipping zero leaders" do
     ExchangeRate.delete_all
     ExchangeRatePair.delete_all
