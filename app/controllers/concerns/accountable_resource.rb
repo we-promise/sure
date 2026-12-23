@@ -121,6 +121,7 @@ module AccountableResource
         # and a second save would leave it nothing to lock.
         @account.assign_attributes(update_params)
         @account.cost_basis_method = cost_basis_method if cost_basis_method && @account.supports_trades?
+        yield if block_given?
         # Saving the accountable touches the account through another instance
         # of it, and Rails runs after_commit only on the last instance saved in
         # the transaction: the logo upload and the domain's logo fetch would
