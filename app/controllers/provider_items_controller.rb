@@ -86,9 +86,11 @@ class ProviderItemsController < ApplicationController
   end
 
   def link_accounts
+    account_ids = Array(params[:account_ids]).map(&:to_s)
     result = account_flow.link_new_accounts_result(
-      account_ids: params[:account_ids] || [],
-      accountable_type: params[:accountable_type] || "Depository"
+      account_ids: account_ids,
+      accountable_type: params[:accountable_type] || "Depository",
+      account_extras: permitted_account_extras(account_ids)
     )
 
     redirect_with_navigation(result, return_to: safe_return_to_path)
@@ -127,7 +129,11 @@ class ProviderItemsController < ApplicationController
 
   def setup_accounts
     @api_error = account_flow.import_accounts_with_user_facing_error
-    provider_accounts = account_flow.unlinked_provider_accounts
+    provider_accounts = if @api_error.present? && setup_requires_successful_fetch?
+      []
+    else
+      account_flow.unlinked_provider_accounts
+    end
     instance_variable_set(:"@#{provider_key}_accounts", provider_accounts)
     @account_type_options = account_flow.account_type_options
     @account_type_options_by_account = account_flow.account_type_options_by_account(provider_accounts)
@@ -171,6 +177,11 @@ class ProviderItemsController < ApplicationController
       false
     end
 
+    # Some providers allow setup from stored accounts when a refresh fails.
+    def setup_requires_successful_fetch?
+      false
+    end
+
     def declaration
       @declaration ||= self.class.connection_declaration
     end
@@ -207,7 +218,7 @@ class ProviderItemsController < ApplicationController
     def handle_selection_result(result, empty_path:, api_return_path:)
       case result.status
       when :empty, :account_already_linked
-        redirect_to empty_path, alert: result.message
+        frame_redirect_to empty_path, alert: result.message
       when :no_api_token, :select_connection
         redirect_to settings_providers_path, alert: result.message
       when :setup_required
@@ -291,11 +302,15 @@ class ProviderItemsController < ApplicationController
     # The provider's declared extra fields for each of the connection's
     # accounts, leaving out blanks so a stored value stays.
     def sanitized_account_extras
+      permitted_account_extras(allowed_account_ids)
+    end
+
+    def permitted_account_extras(account_ids)
       fields = account_flow_class.setup_extra_fields
       raw_params = params[:account_extras]
       return {} if fields.empty? || !raw_params.is_a?(ActionController::Parameters)
 
-      allowed_account_ids.each_with_object({}) do |account_id, sanitized|
+      account_ids.each_with_object({}) do |account_id, sanitized|
         extras = raw_params[account_id]
         next unless extras.is_a?(ActionController::Parameters)
 

@@ -133,11 +133,6 @@ class RedbarkItem < ProviderItem
     redbark_accounts.joins(:account_provider)
   end
 
-  # Unlinked accounts still awaiting setup (no AccountProvider link, not skipped by the user)
-  def unlinked_redbark_accounts
-    redbark_accounts.needs_setup
-  end
-
   def sync_status_summary
     if account_counts[:total] == 0
       I18n.t("redbark_items.sync_status.no_accounts")
@@ -183,6 +178,10 @@ class RedbarkItem < ProviderItem
 
   def credentials_configured?
     api_key.present?
+  end
+
+  def credentials_update_required?
+    requires_update?
   end
 
   private
