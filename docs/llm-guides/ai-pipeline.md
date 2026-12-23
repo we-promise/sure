@@ -441,7 +441,8 @@ flowchart LR
   `ai-live` label, and every `v*` tag, runs the live tests and evals with repository secrets. Its
   OpenAI key is a Vercel AI Gateway key, so the evals run `openai/gpt-6-luna` through
   `https://ai-gateway.vercel.sh/v1` with OpenAI's prompts, and the transport tests through the
-  `vercel/` route. Each eval job loads an AI config file from `test/support/ai_configs/evals/`.
+  `vercel/` route. Without the key, a PR's comment says the evals were skipped, and a tag's job
+  fails. Each eval job loads an AI config file from `test/support/ai_configs/evals/`.
 - End to end: `test/e2e/ai/` drives categorize (Kilo, Jev and a Jev shadow run), merchant
   detection, bill setup, PDF import, documents and a browser chat round-trip through their jobs
   and pages, on free live models configured through AI config files
