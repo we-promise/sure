@@ -354,7 +354,13 @@ pl:
     show:
       edit: Edytuj rachunek
     smart_configurations:
+      create:
+        title: "Sugestie AI dla: %{name}"
+        waiting: Sprawdzanie historii płatności tego rachunku, aby ocenić jego konfigurację.
+        worker_unhealthy: Proces w tle, który wykonuje pracę AI, może nie działać albo mieć zaległości.
+        failed: Nie udało się rozpocząć analizy. Konfiguracja tego rachunku pozostała bez zmian.
       show:
+        stop: Zatrzymaj
         apply: Zastosuj zaznaczone
         autopay_off: Wyłączona
         autopay_on: Włączona
@@ -367,6 +373,8 @@ pl:
         field_name: Nazwa
         field_schedule: Harmonogram
         intro: Zaznacz zmiany do zastosowania. Niezaznaczone pozostaną bez zmian.
+        stopped: Zatrzymano. Model może nadal dokończyć to żądanie; nic tutaj się nie zmieni.
+        back: Wróć do rachunku
         no_changes: Ten rachunek już odpowiada swojej historii płatności. Nie ma nic
           do zmiany.
         title: Sugestie AI dla %{name}

@@ -241,6 +241,8 @@ vi:
       invalid_account: "Không tìm thấy tài khoản."
     publish:
       started: "Quá trình nhập đã bắt đầu trong nền."
+      enqueue_failed: Không thể xếp hàng nhập. Chưa có gì được đăng — vui lòng thử lại.
+      already_claimed: Nhập này đang được xử lý. Kiểm tra lại sau một lát.
       max_rows_exceeded: "Tệp nhập vượt quá số hàng tối đa là %{max}."
     revert:
       started: "Đang hoàn tác nhập dữ liệu trong nền."
@@ -330,6 +332,7 @@ vi:
         status:
           in_progress: Đang xử lý
           uploading: Đang xử lý hàng
+          cancelled: Đã dừng
           reverting: Đang hoàn tác
           revert_failed: Hoàn tác thất bại
           complete: Hoàn thành
@@ -358,6 +361,8 @@ vi:
       import_file: Nhập tài liệu
       import_file_description: Phân tích bằng AI cho PDF và tải lên tệp tìm kiếm được
       requires_account: Nhập tài khoản trước để mở khóa tùy chọn này.
+      failed_documents_title: Một số tài liệu không thể lập chỉ mục
+      failed_documents_description: Chúng không thể tìm kiếm được. Tải lên lại để thử lần nữa.
       resume: Tiếp tục nhập %{type}
       sources: Nguồn
       title: Nhập mới
@@ -371,7 +376,7 @@ vi:
       invalid_pdf: Tệp đã tải lên không phải PDF hợp lệ.
       document_too_large: Tệp tài liệu quá lớn. Kích thước tối đa là %{max_size}MB.
       invalid_document_file_type: Loại tệp tài liệu không hợp lệ cho kho vector hiện tại.
-      document_uploaded: Đã tải lên tài liệu thành công.
+      document_uploaded: Đã tải lên; sẽ tìm kiếm được sau khi được lập chỉ mục.
       document_upload_failed: Không thể tải tài liệu lên kho vector. Vui lòng thử lại.
       invalid_ndjson_file_type: Loại hoặc định dạng tệp không hợp lệ. Vui lòng tải lên tệp xuất .ndjson hoặc .json hợp lệ.
       document_provider_not_configured: Chưa cấu hình kho vector để tải tài liệu lên.
@@ -388,6 +393,7 @@ vi:
       back_to_imports: Quay lại nhập dữ liệu
     errors:
       custom_column_requires_inflow: "Nhập cột tùy chỉnh yêu cầu phải chọn cột dòng vào"
+      blank_dates: Nhập ngày cho mọi dòng trước khi đăng.
     document_types:
       bank_statement: Sao kê ngân hàng
       credit_card_statement: Sao kê thẻ tín dụng
@@ -400,6 +406,8 @@ vi:
       processing_title: Đang xử lý PDF
       processing_description: Chúng tôi đang phân tích tài liệu bằng AI. Quá trình này có thể mất chút thời gian. Bạn sẽ nhận email khi phân tích hoàn tất.
       check_status: Kiểm tra trạng thái
+      stop: Dừng
+      stopped_title: Đã dừng xử lý
       back_to_dashboard: Quay lại bảng điều khiển
       failed_title: Xử lý thất bại
       failed_description: Chúng tôi không thể xử lý tài liệu PDF. Vui lòng thử lại hoặc liên hệ hỗ trợ.
@@ -415,6 +423,57 @@ vi:
       unknown_state_description: Nhập này ở trạng thái không mong đợi. Vui lòng quay lại nhập dữ liệu.
       processing_failed_with_message: "%{message}"
       processing_failed_generic: "Xử lý thất bại: %{error}"
+      account_errors:
+        no_credit: Tài khoản nhà cung cấp AI không còn tín dụng.
+        unauthorized: Nhà cung cấp AI đã từ chối khóa API của nó.
+        rate_limited: Nhà cung cấp AI đang giới hạn tốc độ tài khoản.
+        model_missing: Nhà cung cấp AI không có mô hình đã cấu hình.
+      errors:
+        unavailable:
+          default: Không có mô hình nào được thiết lập trên phiên bản này có thể đọc PDF này.
+          not_configured: Nhập PDF cần một nhà cung cấp AI. Nhờ quản trị viên thiết lập một nhà cung cấp.
+          capability_missing: Mô hình AI được thiết lập trên phiên bản này không đọc được tài liệu.
+          no_text_layer: PDF này là bản quét không có văn bản, nên không thể đọc như văn bản. Đọc theo Tự động, Hình ảnh hoặc OCR nếu một mô hình được thiết lập ở đây có thể đọc các trang quét.
+          needs_documents: Mô hình AI được thiết lập ở đây không tự đọc được tệp PDF. Hãy đọc dưới dạng văn bản hoặc hình ảnh.
+          needs_vision: Mô hình AI được thiết lập ở đây không đọc được ảnh trang. Hãy đọc dưới dạng văn bản.
+          needs_ocr_route: Chưa thiết lập mô hình OCR nào trên phiên bản này.
+          too_large: PDF này vượt quá mức nhà cung cấp AI chấp nhận cho một tệp. Hãy chia nhỏ thành các tệp nhỏ hơn, hoặc đọc dưới dạng văn bản hoặc hình ảnh.
+          page_too_large: Một trang trong PDF này quá lớn để đọc dưới dạng hình ảnh. Lưu PDF với kích thước trang nhỏ hơn rồi tải lên lại.
+          missing_binary: "Máy chủ này không thể chuyển các trang PDF thành hình ảnh: pdftoppm (poppler-utils) chưa được cài. Nhờ quản trị viên cài đặt."
+          render_failed: Máy chủ này không thể chuyển các trang PDF thành hình ảnh. Thử lại, hoặc nhờ quản trị viên kiểm tra nhật ký.
+          unreadable: Không thể mở tệp này dưới dạng PDF.
+          invalid_output: Mô hình AI được thiết lập ở đây đã trả lời, nhưng không theo dạng Sure có thể đọc như một bản sao kê. Thử cách đọc khác, hoặc một mô hình tuân theo hướng dẫn JSON.
+      read_as:
+        label: Đọc PDF theo
+        options:
+          auto: Tự động
+          pdf: PDF
+          images: Hình ảnh
+          ocr: OCR
+          text: Văn bản
+        unavailable: "%{option} (%{reason})"
+        reasons:
+          needs_documents: cần một mô hình đọc được PDF
+          needs_vision: cần một mô hình thị giác
+          needs_ocr_route: cần một mô hình OCR
+      reread:
+        label: Đọc lại theo
+        submit: Đọc lại
+        success: Đang đọc lại bản sao kê.
+        enqueue_failed: Không thể xếp hàng đọc lại, nên kết quả đọc hiện tại được giữ nguyên. Vui lòng thử lại.
+        not_allowed: Lần nhập này không thể đọc lại sau khi các giao dịch đã được đăng.
+      review_flag:
+        title: Kiểm tra các giao dịch này trước khi đăng
+        description: Bản sao kê được đọc theo %{way}, và việc trích xuất không đạt các kiểm tra này, nên một số dòng có thể sai hoặc thiếu.
+        checks:
+          balances: Không tìm thấy số dư đầu kỳ và cuối kỳ của bản sao kê, nên không thể đối chiếu các giao dịch với chúng.
+          reconciles: Số dư đầu kỳ cộng mọi giao dịch không bằng số dư cuối kỳ.
+          amounts_in_source: Một số số tiền không xuất hiện trong văn bản của bản sao kê.
+          dates_anchored: Nhiều ngày không khớp với ngày in cạnh số tiền của chúng.
+          complete: Một số trang không đọc được, nên có thể thiếu giao dịch.
+        confirm_title: Đăng các giao dịch không đạt kiểm tra?
+        confirm_body: Một số dòng có thể sai hoặc thiếu. Hãy xem lại trước, hoặc đọc lại bản sao kê theo cách khác.
+        confirm_button: Vẫn đăng
       ready_for_review_title: Sẵn sàng xem xét
       ready_for_review_description: "Chúng tôi đã trích xuất %{count} giao dịch từ sao kê. Xem xét và xuất bản để thêm vào tài khoản."
       transactions_extracted: Giao dịch đã trích xuất

@@ -1,0 +1,7 @@
+---
+ro:
+  admin:
+    system_health:
+      show:
+        labels:
+          undelivered_ai_runs: Rulări IA în așteptarea redistribuirii

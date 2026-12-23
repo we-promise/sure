@@ -7,6 +7,8 @@ de:
       document_type_label: Dokumenttyp
       summary_label: KI-Zusammenfassung
       transactions_note: Dieses Dokument scheint Buchungen zu enthalten. Du kannst diese jetzt extrahieren und prüfen.
+      review_flag_note: Einige der ausgelesenen Transaktionen haben ihre Prüfungen nicht bestanden, daher können manche Zeilen falsch sein oder fehlen. Prüfe sie vor dem Veröffentlichen.
+      unchecked_note: Anfangs- und Endsaldo des Kontoauszugs wurden nicht gefunden, daher ließen sich die ausgelesenen Transaktionen nicht vollständig prüfen. Prüfe sie vor dem Veröffentlichen.
       document_stored_note: Dieses Dokument wurde zu deiner Referenz gespeichert. Es kann für Kontext in zukünftigen KI-Gesprächen verwendet werden.
       next_steps_label: Was als Nächstes?
       next_steps_intro: "Du hast mehrere Möglichkeiten:"

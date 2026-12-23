@@ -79,6 +79,7 @@ nl:
     enhance:
       success: "Verbetering van providerhandelaren gestart. Handelaren worden binnenkort verbeterd en duplicaten samengevoegd."
       already_running: "Verbetering is al bezig. Wacht tot deze is voltooid."
+      enqueue_failed: De verbetering kon niet worden gestart. Probeer het over een moment opnieuw.
     update:
       success: "Handelaar succesvol bijgewerkt"
       converted_success: "Handelaar succesvol geconverteerd en bijgewerkt"

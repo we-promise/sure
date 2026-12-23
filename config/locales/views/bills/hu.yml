@@ -1,0 +1,17 @@
+---
+hu:
+  bills:
+    smart_configurations:
+      create:
+        title: "AI-javaslatok: %{name}"
+        waiting: Az ismétlődő fizetés fizetési előzményeit olvassuk, hogy ellenőrizzük a beállításait.
+        worker_unhealthy: Lehet, hogy az AI-munkákat futtató háttérfolyamat leállt, vagy torlódás van.
+        failed: Nem sikerült elindítani az elemzést. Az ismétlődő fizetés beállításai nem változtak.
+      show:
+        stop: Leállítás
+        stopped: Leállítva. A modell még befejezheti ezt a kérést; itt semmi nem változik.
+        back: Vissza az ismétlődő fizetéshez
+    all:
+      current_bills: Aktuális ismétlődő fizetések
+    index:
+      notices_heading: Változások

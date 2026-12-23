@@ -68,6 +68,7 @@ vi:
     enhance:
       success: Quá trình cải thiện nhà cung cấp dịch vụ đã bắt đầu. Các nhà cung cấp sẽ được cải thiện và các bản trùng lặp sẽ được hợp nhất trong thời gian ngắn.
       already_running: Quá trình cải thiện đang diễn ra. Vui lòng chờ cho đến khi hoàn tất.
+      enqueue_failed: Không thể bắt đầu nâng cao. Vui lòng thử lại sau một lát.
     update:
       success: Nhà cung cấp đã được cập nhật thành công
       converted_success: Nhà cung cấp đã được chuyển đổi và cập nhật thành công

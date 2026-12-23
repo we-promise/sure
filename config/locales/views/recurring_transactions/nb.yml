@@ -77,8 +77,16 @@ nb:
       covered_income_confirm: "Legg til inntekt"
       covered_income_create_anyway: "Legg til en egen inntekt likevel"
     smart_fills:
+      stop: Stopp
       create:
         failed: Kunne ikke analysere betalingshistorikken akkurat nå. Skjemaet beholdt transaksjonens egne verdier.
+        waiting: Leser historikken til denne belastningen for å foreslå detaljene for regningen.
+        worker_unhealthy: Bakgrunnsprosessen som kjører AI-oppgaver, kan være nede eller ha en kø.
+      result:
+        failed: Kunne ikke analysere historikken til denne belastningen akkurat nå. Transaksjonens egne verdier er fortsatt her.
+        stopped: Stoppet. Modellen kan fortsatt fullføre denne forespørselen; ingenting her endres.
+        no_changes: Analysen ble fullført uten at det ble foreslått endringer for denne belastningen.
+        access_revoked: Denne transaksjonen er ikke lenger tilgjengelig, så forslaget kan ikke vises.
     pick_entry:
       title: Finn en transaksjon å starte fra
       income_title: Finn en innbetaling å starte fra

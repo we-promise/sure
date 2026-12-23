@@ -318,7 +318,7 @@ fr:
       document_provider_not_configured: Aucun magasin de vecteurs n'est configuré pour les téléversements de documents.
       document_too_large: Le document est trop volumineux. La taille maximale est de %{max_size} Mo.
       document_upload_failed: Nous n'avons pas pu téléverser le document dans le magasin de vecteurs. Veuillez réessayer.
-      document_uploaded: Document téléversé avec succès.
+      document_uploaded: Téléversé ; consultable par la recherche une fois indexé.
       duplicate_pdf_unavailable: Ce PDF est déjà enregistré comme un relevé auquel vous ne pouvez pas accéder.
       file_too_large: Le fichier est trop volumineux. La taille maximale est de %{max_size} Mo.
       invalid_document_file_type: Type de fichier de document invalide pour le magasin de vecteurs actif.
@@ -367,6 +367,7 @@ fr:
       custom_column_requires_inflow: Les importations de colonnes personnalisées nécessitent la sélection d'une colonne d'entrée
       interrupted: 'Le worker en arrière-plan a été interrompu avant la fin de l''opération. Les données importées ont été annulées : vous pouvez réessayer sans risque.'
       presumed_lost: 'Marqué en échec après que la tâche en arrière-plan a été présumée perdue. Les données importées ont été annulées : vous pouvez réessayer sans risque.'
+      blank_dates: Saisissez une date pour chaque ligne avant de publier.
     failure:
       description: Veuillez vérifier le format de votre fichier, détecter d'éventuelles erreurs et que tous les champs obligatoires sont remplis, puis revenez et réessayez.
       title: Échec de l'importation
@@ -402,6 +403,8 @@ fr:
       import_transactions: Importer les transactions
       import_ynab: Importer depuis YNAB
       requires_account: Importez d'abord des comptes pour débloquer cette option.
+      failed_documents_title: Certains documents n'ont pas pu être indexés
+      failed_documents_description: Ils ne sont pas recherchables. Téléversez-les à nouveau pour réessayer.
       resume: Reprendre %{type}
       sources: Sources
       tab_financial_tools: Outils financiers et fichiers
@@ -414,6 +417,8 @@ fr:
       back_to_dashboard: Retour au tableau de bord
       back_to_imports: Retour aux importations
       check_status: Vérifier le statut
+      stop: Arrêter
+      stopped_title: Traitement arrêté
       complete_description: Nous avons analysé votre PDF et voici ce que nous avons trouvé.
       complete_fully_reconciled:
         one: 'Toutes les transactions de ce relevé figuraient déjà dans votre compte. %{count} a été rapprochée et marquée comme telle : rien n''était à importer.'
@@ -428,6 +433,57 @@ fr:
       no_accounts: Aucun compte disponible. Veuillez d'abord créer un compte.
       processing_description: Nous analysons votre document à l'aide de l'IA. Cela peut prendre un moment. Vous recevrez un e-mail lorsque l'analyse sera terminée.
       processing_failed_generic: 'Traitement échoué : %{error}'
+      account_errors:
+        no_credit: Le compte du fournisseur d'IA n'a plus de crédit.
+        unauthorized: Le fournisseur d'IA a rejeté sa clé API.
+        rate_limited: Le fournisseur d'IA limite les requêtes de son compte.
+        model_missing: Le fournisseur d'IA n'a pas le modèle configuré.
+      errors:
+        unavailable:
+          default: Aucun modèle configuré sur cette instance ne peut lire ce PDF.
+          not_configured: L'import PDF nécessite un fournisseur d'IA. Demandez à votre administrateur d'en configurer un.
+          capability_missing: Le modèle d'IA configuré sur cette instance ne peut pas lire les documents.
+          no_text_layer: Ce PDF est un scan sans texte, il ne peut donc pas être lu comme du texte. Lisez-le en Auto, Images ou OCR si un modèle configuré ici peut lire les pages scannées.
+          needs_documents: Le modèle d'IA configuré ici ne peut pas lire lui-même un fichier PDF. Lisez-le plutôt en texte ou en images.
+          needs_vision: Le modèle d'IA configuré ici ne peut pas lire les images de pages. Lisez-le plutôt en texte.
+          needs_ocr_route: Aucun modèle OCR n'est configuré sur cette instance.
+          too_large: Ce PDF dépasse la taille que le fournisseur d'IA accepte en un seul fichier. Découpez-le en fichiers plus petits, ou lisez-le en texte ou en images.
+          page_too_large: Une page de ce PDF est trop grande pour être lue comme image. Enregistrez le PDF avec une taille de page plus petite, puis téléversez-le à nouveau.
+          missing_binary: "Ce serveur ne peut pas convertir les pages PDF en images : pdftoppm (poppler-utils) n'est pas installé. Demandez à votre administrateur de l'installer."
+          render_failed: Ce serveur n'a pas pu convertir les pages du PDF en images. Réessayez, ou demandez à votre administrateur de consulter les journaux.
+          unreadable: Ce fichier n'a pas pu être ouvert comme PDF.
+          invalid_output: Le modèle d'IA configuré ici a répondu, mais pas sous une forme que Sure peut lire comme un relevé. Essayez une autre façon de le lire, ou un modèle qui suit les instructions JSON.
+      read_as:
+        label: Lire les PDF comme
+        options:
+          auto: Auto
+          pdf: PDF
+          images: Images
+          ocr: OCR
+          text: Texte
+        unavailable: "%{option} (%{reason})"
+        reasons:
+          needs_documents: nécessite un modèle qui lit les PDF
+          needs_vision: nécessite un modèle de vision
+          needs_ocr_route: nécessite un modèle OCR
+      reread:
+        label: Relire comme
+        submit: Relire
+        success: Relecture du relevé en cours.
+        enqueue_failed: "La relecture n'a pas pu être mise en file d'attente : la lecture actuelle a été conservée. Veuillez réessayer."
+        not_allowed: Cet import ne peut plus être relu une fois ses transactions publiées.
+      review_flag:
+        title: Vérifiez ces transactions avant de publier
+        description: "Le relevé a été lu comme %{way}, et l'extraction a échoué à ces contrôles : certaines lignes peuvent être fausses ou manquantes."
+        checks:
+          balances: Les soldes d'ouverture et de clôture du relevé n'ont pas été trouvés, les transactions n'ont donc pas pu être vérifiées par rapport à eux.
+          reconciles: Le solde d'ouverture plus toutes les transactions ne donne pas le solde de clôture.
+          amounts_in_source: Certains montants n'apparaissent pas dans le texte du relevé.
+          dates_anchored: Beaucoup de dates ne correspondent pas aux dates imprimées à côté de leurs montants.
+          complete: Certaines pages n'ont pas pu être lues, des transactions peuvent donc manquer.
+        confirm_title: Publier les transactions qui n'ont pas passé leurs contrôles ?
+        confirm_body: Certaines lignes peuvent être fausses ou manquantes. Vérifiez-les d'abord, ou relisez le relevé autrement.
+        confirm_button: Publier quand même
       processing_failed_with_message: "%{message}"
       processing_title: Traitement de votre PDF
       publish_transactions:
@@ -458,6 +514,8 @@ fr:
       guest_new_categories_or_tags: Les invités ne peuvent pas créer de catégories ni d'étiquettes. Associez-les à des catégories ou étiquettes existantes, ou laissez-les vides.
       max_rows_exceeded: Votre importation dépasse le nombre maximal de lignes de %{max}.
       started: Votre importation a démarré en arrière-plan.
+      enqueue_failed: L'import n'a pas pu être mis en file d'attente. Rien n'a été publié — veuillez réessayer.
+      already_claimed: Cet import est déjà en cours de traitement. Vérifiez-le à nouveau dans un instant.
     ready:
       back_to_imports: Retour aux importations
       description: Voici un résumé des nouveaux éléments qui seront ajoutés à votre compte une fois que vous aurez publié cette importation.
@@ -577,6 +635,7 @@ fr:
           revert_failed: Annulation échouée
           reverting: Annulation en cours
           uploading: Traitement des lignes
+          cancelled: Arrêté
         type_labels:
           account_import: Compte
           actual_import: Réel

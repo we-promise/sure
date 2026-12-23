@@ -110,8 +110,16 @@ ca:
       smart_fill: Emplena amb IA
       smart_fill_applied: La IA ha suggerit aquests valors a partir de l'historial de càrrecs. Revisa'ls abans de desar.
     smart_fills:
+      stop: Atura
       create:
         failed: Ara mateix no s'ha pogut analitzar l'historial de càrrecs. El formulari manté els valors de la transacció.
+        waiting: Llegint l'historial d'aquest càrrec per suggerir els detalls de la factura.
+        worker_unhealthy: El procés en segon pla que executa les tasques d'IA pot estar aturat o saturat.
+      result:
+        failed: No s'ha pogut analitzar ara mateix l'historial d'aquest càrrec. Els valors de la transacció continuen aquí.
+        stopped: Aturat. El model pot encara acabar aquesta petició; aquí no canviarà res.
+        no_changes: L'anàlisi ha acabat sense proposar cap canvi en aquest càrrec.
+        access_revoked: Aquesta transacció ja no està disponible, així que no es pot mostrar el seu suggeriment.
     pick_entry:
       title: Cerca una transacció per començar
       income_title: Cerca un ingrés per començar

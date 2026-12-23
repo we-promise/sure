@@ -12,6 +12,16 @@ pt-PT:
     day_of_month: Dia %{day} do mês
     identify_patterns: Identificar Padrões
     cleanup_stale: Limpar transações obsoletas
+    smart_fills:
+      stop: Parar
+      create:
+        waiting: A ler o histórico desta cobrança para sugerir os detalhes da conta recorrente.
+        worker_unhealthy: O worker em segundo plano que executa trabalho de IA pode estar em baixo ou com atraso.
+      result:
+        failed: Não foi possível analisar agora o histórico desta cobrança. Os valores da própria transação continuam aqui.
+        stopped: Parado. O modelo pode ainda concluir este pedido; nada aqui vai mudar.
+        no_changes: A análise terminou sem propor alterações a esta cobrança.
+        access_revoked: Esta transação já não está disponível, por isso a sua sugestão não pode ser mostrada.
     settings:
       enable_label: Ativar Transações Recorrentes
       enable_description: Deteta automaticamente padrões de transações recorrentes e apresenta as próximas transações previstas.

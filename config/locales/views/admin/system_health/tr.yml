@@ -66,6 +66,7 @@ tr:
           retries: Yeniden denemeler
           failed: Başarısız
           processed_total: Toplam işlenen
+          undelivered_ai_runs: Yeniden teslim bekleyen yapay zeka çalıştırmaları
           queue: Kuyruk
           size: Boyut
           latency: Gecikme

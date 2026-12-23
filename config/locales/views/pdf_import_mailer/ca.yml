@@ -18,4 +18,6 @@ ca:
       summary_label: Resum d'IA
       transactions_note: Sembla que aquest document conté transaccions. Ara pots extreure-les
         i revisar-les.
+      review_flag_note: Algunes de les transaccions extretes no han superat les comprovacions, així que algunes files poden ser incorrectes o faltar-hi. Revisa-les abans de publicar.
+      unchecked_note: No s'han trobat els saldos inicial i final de l'extracte, així que les transaccions extretes no s'han pogut comprovar del tot. Revisa-les abans de publicar.
       view_import_button: Mira els detalls de la importació

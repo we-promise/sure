@@ -7,6 +7,8 @@ vi:
       document_type_label: Loại tài liệu
       summary_label: Tóm tắt AI
       transactions_note: Tài liệu này có vẻ chứa các giao dịch. Bạn có thể trích xuất và xem xét chúng ngay bây giờ.
+      review_flag_note: Một số giao dịch được trích xuất không đạt kiểm tra, nên một số dòng có thể sai hoặc thiếu. Hãy xem lại trước khi đăng.
+      unchecked_note: Không tìm thấy số dư đầu kỳ và cuối kỳ của bản sao kê, nên các giao dịch đã trích xuất không thể kiểm tra đầy đủ. Hãy xem lại trước khi đăng.
       document_stored_note: Tài liệu này đã được lưu trữ để bạn tham khảo. Nó có thể được sử dụng để cung cấp ngữ cảnh trong các cuộc trò chuyện AI trong tương lai.
       next_steps_label: Tiếp theo là gì?
       next_steps_intro: "Bạn có một số lựa chọn:"

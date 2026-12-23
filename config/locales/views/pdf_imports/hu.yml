@@ -1,0 +1,7 @@
+---
+hu:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Leállítva. A modell még befejezheti ezt a kérést.
+        not_processing: Ez az importálás már nincs feldolgozás alatt.

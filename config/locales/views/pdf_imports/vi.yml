@@ -1,0 +1,7 @@
+---
+vi:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Đã dừng. Mô hình có thể vẫn hoàn tất yêu cầu này.
+        not_processing: Lần nhập này không còn được xử lý.

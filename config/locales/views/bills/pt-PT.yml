@@ -1,0 +1,17 @@
+---
+pt-PT:
+  bills:
+    smart_configurations:
+      create:
+        title: Sugestões de IA para %{name}
+        waiting: A ler o histórico de pagamentos desta conta recorrente para verificar a sua configuração.
+        worker_unhealthy: O worker em segundo plano que executa trabalho de IA pode estar em baixo ou com atraso.
+        failed: Não foi possível iniciar a análise. A configuração desta conta recorrente não foi alterada.
+      show:
+        stop: Parar
+        stopped: Parado. O modelo pode ainda concluir este pedido; nada aqui vai mudar.
+        back: Voltar à conta recorrente
+    all:
+      current_bills: Contas recorrentes atuais
+    index:
+      notices_heading: Alterações

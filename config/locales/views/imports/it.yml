@@ -396,7 +396,7 @@ it:
       duplicate_pdf_unavailable: Questo PDF è già archiviato come estratto conto a cui non puoi accedere.
       document_too_large: Il file documento è troppo grande. La dimensione massima è %{max_size}MB.
       invalid_document_file_type: Tipo di file documento non valido per il vector store attivo.
-      document_uploaded: Documento caricato con successo.
+      document_uploaded: Caricato; sarà cercabile una volta indicizzato.
       document_upload_failed: Non siamo riusciti a caricare il documento nel vector store. Riprova.
       invalid_ndjson_file_type: Tipo o formato file non valido. Carica un file di esportazione .ndjson o .json valido.
       document_provider_not_configured: Nessun vector store configurato per i caricamenti di documenti.

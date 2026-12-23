@@ -1,0 +1,29 @@
+---
+uk:
+  ai:
+    availability:
+      capability_missing:
+        member: "Функція «%{feature}» недоступна: жодна з налаштованих моделей ШІ не вміє цього."
+      not_configured:
+        member: "Функція «%{feature}» недоступна: на цьому сервері ШІ для неї не налаштовано."
+      user_disabled:
+        member: Для функції «%{feature}» потрібно увімкнути ШІ. Це можна зробити в асистенті ШІ.
+    consent_rows:
+      bill_setup: Платежі
+      categorize: Категорії
+      chat: Чат
+      detect_merchants: Продавці
+      embed: Документи
+      extract_pdf: Імпорт PDF
+    sends:
+      bill_configuration: Поточні налаштування платежу
+      category_names: Назви ваших категорій
+      chat_messages: Ваші повідомлення в чаті
+      looked_up_financial_data: Фінансові дані, які асистент шукає, щоб відповісти
+      merchant_names: Назви продавців
+      search_query: Ваш текст пошуку
+      stored_document_text: Текст виписок, збережених у вашому сховищі
+      transaction_amounts: Суми транзакцій
+      transaction_dates: Дати транзакцій
+      transaction_names: Назви транзакцій
+      uploaded_document: Документ, який ви завантажуєте

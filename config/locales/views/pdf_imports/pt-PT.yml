@@ -1,0 +1,7 @@
+---
+pt-PT:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Parado. O modelo pode ainda concluir este pedido.
+        not_processing: Esta importação já não está a ser processada.

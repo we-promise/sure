@@ -7,6 +7,8 @@ pt-PT:
       document_type_label: Tipo de documento
       summary_label: Resumo de IA
       transactions_note: Este documento parece conter transações. Pode extraí-las e revê-las agora.
+      review_flag_note: Algumas das transações extraídas falharam as verificações, por isso algumas linhas podem estar erradas ou em falta. Reveja-as antes de publicar.
+      unchecked_note: Não foram encontrados os saldos inicial e final do extrato, por isso as transações extraídas não puderam ser totalmente verificadas. Reveja-as antes de publicar.
       document_stored_note: Este documento foi guardado para sua referência. Pode ser utilizado para fornecer contexto em conversas de IA futuras.
       next_steps_label: O que vem a seguir?
       next_steps_intro: "Tem várias opções:"

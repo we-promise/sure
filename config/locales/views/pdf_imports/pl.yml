@@ -1,0 +1,7 @@
+---
+pl:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Zatrzymano. Model może nadal dokończyć to żądanie.
+        not_processing: Ten import nie jest już przetwarzany.

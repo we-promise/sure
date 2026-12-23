@@ -29,7 +29,7 @@ de:
       search_query: "Dein Suchtext"
       stored_document_text: "Der Text der Kontoauszüge in deinem Kontoauszug-Tresor"
       transaction_amounts: "Transaktionsbeträge"
-      transaction_dates: "Transaktionsdaten"
+      transaction_dates: Transaktionsdatum
       transaction_names: "Transaktionsnamen"
       transaction_notes: "Transaktionsnotizen"
       transaction_types: "Ob jede Transaktion eine Einnahme oder eine Ausgabe ist"
