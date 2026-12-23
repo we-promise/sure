@@ -891,6 +891,37 @@ class Provider::OpenaiTest < ActiveSupport::TestCase
     assert_equal "second question", second_request.last[:content]
   end
 
+  test "build_generic_messages anchors the context to the oldest surviving user turn when history is trimmed" do
+    provider = Provider::Openai.new(
+      "test-token",
+      uri_base: "https://example.com/v1",
+      model: "test-model"
+    )
+    messages = [
+      { role: "user", content: "first question" },
+      { role: "assistant", content: "first answer" },
+      { role: "user", content: "second question" },
+      { role: "assistant", content: "second answer" },
+      { role: "user", content: "current question" }
+    ]
+
+    with_env_overrides("LLM_MAX_HISTORY_TOKENS" => "45") do
+      payload = provider.send(:build_generic_messages, prompt: "current question", instructions: "system", session_context: "ctx", messages: messages)
+
+      assert_equal({ role: "system", content: "system" }, payload.first)
+      assert_equal({ role: "user", content: "ctx\n\nsecond question" }, payload[1])
+      assert_equal "current question", payload.last[:content]
+      assert_equal 4, payload.size
+    end
+
+    with_env_overrides("LLM_MAX_HISTORY_TOKENS" => "20") do
+      payload = provider.send(:build_generic_messages, prompt: "current question", instructions: "system", session_context: "ctx", messages: messages)
+
+      assert_equal({ role: "system", content: "system" }, payload.first)
+      assert_equal [ { role: "user", content: "ctx\n\ncurrent question" } ], payload.drop(1)
+    end
+  end
+
   test "build_generic_messages leaves the system prompt cacheable when the session context changes" do
     provider = Provider::Openai.new(
       "test-token",
