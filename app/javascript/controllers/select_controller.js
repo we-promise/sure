@@ -157,18 +157,13 @@ export default class extends Controller {
       this.inputTarget.dispatchEvent(new Event("change", { bubbles: true }))
     }
 
-    const previousSelected = this.menuTarget.querySelector("[aria-selected='true']")
-    if (previousSelected) {
-      previousSelected.setAttribute("aria-selected", "false")
-      previousSelected.classList.remove("bg-container-inset")
-      const prevIcon = previousSelected.querySelector(".check-icon")
-      if (prevIcon) prevIcon.classList.add("invisible")
-    }
-
-    selectedElement.setAttribute("aria-selected", "true")
-    selectedElement.classList.add("bg-container-inset")
-    const selectedIcon = selectedElement.querySelector(".check-icon")
-    if (selectedIcon) selectedIcon.classList.remove("invisible")
+    // Every option, since list-filter clears aria-selected when the menu opens
+    this.optionTargets.forEach(option => {
+      const isSelected = option === selectedElement
+      option.setAttribute("aria-selected", isSelected ? "true" : "false")
+      option.classList.toggle("bg-container-inset", isSelected)
+      option.querySelector(".check-icon")?.classList.toggle("invisible", !isSelected)
+    })
 
     this.element.dispatchEvent(new CustomEvent("dropdown:select", {
       detail: { value, label },
