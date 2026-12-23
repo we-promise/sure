@@ -64,11 +64,13 @@ class RuleRun < ApplicationRecord
 
   # An AI job is done with `handled` of its transactions (applied, skipped or given up on), and
   # `modified_ids` identifies the ones that changed. Called per batch, so a client can watch the run count down.
-  # Capped as in complete_job!; job_transactions_modified keeps the new transactions the AI jobs changed.
+  # Capped as in complete_job!; job_transactions_modified keeps the new transactions the AI jobs changed,
+  # while ai_changed also records changes to transactions another action already counted.
   def ai_handled!(handled:, modified_ids: [])
     return if handled.zero? && modified_ids.empty?
 
     save_locked do
+      self.ai_changed = true if modified_ids.any?
       modified = record_modified_ids(modified_ids)
       self.job_transactions_modified += modified
       self.transactions_modified = [ transactions_modified + modified, transactions_queued ].min
@@ -105,6 +107,7 @@ class RuleRun < ApplicationRecord
 
     save_locked do
       drained = pending_jobs_count == 1
+      self.ai_changed = true if modified_count.positive?
       self.job_transactions_modified += modified_count
       self.transactions_modified = [ transactions_modified + modified_count, transactions_queued ].min
       self.pending_jobs_count = [ pending_jobs_count - 1, 0 ].max
@@ -166,8 +169,10 @@ class RuleRun < ApplicationRecord
     # The jobs of an immediate run with AI actions offer what they changed once
     # the last one is done; ApplyImmediateRulesJob offers the run's other changes.
     # Awaited AI answers are part of that, so the toast waits for the run to finish.
+    # ai_changed, not job_transactions_modified: a transaction the run already
+    # counted can still be changed again by AI after the earlier toast refreshed.
     def offer_job_results
-      return unless finished? && execution_type == "immediate" && job_transactions_modified.positive?
+      return unless finished? && execution_type == "immediate" && ai_changed?
 
       self.class.offer_immediate_result(rule.family)
     end

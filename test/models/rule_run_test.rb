@@ -241,6 +241,22 @@ class RuleRunTest < ActiveSupport::TestCase
     rule_run.fail_job!(error: StandardError.new("provider down"), source: "test")
   end
 
+  test "an immediate mixed run offers AI results when AI only changed an already counted transaction" do
+    transaction_id = SecureRandom.uuid
+    rule_run = create_rule_run(pending_jobs_count: 1, transactions_modified: 1)
+    rule_run.update!(execution_type: "immediate")
+    rule_run.record_modified_ids([ transaction_id ])   # the synchronous action's change
+
+    RuleRun.expects(:offer_immediate_result).with(@rule.family).once
+    rule_run.ai_handled!(handled: 1, modified_ids: [ transaction_id ])
+    rule_run.complete_job!
+
+    rule_run.reload
+    assert_predicate rule_run, :ai_changed?
+    assert_equal 0, rule_run.job_transactions_modified
+    assert_equal 1, rule_run.transactions_modified
+  end
+
   test "an immediate mixed run offers what its AI jobs changed" do
     rule_run = create_rule_run(pending_jobs_count: 2, transactions_modified: 2)
     rule_run.update!(execution_type: "immediate")
