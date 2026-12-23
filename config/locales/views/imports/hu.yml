@@ -421,7 +421,7 @@ hu:
         not_allowed: Ez az importálás nem olvasható újra, miután a tranzakciókat közzétették.
       review_flag:
         title: Ellenőrizd ezeket a tranzakciókat közzététel előtt
-        description: A kimutatást %{way} módon olvastuk be, és ezen az ellenőrzéseken a kinyerés elbukott, ezért néhány sor hibás vagy hiányzik.
+        description: A kimutatást %{way} módon olvastuk be, és ezen az ellenőrzéseken a kinyerés elbukott, ezért néhány sor hibás lehet vagy hiányozhat.
         checks:
           balances: A kimutatás nyitó- és záróegyenlegét nem találtuk meg, ezért a tranzakciókat nem lehetett ezekhez ellenőrizni.
           reconciles: A nyitóegyenleg plusz minden tranzakció nem adja ki a záróegyenleget.
@@ -429,7 +429,7 @@ hu:
           dates_anchored: Sok dátum nem egyezik az összegek mellett nyomtatott dátumokkal.
           complete: Néhány oldalt nem lehetett beolvasni, ezért tranzakciók hiányozhatnak.
         confirm_title: Közzéteszed azokat a tranzakciókat, amelyek nem mentek át az ellenőrzésen?
-        confirm_body: Néhány sor hibás vagy hiányzik. Nézd át őket előbb, vagy olvasd be újra a kimutatást másként.
+        confirm_body: Néhány sor hibás lehet vagy hiányozhat. Nézd át őket előbb, vagy olvasd be újra a kimutatást másként.
         confirm_button: Közzététel mindenképp
       ready_for_review_title: Felülvizsgálatra kész
       ready_for_review_description: "%{count} tranzakciót vontunk ki a kimutatásodból. Ellenőrizd és tedd közzé, hogy hozzáadódjon a számládhoz."

@@ -7,7 +7,7 @@ hu:
       document_type_label: Dokumentumtípus
       summary_label: AI-összefoglaló
       transactions_note: Úgy tűnik, hogy ez a dokumentum tranzakciókat tartalmaz. Most kibonthatod és áttekintheted azokat.
-      review_flag_note: A kinyert tranzakciók némelyike nem ment át az ellenőrzésen, ezért néhány sor hibás vagy hiányzik. Közzététel előtt nézd át őket.
+      review_flag_note: A kinyert tranzakciók némelyike nem ment át az ellenőrzésen, ezért néhány sor hibás lehet vagy hiányozhat. Közzététel előtt nézd át őket.
       unchecked_note: A kimutatás nyitó- és záróegyenlegét nem találtuk meg, ezért a kinyert tranzakciókat nem lehetett teljesen ellenőrizni. Közzététel előtt nézd át őket.
       document_stored_note: Ez a dokumentum el lett mentve referenciaként. Felhasználható kontextusként a jövőbeli AI-párbeszédekben.
       next_steps_label: Mi a következő lépés?
