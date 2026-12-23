@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require Rails.root.join("db/migrate/20261219140000_add_prompt_message_to_messages")
+require Rails.root.join("db/migrate/20261223220100_add_prompt_message_to_messages")
 
 class AddPromptMessageToMessagesMigrationTest < ActiveSupport::TestCase
   # Starts from the table before the migration. DDL is transactional in
