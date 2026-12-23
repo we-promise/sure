@@ -2,6 +2,7 @@ require "digest/md5"
 
 class SimplefinEntry::Processor
   include CurrencyNormalizable
+
   # simplefin_transaction is the raw hash fetched from SimpleFin API and converted to JSONB
   # @param import_adapter [Account::ProviderImportAdapter, nil] Optional shared adapter for accumulating skipped entries
   def initialize(simplefin_transaction, simplefin_account:, import_adapter: nil)
@@ -42,7 +43,10 @@ class SimplefinEntry::Processor
       source: "simplefin",
       merchant: merchant,
       notes: notes,
-      extra: extra_metadata
+      extra: extra_metadata,
+      replace_extra_namespaces: [ "simplefin" ],
+      name_extra_keys: { "simplefin" => %w[payee description memo] },
+      investment_activity_label: dividend_activity_label
     )
   end
 
@@ -76,7 +80,7 @@ class SimplefinEntry::Processor
       sf["extra"] = data[:extra] if data[:extra].is_a?(Hash)
 
       # Pending detection handled by #pending?. We always set the key (true or false) to
-      # ensure deep_merge overwrites any stale value.
+      # ensure every namespace snapshot includes the current pending state.
       if pending?
         sf["pending"] = true
         Rails.logger.debug("SimpleFIN: flagged pending transaction #{external_id}")
@@ -151,6 +155,14 @@ class SimplefinEntry::Processor
     rescue ArgumentError => e
       Rails.logger.error "Failed to parse SimpleFin transaction amount: #{data[:amount].inspect} - #{e.message}"
       raise
+    end
+
+    # Use the provider action rather than a display name prefixed by its payee.
+    # Keep the provider sign: an unworded cancellation reduces dividend income.
+    def dividend_activity_label
+      return unless account.investment? && data[:description].to_s.strip.match?(/\ADIVIDEND\s+RECEIVED\b/i)
+
+      "Dividend"
     end
 
     def currency

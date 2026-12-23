@@ -249,6 +249,9 @@ class Account::ProviderImportAdapter
       end
 
       # Persist extra provider metadata on the transaction (non-enriched; always merged)
+      if entry.persisted? && entry.locked?(:name) && extra.is_a?(Hash) && name_extra_keys.present?
+        extra = keep_name_sources(entry, extra.deep_stringify_keys, name_extra_keys)
+      end
       apply_provider_extra(entry, extra, replace_extra_namespaces)
 
       # Auto-detect investment activity labels for investment accounts
@@ -1320,8 +1323,12 @@ class Account::ProviderImportAdapter
     # `=` and `!=` rules on the entry. The drawer shows the kept value too, so it
     # agrees with the name the user sees.
     #
-    # A key with nothing stored yet takes the incoming value: a row imported before
-    # the key existed was never combined, so there is nothing to keep in step.
+    # A namespace that stored none of the keys takes the incoming values: a row
+    # imported before the keys existed was never combined, so there is nothing to
+    # keep in step. A namespace that stored some of them was written from the
+    # whole source row, so a key it lacks was absent there too. That key is
+    # dropped from the incoming values, or the drawer would show a payee the kept
+    # name was never built from.
     #
     # @param entry [Entry] the protected entry
     # @param owned [Hash, nil] the incoming namespaces the provider owns
@@ -1335,8 +1342,15 @@ class Account::ProviderImportAdapter
         ns = namespace.to_s
         next unless owned[ns].is_a?(Hash) && stored[ns].is_a?(Hash)
 
-        Array(keys).map(&:to_s).each do |key|
-          owned[ns][key] = stored[ns][key] if stored[ns].key?(key)
+        keys = Array(keys).map(&:to_s)
+        next if keys.none? { |key| stored[ns].key?(key) }
+
+        keys.each do |key|
+          if stored[ns].key?(key)
+            owned[ns][key] = stored[ns][key]
+          else
+            owned[ns].delete(key)
+          end
         end
       end
 
