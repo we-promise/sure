@@ -31,6 +31,22 @@ class PickerRowsTest < ApplicationSystemTestCase
     )
   end
 
+  test "only the account picked last is checked" do
+    within "[data-controller~='select']:has([data-transaction-form-target='account'])" do
+      [ accounts(:depository), accounts(:credit_card), accounts(:depository) ].each do |account|
+        find("button[aria-haspopup='listbox']").click
+        find("[role='option'][data-value='#{account.id}']").click
+        assert_selector "button[aria-expanded='false']"
+
+        find("button[aria-haspopup='listbox']").click
+        assert_selector "[role='option'][data-value='#{account.id}'] .check-icon"
+        assert_selector ".check-icon", count: 1
+        find("button[aria-haspopup='listbox']").click
+        assert_selector "button[aria-expanded='false']"
+      end
+    end
+  end
+
   private
     # Picks an unselected option, reopens the menu if picking closed it, and
     # compares where every row's content starts before and after.
