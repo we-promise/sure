@@ -260,6 +260,8 @@ it:
       invalid_account: "Conto non trovato."
     publish:
       started: "La tua importazione è iniziata in background."
+      enqueue_failed: "Impossibile mettere in coda l'importazione. Non è stato pubblicato nulla: riprova."
+      already_claimed: Questa importazione è già in fase di elaborazione. Ricontrollala tra un momento.
       max_rows_exceeded: "La tua importazione supera il numero massimo di righe di %{max}."
     revert:
       started: "Ripristino importazione in background."
@@ -353,6 +355,7 @@ it:
         status:
           in_progress: In corso
           uploading: Elaborazione righe
+          cancelled: Interrotta
           reverting: Ripristino
           revert_failed: Ripristino fallito
           complete: Completa
@@ -382,6 +385,8 @@ it:
       import_file: Importa documento
       import_file_description: Analisi con AI per PDF e caricamento file ricercabili
       requires_account: Importa prima i conti per sbloccare questa opzione.
+      failed_documents_title: Impossibile indicizzare alcuni documenti
+      failed_documents_description: Non sono ricercabili. Caricali di nuovo per riprovare.
       resume: Riprendi %{type}
       sources: Sorgenti
       title: Nuova importazione
@@ -413,6 +418,7 @@ it:
       back_to_imports: Torna alle importazioni
     errors:
       custom_column_requires_inflow: "Le importazioni con colonne personalizzate richiedono la selezione di una colonna di flusso in entrata"
+      blank_dates: Inserisci una data per ogni riga prima di pubblicare.
     document_types:
       bank_statement: Estratto conto bancario
       credit_card_statement: Estratto carta di credito
@@ -425,6 +431,8 @@ it:
       processing_title: Elaborazione del tuo PDF
       processing_description: Stiamo analizzando il tuo documento con l'AI. Potrebbe richiedere un momento. Riceverai un'email quando l'analisi sarà completata.
       check_status: Controlla stato
+      stop: Interrompi
+      stopped_title: Elaborazione interrotta
       back_to_dashboard: Torna al dashboard
       failed_title: Elaborazione fallita
       failed_description: Non siamo riusciti a elaborare il tuo documento PDF. Riprova o contatta il supporto.
@@ -441,6 +449,57 @@ it:
       unknown_state_description: Questa importazione è in uno stato imprevisto. Torna alle importazioni.
       processing_failed_with_message: "%{message}"
       processing_failed_generic: "Elaborazione fallita: %{error}"
+      account_errors:
+        no_credit: L'account del provider IA non ha più credito.
+        unauthorized: Il provider IA ha rifiutato la sua chiave API.
+        rate_limited: Il provider IA sta limitando la frequenza delle richieste del suo account.
+        model_missing: Il provider IA non ha il modello configurato.
+      errors:
+        unavailable:
+          default: Nessun modello configurato su questa istanza può leggere questo PDF.
+          not_configured: L'importazione PDF richiede un provider IA. Chiedi al tuo amministratore di configurarne uno.
+          capability_missing: Il modello IA configurato su questa istanza non può leggere documenti.
+          no_text_layer: Questo PDF è una scansione senza testo, quindi non può essere letto come testo. Leggilo come Automatico, Immagini o OCR se un modello configurato qui può leggere pagine scansionate.
+          needs_documents: Il modello IA configurato qui non può leggere direttamente un file PDF. Leggilo invece come testo o immagini.
+          needs_vision: Il modello IA configurato qui non può leggere le immagini delle pagine. Leggilo invece come testo.
+          needs_ocr_route: Nessun modello OCR è configurato su questa istanza.
+          too_large: Questo PDF supera la dimensione che il provider IA accetta per un singolo file. Dividilo in file più piccoli, oppure leggilo come testo o immagini.
+          page_too_large: Una pagina di questo PDF è troppo grande per essere letta come immagine. Salva il PDF con un formato di pagina più piccolo e caricalo di nuovo.
+          missing_binary: "Questo server non può trasformare le pagine PDF in immagini: pdftoppm (poppler-utils) non è installato. Chiedi al tuo amministratore di installarlo."
+          render_failed: Questo server non è riuscito a trasformare le pagine del PDF in immagini. Riprova, oppure chiedi al tuo amministratore di controllare i log.
+          unreadable: Impossibile aprire questo file come PDF.
+          invalid_output: Il modello IA configurato qui ha risposto, ma non in una forma che Sure potesse leggere come estratto conto. Prova un altro modo di leggerlo, o un modello che segua le istruzioni JSON.
+      read_as:
+        label: Leggi i PDF come
+        options:
+          auto: Automatico
+          pdf: PDF
+          images: Immagini
+          ocr: OCR
+          text: Testo
+        unavailable: "%{option} (%{reason})"
+        reasons:
+          needs_documents: richiede un modello che legga i PDF
+          needs_vision: richiede un modello di visione
+          needs_ocr_route: richiede un modello OCR
+      reread:
+        label: Leggi di nuovo come
+        submit: Leggi di nuovo
+        success: Nuova lettura dell'estratto conto in corso.
+        enqueue_failed: Impossibile mettere in coda la nuova lettura, quindi è stata mantenuta quella attuale. Riprova.
+        not_allowed: Questa importazione non può essere letta di nuovo una volta pubblicate le sue transazioni.
+      review_flag:
+        title: Controlla queste transazioni prima di pubblicare
+        description: L'estratto conto è stato letto come %{way} e l'estrazione non ha superato questi controlli, quindi alcune righe potrebbero essere errate o mancanti.
+        checks:
+          balances: I saldi iniziale e finale dell'estratto conto non sono stati trovati, quindi non è stato possibile confrontarli con le transazioni.
+          reconciles: Il saldo iniziale più tutte le transazioni non corrisponde al saldo finale.
+          amounts_in_source: Alcuni importi non compaiono nel testo dell'estratto conto.
+          dates_anchored: Molte date non corrispondono a quelle stampate accanto ai loro importi.
+          complete: Impossibile leggere alcune pagine, quindi potrebbero mancare delle transazioni.
+        confirm_title: Pubblicare transazioni che non hanno superato i controlli?
+        confirm_body: Alcune righe potrebbero essere errate o mancanti. Controllale prima, oppure leggi di nuovo l'estratto conto in un altro modo.
+        confirm_button: Pubblica comunque
       ready_for_review_title: Pronto per la revisione
       ready_for_review_description: "Abbiamo estratto %{count} transazioni dal tuo estratto conto. Revisiona e pubblica per aggiungerle al tuo conto."
       transactions_extracted: Transazioni estratte
