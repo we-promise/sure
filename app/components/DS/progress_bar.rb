@@ -7,6 +7,7 @@
 #
 #   <%= render DS::ProgressBar.new(percent: 82, tone: :warning, role: "meter", label: "Credit limit used") %>
 class DS::ProgressBar < DesignSystemComponent
+  TRACK_COLOR = "var(--color-surface-inset)"
   TONES = {
     success: "var(--color-success)",
     warning: "var(--color-warning)",

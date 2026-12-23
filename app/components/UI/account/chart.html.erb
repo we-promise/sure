@@ -52,12 +52,7 @@
 
   <%= turbo_frame_tag dom_id(@account, :chart_details) do %>
     <div class="px-4 space-y-2">
-      <%= render partial: "shared/trend_change", locals: {
-            trend: trend,
-            comparison_label: comparison_label,
-            show_percentage: !account.credit_card?,
-            signed_amount: account.credit_card?
-          } %>
+      <%= render partial: "shared/trend_change", locals: { trend: trend, comparison_label: comparison_label } %>
 
       <% if account.credit_card? && credit_limit? %>
         <div class="w-full space-y-1.5 privacy-sensitive sm:w-90 sm:max-w-full" data-testid="credit-limit">
@@ -69,7 +64,7 @@
             data: { testid: "credit-limit-bar" }
           ) %>
 
-          <div class="flex items-center justify-between gap-3 text-sm text-secondary">
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-secondary">
             <span class="inline-flex min-w-0 items-center gap-1.5">
               <%= render DS::Pill.new(
                 dot_only: true,

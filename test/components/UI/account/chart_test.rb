@@ -797,6 +797,11 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_selector "[data-testid='credit-limit'].w-full.sm\\:w-90.sm\\:max-w-full"
     assert_text "6% of ₹1,00,000.00 limit used"
     assert_includes page.text.squish, "₹93,994.53 available"
+    assert_selector "[data-testid='credit-limit'] div.flex-wrap.items-center.justify-between"
+    dots = page.all("[data-testid='credit-limit'] span[aria-hidden='true']")
+    assert_equal 2, dots.size
+    assert_includes dots[0][:style], "background-color: var(--color-gray-400)"
+    assert_includes dots[1][:style], "background-color: var(--color-surface-inset)"
   end
 
   test "credit card shows under one percent without rounding it up" do
@@ -817,7 +822,7 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     dots = page.all("[data-testid='credit-limit'] span[aria-hidden='true']")
     assert_equal 2, dots.size
     assert_includes dots[0][:style], "background-color: var(--color-warning)"
-    assert_includes dots[1][:style], "background-color: var(--color-gray-400)"
+    assert_includes dots[1][:style], "background-color: var(--color-surface-inset)"
   end
 
   test "credit card floors a share to one decimal and keeps exactly 100 percent at the limit" do
@@ -904,7 +909,7 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_no_selector "[role='meter']"
   end
 
-  test "credit card change line omits percentage and signs positive amounts" do
+  test "credit card change line keeps the shared trend rendering" do
     trend = Trend.new(
       current: Money.new(6_100, "INR"),
       previous: Money.new(6_000, "INR"),
@@ -913,54 +918,8 @@ class UI::Account::ChartTest < ViewComponent::TestCase
 
     render_credit_limit(limit: 100_000, used: 6_000, trend: trend)
 
-    assert_includes page.text.squish, "+₹100.00 vs. start of year"
-    assert_no_text "1.7%"
-  end
-
-  test "credit card change line omits percentage without a known limit" do
-    trend = Trend.new(
-      current: Money.new(6_100, "INR"),
-      previous: Money.new(6_000, "INR"),
-      favorable_direction: "down"
-    )
-
-    render_credit_limit(limit: nil, used: 6_000, trend: trend)
-
-    assert_includes page.text.squish, "+₹100.00 vs. start of year"
-    assert_no_text "1.7%"
-  end
-
-  test "credit card change line keeps negative signs without a percentage" do
-    trend = Trend.new(
-      current: Money.new(5_900, "INR"),
-      previous: Money.new(6_000, "INR"),
-      favorable_direction: "down"
-    )
-
-    render_credit_limit(limit: 100_000, used: 6_000, trend: trend)
-
-    assert_includes page.text.squish, "-₹100.00 vs. start of year"
-    assert_no_text "1.7%"
-  end
-
-  test "non-credit-card change lines keep their percentage" do
-    account = accounts(:depository)
-    component = UI::Account::Chart.new(account: account)
-    component.stubs(:series).returns(Series.new(
-      start_date: Date.current, end_date: Date.current, interval: "1 day", values: []
-    ))
-    component.stubs(:trend).returns(Trend.new(
-      current: Money.new(1_100, account.currency),
-      previous: Money.new(1_000, account.currency),
-      favorable_direction: "up"
-    ))
-    component.stubs(:comparison_label).returns("vs. start of year")
-
-    render_inline(component)
-
-    assert_includes page.text.squish, "$100.00"
-    assert_no_text "+$100.00"
-    assert_text "10.0%"
+    assert_includes page.text.squish, "₹100.00 (1.7%) vs. start of year"
+    assert_no_text "+₹100.00"
   end
 
   private
