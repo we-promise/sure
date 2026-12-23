@@ -19,9 +19,8 @@ module Ai::Transport::Http
     # The proxy URL for a request to `url`, or nil to go direct: HTTPS_PROXY, then HTTP_PROXY,
     # whatever the target's scheme, so a setup that sets only one still covers every call.
     # Loopback is never proxied, as Ruby's own lookup does; NO_PROXY matches a host exactly as
-    # written, so `127.0.0.1` doesn't cover `localhost`, and `*` means every host, as curl reads it.
-    # A leading dot is dropped, as curl does, so
-    # `.agents.example.com` covers `agents.example.com` itself as well as its subdomains.
+    # written, so `127.0.0.1` doesn't cover `localhost`. As curl reads it, `*` means every host, and
+    # a leading dot is dropped, so `.example.com` covers `example.com` as well as its subdomains.
     def proxy_for(url, env: ENV)
       uri = parse(url)
       return if uri&.host.blank? || loopback?(uri.host)
@@ -48,12 +47,6 @@ module Ai::Transport::Http
     end
 
     def ip?(value) = IPAddr.new(value).present? rescue false
-
-    # The proxy for Net::HTTP.new, which takes host, port, user and password.
-    def net_http_proxy(url, env: ENV)
-      proxy = proxy_or_warn(url, env:)
-      URI(proxy) if proxy
-    end
 
     # The resolved proxy, or nil when it isn't a valid URL: an operator's typo is warned about
     # and treated as direct, not crashed on mid-call.
@@ -89,7 +82,7 @@ module Ai::Transport::Http
       url.include?("v1") ? url : "#{url}/v1"
     end
 
-    # The base URL an endpoint's ruby-openai client uses, with the default filled in.
+    # An OpenRouter endpoint without a URL is OpenRouter's.
     def openai_base(endpoint) = compatible_base(endpoint.base_url.presence || (OPENROUTER_BASE if endpoint.preset == :openrouter))
 
     # Whether two URLs name the same server and path. Scheme and host ignore case and a trailing
@@ -106,19 +99,14 @@ module Ai::Transport::Http
     def headers(endpoint) = endpoint.extra_headers.reject { |_, value| value.to_s.include?("{session_id}") }
 
     # The ruby-openai client for an endpoint, for what RubyLLM doesn't do: vector stores and the
-    # models list. Its base follows compatible_base, as RubyLLM's does, so the models list and the chat calls
-    # it checks reach the same server; an OpenRouter endpoint without a URL is OpenRouter's.
+    # models list. Its base is RubyLLM's, so the models list and the chat calls it checks reach the
+    # same server.
     def openai_client(endpoint, timeout: endpoint.timeout_seconds)
-      base = endpoint.base_url.presence || (OPENROUTER_BASE if endpoint.preset == :openrouter)
-      # ruby-openai always sends `Bearer <token>`: for an endpoint without a key, ProxyNetHttp drops
-      # it, as it does for RubyLLM.
-      options = { access_token: endpoint.api_key.presence || NO_KEY, request_timeout: timeout }
-      options[:uri_base] = compatible_base(base) if base
-      static = headers(endpoint)
-      options[:extra_headers] = static if static.any?
-      configure = faraday_options(base || OPENAI_BASE)
+      base = openai_base(endpoint)
+      configure = faraday_options(base)
 
-      ::OpenAI::Client.new(**options) do |faraday|
+      ::OpenAI::Client.new(uri_base: base, access_token: endpoint.api_key.presence || NO_KEY, request_timeout: timeout,
+                           extra_headers: headers(endpoint)) do |faraday|
         configure.call(faraday)
         faraday.adapter ProxyNetHttp
       end
