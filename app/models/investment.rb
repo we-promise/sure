@@ -119,6 +119,12 @@ class Investment < ApplicationRecord
 
   REGIONS = %w[us uk ca au fr de ch se pl in].freeze
 
+  # The regions that use each currency.
+  CURRENCY_REGIONS = {
+    "USD" => %w[us], "GBP" => %w[uk], "CAD" => %w[ca], "AUD" => %w[au], "EUR" => %w[fr de],
+    "CHF" => %w[ch], "SEK" => %w[se], "PLN" => %w[pl], "INR" => %w[in]
+  }.freeze
+
   def tax_treatment
     SUBTYPES.dig(subtype, :tax_treatment) || :taxable
   end
@@ -165,10 +171,16 @@ class Investment < ApplicationRecord
     end
 
     # Regions shown when a family has not picked its own: its home region, or
-    # every region when its country has no dedicated account types.
-    def default_regions_for_country(country)
+    # every region when its country has no dedicated account types. A currency
+    # from elsewhere adds its regions, since the country defaults to US and may
+    # never have been set. One the home region uses adds nothing, so a French
+    # family is not offered Germany's types for sharing the euro.
+    def default_regions_for(country:, currency:)
       region = region_for_country(country)
-      region ? [ region ] : REGIONS
+      return REGIONS unless region
+
+      currency_regions = CURRENCY_REGIONS.fetch(currency, [])
+      currency_regions.include?(region) ? [ region ] : [ region, *currency_regions ]
     end
   end
 end

@@ -236,9 +236,20 @@ class InvestmentTest < ActiveSupport::TestCase
   end
 
   test "default regions follow the country, or include every region for countries without their own" do
-    assert_equal [ "se" ], Investment.default_regions_for_country("SE")
-    assert_equal [ "uk" ], Investment.default_regions_for_country("GB")
-    assert_equal Investment::REGIONS, Investment.default_regions_for_country("JP")
+    assert_equal [ "se" ], Investment.default_regions_for(country: "SE", currency: "SEK")
+    assert_equal [ "uk" ], Investment.default_regions_for(country: "GB", currency: "GBP")
+    assert_equal Investment::REGIONS, Investment.default_regions_for(country: "JP", currency: "USD")
+  end
+
+  test "default regions add those of a currency the country does not use" do
+    assert_equal [ "us", "ch" ], Investment.default_regions_for(country: "US", currency: "CHF")
+    assert_equal [ "us", "fr", "de" ], Investment.default_regions_for(country: "US", currency: "EUR")
+    assert_equal [ "fr" ], Investment.default_regions_for(country: "FR", currency: "EUR")
+    assert_equal [ "us" ], Investment.default_regions_for(country: "US", currency: "JPY")
+  end
+
+  test "every region is reached by one currency" do
+    assert_equal Investment::REGIONS.sort, Investment::CURRENCY_REGIONS.values.flatten.sort
   end
 
   test "every region has a label" do
