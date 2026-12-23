@@ -2,7 +2,7 @@
 # saved key is checked on an AI worker (Ai::KeyProbeJob), never from the web.
 class Settings::Ai::KeysController < Settings::Ai::BaseController
   def update
-    @endpoint = AiEndpoint.cloud.where(agent: false).find(params[:endpoint_id])
+    @endpoint = AiEndpoint.for_family_keys.find(params[:endpoint_id])
     key = params.dig(:key, :api_key).to_s.strip
     credential = Current.family.ai_endpoint_credentials.find_or_initialize_by(ai_endpoint: @endpoint)
     credential.api_key = key unless key == MASKED_KEY
@@ -26,11 +26,7 @@ class Settings::Ai::KeysController < Settings::Ai::BaseController
   end
 
   def limit
-    raw = params.dig(:family, :ai_own_cost_cap)
-    cap = cost_cap(raw)
-    return redirect_to(settings_ai_features_path(anchor: "keys"), alert: t(".invalid")) if raw.present? && cap.nil?
-
-    Current.family.update!(ai_own_cost_cap: cap)
-    redirect_to settings_ai_features_path(anchor: "keys"), notice: t(".saved")
+    saved = Current.family.update(ai_own_cost_cap: params.dig(:family, :ai_own_cost_cap))
+    redirect_to settings_ai_features_path(anchor: "keys"), saved ? { notice: t(".saved") } : { alert: t(".invalid") }
   end
 end

@@ -5,11 +5,7 @@ class Settings::Ai::FamiliesController < Settings::Ai::BaseController
 
   def update
     family = Family.find(params[:id])
-    raw = params.dig(:family, :ai_operator_cost_cap)
-    cap = cost_cap(raw)
-    return redirect_to(settings_ai_server_path(anchor: "households"), alert: t(".invalid")) if raw.present? && cap.nil?
-
-    family.update!(ai_operator_cost_cap: cap)
-    redirect_to settings_ai_server_path(anchor: "households"), notice: t(".saved", family: family.name)
+    saved = family.update(ai_operator_cost_cap: params.dig(:family, :ai_operator_cost_cap))
+    redirect_to settings_ai_server_path(anchor: "households"), saved ? { notice: t(".saved", family: family.name) } : { alert: t(".invalid") }
   end
 end

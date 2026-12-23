@@ -2,11 +2,11 @@
 # with the household's key. They always run on that key.
 class Settings::Ai::FamilyModelsController < Settings::Ai::BaseController
   before_action :set_credential, only: %i[new available create]
-  before_action :set_model, only: %i[update destroy]
+  before_action :set_model, only: %i[edit update destroy]
 
   # The picker, then the form for the model named.
   def new
-    set_breadcrumbs
+    set_breadcrumbs(t(".title"))
     name = params[:name].to_s.strip
     return render :picker if name.blank?
 
@@ -29,16 +29,17 @@ class Settings::Ai::FamilyModelsController < Settings::Ai::BaseController
     @model.save!
     redirect_to settings_ai_features_path(anchor: "models"), notice: t(".added", name: @model.name)
   rescue ActiveRecord::RecordInvalid => e
-    set_breadcrumbs
-    flash.now[:alert] = error_message(e)
-    render :new, status: :unprocessable_entity
+    render_form(:new, e)
   end
 
+  def edit = set_breadcrumbs(@model.name)
+
+  # A price left blank goes back to the published one.
   def update
     @model.update!(model_params)
     redirect_to settings_ai_features_path(anchor: "models"), notice: t(".updated", name: @model.name)
   rescue ActiveRecord::RecordInvalid => e
-    redirect_to settings_ai_features_path(anchor: "models"), alert: error_message(e)
+    render_form(:edit, e)
   end
 
   def destroy
@@ -57,11 +58,18 @@ class Settings::Ai::FamilyModelsController < Settings::Ai::BaseController
 
     def set_model
       @model = Current.family.ai_family_models.find(params[:id])
+      @credential = @model.ai_endpoint_credential
     end
 
-    def set_breadcrumbs
+    def render_form(template, error)
+      set_breadcrumbs(@model.new_record? ? t("settings.ai.family_models.new.title") : @model.name_was)
+      flash.now[:alert] = error_message(error)
+      render template, status: :unprocessable_entity
+    end
+
+    def set_breadcrumbs(title)
       @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_features"), settings_ai_features_path ], [ @credential.ai_endpoint.name, settings_ai_features_path(anchor: "keys") ],
-                                    [ t("settings.ai.models.new.title"), nil ])
+                                    [ title, nil ])
     end
 
     def known_facts(name)

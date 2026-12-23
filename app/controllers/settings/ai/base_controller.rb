@@ -4,6 +4,8 @@
 class Settings::Ai::BaseController < ApplicationController
   # What a key field shows for a stored key; submitting it unchanged keeps the key.
   MASKED_KEY = "********".freeze
+  # Where setting up a provider started, to go back to when it's done.
+  RETURN_PATHS = { "features" => :settings_ai_features_path, "documents" => :settings_ai_documents_path }.freeze
 
   # Setting up a provider can open over the page that needs it.
   layout -> { turbo_frame_request_id == "modal" ? "turbo_rails/frame" : "settings" }
@@ -36,8 +38,6 @@ class Settings::Ai::BaseController < ApplicationController
 
     def ai_config = Ai::Config.current
 
-    # Where setting up a provider started, to go back to when it's done.
-    RETURN_PATHS = { "features" => :settings_ai_features_path, "documents" => :settings_ai_documents_path }.freeze
     def return_path = RETURN_PATHS[params[:return_to]]&.then { public_send(_1) }
 
     def for_documents? = params[:return_to] == "documents"
@@ -69,17 +69,6 @@ class Settings::Ai::BaseController < ApplicationController
 
     def require_super_admin
       redirect_to settings_ai_features_path, alert: t("settings.ai.not_authorized") unless Current.user.super_admin?
-    end
-
-    # The most a decimal(10, 2) limit column holds.
-    MAX_COST_CAP = BigDecimal("99999999.99")
-
-    # A money field: blank is no limit; anything else must be from zero to what the column holds.
-    def cost_cap(value)
-      return nil if value.blank?
-
-      amount = BigDecimal(value.to_s, exception: false)
-      amount if amount&.finite? && amount.between?(0, MAX_COST_CAP)
     end
 
     def error_message(error)
