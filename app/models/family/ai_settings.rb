@@ -1,7 +1,5 @@
-# Every family AI setting and the methods that read them, kept out of family.rb.
+# A family's AI settings: who answers its chats, its models and keys, its limits and its consent.
 # Family::AiPromptable keeps the prompt overrides.
-#
-# The ENV overrides here win over the family's columns.
 module Family::AiSettings
   extend ActiveSupport::Concern
 
@@ -15,6 +13,7 @@ module Family::AiSettings
     validates :assistant_type, inclusion: { in: ASSISTANT_TYPES }
     validates :categorization_confidence_threshold,
               numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
+    validates :ai_operator_cost_cap, :ai_own_cost_cap, numericality: { in: 0..Ai::Spend::MAX_LIMIT }, allow_nil: true
     validates :categorization_shadow_rate,
               numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
   end
@@ -65,6 +64,7 @@ module Family::AiSettings
     else
       config.routes_for(feature)
     end
+    # A household can't list an agent, and external chat runs only on one.
     routes += config.routes_for(feature).select(&:agent?) if feature == "chat" && own["chat"] && !own["chat"].off?
     keys = ai_endpoint_credentials.usable.pluck("ai_endpoints.name", :api_key).to_h
     routes.map { |route| on_family_key(route, keys[route.endpoint.name]) }
@@ -73,8 +73,7 @@ module Family::AiSettings
   # Whether the household has a key, a list or a limit of its own.
   def ai_choices_of_its_own? = ai_own_cost_cap.present? || ai_endpoint_credentials.exists? || ai_family_routes.exists?
 
-  # The spending limits stopping any paid model in this family's routes (Ai::Spend::Limit), one per
-  # limit, for AI features.
+  # The spending limits (Ai::Spend::Limit) stopping any paid model in this family's routes, each once.
   def ai_limits_reached(config: Ai::Config.current)
     routes = AiFamilyRoute.customisable_features.uniq.flat_map { ai_routes_for(_1, config:) }
     spend = Ai::Spend.new(endpoints: routes.map(&:endpoint), family: self, config:)

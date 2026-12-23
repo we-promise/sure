@@ -3,19 +3,20 @@
 # context_window (over the model's; only the deprecated ENV path sets it, to keep the old token
 # guard off PDF import).
 class AiRoute < ApplicationRecord
+  include AiReasoningEffort
+
   belongs_to :ai_model
+  alias_method :model, :ai_model
 
   validates :feature, inclusion: { in: Ai::Routes.features.map(&:to_s) }
   validates :position, numericality: { only_integer: true, greater_than_or_equal_to: 0 }, uniqueness: { scope: :feature }
   validates :json_mode, inclusion: { in: Ai::Config::Endpoint::JSON_MODES.map(&:to_s) }, allow_nil: true
-  validates :reasoning_effort, format: { with: /\A[a-z]+\z/ }, length: { maximum: 16 }, allow_nil: true
   validates :context_window, numericality: { only_integer: true, in: 1..Ai::Config::MAX_INTEGER }, allow_nil: true
   validate :one_embedding_model
   # Only on the settings pages: a config file or the old ENV may list a model the router then
   # skips, and a boot shouldn't fail over it.
   validate :model_meets_feature_needs, on: :page
   validate :prompt_exists
-  validate :reasoning_needs_thinking
 
   after_commit { Ai::Config.expire }
 
@@ -68,11 +69,5 @@ class AiRoute < ApplicationRecord
 
       needs = Ai::Routes.needs_for(feature)
       errors.add(:ai_model, :incapable, needs: Array(needs.is_a?(Hash) ? needs.values : needs).flatten.uniq.join(", "))
-    end
-
-    def reasoning_needs_thinking
-      return if reasoning_effort.nil? || ai_model.nil? || ai_model.capable?(:thinking)
-
-      errors.add(:reasoning_effort, :needs_thinking)
     end
 end

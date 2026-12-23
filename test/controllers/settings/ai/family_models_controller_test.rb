@@ -44,12 +44,42 @@ class Settings::Ai::FamilyModelsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, AiFamilyModel.count
   end
 
+  test "editing a model corrects its price and abilities and keeps its places in lists" do
+    model = @credential.ai_family_models.create!(name: "house-special", capabilities: %w[structured_output], input_cost_per_mtok: 1)
+    entry = @family.ai_family_routes.create!(feature: "categorize").entries.create!(ai_family_model: model, position: 0)
+    get settings_ai_features_url
+    get css_select("#models a[href='#{edit_settings_ai_family_model_path(model)}']").sole["href"]
+    assert_select "input[name='ai_family_model[name]'][value=house-special]"
+
+    patch settings_ai_family_model_url(model), params: { ai_family_model: { name: "house-special", capabilities: [ "", "tools", "structured_output" ],
+                                                                          input_cost_per_mtok: "", output_cost_per_mtok: "2.5" } }
+
+    assert_redirected_to settings_ai_features_url(anchor: "models")
+    assert_equal I18n.t("settings.ai.family_models.update.updated", name: "house-special"), flash[:notice]
+    model.reload
+    assert_equal [ %w[structured_output tools], nil, 2.5 ], [ model.capabilities.sort, model.input_cost_per_mtok, model.output_cost_per_mtok.to_f ]
+    assert_equal model, entry.reload.ai_family_model
+  end
+
+  test "an edit that can't be saved shows the form again" do
+    model = @credential.ai_family_models.create!(name: "house-special")
+
+    patch settings_ai_family_model_url(model), params: { ai_family_model: { name: "", output_cost_per_mtok: "-1" } }
+
+    assert_response :unprocessable_entity
+    assert_select "form[action=?] input[name='ai_family_model[output_cost_per_mtok]'][value='-1']", settings_ai_family_model_path(model)
+    assert_equal "house-special", model.reload.name
+  end
+
   test "another household's models are not found" do
     other = families(:empty).ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:openai), api_key: "other").ai_family_models.create!(name: "theirs")
 
-    delete settings_ai_family_model_url(other)
-
-    assert_response :not_found
+    [ -> { get edit_settings_ai_family_model_url(other) }, -> { patch settings_ai_family_model_url(other), params: { ai_family_model: { name: "mine" } } },
+      -> { delete settings_ai_family_model_url(other) } ].each do |request|
+      request.call
+      assert_response :not_found
+    end
+    assert_equal "theirs", other.reload.name
     assert AiFamilyModel.exists?(other.id)
   end
 end

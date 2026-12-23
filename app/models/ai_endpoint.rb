@@ -9,6 +9,9 @@ class AiEndpoint < ApplicationRecord
   enum :location, { local: "local", cloud: "cloud" }, validate: true
   enum :json_mode, { auto: "auto", strict: "strict", json_object: "json_object", none: "none" }, prefix: true, validate: true
 
+  # The ones a family may add a key for: a local server or an agent is the operator's alone.
+  scope :for_family_keys, -> { cloud.where(agent: false) }
+
   validates :name, presence: true, uniqueness: true
   validates :protocol, inclusion: { in: Ai::Config::Endpoint::PROTOCOLS.map(&:to_s) }
   validates :probe_check, inclusion: { in: Ai::Config::Endpoint::PROBE_CHECKS.map(&:to_s) }
@@ -90,7 +93,8 @@ class AiEndpoint < ApplicationRecord
   # The preset's models for `feature`, for a list that starts from its suggestion.
   def suggested_models(feature) = default_models(preset_config&.default_routes.to_h[feature.to_s])
 
-  # The value Ai::Config hands to transports.
+  def takes_family_keys? = cloud? && !agent?
+
   def to_config
     Ai::Config::Endpoint.new(
       name:, protocol:, preset:, base_url:, api_key:, extra_headers: extra_headers || {}, location:, timeout_seconds:,

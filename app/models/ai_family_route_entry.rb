@@ -1,6 +1,8 @@
 # One model in a family's route: an operator model (ai_model) or one of the family's own
 # (ai_family_model), never both.
 class AiFamilyRouteEntry < ApplicationRecord
+  include AiReasoningEffort
+
   belongs_to :ai_family_route
   belongs_to :ai_model, optional: true
   belongs_to :ai_family_model, optional: true
@@ -8,8 +10,6 @@ class AiFamilyRouteEntry < ApplicationRecord
   validate :one_model
   validate :model_serves_feature
   validate :own_model_is_the_familys
-  validates :reasoning_effort, format: { with: /\A[a-z]+\z/ }, length: { maximum: 16 }, allow_nil: true
-  validate :reasoning_needs_thinking
 
   def model = ai_model || ai_family_model
 
@@ -21,12 +21,6 @@ class AiFamilyRouteEntry < ApplicationRecord
   private
     def one_model
       errors.add(:base, :one_model) unless [ ai_model, ai_family_model ].compact.one?
-    end
-
-    def reasoning_needs_thinking
-      return if reasoning_effort.nil? || model.nil? || model.capable?(:thinking)
-
-      errors.add(:reasoning_effort, :needs_thinking)
     end
 
     # Agents answer chat through the instance route only, so a family route never lists one.
