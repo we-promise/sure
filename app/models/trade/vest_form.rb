@@ -216,7 +216,7 @@ class Trade::VestForm
       parts = [ write_part(vest, income, name: I18n.t("vests.entries.income", ticker: vest.trade.security.ticker),
                            category_id: income_category_id, amount: -gross_pay, label: INCOME_LABEL) ]
       parts += taxes.map do |tax|
-        write_part(vest, old_taxes.find { |old| old.id == tax.id }, name: tax.name.presence || I18n.t("vests.entries.taxes_withheld"),
+        write_part(vest, old_taxes.find { |old| old.id == tax.id }, name: tax_entry_name(tax),
                    category_id: tax.category_id, amount: tax.amount, label: TAX_LABEL)
       end
       # Locked above with the vest; vest_write lets a part go on its own.
@@ -270,6 +270,11 @@ class Trade::VestForm
       part.entryable.assign_attributes(category: family_category(category_id), investment_activity_label: label)
       part.save!
       part
+    end
+
+    # A tax with no name typed is called what its category shows as, as the form fills it in.
+    def tax_entry_name(tax)
+      tax.name.presence || family_category(tax.category_id)&.display_name || I18n.t("vests.entries.taxes_withheld")
     end
 
     # Only the family's own categories; an id from anywhere else is no category.

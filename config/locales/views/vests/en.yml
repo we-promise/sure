@@ -33,8 +33,8 @@ en:
       exclude_description: Keeps this vest's income and taxes out of budgets and reports, for when a paystub import already brings them in. The account's balance still counts them.
       taxes: Taxes withheld
       taxes_hint: One line per tax on your paystub. Left empty, the withheld shares' value is recorded as one line. Leave out taxes taken from your salary instead, which your bank account already shows.
-      tax_name: Tax
-      tax_name_placeholder: Federal income tax
+      tax_name: Name (optional)
+      tax_name_placeholder: Same as the category
       tax_category: Category
       tax_amount: Amount
       add_tax_line: Add tax line

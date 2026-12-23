@@ -89,9 +89,52 @@ class VestsTest < ApplicationSystemTestCase
     assert_equal [ [ "State", 80 ] ], Trade::VestForm.parts_of(vest).last.map { |tax| [ tax.name, tax.amount ] }
   end
 
+  test "a tax line starts at its category, and adding one moves to it" do
+    visit new_vest_path(account_id: @account.id)
+    assert_equal I18n.t("vests.form.tax_category"), tax_rows.first.first("label").text
+
+    find_button(I18n.t("vests.form.add_tax_line")).send_keys(:enter)
+
+    assert_equal 2, tax_rows.size
+    assert_selector "[data-vest-form-target='row']:last-child [data-select-target='button']:focus"
+  end
+
+  test "picking a tax's category names it, until the user names it" do
+    first_category, second_category = @user.family.categories.alphabetically_by_hierarchy.first(2)
+    visit new_vest_path(account_id: @account.id)
+
+    pick_tax_category first_category
+    assert_field I18n.t("vests.form.tax_name"), with: first_category.name
+    pick_tax_category second_category
+    assert_field I18n.t("vests.form.tax_name"), with: second_category.name
+
+    fill_in I18n.t("vests.form.tax_name"), with: "My tax"
+    pick_tax_category first_category
+    assert_field I18n.t("vests.form.tax_name"), with: "My tax"
+  end
+
+  test "changing the category on a saved vest renames a tax named after it" do
+    first_category, second_category = @user.family.categories.alphabetically_by_hierarchy.first(2)
+    form = Trade::VestForm.new(account: @account, date: Date.current, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10,
+                               tax_lines: [ { category_id: first_category.id, amount: "300" } ])
+    assert form.save, form.errors.full_messages.to_sentence
+
+    visit vest_path(form.entry)
+    assert_field I18n.t("vests.form.tax_name"), with: first_category.name
+    pick_tax_category second_category
+    assert_field I18n.t("vests.form.tax_name"), with: second_category.name
+  end
+
   private
     def tax_rows
       all("[data-vest-form-target='row']")
+    end
+
+    def pick_tax_category(category)
+      within(tax_rows.first) do
+        find("[data-select-target='button']").click
+        find("[role='option'][data-value='#{category.id}']").click
+      end
     end
 
     def fill_tax_line(name, amount)

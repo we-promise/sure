@@ -4,7 +4,8 @@
 <% url = form_model.persisted? ? vest_path(form_model.entry) : vests_path(account_id: form_model.account.id) %>
 
 <%= styled_form_with model: form_model, scope: :vest, url: url, method: form_model.persisted? ? :patch : :post,
-      data: { controller: "vest-form", action: "input->vest-form#refresh change->vest-form#refresh", vest_form_currency_value: form_model.currency } do |form| %>
+      data: { controller: "vest-form", action: "input->vest-form#refresh change->vest-form#refresh dropdown:select->vest-form#nameTax",
+              vest_form_currency_value: form_model.currency, vest_form_unnamed_tax_value: t("vests.entries.taxes_withheld") } do |form| %>
   <%# A user who can see the vest but not change it gets the fields read-only and no Save. %>
   <fieldset class="space-y-4" <%= "disabled" unless editable %>>
     <% if form_model.errors.any? %>

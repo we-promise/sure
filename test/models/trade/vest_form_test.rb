@@ -54,6 +54,22 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal "Taxes withheld", taxes.first.name
   end
 
+  test "a tax with no name is named after its category" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10,
+                     tax_lines: [ { category_id: @federal.id, amount: "200" }, { amount: "100" } ])
+    assert form.save, form.errors.full_messages.to_sentence
+
+    assert_equal [ "Taxes withheld", @federal.name ], Trade::VestForm.parts_of(form.entry).second.sort_by(&:amount).map(&:name)
+  end
+
+  test "a tax with no name takes the category's name as the form shows it" do
+    Category.any_instance.stubs(:display_name).returns("Shown name")
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, tax_lines: [ { category_id: @federal.id, amount: "300" } ])
+    assert form.save, form.errors.full_messages.to_sentence
+
+    assert_equal [ "Shown name" ], Trade::VestForm.parts_of(form.entry).second.map(&:name)
+  end
+
   test "with nothing withheld and no tax lines, there is only the income" do
     form = vest_form(vested_qty: 10, price: 25)
 

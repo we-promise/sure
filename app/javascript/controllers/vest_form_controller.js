@@ -17,7 +17,7 @@ export default class extends Controller {
     "cashLeftHint",
     "cashShortHint",
   ];
-  static values = { currency: String };
+  static values = { currency: String, unnamedTax: String };
 
   connect() {
     this.refresh();
@@ -32,8 +32,33 @@ export default class extends Controller {
       this.nextRowIndex++,
     );
     this.rowsTarget.insertAdjacentHTML("beforeend", html);
-    this.#followPickedCurrency(this.rowTargets.at(-1));
+    const row = this.rowTargets.at(-1);
+    this.#followPickedCurrency(row);
     this.refresh();
+    // Once the new row's controllers connect, so its first field takes the
+    // focus as if tabbed to.
+    requestAnimationFrame(() => row.querySelector("button")?.focus());
+  }
+
+  // The category each row has, to tell a name filled in from it from one typed.
+  rowTargetConnected(row) {
+    this.categoryNames ??= new WeakMap();
+    this.categoryNames.set(
+      row,
+      row.querySelector("[data-select-target='button']")?.textContent.trim(),
+    );
+  }
+
+  // Names a tax after the category picked for it, unless the user named it.
+  nameTax(event) {
+    const row = event.target.closest("[data-vest-form-target='row']");
+    if (!row) return;
+
+    const { value, label } = event.detail;
+    const name = row.querySelector("input[name$='[name]']");
+    const filledIn = ["", this.unnamedTaxValue, this.categoryNames.get(row)];
+    if (filledIn.includes(name.value.trim())) name.value = value ? label : "";
+    this.categoryNames.set(row, label);
   }
 
   // Every row can go: with none, the withheld shares' value is saved as one tax.
