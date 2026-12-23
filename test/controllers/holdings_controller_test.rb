@@ -474,6 +474,10 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to account_path(account, tab: "holdings")
     assert Holding.exists?(holding.id)
+    # Nothing in scope has trades and no entry is dated after the last rows, so
+    # the run adds no balance for the new day; the total stays the full sync's,
+    # which counts the holding's own row.
+    assert_nil account.balances.find_by(date: Date.current), "the run adds no balance for the new day"
     assert_equal 10_050, account.reload.balance, "the holding with no trades is still in the total"
   end
 
