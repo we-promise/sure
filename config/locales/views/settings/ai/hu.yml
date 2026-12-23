@@ -378,7 +378,7 @@ hu:
           save_provider: Szolgáltató mentése
           changing: A tároló vagy a modell módosítása leállítja a keresést, amíg a dokumentumok újra nincsenek indexelve.
           save: Mentés
-          "false": A már indexelt másolatok ott maradnak, ahol vannak. Semmi új nem kerül indexelésre vagy keresésre.
+          search_off: A már indexelt másolatok ott maradnak, ahol vannak. Semmi új nem kerül indexelésre vagy keresésre.
         update:
           model_gone: Ez a választás eltávolításra került. Válassz újra.
           model_missing: Válassz egy beágyazó modellt.
@@ -419,7 +419,6 @@ hu:
           unavailable: Kapcsold be a dokumentumkeresést az újraindexeléshez.
         delete_older:
           queued: Régebbi dokumentum-másolatok törlése.
-          invalid_threshold: 0 és 1 közötti egyezési küszöböt adj meg.
       health:
         create:
           queued: Az ellenőrzések elindultak. Az eredmények itt jelennek meg, ahogy elkészülnek.

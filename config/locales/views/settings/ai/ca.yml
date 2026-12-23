@@ -378,7 +378,7 @@ ca:
           save_provider: Desa el proveïdor
           changing: Canviar el magatzem o el model atura les cerques fins que els documents tornin a indexar-se.
           save: Desa
-          "false": Les còpies ja indexades es queden on són. No s'indexa ni es cerca res de nou.
+          search_off: Les còpies ja indexades es queden on són. No s'indexa ni es cerca res de nou.
         update:
           model_gone: Aquesta opció s'ha eliminat. Tria de nou.
           model_missing: Tria un model d'embeddings.
@@ -419,7 +419,6 @@ ca:
           unavailable: Activa la cerca de documents per tornar a indexar.
         delete_older:
           queued: S'estan eliminant les còpies antigues dels documents.
-          invalid_threshold: Fes servir un llindar de puntuació de 0 a 1.
       health:
         create:
           queued: Les comprovacions han començat. Els resultats apareixen aquí a mesura que acaben.

@@ -378,7 +378,7 @@ vi:
           save_provider: Lưu nhà cung cấp
           changing: Thay đổi kho lưu trữ hoặc mô hình sẽ dừng tìm kiếm cho đến khi tài liệu được lập chỉ mục lại.
           save: Lưu
-          "false": Các bản sao đã lập chỉ mục vẫn ở nguyên chỗ. Không có gì mới được lập chỉ mục hoặc tìm kiếm.
+          search_off: Các bản sao đã lập chỉ mục vẫn ở nguyên chỗ. Không có gì mới được lập chỉ mục hoặc tìm kiếm.
         update:
           model_gone: Lựa chọn đó đã bị gỡ. Hãy chọn lại.
           model_missing: Hãy chọn một mô hình nhúng.
@@ -419,7 +419,6 @@ vi:
           unavailable: Bật tìm kiếm tài liệu để lập chỉ mục lại.
         delete_older:
           queued: Đang xóa bản sao tài liệu cũ.
-          invalid_threshold: Dùng ngưỡng điểm từ 0 đến 1.
       health:
         create:
           queued: Đã bắt đầu kiểm tra. Kết quả sẽ hiện ở đây khi hoàn tất.
