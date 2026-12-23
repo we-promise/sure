@@ -2,7 +2,7 @@ class UI::AccountPage < ApplicationComponent
   attr_reader :account, :chart_view, :chart_period, :loan_chart, :as_of, :statement_coverage, :statements,
               :reconciliation_statuses, :reconciliation_indicator, :can_manage_statements
 
-  renders_one :activity_feed, ->(feed_data:, pagy:, q:) { UI::Account::ActivityFeed.new(feed_data: feed_data, pagy: pagy, q: q) }
+  renders_one :activity_feed, ->(feed_data:, pagy:, search:, compact: false, group_by_date: true, running_balances: {}, q: {}) { UI::Account::ActivityFeed.new(feed_data: feed_data, pagy: pagy, search: search, compact: compact, group_by_date: group_by_date, running_balances: running_balances, q: q) }
 
   # `loan_chart` is the Loan::PayoffChart payload the controller built for a
   # loan account, nil for every other type and for a loan with no schedule.
@@ -14,8 +14,10 @@ class UI::AccountPage < ApplicationComponent
   # `as_of`; nil when no extra applies.
   def initialize(account:, chart_view: nil, chart_period: nil, loan_chart: nil, as_of: Date.current, active_tab: nil,
                  statement_coverage: nil, statements: [], reconciliation_statuses: {}, reconciliation_indicator: nil,
-                 can_manage_statements: false, loan_projection: nil, loan_extra_projection: nil, extra_repayment: nil)
+                 can_manage_statements: false, loan_projection: nil, loan_extra_projection: nil, extra_repayment: nil,
+                 chart_card_requested: true)
     @account = account
+    @chart_card_requested = chart_card_requested
     @chart_view = chart_view
     @chart_period = chart_period
     @loan_chart = loan_chart
@@ -101,6 +103,12 @@ class UI::AccountPage < ApplicationComponent
   # is entered.
   def extra_repayment
     @extra_repayment ||= Loan::ExtraRepayment.new(amount: nil, currency: account.currency)
+  end
+
+  # The activity feed's filters. The feed follows a range dragged on the
+  # chart, so the chart needs them to carry through a period pick.
+  def activity_filters
+    activity_feed? ? activity_feed.q : {}
   end
 
   def tab_content_for(tab)

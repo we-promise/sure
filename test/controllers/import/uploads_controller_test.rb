@@ -11,6 +11,24 @@ class Import::UploadsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "sample_csv sends a CSV template for CSV imports" do
+    get import_upload_sample_csv_url(@import)
+
+    assert_response :success
+    assert_equal "text/csv", response.media_type
+  end
+
+  [ PdfImport, QifImport, MonarchImport, SureImport ].each do |import_type|
+    test "sample_csv redirects for #{import_type} without a CSV template" do
+      import = import_type.create!(family: @user.family)
+
+      get import_upload_sample_csv_url(import)
+
+      assert_redirected_to import_upload_url(import)
+      assert_equal "A sample CSV is not available for this import type.", flash[:alert]
+    end
+  end
+
   test "uploads valid csv by copy and pasting" do
     patch import_upload_url(@import), params: {
       import: {
@@ -21,6 +39,26 @@ class Import::UploadsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to import_configuration_url(@import, template_hint: true)
     assert_equal "CSV uploaded successfully.", flash[:notice]
+  end
+
+  test "uploads a csv file containing null bytes" do
+    csv = file_fixture("imports/valid.csv").read.sub(",", ",\u0000")
+    file = Tempfile.new([ "null_bytes", ".csv" ])
+    file.binmode
+    file.write(csv)
+    file.rewind
+
+    patch import_upload_url(@import), params: {
+      import: {
+        import_file: Rack::Test::UploadedFile.new(file.path, "text/csv"),
+        col_sep: ","
+      }
+    }
+
+    assert_redirected_to import_configuration_url(@import, template_hint: true)
+    assert_not_includes @import.reload.raw_file_str, "\u0000"
+  ensure
+    file&.close!
   end
 
   test "uploads valid csv by file" do

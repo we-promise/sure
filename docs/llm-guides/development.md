@@ -29,6 +29,7 @@ only when that environment work has been explicitly requested. In particular,
 | JavaScript/TypeScript lint / fix | `npm run lint` / `npm run lint:fix` |
 | Biome formatting check / fix | `npm run format:check` / `npm run format` |
 | Security analysis | `bin/brakeman --no-pager` |
+| Ruby dependency audit | `bundle exec bundler-audit check --update` |
 
 Lookbook is mounted at `/design-system` outside production; see
 [`config/routes.rb`](../../config/routes.rb). Letter Opener supports development
@@ -52,6 +53,12 @@ Inspect autocorrections before committing; keep the diff focused. Record checks
 and any failures accurately. Focused tests help during development but do not
 replace the required full pre-PR suite.
 
+The Ruby CI security job also runs `bundle exec bundler-audit check --update`.
+Unlike Brakeman (application-code analysis), this checks locked gem versions
+against ruby-advisory-db, refreshing the database on each run. Advisory matches
+and database-update failures fail the job. Fix affected dependencies rather than
+adding blanket ignores; a version match still needs application-specific triage.
+
 CI has its own executable definition in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 and callers. Its unit and system jobs are separate; CI runs system tests even though
 the local checklist makes them conditional on applicability. Local ERB lint is an
@@ -63,5 +70,8 @@ GitHub checks and an up-to-date branch before requesting review.
 
 The [devcontainer configuration](../../.devcontainer/docker-compose.yml) includes
 Selenium Chromium and sets `SELENIUM_REMOTE_URL`; no local Chrome is needed there.
-Run `DISABLE_PARALLELIZATION=true bin/rails test:system`. Watch the browser at
+Run `DISABLE_PARALLELIZATION=true bin/rails test:system`. The browser runs
+headless, as in CI. To watch it, add `E2E_BROWSER=chrome` and open
 `http://localhost:7900` or `http://localhost:4444` (development password: `secret`).
+Keep such a run serial: headed sessions share the node's display, and one session's
+window interrupts hovers in another.

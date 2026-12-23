@@ -99,6 +99,7 @@ zh-CN:
       setup_description: 已关联 %{linked} / %{total} 个账户。请选择新导入的 Indexa Capital 账户类型。
       setup_needed: 新账户已准备好设置
       status: "%{timestamp} 前已同步 — %{summary}"
+      status_without_summary: "%{timestamp} 前已同步"
       status_never: 从未同步
       syncing: 正在同步...
       total: 总计
@@ -217,6 +218,7 @@ zh-CN:
       subtitle: 为您导入的账户选择正确的账户类型
       sync_start_date_help: 选择您希望向前同步交易历史的时间范围。
       sync_start_date_label: "从以下日期开始同步交易："
+      skip_notice: 未勾选的账户将被跳过：在您将它们关联到账户之前，Sure 将停止拉取这些账户的数据。
       title: 设置您的 Indexa Capital 账户
     complete_account_setup:
       all_skipped: 所有账户都已跳过，未创建任何账户。

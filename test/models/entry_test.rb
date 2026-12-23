@@ -48,6 +48,59 @@ class EntryTest < ActiveSupport::TestCase
     entry.sync_account_later
   end
 
+  # Flagging a running sync locks its row. Inside a caller's transaction that
+  # lock would be held with the caller's own (a bulk update's entries, a
+  # finalizing sync's row) and taken in no fixed order, so it waits for the
+  # commit.
+  test "sync_account_from flags a running sync only once the caller's transaction commits" do
+    account = accounts(:depository)
+    running = account.sync_later
+    running.start!
+
+    Entry.transaction do
+      Entry.sync_account_from(account, 3.days.ago.to_date)
+      assert_not running.reload.full_resync_requested, "the running sync is not locked inside the transaction"
+    end
+
+    assert running.reload.full_resync_requested
+  end
+
+  # By the time the sync is queued the caller's changes have committed, so a
+  # failure to queue is reported, not raised into that commit.
+  test "sync_account_from reports a failure to queue the sync after the commit" do
+    account = accounts(:depository)
+    Account.any_instance.stubs(:sync_later).raises(ActiveRecord::LockWaitTimeout)
+    Sentry.expects(:capture_exception).with(instance_of(ActiveRecord::LockWaitTimeout))
+
+    assert_nothing_raised do
+      Entry.transaction { Entry.sync_account_from(account, 3.days.ago.to_date) }
+    end
+  end
+
+  # The other side: with no transaction open nothing has been deferred, so a
+  # failure raises to the caller, whose job can retry.
+  test "sync_account_from raises a failure to queue when no transaction is open" do
+    account = accounts(:depository)
+    Account.any_instance.stubs(:sync_later).raises(ActiveRecord::Deadlocked)
+    Sentry.expects(:capture_exception).never
+
+    assert_raises(ActiveRecord::Deadlocked) { Entry.sync_account_from(account, 3.days.ago.to_date) }
+  end
+
+  test "bulk_update! flags each running sync after the bulk transaction commits" do
+    account = accounts(:depository)
+    entry = create_transaction(account: account, date: 5.days.ago.to_date)
+    running = account.sync_later
+    running.start!
+
+    Entry.transaction do
+      Entry.where(id: entry.id).bulk_update!({ date: 10.days.ago.to_date })
+      assert_not running.reload.full_resync_requested
+    end
+
+    assert running.reload.full_resync_requested
+  end
+
   test "bulk_update! touches the assigned category's last_used_at" do
     entry = create_transaction(account: accounts(:depository))
     category = categories(:income)
@@ -56,6 +109,47 @@ class EntryTest < ActiveSupport::TestCase
     Entry.where(id: entry.id).bulk_update!({ category_id: category.id })
 
     assert_not_nil category.reload.last_used_at
+  end
+
+  test "bulk_update! with a block reads the tags of all entries in one query" do
+    entries = Array.new(3) { create_transaction(account: accounts(:depository)) }
+    yielded = []
+
+    assert_queries_match(/FROM "taggings"/, count: 1) do
+      Entry.where(id: entries.map(&:id)).bulk_update!({ category_id: categories(:income).id }) { |entry| yielded << entry.id }
+    end
+
+    assert_equal entries.map(&:id).sort, yielded.sort
+  end
+
+  test "bulk_update! with a block yields only entries whose tags changed" do
+    tagged = create_transaction(account: accounts(:depository))
+    tagged.transaction.update!(tag_ids: [ tags(:one).id ])
+    untagged = create_transaction(account: accounts(:depository))
+    yielded = []
+
+    Entry.where(id: [ tagged.id, untagged.id ]).bulk_update!({ tag_ids: [ tags(:one).id ] }, update_tags: true) { |entry| yielded << entry.id }
+
+    assert_equal [ untagged.id ], yielded
+  end
+
+  test "reconciling a transaction leaves what rules read unchanged" do
+    entry = create_transaction(account: accounts(:depository))
+    before = entry.rule_input_snapshot
+
+    entry.update!(reconciled_at: Time.current)
+
+    assert_equal before, entry.rule_input_snapshot
+  end
+
+  test "excluding a transaction changes what rules read" do
+    entry = create_transaction(account: accounts(:depository))
+    before = entry.rule_input_snapshot
+
+    # The split action only splits transactions that aren't excluded.
+    entry.update!(excluded: true)
+
+    assert_not_equal before, entry.rule_input_snapshot
   end
 
   test "reconciled_status defaults to unreconciled" do
@@ -126,6 +220,116 @@ class EntryTest < ActiveSupport::TestCase
     Entry.where(id: entry.id).bulk_update!({ reconciled_status: "cleared" })
 
     assert_equal "unreconciled", entry.reload.reconciled_status
+  end
+
+  test "set_reconciled_status_for_account! updates every transaction on the account" do
+    account = Account.create!(
+      family: families(:dylan_family),
+      name: "Bulk reconcile",
+      balance: 0,
+      currency: "USD",
+      accountable: Depository.new
+    )
+    cleared = create_transaction(account: account, name: "Cleared")
+    reconciled = create_transaction(account: account, name: "Reconciled")
+    excluded = create_transaction(account: account, name: "Excluded")
+    cleared.update!(reconciled_status: "cleared")
+    reconciled.update!(reconciled_status: "reconciled")
+    excluded.update!(excluded: true)
+
+    updated_count = Entry.set_reconciled_status_for_account!(account, "reconciled")
+
+    assert_equal 3, updated_count
+    assert_equal %w[reconciled reconciled reconciled], [ cleared, reconciled, excluded ].map { |entry| entry.reload.reconciled_status }
+    assert_not cleared.reload.user_modified?, "reconciling is not an edit, so the entry stays open to auto-categorization"
+  end
+
+  test "set_reconciled_status_for_account! accepts every reconciled status" do
+    account = accounts(:depository)
+    entry = create_transaction(account: account, name: "Cycles")
+
+    Entry.reconciled_statuses.each_key do |status|
+      Entry.set_reconciled_status_for_account!(account, status)
+      assert_equal status, entry.reload.reconciled_status
+    end
+  end
+
+  test "set_reconciled_status_for_account! returns zero when the account has no transactions" do
+    account = Account.create!(
+      family: families(:dylan_family),
+      name: "Valuations only",
+      balance: 0,
+      currency: "USD",
+      accountable: Depository.new
+    )
+    create_valuation(account: account, date: 2.days.ago.to_date)
+
+    assert_equal 0, Entry.set_reconciled_status_for_account!(account, "reconciled")
+  end
+
+  test "set_reconciled_status_for_account! leaves other accounts, valuations and statement data alone" do
+    account = accounts(:depository)
+    entry = create_transaction(account: account, name: "Manual entry")
+    valuation = create_valuation(account: account, date: 2.days.ago.to_date)
+    other_entry = create_transaction(account: accounts(:credit_card), name: "Other account")
+    reconciled_at = 3.days.ago.change(usec: 0)
+    entry.update_columns(reconciled_at: reconciled_at, reconciled_by_statement_id: nil)
+
+    Entry.set_reconciled_status_for_account!(account, "cleared")
+
+    assert_equal "cleared", entry.reload.reconciled_status
+    assert_equal reconciled_at, entry.reconciled_at
+    assert_equal "unreconciled", valuation.reload.reconciled_status
+    assert_equal "unreconciled", other_entry.reload.reconciled_status
+  end
+
+  test "set_reconciled_status_for_account! updates split children but not the split parent" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, name: "Split parent", amount: 100)
+    parent.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
+    parent.reload
+
+    Entry.set_reconciled_status_for_account!(account, "cleared")
+
+    assert_equal "unreconciled", parent.reconciled_status, "the activity list hides split parents, so their status stays untouched"
+    assert_equal %w[cleared cleared], parent.child_entries.map { |child| child.reload.reconciled_status }
+  end
+
+  test "set_reconciled_status_for_account! changes the row cache key" do
+    account = accounts(:depository)
+    entry = create_transaction(account: account, name: "Cached row")
+    entry.update_columns(updated_at: 1.day.ago)
+    old_key = entry.reload.cache_key_with_version
+
+    Entry.set_reconciled_status_for_account!(account, "reconciled")
+
+    assert_not_equal old_key, entry.reload.cache_key_with_version
+  end
+
+  test "set_reconciled_status_for_account! locks entries by id before updating them" do
+    account = accounts(:depository)
+    create_transaction(account: account, name: "Locked row")
+
+    payloads = []
+    callback = ->(_name, _started, _finished, _unique_id, payload) { payloads << payload }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      Entry.set_reconciled_status_for_account!(account, "cleared")
+    end
+
+    lock_index = payloads.index { |payload| payload[:sql].include?("FOR UPDATE OF entries") }
+    update_index = payloads.index { |payload| payload[:sql].start_with?('UPDATE "entries"') }
+
+    assert lock_index, "expected an entry lock"
+    assert update_index, "expected the entry update"
+    assert_operator lock_index, :<, update_index, "the entries must be locked before the update"
+    assert_match(/ORDER BY "entries"\."id" ASC/, payloads[lock_index][:sql])
+  end
+
+  test "set_reconciled_status_for_account! rejects an unknown status" do
+    assert_raises(ArgumentError) do
+      Entry.set_reconciled_status_for_account!(accounts(:depository), "bogus")
+    end
   end
 
   test "bulk_update! applies reconciled_status only to manual entries in a mixed selection and reports the accurate count" do
@@ -419,4 +623,206 @@ class EntryTest < ActiveSupport::TestCase
     entry.update!(entryable_attributes: { id: entry.entryable_id, exchange_rate: 1.2 })
     assert entry.saved_changes_affect_balances?
   end
+
+  test "reconcile_pending_duplicates excludes a pending with one unambiguous booked match" do
+    account = accounts(:depository)
+    pending = create_pending(account, date: 3.days.ago.to_date, amount: 25)
+    create_transaction(account: account, date: 1.day.ago.to_date, amount: 25)
+
+    Entry.reconcile_pending_duplicates(account: account)
+
+    assert pending.reload.excluded?
+  end
+
+  test "reconcile_pending_duplicates keeps both same-amount pendings when only one booked" do
+    account = accounts(:depository)
+    first = create_pending(account, date: 3.days.ago.to_date, amount: 20)
+    second = create_pending(account, date: 2.days.ago.to_date, amount: 20)
+    create_transaction(account: account, date: 1.day.ago.to_date, amount: 20)
+
+    Entry.reconcile_pending_duplicates(account: account)
+
+    assert_not first.reload.excluded?
+    assert_not second.reload.excluded?
+  end
+
+  test "a reconciled pending is re-activated when it books under its own id" do
+    pending = reconcile_against_another_purchase
+
+    import_simplefin("sf_florist", name: "Florist", date: 1.day.ago.to_date, pending: false)
+
+    pending.reload
+    assert_not pending.excluded?
+    assert_not pending.transaction.pending?
+    assert_not pending.auto_excluded_pending?
+  end
+
+  test "a reconciled pending stays excluded while it is still delivered as pending" do
+    pending = reconcile_against_another_purchase
+
+    import_simplefin("sf_florist", name: "Florist", date: 2.days.ago.to_date, pending: true)
+
+    assert pending.reload.excluded?
+  end
+
+  test "a reconciled pending the user excluded by hand stays excluded when it books" do
+    pending = reconcile_against_another_purchase
+    pending.update!(excluded: true)
+
+    import_simplefin("sf_florist", name: "Florist", date: 1.day.ago.to_date, pending: false)
+
+    assert pending.reload.excluded?
+  end
+
+  test "exclude_reconciled_pending! leaves an entry the user excluded since it was loaded" do
+    pending = create_pending(accounts(:depository), date: 3.days.ago.to_date, amount: 25)
+    Entry.find(pending.id).update!(excluded: true)
+
+    assert_not pending.exclude_reconciled_pending!
+    assert_not pending.reload.auto_excluded_pending?
+  end
+
+  test "reactivate_auto_excluded_pending! leaves an entry the user excluded since it was loaded" do
+    pending = reconcile_against_another_purchase
+    assert pending.auto_excluded_pending?
+    Entry.find(pending.id).update!(excluded: true)
+
+    pending.reactivate_auto_excluded_pending!
+
+    assert pending.reload.excluded?
+  end
+
+  test "reconcile_pending_duplicates suggests no fuzzy match when the exact match is ambiguous" do
+    account = accounts(:depository)
+    first = create_pending(account, date: 3.days.ago.to_date, amount: 5)
+    second = create_pending(account, date: 2.days.ago.to_date, amount: 5)
+    first.update!(name: "Starbucks Store")
+    second.update!(name: "Starbucks Store")
+    create_transaction(account: account, date: 1.day.ago.to_date, amount: 5, name: "Starbucks Store")
+
+    Entry.reconcile_pending_duplicates(account: account)
+
+    assert_nil first.reload.transaction.extra["potential_posted_match"]
+    assert_nil second.reload.transaction.extra["potential_posted_match"]
+  end
+
+  test "reconcile_pending_duplicates suggests no fuzzy match when two bookings match exactly" do
+    account = accounts(:depository)
+    pending = create_pending(account, date: 3.days.ago.to_date, amount: 5)
+    pending.update!(name: "Starbucks Store")
+    create_transaction(account: account, date: 2.days.ago.to_date, amount: 5, name: "Starbucks Store")
+    create_transaction(account: account, date: 1.day.ago.to_date, amount: 5, name: "Card payment")
+
+    Entry.reconcile_pending_duplicates(account: account)
+
+    assert_not pending.reload.excluded?
+    assert_nil pending.transaction.extra["potential_posted_match"]
+  end
+
+  test "reconcile_pending_duplicates ignores a booked entry from another provider" do
+    account = accounts(:depository)
+    pending = create_pending(account, date: 3.days.ago.to_date, amount: 30)
+    pending.update_columns(source: "simplefin")
+    booked = create_transaction(account: account, date: 1.day.ago.to_date, amount: 30)
+    booked.update_columns(source: "lunchflow")
+
+    Entry.reconcile_pending_duplicates(account: account)
+
+    assert_not pending.reload.excluded?
+  end
+
+  test "reconcile_pending_duplicates does not suggest a fuzzy match from another provider" do
+    account = accounts(:depository)
+    pending = create_pending(account, date: 3.days.ago.to_date, amount: 30)
+    pending.update_columns(source: "simplefin")
+    booked = create_transaction(account: account, date: 2.days.ago.to_date, amount: 33)
+    booked.update_columns(source: "lunchflow")
+
+    Entry.reconcile_pending_duplicates(account: account)
+
+    assert_nil pending.reload.transaction.extra["potential_posted_match"]
+  end
+
+  test "balance update scopes split reconciliations from every other entry" do
+    account = accounts(:connected)
+    account.entries.destroy_all
+    transaction = create_transaction(account: account)
+    reconciliation = create_valuation(account: account, date: 2.days.ago.to_date)
+    opening_anchor = create_valuation(account: account, date: 10.days.ago.to_date, kind: "opening_anchor")
+    current_anchor = create_valuation(account: account, date: Date.current, kind: "current_anchor")
+
+    assert_equal [ reconciliation ], account.entries.balance_updates.to_a
+    assert_equal [ transaction, opening_anchor, current_anchor ].map(&:id).sort,
+      account.entries.excluding_balance_updates.pluck(:id).sort
+  end
+
+  # A blank form value casts to nil. Stored as NULL, the row read as live in
+  # Ruby but dropped out of every `excluded = false` query.
+  test "a blank or nil excluded is stored as false" do
+    entry = create_transaction(account: accounts(:depository))
+
+    [ "", nil ].each do |blank|
+      entry.update!(excluded: true)
+      entry.update!(excluded: blank)
+
+      assert_equal false, Entry.where(id: entry.id).pick(:excluded), "excluded: #{blank.inspect}"
+    end
+  end
+
+  test "the database refuses a NULL excluded" do
+    entry = create_transaction(account: accounts(:depository))
+
+    # A savepoint, so the refused UPDATE leaves the test's transaction usable.
+    assert_raises(ActiveRecord::NotNullViolation) do
+      Entry.transaction(requires_new: true) do
+        Entry.connection.execute(Entry.sanitize_sql_array([ "UPDATE entries SET excluded = NULL WHERE id = ?", entry.id ]))
+      end
+    end
+    assert_equal false, entry.reload.excluded
+  end
+
+  # Displacement in auto-matching locks transactions before entries; unlock
+  # takes them in the same order, so the two cannot deadlock on one leg.
+  test "unlocking for sync locks the transaction before writing the entry" do
+    entry = create_transaction(account: accounts(:depository), amount: 50)
+    entry.update!(user_modified: true)
+
+    statements = []
+    callback = ->(*, payload) { statements << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { entry.unlock_for_sync! }
+
+    lock_at = statements.index { |sql| sql.include?("FOR UPDATE") && sql.match?(/FROM "?transactions"?/) }
+    write_at = statements.index { |sql| sql.match?(/\AUPDATE "entries"/) }
+    assert lock_at, "expected the transaction row to be locked: #{statements.inspect}"
+    assert write_at, "expected the entry to be written"
+    assert_operator lock_at, :<, write_at
+    assert_not entry.reload.user_modified?
+  end
+
+  private
+    # A posted purchase, then a pending one at another merchant for the same
+    # amount, which the reconciliation takes for its duplicate.
+    def reconcile_against_another_purchase
+      import_simplefin("sf_bakery", name: "Bakery", date: 1.day.ago.to_date, pending: false)
+      pending = import_simplefin("sf_florist", name: "Florist", date: 2.days.ago.to_date, pending: true)
+
+      Entry.reconcile_pending_duplicates(account: accounts(:depository))
+
+      assert pending.reload.excluded?
+      pending
+    end
+
+    def import_simplefin(external_id, name:, date:, pending:)
+      Account::ProviderImportAdapter.new(accounts(:depository)).import_transaction(
+        external_id: external_id, amount: 25, currency: "USD", date: date, name: name,
+        source: "simplefin", extra: { "simplefin" => { "pending" => pending } }
+      )
+    end
+
+    def create_pending(account, date:, amount:)
+      create_transaction(
+        account: account, date: date, amount: amount,
+        entryable: Transaction.new(extra: { "simplefin" => { "pending" => true } })
+      )
+    end
 end
