@@ -413,16 +413,20 @@ class Holding < ApplicationRecord
 
   # Set cost_basis from user input (locks the value). The figure covers the
   # units held now; a trade entered later is not covered by it, whatever its date.
+  # Saved under a row lock: an update of a row a sync has just deleted would
+  # write nothing and report success, where the lock raises RecordNotFound.
   def set_manual_cost_basis!(value)
-    update!(
-      cost_basis: value,
-      cost_basis_source: "manual",
-      cost_basis_locked: true,
-      cost_basis_carried: false,
-      cost_basis_locked_qty: qty,
-      cost_basis_locked_unit_cost: value,
-      cost_basis_locked_at: Time.current
-    )
+    with_lock do
+      update!(
+        cost_basis: value,
+        cost_basis_source: "manual",
+        cost_basis_locked: true,
+        cost_basis_carried: false,
+        cost_basis_locked_qty: qty,
+        cost_basis_locked_unit_cost: value,
+        cost_basis_locked_at: Time.current
+      )
+    end
   end
 
   # Unlock cost_basis to allow provider/calculated updates. A lock rolls

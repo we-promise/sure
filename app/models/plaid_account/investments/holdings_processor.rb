@@ -89,11 +89,15 @@ class PlaidAccount::Investments::HoldingsProcessor
       # Read through the provider link, so a sync with no holdings to write
       # leaves plaid_account.current_account unloaded, as it was, for the
       # balance anchor the processor sets after this runs.
-      later = Holding.where(account_provider_id: account_provider_id).where("date > ?", snapshot_date)
-      later.where("security_locked OR cost_basis_locked").order(:date, :id).each do |holding|
-        import_adapter.carry_corrections_back(from: holding, date: snapshot_date)
+      # The rows are locked as they are read, so an edit saved during the sync
+      # is carried too and only rows read here are deleted.
+      Holding.transaction do
+        later = Holding.where(account_provider_id: account_provider_id).where("date > ?", snapshot_date).order(:date, :id).lock.to_a
+        later.select { |row| row.security_locked? || row.cost_basis_locked? }.each do |holding|
+          import_adapter.carry_corrections_back(from: holding, date: snapshot_date)
+        end
+        Holding.where(id: later.map(&:id)).delete_all
       end
-      later.delete_all
     end
 
     # An earlier sync on the same day may have put a position on another

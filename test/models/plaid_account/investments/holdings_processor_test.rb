@@ -985,6 +985,21 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal [ msft.id, 7 ], [ plaid_row.security_id, plaid_row.qty.to_i ]
   end
 
+  test "later rows are locked as they are read, before any is deleted" do
+    snapshot_date = Date.current - 1
+    a = securities(:aapl)
+    link_account_provider!
+    process_holdings("a" => [ a, { "quantity" => 5 } ])
+
+    queries = capture_sql_queries do
+      process_holdings("a" => [ a, { "quantity" => 7, "institution_price_as_of" => snapshot_date.to_s } ])
+    end
+
+    last_delete = queries.rindex { |sql| sql.start_with?('DELETE FROM "holdings"') }
+    read = queries.first(last_delete).reverse.find { |sql| sql.start_with?('SELECT "holdings".*') && sql.include?("date > ") }
+    assert_match(/FOR UPDATE\z/, read)
+  end
+
   test "of several retired rows, the latest correction wins" do
     snapshot_date = Date.current - 2
     a = securities(:aapl)

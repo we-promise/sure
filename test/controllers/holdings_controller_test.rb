@@ -126,6 +126,17 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert @holding.cost_basis_locked?
   end
 
+  test "a cost basis for a row a sync has just removed says it was not saved" do
+    @holding.update!(qty: 10)
+    Holding.any_instance.stubs(:set_manual_cost_basis!).raises(ActiveRecord::RecordNotFound)
+
+    patch holding_path(@holding), params: { holding: { per_share_cost_basis: "12" } }
+
+    assert_redirected_to account_path(@account, tab: "holdings")
+    assert_equal I18n.t("holdings.update.stale"), flash[:alert]
+    assert_nil flash[:notice]
+  end
+
   test "an empty cost basis is not saved as zero" do
     @holding.update!(qty: 10, cost_basis: nil, cost_basis_source: nil, cost_basis_locked: false)
 

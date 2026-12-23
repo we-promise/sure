@@ -43,6 +43,9 @@ class HoldingsController < ApplicationController
 
     # Redirect to account page holdings tab to refresh list and close drawer
     redirect_to account_path(@holding.account, tab: "holdings")
+  rescue ActiveRecord::RecordNotFound
+    # A sync replaced the row while the editor was open.
+    redirect_to account_path(@holding.account, tab: "holdings"), alert: t(".stale")
   end
 
   def unlock_cost_basis
