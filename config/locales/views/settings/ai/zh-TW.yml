@@ -9,7 +9,7 @@ zh-TW:
         legacy_env: AI 由舊的 AI 環境變數設定，因此無法在此變更這些設定。
       read_only_banner:
         config_file_title: 由 AI 設定檔設定
-        config_file: 這些設定來自 AI 設定檔 (AI_CONFIG)，並且在此處是唯讀的。更改檔案並重新啟動 AI Worker。
+        config_file: 這些設定來自 AI 設定檔 (AI_CONFIG)，並且在此處是唯讀的。更改檔案並重新啟動 AI 工作程序。
         legacy_env_title: 由舊的 AI 環境變數設定（已棄用）
         legacy_env: 這些設定來自已淘汰的環境變數，在此為唯讀。執行 `bin/rails ai:export_config > ai.yml` 並將檔案掛載為 AI_CONFIG，或移除這些變數以在此管理 AI。
       'yes': 是
@@ -156,7 +156,7 @@ zh-TW:
           own_server: 您的資料會傳送至您自己的伺服器。
           custom_help: 您的資料會傳送至您輸入的位址。
           agent_help: 對話會傳送至您輸入的位址。代理以自己的模型回覆，無法處理分類、商家、帳單或 PDF 匯入。
-          protocol: 運作方式
+          protocol: 相容於
           get_key: 取得金鑰
           check_note: 儲存時會傳送一則小型測試請求，付費供應商會收費。
           later: 其名稱、逾時及其他設定之後仍可變更。
@@ -179,7 +179,7 @@ zh-TW:
           use_for_chat_body: 要將%{model}用於對話嗎？分類、商家、帳單和 PDF 匯入在能完成工作時，也會使用對話的模型。
           use_for_chat: 用於對話
           agent_access: "%{name}需要與 Sure 建立自己的連線，才能查詢資料。沒有連線時，它只能看到對話中輸入的內容。"
-          agent_access_link: 連線它
+          agent_access_link: 連結它
           agent_chats: 每個家庭自行決定是否由代理回答其對話。
           agent_chats_link: AI 功能
           agent_model: 模型
@@ -431,7 +431,7 @@ zh-TW:
         unchecked: 尚未檢查
         model_problem: "%{model}：%{problem}"
         provider_down: 此供應商%{problem}。目前略過。
-        context_too_large: 內容視窗設定為 %{declared} 個權杖，但伺服器以 %{served} 執行。過長的請求可能會失敗：請降低模型的視窗，或提高伺服器的視窗。
+        context_too_large: 內容視窗設定為 %{declared} 個 token，但伺服器以 %{served} 執行。過長的請求可能會失敗：請降低模型的視窗，或提高伺服器的視窗。
         attention:
           count:
             one: 有 1 項需要處理
@@ -592,7 +592,7 @@ zh-TW:
           agent_info: 它會使用自己的模型回覆。
           agent_info_many: 它們會使用各自的模型回覆。%{first}先回答；若它無法使用，由下一個接手。
           agent_sends: 所有人的對話，以及其查詢的資料，都會傳送至%{names}。
-          agent_gone: 已沒有設定任何代理，因此無法回答對話。請關閉此項以改用 Sure 的助理。
+          agent_gone: 已沒有設定任何代理，因此無法回答對話。請關閉此項以改用 Sure 的助手。
         categorize_settings:
           confidence_threshold: 信心閾值
           confidence_threshold_info: 信心低於此值的答案不會套用。0 表示套用所有答案。
@@ -627,7 +627,7 @@ zh-TW:
           disagreement_row: "%{applied_provider} 選擇 %{applied_category}；%{shadow_provider} 選擇 %{shadow_category}。"
           disagreement_confidence: "（信心 %{confidence}）"
           no_disagreements: 兩個模型在所有比較交易上都一致。
-          no_category: 沒有類別
+          no_category: 未分類
       members:
         update:
           allowed: "%{name} 可以再次使用 AI。"
@@ -659,7 +659,7 @@ zh-TW:
           add: 新增我們的金鑰
           add_for: 為%{name}新增我們的金鑰
           replace: 取代
-          replace_for: 取代%{name}的我們的金鑰
+          replace_for: 取代我們的%{name}金鑰
           remove: 移除
           remove_for: 移除%{name}的我們的金鑰
           remove_title: 要移除您對%{name}的金鑰嗎？
@@ -700,8 +700,8 @@ zh-TW:
       family_models:
         new:
           title: 新增模型
-          price_input: 輸入價格（每百萬權杖 US$）
-          price_output: 輸出價格（每百萬權杖 US$）
+          price_input: 輸入價格（每百萬 token US$）
+          price_output: 輸出價格（每百萬 token US$）
           no_price: 沒有價格時，不會計算此模型的費用，且達到上限時會停止。
         create:
           added: "%{name}已新增。請在功能自己的清單中「新增模型」下選擇它。"

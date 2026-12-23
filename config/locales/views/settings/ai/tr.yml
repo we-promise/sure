@@ -9,7 +9,7 @@ tr:
         legacy_env: AI, eski AI ortam değişkenleri tarafından ayarlandığından bu ayarlar burada değiştirilemez.
       read_only_banner:
         config_file_title: AI yapılandırma dosyası tarafından ayarlanır
-        config_file: Bu ayarlar AI yapılandırma dosyasından (AI_CONFIG) gelir ve burada salt okunurdur. Dosyayı değiştirin ve AI çalışanlarını yeniden başlatın.
+        config_file: Bu ayarlar AI yapılandırma dosyasından (AI_CONFIG) gelir ve burada salt okunurdur. Dosyayı değiştirin ve yapay zeka işçilerini yeniden başlatın.
         legacy_env_title: Eski AI ortam değişkenleri tarafından ayarlandı (kullanımdan kaldırıldı)
         legacy_env: Bu ayarlar kullanımdan kaldırılmış ortam değişkenlerinden gelir ve burada salt okunurdur. `bin/rails ai:export_config > ai.yml` komutunu çalıştırın ve dosyayı AI_CONFIG olarak bağlayın veya bu sayfalarda yapay zekayı yönetmek için değişkenleri kaldırın.
       'yes': Evet
@@ -41,7 +41,7 @@ tr:
         actions: "%{feature} içindeki %{model} için işlemler"
         move_up: Yukarı taşı
         move_down: Aşağı taşı
-        remove: Kaldırmak
+        remove: Kaldır
         paused: Sağlayıcının harcama sınırı nedeniyle duraklatıldı
         on_our_key: "%{name}, bizim anahtarımızla"
         more_from: "%{name} ile daha fazlası..."
@@ -51,7 +51,7 @@ tr:
         no_cap: "%{spent} bu ay"
       protocols:
         compatible: OpenAI uyumlu
-        anthropic: Antropik
+        anthropic: Anthropic
         jev: Jev
       json_modes:
         auto: Otomatik
@@ -81,7 +81,7 @@ tr:
         streaming: Yanıtlarını aktarır.
         structured_output: Belirli bir JSON şeklinde cevaplar.
         embedding: Belge araması için metni vektörlere dönüştürür.
-        judge: Bir cevap yazmak yerine verilen cevaplardan seçim yapın.
+        judge: Bir cevap yazmak yerine verilen cevaplardan seçim yapar.
         calibrated_confidence: Her cevabın ne kadar emin olduğunu söylüyor.
       server:
         show:
@@ -107,14 +107,14 @@ tr:
           max_tool_rounds_info: Bir yanıtın, cevap vermeden önce kaç kez arama yapabileceği.
           chat_first: Önce sohbete yanıt ver
           chat_first_info: Kendi model sunucunuzda sohbet arka plan işlerinden önce gelir ve Durdur yanıtı hemen sonlandırır.
-          save: Kaydetmek
+          save: Kaydet
           save_chat_options: Sohbet seçeneklerini kaydet
         households:
           title: Hane sınırları
           subtitle: Her hanenin bu ay bu sunucunun anahtarlarında ne harcadığı ve harcayabileceği en yüksek tutar.
           limit: Aylık sınır (US$), yoksa boş bırakın
           limit_for: "%{family} için aylık sınır, US$ cinsinden"
-          save: Kaydetmek
+          save: Kaydet
           save_for: "%{family} için sınırı kaydet"
           usage: Neye harcandığı
           privacy: Bir hanenin kendi anahtarları, modelleri ve bunlara yaptığı harcamalar burada gösterilmez.
@@ -186,9 +186,9 @@ tr:
           models: Modeller
           no_models: Henüz model yok.
           no_abilities: Hiçbir özellik bunu kullanamaz. Ne yapabildiğini belirtmek için düzenleyin.
-          edit_model: Düzenlemek
+          edit_model: Düzenle
           edit_model_named: "%{name} düzenle"
-          delete_model: Kaldırmak
+          delete_model: Kaldır
           delete_model_named: "%{name} kaldır"
           delete_model_title: "%{name} kaldırılsın mı?"
           delete_model_body: Bu modeli listeleyen her özellik onu kullanmayı bırakır.
@@ -233,8 +233,8 @@ tr:
           probe_check_info: Kontrolün ne istediği. Küçük bir sohbet tükenmiş bakiyeyi de yakalar, ancak biraz ücrete mal olur.
           streaming: Yanıtları yazıldıkça göster
           streaming_info: Akış yapamayan bir sunucu için kapatın. Bu durumda her yanıt tek seferde gelir.
-          responses_api: Yanıtlar API
-          responses_api_info: Sohbet, sohbeti tamamlamak yerine OpenAI'nin Yanıtlarını API kullanır.
+          responses_api: Responses API
+          responses_api_info: Sohbet, chat completions yerine OpenAI'nin Responses API'sini kullanır.
           vector_store: Belgeleri tutar
           vector_store_info: Bu sunucu belgeleri OpenAI'nin vektör depoları gibi kendisi saklar. Belgeler sayfasında bir depo olarak görünür.
           exact_base_url: Adresi yazıldığı gibi kullan
@@ -249,7 +249,7 @@ tr:
           agent_id_info: OpenClaw birden fazla ajan çalıştırabilir. Burada yanıt verecek olan seçilir.
           allowed_emails: Kim kullanabilir
           allowed_emails_info: E-posta adresleri, virgülle ayrılmış. Boş bırakılırsa, bunu açan hanedeki herkes kullanabilir.
-          save: Kaydetmek
+          save: Kaydet
       models:
         picker:
           title: "%{name} sağlayıcısına model ekle"
@@ -263,7 +263,7 @@ tr:
           unauthorized: "%{name} anahtarı reddetti. Kontrol edin ya da adı yazın."
           unknown: Sure bunun neler yapabildiğini bilmiyor
           added: Eklendi
-          add: Eklemek
+          add: Ekle
           add_named: "%{name} ekle"
           choose: Seç
           set_up: Ayarla
@@ -286,12 +286,12 @@ tr:
           capabilities_help: Model hakkında gerçekler. Bir özellik yalnızca ihtiyaç duyduğu modelleri kullanabilir.
           context_window: Bağlam penceresi (belirteçler)
           unknown: Bilinmiyor
-          max_output_tokens: Cevap sınırı (jetonlar)
+          max_output_tokens: Cevap sınırı (token)
           none: Hiçbiri
           batch_size: Arama başına öğeler
           embedding_dimensions: Gömme boyutları
           ocr_prompt: OCR istemi
-          prices: Fiyatlar (milyon jeton başına ABD Doları)
+          prices: Fiyatlar (milyon token başına US$)
           prices_help: Boş bırakılırsa, Sure bildiğinde yayımlanmış fiyat kullanılır.
           price_input: Giriş
           price_output: Çıkış
@@ -299,7 +299,7 @@ tr:
           price_cache_write: Önbelleğe yazma
           registry_price: Yayımlanmış fiyat
           no_price: 'Fiyat yok: Bu modelin harcaması sayılmaz ve bir sınıra ulaşıldığında durur.'
-          save: Kaydetmek
+          save: Kaydet
           create: Model ekle
       routes:
         feature:
@@ -318,7 +318,7 @@ tr:
           info: İkinci bir model, iki modelin ne sıklıkla aynı sonuca vardığını görmek için aynı çalıştırmaların bir kısmını yapar. Yanıtları asla uygulanmaz. Her hane, işlemlerinin katılıp katılmayacağını kendisi seçer.
           rate: Çalıştırmaların payı, 0 ile 1 arasında
           rate_info: Her çalıştırma bir işlem grubudur. Her karşılaştırma, çalıştırmanın kendisi gibi ücretlendirilir.
-          save: Kaydetmek
+          save: Kaydet
           save_rate: Karşılaştırılan çalıştırma payını kaydet
       follow_chat:
         label: Sohbetin modellerini kullan
@@ -378,7 +378,7 @@ tr:
           more_settings: Modelleri, zaman sınırı ve diğer ayarları
           save_provider: Sağlayıcıyı kaydet
           changing: Depoyu ya da modeli değiştirmek, belgeler yeniden dizinlenene kadar aramaları durdurur.
-          save: Kaydetmek
+          save: Kaydet
         update:
           model_gone: Bu seçim kaldırıldı. Yeniden seçin.
           model_missing: Bir gömme modeli seçin.
@@ -427,11 +427,11 @@ tr:
         check_store: Belge deposunu kontrol et
         at_limit: Aylık sınırına ulaşıldı; bu yüzden sunucunun anahtarıyla yapılan ücretli çağrılar durdu. Bir hanenin kendi anahtarı etkilenmez.
         cost_note: Kontroller, ücretli sağlayıcıların ücretlendirdiği küçük uydurma istekler gönderir. Verileriniz gönderilmez.
-        working: Çalışma
+        working: Çalışıyor
         unchecked: Henüz kontrol edilmedi
         model_problem: "%{model}: %{problem}"
         provider_down: Bu sağlayıcı %{problem}. Şimdilik atlanıyor.
-        context_too_large: "%{declared} jetonluk bir bağlam penceresine ayarlandı, ancak sunucu bunu %{served} ile çalıştırıyor. Uzun istekler başarısız olabilir: modelin penceresini düşürün ya da sunucununkini yükseltin."
+        context_too_large: "%{declared} tokenlik bir bağlam penceresine ayarlandı, ancak sunucu bunu %{served} ile çalıştırıyor. Uzun istekler başarısız olabilir: modelin penceresini küçültün ya da sunucununkini büyütün."
         attention:
           count:
             one: 1 şey dikkat gerektiriyor
@@ -560,7 +560,7 @@ tr:
           server_link: Sağlayıcılarını ve modellerini Sunucu yapay zekası bölümünden seçin.
           only_household: Hanenizin bu sunucudaki tek hane olması nedeniyle buradaki seçimler sunucunun tamamı içindir.
           shared: Diğer haneler bu sunucunun modellerini ve anahtarlarını paylaşır. Kendiniz için seçim yapabilirsiniz.
-          set_up: Yapay zekayı kurun
+          set_up: Yapay zekayı ayarla
           add_model: 1. Bir dil modeli ekleyin
           done: Bitti
           choose: 2. Yapay zekanın ne yapacağını seçin
@@ -624,7 +624,7 @@ tr:
           results_empty: Henüz karşılaştırma kaydedilmedi.
           results_summary: "%{count} karşılaştırılan işlemde %{agreement}%% uyum."
           disagreements_heading: En son anlaşmazlıklar
-          disagreement_row: "%{applied_provider} %{applied_category}'yi seçti; %{shadow_provider} %{shadow_category}'yı seçti."
+          disagreement_row: "%{applied_provider} şunu seçti: %{applied_category}; %{shadow_provider} şunu seçti: %{shadow_category}."
           disagreement_confidence: "(güven %{confidence})"
           no_disagreements: İki model, karşılaştırılan her işlemde anlaştı.
           no_category: kategori yok
@@ -642,7 +642,7 @@ tr:
           on_our_keys: Anahtarlarımızın üzerinde
           own_limit: Aylık sınır (US$), yoksa boş bırakın
           own_limit_info: Sınıra ulaşıldığında para isteyen modeller ayın 1'ine kadar durur. Ücretsiz olanlar çalışmaya devam eder.
-          save: Kaydetmek
+          save: Kaydet
           save_limit: Aylık sınırımızı kaydet
           no_endpoints: Bu sunucuda anahtar ekleyeceğiniz dış sağlayıcı yok.
           our_models: Kendi modellerimiz
@@ -660,7 +660,7 @@ tr:
           add_for: "%{name} için bizim anahtarımızı ekle"
           replace: Değiştir
           replace_for: "%{name} için bizim anahtarımızı değiştir"
-          remove: Kaldırmak
+          remove: Kaldır
           remove_for: "%{name} için bizim anahtarımızı kaldır"
           remove_title: "%{name} için anahtarınız kaldırılsın mı?"
           remove_body: Bu, kendi modellerinizden %{models} tanesini ve listelerinizdeki %{entries} yerini de kaldırır. Hiçbir modeli kalmayan bir özellik durur.
@@ -668,7 +668,7 @@ tr:
           not_used: Bu sağlayıcı artık hanelerin kendi anahtarını kabul etmiyor, bu yüzden sizinki kullanılmıyor.
         status:
           checking: Kontrol ediliyor
-          working: Çalışma
+          working: Çalışıyor
           failures:
             unauthorized: Anahtar reddedildi
             no_credit: Bu anahtarda kredi kalmadı
@@ -678,13 +678,13 @@ tr:
             timeout: Kontrol zaman aşımına uğradı
             request_failed: Kontrol başarısız oldu
         price:
-          free: Özgür
+          free: Ücretsiz
           none: Fiyat yok
-          per_million: Milyon jeton başına %{input} / %{output}
+          per_million: Milyon token başına %{input} / %{output}
         limit_reached: 'Yapay zeka harcama sınırına ulaşıldı: %{limit} (%{cap}). Ücretli modeller %{resets_on} tarihinde yeniden çalışır. Ücretsiz modeller çalışmaya devam eder.'
         family_model:
           no_abilities: Bunu hiçbir özellik kullanamaz
-          remove: Kaldırmak
+          remove: Kaldır
           remove_named: "%{name} kaldır"
           remove_title: "%{name} kaldırılsın mı?"
           remove_body:
@@ -700,8 +700,8 @@ tr:
       family_models:
         new:
           title: Model ekle
-          price_input: Giriş fiyatı (milyon jeton başına US$)
-          price_output: Çıkış fiyatı (milyon jeton başına US$)
+          price_input: Giriş fiyatı (milyon token başına US$)
+          price_output: Çıkış fiyatı (milyon token başına US$)
           no_price: Fiyat olmadan bu modelin maliyeti sayılmaz ve bir sınıra ulaşıldığında durur.
         create:
           added: "%{name} eklendi. Bir özelliğin kendi listesinde Model ekle altından seçin."
@@ -721,7 +721,7 @@ tr:
           no_model: Henüz model yok.
           no_model_left: Hiçbir modeli kalmadı; bu yüzden durdu. Bir tane ekleyin ya da sunucunun modellerini kullanın.
           add_key: Kendi anahtarımızı ekleyin...
-          choose_own: Kendi modellerimizi seçelim
+          choose_own: Kendi modellerimizi seç
           choose_own_for: "%{feature} için kendi modellerimizi seçin"
           use_server: Sunucunun modellerini kullan
           use_server_for: "%{feature} için sunucunun modellerini kullan"

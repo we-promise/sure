@@ -27,4 +27,4 @@ de:
             prompt:
               missing_prompt: nennt keinen Ordner in app/prompts
             reasoning_effort:
-              needs_thinking: braucht ein Modell mit der Fähigkeit „Thinking“
+              needs_thinking: braucht ein Modell mit der Fähigkeit „Denken“

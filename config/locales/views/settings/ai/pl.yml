@@ -30,7 +30,7 @@ pl:
         label: Myślenie
         for: 'Myślenie: %{model} (%{feature})'
         info: Więcej myślenia to wolniej i drożej.
-        default: Domyślne modelu
+        default: Domyślne dla modelu
         none: Wyłączone
         low: Niskie
         medium: Średnie
@@ -51,13 +51,13 @@ pl:
         no_cap: "%{spent} w tym miesiącu"
       protocols:
         compatible: Kompatybilny z OpenAI
-        anthropic: Antropiczny
-        jev: Jew
+        anthropic: Anthropic
+        jev: Jev
       json_modes:
         auto: Automatyczny
-        strict: Strict JSON schema
-        json_object: JSON obiekt
-        none: Nic
+        strict: Ścisły schemat JSON
+        json_object: Obiekt JSON
+        none: Brak
       probe_checks:
         models: Lista modeli
         chat: Wyślij małą pogawędkę
@@ -74,10 +74,10 @@ pl:
         calibrated_confidence: Kalibrowana pewność
       capability_help:
         tools: Wywołuje narzędzia asystenta.
-        vision: Odczytuje obrazy, takie jak PDF strony.
-        documents: Reads PDFs sent whole.
+        vision: Odczytuje obrazy, takie jak strony PDF.
+        documents: Czyta PDF-y wysyłane w całości.
         ocr: Transkrypcja obrazów stron na tekst.
-        thinking: Wymaga wysiłku rozumowania.
+        thinking: Przyjmuje poziom rozumowania.
         streaming: Przesyła strumieniowo swoje odpowiedzi.
         structured_output: Odpowiedzi w zadanym kształcie JSON.
         embedding: Zamienia tekst na wektory do wyszukiwania dokumentów.
@@ -107,14 +107,14 @@ pl:
           max_tool_rounds_info: Ile razy odpowiedź może coś wyszukać, zanim musi odpowiedzieć.
           chat_first: Najpierw odpowiadaj na czat
           chat_first_info: Na własnym serwerze modeli czat ma pierwszeństwo przed pracą w tle, a Zatrzymaj od razu kończy odpowiedź.
-          save: Ratować
+          save: Zapisz
           save_chat_options: Zapisz opcje czatu
         households:
           title: Limity gospodarstw domowych
           subtitle: Ile każde gospodarstwo domowe wydało w tym miesiącu z kluczy tego serwera i ile może najwyżej.
           limit: Miesięczny limit (US$), puste oznacza brak
           limit_for: 'Miesięczny limit (US$) dla: %{family}'
-          save: Ratować
+          save: Zapisz
           save_for: 'Zapisz limit dla: %{family}'
           usage: Na co wydano
           privacy: Własne klucze, modele i wydatki gospodarstw domowych nie są tutaj widoczne.
@@ -166,7 +166,7 @@ pl:
           add_agent: Dodaj agenta
           unknown_preset: Ten dostawca jest niedostępny.
         create:
-          created: "%{name} added."
+          created: "Dodano: %{name}."
           choose_model: 'Dodano: %{name}. Teraz wybierz jego model.'
         update:
           updated: Dostawca zapisany.
@@ -187,8 +187,8 @@ pl:
           agent_model: Model
           models: Modele
           no_models: Nie ma jeszcze żadnych modeli.
-          no_abilities: Żadna funkcja tego nie używa. Edytuj, aby określić, co potrafi.
-          edit_model: Redagować
+          no_abilities: Żadna funkcja nie może tego używać. Edytuj, aby określić, co potrafi.
+          edit_model: Edytuj
           edit_model_named: 'Edytuj: %{name}'
           delete_model: Usuń
           delete_model_named: 'Usuń: %{name}'
@@ -226,7 +226,7 @@ pl:
           name_info: Litery, cyfry, kropki, myślniki lub podkreślenia. Koszty są zapisywane pod tą nazwą, więc zmiana nazwy zeruje sumę tego miesiąca.
           timeout_seconds: Limit czasu (sekundy)
           timeout_seconds_info: Jak długo Sure czeka na jedną odpowiedź. Wolny serwer potrzebuje więcej.
-          json_mode: tryb JSON
+          json_mode: Tryb JSON
           json_mode_info: Jak Sure prosi o odpowiedzi, które potrafi odczytać. Automatyczny pasuje prawie do każdego serwera.
           max_retries: Ponawia próby
           max_retries_info: Ile razy Sure powtarza nieudane żądanie.
@@ -235,7 +235,7 @@ pl:
           probe_check_info: O co pyta sprawdzenie. Mała rozmowa wykrywa też wyczerpane środki, ale kosztuje trochę.
           streaming: Pokazuj odpowiedzi w miarę ich pisania
           streaming_info: Wyłącz dla serwera, który nie potrafi strumieniować. Każda odpowiedź przyjdzie wtedy w całości.
-          responses_api: Odpowiedzi API
+          responses_api: Responses API
           responses_api_info: Czat używa odpowiedzi OpenAI API zamiast uzupełniania czatu.
           vector_store: Przechowuje dokumenty
           vector_store_info: Ten serwer sam przechowuje dokumenty, jak magazyny wektorów OpenAI. Pojawia się wtedy jako magazyn na stronie Dokumenty.
@@ -251,7 +251,7 @@ pl:
           agent_id_info: OpenClaw może uruchamiać kilku agentów. To wybiera tego, który odpowiada.
           allowed_emails: Kto może z tego korzystać
           allowed_emails_info: Adresy e-mail, oddzielone przecinkami. Puste pozwala wszystkim z gospodarstwa domowego, które to włączyło.
-          save: Ratować
+          save: Zapisz
       models:
         picker:
           title: 'Dodaj model: %{name}'
@@ -265,17 +265,17 @@ pl:
           unauthorized: "%{name} odrzuca klucz. Sprawdź go albo wpisz nazwę."
           unknown: Sure nie wie, co ten model potrafi
           added: Dodano
-          add: Dodać
+          add: Dodaj
           add_named: 'Dodaj: %{name}'
           choose: Wybierz
           set_up: Skonfiguruj
-          set_up_named: 'Skonfiguruj: %{name}'
+          set_up_named: Skonfiguruj %{name}
         new:
           title: Dodaj model
         create:
-          created: "%{name} added."
+          created: "Dodano: %{name}."
         update:
-          updated: "%{name} zapisane."
+          updated: "Zapisano: %{name}."
         destroy:
           deleted: "%{name} usunięty."
         form:
@@ -284,24 +284,24 @@ pl:
           from_server: Uzupełniono na podstawie tego, co %{name} podaje o tym modelu. Popraw, co jest błędne.
           embedding_untold: Nie podaje, czy model służy do osadzania. Jeśli ten służy, zaznacz tylko Osadzanie.
           guessed: "%{name} nie podaje, co ten model potrafi. Sprawdź zaznaczenia przed zapisem."
-          capabilities: Co może zrobić
+          capabilities: Co potrafi
           capabilities_help: Fakty o modelu. Funkcja może używać tylko modeli z tym, czego potrzebuje.
           context_window: Okno kontekstowe (tokeny)
           unknown: Nieznany
           max_output_tokens: Limit odpowiedzi (tokeny)
-          none: Nic
-          batch_size: Przedmioty na połączenie
+          none: Brak
+          batch_size: Elementy na wywołanie
           embedding_dimensions: Wymiary osadzania
-          ocr_prompt: OCR podpowiedź
-          prices: Ceny (USD za milion tokenów)
+          ocr_prompt: Prompt OCR
+          prices: Ceny (US$ za milion tokenów)
           prices_help: Puste używa opublikowanej ceny, jeśli Sure ją zna.
           price_input: Wejście
           price_output: Wyjście
-          price_cache_read: Pamięć podręczna odczytana
-          price_cache_write: Zapisz w pamięci podręcznej
+          price_cache_read: Odczyt z pamięci podręcznej
+          price_cache_write: Zapis do pamięci podręcznej
           registry_price: Opublikowana cena
           no_price: 'Brak ceny: wydatki tego modelu nie są zliczane i zatrzymują się po osiągnięciu limitu.'
-          save: Ratować
+          save: Zapisz
           create: Dodaj model
       routes:
         feature:
@@ -320,7 +320,7 @@ pl:
           info: Drugi model wykonuje część tych samych przebiegów, aby sprawdzić, jak często oba się zgadzają. Jego odpowiedzi nigdy nie są stosowane. Każde gospodarstwo domowe wybiera, czy jego transakcje biorą w tym udział.
           rate: Udział przebiegów, od 0 do 1
           rate_info: Każdy przebieg to jedna partia transakcji. Każde porównanie kosztuje tyle samo co sam przebieg.
-          save: Ratować
+          save: Zapisz
           save_rate: Zapisz udział porównywanych przebiegów
       follow_chat:
         label: Użyj modeli czatu
@@ -361,7 +361,7 @@ pl:
           for_server: Dla tego serwera
           store: Magazyn
           store_info: Gdzie dokumenty są indeksowane do wyszukiwania.
-          no_store: Nic
+          no_store: Brak
           stores:
             pgvector: Baza danych tego serwera
             endpoint: "%{provider} (%{name})"
@@ -384,7 +384,7 @@ pl:
           more_settings: Jego modele, limit czasu i inne ustawienia
           save_provider: Zapisz dostawcę
           changing: Zmiana magazynu lub modelu zatrzymuje wyszukiwanie, dopóki dokumenty nie zostaną ponownie zindeksowane.
-          save: Ratować
+          save: Zapisz
         update:
           model_gone: Ten wybór został usunięty. Wybierz ponownie.
           model_missing: Wybierz model osadzania.
@@ -526,7 +526,7 @@ pl:
           hosts: Twoje własne serwery modeli
           host: Serwer
           size: Żądania naraz
-          not_in_use: Nie używany
+          not_in_use: Nieużywany
           running: Działa
           interruptions: Przerwania
         configuration:
@@ -556,7 +556,7 @@ pl:
       features:
         about:
           chat: Odpowiada na pytania o Twoje finanse.
-          categorize: Sortuje dla Ciebie nowe transakcje.
+          categorize: Przypisuje kategorie nowym transakcjom.
           detect_merchants: Ustala, do kogo trafiła każda płatność.
           bill_setup: Podpowiada, jak skonfigurować cykliczny rachunek.
           extract_pdf: Odczytuje transakcje z wyciągów.
@@ -614,8 +614,8 @@ pl:
           agent_sends: 'Wszystkie czaty i dane, które wyszukują, trafiają do: %{names}.'
           agent_gone: Żaden agent nie jest już skonfigurowany, więc czaty nie mogą być obsługiwane. Wyłącz to, aby użyć asystenta Sure.
         categorize_settings:
-          confidence_threshold: Próg ufności
-          confidence_threshold_info: Odpowiedzi mniej pewne niż ta nie są stosowane. 0 dotyczy każdej odpowiedzi.
+          confidence_threshold: Próg pewności
+          confidence_threshold_info: Odpowiedzi mniej pewne niż ta wartość nie są stosowane. 0 stosuje każdą odpowiedź.
         comparison:
           label: Porównanie z drugim modelem
           info: Jego odpowiedzi nigdy nie są stosowane do transakcji. Zwiększa to koszt.
@@ -647,7 +647,7 @@ pl:
           results_heading: Porównania
           results_empty: Nie zarejestrowano jeszcze żadnych porównań.
           results_summary: "%{agreement}%% zgodności w %{count} porównanych transakcjach."
-          disagreements_heading: Najnowsze nieporozumienia
+          disagreements_heading: Najnowsze rozbieżności
           disagreement_row: "%{applied_provider} wybrał %{applied_category}; %{shadow_provider} wybrał %{shadow_category}."
           disagreement_confidence: "(pewność %{confidence})"
           no_disagreements: Oba modele zgodziły się co do każdej porównanej transakcji.
@@ -666,7 +666,7 @@ pl:
           on_our_keys: Na naszych kluczach
           own_limit: Miesięczny limit (US$), puste oznacza brak
           own_limit_info: Po osiągnięciu limitu modele płatne są zatrzymywane do 1. dnia miesiąca. Bezpłatne działają dalej.
-          save: Ratować
+          save: Zapisz
           save_limit: Zapisz nasz miesięczny limit
           no_endpoints: Ten serwer nie ma zewnętrznych dostawców, dla których można dodać klucz.
           our_models: Nasze własne modele
@@ -676,7 +676,7 @@ pl:
         endpoint:
           our_key_set: Nasz klucz płaci za nasze użycie
           server_key: Używa klucza serwera
-          no_server_key: Serwer nie ma klucza dla tego
+          no_server_key: Serwer nie ma do tego klucza
           needs_own_key: Dodaj własny klucz, aby korzystać z tego dostawcy.
           our_key: Nasz klucz
           our_key_for: 'Nasz klucz dla: %{name}'
@@ -732,7 +732,7 @@ pl:
         create:
           added: 'Dodano: %{name}. Wybierz go w sekcji Dodaj model na własnej liście funkcji.'
         update:
-          updated: "%{name} zapisany."
+          updated: "Zapisano: %{name}."
         destroy:
           removed: "%{name} usunięty."
       family_routes:

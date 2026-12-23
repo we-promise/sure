@@ -33,7 +33,7 @@ fr:
             one: "%{count} requête, nouvelles tentatives comprises"
             other: "%{count} requêtes, nouvelles tentatives comprises"
           total_tokens: Total jetons
-          prompt: invite
+          prompt: prompt
           completion: achèvement
           total_cost: Coût total
           avg_cost_per_call: Coût moyen/appel

@@ -9,9 +9,9 @@ pt-PT:
         legacy_env: A IA é definida pelas antigas variáveis de ambiente da IA, por isso estas definições não podem ser alteradas aqui.
       read_only_banner:
         config_file_title: Definido pelo ficheiro de configuração da IA
-        config_file: Estas definições vêm do ficheiro de configuração da IA (AI_CONFIG) e são só de leitura aqui. Altera o ficheiro e reinicia os workers da IA.
+        config_file: Estas definições vêm do ficheiro de configuração da IA (AI_CONFIG) e são só de leitura aqui. Altere o ficheiro e reinicie os workers da IA.
         legacy_env_title: Definido pelas antigas variáveis de ambiente da IA (obsoleto)
-        legacy_env: Estas definições vêm de variáveis de ambiente obsoletas e são só de leitura aqui. Executa `bin/rails ai:export_config > ai.yml` e monta o ficheiro como AI_CONFIG, ou remove as variáveis para gerir a IA nestas páginas.
+        legacy_env: Estas definições vêm de variáveis de ambiente obsoletas e são só de leitura aqui. Execute `bin/rails ai:export_config > ai.yml` e monte o ficheiro como AI_CONFIG, ou remova as variáveis para gerir a IA nestas páginas.
       'yes': Sim
       'no': Não
       ask_manager: Pergunte a quem gere este servidor.
@@ -51,7 +51,7 @@ pt-PT:
         no_cap: "%{spent} este mês"
       protocols:
         compatible: Compatível com OpenAI
-        anthropic: Antrópico
+        anthropic: Anthropic
         jev: Jev
       json_modes:
         auto: Automático
@@ -233,7 +233,7 @@ pt-PT:
           probe_check_info: O que a verificação pede. Um chat mínimo também deteta saldo esgotado, mas custa um pouco.
           streaming: Mostrar respostas à medida que são escritas
           streaming_info: Desative para um servidor que não consegue transmitir. Cada resposta chega então de uma vez.
-          responses_api: Respostas API
+          responses_api: Responses API
           responses_api_info: O chat usa a Responses API da OpenAI em vez de chat completions.
           vector_store: Guarda documentos
           vector_store_info: Este servidor guarda os documentos por si próprio, como os armazenamentos vetoriais da OpenAI. Aparece então como um armazenamento em Documentos.
@@ -387,9 +387,9 @@ pt-PT:
         retention:
           saved: Ficheiros mantidos guardados.
           ai_keep_document_files: Manter documentos carregados
-          ai_keep_document_files_help: Desativado, o ficheiro de um documento carregado é eliminado após a indexação, pelo que não pode ser reindexado com outro modelo de embedding; carrega-o novamente. Ficheiros já eliminados não voltam.
+          ai_keep_document_files_help: Desativado, o ficheiro de um documento carregado é eliminado após a indexação, pelo que não pode ser reindexado com outro modelo de embedding; carregue-o novamente. Ficheiros já eliminados não voltam.
           ai_keep_statement_files: Manter ficheiros de extratos
-          ai_keep_statement_files_help: Desativado, o ficheiro de um extrato é eliminado após a indexação e a conclusão da importação. Já não podes descarregá-lo, lê-lo de outra forma ou reindexá-lo com outro modelo de embedding. As suas transações, detalhes e cópia de pesquisa permanecem. Ficheiros já armazenados não são eliminados ao desativar esta opção.
+          ai_keep_statement_files_help: Desativado, o ficheiro de um extrato é eliminado após a indexação e a conclusão da importação. Já não pode descarregá-lo, lê-lo de outra forma ou reindexá-lo com outro modelo de embedding. As suas transações, detalhes e cópia de pesquisa permanecem. Ficheiros já armazenados não são eliminados ao desativar esta opção.
           kept_on: 'Mantidos em: %{storage}.'
         older:
           title: Cópias antigas de documentos
@@ -403,8 +403,8 @@ pt-PT:
             one: Não foi possível eliminar 1 ficheiro de um armazenamento anterior. «Eliminar cópias antigas» tentará novamente.
             other: Não foi possível eliminar %{count} ficheiros de um armazenamento anterior. «Eliminar cópias antigas» tentará novamente.
           not_kept:
-            one: 1 deles não pode ser reindexado porque o seu ficheiro não foi mantido. Carrega-o novamente para o pesquisar.
-            other: "%{count} deles não podem ser reindexados porque os seus ficheiros não foram mantidos. Carrega-os novamente para os pesquisar."
+            one: 1 deles não pode ser reindexado porque o seu ficheiro não foi mantido. Carregue-o novamente para o pesquisar.
+            other: "%{count} deles não podem ser reindexados porque os seus ficheiros não foram mantidos. Carregue-os novamente para os pesquisar."
           unindexed:
             one: 1 extrato armazenado ainda não foi indexado.
             other: "%{count} extratos armazenados ainda não foram indexados."
@@ -413,13 +413,13 @@ pt-PT:
           reindex_body: Cada documento mantido é enviado novamente para %{where}, e a sua cópia antiga é eliminada assim que a nova é criada. Documentos cujo ficheiro não foi mantido permanecem como estão.
           delete: Eliminar cópias antigas
           delete_title: Eliminar as cópias antigas?
-          delete_body: As cópias antigas são eliminadas dos armazenamentos que as contêm. Esses documentos não serão pesquisados até que os voltes a carregar. Os extratos e os seus ficheiros permanecem no cofre.
+          delete_body: As cópias antigas são eliminadas dos armazenamentos que as contêm. Esses documentos não serão pesquisados até que os volte a carregar. Os extratos e os seus ficheiros permanecem no cofre.
         reindex:
           queued: A reindexar documentos. As cópias antigas são eliminadas à medida que as novas são criadas.
           unavailable: Ative a pesquisa de documentos para reindexar.
         delete_older:
           queued: A eliminar cópias antigas de documentos.
-          invalid_threshold: Usa um limiar de pontuação de 0 a 1.
+          invalid_threshold: Use um limiar de pontuação de 0 a 1.
       health:
         create:
           queued: Verificações iniciadas. Os resultados aparecem aqui à medida que terminam.
@@ -428,7 +428,7 @@ pt-PT:
         check_store: Verificar o armazenamento de documentos
         at_limit: O limite mensal foi atingido, por isso as chamadas pagas com a chave do servidor pararam. A chave própria de um agregado familiar não é afetada.
         cost_note: As verificações enviam pequenos pedidos fictícios, pelos quais os fornecedores pagos cobram. Os seus dados não são enviados.
-        working: A funcionar
+        working: Funciona
         unchecked: Ainda não verificado
         model_problem: "%{model}: %{problem}"
         provider_down: Este fornecedor %{problem}. Fica de fora por agora.
@@ -648,7 +648,7 @@ pt-PT:
           no_endpoints: Este servidor não tem fornecedores externos para adicionar uma chave.
           our_models: Os nossos próprios modelos
           our_models_info: Funcionam com a chave do seu agregado familiar, nunca com a do servidor.
-          models_need_key: Adiciona uma chave acima para adicionares modelos próprios.
+          models_need_key: Adicione uma chave acima para adicionar modelos próprios.
           add_model: Adicionar um modelo de %{name}
         endpoint:
           our_key_set: A nossa chave paga a nossa utilização
@@ -669,7 +669,7 @@ pt-PT:
           not_used: Este fornecedor já não aceita a chave própria de um agregado familiar, por isso a sua não é usada.
         status:
           checking: A verificar
-          working: A funcionar
+          working: Funciona
           failures:
             unauthorized: Chave recusada
             no_credit: Não há crédito restante nesta chave
@@ -689,8 +689,8 @@ pt-PT:
           remove_named: Remover %{name}
           remove_title: Remover %{name}?
           remove_body:
-            one: Está numa das suas listas. Uma funcionalidade que fique sem modelo para.
-            other: Está em %{count} das suas listas. Uma funcionalidade que fique sem modelo para.
+            one: Está numa das suas listas. Uma funcionalidade que fique sem modelo para de funcionar.
+            other: Está em %{count} das suas listas. Uma funcionalidade que fique sem modelo para de funcionar.
         update:
           saved: Chave guardada para %{name}. A verificar agora.
         destroy:

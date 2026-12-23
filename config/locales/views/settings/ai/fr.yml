@@ -9,9 +9,9 @@ fr:
         legacy_env: L'IA est définie par les anciennes variables d'environnement de l'IA, donc ces paramètres ne peuvent pas être modifiés ici.
       read_only_banner:
         config_file_title: Défini par le fichier de configuration de l'IA
-        config_file: Ces paramètres proviennent du fichier de configuration de l'IA (AI_CONFIG) et sont en lecture seule ici. Modifie le fichier et redémarre les workers de l'IA.
+        config_file: Ces paramètres proviennent du fichier de configuration de l'IA (AI_CONFIG) et sont en lecture seule ici. Modifiez le fichier et redémarrez les workers de l'IA.
         legacy_env_title: Défini par les anciennes variables d'environnement de l'IA (obsolète)
-        legacy_env: Ces paramètres proviennent de variables d'environnement obsolètes et sont en lecture seule ici. Exécute `bin/rails ai:export_config > ai.yml` et monte le fichier comme AI_CONFIG, ou supprime les variables pour gérer l'IA sur ces pages.
+        legacy_env: Ces paramètres proviennent de variables d'environnement obsolètes et sont en lecture seule ici. Exécutez `bin/rails ai:export_config > ai.yml` et montez le fichier comme AI_CONFIG, ou supprimez les variables pour gérer l'IA sur ces pages.
       'yes': Oui
       'no': Non
       ask_manager: Demandez à la personne qui gère ce serveur.
@@ -51,7 +51,7 @@ fr:
         no_cap: "%{spent} ce mois-ci"
       protocols:
         compatible: Compatible OpenAI
-        anthropic: Anthropique
+        anthropic: Anthropic
         jev: Jev
       json_modes:
         auto: Automatique
@@ -160,7 +160,7 @@ fr:
           get_key: Obtenir une clé
           check_note: L'enregistrement envoie une petite requête de test, facturée par les fournisseurs payants.
           later: Son nom, son délai et ses autres paramètres pourront être modifiés ensuite.
-          add: Ajouter le fournisseur
+          add: Ajouter un fournisseur
           add_agent: Ajouter l'agent
           unknown_preset: Ce fournisseur n'est pas disponible.
         create:
@@ -284,14 +284,14 @@ fr:
           guessed: "%{name} n'a pas indiqué ce que ce modèle peut faire. Vérifiez les cases cochées avant d'enregistrer."
           capabilities: Ce qu'il peut faire
           capabilities_help: Informations sur le modèle. Une fonctionnalité ne peut utiliser que les modèles ayant ce qu'il lui faut.
-          context_window: Fenêtre de contexte (tokens)
+          context_window: Fenêtre de contexte (jetons)
           unknown: Inconnu
-          max_output_tokens: Limite de réponse (tokens)
+          max_output_tokens: Limite de réponse (jetons)
           none: Aucun
           batch_size: Éléments par appel
           embedding_dimensions: Dimensions d'embedding
           ocr_prompt: Prompt OCR
-          prices: Prix (US$ par million de tokens)
+          prices: Prix (US$ par million de jetons)
           prices_help: Vide utilise le tarif publié, lorsque Sure le connaît.
           price_input: Entrée
           price_output: Sortie
@@ -387,9 +387,9 @@ fr:
         retention:
           saved: Fichiers conservés enregistrés.
           ai_keep_document_files: Conserver les documents téléversés
-          ai_keep_document_files_help: Désactivé, le fichier d'un document téléversé est supprimé une fois indexé, donc il ne peut pas être réindexé avec un autre modèle d'embedding ; téléverse-le à nouveau. Les fichiers déjà supprimés ne reviennent pas.
+          ai_keep_document_files_help: Désactivé, le fichier d'un document téléversé est supprimé une fois indexé, donc il ne peut pas être réindexé avec un autre modèle d'embedding ; téléversez-le à nouveau. Les fichiers déjà supprimés ne reviennent pas.
           ai_keep_statement_files: Conserver les fichiers de relevés
-          ai_keep_statement_files_help: Désactivé, le fichier d'un relevé est supprimé une fois son import terminé et définitif. Tu ne peux plus le télécharger, le relire d'une autre manière ou le réindexer avec un autre modèle d'embedding. Ses transactions, ses détails et sa copie de recherche restent. Désactiver cette option ne supprime pas les fichiers déjà conservés.
+          ai_keep_statement_files_help: Désactivé, le fichier d'un relevé est supprimé une fois son import terminé et définitif. Vous ne pouvez plus le télécharger, le relire d'une autre manière ou le réindexer avec un autre modèle d'embedding. Ses transactions, ses détails et sa copie de recherche restent. Désactiver cette option ne supprime pas les fichiers déjà conservés.
           kept_on: 'Conservés sur : %{storage}.'
         older:
           title: Anciennes copies de documents
@@ -403,8 +403,8 @@ fr:
             one: 1 fichier n'a pas pu être supprimé d'un ancien magasin. « Supprimer les anciennes copies » réessaiera.
             other: "%{count} fichiers n'ont pas pu être supprimés d'un ancien magasin. « Supprimer les anciennes copies » réessaiera."
           not_kept:
-            one: 1 d'entre eux ne peut pas être réindexé parce que son fichier n'a pas été conservé. Téléverse-le à nouveau pour le rechercher.
-            other: "%{count} d'entre eux ne peuvent pas être réindexés parce que leurs fichiers n'ont pas été conservés. Téléverse-les à nouveau pour les rechercher."
+            one: 1 d'entre eux ne peut pas être réindexé parce que son fichier n'a pas été conservé. Téléversez-le à nouveau pour le rechercher.
+            other: "%{count} d'entre eux ne peuvent pas être réindexés parce que leurs fichiers n'ont pas été conservés. Téléversez-les à nouveau pour les rechercher."
           unindexed:
             one: 1 relevé conservé n'est pas encore indexé.
             other: "%{count} relevés conservés ne sont pas encore indexés."
@@ -419,7 +419,7 @@ fr:
           unavailable: Activez la recherche de documents pour réindexer.
         delete_older:
           queued: Suppression des anciennes copies de documents.
-          invalid_threshold: Utilise un seuil de score de 0 à 1.
+          invalid_threshold: Utilisez un seuil de score de 0 à 1.
       health:
         create:
           queued: Vérifications lancées. Les résultats apparaissent ici au fur et à mesure.
@@ -648,7 +648,7 @@ fr:
           no_endpoints: Ce serveur n'a pas de fournisseurs externes pour lesquels ajouter une clé.
           our_models: Nos propres modèles
           our_models_info: Ils fonctionnent avec la clé de votre foyer, jamais avec celle du serveur.
-          models_need_key: Ajoute une clé ci-dessus pour ajouter tes propres modèles.
+          models_need_key: Ajoutez une clé ci-dessus pour ajouter vos propres modèles.
           add_model: Ajouter un modèle de %{name}
         endpoint:
           our_key_set: Notre clé paie notre usage
@@ -681,7 +681,7 @@ fr:
         price:
           free: Gratuit
           none: Aucun prix
-          per_million: "%{input} / %{output} par million de tokens"
+          per_million: "%{input} / %{output} par million de jetons"
         limit_reached: 'Limite de dépenses IA atteinte : %{limit} (%{cap}). Les modèles payants reprennent le %{resets_on}. Les modèles gratuits continuent de fonctionner.'
         family_model:
           no_abilities: Aucune fonctionnalité ne peut utiliser ceci

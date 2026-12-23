@@ -4,7 +4,7 @@ tr:
     attributes:
       ai_route:
         position: Konum
-        ai_model: Modeli
+        ai_model: Model
       ai_endpoint:
         base_url: URL
         monthly_cost_cap: Aylık harcama limiti
@@ -21,7 +21,7 @@ tr:
           attributes:
             ai_model:
               incapable: 'bu özelliği yapamıyor: %{needs} ihtiyacı var'
-              agent_chat_only: yalnızca sohbete yanıt veren bir temsilcidir
+              agent_chat_only: yalnızca sohbete yanıt veren bir ajandır
             prompt:
               missing_prompt: app/prompts'deki hiçbir klasörü adlandırmaz
             position:

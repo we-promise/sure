@@ -17,7 +17,7 @@ de:
         member: "%{feature} ist nicht verfügbar: %{endpoint} %{problem}."
         admin: "%{feature} ist nicht verfügbar: %{endpoint} %{problem}. Siehe Einstellungen → Server-KI."
       no_family_consent:
-        member: "Für %{feature} muss ein Admin deines Haushalts KI einschalten. Das geht über den KI-Assistenten."
+        member: "%{feature} ist für deinen Haushalt ausgeschaltet. Ein Admin deines Haushalts kann das einschalten."
         admin: "%{feature} ist für deinen Haushalt ausgeschaltet. Schalte es unter Einstellungen → KI-Funktionen ein."
       not_configured:
         member: "%{feature} ist nicht verfügbar: KI ist dafür auf dieser Instanz nicht eingerichtet."
@@ -25,10 +25,10 @@ de:
       user_disabled:
         member: "Für %{feature} muss KI eingeschaltet sein. Das geht über den KI-Assistenten."
       blocked_by_admin:
-        member: Dein Familienadministrator hat KI für dich ausgeschaltet.
+        member: Ein Admin deines Haushalts hat KI für dich ausgeschaltet.
       consent_outdated:
         admin: "%{feature} ist pausiert: Es sendet jetzt mehr, als dein Haushalt zugestimmt hat. Prüfe es unter Einstellungen → KI-Funktionen."
-        member: "%{feature} ist pausiert, bis ein Familienadministrator prüft, was es jetzt sendet."
+        member: "%{feature} ist pausiert, bis ein Admin deines Haushalts prüft, was es jetzt sendet."
     down:
       model_missing: hat das Modell nicht
       no_credit: hat kein Guthaben mehr

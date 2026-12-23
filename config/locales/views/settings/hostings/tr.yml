@@ -130,6 +130,7 @@ tr:
           body_without_provider: "Veri önbelleğini temizlemek istediğinizden emin misiniz? Ailenizin hesaplarındaki bakiyeler ve pozisyonlar yeniden hesaplanacak. Döviz kuru veya menkul kıymet fiyatı sağlayıcısı yapılandırılmadığı için kayıtlı döviz kurları ve fiyatlar korunur. Bu işlem geri alınamaz."
           title: Veri önbelleği temizlensin mi?
         danger_zone: Tehlikeli Bölge
+        instance_settings_restricted: Sağlayıcı kimlik bilgileri ve senkronizasyon ayarları bu örnekteki her haneyi etkiler; bu yüzden bunları yalnızca bir üst yönetici değiştirebilir. Hanenizin kullandığı asistan, Ayarlar → Yapay zeka özellikleri altında belirlenir. Sunucuya erişimi olan biri bir kullanıcıyı üst yönetici yapabilir; Docker ile kendi kendine barındırma kılavuzu bu komutu yükseltme notlarında gösterir.
         financial_data_providers: Finansal Veri Sağlayıcıları
         general: Genel Ayarlar
         invites: Davet Kodları

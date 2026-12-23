@@ -186,6 +186,7 @@ pl:
           body_without_provider: "Czy na pewno chcesz wyczyścić pamięć podręczną danych? Salda i pozycje kont Twojej rodziny zostaną przeliczone ponownie. Nie skonfigurowano dostawcy kursów walut ani cen papierów wartościowych, więc zapisane kursy walut i ceny pozostają bez zmian. Tej operacji nie można cofnąć."
           title: Wyczyścić pamięć podręczną danych?
         danger_zone: Strefa ryzyka
+        instance_settings_restricted: Dane logowania dostawców i ustawienia synchronizacji dotyczą każdej rodziny na tej instancji, więc może je zmieniać tylko superadministrator. Asystenta, z którego korzysta Twoja rodzina, ustawisz w Ustawienia → Funkcje AI. Osoba z dostępem do serwera może nadać użytkownikowi rolę superadministratora; polecenie podaje przewodnik samodzielnego hostingu z Dockerem, w uwagach o aktualizacji.
         financial_data_providers: Dostawcy danych finansowych
         general: Ustawienia ogólne
         invites: Kody zaproszeń

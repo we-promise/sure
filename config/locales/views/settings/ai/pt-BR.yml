@@ -23,7 +23,7 @@ pt-BR:
         chat: chat
         categorize: categorias
         detect_merchants: estabelecimentos
-        bill_setup: contas recorrentes
+        bill_setup: contas a pagar
         extract_pdf: PDFs
         embed: documentos
       thinking:
@@ -51,7 +51,7 @@ pt-BR:
         no_cap: "%{spent} neste mês"
       protocols:
         compatible: Compatível com OpenAI
-        anthropic: Antrópico
+        anthropic: Anthropic
         jev: Jev
       json_modes:
         auto: Automático
@@ -155,7 +155,7 @@ pt-BR:
           outside: Seus dados vão para %{name}.
           own_server: Seus dados vão para o seu próprio servidor.
           custom_help: Seus dados vão para o endereço que você informar.
-          agent_help: Os chats vão para o endereço que você informar. Um agente responde com o próprio modelo e não faz categorias, estabelecimentos, contas recorrentes nem importação de PDF.
+          agent_help: Os chats vão para o endereço que você informar. Um agente responde com o próprio modelo e não faz categorias, estabelecimentos, contas a pagar nem importação de PDF.
           protocol: Funciona como
           get_key: Obter uma chave
           check_note: Salvar envia uma pequena requisição de teste, pela qual provedores pagos cobram.
@@ -176,7 +176,7 @@ pt-BR:
           used_by: Usado por %{features}
           unused: Ainda não usado por nenhuma funcionalidade
           use_for_chat_title: O chat ainda não tem modelo
-          use_for_chat_body: Usar %{model} no chat? Categorias, estabelecimentos, contas recorrentes e importação de PDF também usam os modelos do chat, quando conseguem fazer o trabalho.
+          use_for_chat_body: Usar %{model} no chat? Categorias, estabelecimentos, contas a pagar e importação de PDF também usam os modelos do chat, quando conseguem fazer o trabalho.
           use_for_chat: Usar no chat
           agent_access: "%{name} precisa de uma conexão própria com o Sure para fazer consultas. Sem ela, ele vê apenas o que é digitado no chat."
           agent_access_link: Conectar
@@ -202,7 +202,7 @@ pt-BR:
           delete_body: A chave e os modelos dele são excluídos, e todas as funcionalidades param de usá-los. Isso não pode ser desfeito.
         form:
           connection: Conexão
-          chats: Conversas
+          chats: Chats
           requests: Requisições
           protocol: Provedor
           base_url: Endereço
@@ -228,12 +228,12 @@ pt-BR:
           json_mode_info: Como o Sure pede respostas que consegue ler. Automático serve para quase todo servidor.
           max_retries: Novas tentativas
           max_retries_info: Quantas vezes o Sure repete uma requisição que falhou.
-          parallel_requests: Solicitações por vez
+          parallel_requests: Requisições simultâneas
           probe_check: Verificar
           probe_check_info: O que a verificação pede. Um chat minúsculo também detecta saldo esgotado, mas custa um pouco.
           streaming: Mostrar respostas conforme são escritas
           streaming_info: Desative para um servidor que não consegue transmitir. Cada resposta então chega de uma vez.
-          responses_api: Respostas API
+          responses_api: Responses API
           responses_api_info: O chat usa a Responses API da OpenAI em vez de chat completions.
           vector_store: Guarda documentos
           vector_store_info: Este servidor armazena os documentos por conta própria, como os armazenamentos vetoriais da OpenAI. Ele então aparece como um armazenamento em Documentos.
@@ -464,7 +464,7 @@ pt-BR:
           subtitle: Como foram as chamadas de cada modelo nas chaves próprias desta instância.
           empty: Nenhuma chamada de IA nos últimos 7 dias.
           model: Modelo
-          feature: Recurso
+          feature: Funcionalidade
           calls: Chamadas
           unusable: Inutilizáveis
           escalated: Escaladas
@@ -507,7 +507,7 @@ pt-BR:
             other: "%{count} segundos"
           hosts: Seus próprios servidores de modelos
           host: Servidor
-          size: Solicitações por vez
+          size: Requisições simultâneas
           not_in_use: Não está em uso
           running: Em execução
           interruptions: Interrupções
@@ -540,13 +540,13 @@ pt-BR:
           chat: Responde perguntas sobre suas finanças.
           categorize: Categoriza novas transações para você.
           detect_merchants: Descobre para quem foi cada pagamento.
-          bill_setup: Sugere como configurar uma conta recorrente.
+          bill_setup: Sugere como configurar uma conta a pagar.
           extract_pdf: Lê transações dos extratos.
         sends:
           chat: Envia suas mensagens, os dados financeiros que ele consulta e o texto dos extratos armazenados para %{places}.
           categorize: Envia nomes, observações, valores e tipos de transações, e os nomes das suas categorias e estabelecimentos, para %{places}.
           detect_merchants: Envia nomes, observações, valores e tipos de transações, e nomes de estabelecimentos, para %{places}.
-          bill_setup: Envia nomes, valores e datas das transações, os nomes das suas categorias e as configurações da conta recorrente para %{places}.
+          bill_setup: Envia nomes, valores e datas das transações, os nomes das suas categorias e as configurações da conta a pagar para %{places}.
           extract_pdf: Envia os PDFs que você enviar para %{places}.
         or: " ou "
         show:
@@ -568,7 +568,7 @@ pt-BR:
           choose_below: Ative o que quiser abaixo. Cada item diz o que envia e para quem.
           turn_on_all: Ativar tudo
           use_yourself: Usar a IA você mesmo
-          use_yourself_info: Permite usar o chat, contas recorrentes e busca de documentos. Cada pessoa decide por si.
+          use_yourself_info: Permite usar o chat, contas a pagar e busca de documentos. Cada pessoa decide por si.
         row:
           use_for: Usar IA para %{feature}
           adds_rule: Adiciona uma regra para novas transações.
@@ -604,7 +604,7 @@ pt-BR:
           no_rate: O servidor não está realizando comparações no momento.
         members:
           title: Membros
-          subtitle: Desative para impedir que alguém use o chat, contas recorrentes, importação de PDF e busca de documentos. Categorias e Estabelecimentos continuam cobrindo as transações de todos.
+          subtitle: Desative para impedir que alguém use o chat, contas a pagar, importação de PDF e busca de documentos. Categorias e Estabelecimentos continuam cobrindo as transações de todos.
           let_use: Permitir que %{name} use IA
           not_turned_on: Não ativou a IA
         update:

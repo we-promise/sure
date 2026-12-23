@@ -144,7 +144,7 @@ fr:
         demo_refresh: Actualisation des données de démo
         financial_data_providers: Fournisseurs de données financières
         general: Paramètres généraux
-        instance_settings_restricted: 'Les identifiants des fournisseurs, la connexion IA partagée et les paramètres de synchronisation s''appliquent à toutes les familles de cette instance : seul un super administrateur peut donc les modifier. L''assistant utilisé par votre famille reste défini par famille. Une personne ayant accès au serveur peut promouvoir un utilisateur super administrateur ; le guide d''auto-hébergement Docker donne la commande dans ses notes de mise à niveau.'
+        instance_settings_restricted: "Les identifiants des fournisseurs et les paramètres de synchronisation s'appliquent à toutes les familles de cette instance : seul un super administrateur peut donc les modifier. L'assistant utilisé par votre famille se définit dans Paramètres → Fonctionnalités IA. Une personne ayant accès au serveur peut promouvoir un utilisateur super administrateur ; le guide d'auto-hébergement Docker donne la commande dans ses notes de mise à niveau."
         invites: Codes d'invitation
         property_valuation_providers: Fournisseurs de valorisation immobilière
         reset_market_data: Réinitialiser les données de marché de toutes les familles

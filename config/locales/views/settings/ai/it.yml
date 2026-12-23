@@ -2,7 +2,7 @@
 it:
   settings:
     ai:
-      not_authorized: Solo chi gestisce questo server può modificarne i fornitori IA.
+      not_authorized: Solo chi gestisce questo server può modificarne i provider IA.
       read_only:
         ui: Queste impostazioni dell'IA non possono essere modificate adesso.
         config_file: L'IA è configurata dal file di configurazione dell'IA (AI_CONFIG), quindi queste impostazioni non possono essere modificate qui.
@@ -42,16 +42,16 @@ it:
         move_up: Sposta su
         move_down: Sposta giù
         remove: Rimuovi
-        paused: In pausa per il limite di spesa del fornitore
+        paused: In pausa per il limite di spesa del provider
         on_our_key: "%{name}, con la nostra chiave"
         more_from: Altro da %{name}...
-        another_provider: Un altro fornitore...
+        another_provider: Un altro provider...
       spend:
         of_cap: "%{spent} di %{cap} questo mese"
         no_cap: "%{spent} questo mese"
       protocols:
         compatible: Compatibile con OpenAI
-        anthropic: Antropico
+        anthropic: Anthropic
         jev: Jev
       json_modes:
         auto: Automatico
@@ -86,15 +86,15 @@ it:
       server:
         show:
           title: IA del server
-          subtitle: I fornitori IA usati da questo server e su cosa gira ciascuna funzionalità. Le modifiche qui valgono per tutte le famiglie.
-          subtitle_one_household: 'I fornitori IA usati da questo server. I modelli di ogni funzionalità si scelgono qui:'
+          subtitle: I provider IA usati da questo server e su cosa gira ciascuna funzionalità. Le modifiche qui valgono per tutte le famiglie.
+          subtitle_one_household: "I provider IA usati da questo server. I modelli di ogni funzionalità si scelgono qui:"
           features_link: Funzionalità IA
           total: "%{spent} questo mese"
           nothing_yet: Ancora nulla di configurato
-          providers: Fornitori
-          no_providers: Aggiungi un fornitore per iniziare a usare l'IA.
+          providers: Provider
+          no_providers: Aggiungi un provider per iniziare a usare l'IA.
           no_models: Non ci sono ancora modelli.
-          add_provider: Aggiungi fornitore
+          add_provider: Aggiungi provider
           manage: Gestisci
           details: Dettagli
           manage_named: Gestisci %{name}
@@ -131,9 +131,9 @@ it:
           one: Un elenco scelto da una famiglia non ha altri modelli, quindi quella funzionalità si ferma per quella famiglia.
           other: "%{count} elenchi scelti dalle famiglie non hanno altri modelli, quindi quelle funzionalità si fermano per loro."
         presets:
-          title: Aggiungi fornitore
-          search: Cerca fornitori o modelli
-          none_match: Nessun fornitore corrisponde.
+          title: Aggiungi provider
+          search: Cerca provider o modelli
+          none_match: Nessun provider corrisponde.
           agent: Agente · risponde solo alle chat
           own_server: Sul tuo server
           choose_model: Scegli tu il modello
@@ -141,16 +141,16 @@ it:
           set_up: Configura
           set_up_another: Configura un altro
           set_up_named: Configura %{name}
-          existing: Aggiungi un modello a un fornitore che hai già
+          existing: Aggiungi un modello a un provider che hai già
           add_model: Aggiungi un modello
           add_model_to: Aggiungi un modello a %{name}
           not_listed: Non è in elenco?
-          not_listed_help: Va bene qualsiasi fornitore o agente che funzioni come il servizio di OpenAI.
-          set_up_provider: Configura un fornitore
+          not_listed_help: Va bene qualsiasi provider o agente che funzioni come il servizio di OpenAI.
+          set_up_provider: Configura un provider
           set_up_agent: Configura un agente
         new:
           title: Aggiungi %{name}
-          custom: Aggiungi un altro fornitore
+          custom: Aggiungi un altro provider
           custom_agent: Aggiungi un altro agente
           outside: I tuoi dati vanno a %{name}.
           own_server: I tuoi dati vanno al tuo server.
@@ -158,16 +158,16 @@ it:
           agent_help: Le chat vanno all'indirizzo che inserisci. Un agente risponde con il proprio modello e non può fare categorie, esercenti, addebiti ricorrenti o importazione PDF.
           protocol: Funziona come
           get_key: Ottieni una chiave
-          check_note: Il salvataggio invia una piccola richiesta di prova, per la quale i fornitori a pagamento addebitano un costo.
+          check_note: Il salvataggio invia una piccola richiesta di prova, per la quale i provider a pagamento addebitano un costo.
           later: Nome, tempo massimo e altre impostazioni si possono modificare in seguito.
-          add: Aggiungi fornitore
+          add: Aggiungi provider
           add_agent: Aggiungi agente
           unknown_preset: Quel provider non è disponibile.
         create:
           created: "%{name} aggiunto."
           choose_model: "%{name} aggiunto. Ora scegli il suo modello."
         update:
-          updated: Fornitore salvato.
+          updated: Provider salvato.
         destroy:
           deleted: "%{name} eliminato."
         use_for_chat:
@@ -195,7 +195,7 @@ it:
           add_model: Aggiungi un modello
           choose_agent_model: Scegli il suo modello
           change_agent_model: Modifica
-          delete: Elimina fornitore
+          delete: Elimina provider
           delete_agent: Elimina agente
           delete_affects: Eliminarlo influisce su %{features}.
           delete_title: Eliminare %{name}?
@@ -204,10 +204,10 @@ it:
           connection: Connessione
           chats: Chat
           requests: Richieste
-          protocol: Fornitore
+          protocol: Provider
           base_url: Indirizzo
           base_url_placeholder: https://api.esempio.com/v1
-          base_url_blank_info: Vuoto usa l'indirizzo del fornitore.
+          base_url_blank_info: Vuoto usa l'indirizzo del provider.
           base_url_info: Un server della tua rete può usare http.
           base_url_jev_info: "Per Jev, Sure aggiunge da solo /v1/systemone all'indirizzo. Se lo inserisci, viene tolto al salvataggio."
           api_key: Chiave
@@ -243,7 +243,7 @@ it:
           extra_headers_info: "Inseriscile in JSON, per esempio {\"X-Organization-Id\": \"123\"}. Inviate con ogni richiesta. I loro valori non vengono più mostrati."
           chat_headers_info: Indica all'agente a quale chat appartiene un messaggio, così ogni chat mantiene la propria memoria. {session_id} diventa l'ID della chat. I valori non vengono più mostrati.
           extra_headers_set: 'Valori salvati: %{names}. Inseriscine di nuovi per sostituirli.'
-          extra_headers_not_saved: Le intestazioni inserite non sono state salvate. Inseriscile di nuovo.
+          extra_headers_not_saved: Gli header inseriti non sono stati salvati. Inseriscili di nuovo.
           remove_extra_headers: Rimuovi gli header salvati
           agent_id: Quale agente
           agent_id_info: OpenClaw può eseguire più agenti. Questo sceglie quale risponde.
@@ -294,7 +294,7 @@ it:
           prices: Prezzi (US$ per milione di token)
           prices_help: Vuoto usa il prezzo pubblicato, quando Sure lo conosce.
           price_input: Ingresso
-          price_output: Produzione
+          price_output: Uscita
           price_cache_read: Lettura cache
           price_cache_write: Scrittura cache
           registry_price: Prezzo pubblicato
@@ -367,16 +367,16 @@ it:
             one: 1 frammento di testo
             other: "%{count} frammenti di testo"
           embedding_model: Modello di embedding
-          embedding_model_info: Trasforma il testo in numeri in modo che possa essere cercato. I fornitori che conservano interi file sono opzioni sotto Archivio.
+          embedding_model_info: Trasforma il testo in numeri in modo che possa essere cercato. I provider che conservano interi file sono opzioni sotto Archivio.
           choose_model: Scegli un modello
           no_embedding_model: Ancora nessun modello di embedding?
-          whole_files: Gli interi file vengono inviati a questo fornitore e conservati lì finché non vengono eliminati in Sure. Il fornitore esegue da sé l'embedding.
-          add_provider: Aggiungi un modello o un fornitore
+          whole_files: Gli interi file vengono inviati a questo provider e conservati lì finché non vengono eliminati in Sure. Il provider esegue da sé l'embedding.
+          add_provider: Aggiungi un modello o un provider
           unsaved: Questa scelta non è ancora in uso. Salva per usarla.
-          provider: 'Fornitore: %{name}'
+          provider: "Provider: %{name}"
           also_used_by: Usato anche da %{features}. Le modifiche qui valgono anche lì.
           more_settings: Modelli, tempo massimo e altre impostazioni
-          save_provider: Salva fornitore
+          save_provider: Salva provider
           changing: Cambiare archivio o modello interrompe le ricerche finché i documenti non vengono reindicizzati.
           save: Salva
         update:
@@ -422,15 +422,15 @@ it:
       health:
         create:
           queued: Verifiche avviate. I risultati compaiono qui al termine.
-        run_checks: Esegui controlli
+        run_checks: Esegui verifiche
         check: Verifica
         check_store: Verifica l'archivio dei documenti
         at_limit: È stato raggiunto il suo limite mensile, quindi le chiamate a pagamento con la chiave del server sono state fermate. La chiave propria di una famiglia non è interessata.
-        cost_note: Le verifiche inviano piccole richieste di prova inventate, per le quali i fornitori a pagamento addebitano un costo. I tuoi dati non vengono inviati.
+        cost_note: Le verifiche inviano piccole richieste di prova inventate, per le quali i provider a pagamento addebitano un costo. I tuoi dati non vengono inviati.
         working: Funziona
         unchecked: Non ancora verificato
         model_problem: "%{model}: %{problem}"
-        provider_down: Questo fornitore %{problem}. Per ora viene saltato.
+        provider_down: Questo provider %{problem}. Per ora viene saltato.
         context_too_large: 'Impostato con una finestra di contesto di %{declared} token, ma il server la esegue con %{served}. Le richieste lunghe potrebbero fallire: riduci la finestra del modello o aumenta quella del server.'
         attention:
           count:
@@ -455,7 +455,7 @@ it:
           other_model: Ha risposto un altro modello, quindi questo non è stato controllato. È normale per un modello automatico di un gateway; altrimenti il server non ha questo modello.
           render_failed: pdftoppm (poppler-utils) non è riuscito a renderizzare la pagina di test. Controlla il limite di memoria e i log del worker.
           request_failed: Il server ha rifiutato la richiesta
-          timeout: Nessuna risposta entro il tempo massimo del fornitore
+          timeout: Nessuna risposta entro il tempo massimo del provider
           tools_refused: Il server rifiuta gli strumenti per questo modello
           unauthorized: Il server ha rifiutato la chiave
           unreachable: Il server non è raggiungibile
@@ -469,13 +469,13 @@ it:
           unusable: Inutilizzabili
           escalated: Scalate
           failed_over: Passate a un altro modello
-          help: 'Inutilizzabili: la sua risposta non è stata utilizzabile. Scalate: ha preso in carico la chiamata dopo una risposta inutilizzabile di un altro modello. Deviazione: ha preso in carico la chiamata perché un altro modello non era attivo.'
+          help: "Inutilizzabili: la sua risposta non è stata utilizzabile. Scalate: ha preso in carico la chiamata dopo una risposta inutilizzabile di un altro modello. Passate a un altro modello: ha preso in carico la chiamata perché un altro modello non era attivo."
         agreement:
           title: Confronto con un secondo modello
           subtitle: Quanto spesso i due hanno concordato negli ultimi 30 giorni, per livello di confidenza, in tutte le famiglie che hanno attivato i confronti.
           primary: In uso
           shadow: Confrontato
-          confidence: Confidenza
+          confidence: Sicurezza
           no_confidence: Non indicata
           band: "%{floor} a %{ceiling}"
           band_top: "%{floor} o più"
@@ -557,7 +557,7 @@ it:
             one: 1 funzionalità richiede attenzione
             other: "%{count} funzionalità richiedono attenzione"
           subtitle: Cosa fa l'IA per la tua famiglia.
-          server_link: Scegli i suoi fornitori e modelli in IA del server.
+          server_link: Scegli i suoi provider e modelli in IA del server.
           only_household: La tua famiglia è l'unica su questo server, quindi le scelte qui valgono per tutto il server.
           shared: Altre famiglie condividono i modelli e le chiavi di questo server. Puoi scegliere i tuoi.
           set_up: Configura l'IA
@@ -644,7 +644,7 @@ it:
           own_limit_info: Al limite, i modelli a pagamento si fermano fino al 1°. Quelli gratuiti continuano a funzionare.
           save: Salva
           save_limit: Salva il nostro limite mensile
-          no_endpoints: Questo server non ha fornitori esterni per cui aggiungere una chiave.
+          no_endpoints: Questo server non ha provider esterni per cui aggiungere una chiave.
           our_models: I nostri modelli
           our_models_info: Funzionano con la chiave della tua famiglia, mai con quella del server.
           models_need_key: Aggiungi prima una chiave qui sopra per aggiungere i tuoi modelli.
@@ -653,7 +653,7 @@ it:
           our_key_set: La nostra chiave paga il nostro uso
           server_key: Usa la chiave del server
           no_server_key: Il server non ha una chiave per questo
-          needs_own_key: Aggiungi la tua chiave per usare questo fornitore.
+          needs_own_key: Aggiungi la tua chiave per usare questo provider.
           our_key: La nostra chiave
           our_key_for: La nostra chiave per %{name}
           add: Aggiungi la nostra chiave

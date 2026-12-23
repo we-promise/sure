@@ -2,7 +2,7 @@
 nl:
   settings:
     ai:
-      not_authorized: Alleen wie deze server beheert, kan de AI-aanbieders wijzigen.
+      not_authorized: Alleen wie deze server beheert, kan de AI-providers wijzigen.
       read_only:
         ui: Deze AI-instellingen kunnen nu niet worden gewijzigd.
         config_file: AI wordt ingesteld via het AI-configuratiebestand (AI_CONFIG), dus deze instellingen kunnen hier niet worden gewijzigd.
@@ -23,7 +23,7 @@ nl:
         chat: chat
         categorize: categorieën
         detect_merchants: handelaren
-        bill_setup: rekeningen
+        bill_setup: vaste lasten
         extract_pdf: pdf's
         embed: documenten
       thinking:
@@ -42,16 +42,16 @@ nl:
         move_up: Omhoog
         move_down: Omlaag
         remove: Verwijderen
-        paused: Gepauzeerd door de uitgavenlimiet van de aanbieder
+        paused: Gepauzeerd door de uitgavenlimiet van de provider
         on_our_key: "%{name}, met onze sleutel"
         more_from: Meer van %{name} ...
-        another_provider: Andere aanbieder ...
+        another_provider: Andere provider ...
       spend:
         of_cap: "%{spent} van %{cap} deze maand"
         no_cap: "%{spent} deze maand"
       protocols:
         compatible: OpenAI-compatibel
-        anthropic: Antropisch
+        anthropic: Anthropic
         jev: Jev
       json_modes:
         auto: Automatisch
@@ -63,7 +63,7 @@ nl:
         chat: Een klein chatbericht versturen
       capabilities:
         tools: Hulpmiddelen
-        vision: Zicht
+        vision: Beeldherkenning
         documents: Documenten
         ocr: OCR
         thinking: Denken
@@ -86,15 +86,15 @@ nl:
       server:
         show:
           title: Server-AI
-          subtitle: De AI-aanbieders die deze server gebruikt, en waarop elke functie draait. Wijzigingen hier gelden voor elk huishouden.
-          subtitle_one_household: 'De AI-aanbieders die deze server gebruikt. De modellen voor elke functie kies je hier:'
+          subtitle: De AI-providers die deze server gebruikt, en waarop elke functie draait. Wijzigingen hier gelden voor elk huishouden.
+          subtitle_one_household: "De AI-providers die deze server gebruikt. De modellen voor elke functie kies u hier:"
           features_link: AI-functies
           total: "%{spent} deze maand"
           nothing_yet: Nog niets ingesteld
-          providers: Aanbieders
-          no_providers: Voeg een aanbieder toe om AI te gebruiken.
+          providers: Providers
+          no_providers: Voeg een provider toe om AI te gebruiken.
           no_models: Nog geen modellen.
-          add_provider: Aanbieder toevoegen
+          add_provider: Provider toevoegen
           manage: Beheren
           details: Details
           manage_named: "%{name} beheren"
@@ -106,7 +106,7 @@ nl:
           max_tool_rounds: Opzoekrondes
           max_tool_rounds_info: Hoe vaak een antwoord mag opzoeken voordat het moet antwoorden.
           chat_first: Chat eerst beantwoorden
-          chat_first_info: Op je eigen modelserver gaat chat voor op achtergrondwerk, en Stoppen beëindigt het antwoord meteen.
+          chat_first_info: Op uw eigen modelserver gaat chat voor op achtergrondwerk, en Stoppen beëindigt het antwoord meteen.
           save: Opslaan
           save_chat_options: Chatopties opslaan
         households:
@@ -131,43 +131,43 @@ nl:
           one: Eén lijst die een huishouden koos heeft geen ander model, dus die functie stopt voor dat huishouden.
           other: "%{count} lijsten die huishoudens kozen hebben geen ander model, dus die functies stoppen voor hen."
         presets:
-          title: Aanbieder toevoegen
-          search: Aanbieders of modellen zoeken
-          none_match: Geen enkele aanbieder komt overeen.
+          title: Provider toevoegen
+          search: Providers of modellen zoeken
+          none_match: Geen enkele provider komt overeen.
           agent: Agent · beantwoordt alleen chats
-          own_server: Op je eigen server
-          choose_model: Jij kiest het model
+          own_server: Op uw eigen server
+          choose_model: U kiest het model
           categories_only: Alleen categorieën
           set_up: Instellen
           set_up_another: Nog een instellen
           set_up_named: "%{name} instellen"
-          existing: Een model toevoegen aan een bestaande aanbieder
-          add_model: Model toevoegen
+          existing: Een model toevoegen aan een bestaande provider
+          add_model: Een model toevoegen
           add_model_to: Model toevoegen aan %{name}
           not_listed: Niet vermeld?
-          not_listed_help: Elke aanbieder of agent die werkt zoals de dienst van OpenAI, werkt.
-          set_up_provider: Aanbieder instellen
+          not_listed_help: Elke provider of agent die werkt zoals de dienst van OpenAI, werkt.
+          set_up_provider: Provider instellen
           set_up_agent: Agent instellen
         new:
           title: "%{name} toevoegen"
-          custom: Nog een aanbieder toevoegen
+          custom: Nog een provider toevoegen
           custom_agent: Nog een agent toevoegen
-          outside: Je gegevens gaan naar %{name}.
-          own_server: Je gegevens gaan naar je eigen server.
-          custom_help: Je gegevens gaan naar het adres dat je invoert.
-          agent_help: Chats gaan naar het adres dat je invoert. Een agent antwoordt met zijn eigen model en kan geen categorieën, handelaren, rekeningen of pdf-import.
+          outside: Uw gegevens gaan naar %{name}.
+          own_server: Uw gegevens gaan naar uw eigen server.
+          custom_help: Uw gegevens gaan naar het adres dat u invoert.
+          agent_help: Chats gaan naar het adres dat u invoert. Een agent antwoordt met zijn eigen model en kan niet helpen met categorieën, handelaren, vaste lasten of PDF-import.
           protocol: Werkt zoals
           get_key: Sleutel ophalen
-          check_note: Opslaan stuurt een klein testverzoek, waarvoor betaalde aanbieders kosten rekenen.
-          later: Naam, tijdslimiet en andere instellingen kun je later wijzigen.
-          add: Aanbieder toevoegen
+          check_note: Opslaan stuurt een klein testverzoek, waarvoor betaalde providers kosten rekenen.
+          later: Naam, tijdslimiet en andere instellingen kunt u later wijzigen.
+          add: Provider toevoegen
           add_agent: Agent toevoegen
           unknown_preset: Die provider is niet beschikbaar.
         create:
           created: "%{name} toegevoegd."
           choose_model: "%{name} toegevoegd. Kies nu het model."
         update:
-          updated: Aanbieder opgeslagen.
+          updated: Provider opgeslagen.
         destroy:
           deleted: "%{name} verwijderd."
         use_for_chat:
@@ -176,7 +176,7 @@ nl:
           used_by: Gebruikt door %{features}
           unused: Nog door geen enkele functie gebruikt
           use_for_chat_title: Chat heeft nog geen model
-          use_for_chat_body: "%{model} voor chat gebruiken? Categorieën, handelaren, rekeningen en pdf-import gebruiken dan ook de chatmodellen, als die de taak aankunnen."
+          use_for_chat_body: "%{model} voor chat gebruiken? Categorieën, handelaren, vaste lasten en pdf-import gebruiken dan ook de chatmodellen, als die de taak aankunnen."
           use_for_chat: Voor chat gebruiken
           agent_access: "%{name} heeft een eigen verbinding met Sure nodig om dingen op te zoeken. Zonder die ziet het alleen wat in de chat wordt getypt."
           agent_access_link: Verbind het
@@ -195,7 +195,7 @@ nl:
           add_model: Een model toevoegen
           choose_agent_model: Kies het model
           change_agent_model: Wijzigen
-          delete: Aanbieder verwijderen
+          delete: Provider verwijderen
           delete_agent: Agent verwijderen
           delete_affects: Verwijderen raakt %{features}.
           delete_title: "%{name} verwijderen?"
@@ -204,20 +204,20 @@ nl:
           connection: Verbinding
           chats: Chats
           requests: Verzoeken
-          protocol: Aanbieder
+          protocol: Provider
           base_url: Adres
           base_url_placeholder: https://api.example.com/v1
-          base_url_blank_info: Leeg gebruikt het eigen adres van de aanbieder.
-          base_url_info: Een server in je eigen netwerk mag http gebruiken.
-          base_url_jev_info: "Voor Jev voegt Sure zelf /v1/systemone toe aan het adres. Als je het invult, wordt het bij het opslaan verwijderd."
+          base_url_blank_info: Leeg gebruikt het eigen adres van de provider.
+          base_url_info: Een server in uw eigen netwerk mag http gebruiken.
+          base_url_jev_info: Voor Jev voegt Sure zelf /v1/systemone toe aan het adres. Als u het invult, wordt het bij het opslaan verwijderd.
           api_key: Sleutel
           api_key_optional: Sleutel, indien nodig
           api_key_help: Een sleutel is opgeslagen. Typ een nieuwe om hem te vervangen.
           api_key_not_saved: De ingevoerde sleutel is niet opgeslagen. Voer hem opnieuw in.
           remove_api_key: De opgeslagen sleutel verwijderen
-          own_network: In je eigen netwerk
+          own_network: In uw eigen netwerk
           own_network_info: Sure stuurt er minder verzoeken tegelijk naartoe, en laat mensen weten dat hun gegevens in het eigen netwerk van deze server blijven.
-          docker_help: Gebruik voor een server op de Docker-host http://host.docker.internal:PORT/v1. Achter een proxy voeg je host.docker.internal toe aan NO_PROXY.
+          docker_help: Gebruik voor een server op de Docker-host http://host.docker.internal:PORT/v1. Achter een proxy voegt u host.docker.internal toe aan NO_PROXY.
           monthly_cost_cap: Maandlimiet in US$, leeg voor geen
           monthly_cost_cap_info: Telt het gebruik van iedereen met deze sleutel in de huidige kalendermaand (UTC). Bij de limiet stoppen modellen die geld kosten. Gratis modellen blijven werken.
           name: Naam
@@ -233,13 +233,13 @@ nl:
           probe_check_info: Wat een controle vraagt. Een klein chatbericht vangt ook een leeg tegoed op, maar kost een beetje.
           streaming: Antwoorden tonen terwijl ze worden geschreven
           streaming_info: Uitschakelen voor een server die niet kan streamen. Elk antwoord komt dan in één keer aan.
-          responses_api: Reacties API
+          responses_api: Responses API
           responses_api_info: Chat gebruikt de Responses API van OpenAI in plaats van chatcompletions.
           vector_store: Bewaart documenten
           vector_store_info: Deze server bewaart documenten zelf, zoals de vectoropslag van OpenAI. Hij verschijnt dan als opslag bij Documenten.
           exact_base_url: Adres gebruiken zoals ingevoerd
           exact_base_url_info: Voeg geen /v1 toe aan het adres.
-          extra_headers: Extra koppen (JSON)
+          extra_headers: Extra kopteksten (JSON)
           extra_headers_info: "Vul ze in als JSON, bijvoorbeeld {\"X-Organization-Id\": \"123\"}. Worden bij elk verzoek meegestuurd. De waarden worden nooit opnieuw getoond."
           chat_headers_info: Vertelt de agent bij welke chat een bericht hoort, zodat elke chat zijn eigen geheugen houdt. {session_id} wordt de id van de chat. Waarden worden nooit opnieuw getoond.
           extra_headers_set: "%{names} ingesteld. Voer nieuwe in om ze te vervangen."
@@ -281,7 +281,7 @@ nl:
           name_help: De naam van het model zoals de server die kent.
           from_server: Ingevuld op basis van wat %{name} over dit model zegt. Wijzig wat niet klopt.
           embedding_untold: De server zegt niet of een model voor embedding is. Is dit er een, vink dan alleen Embedding aan.
-          guessed: "%{name} zei niet wat dit model kan. Controleer wat is aangevinkt voordat je opslaat."
+          guessed: "%{name} zei niet wat dit model kan. Controleer wat is aangevinkt voordat u opslaat."
           capabilities: Wat het kan doen
           capabilities_help: Eigenschappen van het model. Een functie kan alleen modellen gebruiken die hebben wat ze nodig heeft.
           context_window: Contextvenster (tokens)
@@ -307,7 +307,7 @@ nl:
           no_model: Nog geen model, dus dit kan niet draaien.
         models:
           no_model: Nog geen model, dus dit kan niet draaien.
-          chat_shared: Elke functie met "Chatmodellen gebruiken" aan gebruikt deze ook.
+          chat_shared: Elke functie met ‘Chatmodellen gebruiken’ aan gebruikt deze ook.
           chat_empty: Chat heeft nog geen model.
           chat_cannot: Geen van de chatmodellen kan dit. Voeg er één toe aan chat, of zet dit uit om er één te kiezen.
           chat_cannot_read_pdf: Geen van de chatmodellen kan pdf's lezen. Voeg er één toe aan chat, of zet dit uit om er één te kiezen.
@@ -334,8 +334,8 @@ nl:
         show:
           title: Documenten
           search: Zoeken in documenten
-          what: Laat chat en verbonden agents dingen in je bestanden vinden.
-          sends_pieces: Stuurt stukken van je documenten naar %{place}. De tekst blijft in de database van deze server.
+          what: Laat chat en verbonden agents dingen in uw bestanden vinden.
+          sends_pieces: Stuurt stukken van uw documenten naar %{place}. De tekst blijft in de database van deze server.
           sends_files: Stuurt hele bestanden naar %{place}, dat ze bewaart tot ze in Sure worden verwijderd.
           not_set_up: Documentzoeken is niet ingesteld.
           not_working: Documentzoeken werkt niet.
@@ -367,16 +367,16 @@ nl:
             one: 1 tekstdeel
             other: "%{count} tekstdelen"
           embedding_model: Embedding-model
-          embedding_model_info: Zet tekst om in getallen zodat het doorzocht kan worden. Aanbieders die hele bestanden bewaren zijn in plaats daarvan keuzes onder Opslag.
+          embedding_model_info: Zet tekst om in getallen zodat het doorzocht kan worden. Providers die hele bestanden bewaren zijn in plaats daarvan keuzes onder Opslag.
           choose_model: Kies een model
           no_embedding_model: Nog geen embedding-model?
-          whole_files: Hele bestanden worden naar deze aanbieder gestuurd en daar bewaard tot ze in Sure worden verwijderd. Hij doet de embedding zelf.
-          add_provider: Een model of aanbieder toevoegen
+          whole_files: Hele bestanden worden naar deze provider gestuurd en daar bewaard tot ze in Sure worden verwijderd. Hij doet de embedding zelf.
+          add_provider: Een model of provider toevoegen
           unsaved: Deze keuze wordt nog niet gebruikt. Sla op om te gebruiken.
-          provider: 'Aanbieder: %{name}'
+          provider: "Provider: %{name}"
           also_used_by: Ook gebruikt door %{features}. Wijzigingen hier gelden daar ook.
           more_settings: De modellen, tijdslimiet en andere instellingen
-          save_provider: Aanbieder opslaan
+          save_provider: Provider opslaan
           changing: Opslag of model wijzigen stopt zoeken totdat documenten opnieuw zijn geïndexeerd.
           save: Opslaan
         update:
@@ -389,7 +389,7 @@ nl:
           ai_keep_document_files: Geüploade documenten bewaren
           ai_keep_document_files_help: Als dit uit staat, wordt het bestand van een geüpload document na het indexeren verwijderd, zodat het niet met een ander embedding-model opnieuw kan worden geïndexeerd; upload het opnieuw. Bestanden die al zijn verwijderd, komen niet terug.
           ai_keep_statement_files: Rekeningafschriftbestanden bewaren
-          ai_keep_statement_files_help: Als dit uit staat, wordt het bestand van een afschrift na het indexeren en het definitief maken van de import verwijderd. Je kunt het niet meer downloaden, op een andere manier opnieuw lezen of met een ander embedding-model opnieuw indexeren. De transacties, details en zoekkopie blijven. Bestanden die al zijn bewaard, worden door het uitzetten niet verwijderd.
+          ai_keep_statement_files_help: Als dit uit staat, wordt het bestand van een afschrift na het indexeren en het definitief maken van de import verwijderd. U kunt het niet meer downloaden, op een andere manier opnieuw lezen of met een ander embedding-model opnieuw indexeren. De transacties, details en zoekkopie blijven. Bestanden die al zijn bewaard, worden door het uitzetten niet verwijderd.
           kept_on: 'Bewaard op: %{storage}.'
         older:
           title: Oudere documentkopieën
@@ -397,7 +397,7 @@ nl:
             one: 1 document is geïndexeerd met %{where} en wordt niet doorzocht.
             other: "%{count} documenten zijn geïndexeerd met %{where} en worden niet doorzocht."
           older_model: "%{model} bij %{name}"
-          older_model_own_key: "%{model} bij %{name}, met de sleutel van je huishouden"
+          older_model_own_key: "%{model} bij %{name}, met de sleutel van uw huishouden"
           older_store: een eerdere %{backend}-opslag
           leftovers:
             one: 1 bestand kon niet uit een eerdere opslag worden verwijderd. ‘Oudere kopieën verwijderen’ probeert het opnieuw.
@@ -413,7 +413,7 @@ nl:
           reindex_body: Elk bewaard document wordt opnieuw naar %{where} gestuurd, en de oudere kopie wordt verwijderd zodra de nieuwe klaar is. Documenten waarvan het bestand niet is bewaard, blijven zoals ze zijn.
           delete: Oudere kopieën verwijderen
           delete_title: Oudere kopieën verwijderen?
-          delete_body: De oudere kopieën worden verwijderd uit de opslagen die ze bevatten. Deze documenten worden pas weer doorzocht als je ze opnieuw uploadt. Afschriften en hun bestanden blijven in de kluis.
+          delete_body: De oudere kopieën worden verwijderd uit de opslagen die ze bevatten. Deze documenten worden pas weer doorzocht als u ze opnieuw uploadt. Afschriften en hun bestanden blijven in de kluis.
         reindex:
           queued: Documenten worden opnieuw geïndexeerd. Oudere kopieën worden verwijderd zodra de nieuwe klaar zijn.
           unavailable: Zet documentzoeken aan om opnieuw te indexeren.
@@ -426,11 +426,11 @@ nl:
         check: Controleren
         check_store: De documentopslag controleren
         at_limit: De maandlimiet is bereikt, dus betaalde aanroepen met de sleutel van de server zijn gestopt. De eigen sleutel van een huishouden is niet getroffen.
-        cost_note: Controles sturen kleine verzonnen verzoeken, waarvoor betaalde aanbieders kosten rekenen. Je gegevens worden niet verstuurd.
+        cost_note: Controles sturen kleine verzonnen verzoeken, waarvoor betaalde providers kosten rekenen. Uw gegevens worden niet verstuurd.
         working: Werkt
         unchecked: Nog niet gecontroleerd
         model_problem: "%{model}: %{problem}"
-        provider_down: Deze aanbieder %{problem}. Hij wordt voorlopig overgeslagen.
+        provider_down: Deze provider %{problem}. Hij wordt voorlopig overgeslagen.
         context_too_large: 'Ingesteld op een contextvenster van %{declared} tokens, maar de server draait het met %{served}. Lange verzoeken kunnen mislukken: verlaag het venster van het model, of verhoog dat van de server.'
         attention:
           count:
@@ -455,7 +455,7 @@ nl:
           other_model: Een ander model antwoordde, dus dit model is niet gecontroleerd. Dat is normaal voor een automatisch model van een gateway; anders heeft de server dit model niet.
           render_failed: pdftoppm (poppler-utils) kon de testpagina niet renderen. Controleer de geheugenlimiet en de logs van de worker.
           request_failed: De server weigerde het verzoek
-          timeout: Geen antwoord binnen de tijdslimiet van de aanbieder
+          timeout: Geen antwoord binnen de tijdslimiet van de provider
           tools_refused: De server weigert tools voor dit model
           unauthorized: De server wees de sleutel af
           unreachable: De server kon niet worden bereikt
@@ -484,7 +484,7 @@ nl:
         workers:
           title: AI-workers
           subtitle: De workerprocessen die AI-werk uitvoeren en wat op hen wacht.
-          share_local_host: Meer dan één AI-worker draait terwijl Chat eerst beantwoorden aan staat. Elk telt de verzoeken naar je eigen modelserver apart, dus samen kunnen ze er meer naartoe sturen dan die kan beantwoorden. Laat één AI-worker draaien, of zet de optie uit bij Server-AI.
+          share_local_host: Meer dan één AI-worker draait terwijl Chat eerst beantwoorden aan staat. Elk telt de verzoeken naar uw eigen modelserver apart, dus samen kunnen ze er meer naartoe sturen dan die kan beantwoorden. Laat één AI-worker draaien, of zet de optie uit bij Server-AI.
           disagree_title: AI-workers hebben verschillende AI-configuraties
           disagree: Ze zijn gestart met verschillende AI-configuratiebestanden of variabelen, dus welke instellingen gelden hangt af van welke als laatste is gestart. Geef ze allemaal dezelfde configuratie en start ze opnieuw.
           worker_config: "%{worker}: %{source}, %{digest}"
@@ -505,7 +505,7 @@ nl:
           seconds:
             one: 1 seconde
             other: "%{count} seconden"
-          hosts: Je eigen modelservers
+          hosts: Uw eigen modelservers
           host: Server
           size: Verzoeken tegelijk
           not_in_use: Niet in gebruik
@@ -532,47 +532,47 @@ nl:
           'off': Uit
         diagnostics:
           title: Details voor een bugrapport
-          subtitle: Plak dit in een bugrapport. Het bevat geen sleutels, webadressen, huishoudnamen, prompts of transacties, en de namen van je eigen servers zijn vervangen.
+          subtitle: Plak dit in een bugrapport. Het bevat geen sleutels, webadressen, huishoudnamen, prompts of transacties, en de namen van uw eigen servers zijn vervangen.
           copy: Details kopiëren
           copied: Gekopieerd
       features:
         about:
-          chat: Beantwoordt vragen over je financiën.
-          categorize: Sorteert nieuwe transacties voor je.
+          chat: Beantwoordt vragen over uw financiën.
+          categorize: Sorteert nieuwe transacties voor u.
           detect_merchants: Zoekt uit aan wie elke betaling ging.
-          bill_setup: Stelt voor hoe een terugkerende rekening wordt ingesteld.
+          bill_setup: Stelt voor hoe een vaste last wordt ingesteld.
           extract_pdf: Leest transacties uit afschriften.
         sends:
-          chat: Stuurt je berichten, de financiële gegevens die het opzoekt en de tekst van opgeslagen afschriften naar %{places}.
-          categorize: Stuurt transactienamen, notities, bedragen en soorten, en je categorie- en handelaarnamen, naar %{places}.
+          chat: Stuurt uw berichten, de financiële gegevens die het opzoekt en de tekst van opgeslagen afschriften naar %{places}.
+          categorize: Stuurt transactienamen, notities, bedragen en soorten, en uw categorie- en handelaarnamen, naar %{places}.
           detect_merchants: Stuurt transactienamen, notities, bedragen en soorten, en handelaarnamen, naar %{places}.
-          bill_setup: Stuurt transactienamen, bedragen en data, je categorienamen en de instellingen van de rekening naar %{places}.
-          extract_pdf: Stuurt de pdf's die je uploadt naar %{places}.
+          bill_setup: Stuurt transactienamen, bedragen en data, uw categorienamen en de instellingen van de vaste last naar %{places}.
+          extract_pdf: Stuurt de pdf's die u uploadt naar %{places}.
         or: " of "
         show:
           title: AI-functies
-          without_ai: Categorieën kunnen ook zonder AI uit je geschiedenis worden ingevuld.
+          without_ai: Categorieën kunnen ook zonder AI uit uw geschiedenis worden ingevuld.
         overview:
           attention:
             one: 1 functie heeft aandacht nodig
             other: "%{count} functies hebben aandacht nodig"
-          subtitle: Wat AI voor je huishouden doet.
-          server_link: Kies de aanbieders en modellen bij Server-AI.
-          only_household: Jouw huishouden is het enige op deze server, dus keuzes hier gelden voor de hele server.
-          shared: Andere huishoudens delen de modellen en sleutels van deze server. Je kunt je eigen kiezen.
+          subtitle: Wat AI voor uw huishouden doet.
+          server_link: Kies de providers en modellen bij Server-AI.
+          only_household: Uw huishouden is het enige op deze server, dus keuzes hier gelden voor de hele server.
+          shared: Andere huishoudens delen de modellen en sleutels van deze server. U kunt uw eigen kiezen.
           set_up: AI instellen
           add_model: 1. Een taalmodel toevoegen
           done: Klaar
           choose: 2. Kies wat AI doet
           choose_later: Zodra een taalmodel is toegevoegd.
-          choose_below: Zet hieronder aan wat je wilt. Elke optie zegt wat er wordt gestuurd, en naar wie.
+          choose_below: Zet hieronder aan wat u wilt. Elke optie zegt wat er wordt gestuurd, en naar wie.
           turn_on_all: Alles inschakelen
           use_yourself: AI zelf gebruiken
-          use_yourself_info: Laat je chat, rekeningen en documentzoeken gebruiken. Elke persoon beslist zelf.
+          use_yourself_info: Laat u chat, vaste lasten en documentzoeken gebruiken. Elke persoon beslist zelf.
         row:
           use_for: AI gebruiken voor %{feature}
           adds_rule: Voegt een regel toe voor nieuwe transacties.
-          emails: Stuurt een e-mail naar iedereen in je huishouden, omdat het de transacties van iedereen dekt.
+          emails: Stuurt een e-mail naar iedereen in uw huishouden, omdat het de transacties van iedereen dekt.
           needs_model: Heeft een taalmodel nodig.
           sent_to: Verzonden naar %{names}
           paused: 'Gepauzeerd. Het zou nu ook sturen: %{additions}.'
@@ -598,13 +598,13 @@ nl:
           confidence_threshold_info: Antwoorden die minder zeker zijn dan dit worden niet toegepast. 0 past elk antwoord toe.
         comparison:
           label: Vergelijken met een tweede model
-          info: De antwoorden worden nooit op je transacties toegepast. Het verhoogt de kosten.
+          info: De antwoorden worden nooit op uw transacties toegepast. Het verhoogt de kosten.
           sends: Stuurt een deel van dezelfde transacties naar %{places}, om te zien hoe vaak de twee het eens zijn.
           rate: De server vergelijkt %{percent} van de runs.
           no_rate: De server voert op dit moment geen vergelijkingen uit.
         members:
           title: Leden
-          subtitle: Zet uit om te voorkomen dat iemand chat, rekeningen, pdf-import en documentzoeken gebruikt. Categorieën en handelaren dekken nog steeds de transacties van iedereen.
+          subtitle: Zet uit om te voorkomen dat iemand chat, vaste lasten, pdf-import en documentzoeken gebruikt. Categorieën en handelaren dekken nog steeds de transacties van iedereen.
           let_use: "%{name} AI laten gebruiken"
           not_turned_on: Heeft AI niet aangezet
         update:
@@ -615,7 +615,7 @@ nl:
           rule_added:
             one: Een regel voor nieuwe transacties toegevoegd.
             other: "%{count} regels voor nieuwe transacties toegevoegd."
-          emailed: Je huishouden is per e-mail gemeld.
+          emailed: Uw huishouden is per e-mail gemeld.
           turned_off: "%{feature} is uit."
         rule:
           started: "%{feature} draait nu op nieuwe transacties."
@@ -635,7 +635,7 @@ nl:
       keys:
         section:
           title: Onze limiet, sleutels en modellen
-          only_household: Jouw huishouden is het enige op deze server, dus de sleutels van de server zijn van jou. Als een ander huishouden meedoet, kun je sleutels en modellen alleen voor het jouwe toevoegen.
+          only_household: Uw huishouden is het enige op deze server, dus de sleutels van de server zijn van u. Als een ander huishouden meedoet, kunt u sleutels en modellen alleen voor dat van u toevoegen.
           server_ai: Server-AI
           on_server_keys: Met de sleutels van deze server
           server_limit_info: Wie deze server beheert, stelt deze limiet in. Bedragen gelden voor de huidige kalendermaand (UTC).
@@ -644,16 +644,16 @@ nl:
           own_limit_info: Bij de limiet stoppen modellen die geld kosten tot de 1e. Gratis modellen blijven werken.
           save: Opslaan
           save_limit: Onze maandlimiet opslaan
-          no_endpoints: Deze server heeft geen externe aanbieders waarvoor je een sleutel kunt toevoegen.
+          no_endpoints: Deze server heeft geen externe providers waarvoor u een sleutel kunt toevoegen.
           our_models: Onze eigen modellen
-          our_models_info: Ze draaien op de sleutel van je huishouden, nooit op die van de server.
+          our_models_info: Ze draaien op de sleutel van uw huishouden, nooit op die van de server.
           models_need_key: Voeg hierboven een sleutel toe om eigen modellen toe te voegen.
           add_model: Een model van %{name} toevoegen
         endpoint:
           our_key_set: Onze sleutel betaalt ons gebruik
           server_key: Gebruikt de sleutel van de server
           no_server_key: De server heeft hiervoor geen sleutel
-          needs_own_key: Voeg je eigen sleutel toe om deze aanbieder te gebruiken.
+          needs_own_key: Voeg uw eigen sleutel toe om deze provider te gebruiken.
           our_key: Onze sleutel
           our_key_for: Onze sleutel voor %{name}
           add: Onze sleutel toevoegen
@@ -662,8 +662,8 @@ nl:
           replace_for: Onze sleutel voor %{name} vervangen
           remove: Verwijderen
           remove_for: Onze sleutel voor %{name} verwijderen
-          remove_title: Je sleutel voor %{name} verwijderen?
-          remove_body: Dit verwijdert ook %{models} van je modellen en hun %{entries} plekken in je lijsten. Een functie zonder model stopt.
+          remove_title: Uw sleutel voor %{name} verwijderen?
+          remove_body: Dit verwijdert ook %{models} van uw modellen en hun %{entries} plekken in uw lijsten. Een functie zonder model stopt.
         unused:
           not_used: Deze provider accepteert geen eigen sleutel van een huishouden meer, dus die van u wordt niet gebruikt.
         status:
@@ -688,12 +688,12 @@ nl:
           remove_named: "%{name} verwijderen"
           remove_title: "%{name} verwijderen?"
           remove_body:
-            one: Het staat in 1 van je lijsten. Een functie zonder model stopt.
-            other: Het staat in %{count} van je lijsten. Een functie zonder model stopt.
+            one: Het staat in 1 van uw lijsten. Een functie zonder model stopt.
+            other: Het staat in %{count} van uw lijsten. Een functie zonder model stopt.
         update:
           saved: Sleutel opgeslagen voor %{name}. Nu controleren.
         destroy:
-          removed: Je sleutel voor %{name} is verwijderd.
+          removed: Uw sleutel voor %{name} is verwijderd.
         limit:
           saved: Limiet opgeslagen.
           invalid: De limiet moet een bedrag van nul of meer zijn, of leeg voor geen.
@@ -713,7 +713,7 @@ nl:
         model_gone: Dat model is verwijderd. Kies opnieuw.
         models:
           our_models: Onze eigen modellen
-          our_models_info: Alleen je huishouden gebruikt deze. De tweede wordt gebruikt als de eerste niet beschikbaar is.
+          our_models_info: Alleen uw huishouden gebruikt deze. De tweede wordt gebruikt als de eerste niet beschikbaar is.
           our_models_for: Onze eigen modellen voor %{feature}
           server_models: Modellen van deze server
           server_models_info: Andere huishoudens gebruiken deze ook. De tweede wordt gebruikt als de eerste niet beschikbaar is.

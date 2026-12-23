@@ -23,7 +23,7 @@ pl:
               incapable: 'nie obsługuje tej funkcji: wymaga %{needs}'
               agent_chat_only: jest agentem, który odpowiada tylko na czacie
             position:
-              one_embedding_model: 'jest zajęta: dokumenty używają jednego modelu embedding'
+              one_embedding_model: "jest zajęta: dokumenty używają jednego modelu osadzania"
             prompt:
               missing_prompt: nie podaje folderu w app/prompts
             reasoning_effort:

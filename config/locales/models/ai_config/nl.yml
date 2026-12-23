@@ -14,7 +14,7 @@ nl:
         ai_endpoint:
           attributes:
             base_url:
-              https_required: moet https gebruiken voor een cloud-endpoint; een server in je eigen netwerk kan als lokaal worden gemarkeerd
+              https_required: moet https gebruiken voor een cloud-endpoint; een server in uw eigen netwerk kan als lokaal worden gemarkeerd
             extra_headers:
               invalid_json: 'moet een JSON-object zijn, zoals {"X-Title": "Sure"}'
         ai_route:

@@ -12,7 +12,7 @@ zh-TW:
         how_to_connect_title: 如何連線
         step_1: 複製上方的位址。
         step_2: 在應用程式的設定中新增連接器或 MCP 伺服器，並貼上該位址。在 Claude 中，位於「設定 → 連接器」。
-        step_3: 選擇「連線」。Sure 會開啟，並要求您登入並授權。
+        step_3: 選擇「連結」。Sure 會開啟，並要求您登入並授權。
         other_way: 若要讓代理在 Sure 中回答對話，請在此處的「對話」下開啟：
         other_way_link: AI 功能
         connected_title: 已連線
