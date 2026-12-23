@@ -1,7 +1,7 @@
 # One entry in a feature's ordered model list. The entry's own settings apply to it alone:
-# prompt (an app/prompts folder), json_mode (over the endpoint's), reasoning_effort (one word sent
-# as the model's effort) and context_window (over the model's; the deprecated ENV path sets it to
-# keep the old token guard off PDF import).
+# prompt (an app/prompts folder), json_mode (over the endpoint's), reasoning_effort and
+# context_window (over the model's; only the deprecated ENV path sets it, to keep the old token
+# guard off PDF import).
 class AiRoute < ApplicationRecord
   belongs_to :ai_model
 
@@ -9,7 +9,7 @@ class AiRoute < ApplicationRecord
   validates :position, numericality: { only_integer: true, greater_than_or_equal_to: 0 }, uniqueness: { scope: :feature }
   validates :json_mode, inclusion: { in: Ai::Config::Endpoint::JSON_MODES.map(&:to_s) }, allow_nil: true
   validates :reasoning_effort, format: { with: /\A[a-z]+\z/ }, length: { maximum: 16 }, allow_nil: true
-  validates :context_window, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
+  validates :context_window, numericality: { only_integer: true, in: 1..Ai::Config::MAX_INTEGER }, allow_nil: true
   validate :prompt_exists
   validate :reasoning_needs_thinking
 

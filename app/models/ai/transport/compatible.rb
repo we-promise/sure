@@ -7,7 +7,6 @@ class Ai::Transport::Compatible < Ai::Transport::Base
   # per request, because Cohere's Parse call takes one image, and so both bill and record per
   # page. Mistral's hasn't been run live.
   OCR_PRESETS = { mistral: "https://api.mistral.ai/v1", cohere: "https://api.cohere.com" }.freeze
-  EMBED_PROVIDERS = Concurrent::Map.new
   # Tokens llama-server leaks when started with --special, which OCR models' table tags need:
   # <｜end▁of▁sentence｜> and its kin.
   SPECIAL_TOKENS = /<｜[^｜<>]{1,40}｜>|<\|(?:im_end|endoftext|end)\|>/
@@ -137,22 +136,13 @@ class Ai::Transport::Compatible < Ai::Transport::Base
     # The provider embeddings go through. RubyLLM's embed takes no per-request headers
     # (crmne/ruby_llm#1556); its public way is a provider's #headers, merged into every request. So
     # an endpoint with static headers (a gateway that authenticates or routes by one) embeds through
-    # a provider class of its own (Endpoint#embed_provider), registered on first use.
+    # a provider class of its own.
     def embed_provider
       slug = endpoint.embed_provider or return ruby_llm_provider
       static = Ai::Transport::Http.headers(endpoint)
-      provider = EMBED_PROVIDERS.compute_if_absent([ slug, ruby_llm_provider, static ]) do
-        base = RubyLLM::Provider.providers.fetch(ruby_llm_provider)
-        # The base's protocols again, its default first: a provider class doesn't inherit them.
-        Class.new(base) do
-          base.protocols.each { |name, protocol_class| protocol name, protocol_class }
-          define_method(:headers) { super().merge(static) }
-        end
+      own_provider(slug, RubyLLM::Provider.providers.fetch(ruby_llm_provider).protocols, static) do |provider|
+        provider.define_method(:headers) { super().merge(static) }
       end
-      CHAT_PROVIDER_LOCK.synchronize do
-        RubyLLM::Provider.register(slug, provider) unless RubyLLM::Provider.providers[slug] == provider
-      end
-      slug
     end
 
     # One vector, with the model's dimensions, sent with the endpoint's static headers as real

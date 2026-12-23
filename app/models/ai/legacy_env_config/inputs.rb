@@ -24,8 +24,6 @@ class Ai::LegacyEnvConfig::Inputs
   # The variable as set, "" included (OPENAI_SUPPORTS_PDF_PROCESSING set but empty is an opt-out).
   def raw_env(name) = @env[name]
 
-  def env_names = @env.keys
-
   def setting(name) = @setting.call(name).presence
 
   # ENV, then the setting.

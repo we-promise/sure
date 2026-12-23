@@ -6,8 +6,8 @@
 #   secrets. With the deprecated ENV path, this is the only place AI secrets are read from ENV.
 # - An endpoint may name a `preset` (config/ai/presets): a field the entry sets replaces the
 #   preset's; `models:` replaces the preset's list, and each model takes what it leaves out from
-#   the preset's model of the same name, else the preset's model_defaults. A preset's default_routes are the UI's: the file's
-#   `routes:` is the whole routing.
+#   the preset's model of the same name, else the preset's model_defaults. The file's `routes:` is
+#   the whole routing: a preset's default_routes are for the UI only.
 #
 # See config/ai.example.yml. A file that doesn't load stops the boot, with an error naming the
 # line or entry at fault: a half-loaded AI configuration is worse than none.

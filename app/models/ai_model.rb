@@ -8,9 +8,9 @@ class AiModel < ApplicationRecord
   has_many :ai_routes, dependent: :destroy
 
   validates :name, presence: true, uniqueness: { scope: :ai_endpoint_id }
-  validates :batch_size, numericality: { only_integer: true, greater_than: 0 }
+  validates :batch_size, numericality: { only_integer: true, in: 1..Ai::Config::MAX_INTEGER }
   validates :context_window, :max_output_tokens, :embedding_dimensions,
-            numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
+            numericality: { only_integer: true, in: 1..Ai::Config::MAX_INTEGER }, allow_nil: true
   validates :ocr_prompt, inclusion: { in: Ai::Config::Model::OCR_PROMPTS }, allow_nil: true
   validates(*PRICES.values, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true)
   validate :capabilities_known

@@ -14,6 +14,9 @@ class Ai::Config
   # when it changes. Kept in Ai::SharedState, which every process shares on every install.
   VERSION_KEY = "ai/config/version".freeze
   VERSION_TTL = 30.days
+  # The most an integer column holds. Without this check a larger value raises on save instead of
+  # failing validation.
+  MAX_INTEGER = 2_147_483_647
 
   attr_reader :endpoints, :models, :routes, :vector_store_backend, :source, :max_tool_rounds, :response_timeout,
               :local_chat_first
@@ -68,8 +71,7 @@ class Ai::Config
       ActiveSupport::IsolatedExecutionState[:ai_config] = previous
     end
 
-    # A fixed snapshot used instead of the stored one, in every request and job until reset.
-    # For tests (AiTestHelper#use_ai_routes, #use_no_ai).
+    # A fixed snapshot for tests (AiTestHelper#use_ai_routes, #use_no_ai), until reset.
     attr_writer :override
 
     # Tells every process its snapshot is out of date.

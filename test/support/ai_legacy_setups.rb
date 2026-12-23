@@ -38,7 +38,7 @@ module AiLegacySetups
     "M5" => [ "OpenAI key, assistant type mcp_only", OPENAI, {}, { assistant_type: "mcp_only" } ]
   }.freeze
 
-  # Runs the block in the setup, against today's code and the ai_* tables it loads.
+  # Runs the block in the setup, with the ai_* tables loaded from it.
   def in_ai_setup(id, family:, &block)
     _label, env, settings, family_attributes = SETUPS.fetch(id)
     # Several AI settings take their defaults from the host's ENV when Setting loads, which clearing

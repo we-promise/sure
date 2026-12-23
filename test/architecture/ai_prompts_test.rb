@@ -95,8 +95,8 @@ class AiPromptsTest < ActiveSupport::TestCase
     assert_equal golden("categorize_transactions", "input"), rendered.input
   end
 
-  # Chat's prompt, against the text the Ruby that held it built. Fixed date; the route's context
-  # window decides whether accounts and categories are listed or counted.
+  # The date is fixed. The route's context window decides whether accounts and categories are listed
+  # or counted.
   { "typical" => 128_000, "small" => 2048 }.each do |variant, window|
     test "chat_system renders its golden text for a family with accounts and categories, #{variant} window" do
       endpoint = Ai::Config::Endpoint.new(name: "compatible", protocol: :compatible, api_key: "test-key")
