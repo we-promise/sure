@@ -974,8 +974,8 @@ class Goal < ApplicationRecord
   # pending-pledge badge) so the Stimulus controller only has to render
   # strings server-side rather than build them with its own Intl calls.
   #
-  # `today` is read once and handed to everything measured from a date, so
-  # every value in the payload agrees on the day.
+  # `today` is read once and handed to everything measured from a date. Pace
+  # is the exception: it reads the current day once per instance.
   def projection_payload
     today = Date.current
     series_values = balance_series_values(today)
