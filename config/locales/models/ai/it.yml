@@ -16,11 +16,16 @@ it:
         admin: "%{feature} non è disponibile: %{endpoint} %{problem}. Vedi Impostazioni → IA del server."
       blocked_by_admin:
         member: L'amministratore della tua famiglia ha disattivato l'IA per te.
+      capability_missing:
+        admin: "%{feature} non disponibile: nessuno dei modelli IA configurati supporta questa funzione. Controlla i modelli in Impostazioni → IA del server."
       consent_outdated:
         admin: "%{feature} è in pausa: ora invia più di quanto la tua famiglia ha approvato. Controllala in Impostazioni → Funzionalità IA."
         member: "%{feature} è in pausa finché un amministratore della famiglia non verifica cosa invia ora."
       no_family_consent:
         admin: 'Disattivato per la tua famiglia: %{feature}. Attivalo in Impostazioni → Funzionalità IA.'
+        member: "Disattivato per la tua famiglia: %{feature}. Un amministratore della famiglia può attivarlo."
+      not_configured:
+        admin: "%{feature} non disponibile: nessun modello IA è configurato per questa funzione. Aggiungine uno in Impostazioni → IA del server."
     down:
       model_missing: non ha il modello
       no_credit: non ha più credito
