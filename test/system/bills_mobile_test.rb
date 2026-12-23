@@ -190,7 +190,7 @@ class BillsMobileTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1400, 700)
     visit bills_url(view: "all")
 
-    menu = all("[data-controller='DS--menu']", visible: true).last
+    menu = find("main").all("[data-controller='DS--menu']", visible: true).last
     button = menu.find("button")
     page.execute_script("arguments[0].scrollIntoView({ block: 'center' })", button)
     scroll_before = page.evaluate_script("window.scrollY")
