@@ -99,9 +99,7 @@ class Eval::GenerationClient
   # The app/prompts folder the run measures: EVAL_PROMPT when set; else the installed route's, nil
   # being the feature's default; else the variant for this kind of endpoint.
   def prompt_for(feature)
-    if (name = self.class.eval_prompt)
-      return name
-    end
+    name = self.class.eval_prompt and return name
 
     installed = Ai::Config.current.routes_for(feature).first
     installed ? installed.prompt : Ai::LegacyEnvConfig.prompt_for(feature, @endpoint)

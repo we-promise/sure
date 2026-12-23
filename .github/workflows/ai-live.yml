@@ -92,7 +92,7 @@ jobs:
           # A Vercel AI Gateway key, so the gateway's URL and its provider-prefixed model name.
           OPENAI_ACCESS_TOKEN: ${{ secrets.OPENAI_ACCESS_TOKEN }}
           OPENAI_URI_BASE: https://ai-gateway.vercel.sh/v1
-          EVAL_MODEL: openai/gpt-4.1-mini
+          EVAL_MODEL: openai/gpt-6-luna
         shell: bash
         run: |
           set -euo pipefail
@@ -112,7 +112,9 @@ jobs:
             dataset="${pair%%:*}"
             bundle exec rake "evals:import_dataset[db/eval_data/${dataset}.yml]"
             echo "### ${dataset}" >> tmp/ai-live-evals.md
-            EVAL_DATASET="${dataset}" EVAL_PROMPT="${pair#*:}" bundle exec rake evals:ci_regression | tee -a tmp/ai-live-evals.md || failed=1
+            # Without Sidekiq's coloured connection line, which a comment shows as raw codes.
+            EVAL_DATASET="${dataset}" EVAL_PROMPT="${pair#*:}" bundle exec rake evals:ci_regression |
+              sed '/Sidekiq .* connecting to Redis/d' | tee -a tmp/ai-live-evals.md || failed=1
           done
           echo "failed=${failed}" >> "$GITHUB_OUTPUT"
 

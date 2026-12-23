@@ -445,7 +445,7 @@ namespace :evals do
   task ci_regression: %i[environment ai:installed_config] do
     exit_on_bad_eval_prompt
     dataset_name = ENV["EVAL_DATASET"] || "categorization_golden_v1"
-    model = ENV["EVAL_MODEL"] || "gpt-4.1-mini"
+    model = ENV["EVAL_MODEL"] || "gpt-6-luna"
     threshold = (ENV["EVAL_THRESHOLD"] || "80").to_f
 
     dataset = Eval::Dataset.find_by(name: dataset_name)

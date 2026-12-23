@@ -10,7 +10,7 @@ require "test_helper"
 class AiGenerateLiveTest < ActiveSupport::TestCase
   ai_capsule!
   ROUTES = {
-    "openai/gpt-4.1-mini" => { key: "OPENAI_ACCESS_TOKEN", protocol: :compatible, preset: :openai, responses_api: true },
+    "openai/gpt-6-luna" => { key: "OPENAI_ACCESS_TOKEN", protocol: :compatible, preset: :openai, responses_api: true },
     "anthropic/claude-haiku-4-5" => { key: "ANTHROPIC_API_KEY", protocol: :anthropic },
     "anthropic/claude-sonnet-5-5" => { key: "ANTHROPIC_API_KEY", protocol: :anthropic },
     "anthropic/claude-opus-5-5" => { key: "ANTHROPIC_API_KEY", protocol: :anthropic },
@@ -34,8 +34,8 @@ class AiGenerateLiveTest < ActiveSupport::TestCase
     # Vercel's AI Gateway, which serves the `ai-live` label's inference (its key is the
     # repository's OPENAI_ACCESS_TOKEN secret): chat completions, as a self-hoster's custom URL
     # gets.
-    "vercel/openai/gpt-4.1-mini" => { key: "AI_GATEWAY_API_KEY", protocol: :compatible, json_mode: :auto,
-                                      base_url: ENV.fetch("AI_GATEWAY_BASE_URL", "https://ai-gateway.vercel.sh/v1") },
+    "vercel/openai/gpt-6-luna" => { key: "AI_GATEWAY_API_KEY", protocol: :compatible, json_mode: :auto,
+                                    base_url: ENV.fetch("AI_GATEWAY_BASE_URL", "https://ai-gateway.vercel.sh/v1") },
     # OpenRouter free tiers, same Stripe-style gateway; auto JSON mode since free-model
     # support for strict json_schema is unknown until the run.
     "openrouter/cohere/north-mini-code:free" => { key: "OPENROUTER_LIVE_API_KEY", protocol: :compatible, preset: :openrouter, json_mode: :auto,
