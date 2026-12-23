@@ -646,6 +646,52 @@ class EntryTest < ActiveSupport::TestCase
     assert_not second.reload.excluded?
   end
 
+  test "a reconciled pending is re-activated when it books under its own id" do
+    pending = reconcile_against_another_purchase
+
+    import_simplefin("sf_florist", name: "Florist", date: 1.day.ago.to_date, pending: false)
+
+    pending.reload
+    assert_not pending.excluded?
+    assert_not pending.transaction.pending?
+    assert_not pending.auto_excluded_pending?
+  end
+
+  test "a reconciled pending stays excluded while it is still delivered as pending" do
+    pending = reconcile_against_another_purchase
+
+    import_simplefin("sf_florist", name: "Florist", date: 2.days.ago.to_date, pending: true)
+
+    assert pending.reload.excluded?
+  end
+
+  test "a reconciled pending the user excluded by hand stays excluded when it books" do
+    pending = reconcile_against_another_purchase
+    pending.update!(excluded: true)
+
+    import_simplefin("sf_florist", name: "Florist", date: 1.day.ago.to_date, pending: false)
+
+    assert pending.reload.excluded?
+  end
+
+  test "exclude_reconciled_pending! leaves an entry the user excluded since it was loaded" do
+    pending = create_pending(accounts(:depository), date: 3.days.ago.to_date, amount: 25)
+    Entry.find(pending.id).update!(excluded: true)
+
+    assert_not pending.exclude_reconciled_pending!
+    assert_not pending.reload.auto_excluded_pending?
+  end
+
+  test "reactivate_auto_excluded_pending! leaves an entry the user excluded since it was loaded" do
+    pending = reconcile_against_another_purchase
+    assert pending.auto_excluded_pending?
+    Entry.find(pending.id).update!(excluded: true)
+
+    pending.reactivate_auto_excluded_pending!
+
+    assert pending.reload.excluded?
+  end
+
   test "reconcile_pending_duplicates suggests no fuzzy match when the exact match is ambiguous" do
     account = accounts(:depository)
     first = create_pending(account, date: 3.days.ago.to_date, amount: 5)
@@ -754,6 +800,25 @@ class EntryTest < ActiveSupport::TestCase
   end
 
   private
+    # A posted purchase, then a pending one at another merchant for the same
+    # amount, which the reconciliation takes for its duplicate.
+    def reconcile_against_another_purchase
+      import_simplefin("sf_bakery", name: "Bakery", date: 1.day.ago.to_date, pending: false)
+      pending = import_simplefin("sf_florist", name: "Florist", date: 2.days.ago.to_date, pending: true)
+
+      Entry.reconcile_pending_duplicates(account: accounts(:depository))
+
+      assert pending.reload.excluded?
+      pending
+    end
+
+    def import_simplefin(external_id, name:, date:, pending:)
+      Account::ProviderImportAdapter.new(accounts(:depository)).import_transaction(
+        external_id: external_id, amount: 25, currency: "USD", date: date, name: name,
+        source: "simplefin", extra: { "simplefin" => { "pending" => pending } }
+      )
+    end
+
     def create_pending(account, date:, amount:)
       create_transaction(
         account: account, date: date, amount: amount,

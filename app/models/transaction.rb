@@ -31,6 +31,11 @@ class Transaction < ApplicationRecord
 
   validate :validate_attachments, if: -> { attachments.attached? }
 
+  def purge_attachment(attachment)
+    # Active Storage schedules the dependent blob purge after destroy commits.
+    with_lock { attachments_attachments.find(attachment.id).destroy! }
+  end
+
   accepts_nested_attributes_for :taggings, allow_destroy: true
 
   # A tag can be applied to a transaction only once, but assigning the same
@@ -694,6 +699,11 @@ class Transaction < ApplicationRecord
     merge_succeeded = false
 
     ApplicationRecord.transaction(requires_new: true) do
+      # Attaching a file locks its transaction and then touches the entry.
+      # Lock both sides in the same order before counting or moving files.
+      posted_tx_id = posted_entry.entryable_id
+      Transaction.where(id: [ id, posted_tx_id ]).order(:id).lock.load
+
       # Row-level locks prevent concurrent merges on the same pair of entries.
       # If a concurrent request already destroyed the pending entry, lock! raises
       # RecordNotFound — treat that as an idempotent success.
@@ -711,6 +721,9 @@ class Transaction < ApplicationRecord
         raise ActiveRecord::Rollback
       end
 
+      # Abort if either entry now points at a different transaction.
+      raise ActiveRecord::Rollback if pending_entry.entryable_id != id || posted_entry.entryable_id != posted_tx_id
+
       # Capture after lock! (which reloads) to guarantee DB-fresh values and avoid
       # stale in-memory cached associations (e.g., loaded via touch: true).
       external_id        = pending_entry.external_id
@@ -718,10 +731,7 @@ class Transaction < ApplicationRecord
 
       # Batch all changes to the surviving posted Transaction into a single update!
       # to avoid firing after_save callbacks twice on the same row.
-      # Lock the Transaction row so concurrent merges into the same posted entry
-      # cannot race on reading/writing extra (e.g., the manual_merge array).
       posted_tx = posted_entry.entryable
-      posted_tx.lock! if posted_tx.is_a?(Transaction)
 
       # Moving the attachments bypasses validation, so refuse a merge that would
       # leave the posted transaction over the limit instead of dropping files.

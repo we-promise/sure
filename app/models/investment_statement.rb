@@ -757,8 +757,9 @@ class InvestmentStatement
         # with no provider history (manual, or valuations only), so a series
         # cached under a trim that cut it is not served again. "empty-before"
         # marks the empty series for a period before any history, which was
-        # cached as zeros.
-        "start-#{series_history_start}-own-history-empty-before",
+        # cached as zeros. "user-activity" marks the trim that keeps the
+        # entries a user imported or entered before the provider's history.
+        "start-#{series_history_start}-own-history-empty-before-user-activity",
         ("accounts-#{Digest::MD5.hexdigest(account_scope.join(","))}" if account_scope),
         user&.id,
         ExchangeRate::CONVERSION_CACHE_VERSION,

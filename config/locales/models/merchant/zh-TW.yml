@@ -1,0 +1,12 @@
+zh-TW:
+  models:
+    merchant:
+      no_merchant: 沒有商家
+  activerecord:
+    errors:
+      models:
+        family_merchant:
+          attributes:
+            logo:
+              invalid_content_type: 必須是 JPEG、PNG 或 WebP 圖片
+              invalid_file_size: 檔案大小必須小於 %{max_megabytes}MB

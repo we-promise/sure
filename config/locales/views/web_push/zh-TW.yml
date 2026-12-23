@@ -1,0 +1,36 @@
+zh-TW:
+  web_push:
+    title: 瀏覽器通知
+    description: 在這個瀏覽器或已安裝的應用程式上接收新的高優先順序洞察。在鎖定畫面上，通知會隱藏財務細節。
+    enable: 啟用這部裝置
+    disable: 停用這部裝置
+    test: 測試這部裝置
+    preview: 預覽功能
+    session_notice: 當您登出，或工作階段因 30 天沒有活動而過期時，通知就會停止。請定期開啟 Sure，讓工作階段保持有效。
+    ios_guidance: 在 iPhone 或 iPad 上，請用 Safari 開啟 Sure，選擇「分享 → 加入主畫面」，然後在已安裝的應用程式中啟用通知。需要 iOS 或 iPadOS 16.4 以上版本。
+    notification:
+      body: 有一則新的財務提醒。請開啟 Sure 查看。
+      test_body: 您的測試通知已送達。請開啟 Sure 繼續。
+    status:
+      checking: 正在檢查這部裝置…
+      enabled: 已為這部裝置和這個工作階段啟用通知。
+      disabled: 這部裝置的通知已停用。
+      denied: 通知已在瀏覽器設定中遭到封鎖。請先在瀏覽器設定中允許通知，再重新啟用這部裝置。
+      unsupported: 這個瀏覽器不支援通知。請透過 HTTPS 使用相容的瀏覽器或已安裝的應用程式。
+      unconfigured: 這個伺服器尚未設定瀏覽器通知。
+      queued: 測試已排入佇列，正在等待推播服務接受。
+      accepted: 推播服務已接受。請在這部裝置上查看通知；推播服務接受不代表通知已實際顯示。
+      skipped: 由於這個工作階段或預覽功能的存取權已變更，或測試已過期，因此已跳過測試。請啟用這部裝置後再試一次。
+      rejected: 推播服務拒絕了這次測試。請先停用這部裝置，再重新啟用。
+      failed: 無法送達測試通知。請稍後再試。
+      enqueue_failed: 無法將測試排入佇列。請稍後再試。
+      pending: 測試已排入佇列或正在重試，送達可能需要一點時間。
+      expired: 測試仍在佇列中。請檢查背景工作，或稍後再測試一次。
+    errors:
+      registration: 無法註冊這部裝置。請先停用，再重新啟用。
+      preview: 使用瀏覽器通知前，請先啟用預覽功能。
+      unconfigured: 這個伺服器尚未設定瀏覽器通知。
+      rate_limited: 通知請求過多。請等待一分鐘後再試。
+      enqueue: 無法將測試通知排入佇列。請稍後再試。
+      request: 無法更新瀏覽器通知。請檢查網路連線後再試一次。
+      permission: 未取得通知權限。

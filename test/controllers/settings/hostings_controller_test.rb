@@ -498,19 +498,20 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     with_env_overrides("EXCHANGE_RATE_PROVIDER" => "yahoo_finance") do
       with_self_hosting do
         get settings_hosting_url
-        assert_includes response.body, "Yahoo Finance is active and working."
+        assert_includes response.body, "The public AAPL chart is available. Verify authenticated quotes separately."
         assert_select "div[class~=?]", "bg-success"
 
         get settings_hosting_url
-        assert_includes response.body, "Yahoo Finance is currently unavailable."
-        assert_includes response.body, "Could not verify Yahoo Finance."
-        assert_includes response.body, "Check your internet connection and try again later."
+        assert_includes response.body, "The public AAPL chart check failed."
+        assert_includes response.body, "Other requests may still work."
+        assert_includes response.body, "Check the affected quote, price or exchange rate separately."
+        assert_not_includes response.body, "Yahoo Finance is currently unavailable."
         assert_not_includes response.body, "firewall"
         assert_select "div[class~=?]", "bg-destructive"
 
         get settings_hosting_url
         assert_includes response.body, "Yahoo Finance status is being checked."
-        assert_not_includes response.body, "Could not verify Yahoo Finance."
+        assert_not_includes response.body, "Other requests may still work."
         assert_not_includes response.body, "Yahoo Finance rate limit reached."
         assert_select "div[class~=?]", "bg-surface-inset"
       end
@@ -518,17 +519,21 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "renders Spanish Yahoo Finance health guidance" do
-    @provider.stubs(:health_status).returns(:rate_limited, :unavailable, :unknown)
+    @provider.stubs(:health_status).returns(:healthy, :rate_limited, :unavailable, :unknown)
 
     with_env_overrides("EXCHANGE_RATE_PROVIDER" => "yahoo_finance") do
       with_self_hosting do
+        get settings_hosting_url(locale: :es)
+        assert_includes response.body, "El gráfico público de AAPL está disponible. Comprueba por separado las cotizaciones que requieren autenticación."
+
         get settings_hosting_url(locale: :es)
         assert_includes response.body, "Yahoo Finance está limitando temporalmente las solicitudes."
         assert_includes response.body, "No es necesario realizar ninguna acción."
 
         get settings_hosting_url(locale: :es)
-        assert_includes response.body, "Yahoo Finance no está disponible en este momento."
-        assert_includes response.body, "Comprueba tu conexión a internet"
+        assert_includes response.body, "No se pudo verificar el gráfico público de AAPL."
+        assert_includes response.body, "Otras solicitudes podrían funcionar."
+        assert_includes response.body, "Comprueba por separado la cotización, el precio o el tipo de cambio afectado."
 
         get settings_hosting_url(locale: :es)
         assert_includes response.body, "Se está comprobando el estado de Yahoo Finance."
