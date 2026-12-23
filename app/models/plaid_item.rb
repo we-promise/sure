@@ -147,7 +147,7 @@ class PlaidItem < ApplicationRecord
         ledger = family.accounts.find_by(id: ledger.id)
         next unless ledger
 
-        ledger.sync_later unless ledger.defer_plaid_materialization?
+        ledger.schedule_plaid_rebuild unless ledger.defer_plaid_materialization?
       rescue => scheduling_error
         DebugLogEntry.capture(
           category: "provider_sync", level: "error", source: self.class.name, provider_key: "plaid",
@@ -164,16 +164,25 @@ class PlaidItem < ApplicationRecord
 
   # Once all the data is fetched, we can schedule account syncs to calculate historical balances
   def schedule_account_syncs(parent_sync: nil, window_start_date: nil, window_end_date: nil, processed: [])
+    failure = nil
     # A ledger can be detached between publication and child scheduling.
     (accounts | family.accounts.where(id: processed.map(&:id)).to_a).each do |account|
       next if account.defer_plaid_materialization?
 
-      account.sync_later(
+      account.schedule_plaid_rebuild(
         parent_sync: parent_sync,
         window_start_date: window_start_date,
         window_end_date: window_end_date
       )
+    rescue => error
+      failure ||= error
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "error", source: self.class.name, provider_key: "plaid",
+        message: "Failed to schedule a Plaid balance rebuild", family: family, account: account,
+        account_provider: diagnostic_link(account), metadata: { plaid_item_id: id, error_class: error.class.name }
+      )
     end
+    raise failure if failure
   end
 
   # Saves the raw data fetched from Plaid API for this item

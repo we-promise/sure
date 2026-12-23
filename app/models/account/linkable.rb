@@ -80,6 +80,22 @@ module Account::Linkable
     linked_to_any_provider_type?(provider_type)
   end
 
+  def rebuild_after_plaid_disconnect
+    return unless accountable_type == "Investment" && unlinked? && !holdings.exists?
+
+    schedule_plaid_rebuild if entries.balance_updates.excluding_scheduled.exists?
+  end
+
+  def schedule_plaid_rebuild(**options)
+    # A running job may already have deferred. Keep the joined sync locked
+    # through the follow-up request so it cannot finalize in between.
+    Account.transaction do
+      sync = sync_later(**options)
+      sync.request_full_resync_while_running if accountable_type == "Investment" && sync&.syncing?
+      sync
+    end
+  end
+
   # Plaid can deliver trades before its first usable investment snapshot.
   # A manual reconciliation after unlink is an explicit total, even at zero.
   def awaiting_plaid_investment_anchor?

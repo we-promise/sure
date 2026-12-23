@@ -368,7 +368,7 @@ class AccountsController < ApplicationController
 
         # Match Plaid snapshot publication: lock links before touching holdings.
         provider_link_ids = @account.account_providers.lock.pluck(:id)
-        plaid_investment = @account.accountable_type == "Investment" && @account.linked_to?("PlaidAccount")
+        plaid_link = @account.linked_to?("PlaidAccount")
         if provider_link_ids.any?
           Holding.where(account_provider_id: provider_link_ids).update_all(account_provider_id: nil)
         end
@@ -385,12 +385,7 @@ class AccountsController < ApplicationController
 
         # Remove legacy system links (foreign keys)
         @account.update!(plaid_account_id: nil, simplefin_account_id: nil)
-        # A reconciliation saved while linked can now anchor the manual ledger.
-        if plaid_investment && !@account.holdings.exists? && @account.entries.balance_updates.excluding_scheduled.exists?
-          # Even a full sync may already have deferred while the link existed.
-          sync = @account.sync_later
-          sync.request_full_resync_while_running if sync.syncing?
-        end
+        @account.rebuild_after_plaid_disconnect if plaid_link
 
         # Destroy the SimplefinAccount record so it doesn't cause stale account issues
         # This is safe because:

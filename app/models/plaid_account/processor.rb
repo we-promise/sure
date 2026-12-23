@@ -38,7 +38,7 @@ class PlaidAccount::Processor
       balance_info,
       reuse_explained_anchor: transactions_ok && investments_ok
     )
-    account.sync_later if schedule_sync
+    account.schedule_plaid_rebuild if schedule_sync && !account.defer_plaid_materialization?
     Result.new(transactions_ok, investments_ok, holdings_processed, false, account)
   end
 
@@ -81,7 +81,7 @@ class PlaidAccount::Processor
         transactions_ok = false
         transactions_ok = apply_split_transactions(ActivityLedger.new(account))
       end
-      account.sync_later if schedule_sync && account && !account.defer_plaid_materialization?
+      account.schedule_plaid_rebuild if schedule_sync && account && !account.defer_plaid_materialization?
       Result.new(transactions_ok, investments_ok, published ? snapshot.positions.size : 0, !published, account)
     rescue LinkChanged => error
       # The Item cursor is already saved. Other accounts still need their deltas.
@@ -101,7 +101,7 @@ class PlaidAccount::Processor
           message: error.message, family: family, account: original, account_provider: link,
           metadata: { plaid_account_id: plaid_account.id, original_account_id: original_id }
         )
-        original.sync_later if schedule && original && !original.defer_plaid_materialization?
+        original.schedule_plaid_rebuild if schedule && original && !original.defer_plaid_materialization?
       end
     rescue => scheduling_error
       DebugLogEntry.capture(
@@ -131,7 +131,8 @@ class PlaidAccount::Processor
           [ account, true ]
         end
       end
-    rescue PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, ActiveRecord::RangeError, ActiveRecord::RecordInvalid => error
+    rescue PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, ActiveRecord::RangeError,
+           ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique => error
       account = plaid_account.reload.current_account
       raise LinkChanged, "Plaid ledger changed during import" if ledger && account != ledger
       reason = error.is_a?(PlaidAccount::Investments::HoldingsSnapshot::Unreconciled) ? error.message : error.class.name

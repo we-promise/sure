@@ -16,10 +16,17 @@ class PlaidAccount < ApplicationRecord
 
   # Match publication's lock order before dependent callbacks touch holdings
   # or clear the legacy account foreign key.
-  before_destroy { AccountProvider.lock.find_by(provider: self) }
+  before_destroy do
+    @disconnect_ledger_id = AccountProvider.lock.find_by(provider: self)&.account_id
+  end
   has_one :account_provider, as: :provider, dependent: :destroy
   has_one :linked_account, through: :account_provider, source: :account
   has_one :account, dependent: :nullify, foreign_key: :plaid_account_id
+  after_destroy do
+    if @disconnect_ledger_id
+      plaid_item.family.accounts.find_by(id: @disconnect_ledger_id)&.rebuild_after_plaid_disconnect
+    end
+  end
 
   validates :name, :plaid_type, :currency, presence: true
   validates :plaid_id, uniqueness: { scope: :plaid_item_id }
@@ -90,7 +97,8 @@ class PlaidAccount < ApplicationRecord
 
   def provisional_ledger?(link = account_provider)
     marker = raw_holdings_payload&.dig("_provisional_ledger")
-    marker.present? && link && marker == [ link.account_id, link.id ]
+    # Recreating a link to the same ledger does not verify its opening balance.
+    marker.present? && link && marker.first == link.account_id
   end
 
   def mark_provisional_ledger!(account)

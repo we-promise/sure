@@ -145,8 +145,7 @@ class HoldingsController < ApplicationController
       return respond_with_price_alert
     end
 
-    strategy = @holding.account.linked? ? :reverse : :forward
-    Balance::Materializer.new(@holding.account, strategy: strategy, security_ids: [ @holding.security_id ]).materialize_balances(required: true)
+    Balance::Materializer.new(@holding.account, security_ids: [ @holding.security_id ]).materialize_balances(required: true)
     @holding.reload
     @last_price_updated = @holding.security.prices.maximum(:updated_at)
 

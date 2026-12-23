@@ -119,6 +119,22 @@ class PlaidAccount::Investments::HoldingsSnapshotTest < ActiveSupport::TestCase
     assert_equal 50, account.balance
   end
 
+  test "a carried remap colliding with a calculated position rejects only the snapshot" do
+    set_snapshot([ row("fund", 2, 10), row("fund", 3, 10) ], balance: 50)
+    processor.process
+    ledger = @plaid_account.reload.current_account
+    ledger.current_holdings.sole.remap_security!(securities(:msft))
+    @date += 1
+    calculated = ledger.holdings.create!(security: securities(:msft), date: @date, currency: "USD",
+      qty: 1, price: 12, amount: 12)
+    set_snapshot([ row("fund", 3, 10), row("fund", 4, 10) ], balance: 70)
+
+    assert processor.process.snapshot_rejected
+    assert_equal 50, ledger.reload.balance
+    assert_equal 12, calculated.reload.amount
+    assert_nil calculated.account_provider_id
+  end
+
   test "does not overwrite a position manually remapped onto a different incoming security" do
     set_snapshot([ row("fund", 2, 10), row("fund", 3, 10) ], balance: 50)
     processor.process

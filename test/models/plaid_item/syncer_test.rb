@@ -27,6 +27,52 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     refute AccountProvider.exists?(link.id)
   end
 
+  test "disconnecting the Item wakes a reconciled provisional ledger" do
+    feed, ledger = provisional_feed_and_ledger
+    assert_predicate ledger.create_reconciliation(balance: 100, date: Date.current), :success?
+    ledger.syncs.update_all(status: "completed")
+    assert ledger.reload.defer_plaid_materialization?
+    @plaid_item.stubs(:plaid_provider).returns(nil)
+    assert_difference -> { ledger.syncs.count }, 1 do
+      @plaid_item.destroy!
+    end
+    assert_predicate ledger.reload, :unlinked?
+    refute PlaidAccount.exists?(feed.id)
+  end
+
+  test "a provisional marker follows the same ledger across a replacement link only" do
+    feed, ledger = provisional_feed_and_ledger
+    feed.account_provider.destroy!
+    link = AccountProvider.create!(provider: feed, account: ledger)
+    assert_predicate ledger.create_reconciliation(balance: 100, date: Date.current), :success?
+    assert ledger.reload.defer_plaid_materialization?
+    link.update!(account: accounts(:investment))
+    refute feed.reload.provisional_ledger?
+  end
+
+  test "publication requests a follow-up for a full sync that deferred before publication" do
+    feed, ledger = provisional_feed_and_ledger
+    running = ledger.sync_later
+    running.update!(status: "syncing")
+    assert ledger.reload.defer_plaid_materialization?
+    feed.update!(current_balance: 50)
+    @plaid_item.unstub(:schedule_account_syncs)
+    PlaidItem::Syncer.new(@plaid_item).perform_sync(syncs(:plaid_item))
+    refute ledger.reload.defer_plaid_materialization?
+    assert_predicate running.reload, :full_resync_requested?
+  end
+
+  test "a failed child enqueue still schedules later ledgers and reports the failure" do
+    first = accounts(:depository)
+    second = accounts(:investment)
+    @plaid_item.stubs(:accounts).returns([ first, second ])
+    first.stubs(:sync_later).raises(IOError, "queue unavailable")
+    assert_difference -> { second.syncs.count }, 1 do
+      assert_raises(IOError) { @plaid_item.schedule_account_syncs }
+    end
+    assert DebugLogEntry.exists?(account: first, provider_key: "plaid", level: "error")
+  end
+
   test "connected ledgers are scheduled once with the Item as parent" do
     feed = plaid_accounts(:one)
     prepare_split_import(feed, balance: 50)
@@ -680,6 +726,14 @@ class PlaidItem::SyncerTest < ActiveSupport::TestCase
     def investment_trade
       { investment_transaction_id: "window-trade", security_id: "fund", type: "buy", name: "Fund purchase",
         quantity: 1, price: 10, amount: 10, iso_currency_code: "USD", date: 1.year.ago.to_date.iso8601 }
+    end
+
+    def provisional_feed_and_ledger
+      feed = plaid_accounts(:one)
+      feed.account.update!(plaid_account_id: nil)
+      prepare_split_import(feed.reload, balance: 60)
+      PlaidAccount::Processor.new(feed).process
+      [ feed.reload, feed.current_account ]
     end
 
     def prepare_split_import(account, balance:)

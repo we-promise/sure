@@ -436,9 +436,9 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     Security.any_instance.stubs(:import_provider_details)
     materializer = mock("materializer")
     materializer.expects(:materialize_balances).once
+    # Leave strategy selection to the materializer after it locks the account.
     Balance::Materializer.expects(:new).with(
       @holding.account,
-      strategy: :forward,
       security_ids: [ @holding.security_id ]
     ).returns(materializer)
 
