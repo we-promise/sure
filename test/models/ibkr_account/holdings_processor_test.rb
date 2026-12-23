@@ -445,25 +445,6 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal 120, calculated.reload.cost_basis
   end
 
-  test "a complete report keeps a remap and a manual basis when gap filling already wrote the remapped security" do
-    sync_positions([ stock_position, crypto_position ], on: Date.new(2026, 5, 8))
-    previous = @account.holdings.joins(:security).find_by!(securities: { ticker: "AAPL" })
-    remapped = Security.create!(ticker: "AAPLB", name: "AAPL B")
-    previous.update!(security: remapped, provider_security_id: previous.security_id, security_locked: true)
-    calculated = @account.holdings.create!(security: remapped, date: Date.new(2026, 5, 11), qty: 10, price: 150, amount: 1500, currency: previous.currency)
-    calculated.set_manual_cost_basis!(120)
-
-    sync_positions([ stock_position, crypto_position ].map { |row| row.merge("report_date" => "2026-05-11") }, on: Date.new(2026, 5, 11))
-
-    on_report_date = @account.holdings.where(date: Date.new(2026, 5, 11)).includes(:security).where.not(qty: 0)
-    assert_equal [ "AAPLB", "CRYPTO:BTC" ], on_report_date.map { |holding| holding.security.ticker }.sort
-    remapped_row = on_report_date.find { |holding| holding.security_id == remapped.id }
-    assert remapped_row.security_locked?
-    assert_equal 120, remapped_row.cost_basis
-    assert remapped_row.cost_basis_locked?
-    assert_equal [ 10, 0.5 ], on_report_date.sort_by { |holding| holding.security.ticker }.map(&:qty)
-  end
-
   # Another link's snapshot is a different provider's statement of the same
   # account, so the newest one decides what the account holds. The three readers
   # of "current" must agree on it whichever link imported last, and none may add

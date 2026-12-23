@@ -3,13 +3,14 @@ class Holding::CurrentForInvestmentAccounts
   # that carry the account's latest holding date (as Account#current_holdings
   # reads it) win, a link behind them is superseded however recently it
   # imported, and zero-quantity rows are only dropped afterwards, so a closure
-  # is never mistaken for a position that was merely left out.
+  # is never mistaken for a position that was merely left out. A link whose
+  # provider explicitly reported no holdings cannot win: the zero rows it wrote
+  # would hide what the account's other links still hold.
   #
   # Within a winning link, the rows of its latest import day are current. That
   # day, not the date, is what keeps securities whose prices are dated earlier
-  # than the import (CoinStats, Plaid) in the snapshot. A link can import
-  # several dates in one day, so each security and currency keeps only its
-  # latest row.
+  # than the import in the snapshot. A link can import several dates in one
+  # day, so each security and currency keeps only its latest row.
   #
   # Each requested account's winners are computed once, grouped by account,
   # rather than as a subquery correlated to every row. Correlated, it rescans
@@ -28,11 +29,13 @@ class Holding::CurrentForInvestmentAccounts
           FROM holdings winning
           WHERE winning.account_id IN (:account_ids)
             AND winning.account_provider_id IS NOT NULL
+            AND winning.account_provider_id NOT IN (:links_without_holdings)
             AND (winning.account_id, winning.date) IN (
               SELECT dated_holdings.account_id, MAX(dated_holdings.date)
               FROM holdings dated_holdings
               WHERE dated_holdings.account_id IN (:account_ids)
                 AND dated_holdings.account_provider_id IS NOT NULL
+                AND dated_holdings.account_provider_id NOT IN (:links_without_holdings)
               GROUP BY dated_holdings.account_id
             )
         )
@@ -72,9 +75,13 @@ class Holding::CurrentForInvestmentAccounts
     Holding
       .where(account_id: account_ids)
       .where.not(qty: 0)
-      .where(CURRENT_HOLDINGS_SQL, account_ids: account_ids)
+      .where(CURRENT_HOLDINGS_SQL, account_ids: account_ids, links_without_holdings: links_without_holdings)
   end
 
   private
     attr_reader :account_ids
+
+    def links_without_holdings
+      AccountProvider.where(account_id: account_ids).reporting_no_holdings.select(:id)
+    end
 end
