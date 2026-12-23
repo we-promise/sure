@@ -30,6 +30,7 @@ class Security::Price::Importer
   def import_provider_prices
     if !clear_cache && !full_range && all_prices_exist?
       Rails.logger.info("No new prices to sync for #{security.ticker} between #{start_date} and #{end_date}, skipping")
+      @already_complete = true
       return 0
     end
 
@@ -151,6 +152,11 @@ class Security::Price::Importer
 
     Rails.logger.info("#{security.ticker} moved to another price provider during the fetch, discarding its prices")
     0
+  end
+
+  # True when every date had a stored price, so the provider was not asked.
+  def already_complete?
+    @already_complete == true
   end
 
   # The date the new history starts on: the first quote among the dates the

@@ -501,6 +501,147 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
     assert_equal [ 200 ], @security.prices.distinct.pluck(:price).map(&:to_i)
   end
 
+  test "a new listing takes over the source's splits, and the share count stays" do
+    account = extra_account("Split account")
+    buy(account, 10, 8.days.ago.to_date)
+    @security.splits.create!(ex_date: 5.days.ago.to_date, numerator: 2, denominator: 1, source: "manual")
+    materialize(account)
+    before = quantities(account, @security)
+    assert_equal 20, before.last.last
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+    assert switch.save, switch.error.inspect
+
+    assert_equal before, quantities(account, switch.target)
+    assert_equal [ [ 5.days.ago.to_date, 2, 1, "manual" ] ],
+      switch.target.splits.pluck(:ex_date, :numerator, :denominator, :source)
+    assert_equal 1, @security.splits.count, "accounts staying on the old listing still need it"
+  end
+
+  test "a listing in use whose splits would change the share count is refused" do
+    buy(extra_account("Split account"), 10, 8.days.ago.to_date)
+    target = shared_target(price_provider: "eodhd")
+    split = @security.splits.create!(ex_date: 5.days.ago.to_date, numerator: 2, denominator: 1, source: "manual")
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+    assert_not switch.save
+    assert_equal :splits_differ, switch.error
+    assert_empty target.splits
+
+    target.splits.create!(ex_date: split.ex_date, numerator: 4, denominator: 2, source: "snaptrade")
+    assert switch_to("AAPL.EUFUND", "EUFUND").save, "the same ratio on the same day is the same split"
+  end
+
+  test "a split only an unused listing has is refused, unless it came before the position" do
+    account = extra_account("Split account")
+    buy(account, 10, 8.days.ago.to_date)
+    @account.trades.where(security: @security).find_each { |trade| trade.entry.destroy! }
+    @account.holdings.where(security: @security).delete_all
+    target = Security.create!(ticker: "AAPL.EUFUND", exchange_operating_mic: "EUFUND", price_provider: "eodhd")
+    split = target.splits.create!(ex_date: 5.days.ago.to_date, numerator: 2, denominator: 1, source: "manual")
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+    assert_not switch.save
+    assert_equal :splits_differ, switch.error
+
+    split.update!(ex_date: 8.days.ago.to_date)
+    assert switch_to("AAPL.EUFUND", "EUFUND").save
+    assert_equal 10, quantities(account, target).last.last
+  end
+
+  test "a new listing takes over hand-entered closes and the prices from before its history" do
+    account = extra_account("Old account")
+    buy(account, 1, 30.days.ago.to_date)
+    @security.prices.create!(date: 20.days.ago.to_date, price: 700, currency: "USD")
+    @security.prices.create!(date: 5.days.ago.to_date, price: 150, currency: "USD", manual: true)
+    @security.prices.create!(date: 25.days.ago.to_date, price: 650, currency: "USD", manual: true)
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+    assert switch.save, switch.error.inspect
+
+    prices = switch.target.prices.to_h { |price| [ price.date, [ price.price.to_i, price.manual ] ] }
+    assert_equal [ 650, true ], prices[25.days.ago.to_date]
+    assert_equal [ 700, false ], prices[20.days.ago.to_date]
+    assert_equal [ 150, true ], prices[5.days.ago.to_date]
+    assert_equal [ 200, false ], prices[3.days.ago.to_date], "the provider's quote replaces the old feed's"
+    assert_equal 700, account.holdings.find_by!(security: switch.target, date: 20.days.ago.to_date).price.to_i
+    assert_equal 150, account.holdings.find_by!(security: switch.target, date: 5.days.ago.to_date).price.to_i
+    assert_equal 4, @security.prices.count, "the old listing keeps its prices"
+  end
+
+  test "an unused listing already on the provider takes over hand-entered closes and older prices too" do
+    target = Security.create!(ticker: "AAPL.EUFUND", exchange_operating_mic: "EUFUND", price_provider: "eodhd")
+    (10.days.ago.to_date..Date.current).each { |date| target.prices.create!(date: date, price: 50, currency: "USD") }
+    @security.prices.create!(date: 20.days.ago.to_date, price: 700, currency: "USD")
+    @security.prices.create!(date: 5.days.ago.to_date, price: 150, currency: "USD", manual: true)
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+    assert switch.save, switch.error.inspect
+
+    prices = target.prices.to_h { |price| [ price.date, price.price.to_i ] }
+    assert_equal [ 700, 150, 50 ], prices.values_at(20.days.ago.to_date, 5.days.ago.to_date, 3.days.ago.to_date)
+  end
+
+  test "a listing in use keeps its own prices, not the source's hand-entered ones" do
+    target = shared_target(price_provider: "eodhd")
+    @security.prices.create!(date: 5.days.ago.to_date, price: 150, currency: "USD", manual: true)
+    @security.prices.create!(date: 20.days.ago.to_date, price: 700, currency: "USD", manual: true)
+
+    assert switch_to("AAPL.EUFUND", "EUFUND").save
+
+    assert_not target.prices.where(manual: true).exists?
+    assert_not_includes target.prices.pluck(:price).map(&:to_i), 700
+  end
+
+  test "an old stored quote does not stand in for a failed fetch on a listing already on the provider" do
+    target = shared_target(price_provider: "eodhd")
+    target.prices.update_all(date: 1.year.ago.to_date)
+    Security.stubs(:provider_for).with("eodhd").returns(FakeProvider.new({}))
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+
+    assert_not switch.save
+    assert_equal :no_prices, switch.error
+    assert @account.holdings.where(security: @security).exists?
+  end
+
+  test "a listing already on the provider with a price for every date needs no fetch" do
+    target = shared_target(price_provider: "eodhd")
+    provider = FakeProvider.new({})
+    Security.stubs(:provider_for).with("eodhd").returns(provider)
+    days = @account.start_date..Date.current
+    target.prices.delete_all
+    Security::Price.insert_all!(days.map { |date| { security_id: target.id, date: date, price: 50, currency: "USD" } })
+
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+
+    assert switch.save, switch.error.inspect
+    assert_empty provider.requests
+  end
+
+  test "an untracked security can move to the default provider" do
+    Security.stubs(:providers).returns([ @eodhd ])
+    Security.stubs(:provider_key_for).with(@eodhd).returns("eodhd")
+    @security.update!(price_provider: nil, offline: true, offline_reason: nil)
+    assert_nil @security.pricing_provider_key
+
+    switch = switch_to("AAPL", "XNAS")
+
+    assert switch.save, switch.error.inspect
+    assert_equal "eodhd", @security.reload.price_provider
+    assert_not @security.offline?
+  end
+
+  test "the balances a provider reports go back over the rebuilt ones" do
+    restored = []
+    Account::Syncer.any_instance.stubs(:apply_provider_balance_overrides).with { restored << :balances }
+
+    switch = switch_to("AAPL", "XNAS")
+
+    assert switch.save, switch.error.inspect
+    assert_equal switch.accounts.size, restored.size
+  end
+
   test "cash is refused on either side of the switch" do
     cash = Security.cash_for(@account)
 
@@ -537,6 +678,20 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
       other = families(:empty).accounts.create!(name: "Other Brokerage", balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
       other.holdings.create!(security: target, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
       target
+    end
+
+    def buy(account, qty, date)
+      account.entries.create!(name: "Buy", date: date, amount: qty * 100, currency: "USD",
+                              entryable: Trade.new(security: @security, qty: qty, price: 100, currency: "USD", investment_activity_label: "Buy"))
+    end
+
+    def materialize(account)
+      Balance::Materializer.new(account, strategy: :forward).materialize_balances
+    end
+
+    # [date, units] of each day the account holds the security.
+    def quantities(account, security)
+      account.holdings.where(security: security).order(:date).pluck(:date, :qty).map { |date, qty| [ date, qty.to_i ] }
     end
 
     def extra_account(name)
