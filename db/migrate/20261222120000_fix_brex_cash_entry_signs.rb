@@ -12,59 +12,58 @@
 # by a CSV import, and entries whose amount or currency is locked are left.
 #
 # Two inverted cash rows can have been matched to each other as a transfer. Both
-# are flipped, so its legs trade places. When only one leg of a transfer can be
-# flipped, that would leave both legs on the same side, so the row is left.
+# are flipped, so its legs trade places. A transfer with only one inverted leg
+# was matched on the wrong sign: once that leg is corrected, both sides move
+# money the same way. Such a transfer is unlinked, confirmed or not, so no row
+# is left behind with the old sign.
 #
 # Balances were derived from the wrong flows. They are rebuilt on the account's
 # next sync, as in FixKrakenTradeEntrySigns; nothing is queued from here.
 class FixBrexCashEntrySigns < ActiveRecord::Migration[8.1]
+  # Cash rows that still carry Brex's sign and are not the user's.
+  INVERTED_ROWS = <<~'SQL'
+    SELECT entries.id AS entry_id, transactions.id AS transaction_id
+    FROM entries
+    JOIN transactions ON transactions.id = entries.entryable_id
+    WHERE entries.entryable_type = 'Transaction'
+      AND entries.source = 'brex'
+      AND entries.external_id LIKE 'brex\_%'
+      AND entries.user_modified = false
+      AND entries.import_locked = false
+      AND NOT COALESCE(entries.locked_attributes, '{}') ?| ARRAY['amount', 'currency']
+      AND transactions.extra #>> '{brex,account_kind}' = 'cash'
+      AND transactions.extra #> '{brex,amount_negated}' IS NULL
+  SQL
+
   def up
-    flipped = execute(<<~'SQL').to_a
+    lock_inverted_rows
+    unlink_mismatched_transfers
+
+    flipped = execute(<<~SQL).to_a
       WITH inverted AS (
-        SELECT entries.id AS entry_id, transactions.id AS transaction_id
-        FROM entries
-        JOIN transactions ON transactions.id = entries.entryable_id
-        WHERE entries.entryable_type = 'Transaction'
-          AND entries.source = 'brex'
-          AND entries.external_id LIKE 'brex\_%'
-          AND entries.user_modified = false
-          AND entries.import_locked = false
-          AND NOT COALESCE(entries.locked_attributes, '{}') ?| ARRAY['amount', 'currency']
-          AND transactions.extra #>> '{brex,account_kind}' = 'cash'
-          AND transactions.extra #> '{brex,amount_negated}' IS NULL
-      ),
-      flippable AS (
-        SELECT * FROM inverted
-        WHERE NOT EXISTS (
-          SELECT 1 FROM transfers
-          WHERE inverted.transaction_id IN (transfers.inflow_transaction_id, transfers.outflow_transaction_id)
-            AND NOT (
-              transfers.inflow_transaction_id IN (SELECT transaction_id FROM inverted)
-              AND transfers.outflow_transaction_id IN (SELECT transaction_id FROM inverted)
-            )
-        )
+        #{INVERTED_ROWS}
       ),
       turned_transfers AS (
         UPDATE transfers
         SET inflow_transaction_id = outflow_transaction_id,
             outflow_transaction_id = inflow_transaction_id
-        WHERE inflow_transaction_id IN (SELECT transaction_id FROM flippable)
+        WHERE inflow_transaction_id IN (SELECT transaction_id FROM inverted)
       ),
       turned_rejections AS (
         UPDATE rejected_transfers
         SET inflow_transaction_id = outflow_transaction_id,
             outflow_transaction_id = inflow_transaction_id
-        WHERE inflow_transaction_id IN (SELECT transaction_id FROM flippable)
-          AND outflow_transaction_id IN (SELECT transaction_id FROM flippable)
+        WHERE inflow_transaction_id IN (SELECT transaction_id FROM inverted)
+          AND outflow_transaction_id IN (SELECT transaction_id FROM inverted)
       ),
       marked AS (
         UPDATE transactions
         SET extra = jsonb_set(extra, '{brex,amount_negated}', 'true')
-        WHERE id IN (SELECT transaction_id FROM flippable)
+        WHERE id IN (SELECT transaction_id FROM inverted)
       )
       UPDATE entries
-      SET amount = -amount
-      WHERE id IN (SELECT entry_id FROM flippable)
+      SET amount = -amount, updated_at = CURRENT_TIMESTAMP
+      WHERE id IN (SELECT entry_id FROM inverted)
       RETURNING account_id
     SQL
 
@@ -80,4 +79,38 @@ class FixBrexCashEntrySigns < ActiveRecord::Migration[8.1]
   def down
     raise ActiveRecord::IrreversibleMigration
   end
+
+  private
+    # Held until the migration commits. An edit in progress is waited for and
+    # then seen by the statements that follow, so it is not flipped over.
+    def lock_inverted_rows
+      select_values(<<~SQL)
+        #{INVERTED_ROWS}
+        FOR UPDATE OF entries, transactions
+      SQL
+    end
+
+    # Destroyed through the model, which gives both legs their standalone kind
+    # back. Fees can have been entered by the user, so they are detached first
+    # and stay as ordinary transactions.
+    def unlink_mismatched_transfers
+      ids = select_values(<<~SQL)
+        WITH inverted AS (
+          #{INVERTED_ROWS}
+        )
+        SELECT id FROM transfers
+        WHERE (inflow_transaction_id IN (SELECT transaction_id FROM inverted))
+          <> (outflow_transaction_id IN (SELECT transaction_id FROM inverted))
+      SQL
+
+      Transfer.where(id: ids).to_a.each do |transfer|
+        legs = [ transfer.inflow_transaction_id, transfer.outflow_transaction_id ]
+        Transaction.where(transfer_id: transfer.id).update_all(transfer_id: nil)
+        transfer.destroy!
+        # The legs' kinds changed, and cached totals are keyed on this timestamp.
+        Entry.where(entryable_type: "Transaction", entryable_id: legs).update_all(updated_at: Time.current)
+      end
+
+      say "Unlinked #{ids.size} transfers matched on Brex's sign" if ids.any?
+    end
 end

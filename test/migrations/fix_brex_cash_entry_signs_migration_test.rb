@@ -75,15 +75,55 @@ class FixBrexCashEntrySignsMigrationTest < ActiveSupport::TestCase
     assert_predicate transfer, :valid?
   end
 
-  test "leaves an entry whose transfer has a leg it cannot flip" do
+  test "unlinks a transfer with only one inverted leg" do
     brex = brex_entry("brex", amount: -100)
+    bank = brex_entry("bank", amount: 100, account: @other_account, source: "mercury")
+    transfer = Transfer.create!(inflow_transaction: brex.transaction, outflow_transaction: bank.transaction, status: "confirmed")
+    brex.transaction.update!(kind: "funds_movement")
+    bank.transaction.update!(kind: "funds_movement")
+    bank.update_columns(updated_at: 1.day.ago)
+
+    run_migration
+
+    assert_not Transfer.exists?(transfer.id)
+    assert_equal 100, brex.reload.amount
+    assert_equal 100, bank.reload.amount
+    assert_equal "standard", brex.transaction.reload.kind
+    assert_equal "standard", bank.transaction.reload.kind
+    assert_operator bank.updated_at, :>, 1.hour.ago
+  end
+
+  test "keeps the fees of a transfer it unlinks" do
+    brex = brex_entry("brex", amount: -100)
+    bank = brex_entry("bank", amount: 100, account: @other_account, source: "mercury")
+    transfer = Transfer.create!(inflow_transaction: brex.transaction, outflow_transaction: bank.transaction, status: "confirmed")
+    fee = brex_entry("fee", amount: 3, account: @other_account, source: nil, extra: {})
+    fee.transaction.update!(transfer_id: transfer.id)
+
+    run_migration
+
+    assert_equal 3, fee.reload.amount
+    assert_nil fee.transaction.reload.transfer_id
+  end
+
+  test "keeps a transfer between two rows it does not flip" do
+    brex = brex_entry("brex", amount: -100, user_modified: true)
     bank = brex_entry("bank", amount: 100, account: @other_account, source: "mercury")
     transfer = Transfer.create!(inflow_transaction: brex.transaction, outflow_transaction: bank.transaction)
 
     run_migration
 
+    assert Transfer.exists?(transfer.id)
     assert_equal(-100, brex.reload.amount)
-    assert_equal brex.transaction, transfer.reload.inflow_transaction
+  end
+
+  test "marks flipped entries as updated" do
+    deposit = brex_entry("deposit", amount: 100)
+    deposit.update_columns(updated_at: 1.day.ago)
+
+    run_migration
+
+    assert_operator deposit.reload.updated_at, :>, 1.hour.ago
   end
 
   private
