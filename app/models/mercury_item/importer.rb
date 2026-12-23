@@ -482,7 +482,9 @@ class MercuryItem::Importer
       update_status_under_lock(:good) do |item|
         next unless item.requires_update?
         next unless fetched_with_current_credentials?(item)
-        next if stamped?(item) && item.requires_update_at && item.requires_update_at >= @import_started_at
+        # Without the column we can't rule out a newer rejection.
+        next unless stamped?(item)
+        next if item.requires_update_at && item.requires_update_at >= @import_started_at.floor(6)
 
         item.update!(status_attributes(item, status: :good, requires_update_at: nil))
       end

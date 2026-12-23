@@ -278,9 +278,13 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
       { transactions: [] }
     end
 
+    # Both imports share a microsecond, but only the stored rejection loses nanoseconds.
+    started_at = Time.current.change(nsec: 123_456_789)
+    Time.stubs(:current).returns(started_at)
     assert MercuryItem::Importer.new(@item, mercury_provider: older_provider).import[:success]
     assert @item.reload.requires_update?
 
+    Time.stubs(:current).returns(started_at + 1.second)
     assert run_import[:success]
     assert @item.reload.good?
     assert_nil @item.requires_update_at
@@ -389,12 +393,19 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert @item.reload.requires_update?
   end
 
-  test "records a rejection on a worker that loaded the columns before the migration ran" do
+  test "defers clearing before migration and records a rejection after the column appears" do
+    @item.update!(status: :requires_update)
     connection = MercuryItem.connection
     connection.remove_column :mercury_items, :requires_update_at
     MercuryItem.reset_column_information
     stale_item = MercuryItem.find(@item.id)
     assert_not stale_item.has_attribute?(:requires_update_at)
+
+    assert_no_difference -> { status_write_failures.count } do
+      assert MercuryItem::Importer.new(stale_item, mercury_provider: @provider).import[:success]
+    end
+    assert stale_item.reload.requires_update?
+    stale_item.update!(status: :good)
 
     # The migration finishes after the worker cached the columns.
     connection.add_column :mercury_items, :requires_update_at, :datetime
