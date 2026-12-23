@@ -93,6 +93,11 @@ class Ai::Generation
 
   attr_reader :family, :user
 
+  # Keeps those of a batch's items that may still be sent, checked right before each request, so a
+  # fallback route tried after the first one failed doesn't get an item that stopped being sendable
+  # in between (RuleRun::AiProgress). The items it drops go unanswered.
+  attr_writer :sendable
+
   def initialize(family:, user: nil)
     @family, @user = family, user
   end
@@ -496,6 +501,11 @@ class Ai::Generation
     end
 
     def run(route, slice)
+      if slice && @sendable
+        slice = @sendable.call(slice)
+        return merge_values([]) if slice.empty?
+      end
+
       generation = slice ? with_items(slice) : self
       return judge(route, generation) if route.judge?
 

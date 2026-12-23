@@ -704,6 +704,28 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal [ probes[:member_private] ], sent
   end
 
+  test "a fallback route doesn't get an account whose share was revoked after the first route failed" do
+    probes = ai_scope_probes
+    category = families(:dylan_family).categories.create!(name: "AI scope category")
+    run_ai_rule("auto_categorize", user: users(:family_member))
+    use_ai_routes(categorize: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
+    sent = []
+    stub_ai(:categorize) do |request|
+      ids = request.schema.dig(:properties, :categorizations, :items, :properties, :transaction_id, :enum)
+      sent << [ request.model.endpoint.name, ids.sort ]
+      next { categorizations: ids.map { { transaction_id: _1, category_name: category.name } } } unless request.model.endpoint.name == "gpu"
+
+      account_shares(:depository_shared_with_member).destroy!
+      raise Ai::Error::Timeout, "timed out"
+    end
+
+    perform_enqueued_jobs(only: Ai::GenerationJob)
+
+    assert_equal [ [ "gpu", probes.values_at(:shared, :member_private).sort ], [ "openai", [ probes[:member_private] ] ] ], sent
+    assert_equal [ probes[:member_private] ], Transaction.where(category:).pluck(:id)
+    assert_equal 0, RuleRun.last.transactions_awaiting_ai
+  end
+
   test "a shadow run leaves out an account whose share was revoked after the primary ran" do
     probes = ai_scope_probes
     family = families(:dylan_family)

@@ -15,7 +15,7 @@ class Family::AutoMerchantDetector
 
     Rails.logger.info("Auto-detecting merchants for #{ids.size} transactions for family #{family.id}")
     transactions = scope_for(ids).preload(:merchant, :entry).in_order_of(:id, ids)
-    Ai::Generations::DetectMerchants.new(transactions: transactions_input(transactions), merchants: user_merchants_input, family:)
+    checked_before_each_request Ai::Generations::DetectMerchants.new(transactions: transactions_input(transactions), merchants: user_merchants_input, family:)
   end
 
   def apply_ai(result)

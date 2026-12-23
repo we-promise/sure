@@ -33,7 +33,7 @@ class Family::AutoCategorizer
 
     log_jev_fallback
     transactions = scope_for(ids).preload(:merchant, :entry).in_order_of(:id, ids)
-    Ai::Generations::CategorizeTransactions.new(transactions: transactions_input(transactions), categories: categories_input, family:)
+    checked_before_each_request Ai::Generations::CategorizeTransactions.new(transactions: transactions_input(transactions), categories: categories_input, family:)
   end
 
   def apply_ai(result)
@@ -93,7 +93,7 @@ class Family::AutoCategorizer
     transactions = permitted(family.transactions.where(id: transaction_ids)).includes(:merchant, :entry)
     return if transactions.none? || categories_input.empty?
 
-    Ai::Generations::CategorizeTransactions.new(transactions: transactions_input(transactions), categories: categories_input, family:)
+    checked_before_each_request Ai::Generations::CategorizeTransactions.new(transactions: transactions_input(transactions), categories: categories_input, family:)
   end
 
   def ai_failed(error)

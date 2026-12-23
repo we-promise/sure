@@ -4,8 +4,9 @@
 # started (after a sync) takes every matched transaction, as the other actions do, and a run whose
 # person is gone takes none.
 #
-# Checked twice: when the rule queues the AI run, and by Ai::GenerationJob's requester right before
-# each provider call (RuleRun::AiProgress#scope_for), so a share revoked in between is respected.
+# Checked when the rule queues the AI run, when Ai::GenerationJob's requester builds each batch
+# (RuleRun::AiProgress#scope_for) and right before each provider request, a fallback route's
+# included (#checked_before_each_request), so a share revoked in between is respected.
 module Rule::AiEnrichment
   # @param scope [ActiveRecord::Relation<Transaction>]
   def self.scope(scope, family:, user_id:)

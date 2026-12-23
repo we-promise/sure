@@ -105,6 +105,29 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     assert_equal %w[t1 t2], result.remaining_ids.sort
   end
 
+  test "sendable is checked before each route's request, and a batch with nothing left to send sends nothing" do
+    use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
+    sendable = %w[t0 t1]
+    requests = stub_ai(:detect_merchants) do |request|
+      next AiTestGeneration.answer(request) unless request.model.endpoint.name == "gpu"
+
+      sendable.delete("t1")
+      raise Ai::Error::Timeout, "slow"
+    end
+    sending = generation(2).tap { |g| g.sendable = ->(items) { items.select { sendable.include?(_1[:id]) } } }
+
+    assert_equal %w[t0], answered_ids(sending.call)
+    assert_equal [ 2, 1 ], requests.map { _1.input.scan(/- ID: t\d/).size }
+
+    sendable.clear
+    requests.clear
+    result = sending.call
+
+    assert result.success?
+    assert_empty answered_ids(result)
+    assert_empty requests
+  end
+
   test "an outage on a later batch keeps the answered batches and leaves the rest for a later job" do
     use_ai_model_settings(batch_size: 2)
     stub_ai(:detect_merchants) do |request|
