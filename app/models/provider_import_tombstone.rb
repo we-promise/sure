@@ -2,7 +2,9 @@ class ProviderImportTombstone < ApplicationRecord
   belongs_to :account
 
   validates :source, :external_id, presence: true
-  validates :external_id, uniqueness: { scope: [ :account_id, :source ] }
+  # No uniqueness validation: the unique index on
+  # (account_id, source, external_id) enforces it, and create_or_find_by!
+  # relies on that index raising RecordNotUnique inside its savepoint.
 
   # Extra keys on a transaction that hold external_ids the row used to answer
   # to. All three feed the batch processors' excluded_ids, so a deleted
