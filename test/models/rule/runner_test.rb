@@ -640,6 +640,16 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal probes.values_at(:shared, :read_only, :admin_private).sort, ai_batch_ids
   end
 
+  # As the note under Recent Runs says: what an AI action leaves out counts as processed, not modified.
+  test "matches on accounts the member can't categorize count as processed" do
+    ai_scope_probes
+
+    run = run_ai_rule("auto_categorize", user: users(:family_member)).sole
+
+    assert_equal [ 4, 4 ], [ run.transactions_queued, run.transactions_processed ]
+    assert_equal 2, run.transactions_awaiting_ai
+  end
+
   test "merchant detection takes the same accounts as AI categorization" do
     probes = ai_scope_probes
 
