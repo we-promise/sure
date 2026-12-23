@@ -63,6 +63,7 @@
               url: transaction_path(@entry),
               data: { controller: "auto-submit-form" } do |f| %>
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+          <%= hidden_field_tag :reload_on_close, "true", id: nil if params[:reload_on_close].present? %>
           <%= compact_row_context_fields %>
           <%# "change", not "blur": leaving the field untouched must not send its stale value. %>
           <%= f.text_field :name,
@@ -76,6 +77,7 @@
               class: "space-y-2",
               data: { controller: "auto-submit-form" } do |f| %>
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+          <%= hidden_field_tag :reload_on_close, "true", id: nil if params[:reload_on_close].present? %>
           <%= compact_row_context_fields %>
           <%= f.date_field :date,
                 label: t(".date_label"),
@@ -102,6 +104,7 @@
                 url: transaction_path(@entry),
                 data: { controller: "auto-submit-form" } do |f| %>
             <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+            <%= hidden_field_tag :reload_on_close, "true", id: nil if params[:reload_on_close].present? %>
             <%= compact_row_context_fields %>
             <% if @entry.transaction.category_editable? %>
               <%= f.fields_for :entryable do |ef| %>
@@ -143,6 +146,7 @@
               class: "space-y-2",
               data: { controller: "auto-submit-form" } do |f| %>
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+          <%= hidden_field_tag :reload_on_close, "true", id: nil if params[:reload_on_close].present? %>
           <%= compact_row_context_fields %>
           <% unless @entry.transaction.transfer? %>
             <%= f.select :account,
@@ -171,6 +175,7 @@
                 url: transaction_path(@entry),
                 data: { controller: "auto-submit-form" } do |f| %>
             <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+            <%= hidden_field_tag :reload_on_close, "true", id: nil if params[:reload_on_close].present? %>
             <%= compact_row_context_fields %>
             <%= f.fields_for :entryable do |ef| %>
               <%= render DS::TagSelect.new(
@@ -326,6 +331,7 @@
                   class: "p-3",
                   data: { controller: "auto-submit-form" } do |f| %>
               <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+              <%= hidden_field_tag :reload_on_close, "true", id: nil if params[:reload_on_close].present? %>
               <%= compact_row_context_fields %>
               <div class="flex cursor-pointer items-center gap-4 justify-between">
                 <div class="text-sm space-y-1">
@@ -344,6 +350,7 @@
                   class: "p-3",
                   data: { controller: "auto-submit-form" } do |f| %>
               <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+              <%= hidden_field_tag :reload_on_close, "true", id: nil if params[:reload_on_close].present? %>
               <%= compact_row_context_fields %>
               <%= f.fields_for :entryable do |ef| %>
                 <div class="flex cursor-pointer items-center gap-4 justify-between">
@@ -371,6 +378,7 @@
                   class: "p-3",
                   data: { controller: "auto-submit-form" } do |f| %>
               <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+              <%= hidden_field_tag :reload_on_close, "true", id: nil if params[:reload_on_close].present? %>
               <%= compact_row_context_fields %>
               <%= f.fields_for :entryable do |ef| %>
                 <div class="flex cursor-pointer items-center gap-4 justify-between">
