@@ -336,7 +336,7 @@ zh-CN:
           not_set_up: 尚未设置文档搜索。
           not_working: 文档搜索无法正常工作。
           by_name: 聊天仍可按名称查找文件。
-          'false': 已建立索引的副本保持原位。不会建立新索引，也不会搜索。
+          search_off: 已建立索引的副本保持原位。不会建立新索引，也不会搜索。
           paused: 已暂停。若开启，还将发送：%{additions}。
           searchable:
             one: 有 1 个文档可搜索
@@ -414,7 +414,6 @@ zh-CN:
           unavailable: 开启文档搜索后即可重新建立索引。
         delete_older:
           queued: 正在删除较早的文档副本。
-          invalid_threshold: 请使用 0 到 1 之间的评分阈值。
       features:
         about:
           chat: 回答有关您财务的问题。
