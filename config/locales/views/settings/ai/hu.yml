@@ -665,6 +665,8 @@ hu:
           remove_for: "Saját kulcsunk eltávolítása ehhez: %{name}"
           remove_title: "Eltávolítod a kulcsodat ehhez: %{name}?"
           remove_body: Ezzel eltávolítod a saját modelljeid közül %{models} modellt is, és azok %{entries} helyét a listáidban. Az a funkció, amelyben nem marad modell, leáll.
+        unused:
+          not_used: Ez a szolgáltató már nem fogadja el a háztartások saját kulcsát, ezért a tiéd nincs használatban.
         status:
           checking: Ellenőrzés
           working: Működik

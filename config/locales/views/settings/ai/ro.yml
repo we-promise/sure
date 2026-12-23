@@ -677,6 +677,8 @@ ro:
           remove_for: Elimină cheia noastră pentru %{name}
           remove_title: Elimini cheia ta pentru %{name}?
           remove_body: Se elimină și %{models} din modelele tale și %{entries} locuri din listele tale. O funcție rămasă fără model se oprește.
+        unused:
+          not_used: Acest furnizor nu mai acceptă cheia proprie a unei gospodării, așa că a ta nu este folosită.
         status:
           checking: Se verifică
           working: Funcționează

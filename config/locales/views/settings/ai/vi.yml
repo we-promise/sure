@@ -665,6 +665,8 @@ vi:
           remove_for: Gỡ khóa của chúng ta cho %{name}
           remove_title: Gỡ khóa của bạn cho %{name}?
           remove_body: Việc này cũng gỡ %{models} mô hình riêng của bạn và %{entries} mục của chúng trong danh sách của bạn. Tính năng nào không còn mô hình sẽ dừng.
+        unused:
+          not_used: Nhà cung cấp này không còn nhận khóa riêng của hộ gia đình, nên khóa của bạn không được dùng.
         status:
           checking: Đang kiểm tra
           working: Hoạt động bình thường
