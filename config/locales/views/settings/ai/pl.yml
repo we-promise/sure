@@ -412,6 +412,8 @@ pl:
           remove_for: 'Usuń nasz klucz dla: %{name}'
           remove_title: 'Usunąć Twój klucz dla: %{name}?'
           remove_body: Usuwa to też %{models} Twoich modeli i ich %{entries} miejsc na Twoich listach. Funkcja, która zostanie bez modelu, przestaje działać.
+        unused:
+          not_used: Ten dostawca nie przyjmuje już własnych kluczy gospodarstw domowych, więc Twój nie jest używany.
         status:
           checking: Sprawdzanie
           working: Działa

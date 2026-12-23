@@ -408,6 +408,8 @@ es:
           remove_for: Quitar nuestra clave para %{name}
           remove_title: "¿Quitar tu clave para %{name}?"
           remove_body: También se quitan %{models} de tus modelos y sus %{entries} lugares en tus listas. Una función que se quede sin modelo se detiene.
+        unused:
+          not_used: Este proveedor ya no acepta la clave propia de un hogar, así que la tuya no se usa.
         status:
           checking: Comprobando
           working: Funciona

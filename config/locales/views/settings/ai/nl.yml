@@ -408,6 +408,8 @@ nl:
           remove_for: Onze sleutel voor %{name} verwijderen
           remove_title: Je sleutel voor %{name} verwijderen?
           remove_body: Dit verwijdert ook %{models} van je modellen en hun %{entries} plekken in je lijsten. Een functie zonder model stopt.
+        unused:
+          not_used: Deze provider accepteert geen eigen sleutel van een huishouden meer, dus die van u wordt niet gebruikt.
         status:
           checking: Controleren
           working: Werkt

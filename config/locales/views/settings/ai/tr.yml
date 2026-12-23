@@ -408,6 +408,8 @@ tr:
           remove_for: "%{name} için bizim anahtarımızı kaldır"
           remove_title: "%{name} için anahtarınız kaldırılsın mı?"
           remove_body: Bu, kendi modellerinizden %{models} tanesini ve listelerinizdeki %{entries} yerini de kaldırır. Hiçbir modeli kalmayan bir özellik durur.
+        unused:
+          not_used: Bu sağlayıcı artık hanelerin kendi anahtarını kabul etmiyor, bu yüzden sizinki kullanılmıyor.
         status:
           checking: Kontrol ediliyor
           working: Çalışma

@@ -408,6 +408,8 @@ zh-CN:
           remove_for: 移除%{name}的我们的密钥
           remove_title: 移除您对%{name}的密钥？
           remove_body: 这也会移除您的 %{models} 个模型，以及它们在列表中的 %{entries} 个位置。失去模型的功能将停止。
+        unused:
+          not_used: 此提供商不再接受家庭自己的密钥，因此您的密钥不会被使用。
         status:
           checking: 正在检查
           working: 正常
