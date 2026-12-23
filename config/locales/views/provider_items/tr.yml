@@ -1,0 +1,7 @@
+---
+tr:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: "%{count} hesabın bağlantısı kaldırılamadı. Lütfen tekrar deneyin."
+        other: "%{count} hesabın bağlantısı kaldırılamadı. Lütfen tekrar deneyin."

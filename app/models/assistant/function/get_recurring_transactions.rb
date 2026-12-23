@@ -16,8 +16,15 @@ class Assistant::Function::GetRecurringTransactions < Assistant::Function
 
         `status` defaults to "active". Pass `upcoming_within_days` to only see items
         expected between today and that many days from now (overdue items appear
-        when no window is given). totals_by_currency sums active items excluding
-        transfers, which move money between the user's own accounts.
+        when no window is given).
+
+        Reading a row: `amount` is signed, so an income item (a salary) shows a
+        negative amount; `classification` says "income" or "expense".
+
+        totals_by_currency sums the expected amounts of active expense items
+        (spend) and income_totals_by_currency those of active income items, each
+        excluding transfers, which move money between the user's own accounts.
+        Income is never netted against spend.
       INSTRUCTIONS
     end
   end
@@ -69,7 +76,8 @@ class Assistant::Function::GetRecurringTransactions < Assistant::Function
       total_results: total_count,
       truncated: total_count > MAX_RESULTS,
       recurring_transactions: rows.map { |rt| serialize(rt) },
-      totals_by_currency: totals_by_currency(scope)
+      totals_by_currency: totals_by_currency(scope.where("recurring_transactions.amount >= 0")),
+      income_totals_by_currency: totals_by_currency(scope.where("recurring_transactions.amount < 0"))
     }
   end
 
@@ -81,6 +89,7 @@ class Assistant::Function::GetRecurringTransactions < Assistant::Function
         amount: recurring.amount_money.format,
         expected_amount_range: expected_amount_range(recurring),
         currency: recurring.currency,
+        classification: recurring.amount.negative? ? "income" : "expense",
         status: recurring.status,
         expected_day_of_month: recurring.expected_day_of_month,
         next_expected_date: recurring.next_expected_date,
@@ -106,11 +115,13 @@ class Assistant::Function::GetRecurringTransactions < Assistant::Function
     # Transfers are excluded: money moving between the user's own accounts is
     # not recurring spend, however regular it is. Summed over the full
     # filtered scope (not the displayed rows) so a truncated list never
-    # reports a partial sum as the total.
+    # reports a partial sum as the total. Income is stored negative, so the
+    # callers split the scope by sign and the sums are reported as positive
+    # amounts.
     def totals_by_currency(scope)
       scope.where(status: "active", destination_account_id: nil)
         .group(:currency)
         .sum(:amount)
-        .each_with_object({}) { |(currency, sum), totals| totals[currency] = Money.new(sum, currency).format }
+        .each_with_object({}) { |(currency, sum), totals| totals[currency] = Money.new(sum.abs, currency).format }
     end
 end
