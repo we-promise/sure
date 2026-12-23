@@ -172,6 +172,51 @@ class BrexItem::SyncerTest < ActiveSupport::TestCase
     assert account.entries.exists?(external_id: "brex_missed")
   end
 
+  test "a transaction that fails to import fails the sync before balances are scheduled" do
+    brex_account = link_brex_account("cash_invalid_date")
+    brex_account.update!(raw_transactions_payload: [ brex_transaction("bad_date", posted_at_date: "not a date") ])
+
+    assert_processing_failure_keeps_sync_window
+  end
+
+  test "an error while processing transactions fails the sync before balances are scheduled" do
+    link_brex_account("cash_processing_error")
+    BrexAccount::Transactions::Processor.any_instance.stubs(:process).raises(StandardError, "database went away")
+
+    assert_processing_failure_keeps_sync_window
+  end
+
+  test "a retry processes the older transactions a failed sync stored for another account" do
+    SyncJob.stubs(:perform_later)
+    last_sync = @brex_item.syncs.create!(status: :completed, created_at: 1.day.ago, completed_at: 1.day.ago).reload
+    new_account = link_brex_account("cash_newly_linked", created_at: 60.days.ago)
+    failing_account = link_brex_account("cash_failing")
+    failing_account.update!(raw_transactions_payload: [ brex_transaction("known", posted_at_date: 2.days.ago.to_date.iso8601) ])
+    older = brex_transaction("older", posted_at_date: 40.days.ago.to_date.iso8601)
+
+    Provider::Brex.any_instance.stubs(:get_accounts).returns(accounts: [])
+    Provider::Brex.any_instance.stubs(:get_cash_transactions)
+                  .with(new_account.account_id, start_date: new_account.reload.created_at - 7.days)
+                  .returns(transactions: [ older ])
+    Provider::Brex.any_instance.stubs(:get_cash_transactions)
+                  .with(new_account.account_id, start_date: last_sync.completed_at - 7.days)
+                  .returns(transactions: [])
+    Provider::Brex.any_instance.stubs(:get_cash_transactions)
+                  .with(failing_account.account_id, start_date: last_sync.completed_at - 7.days)
+                  .raises(Provider::Brex::BrexError.new("Brex is down", :server_error)).then
+                  .returns(transactions: [])
+
+    assert_predicate @brex_item.syncs.create!.tap(&:perform).reload, :failed?
+    assert_not new_account.account.entries.exists?(external_id: "brex_older")
+
+    # The retry's own window starts after the older transaction.
+    retried = @brex_item.reload.syncs.create!.tap(&:perform)
+    retried.children.each(&:perform)
+
+    assert_predicate retried.reload, :completed?
+    assert new_account.account.entries.exists?(external_id: "brex_older")
+  end
+
   test "counts only the linked account's Brex-sourced transactions" do
     account = @brex_item.family.accounts.create!(name: "Linked Brex Checking", balance: 0, currency: "USD", accountable: Depository.new)
     AccountProvider.create!(account: account, provider: @brex_item.brex_accounts.first)
@@ -265,6 +310,30 @@ class BrexItem::SyncerTest < ActiveSupport::TestCase
   end
 
   private
+
+    def link_brex_account(account_id, **attributes)
+      brex_account = @brex_item.brex_accounts.create!(account_id: account_id, account_kind: "cash", name: account_id, currency: "USD", current_balance: 0, **attributes)
+      account = @brex_item.family.accounts.create!(name: account_id, balance: 0, currency: "USD", accountable: Depository.new)
+      AccountProvider.create!(account: account, provider: brex_account)
+      brex_account
+    end
+
+    def brex_transaction(id, posted_at_date:)
+      { id: id, amount: { amount: 5_00, currency: "USD" }, description: "Deposit", posted_at_date: posted_at_date }
+    end
+
+    def assert_processing_failure_keeps_sync_window
+      last_sync = @brex_item.syncs.create!(status: :completed, created_at: 1.day.ago, completed_at: 1.day.ago).reload
+      Provider::Brex.any_instance.stubs(:get_accounts).returns(accounts: [])
+      Provider::Brex.any_instance.stubs(:get_cash_transactions).returns(transactions: [])
+      BrexItem.any_instance.expects(:schedule_account_syncs).never
+
+      failed = @brex_item.syncs.create!.tap(&:perform).reload
+
+      assert_predicate failed, :failed?
+      assert_equal I18n.t("brex_items.syncer.account_processing_failed", count: 1), failed.error
+      assert_equal last_sync.completed_at, @brex_item.reload.last_synced_at
+    end
 
     def mock_sync(window_start_date:)
       sync = mock("sync")

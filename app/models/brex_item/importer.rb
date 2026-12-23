@@ -183,7 +183,7 @@ class BrexItem::Importer
 
     def store_new_transactions(brex_account, transactions, window_start_date:)
       existing_payload = brex_account.raw_transactions_payload.to_a
-      existing_transactions = transactions_in_window(existing_payload, window_start_date)
+      existing_transactions = previous_sync_completed? ? transactions_in_window(existing_payload, window_start_date) : existing_payload
       existing_ids = existing_transactions.map { |tx| tx.with_indifferent_access[:id] }.to_set
 
       new_transactions = transactions.select do |tx|
@@ -195,6 +195,15 @@ class BrexItem::Importer
 
       brex_account.upsert_brex_transactions_snapshot!(existing_transactions + new_transactions)
       new_transactions.count
+    end
+
+    # Rows stored by a sync that didn't complete may not have been processed yet,
+    # and the next window can start after them.
+    def previous_sync_completed?
+      return @previous_sync_completed if defined?(@previous_sync_completed)
+
+      previous_sync = brex_item.syncs.where.not(status: %w[pending syncing]).ordered.first
+      @previous_sync_completed = previous_sync.nil? || previous_sync.completed?
     end
 
     def transactions_in_window(transactions, window_start_date)

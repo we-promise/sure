@@ -59,7 +59,11 @@ class BrexItem < ProviderItem
     brex_accounts.joins(:account).includes(:account).merge(Account.visible).each do |brex_account|
       begin
         result = BrexAccount::Processor.new(brex_account).process
-        results << { brex_account_id: brex_account.id, success: true, result: result }
+        if result.is_a?(Hash) && result[:success] == false
+          results << { brex_account_id: brex_account.id, success: false, error: "Failed to process transactions", result: result }
+        else
+          results << { brex_account_id: brex_account.id, success: true, result: result }
+        end
       rescue => e
         Rails.logger.error "BrexItem #{id} - Failed to process account #{brex_account.id}: #{e.message}"
         results << { brex_account_id: brex_account.id, success: false, error: e.message }
