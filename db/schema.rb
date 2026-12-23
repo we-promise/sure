@@ -226,6 +226,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_000000) do
     t.string "currency"
     t.decimal "current_balance", precision: 19, scale: 4
     t.string "formatted_account"
+    t.boolean "ignored", default: false, null: false
     t.jsonb "institution_metadata"
     t.string "name"
     t.string "provider"
