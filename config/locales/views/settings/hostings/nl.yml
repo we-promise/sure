@@ -16,7 +16,7 @@ nl:
           open: "Open"
           closed: "Gesloten"
           invite_only: "Alleen op uitnodiging"
-        ai_shared: Een nieuw huishouden kan de AI-aanbieders van deze server gebruiken, en hun kosten gaan naar de sleutels van deze server.
+        ai_shared: Een nieuw huishouden kan de AI-providers van deze server gebruiken, en hun kosten gaan naar de sleutels van deze server.
         ai_limit_link: Stel een limiet in bij Server-AI
       demo_refresh_settings:
         description: "Vernieuw automatisch alleen het geselecteerde demohuishouden. Alle gegevens en logins ervan worden verwijderd. Andere huishoudens blijven ongemoeid. Vereist een draaiende worker met ten minste 2 GiB RAM. Maak eerst met de demogenerator een wegwerpdemohuishouden aan en selecteer het daarna hier. Kies niet het huishouden van een echte gebruiker."
@@ -33,7 +33,7 @@ nl:
         invites: "Uitnodigingscodes"
         title: "Zelfhosting"
         danger_zone: "Gevarenzone"
-        instance_settings_restricted: "Inloggegevens van providers, de gedeelde AI-koppeling en synchronisatie-instellingen gelden voor elk huishouden op deze instantie, dus alleen een superbeheerder kan ze wijzigen. Welke assistent uw huishouden gebruikt, wordt nog steeds per huishouden ingesteld. Iemand met toegang tot de server kan een gebruiker tot superbeheerder maken; de handleiding voor zelfhosting met Docker toont de opdracht in de upgrade-opmerkingen."
+        instance_settings_restricted: Inloggegevens van providers en synchronisatie-instellingen gelden voor elk huishouden op deze instantie, dus alleen een superbeheerder kan ze wijzigen. Welke assistent uw huishouden gebruikt, wordt ingesteld onder Instellingen → AI-functies. Iemand met toegang tot de server kan een gebruiker tot superbeheerder maken; de handleiding voor zelfhosting met Docker toont de opdracht in de upgrade-opmerkingen.
         clear_cache: "Datacache wissen"
         clear_cache_warning: "Het wissen van de datacache berekent de saldo's en posities van de accounts van je familie opnieuw en laadt de wisselkoersen en effectenprijzen die ze gebruiken opnieuw. Alleen de saldo's en posities van je familie worden verwijderd; wisselkoersen en effectenprijzen worden gedeeld met de andere families op deze instantie en worden ook voor hen bijgewerkt. Dit verwijdert geen accounts, transacties, categorieën of andere gegevens van gebruikers."
         confirm_clear_cache:
@@ -42,7 +42,7 @@ nl:
           body_without_provider: "Weet u zeker dat u de datacache wilt wissen? De saldo's en posities van de accounts van uw familie worden opnieuw berekend. Er is geen aanbieder van wisselkoersen of effectenprijzen ingesteld, dus de opgeslagen wisselkoersen en effectenprijzen blijven behouden. Deze actie kan niet ongedaan worden gemaakt."
         clear_cache_warning_without_provider: "Het wissen van de datacache berekent de saldo's en posities van de accounts van je familie opnieuw. Er is geen aanbieder van wisselkoersen of effectenprijzen ingesteld, dus de opgeslagen wisselkoersen en effectenprijzen blijven behouden. Dit verwijdert geen accounts, transacties, categorieën of andere gegevens van gebruikers."
         ai: AI
-        ai_moved: De AI-aanbieders en de modellen die elke functie gebruikt, worden ingesteld bij Server-AI.
+        ai_moved: De AI-providers en de modellen die elke functie gebruikt, worden ingesteld bij Server-AI.
         ai_link: Server-AI
       provider_selection:
         exchange_rate_title: "Wisselkoersprovider"

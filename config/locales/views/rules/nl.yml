@@ -156,17 +156,17 @@ nl:
       categorize: AI-categorieën
       detect_merchants: AI-handelaren
     automatic_steps:
-      order_info: Deze worden uitgevoerd in de getoonde volgorde, dat is de volgorde van je regels. Wijzig die op de pagina Regels.
+      order_info: Deze worden uitgevoerd in de getoonde volgorde, dat is de volgorde van uw regels. Wijzig die op de pagina Regels.
       categorize:
         title: Hoe nieuwe transacties een categorie krijgen
-        history: Geleerd uit je geschiedenis
-        history_info: Categoriseert nieuwe transacties zoals jij vergelijkbare hebt gecategoriseerd. Dit draait op deze server, zonder AI.
+        history: Geleerd uit uw geschiedenis
+        history_info: Categoriseert nieuwe transacties zoals u vergelijkbare hebt gecategoriseerd. Dit draait op deze server, zonder AI.
       detect_merchants:
         title: Hoe nieuwe transacties een handelaar krijgen
         history: Overgenomen van vergelijkbare transacties
         history_info: Geeft een transactie de handelaar die de bijna-dubbele transacties hebben. Dit draait op deze server, zonder AI.
       rules:
-        label: Je regels
+        label: Uw regels
         active:
           one: "%{count} actief"
           other: "%{count} actief"

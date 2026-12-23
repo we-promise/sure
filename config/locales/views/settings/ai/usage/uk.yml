@@ -38,7 +38,7 @@ uk:
             many: "%{count} запитів, включно з повторами"
           total_tokens: Усього токенів
           prompt: промпт
-          completion: завершення
+          completion: відповідь
           total_cost: Загальна вартість
           avg_cost_per_call: Середня вартість/виклик
           based_on_calls: На основі %{with_cost} з %{total} викликів з даними про вартість

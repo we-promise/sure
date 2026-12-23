@@ -84,7 +84,7 @@ pl:
           features_link: Funkcje AI
         household:
           what_it_sends: Co wysyła każda funkcja
-          note_html: Jako jedyny członek gospodarstwa domowego włączasz też jego funkcje AI i dodajesz reguły, które sortują nowe transakcje przy użyciu AI. Każda wysyła część Twoich danych do modelu AI; możesz każdą wyłączyć później na stronie %{link}.
+          note_html: Jako jedyny członek gospodarstwa domowego włączasz też jego funkcje AI i dodajesz reguły, które przypisują kategorie nowym transakcjom przy użyciu AI. Każda wysyła część Twoich danych do modelu AI; każdą możesz później wyłączyć na stronie %{link}.
       submit: Dalej
     trial:
       continue_trial: Kontynuuj okres próbny

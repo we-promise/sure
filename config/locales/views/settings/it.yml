@@ -6,7 +6,7 @@ it:
       accounts_label: Conti
       advanced_section_title: Avanzate
       ai_documents_label: Documenti
-      ai_features_label: "Funzionalità dell'IA"
+      ai_features_label: Funzionalità IA
       auto_matches_label: Corrispondenze automatiche
       api_key_label: Chiave API
       payment_label: Pagamento

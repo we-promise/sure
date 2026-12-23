@@ -8,21 +8,21 @@ nl:
         revoke: "Intrekken"
         page_title: Verbonden agents
         address: MCP-adres
-        subtitle: Geef dit aan Claude, Hermes, OpenClaw of een andere app die MCP ondersteunt, zodat die Sure namens jou kan gebruiken.
-        how_to_connect_title: Zo verbind je
+        subtitle: Geef dit aan Claude, Hermes, OpenClaw of een andere app die MCP ondersteunt, zodat die Sure namens u kan gebruiken.
+        how_to_connect_title: Zo verbindt u
         step_1: Kopieer het adres hierboven.
-        step_2: Voeg in de instellingen van je app een connector of MCP-server toe en plak het adres. In Claude is dat Instellingen → Connectors.
-        step_3: Kies Verbinden. Sure opent en vraagt je in te loggen en het toe te staan.
-        other_way: 'Wil je dat een agent de chat in Sure beantwoordt, zet dat dan hier aan onder Chat:'
+        step_2: Voeg in de instellingen van uw app een connector of MCP-server toe en plak het adres. In Claude is dat Instellingen → Connectors.
+        step_3: Kies Verbinden. Sure opent en vraagt u in te loggen en het toe te staan.
+        other_way: "Wilt u dat een agent de chat in Sure beantwoordt, zet dat dan hier aan onder Chat:"
         other_way_link: AI-functies
         connected_title: Nu verbonden
-        connected_subtitle: Trek in wat je niet meer gebruikt.
+        connected_subtitle: Trek in wat u niet meer gebruikt.
         unknown_client: Onbekende app
         since: sinds %{date}
-        read_write: Kan alles lezen en wijzigen wat jij kunt
-        read: Kan alles lezen wat jij kunt
+        read_write: Kan alles lezen en wijzigen wat u kunt
+        read: Kan alles lezen wat u kunt
         revoke_named: "%{name} intrekken"
         revoke_confirm: "%{name} intrekken?"
-        revoke_confirm_body: Het werkt niet meer met Sure totdat je het opnieuw verbindt.
+        revoke_confirm_body: Het werkt niet meer met Sure totdat u het opnieuw verbindt.
       revoke:
         revoked: "Koppeling ingetrokken."

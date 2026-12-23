@@ -5,7 +5,7 @@ it:
     account_statements: Archivio estratti
     accounts: Conti
     ai_documents: Documenti
-    ai_features: "Funzionalità dell'IA"
+    ai_features: Funzionalità IA
     api_key: Chiave API
     api_keys: Chiavi API
     appearance: Aspetto
@@ -86,4 +86,4 @@ it:
     valuations: Valutazioni
     vehicles: Veicoli
     ai_server: IA del server
-    connected_agents: Agenti connessi
+    connected_agents: Agenti collegati

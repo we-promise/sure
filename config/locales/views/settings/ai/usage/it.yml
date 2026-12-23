@@ -4,11 +4,11 @@ it:
     ai:
       usage:
         unknown_cost: N/D
-        no_price: Nessun prezzo
+        no_price: Senza prezzo
         breakdown:
           title: Per funzione e modello
-          feature: Funzione
-          model: Fornitore / modello
+          feature: Funzionalità
+          model: Provider / modello
           calls: Chiamate
           input: Token in ingresso
           output: Token in uscita
@@ -27,7 +27,7 @@ it:
           limits_note: I limiti mensili si contano dal 1°, in UTC.
           cost_by_key: "%{server} con le chiavi di questo server, %{own} con le nostre chiavi"
           our_key: La nostra chiave
-          col_feature: Funzione
+          col_feature: Funzionalità
           total_calls: Chiamate totali
           requests_in_calls:
             one: "%{count} richiesta, tentativi inclusi"
@@ -45,7 +45,7 @@ it:
           col_tokens: Token
           col_cost: Costo
           failed: Fallita
-          cancelled: Annullato
+          cancelled: Annullata
           no_usage_data: Nessun dato di utilizzo trovato per il periodo selezionato
           cost_estimates_title: Informazioni sulle stime dei costi
           cost_estimates_prices: I costi sono stime basate sui prezzi dei modelli pubblicati da RubyLLM, o sui prezzi impostati su un modello, al momento di ogni chiamata. I costi effettivi possono variare. I modelli senza un prezzo noto mostrano "N/D" e non sono inclusi nei totali dei costi.
@@ -58,5 +58,5 @@ it:
           tokens: "%{prompt}/%{completion} token"
           status:
             succeeded: Riuscita
-            failed: Non riuscita
+            failed: Fallita
             cancelled: Annullata

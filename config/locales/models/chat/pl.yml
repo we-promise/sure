@@ -5,6 +5,7 @@ pl:
       default: Nie udało się wygenerować odpowiedzi. Spróbuj ponownie.
       misconfigured: Dostawca AI nie jest poprawnie skonfigurowany. Skontaktuj się
         z administratorem.
+      timed_out: Asystent odpowiadał zbyt długo. Działanie, które już rozpoczął, może nadal się zakończyć. Spróbuj ponownie.
       no_response: Asystent nie odpowiedział. Pracownik w tle może być wyłączony lub
         AI może nie być w pełni skonfigurowane. Spróbuj ponownie.
       rate_limited: Dostawca AI ma obecnie ograniczenie szybkości. Spróbuj ponownie
