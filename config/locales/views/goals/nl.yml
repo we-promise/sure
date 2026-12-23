@@ -203,6 +203,8 @@ nl:
         tooltip_projected: "Verwacht: %{amount}"
         tooltip_saved: "Gespaard: %{amount}"
         tooltip_target_relation: "%{percent}% van doel %{target}"
+        target_label: "Doel · %{amount}"
+        shortfall_label: "%{amount} tekort"
       catch_up:
         title: "Spaar %{amount}/mnd extra om bij te blijven"
         body: "Huidig tempo %{avg}/mnd · vereist %{required}/mnd om uw doel te halen."

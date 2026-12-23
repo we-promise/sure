@@ -231,7 +231,7 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
   test "returns false when posted entry is deleted between check and lock" do
     # Simulate the race: posted_entry exists at find_by time but is gone at lock! time.
     # Use a stub rather than dup so id and account_id are real values — dup gives id: nil.
-    ghost = stub(account_id: @posted_entry.account_id, id: @posted_entry.id)
+    ghost = stub(account_id: @posted_entry.account_id, id: @posted_entry.id, entryable_id: @posted_entry.entryable_id)
     ghost.stubs(:lock!).raises(ActiveRecord::RecordNotFound)
     @pending_entry.transaction.stubs(:potential_duplicate_entry).returns(ghost)
 
@@ -396,6 +396,16 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert pending_tx.merge_with_duplicate!
 
     assert_equal [ blob.id ], posted_tx.reload.attachments.map(&:blob_id)
+  end
+
+  test "locks both transactions before entries and the attachment count" do
+    queries = capture_sql_queries { assert @pending_entry.transaction.merge_with_duplicate! }
+    pair = queries.index { |sql| sql.match?(/FROM "transactions" WHERE "transactions"."id" IN .*ORDER BY .*FOR UPDATE/) }
+    entry_lock = queries.index { |sql| sql.match?(/FROM "entries".*FOR UPDATE/) }
+    count = queries.index { |sql| sql.match?(/SELECT COUNT.*FROM "active_storage_attachments"/) }
+    assert_not_nil pair
+    assert_operator pair, :<, entry_lock
+    assert_operator entry_lock, :<, count
   end
 
   test "refuses a merge that would leave more than the attachment limit" do

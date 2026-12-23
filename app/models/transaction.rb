@@ -31,20 +31,24 @@ class Transaction < ApplicationRecord
 
   validate :validate_attachments, if: -> { attachments.attached? }
 
+  def purge_attachment(attachment)
+    # Active Storage schedules the dependent blob purge after destroy commits.
+    with_lock { attachments_attachments.find(attachment.id).destroy! }
+  end
+
   accepts_nested_attributes_for :taggings, allow_destroy: true
 
   # A tag can be applied to a transaction only once, but assigning the same
   # tag twice would insert two taggings. Collapse repeats first, comparing
-  # ids as the database does. The original values go on to `super`: Rails
-  # drops blanks before it casts, so passing a malformed id cast to nil would
-  # discard it silently instead of raising RecordNotFound.
+  # ids as the database does (distinct_tag_ids).
   def tag_ids=(ids)
-    id_type = Tag.type_for_attribute(:id)
-    super(Array(ids).uniq { |id| id_type.cast(id) || id })
+    wanted = distinct_tag_ids(ids)
+    retrying_tagging_conflict { super(wanted) }
   end
 
   def tags=(tags)
-    super(Array(tags).uniq)
+    wanted = Array(tags).uniq
+    retrying_tagging_conflict { super(wanted) }
   end
 
   after_save :clear_merchant_unlinked_association, if: :merchant_id_previously_changed?
@@ -695,6 +699,11 @@ class Transaction < ApplicationRecord
     merge_succeeded = false
 
     ApplicationRecord.transaction(requires_new: true) do
+      # Attaching a file locks its transaction and then touches the entry.
+      # Lock both sides in the same order before counting or moving files.
+      posted_tx_id = posted_entry.entryable_id
+      Transaction.where(id: [ id, posted_tx_id ]).order(:id).lock.load
+
       # Row-level locks prevent concurrent merges on the same pair of entries.
       # If a concurrent request already destroyed the pending entry, lock! raises
       # RecordNotFound — treat that as an idempotent success.
@@ -712,6 +721,9 @@ class Transaction < ApplicationRecord
         raise ActiveRecord::Rollback
       end
 
+      # Abort if either entry now points at a different transaction.
+      raise ActiveRecord::Rollback if pending_entry.entryable_id != id || posted_entry.entryable_id != posted_tx_id
+
       # Capture after lock! (which reloads) to guarantee DB-fresh values and avoid
       # stale in-memory cached associations (e.g., loaded via touch: true).
       external_id        = pending_entry.external_id
@@ -719,10 +731,7 @@ class Transaction < ApplicationRecord
 
       # Batch all changes to the surviving posted Transaction into a single update!
       # to avoid firing after_save callbacks twice on the same row.
-      # Lock the Transaction row so concurrent merges into the same posted entry
-      # cannot race on reading/writing extra (e.g., the manual_merge array).
       posted_tx = posted_entry.entryable
-      posted_tx.lock! if posted_tx.is_a?(Transaction)
 
       # Moving the attachments bypasses validation, so refuse a merge that would
       # leave the posted transaction over the limit instead of dropping files.
@@ -846,6 +855,42 @@ class Transaction < ApplicationRecord
   end
 
   private
+    # The ids tag_ids= stores: blanks dropped, as Rails drops them, and each
+    # uuid once whatever its case. The original values are kept: a malformed
+    # id cast to nil would otherwise be discarded silently instead of raising
+    # RecordNotFound.
+    def distinct_tag_ids(ids)
+      id_type = Tag.type_for_attribute(:id)
+      Array(ids).compact_blank.uniq { |id| id_type.cast(id) || id }
+    end
+
+    # tag_ids is stored as a set, so an enrichment of it matches in any order.
+    def enrichable_set(attr, values)
+      return super unless attr.to_s == "tag_ids"
+
+      id_type = Tag.type_for_attribute(:id)
+      distinct_tag_ids(values).map { |id| (id_type.cast(id) || id).to_s }.sort
+    end
+
+    # Another writer can tag this transaction between it loading its tags and
+    # saving, so the insert hits index_taggings_unique. Retry once with fresh
+    # tags, inside a savepoint so an enclosing transaction survives the error.
+    def retrying_tagging_conflict
+      return yield unless persisted?
+
+      retried = false
+      begin
+        self.class.transaction(requires_new: true) { yield }
+      rescue ActiveRecord::RecordNotUnique => e
+        raise if retried || !e.message.include?("index_taggings_unique")
+
+        retried = true
+        taggings.reset
+        tags.reset
+        retry
+      end
+    end
+
     # Moves the pending transaction's attachments (the attachment rows themselves, so the
     # blobs are not purged with the pending entry) and adds its tags to the posted one.
     def carry_over_user_additions(from:, to:)
