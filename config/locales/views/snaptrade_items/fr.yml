@@ -208,6 +208,7 @@ fr:
       setup_description: Certains comptes de SnapTrade doivent être liés à des comptes Sure.
       setup_needed: Comptes à configurer
       status: Dernière synchronisation il y a %{timestamp} - %{summary}
+      status_without_summary: Dernière synchronisation il y a %{timestamp}
       status_never: Jamais synchronisé
       syncing: Synchronisation…
     start_oauth_device_flow:

@@ -426,6 +426,7 @@ Rails.application.routes.draw do
       delete :clear_cache, on: :collection
       delete :reset_market_data, on: :collection
       delete :disconnect_external_assistant, on: :collection
+      post :generate_web_push_keys, on: :collection
     end
     resource :payment, only: :show
     resource :security, only: :show
@@ -500,6 +501,13 @@ Rails.application.routes.draw do
 
   # Hub page fronting budgets + goals under a single "Plan" nav entry.
   resource :plan, only: :show
+
+  # The signed-in user's retirement plan. Singular: a user edits only their
+  # own plan, so no id ever reaches the route.
+  resource :retirement_plan, only: %i[show edit update] do
+    get :monte_carlo
+    resources :streams, only: %i[new create edit update destroy], controller: "retirement_plans/streams"
+  end
 
   # Family-wide investment hub, built on the Reports section framework.
   resource :portfolio, only: :show do
@@ -866,6 +874,7 @@ Rails.application.routes.draw do
       resources :tags, only: [ :index, :show, :create, :update, :destroy ]
 
       resources :transactions, only: [ :index, :show, :create, :update, :destroy ] do
+        resources :attachments, only: [ :create, :destroy ], controller: "transaction_attachments"
         resource :split, only: [ :show, :create, :update, :destroy ]
       end
       resources :trades, only: [ :index, :show, :create, :update, :destroy ]
@@ -965,67 +974,13 @@ Rails.application.routes.draw do
 
   resources :lunchflow_items, only: %i[create update destroy], concerns: :provider_items
 
-  resources :redbark_items, only: %i[create update destroy] do
-    collection do
-      get :select_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
+  resources :redbark_items, only: %i[create update destroy], concerns: :provider_items
 
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
+  resources :akahu_items, only: %i[create update destroy], concerns: :provider_items
 
-  resources :akahu_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
+  resources :up_items, only: %i[create update destroy], concerns: :provider_items
 
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :up_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :monobank_items, only: %i[create update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
+  resources :monobank_items, only: %i[create update destroy], concerns: :provider_items
 
   resources :fio_items, only: %i[create update destroy] do
     collection do

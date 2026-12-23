@@ -61,6 +61,7 @@ fr:
       requires_update: Le client API demande votre attention
       error: Erreur
       synced: Synchronisé il y a %{time}. %{summary}.
+      synced_without_summary: Synchronisé il y a %{time}.
       never_synced: Jamais synchronisé.
       setup_accounts: Configurer les portefeuilles
       delete: Supprimer
