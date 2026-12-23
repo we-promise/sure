@@ -99,6 +99,29 @@ class OauthMobileTest < ActionDispatch::IntegrationTest
     assert_equal 1, device.unrevoked_tokens.count
   end
 
+  # The authorization-code grant gives the mobile client a token with no device, which a sign-in
+  # on the phone doesn't revoke, so Settings > MCP lists it with its Revoke button.
+  test "a mobile client token from the authorization-code grant stays listed in Settings > MCP" do
+    device = create_device
+    client = MobileDevice.shared_oauth_application
+    verifier = SecureRandom.urlsafe_base64(48)
+    post "/oauth/authorize", params: {
+      client_id: client.uid, redirect_uri: client.redirect_uri, response_type: "code", scope: client.scopes.to_s,
+      code_challenge: Base64.urlsafe_encode64(Digest::SHA256.digest(verifier), padding: false), code_challenge_method: "S256"
+    }
+    code = Rack::Utils.parse_query(URI.parse(response.location).query).fetch("code")
+    post "/oauth/token", params: { grant_type: "authorization_code", client_id: client.uid, redirect_uri: client.redirect_uri, code:, code_verifier: verifier }
+    assert_response :success
+    token = Doorkeeper::AccessToken.by_token(JSON.parse(response.body)["access_token"])
+
+    device.issue_token!
+
+    assert_nil token.reload.mobile_device_id
+    assert_not token.revoked?
+    get settings_mcp_path
+    assert_select "form[action=?]", revoke_token_settings_mcp_path(token_id: token.id)
+  end
+
   test "a refreshed token of another OAuth client gets no device" do
     client = Doorkeeper::Application.create!(name: "Other Client", redirect_uri: "https://example.com/callback", scopes: "read", confidential: false)
     token = Doorkeeper::AccessToken.create!(application: client, resource_owner_id: @user.id, scopes: "read", expires_in: 1.hour, use_refresh_token: true)

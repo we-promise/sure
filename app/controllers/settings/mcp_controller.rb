@@ -8,9 +8,8 @@ class Settings::McpController < ApplicationController
       [ t("breadcrumbs.mcp"), nil ]
     ]
     @mcp_url = "#{configured_base_url}/mcp"
-    tokens = Doorkeeper::AccessToken.where(resource_owner_id: Current.user.id, revoked_at: nil)
-    @connected_tokens = tokens
-      .where.not(id: tokens.merge(MobileDevice.oauth_access_tokens).select(:id))
+    @connected_tokens = Doorkeeper::AccessToken
+      .where(resource_owner_id: Current.user.id, revoked_at: nil, mobile_device_id: nil)
       .includes(:application)
       .order(created_at: :desc)
       .to_a
