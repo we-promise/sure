@@ -914,12 +914,14 @@ function:
 
 ### System prompt structure
 
-The prompt is `Assistant::Configurable::STATIC_INSTRUCTIONS` (a frozen,
-byte-stable constant, which providers can cache as a repeated prefix)
-followed by a volatile `## Session context` block: date, formats, currency,
-an account roster and category names. The roster collapses to counts beyond
-25 accounts, categories beyond 60 names, and both collapse whenever the
-configured context window is below 4096 tokens.
+The system prompt is `Assistant::Configurable::STATIC_INSTRUCTIONS` (a frozen,
+byte-stable constant, which providers can cache as a repeated prefix). The
+volatile `## Session context` block — date, formats, currency, an account
+roster and category names — is separate and sent with the current user
+message instead: chat templates render the tool definitions after the system
+prompt, so a volatile tail there would invalidate the cached tools as well.
+The roster collapses to counts beyond 25 accounts, categories beyond 60 names,
+and both collapse whenever the configured context window is below 4096 tokens.
 
 A family admin can replace the static half from **Settings → AI Prompts**
 without a redeploy; see [Custom System Prompts](#custom-system-prompts).
@@ -1589,10 +1591,12 @@ Restart `web` and `worker` after changing the environment variables, and make su
 
 The builtin AI assistant uses a system prompt that defines its behavior. The prompt is defined in `app/models/assistant/configurable.rb`. This does not apply to external assistants, which manage their own prompts.
 
-The prompt has two halves: `STATIC_INSTRUCTIONS`, a frozen constant that is
+The prompt has two parts: `STATIC_INSTRUCTIONS`, a frozen system prompt that is
 byte-identical on every request (providers cache and discount an
-exactly-repeated prefix), and a trailing `## Session context` block holding
-everything volatile (date, currency, account roster, categories).
+exactly-repeated prefix), and a `## Session context` block holding everything
+volatile (date, currency, account roster, categories), which providers attach
+to the current user message so the system prompt and tool definitions stay
+cacheable.
 
 **What you can customize:**
 - Tone and personality

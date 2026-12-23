@@ -13,6 +13,19 @@ class Provider::Anthropic::ChatConfigTest < ActiveSupport::TestCase
     assert_nil req[:tools]
   end
 
+  test "attaches session context to the user turn and keeps the system block static" do
+    config = Provider::Anthropic::ChatConfig.new(
+      prompt: "hi",
+      instructions: "Be terse.",
+      session_context: "## Session context\n\n- Today's date: 2026-12-23"
+    )
+
+    req = config.build_request(model: "claude-sonnet-4-6")
+
+    assert_equal [ { role: "user", content: "## Session context\n\n- Today's date: 2026-12-23\n\nhi" } ], req[:messages]
+    assert_equal "Be terse.", req[:system_].first[:text]
+  end
+
   test "honors caller-provided default_max_tokens" do
     config = Provider::Anthropic::ChatConfig.new(prompt: "hi", default_max_tokens: 8192)
 

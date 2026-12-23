@@ -2,13 +2,16 @@ module Assistant::Configurable
   extend ActiveSupport::Concern
 
   # The byte-stable half of the system prompt. Everything volatile (date,
-  # currency, per-family context) lives in the trailing Session context block,
-  # because providers cache and discount an exactly-repeated prefix; one
-  # changed byte mid-prompt invalidates everything after it.
+  # currency, per-family context) lives in the separate Session context block,
+  # which providers send with the current user message: one changed byte in a
+  # cached prefix invalidates everything after it, and chat templates render
+  # the tool definitions after the system prompt, so a volatile tail there
+  # would also invalidate the cached tools.
   #
   # This is the default. A family can override it from /settings/ai_prompts
-  # (`Family#ai_prompt(:chat_system)`), which trades that cache discount away for
-  # that family only. Edit the constant to change what every family starts from.
+  # (`Family#ai_prompt(:chat_system)`); the override replaces this block (its
+  # own cache prefix) while the session context still rides on the user turn.
+  # Edit the constant to change what every family starts from.
   STATIC_INSTRUCTIONS = <<~PROMPT.freeze
     ## Your identity
 
@@ -64,7 +67,8 @@ module Assistant::Configurable
         }
       else
         {
-          instructions: default_instructions(preferred_currency, preferred_date_format, user: chat.user),
+          instructions: default_instructions(user: chat.user),
+          session_context: session_context(preferred_currency, preferred_date_format, user: chat.user),
           functions: default_functions(chat.user)
         }
       end
@@ -106,10 +110,8 @@ module Assistant::Configurable
         Assistant.function_classes(user)
       end
 
-      def default_instructions(preferred_currency, preferred_date_format, user: nil)
-        static = user&.family&.ai_prompt(:chat_system) || Assistant::Configurable::STATIC_INSTRUCTIONS
-
-        "#{static}\n#{session_context(preferred_currency, preferred_date_format, user: user)}"
+      def default_instructions(user: nil)
+        user&.family&.ai_prompt(:chat_system) || Assistant::Configurable::STATIC_INSTRUCTIONS
       end
 
       def session_context(preferred_currency, preferred_date_format, user: nil)

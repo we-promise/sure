@@ -2,6 +2,7 @@ class Provider::Anthropic::ChatConfig
   def initialize(
     prompt:,
     instructions: nil,
+    session_context: nil,
     functions: [],
     function_results: [],
     tool_choice: nil,
@@ -10,6 +11,7 @@ class Provider::Anthropic::ChatConfig
   )
     @prompt = prompt
     @instructions = instructions
+    @session_context = session_context
     @functions = functions
     @function_results = function_results
     @tool_choice = tool_choice
@@ -42,10 +44,19 @@ class Provider::Anthropic::ChatConfig
   private
     def build_messages
       Provider::Anthropic::MessageFormatter.new(
-        prompt: @prompt,
+        prompt: user_prompt,
         conversation_history: @conversation_history,
         function_results: @function_results
       ).build
+    end
+
+    # Session context (date, balances, categories) changes between requests, so
+    # it rides on the current user turn instead of the cached system block: the
+    # system prompt and tools stay a byte-stable cached prefix.
+    def user_prompt
+      return @prompt if @session_context.blank?
+
+      "#{@session_context}\n\n#{@prompt}"
     end
 
     def build_system_blocks

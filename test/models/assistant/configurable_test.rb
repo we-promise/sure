@@ -19,26 +19,31 @@ class AssistantConfigurableTest < ActiveSupport::TestCase
     assert_includes config[:instructions], "stage of life"
   end
 
-  test "instructions start with the byte-stable static block and end with session context" do
-    chat = chats(:one)
+  test "instructions are only the byte-stable static block and the session context is separate" do
+    config = Assistant.config_for(chats(:one))
 
-    instructions = Assistant.config_for(chat)[:instructions]
+    assert_equal Assistant::Configurable::STATIC_INSTRUCTIONS, config[:instructions]
+    assert_not_includes config[:instructions], "Today's date"
+    assert config[:session_context].start_with?("## Session context")
+    assert_includes config[:session_context], "Today's date: #{Date.current}"
+  end
 
-    assert instructions.start_with?(Assistant::Configurable::STATIC_INSTRUCTIONS)
-    assert_operator instructions.index("## Session context"), :>, instructions.index("### Rules about financial advice")
-    assert_includes instructions, "Today's date: #{Date.current}"
+  test "the intro has no session context" do
+    config = Assistant.config_for(chats(:intro))
+
+    assert_nil config[:session_context]
   end
 
   test "a family's chat_system override replaces the static block but keeps session context" do
     chat = chats(:one)
     chat.user.family.update!(ai_prompt_chat_system: "CUSTOM IDENTITY")
 
-    instructions = Assistant.config_for(chat)[:instructions]
+    config = Assistant.config_for(chat)
 
-    assert instructions.start_with?("CUSTOM IDENTITY")
-    assert_not_includes instructions, "You help users understand their financial data"
-    assert_includes instructions, "## Session context"
-    assert_includes instructions, "Today's date: #{Date.current}"
+    assert_equal "CUSTOM IDENTITY", config[:instructions]
+    assert_not_includes config[:instructions], "You help users understand their financial data"
+    assert_includes config[:session_context], "## Session context"
+    assert_includes config[:session_context], "Today's date: #{Date.current}"
   end
 
   test "session context lists accounts and categories for a typical family" do
@@ -48,15 +53,15 @@ class AssistantConfigurableTest < ActiveSupport::TestCase
     # The roster only itemizes when the model's context window is comfortable
     Setting.stubs(:llm_context_window).returns(128_000)
 
-    instructions = Assistant.config_for(chat)[:instructions]
+    context = Assistant.config_for(chat)[:session_context]
 
     visible_account = chat.user.accessible_accounts.visible.first
 
-    assert_includes instructions, "### Accounts"
-    assert_includes instructions, visible_account.name
-    assert_includes instructions, "### Categories"
-    assert_includes instructions, family.categories.first.name
-    assert_includes instructions, "Uncategorized"
+    assert_includes context, "### Accounts"
+    assert_includes context, visible_account.name
+    assert_includes context, "### Categories"
+    assert_includes context, family.categories.first.name
+    assert_includes context, "Uncategorized"
   end
 
   test "session context collapses to counts for large account rosters" do
@@ -74,10 +79,10 @@ class AssistantConfigurableTest < ActiveSupport::TestCase
       )
     end
 
-    instructions = Assistant.config_for(chat)[:instructions]
+    context = Assistant.config_for(chat)[:session_context]
 
-    assert_match(/\d+ accounts:/, instructions)
-    assert_not_includes instructions, "Roster Account 1:"
+    assert_match(/\d+ accounts:/, context)
+    assert_not_includes context, "Roster Account 1:"
   end
 
   test "session context collapses to counts on small context windows" do
@@ -85,10 +90,10 @@ class AssistantConfigurableTest < ActiveSupport::TestCase
 
     Setting.stubs(:llm_context_window).returns(2048)
 
-    instructions = Assistant.config_for(chat)[:instructions]
+    context = Assistant.config_for(chat)[:session_context]
 
-    assert_match(/\d+ accounts:/, instructions)
-    assert_match(/\d+ categories\./, instructions)
+    assert_match(/\d+ accounts:/, context)
+    assert_match(/\d+ categories\./, context)
   end
   # The tool caller returns {error:, hint:} instead of raising; without this
   # rule the model sees those results as opaque data and never self-corrects.

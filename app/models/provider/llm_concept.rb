@@ -14,6 +14,7 @@ module Provider::LlmConcept
     prompt,
     model:,
     instructions: nil,
+    session_context: nil,
     functions: [],
     function_results: [],
     tool_choice: nil,

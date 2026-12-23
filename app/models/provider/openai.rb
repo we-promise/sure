@@ -211,6 +211,7 @@ class Provider::Openai < Provider
     prompt,
     model:,
     instructions: nil,
+    session_context: nil,
     functions: [],
     function_results: [],
     tool_choice: nil,
@@ -230,6 +231,7 @@ class Provider::Openai < Provider
         prompt: prompt,
         model: model,
         instructions: instructions,
+        session_context: session_context,
         functions: functions,
         function_results: function_results,
         tool_choice: tool_choice,
@@ -244,6 +246,7 @@ class Provider::Openai < Provider
         prompt: prompt,
         model: model,
         instructions: instructions,
+        session_context: session_context,
         functions: functions,
         function_results: function_results,
         tool_choice: tool_choice,
@@ -293,6 +296,7 @@ class Provider::Openai < Provider
       prompt:,
       model:,
       instructions: nil,
+      session_context: nil,
       functions: [],
       function_results: [],
       tool_choice: nil,
@@ -326,7 +330,7 @@ class Provider::Openai < Provider
           nil
         end
 
-        input_payload = chat_config.build_input(prompt: prompt)
+        input_payload = chat_config.build_input(prompt: with_session_context(prompt, session_context))
 
         start_time = Time.current
 
@@ -410,6 +414,7 @@ class Provider::Openai < Provider
       prompt:,
       model:,
       instructions: nil,
+      session_context: nil,
       functions: [],
       function_results: [],
       tool_choice: nil,
@@ -425,6 +430,7 @@ class Provider::Openai < Provider
         messages = build_generic_messages(
           prompt: prompt,
           instructions: instructions,
+          session_context: session_context,
           function_results: function_results,
           messages: messages
         )
@@ -491,7 +497,7 @@ class Provider::Openai < Provider
       end
     end
 
-    def build_generic_messages(prompt:, instructions: nil, function_results: [], messages: nil)
+    def build_generic_messages(prompt:, instructions: nil, session_context: nil, function_results: [], messages: nil)
       payload = []
 
       # Add system message if instructions present
@@ -504,7 +510,10 @@ class Provider::Openai < Provider
       # LocalAI) don't silently truncate. tool_call/tool_result pairs are
       # preserved atomically by HistoryTrimmer.
       if messages.present?
-        trimmed = Assistant::HistoryTrimmer.new(messages, max_tokens: max_history_tokens(instructions: instructions)).call
+        # The session context shares the user turn, so it counts against the
+        # same budget as the instructions when trimming history.
+        budget = [ instructions, session_context ].compact.join("\n")
+        trimmed = Assistant::HistoryTrimmer.new(messages, max_tokens: max_history_tokens(instructions: budget.presence)).call
         payload.concat(trimmed)
       elsif prompt.present?
         payload << { role: "user", content: prompt }
@@ -560,7 +569,26 @@ class Provider::Openai < Provider
         end
       end
 
-      payload
+      with_session_context(payload, session_context)
+    end
+
+    # Session context (date, balances, categories) changes between requests, so
+    # it rides on the current user turn instead of the system prompt: the
+    # system prompt and the tool definitions stay a byte-stable prefix that
+    # providers can cache as an exactly-repeated prefix.
+    def with_session_context(payload, session_context)
+      return payload if session_context.blank?
+
+      if payload.is_a?(Array)
+        index = payload.rindex { |m| m[:role] == "user" && m[:content].is_a?(String) }
+        return payload unless index
+
+        payload.map.with_index do |message, i|
+          i == index ? message.merge(content: "#{session_context}\n\n#{message[:content]}") : message
+        end
+      else
+        "#{session_context}\n\n#{payload}"
+      end
     end
 
     def build_generic_tools(functions)

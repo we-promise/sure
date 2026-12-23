@@ -75,6 +75,7 @@ class Provider::Anthropic < Provider
     prompt,
     model:,
     instructions: nil,
+    session_context: nil,
     functions: [],
     function_results: [],
     tool_choice: nil,
@@ -90,6 +91,7 @@ class Provider::Anthropic < Provider
       chat_config = ChatConfig.new(
         prompt: prompt,
         instructions: instructions,
+        session_context: session_context,
         functions: functions,
         function_results: function_results,
         tool_choice: tool_choice,
