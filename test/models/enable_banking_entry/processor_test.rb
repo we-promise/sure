@@ -1668,6 +1668,73 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal "enable_banking_zaba_legacy_#{Digest::MD5.hexdigest("ref-in")}", ids.second
   end
 
+  test "external_ids_for keeps the plain id of an entry stored with the ASPSP indicator sign when its reference is re-issued" do
+    @enable_banking_account.update!(iban: OWN_IBAN)
+    outgoing = {
+      transaction_id: "zaba_reissued", entry_reference: "ref-old", booking_date: Date.current.to_s,
+      transaction_amount: { amount: "9.00", currency: "EUR" },
+      debtor_account: { iban: OWN_IBAN }, creditor_account: { iban: OTHER_IBAN },
+      credit_debit_indicator: "CRDT", status: "BOOK"
+    }
+    EnableBankingEntry::Processor.new(outgoing, enable_banking_account: @enable_banking_account).process
+    legacy = @account.entries.find_by!(external_id: "enable_banking_zaba_reissued", source: "enable_banking")
+    assert_equal "ref-old", legacy.entryable.provider_entry_reference
+    legacy.update_column(:amount, BigDecimal("-9.00")) # the sign stored before the own IBAN was consulted
+
+    ids = EnableBankingEntry::Processor.external_ids_for(
+      [ outgoing.merge(entry_reference: "ref-new") ], account: @account, own_iban: @enable_banking_account.iban
+    )
+
+    assert_equal [ "enable_banking_zaba_reissued" ], ids
+  end
+
+  test "external_ids_for keeps the plain id of an entry whose sign the owner corrected when its reference is re-issued" do
+    @enable_banking_account.update!(iban: OWN_IBAN)
+    outgoing = {
+      transaction_id: "zaba_corrected", entry_reference: "ref-old", booking_date: Date.current.to_s,
+      transaction_amount: { amount: "9.00", currency: "EUR" },
+      debtor_account: { iban: OWN_IBAN }, creditor_account: { iban: OTHER_IBAN },
+      credit_debit_indicator: "CRDT", status: "BOOK"
+    }
+    EnableBankingEntry::Processor.new(outgoing, enable_banking_account: @enable_banking_account).process
+    legacy = @account.entries.find_by!(external_id: "enable_banking_zaba_corrected", source: "enable_banking")
+    assert_equal BigDecimal("9.00"), legacy.amount
+    legacy.lock_attr!(:amount) # stored as -9.00 before the own IBAN was consulted, then corrected by hand
+
+    ids = EnableBankingEntry::Processor.external_ids_for(
+      [ outgoing.merge(entry_reference: "ref-new") ], account: @account, own_iban: @enable_banking_account.iban
+    )
+
+    assert_equal [ "enable_banking_zaba_corrected" ], ids
+  end
+
+  test "external_ids_for does not hand a legacy entry with a locked amount to the row matching the edited sign" do
+    @enable_banking_account.update!(iban: OWN_IBAN)
+    incoming = {
+      transaction_id: "zaba_locked", entry_reference: "ref-in", booking_date: Date.current.to_s,
+      transaction_amount: { amount: "9.00", currency: "EUR" },
+      debtor_account: { iban: OTHER_IBAN }, creditor_account: { iban: OWN_IBAN },
+      credit_debit_indicator: "CRDT", status: "BOOK"
+    }
+    outgoing = incoming.merge(
+      entry_reference: "ref-out",
+      debtor_account: { iban: OWN_IBAN }, creditor_account: { iban: OTHER_IBAN }
+    )
+    EnableBankingEntry::Processor.new(incoming, enable_banking_account: @enable_banking_account).process
+    legacy = @account.entries.find_by!(external_id: "enable_banking_zaba_locked", source: "enable_banking")
+    legacy.entryable.update_column(:provider_entry_reference, nil)
+    assert_equal BigDecimal("-9.00"), legacy.amount
+    legacy.update!(amount: BigDecimal("9.00")) # the owner's edit, not a sign the bank sent
+    legacy.lock_attr!(:amount)
+
+    ids = EnableBankingEntry::Processor.external_ids_for(
+      [ incoming, outgoing ], account: @account, own_iban: @enable_banking_account.iban
+    )
+
+    assert_equal "enable_banking_zaba_locked", ids.first
+    assert_equal "enable_banking_zaba_locked_#{Digest::MD5.hexdigest("ref-out")}", ids.second
+  end
+
   test "uses the account's own IBAN for the direction when the ASPSP sends CRDT for outgoing payments" do
     @enable_banking_account.update!(iban: OWN_IBAN.scan(/.{1,4}/).join(" "))
     tx = {

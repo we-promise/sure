@@ -101,9 +101,10 @@ class EnableBankingEntry::Processor
       # Without a stored reference, a locked currency is the owner's change, not the bank's: match on amount and date
       # only. On a tie the row not in the locked currency wins, since the owner changed the entry away from its row's.
       match_currency = kept.present? || !legacy&.locked?(:currency)
-      # An entry without a stored reference may predate the own-IBAN rule, with the sign of the ASPSP's indicator.
-      # If a row matches it that way, pick its row by that sign; the new sign is applied when the row is processed.
-      as_sent = !kept && indexes.any? { |i| movement_match(legacy, rows[i], account, match_currency: match_currency).positive? }
+      # The entry may predate the own-IBAN rule, with the sign of the ASPSP's indicator. If a row matches it that way,
+      # pick its row by that sign; the new sign is applied when the row is processed. A locked amount is the owner's
+      # change, so among several rows, one matching it with the new sign says nothing about the entry's row.
+      as_sent = (indexes.many? && legacy&.locked?(:amount)) || indexes.any? { |i| movement_match(legacy, rows[i], account, match_currency: match_currency).positive? }
       sign_iban = as_sent ? nil : own_iban
       score = ->(i) { movement_match(legacy, rows[i], account, match_currency: match_currency, own_iban: sign_iban) }
       other_currency = ->(i) { !match_currency && movement_match(legacy, rows[i], account, own_iban: sign_iban).zero? ? 1 : 0 }
