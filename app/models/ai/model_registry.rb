@@ -5,11 +5,6 @@
 # RubyLLM's own refresh (ruby_llm:load_models) won't do: it marks the rows of models the gem doesn't
 # list as unlisted, or deletes them, which covers every local model a chat uses. This only
 # upserts the gem's models and never touches another row.
-#
-# Costs use the registry's prices with each ai_models row's prices in their place
-# (Ai::Config::Model#rate).
-#
-# It also says what the models of a provider it lists can do (models_for), in Sure's names.
 module Ai::ModelRegistry
   # Presets whose endpoint RubyLLM's registry lists under the same provider slug. A custom server's
   # models are its own: one with a familiar name may be something else there.

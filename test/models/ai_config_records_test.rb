@@ -45,6 +45,13 @@ class AiConfigRecordsTest < ActiveSupport::TestCase
     assert_equal fields, model.errors.attribute_names.sort
   end
 
+  test "an endpoint's number too big for its column is refused, not raised on save" do
+    endpoint = ai_endpoints(:gpu)
+
+    assert_not endpoint.update(parallel_requests: 3_000_000_000, monthly_cost_cap: 100_000_000)
+    assert_equal %i[monthly_cost_cap parallel_requests], endpoint.errors.attribute_names.sort
+  end
+
   test "a route needs a real feature, a prompt that exists, and thinking for a reasoning effort" do
     route = AiRoute.new(feature: "categorize", position: 9, ai_model: ai_models(:qwen))
     assert route.valid?, route.errors.full_messages.to_sentence

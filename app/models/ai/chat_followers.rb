@@ -23,8 +23,7 @@ module Ai::ChatFollowers
 
   # `routes` with each following feature's list replaced by chat's.
   def apply(routes, following)
-    routes.merge(following.flat_map { group(_1) }.index_with { chat_list(_1, routes) }.compact_blank)
-          .except(*following.flat_map { group(_1) }.select { chat_list(_1, routes).empty? })
+    routes.merge(following.flat_map { group(_1) }.index_with { chat_list(_1, routes) }).compact_blank
   end
 
   # Whether `feature` uses chat's models from now on. Call it inside Ai::ConfigEdit.call.
@@ -53,9 +52,7 @@ module Ai::ChatFollowers
     set(feature, follows: false)
   end
 
-  def chat_models
-    AiRoute.includes(ai_model: :ai_endpoint).where(feature: "chat").order(:position).map(&:ai_model).reject { _1.ai_endpoint.agent? }
-  end
+  def chat_models = AiRoute.in_order("chat").reject(&:agent?).map(&:ai_model)
 
   # Fixes the choice the lists imply, before a page changes them.
   def record!
@@ -69,7 +66,7 @@ module Ai::ChatFollowers
 
   # Chat's models that can do `feature`. Chat's prompt and context window are chat's own.
   def chat_list(feature, routes)
-    routes.fetch(:chat, []).reject(&:agent?).select { _1.model_capable?(Ai::Routes.needs_for(feature)) }
+    routes.fetch(:chat, []).select { !_1.agent? && Ai::Routes.servable_by?(feature, _1.model) }
           .map { Ai::Route.new(feature:, model: _1.model, reasoning_effort: _1.reasoning_effort) }
   end
 

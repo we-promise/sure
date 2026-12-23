@@ -1,6 +1,5 @@
-# A server the AI features talk to, with its key and tuning (Ai::Config::Endpoint is the value a
-# process reads). Written by Ai::ConfigLoader; the name is permanent, so families' choices that
-# point at an endpoint survive a reload.
+# A server the AI features talk to, with its key and tuning. The settings pages and Ai::ConfigLoader
+# write it; transports read it as an Ai::Config::Endpoint.
 class AiEndpoint < ApplicationRecord
   has_many :ai_models, dependent: :destroy
 
@@ -12,11 +11,10 @@ class AiEndpoint < ApplicationRecord
   validates :name, presence: true, uniqueness: true
   validates :protocol, inclusion: { in: Ai::Config::Endpoint::PROTOCOLS.map(&:to_s) }
   validates :probe_check, inclusion: { in: Ai::Config::Endpoint::PROBE_CHECKS.map(&:to_s) }
-  # Capped at what the integer columns hold, so a value too big is refused, not raised on save.
-  validates :timeout_seconds, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 2_147_483_647 }
-  validates :max_retries, numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 2_147_483_647 }
-  validates :parallel_requests, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
-  validates :monthly_cost_cap, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
+  validates :timeout_seconds, numericality: { only_integer: true, in: 1..Ai::Config::MAX_INTEGER }
+  validates :max_retries, numericality: { only_integer: true, in: 0..Ai::Config::MAX_INTEGER }
+  validates :parallel_requests, numericality: { only_integer: true, in: 1..Ai::Config::MAX_INTEGER }, allow_nil: true
+  validates :monthly_cost_cap, numericality: { in: 0..Ai::Spend::MAX_LIMIT }, allow_nil: true
   # Without a URL a transport falls back to the provider's cloud API, which a local server isn't.
   validates :base_url, presence: true, if: :local?
   validate :https_for_cloud
@@ -59,7 +57,7 @@ class AiEndpoint < ApplicationRecord
     @invalid_headers_json = text
   end
 
-  # The URL's host, nil when the endpoint uses its provider's own URL.
+  # Nil when the endpoint uses its provider's own URL.
   def url_host
     URI.parse(base_url.to_s).host
   rescue URI::InvalidURIError
