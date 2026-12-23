@@ -38,6 +38,7 @@
                         class: "border border-primary rounded-lg p-4 hover:bg-surface transition-colors" do |form| %>
             <%= hidden_field_tag :account_id, @account.id %>
             <%= hidden_field_tag :snaptrade_account_id, snaptrade_account.id %>
+            <%= hidden_field_tag :snaptrade_item_id, snaptrade_account.snaptrade_item_id %>
 
             <div class="flex items-center justify-between">
               <div>

@@ -776,6 +776,25 @@ class SnaptradeItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal account, snaptrade_account.current_account
   end
 
+  test "select_existing_account form links the account when submitted" do
+    account = accounts(:investment)
+    snaptrade_account = snaptrade_accounts(:fidelity_401k)
+
+    get select_existing_account_snaptrade_items_url, params: { account_id: account.id }
+
+    form = css_select("form[action='#{link_existing_account_snaptrade_items_path}']").find do |candidate|
+      candidate.at_css("input[name='snaptrade_account_id'][value='#{snaptrade_account.id}']")
+    end
+    fields = form.css("input[name]").to_h { |input| [ input["name"], input["value"] ] }
+
+    assert_difference "AccountProvider.count", 1 do
+      post form["action"], params: fields
+    end
+
+    assert_redirected_to account_path(account)
+    assert_equal account, snaptrade_account.reload.current_account
+  end
+
   test "link_existing_account handles missing account gracefully" do
     snaptrade_account = snaptrade_accounts(:fidelity_401k)
 
