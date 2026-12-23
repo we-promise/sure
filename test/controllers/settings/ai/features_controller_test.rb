@@ -186,7 +186,7 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#bill_setup button", text: I18n.t("settings.ai.features.row.allow")
 
     patch settings_ai_features_url, params: { key: "bill_setup", on: "1" }
-    assert @family.reload.ai_consent_covers?(:bill_setup, Ai::Routes.sends_for(:bill_setup))
+    assert @family.reload.ai_consent_current?(:bill_setup)
 
     Ai::ConfigEdit.call { AiRoute.replace_list!("chat", [ { ai_model_id: ai_models(:qwen).id } ]) }
     get settings_ai_features_url

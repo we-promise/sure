@@ -19,10 +19,10 @@ module VectorStore
 
   DEFAULT_EMBEDDING_MODEL = "mxbai-embed-large".freeze
   DEFAULT_EMBEDDING_DIMENSIONS = 1024
+  DEFAULT_EMBEDDING_URI_BASE = "https://api.openai.com/v1/".freeze
+
   # What a document records as the store that accepted it: "openai", "pgvector" or "qdrant".
   def self.backend_name(adapter) = adapter.class.name.demodulize.underscore
-
-  DEFAULT_EMBEDDING_URI_BASE = "https://api.openai.com/v1/".freeze
 
   # The store the `embed` route uses: a family's on its own key when it holds one there.
   def self.adapter(family: nil)
@@ -53,14 +53,6 @@ module VectorStore
 
   def self.embedding_dimensions
     embedding_config&.embedding_dimensions || DEFAULT_EMBEDDING_DIMENSIONS
-  end
-
-  def self.embedding_uri_base
-    embedding_config&.endpoint&.base_url || DEFAULT_EMBEDDING_URI_BASE
-  end
-
-  def self.embedding_access_token
-    embedding_config&.endpoint&.api_key
   end
 
   def self.embedding_config = Ai::Config.current.embedding_model

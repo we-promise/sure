@@ -17,7 +17,7 @@ class Ai::FeatureStatus < Data.define(:key, :state, :availability)
     def for_family(family, user:)
       resolved = Ai::Routes::CONSENT_ROWS.index_with do |key|
         if !family.ai_consented?(key) then :off
-        elsif !family.ai_consent_covers?(key, Ai::Routes.sends_for(key, family:)) then Ai::Availability.unavailable(key, :consent_outdated)
+        elsif !family.ai_consent_current?(key) then Ai::Availability.unavailable(key, :consent_outdated)
         else household_plan(family, key, user)
         end
       end
@@ -69,7 +69,7 @@ class Ai::FeatureStatus < Data.define(:key, :state, :availability)
 
       def plan_status(key, plan, marks)
         up = plan.routes.select { marks[_1].empty? }
-        return new(key:, state: :on, availability: nil) if Ai::Routes.runnable?(key, up)
+        return new(key:, state: :on, availability: nil) if Ai::Routes.usable(key, up).any?
 
         route = plan.routes.find { marks[_1].any? }
         detail = Down.new(endpoint: route.endpoint.name, error: marks[route].first.error)

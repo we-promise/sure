@@ -1,14 +1,12 @@
-# How often each model's calls went wrong in the last week, per row of the AI features page, on the operator's keys:
-# answers that couldn't be used, and calls it took over from another model because that one was down
-# or gave an unusable answer. A call is counted once, however many requests it took; cancelled and
-# interrupted requests aren't counted. Read from llm_usages, where Ai::CallContext records the
-# route a call took over from.
+# How often each model's calls on the operator's keys went wrong in the last week, by feature:
+# answers that couldn't be used, and calls it took over from a model that was down or gave an
+# unusable answer. A call counts once, however many requests it took; cancelled ones don't count.
 module Ai::Health::Rates
   WINDOW = 7.days
 
   Row = Data.define(:endpoint, :model, :feature, :calls, :unusable, :failed_over, :escalated) do
     # The share of this row's calls, as a whole percentage.
-    def percent(kind) = (public_send(kind) * 100.0 / calls).round
+    def percent(count) = (count * 100.0 / calls).round
   end
 
   module_function

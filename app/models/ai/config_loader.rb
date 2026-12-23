@@ -10,10 +10,9 @@ module Ai::ConfigLoader
 
   module_function
 
-  # Returns the configuration's digest, whether or not the tables already held it, so a worker can
-  # say which one it loaded (Ai::Health::Worker).
-  # With a block instead of a structure, the block builds it under the lock: a reload reading
-  # saved settings then can't write them back over a later save's reload.
+  # Returns the configuration's digest, whether or not the tables already held it. A block given
+  # instead of a structure builds it under the lock, so a reload reading saved settings can't write
+  # them back over a later save's reload.
   def load!(structure = nil, source:)
     # A savepoint inside a caller's transaction (the data migration), so a structure the tables
     # refuse leaves nothing behind even when the caller carries on.

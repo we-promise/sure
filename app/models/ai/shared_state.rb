@@ -4,8 +4,8 @@
 # per-process store in development and test, and a per-process file store in production without
 # REDIS_URL (a Sentinel install, for one).
 module Ai::SharedState
-  # The store's interface is ActiveSupport::Cache's `write`, `read`, `read_multi` and `delete`, so a test can
-  # use a MemoryStore instead of the Redis that parallel test processes share.
+  # The store's interface is ActiveSupport::Cache's `write`, `read`, `read_multi` and `delete`, so a
+  # test can use a MemoryStore instead of the Redis that parallel test processes share.
   ClaimUnavailable = Class.new(StandardError)
 
   # A claim that loses a SET NX can read an absent key when the winner finishes

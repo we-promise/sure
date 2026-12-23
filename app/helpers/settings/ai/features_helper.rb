@@ -6,7 +6,7 @@ module Settings::Ai::FeaturesHelper
 
   # Whether the household has a model, or an agent, that can do the feature.
   def ai_feature_can_run?(feature)
-    Current.family.ai_routes_for(feature).any? { |route| route.agent? || Ai::Routes.servable_by?(feature, route.model) }
+    Ai::Routes.usable(feature, Current.family.ai_routes_for(feature)).any?
   end
 
   def ai_features_can_run? = Ai::Routes::PAGE_FEATURES.any? { ai_feature_can_run?(_1) }

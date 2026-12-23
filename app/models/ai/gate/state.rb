@@ -1,6 +1,6 @@
 # A worker's gate as it last published it (Ai::Gate#publish), in Ai::SharedState: its size, the
-# requests holding a place and waiting for one, how many it has interrupted, and whether a typing hold put
-# any off that haven't started since. It's what the web knows of a local model host
+# requests holding a place and waiting for one, how many it has interrupted, and whether a typing
+# hold put any off that haven't started since. It's what the web knows of a local model host
 # (BackgroundJobHealth.model_gate). Expires, so a dead worker's lapses.
 class Ai::Gate::State
   # Three heartbeats of the worker that refreshes it.
