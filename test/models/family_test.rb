@@ -417,7 +417,7 @@ class FamilyTest < ActiveSupport::TestCase
 
   test "investment subtype regions follow the country until customised" do
     family = families(:dylan_family)
-    family.update!(country: "SE", investment_subtype_regions: nil)
+    family.update!(country: "SE", currency: "SEK", investment_subtype_regions: nil)
     assert_equal [ "se" ], family.investment_subtype_region_codes
 
     family.update!(investment_subtype_regions: [ "", "fr", "se", "xx" ])
@@ -427,9 +427,18 @@ class FamilyTest < ActiveSupport::TestCase
     assert_equal [], family.reload.investment_subtype_region_codes
   end
 
+  test "investment subtype regions include those of a currency from another country" do
+    family = families(:dylan_family)
+    family.update!(country: "US", currency: "CHF", investment_subtype_regions: nil)
+    assert_equal [ "us", "ch" ], family.investment_subtype_region_codes
+
+    family.update!(investment_subtype_regions: [ "us" ])
+    assert_equal [ "us" ], family.investment_subtype_region_codes
+  end
+
   test "a saved investment subtype selection matching the country default stays custom" do
     family = families(:dylan_family)
-    family.update!(country: "SE", investment_subtype_regions: [ "", "se" ])
+    family.update!(country: "SE", currency: "SEK", investment_subtype_regions: [ "", "se" ])
     assert_equal [ "se" ], family.reload.investment_subtype_regions
 
     family.update!(country: "DE")
@@ -438,7 +447,7 @@ class FamilyTest < ActiveSupport::TestCase
 
   test "following the country again clears a custom investment subtype selection" do
     family = families(:dylan_family)
-    family.update!(country: "SE", investment_subtype_regions: [ "fr" ])
+    family.update!(country: "SE", currency: "SEK", investment_subtype_regions: [ "fr" ])
 
     family.update!(follow_country_for_investment_subtypes: "0")
     assert_equal [ "fr" ], family.reload.investment_subtype_regions
@@ -450,7 +459,7 @@ class FamilyTest < ActiveSupport::TestCase
 
   test "changing country keeps a custom investment subtype selection" do
     family = families(:dylan_family)
-    family.update!(country: "SE", investment_subtype_regions: [ "fr" ])
+    family.update!(country: "SE", currency: "SEK", investment_subtype_regions: [ "fr" ])
 
     family.update!(country: "FR")
     family.update!(country: "DE")

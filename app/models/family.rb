@@ -243,13 +243,13 @@ class Family < ApplicationRecord
   end
 
   # Country groups offered when picking an investment account subtype. nil
-  # means "follow the family's country", so a country change carries over;
+  # means "follow the family's country and currency", so a change carries over;
   # any saved selection, even one matching that default, is kept as chosen.
   def investment_subtype_region_codes
-    investment_subtype_regions.nil? ? Investment.default_regions_for_country(country) : investment_subtype_regions
+    investment_subtype_regions.nil? ? Investment.default_regions_for(country: country, currency: currency) : investment_subtype_regions
   end
 
-  # Form-facing switch back to following the family's country.
+  # Form-facing switch back to following the family's country and currency.
   def follow_country_for_investment_subtypes=(value)
     self.investment_subtype_regions = nil if ActiveModel::Type::Boolean.new.cast(value)
   end
