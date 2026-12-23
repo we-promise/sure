@@ -397,14 +397,16 @@ class RecurringTransaction < ApplicationRecord
     self.declared_on ||= Date.current
   end
 
-  # A session restore can bring the series in one chunk and its rules in a
-  # later one. Until the session is done the schedule may be incomplete, so
-  # nothing is generated from it; the session generates once every chunk is in.
-  def restore_in_progress?
+  # The statuses of the session restores that brought this series, none for one
+  # that was not restored. A session can bring the series in one chunk and its
+  # rules in a later one, so while one is importing the schedule may be
+  # incomplete and nothing is generated from it (see OccurrenceGenerator); the
+  # session generates once every chunk is in.
+  def restore_session_statuses
     ImportSourceMapping.joins(:import_session)
                        .where(target_type: "RecurringTransaction", target_id: id)
-                       .where(import_sessions: { status: "importing" })
-                       .exists?
+                       .distinct
+                       .pluck("import_sessions.status")
   end
 
   # Regenerating rebuilds only scheduled, allocation-free, not-yet-due rows;
