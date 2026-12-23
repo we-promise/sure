@@ -32,13 +32,12 @@ env:
   EVAL_RECORDED: "1"
   # A missing cassette fails here rather than skipping, so the gate can't pass without replaying.
   EVAL_REQUIRE_RECORDING: "1"
-  # Most cassettes were recorded against Claude Haiku 5.5 through the Kilo gateway; a matrix entry
-  # can set its own model and AI config file (test/support/ai_configs/evals/). Replay matches each
-  # request by method and URL, so the URL and the batching settings must be the ones the cassettes
-  # were recorded with. Replayed answers need no key; the files only need one to build the endpoint.
+  # The cassettes were recorded against Claude Haiku 5.5 through the Kilo gateway. Replay matches
+  # each request by method and URL, so the URL and the batching settings must be the ones the
+  # cassettes were recorded with. Replayed answers need no key; the file only needs one to build the
+  # endpoint.
   EVAL_MODEL: anthropic/claude-haiku-5.5
   AI_KEY_KILO: recorded
-  AI_KEY_OPENAI: recorded
 
 jobs:
   recorded_evals:
@@ -66,18 +65,14 @@ jobs:
       fail-fast: false
       matrix:
         # Replay is deterministic, so each floor is the recorded accuracy less one sample:
-        # 96.0% of 50, 94.44% of 90, and 93.48% of 92.
+        # 96.0% of 50, 94.44% of 90, and 95.65% of 92.
         include:
           - dataset: categorization_golden_v1_light
             threshold: "94"
           - dataset: merchant_detection_golden_v1
             threshold: "93.3"
-          # Recorded on native OpenAI, so it measures the standard prompt production uses there:
-          # no gateway URL and no context window, as on OpenAI.
           - dataset: merchant_enhancement_golden_v1
-            threshold: "92.3"
-            model: gpt-4.1
-            config: openai
+            threshold: "94.5"
 
     steps:
       - name: Checkout code
@@ -115,7 +110,6 @@ jobs:
         env:
           EVAL_DATASET: ${{ matrix.dataset }}
           EVAL_THRESHOLD: ${{ matrix.threshold }}
-          EVAL_MODEL: ${{ matrix.model || env.EVAL_MODEL }}
           # ai:installed_config loads it into the fresh database, as an AI worker does at boot.
-          AI_CONFIG: test/support/ai_configs/evals/${{ matrix.config || 'kilo' }}.yml
+          AI_CONFIG: test/support/ai_configs/evals/kilo.yml
         run: bundle exec rake evals:ci_regression
