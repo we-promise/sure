@@ -200,9 +200,12 @@ serve:
 3. **Require it** in the `needs:` of the features that use it in `Ai::Routes::MATRIX`, then
    regenerate the routing table (`bin/rails ai:routes_doc`).
 4. **Check it**, if a small made-up request can show the model has it: add it to
-   `Ai::Health::Probe::CAPABILITIES` with its check. Otherwise the provider's page shows it as declared.
+   `Ai::Health::Probe::CAPABILITIES` with its check.
 5. **Declare it** in the presets whose models have it, and add it to a model in
    `config/ai.example.yml`'s comment that lists capabilities.
+
+**More rules**
+
 - **A new feature is a row in `Ai::Routes::MATRIX`**, with `sends:` keys described in
   `config/locales/models/ai/en.yml`, and its key is permanent once released. Regenerate the table
   below with `bin/rails ai:routes_doc`; `ai_routing_matrix_test` fails when it's stale.
@@ -620,7 +623,6 @@ route that answered that item on each side. Nothing is applied.
   `:shadow_categorize` on a shadow run.
 - `perform_enqueued_jobs` around `Ai::GenerationJob.perform_now(:categorize, …)` runs the shadow
   job too (`test/jobs/ai/shadow_job_test.rb`).
-
 
 ## Documents
 

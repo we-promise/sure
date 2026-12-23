@@ -100,7 +100,7 @@
 
   ## An external assistant: chat goes to an agent gateway, here the OpenClaw that
   ## compose.example.ai.yml runs with `--profile external-assistant`. It answers only chat, and
-  ## only for households that choose "External" on Settings → AI features. Uncommenting it needs
+  ## only for households that let it, on Settings → AI features. Uncommenting it needs
   ## OPENCLAW_GATEWAY_TOKEN set on the AI workers, matching the gateway's.
 #   - name: external_assistant
 #     protocol: compatible                 # compatible (OpenAI's API) | anthropic | jev; a preset sets it for you

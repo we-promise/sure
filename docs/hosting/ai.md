@@ -153,9 +153,9 @@ chat turn timeout ≥ (1 + tool rounds) × endpoint timeout + tool execution
 
 Lowering the tool rounds is usually the cheaper lever, because it divides the first term: with 2
 rounds and a 300-second endpoint timeout a turn needs `(1 + 2) × 300 = 900` seconds of model time;
-add headroom and set 1200. Long tool chains then end earlier, with a clear "exceeded the tool-call
-limit" error rather than a timeout. Turn **Streaming** off on the endpoint only for a server that
-can't stream: replies then appear only once they're whole, and a turn that runs out of tool rounds
+add headroom and set 1200. Long tool chains then end earlier, with an answer from what the model has
+found so far rather than a timeout. Turn **Show replies as they're written** off on
+the provider's page only for a server that can't stream: replies then appear only once they're whole, and a turn that runs out of tool rounds
 fails instead of answering.
 
 AI jobs run one at a time by default (`RAILS_AI_MAX_THREADS=1`), which suits a local model with one
@@ -208,8 +208,8 @@ the model if it can do more or less.
 <!-- /ai:presets_doc -->
 
 Any other server that speaks OpenAI's chat completions API (Groq, Together AI, a gateway of your
-own) works as a **Custom** endpoint: protocol **compatible**, its URL, and its models with what each
-can do.
+own) works: under **Add provider**, choose **Set up a provider**, enter its address, then add its models with
+what each can do.
 
 ### OpenAI
 
@@ -271,8 +271,8 @@ on your own network), and put its model first in the Categories route.
   https://decisionmodels.io/models). OpenRouter's free decisions model is
   `parallel/decisions-fast:free`.
 - **Parallel requests.** Jev answers one transaction per request, so a batch runs as parallel
-  requests: 8 at a time on TypeSafe's API, one at a time on a local server unless the endpoint's
-  **Parallel requests** says more.
+  requests: 8 at a time on TypeSafe's API, one at a time on a local server unless the provider's
+  **Requests at once** says more.
 - **Confidence threshold.** Only answers from TypeSafe's Jev are held back by the household's
   threshold (**Settings → AI features**, under Categories, a preview feature), since only its confidence has been
   checked. Other decision models' answers, and a self-hosted server's, always apply.
@@ -342,7 +342,8 @@ counted.
 - **Add our key** to any outside provider the server lists (not one on your own network, or an
   agent). Every call the household makes to it then uses that key, and it pays for them. A saved key
   is checked on an AI worker. The household can then add models of its own there, picked from the
-  provider's list; they always run on its key.
+  provider's list; they always run on its key. **Edit** corrects a model's price or what it can do,
+  and keeps its place in lists.
 - Set **our limit** on what its own keys may spend each month.
 
 **With one household**, these are the server's own settings, so AI features shows the server's models
@@ -365,7 +366,7 @@ on Anthropic too.
 Each household decides which AI features send its data. A family admin has a switch for Chat, Categories, Merchants, Bills and PDF import on **Settings → AI features**, and one for document search on **Settings → Documents**. While a feature is off, its row says what turning it on would send, and to which providers, including those used only when the first is down. A switch applies at once.
 
 - **A new household starts with every feature off.** At onboarding, an admin who is the household's only member and chooses AI also turns every feature on; the step says so and lists what each sends. In a household with other members, each person's answer covers only their own account, and the admin turns features on in Settings. Nothing at onboarding turns a feature off.
-- **Categories and Merchants run from a rule.** Turning one on adds a rule for new transactions, after the household's other rules, unless one already has that action. If the rule is off or deleted, the row says so and offers to start it. Turning the feature off leaves the rule alone.
+- **Categories and Merchants run from a rule.** Turning one on adds a rule for new transactions, after the household's other rules, or turns the existing one back on if it was off. If the rule is later turned off or deleted, the row says so and offers to start it. Turning the feature off leaves the rule alone.
 - **Categories and Merchants also have the switch on their own pages.** A panel at the top of **Settings → Categories** and **Settings → Merchants** shows, in rule order, everything that fills them in: the household's rules, what Sure learned from its history (no AI, on this server) and AI. **Tune** there opens the settings for learning from history, which used to be **Settings → Classifier**.
 - **A feature with no model that can do it has no switch**, unless it's already on, so it can always be turned off.
 - **Members also need their own AI switch** for chat, bills and document search. PDF import doesn't: uploading the PDF is the request.
@@ -561,9 +562,8 @@ Sure reads an uploaded PDF in one of four ways, then checks what the model retur
 | **OCR** | The PDF import route has a model with **OCR** | Each page as an image to the OCR model, then its transcription to the text model |
 
 - **PDF import needs a model with structured output on its route.** A model without **Vision**
-  imports PDFs with a text layer as text; a scan is refused and fails with the reason. The model's check
-  shows the Vision check as not supported when it recognizes the refusal (llama.cpp's and Ollama's
-  "image input is not supported"), and as failing when the server words it differently.
+  imports PDFs with a text layer as text; a scan is refused and fails with the reason. The provider's
+  check says when the server doesn't take images for the model.
 - **Auto, the default, tries them in that order**, skipping a way the model can't do. A scan with no
   text layer is never sent as empty text. The next statement for the same account and model starts
   from the way that last passed.
@@ -680,7 +680,7 @@ curl -X POST https://your-sure-instance/mcp \
 
 #### OpenClaw Gateway Example
 
-[OpenClaw](https://github.com/openclaw/openclaw) is an AI agent gateway that exposes agents as OpenAI-compatible endpoints. `compose.example.ai.yml` runs one with `--profile external-assistant`. Add it as an agent endpoint with the URL `http://openclaw:18789/v1` (or `http://your-openclaw-host:18789/v1`), the gateway's token as its key, and the agent's name as its **Agent ID**.
+[OpenClaw](https://github.com/openclaw/openclaw) is an AI agent gateway that exposes agents as OpenAI-compatible endpoints. `compose.example.ai.yml` runs one with `--profile external-assistant`. Add it as an agent endpoint with the URL `http://openclaw:18789/v1` (or `http://your-openclaw-host:18789/v1`), the gateway's token as its key, and the agent's name under **Which agent**.
 
 **OpenClaw setup requirements:**
 - The gateway must have `chatCompletions.enabled: true` in its config
@@ -788,7 +788,7 @@ AI work runs in the Sidekiq `worker`, in capsules of its own, so a slow model ca
 - **Chat has its own threads,** as many as `RAILS_AI_MAX_THREADS`, so it never waits for a background job's thread. With **Answer chat first** turned on, it goes first at a local model too (next point).
 - **With Answer chat first turned on, a local model host takes requests in lane order.** Each worker asks a llama.cpp server how many slots it has (`/props`) and sends it at most that many AI requests at once, or the endpoint's parallel requests (one by default) for another server. A PDF import or document waits for a slot; a background job that finds none free runs again a few seconds later, and a chat or another interactive request interrupts background work, which is sent again afterwards; a request interrupted twice then runs to its end. The interrupted request's work is lost, and llama.cpp stops reading a long prompt only between batches, so a chat can wait for one batch. With two or more slots, one is kept for interactive requests. Local requests give up connecting after 10 seconds, so a host that's off doesn't hold a slot. Through an HTTP proxy, an interrupt frees the server only if the proxy also closes its connection to it, and a dead host answers only after the proxy's own timeout, so put local model hosts in `NO_PROXY`. Each worker process keeps its own count, so use one worker process with this setting. With the setting off (the default), Sure sends local requests as they come and the server queues them itself.
 - **Prompt and background work take turns.** The `ai` capsule picks between `ai_prompt` and `ai_background` at random on each fetch, so a long PDF backlog can't stop categorization. For a household running a local model on its own hardware, **Answer chat first** under **Settings → Server AI** (or `ai_local_chat_first: true` in the AI config file) runs waiting PDF imports and document indexing before background work instead; background work then waits while any prompt work is queued. It also makes **Stop** in chat close the request to the model at once, which frees the model server; without it, a Stop shows at once but the request ends when the model sends its next piece of text. Neither interrupts the AI job already running. Auto-categorization, merchant-detection and merchant-enhancement jobs run one batch each, of at most the model's **items per call** (default `25`), fewer if the batch doesn't fit the context window, and enqueue the rest at the back of the queue, so a large run takes turns with other households' work; PDF import and chat jobs can make several calls. With one AI thread, a PDF import waits behind the AI job already running.
-- **Visible waiting:** a chat that waits for another interactive request at its local model host says "Waiting in line ..." in its bubble. A chat still in the queue, or waiting for its model host, isn't given up on: the chat turn timeout counts from when its job starts. A message whose job never started is queued again after a minute, and after ten minutes the chat offers Retry instead.
+- **Waiting isn't failing:** a chat still in the queue, or waiting for its model host, shows "Thinking ..." and isn't given up on: the time limit counts from when its job starts. A message whose job never started is queued again after a minute, and after ten minutes the chat offers Retry instead.
 - **Chat reservation:** with **Answer chat first** turned on, while you click into or type in the chat box, and chat's model is local, that host starts no new PDF or background AI request for 60 seconds, so your message reaches the model next. PDF requests wait, and background jobs come back later; a request that is already running isn't interrupted until you send the message, which also ends the hold. Back-to-back holds stop after 15 minutes and resume 60 seconds later, so background AI work gets a turn. While work is put off, a bubble above the chat box shows the countdown, or says one is still finishing. A cloud model holds nothing. With an external assistant, whose own models may be on any of your local model hosts, typing and the assistant's whole answer hold new background requests off all of them; PDF requests still start, and a request or a local Jev batch already running finishes first. With the setting off, nothing is held.
 - **One AI thread suits a model that serves one request at a time,** such as a local model on CPU: background calls then run back to back, keeping the model's prompt cache warm. If your provider serves requests in parallel (hosted APIs, or a local server with several slots), raise `RAILS_AI_MAX_THREADS`, and `RAILS_MAX_THREADS` by the same amount so the default capsule keeps its threads. It also sets how many chats the worker answers at once, external assistant chats included. An agent that answers one chat at a time, such as OpenClaw on one local model, gains nothing from more: the next chat only waits in the agent instead of in the queue, with its time already running.
 - **The worker must load `config/sidekiq.yml`,** as `bundle exec sidekiq` does by default. A worker started with its own queue list (`sidekiq -q …`, a custom Helm `worker.command`) doesn't get the AI capsules. If no worker polls `ai_interactive`, `ai_prompt` and `ai_background`, **System health** (`/admin/system_health`) and the site-wide banner report "No worker is processing the AI queues", and the chat page warns that responses may not be delivered. Keep `-C config/sidekiq.yml`; adding `-q ai_interactive -q ai_prompt -q ai_background` also works, but AI jobs then share that worker's threads, and chat has no threads of its own.
@@ -989,8 +989,8 @@ it declares:
 | Judge | One made-up transaction |
 
 Your data is never sent, but a paid provider charges for these requests. An external assistant is only
-asked for its list of models, never sent a chat. Streaming, reasoning and confidence are shown as
-declared only. A model checked less than a minute ago isn't checked again. Results are kept for 24
+asked for its list of models, never sent a chat. Streaming, thinking and calibrated confidence
+aren't checked. A model checked less than a minute ago isn't checked again. Results are kept for 24
 hours in Sidekiq's Redis, with their age. They appear on an open page as they arrive when Action Cable
 uses Redis; in development, reload it yourself.
 
@@ -1174,8 +1174,8 @@ tables are in [mcp.md](mcp.md#available-tools).
 ### Tool rounds
 
 - The cap counts **rounds** (model round-trips), not individual calls;
-  parallel calls in one round count once. Default 8, set as **Tool rounds per
-  chat turn**. After the last round the model answers once more without tools,
+  parallel calls in one round count once. Default 8, set as **Rounds of
+  lookups**. After the last round the model answers once more without tools,
   so the chat gets an answer.
 - Tool failures do not raise out of the turn. `Assistant::FunctionToolCaller`
   returns `{error:, hint:}` results, and the system prompt tells the model to
@@ -1295,11 +1295,11 @@ models and routes. Or write a file with `bin/rails ai:export_config` and set `AI
 | Variable | What it set | Now |
 | --- | --- | --- |
 | `OPENAI_ACCESS_TOKEN` | The OpenAI key, or any OpenAI-compatible server's | The **Key** of an endpoint named `openai` (or `openai_compatible` with a custom URL) |
-| `OPENAI_URI_BASE` | A custom OpenAI-compatible server | That endpoint's **URL** |
+| `OPENAI_URI_BASE` | A custom OpenAI-compatible server | That endpoint's **Address** |
 | `OPENAI_MODEL` | The model every feature used | A model on that endpoint, in the routes |
 | `OPENAI_REQUEST_TIMEOUT` | Each request's timeout | The endpoint's **Timeout (seconds)** |
 | `OPENAI_EXTRA_HEADERS` | Extra headers, a JSON object; a `{session_id}` value became the chat's id | The endpoint's **Extra headers (JSON)**, with `{session_id}` as before ([Extra headers](#extra-headers)) |
-| `OPENAI_SUPPORTS_STREAMING` | Whether chat streamed | The endpoint's **Streaming** |
+| `OPENAI_SUPPORTS_STREAMING` | Whether chat streamed | The endpoint's **Show replies as they're written** |
 | `OPENAI_SUPPORTS_RESPONSES_ENDPOINT` | OpenAI's Responses API | The endpoint's **Responses API** |
 | `OPENAI_SUPPORTS_PDF_PROCESSING` | PDF import on a custom server | The model's **Vision** and **Documents** |
 | `LLM_PROVIDER` | OpenAI-compatible or Anthropic first | The order of each route |
@@ -1308,23 +1308,23 @@ models and routes. Or write a file with `bin/rails ai:export_config` and set `AI
 | `LLM_MAX_RESPONSE_TOKENS` | The reply limit | The model's **Answer limit** |
 | `LLM_MAX_ITEMS_PER_CALL` | Transactions per background call | The model's **Items per call** |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_ACCESS_TOKEN` | The Anthropic key | The **Key** of an endpoint named `anthropic` |
-| `ANTHROPIC_BASE_URL` | An Anthropic-compatible gateway | That endpoint's **URL** |
+| `ANTHROPIC_BASE_URL` | An Anthropic-compatible gateway | That endpoint's **Address** |
 | `ANTHROPIC_MODEL` | The Anthropic model | A model on that endpoint, in the routes |
 | `ANTHROPIC_MAX_TOKENS` | The reply limit | The model's **Answer limit** |
 | `ANTHROPIC_REQUEST_TIMEOUT` | Each request's timeout | The endpoint's **Timeout (seconds)** |
 | `JEV_API_KEY`, `JEV_ENDPOINT`, `JEV_MODEL` | Jev for categorization | An endpoint from a Jev preset, its model first in the Categories route |
-| `JEV_CONCURRENCY` | Parallel Jev requests | The endpoint's **Parallel requests** |
+| `JEV_CONCURRENCY` | Parallel Jev requests | The endpoint's **Requests at once** |
 | `JEV_REQUEST_TIMEOUT` | Each Jev request's timeout | The endpoint's **Timeout (seconds)** |
 | `CATEGORIZATION_PROVIDER` | Jev or the LLM for categorization | The order of the Categories route |
-| `EMBEDDING_URI_BASE`, `EMBEDDING_ACCESS_TOKEN` | The embedding server | An endpoint named `embed`, with **Use the URL as written** |
+| `EMBEDDING_URI_BASE`, `EMBEDDING_ACCESS_TOKEN` | The embedding server | An endpoint named `embed`, with **Use the address as written** |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | The embedding model and its size | The model and its **Embedding dimensions**, chosen on **Documents** |
 | `VECTOR_STORE_PROVIDER` | Where documents are indexed | **Store** on **Documents** (`vector_store_backend` in the file) |
-| `EXTERNAL_ASSISTANT_URL`, `EXTERNAL_ASSISTANT_TOKEN` | The external assistant | An endpoint named `external_assistant`, with **External agent** on |
-| `EXTERNAL_ASSISTANT_AGENT_ID`, `EXTERNAL_ASSISTANT_MODEL` | Which agent | Its **Agent ID** and model |
-| `EXTERNAL_ASSISTANT_ALLOWED_EMAILS` | Who may use it | Its **Allowed emails** |
-| `ASSISTANT_MAX_TOOL_CALL_ITERATIONS` | Tool rounds per chat turn | **Tool rounds per chat turn** under **Routes → Options** (`ai_max_tool_rounds`) |
-| `AI_RESPONSE_TIMEOUT` | The chat turn timeout | **Chat turn timeout** under **Routes → Options** (`ai_response_timeout`) |
-| `AI_LOCAL_CHAT_FIRST` | Answer chat first | **Answer chat first** under **Routes → Options** (`ai_local_chat_first`) |
+| `EXTERNAL_ASSISTANT_URL`, `EXTERNAL_ASSISTANT_TOKEN` | The external assistant | An agent named `external_assistant` |
+| `EXTERNAL_ASSISTANT_AGENT_ID`, `EXTERNAL_ASSISTANT_MODEL` | Which agent | Its **Which agent** and model |
+| `EXTERNAL_ASSISTANT_ALLOWED_EMAILS` | Who may use it | Its **Who can use it** |
+| `ASSISTANT_MAX_TOOL_CALL_ITERATIONS` | Tool rounds per chat turn | **Rounds of lookups** on **Server AI**, under **Chat replies** (`ai_max_tool_rounds`) |
+| `AI_RESPONSE_TIMEOUT` | The chat turn timeout | **Time limit** in the same place (`ai_response_timeout`) |
+| `AI_LOCAL_CHAT_FIRST` | Answer chat first | **Answer chat first** in the same place (`ai_local_chat_first`) |
 
 The endpoint names in the table are the ones the variables created, so a file or page that keeps
 them keeps the household keys, models and route entries on them. Variables that nothing reads any
