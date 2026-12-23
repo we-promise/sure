@@ -3019,6 +3019,100 @@ end
     assert_match(/NOTEVISMARKER/, response.body)
   end
 
+  test "standard list hides notes by default" do
+    family = families(:empty)
+    sign_in users(:empty)
+    family.accounts.each { |a| a.entries.delete_all }
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, notes: "NOTEVISMARKER hidden by default")
+
+    get transactions_url
+
+    assert_response :success
+    assert_no_match(/NOTEVISMARKER/, response.body)
+  end
+
+  test "standard list shows notes under the transaction when show notes is enabled" do
+    family = families(:empty)
+    sign_in users(:empty)
+    user = users(:empty)
+    user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => false, "transactions_show_notes" => true))
+    family.accounts.each { |a| a.entries.delete_all }
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    entry = create_transaction(account: account, notes: "NOTEVISMARKER shown in the standard list")
+
+    get transactions_url
+
+    assert_response :success
+    row = Nokogiri::HTML(response.body).at_css("turbo-frame##{ActionView::RecordIdentifier.dom_id(entry)}")
+    assert row, "expected the transaction row to render"
+    note = row.at_css("p.privacy-sensitive[title='NOTEVISMARKER shown in the standard list']")
+    assert note, "expected the note as an extra line in the row"
+    assert_equal "NOTEVISMARKER shown in the standard list", note.text.strip
+  end
+
+  test "lists show the note edited in the transfer drawer" do
+    transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:credit_card), amount: 25)
+    outflow_entry = transfer.outflow_transaction.entry
+    inflow_entry = transfer.inflow_transaction.entry
+    assert_nil outflow_entry.notes
+    assert_nil inflow_entry.notes
+
+    each_list_layout do
+      patch transfer_url(transfer), params: { transfer: { notes: "NOTEVISMARKER from the drawer" } }
+
+      get transactions_url
+      assert_equal "NOTEVISMARKER from the drawer", rendered_row_note(outflow_entry)
+
+      # The transactions page lists a transfer once, as its outflow.
+      get account_url(accounts(:credit_card), tab: "activity")
+      assert_equal "NOTEVISMARKER from the drawer", rendered_row_note(inflow_entry)
+    end
+  end
+
+  test "a transfer without a note of its own shows the entry's note" do
+    transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:credit_card), amount: 25)
+    entry = transfer.outflow_transaction.entry
+    entry.update!(notes: "NOTEVISMARKER bank memo")
+
+    each_list_layout do
+      get transactions_url
+      assert_equal "NOTEVISMARKER bank memo", rendered_row_note(entry)
+    end
+  end
+
+  test "lists hide the transfer note from a viewer without access to the inflow account" do
+    member = users(:family_member)
+    inflow_account = @user.family.accounts.create!(name: "Not shared", balance: 0, currency: "USD", owner: @user, accountable: Depository.new)
+    assert_not member.accessible_accounts.exists?(id: inflow_account.id)
+    transfer = create_transfer(from_account: accounts(:depository), to_account: inflow_account, amount: 25)
+    transfer.update!(notes: "NOTEVISMARKER private")
+    outflow_entry = transfer.outflow_transaction.entry
+    outflow_entry.update!(notes: "NOTEVISMARKER bank memo")
+
+    sign_in member
+    each_list_layout(member) do
+      get transactions_url
+      assert_equal "NOTEVISMARKER bank memo", rendered_row_note(outflow_entry)
+      assert_no_match(/NOTEVISMARKER private/, response.body)
+    end
+  end
+
+  test "lists show the note of a grouped split's parent" do
+    parent = create_transaction(account: accounts(:depository), amount: 100, notes: "NOTEVISMARKER original memo")
+    parent.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
+    parent.child_entries.each { |child| child.update!(notes: nil) }
+
+    each_list_layout do
+      get transactions_url
+      assert_select ".privacy-sensitive[title='NOTEVISMARKER original memo']", text: "NOTEVISMARKER original memo", count: 1
+    end
+
+    @user.update!(preferences: @user.preferences.merge("transactions_show_notes" => false))
+    get transactions_url
+    assert_no_match(/NOTEVISMARKER/, response.body)
+  end
+
   test "compact transfer row keeps from-to info in the name tooltip instead of a subtitle" do
     family = families(:empty)
     sign_in users(:empty)
@@ -3561,6 +3655,22 @@ end
   end
 
   private
+    # Runs the block in the standard list and in the compact table, with notes on.
+    def each_list_layout(user = @user)
+      [ false, true ].each do |compact|
+        user.update!(preferences: (user.reload.preferences || {}).merge(
+          "transactions_show_notes" => true, "preview_features_enabled" => compact, "transactions_compact" => compact
+        ))
+        yield
+      end
+    end
+
+    def rendered_row_note(entry)
+      row = Nokogiri::HTML(response.body).at_css("turbo-frame##{ActionView::RecordIdentifier.dom_id(entry)}")
+      assert row, "expected the row of #{entry.name} to render"
+      row.at_css(".privacy-sensitive[title^='NOTEVISMARKER']")&.text&.strip
+    end
+
     def create_immediate_rule
       @user.family.rules.create!(
         name: "Immediate", resource_type: "transaction", active: true, apply_immediately: true,
