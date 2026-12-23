@@ -86,9 +86,25 @@ class FixBrexCashEntrySigns < ActiveRecord::Migration[8.1]
     # Held until the migration commits. An edit in progress is waited for and
     # then seen by the statements that follow, so it is not flipped over.
     def lock_inverted_rows
+      lock_their_transfers
       select_all(<<~SQL).map { |row| row["transaction_id"] }
         #{INVERTED_ROWS}
         FOR UPDATE OF entries, transactions
+      SQL
+    end
+
+    # Taken before the legs, the order confirm! and an unlink use, so neither
+    # deadlocks with this migration.
+    def lock_their_transfers
+      execute(<<~SQL)
+        WITH inverted AS (
+          #{INVERTED_ROWS}
+        )
+        SELECT id FROM transfers
+        WHERE inflow_transaction_id IN (SELECT transaction_id FROM inverted)
+          OR outflow_transaction_id IN (SELECT transaction_id FROM inverted)
+        ORDER BY id
+        FOR UPDATE
       SQL
     end
 
