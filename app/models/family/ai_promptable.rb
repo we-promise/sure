@@ -104,8 +104,8 @@ module Family::AiPromptable
   end
 
   # The prompt folder this family sends for an overridable key: its version's, else the one its first
-  # LLM entry names or that suits its provider, else the feature's default. A Jev family's route only judges, so the LLM that reads
-  # the prompt is its shadow's.
+  # LLM entry names or that suits its provider, else the feature's default. A Jev family's route only
+  # judges, so the LLM that reads the prompt is its comparison's.
   def ai_prompt_folder(key, version: ai_prompt_version(key))
     feature = Ai::Prompt::OVERRIDES.key(key.to_sym) || raise(KeyError, "no AI feature reads the #{key} override")
     chosen = Ai::Prompt.version_folder(feature, version) and return chosen
