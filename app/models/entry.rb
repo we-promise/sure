@@ -318,6 +318,15 @@ class Entry < ApplicationRecord
     end
   end
 
+  # Makes an automatically excluded pending a normal entry again. Re-checks the
+  # mark under the row locks: a user who excluded the entry since it was loaded
+  # has cleared it, and their exclusion must stand.
+  def reactivate_auto_excluded_pending!
+    with_split_lock do
+      update!(excluded: false) if auto_excluded_pending? # also drops the mark
+    end
+  end
+
   # Retroactively reconcile pending transactions that have a matching posted version
   # This handles duplicates created before reconciliation code was deployed
   #

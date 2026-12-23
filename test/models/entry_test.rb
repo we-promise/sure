@@ -682,6 +682,16 @@ class EntryTest < ActiveSupport::TestCase
     assert_not pending.reload.auto_excluded_pending?
   end
 
+  test "reactivate_auto_excluded_pending! leaves an entry the user excluded since it was loaded" do
+    pending = reconcile_against_another_purchase
+    assert pending.auto_excluded_pending?
+    Entry.find(pending.id).update!(excluded: true)
+
+    pending.reactivate_auto_excluded_pending!
+
+    assert pending.reload.excluded?
+  end
+
   test "reconcile_pending_duplicates suggests no fuzzy match when the exact match is ambiguous" do
     account = accounts(:depository)
     first = create_pending(account, date: 3.days.ago.to_date, amount: 5)
