@@ -27,13 +27,16 @@ class Settings::Ai::FeaturesController < Settings::Ai::BaseController
     key = Family::AiSettings::AI_RULE_ACTIONS.keys.find { _1.to_s == params[:key] }
     return head :not_found unless key
 
-    Current.family.add_ai_rule!(key) || Current.family.ai_rules(key).find_each { _1.update!(active: true) }
+    Current.family.start_ai_rule!(key)
     respond(key, notice: t(".started", feature: helpers.feature_name(key)))
   end
 
   private
+    # The button shows only while everything is off, so a page left open can ask again: rows already
+    # on stay as they are, and nobody is emailed about them twice.
     def turn_on_all
-      redirect_to settings_ai_features_path, notice: turn_on(Ai::Routes::PAGE_FEATURES.select { helpers.ai_feature_can_run?(_1) })
+      keys = Ai::Routes::PAGE_FEATURES.select { helpers.ai_feature_can_run?(_1) && !Current.family.ai_consented?(_1) }
+      redirect_to settings_ai_features_path, notice: (turn_on(keys) if keys.any?)
     end
 
     def turn_on(keys)

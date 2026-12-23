@@ -15,7 +15,7 @@ RSpec.describe 'API V1 Auth', type: :request do
   end
   let(:family) do
     Family.create!(name: 'Auth Docs Family', currency: 'USD', locale: 'en', date_format: '%m-%d-%Y')
-          .tap { |record| record.consent_ai!(Ai::Routes.consent_keys, by: nil) }
+          .tap { |record| record.consent_ai!(Ai::Routes::CONSENT_ROWS, by: nil) }
   end
   let(:user) do
     family.users.create!(
