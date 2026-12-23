@@ -160,7 +160,6 @@ flowchart LR
   `use_no_ai` configures nothing.
 - `test/architecture/ai_agreement_test.rb` asks every entry point in each setup the provider code
   supports (`test/support/ai_legacy_setups.rb`) and fails when one disagrees with the router.
-  Chat's entry points are on its allowlist until each declares `requires_ai :chat`.
 - `ai_config_test.rb` checks that the deprecated ENV path routes each feature to the provider and
   model the provider code uses; `ai_feature_guard_test.rb` that every action starting an AI feature
   declares `requires_ai`.

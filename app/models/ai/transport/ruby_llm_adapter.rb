@@ -59,7 +59,7 @@ module Ai::Transport::RubyLlmAdapter
     #   place at the gate while it connects, so a host that's off or firewalled mustn't hold it for
     #   the whole request timeout (RubyLLM's connect_timeout is nil, the request timeout);
     # - split_think_tags: a Chat Completions model that opens with a think block sends its reasoning
-    #   separately, so the content this parses is the answer (the other protocols split thinking themselves).
+    #   separately, so the content parsed here is the answer (other protocols split it themselves).
     def ruby_llm_context(timeout: endpoint.timeout_seconds)
       @ruby_llm_contexts ||= {}
       @ruby_llm_contexts[timeout] ||= RubyLLM.context do |config|
@@ -124,10 +124,9 @@ module Ai::Transport::RubyLlmAdapter
     # prompt as Sure renders it. Tools run one at a time, in the model's order: no tool declares yet
     # whether it writes, and two writes in one round mustn't run at once. Once the turn has had its
     # rounds of tools, the model is asked to answer without them, in the same run, so the history
-    # trimmed below stays trimmed. RubyLLM's own round limit,
-    # one higher, ends a turn whose gateway calls tools anyway. The final answer is asked for as the
-    # reply starts (before_message), which only a streamed reply announces, so an endpoint that
-    # doesn't stream gets RubyLLM's round limit alone.
+    # trimmed below stays trimmed. RubyLLM's own round limit, one higher, ends a turn whose gateway
+    # calls tools anyway. The final answer is asked for as the reply starts (before_message), which
+    # only a streamed reply announces, so an endpoint that doesn't stream gets RubyLLM's limit alone.
     def run_converse(request, &on_chunk)
       return converse_in_memory(request) if request.prompt
       chat = request.chat

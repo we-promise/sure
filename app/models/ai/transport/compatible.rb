@@ -1,5 +1,4 @@
-# The OpenAI API, whoever runs it: OpenAI, Gemini's compatible API, OpenRouter,
-# LiteLLM, llama.cpp, Ollama, vLLM, LM Studio, embedding servers and the external assistant.
+# The OpenAI API, whoever runs it: OpenAI, a gateway, a local model server or an external assistant.
 class Ai::Transport::Compatible < Ai::Transport::Base
   include Ai::Transport::RubyLlmAdapter
   include Ai::Transport::JsonMode
@@ -155,13 +154,11 @@ class Ai::Transport::Compatible < Ai::Transport::Base
       end
     end
 
-    # An OpenRouter endpoint without a URL is OpenRouter's, as for ruby-openai's client.
     def ruby_llm_api_base
       return endpoint.base_url.chomp("/") if endpoint.exact_base_url && endpoint.base_url
       return endpoint.base_url.presence || OCR_PRESETS[endpoint.preset] if OCR_PRESETS.key?(endpoint.preset)
 
-      base = endpoint.base_url.presence || (Ai::Transport::Http::OPENROUTER_BASE if ruby_llm_provider == :openrouter)
-      Ai::Transport::Http.compatible_base(base)
+      Ai::Transport::Http.openai_base(endpoint)
     end
 
     def configure_provider(config)
