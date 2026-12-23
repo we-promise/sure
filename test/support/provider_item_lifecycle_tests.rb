@@ -122,6 +122,72 @@ module ProviderItemLifecycleTests
       end
     end
 
+    test "lifecycle: a linked new account starts from the provider's name and currency with a zero balance, as the provider account adjusts them" do
+      provider_item.class.any_instance.stubs(:sync_later)
+      payload = api_accounts_for([ "starting-new-1" ]).first
+      # Only a fallback: a currency the provider account stored wins over it.
+      provider_item.provider_accounts.klass.stubs(:currency_for).returns("JPY")
+
+      with_memory_cache do
+        account_flow_class.any_instance.stubs(:fetch_accounts).returns([ payload ])
+        account_flow.link_new_accounts!(account_ids: [ "starting-new-1" ], accountable_type: selectable_accountable_type)
+      end
+
+      provider_account = provider_item.provider_accounts.find_by!(external_id_column => "starting-new-1")
+      provider_account_class = provider_account.class
+      kit_attributes = {
+        name: provider_account_class.name_for(payload),
+        balance: 0,
+        currency: provider_account.currency.presence || provider_account_class.currency_for(payload),
+        accountable_attributes: provider_account_class.default_accountable_attributes(selectable_accountable_type)
+      }
+      assert_equal expected_starting_attributes(provider_account, kit_attributes), starting_attributes(provider_account.account)
+    end
+
+    test "lifecycle: an account set up starts from the provider account's name, balance and currency, as the provider account adjusts them" do
+      provider_item.class.any_instance.stubs(:sync_later)
+      account_flow_class.any_instance.stubs(:fetch_accounts).returns(api_accounts_for([ "starting-setup-1" ]))
+      account_flow.import_accounts_with_user_facing_error
+      provider_account = provider_item.provider_accounts.find_by!(external_id_column => "starting-setup-1")
+      provider_account.update_columns(current_balance: 123.45, currency: (%w[EUR JPY] - [ provider_item.family.currency ]).first)
+      expected_balance = provider_account.balance_for(selectable_accountable_type)
+
+      account_flow.complete_setup!(account_types: { provider_account.id.to_s => selectable_accountable_type }, account_subtypes: {})
+
+      expected_subtype = { "Depository" => Depository::DEFAULT_SUBTYPE, "CreditCard" => CreditCard::DEFAULT_SUBTYPE }[selectable_accountable_type]
+      kit_attributes = {
+        name: provider_account.name,
+        balance: expected_balance,
+        currency: provider_account.currency.presence || provider_item.family.currency,
+        accountable_attributes: expected_subtype ? { subtype: expected_subtype } : {}
+      }
+      assert_equal expected_starting_attributes(provider_account, kit_attributes), starting_attributes(provider_account.reload.account)
+      assert_not_equal 0, expected_balance
+    end
+
+    test "lifecycle: linking and setup both start a new account from the provider account's starting attributes" do
+      provider_item.class.any_instance.stubs(:sync_later)
+      seen = []
+      provider_item.provider_accounts.klass.any_instance.stubs(:new_account_attributes).with do |accountable_type, attributes|
+        seen << [ accountable_type, attributes.keys.sort ]
+      end.returns(name: "Hook name", balance: 42, cash_balance: 7, currency: "EUR", accountable_attributes: {})
+
+      with_memory_cache do
+        account_flow_class.any_instance.stubs(:fetch_accounts).returns(api_accounts_for([ "hook-new-1", "hook-setup-1" ]))
+        account_flow.link_new_accounts!(account_ids: [ "hook-new-1" ], accountable_type: selectable_accountable_type)
+        account_flow.import_accounts_with_user_facing_error
+      end
+      set_up = provider_item.provider_accounts.find_by!(external_id_column => "hook-setup-1")
+      account_flow.complete_setup!(account_types: { set_up.id.to_s => selectable_accountable_type }, account_subtypes: {})
+
+      linked = provider_item.provider_accounts.find_by!(external_id_column => "hook-new-1")
+      [ linked, set_up ].each do |provider_account|
+        assert_equal [ "Hook name", 42, 7, "EUR", selectable_accountable_type ], starting_attributes(provider_account.reload.account).first(5)
+      end
+      kit_keys = %i[accountable_attributes balance currency name]
+      assert_equal [ [ selectable_accountable_type, kit_keys ] ] * 2, seen
+    end
+
     test "lifecycle: linking skips an account the provider cannot name" do
       provider_item.class.any_instance.expects(:sync_later).never
       account_flow_class.any_instance.stubs(:fetch_accounts).returns(api_accounts_for([ "unnamed-1" ]))
@@ -220,7 +286,10 @@ module ProviderItemLifecycleTests
       account_flow_class.any_instance.stubs(:fetch_accounts).returns(api_accounts_for([ "raise-1", "raise-2" ]))
       account_flow.import_accounts_with_user_facing_error
       first, second = provider_item.provider_accounts.where(external_id_column => %w[raise-1 raise-2]).order(external_id_column).to_a
-      provider_item.provider_accounts.klass.any_instance.stubs(:current_balance).returns(10).then.raises(RuntimeError, "unexpected")
+      # The first account starts normally; building the second raises something other than a validation error.
+      provider_item.provider_accounts.klass.any_instance.stubs(:new_account_attributes)
+                   .returns(name: "Raise one", balance: 0, currency: provider_item.family.currency, accountable_attributes: {})
+                   .then.raises(RuntimeError, "unexpected")
 
       result = assert_difference([ "Account.count", "AccountProvider.count" ], 1) do
         account_flow.complete_setup!(
@@ -296,6 +365,19 @@ module ProviderItemLifecycleTests
 
     def unsupported_accountable_type
       (Accountable::TYPES - "Provider::#{provider_item.provider_key.camelize}Adapter".constantize.supported_account_types).first
+    end
+
+    # The kit's attributes, passed through the provider's own starting-attributes
+    # hook when it has one, as [name, balance, cash balance, currency, type, subtype].
+    def expected_starting_attributes(provider_account, kit_attributes)
+      own_hook = provider_account.method(:new_account_attributes).owner != ProviderAccount
+      attributes = own_hook ? provider_account.new_account_attributes(selectable_accountable_type, kit_attributes) : kit_attributes
+      [ attributes[:name], attributes[:balance], attributes.fetch(:cash_balance, attributes[:balance]), attributes[:currency],
+        selectable_accountable_type, attributes[:accountable_attributes][:subtype] ]
+    end
+
+    def starting_attributes(account)
+      [ account.name, account.balance, account.cash_balance, account.currency, account.accountable_type, account.accountable.try(:subtype) ]
     end
 
     def offered_account_ids

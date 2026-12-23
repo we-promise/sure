@@ -11,7 +11,8 @@ class Entry < ApplicationRecord
   DESCRIPTIVE_ATTRIBUTES = %w[name notes updated_at].freeze
   DESCRIPTIVE_TRANSACTION_ATTRIBUTES = %w[category_id merchant_id updated_at].freeze
 
-  # Key in transactions.extra marking a stale pending the sync excluded on its own.
+  # Key in transactions.extra marking a pending the sync excluded on its own, as
+  # stale or as the duplicate of a booking.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
 
   # Raised when a split would be replaced or removed while one of its parts is
@@ -118,7 +119,7 @@ class Entry < ApplicationRecord
   before_destroy :prevent_individual_vest_part_deletion, if: :vest_entry_id?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
 
-  # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
+  # Any other write of `excluded` (a user toggling it, a rule) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
   # also covers a write of the same value, e.g. a user excluding the entry from a
   # page loaded before the sync excluded it.
@@ -316,9 +317,34 @@ class Entry < ApplicationRecord
     super
   end
 
-  # True for a pending entry that auto_exclude_stale_pending(mark: true) excluded.
+  # True for a pending entry that auto_exclude_stale_pending(mark: true) or
+  # reconcile_pending_duplicates excluded.
   def auto_excluded_pending?
     excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(AUTO_EXCLUDED_PENDING_KEY) == true
+  end
+
+  # Excludes a pending that looks like the duplicate of a booking, and marks the
+  # exclusion as automatic: amount and date can also match a different purchase,
+  # which then books under its own id and must be re-activated by the import.
+  # Returns false, changing nothing, when the entry was excluded or booked since
+  # it was loaded.
+  def exclude_reconciled_pending!
+    with_split_lock do |txn|
+      next false if excluded? || !txn&.pending?
+
+      # Mark last: writing `excluded` clears the mark.
+      update!(excluded: true)
+      txn.update!(extra: txn.extra.merge(AUTO_EXCLUDED_PENDING_KEY => true))
+    end
+  end
+
+  # Makes an automatically excluded pending a normal entry again. Re-checks the
+  # mark under the row locks: a user who excluded the entry since it was loaded
+  # has cleared it, and their exclusion must stand.
+  def reactivate_auto_excluded_pending!
+    with_split_lock do
+      update!(excluded: false) if auto_excluded_pending? # also drops the mark
+    end
   end
 
   # Retroactively reconcile pending transactions that have a matching posted version
@@ -377,11 +403,12 @@ class Entry < ApplicationRecord
           account: acct.name,
           match_type: "exact"
         }
+        next unless dry_run || pending_entry.exclude_reconciled_pending!
+
         stats[:details] << detail
         stats[:reconciled] += 1
 
         unless dry_run
-          pending_entry.update!(excluded: true)
           Rails.logger.info("Reconciled pending→posted duplicate: excluded entry #{pending_entry.id} (#{pending_entry.name}) matched to #{posted_match.id}")
         end
         next
