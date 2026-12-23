@@ -2,6 +2,9 @@ require "test_helper"
 require "ostruct"
 
 class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
+  OWN_IBAN = "HR1210010051863000160" # pipelock:ignore
+  OTHER_IBAN = "HR6523400091110123456" # pipelock:ignore
+
   setup do
     @family = families(:dylan_family)
     @account = accounts(:depository)
@@ -1616,16 +1619,16 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "external_ids_for gives the plain id to the row whose own-IBAN direction matches the stored entry" do
-    @enable_banking_account.update!(iban: "HR1210010051863000160")
+    @enable_banking_account.update!(iban: OWN_IBAN)
     outgoing = {
       transaction_id: "zaba_shared", entry_reference: "ref-out", booking_date: Date.current.to_s,
       transaction_amount: { amount: "9.00", currency: "EUR" },
-      debtor_account: { iban: "HR1210010051863000160" }, creditor_account: { iban: "HR6523400091110123456" },
+      debtor_account: { iban: OWN_IBAN }, creditor_account: { iban: OTHER_IBAN },
       credit_debit_indicator: "CRDT", status: "BOOK"
     }
     incoming = outgoing.merge(
       entry_reference: "ref-in",
-      debtor_account: { iban: "HR6523400091110123456" }, creditor_account: { iban: "HR1210010051863000160" }
+      debtor_account: { iban: OTHER_IBAN }, creditor_account: { iban: OWN_IBAN }
     )
     EnableBankingEntry::Processor.new(outgoing, enable_banking_account: @enable_banking_account).process
     legacy = @account.entries.find_by!(external_id: "enable_banking_zaba_shared", source: "enable_banking")
@@ -1640,16 +1643,41 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal "enable_banking_zaba_shared_#{Digest::MD5.hexdigest("ref-in")}", ids.first
   end
 
+  test "external_ids_for keeps a legacy entry stored with the ASPSP indicator sign on its original row" do
+    @enable_banking_account.update!(iban: OWN_IBAN)
+    outgoing = {
+      transaction_id: "zaba_legacy", entry_reference: "ref-out", booking_date: Date.current.to_s,
+      transaction_amount: { amount: "9.00", currency: "EUR" },
+      debtor_account: { iban: OWN_IBAN }, creditor_account: { iban: OTHER_IBAN },
+      credit_debit_indicator: "CRDT", status: "BOOK"
+    }
+    incoming = outgoing.merge(
+      entry_reference: "ref-in",
+      debtor_account: { iban: OTHER_IBAN }, creditor_account: { iban: OWN_IBAN }
+    )
+    EnableBankingEntry::Processor.new(outgoing, enable_banking_account: @enable_banking_account).process
+    legacy = @account.entries.find_by!(external_id: "enable_banking_zaba_legacy", source: "enable_banking")
+    legacy.entryable.update_column(:provider_entry_reference, nil)
+    legacy.update_column(:amount, BigDecimal("-9.00")) # the sign stored before the own IBAN was consulted
+
+    ids = EnableBankingEntry::Processor.external_ids_for(
+      [ outgoing, incoming ], account: @account, own_iban: @enable_banking_account.iban
+    )
+
+    assert_equal "enable_banking_zaba_legacy", ids.first
+    assert_equal "enable_banking_zaba_legacy_#{Digest::MD5.hexdigest("ref-in")}", ids.second
+  end
+
   test "uses the account's own IBAN for the direction when the ASPSP sends CRDT for outgoing payments" do
-    @enable_banking_account.update!(iban: "HR12 1001 0051 8630 0016 0")
+    @enable_banking_account.update!(iban: OWN_IBAN.scan(/.{1,4}/).join(" "))
     tx = {
       transaction_id: "zaba_out_1",
       booking_date: Date.current.to_s,
       transaction_amount: { amount: "42.50", currency: "EUR" },
       debtor: { name: "Account Holder" },
-      debtor_account: { iban: "HR1210010051863000160" },
+      debtor_account: { iban: OWN_IBAN },
       creditor: { name: "Konzum" },
-      creditor_account: { iban: "HR6523400091110123456" },
+      creditor_account: { iban: OTHER_IBAN },
       credit_debit_indicator: "CRDT",
       status: "BOOK"
     }
@@ -1663,14 +1691,14 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "uses the account's own IBAN on the creditor side as an inflow" do
-    @enable_banking_account.update!(iban: "HR1210010051863000160")
+    @enable_banking_account.update!(iban: OWN_IBAN)
     tx = {
       transaction_id: "zaba_in_1",
       booking_date: Date.current.to_s,
       transaction_amount: { amount: "1000.00", currency: "EUR" },
       debtor: { name: "Employer d.o.o." },
-      debtor_account: { iban: "HR6523400091110123456" },
-      creditor_account: { iban: "hr12 1001 0051 8630 0016 0" },
+      debtor_account: { iban: OTHER_IBAN },
+      creditor_account: { iban: OWN_IBAN.scan(/.{1,4}/).join(" ").downcase },
       credit_debit_indicator: "DBIT",
       status: "BOOK"
     }
@@ -1684,7 +1712,7 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "keeps the ASPSP indicator when the own IBAN is on neither side" do
-    @enable_banking_account.update!(iban: "HR1210010051863000160")
+    @enable_banking_account.update!(iban: OWN_IBAN)
     tx = {
       transaction_id: "zaba_other_1",
       booking_date: Date.current.to_s,
