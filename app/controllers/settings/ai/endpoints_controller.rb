@@ -126,8 +126,6 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
         emails = settings[:allowed_emails].to_s.split(/[\s,]+/).map(&:downcase).compact_blank
         permitted[:agent_settings] = @endpoint.agent_settings.to_h.merge("allowed_emails" => emails, "agent_id" => settings[:agent_id].presence).compact
       end
-      permitted[:monthly_cost_cap] = permitted[:monthly_cost_cap].presence if permitted.key?(:monthly_cost_cap)
-      permitted[:parallel_requests] = permitted[:parallel_requests].presence if permitted.key?(:parallel_requests)
       permitted
     end
 end

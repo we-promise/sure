@@ -3,7 +3,6 @@
 module Ai::LegacyEnvConfig::Openai
   DEFAULT_MODEL = "gpt-4.1".freeze
   DEFAULT_REQUEST_TIMEOUT = 60
-  MIN_REQUEST_TIMEOUT = 1
   SUPPORTED_MODELS = %w[gpt-4 gpt-5 gpt-6 o1 o3].freeze
   # Models that read images, which Ai::LegacyEnvConfig reads for `vision`.
   VISION_CAPABLE_MODEL_PREFIXES = %w[gpt-4o gpt-4-turbo gpt-4.1 gpt-5 gpt-6 o1 o3].freeze
@@ -29,12 +28,9 @@ module Ai::LegacyEnvConfig::Openai
   # OPENAI_MODEL, then the saved setting, then DEFAULT_MODEL.
   def effective_model(inputs = Ai::LegacyEnvConfig::Inputs.live) = inputs.value("OPENAI_MODEL", :openai_model) || DEFAULT_MODEL
 
-  # OPENAI_REQUEST_TIMEOUT, then the saved setting, then the default; at least MIN_REQUEST_TIMEOUT.
+  # OPENAI_REQUEST_TIMEOUT, then the saved setting, then the default.
   def request_timeout(inputs = Ai::LegacyEnvConfig::Inputs.live)
-    configured = inputs.positive("OPENAI_REQUEST_TIMEOUT", :openai_request_timeout)
-    return DEFAULT_REQUEST_TIMEOUT unless configured
-
-    [ configured, MIN_REQUEST_TIMEOUT ].max
+    inputs.positive("OPENAI_REQUEST_TIMEOUT", :openai_request_timeout) || DEFAULT_REQUEST_TIMEOUT
   end
 
   # OPENAI_EXTRA_HEADERS (a JSON object; ENV only), keys and values as strings, blanks dropped.

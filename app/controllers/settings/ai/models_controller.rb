@@ -95,9 +95,7 @@ class Settings::Ai::ModelsController < Settings::Ai::BaseController
       permitted = params.require(:ai_model).permit(:name, :context_window, :max_output_tokens, :batch_size, :embedding_dimensions,
                                                    :ocr_prompt, *AiModel::PRICES.values, capabilities: [])
       permitted[:capabilities] = Array(permitted[:capabilities]).compact_blank
-      %i[context_window max_output_tokens embedding_dimensions ocr_prompt].push(*AiModel::PRICES.values).each do |field|
-        permitted[field] = permitted[field].presence if permitted.key?(field)
-      end
+      permitted[:ocr_prompt] = permitted[:ocr_prompt].presence if permitted.key?(:ocr_prompt)
       permitted
     end
 end

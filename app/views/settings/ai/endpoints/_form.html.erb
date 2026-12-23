@@ -1,8 +1,5 @@
 <%# locals: (endpoint:) %>
 <% preset = endpoint.preset_config %>
-<%# After a failed save, headers typed in weren't saved: the form asks for them again rather than
-    show them as the saved ones. %>
-<% saved_headers = endpoint.extra_headers_in_database.to_h %>
 <% compatible = endpoint.protocol == "compatible" && !endpoint.agent? %>
 <%= styled_form_with model: endpoint, url: settings_ai_endpoint_path(endpoint), class: "space-y-4" do |form| %>
   <%= settings_section title: t(".connection") do %>
@@ -48,7 +45,7 @@
     <% end %>
     <% unless endpoint.protocol == "jev" %>
       <%= render "settings/ai/endpoints/extra_headers", form:, endpoint:, info: t(endpoint.agent? ? ".chat_headers_info" : ".extra_headers_info") %>
-      <% if saved_headers.any? %>
+      <% if endpoint.extra_headers_in_database.present? %>
         <label class="flex items-center gap-2 text-sm text-primary cursor-pointer">
           <%= check_box_tag "ai_endpoint[remove_extra_headers]", "1", false, class: "checkbox checkbox--light" %>
           <%= t(".remove_extra_headers") %>

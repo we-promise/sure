@@ -62,8 +62,6 @@ class AiRoute < ApplicationRecord
       errors.add(:position, :one_embedding_model) if feature == "embed" && position.to_i.positive?
     end
 
-    # A feature runs only on a model with what it needs (Ai::Routes); a categorize or PDF import
-    # entry needs either set, and an agent serves chat only.
     def model_meets_feature_needs
       return if ai_model.nil? || !Ai::Routes::MATRIX.key?(feature&.to_sym) || ai_model.serves?(feature)
       return errors.add(:ai_model, :agent_chat_only) if ai_model.ai_endpoint.agent?

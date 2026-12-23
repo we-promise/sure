@@ -2,10 +2,8 @@
 # settings, and the proxy, resolved once. A contract test checks that nothing under
 # app/models/ai/ builds a client anywhere else.
 #
-# Proxy coverage: RubyLLM's contexts, the ruby-openai clients built below (health
-# probes). The anthropic gem takes no proxy
-# option (Net::HTTP reads only HTTP_PROXY, even for HTTPS), so Anthropic's own client goes
-# direct.
+# Proxy coverage: RubyLLM's contexts and the ruby-openai clients built below. The anthropic gem
+# takes no proxy option (Net::HTTP reads only HTTP_PROXY, even for HTTPS), so its client goes direct.
 module Ai::Transport::Http
   extend SslConfigurable
 
@@ -162,9 +160,9 @@ module Ai::Transport::Http
   #
   # Each connection reports to the request's cutoffs (Ai::Transport::Cutoff): its place at a
   # local host's gate, so an interactive request can interrupt it, and, with local chat first, its
-  # chat turn, so a Stop or the deadline ends it while the model is silent. The connection error a shut connection raises
-  # becomes Ai::Gate::Interrupted or RubyLLM's CancelledError; an error response, a timeout or a
-  # refused connection stays itself.
+  # chat turn, so a Stop or the deadline ends it while the model is silent. The error a shut
+  # connection raises becomes Ai::Gate::Interrupted or RubyLLM's CancelledError; an error response,
+  # a timeout or a refused connection stays itself.
   class ProxyNetHttp < Faraday::Adapter::NetHttp
     def call(env)
       env.request_headers.delete("Authorization") if env.request_headers["Authorization"] == "Bearer #{NO_KEY}"

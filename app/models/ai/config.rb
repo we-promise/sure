@@ -3,8 +3,8 @@
 # Ai::Router; nothing else reads AI ENV or AI `Setting` fields (cop Sure/NoAiEnv).
 #
 # It's a frozen snapshot of the ai_endpoints, ai_models and ai_routes tables, so the web and the
-# workers read the same configuration. Only Ai::ConfigLoader writes those tables, from the UI, the
-# AI config file (AI_CONFIG) or the deprecated AI ENV; `source` says which.
+# workers read the same configuration. The settings pages write those tables (Ai::ConfigEdit), or
+# Ai::ConfigLoader does from the AI config file or the deprecated AI ENV; `source` says which.
 class Ai::Config
   SOURCES = %i[ui config_file legacy_env].freeze
   DEFAULT_TOOL_ROUNDS = 8
@@ -131,8 +131,7 @@ class Ai::Config
 
   def routes_for(feature) = routes.fetch(feature.to_sym, [])
 
-  # How many items the feature's first route takes in one call, for callers that slice a list
-  # before it reaches a generation (the eval runners).
+  # How many items the feature's first route takes in one call.
   def batch_size_for(feature) = routes_for(feature).first&.model&.batch_size || Ai::Config::Model::DEFAULT_BATCH_SIZE
 
   # How many items one Ai::GenerationJob reads for the feature: the largest batch any of its routes
@@ -141,8 +140,7 @@ class Ai::Config
 
   def endpoint(name) = endpoints.find { _1.name == name.to_s }
 
-  # What the routes page says about a feature's list: :ok, :no_model (nothing listed), or
-  # :no_capable_model (nothing listed can do it; for PDF import, nothing that reads).
+  # :ok, :no_model (nothing listed) or :no_capable_model (nothing listed can do it).
   def route_status(feature)
     list = routes_for(Ai::Routes.fetch(feature)[:route_of] || feature)
     return :no_model if list.empty?

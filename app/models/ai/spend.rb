@@ -7,6 +7,9 @@
 # An endpoint's limit (Ai::Config::Endpoint#monthly_cost_cap) covers everyone's calls on its key.
 # llm_usages.provider holds the endpoint's name, so renaming an endpoint restarts its total.
 class Ai::Spend
+  # The most a decimal(10, 2) limit column holds.
+  MAX_LIMIT = BigDecimal("99999999.99")
+
   # A limit reached: kind (:endpoint), the endpoint's name, the cap, what's spent, and the day
   # the month's spend restarts.
   Limit = Data.define(:kind, :name, :cap, :spent, :resets_on) do
