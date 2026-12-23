@@ -1,8 +1,9 @@
 class IncomeStatement::FamilyStats
   include IncomeStatement::ScopedTransactionsQuery
 
-  def initialize(family, interval: "month", account_ids: nil, excluding_kinds: [], date_range: nil)
+  def initialize(family, interval: "month", account_ids: nil, currency: nil, excluding_kinds: [], date_range: nil)
     @family = family
+    @currency = currency || family.currency
     @interval = interval
     @account_ids = account_ids
     @excluding_kinds = excluding_kinds
