@@ -129,15 +129,23 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     assert_requested chart, times: 1
   end
 
+  test "health_status accepts a valid chart with a null error" do
+    stub_public_health_chart(status: 200, body: '{"chart":{"error":null,"result":[{"meta":{"symbol":"AAPL"}}]}}')
+
+    assert_equal :healthy, @provider.refresh_health_status
+  end
+
   test "health_status classifies malformed and empty chart responses as unavailable" do
     [
       "not-json", '{"chart":{"result":[]}}', '{"chart":{"result":[null]}}', '{"chart":{"result":"invalid"}}',
+      '{"chart":{"error":[],"result":[{"meta":{"symbol":"AAPL"}}]}}',
       '{"chart":{"result":[{}]}}', '{"chart":{"result":[{"meta":{}}]}}', '{"chart":{"result":[{"meta":"invalid"}]}}'
     ].each do |body|
       @cache.clear
       stub_health_chart_responses(health_response(status: 200, body: body))
 
-      assert_equal :unavailable, @provider.refresh_health_status
+      assert_equal :unavailable, @provider.refresh_health_status, body
+      assert_equal :unavailable, @provider.health_status, body
     end
   end
 
