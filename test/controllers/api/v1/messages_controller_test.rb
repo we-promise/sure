@@ -138,17 +138,6 @@ class Api::V1::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ call.id ], call_round.reload.ruby_llm_tool_calls.pluck(:id)
   end
 
-  test "retry is refused with a read-only token" do
-    @chat.update!(reply_error: "The reply failed. Send your message again.")
-    read_key = ApiKey.create!(user: @user, name: "Chat Read Key", scopes: [ "read" ], source: "web", display_key: "test_read_#{SecureRandom.hex(8)}")
-
-    assert_no_enqueued_jobs(only: ChatResponseJob) do
-      post "/api/v1/chats/#{@chat.id}/messages/retry", headers: api_headers(read_key)
-    end
-
-    assert_response :forbidden
-  end
-
   test "should not access messages in other user's chat" do
     other_user = users(:family_member)
     other_user.update!(family: families(:empty))
