@@ -3,6 +3,29 @@ vi:
   rules:
     no_action: Không có hành động
     no_condition: Không có điều kiện
+    ai_rules:
+      categorize: Danh mục AI
+      detect_merchants: Nhà cung cấp AI
+    automatic_steps:
+      order_info: Các bước này chạy theo thứ tự hiển thị, tức là thứ tự quy tắc của bạn. Thay đổi trên trang Quy tắc.
+      categorize:
+        title: Giao dịch mới được gán danh mục như thế nào
+        history: Học từ lịch sử của bạn
+        history_info: Phân loại giao dịch mới giống như cách bạn đã phân loại các giao dịch tương tự. Chạy trên máy chủ này, không dùng AI.
+      detect_merchants:
+        title: Giao dịch mới được gán nhà cung cấp như thế nào
+        history: Sao chép từ các giao dịch tương tự
+        history_info: Gán cho giao dịch nhà cung cấp mà các giao dịch gần giống nhau của nó có. Chạy trên máy chủ này, không dùng AI.
+      rules:
+        label: Quy tắc của bạn
+        active:
+          one: "%{count} đang hoạt động"
+          other: "%{count} đang hoạt động"
+      right: Đúng %{percent} lần khi được kiểm tra lần cuối
+      tune: Tinh chỉnh
+      ai: AI
+      not_set_up: Chưa thiết lập
+      settings: Cài đặt
     rule:
       edit: Chỉnh sửa
       re_apply_rule: Áp dụng lại quy tắc

@@ -5,6 +5,8 @@ ca:
       redis_configured: Redis ja està configurat correctament! Ara pots configurar
         la teva aplicació Sure.
   shared:
+    ai_served_by:
+      switched: "%{answered} (canviat des de %{from})"
     dot_separator: "·"
     cancel: Cancel·la
     confirm_modal:
@@ -42,6 +44,12 @@ ca:
       expense: Despesa
       income: Ingrés
       transfer: Transferència
+    ai_stopped_banner:
+      title:
+        one: Una funció d'IA ha deixat de funcionar
+        other: "%{count} funcions d'IA han deixat de funcionar"
+      review: Revisa les funcions d'IA
+      dismiss: Descarta
     trend_change:
       no_change: sense canvis
     preview: Experimental

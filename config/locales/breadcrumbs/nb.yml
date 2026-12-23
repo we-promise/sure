@@ -7,6 +7,9 @@ nb:
     account_sharings: Kontodeling
     account_statements: Kontoutskriftsarkiv
     accounts: Kontoer
+    ai_server: Server-AI
+    ai_documents: Dokumenter
+    ai_features: AI-funksjoner
     api_key: API-nøkkel
     api_keys: API-nøkler
     appearance: Utseende
@@ -45,6 +48,7 @@ nb:
     kraken_items: Kraken
     loans: Lån
     lunchflow_items: Lunch Flow
+    connected_agents: Tilkoblede agenter
     merchants: Forhandlere
     mercury_items: Mercury
     messages: Meldinger

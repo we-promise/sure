@@ -4,10 +4,11 @@ id:
     ai:
       usage:
         unknown_cost: N/A
+        no_price: Tanpa harga
         breakdown:
           title: Berdasarkan fitur dan model
           feature: Fitur
-          model: Endpoint / model
+          model: Penyedia / model
           calls: Panggilan
           input: Token masuk
           output: Token keluar
@@ -17,6 +18,8 @@ id:
             one: "%{count} panggilan tanpa harga"
             other: "%{count} panggilan tanpa harga"
         show:
+          page_title: Riwayat penggunaan
+          subtitle: Apa yang digunakan setiap fitur AI, dan berapa biayanya.
           start_date: "Tanggal Mulai"
           end_date: "Tanggal Akhir"
           filter: "Filter"

@@ -131,6 +131,7 @@ id:
       avatar_default_label: Buka menu
     tooltip:
       trigger_label: Info selengkapnya
+      about: Tentang %{subject}
     link:
       opens_in_new_tab: (buka di tab baru)
     icon_picker:

@@ -1,6 +1,8 @@
 ---
 ro:
   shared:
+    ai_served_by:
+      switched: "%{answered} (comutat de la %{from})"
     dot_separator: "·"
     confirm_modal:
       accept: Confirmă
@@ -24,3 +26,10 @@ ro:
       singular: Familie
     trend_change:
       no_change: "fără schimbare"
+    ai_stopped_banner:
+      title:
+        one: O funcție IA s-a oprit din funcționare
+        few: "%{count} funcții IA s-au oprit din funcționare"
+        other: "%{count} de funcții IA s-au oprit din funcționare"
+      review: Verifică funcțiile IA
+      dismiss: Închide

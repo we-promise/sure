@@ -1,0 +1,23 @@
+---
+ro:
+  settings:
+    mcp:
+      show:
+        page_title: Agenți conectați
+        address: Adresa MCP
+        subtitle: Dă-o lui Claude, Hermes, OpenClaw sau oricărei alte aplicații care acceptă MCP, ca să poată folosi Sure în numele tău.
+        how_to_connect_title: Cum te conectezi
+        step_1: Copiază adresa de mai sus.
+        step_2: În setările aplicației tale, adaugă un conector sau un server MCP și lipește adresa. În Claude, asta înseamnă Setări → Conectori.
+        step_3: Alege Conectează. Sure se deschide și te roagă să te autentifici și să-i permiți accesul.
+        other_way: "Ca un agent să răspundă la chat în Sure, activează-l din Chat, aici:"
+        other_way_link: Funcții IA
+        connected_title: Conectate acum
+        connected_subtitle: Revocă-le pe cele pe care nu le mai folosești.
+        unknown_client: Aplicație necunoscută
+        since: din %{date}
+        read_write: Poate citi și modifica tot ce poți tu
+        read: Poate citi tot ce poți tu
+        revoke_named: Revocă %{name}
+        revoke_confirm: Revoci %{name}?
+        revoke_confirm_body: Nu mai funcționează cu Sure până când o conectezi din nou.

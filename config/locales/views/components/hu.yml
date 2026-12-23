@@ -19,6 +19,8 @@ hu:
         destructive: Hiba
     dialog:
       close: Bezárás
+    tooltip:
+      about: "Erről: %{subject}"
   provider_sync_summary:
     title: Szinkronizálás összegzése
     last_sync: "Utolsó szinkronizálás: %{time_ago} ezelőtt"

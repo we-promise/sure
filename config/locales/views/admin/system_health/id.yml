@@ -146,6 +146,11 @@ id:
             title: Logtail
             description: "Penerusan log produksi opsional. Saat belum dikonfigurasi, aplikasi tetap mencatat ke output standar."
             guidance: "Atur LOGTAIL_API_KEY dan LOGTAIL_INGESTING_HOST bersama-sama lalu mulai ulang layanan terkait. Tidak ada log uji coba yang dikirim oleh pemeriksaan ini."
+      ai:
+        settings:
+          one: 1 pengaturan AI perlu perhatian.
+          other: "%{count} pengaturan AI perlu perhatian."
+        server_ai: Server AI
       configuration:
         description: "Konfigurasi yang terlihat oleh proses web ini. Pemeriksaan ini tidak mengirim email, menghubungi penyedia, atau mengunggah maupun mengunduh file. Terkonfigurasi berarti pengaturan tersedia, bukan berarti pengiriman, akses penyedia, atau akses penyimpanan telah diverifikasi."
         statuses:
@@ -222,6 +227,7 @@ id:
           hosted_usage: "Penggunaan"
           background_jobs: "Pekerjaan"
           configuration: "Konfigurasi"
+        loading_ai: Memuat kesehatan AI
         alert:
           title: Pekerjaan latar belakang tidak berjalan
         status_section_title: Status Sidekiq

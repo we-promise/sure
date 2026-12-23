@@ -1,0 +1,732 @@
+---
+nb:
+  settings:
+    ai:
+      not_authorized: Bare den som administrerer denne serveren, kan endre AI-leverandørene.
+      read_only:
+        ui: Disse AI-innstillingene kan ikke endres akkurat nå.
+        config_file: AI settes av AI-konfigurasjonsfilen (AI_CONFIG), så disse innstillingene kan ikke endres her.
+        legacy_env: AI settes av de gamle AI-miljøvariablene, så disse innstillingene kan ikke endres her.
+      read_only_banner:
+        config_file_title: Satt av AI-konfigurasjonsfilen
+        config_file: Disse innstillingene kommer fra AI-konfigurasjonsfilen (AI_CONFIG) og er skrivebeskyttet her. Endre filen og start AI-prosessene på nytt.
+        legacy_env_title: Satt av de gamle AI-miljøvariablene (foreldet)
+        legacy_env: Disse innstillingene kommer fra foreldede miljøvariabler og er skrivebeskyttet her. Kjør `bin/rails ai:export_config > ai.yml` og monter filen som AI_CONFIG, eller fjern variablene for å administrere AI på disse sidene.
+      "yes": Ja
+      "no": Nei
+      ask_manager: Spør den som driver denne serveren.
+      matches: "%{count} treff"
+      places:
+        local: "%{name}, på serverens eget nettverk"
+        cloud: "%{name}, en ekstern tjeneste"
+      abilities:
+        chat: chat
+        categorize: kategorier
+        detect_merchants: forhandlere
+        bill_setup: regninger
+        extract_pdf: PDF-filer
+        embed: dokumenter
+      thinking:
+        label: Tenkning
+        for: Tenkning for %{model} i %{feature}
+        info: Mer tenkning er tregere og koster mer.
+        default: Modellens standard
+        none: Av
+        low: Lav
+        medium: Middels
+        high: Høy
+      model_list:
+        add: Legg til en modell
+        add_to: Legg til en modell i %{feature}
+        actions: Handlinger for %{model} i %{feature}
+        move_up: Flytt opp
+        move_down: Flytt ned
+        remove: Fjern
+        paused: Pauset av leverandørens forbruksgrense
+        on_our_key: "%{name}, med vår nøkkel"
+        more_from: Mer fra %{name} ...
+        another_provider: En annen leverandør ...
+      spend:
+        of_cap: "%{spent} av %{cap} denne måneden"
+        no_cap: "%{spent} denne måneden"
+      protocols:
+        compatible: OpenAI-kompatibel
+        anthropic: Anthropic
+        jev: Jev
+      json_modes:
+        auto: Automatisk
+        strict: Strikt JSON-skjema
+        json_object: JSON-objekt
+        none: Ingen
+      probe_checks:
+        models: List opp modeller
+        chat: Send en liten chat
+      capabilities:
+        tools: Verktøy
+        vision: Bildelesing
+        documents: Dokumenter
+        ocr: OCR
+        thinking: Tenkning
+        streaming: Strømming
+        structured_output: Strukturert svar
+        embedding: Embedding
+        judge: Dommer
+        calibrated_confidence: Kalibrert sikkerhet
+      capability_help:
+        tools: Kaller assistentens verktøy.
+        vision: Leser bilder, for eksempel PDF-sider.
+        documents: Leser PDF-filer sendt hele.
+        ocr: Gjør sidebilder om til tekst.
+        thinking: Tar et resonneringsnivå.
+        streaming: Strømmer svarene sine.
+        structured_output: Svarer i en gitt JSON-form.
+        embedding: Gjør tekst om til vektorer for dokumentsøk.
+        judge: Velger blant gitte svar i stedet for å skrive ett.
+        calibrated_confidence: Sier hvor sikker hvert svar er.
+      server:
+        show:
+          title: Server-AI
+          subtitle: Leverandørene denne serveren bruker, og hva hver funksjon kjører på. Endringer her påvirker alle husholdninger.
+          subtitle_one_household: "Leverandørene denne serveren bruker. Velg modellene for hver funksjon her:"
+          features_link: AI-funksjoner
+          total: "%{spent} denne måneden"
+          nothing_yet: Ingen oppsett ennå
+          providers: Leverandører
+          no_providers: Legg til en leverandør for å begynne å bruke AI.
+          no_models: Ingen modeller ennå.
+          add_provider: Legg til leverandør
+          manage: Administrer
+          details: Detaljer
+          manage_named: Administrer %{name}
+          models: Modeller for hver funksjon
+          models_subtitle: Den første modellen brukes. De neste tar over når den feiler eller er opptatt.
+          chat_options: Chatsvar
+          response_timeout: Tidsgrense (sekunder)
+          response_timeout_info: Hvor lang tid et svar kan ta før Sure stopper det.
+          max_tool_rounds: Oppslagsrunder
+          max_tool_rounds_info: Hvor mange ganger et svar kan slå opp noe før det må svare.
+          chat_first: Svar i chat først
+          chat_first_info: På din egen modellserver går chat foran bakgrunnsarbeid, og Stopp avslutter svaret med en gang.
+          save: Lagre
+          save_chat_options: Lagre chatinnstillinger
+        households:
+          title: Husholdningsgrenser
+          subtitle: Hva hver husholdning har brukt av denne serverens nøkler denne måneden, og det høyeste den kan bruke.
+          limit: Månedlig grense (US$), tomt for ingen
+          limit_for: Månedlig grense for %{family}, i US$
+          save: Lagre
+          save_for: Lagre grensen for %{family}
+          usage: Hva det ble brukt på
+          privacy: En husholdnings egne nøkler, modeller og forbruk på dem vises ikke her.
+        agents:
+          title: Agenter som kan svare i chat
+          subtitle: Hver husholdning slår dette på for seg selv, under Chat i AI-funksjoner.
+          subtitle_many: Hver husholdning slår dette på for seg selv, under Chat i AI-funksjoner. Den første svarer. Den neste tar over hvis den første er nede.
+          features_link: AI-funksjoner
+          actions: Handlinger for %{name}
+          no_model: Ingen modell valgt ennå
+      endpoints:
+        family_loss: "Husholdninger mister dette: %{keys} av deres egne nøkler, %{models} av deres egne modeller og %{entries} plasser i listene sine, på tvers av %{families} husholdninger."
+        family_routes_off:
+          one: Én liste en husholdning har valgt, har ingen annen modell, så den funksjonen slutter å virke for den husholdningen.
+          other: "%{count} lister husholdningene har valgt, har ingen annen modell, så disse funksjonene slutter å virke for dem."
+        presets:
+          title: Legg til leverandør
+          search: Søk etter leverandører eller modeller
+          none_match: Ingen leverandør passer.
+          agent: Agent · svarer bare i chat
+          own_server: På din egen server
+          choose_model: Du velger modellen
+          categories_only: Bare kategorier
+          set_up: Sett opp
+          set_up_another: Sett opp en til
+          set_up_named: Sett opp %{name}
+          existing: Legg til en modell hos en leverandør du har
+          add_model: Legg til en modell
+          add_model_to: Legg til en modell hos %{name}
+          not_listed: Finner du ikke den?
+          not_listed_help: Alle leverandører eller agenter som fungerer som OpenAIs tjeneste, går bra.
+          set_up_provider: Sett opp en leverandør
+          set_up_agent: Sett opp en agent
+        new:
+          title: Legg til %{name}
+          custom: Legg til en annen leverandør
+          custom_agent: Legg til en annen agent
+          outside: Dataene dine går til %{name}.
+          own_server: Dataene dine går til din egen server.
+          custom_help: Dataene dine går til adressen du skriver inn.
+          agent_help: Chatter går til adressen du skriver inn. En agent svarer med sin egen modell, og kan ikke gjøre kategorier, forhandlere, regninger eller PDF-import.
+          protocol: Fungerer som
+          get_key: Hent en nøkkel
+          check_note: Ved lagring sendes en liten testforespørsel, som betalte leverandører tar betalt for.
+          later: Navn, tidsgrense og andre innstillinger kan endres senere.
+          add: Legg til leverandør
+          add_agent: Legg til agent
+          unknown_preset: Den leverandøren er ikke tilgjengelig.
+        create:
+          created: "%{name} er lagt til."
+          choose_model: "%{name} er lagt til. Velg nå modellen."
+        update:
+          updated: Leverandøren er lagret.
+        destroy:
+          deleted: "%{name} er slettet."
+        use_for_chat:
+          done: Chat bruker nå %{name}.
+        show:
+          used_by: Brukes av %{features}
+          unused: Brukes ikke av noen funksjon ennå
+          use_for_chat_title: Chat har ingen modell ennå
+          use_for_chat_body: Bruke %{model} til chat? Kategorier, forhandlere, regninger og PDF-import bruker også chatens modeller, når de kan utføre jobben.
+          use_for_chat: Bruk til chat
+          agent_access: "%{name} trenger en egen tilkobling til Sure for å slå opp ting. Uten den ser den bare det som skrives i chat."
+          agent_access_link: Koble den til
+          agent_chats: Hver husholdning bestemmer selv om en agent svarer på chatene deres.
+          agent_chats_link: AI-funksjoner
+          agent_model: Modell
+          models: Modeller
+          no_models: Ingen modeller ennå.
+          no_abilities: Ingen funksjon kan bruke dette. Rediger det for å si hva det kan gjøre.
+          edit_model: Rediger
+          edit_model_named: Rediger %{name}
+          delete_model: Fjern
+          delete_model_named: Fjern %{name}
+          delete_model_title: Fjerne %{name}?
+          delete_model_body: Alle funksjoner som lister den, slutter å bruke den.
+          add_model: Legg til en modell
+          choose_agent_model: Velg modellen
+          change_agent_model: Endre
+          delete: Slett leverandør
+          delete_agent: Slett agent
+          delete_affects: Sletting påvirker %{features}.
+          delete_title: Slette %{name}?
+          delete_body: Nøkkelen og modellene slettes, og alle funksjoner slutter å bruke dem. Dette kan ikke angres.
+        form:
+          connection: Tilkobling
+          chats: Chat
+          requests: Forespørsler
+          protocol: Leverandør
+          base_url: Adresse
+          base_url_placeholder: https://api.example.com/v1
+          base_url_blank_info: Tomt bruker leverandørens egen adresse.
+          base_url_info: En server på ditt eget nettverk kan bruke http.
+          base_url_jev_info: For Jev legger Sure selv til /v1/systemone på adressen. Hvis du skriver det inn, fjernes det når du lagrer.
+          api_key: Nøkkel
+          api_key_optional: Nøkkel, hvis den trenger en
+          api_key_help: En nøkkel er lagret. Skriv inn en ny for å erstatte den.
+          api_key_not_saved: Nøkkelen du skrev inn, ble ikke lagret. Skriv den inn på nytt.
+          remove_api_key: Fjern den lagrede nøkkelen
+          own_network: På ditt eget nettverk
+          own_network_info: Sure sender færre forespørsler samtidig, og forteller folk at dataene deres blir på serverens eget nettverk.
+          docker_help: For en server som kjører på Docker-verten, bruk http://host.docker.internal:PORT/v1. Bak en proxy legger du til host.docker.internal i NO_PROXY.
+          monthly_cost_cap: Månedlig grense i US$, tomt for ingen
+          monthly_cost_cap_info: Teller alles bruk av denne nøkkelen i denne kalendermåneden (UTC). Ved grensen slutter modeller som koster penger. Gratismodeller fortsetter å kjøre.
+          name: Navn
+          name_info: Bokstaver, sifre, punktum, bindestreker eller understrek. Kostnader registreres under navnet, så hvis du endrer det, starter månedens sum på nytt.
+          timeout_seconds: Tidsgrense (sekunder)
+          timeout_seconds_info: Hvor lenge Sure venter på ett svar. En treg server trenger mer tid.
+          json_mode: JSON-modus
+          json_mode_info: Hvordan Sure ber om svar det kan lese. Automatisk passer nesten alle servere.
+          max_retries: Prøver på nytt
+          max_retries_info: Hvor mange ganger Sure gjentar en forespørsel som feilet.
+          parallel_requests: Forespørsler samtidig
+          probe_check: Sjekk
+          probe_check_info: Hva en sjekk spør om. En liten chat fanger også opp en oppbrukt saldo, men koster litt.
+          streaming: Vis svar mens de skrives
+          streaming_info: Slå av for en server som ikke kan strømme. Hvert svar kommer da hele.
+          responses_api: Responses API
+          responses_api_info: Chat bruker OpenAIs Responses API i stedet for chat completions.
+          vector_store: Lagrer dokumenter
+          vector_store_info: Denne serveren lagrer dokumenter selv, som OpenAIs vektorlagre. Den vises da som et lager under Dokumenter.
+          exact_base_url: Bruk adressen slik den er skrevet
+          exact_base_url_info: Ikke legg til /v1 på adressen.
+          extra_headers: Ekstra headere (JSON)
+          extra_headers_info: "Skriv inn JSON, for eksempel {\"X-Organization-Id\": \"123\"}. Sendes med hver forespørsel. Verdiene vises aldri igjen."
+          chat_headers_info: Forteller agenten hvilken chat en melding hører til, slik at hver chat beholder sitt eget minne. {session_id} blir chattens id. Verdiene vises aldri igjen.
+          extra_headers_set: "%{names} er satt. Skriv inn nye for å erstatte dem."
+          extra_headers_not_saved: Headerne du skrev inn, ble ikke lagret. Skriv dem inn på nytt.
+          remove_extra_headers: Fjern de lagrede headerne
+          agent_id: Hvilken agent
+          agent_id_info: OpenClaw kan kjøre flere agenter. Dette velger den som svarer.
+          allowed_emails: Hvem som kan bruke den
+          allowed_emails_info: E-postadresser, skilt med komma. Tomt lar alle i en husholdning som slo det på, bruke det.
+          save: Lagre
+      models:
+        picker:
+          title: Legg til en modell hos %{name}
+          search: Søk eller skriv inn et navn
+          set_up: Sett opp
+          not_listed: Finner du ikke den? Skriv inn hele navnet, og velg så Sett opp.
+          loading: Laster modellene til %{name} ...
+          none_match: Ingen modell passer. Velg Sett opp for å bruke navnet du skrev inn.
+        available:
+          unreachable: Får ikke kontakt med %{name}, så skriv inn navnet.
+          unauthorized: "%{name} avviste nøkkelen. Sjekk den, eller skriv inn navnet."
+          unknown: Sure vet ikke hva denne kan gjøre
+          added: Lagt til
+          add: Legg til
+          add_named: Legg til %{name}
+          choose: Velg
+          set_up: Sett opp
+          set_up_named: Sett opp %{name}
+        new:
+          title: Legg til en modell
+        create:
+          created: "%{name} er lagt til."
+        update:
+          updated: "%{name} er lagret."
+        destroy:
+          deleted: "%{name} er fjernet."
+        form:
+          name: Navn
+          name_help: Modellens navn slik serveren kjenner det.
+          from_server: Fylt inn fra det %{name} sier om denne modellen. Endre det som er feil.
+          embedding_untold: Den sier ikke om en modell er for embedding. Hvis denne er det, huk av bare Embedding.
+          guessed: "%{name} sa ikke hva denne modellen kan gjøre. Sjekk hva som er avhuket før du lagrer."
+          capabilities: Hva den kan gjøre
+          capabilities_help: Fakta om modellen. En funksjon kan bare bruke modeller med det den trenger.
+          context_window: Kontekstvindu (tokens)
+          unknown: Ukjent
+          max_output_tokens: Svargrense (tokens)
+          none: Ingen
+          batch_size: Elementer per kall
+          embedding_dimensions: Embedding-dimensjoner
+          ocr_prompt: OCR-ledetekst
+          prices: Priser (US$ per million tokens)
+          prices_help: Tomt bruker den publiserte prisen, når Sure kjenner den.
+          price_input: Inn
+          price_output: Ut
+          price_cache_read: Cache-lesing
+          price_cache_write: Cache-skriving
+          registry_price: Publisert pris
+          no_price: "Ingen pris: forbruket på denne modellen telles ikke, og den stopper når en grense er nådd."
+          save: Lagre
+          create: Legg til modell
+      routes:
+        feature:
+          same_as_chat: Samme som chat
+          no_model: Ingen modell ennå, så dette kan ikke kjøres.
+        models:
+          no_model: Ingen modell ennå, så dette kan ikke kjøres.
+          chat_shared: Alle funksjoner med «Bruk chatens modeller» på bruker disse også.
+          chat_empty: Chat har ingen modell ennå.
+          chat_cannot: Ingen av chatens modeller kan gjøre dette. Legg til en i chat, eller slå dette av for å velge en.
+          chat_cannot_read_pdf: Ingen av chatens modeller kan lese PDF-filer. Legg til en i chat, eller slå dette av for å velge en.
+          list_cannot: Ingen av disse modellene kan gjøre dette.
+        comparison:
+          name: Sammenligning for %{feature}
+          title: Sammenlign med en andre modell
+          info: En andre modell kjører en andel av de samme kjøringene, for å se hvor ofte de to er enige. Svarene brukes aldri. Hver husholdning velger selv om transaksjonene deres er med.
+          rate: Andel av kjøringer, fra 0 til 1
+          rate_info: Hver kjøring er én gruppe transaksjoner. Hver sammenligning betales på samme måte som selve kjøringen.
+          save: Lagre
+          save_rate: Lagre andelen kjøringer som sammenlignes
+      follow_chat:
+        label: Bruk chatens modeller
+        for: Bruk chatens modeller for %{feature}
+        info: Bruker samme modeller og tenkning som chat, og endres når chat endres. Slå av for å velge hvilke modeller, og hvilke selskaper, som får disse dataene.
+      options:
+        update:
+          saved: Chatinnstillingene er lagret.
+          rate_saved: Sammenligningen er lagret.
+          invalid_rate: Andelen må være et tall fra 0 til 1.
+          invalid: Oppslagsrundene må være minst 1, og tidsgrensen minst %{minimum} sekunder.
+      documents:
+        show:
+          title: Dokumenter
+          search: Søk i dokumenter
+          what: Lar chat og tilkoblede agenter finne ting i filene dine.
+          sends_pieces: Sender deler av dokumentene dine til %{place}. Teksten blir i serverens database.
+          sends_files: Sender hele filer til %{place}, som beholder dem til de slettes i Sure.
+          not_set_up: Dokumentsøk er ikke satt opp.
+          not_working: Dokumentsøk fungerer ikke.
+          by_name: Chat kan fortsatt finne filer etter navn.
+          paused: "Pauset. Den ville nå også sendt: %{additions}."
+          searchable:
+            one: 1 dokument kan søkes i
+            other: "%{count} dokumenter kan søkes i"
+          processing: "%{count} behandles"
+          unreadable: "%{count} kan ikke leses"
+          unreadable_info: Vanligvis en skanning uten tekst i.
+          search_threshold: Treffscore
+          search_threshold_help: Resultater som er mindre like enn dette, fra 0 til 1, utelates. En passende score avhenger av modellen.
+          cost: "%{cost} denne måneden"
+          no_chat: Bare en tilkoblet agent kan søke i disse før chat er slått på.
+          connected_agents: Tilkoblede agenter
+          chat_on_features: Sett opp chat
+          for_server: For denne serveren
+          store: Lager
+          store_info: Hvor dokumenter indekseres for søk.
+          no_store: Ingen
+          stores:
+            pgvector: Serverens database
+            endpoint: "%{provider} (%{name})"
+          qdrant: Sure kan ikke bruke Qdrant ennå, så ingenting blir indeksert. Velg et annet lager.
+          no_pgvector: Denne databasen har ikke pgvector-utvidelsen, så den kan ikke lagre dokumenter ennå.
+          pieces:
+            one: 1 tekstbit
+            other: "%{count} tekstbiter"
+          embedding_model: Embedding-modell
+          embedding_model_info: Gjør tekst om til tall slik at den kan søkes i. Leverandører som beholder hele filer, er valg under Lager i stedet.
+          choose_model: Velg en modell
+          no_embedding_model: Ingen embedding-modell ennå?
+          whole_files: Hele filer sendes til denne leverandøren og beholdes der til de slettes i Sure. Den gjør embeddingen selv.
+          add_provider: Legg til en modell eller leverandør
+          unsaved: Dette valget er ikke i bruk ennå. Lagre for å bruke det.
+          provider: "Leverandør: %{name}"
+          also_used_by: Også brukt av %{features}. Endringer her gjelder der også.
+          more_settings: Modellene, tidsgrensen og andre innstillinger
+          save_provider: Lagre leverandør
+          changing: Å endre lageret eller modellen stopper søk til dokumentene er indeksert på nytt.
+          save: Lagre
+          "false": Kopier som allerede er indeksert, blir der de er. Ingenting nytt blir indeksert eller søkt i.
+        update:
+          model_gone: Det valget ble fjernet. Velg på nytt.
+          model_missing: Velg en embedding-modell.
+          invalid_threshold: Treffscoren må være et tall fra 0 til 1.
+          saved: Dokumentene er lagret.
+        retention:
+          saved: Lagrede filer er lagret.
+          ai_keep_document_files: Behold opplastede dokumenter
+          ai_keep_document_files_help: "Av: når filen til et opplastet dokument er indeksert, slettes den, så den ikke kan indekseres på nytt med en annen embedding-modell; last den opp på nytt i stedet. Filer som allerede er slettet, kommer ikke tilbake."
+          ai_keep_statement_files: Behold kontoutskriftsfiler
+          ai_keep_statement_files_help: "Av: når filen til en kontoutskrift er indeksert og importen er endelig, slettes filen. Du kan ikke lenger laste den ned, lese den på nytt på en annen måte, eller indeksere den på nytt med en annen embedding-modell. Transaksjonene, detaljene og søkekopien blir. Filer som allerede er lagret, slettes ikke av at du slår dette av."
+          kept_on: "Beholdt: %{storage}."
+        older:
+          title: Eldre dokumentkopier
+          older:
+            one: 1 dokument ble indeksert med %{where} og søkes ikke i.
+            other: "%{count} dokumenter ble indeksert med %{where} og søkes ikke i."
+          older_model: "%{model} på %{name}"
+          older_model_own_key: "%{model} på %{name}, med husholdningens nøkkel"
+          older_store: et tidligere %{backend}-lager
+          leftovers:
+            one: 1 fil kunne ikke slettes fra et tidligere lager. Slett eldre kopier prøver igjen.
+            other: "%{count} filer kunne ikke slettes fra et tidligere lager. Slett eldre kopier prøver igjen."
+          not_kept:
+            one: 1 av dem kan ikke indekseres på nytt fordi filen ikke ble beholdt. Last den opp på nytt for å søke i den.
+            other: "%{count} av dem kan ikke indekseres på nytt fordi filene ikke ble beholdt. Last dem opp på nytt for å søke i dem."
+          unindexed:
+            one: 1 lagret kontoutskrift er ikke indeksert ennå.
+            other: "%{count} lagrede kontoutskrifter er ikke indeksert ennå."
+          reindex: Indekser på nytt her
+          reindex_title: Indeksere dokumentene på nytt?
+          reindex_body: Hvert beholdt dokument sendes på nytt til %{where}, og den eldre kopien slettes når den nye er laget. Dokumenter der filen ikke ble beholdt, blir som de er.
+          delete: Slett eldre kopier
+          delete_title: Slette eldre dokumentkopier?
+          delete_body: De eldre kopiene slettes fra lagrene som har dem. Disse dokumentene søkes ikke i før de lastes opp igjen. Kontoutskrifter og filene deres blir i arkivet.
+        reindex:
+          queued: Indekserer dokumentene på nytt. Eldre kopier slettes etter hvert som de nye lages.
+          unavailable: Slå på dokumentsøk for å indeksere på nytt.
+        delete_older:
+          queued: Sletter eldre dokumentkopier.
+          invalid_threshold: Bruk en treffscore-grense fra 0 til 1.
+      health:
+        create:
+          queued: Kontrollene er startet. Resultatene vises her etter hvert som de blir ferdige.
+        run_checks: Kjør kontroller
+        check: Sjekk
+        check_store: Sjekk dokumentlageret
+        at_limit: Den månedlige grensen er nådd, så betalte kall med serverens nøkkel har stoppet. En husholdnings egen nøkkel påvirkes ikke.
+        cost_note: Kontrollene sender små oppdiktede forespørsler, som betalte leverandører tar betalt for. Dataene dine sendes ikke.
+        working: Fungerer
+        unchecked: Ikke kontrollert ennå
+        model_problem: "%{model}: %{problem}"
+        provider_down: Denne leverandøren %{problem}. Den hoppes over inntil videre.
+        context_too_large: "Satt til et kontekstvindu på %{declared} tokens, men serveren kjører det med %{served}. Lange forespørsler kan feile: senk modellens vindu, eller øk serverens."
+        attention:
+          count:
+            one: 1 ting må sjekkes
+            other: "%{count} ting må sjekkes"
+        work_stopped:
+          stopped: AI-arbeidet kjører ikke.
+          system_health: AI-helse
+          ask_manager: Spør den som driver denne serveren.
+        checks:
+          models: I serverens modellliste
+          chat: Svarer på en chat
+        checked: Sjekket for %{time} siden
+        failures:
+          extension_not_available: PostgreSQL har ingen vektorutvidelse
+          images_refused: Serveren tar ikke bilder for denne modellen
+          invalid_response: Svaret kunne ikke brukes
+          missing_binary: pdftoppm (poppler-utils) er ikke installert på arbeidsprosessen
+          model_not_available: Serveren lister ikke denne modellen
+          no_credit: Saldoen på nøkkelen er brukt opp
+          no_tool_call: Modellen svarte uten å kalle verktøyet
+          other_model: En annen modell svarte, så denne ble ikke kontrollert. Det er normalt for en gateways automatiske modell; ellers har ikke serveren denne.
+          render_failed: pdftoppm (poppler-utils) kunne ikke tegne testsiden. Sjekk arbeidsprosessens minnegrense og logger.
+          request_failed: Serveren avviste forespørselen
+          timeout: Ingen svar innen leverandørens tidsgrense
+          tools_refused: Serveren avviser verktøy for denne modellen
+          unauthorized: Serveren avviste nøkkelen
+          unreachable: Fikk ikke kontakt med serveren
+        rates:
+          title: Siste 7 dager
+          subtitle: Hvordan hver modells kall gikk på denne instansens egne nøkler.
+          empty: Ingen AI-kall de siste 7 dagene.
+          model: Modell
+          feature: Funksjon
+          calls: Kall
+          unusable: Ubrukelig
+          escalated: Eskalert
+          failed_over: Tatt over
+          help: "Ubrukelig: svaret kunne ikke brukes. Eskalert: den tok over kallet etter at en annen modells ubrukelige svar. Tatt over: den tok over kallet fordi en annen modell var nede."
+        agreement:
+          title: Sammenligning med en andre modell
+          subtitle: Hvor ofte de to var enige de siste 30 dagene, etter sikkerhet, på tvers av alle husholdninger som slo på sammenligninger.
+          primary: I bruk
+          shadow: Sammenlignet
+          confidence: Sikkerhet
+          no_confidence: Ikke oppgitt
+          band: "%{floor} til %{ceiling}"
+          band_top: "%{floor} eller mer"
+          count: Elementer
+          agreed: Enige
+        workers:
+          title: AI-arbeidsprosesser
+          subtitle: Arbeidsprosessene som kjører AI-arbeid, og hva som venter på dem.
+          share_local_host: Mer enn én AI-arbeidsprosess kjører når Svar i chat først er på. Hver teller forespørslene til din egen modellserver selv, så til sammen kan de sende den mer enn den klarer å svare. Kjør én AI-arbeidsprosess, eller slå av alternativet under Server-AI.
+          disagree_title: AI-arbeidsprosessene har ulik AI-konfigurasjon
+          disagree: De ble startet med ulike AI-konfigurasjonsfiler eller variabler, så innstillingene som brukes, avhenger av hvilken som startet sist. Gi dem alle samme konfigurasjon, og start dem på nytt.
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: ingen digest
+          no_workers: Ingen AI-arbeidsprosess kjører.
+          workers: AI-arbeidsprosesser
+          worker: Arbeidsprosess
+          threads: AI-tråder
+          tracing: Sporing
+          lanes: Arbeid som venter
+          lane: Type arbeid
+          queues:
+            ai_interactive: Chat og annet interaktivt arbeid
+            ai_prompt: PDF-import og dokumenter
+            ai_background: Bakgrunnsarbeid
+          waiting: Venter
+          oldest: Eldst som venter
+          seconds:
+            one: 1 sekund
+            other: "%{count} sekunder"
+          hosts: Dine egne modellservere
+          host: Server
+          size: Forespørsler samtidig
+          not_in_use: Ikke i bruk
+          running: Kjører
+          interruptions: Avbrutt
+        configuration:
+          title: Konfigurasjon og sporing
+          source: Satt av
+          digest: Digest
+          tracing: Sporing
+          tracing_host: Sendt til
+          prompts_leave: Ledetekster og svar forlater denne serveren
+          prompts_yes: Ja, til sporingsverten
+          prompts_no: Nei, ikke til sporing
+          both_set: Langfuse-nøklene og OTLP_ENDPOINT er begge satt, så bare Langfuse brukes, med ledetekster og svar. Fjern Langfuse-nøklene for å sende spor uten dem til OTLP_ENDPOINT.
+          tracing_help: Dette er sporingen for webprosessen. Hver arbeidsprosess sin egen står oppført over.
+        sources:
+          ui: AI-innstillingssidene
+          config_file: AI-konfigurasjonsfilen (AI_CONFIG)
+          legacy_env: De gamle AI-miljøvariablene
+        tracing_modes:
+          content: På, med ledetekster og svar
+          metadata: På, uten ledetekster eller svar
+          "off": Av
+        diagnostics:
+          title: Detaljer for en feilrapport
+          subtitle: Lim dette inn i en feilrapport. Den inneholder ingen nøkler, nettadresser, husholdningsnavn, ledetekster eller transaksjoner, og dine egne servernavn er erstattet.
+          copy: Kopier detaljer
+          copied: Kopiert
+      features:
+        about:
+          chat: Svarer på spørsmål om økonomien din.
+          categorize: Sorterer nye transaksjoner for deg.
+          detect_merchants: Finner ut hvem hver betaling gikk til.
+          bill_setup: Foreslår hvordan en gjentakende regning settes opp.
+          extract_pdf: Leser transaksjoner fra kontoutskrifter.
+        sends:
+          chat: Sender meldingene dine, økonomiske data den slår opp, og teksten i lagrede kontoutskrifter til %{places}.
+          categorize: Sender navn, notater, beløp og typer på transaksjoner, samt navnene på kategoriene og forhandlerne dine, til %{places}.
+          detect_merchants: Sender navn, notater, beløp og typer på transaksjoner, samt forhandlernavn, til %{places}.
+          bill_setup: Sender navn, beløp og datoer på transaksjoner, navnene på kategoriene dine og innstillingene for regningen til %{places}.
+          extract_pdf: Sender PDF-filene du laster opp, til %{places}.
+        or: " eller "
+        show:
+          title: AI-funksjoner
+          without_ai: Kategorier kan også fylles ut fra historikken din, uten AI.
+        overview:
+          attention:
+            one: 1 funksjon må sjekkes
+            other: "%{count} funksjoner må sjekkes"
+          subtitle: Hva AI gjør for husholdningen din.
+          server_link: Velg leverandørene og modellene under Server-AI.
+          only_household: Husholdningen din er den eneste på denne serveren, så valgene her gjelder hele serveren.
+          shared: Andre husholdninger deler denne serverens modeller og nøkler. Du kan velge dine egne.
+          set_up: Sett opp AI
+          add_model: 1. Legg til en språkmodell
+          done: Ferdig
+          choose: 2. Velg hva AI gjør
+          choose_later: Når en språkmodell er lagt til.
+          choose_below: Slå på det du vil nedenfor. Hver av dem sier hva den sender, og til hvem.
+          turn_on_all: Slå på alle
+          use_yourself: Bruk AI selv
+          use_yourself_info: Lar deg bruke chat, regninger og dokumentsøk. Hver person bestemmer selv.
+        row:
+          use_for: Bruk AI til %{feature}
+          adds_rule: Legger til en regel for nye transaksjoner.
+          emails: Sender e-post til alle i husholdningen, siden den dekker alles transaksjoner.
+          needs_model: Krever en språkmodell.
+          sent_to: Sendt til %{names}
+          paused: "Pauset. Den ville nå også sendt: %{additions}."
+          allow: Tillat
+          allow_for: Tillat det %{feature} nå sender
+          no_rule: Ingen aktiv regel bruker dette, så ingenting kjører.
+          missing_rule: Legg til regel
+          missing_rule_for: Legg til en regel for %{feature}
+          inactive_rule: Slå på regel
+          inactive_rule_for: Slå på regelen for %{feature}
+          agreed: Slått på av %{name} den %{date}.
+          agreed_former_member: Slått på av en tidligere medlem den %{date}.
+          agreed_upgrade: På siden oppgraderingen
+        chat_settings:
+          agent_answers: La %{name} svare på chatter
+          an_agent_answers: La en agent svare på chatter
+          agent_info: Den svarer med sin egen modell.
+          agent_info_many: De svarer med sine egne modeller. %{first} svarer først. Den neste tar over hvis den er nede.
+          agent_sends: Alles chatter, og dataene de slår opp, går til %{names}.
+          agent_gone: Ingen agent er satt opp lenger, så chatter kan ikke besvares. Slå dette av for å bruke Sures assistent.
+        categorize_settings:
+          confidence_threshold: Terskel for sikkerhet
+          confidence_threshold_info: Svar som er mindre sikre enn dette, brukes ikke. 0 bruker alle svar.
+        comparison:
+          label: Sammenlign med en andre modell
+          info: Svarene brukes aldri på transaksjonene dine. Det kommer i tillegg til kostnaden.
+          sends: Sender en andel av de samme transaksjonene til %{places}, for å se hvor ofte de to er enige.
+          rate: Serveren sammenligner %{percent} av kjøringene.
+          no_rate: Serveren kjører ikke sammenligninger akkurat nå.
+        members:
+          title: Medlemmer
+          subtitle: Slå av for å stoppe at noen bruker chat, regninger, PDF-import og dokumentsøk. Kategorier og forhandlere dekker fortsatt alles transaksjoner.
+          let_use: La %{name} bruke AI
+          not_turned_on: Har ikke slått på AI
+        update:
+          invalid: Det kan ikke lagres. Tall går fra 0 til 1.
+          turned_on:
+            one: "%{feature} er på."
+            other: "%{count} AI-funksjoner er på."
+          rule_added:
+            one: La til en regel for nye transaksjoner.
+            other: La til %{count} regler for nye transaksjoner.
+          emailed: Sendte e-post til husholdningen din.
+          turned_off: "%{feature} er av."
+        rule:
+          started: "%{feature} kjører nå på nye transaksjoner."
+        shadow:
+          results_heading: Sammenligninger
+          results_empty: Ingen sammenligninger registrert ennå.
+          results_summary: "%{agreement}%% enighet på tvers av %{count} sammenlignede transaksjoner."
+          disagreements_heading: Nyeste uenigheter
+          disagreement_row: "%{applied_provider} valgte %{applied_category}; %{shadow_provider} valgte %{shadow_category}."
+          disagreement_confidence: (sikkerhet %{confidence})
+          no_disagreements: De to modellene var enige om alle sammenlignede transaksjoner.
+          no_category: ingen kategori
+      members:
+        update:
+          allowed: "%{name} kan bruke AI igjen."
+          blocked: AI er av for %{name}.
+      keys:
+        section:
+          title: Vår grense, nøkler og modeller
+          only_household: Husholdningen din er den eneste på denne serveren, så serverens nøkler er dine. Hvis en annen husholdning blir med, kan du legge til nøkler og modeller bare for din.
+          server_ai: Server-AI
+          on_server_keys: Med denne serverens nøkler
+          server_limit_info: Den som driver denne serveren, setter denne grensen. Beløpene gjelder for denne kalendermåneden (UTC).
+          on_our_keys: Med våre nøkler
+          own_limit: Månedlig grense (US$), tomt for ingen
+          own_limit_info: Ved grensen slutter modeller som koster penger, til den 1. Gratismodeller fortsetter å kjøre.
+          save: Lagre
+          save_limit: Lagre vår månedlige grense
+          no_endpoints: Denne serveren har ingen eksterne leverandører å legge til en nøkkel for.
+          our_models: Våre egne modeller
+          our_models_info: De kjører på husholdningens nøkkel, aldri serverens.
+          models_need_key: Legg til en nøkkel over for å legge til egne modeller.
+          add_model: Legg til en modell fra %{name}
+        endpoint:
+          our_key_set: Vår nøkkel betaler for vår bruk
+          server_key: Bruker serverens nøkkel
+          no_server_key: Serveren har ingen nøkkel for dette
+          needs_own_key: Legg til din egen nøkkel for å bruke denne leverandøren.
+          our_key: Vår nøkkel
+          our_key_for: Vår nøkkel for %{name}
+          add: Legg til vår nøkkel
+          add_for: Legg til vår nøkkel for %{name}
+          replace: Erstatt
+          replace_for: Erstatt vår nøkkel for %{name}
+          remove: Fjern
+          remove_for: Fjern vår nøkkel for %{name}
+          remove_title: Fjerne nøkkelen din for %{name}?
+          remove_body: Dette fjerner også %{models} av modellene dine og deres %{entries} plasser i listene dine. En funksjon som står uten modell, stopper.
+        status:
+          checking: Sjekker
+          working: Fungerer
+          failures:
+            unauthorized: Nøkkelen ble avvist
+            no_credit: Ingen kreditt igjen på denne nøkkelen
+            model_not_available: Modellen kontrollen brukes med, er ikke tilgjengelig
+            unreachable: Får ikke kontakt
+            invalid_response: Svaret ble ikke forstått
+            timeout: Kontrollen fikk tidsavbrudd
+            request_failed: Kontrollen mislyktes
+        price:
+          free: Gratis
+          none: Ingen pris
+          per_million: "%{input} / %{output} per million tokens"
+        limit_reached: "Grensen for AI-forbruk er nådd: %{limit} (%{cap}). Betalte modeller fortsetter den %{resets_on}. Gratismodeller fortsetter å kjøre."
+        family_model:
+          no_abilities: Ingen funksjon kan bruke dette
+          remove: Fjern
+          remove_named: Fjern %{name}
+          remove_title: Fjerne %{name}?
+          remove_body:
+            one: Den står i 1 av listene dine. En funksjon som står uten modell, stopper.
+            other: Den står i %{count} av listene dine. En funksjon som står uten modell, stopper.
+        update:
+          saved: Nøkkel lagret for %{name}. Sjekker den nå.
+        destroy:
+          removed: Nøkkelen din for %{name} er fjernet.
+        limit:
+          saved: Grensen er lagret.
+          invalid: Grensen må være et beløp på null eller mer, eller tomt for ingen.
+      family_models:
+        new:
+          title: Legg til en modell
+          price_input: Inngangspris (US$ per million tokens)
+          price_output: Utgangspris (US$ per million tokens)
+          no_price: Uten pris telles ikke denne modellens kostnad, og den stopper når en grense er nådd.
+        create:
+          added: "%{name} er lagt til. Velg den under Legg til en modell i listen til en funksjon."
+        update:
+          updated: "%{name} er lagret."
+        destroy:
+          removed: "%{name} er fjernet."
+      family_routes:
+        model_gone: Den modellen er fjernet. Velg på nytt.
+        models:
+          our_models: Våre egne modeller
+          our_models_info: Bare din husholdning bruker disse. Den andre brukes hvis den første er nede.
+          our_models_for: Våre egne modeller for %{feature}
+          server_models: Serverens modeller
+          server_models_info: Andre husholdninger bruker disse også. Den andre brukes hvis den første er nede.
+          server_models_for: Serverens modeller for %{feature}
+          no_model: Ingen modell ennå.
+          no_model_left: Ingen modell igjen, så dette har stoppet. Legg til en, eller bruk serverens modeller.
+          add_key: Legg til vår egen nøkkel ...
+          choose_own: Velg våre egne
+          choose_own_for: Velg våre egne modeller for %{feature}
+          use_server: Bruk serverens modeller
+          use_server_for: Bruk serverens modeller for %{feature}
+          chat_cannot: Ingen av chatens modeller kan gjøre dette. Slå dette av for å velge en.
+          list_cannot: Ingen av disse modellene kan gjøre dette.
+      families:
+        update:
+          saved: Grense lagret for %{family}.
+          invalid: Grensen må være et beløp på null eller mer, eller tomt for ingen.

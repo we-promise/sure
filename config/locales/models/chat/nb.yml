@@ -5,5 +5,11 @@ nb:
       rate_limited: AI-leverandøren har nådd grensen for antall forespørsler. Prøv igjen om noen minutter.
       temporarily_unavailable: AI-leverandøren er midlertidig utilgjengelig. Prøv igjen om noen minutter.
       misconfigured: AI-leverandøren er ikke riktig konfigurert. Kontakt administratoren din.
+      timed_out: Assistenten brukte for lang tid på å svare. En handling den allerede har startet, kan fortsatt fullføres. Prøv igjen.
+      stopped: Du stoppet dette svaret. En handling assistenten allerede har startet, kan fortsatt fullføres.
       no_response: Assistenten svarte ikke. Bakgrunnsprosessen kan være nede, eller AI er kanskje ikke ferdig konfigurert. Prøv igjen.
       default: Kunne ikke generere et svar. Prøv igjen.
+      no_credit: Kontoen hos AI-leverandøren har ingen kreditt igjen. Kontakt administratoren din.
+      too_long: Denne chatten er for lang for modellen. Start en ny chat.
+      no_answer: Modellen ga ikke noe svar (%{reason}). Prøv igjen, eller still et kortere spørsmål.
+      unavailable: Assistenten er ikke tilgjengelig akkurat nå. Kontakt administratoren din.

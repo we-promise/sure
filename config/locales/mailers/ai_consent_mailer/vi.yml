@@ -1,0 +1,12 @@
+---
+vi:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: Tính năng AI giờ chạy trên giao dịch của hộ gia đình bạn trong %{product_name}
+      greeting: Xin chào %{name},
+      intro: "%{admin} đã bật các tính năng AI trong %{product}, chạy nền trên giao dịch của hộ gia đình bạn, kể cả giao dịch của bạn. Chúng chạy mà không cần ai yêu cầu, nên chúng tôi thông báo để bạn biết."
+      an_admin: Một quản trị viên gia đình
+      sends: "Tính năng này gửi đến mô hình AI:"
+      own_switch: Các tính năng AI do bạn tự khởi chạy, như trò chuyện, vẫn theo cài đặt AI riêng của bạn.
+      settings_button: Cài đặt AI của bạn
+      footer_note: Quản trị viên gia đình có thể tắt các tính năng này trong Cài đặt → Tính năng AI.

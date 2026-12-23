@@ -3,7 +3,9 @@ id:
   messages:
     assistant:
       reasoning: "Penalaran asisten"
+      used_tools: Menggunakan %{tools}
     create:
+      blank: Tulis pesan terlebih dahulu.
       chat_not_found: Obrolan ini sudah tidak tersedia.
     chat_form:
       placeholder: "Tanyakan apa saja ..."

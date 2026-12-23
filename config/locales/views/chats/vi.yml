@@ -22,6 +22,10 @@ vi:
       delete_chat: "Xóa cuộc trò chuyện"
     status:
       retry: "Thử lại"
+      stop: Dừng
+      stopping: Đang dừng ...
+      queued: Đang chờ gửi
+      withdraw: Rút lại
     destroy:
       notice: "Cuộc trò chuyện đã được xóa thành công"
     index:

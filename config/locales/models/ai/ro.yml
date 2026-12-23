@@ -1,0 +1,41 @@
+---
+ro:
+  ai:
+    spend_limits:
+      endpoint: limita serverului pentru %{name}
+      operator_family: limita administratorului serverului pentru această gospodărie
+      own: limita proprie a gospodăriei tale
+    availability:
+      blocked_by_admin:
+        member: Administratorul familiei tale a dezactivat IA pentru tine.
+      capability_missing:
+        admin: "%{feature} este indisponibil: niciunul dintre modelele IA configurate nu poate să o facă. Verifică modelele din Setări → IA server."
+      cost_cap_reached:
+        admin: "Limita de cheltuieli IA a fost atinsă: %{limit} (%{cap}). %{feature} este suspendat până pe %{resets_on}, când modelele plătite revin; modelele gratuite continuă să ruleze."
+        member: "Limita de cheltuieli IA a fost atinsă: %{limit} (%{cap}). %{feature} este suspendat până pe %{resets_on}, când modelele plătite revin; modelele gratuite continuă să ruleze."
+        without_detail: Limita de cheltuieli IA a fost atinsă. %{feature} este suspendat până se resetează; modelele gratuite continuă să ruleze.
+      down:
+        admin: "%{feature} este indisponibil: %{endpoint} %{problem}. Vezi Setări → IA server."
+        member: "%{feature} este indisponibil: %{endpoint} %{problem}."
+      consent_outdated:
+        admin: "%{feature} este suspendat: acum trimite mai mult decât a acceptat gospodăria ta. Verifică în Setări → Funcții IA."
+        member: "%{feature} este suspendat până când un administrator al familiei verifică ce trimite acum."
+      no_family_consent:
+        admin: "%{feature} este dezactivat pentru gospodăria ta. Activează-l în Setări → Funcții IA."
+        member: "%{feature} este dezactivat pentru gospodăria ta. Un administrator al familiei îl poate activa."
+      not_configured:
+        admin: "%{feature} este indisponibil: nu este configurat niciun model IA pentru el. Adaugă unul în Setări → IA server."
+    down:
+      model_missing: nu are modelul
+      no_credit: nu mai are credit
+      rate_limited: nu mai primește cereri deocamdată
+      timeout: nu a răspuns la timp
+      unauthorized: i-a respins cheia
+      unreachable: nu poate fi contactat
+      upstream: are erori
+    consent_rows:
+      shadow_categorize: "Categorii: comparație cu un al doilea model"
+    prompts_logged: Prompturile și răspunsurile, inclusiv datele financiare, pot fi înregistrate și în Langfuse la %{host}. Cine administrează acest server le poate citi acolo.
+    sends:
+      document_chunks: Fragmente de text ale documentelor tale stocate, către un model de încorporare
+      whole_documents: Documentele tale stocate, ca fișiere întregi, către un depozit de vectori

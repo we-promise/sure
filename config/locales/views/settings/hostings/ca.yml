@@ -41,6 +41,8 @@ ca:
         step_3: Copia el teu token d'API i enganxa'l a sota.
         title: EODHD
       invite_code_settings:
+        ai_shared: Una llar nova pot fer servir els proveïdors d'IA d'aquest servidor, i el seu cost va a les claus d'aquest servidor.
+        ai_limit_link: Defineix un límit a IA del servidor
         default_family_description: Posa els nous usuaris en aquesta família/grup només si no tenen invitació.
         default_family_none: Cap (crear nova família)
         default_family_title: Família predeterminada per a nous usuaris
@@ -85,6 +87,9 @@ ca:
         yahoo_finance_hint: gratuït, no cal clau API
         tinkoff_invest_hint: requereix un token de només lectura -- preus d'accions, fons i bons russos + logotips de marques
         requires_api_key_mansa: requereix clau API, nivell gratuït de 100 crides/dia -- borses africanes (NGX, JSE, NSE, GSE, BRVM i més)
+      chat_retention_settings:
+        title: Esborra els xats no fets servir després de (dies)
+        description: Cada nit s'esborren els xats en què ningú no ha escrit durant aquests dies, amb els seus missatges. L'ús d'IA i el seu cost es mantenen a l'historial d'ús. 0 conserva tots els xats.
       show:
         clear_cache: Neteja la memòria cau de dades
         clear_cache_warning: "Netejar la memòria cau de dades recalcula els saldos i les posicions dels comptes de la teva família i torna a carregar els tipus de canvi i els preus dels valors que utilitzen. Només s'eliminen els saldos i les posicions de la teva família; els tipus de canvi i els preus dels valors es comparteixen amb les altres famílies d'aquesta instància i també s'actualitzen per a elles. Això no eliminarà comptes, transaccions, categories ni altres dades dels usuaris."
@@ -93,8 +98,12 @@ ca:
           title: Vols netejar la memòria cau de dades?
           body_without_provider: "Segur que vols netejar la memòria cau de dades? Es recalcularan els saldos i les posicions dels comptes de la teva família. No hi ha cap proveïdor de tipus de canvi ni de preus de valors configurat, de manera que es conserven els tipus de canvi i els preus desats. Aquesta acció no es pot desfer."
         danger_zone: Zona perillosa
+        instance_settings_restricted: Les credencials dels proveïdors i les opcions de sincronització s'apliquen a totes les llars d'aquesta instància, així que només un superadministrador les pot canviar. L'assistent que fa servir la teva llar es defineix a Configuració → Funcions d'IA. Algú amb accés al servidor pot fer un usuari superadministrador; la guia d'autohostatge amb Docker mostra l'ordre a les notes d'actualització.
         financial_data_providers: Proveïdors de dades financeres
         general: Configuració general
+        ai: IA
+        ai_moved: Els proveïdors d'IA i els models que fa servir cada funció es configuren a IA del servidor.
+        ai_link: IA del servidor
         invites: Codis d'invitació
         sync_settings: Configuració de sincronització
         title: Self hosting
@@ -140,6 +149,7 @@ ca:
         failure: Valor de configuració invàlid
         invalid_onboarding_state: Estat de registre no vàlid
         invalid_sync_time: Format d'hora de sincronització invàlid. Utilitza el format HH:MM (p. ex., 02:30).
+        invalid_chat_retention_days: Els dies abans d'esborrar els xats no fets servir han de ser un número enter de 0 a %{maximum}.
         scheduler_sync_failed: La configuració s'ha desat, però no s'ha pogut actualitzar la planificació de sincronització. Torna-ho a provar o revisa els registres del servidor.
         success: Configuració actualitzada
       yahoo_finance_settings:

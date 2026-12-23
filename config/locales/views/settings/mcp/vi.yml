@@ -1,0 +1,23 @@
+---
+vi:
+  settings:
+    mcp:
+      show:
+        page_title: Agent đã kết nối
+        address: Địa chỉ MCP
+        subtitle: Đưa địa chỉ này cho Claude, Hermes, OpenClaw hoặc bất kỳ ứng dụng nào khác hỗ trợ MCP, để nó có thể dùng Sure thay bạn.
+        how_to_connect_title: Cách kết nối
+        step_1: Sao chép địa chỉ ở trên.
+        step_2: Trong cài đặt ứng dụng của bạn, thêm connector hoặc máy chủ MCP rồi dán địa chỉ. Trong Claude, đó là Cài đặt → Connectors.
+        step_3: Chọn Kết nối. Sure sẽ mở ra, và yêu cầu bạn đăng nhập và cho phép.
+        other_way: "Để một agent trả lời trò chuyện trong Sure, bật mục này trong Trò chuyện ở đây:"
+        other_way_link: Tính năng AI
+        connected_title: Đang kết nối
+        connected_subtitle: Thu hồi những ứng dụng bạn không còn dùng.
+        unknown_client: Ứng dụng không rõ
+        since: từ %{date}
+        read_write: Có thể đọc và thay đổi mọi thứ bạn có thể
+        read: Có thể đọc mọi thứ bạn có thể
+        revoke_named: Thu hồi %{name}
+        revoke_confirm: Thu hồi %{name}?
+        revoke_confirm_body: Ứng dụng sẽ ngừng hoạt động với Sure cho đến khi bạn kết nối lại.

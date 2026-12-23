@@ -33,6 +33,10 @@ ca:
       notice: Xat eliminat correctament
     status:
       retry: Torna-ho a provar
+      stop: Atura
+      stopping: Aturant...
+      queued: Esperant per enviar
+      withdraw: Retira
     index:
       chats: Xats
       new_chat: Nou xat

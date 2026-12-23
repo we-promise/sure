@@ -3,6 +3,29 @@ hu:
   rules:
     no_action: Nincs művelet
     no_condition: Nincs feltétel
+    ai_rules:
+      categorize: AI-kategóriák
+      detect_merchants: AI-kereskedők
+    automatic_steps:
+      order_info: Ezek a megjelenített sorrendben futnak, ami a szabályaid sorrendje. A Szabályok oldalon módosíthatod.
+      categorize:
+        title: Hogyan kapnak kategóriát az új tranzakciók
+        history: A korábbi előzmények alapján
+        history_info: Az új tranzakciókat úgy kategorizálja, ahogy a hasonlókat kategorizáltad. Ezt a szerver futtatja, AI nélkül.
+      detect_merchants:
+        title: Hogyan kapnak kereskedőt az új tranzakciók
+        history: Hasonló tranzakciókból másolva
+        history_info: A tranzakciónak azt a kereskedőt adja, amelyet a közel azonos tranzakciói kaptak. Ezt a szerver futtatja, AI nélkül.
+      rules:
+        label: Szabályaid
+        active:
+          one: "%{count} aktív"
+          other: "%{count} aktív"
+      right: "%{percent} helyes volt, amikor utoljára ellenőriztük"
+      tune: Hangolás
+      ai: AI
+      not_set_up: Nincs beállítva
+      settings: Beállítások
     rule:
       edit: Szerkesztés
       re_apply_rule: Szabály újraalkalmazása

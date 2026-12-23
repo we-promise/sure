@@ -1,0 +1,44 @@
+---
+ca:
+  settings:
+    ai:
+      prompts:
+        label: Prompt
+        info: Les instruccions que Sure dona al model. Automàtic tria la versió que s'ajusta al model. Simple afegeix un exemple de resposta, per als models petits.
+        info_two: Les instruccions que Sure dona al model.
+        edit: Edita
+        edit_named: Edita el prompt per a %{feature}
+        automatic_picked: Automàtic (%{version})
+        versions:
+          automatic: Automàtic
+          standard: Estàndard
+          simple: Simple
+          anthropic: Per a Claude
+          own: Les nostres
+        prompt_field:
+          version: Versió
+          version_info: Automàtic tria la versió que s'ajusta al model. Simple afegeix un exemple de la resposta, per als models petits i servidors que ignoren el format estricte.
+          version_info_two: Automàtic és el de Sure. Les nostres parteixen d'aquest.
+          words: Instruccions
+          our_words: Les nostres instruccions
+          limit: Substitueixen les instruccions de Sure. Fins a %{count} caràcters.
+          limit_chat: Substitueixen les instruccions de Sure, incloses les seves limitacions sobre consell financer. Fins a %{count} caràcters.
+          limit_insight: Fins a %{count} caràcters. %%{title}, %%{body}, %%{period} i %%{facts} s'omplen automàticament.
+          format_missing: "Això omet l'exemple {\"%{key}\": ...} que necessiten els models petits, així que algunes respostes poden ser inservibles."
+          insight_dig_in: Aprofundeix amb la IA
+          insight_dig_in_help: La pregunta que s'envia quan obres una anàlisi al xat.
+          save: Desa
+          save_named: Desa %{name}
+          names:
+            chat_system: les instruccions del xat
+            insight_dig_in: la pregunta per a les anàlisis
+            categorize_transactions: Les instruccions de les categories
+            detect_merchants: Les instruccions dels comerços
+        show:
+          title: Prompt de %{feature}
+          dropped:
+            title: Es va apartar un segon prompt
+            body: Ara n'hi ha un per funció, sigui quin sigui el proveïdor que l'executa. En tenies dos, així que es va conservar el del proveïdor en ús. L'altre es mostra a sota fins que desis aquesta pàgina.
+        update:
+          saved: Prompt desat.
+          invalid: Tria una versió.

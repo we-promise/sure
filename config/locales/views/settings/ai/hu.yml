@@ -1,0 +1,732 @@
+---
+hu:
+  settings:
+    ai:
+      not_authorized: Csak a szerver kezelője módosíthatja az AI-szolgáltatóit.
+      read_only:
+        ui: Ezeket az AI-beállításokat most nem lehet módosítani.
+        config_file: Az AI-t az AI-konfigurációs fájl (AI_CONFIG) állítja be, ezért ezeket a beállításokat itt nem lehet módosítani.
+        legacy_env: Az AI-t a régi AI-környezeti változók állítják be, ezért ezeket a beállításokat itt nem lehet módosítani.
+      read_only_banner:
+        config_file_title: Az AI-konfigurációs fájl állítja be
+        config_file: Ezeket a beállításokat az AI-konfigurációs fájl (AI_CONFIG) adja, itt csak olvashatók. Módosítsd a fájlt, és indítsd újra az AI-munkásokat.
+        legacy_env_title: A régi AI-környezeti változók állítják be (elavult)
+        legacy_env: Ezeket a beállításokat elavult környezeti változók adják, itt csak olvashatók. Futtasd a `bin/rails ai:export_config > ai.yml` parancsot, és csatold a fájlt AI_CONFIG-ként, vagy távolítsd el a változókat, hogy ezeken az oldalakon kezelhesd az AI-t.
+      "yes": Igen
+      "no": Nem
+      ask_manager: Kérdezd meg azt, aki ezt a szervert üzemelteti.
+      matches: "%{count} találat"
+      places:
+        local: "%{name}, ennek a szervernek a saját hálózatán"
+        cloud: "%{name}, egy külső szolgáltatás"
+      abilities:
+        chat: csevegés
+        categorize: kategóriák
+        detect_merchants: kereskedők
+        bill_setup: ismétlődő fizetések
+        extract_pdf: PDF-ek
+        embed: dokumentumok
+      thinking:
+        label: Gondolkodás
+        for: "Gondolkodás: %{model} a(z) %{feature} funkcióban"
+        info: A több gondolkodás lassabb és többe kerül.
+        default: A modell alapértelmezése
+        none: Ki
+        low: Alacsony
+        medium: Közepes
+        high: Magas
+      model_list:
+        add: Modell hozzáadása
+        add_to: "Modell hozzáadása ehhez: %{feature}"
+        actions: "Műveletek ehhez: %{model} a(z) %{feature} funkcióban"
+        move_up: Feljebb
+        move_down: Lejjebb
+        remove: Eltávolítás
+        paused: A szolgáltató költési limitje miatt szünetel
+        on_our_key: "%{name}, a mi kulcsunkkal"
+        more_from: "További tőle: %{name}..."
+        another_provider: Másik szolgáltató...
+      spend:
+        of_cap: "%{spent} / %{cap} ebben a hónapban"
+        no_cap: "%{spent} ebben a hónapban"
+      protocols:
+        compatible: OpenAI-kompatibilis
+        anthropic: Anthropic
+        jev: Jev
+      json_modes:
+        auto: Automatikus
+        strict: Szigorú JSON-séma
+        json_object: JSON-objektum
+        none: Nincs
+      probe_checks:
+        models: Modellek listázása
+        chat: Apró csevegés küldése
+      capabilities:
+        tools: Eszközök
+        vision: Látás
+        documents: Dokumentumok
+        ocr: OCR
+        thinking: Gondolkodás
+        streaming: Streamelés
+        structured_output: Strukturált kimenet
+        embedding: Beágyazás
+        judge: Bíráló
+        calibrated_confidence: Kalibrált magabiztosság
+      capability_help:
+        tools: Az asszisztens eszközeit hívja.
+        vision: Képeket olvas, például PDF-oldalakat.
+        documents: Az egészben küldött PDF-eket olvassa.
+        ocr: Oldalképeket szöveggé alakít át.
+        thinking: Gondolkodási szintet fogad el.
+        streaming: Válaszait folyamatosan küldi.
+        structured_output: Adott JSON-alakban válaszol.
+        embedding: Szöveget vektorokká alakít a dokumentumkereséshez.
+        judge: Adott válaszok közül választ, ahelyett hogy újat írna.
+        calibrated_confidence: Megmondja, mennyire biztos az egyes válaszokban.
+      server:
+        show:
+          title: Szerver-AI
+          subtitle: Az AI-szolgáltatók, amelyeket ez a szerver használ, és az, hogy az egyes funkciók min futnak. Az itt tett változtatások minden háztartást érintenek.
+          subtitle_one_household: "Az AI-szolgáltatók, amelyeket ez a szerver használ. Itt válaszd ki az egyes funkciók modelljeit:"
+          features_link: AI-funkciók
+          total: "%{spent} ebben a hónapban"
+          nothing_yet: Még nincs beállítva semmi
+          providers: Szolgáltatók
+          no_providers: Adj hozzá egy szolgáltatót, hogy elkezdhesd használni az AI-t.
+          no_models: Még nincs modell.
+          add_provider: Szolgáltató hozzáadása
+          manage: Kezelés
+          details: Részletek
+          manage_named: "%{name} kezelése"
+          models: Modellek funkciónként
+          models_subtitle: Az első modellt használja. A következők veszik át, ha az hibázik vagy foglalt.
+          chat_options: Csevegési válaszok
+          response_timeout: Időkorlát (másodperc)
+          response_timeout_info: Mennyi ideig tarthat egy válasz, mielőtt a Sure leállítja.
+          max_tool_rounds: Keresési körök
+          max_tool_rounds_info: Hányszor kereshet utána valamit egy válasz, mielőtt választ kell adnia.
+          chat_first: A csevegés elsőbbsége
+          chat_first_info: A saját modellszervereden a csevegés megelőzi a háttérmunkát, a Leállítás pedig azonnal véget vet a válasznak.
+          save: Mentés
+          save_chat_options: Csevegési beállítások mentése
+        households:
+          title: Háztartási limitek
+          subtitle: Mennyit költött el az egyes háztartások ebben a hónapban ennek a szervernek a kulcsaival, és mennyit költhetnek legfeljebb.
+          limit: Havi limit (US$), üresen hagyva nincs
+          limit_for: "Havi limit ennyinek: %{family}, US$-ban"
+          save: Mentés
+          save_for: "%{family} limitjének mentése"
+          usage: Mire költötték
+          privacy: A háztartások saját kulcsait, modelljeit és az azokra költött összeget itt nem mutatjuk.
+        agents:
+          title: Csevegésekre válaszolni képes ügynökök
+          subtitle: Minden háztartás maga kapcsolja ezt be, az AI-funkciók között, a Csevegés alatt.
+          subtitle_many: Minden háztartás maga kapcsolja ezt be, az AI-funkciók között, a Csevegés alatt. Az első válaszol, a következő veszi át, ha az nem működik.
+          features_link: AI-funkciók
+          actions: "Műveletek ehhez: %{name}"
+          no_model: Még nincs kiválasztott modell
+      endpoints:
+        family_loss: "A háztartások ezt veszítik el: %{keys} saját kulcsukat, %{models} saját modelljüket és %{entries} helyet a listáikban, összesen %{families} háztartásnál."
+        family_routes_off:
+          one: Egy háztartás által választott listának nincs más modellje, ezért az a funkció leáll annál a háztartásnál.
+          other: "%{count} háztartás által választott listának nincs más modellje, ezért ezek a funkciók leállnak nekik."
+        presets:
+          title: Szolgáltató hozzáadása
+          search: Szolgáltatók vagy modellek keresése
+          none_match: Egyetlen szolgáltató sem felel meg.
+          agent: Ügynök · csak csevegésre válaszol
+          own_server: Saját szerveren
+          choose_model: Te választod ki a modellt
+          categories_only: Csak kategóriák
+          set_up: Beállítás
+          set_up_another: Másik beállítása
+          set_up_named: "%{name} beállítása"
+          existing: Modell hozzáadása egy meglévő szolgáltatóhoz
+          add_model: Modell hozzáadása
+          add_model_to: "Modell hozzáadása ehhez: %{name}"
+          not_listed: Nincs a listában?
+          not_listed_help: Bármely szolgáltató vagy ügynök, amely az OpenAI szolgáltatásához hasonlóan működik, megfelel.
+          set_up_provider: Szolgáltató beállítása
+          set_up_agent: Ügynök beállítása
+        new:
+          title: "%{name} hozzáadása"
+          custom: Másik szolgáltató hozzáadása
+          custom_agent: Másik ügynök hozzáadása
+          outside: "Az adataid ide mennek: %{name}."
+          own_server: Az adataid a saját szerveredre mennek.
+          custom_help: Az adataid a megadott címre mennek.
+          agent_help: A csevegések a megadott címre mennek. Az ügynök a saját modelljével válaszol, és nem tud kategóriákat, kereskedőket, ismétlődő fizetéseket vagy PDF-importálást kezelni.
+          protocol: Ehhez hasonlóan működik
+          get_key: Kulcs igénylése
+          check_note: A mentés egy apró tesztkérést küld, amelyért a fizetős szolgáltatók díjat számolnak fel.
+          later: A nevét, az időkorlátot és a többi beállítást később is módosíthatod.
+          add: Szolgáltató hozzáadása
+          add_agent: Ügynök hozzáadása
+          unknown_preset: Ez a szolgáltató nem érhető el.
+        create:
+          created: "%{name} hozzáadva."
+          choose_model: "%{name} hozzáadva. Most válaszd ki a modelljét."
+        update:
+          updated: Szolgáltató mentve.
+        destroy:
+          deleted: "%{name} törölve."
+        use_for_chat:
+          done: "A csevegés most ezt használja: %{name}."
+        show:
+          used_by: "Használja: %{features}"
+          unused: Még egyetlen funkció sem használja
+          use_for_chat_title: A csevegésnek még nincs modellje
+          use_for_chat_body: A(z) %{model} modellt használjuk a csevegéshez? A kategóriák, kereskedők, ismétlődő fizetések és a PDF-importálás is használják a csevegés modelljeit, ha tudják a feladatot.
+          use_for_chat: Használat csevegéshez
+          agent_access: A(z) %{name} saját kapcsolatot igényel a Sure-hoz, hogy kereshessen. Enélkül csak azt látja, amit a csevegésbe beírnak.
+          agent_access_link: Csatlakoztasd
+          agent_chats: Minden háztartás maga dönti el, hogy egy ügynök válaszoljon-e a csevegéseire.
+          agent_chats_link: AI-funkciók
+          agent_model: Modell
+          models: Modellek
+          no_models: Még nincs modell.
+          no_abilities: Egyik funkció sem használhatja ezt. Szerkeszd, hogy megadd, mire képes.
+          edit_model: Szerkesztés
+          edit_model_named: "%{name} szerkesztése"
+          delete_model: Eltávolítás
+          delete_model_named: "%{name} eltávolítása"
+          delete_model_title: "Eltávolítod: %{name}?"
+          delete_model_body: Minden funkció, amely listázza, abbahagyja a használatát.
+          add_model: Modell hozzáadása
+          choose_agent_model: Válaszd ki a modelljét
+          change_agent_model: Módosítás
+          delete: Szolgáltató törlése
+          delete_agent: Ügynök törlése
+          delete_affects: "A törlés ezekre hat: %{features}."
+          delete_title: "Törlöd: %{name}?"
+          delete_body: A kulcsa és a modelljei törlődnek, és minden funkció abbahagyja a használatukat. Ez nem vonható vissza.
+        form:
+          connection: Kapcsolat
+          chats: Csevegések
+          requests: Kérések
+          protocol: Szolgáltató
+          base_url: Cím
+          base_url_placeholder: https://api.example.com/v1
+          base_url_blank_info: Üresen hagyva a szolgáltató saját címét használja.
+          base_url_info: A saját hálózatodon lévő szerver használhat http-t is.
+          base_url_jev_info: Jev esetén a Sure maga fűzi hozzá a /v1/systemone részt a címhez. Ha te írod be, mentéskor eltávolítjuk.
+          api_key: Kulcs
+          api_key_optional: Kulcs, ha kell
+          api_key_help: A kulcs mentve van. Új beírásával lecserélheted.
+          api_key_not_saved: A megadott kulcs nem lett mentve. Írd be újra.
+          remove_api_key: A mentett kulcs eltávolítása
+          own_network: A saját hálózatodon
+          own_network_info: A Sure kevesebb kérést küld egyszerre, és jelzi az embereknek, hogy az adataik ennek a szervernek a saját hálózatán maradnak.
+          docker_help: "A Docker-gazdagépen futó szerverhez használd ezt: http://host.docker.internal:PORT/v1. Proxy mögött add hozzá a host.docker.internal címet a NO_PROXY-hoz."
+          monthly_cost_cap: Havi limit US$-ban, üresen hagyva nincs
+          monthly_cost_cap_info: Ennek a kulcsnak a használatát mindenki együtt számolja ebben a naptári hónapban (UTC). A limit elérésekor a pénzbe kerülő modellek leállnak. Az ingyenesek tovább futnak.
+          name: Név
+          name_info: Betűk, számjegyek, pontok, kötőjelek vagy aláhúzások. A költségek ezen a néven vannak rögzítve, ezért az átnevezés újraindítja a havi összeget.
+          timeout_seconds: Időkorlát (másodperc)
+          timeout_seconds_info: Mennyit vár a Sure egy válaszra. Egy lassú szervernek több idő kell.
+          json_mode: JSON-mód
+          json_mode_info: Hogyan kéri a Sure az olvasható válaszokat. Az Automatikus szinte minden szerverhez jó.
+          max_retries: Újrapróbálkozások
+          max_retries_info: Hányszor ismétli meg a Sure a sikertelen kérést.
+          parallel_requests: Egyszerre futó kérések
+          probe_check: Ellenőrzés
+          probe_check_info: Mit kér az ellenőrzés. Az apró csevegés a kimerült egyenleget is jelzi, de kis költséggel jár.
+          streaming: Válaszok megjelenítése írás közben
+          streaming_info: Kapcsold ki olyan szervernél, amely nem tud streamelni. Ekkor minden válasz egyben érkezik.
+          responses_api: Responses API
+          responses_api_info: A csevegés az OpenAI Responses API-ját használja a chat completions helyett.
+          vector_store: Dokumentumok megőrzése
+          vector_store_info: Ez a szerver maga tárolja a dokumentumokat, mint az OpenAI vektortárolói. Ekkor a Dokumentumok oldalon tárolóként jelenik meg.
+          exact_base_url: A cím megadottak szerint használata
+          exact_base_url_info: Ne fűzz hozzá /v1-et a címhez.
+          extra_headers: Extra fejlécek (JSON)
+          extra_headers_info: "JSON-t adj meg, például {\"X-Organization-Id\": \"123\"}. Minden kéréssel együtt küldjük. Az értékeket soha nem mutatjuk újra."
+          chat_headers_info: Megmondja az ügynöknek, melyik csevegéshez tartozik egy üzenet, így minden csevegés megtartja a saját memóriáját. A {session_id} a csevegés azonosítójává válik. Az értékeket soha nem mutatjuk újra.
+          extra_headers_set: "%{names} beállítva. Új megadásával lecserélheted őket."
+          extra_headers_not_saved: A megadott fejlécek nem lettek mentve. Írd be őket újra.
+          remove_extra_headers: A mentett fejlécek eltávolítása
+          agent_id: Melyik ügynök
+          agent_id_info: Az OpenClaw több ügynököt is futtathat. Ez választja ki, melyik válaszol.
+          allowed_emails: Ki használhatja
+          allowed_emails_info: E-mail-címek, vesszővel elválasztva. Üresen hagyva bárki használhatja, aki a háztartásában bekapcsolta.
+          save: Mentés
+      models:
+        picker:
+          title: "Modell hozzáadása ehhez: %{name}"
+          search: Keress, vagy írj be egy nevet
+          set_up: Beállítás
+          not_listed: Nincs a listában? Írd be a teljes nevét, majd válaszd a Beállítás lehetőséget.
+          loading: "%{name} modelljeinek betöltése..."
+          none_match: Egyetlen modell sem felel meg. Válaszd a Beállítás lehetőséget, hogy a beírt nevet használd.
+        available:
+          unreachable: A(z) %{name} nem érhető el, ezért írd be a nevet.
+          unauthorized: A(z) %{name} elutasította a kulcsot. Ellenőrizd, vagy írd be a nevet.
+          unknown: A Sure nem tudja, mire képes ez
+          added: Hozzáadva
+          add: Hozzáadás
+          add_named: "%{name} hozzáadása"
+          choose: Válasz
+          set_up: Beállítás
+          set_up_named: "%{name} beállítása"
+        new:
+          title: Modell hozzáadása
+        create:
+          created: "%{name} hozzáadva."
+        update:
+          updated: "%{name} mentve."
+        destroy:
+          deleted: "%{name} eltávolítva."
+        form:
+          name: Név
+          name_help: A modell neve, ahogy a szerver ismeri.
+          from_server: Kitöltve abból, amit a(z) %{name} mond erről a modellről. Javíts ki mindent, ami hibás.
+          embedding_untold: Nem mondja meg, hogy a modell beágyazásra való-e. Ha igen, csak a Beágyazás jelölőnégyzetet pipáld be.
+          guessed: A(z) %{name} nem mondta meg, mire képes ez a modell. Ellenőrizd a bejelölteket, mielőtt mentesz.
+          capabilities: Mire képes
+          capabilities_help: A modell jellemzői. Egy funkció csak olyan modellt használhat, amelyik rendelkezik azzal, amire szüksége van.
+          context_window: Kontextusablak (tokenek)
+          unknown: Ismeretlen
+          max_output_tokens: Válaszkorlát (tokenek)
+          none: Nincs
+          batch_size: Elemek hívásonként
+          embedding_dimensions: Beágyazás dimenziói
+          ocr_prompt: OCR-prompt
+          prices: Árak (US$ millió tokenenként)
+          prices_help: Üresen hagyva a közzétett ár érvényes, ha a Sure ismeri.
+          price_input: Bemenet
+          price_output: Kimenet
+          price_cache_read: Gyorsítótár-olvasás
+          price_cache_write: Gyorsítótár-írás
+          registry_price: Közzétett ár
+          no_price: "Nincs ár: ennek a modellnek a költését nem számoljuk, és limit elérésekor leáll."
+          save: Mentés
+          create: Modell hozzáadása
+      routes:
+        feature:
+          same_as_chat: Ugyanaz, mint a csevegésnél
+          no_model: Még nincs modell, ezért ez nem futhat.
+        models:
+          no_model: Még nincs modell, ezért ez nem futhat.
+          chat_shared: Minden olyan funkció, amelynél a „Csevegés modelljeinek használata” be van kapcsolva, ezeket is használja.
+          chat_empty: A csevegésnek még nincs modellje.
+          chat_cannot: A csevegés egyik modellje sem tudja ezt. Adj hozzá egyet a csevegéshez, vagy kapcsold ki, hogy egyet válassz.
+          chat_cannot_read_pdf: A csevegés egyik modellje sem tud PDF-eket olvasni. Adj hozzá egyet a csevegéshez, vagy kapcsold ki, hogy egyet válassz.
+          list_cannot: Egyik modell sem tudja ezt.
+        comparison:
+          name: "%{feature} összehasonlítása"
+          title: Összehasonlítás egy második modellel
+          info: Egy második modell az azonos futások egy részét is elvégzi, hogy lássuk, milyen gyakran értenek egyet a kettő. Válaszait soha nem alkalmazzuk. Minden háztartás maga dönti el, hogy a tranzakciói részt vegyenek-e.
+          rate: A futások aránya, 0 és 1 között
+          rate_info: Minden futás egy tranzakciókötegből áll. Minden összehasonlítás ugyanúgy kerül pénzbe, mint maga a futás.
+          save: Mentés
+          save_rate: Az összehasonlított futások arányának mentése
+      follow_chat:
+        label: Csevegés modelljeinek használata
+        for: "A csevegés modelljeinek használata ehhez: %{feature}"
+        info: Ugyanazokat a modelleket és gondolkodást használja, mint a csevegés, és változik, amikor a csevegés is változik. Kapcsold ki, ha te akarod kiválasztani, hogy mely modellek és mely cégek kapják meg ezeket az adatokat.
+      options:
+        update:
+          saved: Csevegési beállítások mentve.
+          rate_saved: Az összehasonlítás mentve.
+          invalid_rate: Az aránynak 0 és 1 közötti számnak kell lennie.
+          invalid: A keresési köröknek legalább 1-nek, az időkorlátnak pedig legalább %{minimum} másodpercnek kell lennie.
+      documents:
+        show:
+          title: Dokumentumok
+          search: Keresés a dokumentumokban
+          what: Lehetővé teszi, hogy a csevegés és a csatlakoztatott ügynökök megtaláljanak dolgokat a fájljaidban.
+          sends_pieces: "A dokumentumaid részleteit küldi ide: %{place}. A szöveg a szerver adatbázisában marad."
+          sends_files: "Teljes fájlokat küld ide: %{place}, amely megtartja őket, amíg a Sure-ban törölve nincsenek."
+          not_set_up: A dokumentumkeresés nincs beállítva.
+          not_working: A dokumentumkeresés nem működik.
+          by_name: A csevegés továbbra is megtalálja a fájlokat név szerint.
+          paused: "Szüneteltetve. Most ezeket is küldené: %{additions}."
+          searchable:
+            one: 1 dokumentumban lehet keresni
+            other: "%{count} dokumentumban lehet keresni"
+          processing: "%{count} feldolgozás alatt"
+          unreadable: "%{count} nem olvasható"
+          unreadable_info: Általában szkennelt kép, amelyben nincs szöveg.
+          search_threshold: Egyezési pontszám
+          search_threshold_help: A 0 és 1 közötti tartományban ennél kevésbé hasonló találatok kimaradnak. A megfelelő pontszám a modelltől függ.
+          cost: "%{cost} ebben a hónapban"
+          no_chat: Amíg a csevegés nincs bekapcsolva, csak egy kapcsolt ügynök kereshet ezekben.
+          connected_agents: Csatlakoztatott ügynökök
+          chat_on_features: Csevegés beállítása
+          for_server: Ehhez a szerverhez
+          store: Tároló
+          store_info: Ahol a dokumentumok keresésre indexelve vannak.
+          no_store: Nincs
+          stores:
+            pgvector: Ennek a szervernek az adatbázisa
+            endpoint: "%{provider} (%{name})"
+          qdrant: A Sure még nem tud Qdrantot használni, ezért semmi nincs indexelve. Válassz másik tárolót.
+          no_pgvector: Ennek az adatbázisnak nincs pgvector-bővítménye, ezért egyelőre nem tud dokumentumokat tárolni.
+          pieces:
+            one: 1 szövegrész
+            other: "%{count} szövegrész"
+          embedding_model: Beágyazó modell
+          embedding_model_info: Számokká alakítja a szöveget, hogy kereshető legyen. A teljes fájlokat megtartó szolgáltatók a Tároló alatt választhatók.
+          choose_model: Modell kiválasztása
+          no_embedding_model: Még nincs beágyazó modell?
+          whole_files: A teljes fájlok ehhez a szolgáltatóhoz kerülnek, és ott maradnak, amíg a Sure-ban nem törlöd őket. A beágyazást maga végzi.
+          add_provider: Modell vagy szolgáltató hozzáadása
+          unsaved: Ez a választás még nincs használatban. Mentsd, hogy használd.
+          provider: "Szolgáltató: %{name}"
+          also_used_by: "Ezt használja még: %{features}. Az itt tett változtatások ott is érvényesek."
+          more_settings: Modelljei, időkorlátja és egyéb beállításai
+          save_provider: Szolgáltató mentése
+          changing: A tároló vagy a modell módosítása leállítja a keresést, amíg a dokumentumok újra nincsenek indexelve.
+          save: Mentés
+          "false": A már indexelt másolatok ott maradnak, ahol vannak. Semmi új nem kerül indexelésre vagy keresésre.
+        update:
+          model_gone: Ez a választás eltávolításra került. Válassz újra.
+          model_missing: Válassz egy beágyazó modellt.
+          invalid_threshold: Az egyezési pontszámnak 0 és 1 közötti számnak kell lennie.
+          saved: Dokumentumok mentve.
+        retention:
+          saved: Megtartott fájlok mentve.
+          ai_keep_document_files: Feltöltött dokumentumok megtartása
+          ai_keep_document_files_help: Kikapcsolva a feltöltött dokumentum fájlját az indexelés után eldobjuk, ezért másik beágyazó modellel nem lehet újraindexelni; ehelyett töltsd fel újra. A már eldobott fájlok nem térnek vissza.
+          ai_keep_statement_files: Kimutatásfájlok megtartása
+          ai_keep_statement_files_help: Kikapcsolva a kimutatás fájlját az indexelés után és az importálás lezárása után eldobjuk. Ezt többé nem tudod letölteni, másként újraolvasni vagy másik beágyazó modellel újraindexelni. A tranzakciók, a részletek és a keresési másolat megmarad. Ezt kikapcsolva a már tárolt fájlok nem törlődnek.
+          kept_on: "Megtartva itt: %{storage}."
+        older:
+          title: Régebbi dokumentum-másolatok
+          older:
+            one: 1 dokumentum %{where} tárolóban lett indexelve, és nem keresünk benne.
+            other: "%{count} dokumentum %{where} tárolóban lett indexelve, és nem keresünk bennük."
+          older_model: "%{model} (%{name})"
+          older_model_own_key: "%{model} (%{name}), a háztartás kulcsával"
+          older_store: egy korábbi %{backend} tároló
+          leftovers:
+            one: 1 fájlt nem lehetett törölni egy korábbi tárolóból. A Régebbi másolatok törlése újrapróbálja.
+            other: "%{count} fájlt nem lehetett törölni egy korábbi tárolóból. A Régebbi másolatok törlése újrapróbálja."
+          not_kept:
+            one: Ezek közül 1 nem indexelhető újra, mert a fájlját nem tartottuk meg. Töltsd fel újra, hogy kereshess benne.
+            other: Ezek közül %{count} nem indexelhető újra, mert a fájljaikat nem tartottuk meg. Töltsd fel őket újra, hogy kereshess bennük.
+          unindexed:
+            one: 1 tárolt kimutatás még nincs indexelve.
+            other: "%{count} tárolt kimutatás még nincs indexelve."
+          reindex: Újraindexelés itt
+          reindex_title: Újraindexeled a dokumentumokat?
+          reindex_body: "Minden megtartott dokumentum újra elküldődik ide: %{where}, és a régi másolatát az új elkészülte után töröljük. Azokat a dokumentumokat, amelyek fájlját nem tartottuk meg, nem változtatjuk."
+          delete: Régebbi másolatok törlése
+          delete_title: Törlöd a régebbi másolatokat?
+          delete_body: A régebbi másolatokat töröljük azokból a tárolókból, amelyek tartalmazzák őket. Ezekben a dokumentumokban nem lehet keresni, amíg újra fel nem töltik őket. A kimutatások és fájljaik a széfben maradnak.
+        reindex:
+          queued: Dokumentumok újraindexelése. A régi másolatokat az új másolatok elkészültével töröljük.
+          unavailable: Kapcsold be a dokumentumkeresést az újraindexeléshez.
+        delete_older:
+          queued: Régebbi dokumentum-másolatok törlése.
+          invalid_threshold: 0 és 1 közötti egyezési küszöböt adj meg.
+      health:
+        create:
+          queued: Az ellenőrzések elindultak. Az eredmények itt jelennek meg, ahogy elkészülnek.
+        run_checks: Ellenőrzések futtatása
+        check: Ellenőrzés
+        check_store: A dokumentumtároló ellenőrzése
+        at_limit: Elérte a havi limitjét, ezért a szerver kulcsával történő fizetős hívások leálltak. A háztartás saját kulcsát ez nem érinti.
+        cost_note: Az ellenőrzések kitalált, apró kéréseket küldenek, amelyekért a fizetős szolgáltatók díjat számolnak fel. Az adataid nem kerülnek elküldésre.
+        working: Működik
+        unchecked: Még nincs ellenőrizve
+        model_problem: "%{model}: %{problem}"
+        provider_down: Ez a szolgáltató %{problem}. Egyelőre kihagyjuk.
+        context_too_large: "A kontextusablak %{declared} tokenre van állítva, de a szerver %{served} tokennel futtatja. A hosszú kérések meghiúsulhatnak: csökkentsd a modell ablakát, vagy növeld a szerverét."
+        attention:
+          count:
+            one: 1 dolog igényel figyelmet
+            other: "%{count} dolog igényel figyelmet"
+        work_stopped:
+          stopped: Az AI-munka nem fut.
+          system_health: Rendszerállapot
+          ask_manager: Kérdezd meg azt, aki ezt a szervert üzemelteti.
+        checks:
+          models: A szerver modelljeinek listájában
+          chat: Csevegésre válaszol
+        checked: "%{time} ellenőrizve"
+        failures:
+          extension_not_available: A PostgreSQL-ben nincs vektorbővítmény
+          images_refused: A szerver nem fogad el képeket ehhez a modellhez
+          invalid_response: A választ nem lehetett felhasználni
+          missing_binary: A pdftoppm (poppler-utils) nincs telepítve a munkásfolyamaton
+          model_not_available: A szerver nem listázza ezt a modellt
+          no_credit: A kulcs egyenlege elfogyott
+          no_tool_call: A modell eszközhívás nélkül válaszolt
+          other_model: Egy másik modell válaszolt, ezért ezt nem ellenőriztük. Ez normális egy átjáró automatikus modelljénél; egyébként a szerver nem rendelkezik ezzel.
+          render_failed: A pdftoppm (poppler-utils) nem tudta megjeleníteni a tesztoldalt. Ellenőrizd a munkás memóriakorlátját és naplóit.
+          request_failed: A szerver elutasította a kérést
+          timeout: Nincs válasz a szolgáltató időkorlátján belül
+          tools_refused: A szerver nem engedi az eszközöket ehhez a modellhez
+          unauthorized: A szerver elutasította a kulcsot
+          unreachable: A szerver nem érhető el
+        rates:
+          title: Elmúlt 7 nap
+          subtitle: Hogyan teljesültek az egyes modellek hívásai ennek a példánynak a saját kulcsain.
+          empty: Az elmúlt 7 napban nem volt AI-hívás.
+          model: Modell
+          feature: Funkció
+          calls: Hívások
+          unusable: Használhatatlan
+          escalated: Továbbadva
+          failed_over: Átvéve
+          help: "Használhatatlan: a válaszát nem lehetett felhasználni. Továbbadva: átvette a hívást, miután egy másik modell használhatatlan választ adott. Átvéve: átvette a hívást, mert egy másik modell nem működött."
+        agreement:
+          title: Összehasonlítás egy második modellel
+          subtitle: Az utolsó 30 napban milyen gyakran értett egyet a két modell, bizalom szerint, minden olyan háztartásban, amely bekapcsolta az összehasonlítást.
+          primary: Használatban
+          shadow: Összehasonlítva
+          confidence: Magabiztosság
+          no_confidence: Nincs megadva
+          band: "%{floor}–%{ceiling}"
+          band_top: "%{floor} vagy több"
+          count: Elemek
+          agreed: Egyetértett
+        workers:
+          title: AI-munkások
+          subtitle: Az AI-munkát futtató munkásfolyamatok és az, ami rájuk vár.
+          share_local_host: Több AI-munkás fut, miközben „A csevegés elsőbbsége” be van kapcsolva. Mindegyik maga számolja a saját modellszerveredre érkező kéréseket, ezért együtt többet küldhetnek neki, mint amennyit meg tud válaszolni. Futtass egy AI-munkást, vagy kapcsold ki ezt a beállítást a Szerver-AI oldalon.
+          disagree_title: Az AI-munkásoknak eltérő AI-beállításaik vannak
+          disagree: Különböző AI-konfigurációs fájlokkal vagy változókkal indultak, ezért a használt beállítások attól függnek, melyik indult utoljára. Adj nekik mindegyiknek ugyanazt a konfigurációt, és indítsd újra őket.
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: nincs digest
+          no_workers: Egyetlen AI-munkás sem fut.
+          workers: AI-munkások
+          worker: Munkás
+          threads: AI-szálak
+          tracing: Nyomkövetés
+          lanes: Várakozó munka
+          lane: A munka típusa
+          queues:
+            ai_interactive: Csevegés és más interaktív munka
+            ai_prompt: PDF-importálás és dokumentumok
+            ai_background: Háttérmunka
+          waiting: Várakozik
+          oldest: Legrégebben várakozó
+          seconds:
+            one: 1 másodperc
+            other: "%{count} másodperc"
+          hosts: Saját modellszervereid
+          host: Szerver
+          size: Egyszerre futó kérések
+          not_in_use: Nincs használatban
+          running: Fut
+          interruptions: Megszakítva
+        configuration:
+          title: Konfiguráció és nyomkövetés
+          source: Beállította
+          digest: Digest
+          tracing: Nyomkövetés
+          tracing_host: Ide küldve
+          prompts_leave: A promptok és a válaszok elhagyják ezt a szervert
+          prompts_yes: Igen, a nyomkövető gazdagépre
+          prompts_no: Nem nyomkövetéshez
+          both_set: A Langfuse kulcsai és az OTLP_ENDPOINT is be van állítva, ezért csak a Langfuse van használatban, a promptokkal és válaszokkal együtt. A Langfuse kulcsok eltávolításával a nyomkövetések nélkülük az OTLP_ENDPOINT-ra mennek.
+          tracing_help: Ez a webfolyamat nyomkövetése. Az egyes munkásoké fent van felsorolva.
+        sources:
+          ui: Az AI-beállítások oldalai
+          config_file: Az AI-konfigurációs fájl (AI_CONFIG)
+          legacy_env: A régi AI-környezeti változók
+        tracing_modes:
+          content: Bekapcsolva, promptokkal és válaszokkal
+          metadata: Bekapcsolva, prompt és válasz nélkül
+          "off": Ki
+        diagnostics:
+          title: Részletek egy hibajelentéshez
+          subtitle: Ezt másold be egy hibajelentésbe. Nem tartalmaz kulcsokat, webcímeket, háztartásneveket, promptokat vagy tranzakciókat, és a saját szervernevek helyettesítve vannak.
+          copy: Részletek másolása
+          copied: Másolva
+      features:
+        about:
+          chat: Válaszol a pénzügyeiddel kapcsolatos kérdésekre.
+          categorize: Rendezi az új tranzakcióidat.
+          detect_merchants: Kitalálja, kinek ment az egyes fizetések.
+          bill_setup: Javaslatot tesz egy ismétlődő fizetés beállítására.
+          extract_pdf: Tranzakciókat olvas ki a kimutatásokból.
+        sends:
+          chat: "Elküldi az üzeneteidet, a kikeresett pénzügyi adatokat és a tárolt kimutatás szövegét ide: %{places}."
+          categorize: "Elküldi a tranzakciók nevét, megjegyzéseit, összegeit és típusait, valamint a kategória- és kereskedőneveidet ide: %{places}."
+          detect_merchants: "Elküldi a tranzakciók nevét, megjegyzéseit, összegeit és típusait, valamint a kereskedőneveket ide: %{places}."
+          bill_setup: "Elküldi a tranzakciók nevét, összegeit és dátumait, a kategórianeveidet és az ismétlődő fizetés beállításait ide: %{places}."
+          extract_pdf: "Elküldi a feltöltött PDF-eket ide: %{places}."
+        or: " vagy "
+        show:
+          title: AI-funkciók
+          without_ai: A kategóriák az előzményeidből is kitölthetők, AI nélkül.
+        overview:
+          attention:
+            one: 1 funkció igényel figyelmet
+            other: "%{count} funkció igényel figyelmet"
+          subtitle: Mit tesz az AI a háztartásodért.
+          server_link: Szolgáltatóit és modelljeit a Szerver-AI oldalon válaszd ki.
+          only_household: A háztartásod az egyetlen ezen a szerveren, ezért itt a választások az egész szerverre vonatkoznak.
+          shared: Más háztartások is használják a szerver modelljeit és kulcsait. A sajátodat is kiválaszthatod.
+          set_up: AI beállítása
+          add_model: 1. Adj hozzá egy nyelvi modellt
+          done: Kész
+          choose: 2. Válaszd ki, mit csináljon az AI
+          choose_later: Miután hozzáadtál egy nyelvi modellt.
+          choose_below: Kapcsold be alul, amit szeretnél. Mindegyik leírja, mit küld és kinek.
+          turn_on_all: Összes bekapcsolása
+          use_yourself: AI használata saját magad
+          use_yourself_info: Használhatod a csevegést, az ismétlődő fizetéseket és a dokumentumkeresést. Mindenki maga dönt.
+        row:
+          use_for: "AI használata ehhez: %{feature}"
+          adds_rule: Szabályt ad hozzá az új tranzakciókhoz.
+          emails: Minden háztartási tagnak e-mailt küld, mivel mindenki tranzakcióit lefedi.
+          needs_model: Nyelvi modell kell hozzá.
+          sent_to: "Elküldve ide: %{names}"
+          paused: "Szüneteltetve. Most ezeket is küldené: %{additions}."
+          allow: Engedélyezés
+          allow_for: Engedélyezés, amit a(z) %{feature} most küld
+          no_rule: Egyetlen aktív szabály sem használja ezt, ezért semmi nem fut.
+          missing_rule: Szabály hozzáadása
+          missing_rule_for: "Szabály hozzáadása ehhez: %{feature}"
+          inactive_rule: Szabály bekapcsolása
+          inactive_rule_for: "A szabály bekapcsolása ehhez: %{feature}"
+          agreed: "%{name} kapcsolta be ekkor: %{date}."
+          agreed_former_member: "Egy korábbi tag kapcsolta be ekkor: %{date}."
+          agreed_upgrade: Frissítés óta be van kapcsolva.
+        chat_settings:
+          agent_answers: "%{name} válaszolhasson a csevegésekre"
+          an_agent_answers: Egy ügynök válaszolhasson a csevegésekre
+          agent_info: A saját modelljével válaszol.
+          agent_info_many: A saját modelljeikkel válaszolnak. %{first} válaszol elsőként. A következő veszi át, ha az nem működik.
+          agent_sends: "Mindenki csevegései és az általuk kikeresett adatok ide mennek: %{names}."
+          agent_gone: Már nincs beállítva ügynök, ezért a csevegésekre nem lehet válaszolni. Kapcsold ki, hogy a Sure asszisztensét használd.
+        categorize_settings:
+          confidence_threshold: Magabiztossági küszöb
+          confidence_threshold_info: Az ennél bizonytalanabb válaszok nem kerülnek alkalmazásra. A 0 minden választ alkalmaz.
+        comparison:
+          label: Összehasonlítás egy második modellel
+          info: Válaszai soha nem kerülnek alkalmazásra a tranzakcióidon. Növeli a költséget.
+          sends: "Ugyanazon tranzakciók egy részét elküldi ide: %{places}, hogy lássa, milyen gyakran értenek egyet a kettő."
+          rate: A szerver a futások %{percent} részét hasonlítja össze.
+          no_rate: A szerver jelenleg nem végez összehasonlításokat.
+        members:
+          title: Tagok
+          subtitle: Kikapcsolva megakadályozod, hogy valaki használja a csevegést, az ismétlődő fizetéseket, a PDF-importálást és a dokumentumkeresést. A kategóriák és a kereskedők továbbra is mindenki tranzakcióit lefedik.
+          let_use: "%{name} használhassa az AI-t"
+          not_turned_on: Nem kapcsolta be az AI-t
+        update:
+          invalid: Ez nem menthető. A számok 0 és 1 közöttiek.
+          turned_on:
+            one: "%{feature} be van kapcsolva."
+            other: "%{count} AI-funkció be van kapcsolva."
+          rule_added:
+            one: Szabályt adtunk az új tranzakciókhoz.
+            other: "%{count} szabályt adtunk az új tranzakciókhoz."
+          emailed: E-mailt küldtünk a háztartásodnak.
+          turned_off: "%{feature} ki van kapcsolva."
+        rule:
+          started: "%{feature} mostantól az új tranzakciókon fut."
+        shadow:
+          results_heading: Összehasonlítások
+          results_empty: Még nincs rögzített összehasonlítás.
+          results_summary: "%{agreement}%% egyezés %{count} összehasonlított tranzakción."
+          disagreements_heading: A legutóbbi eltérések
+          disagreement_row: "%{applied_provider} ezt választotta: %{applied_category}; %{shadow_provider} ezt: %{shadow_category}."
+          disagreement_confidence: "(magabiztosság: %{confidence})"
+          no_disagreements: A két modell minden összehasonlított tranzakción egyetértett.
+          no_category: nincs kategória
+      members:
+        update:
+          allowed: "%{name} ismét használhatja az AI-t."
+          blocked: Az AI ki van kapcsolva %{name} számára.
+      keys:
+        section:
+          title: Saját limit, kulcsok és modellek
+          only_household: A háztartásod az egyetlen ezen a szerveren, ezért a szerver kulcsai a tieid. Ha másik háztartás csatlakozik, csak a tiédhez adhatsz kulcsokat és modelleket.
+          server_ai: Szerver-AI
+          on_server_keys: A szerver kulcsain
+          server_limit_info: Ezt a limitet a szerver üzemeltetője állítja be. Az összegek erre a naptári hónapra vonatkoznak (UTC).
+          on_our_keys: Saját kulcsainkon
+          own_limit: Havi limit (US$), üresen hagyva nincs
+          own_limit_info: Limit elérésekor a pénzbe kerülő modellek az 1-jéig leállnak. Az ingyenesek továbbra is futnak.
+          save: Mentés
+          save_limit: Havi limitünk mentése
+          no_endpoints: Ezen a szerveren nincsenek külső szolgáltatók, amelyekhez kulcsot lehetne hozzáadni.
+          our_models: Saját modelljeink
+          our_models_info: A háztartásod kulcsán futnak, sosem a szerveréén.
+          models_need_key: Adj meg fent egy kulcsot, hogy saját modelleket adhass hozzá.
+          add_model: "Modell hozzáadása ettől: %{name}"
+        endpoint:
+          our_key_set: A saját kulcsunk fizeti a használatunkat
+          server_key: A szerver kulcsát használja
+          no_server_key: A szervernek nincs kulcsa ehhez
+          needs_own_key: Adj hozzá saját kulcsot, hogy ezt a szolgáltatót használhasd.
+          our_key: Saját kulcsunk
+          our_key_for: "Saját kulcsunk ehhez: %{name}"
+          add: Saját kulcs hozzáadása
+          add_for: "Saját kulcs hozzáadása ehhez: %{name}"
+          replace: Csere
+          replace_for: "Saját kulcsunk cseréje ehhez: %{name}"
+          remove: Eltávolítás
+          remove_for: "Saját kulcsunk eltávolítása ehhez: %{name}"
+          remove_title: "Eltávolítod a kulcsodat ehhez: %{name}?"
+          remove_body: Ezzel eltávolítod a saját modelljeid közül %{models} modellt is, és azok %{entries} helyét a listáidban. Az a funkció, amelyben nem marad modell, leáll.
+        status:
+          checking: Ellenőrzés
+          working: Működik
+          failures:
+            unauthorized: A kulcsot elutasították
+            no_credit: Ezen a kulcson nem maradt keret
+            model_not_available: Az ellenőrzéshez használt modell nem érhető el
+            unreachable: Nem érhető el
+            invalid_response: A választ nem lehetett értelmezni
+            timeout: Az ellenőrzés időtúllépés miatt megszakadt
+            request_failed: Az ellenőrzés sikertelen
+        price:
+          free: Ingyenes
+          none: Nincs ár
+          per_million: "%{input} / %{output} millió tokenenként"
+        limit_reached: "Elérted az AI-költési limitet: %{limit} (%{cap}). A fizetős modellek ekkor indulnak újra: %{resets_on}. Az ingyenes modellek továbbra is futnak."
+        family_model:
+          no_abilities: Egyik funkció sem használhatja ezt
+          remove: Eltávolítás
+          remove_named: "%{name} eltávolítása"
+          remove_title: "Eltávolítod: %{name}?"
+          remove_body:
+            one: 1 listádon szerepel. Az a funkció, amelyben nem marad modell, leáll.
+            other: "%{count} listádon szerepel. Az a funkció, amelyben nem marad modell, leáll."
+        update:
+          saved: "A kulcs mentve ehhez: %{name}. Most ellenőrizzük."
+        destroy:
+          removed: "A kulcsodat ehhez: %{name} eltávolítottuk."
+        limit:
+          saved: Limit mentve.
+          invalid: A limitnek nulla vagy annál nagyobb összegnek kell lennie, vagy üresen hagyva nincs limit.
+      family_models:
+        new:
+          title: Modell hozzáadása
+          price_input: Bemeneti ár (US$ millió tokenenként)
+          price_output: Kimeneti ár (US$ millió tokenenként)
+          no_price: Ár nélkül ennek a modellnek a költsége nem számítódik, és limit elérésekor leáll.
+        create:
+          added: "%{name} hozzáadva. Egy funkció saját listájában a Modell hozzáadása alatt válaszd ki."
+        update:
+          updated: "%{name} mentve."
+        destroy:
+          removed: "%{name} eltávolítva."
+      family_routes:
+        model_gone: Ez a modell el lett távolítva. Válassz újra.
+        models:
+          our_models: Saját modelljeink
+          our_models_info: Csak a háztartásod használja ezeket. A második akkor, ha az első nem működik.
+          our_models_for: "Saját modelljeink ehhez: %{feature}"
+          server_models: Ennek a szervernek a modelljei
+          server_models_info: Más háztartások is használják ezeket. A második akkor, ha az első nem működik.
+          server_models_for: "Ennek a szervernek a modelljei ehhez: %{feature}"
+          no_model: Még nincs modell.
+          no_model_left: Nincs több modell, ezért ez leállt. Adj hozzá egyet, vagy használd a szerver modelljeit.
+          add_key: Saját kulcs hozzáadása...
+          choose_own: Saját modellek kiválasztása
+          choose_own_for: "Saját modellek kiválasztása ehhez: %{feature}"
+          use_server: A szerver modelljeinek használata
+          use_server_for: "A szerver modelljeinek használata ehhez: %{feature}"
+          chat_cannot: A csevegés egyik modellje sem tudja ezt. Kapcsold ki, hogy egyet válassz.
+          list_cannot: Egyik modell sem tudja ezt.
+      families:
+        update:
+          saved: "A limit mentve ehhez: %{family}."
+          invalid: A limitnek nulla vagy annál nagyobb összegnek kell lennie, vagy üresen hagyva nincs limit.

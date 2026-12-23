@@ -1,6 +1,10 @@
 ---
 ro:
   breadcrumbs:
+    ai_server: IA server
+    ai_documents: Documente
+    ai_features: Funcții IA
     exports: Exporturi
     home: Acasă
     imports: Importuri
+    connected_agents: Agenți conectați

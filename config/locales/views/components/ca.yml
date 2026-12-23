@@ -106,6 +106,7 @@ ca:
       avatar_default_label: Obre el menú
     tooltip:
       trigger_label: Més informació
+      about: Sobre %{subject}
     link:
       opens_in_new_tab: (s'obre en una pestanya nova)
     icon_picker:

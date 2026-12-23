@@ -168,6 +168,29 @@ nb:
       not_today: "Ikke nå"
       turn_off_suggestions: "Slå av regelforslag"
       message: "Oppdatert til %{category_name}"
+    ai_rules:
+      categorize: AI-kategorier
+      detect_merchants: AI-forhandlere
+    automatic_steps:
+      order_info: Disse kjøres i den rekkefølgen som vises, som er rekkefølgen på reglene dine. Endre den på siden Regler.
+      categorize:
+        title: Slik får nye transaksjoner en kategori
+        history: Lært fra historikken din
+        history_info: Kategoriserer nye transaksjoner slik du har kategorisert lignende. Den kjører på denne serveren, uten AI.
+      detect_merchants:
+        title: Slik får nye transaksjoner en forhandler
+        history: Kopiert fra lignende transaksjoner
+        history_info: Gir en transaksjon forhandleren som nesten-duplikatene har. Den kjører på denne serveren, uten AI.
+      rules:
+        label: Dine regler
+        active:
+          one: "%{count} aktiv"
+          other: "%{count} aktive"
+      right: Riktig %{percent} av gangene når den sist ble testet
+      tune: Juster
+      ai: AI
+      not_set_up: Ikke satt opp
+      settings: Innstillinger
     classifier_rules:
       category_classifier: "Kategoriklassifiserer"
       merchant_matcher: "Forhandlergjenkjenner"
