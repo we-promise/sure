@@ -89,7 +89,8 @@ jobs:
           JEV_LIVE_API_KEY: public   # OpenCode Zen's anonymous key for its free Jev, not a secret
         run: bin/rails test test/models/ai/live
 
-      # Without the key, says so in the log and the PR comment, rather than skipping in silence.
+      # Without the key, a PR says so in the log and its comment. A release tag has no comment, so
+      # its job fails.
       - name: Evals, live
         id: evals
         env:
@@ -103,6 +104,10 @@ jobs:
           : > tmp/ai-live-evals.md
           if [ "${HAS_OPENAI_KEY}" != "true" ]; then
             message="Evals skipped: the repository has no OPENAI_ACCESS_TOKEN secret."
+            if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+              echo "::error::${message}"
+              exit 1
+            fi
             echo "::warning::${message}"
             echo "${message}" > tmp/ai-live-evals.md
             exit 0
