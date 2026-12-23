@@ -324,4 +324,24 @@ class RecurringTransaction::OccurrenceGeneratorTest < ActiveSupport::TestCase
       assert_not_includes dues, Date.new(2026, 11, 24)
     end
   end
+
+  # The nightly job preloads the rules, so it can hold a series it read between
+  # two chunks of a restore that has finished by the time it gets to it.
+  test "a series loaded in the middle of its restore generates from the rules that came later" do
+    travel_to Date.new(2026, 3, 2) do
+      @series.recurrence_rules.delete_all
+      @series.update_columns(anchor_date: Date.new(2026, 1, 5), last_occurrence_date: Date.new(2026, 1, 5), expected_day_of_month: 5)
+      session = @family.import_sessions.create!(import_type: "SureImport", status: "importing")
+      ImportSourceMapping.create!(import_session: session, family: @family, source_type: "RecurringTransaction",
+                                  source_id: "source-series", target: @series)
+      loaded = @family.recurring_transactions.includes(:recurrence_rules).find(@series.id)
+      assert_equal 0, Generator.new(loaded).generate!, "nothing while the restore runs"
+
+      @series.recurrence_rules.create!(position: 0, frequency: "yearly", interval: 1, day_of_month: 5, month_of_year: 1)
+      session.update!(status: "complete")
+
+      Generator.new(loaded).generate!
+      assert_equal [ Date.new(2027, 1, 5) ], @series.recurring_occurrences.where(due_on: Date.current..).pluck(:due_on)
+    end
+  end
 end

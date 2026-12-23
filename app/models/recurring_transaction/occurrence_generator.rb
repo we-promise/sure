@@ -20,7 +20,7 @@ class RecurringTransaction
     # enough to include the next occurrence even on annual cadences.
     def generate!(through: nil)
       return 0 unless series.active?
-      return 0 if series.restore_in_progress?
+      return 0 unless schedule_complete?
 
       materialize!(through: through)
     end
@@ -49,7 +49,7 @@ class RecurringTransaction
     # After a schedule edit: drop the re-generatable future and rebuild it under
     # the new rules. Rows with payments or closed state are kept as they were.
     def regenerate_future!(through: nil)
-      return 0 if series.restore_in_progress?
+      return 0 unless schedule_complete?
 
       removable = series.recurring_occurrences
                         .open_status
@@ -66,12 +66,24 @@ class RecurringTransaction
     # happens to uncovered past occurrences; this only creates rows.
     def backfill!(from:, through: Date.current)
       return 0 unless series.active?
-      return 0 if series.restore_in_progress?
+      return 0 unless schedule_complete?
 
       upsert_window(from, through)
     end
 
     private
+      # False while a session restore is still bringing the series in, as its
+      # rules can arrive in a later chunk. Callers preload the rules, possibly
+      # between two chunks, so a restored series reads them again once its
+      # session is no longer running.
+      def schedule_complete?
+        statuses = series.restore_session_statuses
+        return false if statuses.include?("importing")
+
+        series.recurrence_rules.reset if statuses.any?
+        true
+      end
+
       def materialize!(through: nil)
         schedule = series.schedule
         from = schedule.cycle_for(Date.current)&.begin || Date.current

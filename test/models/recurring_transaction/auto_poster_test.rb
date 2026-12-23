@@ -312,6 +312,33 @@ class RecurringTransaction::AutoPosterTest < ActiveSupport::TestCase
     assert session.reload.failed?
   end
 
+  test "switching posting off and on again does not release a series while its restore is running" do
+    series = travel_to(@today - 2.days) { declare_series(name: "Restored", first_due: @today) }
+    session = @family.import_sessions.create!(import_type: "SureImport", status: "importing")
+    travel_to(@today - 1.day) do
+      ImportSourceMapping.create!(import_session: session, family: @family, source_type: "RecurringTransaction",
+                                  source_id: "source-series", target: series)
+    end
+    occurrence = series.recurring_occurrences.find_by!(due_on: @today)
+
+    travel_to @today do
+      series.update!(auto_post: false)
+      series.update!(auto_post: true)
+
+      assert_no_difference -> { @account.entries.count } do
+        assert_equal 0, poster.post_due!
+        stale_read = poster
+        stale_read.stubs(:due_occurrences).returns([ occurrence ])
+        assert_equal 0, stale_read.post_due!, "nor under the lock"
+      end
+
+      # The next chunk brings the payment the export had.
+      RecurringTransaction::Allocator.new(occurrence).allocate!(amount: 1200, paid_on: @today)
+      session.update!(status: "complete")
+      assert_no_difference(-> { @account.entries.count }) { poster.post_due! }
+    end
+  end
+
   test "a restore switching posting on does not release the series it holds" do
     series = travel_to(@today - 2.days) { declare_series(name: "Restored", auto_post: false, first_due: @today) }
     travel_to(@today - 1.day) do

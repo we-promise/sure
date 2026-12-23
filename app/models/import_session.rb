@@ -309,8 +309,8 @@ class ImportSession < ApplicationRecord
     end
 
     # A series generates nothing while its restore runs (see
-    # RecurringTransaction#restore_in_progress?), as its rules can arrive in a
-    # later chunk than the series itself.
+    # RecurringTransaction#restore_session_statuses), as its rules can arrive
+    # in a later chunk than the series itself.
     def generate_restored_occurrences
       restored = source_mappings.where(target_type: "RecurringOccurrence").select(:target_id)
       family.recurring_transactions
