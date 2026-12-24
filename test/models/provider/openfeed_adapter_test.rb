@@ -31,6 +31,21 @@ class Provider::OpenfeedAdapterTest < ActiveSupport::TestCase
     assert_equal %w[Depository CreditCard Loan], Provider::OpenfeedAdapter.supported_account_types
   end
 
+  test "is offered for a new account once a connection is signed in" do
+    config = Provider::OpenfeedAdapter.connection_configs(family: families(:dylan_family)).sole
+
+    assert_equal [ "openfeed", "openfeed" ], config.values_at(:key, :name)
+    assert_equal "/openfeed_items/select_accounts?accountable_type=Loan", config[:new_account_path].call("Loan", nil)
+    assert_equal "/openfeed_items/select_existing_account?account_id=1", config[:existing_account_path].call(1)
+  end
+
+  test "is not offered while the only connection is not signed in" do
+    openfeed_items(:one).update!(grant_id: nil)
+
+    assert_empty Provider::OpenfeedAdapter.connection_configs(family: families(:dylan_family))
+    assert_empty Provider::OpenfeedAdapter.connection_configs(family: families(:empty))
+  end
+
   test "names the bank and the connection behind an account" do
     @openfeed_account.update!(institution_metadata: { "name" => "ANZ" })
 

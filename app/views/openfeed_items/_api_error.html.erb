@@ -1,0 +1,3 @@
+<%# locals: (error_message:, return_path:) %>
+<%# The panel in Settings is where an ended sign-in is reconnected, so the button always leads there. %>
+<%= render ProviderItem::ApiErrorComponent.new(provider_key: "openfeed", error_message: error_message, return_path: settings_providers_path) %>

@@ -153,6 +153,42 @@ class OpenfeedAccountTest < ActiveSupport::TestCase
     assert_equal 0, @openfeed_account.balance_for("Loan")
   end
 
+  test "an account skipped in setup no longer awaits it" do
+    item = openfeed_items(:one)
+    skipped = openfeed_accounts(:home_loan)
+    AccountProvider.create!(account: accounts(:depository), provider: @openfeed_account)
+    waiting = item.openfeed_accounts.create!(account_id: "acc_waiting", name: "Waiting", currency: "AUD")
+
+    skipped.update!(ignored: true)
+
+    assert_equal [ waiting ], item.openfeed_accounts.needs_setup
+    assert_equal 1, item.unlinked_accounts_count
+    assert_equal 1, item.linked_accounts_count
+    assert_equal 3, item.total_accounts_count
+  end
+
+  test "a start date can be blank, past or today" do
+    [ nil, "", 20.years.ago.to_date, Date.current ].each do |date|
+      @openfeed_account.sync_start_date = date
+      assert_predicate @openfeed_account, :valid?, date.inspect
+    end
+  end
+
+  test "a start date cannot be in the future" do
+    @openfeed_account.sync_start_date = Date.tomorrow
+
+    assert_not @openfeed_account.valid?
+    assert @openfeed_account.errors.of_kind?(:sync_start_date, :less_than_or_equal_to)
+  end
+
+  test "a start date that cannot be read is refused, not cleared" do
+    @openfeed_account.update!(sync_start_date: 6.months.ago.to_date)
+    @openfeed_account.sync_start_date = "not-a-date"
+
+    assert_not @openfeed_account.valid?
+    assert @openfeed_account.errors.of_kind?(:sync_start_date, :invalid)
+  end
+
   private
 
     def accountable_attributes_for(category, accountable_type, chosen = {})

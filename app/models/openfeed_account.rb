@@ -33,6 +33,9 @@ class OpenfeedAccount < ProviderAccount
 
   validates :name, :currency, :account_id, presence: true
   validates :account_id, uniqueness: { scope: :openfeed_item_id }
+  validates :sync_start_date, comparison: { less_than_or_equal_to: -> { Date.current } }, allow_nil: true,
+    if: :will_save_change_to_sync_start_date?
+  validate :reject_unparseable_sync_start_date, if: :will_save_change_to_sync_start_date?
 
   scope :without_linked, -> { where.missing(:account_provider) }
   scope :needs_setup, -> { without_linked.where(ignored: false) }
@@ -111,4 +114,13 @@ class OpenfeedAccount < ProviderAccount
   def upsert_account_details!(detail, fetched_at:)
     update!(raw_account_details_payload: detail.slice("lendingRates", "loan"), account_details_fetched_at: fetched_at)
   end
+
+  private
+
+    # Rails reads an unparseable date as nil, which would otherwise pass for a cleared field
+    def reject_unparseable_sync_start_date
+      return unless sync_start_date.nil? && sync_start_date_before_type_cast.present?
+
+      errors.add(:sync_start_date, :invalid)
+    end
 end
