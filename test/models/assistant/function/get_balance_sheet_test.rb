@@ -114,6 +114,41 @@ class Assistant::Function::GetBalanceSheetTest < ActiveSupport::TestCase
     assert_equal [ 21_000.0, 1_000.0 ], values
   end
 
+  test "history refreshes accounts across repeated calls on the same instance" do
+    freeze_time do
+      user = users(:empty)
+      family = user.family
+
+      active_account = family.accounts.create!(
+        owner: user, name: "Checking", balance: 0, currency: "USD", accountable: Depository.new
+      )
+      closing_account = family.accounts.create!(
+        owner: user, name: "Old checking", balance: 0, currency: "USD", accountable: Depository.new
+      )
+
+      today = Date.current
+      create_balance(account: active_account, date: today - 1.day, balance: 1_000)
+      create_balance(account: closing_account, date: today - 1.day, balance: 20_000)
+
+      fn = Assistant::Function::GetBalanceSheet.new(user)
+      params = {
+        "start_date" => (today - 1.day).iso8601,
+        "end_date" => today.iso8601,
+        "interval" => "1 day"
+      }
+
+      before_disable = fn.call(params)
+      assert_equal [ 21_000.0, 21_000.0 ], before_disable[:net_worth][:monthly_history][:values]
+      assert_equal [ 21_000.0, 21_000.0 ], before_disable[:assets][:monthly_history][:values]
+
+      closing_account.disable!
+
+      after_disable = fn.call(params)
+      assert_equal [ 21_000.0, 1_000.0 ], after_disable[:net_worth][:monthly_history][:values]
+      assert_equal [ 21_000.0, 1_000.0 ], after_disable[:assets][:monthly_history][:values]
+    end
+  end
+
   private
     def captured_history_account_ids(user)
       calls = []

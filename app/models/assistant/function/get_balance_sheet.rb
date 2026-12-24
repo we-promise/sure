@@ -64,21 +64,24 @@ class Assistant::Function::GetBalanceSheet < Assistant::Function
       return error("too_many_points", "That period and interval combination produces too many data points. Use a coarser interval or a shorter period.")
     end
 
+    accounts = period.start_date == Date.current ? [] : historical_accounts
+    accounts_by_classification = accounts.group_by(&:classification)
+
     {
       as_of_date: Date.current,
       oldest_account_start_date: family.oldest_entry_date,
       currency: family.currency,
       net_worth: {
         current: balance_sheet.net_worth_money.format,
-        **historical_data(period, interval)
+        **historical_data(period, interval, accounts: accounts)
       },
       assets: {
         current: balance_sheet.assets.total_money.format,
-        **historical_data(period, interval, classification: "asset")
+        **historical_data(period, interval, accounts: accounts_by_classification["asset"] || [])
       },
       liabilities: {
         current: balance_sheet.liabilities.total_money.format,
-        **historical_data(period, interval, classification: "liability")
+        **historical_data(period, interval, accounts: accounts_by_classification["liability"] || [])
       },
       insights: insights_data
     }.merge(left_out_currencies(uncounted_currencies))
@@ -125,12 +128,8 @@ class Assistant::Function::GetBalanceSheet < Assistant::Function
 
     # The history spans past balances — including accounts zeroed out or
     # disabled since then — so it names its own missing currencies.
-    def historical_data(period, interval, classification: nil)
+    def historical_data(period, interval, accounts:)
       return { monthly_history: [] } if period.start_date == Date.current
-
-      scope = historical_accounts
-      scope = scope.where(classification: classification) if classification.present?
-      accounts = scope.to_a
 
       builder = Balance::ChartSeriesBuilder.new(
         account_ids: accounts.map(&:id),
@@ -149,7 +148,7 @@ class Assistant::Function::GetBalanceSheet < Assistant::Function
     # included in reports, with disabled accounts counted through the day
     # before they were disabled.
     def historical_accounts
-      @historical_accounts ||= BalanceSheet::HistoricalAccountScope.new(family, user: user).relation
+      BalanceSheet::HistoricalAccountScope.new(family, user: user).relation.to_a
     end
 
     def insights_data
