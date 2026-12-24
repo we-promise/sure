@@ -195,7 +195,7 @@ the model if it can do more or less.
 | `hermes` | Hermes | compatible | local | http://hermes:8642/v1 | none: add the server's | none | set per model |
 | `jev` | Jev (TypeSafe) | jev | cloud | https://api.typesafe.ai | `jev-latest` | categorize: `jev-latest` | set per model |
 | `jev_local` | Jev (self-hosted) | jev | local | your server's | none: add the server's | none | judge |
-| `jev_opencode` | Jev (OpenCode Zen) | jev | cloud | https://opencode.ai/inference/systemone | `jev-1.13-free` | categorize: `jev-1.13-free` | judge, calibrated_confidence |
+| `jev_opencode` | Jev (OpenCode Zen) | jev | cloud | https://opencode.ai/zen | `jev-1.13-free` | categorize: `jev-1.13-free` | judge, calibrated_confidence |
 | `jev_openrouter` | Jev (OpenRouter) | jev | cloud | https://openrouter.ai/api/v1 | none: add the server's | none | judge |
 | `llama_cpp` | llama.cpp | compatible | local | your server's | none: add the server's | none | streaming, structured_output |
 | `lm_studio` | LM Studio | compatible | local | http://host.docker.internal:1234/v1 | none: add the server's | none | streaming, structured_output |
@@ -464,7 +464,8 @@ remove any old AI variables.
 
 With Docker Compose, run the tasks in the worker: `docker compose exec -T worker bin/rails
 ai:export_config > ai.yml` writes `ai.yml` on the host. The secrets file is written inside the
-container, so copy it out and delete it there:
+container, so copy it out and delete it there. Name your compose file with `-f` when it isn't
+Compose's default, as in `docker compose -f compose.ai.yml exec …`:
 
 ```sh
 docker compose exec -T worker bin/rails ai:export_config -- --with-secrets > ai.yml
@@ -621,7 +622,7 @@ In the AI config file, it's an endpoint with `agent: true` and `agent_settings:`
 3. The agent processes it using whatever LLM, tools, or context it needs, and can call Sure's `/mcp` endpoint for financial data and actions.
 4. The agent streams the response back as Server-Sent Events (`choices[0].delta.content` chunks, then `data: [DONE]`).
 
-On OpenClaw, each Sure chat is its own session (`x-openclaw-session-key: sure-chat-<chat id>`), with the agent named in `x-openclaw-agent-id`. Hermes gets its session in `X-Hermes-Session-Id`; for any other agent, add the header it reads under **Extra headers**, with `{session_id}` as the value. The model name is sent as the `model` routing value, such as `openclaw/main`; it selects an agent, not the LLM behind it. An agent's first answer in a new session can take minutes on a local model, so a turn waits at least 15 minutes, or the chat turn timeout if that is longer. An authentication or endpoint failure comes from the gateway: check its response and logs when Sure reports an HTTP error.
+On OpenClaw, each Sure chat is its own session (`x-openclaw-session-key: sure-chat-<chat id>`), with the agent named in `x-openclaw-agent-id`. Hermes gets its session in `X-Hermes-Session-Id`; for any other agent, add the header it reads under **Extra headers**, with `{session_id}` as the value. The model name is sent as the `model` routing value, such as `openclaw/main`; it selects an agent, not the LLM behind it. An agent's first answer in a new session can take minutes on a local model, so a turn waits as long as the agent's own timeout, or the chat turn timeout if that is longer. An agent added on the pages or from the OpenClaw or Hermes preset waits 15 minutes; one written out in an AI config file waits 60 seconds unless it sets `timeout_seconds`. An authentication or endpoint failure comes from the gateway: check its response and logs when Sure reports an HTTP error.
 
 #### MCP Callback Endpoint
 
@@ -1285,7 +1286,7 @@ that name an endpoint or its key (`OPENAI_ACCESS_TOKEN`, `OPENAI_URI_BASE`, `ANT
 or `EXTERNAL_ASSISTANT_URL`) loads them into the database at startup, and Server AI is
 read-only with a notice naming them. A tuning variable alone, such as `AI_RESPONSE_TIMEOUT`, doesn't
 make the environment the source. Under the pages or the AI config file, an AI worker that finds an
-old variable names it in the log and in **Settings → Debug logs** as ignored.
+old variable names it in its own log as ignored.
 
 **To move off them:** start the new release once with your variables, so the worker saves what
 they set up, then remove them and restart the AI workers; the pages take over the same endpoints,

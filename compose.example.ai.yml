@@ -119,7 +119,9 @@ x-rails-env: &rails_env
   # Documents), or by the AI config file mounted on the worker below; see docs/hosting/ai.md.
   # With --profile local-ai, add Ollama as a provider there, with the address
   # http://ollama:11434/v1, or use ai.example.yml: uncomment `endpoints:` and its two Ollama
-  # endpoints, `routes:` with each route you want (only models of those endpoints), and AI_CONFIG.
+  # endpoints, `routes:` with each route you want (only models of those endpoints), `settings:` with
+  # `ai_max_tool_rounds` and `ai_response_timeout` (a turn gets 90 seconds without it, too few for a
+  # slow local model), and AI_CONFIG.
   # The AI variables this file set before (OPENAI_*, EMBEDDING_*, EXTERNAL_ASSISTANT_* and the
   # rest) are deprecated. Upgrading? Start the new release once with your old compose file, so
   # the worker saves what they set up into the database, and only then switch to this one.
