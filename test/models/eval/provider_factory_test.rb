@@ -34,6 +34,16 @@ class Eval::ProviderFactoryTest < ActiveSupport::TestCase
     assert_equal "openai-key", client.ai_config(:categorize).endpoints.sole.api_key
   end
 
+  test "a run that names one tenant of a gateway never gets another tenant's key" do
+    a, b = %w[a b].map { |tenant| ai_model(endpoint: ai_endpoint(name: tenant, base_url: "https://gateway.example.test/v1?tenant=#{tenant}", api_key: "key-#{tenant}"), name: "m") }
+
+    client = Ai::Config.with(AiTestHelper.build_ai_config([ a, b ], {})) do
+      Eval::ProviderFactory.build(provider: "openai", model: "m", config: { uri_base: "https://gateway.example.test/v1?tenant=b" })
+    end
+
+    assert_equal "key-b", client.ai_config(:categorize).endpoints.sole.api_key
+  end
+
   test "a run on a model no endpoint lists uses the install's only compatible endpoint" do
     gateway = ai_model(endpoint: ai_endpoint(name: "vercel", base_url: "https://gateway.example.test/v1", api_key: "gateway-key"), name: "listed")
 
