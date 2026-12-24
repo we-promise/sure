@@ -32,11 +32,29 @@ class Family::DataImporter
   end
 
   SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Trade Holding Valuation Budget BudgetCategory Rule].freeze
+  PROPERTY_DETAIL_ATTRIBUTES = %w[year_built area_value area_unit].freeze
+  PROPERTY_ADDRESS_ATTRIBUTES = %w[line1 line2 locality region county postal_code country].freeze
+  VEHICLE_DETAIL_ATTRIBUTES = %w[make model year mileage_value mileage_unit].freeze
   ACCOUNTABLE_TYPE_CLASSES = {
     "Depository" => Depository, "Investment" => Investment, "Crypto" => Crypto,
     "Property" => Property, "Vehicle" => Vehicle, "OtherAsset" => OtherAsset,
     "CreditCard" => CreditCard, "Loan" => Loan, "OtherLiability" => OtherLiability
   }.freeze
+
+  # What the loan and credit card forms edit, restored on import. The loan's
+  # rate schedule is restored separately (see assign_liability_details).
+  LOAN_DETAIL_ATTRIBUTES = %w[
+    interest_rate rate_type term_months start_date down_payment initial_balance
+    insurance_rate insurance_rate_type day_count_convention principal_only_transfers
+  ].freeze
+  TRADE_FEE_LIMIT = BigDecimal("1e15") # trades.fee is decimal(19, 4)
+  # Holding's cost basis ignores a stored rate this large or larger.
+  EXCHANGE_RATE_LIMIT = 1e20
+  CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr intro_apr_expires_on after_intro_apr annual_fee minimum_payment minimum_payment_percent minimum_payment_floor available_credit credit_limit due_day due_days_after_close statement_close_day expiration_date day_count_convention].freeze
+  # The card details its numericality validations check.
+  CREDIT_CARD_NUMERIC_ATTRIBUTES = %w[credit_limit available_credit apr annual_fee minimum_payment minimum_payment_percent minimum_payment_floor after_intro_apr].freeze
+  # The card's whole-day details and the range each is validated to.
+  CREDIT_CARD_DAY_RANGES = { "due_day" => 1..31, "statement_close_day" => 1..31, "due_days_after_close" => 1..60 }.freeze
 
   def self.accountable_class_for(type)
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]
@@ -78,7 +96,9 @@ class Family::DataImporter
     "Rule" => "rules"
   }.freeze
 
-  def initialize(family, ndjson_content, import_session: nil, import: nil)
+  # account_targets maps source account IDs to existing accounts that the
+  # import's records go into instead of accounts it creates.
+  def initialize(family, ndjson_content, import_session: nil, import: nil, account_targets: {})
     @family = family
     @ndjson_content = ndjson_content
     @import_session = import_session
@@ -96,10 +116,12 @@ class Family::DataImporter
       securities: {},
       rules: {}
     }
+    account_targets.each { |source_id, account| @id_mappings[:accounts][source_id] = account.id }
     @security_cache = {}
     @pending_replacements = {}
-    @created_accounts = []
-    @created_entries = []
+    @created_account_ids = []
+    @created_entry_ids = []
+    @rollover_user_ids = Set.new
     @summary = Hash.new { |hash, key| hash[key] = empty_summary_bucket }
   end
 
@@ -114,6 +136,7 @@ class Family::DataImporter
       import_balances(records["Balance"] || [])
       import_categories(records["Category"] || [])
       import_tags(records["Tag"] || [])
+      link_property_cost_tags(records["Account"] || [])
       import_merchants(records["Merchant"] || [])
       import_provider_merchants(records["ProviderMerchant"] || [])
       import_recurring_transactions(records["RecurringTransaction"] || [])
@@ -135,7 +158,17 @@ class Family::DataImporter
       import_rules(records["Rule"] || [])
     end
 
-    { accounts: @created_accounts, entries: @created_entries, summary: compact_summary }
+    recompute_rollover_chains
+
+    { account_ids: @created_account_ids, entry_ids: @created_entry_ids, summary: compact_summary }
+  end
+
+  # A session imports each chunk through its own importer, so a property can
+  # land in an earlier chunk than its cost tag. The session calls this for
+  # every chunk after all of them are in, when every tag has its new id.
+  def link_property_cost_tags!
+    records = parse_ndjson
+    Import.transaction { link_property_cost_tags(records["Account"] || []) }
   end
 
   private
@@ -174,6 +207,18 @@ class Family::DataImporter
       end
     end
 
+    def forget_source!(mapping_key, source_id)
+      @id_mappings[mapping_key].delete(source_id)
+      return unless @import_session
+
+      ImportSourceMapping.where(
+        import_session_id: @import_session.id,
+        family_id: @family.id,
+        source_type: MAPPING_TYPES.fetch(mapping_key),
+        source_id: source_id
+      ).delete_all
+    end
+
     def map_source!(mapping_key, source_id, target)
       return if source_id.blank? || target.blank?
 
@@ -181,11 +226,21 @@ class Family::DataImporter
       return unless @import_session
 
       source_type = MAPPING_TYPES.fetch(mapping_key)
-      mapping = @import_session.source_mappings.find_or_initialize_by(
-        family: @family,
+      # The session outlives every chunk, so nothing here may append the mapping
+      # (and, through its target, the imported record) to one of its
+      # associations, or memory grows with the file. That rules out building
+      # through @import_session.source_mappings, and also assigning
+      # `import_session:`/`family:` objects, which only avoids it while the
+      # belongs_to has no inverse_of. Ids plus association(...).target= never
+      # inverse, and keep the loaded owners so validations don't reload them.
+      mapping = ImportSourceMapping.find_or_initialize_by(
+        import_session_id: @import_session.id,
+        family_id: @family.id,
         source_type: source_type,
         source_id: source_id
       )
+      mapping.association(:import_session).target = @import_session
+      mapping.association(:family).target = @family
       mapping.target = target
       mapping.save!
     end
@@ -282,6 +337,103 @@ class Family::DataImporter
       account.entries.find_by(source: session_entry_source, external_id: external_id)
     end
 
+    # A missing or null value keeps the column's default, so older exports,
+    # which carry none of these, still import.
+    def assign_liability_details(accountable, accountable_data)
+      attributes = case accountable
+      when Loan then LOAN_DETAIL_ATTRIBUTES
+      when CreditCard then CREDIT_CARD_DETAIL_ATTRIBUTES
+      end
+      return unless attributes
+
+      accountable.assign_attributes(accountable_data.slice(*attributes).compact)
+
+      # A value the card would refuse is dropped, so it does not fail the whole
+      # import: an amount or rate that is not a number (an infinite one goes
+      # with the range checks below), a day that is not a whole number in its
+      # range, or an interest basis the card does not know.
+      if accountable.is_a?(CreditCard)
+        CREDIT_CARD_NUMERIC_ATTRIBUTES.each do |attribute|
+          raw = accountable.read_attribute_before_type_cast(attribute)
+          # Rails' numericality refuses a hex literal that Float would read.
+          accountable[attribute] = nil unless Float(raw.to_s, exception: false) && !raw.to_s.match?(/\A[+-]?0[xX]/)
+        end
+        CREDIT_CARD_DAY_RANGES.each do |attribute, range|
+          raw = accountable.read_attribute_before_type_cast(attribute)
+          accountable[attribute] = nil unless raw.to_s.match?(/\A[+-]?\d+\z/) && range.cover?(accountable[attribute])
+        end
+        unless CreditCard::DAY_COUNT_BASES.key?(accountable.day_count_convention)
+          accountable.day_count_convention = CreditCard.column_defaults["day_count_convention"]
+        end
+      end
+
+      # An APR or step-up rate the card would refuse is dropped with the whole
+      # intro. The intro's parts need each other, and keeping the intro rate
+      # without its step-up would make it the card's rate for good.
+      if accountable.is_a?(CreditCard) &&
+          (credit_card_readings(accountable, "apr").any? { |value| value.abs >= CreditCard::CREDIT_LIMIT_CEILING } ||
+           credit_card_readings(accountable, "after_intro_apr").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) })
+        accountable.apr = nil
+        accountable.after_intro_apr = nil
+        accountable.intro_apr_expires_on = nil
+      end
+
+      # An intro missing its end date, its rate after or the APR it starts
+      # from is one the card would refuse, so it goes. A rate after with no
+      # readable end date becomes the APR, as clearing the end date does on the
+      # card; an end date with no usable rate after leaves the APR unknown.
+      if accountable.is_a?(CreditCard) && !(accountable.intro_apr_expires_on && accountable.after_intro_apr && accountable.apr)
+        if accountable.after_intro_apr && accountable.intro_apr_expires_on.nil?
+          accountable.apr = accountable.after_intro_apr
+        elsif accountable.intro_apr_expires_on_before_type_cast.present?
+          accountable.apr = nil
+        end
+        accountable.after_intro_apr = nil
+        accountable.intro_apr_expires_on = nil
+      end
+
+      # A value its column cannot hold is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard)
+        %w[available_credit apr annual_fee].each do |attribute|
+          accountable[attribute] = nil if credit_card_readings(accountable, attribute).any? { |value| value.abs >= CreditCard::CREDIT_LIMIT_CEILING }
+        end
+      end
+
+      # A limit the card would refuse is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "credit_limit").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) }
+        accountable.credit_limit = nil
+      end
+
+      # Likewise a minimum payment the card would refuse.
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "minimum_payment").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) }
+        accountable.minimum_payment = nil
+      end
+
+      # A floor or percentage the card would refuse is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "minimum_payment_floor").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) }
+        accountable.minimum_payment_floor = nil
+      end
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "minimum_payment_percent").any? { |value| !(0..100).cover?(value) }
+        accountable.minimum_payment_percent = nil
+      end
+
+      # Through the form's own parser, so a schedule the loan could not read
+      # back is rejected instead of stored.
+      schedule = accountable_data["variable_rate_schedule"]
+      if accountable.is_a?(Loan) && schedule.is_a?(Hash)
+        accountable.rate_changes = schedule.map { |date, rate| { "effective_date" => date, "rate" => rate } }
+      end
+    end
+
+    # A card detail as stored, and as its numericality validation reads it:
+    # the raw value through Float, rounded to two places. That reading can
+    # carry a string the decimal cast kept in range up to the bound.
+    def credit_card_readings(card, attribute)
+      return [] if card[attribute].nil?
+
+      [ card[attribute], Float(card.read_attribute_before_type_cast(attribute).to_s).round(2) ]
+    end
+
     def import_accounts(records)
       records.each do |record|
         data = record["data"]
@@ -306,7 +458,8 @@ class Family::DataImporter
         else
           # Build accountable
           accountable = accountable_class.new
-          accountable.subtype = accountable_data["subtype"] if accountable.respond_to?(:subtype=) && accountable_data["subtype"]
+          accountable.subtype = accountable_data["subtype"] if accountable.respond_to?(:subtype=) && accountable_data["subtype"].present?
+          assign_liability_details(accountable, accountable_data)
 
           # Copy any other accountable attributes
           safe_accountable_attrs = %w[subtype locked_attributes]
@@ -316,6 +469,9 @@ class Family::DataImporter
             end
           end
 
+          assign_property_details(accountable, accountable_data) if accountable.is_a?(Property)
+          assign_vehicle_details(accountable, accountable_data) if accountable.is_a?(Vehicle)
+
           account = @family.accounts.build(accountable: accountable)
         end
 
@@ -324,12 +480,20 @@ class Family::DataImporter
           balance: data["balance"].to_d,
           cash_balance: data["cash_balance"]&.to_d || data["balance"].to_d,
           currency: data["currency"] || @family.currency,
-          subtype: data["subtype"],
           institution_name: data["institution_name"],
           institution_domain: data["institution_domain"],
           notes: data["notes"],
           status: importable_account_status(data["status"])
         )
+        # `Account#subtype=` writes through to the accountable, so assigning a
+        # nil top-level subtype would wipe the nested one. The nested value
+        # wins, matching SureImport::Preflight#validate_accountables.
+        imported_subtype = accountable_data["subtype"].presence || data["subtype"].presence
+        account.subtype = imported_subtype if imported_subtype
+        # A file from before the setting existed leaves the account's own.
+        account.cost_basis_method = data["cost_basis_method"] if Account.cost_basis_methods.key?(data["cost_basis_method"])
+        # Older exports predate the choice and keep the account's own.
+        account.logo_selection = data["logo_selection"] if Account.logo_selections.key?(data["logo_selection"])
 
         account.save!
 
@@ -346,9 +510,25 @@ class Family::DataImporter
         end
 
         map_source!(:accounts, old_id, account)
-        @created_accounts << account if created
+        @created_account_ids << account.id if created
         increment_summary("Account", created ? :created : :updated)
       end
+    end
+
+    # What the property form edits. Provider links (avm_*) are left out: the
+    # restored family has to link its own provider. A missing or null value
+    # keeps the model's default, such as the area unit.
+    def assign_property_details(property, accountable_data)
+      property.assign_attributes(accountable_data.slice(*PROPERTY_DETAIL_ATTRIBUTES).compact)
+
+      address_data = accountable_data["address"]
+      property.build_address(address_data.slice(*PROPERTY_ADDRESS_ATTRIBUTES)) if address_data.is_a?(Hash)
+    end
+
+    # What the vehicle form edits. A missing or null value keeps the model's
+    # default, such as the mileage unit.
+    def assign_vehicle_details(vehicle, accountable_data)
+      vehicle.assign_attributes(accountable_data.slice(*VEHICLE_DETAIL_ATTRIBUTES).compact)
     end
 
     def importable_account_status(status)
@@ -473,6 +653,27 @@ class Family::DataImporter
         tag.save!
         map_source!(:tags, old_id, tag)
         increment_summary("Tag", created ? :created : :updated)
+      end
+    end
+
+    # A property's cost tag is imported after the accounts, so the link is
+    # restored once both have their new ids. A record that carries the key
+    # sets the link: no tag, a tag the import does not carry, or a session
+    # mapping to a tag since deleted leaves the property unlinked, clearing a
+    # link an earlier import made. A record without the key (an older export,
+    # or another app's) keeps the property's link.
+    def link_property_cost_tags(records)
+      records.each do |record|
+        data = record["data"] || {}
+        accountable = data["accountable"]
+        next unless data["accountable_type"] == "Property" && accountable.is_a?(Hash) && accountable.key?("cost_tag_id")
+
+        account = mapped_record(:accounts, data["id"], @family.accounts, record_type: "Account")
+        next unless account&.property?
+
+        tag_id = mapped_id(:tags, accountable["cost_tag_id"], record_type: "Account", required: false)
+        tag_id = nil unless tag_id && @family.tags.exists?(id: tag_id)
+        account.property.update!(cost_tag_id: tag_id) unless account.property.cost_tag_id == tag_id
       end
     end
 
@@ -601,6 +802,7 @@ class Family::DataImporter
           trial_ends_on: parse_import_date(data["trial_ends_on"]),
           cancelled_on: parse_import_date(data["cancelled_on"]),
           anchor_date: parse_import_date(data["anchor_date"]),
+          declared_on: parse_import_date(data["declared_on"]),
           end_mode: imported_enum_value(data["end_mode"], RecurringTransaction.end_modes, "never"),
           end_on: parse_import_date(data["end_on"]),
           end_after_count: data["end_after_count"],
@@ -621,6 +823,7 @@ class Family::DataImporter
           }.compact
         )
 
+        recurring_transaction.restoring_from_export = true
         recurring_transaction.save!
         map_source!(:recurring_transactions, old_id, recurring_transaction)
         # A replacement points at another series that may not exist yet, so it
@@ -923,6 +1126,10 @@ class Family::DataImporter
         new_tag_ids = mapped_tag_ids(data["tag_ids"], record_type: "Transaction")
 
         entry = session_imported_entry(account, "Transaction", old_id)
+        # A replayed split keeps its own lines, total, date and currency, as a
+        # replayed label does, so a split the user made or changed since
+        # survives, its lines still match it, and no second set is added.
+        replayed_split = entry&.split_parent?
         transaction = entry&.entryable if entry&.entryable.is_a?(Transaction)
         created = transaction.blank?
 
@@ -932,29 +1139,56 @@ class Family::DataImporter
           merchant_id: new_merchant_id,
           kind: data["kind"] || "standard"
         )
+        # A label is restored on a new entry only, so a re-import keeps one
+        # the user has changed since.
+        transaction.investment_activity_label = data["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS) if created
+        # A replayed split keeps its currency, so it keeps its rate too.
+        import_exchange_rate(transaction, data, "Transaction") unless replayed_split
+        # Source-system metadata, such as the ID that lets a later import from
+        # that system recognise the transaction, kept out of external_id so
+        # provider sync can still claim the entry.
+        if data["extra"].is_a?(Hash)
+          extra = data["extra"]
+          # A rate kept there wins over the top-level one, through the same
+          # check; a missing one leaves that alone.
+          if extra.key?("exchange_rate")
+            extra_rate = extra["exchange_rate"]
+            extra = extra.except("exchange_rate")
+            unless replayed_split || missing_import_value?(extra_rate)
+              import_exchange_rate(transaction, { "exchange_rate" => extra_rate }, "Transaction")
+            end
+          end
+          transaction.extra = transaction.extra.merge(extra)
+        end
 
         entry ||= Entry.new(entryable: transaction)
         entry.assign_attributes(
           account: account,
-          date: Date.parse(data["date"].to_s),
-          amount: data["amount"].to_d,
+          date: replayed_split ? entry.date : Date.parse(data["date"].to_s),
+          amount: replayed_split ? entry.amount : data["amount"].to_d,
           name: data["name"] || "Imported transaction",
-          currency: data["currency"] || account.currency,
+          currency: replayed_split ? entry.currency : data["currency"] || account.currency,
           notes: data["notes"],
-          excluded: data["excluded"] || false
+          # A split parent stays excluded; its lines carry the amounts.
+          excluded: replayed_split || data["excluded"] || false
         )
         if @import_session
           entry.external_id = session_entry_external_id("Transaction", old_id)
           entry.source = session_entry_source
         end
+        # Records from another system may lock the entry against provider sync
+        # overwrites, as the CSV importer does.
+        entry.import_locked = true if truthy?(data["import_locked"])
 
         entry.save!
 
         map_source!(:transactions, old_id, transaction)
         split_rows = importable_split_rows(data)
 
-        if split_rows.any?
-          @created_entries << entry if created
+        if replayed_split
+          map_replayed_split_lines(entry, split_rows)
+        elsif split_rows.any?
+          @created_entry_ids << entry.id if created
           import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
         else
           transaction.taggings.destroy_all unless created
@@ -962,7 +1196,7 @@ class Family::DataImporter
             transaction.taggings.create!(tag_id: tag_id)
           end
 
-          @created_entries << entry if created
+          @created_entry_ids << entry.id if created
         end
 
         increment_summary("Transaction", created ? :created : :updated)
@@ -972,7 +1206,7 @@ class Family::DataImporter
     def mapped_tag_ids(old_tag_ids, record_type:)
       Array(old_tag_ids).map do |old_tag_id|
         mapped_id(:tags, old_tag_id, record_type: record_type)
-      end.compact
+      end.compact.uniq
     end
 
     def importable_split_rows(data)
@@ -997,8 +1231,41 @@ class Family::DataImporter
           excluded: boolean_import_value(row, "excluded", default: false),
           tag_ids: mapped_tag_ids(row["tag_ids"], record_type: "Transaction"),
           tag_ids_provided: row.key?("tag_ids"),
-          kind: row["kind"]
+          kind: row["kind"],
+          investment_activity_label: row["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS),
+          rate_data: row.slice("exchange_rate")
         }
+      end
+    end
+
+    # Keeps a file line's mapping only while it names a line of this split that
+    # no earlier file line kept; a re-split since may have deleted it. Every
+    # other line this file lists maps to the first unclaimed split line with
+    # the same name and amount, or to nothing, so none of them points at a
+    # deleted line or one another file line uses.
+    def map_replayed_split_lines(entry, split_rows)
+      children = entry.child_entries.in_split_order.to_a
+      rows = split_rows.select { |row| row[:old_id].present? }.uniq { |row| row[:old_id] }
+      claimed = []
+
+      unmatched = rows.reject do |row|
+        target = mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
+        keep = target && claimed.exclude?(target) && children.any? { |child| child.entryable_id == target }
+        claimed << target if keep
+        keep
+      end
+
+      unmatched.each do |row|
+        fit = children.find do |child|
+          claimed.exclude?(child.entryable_id) && child.amount == row[:amount] && child.name == row[:name]
+        end
+
+        if fit
+          map_source!(:transactions, row[:old_id], fit.entryable)
+          claimed << fit.entryable_id
+        else
+          forget_source!(:transactions, row[:old_id])
+        end
       end
     end
 
@@ -1018,8 +1285,12 @@ class Family::DataImporter
         transaction = child_entry.entryable
         transaction.update!(
           merchant_id: row[:merchant_id_provided] ? row[:merchant_id] : transaction.merchant_id,
-          kind: row[:kind].presence || transaction.kind
+          kind: row[:kind].presence || transaction.kind,
+          # Runs only on lines split! just created. A line without its own
+          # label keeps whatever split! set, if anything.
+          investment_activity_label: row[:investment_activity_label] || transaction.investment_activity_label
         )
+        transaction.save! if import_exchange_rate(transaction, row[:rate_data], "Transaction")
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
 
         tag_ids = row[:tag_ids_provided] ? row[:tag_ids] : fallback_tag_ids
@@ -1028,7 +1299,7 @@ class Family::DataImporter
         end
 
         map_source!(:transactions, row[:old_id], transaction) if row[:old_id].present?
-        @created_entries << child_entry
+        @created_entry_ids << child_entry.id
       end
     end
 
@@ -1104,6 +1375,8 @@ class Family::DataImporter
     end
 
     def import_trades(records)
+      imported = {}
+
       records.each do |record|
         data = record["data"]
         old_id = data["id"]
@@ -1139,6 +1412,10 @@ class Family::DataImporter
           price: data["price"].to_d,
           currency: data["currency"] || account.currency
         )
+        # As for a transaction, the label is restored on a new trade only.
+        trade.investment_activity_label = data["investment_activity_label"].presence_in(Trade::ACTIVITY_LABELS) if created
+        import_trade_fee(trade, data)
+        import_exchange_rate(trade, data, "Trade")
 
         entry ||= Entry.new(entryable: trade)
         entry.assign_attributes(
@@ -1146,7 +1423,9 @@ class Family::DataImporter
           date: Date.parse(data["date"].to_s),
           amount: data["amount"].to_d,
           name: "#{data["qty"].to_d >= 0 ? 'Buy' : 'Sell'} #{ticker}",
-          currency: data["currency"] || account.currency
+          # The cash moves in the entry's currency, which can differ from the
+          # trade's; the export writes it as amount_currency.
+          currency: data["amount_currency"].presence || data["currency"] || account.currency
         )
         if @import_session
           entry.external_id = session_entry_external_id("Trade", old_id)
@@ -1154,9 +1433,123 @@ class Family::DataImporter
         end
 
         entry.save!
-        @created_entries << entry if created
+        imported[old_id] = entry
+        import_lot_total_cost(entry, data["lot_total_cost"])
+        @created_entry_ids << entry.id if created
         increment_summary("Trade", created ? :created : :updated)
       end
+
+      import_lot_sources(records, imported)
+    end
+
+    # The fee and exchange rate feed the cost basis and cash balance along with
+    # price and amount, so like them a value in the file is restored on every
+    # import, a replay included. A file without the field, such as one
+    # exported before they were added, leaves what the record has. A value the
+    # record cannot hold is dropped and counted; the record still imports.
+    def import_trade_fee(trade, data)
+      return unless data.key?("fee")
+
+      raw = data["fee"]
+      parsed = missing_import_value?(raw) ? 0.to_d : BigDecimal(raw.to_s, exception: false)
+      # The sign is checked before rounding (-0.00001 rounds to -0.0, which
+      # is not negative?), the size after, as the save rounds to 4 places.
+      fee = parsed&.round(4)
+      return invalid_record!("Trade", "fee", raw) unless parsed&.finite? && !parsed.negative? && fee < TRADE_FEE_LIMIT
+
+      trade.fee = fee
+    end
+
+    # A blank rate clears one: the export writes none when the record had no
+    # rate the app would use. Returns true when it set or cleared the rate.
+    def import_exchange_rate(record, data, record_type)
+      return false unless data.is_a?(Hash) && data.key?("exchange_rate")
+
+      raw = data["exchange_rate"]
+      if missing_import_value?(raw)
+        return false if record.exchange_rate.blank?
+
+        record.exchange_rate = nil
+        return true
+      end
+
+      # Checked as the Float the record stores, so a value that overflows or
+      # underflows it is dropped here rather than failing the save.
+      rate = BigDecimal(raw.to_s, exception: false)&.to_f
+      unless rate&.finite? && rate.positive? && rate < EXCHANGE_RATE_LIMIT
+        invalid_record!(record_type, "exchange_rate", raw)
+        return false
+      end
+
+      record.exchange_rate = rate
+      true
+    end
+
+    # The lot is rebuilt from its trade on the next sync, which keeps a cost
+    # already on the row, so the user's cost is seeded on the row now. A file
+    # without one clears a cost an earlier import of this trade set. A value
+    # the lot cannot hold drops the cost, not the trade.
+    def import_lot_total_cost(entry, raw)
+      trade = entry.trade
+      # Only a buy's entry keys a lot (source_entry_id is the acquiring
+      # trade's entry), so a sell never queries. A buy's lookup is per row
+      # and indexed, with no chunk-wide load.
+      lot = trade.qty.positive? ? HoldingLot.find_by(account_id: entry.account_id, source_entry_id: entry.id) : nil
+
+      if missing_import_value?(raw)
+        lot.unlock_cost! if lot&.manual_cost?
+        return
+      end
+
+      total = BigDecimal(raw.to_s, exception: false)
+      return invalid_record!("Trade", "lot_total_cost", raw) unless total&.finite? && !total.negative? && trade.qty.positive?
+
+      lot ||= HoldingLot.new(account_id: entry.account_id, source_entry: entry, security: trade.security,
+                             acquired_on: entry.date, qty: trade.qty, currency: entry.account.currency)
+      lot.manual_total_cost = total
+      invalid_record!("Trade", "lot_total_cost", raw) unless lot.save
+    end
+
+    # A sale names its lot by the acquiring trade, which the export writes
+    # ahead of it: in this file, or in an earlier chunk of the same session.
+    # The choice is restored as stored, whatever the account's method, since
+    # an average account keeps but ignores it (Trade#lot_choices); it must
+    # still be a sale, not a transfer out, naming an acquisition of its
+    # security, in its account, that replays before it: an earlier date, or
+    # the same date and entered no later. Entries are stamped in file order,
+    # so a same-day lot listed after its sale is refused. A file without one
+    # clears an earlier import's choice.
+    def import_lot_sources(records, imported)
+      unnamed = []
+
+      records.each do |record|
+        data = record["data"]
+        row = imported[data["id"]]
+        next unless row
+
+        source_id = data["lot_source_trade_id"]
+        if source_id.blank?
+          unnamed << row.entryable_id
+          next
+        end
+
+        source = imported[source_id] || session_imported_entry(row.account, "Trade", source_id)
+        if source && lot_source_for?(row, source)
+          Trade.where(id: row.entryable_id).update_all(lot_source_entry_id: source.id)
+        else
+          invalid_record!("Trade", "lot_source_trade_id", source_id)
+        end
+      end
+
+      Trade.where(id: unnamed).where.not(lot_source_entry_id: nil).update_all(lot_source_entry_id: nil) if unnamed.any?
+    end
+
+    # The rule Trade#lot_choices applies to a sale and its lot, short of the
+    # account's method and of whether the lot is still open.
+    def lot_source_for?(sale, source)
+      sale.trade.qty.negative? && !sale.trade.internal_movement? && source.trade.qty.positive? &&
+        source.account_id == sale.account_id && source.trade.security_id == sale.trade.security_id &&
+        ([ source.date, source.created_at ] <=> [ sale.date, sale.created_at ]) <= 0
     end
 
     def import_holdings(records)
@@ -1186,6 +1579,7 @@ class Family::DataImporter
           exchange_mic: data["exchange_mic"],
           exchange_acronym: data["exchange_acronym"],
           country_code: data["country_code"],
+          country_source: data["country_source"],
           kind: data["kind"],
           website_url: data["website_url"]
         )
@@ -1200,6 +1594,10 @@ class Family::DataImporter
           cost_basis: data["cost_basis"]&.to_d,
           cost_basis_source: importable_cost_basis_source(data["cost_basis_source"]),
           cost_basis_locked: truthy?(data["cost_basis_locked"]) || false,
+          cost_basis_carried: truthy?(data["cost_basis_carried"]) || false,
+          cost_basis_locked_qty: data["cost_basis_locked_qty"]&.to_d,
+          cost_basis_locked_unit_cost: data["cost_basis_locked_unit_cost"]&.to_d,
+          cost_basis_locked_at: (Time.zone.parse(data["cost_basis_locked_at"].to_s) if data["cost_basis_locked_at"].present?),
           security_locked: truthy?(data["security_locked"]) || false
         }
 
@@ -1241,7 +1639,7 @@ class Family::DataImporter
         end
 
         entry.save!
-        @created_entries << entry if created
+        @created_entry_ids << entry.id if created
         increment_summary("Valuation", created ? :created : :updated)
       end
     end
@@ -1316,13 +1714,17 @@ class Family::DataImporter
 
         require_source_id!("Budget", old_id)
 
+        start_date = Date.parse(data["start_date"].to_s)
+        end_date = Date.parse(data["end_date"].to_s)
+
         budget = mapped_record(:budgets, old_id, @family.budgets, record_type: "Budget")
+        budget ||= untouched_household_budget(start_date, end_date) if data["user_id"].blank?
         created = budget.blank?
         budget ||= @family.budgets.build
 
         budget.assign_attributes(
-          start_date: Date.parse(data["start_date"].to_s),
-          end_date: Date.parse(data["end_date"].to_s),
+          start_date: start_date,
+          end_date: end_date,
           budgeted_spending: data["budgeted_spending"]&.to_d,
           expected_income: data["expected_income"]&.to_d,
           currency: data["currency"] || @family.currency
@@ -1332,6 +1734,19 @@ class Family::DataImporter
         map_source!(:budgets, old_id, budget)
         increment_summary("Budget", created ? :created : :updated)
       end
+    end
+
+    # A new family already has the household budget for the current period, with zeroed category
+    # rows. Reuse it instead of colliding on the unique period; a budget that holds a plan (any
+    # non-nil top-level amount, an explicit 0 included) is left alone, so the import fails on the uniqueness validation rather than overwriting it. An exported
+    # personal budget (with a user) is never merged into the household budget.
+    def untouched_household_budget(start_date, end_date)
+      budget = @family.budgets.find_by(user_id: nil, start_date: start_date, end_date: end_date)
+      return if budget.blank?
+      return if budget.initialized? || budget.expected_income.present?
+      return if budget.budget_categories.any? { |budget_category| budget_category.budgeted_spending.to_d.nonzero? }
+
+      budget
     end
 
     def import_budget_categories(records)
@@ -1350,14 +1765,43 @@ class Family::DataImporter
 
         budget_category = budget.budget_categories.find_or_initialize_by(category_id: new_category_id)
         created = budget_category.new_record?
+        # Only budget_id/category_id are required. A budgeted amount or
+        # rollover flag the line leaves out (or leaves blank) keeps its current
+        # value -- both columns are NOT NULL, so assigning nil would fail the
+        # save; a new row with no amount budgets 0.
+        rollover = ActiveModel::Type::Boolean.new.cast(data["rollover_enabled"])
         budget_category.assign_attributes(
           category_id: new_category_id,
-          budgeted_spending: data["budgeted_spending"].to_d,
+          budgeted_spending: data["budgeted_spending"].present? ? data["budgeted_spending"].to_d : (budget_category.budgeted_spending || 0),
+          rollover_enabled: rollover.nil? ? budget_category.rollover_enabled : rollover,
           currency: data["currency"] || budget.currency
         )
 
         budget_category.save!
+        @rollover_user_ids << budget.user_id
         increment_summary("BudgetCategory", created ? :created : :updated)
+      end
+    end
+
+    # The carried-over amount is derived state that only the calculator
+    # writes, so restoring the toggle refreshes each affected chain (household,
+    # or one member's personal budgets). It runs after the import's transaction
+    # has committed, because the calculator takes an advisory lock. The data is
+    # already in by then and the next budget load recomputes the same chain, so
+    # a failure is logged rather than failing an import that has committed.
+    def recompute_rollover_chains
+      @rollover_user_ids.each do |user_id|
+        owner = user_id && @family.users.find_by(id: user_id)
+        Budget::RolloverCalculator.new(family: @family, user: owner).recompute!
+      rescue StandardError => e
+        DebugLogEntry.capture(
+          category: "import",
+          level: "warn",
+          message: "Could not recompute rollover amounts after a budget import",
+          source: self.class.name,
+          family: @family,
+          metadata: { user_id: user_id, error_class: e.class.name, error_message: e.message }
+        )
       end
     end
 
@@ -1369,6 +1813,8 @@ class Family::DataImporter
         [ position || Float::INFINITY, index ]
       end.map(&:first)
       with_stored_email_action = Rule.ids_with_stored_email_notification_action(@family.rules)
+      # The last rule each group lost in this import, keyed by group id.
+      left_group_last = {}
 
       records.each do |record|
         data = record["data"]
@@ -1387,6 +1833,11 @@ class Family::DataImporter
           effective_date: data["effective_date"].present? ? Date.parse(data["effective_date"].to_s) : nil,
           stop_processing: data["stop_processing"] || false
         )
+        # Exports made before this setting existed don't carry it; keep the stored value then.
+        rule.apply_immediately = data["apply_immediately"] || false if data.key?("apply_immediately")
+        # Exports from before rule groups have no group key; an existing rule
+        # then keeps its group.
+        rule.rule_group = find_or_create_rule_group(data["group"]) if data.key?("group")
 
         # An email action replacing the rule's own keeps the baseline it recorded
         # (see Rule::Action#keep_notification_baseline), as stored before this
@@ -1408,10 +1859,44 @@ class Family::DataImporter
           build_rule_action(rule, action_data).keep_notification_baseline = had_email_action
         end
 
+        left_group_id = rule.rule_group_id_was if rule.will_save_change_to_rule_group_id? && rule.rule_group.nil?
+
         rule.save!
+        if left_group_id
+          # Each rule leaving a group lands right below it (Rule#place_in_rule_group),
+          # so one that left the same group earlier in this import would end up
+          # after it. Keep the exported run order instead.
+          previous = left_group_last[left_group_id] || session_rule_left_earlier(rule)
+          Rule::Layout.new(@family).place_after_rule!(rule, previous) if previous
+          left_group_last[left_group_id] = rule
+        end
         map_source!(:rules, old_id, rule)
         increment_summary("Rule", created ? :created : :updated)
       end
+    end
+
+    # Session imports arrive in chunks, each through a fresh importer, so a rule
+    # that left the same group in an earlier chunk is not in the importer's own
+    # map. Rules this session has already imported come earlier in the run
+    # order, and those that left the group now sit right below this one: the
+    # last of that run is where this rule belongs.
+    def session_rule_left_earlier(rule)
+      return unless @import_session
+
+      session_rule_ids = @import_session.source_mappings.where(source_type: "Rule").pluck(:target_id).to_set
+      items = Rule::Layout.new(@family).items
+      index = items.index { |item| !item.group? && item.rule.id == rule.id }
+      return unless index
+
+      items.drop(index + 1).take_while { |item| !item.group? && session_rule_ids.include?(item.rule.id) }.last&.rule
+    end
+
+    def find_or_create_rule_group(name)
+      validate_rule_text!(name, field: "group")
+      name = name.to_s.strip
+      return if name.empty?
+
+      @family.rule_groups.find_or_create_named!(name)
     end
 
     def build_rule_condition(rule, condition_data, parent: nil)
@@ -1461,7 +1946,7 @@ class Family::DataImporter
 
       # Map merchant names to IDs
       if condition_type == "transaction_merchant"
-        return find_or_create_rule_merchant(value).id
+        return resolve_rule_merchant_id(condition_data, value)
       end
 
       # Map tag names to IDs
@@ -1493,7 +1978,7 @@ class Family::DataImporter
 
       # Map merchant names to IDs
       if action_type == "set_transaction_merchant"
-        return find_or_create_rule_merchant(value).id
+        return resolve_rule_merchant_id(action_data, value)
       end
 
       value
@@ -1571,6 +2056,18 @@ class Family::DataImporter
       )
     end
 
+    # A merchant this import already mapped (a FamilyMerchant, or a reused
+    # ProviderMerchant, see import_provider_merchants) keeps the rule on the same
+    # record as the restored transactions. Anything else is found or created by
+    # name.
+    def resolve_rule_merchant_id(data, name)
+      value_ref = data["value_ref"]
+      ref_id = value_ref["id"] if value_ref.is_a?(Hash) && value_ref["type"] == "Merchant"
+      mapped = mapped_id(:merchants, ref_id.to_s, record_type: "Rule", required: false) if ref_id.present?
+
+      mapped || find_or_create_rule_merchant(name).id
+    end
+
     def find_or_create_rule_merchant(name)
       rule_merchants_by_name[name] ||= @family.merchants.create!(name: name)
     end
@@ -1609,6 +2106,12 @@ class Family::DataImporter
 
     def truthy?(value)
       ActiveModel::Type::Boolean.new.cast(value)
+    end
+
+    # No value: nil or an empty string. blank? also takes false, [] and {},
+    # which are malformed values to refuse, not missing ones to skip.
+    def missing_import_value?(value)
+      value.nil? || (value.is_a?(String) && value.strip.empty?)
     end
 
     def find_or_create_security(ticker, currency, old_security_id: nil, **attributes)
@@ -1655,7 +2158,13 @@ class Family::DataImporter
       assign_if_blank(security, :exchange_operating_mic, attributes[:exchange_operating_mic].presence&.upcase)
       assign_if_blank(security, :exchange_mic, attributes[:exchange_mic].presence)
       assign_if_blank(security, :exchange_acronym, attributes[:exchange_acronym].presence)
-      assign_if_blank(security, :country_code, attributes[:country_code].presence)
+      # A file's country fills a blank country, with the file's source (trusted
+      # when it names none); only a country a provider gave replaces a hint.
+      country = attributes[:country_code].presence
+      source = attributes[:country_source].presence_in(Security::COUNTRY_SOURCES)
+      if country && (security.country_code.blank? || (source == "provider" && security.country_hint?))
+        security.assign_country(country, source: source)
+      end
       assign_if_blank(security, :website_url, attributes[:website_url].presence)
       security.kind = security_kind_for(attributes[:kind]) if security.new_record? || security.kind.blank?
 

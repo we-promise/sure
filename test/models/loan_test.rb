@@ -47,6 +47,55 @@ class LoanTest < ActiveSupport::TestCase
     assert_nil loan.leverage_band
   end
 
+  # 80,000 borrowed against a 20,000 deposit is a 100,000 purchase. The ratio
+  # follows the balance down as the loan is repaid, but the price stays put.
+  test "loan-to-value is today's balance over the purchase price" do
+    loan = build_loan_account(balance: 80_000, down_payment: 20_000).loan
+    loan.initial_balance = 80_000
+
+    assert_in_delta 80.0, loan.loan_to_value_percentage, 0.001
+
+    loan.account.balance = 60_000
+    assert_in_delta 60.0, loan.loan_to_value_percentage, 0.001
+
+    loan.account.balance = -50
+    assert_equal 0, loan.loan_to_value_percentage, "an overpaid loan owes nothing against the price"
+  end
+
+  test "loan-to-value is unknown, not zero, without a balance" do
+    loan = build_loan_account(balance: 80_000, down_payment: 20_000).loan
+    loan.initial_balance = 80_000
+    loan.account.balance = nil
+
+    assert_nil loan.loan_to_value_percentage
+  end
+
+  test "loan-to-value needs a down payment and an amount borrowed" do
+    loan = build_loan_account(balance: 80_000, down_payment: nil).loan
+    loan.initial_balance = 80_000
+    assert_nil loan.loan_to_value_percentage
+
+    loan.down_payment = 0
+    assert_nil loan.loan_to_value_percentage, "zero is not a deposit either"
+
+    loan.down_payment = 20_000
+    loan.initial_balance = -500_000
+    assert_nil loan.loan_to_value_percentage
+  end
+
+  # An import without a principal opens the account at whatever was still owed
+  # that day, which is no basis for a purchase price.
+  test "loan-to-value does not take the first valuation for the amount borrowed" do
+    account = build_loan_account(balance: 60_000, down_payment: 20_000)
+    account.entries.create!(
+      name: "Opening balance", date: 1.month.ago.to_date, amount: 60_000, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    assert account.loan.initial_leverage_ratio.present?
+    assert_nil account.loan.loan_to_value_percentage
+  end
+
   test "rejects a negative down payment or insurance rate" do
     loan = Loan.new(down_payment: -1, insurance_rate: -1, insurance_rate_type: "nonsense")
 
@@ -94,6 +143,32 @@ class LoanTest < ActiveSupport::TestCase
 
     assert_equal 0, loan_account.loan.monthly_payment.amount
     assert_not loan_account.loan.amortizable?
+  end
+
+  # A fixed loan with no rate cannot be scheduled and has no payment, while one
+  # whose payment rounds to zero still has one. Callers tell them apart with
+  # `.present?`. A non-positive balance or term returns Money 0 by design, as
+  # the test above pins.
+  test "a fixed loan with no rate has no monthly payment while one rounding to zero does" do
+    rateless = Account.create! \
+      family: families(:dylan_family),
+      name: "Rateless Mortgage",
+      balance: 500000,
+      currency: "USD",
+      accountable: Loan.create!(subtype: "mortgage", interest_rate: nil, term_months: 360, rate_type: "fixed", start_date: Date.new(2024, 1, 1))
+    rounds_to_zero = Account.create! \
+      family: families(:dylan_family),
+      name: "Interest-free Loan",
+      balance: 1,
+      currency: "USD",
+      accountable: Loan.create!(subtype: "mortgage", interest_rate: 0, term_months: 360, rate_type: "fixed", start_date: Date.new(2024, 1, 1))
+
+    assert_not rateless.loan.amortizable?, "premise: a loan with no rate cannot be scheduled"
+    assert rounds_to_zero.loan.amortizable?, "premise: a 0% loan with a term can be scheduled"
+
+    assert_nil rateless.loan.monthly_payment
+    assert_equal Money.new(0, "USD"), rounds_to_zero.loan.monthly_payment
+    assert rounds_to_zero.loan.monthly_payment.present?
   end
 
   # Reversed in part by #104: a variable loan now has a schedule. It still has
@@ -226,6 +301,166 @@ class LoanTest < ActiveSupport::TestCase
 
     account.loan.update!(initial_balance: -5_000)
     assert_equal 80_000, account.loan.reload.original_balance.amount
+  end
+
+  # The dated-rate rule every provider that reports a variable rate applies.
+  # The loan answers what should be written; the provider's writer writes it.
+  test "variable_rate_update_for sets the base rate on a first sighting" do
+    loan = Loan.new(rate_type: "variable", interest_rate: nil)
+
+    assert_equal({ interest_rate: BigDecimal("5.2") },
+                 loan.variable_rate_update_for(5.2, as_of: Date.new(2026, 1, 15)))
+  end
+
+  test "variable_rate_update_for dates a moved rate to as_of, not today" do
+    loan = Loan.new(rate_type: "variable", interest_rate: 4.5)
+
+    update = loan.variable_rate_update_for(5.2, as_of: Date.new(2026, 1, 15))
+
+    assert_equal({ "2026-01-15" => "5.2" }, update[:variable_rate_schedule])
+    assert_not update.key?(:interest_rate), "the base rate must not move"
+  end
+
+  test "variable_rate_update_for keeps the rows already on the schedule" do
+    loan = Loan.new(rate_type: "variable", interest_rate: 4.5,
+                    variable_rate_schedule: { "2025-06-01" => "4.8" })
+
+    update = loan.variable_rate_update_for(5.2, as_of: Date.new(2026, 1, 15))
+
+    assert_equal({ "2025-06-01" => "4.8", "2026-01-15" => "5.2" }, update[:variable_rate_schedule])
+  end
+
+  test "variable_rate_update_for records nothing when the rate in force is unchanged" do
+    loan = Loan.new(rate_type: "variable", interest_rate: 4.5,
+                    variable_rate_schedule: { "2025-06-01" => "5.125" })
+
+    # A four-place reading of the three-place stored rate is not a change.
+    assert_nil loan.variable_rate_update_for(BigDecimal("5.1249"), as_of: Date.new(2026, 1, 15))
+  end
+
+  test "variable_rate_update_for records nothing when the as_of row already holds the rate" do
+    loan = Loan.new(rate_type: "variable", interest_rate: 4.5,
+                    variable_rate_schedule: { "2026-01-15" => "5.2" })
+
+    assert_nil loan.variable_rate_update_for(5.2, as_of: Date.new(2026, 1, 15))
+  end
+
+  # A provider's own word for a moving rate ("arm") is variable, as
+  # Loan#variable_rate_type? reads it.
+  test "variable_rate_update_for treats a provider's rate type as variable" do
+    loan = Loan.new(rate_type: "arm", interest_rate: 4.5)
+
+    assert_equal({ "2026-01-15" => "5.2" },
+                 loan.variable_rate_update_for(5.2, as_of: Date.new(2026, 1, 15))[:variable_rate_schedule])
+  end
+
+  test "variable_rate_update_for leaves a fixed loan to its caller" do
+    loan = Loan.new(rate_type: "fixed", interest_rate: 4.5)
+
+    assert_nil loan.variable_rate_update_for(5.2, as_of: Date.new(2026, 1, 15))
+  end
+
+  # The form rejects a rate outside 0..MAX_INTEREST_RATE, and nothing in the
+  # model checks a schedule written any other way, so the rule every provider
+  # shares carries the same bound.
+  test "variable_rate_update_for records nothing for a rate outside the form's bounds" do
+    as_of = Date.new(2026, 1, 15)
+    moved = Loan.new(rate_type: "variable", interest_rate: 4.5)
+    first = Loan.new(rate_type: "variable", interest_rate: nil)
+
+    [ -0.001, Loan::MAX_INTEREST_RATE + 0.001, BigDecimal("Infinity"), BigDecimal("NaN") ].each do |rate|
+      assert_nil moved.variable_rate_update_for(rate, as_of: as_of), "#{rate} was dated as a change"
+      assert_nil first.variable_rate_update_for(rate, as_of: as_of), "#{rate} was set as the base rate"
+    end
+  end
+
+  # The bound is checked before the three-place rounding, which would
+  # otherwise carry a reading just outside it onto 0 or 100.
+  test "variable_rate_update_for checks the bound before rounding" do
+    as_of = Date.new(2026, 1, 15)
+    moved = Loan.new(rate_type: "variable", interest_rate: 4.5)
+    first = Loan.new(rate_type: "variable", interest_rate: nil)
+
+    [ BigDecimal("-0.0004"), BigDecimal("100.0004") ].each do |rate|
+      assert_nil moved.variable_rate_update_for(rate, as_of: as_of), "#{rate.to_s("F")} was dated as a change"
+      assert_nil first.variable_rate_update_for(rate, as_of: as_of), "#{rate.to_s("F")} was set as the base rate"
+    end
+  end
+
+  # A reading inside the bound that rounds onto it is still a rate.
+  test "variable_rate_update_for rounds an in-bound reading after checking it" do
+    as_of = Date.new(2026, 1, 15)
+
+    assert_equal({ "2026-01-15" => "100.0" },
+                 Loan.new(rate_type: "variable", interest_rate: 4.5)
+                     .variable_rate_update_for(BigDecimal("99.9996"), as_of: as_of)[:variable_rate_schedule])
+    assert_equal({ interest_rate: BigDecimal("100") },
+                 Loan.new(rate_type: "variable", interest_rate: nil)
+                     .variable_rate_update_for(BigDecimal("99.9996"), as_of: as_of))
+  end
+
+  # A provider's rate is external input. One that is not a number is ignored
+  # like one out of bounds, rather than raising and costing the sync the
+  # other terms it reported.
+  test "variable_rate_update_for records nothing for a rate that is not a number" do
+    as_of = Date.new(2026, 1, 15)
+    moved = Loan.new(rate_type: "variable", interest_rate: 4.5)
+    first = Loan.new(rate_type: "variable", interest_rate: nil)
+
+    [ "n/a", "", "5.2%", true ].each do |rate|
+      assert_nil moved.variable_rate_update_for(rate, as_of: as_of), "#{rate.inspect} was dated as a change"
+      assert_nil first.variable_rate_update_for(rate, as_of: as_of), "#{rate.inspect} was set as the base rate"
+    end
+  end
+
+  test "variable_rate_update_for accepts both ends of the form's bounds" do
+    as_of = Date.new(2026, 1, 15)
+    loan = Loan.new(rate_type: "variable", interest_rate: 4.5)
+
+    assert_equal({ "2026-01-15" => "0.0" }, loan.variable_rate_update_for(0, as_of: as_of)[:variable_rate_schedule])
+    assert_equal({ "2026-01-15" => "100.0" },
+                 loan.variable_rate_update_for(Loan::MAX_INTEREST_RATE, as_of: as_of)[:variable_rate_schedule])
+  end
+
+  test "a balance input change during a running sync requests a full follow-up" do
+    account = build_loan_account(balance: 80_000, down_payment: 20_000)
+    sync = Sync.create!(syncable: account, status: :syncing)
+
+    assert_no_difference -> { Sync.where(syncable: account).count } do
+      account.loan.update!(principal_only_transfers: true)
+    end
+
+    assert sync.reload.full_resync_requested?
+  end
+
+  test "a balance input change with no running sync starts a sync" do
+    account = build_loan_account(balance: 80_000, down_payment: 20_000)
+
+    assert_difference -> { Sync.where(syncable: account).count }, 1 do
+      account.loan.update!(principal_only_transfers: true)
+    end
+  end
+
+  test "a balance input change ignores a syncing sync outside the visible window" do
+    account = build_loan_account(balance: 80_000, down_payment: 20_000)
+    sync = Sync.create!(syncable: account, status: :syncing, created_at: Sync::VISIBLE_FOR.ago - 1.minute)
+
+    assert_difference -> { Sync.where(syncable: account).count }, 1 do
+      account.loan.update!(principal_only_transfers: true)
+    end
+
+    assert_not sync.reload.full_resync_requested?
+  end
+
+  test "a balance input change ignores a cancel-requested sync" do
+    account = build_loan_account(balance: 80_000, down_payment: 20_000)
+    sync = Sync.create!(syncable: account, status: :syncing, cancel_requested_at: Time.current)
+
+    assert_difference -> { Sync.where(syncable: account).count }, 1 do
+      account.loan.update!(principal_only_transfers: true)
+    end
+
+    assert_not sync.reload.full_resync_requested?
   end
 
   private

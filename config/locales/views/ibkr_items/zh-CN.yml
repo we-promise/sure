@@ -2,6 +2,8 @@
 zh-CN:
   providers:
     ibkr:
+      named_connection: "Interactive Brokers (%{name})"
+      named_connection_description: "关联 %{name} Flex 查询中的账户"
       name: Interactive Brokers
       connection_description: 连接 Interactive Brokers Flex Web Service 报告
       institution_name: Interactive Brokers
@@ -15,6 +17,7 @@ zh-CN:
       requires_update: 凭据需要注意
       error: 错误
       synced: "%{time} 前已同步。%{summary}。"
+      synced_without_summary: "%{time} 前已同步。"
       never_synced: 从未同步。
       setup_accounts: 设置账户
       delete: 删除

@@ -3,6 +3,7 @@ require "csv"
 
 class Family::DataExporter
   EXPORT_VERSION = 2
+  TRANSACTIONS_CSV_HEADERS = [ "date", "account_name", "amount", "name", "category", "tags", "notes", "currency" ].freeze
 
   def initialize(family)
     @family = family
@@ -54,14 +55,42 @@ class Family::DataExporter
   end
 
   private
+    def trade_export_batch_size
+      1000
+    end
+
     def generate_version_txt
       <<~TEXT
         export_version: #{EXPORT_VERSION}
       TEXT
     end
 
+    # Wraps a CSV writer so every row emitted is escaped against formula
+    # injection. Wrapping the writer rather than each call site means a column
+    # added later cannot go out unescaped by accident, which is exactly how the
+    # ticker and subtype columns were missed before.
+    class SanitizedCsv
+      def initialize(csv)
+        @csv = csv
+      end
+
+      def <<(row)
+        @csv << CsvSanitizer.sanitize_row(row)
+      end
+    end
+
+    private_constant :SanitizedCsv
+
+    def generate_sanitized_csv
+      # Every cell is quoted so a locale separator inside a value can never split
+      # it into a second, unescaped cell.
+      CSV.generate(force_quotes: true) do |csv|
+        yield SanitizedCsv.new(csv)
+      end
+    end
+
     def generate_accounts_csv
-      CSV.generate do |csv|
+      generate_sanitized_csv do |csv|
         csv << [ "id", "name", "type", "subtype", "balance", "currency", "created_at" ]
 
         # Only export accounts belonging to this family
@@ -80,8 +109,8 @@ class Family::DataExporter
     end
 
     def generate_transactions_csv
-      CSV.generate do |csv|
-        csv << [ "date", "account_name", "amount", "name", "category", "tags", "notes", "currency" ]
+      generate_sanitized_csv do |csv|
+        csv << TRANSACTIONS_CSV_HEADERS
 
         # Only export transactions from accounts belonging to this family
         # Exclude split parents (export children instead)
@@ -107,7 +136,7 @@ class Family::DataExporter
     end
 
     def generate_trades_csv
-      CSV.generate do |csv|
+      generate_sanitized_csv do |csv|
         csv << [ "date", "account_name", "ticker", "quantity", "price", "amount", "currency" ]
 
         # Only export trades from accounts belonging to this family
@@ -128,7 +157,7 @@ class Family::DataExporter
     end
 
     def generate_categories_csv
-      CSV.generate do |csv|
+      generate_sanitized_csv do |csv|
         csv << [ "name", "color", "parent_category", "lucide_icon" ]
 
         # Only export categories belonging to this family
@@ -144,7 +173,7 @@ class Family::DataExporter
     end
 
     def generate_merchants_csv
-      CSV.generate do |csv|
+      generate_sanitized_csv do |csv|
         # Headers match MerchantImport's expected columns so the export round-trips
         csv << [ "name", "color", "website_url" ]
 
@@ -160,19 +189,20 @@ class Family::DataExporter
     end
 
     def generate_rules_csv
-      CSV.generate do |csv|
-        csv << [ "name", "resource_type", "active", "effective_date", "conditions", "actions" ]
+      generate_sanitized_csv do |csv|
+        csv << [ "name", "resource_type", "active", "effective_date", "conditions", "actions", "group" ]
 
         # Only export rules belonging to this family, in run order so an
         # import recreates them in the same order
-        @family.rules.includes(conditions: :sub_conditions, actions: []).ordered.each do |rule|
+        @family.rules.includes(:rule_group, conditions: :sub_conditions, actions: []).ordered.each do |rule|
           csv << [
             rule.name,
             rule.resource_type,
             rule.active,
             rule.effective_date&.iso8601,
             serialize_conditions_for_csv(rule.conditions),
-            serialize_actions_for_csv(rule.actions)
+            serialize_actions_for_csv(rule.actions),
+            rule.rule_group&.name
           ]
         end
       end
@@ -241,18 +271,38 @@ class Family::DataExporter
       }.merge(extra)
     end
 
+    # all.ndjson is read in one snapshot, so a change committed while it is
+    # built is not half in it: the trades' order, their rows and their lot
+    # costs come from separate queries. The CSV entries are read before it,
+    # outside the snapshot.
     def generate_ndjson
+      ActiveRecord::Base.with_connection do |connection|
+        connection.transaction(isolation: :repeatable_read) do
+          connection.execute("SET TRANSACTION READ ONLY")
+          ndjson_lines
+        end
+      end
+    end
+
+    def ndjson_lines
       lines = []
 
       # Export accounts with full accountable data
       @family.accounts.includes(:accountable).find_each do |account|
+        data = account.as_json(
+          include: {
+            accountable: {}
+          }
+        )
+        # A property's address lives in its own table, so it is not part of
+        # the accountable's columns.
+        if account.accountable.is_a?(Property) && (address = account.accountable.address)
+          data["accountable"]["address"] = address.as_json(only: Family::DataImporter::PROPERTY_ADDRESS_ATTRIBUTES)
+        end
+
         lines << {
           type: "Account",
-          data: account.as_json(
-            include: {
-              accountable: {}
-            }
-          )
+          data: data
         }.to_json
       end
 
@@ -394,7 +444,7 @@ class Family::DataExporter
         :tags,
         entry: [
           :account,
-          { child_entries: { entryable: :tags } }
+          { child_entries: [ :account, { entryable: :tags } ] }
         ]
       ).find_each do |transaction|
         transaction_data = {
@@ -411,6 +461,13 @@ class Family::DataExporter
           merchant_id: transaction.merchant_id,
           tag_ids: transaction.tag_ids,
           kind: transaction.kind,
+          # Safe reads of what importers keep in extra; the payload itself is
+          # not exported.
+          investment_activity_label: transaction.investment_activity_label,
+          provider_type: transaction.provider_type,
+          security_id: transaction.serializable_security_id,
+          exchange_rate: transaction.numeric_exchange_rate,
+          amount_currency: transaction.entry.currency,
           created_at: transaction.created_at,
           updated_at: transaction.updated_at
         }
@@ -453,27 +510,54 @@ class Family::DataExporter
         }.to_json
       end
 
-      # Export trades with full data
-      @family.trades.includes(:security, entry: :account).find_each do |trade|
-        lines << {
-          type: "Trade",
-          data: {
-            id: trade.id,
-            entry_id: trade.entry.id,
-            account_id: trade.entry.account_id,
-            security_id: trade.security_id,
-            ticker: trade.security.ticker,
-            security_name: trade.security.name,
-            exchange_operating_mic: trade.security.exchange_operating_mic,
-            date: trade.entry.date,
-            qty: trade.qty,
-            price: trade.price,
-            amount: trade.entry.amount,
-            currency: trade.currency,
-            created_at: trade.created_at,
-            updated_at: trade.updated_at
-          }
-        }.to_json
+      # Export trades with full data. Lots are rebuilt from trades on sync, so
+      # a trade carries only what the user set on its lot: the lot's total
+      # cost, and, on a sale, the trade whose lot it names to sell from. Trades
+      # go in the order Holding::PortfolioCache#trades replays them: by date,
+      # then as entered, buys before sales entered together. An import stamps
+      # entries in file order, so the file's order is the imported replay
+      # order, and a named lot, which replays before its sale, is always
+      # ahead of it, even when an import arrives in chunks.
+      lot_total_costs = HoldingLot.derived.joins(:account).where(accounts: { family_id: @family.id })
+        .where.not(manual_total_cost: nil).pluck(:source_entry_id, :manual_total_cost).to_h
+      # The trade records load in bounded batches, each in the replay order
+      # of its ids; the lines written from them are held with the rest.
+      trade_ids = @family.trades
+        .order(Arel.sql("entries.date ASC, entries.created_at ASC, CASE WHEN trades.qty < 0 THEN 1 ELSE 0 END ASC, entries.id ASC"))
+        .pluck(:id)
+      trade_ids.each_slice(trade_export_batch_size) do |ids|
+        batch = Trade.includes(:security, :lot_source_entry, entry: :account).where(id: ids).index_by(&:id)
+        ids.each do |id|
+          trade = batch[id]
+          lines << {
+            type: "Trade",
+            data: {
+              id: trade.id,
+              entry_id: trade.entry.id,
+              account_id: trade.entry.account_id,
+              security_id: trade.security_id,
+              ticker: trade.security.ticker,
+              security_name: trade.security.name,
+              exchange_operating_mic: trade.security.exchange_operating_mic,
+              date: trade.entry.date,
+              qty: trade.qty,
+              price: trade.price,
+              amount: trade.entry.amount,
+              currency: trade.currency,
+              fee: trade.fee,
+              investment_activity_label: trade.investment_activity_label,
+              exchange_rate: trade.numeric_exchange_rate,
+              # The cost basis applies exchange_rate from currency (the
+              # trade's), the cash balance from amount_currency (the entry's),
+              # which can differ from it.
+              amount_currency: trade.entry.currency,
+              lot_total_cost: lot_total_costs[trade.entry.id],
+              lot_source_trade_id: trade.lot_source_entry&.entryable_id,
+              created_at: trade.created_at,
+              updated_at: trade.updated_at
+            }
+          }.to_json
+        end
       end
 
       # Export holding snapshots for backup and portfolio verification.
@@ -490,6 +574,7 @@ class Family::DataExporter
             exchange_mic: holding.security.exchange_mic,
             exchange_acronym: holding.security.exchange_acronym,
             country_code: holding.security.country_code,
+            country_source: holding.security.country_source,
             kind: holding.security.kind,
             website_url: holding.security.website_url,
             date: holding.date,
@@ -500,6 +585,10 @@ class Family::DataExporter
             cost_basis: holding.cost_basis,
             cost_basis_source: holding.cost_basis_source,
             cost_basis_locked: holding.cost_basis_locked,
+            cost_basis_carried: holding.cost_basis_carried,
+            cost_basis_locked_qty: holding.cost_basis_locked_qty,
+            cost_basis_locked_unit_cost: holding.cost_basis_locked_unit_cost,
+            cost_basis_locked_at: holding.cost_basis_locked_at&.iso8601(6),
             security_locked: holding.security_locked
           }
         }.to_json
@@ -541,7 +630,7 @@ class Family::DataExporter
       end
 
       # Export rules with versioned schema, in run order
-      @family.rules.includes(conditions: :sub_conditions, actions: []).ordered.each do |rule|
+      @family.rules.includes(:rule_group, conditions: :sub_conditions, actions: []).ordered.each do |rule|
         lines << {
           type: "Rule",
           version: 1,
@@ -578,6 +667,11 @@ class Family::DataExporter
           merchant_id: transaction.merchant_id,
           tag_ids: transaction.tag_ids,
           kind: transaction.kind,
+          investment_activity_label: transaction.investment_activity_label,
+          provider_type: transaction.provider_type,
+          security_id: transaction.serializable_security_id,
+          exchange_rate: transaction.numeric_exchange_rate,
+          amount_currency: child_entry.currency,
           created_at: transaction.created_at,
           updated_at: transaction.updated_at
         }
@@ -588,7 +682,7 @@ class Family::DataExporter
       if parent_entry.association(:child_entries).loaded?
         parent_entry.child_entries.sort_by { |entry| [ entry.created_at, entry.id ] }
       else
-        parent_entry.child_entries.order(:created_at, :id).to_a
+        parent_entry.child_entries.in_split_order.to_a
       end
     end
 
@@ -656,6 +750,7 @@ class Family::DataExporter
         trial_ends_on: recurring_transaction.trial_ends_on,
         cancelled_on: recurring_transaction.cancelled_on,
         anchor_date: recurring_transaction.anchor_date,
+        declared_on: recurring_transaction.declared_on,
         end_mode: recurring_transaction.end_mode,
         end_on: recurring_transaction.end_on,
         end_after_count: recurring_transaction.end_after_count,
@@ -757,6 +852,8 @@ class Family::DataExporter
         effective_date: rule.effective_date&.iso8601,
         position: rule.position,
         stop_processing: rule.stop_processing,
+        apply_immediately: rule.apply_immediately,
+        group: rule.rule_group&.name,
         conditions: rule.conditions.where(parent_id: nil).map { |condition| serialize_condition(condition) },
         actions: rule.actions.map { |action| serialize_action(action) }
       }
@@ -801,7 +898,7 @@ class Family::DataExporter
 
       # Map merchant UUIDs to names for portability
       if condition.condition_type == "transaction_merchant"
-        return rule_operand(condition.value, type: "Merchant", relation: :merchants)
+        return rule_operand(condition.value, type: "Merchant", relation: :available_merchants)
       end
 
       # Map tag UUIDs to names for portability
@@ -822,7 +919,7 @@ class Family::DataExporter
 
       # Map merchant UUIDs to names for portability
       if action.action_type == "set_transaction_merchant"
-        return rule_operand(action.value, type: "Merchant", relation: :merchants, fallback_to_name: true)
+        return rule_operand(action.value, type: "Merchant", relation: :available_merchants, fallback_to_name: true)
       end
 
       # Map tag UUIDs to names for portability. Stored as a comma-separated
@@ -854,9 +951,9 @@ class Family::DataExporter
         merchant = split_operand_record(:merchants, split["merchant_id"])
         tags = Array(split["tag_ids"]).filter_map { |id| split_operand_record(:tags, id) }
 
-        row["category"] = category.name if category
-        row["merchant"] = merchant.name if merchant
-        row["tags"] = tags.map(&:name) if tags.any?
+        row["category"] = operand_name(category.name) if category
+        row["merchant"] = operand_name(merchant.name) if merchant
+        row["tags"] = tags.map { |tag| operand_name(tag.name) } if tags.any?
         row
       end
 
@@ -874,7 +971,7 @@ class Family::DataExporter
     def resolve_multi_tag_operand(value)
       ids = value.to_s.split(",")
       records = ids.map { |id| resolve_rule_operand_record(:tags, id, fallback_to_name: true) }
-      names = records.each_with_index.map { |record, i| record&.name || ids[i] }
+      names = records.each_with_index.map { |record, i| record ? operand_name(record.name) : ids[i] }
       refs = records.compact.map { |record| rule_value_ref("Tag", record) }
 
       {
@@ -893,7 +990,7 @@ class Family::DataExporter
       record = relation && resolve_rule_operand_record(relation, value, fallback_to_name: fallback_to_name)
 
       {
-        value: record&.name || value,
+        value: record ? operand_name(record.name) : value,
         value_ref: record ? rule_value_ref(type, record) : nil
       }
     end
@@ -935,10 +1032,25 @@ class Family::DataExporter
     end
 
     def serialize_conditions_for_csv(conditions)
-      conditions.where(parent_id: nil).map { |c| serialize_condition(c) }.to_json
+      with_csv_operand_names { conditions.where(parent_id: nil).map { |c| serialize_condition(c) }.to_json }
     end
 
     def serialize_actions_for_csv(actions)
-      actions.map { |a| serialize_action(a) }.to_json
+      with_csv_operand_names { actions.map { |a| serialize_action(a) }.to_json }
+    end
+
+    # Category, merchant and tag names inside rule operands must read exactly like
+    # the same names in categories.csv, merchants.csv and transactions.csv (which
+    # are escaped), or an import creates a second record for the same name. Only
+    # the CSV path does this; all.ndjson and value_ref keep the raw names.
+    def with_csv_operand_names
+      @csv_operand_names = true
+      yield
+    ensure
+      @csv_operand_names = false
+    end
+
+    def operand_name(name)
+      @csv_operand_names ? CsvSanitizer.sanitize(name) : name
     end
 end

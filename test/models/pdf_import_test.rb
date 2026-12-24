@@ -9,6 +9,14 @@ class PdfImportTest < ActiveSupport::TestCase
     @import_with_rows = imports(:pdf_with_rows)
   end
 
+  test "processing without a model that can read statements is unavailable with the router's reason" do
+    use_ai_routes(extract_pdf: %w[embed/nomic-embed-text])
+
+    error = assert_raises(Ai::Error::Unavailable) { @import.process_with_ai }
+
+    assert_equal :capability_missing, error.reason
+  end
+
   test "pdf_uploaded? returns false when no file attached" do
     assert_not @import.pdf_uploaded?
   end
@@ -23,12 +31,15 @@ class PdfImportTest < ActiveSupport::TestCase
     assert_equal statement.filename, import.pdf_filename
   end
 
-  test "ai_processed? returns false when no summary present" do
+  test "ai_processed? returns false before ReadPdf has answered" do
     assert_not @import.ai_processed?
   end
 
-  test "ai_processed? returns true when summary present" do
+  test "ai_processed? returns true once a document type is stored, with or without a summary" do
     assert @processed_import.ai_processed?
+
+    @processed_import.update!(ai_summary: nil)
+    assert @processed_import.reload.ai_processed?, "the summary is optional prose"
   end
 
   test "uploaded? delegates to pdf_uploaded?" do
@@ -121,6 +132,101 @@ class PdfImportTest < ActiveSupport::TestCase
 
     assert_not import.process_with_ai_later
     assert_equal "pending", import.reload.status
+  end
+
+  test "process_with_ai_later gives the import back when the queue declines without raising" do
+    import = PdfImport.create_from_statement!(statement: create_pdf_statement)
+    ProcessPdfJob.stubs(:perform_later).returns(false)
+
+    assert_not import.process_with_ai_later
+    assert_equal "pending", import.reload.status
+  end
+
+  test "a lost reread that had already cleared the reading fails, so it can be read again" do
+    import = @import_with_rows
+    import.update_columns(status: "importing", reread_token: "attempt-1", updated_at: 7.hours.ago)
+    import.rows.delete_all
+    PdfImport.reset_counters(import.id, :rows)
+
+    PdfImport.reap_stuck!(import.reload)
+
+    assert import.reload.failed?
+    assert_nil import.reread_token
+  end
+
+  test "an initial reading lost after classifying the document fails, so it can be read again" do
+    import = PdfImport.create_from_statement!(statement: create_pdf_statement)
+    import.update_columns(status: "importing", document_type: "bank_statement", updated_at: 7.hours.ago)
+
+    PdfImport.reap_stuck!(import.reload)
+
+    assert import.reload.failed?
+    assert import.rereadable?
+  end
+
+  test "reading again after the last route was removed is refused, not raised" do
+    import = @import_with_rows
+    import.stubs(:pdf_uploaded?).returns(true)
+    import.stubs(:pdf_reading).returns(stub.tap { _1.stubs(:usable?).raises(Ai::Error::Unavailable, "not_configured") })
+
+    assert_equal false, import.reread!("images")
+    assert import.reload.pending?
+  end
+
+  test "reading again claims the import and keeps the previous reading until the job clears it" do
+    import = @import_with_rows
+    import.stubs(:pdf_uploaded?).returns(true)
+    rows = import.rows_count
+
+    assert_enqueued_with(job: ProcessPdfJob) { assert import.reread!("auto") }
+
+    assert import.reload.importing?
+    assert_equal rows, import.rows_count, "nothing is cleared before the job starts"
+    import.clear_reading!
+    assert_equal 0, import.reload.rows_count
+    assert_not import.ai_processed?
+  end
+
+  test "a reread that can't be queued loses nothing and gives the import back" do
+    import = @import_with_rows
+    import.stubs(:pdf_uploaded?).returns(true)
+    rows = import.rows_count
+    ProcessPdfJob.stubs(:perform_later).raises(StandardError, "queue offline")
+
+    assert_equal :enqueue_failed, import.reread!("auto")
+
+    assert import.reload.pending?
+    assert_equal rows, import.rows_count
+    assert import.ai_processed?
+    assert_nil import.reread_token
+  end
+
+  test "reading again a way this file can't be read changes nothing" do
+    import = @import_with_rows
+    import.stubs(:pdf_uploaded?).returns(true)
+    import.stubs(:pdf_reading).returns(stub.tap { _1.expects(:usable?).with("images").returns(false) })
+
+    assert_no_enqueued_jobs(only: ProcessPdfJob) { assert_not import.reread!("images") }
+    assert import.reload.pending?
+  end
+
+  test "a reread and a publish can't both claim the import" do
+    import = @import_with_rows
+    import.stubs(:publishable?).returns(true)
+    import.update!(status: :importing)   # a reread claimed it
+
+    assert_raises(RuntimeError) { import.publish_later }
+  end
+
+  test "a flagged reading that completed without rows can be read again; a published one can't" do
+    import = @processed_import
+    import.update!(status: :complete, extraction_checks: { "passed" => false, "reconciles" => false })
+    assert import.rereadable?
+
+    # The first call saw no entries; one created after it must still close the guard.
+    import.entries.create!(account: accounts(:depository), date: Date.current, name: "Published row",
+                           amount: -1, currency: "USD", entryable: Transaction.new)
+    assert_not import.rereadable?
   end
 
   test "generate_rows_from_extracted_data creates import rows" do
@@ -296,6 +402,102 @@ class PdfImportTest < ActiveSupport::TestCase
 
     assert_not import.valid?
     assert import.errors[:account_statement].present?
+  end
+
+  test "the failure message names why: a reading reason, a model whose answer couldn't be read, or no model" do
+    assert_equal I18n.t("imports.pdf_import.errors.unavailable.no_text_layer"), PdfImport.unavailable_message(:no_text_layer)
+    assert_equal I18n.t("imports.pdf_import.errors.unavailable.invalid_output"), PdfImport.unavailable_message("InvalidOutput")
+    assert_equal I18n.t("imports.pdf_import.errors.unavailable.default"), PdfImport.unavailable_message("Refused")
+  end
+
+  test "a duplicate upload doesn't change the way a claimed import is being read" do
+    statement = create_pdf_statement
+    import = PdfImport.create_from_statement!(statement:, read_as: "text")
+    import.update!(status: :importing)
+
+    PdfImport.create_from_statement!(statement:, read_as: "images")
+
+    assert_equal "text", import.reload.read_as
+  end
+
+  test "cancel_ai_processing! stops only an importing import and releases its claim" do
+    assert_not @import.cancel_ai_processing!, "a pending import has no processing to stop"
+    assert @import.pending?
+
+    @import.update!(status: :importing, claim: "read", reread_token: "attempt", error: "old error")
+    stale = PdfImport.find(@import.id)
+    assert @import.cancel_ai_processing!
+
+    @import.reload
+    assert @import.cancelled?
+    assert_nil @import.error
+    assert_nil @import.reread_token
+    assert stale.ai_cancelled?, "a request already sent sees the stop"
+    assert_not @import.cancel_ai_processing!, "stopping twice is a no-op"
+  end
+
+  test "stoppable_by? requires statement-manager permission for a statement-less import" do
+    @import.update!(status: :importing, claim: "read")
+    assert @import.stoppable_by?(users(:family_member)), "a member can stop a legacy import"
+
+    guest = users(:family_member)
+    guest.update!(role: :guest)
+    assert_not @import.stoppable_by?(guest)
+  end
+
+  test "uploading a statement again after a Stop starts a new import" do
+    statement = AccountStatement.create_from_upload!(
+      family: @import.family, account: nil,
+      file: uploaded_file(filename: "statement.pdf", content_type: "application/pdf",
+                          content: file_fixture("imports/sample_bank_statement.pdf").binread)
+    )
+    stopped = PdfImport.create_from_statement!(statement:)
+    stopped.update!(status: :importing, claim: "read")
+    stopped.cancel_ai_processing!
+
+    assert_not_equal stopped.id, PdfImport.create_from_statement!(statement:).id
+  end
+
+  test "a publishing import can't be stopped, and leaving importing ends its claim" do
+    @import.update!(status: :importing, claim: "publish")
+
+    assert_not @import.cancel_ai_processing!
+    assert_not @import.stoppable_by?(users(:family_admin))
+
+    @import.update!(status: :complete)
+    assert_nil @import.reload.claim
+  end
+
+  test "a stopped import can be read again" do
+    @import.update!(status: :importing, claim: "read")
+    @import.cancel_ai_processing!
+
+    assert @import.reload.rereadable?
+  end
+
+  test "with_claim refuses a late result after stopping" do
+    @import.update!(status: :importing, claim: "read")
+    @import.cancel_ai_processing!
+
+    written = @import.with_claim(nil) { @import.update!(document_type: "bank_statement"); true }
+
+    assert_not written
+    assert_nil @import.reload.document_type
+  end
+
+  test "a reading that answered after stopping applies nothing" do
+    @import.update!(status: :importing, claim: "read", reread_token: "attempt")
+    @import.cancel_ai_processing!
+    outcome = Struct.new(:value).new({ summary: "late", document_type: "bank_statement", extracted_data: nil })
+    @import.stubs(:pdf_reading).returns(stub(read: outcome))
+
+    result = @import.process_with_ai(reread_token: "attempt")
+
+    assert_nil result
+    @import.reload
+    assert @import.cancelled?
+    assert_nil @import.document_type
+    assert_nil @import.ai_summary
   end
 
   private
