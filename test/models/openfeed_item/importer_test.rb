@@ -207,6 +207,41 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
     import
   end
 
+  test "an account linked again keeps its whole history after a failed fetch" do
+    @everyday.update!(sync_start_date: Date.new(2026, 1, 15), raw_transactions_payload: [ dated_row("last_week", "2026-06-19") ])
+    @item.stubs(:last_synced_at).returns(Time.utc(2026, 6, 20, 12))
+    link(@everyday, :depository)
+    @provider.stubs(:get_transactions).raises(Provider::Openfeed::RateLimitError.new("busy", :rate_limited))
+
+    import
+    assert_no_difference(-> { imported_ids(:depository).size }) { @item.process_accounts }
+
+    @provider.expects(:get_transactions).with(account_id: "acc_everyday", oldest_date: Date.new(2026, 1, 15)).once
+      .returns([ dated_row("oldest", "2026-01-15"), dated_row("last_week", "2026-06-19") ])
+    import
+    @item.process_accounts
+
+    assert_equal %w[openfeed_last_week openfeed_oldest], imported_ids(:depository)
+  end
+
+  test "a first import that was interrupted loses nothing" do
+    link(@everyday, :depository)
+    link(@home_loan, :loan)
+    @everyday.update!(sync_start_date: Date.new(2026, 1, 15))
+    rows = [ dated_row("oldest", "2026-01-15"), dated_row("newest", "2026-06-19") ]
+    @provider.expects(:get_transactions).with(account_id: "acc_everyday", oldest_date: Date.new(2026, 1, 15)).twice.returns(rows)
+    @provider.stubs(:get_transactions).with(has_entry(account_id: "acc_loan"))
+      .raises(Provider::Openfeed::CreditsExhaustedError.new("credits", :credits_exhausted))
+    assert_raises(Provider::Openfeed::CreditsExhaustedError) { import }
+
+    @item.stubs(:last_synced_at).returns(Time.utc(2026, 6, 20, 12))
+    @provider.stubs(:get_transactions).with(has_entry(account_id: "acc_loan")).returns([])
+    import
+    @item.process_accounts
+
+    assert_equal %w[openfeed_newest openfeed_oldest], imported_ids(:depository)
+  end
+
   test "an interrupted import keeps every stored row" do
     link(@everyday, :depository)
     import_entry(:depository)
@@ -356,6 +391,14 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
 
     def import_entry(account)
       create_transaction(account: accounts(account), source: "openfeed", external_id: "openfeed_imported")
+    end
+
+    def dated_row(id, date)
+      { "transactionId" => id, "amount" => "-10.00", "transactionDate" => date }
+    end
+
+    def imported_ids(account)
+      accounts(account).entries.where(source: "openfeed").order(:external_id).pluck(:external_id)
     end
 
     def stub_balance(account_id, **balance)

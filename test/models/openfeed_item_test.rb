@@ -69,6 +69,14 @@ class OpenfeedItemTest < ActiveSupport::TestCase
     assert_not @item.credentials_update_required?
   end
 
+  test "dates by Sydney's calendar when the family's zone is unusable" do
+    [ nil, "", "Mars/Olympus" ].each do |zone|
+      @item.family.update_columns(timezone: zone)
+
+      assert_equal "Australia/Sydney", @item.time_zone.name, zone.inspect
+    end
+  end
+
   test "builds its clients only once they can be used" do
     assert_instance_of Provider::Openfeed::Auth, @item.openfeed_auth
     assert_instance_of Provider::Openfeed, @item.openfeed_provider
@@ -294,6 +302,51 @@ class OpenfeedItemTest < ActiveSupport::TestCase
 
       @item.update!(attribute => value)
     end
+  end
+
+  test "an account that fails processing does not stop the others" do
+    everyday, home_loan = openfeed_accounts(:everyday, :home_loan)
+    AccountProvider.create!(account: accounts(:depository), provider: everyday)
+    AccountProvider.create!(account: accounts(:loan), provider: home_loan)
+    as_of = Date.new(2026, 3, 11)
+    failing = mock
+    failing.stubs(:process).raises(StandardError, "boom")
+    processor_class = mock
+    processor_class.expects(:new).with(everyday, as_of: as_of).returns(failing)
+    processor_class.expects(:new).with(home_loan, as_of: as_of).returns(stub(process: { success: true }))
+
+    results = nil
+    assert_difference -> { DebugLogEntry.where(provider_key: "openfeed").count }, 1 do
+      stub_const(OpenfeedAccount, :Processor, processor_class) do
+        results = @item.process_accounts(as_of: as_of)
+      end
+    end
+
+    assert_equal({ everyday.id => false, home_loan.id => true }, results.to_h { |result| result.values_at(:openfeed_account_id, :success) })
+  end
+
+  test "schedules a sync for each linked account" do
+    AccountProvider.create!(account: accounts(:depository), provider: openfeed_accounts(:everyday))
+    parent_sync = Sync.create!(syncable: @item)
+    Account.any_instance.expects(:sync_later)
+      .with(parent_sync: parent_sync, window_start_date: nil, window_end_date: nil).once
+
+    assert_equal [ { account_id: accounts(:depository).id, success: true } ], @item.schedule_account_syncs(parent_sync: parent_sync)
+  end
+
+  test "an account whose sync cannot be scheduled does not stop the others" do
+    deposit, loan = accounts(:depository, :loan)
+    AccountProvider.create!(account: deposit, provider: openfeed_accounts(:everyday))
+    AccountProvider.create!(account: loan, provider: openfeed_accounts(:home_loan))
+    Account.any_instance.stubs(:sync_later).raises(StandardError, "queue down").then.returns(nil)
+
+    results = nil
+    assert_difference -> { DebugLogEntry.where(provider_key: "openfeed").count }, 1 do
+      results = @item.schedule_account_syncs
+    end
+
+    assert_equal [ deposit.id, loan.id ].sort, results.pluck(:account_id).sort
+    assert_equal [ false, true ], results.pluck(:success)
   end
 
   private

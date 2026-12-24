@@ -3,3 +3,32 @@ en:
   openfeed_items:
     errors:
       provider_not_configured: "The openfeed provider is not configured"
+    syncer:
+      account_processing_failed:
+        one: "%{count} openfeed account failed while processing."
+        other: "%{count} openfeed accounts failed while processing."
+      account_sync_failed:
+        one: "%{count} openfeed account sync could not be scheduled."
+        other: "%{count} openfeed account syncs could not be scheduled."
+      accounts_need_setup:
+        one: "%{count} account needs setup..."
+        other: "%{count} accounts need setup..."
+      accounts_not_listed:
+        one: "openfeed no longer lists %{count} linked account, so it isn't being updated. To share it again, use Change shared accounts in Settings > Bank sync."
+        other: "openfeed no longer lists %{count} linked accounts, so they aren't being updated. To share them again, use Change shared accounts in Settings > Bank sync."
+      accounts_failed:
+        one: "%{count} openfeed account failed to import."
+        other: "%{count} openfeed accounts failed to import."
+      balances_failed: "Accounts whose balance could not be refreshed: %{count}"
+      calculating_balances: "Calculating balances..."
+      checking_account_configuration: "Checking account configuration..."
+      credentials_invalid: "The openfeed sign-in has ended. Reconnect it in Settings > Bank sync."
+      credits_exhausted: "Your openfeed credits have run out. Add more at openfeed.au to keep syncing."
+      failed: "Sync failed. Please try again or contact support."
+      import_failed: "openfeed import failed."
+      import_failed_with_error: "openfeed import failed: %{error}"
+      importing_accounts: "Importing accounts from openfeed..."
+      processing_transactions: "Processing transactions..."
+      transactions_failed:
+        one: "%{count} openfeed account had transaction import failures."
+        other: "%{count} openfeed accounts had transaction import failures."

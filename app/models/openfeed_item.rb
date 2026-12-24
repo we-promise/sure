@@ -4,6 +4,7 @@ class OpenfeedItem < ProviderItem
   include Provided, Encryptable, DestroyableLater
 
   TOKEN_REFRESH_BUFFER = 60.seconds
+  DEFAULT_TIME_ZONE = "Australia/Sydney"
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -52,6 +53,12 @@ class OpenfeedItem < ProviderItem
     JSON.pretty_generate(Provider::Openfeed::Keys.jwks(app_private_key))
   end
 
+  # The zone transactions and balances are dated in. openfeed covers only Australian
+  # banks, so a family without a usable zone gets an Australian one rather than UTC.
+  def time_zone
+    ActiveSupport::TimeZone[family.timezone.to_s] || ActiveSupport::TimeZone[DEFAULT_TIME_ZONE]
+  end
+
   def store_tokens!(tokens)
     update!(
       access_token: tokens.access_token,
@@ -83,6 +90,30 @@ class OpenfeedItem < ProviderItem
   rescue => e
     capture_failure("openfeed import failed", e)
     raise
+  end
+
+  def process_accounts(as_of: Date.current)
+    linked_openfeed_accounts.includes(account_provider: :account).map do |openfeed_account|
+      result = OpenfeedAccount::Processor.new(openfeed_account, as_of: as_of).process
+      { openfeed_account_id: openfeed_account.id, success: result[:success], result: result }
+    rescue => e
+      capture_failure("Failed to process openfeed account", e, openfeed_account: openfeed_account)
+      { openfeed_account_id: openfeed_account.id, success: false, error: e.message }
+    end
+  end
+
+  def schedule_account_syncs(parent_sync: nil, window_start_date: nil, window_end_date: nil)
+    accounts.visible.map do |account|
+      account.sync_later(
+        parent_sync: parent_sync,
+        window_start_date: window_start_date,
+        window_end_date: window_end_date
+      )
+      { account_id: account.id, success: true }
+    rescue => e
+      capture_failure("openfeed account sync scheduling failed", e, account_id: account.id)
+      { account_id: account.id, success: false, error: e.message }
+    end
   end
 
   def capture_debug_log(message, level:, source:, openfeed_account: nil, **metadata)
