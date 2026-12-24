@@ -2,10 +2,11 @@ class Eval::Runners::MerchantDetectionRunner < Eval::Runners::Base
   FUZZY_MATCH_THRESHOLD = 0.8
 
   protected
+    def feature = :detect_merchants
 
     def process_samples
       all_samples = samples.to_a
-      batch_size = Provider::LlmConcept.max_items_per_call
+      batch_size = Eval::GenerationClient.batch_size_for(provider, feature)
       log_progress("Processing #{all_samples.size} samples in batches of #{batch_size}")
 
       all_samples.each_slice(batch_size).with_index do |batch, batch_idx|
@@ -27,35 +28,42 @@ class Eval::Runners::MerchantDetectionRunner < Eval::Runners::Base
       end
 
       # Get merchants from first sample's context (should be shared)
-      # Symbolize keys since Provider::Openai::AutoMerchantDetector expects symbol keys
+      # The generation builds its prompt and schema from symbol-keyed hashes.
       merchants = batch_samples.first.merchants_context.map(&:deep_symbolize_keys)
 
       start_time = Time.current
 
+      # Only an AI error from the model call is the batch's answer. Anything else (a cassette that
+      # no longer matches, a bug, a failure while recording) fails the run with the real error
+      # (Eval::Runners::Base#run) instead of scoring the batch as wrong.
       begin
         response = provider.auto_detect_merchants(
           transactions: transactions,
           user_merchants: merchants,
           model: model
         )
+      rescue Ai::Error::Base => e
+        return record_batch_errors(batch_samples, e, latency_per_sample(start_time, batch_samples))
+      end
+      per_sample_latency = latency_per_sample(start_time, batch_samples)
 
-        latency_ms = ((Time.current - start_time) * 1000).to_i
-        per_sample_latency = latency_ms / batch_samples.size
-
-        if response.success?
-          record_batch_results(batch_samples, response.data, per_sample_latency)
-        else
-          record_batch_errors(batch_samples, response.error, per_sample_latency)
-        end
-      rescue => e
-        latency_ms = ((Time.current - start_time) * 1000).to_i
-        per_sample_latency = latency_ms / batch_samples.size
-        record_batch_errors(batch_samples, e, per_sample_latency)
+      if response.success?
+        record_batch_results(batch_samples, response.data, per_sample_latency)
+      else
+        record_batch_errors(batch_samples, response.error, per_sample_latency)
       end
     end
 
+    def latency_per_sample(start_time, batch_samples)
+      ((Time.current - start_time) * 1000).to_i / batch_samples.size
+    end
+
     def record_batch_results(batch_samples, merchants_detected, per_sample_latency)
-      batch_samples.each do |sample|
+      # A sample the generation skipped has no answer: an error, not a null that could score as right.
+      missing = batch_samples.reject { |sample| merchants_detected.any? { _1.transaction_id.to_s == sample.id.to_s } }
+      record_batch_errors(missing, "no answer for this sample", per_sample_latency) if missing.any?
+
+      (batch_samples - missing).each do |sample|
         # Find the merchant detection result for this sample
         detection = merchants_detected.find { |m| m.transaction_id.to_s == sample.id.to_s }
 
@@ -99,7 +107,7 @@ class Eval::Runners::MerchantDetectionRunner < Eval::Runners::Base
           correct: false,
           exact_match: false,
           fuzzy_score: 0.0,
-          null_expected: sample.expected_business_name.nil?,
+          null_expected: sample.expects_null?,
           null_returned: true,
           latency_ms: per_sample_latency,
           metadata: { "error" => error_message }

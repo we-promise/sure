@@ -40,6 +40,7 @@ de:
       rate_limited: "Rate-Limit vor %{time_ago}"
       recently: kürzlich
       errors: "Fehler: %{count}"
+      sync_failed: Der letzte Sync ist fehlgeschlagen
       pending_reconciled:
         one: "%{count} ausstehende Doppelbuchung abgeglichen"
         other: "%{count} ausstehende Doppelbuchungen abgeglichen"
@@ -172,6 +173,11 @@ de:
           holdings: Bestände
           total_value: Gesamtwert
         vs_available_history: vs. verfügbarer Verlauf
+        net_contributions:
+          difference: Differenz
+          incomplete: "Nettoeinlagen sind möglicherweise unvollständig: Eine Ein- oder Auszahlung konnte nicht bewertet werden."
+          label: Nettoeinlagen
+          legend: Diagrammreihen
     period_picker:
       aria_label: 'Zeitraum: %{period}'
   ds:

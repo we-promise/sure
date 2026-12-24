@@ -16,6 +16,7 @@ uk:
       requires_update: Ключ API потребує уваги
       error: Помилка
       synced: Синхронізовано %{time} тому. %{summary}.
+      synced_without_summary: Синхронізовано %{time} тому.
       never_synced: Ще не синхронізовано.
       setup_accounts: Налаштувати рахунки
       delete: Видалити

@@ -247,10 +247,430 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert @item.reload.requires_update?
   end
 
+  test "clears requires_update once accounts and transactions are fetched again" do
+    @item.update!(status: :requires_update)
+    create_linked_account("acc_001")
+    @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("acc_001", "Business Checking") ] })
+
+    assert run_import[:success]
+
+    assert @item.reload.good?
+  end
+
+  test "an older import keeps a newer authentication failure" do
+    @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
+    create_linked_account("acc_001")
+    accounts = { accounts: [ account_payload("acc_001", "Business Checking") ] }
+    @provider.stubs(:get_accounts).returns(accounts)
+
+    rejecting_provider = mock
+    rejecting_provider.stubs(:get_accounts).raises(
+      Provider::Mercury::MercuryError.new("Unauthorized", :unauthorized)
+    )
+    newer_import = MercuryItem::Importer.new(MercuryItem.find(@item.id), mercury_provider: rejecting_provider)
+    run_newer_import = -> { assert_raises(Provider::Mercury::MercuryError) { newer_import.import } }
+
+    # The newer import is rejected while the older one is fetching transactions.
+    older_provider = Object.new
+    older_provider.define_singleton_method(:get_accounts) { accounts }
+    older_provider.define_singleton_method(:get_account_transactions) do |*, **|
+      run_newer_import.call
+      { transactions: [] }
+    end
+
+    # Both imports share a microsecond, but only the stored rejection loses nanoseconds.
+    started_at = Time.current.change(nsec: 123_456_789)
+    Time.stubs(:current).returns(started_at)
+    assert MercuryItem::Importer.new(@item, mercury_provider: older_provider).import[:success]
+    assert @item.reload.requires_update?
+
+    Time.stubs(:current).returns(started_at + 1.second)
+    assert run_import[:success]
+    assert @item.reload.good?
+    assert_nil @item.requires_update_at
+  end
+
+  test "a rejection of a replaced token does not outlast an import with the new one" do
+    @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
+    create_linked_account("acc_001")
+    accounts = { accounts: [ account_payload("acc_001", "Business Checking") ] }
+
+    rejecting_provider = mock
+    rejecting_provider.stubs(:get_accounts).raises(
+      Provider::Mercury::MercuryError.new("Unauthorized", :unauthorized)
+    )
+    old_token_import = MercuryItem::Importer.new(MercuryItem.find(@item.id), mercury_provider: rejecting_provider)
+    run_old_token_import = -> { assert_raises(Provider::Mercury::MercuryError) { old_token_import.import } }
+
+    @item.update!(token: "new_tok")
+
+    # The old token is rejected while the import with the new one is fetching transactions.
+    new_token_provider = Object.new
+    new_token_provider.define_singleton_method(:get_accounts) { accounts }
+    new_token_provider.define_singleton_method(:get_account_transactions) do |*, **|
+      run_old_token_import.call
+      { transactions: [] }
+    end
+
+    assert MercuryItem::Importer.new(@item, mercury_provider: new_token_provider).import[:success]
+    assert @item.reload.good?
+    assert_nil @item.requires_update_at
+  end
+
+  test "a rejection from a superseded endpoint does not outlast an import at the current endpoint" do
+    @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
+    create_linked_account("acc_001")
+    accounts = { accounts: [ account_payload("acc_001", "Business Checking") ] }
+
+    rejecting_provider = mock
+    rejecting_provider.stubs(:get_accounts).raises(
+      Provider::Mercury::MercuryError.new("Unauthorized", :unauthorized)
+    )
+    old_endpoint_import = MercuryItem::Importer.new(MercuryItem.find(@item.id), mercury_provider: rejecting_provider)
+    run_old_endpoint_import = -> { assert_raises(Provider::Mercury::MercuryError) { old_endpoint_import.import } }
+
+    @item.update!(base_url: "https://api-sandbox.mercury.com/api/v1")
+
+    # The old endpoint rejects while the import at the new one is fetching transactions.
+    new_endpoint_provider = Object.new
+    new_endpoint_provider.define_singleton_method(:get_accounts) { accounts }
+    new_endpoint_provider.define_singleton_method(:get_account_transactions) do |*, **|
+      run_old_endpoint_import.call
+      { transactions: [] }
+    end
+
+    assert MercuryItem::Importer.new(@item, mercury_provider: new_endpoint_provider).import[:success]
+    assert @item.reload.good?
+    assert_nil @item.requires_update_at
+  end
+
+  test "a successful fetch with a replaced token keeps requires_update" do
+    @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
+    create_linked_account("acc_001")
+    accounts = { accounts: [ account_payload("acc_001", "Business Checking") ] }
+    item_id = @item.id
+
+    # The user replaces the token while the import with the old one is fetching transactions.
+    old_token_provider = Object.new
+    old_token_provider.define_singleton_method(:get_accounts) { accounts }
+    old_token_provider.define_singleton_method(:get_account_transactions) do |*, **|
+      MercuryItem.find(item_id).update!(token: "new_tok")
+      { transactions: [] }
+    end
+
+    assert MercuryItem::Importer.new(@item, mercury_provider: old_token_provider).import[:success]
+    assert @item.reload.requires_update?
+    assert_not_nil @item.requires_update_at
+  end
+
+  test "clears a rejection recorded after the item was loaded but before the import started" do
+    create_linked_account("acc_001")
+    @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("acc_001", "Business Checking") ] })
+    loaded_item = MercuryItem.find(@item.id)
+
+    # An overlapping import records a rejection between the load and this import's start.
+    @item.update!(status: :requires_update, requires_update_at: 1.minute.ago)
+
+    assert MercuryItem::Importer.new(loaded_item, mercury_provider: @provider).import[:success]
+    assert @item.reload.good?
+    assert_nil @item.requires_update_at
+  end
+
+  test "keeps requires_update when the endpoint is replaced during a successful import" do
+    @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
+    create_linked_account("acc_001")
+    accounts = { accounts: [ account_payload("acc_001", "Business Checking") ] }
+    item = @item
+
+    old_endpoint_provider = Object.new
+    old_endpoint_provider.define_singleton_method(:get_accounts) { accounts }
+    old_endpoint_provider.define_singleton_method(:get_account_transactions) do |*, **|
+      MercuryItem.find(item.id).update!(base_url: "https://api-sandbox.mercury.com/api/v1")
+      { transactions: [] }
+    end
+
+    assert MercuryItem::Importer.new(@item, mercury_provider: old_endpoint_provider).import[:success]
+    assert @item.reload.requires_update?
+  end
+
+  test "defers clearing before migration and records a rejection after the column appears" do
+    @item.update!(status: :requires_update)
+    connection = MercuryItem.connection
+    connection.remove_column :mercury_items, :requires_update_at
+    MercuryItem.reset_column_information
+    stale_item = MercuryItem.find(@item.id)
+    assert_not stale_item.has_attribute?(:requires_update_at)
+
+    assert_no_difference -> { status_write_failures.count } do
+      assert MercuryItem::Importer.new(stale_item, mercury_provider: @provider).import[:success]
+    end
+    assert stale_item.reload.requires_update?
+    stale_item.update!(status: :good)
+
+    # The migration finishes after the worker cached the columns.
+    connection.add_column :mercury_items, :requires_update_at, :datetime
+
+    rejecting_provider = mock
+    rejecting_provider.stubs(:get_accounts).raises(
+      Provider::Mercury::MercuryError.new("Unauthorized", :unauthorized)
+    )
+
+    assert_no_difference -> { status_write_failures.count } do
+      assert_raises(Provider::Mercury::MercuryError) do
+        MercuryItem::Importer.new(stale_item, mercury_provider: rejecting_provider).import
+      end
+    end
+
+    assert stale_item.requires_update?
+    item = MercuryItem.find(@item.id)
+    assert item.requires_update?
+    assert_not_nil item.requires_update_at
+  ensure
+    MercuryItem.reset_column_information
+  end
+
+  test "clears requires_update when the accounts snapshot failed to save" do
+    @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
+    create_linked_account("acc_001")
+    @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("acc_001", "Business Checking") ] })
+
+    # The snapshot is assigned before the write fails, leaving the item with unsaved changes.
+    @item.define_singleton_method(:upsert_mercury_snapshot!) do |snapshot|
+      assign_attributes(raw_payload: snapshot)
+      raise ActiveRecord::ConnectionNotEstablished, "connection lost"
+    end
+
+    assert run_import[:success]
+    assert @item.reload.good?
+    assert_nil @item.requires_update_at
+  end
+
+  test "captures a failed requires_update write in the debug log" do
+    @provider.stubs(:get_accounts).raises(
+      Provider::Mercury::MercuryError.new("Unauthorized", :unauthorized)
+    )
+    MercuryItem.any_instance.stubs(:update!).raises(ActiveRecord::StatementInvalid, "write failed")
+
+    assert_difference -> { status_write_failures.count }, 1 do
+      assert_raises(Provider::Mercury::MercuryError) { run_import }
+    end
+
+    entry = status_write_failures.last
+    assert_equal @family, entry.family
+    assert_equal @item.id, entry.metadata["mercury_item_id"]
+    assert_equal "requires_update", entry.metadata["status"]
+  end
+
+  test "captures a failed requires_update clear in the debug log" do
+    @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
+    create_linked_account("acc_001")
+    @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("acc_001", "Business Checking") ] })
+    MercuryItem.any_instance.stubs(:update!).raises(ActiveRecord::StatementInvalid, "write failed")
+
+    assert_difference -> { status_write_failures.count }, 1 do
+      assert run_import[:success]
+    end
+
+    entry = status_write_failures.last
+    assert_equal @family, entry.family
+    assert_equal @item.id, entry.metadata["mercury_item_id"]
+    assert_equal "good", entry.metadata["status"]
+    assert @item.reload.requires_update?
+  end
+
+  test "keeps requires_update when the accounts fetch fails without an auth error" do
+    @item.update!(status: :requires_update)
+    @provider.stubs(:get_accounts).raises(
+      Provider::Mercury::MercuryError.new("Rate limited", :rate_limited)
+    )
+
+    assert_not run_import[:success]
+
+    assert @item.reload.requires_update?
+  end
+
+  test "marks requires_update when a transaction fetch is forbidden" do
+    create_linked_account("acc_001")
+    @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("acc_001", "Business Checking") ] })
+    @provider.stubs(:get_account_transactions).raises(
+      Provider::Mercury::MercuryError.new("Forbidden", :access_forbidden)
+    )
+
+    assert_not run_import[:success]
+
+    assert @item.reload.requires_update?
+  end
+
+  test "keeps requires_update after a forbidden transaction fetch until one succeeds" do
+    create_linked_account("acc_001")
+    @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("acc_001", "Business Checking") ] })
+    @provider.stubs(:get_account_transactions)
+             .raises(Provider::Mercury::MercuryError.new("Forbidden", :access_forbidden))
+             .then.raises(Provider::Mercury::MercuryError.new("Timed out", :request_failed))
+             .then.returns({ transactions: [] })
+
+    assert_not run_import[:success]
+    assert @item.reload.requires_update?
+
+    assert_not run_import[:success]
+    assert @item.reload.requires_update?
+
+    assert run_import[:success]
+    assert @item.reload.good?
+  end
+
+  test "discovers credit account from /credit via HTTP without calling get_account" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(
+        status: 200,
+        body: {
+          creditAccounts: [
+            { id: "cred_001", status: "active", currentBalance: -420.5, availableBalance: -420.5 }
+          ]
+        }.to_json
+      )
+    single_account_req = stub_request(:get, "https://api-sandbox.mercury.com/api/v1/account/cred_001")
+      .to_return(status: 404, body: "{}")
+
+    result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+
+    assert result[:success]
+    assert_equal 1, result[:accounts_created]
+    assert_not_requested single_account_req
+
+    acct = @item.mercury_accounts.find_by!(account_id: "cred_001")
+    assert_equal "Mercury Credit", acct.name
+    assert_equal "credit", acct.institution_metadata["account_kind"]
+    assert_in_delta(-420.5, acct.current_balance, 0.01)
+  end
+
+  test "syncs linked credit card transactions without calling get_account" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+    account = @family.accounts.create!(
+      name: "Mercury Credit", balance: 0, currency: "USD",
+      accountable: CreditCard.new
+    )
+    mercury_account = @item.mercury_accounts.create!(
+      name: "Mercury Credit", account_id: "cred_linked", currency: "USD", current_balance: 0
+    )
+    AccountProvider.create!(provider: mercury_account, account: account)
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(
+        status: 200,
+        body: {
+          creditAccounts: [
+            { id: "cred_linked", status: "active", currentBalance: -125.0, availableBalance: -125.0 }
+          ]
+        }.to_json
+      )
+    stub_request(:get, %r{\Ahttps://api-sandbox\.mercury\.com/api/v1/account/cred_linked/transactions})
+      .to_return(
+        status: 200,
+        body: {
+          transactions: [
+            {
+              id: "cc_tx_1",
+              amount: -125.0,
+              status: "sent",
+              kind: "creditCardTransaction",
+              counterpartyName: "AWS",
+              postedAt: Date.current.iso8601,
+              createdAt: Date.current.iso8601
+            }
+          ]
+        }.to_json
+      )
+    single_account_req = stub_request(:get, "https://api-sandbox.mercury.com/api/v1/account/cred_linked")
+      .to_return(status: 404, body: "{}")
+
+    result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+
+    assert result[:success]
+    assert_equal 1, result[:accounts_updated]
+    assert_equal 1, result[:transactions_imported]
+    assert_not_requested single_account_req
+    assert_in_delta(-125.0, mercury_account.reload.current_balance, 0.01)
+    assert_equal 1, mercury_account.raw_transactions_payload.size
+  end
+
+  test "does not create DebugLogEntry rows when /credit returns expected 403 or 404 across repeated syncs" do
+    [ 403, 404 ].each do |status|
+      real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+
+      stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+        .to_return(status: 200, body: { accounts: [ account_payload("dep_only", "Checking") ] }.to_json)
+      stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+        .to_return(status: status, body: { errors: { message: "Unavailable" } }.to_json)
+
+      assert_no_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync").count } do
+        2.times do
+          result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+          assert result[:success]
+        end
+      end
+    end
+  end
+
+  test "captures warn DebugLogEntry when /credit returns unexpected 500 during depository sync" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [ account_payload("dep_only", "Checking") ] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 500, body: { errors: { message: "Internal Server Error" } }.to_json)
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync", level: "warn").count }, 1 do
+      result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+      assert result[:success]
+      assert_equal 1, result[:accounts_created]
+    end
+  end
+
+  test "marks sync partial when /credit returns 500 for an item with a linked CreditCard" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+    _dep_account, dep_ma = create_linked_account("dep_ok")
+    cred_account = @family.accounts.create!(
+      name: "Mercury Credit", balance: 100.0, currency: "USD", accountable: CreditCard.new
+    )
+    cred_ma = @item.mercury_accounts.create!(
+      name: "Mercury Credit", account_id: "cred_partial", currency: "USD", current_balance: -100.0
+    )
+    AccountProvider.create!(provider: cred_ma, account: cred_account)
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [ account_payload("dep_ok", "Checking", balance: 2_500.0) ] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 500, body: { errors: { message: "Internal Server Error" } }.to_json)
+    stub_request(:get, %r{\Ahttps://api-sandbox\.mercury\.com/api/v1/account/dep_ok/transactions})
+      .to_return(status: 200, body: { transactions: [ tx_payload("dep_tx_1") ] }.to_json)
+    stub_request(:get, %r{\Ahttps://api-sandbox\.mercury\.com/api/v1/account/cred_partial/transactions})
+      .to_return(status: 200, body: { transactions: [ tx_payload("cred_tx_1") ] }.to_json)
+
+    result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+
+    assert_not result[:success]
+    assert_equal 1, result[:accounts_updated]
+    assert_equal 1, result[:accounts_failed]
+    assert_equal 2, result[:transactions_imported]
+    assert_in_delta 2_500.0, dep_ma.reload.current_balance, 0.01
+    assert_in_delta(-100.0, cred_ma.reload.current_balance, 0.01)
+  end
+
   private
 
     def run_import
       MercuryItem::Importer.new(@item, mercury_provider: @provider).import
+    end
+
+    def status_write_failures
+      DebugLogEntry.where(provider_key: "mercury", level: "error")
     end
 
     def create_linked_account(account_id, raw_transactions: [])
