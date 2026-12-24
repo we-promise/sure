@@ -100,6 +100,11 @@ class Account::ReconciliationManager
       # goes back to the default name, and providers relabel after their own.
       if valuation_record.entryable.is_a?(Valuation) && valuation_record.entryable.reconciliation?
         valuation_record.name = Valuation.build_reconciliation_name(account.accountable_type)
+      end
+
+      # A current anchor keeps who last set it, so it carries that over when it
+      # becomes a reconciliation.
+      if valuation_record.entryable.is_a?(Valuation) && (valuation_record.entryable.reconciliation? || valuation_record.entryable.current_anchor?)
         valuation_record.entryable.origin = origin if origin
       end
 

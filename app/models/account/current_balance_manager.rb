@@ -182,7 +182,7 @@ class Account::CurrentBalanceManager
       entry = current_anchor_valuation.entry
       return if entry.date == date # Same-day update — nothing to preserve
 
-      current_anchor_valuation.update!(kind: "reconciliation", origin: "provider")
+      current_anchor_valuation.update!(kind: "reconciliation", origin: current_anchor_valuation.origin || "provider")
       entry.update!(name: Valuation.build_reconciliation_name(account.accountable_type))
       Rails.logger.info("[AnchorRotation] Converted current_anchor to reconciliation for account #{account.id}, date=#{entry.date}, entry_id=#{entry.id}")
 
@@ -235,7 +235,10 @@ class Account::CurrentBalanceManager
         changes_made = true
       end
 
-      entry.save! if entry.changed?
+      if changes_made
+        entry.save!
+        current_anchor_valuation.update!(origin: "provider")
+      end
 
       changes_made
     end

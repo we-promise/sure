@@ -262,6 +262,49 @@ class Account::CurrentBalanceManagerTest < ActiveSupport::TestCase
     assert_equal "provider", anchor.origin
   end
 
+  test "a user's edit to the current anchor stays the user's when the anchor rotates" do
+    Rails.configuration.x.balance.stubs(:reuse_explained_anchor).returns(false)
+    Account::CurrentBalanceManager.new(@linked_account).set_current_balance(1000)
+    anchor = @linked_account.valuations.current_anchor.first
+    @linked_account.update_reconciliation(anchor.entry, balance: 1100, date: anchor.entry.date)
+    assert_equal "user", anchor.reload.origin
+
+    travel_to Date.current + 1.day do
+      Account::CurrentBalanceManager.new(@linked_account).set_current_balance(1200)
+    end
+
+    assert_equal "reconciliation", anchor.reload.kind
+    assert_equal 1100, anchor.entry.reload.amount
+    assert_equal "user", anchor.origin
+  end
+
+  test "a provider update after a user's edit makes the current anchor the provider's again" do
+    Rails.configuration.x.balance.stubs(:reuse_explained_anchor).returns(false)
+    Account::CurrentBalanceManager.new(@linked_account).set_current_balance(1000)
+    anchor = @linked_account.valuations.current_anchor.first
+    @linked_account.update_reconciliation(anchor.entry, balance: 1100, date: anchor.entry.date)
+
+    Account::CurrentBalanceManager.new(@linked_account).set_current_balance(1150)
+    assert_equal "provider", anchor.reload.origin
+
+    travel_to Date.current + 1.day do
+      Account::CurrentBalanceManager.new(@linked_account).set_current_balance(1200)
+    end
+
+    assert_equal "reconciliation", anchor.reload.kind
+    assert_equal "provider", anchor.origin
+  end
+
+  test "a provider update that leaves a user's edit to the current anchor unchanged keeps it the user's" do
+    Account::CurrentBalanceManager.new(@linked_account).set_current_balance(1000)
+    anchor = @linked_account.valuations.current_anchor.first
+    @linked_account.update_reconciliation(anchor.entry, balance: 1100, date: anchor.entry.date)
+
+    Account::CurrentBalanceManager.new(@linked_account).set_current_balance(1100)
+
+    assert_equal "user", anchor.reload.origin
+  end
+
   test "a statement older than the anchor is marked as the provider's" do
     manager = Account::CurrentBalanceManager.new(@linked_account)
     manager.set_current_balance(2000)
