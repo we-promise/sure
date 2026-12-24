@@ -262,6 +262,40 @@ class OpenfeedItemTest < ActiveSupport::TestCase
     end
   end
 
+  test "imports with the sync's own clock" do
+    sync = Sync.new
+    fetched_at = Time.current
+    importer_class = mock
+    importer_class.expects(:new)
+      .with(@item, openfeed_provider: instance_of(Provider::Openfeed), sync: sync, fetched_at: fetched_at)
+      .returns(stub(import: { success: true }))
+
+    stub_const(OpenfeedItem, :Importer, importer_class) do
+      assert_equal({ success: true }, @item.import_latest_openfeed_data(sync: sync, fetched_at: fetched_at))
+    end
+  end
+
+  test "an import without a sign-in is refused and logged" do
+    @item.update!(refresh_token: nil)
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "openfeed").count }, 1 do
+      error = assert_raises(StandardError) { @item.import_latest_openfeed_data }
+      assert_equal I18n.t("openfeed_items.errors.provider_not_configured"), error.message
+    end
+  end
+
+  test "a signed-in connection without the app's ids is not configured" do
+    { app_id: "a1", client_id: "app-a1" }.each do |attribute, value|
+      @item.update!(attribute => "")
+
+      assert_nil @item.openfeed_provider
+      error = assert_raises(StandardError) { @item.import_latest_openfeed_data }
+      assert_equal I18n.t("openfeed_items.errors.provider_not_configured"), error.message
+
+      @item.update!(attribute => value)
+    end
+  end
+
   private
     def tokens(**attributes)
       Provider::Openfeed::Auth::Tokens.new(

@@ -74,6 +74,34 @@ class OpenfeedItem < ProviderItem
     access_token
   end
 
+  # `fetched_at` is the sync's start, so importing and processing agree on the day
+  def import_latest_openfeed_data(sync: nil, fetched_at: Time.current)
+    provider = openfeed_provider
+    raise StandardError, I18n.t("openfeed_items.errors.provider_not_configured") unless provider
+
+    OpenfeedItem::Importer.new(self, openfeed_provider: provider, sync: sync, fetched_at: fetched_at).import
+  rescue => e
+    capture_failure("openfeed import failed", e)
+    raise
+  end
+
+  def capture_debug_log(message, level:, source:, openfeed_account: nil, **metadata)
+    DebugLogEntry.capture(
+      category: "provider_sync",
+      level: level,
+      message: message,
+      source: source,
+      provider_key: provider_key,
+      family: family,
+      account_provider: openfeed_account&.account_provider,
+      metadata: { openfeed_item_id: id, openfeed_account_id: openfeed_account&.id, **metadata }.compact
+    )
+  end
+
+  def linked_openfeed_accounts
+    openfeed_accounts.joins(:account_provider)
+  end
+
   private
 
     def generate_keys
@@ -101,5 +129,10 @@ class OpenfeedItem < ProviderItem
         access_token_expires_at.nil? ||
         access_token_expires_at <= TOKEN_REFRESH_BUFFER.from_now ||
         access_token == rejected
+    end
+
+    def capture_failure(message, error, **options)
+      capture_debug_log(message, level: "error", source: self.class.name,
+                        error_class: error.class.name, error: error.message, **options)
     end
 end
