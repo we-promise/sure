@@ -85,6 +85,17 @@ class SplitsTest < ApplicationSystemTestCase
     end
   end
 
+  test "adding a split with the keyboard moves to its name" do
+    visit edit_transaction_split_path(@entry)
+
+    within "dialog" do
+      find_button(I18n.t("splits.new.add_row")).send_keys(:enter)
+
+      assert_selector "[data-split-transaction-target='row']", count: 3
+      assert_selector "[data-split-transaction-target='row']:last-child [data-split-transaction-target='nameInput']:focus"
+    end
+  end
+
   private
     # Heights of the category, merchant and tag fields in the current split row.
     def picker_heights
