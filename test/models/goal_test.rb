@@ -1564,6 +1564,40 @@ class GoalTest < ActiveSupport::TestCase
     assert_operator goal.projection_end_amount(as_of: Date.new(2026, 1, 31)), :<, 500
   end
 
+  # Spending from a goal lowers its balance but not its progress: the ring and
+  # the milestones have to agree on what has been saved.
+  test "a milestone counts money already spent toward the goal" do
+    goal = milestone_goal
+    goal.stubs(:current_balance).returns(BigDecimal("300"))
+    goal.stubs(:consumed_amount).returns(BigDecimal("300"))
+
+    list = goal.milestones(as_of: Date.new(2026, 3, 15))
+
+    # 600 counted: 75% (750) is 150 / 50 = 3 months of 30.44 days (92) out.
+    assert_equal [ [ true, nil ], [ true, nil ], [ false, "2026-06-15" ] ], list.map { |m| m.values_at(:reached, :date) }
+  end
+
+  test "money spent toward the goal one cent short of a milestone has not reached it" do
+    goal = milestone_goal
+    goal.stubs(:current_balance).returns(BigDecimal("199.99"))
+    goal.stubs(:consumed_amount).returns(BigDecimal("300"))
+
+    assert_equal [ false, "2026-03-16" ], goal.milestones(as_of: Date.new(2026, 3, 15))[1].values_at(:reached, :date)
+  end
+
+  # Dividing by the pace first leaves a remainder that 30.44 does not undo:
+  # 75 / 30.44 * 30.44 is a hair over 75, which rounds up to 76 days.
+  test "a milestone the pace reaches exactly on the target date keeps it" do
+    goal = milestone_goal(pace: BigDecimal("30.44"))
+    goal.stubs(:current_balance).returns(BigDecimal("425"))
+    goal.stubs(:target_date).returns(Date.new(2026, 6, 30))
+
+    assert_equal "2026-06-30", goal.milestones(as_of: Date.new(2026, 4, 16))[1][:date]
+
+    goal.stubs(:target_date).returns(Date.new(2026, 6, 29))
+    assert_nil goal.milestones(as_of: Date.new(2026, 4, 16))[1][:date]
+  end
+
   test "a goal that is not saving toward a finish line dates no milestone" do
     { paused?: true, archived?: true, completed?: true, maintained?: true }.each do |state, value|
       goal = milestone_goal
