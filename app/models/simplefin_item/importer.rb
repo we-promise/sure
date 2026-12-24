@@ -587,7 +587,7 @@ class SimplefinItem::Importer
       elsif resume_at
         # Count this retry up front, so a run that fails before importing
         # any window still spends one. persist_regular_sync_resume_at
-        # resets the count when the marker actually advances.
+        # resets the count only when a window is fully imported.
         simplefin_item.update_columns(
           regular_sync_resume_attempts: simplefin_item.regular_sync_resume_attempts + 1
         )
@@ -652,7 +652,8 @@ class SimplefinItem::Importer
           # A fully imported window moves the resume point past it. The first
           # incomplete window pins it to that window's start; later windows
           # do not move it, even when they import cleanly.
-          persist_regular_sync_resume_at(window_complete ? window_end : window_start, checkpoint_account_ids)
+          persist_regular_sync_resume_at(window_complete ? window_end : window_start, checkpoint_account_ids,
+            fully_imported_window: window_complete)
         end
         complete &&= window_complete
       end
@@ -661,8 +662,12 @@ class SimplefinItem::Importer
         # An account was linked or discovered while this run was in flight,
         # after the skipped windows were already passed. Pin the marker to
         # the start of the gap with the inventory this run covered, so the
-        # next sync sees the mismatch and re-requests the whole gap.
-        persist_regular_sync_resume_at(gap_start_date, checkpoint_account_ids)
+        # next sync sees the mismatch and re-requests the whole gap. Keep
+        # an older unfinished window pinned instead of jumping past it.
+        persist_regular_sync_resume_at(
+          [ gap_start_date, simplefin_item.regular_sync_resume_at ].compact.min,
+          checkpoint_account_ids
+        )
       elsif complete
         # Every window is in, so the marker now sits at the end of the gap.
         # Do not clear it here: process_accounts still has to run, and if
@@ -949,15 +954,13 @@ class SimplefinItem::Importer
     # discovered account, linked or not, plus which of them were linked.
     # The marker survives a failed sync: last_synced_at is derived from the
     # latest completed sync, so it does not move when a run fails partway.
-    def persist_regular_sync_resume_at(resume_at, checkpoint_account_ids)
-      # Moving the marker forward is progress, so the retry budget starts
-      # over for the new pin point. Pinning it at or before where it was
-      # keeps the count this run already spent.
-      attempts = if simplefin_item.regular_sync_resume_at && resume_at > simplefin_item.regular_sync_resume_at
-        0
-      else
-        simplefin_item.regular_sync_resume_attempts
-      end
+    def persist_regular_sync_resume_at(resume_at, checkpoint_account_ids, fully_imported_window: false)
+      # Only a fully imported window is progress, so only that resets the
+      # retry budget. A later date alone is not: at the one-year cap the
+      # first window's start moves forward every day even when that window
+      # keeps failing, and treating that as progress would reset the
+      # budget daily and retry the whole gap forever.
+      attempts = fully_imported_window ? 0 : simplefin_item.regular_sync_resume_attempts
       # update_columns, not update!: a skipped account can leave an invalid
       # SimplefinAccount in the association, and writing the marker must not
       # fail validation because of the very window it is recording.

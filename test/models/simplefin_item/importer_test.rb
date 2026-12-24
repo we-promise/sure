@@ -747,6 +747,97 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a regular sync at the one-year cap keeps counting retries as the clock moves forward" do
+    simplefin_account = link_simplefin_account("sf_partial_1")
+
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(400.days.ago)
+      @item.update!(
+        regular_sync_resume_at: 1.year.ago.beginning_of_day,
+        regular_sync_resume_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_discovered_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_attempts: 2
+      )
+      provider, = partial_response_then_failing_provider(fail_on_request: 99, account_id: "sf_partial_1")
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      assert_equal 1.year.ago.beginning_of_day.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal 3, @item.regular_sync_resume_attempts
+    end
+
+    # A day later the one-year cap has moved forward a day, so the pinned
+    # marker advances even though the first window failed again. That date
+    # movement is not progress and must not reset the retry budget.
+    travel_to Time.zone.parse("2026-11-08 12:00") do
+      @item.stubs(:last_synced_at).returns(400.days.ago)
+      provider, ranges = partial_response_then_failing_provider(fail_on_request: 99, account_id: "sf_partial_1")
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      assert_equal 1.year.ago.beginning_of_day, ranges.first.first
+      assert_equal 1.year.ago.beginning_of_day.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal 4, @item.regular_sync_resume_attempts
+      assert_not @item.regular_sync_windows_complete
+    end
+
+    # Once a window is fully imported the budget does reset.
+    travel_to Time.zone.parse("2026-11-09 12:00") do
+      @item.stubs(:last_synced_at).returns(400.days.ago)
+      provider, = recording_provider(account_id: "sf_partial_1")
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      assert_equal Time.current.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal 0, @item.regular_sync_resume_attempts
+      assert @item.regular_sync_windows_complete
+    end
+  end
+
+  test "a regular sync keeps an older pinned window when an account appears mid-run" do
+    travel_to Time.zone.parse("2026-11-07 12:00") do
+      @item.stubs(:last_synced_at).returns(Time.current)
+      simplefin_account = link_simplefin_account("sf_partial_1")
+      @item.update!(
+        regular_sync_resume_at: 200.days.ago,
+        regular_sync_resume_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_discovered_account_ids: [ simplefin_account.id.to_s ],
+        regular_sync_resume_attempts: 2
+      )
+
+      # The first window is incomplete, pinning the marker 200 days ago,
+      # and a second account is discovered while the run is in flight.
+      # The marker must stay at the older pinned window instead of
+      # jumping to the 30-day buffer start.
+      item = @item
+      count = 0
+      provider = Object.new
+      provider.define_singleton_method(:get_accounts) do |_access_url, start_date: nil, end_date: nil, pending: nil|
+        account = { id: "sf_partial_1", name: "Checking", currency: "USD", balance: "100.00",
+                    "balance-date": Time.current.to_i, transactions: [] }
+        next { accounts: [ account ] } unless start_date
+
+        count += 1
+        if count == 1
+          item.simplefin_accounts.create!(
+            name: "Savings", account_id: "sf_partial_2", account_type: "checking",
+            currency: "USD", current_balance: 50
+          )
+          next { accounts: [ account ],
+                 errlist: [ { code: "act.expired", account_id: "sf_other", message: "Account needs attention" } ] }
+        end
+
+        { accounts: [ account ] }
+      end
+
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
+
+      assert_equal 200.days.ago.to_i, @item.reload.regular_sync_resume_at.to_i
+      assert_equal 3, @item.regular_sync_resume_attempts
+      assert_not @item.regular_sync_windows_complete
+    end
+  end
+
   test "the chunked history import keeps every request within the Bridge limit" do
     travel_to Time.zone.parse("2026-11-07 12:00") do
       @item.stubs(:sync_start_date).returns(100.days.ago.to_date)
