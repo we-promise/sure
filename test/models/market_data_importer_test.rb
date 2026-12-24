@@ -423,11 +423,12 @@ class MarketDataImporterTest < ActiveSupport::TestCase
   end
 
   # price_requests lists securities in the order they were asked for. Ids decide
-  # the order within a group, so each held security gets the highest id.
+  # the order within a group, so the followed-only security gets the lowest id
+  # and the held one the highest.
   %i[snapshot full].each do |mode|
-    test "a #{mode} import prices held securities before followed ones no account holds any more" do
+    test "a #{mode} import prices held securities first, then sold ones someone follows, then followed-only ones" do
       family = Family.create!(name: "Smith", currency: "USD")
-      sold_long_ago, sold_lately, followed_only, held = 4.times.map { |n| Security.create!(ticker: "SEC#{n}", exchange_operating_mic: "XNAS") }.sort_by(&:id)
+      followed_only, sold_long_ago, sold_lately, held = 4.times.map { |n| Security.create!(ticker: "SEC#{n}", exchange_operating_mic: "XNAS") }.sort_by(&:id)
       trade(held, family, on: 40.days.ago.to_date)
       { sold_long_ago => 60, sold_lately => 5 }.each do |security, days|
         trade(security, family, on: 90.days.ago.to_date)

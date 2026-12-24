@@ -31,11 +31,12 @@ class MarketDataImporter
     # classification ask below. A security that is only followed is not.
     current_ids = Set.new
 
-    # The accounts' securities go first: when the provider's allowance runs out
-    # partway, it is a security nobody holds that goes without. A window that
-    # ends later than the accounts need is a sold security someone follows.
+    # When the provider's allowance runs out partway, the ones asked for last go
+    # without. So the accounts' securities come first, except that a sold one
+    # someone follows, whose window following extends to today, waits for the
+    # held ones. Those no account ever held come last.
     first_ids = account_windows.filter_map { |id, window| id if window.end_date == windows.fetch(id).end_date }
-    [ first_ids, windows.keys - first_ids ].each do |security_ids|
+    [ first_ids, account_windows.keys - first_ids, windows.keys - account_windows.keys ].each do |security_ids|
       Security.online.where(id: security_ids).find_each do |security|
         window = windows.fetch(security.id)
         next if snapshot? && window.end_date < default_start_date
