@@ -68,6 +68,7 @@ uk:
       success: "Успішно пов'язано з рахунком SnapTrade."
       failed: "Не вдалося пов'язати рахунок: %{message}"
       not_found: "Рахунок не знайдено."
+      provider_account_already_linked: "Цей рахунок SnapTrade вже пов'язано з іншим рахунком"
     connections:
       unknown_brokerage: "Невідомий брокер"
     delete_connection:
@@ -129,6 +130,7 @@ uk:
       requires_update: "З'єднання потребує оновлення"
       error: "Помилка синхронізації"
       status: "Остання синхронізація %{timestamp} тому - %{summary}"
+      status_without_summary: "Остання синхронізація %{timestamp} тому"
       status_never: "Ніколи не синхронізовано"
       reconnect: "Перепідключити"
       connect_brokerage: "Підключити брокера"

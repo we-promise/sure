@@ -78,6 +78,9 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
       field.fill_in with: "1000"
       select I18n.t("loans.tabs.extra_repayments.frequencies.weekly"), from: I18n.t("loans.tabs.extra_repayments.frequency_label")
       click_button I18n.t("loans.tabs.extra_repayments.apply")
+      # Only the new page has Clear. The frequency already reads weekly on the
+      # old one, whose Apply still spans the form.
+      assert_link I18n.t("loans.tabs.extra_repayments.clear")
       assert_field I18n.t("loans.tabs.extra_repayments.frequency_label"), with: "weekly"
 
       # With an amount entered, Clear joins Apply as a right-aligned pair:
@@ -101,8 +104,8 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
       JS
       assert_empty overflowing, "a card's figure runs past its card"
 
-      extra = find("[data-controller='loan-payoff-chart'] svg path[data-series='extra']")
-      assert extra["d"].to_s.start_with?("M"), "the extra line has no geometry"
+      # The resize redraws the chart, so wait for a line that has its geometry.
+      assert_selector "[data-controller='loan-payoff-chart'] svg path[data-series='extra'][d^='M']"
       assert_not_equal "none", stroke_of("extra"), "the extra line has geometry but no resolved stroke"
       assert_not_equal stroke_of("projected"), stroke_of("extra"), "the extra line must not reuse the projection's colour"
       assert_selector "ul li", text: I18n.t("UI.account.chart.loan.extra")

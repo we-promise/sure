@@ -1,0 +1,8 @@
+zh-TW:
+  activerecord:
+    errors:
+      models:
+        loan:
+          invalid_rate_change: 每一列利率變動都需要生效日期與利率。
+          invalid_rate_schedule_snapshot: 無法將利率變動與已儲存的利率時程比對。請重新載入這筆貸款，再套用一次你的變更。
+          rate_change_before_origination: 利率變動不能在貸款起始日之前生效。

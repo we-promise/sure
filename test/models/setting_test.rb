@@ -89,6 +89,28 @@ class SettingTest < ActiveSupport::TestCase
     assert_equal "value3", Setting["key3"]
   end
 
+  test "reading multiple dynamic fields issues at most one query" do
+    Setting["key1"] = "value1"
+    Setting["key2"] = "value2"
+    Setting.clear_cache
+
+    values = nil
+    queries = capture_sql_queries do
+      values = 3.times.map { [ Setting["key1"], Setting["key2"], Setting["missing_key"] ] }
+    end
+
+    assert_equal [ [ "value1", "value2", nil ] ] * 3, values
+    assert_operator queries.grep(/FROM "settings"/).size, :<=, 1
+  end
+
+  test "dynamic field reads reflect updates after caching" do
+    Setting["cached_key"] = "old"
+    assert_equal "old", Setting["cached_key"]
+
+    Setting["cached_key"] = "new"
+    assert_equal "new", Setting["cached_key"]
+  end
+
   test "setting nil value deletes dynamic field" do
     Setting["temp_key"] = "temp_value"
     assert_equal "temp_value", Setting["temp_key"]
@@ -206,6 +228,20 @@ class SettingTest < ActiveSupport::TestCase
 
     with_env_overrides("LLM_CONTEXT_WINDOW" => nil) do
       assert_nil Setting.integer_from_env("LLM_CONTEXT_WINDOW")
+    end
+  end
+
+  test "a blank SECURITIES_PROVIDER is treated as unset" do
+    Setting.where(var: %w[securities_provider securities_providers]).delete_all
+    Setting.clear_cache if Setting.respond_to?(:clear_cache)
+
+    with_env_overrides("SECURITIES_PROVIDER" => "", "SECURITIES_PROVIDERS" => nil) do
+      assert_equal "twelve_data", Setting.securities_provider
+      assert_equal [ "twelve_data" ], Setting.enabled_securities_providers
+    end
+
+    with_env_overrides("SECURITIES_PROVIDER" => "tiingo", "SECURITIES_PROVIDERS" => nil) do
+      assert_equal "tiingo", Setting.securities_provider
     end
   end
 
@@ -344,6 +380,46 @@ class SettingTest < ActiveSupport::TestCase
     Setting.anthropic_access_token = nil
   end
 
+  test "the exchange-rate default reads ENV at read time" do
+    Setting.where(var: "exchange_rate_provider").delete_all
+    Setting.clear_cache
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => "moex_public") do
+      assert_equal "moex_public", Setting.exchange_rate_provider
+    end
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => "") do
+      assert_equal "twelve_data", Setting.exchange_rate_provider
+    end
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => nil) do
+      assert_equal "twelve_data", Setting.exchange_rate_provider
+    end
+  end
+
+  test "the exchange-rate default ignores padding and case in ENV" do
+    Setting.where(var: "exchange_rate_provider").delete_all
+    Setting.clear_cache
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => " Frankfurter ") do
+      assert_equal "frankfurter", Setting.exchange_rate_provider
+    end
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => "  ") do
+      assert_equal "twelve_data", Setting.exchange_rate_provider
+    end
+  end
+
+  test "a saved exchange-rate provider wins over the ENV default" do
+    Setting.exchange_rate_provider = "frankfurter"
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => "moex_public") do
+      assert_equal "frankfurter", Setting.exchange_rate_provider
+    end
+  ensure
+    Setting.exchange_rate_provider = nil
+  end
+
   test "reencrypt_secrets_from rejects a blank old key" do
     assert_raises(ArgumentError) { Setting.reencrypt_secrets_from("") }
   end
@@ -366,6 +442,37 @@ class SettingTest < ActiveSupport::TestCase
     assert_equal Setting::PAGE_CACHE_MAX_MB_DEFAULT, Setting.page_cache_max_mb_in_effect
   ensure
     Setting.page_cache_max_mb = nil
+  end
+
+  test "plaid_transactions_refresh_mode defaults to manual and respects setting and ENV override" do
+    with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => nil) do
+      assert_equal "manual", Setting.plaid_transactions_refresh_mode_in_effect
+      assert Setting.plaid_manual_refresh_transactions_enabled?
+      assert_not Setting.plaid_auto_refresh_transactions_enabled?
+
+      Setting.plaid_transactions_refresh_mode = "never"
+      assert_equal "never", Setting.plaid_transactions_refresh_mode_in_effect
+      assert_not Setting.plaid_manual_refresh_transactions_enabled?
+      assert_not Setting.plaid_auto_refresh_transactions_enabled?
+
+      Setting.plaid_transactions_refresh_mode = "all"
+      assert_equal "all", Setting.plaid_transactions_refresh_mode_in_effect
+      assert Setting.plaid_manual_refresh_transactions_enabled?
+      assert Setting.plaid_auto_refresh_transactions_enabled?
+
+      with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => "never") do
+        assert_equal "never", Setting.plaid_transactions_refresh_mode_in_effect
+        assert_not Setting.plaid_manual_refresh_transactions_enabled?
+        assert_not Setting.plaid_auto_refresh_transactions_enabled?
+      end
+
+      with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => "invalid") do
+        assert_nil Setting.plaid_transactions_refresh_mode_env_value
+        assert_equal "all", Setting.plaid_transactions_refresh_mode_in_effect
+      end
+    end
+  ensure
+    Setting.plaid_transactions_refresh_mode = nil
   end
 
   private

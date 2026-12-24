@@ -30,6 +30,7 @@ pl:
       requires_update: Dane uwierzytelniające wymagają uwagi
       setup_accounts: Konfiguruj konta
       synced: Zsynchronizowano %{time} temu. %{summary}.
+      synced_without_summary: Zsynchronizowano %{time} temu.
       syncing: Synchronizowanie
     link_existing_account:
       already_linked: To konto Interactive Brokers jest już połączone.

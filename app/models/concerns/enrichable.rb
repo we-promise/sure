@@ -75,10 +75,9 @@ module Enrichable
           self[attr_key.to_s]
         end
 
-        # Normalize arrays for comparison (sort them)
         if current_value.is_a?(Array) && attr_value.is_a?(Array)
           current_values[attr_key] = current_value
-          current_value.sort == attr_value.sort
+          same_enrichable_array?(attr_key, current_value, attr_value)
         else
           current_values[attr_key] = current_value
           current_value == attr_value
@@ -131,7 +130,7 @@ module Enrichable
 
           old_value = current_values[attr]
           if old_value.is_a?(Array) && new_value.is_a?(Array) && current_value.is_a?(Array)
-            was_modified = true if old_value.sort != current_value.sort
+            was_modified = true unless same_enrichable_array?(attr, old_value, current_value)
           elsif old_value != current_value
             was_modified = true
           end
@@ -144,6 +143,52 @@ module Enrichable
 
     # Return whether any attributes were actually saved
     was_modified
+  end
+
+  # Runs each step through enrich_attributes, in order and in one savepoint,
+  # for writers that must survive the record refusing a value. A step is a
+  # hash of attributes, or a callable returning one that is evaluated after
+  # the earlier steps have saved; blank steps are skipped.
+  #
+  # Returns nil when every step landed or changed nothing, or the refused
+  # save's error messages. `false` from enrich_attributes is not a refusal on
+  # its own: it is also the answer when every attribute was locked or
+  # unchanged, so only populated errors tell the two apart.
+  #
+  # On a refusal nothing persists, and the record is left as it was loaded:
+  # the rejected values are unassigned and the errors cleared. Left in place,
+  # they would get the next write in the same sync refused for the wrong
+  # attribute, and a later no-op write would report a refusal that did not
+  # happen. Callers log the returned messages themselves.
+  def enrich_attributes_unless_refused(*steps, source:, metadata: {})
+    refusal = nil
+    attempted = []
+
+    ActiveRecord::Base.transaction(requires_new: true) do
+      steps.each do |step|
+        attrs = step.respond_to?(:call) ? step.call : step
+        next if attrs.blank?
+
+        attempted << attrs
+        enrich_attributes(attrs, source:, metadata:)
+        next if errors.empty?
+
+        refusal = errors.full_messages
+        raise ActiveRecord::Rollback
+      end
+    end
+    return nil if refusal.nil?
+
+    # An earlier step's rolled-back save leaves its values applied in memory,
+    # which only a reload undoes.
+    if attempted.one?
+      restore_attributes(attempted.first.keys.map(&:to_s))
+    else
+      reload
+    end
+    errors.clear
+
+    refusal
   end
 
   def locked?(attr)
@@ -191,7 +236,9 @@ module Enrichable
       attrs_to_unlock = ai_enrichments.select do |enrichment|
         attr_name = enrichment.attribute_name
         current_value = respond_to?(attr_name) ? send(attr_name) : self[attr_name]
-        current_value.to_s == enrichment.value.to_s && enrichment.metadata&.dig("superseded") != true
+        set = current_value.is_a?(Array) && enrichment.value.is_a?(Array) && enrichable_set(attr_name, current_value)
+        same_value = set ? set == enrichable_set(attr_name, enrichment.value) : current_value.to_s == enrichment.value.to_s
+        same_value && enrichment.metadata&.dig("superseded") != true
       end.map(&:attribute_name).uniq
 
       # Batch unlock in a single update
@@ -245,5 +292,20 @@ module Enrichable
 
     def ignored_enrichable_attributes
       %w[id updated_at created_at]
+    end
+
+    # Whether two values of an array attribute hold the same: as sets where
+    # the model stores the attribute as one (enrichable_set), otherwise in any
+    # order.
+    def same_enrichable_array?(attr, a, b)
+      set = enrichable_set(attr, a)
+      set ? set == enrichable_set(attr, b) : a.sort == b.sort
+    end
+
+    # A model whose setter stores an array attribute as a set (tag_ids=)
+    # overrides this to return the values as that set, comparable with ==;
+    # nil means the attribute is not one.
+    def enrichable_set(_attr, _values)
+      nil
     end
 end
