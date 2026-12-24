@@ -150,6 +150,23 @@ class BrexItem::ImporterTest < ActiveSupport::TestCase
                  @brex_account.reload.raw_transactions_payload.map { |tx| tx.values_at("id", "posted_at_date") }
   end
 
+  test "keeps the processed mark of a fetched transaction only while it is unchanged" do
+    unchanged = { id: "unchanged", amount: { amount: 1_00, currency: "USD" }, posted_at_date: "2026-01-02", account_number: "123456789" }
+    corrected = { id: "corrected", amount: { amount: 2_00, currency: "USD" }, posted_at_date: "2026-01-02" }
+    @brex_account.upsert_brex_transactions_snapshot!([ unchanged, corrected ])
+    @brex_account.mark_transactions_processed!
+    provider = mock("brex_provider")
+    provider.expects(:get_accounts).returns(accounts: [ cash_account_payload ])
+    provider.expects(:get_cash_transactions).returns(
+      transactions: [ unchanged, corrected.merge(amount: { amount: 3_00, currency: "USD" }) ]
+    )
+
+    BrexItem::Importer.new(@brex_item, brex_provider: provider, sync_start_date: Date.new(2026, 1, 1)).import
+
+    assert_equal [ [ "unchanged", true ], [ "corrected", nil ] ],
+                 @brex_account.reload.raw_transactions_payload.map { |tx| tx.values_at("id", BrexAccount::PROCESSED_KEY) }
+  end
+
   test "uses explicit sync start date for cash and card transaction fetches" do
     card_account = @family.accounts.create!(
       name: "Brex Card",

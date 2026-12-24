@@ -181,7 +181,7 @@ class BrexItem::Importer
       { success: false, transactions_count: 0, error: "Unexpected error: #{e.message}" }
     end
 
-    # A fetched transaction replaces the stored one with the same ID, so a
+    # A changed transaction replaces the stored one with the same ID, so a
     # correction from Brex is processed. Stored transactions from before the window
     # are only dropped once their account has processed them.
     def store_new_transactions(brex_account, transactions, window_start_date:)
@@ -194,7 +194,9 @@ class BrexItem::Importer
         tx_id && (retained.key?(tx_id) || transaction_in_window?(tx, window_start_date))
       end
 
-      merged = retained.merge(fetched)
+      merged = retained.merge(fetched) do |_tx_id, stored, fresh|
+        stored.except(BrexAccount::PROCESSED_KEY) == BrexAccount.sanitize_payload(fresh) ? stored : fresh
+      end
       brex_account.upsert_brex_transactions_snapshot!(merged.values) unless merged.values == existing_payload
       merged.size - retained.size
     end
