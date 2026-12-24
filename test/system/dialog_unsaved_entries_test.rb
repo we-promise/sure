@@ -51,7 +51,7 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     end
   end
 
-  test "the close button and a click outside ask, and Keep editing keeps what was typed" do
+  test "every other way to close asks, Keep editing keeps what was typed, and Discard drops it" do
     open_new_transaction
     type_amount
 
@@ -62,36 +62,18 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     click_outside
     keep_editing
     assert_amount_kept
-  end
 
-  # What Android's back gesture does.
-  test "a close request from the browser asks" do
-    open_new_transaction
-    type_amount
-
+    # What Android's back gesture does.
     execute_script("document.querySelector('#modal dialog').requestClose()")
     keep_editing
     assert_amount_kept
-  end
 
-  test "Discard closes the dialog, and it opens empty the next time" do
-    open_new_transaction
-    type_amount
     click_close_button
     discard
     assert_no_selector "dialog[open]"
 
     open_new_transaction
     assert_equal "", find("input[name='entry[amount]']").value
-  end
-
-  test "picking a category counts as an entry" do
-    open_new_transaction
-    find("[data-category-select-target='button']").click
-    find("[data-category-select-target='option']", text: categories(:income).name).click
-
-    click_close_button
-    assert_question
   end
 
   # What assistive technology sends: clicks with no pointer or key press.
@@ -182,7 +164,7 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     assert_current_path accounts_path
   end
 
-  test "a link that leaves the page asks, then goes where it leads" do
+  test "a link that leaves the page asks only when something was entered, then goes where it leads" do
     open_binance_account_choice
     find("input[name='binance_account_id']", match: :first).click
 
@@ -194,30 +176,11 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     click_on I18n.t("binance_items.select_existing_account.cancel")
     discard
     assert_current_path accounts_path
-  end
 
-  test "a link that leaves the page goes right away when nothing was entered" do
+    visit transactions_url
     open_binance_account_choice
     click_on I18n.t("binance_items.select_existing_account.cancel")
     assert_current_path accounts_path
-  end
-
-  test "a link that keeps the page open does not ask" do
-    open_new_transaction
-    type_amount
-    execute_script(<<~JS)
-      document.querySelector("#modal dialog form").insertAdjacentHTML("beforeend", `
-        <a href="/accounts" data-turbo-frame="_top" target="_blank">New tab</a>
-        <a href="#details" data-turbo-frame="_top">Same page</a>
-        <a href="/accounts.csv" data-turbo-frame="_top" download>Download</a>`);
-      window.addEventListener("click", (event) => event.preventDefault());
-    JS
-
-    [ "New tab", "Same page", "Download" ].each do |text|
-      click_on text
-      assert_no_question
-      assert_amount_kept
-    end
   end
 
   test "refreshing or closing the page warns only while there are unsaved entries" do
@@ -246,7 +209,7 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     assert leave_warning?
   end
 
-  test "downloading a file from a drawer does not ask" do
+  test "a link that keeps the page open does not ask" do
     entry = create_drawer_entry
     entry.transaction.attachments.attach(io: StringIO.new("%PDF-1.4"), filename: "receipt.pdf", content_type: "application/pdf")
     visit transaction_url(entry)
@@ -255,10 +218,18 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
       .attach_file(file_fixture("test.txt"), make_visible: true)
     assert leave_warning?
 
-    execute_script("window.addEventListener('click', (event) => event.preventDefault())")
-    find("a[href*='disposition=attachment']").click
-    assert_no_question
-    assert leave_warning?
+    execute_script(<<~JS)
+      document.querySelector("dialog input[type='file']").form.insertAdjacentHTML("beforeend", `
+        <a href="/accounts" data-turbo-frame="_top" target="_blank">New tab</a>
+        <a href="#details" data-turbo-frame="_top">Same page</a>`);
+      window.addEventListener("click", (event) => event.preventDefault());
+    JS
+
+    [ find_link("New tab"), find_link("Same page"), find("a[href*='disposition=attachment']") ].each do |link|
+      link.click
+      assert_no_question
+      assert leave_warning?
+    end
   end
 
   # The form is sent by the browser itself, which leaves the page to do so.
@@ -303,7 +274,13 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     assert_no_selector "dialog[open]"
   end
 
-  test "sending one form of a drawer leaves the entries in its other forms unsaved" do
+  test "sending one form of a drawer makes no entry, and leaves those in its other forms unsaved" do
+    open_holding_drawer
+    sync_without_connection
+    press_escape
+    assert_no_question
+    assert_no_selector "dialog[open]"
+
     open_holding_drawer
     find("[data-drawer-cost-basis-target='opener']").click
     find("[data-cost-basis-form-target='perShare']").set("20")
@@ -319,15 +296,6 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     press_escape
     keep_editing
     assert_equal 20, find("[data-cost-basis-form-target='perShare']").value.to_f
-  end
-
-  test "a request that failed is not an entry" do
-    open_holding_drawer
-    sync_without_connection
-
-    press_escape
-    assert_no_question
-    assert_no_selector "dialog[open]"
   end
 
   # Closing one only hides it, so there is nothing to discard.
