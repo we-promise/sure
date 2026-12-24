@@ -47,6 +47,17 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "relabelling a transfer that moved no cash gives it an amount only when it becomes a buy or a sale" do
+    { "" => 600, "Buy" => 600, "Sweep In" => 0 }.each do |label, amount|
+      @entry.update!(amount: 0)
+      @entry.trade.update!(investment_activity_label: "Transfer", qty: 3, price: 200, fee: 0)
+
+      patch trade_url(@entry), params: { entry: { entryable_attributes: { id: @entry.entryable_id, investment_activity_label: label } } }
+
+      assert_equal amount, @entry.reload.amount, label
+    end
+  end
+
   # A quote in the listing's currency was shown and netted against the trade's
   # price as if both were in the trade's currency. 10 bought at 180 EUR, quoted
   # at 200 USD, USD->EUR 0.9: the position is worth what it cost.

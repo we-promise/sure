@@ -53,9 +53,13 @@ class Crypto::TransferForm
   end
 
   def save
-    from_account.with_lock do
-      # Its deletion may have been requested since it was loaded, and would
-      # take only this side of the transfer with it.
+    Account.transaction do
+      # Deleting either account would take only its side of the transfer with
+      # it, so both are held, and looked up again in case that was requested
+      # since they were loaded.
+      Account.where(id: [ from_account.id, to_account&.id ]).order(:id).lock.load
+      from_account.reload
+      destinations.reset
       raise ActiveRecord::RecordNotFound if from_account.pending_deletion?
       next false unless valid?
 

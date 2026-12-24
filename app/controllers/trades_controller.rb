@@ -181,8 +181,21 @@ class TradesController < ApplicationController
         if ticker.present?
           update_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty.abs, ticker)
         end
+      elsif cashless_transfer_becomes_trade?(update_params)
+        update_params[:amount] = @entry.trade.qty * @entry.trade.price + @entry.trade.fee
       end
 
       update_params.except(:nature)
+    end
+
+    # The activity badge sends the label alone. A buy or a sale moves cash, so
+    # the amount a transfer kept at zero has to follow.
+    def cashless_transfer_becomes_trade?(update_params)
+      attributes = update_params[:entryable_attributes]
+      return false unless attributes.key?(:investment_activity_label) && update_params[:amount].blank?
+
+      label = attributes[:investment_activity_label]
+      (label.blank? || Trade::SIDE_LABELS.include?(label)) &&
+        @entry.trade.internal_movement? && @entry.amount.zero? && @entry.trade.price.positive?
     end
 end

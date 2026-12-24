@@ -83,6 +83,14 @@ class Crypto::TransferFormTest < ActiveSupport::TestCase
     end
   end
 
+  test "an account whose deletion was requested meanwhile receives nothing" do
+    form = transfer
+    assert_equal @wallet, form.to_account
+    Account.find(@wallet.id).update_columns(status: "pending_deletion")
+
+    assert_no_difference("Entry.count") { assert_not_saved form, :to_account }
+  end
+
   test "an asset with market prices is left to them" do
     Security::Price.create!(security: @eth, date: Date.current, price: 3000, currency: "USD")
 
