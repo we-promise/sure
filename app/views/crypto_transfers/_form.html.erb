@@ -7,9 +7,9 @@
 
   <div class="space-y-2">
     <%= form.collection_select :security_id,
-          transfer.held_units.map { |security, qty| [ security.id, t(".asset_option", ticker: security.ticker, quantity: format_quantity(qty, exact: true)) ] },
+          transfer.assets.map { |security, qty| [ security.id, t(".asset_option", ticker: security.ticker, quantity: format_quantity(qty, exact: true)) ] },
           :first, :last,
-          { label: t(".asset"), prompt: t(".select_asset"), selected: transfer.security_id || (transfer.held_units.keys.first.id if transfer.held_units.one?) },
+          { label: t(".asset"), prompt: t(".select_asset"), selected: transfer.security_id || (transfer.assets.keys.first.id if transfer.assets.one?) },
           { required: true } %>
     <%= form.collection_select :to_account_id, transfer.destinations, :id, :name, { label: t(".to"), prompt: t(".select_account"), variant: :logo }, { required: true } %>
     <%= form.date_field :date, label: t(".date"), required: true %>

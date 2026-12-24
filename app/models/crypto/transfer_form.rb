@@ -33,11 +33,14 @@ class Crypto::TransferForm
     @destinations ||= self.class.eligible(to_accounts).visible.where.not(id: from_account.id).alphabetically
   end
 
-  # Security => units the source account holds today, for the assets it still holds.
-  def held_units
-    @held_units ||= begin
-      units = units_by_security_id(on: Date.current).select { |_, qty| qty.positive? }
-      Security.standard.where(id: units.keys).order(:ticker).index_with { |security| units[security.id] }
+  # Security => units the source account holds today, assets still held first.
+  # The others stay in the list so a transfer from when they were held can be
+  # recorded.
+  def assets
+    @assets ||= begin
+      units = units_by_security_id(on: Date.current)
+      securities = Security.standard.where(id: units.keys).order(:ticker)
+      securities.partition { |security| units[security.id].positive? }.flatten.index_with { |security| units[security.id] }
     end
   end
 
@@ -50,18 +53,19 @@ class Crypto::TransferForm
   end
 
   def save
-    entries = from_account.with_lock do
-      next [] unless valid?
+    from_account.with_lock do
+      next false unless valid?
 
       price = unit_price
-      [
+      entries = [
         create_entry(from_account, :sent, -sent_qty, price),
         create_entry(to_account, :received, received_qty || sent_qty, price)
       ]
+      # Queued once this commits. Asked for in here, so that a failure to queue
+      # is reported instead of raised after the transfer was saved.
+      entries.each(&:sync_account_later)
+      true
     end
-
-    entries.each(&:sync_account_later)
-    entries.any?
   end
 
   private

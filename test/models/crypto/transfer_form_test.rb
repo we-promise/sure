@@ -64,7 +64,7 @@ class Crypto::TransferFormTest < ActiveSupport::TestCase
   test "counts the units held after a split" do
     Security::Split.create!(security: @eth, ex_date: 5.days.ago.to_date, numerator: 1, denominator: 10, source: "manual")
 
-    assert_equal({ @eth => BigDecimal("0.2") }, transfer.held_units)
+    assert_equal({ @eth => BigDecimal("0.2") }, transfer.assets)
     assert_not_saved transfer(sent_qty: "0.3"), :sent_qty
     assert_not_saved transfer(sent_qty: "2.1", date: 6.days.ago.to_date), :sent_qty
     assert transfer(sent_qty: "0.2").save
@@ -107,11 +107,21 @@ class Crypto::TransferFormTest < ActiveSupport::TestCase
     assert_not_saved transfer, :to_account
   end
 
-  test "offers the assets still held" do
-    create_trade(securities(:msft), account: @exchange, qty: 1, price: 10, date: 5.days.ago.to_date)
-    create_trade(securities(:msft), account: @exchange, qty: -1, price: 10, date: 4.days.ago.to_date)
+  test "offers the assets still held first, then those held before" do
+    create_trade(securities(:aapl), account: @exchange, qty: 1, price: 10, date: 5.days.ago.to_date)
+    create_trade(securities(:aapl), account: @exchange, qty: -1, price: 10, date: 3.days.ago.to_date)
 
-    assert_equal({ @eth => 2 }, transfer.held_units)
+    assert_equal [ [ @eth, 2 ], [ securities(:aapl), 0 ] ], transfer.assets.to_a
+    assert_not_saved transfer(security_id: securities(:aapl).id), :sent_qty
+    assert transfer(security_id: securities(:aapl).id, date: 4.days.ago.to_date).save
+  end
+
+  test "a sync that cannot be queued does not undo or fail a saved transfer" do
+    Account.any_instance.stubs(:sync_later).raises(StandardError, "queue unavailable")
+
+    assert_difference "Trade.count", 2 do
+      assert transfer.save
+    end
   end
 
   private

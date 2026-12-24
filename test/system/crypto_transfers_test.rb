@@ -4,7 +4,9 @@ class CryptoTransfersTest < ApplicationSystemTestCase
   include EntriesTestHelper
 
   setup do
-    sign_in @user = users(:family_admin)
+    @user = users(:family_admin)
+    @user.update!(locale: "en")
+    sign_in @user
     @exchange = accounts(:crypto)
     @exchange.crypto.update!(subtype: "exchange")
     @wallet = @exchange.family.accounts.create!(
