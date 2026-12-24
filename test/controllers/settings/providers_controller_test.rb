@@ -694,7 +694,7 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
     panels = Settings::ProvidersController::FAMILY_PANELS
     declared = Provider::Factory.connection_declarations.map { |declaration| declaration[:key] }
 
-    assert_equal declared - %w[financekit plaid], panels.map { |panel| panel[:key] }
+    assert_equal declared - %w[financekit openfeed plaid], panels.map { |panel| panel[:key] }
     assert_equal panels.map { |panel| panel[:title] }.uniq.size, panels.size
     panels.each do |panel|
       assert Rails.root.join("app/views/settings/providers/_#{panel[:partial]}.html.erb").exist?, "#{panel[:key]} has no panel partial"

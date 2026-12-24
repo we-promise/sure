@@ -14,6 +14,7 @@ class Family < ApplicationRecord
   include TradeRepublicConnectable
   include QuestradeConnectable
   include RedbarkConnectable
+  include OpenfeedConnectable
   include OnchainWalletConnectable
   include SharesightConnectable
   include AiPromptable

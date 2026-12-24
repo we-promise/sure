@@ -1,0 +1,17 @@
+everyday:
+  openfeed_item: one
+  account_id: "acc_everyday"
+  name: "Everyday"
+  currency: AUD
+  account_type: "TRANS_AND_SAVINGS_ACCOUNTS"
+  current_balance: 2500.00
+  balance_fetched_at: <%= Time.current.to_fs(:db) %>
+
+home_loan:
+  openfeed_item: one
+  account_id: "acc_loan"
+  name: "Home Loan"
+  currency: AUD
+  account_type: "RESIDENTIAL_MORTGAGES"
+  current_balance: -400000.00
+  balance_fetched_at: <%= Time.current.to_fs(:db) %>
