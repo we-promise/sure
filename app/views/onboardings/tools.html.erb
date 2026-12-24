@@ -91,7 +91,7 @@
       <div class="hidden group-has-[#ai-mode-builtin:checked]:block" data-ai-panel="builtin">
         <%= render DS::Note.new(title: t(".ai.panels.builtin.title")) do %>
           <p><%= t(".ai.panels.builtin.body") %></p>
-          <%= render "shared/ai_prompts_logged", css: "mt-2" %>
+          <%= render "shared/ai_prompts_logged", css: "mt-2" unless turns_on_household %>
           <% if @user.admin? && !turns_on_household %>
             <p class="mt-2"><%= features_link %></p>
           <% end %>
@@ -119,6 +119,7 @@
       <% if turns_on_household %>
         <div class="hidden group-has-[#ai-mode-builtin:checked]:block group-has-[#ai-mode-external:checked]:block space-y-2" data-ai-household>
           <p class="text-sm text-primary"><%= t(".ai.household.note_html", link: link_to(t(".ai.panels.features_link"), settings_ai_features_path, class: "underline", target: "_blank")) %></p>
+          <%= render "shared/ai_prompts_logged", css: "text-sm text-secondary" %>
           <%= render DS::Disclosure.new(title: t(".ai.household.what_it_sends")) do %>
             <ul class="text-sm text-secondary space-y-1">
               <% Ai::Routes::CONSENT_ROWS.each do |key| %>

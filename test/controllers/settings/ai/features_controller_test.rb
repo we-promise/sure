@@ -228,6 +228,16 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "turning on a feature another admin just turned on emails nobody again" do
+    @family.update!(ai_consents: {})
+    patch settings_ai_features_url, params: { key: "categorize", on: "1" }
+    agreed = @family.reload.ai_consents["categorize"]
+
+    travel 1.minute
+    assert_no_enqueued_emails { patch settings_ai_features_url, params: { key: "categorize", on: "1" } }
+    assert_equal agreed, @family.reload.ai_consents["categorize"]
+  end
+
   test "RubyLLM's metrics carry no prompts, so no page mentions them" do
     with_env_overrides(LANGFUSE_PUBLIC_KEY: nil, LANGFUSE_SECRET_KEY: nil, OTLP_ENDPOINT: "https://metrics.example.test") do
       get settings_ai_features_url

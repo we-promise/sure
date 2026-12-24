@@ -92,27 +92,30 @@ module Family::AiSettings
     Ai::Routes.sends_for(key).map(&:to_s) - Array(ai_consents.dig(key.to_s, "sends"))
   end
 
-  # Agrees to each key as it sends now. Locked, so two admins saving at once both count.
+  # Agrees to each key as it sends now, and returns those that weren't agreed to already. Locked, so
+  # two admins saving at once both count, and only the first one's change is new.
   def consent_ai!(keys, by:)
     with_lock do
-      entries = Array(keys).to_h do |key|
+      changed = Array(keys).reject { ai_consented?(_1) && ai_consent_additions(_1).none? }
+      entries = changed.to_h do |key|
         [ key.to_s, { "sends" => Ai::Routes.sends_for(key).map(&:to_s), "at" => Time.current.iso8601, "by" => by&.id } ]
       end
       update!(ai_consents: ai_consents.merge(entries))
+      changed
     end
   end
 
   # Turns rows of the AI features page on. Members other than `by` are emailed about the background
-  # ones, which run on their transactions without anyone asking. Returns the rows that got a rule.
+  # ones newly on, which run on their transactions without anyone asking. Returns the rows that got a rule.
   def turn_on_ai_features!(keys, by:)
     keys = Array(keys).map(&:to_sym)
-    consent_ai!(keys, by:)
+    changed = consent_ai!(keys, by:)
     # A server with only an agent has nothing else to answer chats.
     update!(assistant_type: "external") if keys.include?(:chat) && only_agents_chat?
     ruled = keys.select { start_ai_rule!(_1) }
     # Before the mail, so a mail that fails to queue can't skip the catch-up.
     index_stored_statements_later if keys.include?(:embed)
-    background = keys.select { Ai::Routes.background?(_1) }
+    background = changed.select { Ai::Routes.background?(_1) }
     if background.any?
       users.where(active: true).where.not(id: by&.id).find_each do |user|
         AiConsentMailer.with(user:, keys: background, by:).background_turned_on.deliver_later

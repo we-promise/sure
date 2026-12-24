@@ -109,6 +109,19 @@ class Settings::Ai::FamilyRoutesControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[qwen3-8b], names(:categorize)
   end
 
+  test "a list that lost its last model can be repaired while its feature is off" do
+    save_list(:categorize)
+    @family.withdraw_ai_consent!(:categorize)
+
+    get settings_ai_features_url
+    assert_includes css_select("#categorize").text, I18n.t("settings.ai.family_routes.models.no_model_left")
+
+    save_list(:categorize, ai_models(:qwen))
+    assert_not @family.reload.ai_consented?(:categorize)
+    get settings_ai_features_url
+    assert_select "#categorize input[role=switch]"
+  end
+
   test "another household's models can't be listed, and document search can't be customised" do
     other = families(:empty).ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:openai), api_key: "o").ai_family_models.create!(name: "theirs", capabilities: %w[structured_output])
 

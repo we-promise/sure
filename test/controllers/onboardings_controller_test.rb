@@ -112,6 +112,10 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     get tools_onboarding_url
     assert_select "[data-ai-household] li", count: Ai::Routes::CONSENT_ROWS.size
     assert_select "[data-ai-household] input", count: 0
+    with_env_overrides(LANGFUSE_PUBLIC_KEY: "pk", LANGFUSE_SECRET_KEY: "sk", LANGFUSE_HOST: "https://langfuse.example.test") do
+      get tools_onboarding_url
+      assert_select "[data-ai-household]", text: /logged in Langfuse/, count: 1
+    end
     assert_select "[data-ai-panel=builtin] a[href='#{settings_ai_features_path}']", count: 0
 
     patch tools_onboarding_url, params: { user: { onboarding_ai_mode: "builtin", rendered_ai_mode: "none" } }
