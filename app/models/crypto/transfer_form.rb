@@ -33,14 +33,12 @@ class Crypto::TransferForm
     @destinations ||= self.class.eligible(to_accounts).visible.where.not(id: from_account.id).alphabetically
   end
 
-  # Security => units the source account holds today, assets still held first.
-  # The others stay in the list so a transfer from when they were held can be
-  # recorded.
+  # Security => units the source account holds today, for the assets it still
+  # holds. The others have no units left to send, on any date.
   def assets
     @assets ||= begin
-      units = units_by_security_id(on: Date.current)
-      securities = Security.standard.where(id: units.keys).order(:ticker)
-      securities.partition { |security| units[security.id].positive? }.flatten.index_with { |security| units[security.id] }
+      units = units_by_security_id(on: Date.current).select { |_, qty| qty.positive? }
+      Security.standard.where(id: units.keys).order(:ticker).index_with { |security| units[security.id] }
     end
   end
 
@@ -76,11 +74,19 @@ class Crypto::TransferForm
   end
 
   private
+    # On the transfer date and on every later day the position changes, so that
+    # a transfer dated in the past cannot take units that have left since.
     def units_are_held
-      held = units_by_security_id(on: date).fetch(security.id, 0.to_d)
-      return if sent_qty <= held
+      splits = security.splits.where("ex_date > ?", date).order(:ex_date).to_a
+      later = from_account.trades.where(security: security).where("entries.date > ?", date).distinct.pluck("entries.date")
 
-      errors.add(:sent_qty, :not_held, held: plain_quantity(held), date: I18n.l(date, format: :long))
+      [ date, *later.sort ].each do |day|
+        held = units_by_security_id(on: day).fetch(security.id, 0.to_d)
+        needed = splits.select { |split| split.ex_date <= day }.reduce(sent_qty) { |qty, split| Security::Split.scale(qty, split.ratio) }
+        next if needed <= held
+
+        return errors.add(:sent_qty, :not_held, held: plain_quantity([ held, 0.to_d ].max), date: I18n.l(day, format: :long))
+      end
     end
 
     # Splits apply before the trades of their ex-date, as in the holding calculators.

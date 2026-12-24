@@ -98,6 +98,23 @@ class Crypto::TransferFormTest < ActiveSupport::TestCase
     assert_equal 0, @wallet.trades.sole.price
   end
 
+  test "a past transfer cannot take units that have left since" do
+    create_trade(@eth, account: @exchange, qty: -1.5, price: 2000, date: 2.days.ago.to_date)
+
+    late = transfer(sent_qty: "1", date: 4.days.ago.to_date)
+    assert_not_saved late, :sent_qty
+    assert_includes late.errors[:sent_qty].sole, I18n.l(2.days.ago.to_date, format: :long)
+    assert transfer(sent_qty: "0.5", date: 4.days.ago.to_date).save
+  end
+
+  test "a past transfer from before a split is measured in the units of its date" do
+    Security::Split.create!(security: @eth, ex_date: 3.days.ago.to_date, numerator: 1, denominator: 10, source: "manual")
+    create_trade(@eth, account: @exchange, qty: -0.1, price: 20_000, date: 2.days.ago.to_date)
+
+    assert_not_saved transfer(sent_qty: "1.1", date: 4.days.ago.to_date), :sent_qty
+    assert transfer(sent_qty: "1", date: 4.days.ago.to_date).save
+  end
+
   test "counts the units held after a split" do
     Security::Split.create!(security: @eth, ex_date: 5.days.ago.to_date, numerator: 1, denominator: 10, source: "manual")
 
@@ -144,13 +161,12 @@ class Crypto::TransferFormTest < ActiveSupport::TestCase
     assert_not_saved transfer, :to_account
   end
 
-  test "offers the assets still held first, then those held before" do
+  test "offers the assets still held" do
     create_trade(securities(:aapl), account: @exchange, qty: 1, price: 10, date: 5.days.ago.to_date)
     create_trade(securities(:aapl), account: @exchange, qty: -1, price: 10, date: 3.days.ago.to_date)
 
-    assert_equal [ [ @eth, 2 ], [ securities(:aapl), 0 ] ], transfer.assets.to_a
-    assert_not_saved transfer(security_id: securities(:aapl).id), :sent_qty
-    assert transfer(security_id: securities(:aapl).id, date: 4.days.ago.to_date).save
+    assert_equal({ @eth => 2 }, transfer.assets)
+    assert_not_saved transfer(security_id: securities(:aapl).id, date: 4.days.ago.to_date), :sent_qty
   end
 
   test "a sync that cannot be queued does not undo or fail a saved transfer" do

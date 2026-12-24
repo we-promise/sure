@@ -207,11 +207,14 @@ class Api::V1::TradesController < Api::V1::BaseController
       is_sell = type_or_nature ? trade_sell_from_type_or_nature?(type_or_nature) : @trade.qty.negative?
       signed_qty = is_sell ? -qty : qty
       entry_params[:entryable_attributes].merge!(qty: signed_qty, price: price)
-      entry_params[:amount] = signed_qty * price + @trade.fee
       ticker = @trade.security&.ticker
       entry_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty, ticker) if ticker.present?
       type_label = Trade::CreateForm::SECURITY_TRADE_LABELS[flat[:type].to_s.downcase]
       entry_params[:entryable_attributes][:investment_activity_label] = flat[:investment_activity_label].presence || type_label || @trade.label_for_side(sell: is_sell)
+
+      # A transfer that moved no cash has a price only to value the units.
+      cashless_transfer = @entry.amount.zero? && Trade::INTERNAL_MOVEMENT_LABELS.include?(entry_params[:entryable_attributes][:investment_activity_label])
+      entry_params[:amount] = cashless_transfer ? 0 : signed_qty * price + @trade.fee
 
       entry_params
     end

@@ -823,6 +823,21 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Sweep Out", body["investment_activity_label"]
   end
 
+  test "a price update keeps a transfer that moved no cash cashless until it becomes a buy" do
+    trade = Trade.find(create_buy_trade("UPDCASHLESS"))
+    trade.update!(investment_activity_label: "Transfer")
+    trade.entry.update!(amount: 0)
+
+    patch api_v1_trade_url(trade.id), params: { trade: { price: 200 } }, headers: api_headers(read_write_api_key)
+
+    assert_response :ok
+    assert_equal [ 200, 0 ], [ trade.reload.price, trade.entry.amount ]
+
+    patch api_v1_trade_url(trade.id), params: { trade: { type: "buy" } }, headers: api_headers(read_write_api_key)
+
+    assert_equal [ "Buy", 1000 ], [ trade.reload.investment_activity_label, trade.entry.reload.amount ]
+  end
+
   test "an update with only a type turns a buy into a sell, fee included" do
     trade = Trade.find(create_buy_trade("UPDTYPE", fee: 2))
 
