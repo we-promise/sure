@@ -265,6 +265,25 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("24000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs
   end
 
+  # The loan's twelve payments are over with 5,000 still owed, so its 600 of
+  # interest stays in living costs. The FI number reads that until the user
+  # sets the line's amount.
+  test "an edited living-costs line replaces the charges of a loan its schedule no longer covers" do
+    loan = own_loan(balance: 5_000, term_months: 12)
+    create_transaction(account: loan, date: Date.new(2026, 2, 10), amount: 600)
+    create_transaction(account: loan, date: Date.new(2026, 2, 10), amount: -1_500, kind: "loan_payment")
+    seed_living_costs_of(2_000)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+
+    assert_equal [ living ], @plan.streams.to_a, "premise: the loan has no line"
+    assert_equal BigDecimal("31200"), living.annual_amount
+    assert_equal BigDecimal("780000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).fi_number
+
+    travel_to(AS_OF) { living.update!(annual_amount: 24_000) }
+
+    assert_equal BigDecimal("600000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).fi_number
+  end
+
   test "a deleted living-costs line leaves the FI number on spending" do
     seed_living_costs_of(1_000)
     living = @plan.streams.find_by!(source: "seeded_living_costs")
