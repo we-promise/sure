@@ -41,6 +41,21 @@ class Settings::Ai::UsageControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a whole month ends when the limits' month does" do
+    family = users(:family_admin).family
+    family.update!(timezone: "America/New_York")
+    [ Time.utc(2026, 6, 30, 23), Time.utc(2026, 7, 1, 2) ].each do |created_at|
+      family.llm_usages.create!(provider: "openai", model: "gpt-4.1", operation: "bill_setup", prompt_tokens: 1, completion_tokens: 1, total_tokens: 2,
+                                call_id: SecureRandom.uuid, status: "succeeded", created_at:)
+    end
+    sign_in users(:family_admin)
+    travel_to Time.utc(2026, 7, 15)
+
+    get settings_ai_usage_path(start_date: "2026-06-01", end_date: "2026-06-30")
+
+    assert_select "#usage-calls tbody tr", 1
+  end
+
   test "a cancelled call of one request says so" do
     users(:family_admin).family.llm_usages.create!(provider: "openai", model: "gpt-4.1", operation: "bill_setup", prompt_tokens: 100,
                                                    completion_tokens: 0, total_tokens: 100, status: "cancelled")

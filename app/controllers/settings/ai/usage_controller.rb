@@ -6,7 +6,7 @@ class Settings::Ai::UsageController < Settings::Ai::BaseController
     @month_start = Ai::Spend.month_start.to_date
     set_dates
 
-    usages = Current.family.llm_usages.for_date_range(from, @end_date.end_of_day)
+    usages = Current.family.llm_usages.for_date_range(from, to)
     @statistics = usages.statistics
     @breakdown = LlmUsage::Breakdown.rows(usages)
     @cost_by_key = usages.group(:family_key).pluck(:family_key, Arel.sql("SUM(estimated_cost)")).to_h   # nil where unpriced
@@ -24,6 +24,9 @@ class Settings::Ai::UsageController < Settings::Ai::BaseController
 
     # The first day of any month starts when the limits' month does, so a month adds up to them.
     def from = @start_date.day == 1 ? @start_date.in_time_zone("UTC") : @start_date.beginning_of_day
+
+    # Whole months end when the limits' do too.
+    def to = (@start_date.day == 1 && @end_date == @end_date.end_of_month ? @end_date.in_time_zone("UTC") : @end_date).end_of_day
 
     def parse_date(value)
       Date.iso8601(value)
