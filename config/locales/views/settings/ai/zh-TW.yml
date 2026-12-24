@@ -313,7 +313,7 @@ zh-TW:
           title: 與第二個模型比較
           info: 第二個模型會處理同一批執行中的一部分，以查看兩者的一致程度。其回答絕不套用。每個家庭自行選擇其交易是否參與。
           rate: 執行比例，從 0 到 1
-          rate_info: 每次執行是一批交易。每次比對的費用與執行本身相同。
+          rate_info: 每次執行是一批交易。每次比對也會像執行本身一樣計費。
           save: 儲存
           save_rate: 儲存比對的執行比例
       follow_chat:
@@ -465,7 +465,7 @@ zh-TW:
           agent_answers: 讓%{name}回答對話
           an_agent_answers: 讓代理回答對話
           agent_info: 它會使用自己的模型回覆。
-          agent_info_many: 它們會使用各自的模型回覆。%{first}先回答，下一個若無法使用則接手。
+          agent_info_many: 它們會使用各自的模型回覆。%{first}先回答；若它無法使用，由下一個接手。
           agent_sends: 所有人的對話，以及其查詢的資料，都會傳送至%{names}。
           agent_gone: 已沒有設定任何代理，因此無法回答對話。請關閉此項以改用 Sure 的助理。
         categorize_settings:
