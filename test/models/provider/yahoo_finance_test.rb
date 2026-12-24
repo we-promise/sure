@@ -35,6 +35,19 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     end
   end
 
+  test "health_status ignores fresh assessments from the authenticated probe after an upgrade" do
+    @cache.write("yahoo_finance_health_status", { status: :healthy, stage: :chart, http_status: 200, checked_at: Time.current })
+    chart = stub_public_health_chart(status: 200, body: '{"chart":{"result":[{}]}}')
+
+    assert_enqueued_with(job: YahooFinanceHealthCheckJob) do
+      assert_equal :unknown, @provider.health_status
+    end
+
+    assert_equal :unavailable, @provider.refresh_health_status
+    assert_equal :unavailable, @provider.health_status
+    assert_requested chart, times: 1
+  end
+
   test "health_status does not schedule a refresh for fresh evidence" do
     @cache.write(
       Provider::YahooFinance::HEALTH_STATUS_CACHE_KEY,
@@ -47,86 +60,92 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     end
   end
 
-  test "health_status caches a healthy provider assessment" do
-    stub_successful_health_authentication
-    stub_health_chart_responses(healthy_chart_response)
+  test "health_status checks the public price chart once without acquiring credentials" do
+    chart = stub_public_health_chart(status: 200, body: healthy_chart_response.body)
 
     assert_equal :healthy, @provider.refresh_health_status
     assert_equal :healthy, @provider.refresh_health_status
+    assert_requested chart, times: 1
+    assert_not_requested :get, "https://fc.yahoo.com"
+    assert_not_requested :get, "https://query1.finance.yahoo.com/v1/test/getcrumb"
   end
 
-  test "health_status classifies a crumb HTTP 429 without retrying" do
-    cookie_response = health_response(
-      status: 404,
-      headers: { "set-cookie" => "A3=test-cookie; Max-Age=3600" }
-    )
-    crumb_response = health_response(status: 429, body: "secret response body")
-    auth_client = mock
-    auth_client.expects(:get).twice.returns(cookie_response, crumb_response)
-    @provider.stubs(:health_auth_client).returns(auth_client)
-    @provider.expects(:health_authenticated_client).never
+  test "health chart client limits request and connection timeouts without retries" do
+    client = @provider.send(:health_chart_client)
 
-    assert_equal :rate_limited, @provider.refresh_health_status
+    assert_equal 5, client.options.timeout
+    assert_equal 3, client.options.open_timeout
+    assert_not_includes client.builder.handlers.map(&:klass), Faraday::Retry::Middleware
   end
 
-  test "health_status classifies a cookie HTTP 429 without continuing crumb acquisition" do
-    auth_client = mock
-    auth_client.expects(:get).once.returns(health_response(status: 429, body: "secret response body"))
-    @provider.stubs(:health_auth_client).returns(auth_client)
-    @provider.expects(:health_authenticated_client).never
+  test "health_status stops a slow chart response at the overall deadline and releases the lock" do
+    chart_client = Object.new
+    response = healthy_chart_response
+    chart_client.define_singleton_method(:get) do |*_args|
+      sleep 1
+      response
+    end
+    @provider.stubs(:health_chart_client).returns(chart_client)
 
-    assert_equal :rate_limited, @provider.refresh_health_status
+    stub_const(Provider::YahooFinance, :HEALTH_REQUEST_TIMEOUT, 0.1) do
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      assert_equal :unavailable, @provider.refresh_health_status
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 0.8
+    end
+
+    assert_equal "Timeout::Error", @cache.read(Provider::YahooFinance::HEALTH_STATUS_CACHE_KEY)[:exception_class]
+    assert_nil @cache.read(Provider::YahooFinance::HEALTH_LOCK_CACHE_KEY)
   end
 
-  test "health_status classifies a chart HTTP 429 without retrying" do
-    stub_successful_health_authentication
-    stub_health_chart_responses(health_response(status: 429, body: "secret response body"))
+  test "health_status respects a chart HTTP 429 without retries or authentication" do
+    chart = stub_public_health_chart(status: 429, body: "Too Many Requests")
 
     assert_equal :rate_limited, @provider.refresh_health_status
+    travel 29.minutes do
+      assert_equal :rate_limited, @provider.refresh_health_status
+    end
+    assert_requested chart, times: 1
   end
 
   test "health_status classifies connection failures and timeouts as unavailable" do
     [ Faraday::ConnectionFailed.new("connection failed"), Faraday::TimeoutError.new("timed out") ].each do |error|
       provider = Provider::YahooFinance.new
       @cache.clear
-      auth_client = mock
-      auth_client.expects(:get).once.raises(error)
-      provider.stubs(:health_auth_client).returns(auth_client)
+      chart_client = mock
+      chart_client.expects(:get).once.raises(error)
+      provider.stubs(:health_chart_client).returns(chart_client)
 
       assert_equal :unavailable, provider.refresh_health_status
     end
   end
 
-  test "health_status clears Unauthorized credentials without retrying immediately" do
-    auth_client = mock
-    auth_client.expects(:get).times(4).returns(
-      cookie_health_response("cookie-1"), health_response(status: 200, body: "crumb-1"),
-      cookie_health_response("cookie-2"), health_response(status: 200, body: "crumb-2")
-    )
-    @provider.stubs(:health_auth_client).returns(auth_client)
-    stub_health_chart_responses(
-      health_response(status: 200, body: '{"chart":{"error":{"code":"Unauthorized"}}}'),
-      healthy_chart_response
-    )
+  test "health_status leaves cached quote credentials alone when the chart rejects anonymous access" do
+    credentials = [ "test-cookie", "test-crumb" ]
+    @cache.write("yahoo_finance_auth_crumb", credentials)
+    chart = stub_public_health_chart(status: 200, body: '{"chart":{"error":{"code":"Unauthorized"}}}')
 
-    travel_to Time.zone.parse("2026-07-20 12:00:00") do
-      assert_equal :unavailable, @provider.refresh_health_status
-      travel 5.minutes + 1.second
-      assert_equal :healthy, @provider.refresh_health_status
-    end
+    assert_equal :unavailable, @provider.refresh_health_status
+    assert_equal credentials, @cache.read("yahoo_finance_auth_crumb")
+    assert_requested chart, times: 1
+  end
+
+  test "health_status accepts a valid chart with a null error" do
+    stub_public_health_chart(status: 200, body: '{"chart":{"error":null,"result":[{"meta":{"symbol":"AAPL"}}]}}')
+
+    assert_equal :healthy, @provider.refresh_health_status
   end
 
   test "health_status classifies malformed and empty chart responses as unavailable" do
-    stub_successful_health_authentication
-    stub_health_chart_responses(
-      health_response(status: 200, body: "not-json"),
-      health_response(status: 200, body: '{"chart":{"result":[]}}')
-    )
+    [
+      "not-json", '{"chart":{"result":[]}}', '{"chart":{"result":[null]}}', '{"chart":{"result":"invalid"}}',
+      '{"chart":{"error":[],"result":[{"meta":{"symbol":"AAPL"}}]}}',
+      '{"chart":{"result":[{}]}}', '{"chart":{"result":[{"meta":{}}]}}', '{"chart":{"result":[{"meta":"invalid"}]}}'
+    ].each do |body|
+      @cache.clear
+      stub_health_chart_responses(health_response(status: 200, body: body))
 
-    travel_to Time.zone.parse("2026-07-20 12:00:00") do
-      assert_equal :unavailable, @provider.refresh_health_status
-      travel 5.minutes + 1.second
-      assert_equal :unavailable, @provider.refresh_health_status
+      assert_equal :unavailable, @provider.refresh_health_status, body
+      assert_equal :unavailable, @provider.health_status, body
     end
   end
 
@@ -138,7 +157,6 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     ].each do |first_response, freshness, first_status|
       provider = Provider::YahooFinance.new
       @cache.clear
-      stub_successful_health_authentication(provider: provider)
       stub_health_chart_responses(first_response, healthy_chart_response, provider: provider)
 
       travel_to Time.zone.parse("2026-07-20 12:00:00") do
@@ -152,24 +170,21 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
   end
 
   test "health_status returns stale evidence while one refresh is in progress" do
-    stub_successful_health_authentication
     started = Queue.new
     finish = Queue.new
     calls = 0
     chart_client = Object.new
+    healthy = healthy_chart_response
+    unavailable = health_response(status: 503)
     chart_client.define_singleton_method(:get) do |*_args|
       calls += 1
-      next healthy_chart_response if calls == 1
+      next healthy if calls == 1
 
       started << true
       finish.pop
-      health_response(status: 503)
+      unavailable
     end
-    chart_client.define_singleton_method(:healthy_chart_response) { health_response(status: 200, body: '{"chart":{"result":[{}]}}') }
-    chart_client.define_singleton_method(:health_response) do |status:, body: ""|
-      OpenStruct.new(status: status, body: body, headers: {}, success?: status.between?(200, 299))
-    end
-    @provider.stubs(:health_authenticated_client).returns(chart_client)
+    @provider.stubs(:health_chart_client).returns(chart_client)
 
     travel_to Time.zone.parse("2026-07-20 12:00:00") do
       assert_equal :healthy, @provider.refresh_health_status
@@ -184,7 +199,6 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
   end
 
   test "health_status returns unknown during a cold concurrent refresh" do
-    stub_successful_health_authentication
     started = Queue.new
     finish = Queue.new
     chart_client = Object.new
@@ -194,7 +208,7 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
       finish.pop
       response
     end
-    @provider.stubs(:health_authenticated_client).returns(chart_client)
+    @provider.stubs(:health_chart_client).returns(chart_client)
 
     refreshing = Thread.new { @provider.refresh_health_status }
     started.pop
@@ -204,7 +218,6 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
   end
 
   test "health_status discards stale evidence after one hour" do
-    stub_successful_health_authentication(count: 2)
     started = Queue.new
     finish = Queue.new
     calls = 0
@@ -219,7 +232,7 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
       finish.pop
       refresh_response
     end
-    @provider.stubs(:health_authenticated_client).returns(chart_client)
+    @provider.stubs(:health_chart_client).returns(chart_client)
 
     travel_to Time.zone.parse("2026-07-20 12:00:00") do
       assert_equal :healthy, @provider.refresh_health_status
@@ -234,7 +247,6 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
   end
 
   test "health_status lock expires and an obsolete refresh cannot overwrite newer evidence" do
-    stub_successful_health_authentication
     started = Queue.new
     finish = Queue.new
     obsolete_response = health_response(status: 503)
@@ -244,7 +256,7 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
       finish.pop
       obsolete_response
     end
-    @provider.stubs(:health_authenticated_client).returns(blocking_client)
+    @provider.stubs(:health_chart_client).returns(blocking_client)
 
     first_refresh = Thread.new { @provider.refresh_health_status }
     started.pop
@@ -273,20 +285,9 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     assert_equal :unknown, @provider.health_status
   end
 
-  test "health_status reports a credential-cache failure as unknown" do
-    backing_cache = @cache
-    read_count = 0
-    failing_cache = Object.new
-    failing_cache.define_singleton_method(:read) do |key|
-      read_count += 1
-      raise Redis::BaseError, "cache details" if read_count == 3
-
-      backing_cache.read(key)
-    end
-    failing_cache.define_singleton_method(:write) { |key, value, **options| backing_cache.write(key, value, **options) }
-    failing_cache.define_singleton_method(:delete) { |key| backing_cache.delete(key) }
-    Rails.stubs(:cache).returns(failing_cache)
-    @provider.expects(:health_auth_client).never
+  test "refresh_health_status reports a cache read failure as unknown" do
+    @cache.expects(:read).with(Provider::YahooFinance::HEALTH_STATUS_CACHE_KEY).raises(Redis::BaseError.new("cache details"))
+    @provider.expects(:health_chart_client).never
 
     diagnostics = []
     DebugLogEntry.stubs(:capture).with { |attributes| diagnostics << attributes }
@@ -297,7 +298,6 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
   end
 
   test "health_status records only safe state transitions" do
-    stub_successful_health_authentication
     stub_health_chart_responses(health_response(status: 429, body: "secret-body"))
     DebugLogEntry.expects(:capture).with do |attributes|
       attributes[:category] == "provider_health" &&
@@ -315,7 +315,6 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
   end
 
   test "health_status omits repeated diagnostics and records healthy recovery" do
-    stub_successful_health_authentication(count: 2)
     stub_health_chart_responses(
       health_response(status: 429),
       health_response(status: 429),
@@ -346,7 +345,6 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
   end
 
   test "rate-limited health status does not gate or change normal price and exchange-rate operations" do
-    stub_successful_health_authentication
     stub_health_chart_responses(health_response(status: 429))
     assert_equal :rate_limited, @provider.refresh_health_status
 
@@ -1480,16 +1478,10 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
       handler.build.instance_variable_get(:@options)
     end
 
-    def stub_successful_health_authentication(provider: @provider, count: 1)
-      responses = count.times.flat_map do |index|
-        [
-          cookie_health_response("test-cookie-#{index}"),
-          health_response(status: 200, body: "test-crumb-#{index}")
-        ]
-      end
-      auth_client = mock
-      auth_client.expects(:get).times(responses.length).returns(*responses)
-      provider.stubs(:health_auth_client).returns(auth_client)
+    def stub_public_health_chart(status:, body:)
+      stub_request(:get, "https://query1.finance.yahoo.com/v8/finance/chart/AAPL")
+        .with(query: { interval: "1d", range: "1d" }) { |request| !request.headers.key?("Cookie") }
+        .to_return(status:, body:)
     end
 
     def fx_chart(date, currency, close)
@@ -1503,14 +1495,7 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     def stub_health_chart_responses(*responses, provider: @provider)
       chart_client = mock
       chart_client.expects(:get).times(responses.length).returns(*responses)
-      provider.stubs(:health_authenticated_client).returns(chart_client)
-    end
-
-    def cookie_health_response(cookie)
-      health_response(
-        status: 404,
-        headers: { "set-cookie" => "A3=#{cookie}; Max-Age=3600" }
-      )
+      provider.stubs(:health_chart_client).returns(chart_client)
     end
 
     def healthy_chart_response
@@ -1520,11 +1505,10 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
       )
     end
 
-    def health_response(status:, body: "", headers: {})
+    def health_response(status:, body: "")
       OpenStruct.new(
         status: status,
         body: body,
-        headers: headers,
         success?: status.between?(200, 299)
       )
     end

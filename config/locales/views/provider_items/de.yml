@@ -1,0 +1,7 @@
+---
+de:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: "%{count} Konto ließ sich nicht trennen. Versuch es noch einmal."
+        other: "%{count} Konten ließen sich nicht trennen. Versuch es noch einmal."
