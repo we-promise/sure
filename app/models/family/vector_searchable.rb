@@ -50,12 +50,16 @@ module Family::VectorSearchable
   end
 
   # Search copies made with another embedding model, key or store than the one in use now: kept,
-  # and not searched, until a family admin re-indexes or deletes them.
+  # and not searched, until a family admin re-indexes or deletes them. Going back to an earlier model
+  # starts a new store, so its own earlier copies are older ones too.
   def older_documents
     adopt_unlabelled_store!
     identity = Ai::Embeddings.identity(self)
     labelled = family_documents.where.not(provider_file_id: nil).where("metadata ? 'indexed_with'")
-    identity ? labelled.where.not("metadata->>'indexed_with' = ?", identity) : labelled.none
+                              .where.not(id: waiting_older_copies)
+    return labelled.none unless identity
+
+    labelled.where("metadata->>'indexed_with' <> ? OR metadata->>'store_id' <> ?", identity, vector_store_id.to_s)
   end
 
   # Ask wider than the caller's limit, then widen again while withheld hits hide readable ones.
@@ -236,7 +240,9 @@ module Family::VectorSearchable
   end
 
   # Moves an older copy into the store in use now. The new copy is made and recorded on the same
-  # row before the old one is deleted, so a failure leaves the older copy as it was.
+  # row before the old one is deleted, so a failure leaves the older copy as it was. A store that
+  # indexes in the background says later how it went, so until then the older file has a row of its
+  # own (settle_older_copy).
   # Returns :reindexed, :not_kept (no file to send again) or :failed.
   def reindex_document(document)
     file = kept_file(document)
@@ -251,12 +257,38 @@ module Family::VectorSearchable
     response = adapter.upload_file(store_id:, file_content: file.download, filename: document.filename, family: self)
     return :failed unless response.success?
 
-    write_index_result(document, adapter, store_id, response.data[:file_id],
-      provider_file_id: response.data[:file_id],
-      status: response.data[:status] || "ready",
-      metadata: document.metadata.to_h.except("cleanup_error", "upload_error", "moving_since").merge(store_metadata(adapter, store_id)).compact)
-    remove_older_file(document, **older)
+    status = response.data[:status] || "ready"
+    # Before the new copy is recorded, whose poll could settle it at once.
+    waiting = keep_older_row(document, older, "older_status" => document.status) if status == "processing"
+    begin
+      write_index_result(document, adapter, store_id, response.data[:file_id],
+        provider_file_id: response.data[:file_id], status:,
+        metadata: document.metadata.to_h.except("cleanup_error", "upload_error", "moving_since").merge(store_metadata(adapter, store_id)).compact)
+    rescue StandardError
+      waiting&.destroy
+      raise
+    end
+    remove_older_file(document, **older) unless waiting
     :reindexed
+  end
+
+  # Once a re-indexed document's store says how it went (VectorStore::IndexStatusJob): deletes the
+  # older copy when the new one can be found, else puts it back in the new one's place.
+  def settle_older_copy(document)
+    older = family_documents.where("metadata ? 'older_status'").find_by("metadata->>'older_copy_of' = ?", document.id) or return
+    if document.status == "ready"
+      previous = { adapter: document_adapter(older), store_id: document_store_id(older), file_id: older.provider_file_id, metadata: older.metadata }
+      older.destroy!
+      return remove_older_file(document, **previous)
+    end
+
+    failed = { adapter: document_adapter(document), store_id: document_store_id(document), file_id: document.provider_file_id }
+    transaction do
+      document.update!(provider_file_id: older.provider_file_id, status: older.metadata["older_status"],
+                       metadata: document.metadata.to_h.except(*STORE_KEYS, "error").merge(older.metadata.slice(*STORE_KEYS)))
+      older.destroy!
+    end
+    remove_unrecorded_file(*failed.values) if failed[:adapter]
   end
 
   # Deletes an older copy from the store that holds it. A copy whose server, or the family's key on
@@ -294,13 +326,24 @@ module Family::VectorSearchable
         e.class.name
       end
       if error
-        family_documents.create!(filename: document.filename, provider_file_id: file_id, status: "error",
-                                 metadata: metadata.slice(*STORE_KEYS).merge("cleanup_error" => error, "older_copy_of" => document.id))
+        keep_older_row(document, { file_id:, metadata: }, "cleanup_error" => error)
       else
         delete_emptied_store(adapter:, store_id:)
       end
     rescue StandardError
       log_unremoved_file(store_id:, file_id:)
+    end
+
+    # A row for an older file whose document records its new copy, so the file can still be deleted.
+    def keep_older_row(document, older, details)
+      family_documents.create!(filename: document.filename, provider_file_id: older[:file_id], status: "error",
+                               metadata: older[:metadata].slice(*STORE_KEYS).merge("older_copy_of" => document.id).merge(details))
+    end
+
+    # Older files whose document's new copy is still being indexed (settle_older_copy).
+    def waiting_older_copies
+      family_documents.where("metadata ? 'older_status'")
+                      .where("metadata->>'older_copy_of' IN (?)", family_documents.where(status: "processing").select("id::text"))
     end
 
     def log_unremoved_file(store_id:, file_id:)
