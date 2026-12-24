@@ -182,7 +182,8 @@ class TradesController < ApplicationController
           update_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty.abs, ticker)
         end
       elsif cashless_transfer_becomes_trade?(update_params)
-        update_params[:amount] = @entry.trade.qty * @entry.trade.price + @entry.trade.fee
+        qty, price, fee = %i[qty price fee].map { |name| (update_params[:entryable_attributes][name].presence || @entry.trade[name]).to_d }
+        update_params[:amount] = qty * price + fee
       end
 
       update_params.except(:nature)

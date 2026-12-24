@@ -115,6 +115,15 @@ class Crypto::TransferFormTest < ActiveSupport::TestCase
     assert transfer(sent_qty: "1", date: 4.days.ago.to_date).save
   end
 
+  test "what is left after a past transfer is rounded by a later split as the holdings are" do
+    Security::Split.create!(security: @eth, ex_date: 3.days.ago.to_date, numerator: 1, denominator: 3, source: "manual")
+    sale = create_trade(@eth, account: @exchange, qty: BigDecimal("-0.333333333333333334"), price: 6000, date: 2.days.ago.to_date)
+
+    assert_not_saved transfer(sent_qty: "1", date: 4.days.ago.to_date), :sent_qty
+    sale.trade.update!(qty: BigDecimal("-0.333333333333333333"))
+    assert transfer(sent_qty: "1", date: 4.days.ago.to_date).save
+  end
+
   test "counts the units held after a split" do
     Security::Split.create!(security: @eth, ex_date: 5.days.ago.to_date, numerator: 1, denominator: 10, source: "manual")
 

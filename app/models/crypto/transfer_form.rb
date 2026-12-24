@@ -74,35 +74,35 @@ class Crypto::TransferForm
   end
 
   private
-    # On the transfer date and on every later day the position changes, so that
-    # a transfer dated in the past cannot take units that have left since.
+    # On the transfer date and at the end of every later day, so that a transfer
+    # dated in the past cannot take units that have left since.
     def units_are_held
-      splits = security.splits.where("ex_date > ?", date).order(:ex_date).to_a
-      later = from_account.trades.where(security: security).where("entries.date > ?", date).distinct.pluck("entries.date")
+      traded = from_account.trades.where(security: security).group("entries.date").sum(:qty)
+      ratios = security.splits.to_h { |split| [ split.ex_date, split.ratio ] }
+      held = left = 0.to_d
 
-      [ date, *later.sort ].each do |day|
-        held = units_by_security_id(on: day).fetch(security.id, 0.to_d)
-        needed = splits.select { |split| split.ex_date <= day }.reduce(sent_qty) { |qty, split| Security::Split.scale(qty, split.ratio) }
-        next if needed <= held
+      [ date, *traded.keys, *ratios.keys ].uniq.sort.each do |day|
+        held, left = [ held, left ].map { |units| units_after(units, ratios[day], traded[day]) }
+        left -= sent_qty if day == date
+        next if day < date || left >= 0
 
         return errors.add(:sent_qty, :not_held, held: plain_quantity([ held, 0.to_d ].max), date: I18n.l(day, format: :long))
       end
     end
 
-    # Splits apply before the trades of their ex-date, as in the holding calculators.
     def units_by_security_id(on:)
-      trades = from_account.trades.where(entries: { date: ..on }).pluck(:security_id, "entries.date", :qty).group_by(&:first)
-      splits = Security::Split.where(security_id: trades.keys, ex_date: ..on).group_by(&:security_id)
+      trades = from_account.trades.where(entries: { date: ..on }).group(:security_id, "entries.date").sum(:qty)
+      splits = Security::Split.where(security_id: trades.keys.map(&:first), ex_date: ..on).to_h { |split| [ [ split.security_id, split.ex_date ], split.ratio ] }
 
-      trades.to_h do |security_id, rows|
-        changes = splits.fetch(security_id, []).map { |split| [ split.ex_date, 0, split.ratio ] }
-        changes += rows.map { |_, traded_on, qty| [ traded_on, 1, qty ] }
-
-        units = changes.sort_by { |change| change.first(2) }.reduce(0.to_d) do |held, (_, order, value)|
-          order.zero? ? Security::Split.scale(held, value) : held + value
-        end
-        [ security_id, units ]
+      (trades.keys | splits.keys).sort_by(&:last).each_with_object(Hash.new(0.to_d)) do |key, units|
+        units[key.first] = units_after(units[key.first], splits[key], trades[key])
       end
+    end
+
+    # A split applies before the trades of its ex-date, as in the holding calculators.
+    def units_after(units, split_ratio, traded_qty)
+      units = Security::Split.scale(units, split_ratio) if split_ratio
+      units + (traded_qty || 0)
     end
 
     # An asset without market prices is valued from the trades of its own
