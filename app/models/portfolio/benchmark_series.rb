@@ -6,8 +6,15 @@
 class Portfolio::BenchmarkSeries
   BASE = BigDecimal(100)
 
-  # `dates` are the days to draw, in ascending order: the dates of
-  # Portfolio::Performance#index_series.
+  # The oldest quote read as a day's close. Security::HealthChecker looks as far
+  # back before it calls a security unpriced, and it covers the longest exchange
+  # holidays, a week plus the weekends around it.
+  MAX_QUOTE_AGE_DAYS = Security::HealthChecker::LOOKBACK_DAYS
+
+  # `dates` are the days to draw, in ascending order, from the first day the
+  # portfolio held anything. Portfolio::Performance#index_series starts at the
+  # period's first day and stays at 100 until then, so its dates as they are
+  # would set the benchmark's whole period against part of the portfolio's.
   def initialize(security:, dates:)
     @security = security
     @dates = dates
@@ -16,12 +23,11 @@ class Portfolio::BenchmarkSeries
   # [[date, level], ...] for every date given, rebased to 100 on the day before
   # the first one, which is not itself in the list: the shape of
   # Portfolio::Performance#index_series. A date without a close repeats the
-  # previous close. Nil when no close exists on or before the base day: a later
-  # base would start the line mid-period.
+  # previous close. Nil when the two ends cannot be compared (#comparable?).
   def levels
     return @levels if defined?(@levels)
 
-    @levels = (rebased_levels if base_close)
+    @levels = (rebased_levels if currency && comparable?)
   end
 
   # The last level over the base, minus one, as a BigDecimal fraction
@@ -41,6 +47,32 @@ class Portfolio::BenchmarkSeries
   private
     attr_reader :security, :dates
 
+    # The base needs a close on or before the base day: a later one would start
+    # the line mid-period. Both ends need a recent quote, or a security that is
+    # no longer quoted reads as one that did not move.
+    #
+    # A split between the two leaves closes that cannot be told apart: a stored
+    # close is not restated, one fetched after the split is restated by some
+    # providers and not by others. Scaling by the ratio would be wrong for one
+    # of them.
+    def comparable?
+      base_day = dates.first - 1
+      base_quoted_on = quoted_on(base_day)
+
+      base_quoted_on.present? &&
+        base_quoted_on >= base_day - MAX_QUOTE_AGE_DAYS &&
+        quoted_on(dates.last) >= dates.last - MAX_QUOTE_AGE_DAYS &&
+        security.splits.where(ex_date: base_quoted_on.next_day..dates.last).none?
+    end
+
+    # The date of the quote behind the close on `date`. The importer stores a
+    # row for every day, repeating the last quote, so the row's own date does
+    # not say. Rows repeated from before the first stored one count from it.
+    def quoted_on(date)
+      stored = closes.where(date: ..date)
+      stored.where(carried_forward: false).maximum(:date) || stored.minimum(:date)
+    end
+
     def rebased_levels
       in_period = closes.where(date: dates.first..).order(:date).pluck(:date, :price)
       close = base_close
@@ -52,7 +84,7 @@ class Portfolio::BenchmarkSeries
     end
 
     def base_close
-      @base_close ||= (closes.where(date: ...dates.first).order(date: :desc).pick(:price) if currency)
+      @base_close ||= closes.where(date: ...dates.first).order(date: :desc).pick(:price)
     end
 
     def closes

@@ -32,6 +32,68 @@ class Portfolio::BenchmarkSeriesTest < ActiveSupport::TestCase
     assert_equal [ [ MONDAY, 105 ] ], series([ MONDAY ]).levels
   end
 
+  test "a base quoted up to ten days before the base day is used, and an older one is not" do
+    closes MONDAY => 105
+    base = @security.prices.create!(date: BASE_DAY - 10, price: 100, currency: "USD")
+
+    assert_equal [ [ MONDAY, 105 ] ], series([ MONDAY ]).levels
+
+    base.update!(date: BASE_DAY - 11)
+    assert_nil series([ MONDAY ]).levels
+    assert_nil series([ MONDAY ]).period_return
+  end
+
+  test "a last quote up to ten days before the last date is used, and an older one is not" do
+    closes BASE_DAY => 100, MONDAY => 105
+
+    assert_equal 105, series(MONDAY..MONDAY + 10).levels.last.last
+    assert_nil series(MONDAY..MONDAY + 11).levels
+    assert_nil series(MONDAY..MONDAY + 11).period_return
+  end
+
+  # The importer stores a row for every day, repeating the last quote.
+  test "closes the importer carried forward do not make an old quote recent" do
+    closes BASE_DAY => 100, MONDAY => 105
+    (1..11).each { |n| carried MONDAY + n => 105 }
+
+    assert_equal 105, series(MONDAY..MONDAY + 10).levels.last.last
+    assert_nil series(MONDAY..MONDAY + 11).levels
+  end
+
+  # An import that starts on a day without a quote carries one from before its
+  # first stored row.
+  test "carried closes with no stored quote before them count from the first of them" do
+    (0..10).each { |n| carried BASE_DAY - n => 100 }
+    closes MONDAY => 105
+
+    assert_equal [ [ MONDAY, 105 ] ], series([ MONDAY ]).levels
+
+    carried BASE_DAY - 11 => 100
+    assert_nil series([ MONDAY ]).levels
+  end
+
+  test "a split between the base quote and the last date gives no levels and no return" do
+    closes BASE_DAY - 2 => 100, MONDAY => 105, MONDAY + 1 => 53, MONDAY + 2 => 54
+    split = @security.splits.create!(ex_date: MONDAY + 1, numerator: 2, denominator: 1, source: "manual")
+
+    assert_equal [ [ MONDAY, 105 ] ], series([ MONDAY ]).levels
+    assert_nil series(MONDAY..MONDAY + 1).levels
+    assert_nil series(MONDAY..MONDAY + 2).period_return
+
+    split.update!(ex_date: BASE_DAY - 1)
+    assert_nil series([ MONDAY ]).levels
+
+    split.update!(ex_date: BASE_DAY - 2)
+    assert_equal [ [ MONDAY, 105 ] ], series([ MONDAY ]).levels
+  end
+
+  test "another security's split does not withhold the series" do
+    closes BASE_DAY => 100, MONDAY => 105
+    securities(:aapl).splits.create!(ex_date: MONDAY, numerator: 2, denominator: 1, source: "manual")
+
+    assert_equal [ [ MONDAY, 105 ] ], series([ MONDAY ]).levels
+  end
+
   test "no close on or before the base day gives no levels and no return" do
     closes MONDAY => 100, MONDAY + 1 => 105
 
@@ -117,5 +179,9 @@ class Portfolio::BenchmarkSeriesTest < ActiveSupport::TestCase
 
     def closes(prices, currency = "USD")
       prices.each { |date, price| @security.prices.create!(date: date, price: price, currency: currency) }
+    end
+
+    def carried(prices)
+      prices.each { |date, price| @security.prices.create!(date: date, price: price, currency: "USD", carried_forward: true) }
     end
 end
