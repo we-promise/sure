@@ -754,6 +754,57 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "using a signed session refreshes the legacy cache mirror" do
+    with_mcp_cache do
+      with_mcp_env do
+        session_id = initialize_mcp_session
+        headers = mcp_headers(@token).merge(
+          "Mcp-Protocol-Version" => MCP_PROTOCOL_VERSION,
+          "Mcp-Session-Id" => session_id
+        )
+
+        travel 20.hours
+        post "/mcp", params: jsonrpc_request("tools/list").to_json, headers: headers
+        assert_response :ok
+
+        # Still cached 15 hours later only because the request above refreshed it.
+        travel 15.hours
+        assert_equal @user.id, Rails.cache.read("mcp:session:#{session_id}")
+
+        travel McpController::MCP_SESSION_TTL
+        assert_nil Rails.cache.read("mcp:session:#{session_id}")
+
+        other = signed_mcp_session_id(users(:family_member))
+        post "/mcp", params: jsonrpc_request("tools/list").to_json,
+             headers: mcp_headers(@token).merge("Mcp-Session-Id" => other)
+        assert_response :not_found
+        assert_nil Rails.cache.read("mcp:session:#{other}")
+      end
+    end
+  end
+
+  test "using a signed session still works when the legacy cache write raises" do
+    with_mcp_env do
+      session_id = initialize_mcp_session
+      headers = mcp_headers(@token).merge(
+        "Mcp-Protocol-Version" => MCP_PROTOCOL_VERSION,
+        "Mcp-Session-Id" => session_id
+      )
+
+      travel 20.hours
+      original_write = Rails.cache.method(:write)
+      failing_writes = lambda do |key, *args, **opts|
+        raise "cache unavailable" if key.to_s.start_with?("mcp:session:")
+
+        original_write.call(key, *args, **opts)
+      end
+      Rails.cache.stub(:write, failing_writes) do
+        post "/mcp", params: jsonrpc_request("tools/list").to_json, headers: headers
+        assert_response :ok
+      end
+    end
+  end
+
   test "initialize mirrors the signed session id into the legacy cache for older workers" do
     with_mcp_cache do
       with_mcp_env do

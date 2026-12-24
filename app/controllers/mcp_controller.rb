@@ -257,7 +257,14 @@ class McpController < ApplicationController
     # bind a session to a user - not to a process, worker, or cache lifetime.
     def valid_mcp_session?(session_id)
       session = mcp_session_verifier.verified(session_id)
-      return session["uid"] == mcp_user.id if session.is_a?(Hash) && session["uid"].present?
+      if session.is_a?(Hash) && session["uid"].present?
+        return false unless session["uid"] == mcp_user.id
+
+        # Refresh the legacy cache copy on use, so workers still on the old code
+        # keep accepting an active session for the whole mixed-version window.
+        mirror_legacy_session_id(session_id)
+        return true
+      end
 
       # Sessions issued before this change were UUIDs stored in Rails.cache. Keep
       # accepting them with the same sliding expiry so connected clients are not
