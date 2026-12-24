@@ -534,8 +534,9 @@ class ReportsController < ApplicationController
         return Period.custom(start_date: previous_end - (@end_date - @start_date).to_i.days, end_date: previous_end)
       end
 
-      reached = Date.current.between?(@start_date, @end_date) ? Date.current : @end_date
-      in_progress = reached < period_end || reached == Date.current
+      today = Date.current
+      reached = today.between?(@start_date, @end_date) ? today : @end_date
+      in_progress = reached < period_end || reached == today
 
       Period.custom(
         start_date: @start_date - months,
