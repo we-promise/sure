@@ -3,7 +3,7 @@
 # on it would change nothing the user can see. Nor can a cost be set on any
 # lot while the provider supplies the position's cost, since restatement
 # leaves the provider's rows alone; a cost set earlier can still be cleared,
-# as fifo disposals still read it. A change is restated into the holdings
+# as disposals under a lot method still read it. A change is restated into the holdings
 # straight away, as a price sync is, and the two commit together or not at
 # all.
 class HoldingLotsController < ApplicationController

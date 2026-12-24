@@ -102,9 +102,9 @@ class Holding < ApplicationRecord
     calculate_avg_cost(through: entry.date, before: entry)
   end
 
-  # The avg-cost fallback for holdings in accounts that sell by fifo, by
+  # The avg-cost fallback for holdings in accounts that sell by lots, by
   # holding id.
-  # What a fifo position holds is its open lots, not a share of every
+  # What a lot-method position holds is its open lots, not a share of every
   # purchase, so the figure is their mean, as Holding::LotBook#average_cost
   # gives it; the opening lot stays out, as it does there. The stored lots
   # are the position as it stands, so they answer only for its latest row,
@@ -180,7 +180,7 @@ class Holding < ApplicationRecord
   # #calculate_avg_cost for every holding given: the same trades, read through
   # the same SQL (.avg_cost_row_sql), replayed by the same code
   # (.replay_avg_cost), with the same lot rules (a clamped position has no
-  # cost; a fifo one reads its open lots, all of them together through
+  # cost; a lot-method one reads its open lots, all of them together through
   # .fifo_avg_costs), so the batch cannot answer differently from the
   # holding on its own. The trades of every holding come back in one query and
   # the splits in another, however many holdings there are. Holdings with a
@@ -698,7 +698,7 @@ class Holding < ApplicationRecord
   end
 
   # What `short` units sold beyond the position cost, priced as
-  # Holding::LotBook prices a fifo sale's shortfall (#add_lot and #cover): the
+  # Holding::LotBook prices a lot sale's shortfall (#add_lot and #cover): the
   # acquisitions in `rows`, those after the sale, fill the oldest shortfall
   # first, `ahead` being what earlier sales left uncovered, each at its own
   # cost. nil when an acquisition that covers it has no known cost (a transfer
@@ -841,10 +841,10 @@ class Holding < ApplicationRecord
     #
     # Two lot rules come first. A clamped position holds fewer units than the
     # trades bought (see Holding::ReverseCalculator), so no figure drawn from
-    # those trades is its cost. A fifo position holds its open lots
+    # those trades is its cost. A lot-method position holds its open lots
     # (.fifo_avg_costs), which are the position as it stands, so they say
     # nothing about the cost just before an earlier sale, and the trades'
-    # pooled average is the average method's figure, not fifo's.
+    # pooled average is the average method's figure, not a lot method's.
     def calculate_avg_cost(through: date, before: nil)
       return nil if HoldingLot.where(account_id: account_id, security_id: security_id, clamped: true).exists?
       return before ? nil : self.class.fifo_avg_costs([ self ])[id] if account.cost_basis_by_lots?

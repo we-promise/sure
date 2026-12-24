@@ -156,7 +156,7 @@ class Trade < ApplicationRecord
   # Set by callers that list many sales: what this sale took from each lot, as
   # HoldingLotDisposal.readable_by_sale gives it, or nil where there is no
   # readable record: the basis then comes from the holding snapshot, or under
-  # fifo is unknown. Clears the memo, so a sale measured before the preload
+  # a lot method is unknown. Clears the memo, so a sale measured before the preload
   # does not keep its old figure.
   def preloaded_lot_disposals=(value)
     @preloaded_lot_disposals = value
@@ -263,7 +263,7 @@ class Trade < ApplicationRecord
   end
 
   # What #realized_gain_loss reads, for a whole set of sales: each sale's
-  # basis snapshot, the lots each fifo sale consumed, and the proceeds-to-basis
+  # basis snapshot, the lots each lot-method sale consumed, and the proceeds-to-basis
   # rates. The count of queries is fixed only for sales priced from a lot
   # record or a snapshot that stores its cost basis; a sale whose snapshot
   # stores none replays its trades on its own (Holding#avg_cost_before), a few
