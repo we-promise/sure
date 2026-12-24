@@ -7,6 +7,7 @@ class Provider::SnaptradePersonalKeyTest < ActiveSupport::TestCase
   CLIENT_ID = "PERSONAL-CLIENT".freeze
   CONSUMER_KEY = "personal-consumer-key".freeze
   TIMESTAMP = 1_715_123_456
+  IMPORTED_ACCOUNT_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7".freeze
 
   setup do
     @item = families(:dylan_family).snaptrade_items.create!(
@@ -162,6 +163,24 @@ class Provider::SnaptradePersonalKeyTest < ActiveSupport::TestCase
     assert_equal "Investment", snaptrade_account.suggested_account_type
   end
 
+  test "a rate-limited institution name lookup does not fail the import" do
+    stub_all_accounts_import(authorizations_status: 429)
+
+    SnaptradeItem::Importer.new(@item, snaptrade_provider: @provider).import
+
+    account = @item.snaptrade_accounts.find_by!(snaptrade_account_id: IMPORTED_ACCOUNT_ID)
+    assert_equal 125, account.cash_balance
+    assert_nil @provider.rate_limit_error
+  end
+
+  test "a rate-limited required request still fails the import after a rate-limited name lookup" do
+    stub_all_accounts_import(authorizations_status: 429, balances_status: 429)
+
+    assert_raises(Provider::Snaptrade::RateLimitError) do
+      SnaptradeItem::Importer.new(@item, snaptrade_provider: @provider).import
+    end
+  end
+
   test "authorizing with OAuth switches the item back to Bearer requests" do
     @item.apply_oauth_tokens!("access_token" => "at-1", "token_type" => "Bearer", "expires_in" => 3600)
     stub = stub_request(:get, "https://api.snaptrade.com/api/v1/accounts")
@@ -174,6 +193,16 @@ class Provider::SnaptradePersonalKeyTest < ActiveSupport::TestCase
   end
 
   private
+
+    def stub_all_accounts_import(authorizations_status:, balances_status: 200)
+      api = "https://api\\.snaptrade\\.com/api/v1"
+      listing = { results: [ { kind: "deposit", id: IMPORTED_ACCOUNT_ID, connection_id: "conn-1", display_name: "Savings" } ] }
+      stub_request(:get, %r{\A#{api}/accounts\?}).to_return(status: 410, body: "{}")
+      stub_request(:get, %r{\A#{api}/accounts/all\?}).to_return(status: 200, body: listing.to_json)
+      stub_request(:get, %r{\A#{api}/authorizations\?}).to_return(status: authorizations_status, body: "[]")
+      stub_request(:get, %r{\A#{api}/accounts/#{IMPORTED_ACCOUNT_ID}/balances\?})
+        .to_return(status: balances_status, body: [ { currency: { code: "USD" }, cash: 125 } ].to_json)
+    end
 
     # Recomputed from what actually went over the wire.
     def expected_signature(request)

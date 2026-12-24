@@ -566,6 +566,11 @@ class Provider::Snaptrade
         names[connection["id"].to_s] = connection["brokerage"]["name"]
       end
     rescue ApiError => e
+      # The importer fails a sync that recorded a rate limit, so forget this
+      # one: nothing required was missed. Requests that name no account share
+      # the nil bucket, and an earlier limit there would have stopped GET
+      # /accounts, so the error is this lookup's own.
+      @rate_limit_errors.delete(nil)
       DebugLogEntry.capture(
         category: "provider_sync",
         level: :warn,
